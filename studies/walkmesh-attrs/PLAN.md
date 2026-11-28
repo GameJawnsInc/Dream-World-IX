@@ -82,9 +82,17 @@ to a fresh party and records a C1 that could not run as a failure.
 - **Rung 0b -- after a battle.** On the bench: `start_battle` + flee, then walk. `steps_fired_player` rises again
   (it stayed 0 before the fix, if the source read is right -- calibrate on the old build first) and the strip still
   holds.
-- **Rung 1 -- the carry.** `import --editable` Dali 350 (at a free scratch id) with `[walkmesh] obj`: the player stalls
-  at the stock door strip exactly as on stock 350 (the PAIRED-WALK LAW); the owner hears Dali's 912/907 surfaces (the
-  import writes the pair).
+- **Rung 1 -- the carry. PROVEN IN-GAME BY THE HARNESS (2026-11-28, `rung1_fork.py`, 5/5;
+  `.harness-runs/20261128-000611-tri-rung1-r2`).** `import --editable` Dali 350, deployed twice with the REBUILT
+  `[walkmesh] obj` by `rung1_deploy.py` (the import's art stays out of the repo): 30915 with the carry, 30916 with it
+  off (the pre-fix fork). Same push (up+left, cos 1.00) from the same spawn at the 19-triangle door strip: on 30915 he
+  is held 67u from its edge (one collision radius, as on the bench) and never stands on a strip triangle; on 30916 he
+  walks onto it and deep into it (to (-1888, 3380)). The fork ships every donor triangle's attribute (175 alt
+  footstep, 42 strip) and Dali's own 912 / 907 footstep pair. Run 1 aimed with ONE button 40 deg off the push: the
+  player slid past the targeted strip's edge and the pre-registered "stops short of the edge line" failed (4/5) --
+  though the pair still split on another strip (30916 onto the 356 door strip, 30915 never on one). Re-aimed with a
+  button PAIR and judged on the targeted strip, not by loosening the check. Stock 350 itself was not walked (its warp
+  lands in Dali's scenes at the story beat); the comparison is fork-with vs fork-without, on the donor's geometry.
 
 ## Not done
 

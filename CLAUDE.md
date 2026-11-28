@@ -314,7 +314,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - The fight ledger (`[scene.ledger]`) — ★★ rungs 0-1 in-game PROVEN by the harness: enemy AI writes a field's persistent table, the field narrates it → `studies/fight-ledger/PLAN.md`
 - Roll streams (`[[behavior.stream]]` + `roll`) — ★★ rungs 0-1 in-game PROVEN: seeded draws the build predicts, a reload cannot re-roll, seeded `wander` → `studies/roll-stream/PLAN.md`
 - Walkmesh floor sensors (`on_floor`/`same_floor`/`other_floor`) — ★★ rungs 0-1 in-game PROVEN: a floor-gated chaser holds at a lip; floor-major tris; fork id lint → `studies/walkmesh-sensor/PLAN.md`
-- Walkmesh triangle attributes (footstep surfaces, door strips) — ★★ rung 0 PROVEN: strips by the harness, alt footsteps owner-heard; next = rung 1 fork → `studies/walkmesh-attrs/PLAN.md`
+- Walkmesh triangle attributes (footstep surfaces, door strips) — ★★ rungs 0-1 PROVEN: bench + Dali fork by the harness (calibrated), alt footsteps owner-heard → `studies/walkmesh-attrs/PLAN.md`
 - Computed prop motion (sine kit) — ★★ rungs 0-1 in-game PROVEN 26/26: `[[prop]] motion` orbit/shuttle/bob/spin/swing/hold, one ORDER-LAW daemon, bob-reading lint → `studies/sine-kit/PLAN.md`
 - Photo mode (`[photo]`), the kit's first camera pan — ★★ rungs 0-1 in-game PROVEN: rung 0 owner-playtested, rung 1 the kit feature; next = owner playtest of bench 30956 → `studies/photo-mode/PLAN.md`
 - Story-write trace (s88) — ★★ rungs 0-4, F5, F5b/F5c, O1-O8 PROVEN: Dali's hub lane and the opening up to real 55 match stock key for key; next O9 → `studies/story-trace/PLAN.md`
