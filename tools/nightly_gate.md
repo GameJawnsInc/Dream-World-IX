@@ -26,7 +26,7 @@ that already passed its targeted tests, so bisect with the relevant subset.
 | Results plugin | `tools/gate_plugin/ff9_gate_results.py` | writes each test's outcome as it finishes, so a killed run still names its failures |
 | Gate worktree | `C:\gd\ff9-test-gate` | detached checkout, re-pointed at `master` every run; provisioned once and kept |
 | State dir | `C:\gd\Dream-World-IX\.test-gate\` (gitignored) | `lock` · `ledger.jsonl` (history) · `latest.json` (read this) · `runs/*.log` · `runs/*.results.jsonl` (newest 30 kept) |
-| Scheduled task | Task Scheduler: **"FF9 nightly test gate"** | fires 08:00 UTC: **03:00** EST, 04:00 EDT (the trigger keeps a fixed offset). Wakes the machine, skips overlaps, **4 h limit** |
+| Scheduled task | Task Scheduler: **"FF9 nightly test gate"** | fires **04:00 local time** all year (the trigger has no UTC offset, so daylight saving does not move it), after the **"JawnRPG nightly"** at 03:00, which runs under an hour. Wakes the machine, skips overlaps, **4 h limit** |
 
 The gate worktree lives **outside** `.claude\worktrees\` on purpose — it is infrastructure, not an
 agent session, and must never be pruned with them. It stays permanently provisioned (templates +

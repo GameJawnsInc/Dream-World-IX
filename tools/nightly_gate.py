@@ -483,6 +483,15 @@ def write_ledger(state: Path, entry: dict, log, update_latest: bool = True) -> N
 
 
 # ---- scheduled task -------------------------------------------------------------------------------
+def local_start_boundary(at: str, today=None) -> str:
+    """The trigger's StartBoundary for a daily ``at`` (``HH:MM``) as LOCAL wall-clock time, with no UTC offset.
+    ``New-ScheduledTaskTrigger -At`` writes the offset in force on the day it registers, and Task Scheduler then
+    holds that UTC instant: a 04:00 registered in winter fires at 05:00 all summer. Without an offset the
+    trigger follows local time, so it stays at ``at`` all year and stays clear of the JawnRPG nightly at 03:00."""
+    t = datetime.strptime(at, "%H:%M").time()
+    return datetime.combine(today or datetime.now().date(), t).isoformat(timespec="seconds")
+
+
 def register_task(main: Path, gate: Path, at: str, log) -> None:
     ensure_gate_worktree(main, gate, log)
     checkout_master(gate, log)
@@ -492,6 +501,7 @@ def register_task(main: Path, gate: Path, at: str, log) -> None:
     ps = (
         f"$a = New-ScheduledTaskAction -Execute '{py_exe()}' -Argument '\"{script}\"';"
         f"$t = New-ScheduledTaskTrigger -Daily -At {at};"
+        f"$t.StartBoundary = '{local_start_boundary(at)}';"
         f"$s = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable "
         f"-ExecutionTimeLimit (New-TimeSpan -Minutes {TASK_LIMIT_MIN}) -MultipleInstances IgnoreNew;"
         f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $a -Trigger $t -Settings $s -Force | Out-Null;"
