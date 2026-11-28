@@ -75,6 +75,10 @@ to a fresh party and records a C1 that could not run as a failure.
 - **Rung 0 -- the bench (30913; calibration copy 30914, `calib_deploy.py`).** A novel field with a `[[surface]] blocks = "player"` strip beside an identical open
   lane, a `footstep = "alt"` band and `footstep_alt = 907`. Harness: the player held into the strip never enters it
   (the open lane carries him past); the rover NPC crosses it. Owner: the band sounds different.
+  **OWNER-CONFIRMED (2026-11-27 walk of 30913, "that worked"):** the east lane's alternate-footstep band is audible
+  (907 against the floor's 912), the west strip stops him, and after a random battle the footsteps still play and
+  the strip still holds. Not walked: the 30914 calibration's after-battle SILENCE (the old handler's footstep loss
+  stays a source read; its strip loss is harness-measured).
 - **Rung 0b -- after a battle.** On the bench: `start_battle` + flee, then walk. `steps_fired_player` rises again
   (it stayed 0 before the fix, if the source read is right -- calibrate on the old build first) and the strip still
   holds.
