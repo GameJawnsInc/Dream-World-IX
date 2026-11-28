@@ -22,6 +22,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   real mesh). Kit NPC routes and the cutscene stall check (cutscene walks, `[behavior]` `route = "auto"`) treat
   an NPC-closed triangle as a wall; the player's own cutscene walks do not.
 
+### Added — Blender add-on 0.9.31: mark footstep surfaces and door strips
+- **A Surfaces section in the Walkmesh box.** Select faces in Edit Mode and mark them: Footstep *Normal* /
+  *Alternate*, Closed to *Player* / *NPCs* / *Both* / *Open*, or *Clear* to leave the face to the build. A click keeps
+  the bits it does not set, as a `[[surface]]` row does. *Preview* colours the walkmesh by surface instead of by floor.
+- **Imported forks show their donor's surfaces.** Import Field fills each face from the real walkmesh, so a door
+  strip or an alternate-footstep floor is visible and keeps its value face by face through a reshape.
+- **Export writes them** into `walkmesh.obj` as `usemtl ff9_tri_<hex4>` tags, which beat the fork carry. A face you
+  add, or one you clear, writes no tag and the build decides. A walkmesh with no marks exports the same file as before.
+  On Dali (field 350), an unmarked Blender round trip builds a walkmesh identical to the CLI's, byte for byte, and a
+  marked one changes exactly the marked triangles.
+- **A `[walkmesh] bgi` field takes no marks.** That walkmesh ships byte for byte, so the panel says so and Export warns
+  when your marks differ from it. `import --editable` writes `bgi` by default: switch `[walkmesh]` to
+  `obj = "walkmesh.obj"` (the comment under it shows how) before you import it into Blender to mark it.
+
 ### Fixed — footsteps and door strips after a battle
 - The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
   the return from a battle included. A novel field's after-battle handler restored neither, so after a fight

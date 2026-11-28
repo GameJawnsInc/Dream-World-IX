@@ -309,7 +309,9 @@ control, and the after-battle handler sets it again (127 while the player is loc
 - **Tag faces in the `.obj`** with a material name `usemtl ff9_tri_<hex4>` — the raw triFlags, stock's own values: `1001`
   alternate footstep, `a001` / `9001` closed to the player (plain / alternate footstep), `d001` closed to everyone,
   `2001` plain. The last two hex digits must be `01` (the low byte is the engine's state). As in any OBJ, a `usemtl`
-  holds until the next one; any other material name ends it. A tag beats the fork carry.
+  holds until the next one; any other material name ends it. A tag beats the fork carry. The **Blender add-on**
+  writes these for you: its Walkmesh box's *Surfaces* section marks selected faces and Export tags them
+  (`blender/README.md`, Walkmesh surfaces).
 - **Or mark them in the toml** with [`[[surface]]`](#surface-optional-repeatable--footstep-surfaces-and-door-strips) rows,
   which apply last.
 

@@ -35,7 +35,7 @@ property of the representations, not a fixable bug.
 | triangle centers, plane normal/`d` | yes | yes (recompute) |
 | neighbor links over shared vertices | `tri.nbr`/`edge`/`edgeClone` | yes (any edge whose two triangles share both vertex **indices** -- on any floor; imported floors use disjoint vertex sets, so their cross-floor links need the `links` sidecar) |
 | **cross-floor neighbor links** | `tri.nbr` across floors | **NO** — disjoint vertex sets |
-| **triangle attributes** (alternate footstep 0x1000, closed to the player 0x8000 / to NPCs 0x4000) | `tri.triFlags` high byte | **NO** -- but CARRIED: the build gives each rebuilt triangle its donor triangle's attribute (by the `o floor_<N>` floor, the same face, or position; 674/674 stock fields exact) and `usemtl ff9_tri_<hex4>` / `[[surface]]` author them (FORMAT.md, Triangle attributes) |
+| **triangle attributes** (alternate footstep 0x1000, closed to the player 0x8000 / to NPCs 0x4000) | `tri.triFlags` high byte | **NO** -- but CARRIED: the build gives each rebuilt triangle its donor triangle's attribute (by the `o floor_<N>` floor, the same face, or position; 674/674 stock fields exact) and `usemtl ff9_tri_<hex4>` / `[[surface]]` author them, as does the Blender add-on's Surfaces panel, which keeps each face's own attribute through a reshape (FORMAT.md, Triangle attributes) |
 | edge flags | `edge.flags` | **NO** -- and nothing to carry: every stock edge flag is 0 (271,497 edges), and the engine reads the TRIANGLE byte, never these |
 | **floor flags**, `floor.org`/`cur` (moving platforms) | `floor.*` | **NO** |
 | **animations** (moving-platform keyframes) | `anms` | **NO** |
