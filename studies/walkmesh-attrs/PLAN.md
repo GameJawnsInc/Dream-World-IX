@@ -61,6 +61,17 @@ with a different code-17 sound (912/907, 912/914, 914/923 are common); 55 have S
 
 ## In-game ladder (one change per test)
 
+**RUNG 0 PROVEN IN-GAME BY THE HARNESS (2026-11-27, `rung0_strip.py`, 14/14 on run 2;
+`.harness-runs/20261127-232659-tri-rung0-r2`):** a `[[surface]] blocks = "player"` strip stopped the player at z -980,
+one collision radius short of it, and he never stood on a strip triangle; the identical open band in the control lane
+let the same push through to z 177; the rover NPC marched across the strip (UTRI read strip triangles). After a battle
+the fixed handler's strip still held (B1), while the CALIBRATION copy with the pre-fix handler let the player walk
+straight through it after the same battle (C1: z 177) -- so a battle return DOES reset the triangle mask to 0 (the
+source read, now measured) and the handler's 127/255 is what keeps strips working. Run 1 lost its calibration to a Game
+Over (a second fight on a spent party) and reported 12/12 because C1 was skipped silently; the scenario now soft-resets
+to a fresh party and records a C1 that could not run as a failure.
+
+
 - **Rung 0 -- the bench (30913; calibration copy 30914, `calib_deploy.py`).** A novel field with a `[[surface]] blocks = "player"` strip beside an identical open
   lane, a `footstep = "alt"` band and `footstep_alt = 907`. Harness: the player held into the strip never enters it
   (the open lane carries him past); the rover NPC crosses it. Owner: the band sounds different.

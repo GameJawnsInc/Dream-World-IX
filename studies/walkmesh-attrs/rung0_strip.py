@@ -5,7 +5,7 @@ to the player by a [[surface]] row, the MIDDLE lane's identical band is open (th
 (bench/tri0calib.field.toml, deployed by calib_deploy.py) is the same field built with the PRE-FIX after-battle
 handler (no triangle-mask restore, no footstep restore).
 
-    py tools/play.py ../studies/walkmesh-attrs/rung0_strip.py              # from <checkout>/ff9mapkit... see PLAN.md
+    py tools/play.py studies/walkmesh-attrs/rung0_strip.py --label tri-rung0          # from the checkout root
 
 Checks (each can fail, and says how):
   P1  the deployed .bgi carries exactly the attributes the build predicts (2 player-closed, 6 alt-footstep)
@@ -215,13 +215,18 @@ def run(g):
                 "B1: after the battle the WEST strip still holds (the handler reset the triangle mask)",
                 f"max z {zmax:.0f}, PTRI seen {sorted(seen)}")
 
-    # --- calibration: the pre-fix handler on 30914
+    # --- calibration: the pre-fix handler on 30914, on a FRESH party (the first run's second fight, with the party
+    # the first one left, ended in a Game Over -- and a calibration that never ran must say so, not pass by omission)
+    g.soft_reset()
+    g.newgame()
+    g.no_encounters(True)
     g.warp(C.fid)
     g.wait_for(lambda s: _hud(s, C) is not None, timeout=30.0, what="the TRI 0 CALIB HUD")
     zmax, seen, _ = _push(g, C, WEST_X)
     g.check(zmax < STRIP_Z[0], "C0: before any battle the calibration copy's strip holds too (Main_Init's 255)",
             f"max z {zmax:.0f}")
     back = _battle_and_back(g, C)
+    g.check(back, "C0b: back on 30914 with control after the battle (else C1 cannot be judged)")
     if back:
         zmax, seen, _ = _push(g, C, WEST_X)
         g.check(zmax > STRIP_Z[1] or bool(seen & C.strip),
