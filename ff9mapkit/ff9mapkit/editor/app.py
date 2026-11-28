@@ -31,8 +31,9 @@ from .theme import apply_theme
 SINGLE_SPECS = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC,
                 "music": forms.MUSIC_SPEC, "dialogue": forms.DIALOGUE_SPEC}
 LIST_SPECS = {"npc": forms.NPC_SPEC, "gateway": forms.GATEWAY_SPEC, "event": forms.EVENT_SPEC,
-              "marker": forms.MARKER_SPEC}
-LIST_LABELS = {"npc": "NPCs", "gateway": "Gateways", "event": "Events", "marker": "Markers"}
+              "surface": forms.SURFACE_SPEC, "marker": forms.MARKER_SPEC}
+LIST_LABELS = {"npc": "NPCs", "gateway": "Gateways", "event": "Events", "surface": "Surfaces",
+               "marker": "Markers"}
 OPTIONAL_SINGLES = ("encounter", "music", "cutscene", "dialogue")     # add/remove-able
 
 
@@ -343,10 +344,11 @@ class EditorApp:
             label = {"dialogue": "Dialogue", "encounter": "Encounter",
                      "music": "Music", "cutscene": "Cutscene"}[key]
             self.tree.insert("", "end", iid=key, text=label + ("" if present else "  (+)"))
-        for key in ("npc", "gateway", "event", "marker"):
+        for key in LIST_SPECS:
             parent = self.tree.insert("", "end", iid=key, text=f"{LIST_LABELS[key]}  (+)", open=True)
             for i, e in enumerate(self.doc.data.get(key, [])):
-                nm = e.get("name") or f"#{i}"
+                # a surface row has no name (the build reads none): it is labelled by what it does
+                nm = forms.surface_summary(e) if key == "surface" else (e.get("name") or f"#{i}")
                 self.tree.insert(parent, "end", iid=f"{key}:{i}", text=nm)
         cparent = self.tree.insert("", "end", iid="choice", text="Choices  (+)", open=True)
         for i, ch in enumerate(self.doc.data.get("choice", [])):
@@ -432,8 +434,14 @@ class EditorApp:
                 ttk.Checkbutton(parent, variable=var).grid(row=r, column=1, sticky="w")
             else:
                 var = tk.StringVar(value=str(values.get(f.key, "") or ""))
-                mk = ((lambda h: ttk.Combobox(h, textvariable=var, values=forms.PRESETS))
-                      if f.kind == forms.PRESET else (lambda h: ttk.Entry(h, textvariable=var)))
+                if f.kind == forms.PRESET:
+                    mk = (lambda h, v=var: ttk.Combobox(h, textvariable=v, values=forms.PRESETS))
+                elif f.kind == forms.ENUM:              # a fixed set: read-only, blank = omit the key (a
+                    # hand-authored word outside the set still SHOWS, and the parser refuses it on save)
+                    mk = (lambda h, v=var, ff=f: ttk.Combobox(h, textvariable=v, state="readonly",
+                                                              values=("",) + tuple(ff.choices or ())))
+                else:
+                    mk = (lambda h, v=var: ttk.Entry(h, textvariable=v))
                 # a catalog-backed field gets a "Browse..." picker -- but only for the kinds THIS editor's
                 # Info-Hub picker actually indexes (forms.tk_browsable): the Workspace-only kinds (a clip
                 # preview dialog) would otherwise grow a button here whose picker answers nothing.
@@ -525,6 +533,9 @@ class EditorApp:
         defaults = {"npc": {"name": "NPC", "preset": "vivi", "dialogue": "..."},
                     "gateway": {"name": "door", "to": 100, "entrance": 0},
                     "event": {"name": "event", "message": "..."},
+                    # THE DEFAULT-VALUE LAW: an empty row is LOUDLY invalid (Check: "sets nothing") --
+                    # any quiet default would re-mark every triangle of the field
+                    "surface": {},
                     "marker": {"name": "spot", "pos": [0, 0]}}[kind]
         lst = self.doc.list_section(kind)
         new = dict(defaults)
@@ -541,7 +552,9 @@ class EditorApp:
         if idx >= len(lst):
             return
         entity = lst[idx]
-        self._header(f"{LIST_LABELS[kind][:-1]}: {entity.get('name') or '#' + str(idx)}", kind)
+        title = (f"#{idx + 1} ({forms.surface_summary(entity)})" if kind == "surface"
+                 else entity.get('name') or '#' + str(idx))
+        self._header(f"{LIST_LABELS[kind][:-1]}: {title}", kind)
         self.getters = self._render_spec(self._form_grid(), spec, forms.entity_to_values(spec, entity))
         self.active = {"type": kind, "section": kind, "index": idx}
         # show the Blender-placed spatial value (read-only hint) if it's in the scene file

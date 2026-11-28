@@ -76,6 +76,7 @@ class BackdropCanvas(QGraphicsView):
     region_deleted = Signal(int)             # the region menu's delete — the host owns the doc op
     region_retarget = Signal(int)            # "Set gateway target…" — the host asks + writes
     region_reword = Signal(int)              # "Set message…" (events) — the host asks + writes
+    region_opened = Signal(int)              # "Edit in the Editor…" (surfaces) — the host shows its form
     marker_moved = Signal(int, object)       # place mode: a marker dragged — (index, walkmesh hit)
     marker_clicked = Signal(int)             # place mode: a press on a marker that did not travel
     marker_deleted = Signal(int)             # the marker menu's delete — the host owns the doc op
@@ -473,7 +474,13 @@ class BackdropCanvas(QGraphicsView):
         disagreement — a dead zone hatches in error, an over-trigger spill washes in warn —
         so the law is visible, not just accepted. Corners project at the walkmesh's height
         when a surface is loaded (zone corners may hang OFF the mesh — that is normal donor
-        layout), on the y=0 plane otherwise."""
+        layout), on the y=0 plane otherwise.
+
+        A ``"surface"`` row (a ``[[surface]]`` walkmesh-attribute row) is no trigger: its
+        ``quad`` is any 3+ point outline, or None for a row held to a floor alone, and its
+        ``picked`` (render-frame triangles -- what the build marks, judged by the host through
+        ``build.surface_picks``) paint as a fill. No fan audit (the build tests triangle
+        CENTRES, not IsInQuad) and no walk-out edge; drawn dotted."""
         self._regions = list(rows or [])
         self._rebuild()
 
@@ -855,8 +862,14 @@ class BackdropCanvas(QGraphicsView):
             return
         sc, pal = self._scene, self.pal
         for r in self._regions:
+            surface = r.get("kind") == "surface"
+            picks, pick_px = self._draw_surface_picks(r) if surface else ([], None)
+            if r.get("quad") is None:              # a surface held to a floor alone: its triangles
+                if pick_px is not None:            # are its whole picture; the label still opens
+                    self._region_quadless_label(r, pick_px, picks)   # its menu
+                continue
             pts = self._region_pts_px(r["quad"])
-            if pts is None or len(pts) < 4:
+            if pts is None or len(pts) < (3 if surface else 4):
                 continue
             i = r["i"]
             warn = r.get("warn")
@@ -867,7 +880,8 @@ class BackdropCanvas(QGraphicsView):
             locked = r.get("locked")
             color = QColor(pal["warn"] if warn else pal["muted"] if locked else pal["accent"])
             case, pen = self._cased_pen(color, 1.6,
-                                        [5, 3] if r.get("kind") == "event" else None)
+                                        [5, 3] if r.get("kind") == "event"
+                                        else [1.5, 2.5] if surface else None)
             fill = QColor(color)
             fill.setAlpha(22)
             poly = QPolygonF([QPointF(x, y) for x, y in pts])
@@ -887,9 +901,9 @@ class BackdropCanvas(QGraphicsView):
                 mark_grabbable(it)
             # the fan audit, painted: what the engine tests vs what the author drew (not for a
             # locked row: it cannot be reshaped here, and its own tab paints its law)
-            audit = ({"gap": 0.0, "spill": 0.0} if locked
+            audit = ({"gap": 0.0, "spill": 0.0} if locked or surface
                      else imagefield.zone_fan_audit(r["quad"]))
-            law_items = []
+            law_items = list(picks)                # a surface's picked triangles re-judge on release
             if max(audit["gap"], audit["spill"]) > 0.02:
                 drawn = QPainterPath()
                 drawn.addPolygon(poly)
@@ -978,6 +992,48 @@ class BackdropCanvas(QGraphicsView):
             self._region_items[i] = it
             self._region_label_items[i] = lab
 
+    def _draw_surface_picks(self, r):
+        """A surface row's picked triangles, filled -- what the build marks (the host judged them
+        through ``build.surface_picks``, the build's own pick). Returns ``(items, centre px)``; the
+        items join the row's law overlays, so a drag hides them until the release re-judges."""
+        sc, pal = self._scene, self.pal
+        color = QColor(pal["warn"] if r.get("warn") else pal["accent"])
+        fill = QColor(color)
+        fill.setAlpha(100)                         # over the footprint's own 26: the marked set reads
+        tip = str(r.get("label") or "surface") + (f"\n⚠ {r['warn']}" if r.get("warn") else "")
+        items, cx = [], []
+        for tri in r.get("picked") or ():
+            try:
+                pts = [imagefield.world_point_to_click(self._cam, p) for p in tri]
+            except imagefield.ImageFieldError:
+                continue
+            it = sc.addPolygon(QPolygonF([QPointF(x, y) for x, y in pts]),
+                               QPen(Qt.PenStyle.NoPen), QBrush(fill))
+            it.setData(0, "surfacetri")
+            it.setData(1, r["i"])
+            it.setToolTip(tip)
+            items.append(it)
+            cx.append((sum(p[0] for p in pts) / 3, sum(p[1] for p in pts) / 3))
+        centre = ((sum(p[0] for p in cx) / len(cx), sum(p[1] for p in cx) / len(cx)) if cx
+                  else None)
+        return items, centre
+
+    def _region_quadless_label(self, r, at, picks):
+        """The label of a surface row with no outline (held to a floor alone), at its triangles'
+        centre -- the one handle it has: right-click it for the row's menu."""
+        sc = self._scene
+        i, warn = r["i"], r.get("warn")
+        lab = sc.addRect(QRectF(0, 0, 0, 0), QPen(Qt.PenStyle.NoPen))
+        lab.setPos(*at)
+        lab.setFlag(lab.GraphicsItemFlag.ItemIgnoresTransformations)
+        lab.setData(0, "regionlabel")
+        lab.setData(1, i)
+        tip = str(r.get("label") or "surface") + (f"\n⚠ {warn}" if warn else "")
+        self._label(lab, ("⚠ " if warn else "") + str(r.get("label") or ""),
+                    self._ink["warn_text"] if warn else self.pal["text"], tip=tip)
+        self._region_label_items[i] = lab
+        self._region_law_items[i] = list(picks)
+
     def _draw_pending_region(self):
         """The quad mid-draw: accepted corners + the legs between them (the 4th click
         completes and emits — nothing here persists past it)."""
@@ -1016,6 +1072,8 @@ class BackdropCanvas(QGraphicsView):
             return
         sc = self._scene
         for r in self._regions:
+            if r.get("quad") is None:              # a surface held to a floor alone: no outline
+                continue
             pts = self._region_pts_px(r["quad"])
             if pts is None or r.get("locked"):     # a locked row has no handles to grab
                 continue
@@ -1106,10 +1164,12 @@ class BackdropCanvas(QGraphicsView):
         if r is None:
             return
         menu = QMenu(self)
-        tgt = rot = word = None
+        tgt = rot = word = opn = None
         if r.get("kind") == "gateway":
             tgt = menu.addAction("Set gateway target…")
             rot = menu.addAction("Walk-out edge → next edge (rotate corners)")
+        elif r.get("kind") == "surface":           # what it marks + its floor: the Editor form's
+            opn = menu.addAction("Edit in the Editor…") if r.get("open") else None
         else:
             word = menu.addAction("Set message…")
         rm = menu.addAction(f"Delete {r.get('label') or f'zone {i}'}")
@@ -1118,6 +1178,8 @@ class BackdropCanvas(QGraphicsView):
             return
         if act is tgt:
             self.region_retarget.emit(i)
+        elif act is opn:
+            self.region_opened.emit(i)
         elif act is word:
             self.region_reword.emit(i)
         elif act is rot:

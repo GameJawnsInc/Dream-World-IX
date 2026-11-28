@@ -331,6 +331,12 @@ It lives in the `field.toml` (not under `[walkmesh]`, which a Blender `scene.tom
 Neither `floor` nor `zone` marks every triangle. At least one of `footstep` / `blocks` is required. A `[walkmesh] bgi`
 ships byte for byte, so rows there are refused (build it from its `.obj`); a BG-borrow field has no walkmesh of its own.
 
+In the Workspace, the Editor tree's **Surfaces** list edits a row's `footstep`, `blocks`, `floor` and `zone`
+(`ff9mapkit edit` has the same list). To draw a zone on the room's art, use **Place → Regions → Surface**: pick
+what it marks, click 4 corners, and the triangles the build will mark fill in. A triangle is marked whole, so the fill
+can spill past the outline, and the zone is flagged when it cuts through triangles. Right-click a surface to edit it in
+the Editor or delete it.
+
 ```toml
 [player]
 footstep_alt = 907          # else the template plays 912 on both: an "alt" surface would sound like the floor

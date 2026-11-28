@@ -200,17 +200,17 @@ _SECTION_SPEC = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC, "
                  "event": forms.EVENT_SPEC, "chest": forms.CHEST_SPEC, "flag": forms.FLAG_SPEC,
                  "marker": forms.MARKER_SPEC, "party": forms.PARTY_SPEC, "startup": forms.STARTUP_SPEC,
                  "sps": forms.SPS_SPEC, "playable": forms.PLAYABLE_SPEC, "player": forms.PLAYER_SPEC,
-                 "prop": forms.PROP_SPEC}
+                 "prop": forms.PROP_SPEC, "surface": forms.SURFACE_SPEC}
 _SINGLES = ("field", "encounter", "music", "dialogue", "party", "startup", "player")
 
 # object groups inside a field.toml, mirroring the tkinter editor's tree (editor/app.py).
 _SINGLE = [("player", "Player & entry"), ("dialogue", "Dialogue"), ("encounter", "Encounter"),
            ("music", "Music"), ("cutscene", "Cutscene"), ("party", "Party"), ("startup", "Startup beat")]
 _LISTS = [("npc", "NPCs"), ("prop", "Props"), ("gateway", "Gateways"), ("event", "Events"),
-          ("chest", "Chests"), ("flag", "Flags"),
+          ("surface", "Surfaces"), ("chest", "Chests"), ("flag", "Flags"),
           ("marker", "Markers"), ("choice", "Choices"), ("sps", "Effects"), ("playable", "Playables")]
 _LIST_SINGULAR = {"npc": "NPC", "prop": "Prop", "gateway": "Gateway", "event": "Event", "chest": "Chest",
-                  "flag": "Flag",
+                  "flag": "Flag", "surface": "Surface",
                   "marker": "Marker", "choice": "Choice", "sps": "Effect", "playable": "Playable"}
 # the default new entity per list kind -- mirrors the tkinter editor's _add_entity (editor/app.py).
 _LIST_DEFAULTS = {
@@ -225,6 +225,10 @@ _LIST_DEFAULTS = {
     "prop": {"name": "prop", "prop": "barrel", "pos": [0, 0]},  # static set-dressing (no dialogue, no turn)
     "gateway": {"name": "door", "to": 0, "entrance": 0},
     "event": {"name": "event", "message": "..."},
+    # A new [[surface]] row is EMPTY, so LOUDLY invalid: the tree badges it and Check/the build refuse it
+    # ("sets nothing") until the author picks what it does. Any quiet default -- footstep = "alt" -- would
+    # re-mark EVERY triangle of the field (no floor and no zone picks them all).
+    "surface": {},
     "chest": {"pos": [0, 0], "item": ["Potion", 1]},
     "flag": {"name": "flag", "index": 8712},          # index re-minted per add (_add_list_item) -- a
                                                       # fixed index would alias every added flag onto
@@ -4841,6 +4845,8 @@ class Workspace(QMainWindow):
                 elif key == "sps":                          # effects have no name: label by template/base + id
                     base = e.get("template") or (e.get("copy_from") or {}).get("sps") or "custom"
                     lbl = f"{base} ({e.get('id', '?')})"
+                elif key == "surface":                      # no name either (the build reads none): what it does
+                    lbl = forms.surface_summary(e)
                 else:
                     lbl = e.get("name") or f"#{i}"
                 grp.addChild(self._mk("object", lbl, f"{key}:{i}"))
@@ -9123,7 +9129,8 @@ class Workspace(QMainWindow):
             return self._link(f"goto:tree:{member}:{sect}", label)
         bits = []
         for sect, sing in (("npc", "NPC"), ("prop", "prop"), ("gateway", "gateway"), ("event", "event"),
-                           ("chest", "chest"), ("marker", "marker"), ("choice", "choice")):
+                           ("surface", "surface"), ("chest", "chest"), ("marker", "marker"),
+                           ("choice", "choice")):
             n = len(data.get(sect, []) or [])
             if n:
                 bits.append(seg(sect, f"{n} {sing}{'' if n == 1 else 's'}"))
@@ -9312,6 +9319,10 @@ class Workspace(QMainWindow):
             if e.get("collision") is False:
                 out.append(m("walk-through"))
             return out + self._gate_lines(e)
+        if section == "surface":
+            return [f"surface: {_esc(forms.surface_what(e))}",
+                    m(f"marks: {_esc(forms.surface_where(e))}"),
+                    m("draw or reshape its zone in Place (Regions, Surface)")]
         if section == "marker":
             out = [f"marker: {_esc(e.get('name', '?'))}"]
             if e.get("pos") is not None:
@@ -9562,6 +9573,11 @@ class Workspace(QMainWindow):
                     if not (flags.FIRST_SAFE_FLAG <= n < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"flag index {n} is outside the safe custom band "
                              f"[{flags.FIRST_SAFE_FLAG}, {flags.CHOICE_SCRATCH_FLOOR})")
+            elif kind == "surface":                        # the build's own judges, through Place's one
+                from .placedoc import surface_row_problems   # owner of a row's words (its canvas says
+                doc = self._safe_doc(member)                 # the same)
+                for msg in surface_row_problems(doc.data if doc else {}, obj):
+                    warn(msg)
             elif kind == "encounter":
                 # the build resolves a BSC_ NAME as well as an id (build.resolve_encounter_scenes), so only
                 # an UNRESOLVABLE name is a problem -- warning on every name would contradict Check, which
@@ -9642,7 +9658,7 @@ class Workspace(QMainWindow):
         doc = self._safe_doc(member)
         data = doc.data if doc else {}
         n = 0
-        for section in ("npc", "event", "chest", "choice"):
+        for section in ("npc", "event", "chest", "choice", "surface"):
             for e in (data.get(section, []) or []):
                 if isinstance(e, dict) and self._node_problems(section, e, member):
                     n += 1

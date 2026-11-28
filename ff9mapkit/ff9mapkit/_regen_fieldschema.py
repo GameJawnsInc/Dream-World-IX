@@ -501,7 +501,7 @@ def _seed_vocab() -> "dict[str, set[str]]":
         "party": forms.PARTY_SPEC, "playable": forms.PLAYABLE_SPEC, "startup": forms.STARTUP_SPEC,
         "cutscene": forms.CUTSCENE_SPEC, "marker": forms.MARKER_SPEC, "flag": forms.FLAG_SPEC,
         "choice": forms.CHOICE_SPEC, "choice.options": forms.CHOICE_OPTION_SPEC,
-        "dialogue": forms.DIALOGUE_SPEC, "player": forms.PLAYER_SPEC,
+        "dialogue": forms.DIALOGUE_SPEC, "player": forms.PLAYER_SPEC, "surface": forms.SURFACE_SPEC,
     }
     seeds = {p: {f.key for f in spec} for p, spec in spec_paths.items()}
     seeds["cutscene.steps"] = set(forms.STEP_KIND) | {"actor"}

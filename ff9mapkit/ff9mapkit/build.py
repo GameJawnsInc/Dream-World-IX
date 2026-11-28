@@ -5409,11 +5409,60 @@ def _validate_surfaces(project: FieldProject, problems: list) -> None:
         return
     for i, row in enumerate(rows):
         problems.extend(_surface_problems(row, i))
-    if rows and project.field.get("borrow_bg"):
-        problems.append("[[surface]]: a BG-borrow field ships no walkmesh of its own (it runs the real one), so "
-                        "there is nothing to mark")
-    elif rows and (project.raw.get("walkmesh") or {}).get("bgi"):
-        problems.append(_SURFACE_ON_BGI)
+    home = surface_home_problem(project.raw)
+    if rows and home:
+        problems.append(home)
+
+
+def surface_home_problem(raw) -> "str | None":
+    """Why this field has no walkmesh a ``[[surface]]`` row can mark (a BG-borrow field runs the real one; a
+    ``[walkmesh] bgi`` ships byte for byte), or None. The one owner: the offline check and the Workspace's
+    Surface editors both ask here."""
+    if (raw.get("field") or {}).get("borrow_bg"):
+        return ("[[surface]]: a BG-borrow field ships no walkmesh of its own (it runs the real one), so there "
+                "is nothing to mark")
+    if (raw.get("walkmesh") or {}).get("bgi"):
+        return _SURFACE_ON_BGI
+    return None
+
+
+def surface_picks(floor, zone, tris, tri_floors) -> tuple:
+    """THE ``[[surface]]`` triangle pick -- one owner for the build (:func:`_apply_surfaces`) and the Workspace's
+    Place canvas, which highlights what a row marks.
+
+    ``tris``: per triangle, its three world points ``(x, y, z)`` (only x and z are read, so the render frame's
+    flipped y is fine); ``tri_floors``: per triangle, its floor index (None = on no floor: never picked);
+    ``floor``: the row's RESOLVED floor index, or None for every floor; ``zone``: the row's world-XZ polygon, or
+    None. A triangle is in when its CENTROID is -- it takes the surface whole. Returns ``(picked triangle
+    indices, how many of them the zone cuts through)``."""
+    poly = [(float(x), float(z)) for x, z in zone] if zone else None
+    picked, cut = [], 0
+    for ti, (pts, fi) in enumerate(zip(tris, tri_floors)):
+        if fi is None or (floor is not None and fi != floor):
+            continue
+        if poly is not None:
+            cx, cz = sum(p[0] for p in pts) / 3.0, sum(p[2] for p in pts) / 3.0
+            if not _pathfind._in_poly(cx, cz, poly):
+                continue
+            # a corner ON the zone's edge is inside (a zone drawn along the triangle edges cuts nothing);
+            # the even-odd test alone calls half of those boundary corners outside
+            cut += not all(_pathfind.poly_gap(p[0], p[2], poly) <= 1.0 for p in pts)
+        picked.append(ti)
+    return picked, cut
+
+
+def alt_footstep_inaudible(raw) -> "int | None":
+    """The sound id an alternate-footstep triangle would play AND the floor too -- the surface is inaudible -- or
+    None. Judged on what the build ships: the template's pair (``eventscan.TEMPLATE_FOOTSTEPS``, 912 / 912) unless
+    ``[player] footstep`` / ``footstep_alt`` say otherwise. None for a verbatim fork (the donor's own player) or a
+    field grafting ``[[player_func]]`` rows (their donor footstep rows are spliced in and decide)."""
+    from . import eventscan as _eventscan
+    if "verbatim_eb" in raw or raw.get("player_func"):
+        return None
+    pl = raw.get("player") or {}
+    normal = pl.get("footstep", _eventscan.TEMPLATE_FOOTSTEPS[0])
+    alt = pl.get("footstep_alt", _eventscan.TEMPLATE_FOOTSTEPS[1])
+    return alt if normal == alt else None
 
 
 def _surface_problems(row, i) -> list:
@@ -5449,8 +5498,13 @@ def _apply_surfaces(project: FieldProject, mesh, floor_names, warnings) -> int:
     Other attribute bits are kept. Returns how many rows applied; warns for a row that picks no triangle or whose
     zone cuts through triangles."""
     rows = project.raw.get("surface") or []
+    if not rows:                                   # every walkmesh build passes here: no rows, no work
+        return 0
     names = list(floor_names or ())
     wv = mesh.world_verts()
+    tri_pts = [tuple(wv[v] for v in t.vtx) for t in mesh.tris]
+    tri_floor = {ti: fi for fi, floor in enumerate(mesh.floors) for ti in floor.tri_ndx_list}
+    tri_floors = [tri_floor.get(ti) for ti in range(len(mesh.tris))]
     for i, row in enumerate(rows):
         probs = _surface_problems(row, i)
         if probs:
@@ -5461,22 +5515,8 @@ def _apply_surfaces(project: FieldProject, mesh, floor_names, warnings) -> int:
                 raise BuildError(f"[[surface]] #{i + 1}: floor = {fl!r} names no floor of the walkmesh (its floors: "
                                  f"{', '.join(repr(n) for n in names if n) or 'unnamed'}) -- use the `o` name or an index")
             fl = names.index(fl)
-        poly = [(float(x), float(z)) for x, z in zone] if zone else None
-        picked, cut = [], 0
-        for fi, floor in enumerate(mesh.floors):
-            if fl is not None and fi != fl:
-                continue
-            for t in floor.tri_ndx_list:
-                tri = mesh.tris[t]
-                pts = [wv[v] for v in tri.vtx]
-                if poly is not None:
-                    cx, cz = sum(p[0] for p in pts) / 3.0, sum(p[2] for p in pts) / 3.0
-                    if not _pathfind._in_poly(cx, cz, poly):
-                        continue
-                    # a corner ON the zone's edge is inside (a zone drawn along the triangle edges cuts nothing);
-                    # the even-odd test alone calls half of those boundary corners outside
-                    cut += not all(_pathfind.poly_gap(p[0], p[2], poly) <= 1.0 for p in pts)
-                picked.append(tri)
+        picked_ix, cut = surface_picks(fl, zone, tri_pts, tri_floors)
+        picked = [mesh.tris[ti] for ti in picked_ix]
         if fl is not None and fl >= len(mesh.floors):
             raise BuildError(f"[[surface]] #{i + 1}: floor = {fl} but the walkmesh has {len(mesh.floors)} floor(s)")
         set_bits = clear_bits = 0
@@ -5511,7 +5551,6 @@ def _lint_tri_attributes(project: FieldProject, wmesh, warnings: list) -> None:
       rows are spliced in and decide).
 
     The door-strip checks assume the mask the template grants control with (255)."""
-    from . import eventscan as _eventscan
     attrs = {tri_attr(t.tri_flags) for t in wmesh.tris}
     if not _tri_attr_meaningful(attrs):
         return
@@ -5563,11 +5602,9 @@ def _lint_tri_attributes(project: FieldProject, wmesh, warnings: list) -> None:
         if p and len(p) >= 2 and closed_to(npcs, p[0], p[1]):
             warnings.append(f"NPC {n.get('name', f'#{i}')!r} at ({int(p[0])}, {int(p[1])}) stands on a triangle "
                             f"closed to NPCs -- it can walk off it but never back on")
-    if any(a & TRI_ATTR_STEP2 for a in attrs) and "verbatim_eb" not in project.raw \
-            and not project.raw.get("player_func"):
-        normal = pl.get("footstep", _eventscan.TEMPLATE_FOOTSTEPS[0])
-        alt = pl.get("footstep_alt", _eventscan.TEMPLATE_FOOTSTEPS[1])
-        if normal == alt:
+    if any(a & TRI_ATTR_STEP2 for a in attrs):
+        alt = alt_footstep_inaudible(project.raw)
+        if alt is not None:
             n = sum(1 for t in wmesh.tris if tri_attr(t.tri_flags) & TRI_ATTR_STEP2)
             warnings.append(f"walkmesh: {n} alternate-footstep triangle(s), but the player plays sound {alt} on them "
                             f"AND on the floor -- the surface is inaudible. Set [player] footstep_alt (stock pairs "

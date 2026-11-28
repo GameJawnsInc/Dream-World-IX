@@ -21,6 +21,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Lints** for a spawn, an arrival, a gateway zone or an NPC that a strip shuts out (BG-borrow forks too, on the
   real mesh). Kit NPC routes and the cutscene stall check (cutscene walks, `[behavior]` `route = "auto"`) treat
   an NPC-closed triangle as a wall; the player's own cutscene walks do not.
+- **Authored in the Workspace too.** The Editor tree has a **Surfaces** list (also in `ff9mapkit edit`): what a
+  row does (footstep, closed to) as fixed choices, its floor and its zone. **Place → Regions → Surface** draws a
+  zone on the room's art, and the triangles the build will mark fill in. They are chosen by the same code the build
+  uses, so the fill matches what ships, including triangles marked whole past the outline. A new row starts empty,
+  and the tree flags it until it does something. The tree also says when an alternate footstep would be
+  inaudible. A row the build would refuse no longer stops Place from loading the room.
 
 ### Fixed — footsteps and door strips after a battle
 - The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
