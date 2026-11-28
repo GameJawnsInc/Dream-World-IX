@@ -14,7 +14,8 @@ come back **disconnected** (the player gets trapped on one floor; observed in-ga
   byte-for-byte.
 - The `.obj` **intermediate is lossy** — a Wavefront `.obj` carries only **geometry** (verts, faces,
   the `o` floor grouping). It cannot carry the **navmesh adjacency graph**: per-triangle neighbor
-  links (`nbr`/`edge`/`edgeClone`), edge flags (one-way / blocking / footstep), floor flags, or
+  links (`nbr`/`edge`/`edgeClone`), the per-TRIANGLE attribute byte (alternate footstep / door strips --
+  carried since; see §2), floor flags, or
   animations (moving platforms).
 - On build, `bgi.build` *reconstructs* adjacency by linking triangles that **share a vertex index**.
   That is correct *within* a floor, but FF9 gives **each floor a disjoint vertex set**, so cross-floor
@@ -34,7 +35,8 @@ property of the representations, not a fixable bug.
 | triangle centers, plane normal/`d` | yes | yes (recompute) |
 | neighbor links over shared vertices | `tri.nbr`/`edge`/`edgeClone` | yes (any edge whose two triangles share both vertex **indices** -- on any floor; imported floors use disjoint vertex sets, so their cross-floor links need the `links` sidecar) |
 | **cross-floor neighbor links** | `tri.nbr` across floors | **NO** — disjoint vertex sets |
-| **edge flags** (one-way, blocking, footstep) | `edge.flags` | **NO** |
+| **triangle attributes** (alternate footstep 0x1000, closed to the player 0x8000 / to NPCs 0x4000) | `tri.triFlags` high byte | **NO** -- but CARRIED: the build gives each rebuilt triangle its donor triangle's attribute (by the `o floor_<N>` floor, the same face, or position; 674/674 stock fields exact) and `usemtl ff9_tri_<hex4>` / `[[surface]]` author them (FORMAT.md, Triangle attributes) |
+| edge flags | `edge.flags` | **NO** -- and nothing to carry: every stock edge flag is 0 (271,497 edges), and the engine reads the TRIANGLE byte, never these |
 | **floor flags**, `floor.org`/`cur` (moving platforms) | `floor.*` | **NO** |
 | **animations** (moving-platform keyframes) | `anms` | **NO** |
 | `charPos`, `activeFloor`/`Tri` | header | **NO** (cheap to carry) |
@@ -65,6 +67,8 @@ b_floor = 1
 b_edge  = [[-120, -2135, 340], [80, -2135, 340]]   # == a_edge → floors physically meet (coincident)
 # A ladder/step/warp seam instead has a_edge != b_edge (two distinct edges to bridge).
 
+# (NEVER BUILT, and superseded: footsteps and blocking live in the per-TRIANGLE attribute byte, which the
+#  build carries from the donor walkmesh.bgi -- every stock edge flag is 0, and the engine never reads them.)
 # Non-default edge semantics (one-way direction, blocking, footstep sound).
 [[edge_flag]]
 floor = 2
@@ -124,7 +128,7 @@ numbered by its own built floors.
 
 | edit | result |
 |---|---|
-| unchanged geometry | identical to original (every seam/flag/anim matches) |
+| unchanged geometry | identical to original (every seam matches; every triangle attribute is carried; walkmesh animations are not) |
 | reshape a floor's **interior** (not its seam edges) | fully preserved |
 | **move/delete a seam edge** | that seam fails to match → **explicit warning** naming the world position to re-anchor; link dropped (reachability then flags it) |
 | **delete or reorder a floor** (`o floor_<N>` block) | every seam between floors still in the `.obj` links; a deleted floor's seams miss, and the warning names the floor |

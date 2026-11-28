@@ -301,6 +301,17 @@ grade_button = "l1"
 hide = ["player", "Vivi", "all"]
 grade = true
 """),
+    # [[surface]] (walkmesh triangle attributes, build._apply_surfaces): no bundled example authors one. vivi-hut's
+    # walkmesh is a 2-triangle quad, so a zone picks whole triangles by centre -- one row by zone, one by floor index.
+    ("surface", """
+[[surface]]
+zone = [[-1400, -2400], [1400, -2400], [1400, -1700], [-1400, -1700]]
+footstep = "alt"
+
+[[surface]]
+floor = 0
+blocks = "none"
+"""),
 ]
 
 # Standalone stub projects (whole tomls, no vivi-hut base) -- for paths a vivi-hut graft can't

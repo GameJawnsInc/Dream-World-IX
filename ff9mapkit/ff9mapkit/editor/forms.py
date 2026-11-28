@@ -328,6 +328,12 @@ PLAYER_SPEC = [
           "one row per entrance -- 'entrance, x, z' or 'entrance, x, z, face' (rows split by ';'). The "
           "arriving door picks its row via the entrance= its gateway wrote; no row = the spawn above. "
           "Imports fill these from the donor's real table automatically"),
+    Field("footstep", "Footstep sound", OPTINT,
+          "the sound id each footfall plays on ordinary floor (default 912, Zidane's; `ff9mapkit sfx-list`)"),
+    Field("footstep_alt", "Alternate footstep sound", OPTINT,
+          "the sound id on ALTERNATE-footstep floor ([[surface]] footstep = \"alt\", or a fork's carried "
+          "surfaces). The default is 912 too, so set it or those surfaces sound like the floor -- stock pairs "
+          "912 with 907, 914 or 923"),
 ]
 
 # one-line purpose for each section, shown at the top of its form (the "what is this" cue).

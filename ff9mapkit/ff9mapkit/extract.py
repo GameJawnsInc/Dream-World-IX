@@ -1115,7 +1115,7 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
     # centroid cascade when none qualifies (a single-spawn field, a frame mismatch, all arrivals off-screen/gated)
     # -> byte-identical there. A synth fork can't reconstruct the per-DOOR table (gateways are retargeted), but
     # the default landing now matches the real field's main arrival instead of a centroid guess.
-    _arrivals, _atable = [], []
+    _arrivals, _atable, _steps = [], [], None
     try:
         _aeb = extract_event_script(field, game=game)
         if _aeb:
@@ -1123,8 +1123,11 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
             # the ATTRIBUTED table (entrance -> placement) -- emitted as [[player.arrival]] rows by the
             # non-verbatim project writers, so a synth fork keeps the donor's per-door arrivals (rung 5)
             _atable = sorted(eventscan.scan_arrival_table(_aeb)["table"], key=lambda r: r["entrance"])
+            # the donor Zidane's footstep pair -> [player] footstep / footstep_alt, so the alternate-footstep floor
+            # the walkmesh carry keeps also SOUNDS different (the template plays 912 on both)
+            _steps = eventscan.scan_player_footsteps(_aeb)
     except Exception:                                         # a missing/odd script just disables the preference
-        _arrivals, _atable = [], []
+        _arrivals, _atable, _steps = [], [], None
     _valid_arr = [p for p in _arrivals if _inb(*p) and _oncam(*p) and _clear(*p) and _in_main(*p)]
     _spawn = None
     if _valid_arr and mcx is not None:                       # the real arrival nearest the visible centre
@@ -1139,6 +1142,7 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
     _spawn = [round(_spawn[0]), round(_spawn[1])]
     meta = {
         "field": folder,
+        "player_footsteps": _steps,
         "bundle": os.path.basename(path),
         "area": area,
         "mapid": mapid,
@@ -1655,6 +1659,10 @@ def _player_block(meta) -> str:
     renders byte-identically to the old ``[player]`` block (regen tomls don't churn)."""
     x, z = meta["player_start"]
     s = f"[player]\nspawn = [{x}, {z}]\n"
+    fs = meta.get("player_footsteps")
+    if fs and (fs["footstep"], fs["footstep_alt"]) != eventscan.TEMPLATE_FOOTSTEPS:
+        s += (f"footstep = {fs['footstep']}          # the donor Zidane's footstep sounds (RunModelCode 16 / 17); the\n"
+              f"footstep_alt = {fs['footstep_alt']}      # alternate one plays on its alternate-footstep floor\n")
     rows = {}
     for r in meta.get("player_arrivals") or []:
         if int(r["entrance"]) >= 0:

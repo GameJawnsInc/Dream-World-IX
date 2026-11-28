@@ -27,6 +27,7 @@ File layout (little-endian; offsets in the header are relative to byte 4):
 
 from __future__ import annotations
 
+import os
 import re
 import struct
 from collections import deque
@@ -1045,8 +1046,39 @@ def quad(corners) -> BgiWalkmesh:
     return build_flat(verts, [(0, 1, 2), (0, 2, 3)])
 
 
+# A walkmesh face's TRIANGLE FLAGS travel in an OBJ as a material name: ``usemtl ff9_tri_1001`` = the raw u16 triFlags
+# in 4 hex digits (stock's own values: 1001 alternate footstep, a001 / 9001 door strip closed to the player, d001 closed
+# to everyone but still a footstep surface; 2001 / 0001 plain). Only the high ATTRIBUTE byte is the author's: the low
+# byte is the engine's state byte (bit 0 = active, toggled by EnablePath / EnablePathTriangle; 0x80 = a runtime
+# "visited" mark), so a tag must end in 01. Any other material name -- Blender's own ``FF9_Floor_00`` -- means "no tag".
+TRI_TAG_PREFIX = "ff9_tri_"
+_TRI_TAG = re.compile(r"ff9_tri_([0-9a-fA-F]{4})$")
+
+
+def tri_tag(flags: int) -> str:
+    """The ``usemtl`` material name that carries ``flags`` (``0x1001`` -> ``ff9_tri_1001``)."""
+    return f"{TRI_TAG_PREFIX}{int(flags) & 0xFFFF:04x}"
+
+
+def parse_tri_tag(name: str, where: str = "") -> int | None:
+    """The triFlags a ``usemtl`` material name carries, or None when it is not a kit tag. Raises ValueError for a tag
+    that is malformed or authors the engine's low state byte (it must be 01)."""
+    if not name.startswith(TRI_TAG_PREFIX):
+        return None
+    m = _TRI_TAG.match(name)
+    if not m:
+        raise ValueError(f"{where}`usemtl {name}`: a walkmesh triangle tag is `{TRI_TAG_PREFIX}` + 4 hex digits "
+                         f"(e.g. ff9_tri_1001 = alternate footstep, ff9_tri_a001 = closed to the player)")
+    v = int(m.group(1), 16)
+    if v & 0xFF != 0x01:
+        raise ValueError(f"{where}`usemtl {name}`: the low byte must be 01 -- it is the engine's own triangle state "
+                         f"(bit 0 = active, toggled by EnablePath; 0x80 = a runtime mark), so a tag sets only the high "
+                         f"attribute byte: {TRI_TAG_PREFIX}{v >> 8:02x}01")
+    return v
+
+
 def _parse_obj(path):
-    """Parse a Wavefront .obj into ``(verts, faces, floor_ids, id_names)`` -- the one OBJ reader.
+    """Parse a Wavefront .obj into ``(verts, faces, floor_ids, id_names, face_flags)`` -- the one OBJ reader.
 
     Each ``o <name>`` (or ``g <name>``, a synonym) selects a floor id; a repeated name reuses its id
     (a REOPENED floor); faces before any object carry id 0, which is also the first-declared object's
@@ -1056,9 +1088,13 @@ def _parse_obj(path):
 
     A multi-word name is kept WHOLE (its words joined by one space): the old tokenizer kept only the
     first word, so ``o upper deck`` and ``o upper ledge`` silently merged into one floor ``upper``. OBJ's
-    multi-group ``g a b`` form therefore names one floor ``a b``."""
-    verts, faces, floor_ids = [], [], []
-    names, cur, next_id = {}, 0, 0
+    multi-group ``g a b`` form therefore names one floor ``a b``.
+
+    ``face_flags`` is per FACE (input order) the triFlags its ``usemtl ff9_tri_<hex4>`` tag carries, or None. As in
+    OBJ, a ``usemtl`` holds for every face after it until the next ``usemtl`` (an ``o``/``g`` does not reset it); any
+    other material name clears it (:func:`parse_tri_tag`)."""
+    verts, faces, floor_ids, face_flags = [], [], [], []
+    names, cur, next_id, tag = {}, 0, 0, None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for lineno, line in enumerate(fh, 1):
             s = line.split()
@@ -1075,12 +1111,34 @@ def _parse_obj(path):
                     names[name] = next_id
                     next_id += 1
                 cur = names[name]
+            elif s[0] == "usemtl":
+                tag = parse_tri_tag(" ".join(s[1:]), f"{os.path.basename(str(path))}:{lineno}: ")
             elif s[0] == "f":
                 idx = [int(tok.split("/")[0]) - 1 for tok in s[1:]]  # 1-based -> 0-based
                 for k in range(1, len(idx) - 1):
                     faces.append((idx[0], idx[k], idx[k + 1]))
                     floor_ids.append(cur)
-    return verts, faces, floor_ids, {i: nm for nm, i in names.items()}
+                    face_flags.append(tag)
+    return verts, faces, floor_ids, {i: nm for nm, i in names.items()}, face_flags
+
+
+def load_obj_face_flags(path) -> list:
+    """Per FACE of a Wavefront .obj walkmesh (input order, as :func:`load_obj_floors` lists them), the triFlags its
+    ``usemtl ff9_tri_<hex4>`` tag sets, or None for an untagged face (see :func:`_parse_obj`)."""
+    return _parse_obj(path)[4]
+
+
+def apply_face_flags(mesh: "BgiWalkmesh", face_flags) -> int:
+    """Stamp per-face triFlags (``face_flags[i]`` for INPUT face ``i``; None = leave as is) onto a mesh :func:`build`
+    made, following its floor-major regroup (``mesh.source_face``). Returns how many triangles were stamped."""
+    src = getattr(mesh, "source_face", None) or list(range(len(mesh.tris)))
+    n = 0
+    for t, tri in enumerate(mesh.tris):
+        fl = face_flags[src[t]] if src[t] < len(face_flags) else None
+        if fl is not None:
+            tri.tri_flags = int(fl)
+            n += 1
+    return n
 
 
 def load_obj_floors(path):
@@ -1091,7 +1149,7 @@ def load_obj_floors(path):
     indices are file-global). Faces with >3 verts are fan-triangulated; refs may be ``a/b/c``. A
     multi-word name is kept whole (see :func:`_parse_obj`).
     """
-    verts, faces, floor_ids, _names = _parse_obj(path)
+    verts, faces, floor_ids, _names, _tags = _parse_obj(path)
     return verts, faces, floor_ids
 
 
@@ -1106,7 +1164,7 @@ def obj_built_floor_donors(path) -> list:
     rebuild renumbers: delete ``floor_1`` of three and ``floor_2`` becomes built floor 1. A single unnamed
     floor (the flat re-export writes no ``o`` line) is the donor's floor 0. Anything else -- a floor the
     author added or renamed -- is None. The same numbering as :func:`obj_floor_names`."""
-    _v, _f, floor_ids, names = _parse_obj(path)
+    _v, _f, floor_ids, names, _tags = _parse_obj(path)
     order = []
     for fid in floor_ids:
         if fid not in order:
@@ -1125,7 +1183,7 @@ def obj_floor_names(path) -> list:
     with no faces takes no index, faces before the first ``o`` belong to the first-declared object, a
     reopened name rejoins its floor, and ``g`` is a synonym for ``o``. ``None`` for a floor no ``o``/``g``
     line named (an OBJ with no objects is one unnamed floor)."""
-    _verts, _faces, floor_ids, id_names = _parse_obj(path)
+    _verts, _faces, floor_ids, id_names, _tags = _parse_obj(path)
     order: list = []
     for fid in floor_ids:
         if fid not in order:
@@ -1144,8 +1202,12 @@ def obj_to_bgi(path, **kwargs) -> bytes:
 
     Multiple ``o``/``g`` objects => a multi-floor world-frame walkmesh (:func:`build`, org=0); a
     single object => the legacy flat builder (:func:`build_flat`), so existing output is unchanged.
+    ``usemtl ff9_tri_<hex4>`` tags set their faces' triangle flags (:func:`apply_face_flags`).
     """
-    verts, faces, floor_ids = load_obj_floors(path)
+    verts, faces, floor_ids, _names, face_flags = _parse_obj(path)
     if len(set(floor_ids)) > 1:
-        return build(verts, faces, floor_ids=floor_ids).to_bytes()
-    return build_flat(verts, faces, **kwargs).to_bytes()
+        mesh = build(verts, faces, floor_ids=floor_ids)
+    else:
+        mesh = build_flat(verts, faces, **kwargs)
+    apply_face_flags(mesh, face_flags)
+    return mesh.to_bytes()

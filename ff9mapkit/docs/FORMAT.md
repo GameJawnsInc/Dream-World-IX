@@ -16,6 +16,7 @@ ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
 [`[[camera]]` + `[[camera_zone]]`](#camera--camera_zone-optional--multiple-camera-angles) ·
 [`[[layers]]`](#layers-background-overlays-back-to-front) ·
 [`[walkmesh]`](#walkmesh) ·
+[`[[surface]]`](#surface-optional-repeatable--footstep-surfaces-and-door-strips) ·
 [`[photo]`](#photo-optional--player-photo-mode)
 
 **Content** —
@@ -284,6 +285,72 @@ re-check any hand-written triangle id (`[field] walkmesh_tri_toggles`, an `expr:
   floors: 0 'ground' tris 0-7 | 1 'terrace' tris 8-15   floor-major: yes
 ```
 
+### Triangle attributes (footstep surfaces and door strips)
+
+Each walkmesh triangle carries an **attribute byte** the engine reads in three places:
+
+| attribute | bit (in the u16 triFlags) | effect |
+|---|---|---|
+| alternate footstep | `0x1000` | a footfall on it plays the actor's **second** footstep sound (`[player] footstep_alt`) instead of the first |
+| closed to the player | `0x8000` | the player cannot step onto it (stock's door strips: `0xA001` across Dali's doorways) — NPCs and the player's scripted walks under a cutscene still can |
+| closed to NPCs | `0x4000` | every actor but the player is kept off it |
+
+(`0x2000` marks a normal footstep in stock data but nothing reads it.) The two "closed" bits only take effect while the
+field's triangle mask allows them: the mask is 0 when a field loads, the template's Main_Init sets 255 when it grants
+control, and the after-battle handler sets it again (127 while the player is locked, 255 with the grant).
+
+- **A fork keeps its donor's attributes.** A `[walkmesh] obj` built next to the donor's `walkmesh.bgi` (every import writes
+  one) gets each triangle's attribute from the donor triangle it came from. The `o floor_<N>` name decides first:
+  stock sets these per floor, so every face you keep (or add) under a uniform donor floor's name takes its attribute,
+  wherever you move it. Otherwise the same face (moved in place or as a whole), else the donor triangles under it.
+  `walkmesh verify` prints the counts; a triangle that matches nothing gets none and the build says how many. The
+  import also writes the donor Zidane's footstep pair into `[player] footstep` / `footstep_alt`, so the carried
+  alternate floor sounds different (Dali: 912 / 907).
+- **Tag faces in the `.obj`** with a material name `usemtl ff9_tri_<hex4>` — the raw triFlags, stock's own values: `1001`
+  alternate footstep, `a001` / `9001` closed to the player (plain / alternate footstep), `d001` closed to everyone,
+  `2001` plain. The last two hex digits must be `01` (the low byte is the engine's state). As in any OBJ, a `usemtl`
+  holds until the next one; any other material name ends it. A tag beats the fork carry.
+- **Or mark them in the toml** with [`[[surface]]`](#surface-optional-repeatable--footstep-surfaces-and-door-strips) rows,
+  which apply last.
+
+---
+
+## `[[surface]]` (optional, repeatable) — footstep surfaces and door strips
+
+Marks walkmesh triangles with an attribute (see [Triangle attributes](#triangle-attributes-footstep-surfaces-and-door-strips)).
+Rows apply in file order, after the fork carry and any `.obj` tags, and keep the attribute bits they don't set.
+It lives in the `field.toml` (not under `[walkmesh]`, which a Blender `scene.toml` replaces wholesale).
+
+| key | meaning |
+|---|---|
+| `floor` | OPTIONAL: only this floor — its index (`0`, `1`, …) or its `o` name in the `.obj` |
+| `zone` | OPTIONAL: only triangles whose **centre** is inside this world-XZ polygon `[[x, z], …]` (3+ points). A triangle is marked whole; the build warns when the zone cuts through triangles — split the walkmesh where the surface changes for an exact edge. |
+| `footstep` | `"alt"` (the alternate footstep) or `"normal"` |
+| `blocks` | `"player"` (a door strip), `"npc"`, `"both"`, or `"none"` (open it) |
+
+Neither `floor` nor `zone` marks every triangle. At least one of `footstep` / `blocks` is required. A `[walkmesh] bgi`
+ships byte for byte, so rows there are refused (build it from its `.obj`); a BG-borrow field has no walkmesh of its own.
+
+```toml
+[player]
+footstep_alt = 907          # else the template plays 912 on both: an "alt" surface would sound like the floor
+
+[[surface]]                 # the wooden bridge
+zone = [[-300, -900], [300, -900], [300, -1500], [-300, -1500]]
+footstep = "alt"
+
+[[surface]]                 # the door strip in front of the back exit: walk out only through the gateway's cutscene
+floor = "doorway"
+blocks = "player"
+```
+
+The build warns when the player's spawn or an arrival sits on a triangle closed to him (he can leave it, never come
+back), when a gateway's zone lies only on such triangles, when an NPC stands on a triangle closed to NPCs (on a
+BG-borrow fork too, against the real walkmesh), and when the alternate-footstep triangles would play the same sound as
+the floor. Kit NPC routing and the cutscene stall check (NPC cutscene walks, `[behavior]` `route = "auto"`) treat a
+triangle closed to NPCs as a wall; the player's own cutscene walks do not (only 0x8000 bars him, and the cutscene
+lifts it).
+
 ---
 
 ## `[player]` (optional)
@@ -293,6 +360,8 @@ re-check any hand-written triangle id (`[field] walkmesh_tri_toggles`, an `expr:
 | `spawn` | `[x, z]` where the player appears on entry (the DEFAULT arrival — see `[[player.arrival]]` for per-door spots). |
 | `face` | OPTIONAL spawn facing (0..255; 0=south, 64=west, 128=north, 192=east — the same compass `[[npc]]`/chest `face` uses). Absent = the template default (0). |
 | `model` | **re-skin who you WALK as** — a model **id**, an exact **GEO name** (`"GEO_NPC_F0_MOG"` the Moogle PC), or an archetype/model name resolved via the Info Hub catalog (the same join `[[npc]] model` uses). Its movement clips (idle/walk/run/turn) auto-resolve. This is the build-side complement to `import --swap-player`. **Movement clips only** — a field that scripts player gestures would glitch, so it's free-roam-only. |
+| `footstep` | OPTIONAL sound id each footfall plays on ordinary floor (default **912**, Zidane's; `ff9mapkit sfx-list`). Patches the player's footstep registrations (`RunModelCode` 16). |
+| `footstep_alt` | OPTIONAL sound id on an **alternate-footstep** triangle (`[[surface]] footstep = "alt"`, or a fork's carried surfaces) — `RunModelCode` 17. The template's default is 912 too, so set it or those surfaces are inaudible (the build warns); stock pairs 912 with 907, 914 or 923. An import writes the donor Zidane's own pair here. **Synth-only** — a verbatim fork's player is the donor's own (the lint says it is ignored). The registrations are keyed to Zidane's walk/run clip ids, so a `model` re-skin with other clips may play none (read from the engine source, not checked in-game). After a battle the field re-registers them (the engine wipes them on every field load). |
 | `locked_entrances` | `[entrance, …]` — arrive with control **withheld** at these entrance ids (the values a warp's `entrance =` sets). Stock's own arrive-locked mechanism: the engine zeroes control on every field load and the field's grant is simply **gated off** for these entrances — race-free, no timing dance. The unlock is an `[[on_entry]]` hook covering each locked entrance (no `requires_*` gates; its `entrance` absent or matching — **prefer `entrance`-gated**, so the beat stays off plain entries), which the build gives a control-grant tail; validate requires coverage, else the player would arrive frozen forever. Use for chained cutscenes: the departing scene sets `then_warp`, the destination locks that entrance and plays its own entry beat. Synth-only (a verbatim donor keeps its own grant logic). |
 | `shadow` | OPTIONAL blob shadow under the player. Absent/`true` = the **stock** shadow for the model it wears (after any `model` re-skin): the size + darkness the shipping fields' MapConfigData gives that model, census in `_shadowparams.py` (Zidane `(9, 4)`). `false` = none. `{ size = N, intensity = N }` overrides either (size 0–255, the quad is 14·size × 12·size units; intensity 0–15, stock is mostly 3–4). **Intensity stops at 15 because the engine's blob colour wraps after it.** The op carries `intensity << 3` in one byte, but `SetRenderer` draws the blob in colour `(amp × 2) & 0xFF`, so 16–31 would draw exactly as 0–15: 16 draws no shadow at all, and 31 draws the same as 15 (checked in-game: `studies/actor-shadow/intensity_wrap.py`). Validate refuses 16–31 and names the model's census value. The census itself keeps stock's own 16 on two accessory models (200, 488), which wraps the same way in stock, so an absent key still matches stock. Emitted as `SetShadowSize` + `SetShadowAmplifier`, the two engine calls the MCF would make — a kit field ships no MCF, which is why its actors had no shadow. On a field that ships `[field] mapconfig` its MCF shadows every actor itself, so `false` there is stock's `DisableShadow` (kept off after every jump and ladder climb: the engine turns a jumper's shadow back on when it lands, and the kit switches it off again at the end of the move -- during the landing animation it shows) and a `{ size, intensity }` table is ignored (build warning). |
 

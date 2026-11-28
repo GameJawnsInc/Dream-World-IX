@@ -705,10 +705,13 @@ def region_goal(wmesh, polygon, *, clearance=None, step: float = 24.0):
 
 #: The triFlags high-byte bit the engine refuses to the CONTROLLED player: WalkMesh.BGI_findAccessibleTriangle
 #: (and RadiusValid, which walls such an edge at his radius like any other) tests ``(triFlags >> 8) &
-#: attributeMask & 0x80``, and ``attributeMask`` is 255 in play -- a script lowers it to 127
-#: (SetTriangleFlagMask) only for its own scripted walk through a door. 0x40 is the same bar for everyone
-#: else, and a triangle whose low bit is clear is closed to all.
+#: attributeMask & 0x80``. ``attributeMask`` is the field-wide byte SetTriangleFlagMask (0x27) sets: it is 0 when a
+#: field loads (FieldMap.cs:432 builds a fresh BGI_DEF) and on the return from a battle, until the field's script
+#: sets it -- stock and the kit's template set 255 when they grant control and 127 for a scripted walk through a door
+#: (WalkMesh.cs:1690's 255 is the private mask of the legacy path, not this one). 0x40 is the same bar for every
+#: other actor, and a triangle whose low bit is clear is closed to all.
 TRI_PLAYER_CLOSED = 0x80
+TRI_NPC_CLOSED = 0x40
 
 
 class PlayerWalkmesh:
@@ -722,23 +725,25 @@ class PlayerWalkmesh:
     every edge an open triangle shares with one is a WALL (:meth:`distance_to_boundary`), which is all
     :func:`route`, :func:`route_avoiding` and :func:`region_goal` ask of a walkmesh.
 
-    An explicit wrapper, not a change to the router: an NPC is not the controlled player (its bar is 0x40),
-    so the kit's build-time routing keeps the raw mesh. ``mask`` is the attributeMask to assume; ``opened``
-    triangles count as open whatever their flags (:meth:`standing_at`).
+    An explicit wrapper, not a change to the router. ``bar`` is the attribute bit that closes a triangle to the
+    actor walking it: 0x80 for the controlled player (the default), 0x40 for an NPC (:func:`npc_view`, which the
+    kit's build-time NPC routing uses). ``mask`` is the attributeMask to assume; ``opened`` triangles count as open
+    whatever their flags (:meth:`standing_at`).
 
     ``closed`` (opt-in) is the triangles a SCRIPT has closed since the field loaded -- ``EnablePathTriangle(n, 0)``, or
     every triangle of a floor under ``EnablePath(floor, 0)`` -- which the bytes on disk cannot show: shut to him like
     a door strip (no floor; their shared edges are walls), and never opened by :meth:`standing_at`, since no walk of
     his own takes him onto one (stock 116's fallen plank, triangle 217 after its ip923; research/o2_design.md H5)."""
 
-    def __init__(self, wmesh, mask: int = 0xFF, opened=(), closed=()):
+    def __init__(self, wmesh, mask: int = 0xFF, opened=(), closed=(), bar: int = TRI_PLAYER_CLOSED):
         from ..scene import bgi
         self.mesh = wmesh
         self.mask = mask
+        self.bar = bar
         tris = wmesh.tris
         self.forced = frozenset(int(i) for i in closed)
         self.closed = frozenset(i for i, t in enumerate(tris) if i in self.forced or (
-            i not in opened and (not t.tri_flags & 1 or (t.tri_flags >> 8) & mask & TRI_PLAYER_CLOSED)))
+            i not in opened and (not t.tri_flags & 1 or (t.tri_flags >> 8) & mask & bar)))
         wv = wmesh.world_verts()
         self._floor = wmesh._tri_floor()
         walls: dict = {}
@@ -759,6 +764,40 @@ class PlayerWalkmesh:
             if ti not in self.closed:
                 return self._floor.get(ti, self.mesh.tris[ti].floor_ndx)
         return None
+
+    def floors_at(self, x, z):
+        """EVERY floor of an OPEN triangle under (x, z), ascending -- :meth:`BgiWalkmesh.floors_at` minus the closed
+        triangles. Without it the route sweeps fall back to a one-floor shim that calls every floor change a wall."""
+        return sorted({self._floor.get(ti, self.mesh.tris[ti].floor_ndx)
+                       for ti in self.mesh.tris_at(x, z) if ti not in self.closed})
+
+    def seam_edges_xz(self) -> dict:
+        """The cross-floor seam edges between two OPEN triangles, in :meth:`BgiWalkmesh.seam_edges_xz`'s shape
+        (``{(fa, fb): [((ax, az), (bx, bz)), ...]}``, ``fa < fb``): a seam into a closed triangle is no crossing."""
+        from ..scene import bgi
+        if getattr(self, "_seams", None) is None:
+            tris, wv, nv = self.mesh.tris, self.mesh.world_verts(), len(self.mesh.world_verts())
+            seams, seen = {}, set()
+            for ti, t in enumerate(tris):
+                if ti in self.closed:
+                    continue
+                fa = self._floor.get(ti, t.floor_ndx)
+                for k in range(3):
+                    nb = t.nbr[k]
+                    if nb < 0 or nb >= len(tris) or nb in self.closed:
+                        continue
+                    fb = self._floor.get(nb, tris[nb].floor_ndx)
+                    key = (min(ti, nb), max(ti, nb))
+                    if fb == fa or key in seen:
+                        continue
+                    seen.add(key)
+                    i, j = bgi.SLOT_PAIRS[k]
+                    a, b = int(t.vtx[i]), int(t.vtx[j])
+                    if 0 <= a < nv and 0 <= b < nv:
+                        seams.setdefault((min(fa, fb), max(fa, fb)), []).append(
+                            ((wv[a][0], wv[a][2]), (wv[b][0], wv[b][2])))
+            self._seams = seams
+        return self._seams
 
     def distance_to_boundary(self, x, z):
         """Min XZ distance from (x, z) to a wall of its floor -- a mesh boundary or the edge of a closed
@@ -784,4 +823,17 @@ class PlayerWalkmesh:
                 if n in shut and n not in strip:
                     strip.add(n)
                     todo.append(n)
-        return PlayerWalkmesh(self.mesh, self.mask, opened=strip, closed=self.forced) if strip else self
+        return (PlayerWalkmesh(self.mesh, self.mask, opened=strip, closed=self.forced, bar=self.bar)
+                if strip else self)
+
+
+def npc_view(wmesh):
+    """The walkmesh as an NPC may walk it: :class:`PlayerWalkmesh` with the NPC bar (0x40), so a route keeps out of
+    an authored "closed to NPCs" strip (``[[surface]] blocks = "npc"`` / ``"both"``) instead of sending the NPC to
+    press into it forever. A mesh with no NPC-closed triangle comes back UNCHANGED -- the raw mesh every route used
+    before -- so existing routes cannot move. (The NPC bar holds under the conductor's 127 cutscene mask too: 127
+    lifts only the player's 0x80.)"""
+    tris = getattr(wmesh, "tris", None)
+    if not tris or not any((t.tri_flags >> 8) & TRI_NPC_CLOSED for t in tris):
+        return wmesh
+    return PlayerWalkmesh(wmesh, bar=TRI_NPC_CLOSED)

@@ -1316,6 +1316,7 @@ def validate(project: FieldProject) -> list[str]:
     _validate_sps_blocks(project, problems)
     _validate_music(project, problems)
     _validate_verbatim_retarget(project, problems)
+    _validate_surfaces(project, problems)
     _validate_folklore(project, problems)
     _validate_summon(project, problems)
     story_names = _story_names(project)
@@ -4196,6 +4197,11 @@ def lint_player_arrivals(project: FieldProject) -> list:
         if dead:
             out.append(f"{' + '.join(dead)} are IGNORED on a verbatim fork -- the donor .eb carries its own "
                        f"real per-door arrival table (use [[logic_edit]] to move a donor arrival)")
+        steps = [f"[player] {k}" for k in ("footstep", "footstep_alt") if player.get(k) is not None]
+        if steps:
+            out.append(f"{' + '.join(steps)} {'is' if len(steps) == 1 else 'are'} IGNORED on a verbatim fork -- its "
+                       f"player is the donor's own, with the donor's footstep sounds (re-registered by the donor's "
+                       f"own after-battle code)")
         return out
     fid = project.field.get("id")
     if rows and fid is not None:
@@ -5237,17 +5243,344 @@ class _WalkIndex:
             out.append((ti, wa * a[1] + wb * b[1] + (1.0 - wa - wb) * c[1]))
         return out
 
-    def level(self, x, y, z) -> list:
+    def level(self, x, y, z, max_dy=None) -> list:
         """The tris a point at (x, y, z) stands on: those at (x, z) on the LEVEL nearest height ``y`` (ties kept).
         The level pick is what tells XZ-stacked floors apart (a balcony over the ground floor): swapping two stacked
-        floors' faces keeps every tri id over the same XZ, and only the height says the id changed level."""
+        floors' faces keeps every tri id over the same XZ, and only the height says the id changed level.
+        ``max_dy``: none when even the nearest level is farther than that from ``y`` (a mesh with ONE level there
+        would otherwise call any height its own)."""
         hits = self.at(x, z)
         if not hits:
             return []
         best = min(abs(h - y) for _t, h in hits)
+        if max_dy is not None and best > max_dy:
+            return []
         return [t for t, h in hits if abs(h - y) <= best + 1.0]
 
 
+# THE TRIANGLE ATTRIBUTE BYTE -- the high byte of a walkmesh triangle's u16 triFlags (Memoria Global/BGI.cs:103-119).
+# Only three of its bits have an engine reader: STEP2 picks the actor's alternate footstep sound (FF9Snd.cs:1356-1360,
+# unmasked); CPC closes the triangle to the CONTROLLED actor and NPC closes it to every other actor (WalkMesh.cs:
+# 1144-1170), both ANDed with the field-wide mask SetTriangleFlagMask (0x27) sets -- 0 at every field load. STEP1 has no
+# reader (stock's common 0x2001 behaves as 0x0001). The LOW byte is the engine's own state (bit 0 = active, toggled by
+# EnablePath/EnablePathTriangle; 0x80 = a runtime "visited" scratch mark), so the kit authors and carries only the
+# attribute byte and always ships the low byte as 0x01.
+TRI_ATTR_CPC = 0x80            # closed to the player
+TRI_ATTR_NPC = 0x40            # closed to everyone else
+TRI_ATTR_STEP1 = 0x20          # the normal-footstep marker (no engine reader)
+TRI_ATTR_STEP2 = 0x10          # the alternate footstep
+TRI_LOW_ACTIVE = 0x01
+
+
+def tri_attr(flags: int) -> int:
+    """The attribute byte of a triFlags word."""
+    return (int(flags) >> 8) & 0xFF
+
+
+def _carry_tri_attributes(mesh, donor, built_floor_donors=None, named=None, trace=None) -> dict:
+    """THE ATTRIBUTE CARRY: give each triangle of a REBUILT fork walkmesh (``[walkmesh] obj``) the attribute byte of
+    the donor triangle it came from -- alternate footsteps and door strips -- instead of ``bgi.build``'s uniform 0x0001.
+    Without it a reshaped fork silently loses every footstep surface and door strip its donor had.
+
+    ``built_floor_donors[f]`` is the donor floor built floor ``f`` came from (:func:`bgi.obj_built_floor_donors`; None
+    when unknown); ``named[f]`` says that came from an explicit ``o floor_<N>`` name rather than the one-unnamed-floor
+    convention (which reads any single unnamed floor as donor floor 0, true only of a single-floor donor). Per built
+    triangle ``u`` on floor ``f`` with donor floor ``d``:
+
+    * ``d`` NAMED -- the name is the author's word (both exporters keep it through every edit). A UNIFORM donor floor
+      (stock authored these bits per floor: 1989 of the 2018 floors of the 674 stock walkmeshes) gives its attribute
+      to every face named into it, wherever the face moved and whatever it now lies over -- a door strip pulled in
+      with its wall stays a strip, and a face added to the room over a deleted strip stays room (FLOOR). On a MIXED
+      donor floor: the donor triangle with the same vertex-index set if it is on ``d`` and the face still stands on it
+      or moved RIGIDLY (every vertex by one vector: a wall pulled in with its strip; a renumbering coincidence under
+      the same indices is not rigid) (FACE) -- else the floor-``d`` donor triangles under the built centroid when they
+      agree (POSITION); never another floor's.
+    * ``d`` unknown or only by convention -- the same face (FACE), else the donor triangles under the centroid when
+      they agree (POSITION), else, with no donor evidence at all, a uniform conventional floor's attribute (FLOOR).
+    * Otherwise the triangle keeps the default (no attribute) and is counted ``unresolved`` (the build warns).
+
+    THE SAME FACE otherwise is the donor triangle with the same vertex-index set (the editable re-export writes the
+    donor's vertices in donor order, so an unedited or vertex-moved face keeps it), accepted only if the two still
+    stand on each other AT THEIR LEVEL (either one's centroid is on the other, within _CARRY_LEVEL_DY of its height): a mesh
+    another tool RE-NUMBERED shares index sets by coincidence -- with a floor stacked over it, even straight overhead --
+    and a coincidence must not carry a door strip. Gate (studies/walkmesh-attrs/carry_gate.py): every stock walkmesh
+    unedited, renumbered, nudged, unnamed, with an attribute floor moved 250u, or with floor 0 deleted -- 0 wrong.
+
+    The low byte is always 0x01 (see the TRI_ATTR block): a donor's inactive walkmesh-animation frames (fields 404
+    and 2930) load ACTIVE, as every rebuilt triangle did before. Mutates ``mesh`` in place and returns the counts
+    ``{"floor", "face", "position", "unresolved", "tris", "donor_attrs"}`` (donor_attrs = the set of attribute bytes
+    the donor uses). A donor with no attribute on any triangle (every kit-built mesh) has nothing to carry: the
+    rebuild's default already matches it, and no geometry is indexed. ``trace`` (a list) receives each triangle's
+    rule ("floor" / "face" / "position" / None) in order -- the stock gate's per-triangle receipt."""
+    d_attr = [tri_attr(t.tri_flags) for t in donor.tris]
+    if not any(d_attr):
+        return {"floor": 0, "face": 0, "position": 0, "unresolved": 0, "tris": len(mesh.tris), "donor_attrs": {0}}
+    D, B = _WalkIndex(donor), _WalkIndex(mesh)
+    dwv, bwv = donor.world_verts(), mesh.world_verts()
+
+    def stands(t, u, c) -> bool:
+        """Do donor tri ``t`` and built tri ``u`` stand on each other AT THEIR LEVEL (within _CARRY_LEVEL_DY)?"""
+        dc = D.centroid(t)
+        return bool(c and dc and (t in D.level(*c, max_dy=_CARRY_LEVEL_DY) or u in B.level(*dc, max_dy=_CARRY_LEVEL_DY)))
+
+    def rigid(t, u) -> bool:
+        """Is built tri ``u`` donor tri ``t`` moved rigidly -- every shared vertex index shifted by one vector? A moved
+        face is; a renumbering coincidence (unrelated positions under the same indices) is not."""
+        ks = list(B.vset[u])
+        if not all(0 <= k < len(dwv) and k < len(bwv) for k in ks):
+            return False
+        ds = [tuple(bwv[k][i] - dwv[k][i] for i in range(3)) for k in ks]
+        return all(abs(a - b) <= 2 for dv in ds[1:] for a, b in zip(dv, ds[0]))
+    floor_vals: dict = {}
+    for t, fi in D.floor_of.items():
+        floor_vals.setdefault(fi, set()).add(d_attr[t])
+    uniform = {fi: next(iter(v)) for fi, v in floor_vals.items() if len(v) == 1}
+    by_vset: dict = {}
+    for t, vs in enumerate(D.vset):
+        by_vset[vs] = None if vs in by_vset else t          # a duplicated face is ambiguous: never match it
+    stats = {"floor": 0, "face": 0, "position": 0, "unresolved": 0, "tris": len(mesh.tris),
+             "donor_attrs": set(d_attr)}
+    bfd, nmd = list(built_floor_donors or ()), list(named or ())
+
+    for u, tri in enumerate(mesh.tris):
+        f = B.floor_of.get(u)
+        d = bfd[f] if f is not None and f < len(bfd) else None
+        if d is not None and d not in floor_vals:
+            d = None                                       # a floor_<N> the donor never had: no word at all
+        is_named = d is not None and f < len(nmd) and bool(nmd[f])
+        c = B.centroid(u)
+        t_idx = by_vset.get(B.vset[u])                    # the same-index face, unguarded
+        t_face = t_idx if t_idx is not None and stands(t_idx, u, c) else None   # ...kept if they stand on each other
+        pos = D.level(*c) if c else []
+        attr, how = None, None
+        if is_named:
+            if d in uniform:
+                attr, how = uniform[d], "floor"
+            elif t_idx is not None and D.floor_of.get(t_idx) == d and (t_face is not None or rigid(t_idx, u)):
+                attr, how = d_attr[t_idx], "face"          # index set AND name agree, and it overlaps or moved rigidly
+            else:
+                vals = {d_attr[t] for t in pos if D.floor_of.get(t) == d}
+                if len(vals) == 1:
+                    attr, how = vals.pop(), "position"
+        else:
+            if t_face is not None:
+                attr, how = d_attr[t_face], "face"
+            else:
+                vals = {d_attr[t] for t in pos}
+                if len(vals) == 1:
+                    attr, how = vals.pop(), "position"
+                elif not pos and d is not None and d in uniform:
+                    attr, how = uniform[d], "floor"         # no donor evidence: a face added to the conventional floor
+        if trace is not None:
+            trace.append(how)
+        if attr is None:
+            stats["unresolved"] += 1
+            continue
+        tri.tri_flags = (attr << 8) | TRI_LOW_ACTIVE
+        stats[how] += 1
+    return stats
+
+
+SURFACE_FOOTSTEP = {"alt": (TRI_ATTR_STEP2, TRI_ATTR_STEP1), "normal": (TRI_ATTR_STEP1, TRI_ATTR_STEP2)}   # (set, clear)
+SURFACE_BLOCKS = {"player": (TRI_ATTR_CPC, TRI_ATTR_NPC), "npc": (TRI_ATTR_NPC, TRI_ATTR_CPC),
+                  "both": (TRI_ATTR_CPC | TRI_ATTR_NPC, 0), "none": (0, TRI_ATTR_CPC | TRI_ATTR_NPC)}
+
+
+_SURFACE_ON_BGI = ("[[surface]] cannot change a `[walkmesh] bgi`: that file ships byte for byte, as the donor wrote "
+                   "it. Build the walkmesh from its .obj (`[walkmesh] obj = \"walkmesh.obj\"`, which `import "
+                   "--editable` writes; the donor's footstep surfaces and door strips are carried onto it) and the "
+                   "rows apply there.")
+
+
+def _validate_surfaces(project: FieldProject, problems: list) -> None:
+    """OFFLINE check of the ``[[surface]]`` rows (their shape, and a walkmesh they can apply to) and of the
+    ``[player] footstep`` / ``footstep_alt`` sound ids."""
+    pl = project.raw.get("player") or {}
+    for key in ("footstep", "footstep_alt"):
+        v = pl.get(key)
+        if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 0xFFFF):
+            problems.append(f"[player] {key} = {v!r}: a sound id 0-65535 (`ff9mapkit sfx-list`; stock footsteps "
+                            f"use 907, 912, 914, 915, 923)")
+    rows = project.raw.get("surface")
+    if rows is None:
+        return
+    if not isinstance(rows, list):
+        problems.append("[[surface]] must be an array of tables ([[surface]] rows)")
+        return
+    for i, row in enumerate(rows):
+        problems.extend(_surface_problems(row, i))
+    if rows and project.field.get("borrow_bg"):
+        problems.append("[[surface]]: a BG-borrow field ships no walkmesh of its own (it runs the real one), so "
+                        "there is nothing to mark")
+    elif rows and (project.raw.get("walkmesh") or {}).get("bgi"):
+        problems.append(_SURFACE_ON_BGI)
+
+
+def _surface_problems(row, i) -> list:
+    """Offline shape check of one ``[[surface]]`` row (the build refuses what this reports)."""
+    p, where = [], f"[[surface]] #{i + 1}"
+    if not isinstance(row, dict):
+        return [f"{where}: must be a table"]
+    if row.get("footstep") is None and row.get("blocks") is None:
+        p.append(f"{where}: sets nothing -- give it `footstep` (\"alt\" / \"normal\") and/or `blocks` "
+                 f"(\"player\" / \"npc\" / \"both\" / \"none\")")
+    if row.get("footstep") is not None and row["footstep"] not in SURFACE_FOOTSTEP:
+        p.append(f"{where}: footstep = {row['footstep']!r} -- use \"alt\" (the alternate footstep sound) or \"normal\"")
+    if row.get("blocks") is not None and row["blocks"] not in SURFACE_BLOCKS:
+        p.append(f"{where}: blocks = {row['blocks']!r} -- use \"player\", \"npc\", \"both\" or \"none\"")
+    fl = row.get("floor")
+    if fl is not None and not (isinstance(fl, str) or (isinstance(fl, int) and not isinstance(fl, bool) and fl >= 0)):
+        p.append(f"{where}: floor = {fl!r} -- a floor index (0, 1, ...) or the floor's `o` name in the .obj")
+    zone = row.get("zone")
+    if zone is not None:
+        ok = isinstance(zone, list) and len(zone) >= 3 and all(
+            isinstance(pt, (list, tuple)) and len(pt) == 2 and all(isinstance(c, (int, float)) for c in pt)
+            for pt in zone)
+        if not ok:
+            p.append(f"{where}: zone must be 3 or more [x, z] world points (a polygon on the floor)")
+    return p
+
+
+def _apply_surfaces(project: FieldProject, mesh, floor_names, warnings) -> int:
+    """Apply the field's ``[[surface]]`` rows, in file order, to a built walkmesh: each row picks triangles by
+    ``floor`` (a built floor index, or the floor's ``o`` name in the .obj) and/or ``zone`` (a world-XZ polygon: a
+    triangle is in when its CENTROID is -- it takes the surface whole), every triangle when it gives neither, and
+    sets their attribute byte -- ``footstep`` = "alt" / "normal", ``blocks`` = "player" / "npc" / "both" / "none".
+    Other attribute bits are kept. Returns how many rows applied; warns for a row that picks no triangle or whose
+    zone cuts through triangles."""
+    rows = project.raw.get("surface") or []
+    names = list(floor_names or ())
+    wv = mesh.world_verts()
+    for i, row in enumerate(rows):
+        probs = _surface_problems(row, i)
+        if probs:
+            raise BuildError(probs[0])
+        fl, zone = row.get("floor"), row.get("zone")
+        if isinstance(fl, str):
+            if fl not in names:
+                raise BuildError(f"[[surface]] #{i + 1}: floor = {fl!r} names no floor of the walkmesh (its floors: "
+                                 f"{', '.join(repr(n) for n in names if n) or 'unnamed'}) -- use the `o` name or an index")
+            fl = names.index(fl)
+        poly = [(float(x), float(z)) for x, z in zone] if zone else None
+        picked, cut = [], 0
+        for fi, floor in enumerate(mesh.floors):
+            if fl is not None and fi != fl:
+                continue
+            for t in floor.tri_ndx_list:
+                tri = mesh.tris[t]
+                pts = [wv[v] for v in tri.vtx]
+                if poly is not None:
+                    cx, cz = sum(p[0] for p in pts) / 3.0, sum(p[2] for p in pts) / 3.0
+                    if not _pathfind._in_poly(cx, cz, poly):
+                        continue
+                    # a corner ON the zone's edge is inside (a zone drawn along the triangle edges cuts nothing);
+                    # the even-odd test alone calls half of those boundary corners outside
+                    cut += not all(_pathfind.poly_gap(p[0], p[2], poly) <= 1.0 for p in pts)
+                picked.append(tri)
+        if fl is not None and fl >= len(mesh.floors):
+            raise BuildError(f"[[surface]] #{i + 1}: floor = {fl} but the walkmesh has {len(mesh.floors)} floor(s)")
+        set_bits = clear_bits = 0
+        for key, table in (("footstep", SURFACE_FOOTSTEP), ("blocks", SURFACE_BLOCKS)):
+            if row.get(key) is not None:
+                s, c = table[row[key]]
+                set_bits, clear_bits = set_bits | s, clear_bits | c
+        for tri in picked:
+            attr = (tri_attr(tri.tri_flags) & ~clear_bits) | set_bits
+            tri.tri_flags = (attr << 8) | TRI_LOW_ACTIVE
+        if warnings is not None:
+            if not picked:
+                warnings.append(f"[[surface]] #{i + 1}: picks no triangle (no triangle's centre is inside its zone"
+                                f"{' on that floor' if fl is not None else ''}) -- it changes nothing")
+            elif cut:
+                warnings.append(f"[[surface]] #{i + 1}: its zone cuts through {cut} triangle(s); each takes the surface "
+                                f"whole (its centre is inside). Split the walkmesh where the surface changes for an "
+                                f"exact edge.")
+    return len(rows)
+
+
+def _lint_tri_attributes(project: FieldProject, wmesh, warnings: list) -> None:
+    """Warnings for content the walkmesh's triangle attributes defeat (silent until something reads them):
+
+    * the player's spawn / an arrival on a triangle closed to him -- he can step off it but never back on;
+    * a gateway zone with no point on a triangle open to him -- the exit cannot be reached by walking;
+    * an NPC standing on a triangle closed to NPCs;
+    * alternate-footstep triangles on a field whose player plays the SAME sound on them as on the floor -- judged on
+      what the build ships: the template's pair (``eventscan.TEMPLATE_FOOTSTEPS``, 912 / 912) unless ``[player]
+      footstep`` / ``footstep_alt`` say otherwise (an import writes the donor Zidane's own pair there). Not said for
+      a verbatim fork (the donor's own player) or a field grafting ``[[player_func]]`` rows (their donor footstep
+      rows are spliced in and decide).
+
+    The door-strip checks assume the mask the template grants control with (255)."""
+    from . import eventscan as _eventscan
+    attrs = {tri_attr(t.tri_flags) for t in wmesh.tris}
+    if not _tri_attr_meaningful(attrs):
+        return
+    player = _pathfind.PlayerWalkmesh(wmesh)
+    npcs = _pathfind.npc_view(wmesh)
+
+    def on_raw(x, z):
+        return wmesh.point_on_walkmesh(int(round(x)), int(round(z))) is not None
+
+    def closed_to(view, x, z):
+        return on_raw(x, z) and view.point_on_walkmesh(int(round(x)), int(round(z))) is None
+
+    pl = project.raw.get("player") or {}
+    sp = pl.get("spawn")
+    if sp and closed_to(player, sp[0], sp[1]):
+        warnings.append(f"player spawn ({int(sp[0])}, {int(sp[1])}) is on a triangle closed to the player (a door "
+                        f"strip: [[surface]] blocks, or a carried donor strip) -- he can walk off it but never back on")
+    for a in pl.get("arrival") or []:
+        p = a.get("pos") if isinstance(a, dict) else None
+        if isinstance(p, (list, tuple)) and len(p) >= 2 and closed_to(player, p[0], p[1]):
+            warnings.append(f"[[player.arrival]] entrance {a.get('entrance')}: pos ({int(p[0])}, {int(p[1])}) is on "
+                            f"a triangle closed to the player -- he can walk off it but never back on")
+    wv = wmesh.world_verts()
+
+    def meets(zone, ti) -> bool:
+        """Does gateway polygon ``zone`` overlap triangle ``ti`` in XZ (a corner of either inside the other, or
+        crossing edges)? Exact -- a sampled test called a wide exit zone over open floor 'unreachable'."""
+        a, b, c = ((wv[v][0], wv[v][2]) for v in wmesh.tris[ti].vtx)
+        tri = (a, b, c)
+        if any(_pathfind._in_poly(p[0], p[1], zone) for p in tri):
+            return True
+        if any(bgi._pt_in_tri_xz(p[0], p[1], (a[0], 0, a[1]), (b[0], 0, b[1]), (c[0], 0, c[1])) for p in zone):
+            return True
+        n = len(zone)
+        return any(_pathfind._crosses(tri[i], tri[(i + 1) % 3], zone[j], zone[(j + 1) % n])
+                   for i in range(3) for j in range(n))
+
+    for gw in project.raw.get("gateway", []) or []:
+        zone = [tuple(pt[:2]) for pt in (gw.get("zone") or []) if isinstance(pt, (list, tuple)) and len(pt) >= 2]
+        if len(zone) < 3:
+            continue
+        touched = [ti for ti in range(len(wmesh.tris)) if meets(zone, ti)]
+        if touched and all(ti in player.closed for ti in touched):
+            warnings.append(f"gateway {gw.get('name', gw.get('to', '?'))!r}: its zone lies only on triangles closed to "
+                            f"the player -- he cannot walk into it. Move the zone off the door strip, or open the "
+                            f"strip ([[surface]] blocks = \"none\").")
+    for i, n in enumerate(project.raw.get("npc", []) or []):
+        p = n.get("pos")
+        if p and len(p) >= 2 and closed_to(npcs, p[0], p[1]):
+            warnings.append(f"NPC {n.get('name', f'#{i}')!r} at ({int(p[0])}, {int(p[1])}) stands on a triangle "
+                            f"closed to NPCs -- it can walk off it but never back on")
+    if any(a & TRI_ATTR_STEP2 for a in attrs) and "verbatim_eb" not in project.raw \
+            and not project.raw.get("player_func"):
+        normal = pl.get("footstep", _eventscan.TEMPLATE_FOOTSTEPS[0])
+        alt = pl.get("footstep_alt", _eventscan.TEMPLATE_FOOTSTEPS[1])
+        if normal == alt:
+            n = sum(1 for t in wmesh.tris if tri_attr(t.tri_flags) & TRI_ATTR_STEP2)
+            warnings.append(f"walkmesh: {n} alternate-footstep triangle(s), but the player plays sound {alt} on them "
+                            f"AND on the floor -- the surface is inaudible. Set [player] footstep_alt (stock pairs "
+                            f"912 with 907, 914 or 923; a fork imported now gets its donor's own pair written there).")
+
+
+def _tri_attr_meaningful(attrs) -> bool:
+    """Does a set of attribute bytes include anything the engine reads (STEP2 / CPC / NPC)?"""
+    return any(a & (TRI_ATTR_STEP2 | TRI_ATTR_CPC | TRI_ATTR_NPC) for a in attrs)
+
+
+_CARRY_LEVEL_DY = 120.0       # the carry's "same level" height tolerance: above a slope's centroid noise, below any
+                              # stacked floor (a walker stands between two levels)
 _FORK_WALK_LINES = 12          # the lint's output cap (plus one "... and N more" line)
 
 
@@ -5462,7 +5795,17 @@ def _walkmesh_stats(wmesh, names=None) -> dict:
             "degenerate": wmesh.degenerate_tris(), "seams": len(wmesh.extract_seams()),
             "tris": len(wmesh.tris), "verts": len(wmesh.verts),
             "bounds": {"x": [min(xs), max(xs)], "z": [min(zs), max(zs)]} if wv else None,
-            "floor_table": table, "floor_major": not bgi.floor_order_problems(wmesh)}
+            "floor_table": table, "floor_major": not bgi.floor_order_problems(wmesh),
+            "attributes": _tri_attr_counts(wmesh)}
+
+
+def _tri_attr_counts(wmesh) -> dict:
+    """How many triangles carry each attribute the engine reads -- the `walkmesh verify` receipt for a fork's carry
+    and a field's [[surface]] rows."""
+    a = [tri_attr(t.tri_flags) for t in wmesh.tris]
+    return {"alt_footstep": sum(1 for x in a if x & TRI_ATTR_STEP2),
+            "closed_to_player": sum(1 for x in a if x & TRI_ATTR_CPC),
+            "closed_to_npcs": sum(1 for x in a if x & TRI_ATTR_NPC)}
 
 
 def verify_walkmesh(project: FieldProject) -> dict:
@@ -5481,6 +5824,7 @@ def verify_walkmesh(project: FieldProject) -> dict:
                 "no walkmesh to verify -- a BG-borrow fork without a [walkmesh] reference or a sibling "
                 "walkmesh.bgi (hand-written borrow toml). The engine uses the real field's walkmesh."]}
         _validate_content_placement(project, wmesh, warnings)     # content only (borrowed mesh is authoritative)
+        _lint_tri_attributes(project, wmesh, warnings)            # its real door strips / footstep floor
     else:
         camera = resolve_camera(project)
         wm_cfg = project.raw.get("walkmesh", {}) or {}
@@ -5500,6 +5844,7 @@ def verify_walkmesh(project: FieldProject) -> dict:
         _validate_layer_art(project, camera.range, warnings)
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
+        _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
     return {"source": source, **_walkmesh_stats(wmesh, names), "warnings": warnings, "refused": refused}
 
 
@@ -5523,6 +5868,38 @@ def _reopened_floors_note(obj_ref: str, obj_path, mesh) -> str:
             f"expr: rows).")
 
 
+def _obj_donor_floors(obj_path) -> tuple:
+    """``(donors, named)`` per BUILT floor of a walkmesh .obj: the donor floor it came from
+    (:func:`bgi.obj_built_floor_donors`) and whether an explicit ``o floor_<N>`` name says so -- the carry trusts a
+    name, not the one-unnamed-floor-reads-as-0 convention."""
+    names = bgi.obj_floor_names(str(obj_path))
+    return (bgi.obj_built_floor_donors(str(obj_path)),
+            [bool(n) and bgi._DONOR_FLOOR_NAME.match(n) is not None for n in names])
+
+
+def _carry_donor_tri_attributes(project: FieldProject, mesh, obj_path, warnings) -> dict | None:
+    """Run :func:`_carry_tri_attributes` on a ``[walkmesh] obj`` rebuild when the project has a donor reference
+    mesh (``[walkmesh] reference`` / the sibling ``walkmesh.bgi`` every import writes). A novel field has none and
+    keeps the uniform default. Warns when donor attributes the engine reads (alternate footsteps, door strips)
+    could not be placed on some triangles. Returns the carry counts, or None when nothing was carried."""
+    try:
+        donor = _borrow_walkmesh(project)
+    except Exception as e:                            # noqa: BLE001 -- a malformed reference is a finding, not a crash
+        if warnings is not None:
+            warnings.append(f"walkmesh: the donor reference mesh could not be read ({type(e).__name__}: {e}), so "
+                            f"its footstep surfaces and door strips were not carried onto the rebuilt walkmesh")
+        return None
+    if donor is None or not donor.tris:
+        return None
+    st = _carry_tri_attributes(mesh, donor, *_obj_donor_floors(obj_path))
+    if st["unresolved"] and warnings is not None and _tri_attr_meaningful(st["donor_attrs"]):
+        warnings.append(
+            f"walkmesh: {st['unresolved']} of {st['tris']} rebuilt triangle(s) match no donor triangle, so they have "
+            f"no footstep surface or door strip (the donor has some). Keep the `o floor_<N>` names, or mark them "
+            f"with `usemtl ff9_tri_<hex>` (docs/WALKMESH_EDITING.md).")
+    return st
+
+
 def resolve_walkmesh(project: FieldProject, camera: cam.Cam, warnings=None) -> bytes:
     wm = project.raw.get("walkmesh", {})
     if wm.get("bgi"):
@@ -5530,6 +5907,8 @@ def resolve_walkmesh(project: FieldProject, camera: cam.Cam, warnings=None) -> b
         # exact floors + neighbor/edge connectivity -- a multi-floor obj->build would rebuild links by
         # shared vertex index and disconnect floors that use disjoint vertex sets (stairs/tunnels).
         # THE FLOOR-MAJOR LAW is checked, never repaired: the bytes ship unchanged or not at all.
+        if project.raw.get("surface"):
+            raise BuildError(_SURFACE_ON_BGI)
         data = project.path(wm["bgi"]).read_bytes()
         probs = bgi.floor_order_problems(bgi.BgiWalkmesh.from_bytes(data))
         if probs:
@@ -5557,10 +5936,15 @@ def resolve_walkmesh(project: FieldProject, camera: cam.Cam, warnings=None) -> b
             # vertex sets, so their seams have no shared indices and only this sidecar re-links them.
             # v2 -- see docs/WALKMESH_EDITING.md.
             _apply_links(mesh, project.path(wm["links"]), warnings, _donor_floor_map(obj_path))
+        _carry_donor_tri_attributes(project, mesh, obj_path, warnings)
+        bgi.apply_face_flags(mesh, bgi.load_obj_face_flags(str(obj_path)))   # an author's tag beats the carry
+        _apply_surfaces(project, mesh, bgi.obj_floor_names(str(obj_path)), warnings)   # ...and a [[surface]] row both
         return mesh.to_bytes()
     if wm.get("quad"):
         corners = [(c[0], 0, c[1]) if len(c) == 2 else tuple(c) for c in wm["quad"]]
-        return bgi.build(corners, [(0, 1, 2), (0, 2, 3)]).to_bytes()
+        mesh = bgi.build(corners, [(0, 1, 2), (0, 2, 3)])
+        _apply_surfaces(project, mesh, None, warnings)
+        return mesh.to_bytes()
     # auto: frame the floor from the camera; the frame corners ARE world coords (via to_canvas).
     _cfgs = camera_cfgs(project)
     fr = (_cfgs[0].get("frame", {}) if _cfgs else {})
@@ -5570,7 +5954,9 @@ def resolve_walkmesh(project: FieldProject, camera: cam.Cam, warnings=None) -> b
     except ValueError as e:
         raise BuildError(f"[camera.frame] {e}") from e
     corners = [(x, 0, z) for (x, z) in guide.walkmesh_corners(frame)]
-    return bgi.build(corners, [(0, 1, 2), (0, 2, 3)]).to_bytes()
+    mesh = bgi.build(corners, [(0, 1, 2), (0, 2, 3)])
+    _apply_surfaces(project, mesh, None, warnings)
+    return mesh.to_bytes()
 
 
 def build_overlays(project: FieldProject, range_wh=(384, 448)) -> list:
@@ -5969,8 +6355,12 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore) -> by
       * the ``[deathrules] on_defeat`` wipe-warp prologue, first in the body (it may ``Field()`` away);
       * the field-BGM resume (``[music] song``);
       * a multi-camera field's camera restore (``cam_restore`` from the ``[[camera_zone]]`` injection): the
-        zone flag survives the battle, so re-apply the camera + movement the player was on."""
-    eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw))
+        zone flag survives the battle, so re-apply the camera + movement the player was on;
+      * what the battle's field reload WIPES (as stock's Main_Reinit restores it): the player's footstep
+        registrations (a player tag-11 copy of the Init's rows) and the walkmesh's triangle mask, so footsteps
+        are heard and door strips hold after a fight (content.reinit)."""
+    eb, footsteps = _reinit.add_footstep_restore(eb)
+    eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw), restore=footsteps)
     song = (project.raw.get("music") or {}).get("song")
     if song is not None:
         eb = _music.add_music_to_reinit(eb, int(song))
@@ -8579,6 +8969,15 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     if "player" in project.raw and project.raw["player"].get("model") is not None:
         pm = resolve_npc_model(project.raw["player"]["model"])
         eb = _npc.set_player_model(eb, pm, _catalog.npc_anims(pm) or None)
+    # [player] footstep / footstep_alt : the sounds the player's footfalls play on an ordinary triangle and on an
+    # alternate-footstep one ([[surface]] footstep = "alt", or a fork's carried 0x1000 triangles). The template
+    # registers 912 for both, so an alternate surface is silent-as-the-floor until footstep_alt differs.
+    _pl = project.raw.get("player") or {}
+    if _pl.get("footstep") is not None or _pl.get("footstep_alt") is not None:
+        try:
+            eb = _npc.set_player_footsteps(eb, normal=_pl.get("footstep"), alt=_pl.get("footstep_alt"))
+        except ValueError as e:
+            raise BuildError(str(e)) from e
     # The blank player template carries a stale RunSoundCode(4616,912) sound-bank preload from its source
     # field; that bank isn't loaded in a custom field, so it throws "Music Id 912 not found" every frame --
     # a per-frame KeyNotFoundException = lag (seen on the hut, field 4000). Neutralise it on EVERY
@@ -9441,6 +9840,9 @@ def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
     if wmesh is None or actor_npc is None or not actor_npc.get("pos"):
         return steps
     actor = actor_npc.get("name")
+    if actor != "player":                               # an NPC-closed strip is a wall to an NPC (identity without one);
+        wmesh = _pathfind.npc_view(wmesh)                 # the engine bars the controlled player on 0x80 only, which the
+                                                          # conductor's walk bracket lifts (mask 127)
     obstacles = _obstacle_points(project, actor, beat)
     pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
     out = []
@@ -9517,6 +9919,9 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
             actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
             if not actor_npc or not actor_npc.get("pos"):
                 continue
+            # judge each leg on the walkmesh as THIS actor may walk it -- the router's own view (_autoroute_steps):
+            # an NPC-closed strip is a wall to an NPC, even under the conductor's 127 mask
+            leg_mesh = wmesh if name == "player" else _pathfind.npc_view(wmesh)
             pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
             for k, s in enumerate(steps):
                 if s.get("actor") != name:
@@ -9528,12 +9933,12 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
                     if s.get("follow"):                    # an engine follow ends ON CONTACT with its target
                         pos = tgt                          # -- the target can't stall it; nothing to warn
                         continue
-                    _check_walk_leg(project, wmesh, k, pos, tgt, name, warnings, beat, lbl)
+                    _check_walk_leg(project, leg_mesh, k, pos, tgt, name, warnings, beat, lbl)
                     pos = tgt
                 elif "path" in s:
                     for wp in s["path"]:
                         tgt = (int(wp[0]), int(wp[1]))
-                        _check_walk_leg(project, wmesh, k, pos, tgt, name, warnings, beat, lbl)
+                        _check_walk_leg(project, leg_mesh, k, pos, tgt, name, warnings, beat, lbl)
                         pos = tgt
 
 
@@ -10198,6 +10603,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         _validate_content_placement(project, wmesh, warnings)
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
+        _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
         fm = layout.fieldmap_dir(fbg)
         shutil.copyfile(project.path(native_bgs), fm / f"{fbg}.bgs.bytes")
         if project.field.get("atlas"):
@@ -10256,6 +10662,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         _validate_layer_art(project, camera.range, warnings)
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
+        _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
         overlays = build_overlays(project, range_wh=tuple(camera.range))
         # [[gauge]] fill-state overlays + their SingleFrame ANIMATION selectors append AFTER the
         # layers (gauge_layout is the shared index authority with the script daemon).
@@ -10288,6 +10695,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         cutscene_wmesh = ref
         if ref is not None:
             _validate_content_placement(project, ref, warnings)
+            _lint_tri_attributes(project, ref, warnings)          # the borrowed mesh's real strips + footstep floor
         # [[gauge]] on a borrow: ship a USE_BASE_SCENE .bgx under the DONOR scene's name -- the
         # engine loads the donor atlas+EBG first, then appends our fill-state overlays + selector
         # anims at indices after the donor's own counts ([field] borrow_scene_counts pins them).

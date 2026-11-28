@@ -203,10 +203,11 @@ DEFINE_PLAYER_CHARACTER = bytes([0x2C])
 
 def set_triangle_flag_mask(mask: int) -> bytes:     # 0x27 (BGIMASK) argsize [1]
     """Walkmesh triangle-attribute mask (``fieldmap.bgi.attributeMask``, ANDed with each triangle's
-    flag bits): **127** disables the restricted-triangle attribute so scripted walks (and the player)
-    can cross normally-unwalkable triangles -- what stock's disable macro emits on every lock; **255**
-    restores. Reset to 255 by the engine on every field load (WalkMesh.cs:1690), so a warp-away path
-    needs no restore."""
+    attribute byte): **127** lifts the player-closed bit (0x80) so scripted walks (and the player) can
+    cross door strips -- what stock's disable macro emits on every lock; **255** restores it. The mask is
+    **0** when a field loads and on the return from a battle (FieldMap.cs:432 builds a fresh BGI_DEF; the
+    255 at WalkMesh.cs:1690 is the legacy path's private mask), so strips hold only after a script sets it --
+    the template's Main_Init grant and the kit's after-battle handler (content.reinit) both do."""
     return encode(0x27, mask)
 
 
