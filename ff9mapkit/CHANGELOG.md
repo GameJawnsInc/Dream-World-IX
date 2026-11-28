@@ -10,14 +10,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   (0x1000) and the door strips closed to the player (0x8000) or to NPCs (0x4000). A fork built from its `.obj`
   (`[walkmesh] obj`, what a reshape uses) used to lose all of them, so a forked Dali lost its doorway strips and
   every alternate footstep. The build now carries each triangle's attribute from the donor `walkmesh.bgi`, by
-  its floor, its face, or its position: exact on all 674 stock walkmeshes, edited or not. `walkmesh verify`
-  prints the counts.
+  its floor name, its face, or its position: on all 674 stock walkmeshes, unedited, renumbered, nudged,
+  stripped of floor names, with a floor moved or deleted, no triangle got a wrong attribute; one the carry cannot
+  place is reported. `walkmesh verify` prints the counts. An import also writes the donor Zidane's own footstep
+  pair into `[player] footstep` / `footstep_alt` (Dali: 912 / 907), so the carried floor sounds as it should.
 - **Novel fields can author them**, with a top-level `[[surface]]` row (by floor and/or a zone: `footstep =
   "alt"`, `blocks = "player" | "npc" | "both" | "none"`) or an `.obj` material tag `usemtl ff9_tri_<hex4>`.
 - **`[player] footstep` / `footstep_alt`** set the sound ids. The template plays 912 on both, so an alternate
-  surface was inaudible; the build warns when it still would be.
-- **Lints** for a spawn, an arrival, a gateway zone or an NPC that a strip shuts out. Kit NPC routes (cutscene
-  walks, `[behavior]` `route = "auto"`) treat an NPC-closed triangle as a wall.
+  surface was inaudible; the build warns when it still would be. A verbatim fork ignores them (and says so).
+- **Lints** for a spawn, an arrival, a gateway zone or an NPC that a strip shuts out (BG-borrow forks too, on the
+  real mesh). Kit NPC routes and the cutscene stall check (cutscene walks, `[behavior]` `route = "auto"`) treat
+  an NPC-closed triangle as a wall; the player's own cutscene walks do not.
 
 ### Fixed — footsteps and door strips after a battle
 - The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,

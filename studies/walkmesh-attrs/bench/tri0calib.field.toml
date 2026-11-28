@@ -1,0 +1,86 @@
+# CALIBRATION COPY of tri0.field.toml (30914): the SAME field, deployed by ../calib_deploy.py with the PRE-FIX
+# after-battle handler (no triangle-mask restore, no footstep restore), so rung0_strip.py's C1 can show the
+# instrument sees the defect the fix removes. Never deploy this file with tools/deploy_field.py directly.
+# =====================================================================================
+# WALKMESH TRIANGLE ATTRIBUTES, RUNG 0 -- door strip, alternate footstep, the battle return  --  field 30913
+# =====================================================================================
+# studies/walkmesh-attrs/PLAN.md. One floor of three lanes (x) by five bands (z), 30 triangles (tri0.walkmesh.obj);
+# the camera sits at -z, so "up" on screen walks the player +z (north, away from the camera) up a lane.
+#
+#   west lane   x -1220..-407  the STRIP band (z -900..-700) is CLOSED TO THE PLAYER  ([[surface]] blocks = "player")
+#   middle lane x  -407.. 407  the same band left OPEN -- the control: the same push carries him through
+#   east lane   x   407..1220  z -1100..-500 is an ALTERNATE FOOTSTEP surface  (footstep_alt = 907 vs the floor's 912)
+#
+#   rover  uid 2 -- marches up the WEST lane across the closed strip when "go" is set (a strip closed to the PLAYER is
+#          open to NPCs), then holds; PTRI / UTRI on the HUD are the player's and the rover's live triangles
+#   [encounter] arms the after-battle handler: after a fight the strip must still hold (the handler resets the
+#          triangle mask) and the footsteps must still play (it re-registers them)
+#
+#   py tools/deploy_field.py studies/walkmesh-attrs/bench/tri0.field.toml --id 30913 --name TRI0 --text-block 30913
+
+[field]
+id = 30914
+name = "TRI0C"
+area = 11
+title = "TRI 0 CALIB"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+obj = "tri0.walkmesh.obj"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [-813, -1500]
+footstep_alt = 907
+
+[[surface]]                      # the door strip: closed to the player, open to NPCs
+zone = [[-1220, -900], [-407, -900], [-407, -700], [-1220, -700]]
+blocks = "player"
+
+[[surface]]                      # the alternate-footstep floor
+zone = [[407, -1100], [1220, -1100], [1220, -500], [407, -500]]
+footstep = "alt"
+
+[[npc]]
+name = "rover"
+model = "GEO_NPC_F0_CSO"
+pos = [-813, -1250]
+
+[encounter]
+scene = 67
+
+[behavior]
+warmup = 30
+public_flags = ["go"]
+
+  [[behavior.unit]]
+  npc = "rover"
+    [[behavior.unit.branch]]
+    when = [{ flag = "go" }]
+    do = { march = [[-813, -1250], [-813, -300]], speed = 40 }
+    [[behavior.unit.branch]]
+    do = { hold_post = true }
+
+  [[behavior.hud]]
+  window = 6
+  digits = [3, 3]
+  values = [
+    "expr:B_PTR(250) B_BGIID",
+    "expr:const(2) B_BGIID",
+  ]
+  text = """[MPOS=8,8]== TRI 0 CALIB 30914 ==
+PTRI [NUMB=0]
+UTRI [NUMB=1]"""

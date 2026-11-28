@@ -55,7 +55,7 @@ def _rebuild(text: str, tmp_path: Path, name="r.obj", *, carry_from=None):
     m = bgi.build(v, f, floor_ids=fl)
     st = None
     if carry_from is not None:
-        st = build._carry_tri_attributes(m, carry_from, bgi.obj_built_floor_donors(str(p)))
+        st = build._carry_tri_attributes(m, carry_from, *build._obj_donor_floors(p))
     return m, st
 
 
@@ -142,6 +142,56 @@ def test_a_face_off_the_donor_on_a_mixed_floor_is_unresolved(tmp_path):
     m, st = _rebuild(text, tmp_path, carry_from=d)
     assert st["unresolved"] == 1
     assert [t.tri_flags for t in m.tris if 14 in t.vtx] == [0x0001]          # left at the default
+
+
+def _room_and_strip():
+    """A room (floor 0, 0x2001) with a door strip behind it (floor 1, 0xA001), each floor on its own vertices."""
+    v = [(0, 0, 0), (1000, 0, 0), (1000, 0, 1000), (0, 0, 1000),
+         (0, 0, 1000), (1000, 0, 1000), (1000, 0, 1200), (0, 0, 1200)]
+    m = bgi.build(v, [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)], floor_ids=[0, 0, 1, 1])
+    for t, fl in zip(m.tris, (0x2001, 0x2001, 0xA001, 0xA001)):
+        t.tri_flags = fl
+    return m
+
+
+def test_a_named_strip_pulled_in_with_its_wall_stays_a_strip(tmp_path):
+    """Review #0: the wall and its strip moved 200u in -- every strip face now lies over the donor ROOM. The name
+    `o floor_1` says strip; position alone said room and silently opened the door (warning-free)."""
+    d = _room_and_strip()
+    text = (_world_walkmesh_obj_text(d).replace("v 0 0 1000\nv 1000 0 1000\nv 0 0 1000\nv 1000 0 1000",
+                                                "v 0 0 800\nv 1000 0 800\nv 0 0 800\nv 1000 0 800")
+            .replace("v 1000 0 1200\nv 0 0 1200", "v 1000 0 1000\nv 0 0 1000"))
+    m, st = _rebuild(text, tmp_path, carry_from=d)
+    assert [t.tri_flags for t in m.tris] == [0x2001, 0x2001, 0xA001, 0xA001]
+    assert st["unresolved"] == 0
+
+
+def test_room_faces_laid_over_a_deleted_strip_stay_room(tmp_path):
+    """Review #1: the author deletes the strip floor and extends the room over it with new faces under `o floor_0`.
+    The new faces lie over the deleted strip's donor triangles; they must not bring its 0x80 back."""
+    d = _room_and_strip()
+    text = ("v 0 0 0\nv 1000 0 0\nv 1000 0 1000\nv 0 0 1000\nv 1000 0 1200\nv 0 0 1200\n"
+            "o floor_0\nf 1 2 3\nf 1 3 4\nf 4 3 5\nf 4 5 6\n")
+    m, st = _rebuild(text, tmp_path, carry_from=d)
+    assert {t.tri_flags for t in m.tris} == {0x2001}
+    assert st["unresolved"] == 0
+
+
+def test_a_renumbered_stacked_floor_keeps_its_own_attribute(tmp_path):
+    """Review #2: delete the LOWER of two stacked floors in an editor that renumbers -- the upper floor's faces now carry
+    the deleted floor's index sets, and the deleted triangles lie straight underneath. An XZ-only overlap test accepted
+    the coincidence and swapped the attribute between levels; the level-aware test refuses it."""
+    v = [(0, 0, 0), (400, 0, 0), (400, 0, 400), (0, 0, 400),
+         (0, -600, 0), (400, -600, 0), (400, -600, 400), (0, -600, 400)]
+    d = bgi.build(v, [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)], floor_ids=[0, 0, 1, 1])
+    for t, fl in zip(d.tris, (0x1001, 0x1001, 0x8001, 0x8001)):
+        t.tri_flags = fl
+    text = "v 0 -600 0\nv 400 -600 0\nv 400 -600 400\nv 0 -600 400\no floor_1\nf 1 2 3\nf 1 3 4\n"
+    m, _st = _rebuild(text, tmp_path, carry_from=d)
+    assert {t.tri_flags for t in m.tris} == {0x8001}
+    # the same deletion with the name lost: the face rule alone must still refuse the level-crossing coincidence
+    m, st = _rebuild(text.replace("o floor_1\n", ""), tmp_path, "u.obj", carry_from=d)
+    assert {t.tri_flags for t in m.tris} == {0x8001} and st["face"] == 0
 
 
 def test_the_low_byte_is_always_active(tmp_path):
@@ -303,6 +353,16 @@ def test_a_zone_picks_whole_triangles_by_centre_and_says_it_cut_them():
     assert any("cuts through 1 triangle" in s for s in w), w
 
 
+def test_a_zone_drawn_along_triangle_edges_cuts_nothing():
+    """The bench's own strip: a zone exactly on the quad's edges picks its two triangles WHOLE. The even-odd test alone
+    calls half of the on-edge corners outside, which reported 'cuts through 2 triangles' on a zone that cuts none."""
+    m = bgi.build([(-400, 0, -900), (400, 0, -900), (400, 0, -700), (-400, 0, -700),
+                   (-400, 0, -1100), (400, 0, -1100)], [(0, 1, 2), (0, 2, 3), (4, 5, 1), (4, 1, 0)])
+    m, w = _surf([{"zone": [[-400, -900], [400, -900], [400, -700], [-400, -700]], "blocks": "player"}], mesh=m)
+    assert [t.tri_flags for t in m.tris] == [0x8001, 0x8001, 0x0001, 0x0001]
+    assert not any("cuts through" in s for s in w), w
+
+
 def test_floor_and_bits_set_and_clear():
     m, _ = _surf([{"floor": 0, "footstep": "alt", "blocks": "both"}])
     assert {t.tri_flags for t in m.tris} == {0xD001}
@@ -461,3 +521,144 @@ def test_verify_counts_the_attributes(tmp_path):
     d = _donor()
     rep = build.verify_walkmesh(_project(tmp_path, obj=_world_walkmesh_obj_text(d)))
     assert rep["attributes"] == {"alt_footstep": 2, "closed_to_player": 4, "closed_to_npcs": 0}
+
+
+# ============================================================================ review round 1: routing, lints, fork footsteps
+
+def _two_floors_and_a_pad():
+    """Floor 0 x 0..800 and floor 1 x 800..1600 SHARE their seam vertices (a legal crossing); floor 2 is a far pad."""
+    v = [(0, 0, 0), (800, 0, 0), (800, 0, 800), (0, 0, 800), (1600, 0, 0), (1600, 0, 800),
+         (3000, 0, 0), (3400, 0, 0), (3400, 0, 400), (3000, 0, 400)]
+    f = [(0, 1, 2), (0, 2, 3), (1, 4, 5), (1, 5, 2), (6, 7, 8), (6, 8, 9)]
+    return bgi.build(v, f, floor_ids=[0, 0, 1, 1, 2, 2])
+
+
+def test_the_npc_view_still_crosses_a_floor_seam():
+    """Review: the view had no floors_at / seam_edges_xz, so the route sweep fell back to a one-floor shim that calls
+    every floor change a wall -- ONE NPC-closed triangle anywhere broke every seam crossing of route = "auto"."""
+    m = _two_floors_and_a_pad()
+    raw = pathfind.route_polyline(m, [(200, 400), (1400, 400)])
+    m.tris[4].tri_flags = 0x4001                       # an NPC strip on the far pad, nowhere near the route
+    view = pathfind.npc_view(m)
+    assert view is not m
+    assert pathfind.route_polyline(view, [(200, 400), (1400, 400)]) == raw
+    assert view.floors_at(400, 400) == [0] and view.floors_at(3300, 50) == []      # inside the closed tri only
+    assert set(view.seam_edges_xz()) == {(0, 1)}
+
+
+_LANE = ("v -400 0 -1000\nv 400 0 -1000\nv 400 0 -520\nv -400 0 -520\nv 400 0 -400\nv -400 0 -400\nv 400 0 0\nv -400 0 0\n"
+         "o lane\nf 4 3 2 1\nf 6 5 3 4\nf 8 7 5 6\n")
+_STRIP_NPC = '\n[[surface]]\nzone = [[-400, -520], [400, -520], [400, -400], [-400, -400]]\nblocks = "npc"\n'
+
+
+def _lane(tmp_path, extra, spawn="300, -900"):
+    (tmp_path / "walk.obj").write_text(_LANE, encoding="utf-8", newline="\n")
+    t = tmp_path / "t.field.toml"
+    t.write_text(_TOML.format(walk='obj = "walk.obj"', spawn=spawn, extra=extra), encoding="utf-8")
+    p = build.FieldProject.load(t)
+    return p, _resolved(p)
+
+
+def test_the_cutscene_stall_check_sees_an_npc_strip_and_spares_the_player(tmp_path):
+    npc = '\n[[npc]]\nname = "V"\npreset = "vivi"\npos = [0, -800]\n'
+    p, m = _lane(tmp_path, _STRIP_NPC + npc + '\n[cutscene]\nactors = ["V"]\nsteps = [{ walk = [0, -200] }]\n')
+    w: list = []
+    build._validate_cutscene_movement(p, m, w)
+    assert any("crosses off the walkmesh" in s for s in w), w
+    p, m = _lane(tmp_path, _STRIP_NPC + '\n[cutscene]\nactors = ["player"]\nsteps = [{ walk = [0, -200] }]\n',
+                 spawn="0, -800")
+    w = []
+    build._validate_cutscene_movement(p, m, w)
+    assert not any("crosses off the walkmesh" in s or "off the walkmesh --" in s for s in w), w   # no NPC bar on him
+
+    # two lanes, the NPC strip closing only the west one: an NPC walking up the west lane is detoured through the east;
+    # the PLAYER (barred by 0x80 only, and the conductor lifts even that) walks straight
+    two = ("v -800 0 -1000\nv 0 0 -1000\nv 800 0 -1000\nv -800 0 -520\nv 0 0 -520\nv 800 0 -520\n"
+           "v -800 0 -400\nv 0 0 -400\nv 800 0 -400\nv -800 0 0\nv 0 0 0\nv 800 0 0\n"
+           "o lanes\nf 4 5 2 1\nf 5 6 3 2\nf 7 8 5 4\nf 8 9 6 5\nf 10 11 8 7\nf 11 12 9 8\n")
+    (tmp_path / "walk.obj").write_text(two, encoding="utf-8", newline="\n")
+    strip = '\n[[surface]]\nzone = [[-800, -520], [0, -520], [0, -400], [-800, -400]]\nblocks = "npc"\n'
+
+    def proj(spawn, extra=""):
+        t = tmp_path / "t.field.toml"
+        t.write_text(_TOML.format(walk='obj = "walk.obj"', spawn=spawn, extra=strip + extra), encoding="utf-8")
+        p = build.FieldProject.load(t)
+        return p, _resolved(p)
+    walk = {"walk": [-400, -200]}
+    p, m = proj("-400, -950")                                              # the player walks straight up the west lane
+    assert build._autoroute_steps([dict(walk, actor="player")], p, m, build._pseudo_player_npc(p)) == \
+        [dict(walk, actor="player")]                                       # never re-routed around the NPC bar
+    seen = []                                                              # ...and the NPC bar is never even applied
+    real = pathfind.npc_view
+    try:
+        build._pathfind.npc_view = lambda w: seen.append(w) or real(w)
+        build._autoroute_steps([dict(walk, actor="player")], p, m, build._pseudo_player_npc(p))
+        assert seen == []
+        build._autoroute_steps([dict(walk, actor="V")], p, m, {"name": "V", "pos": [-400, -900]})
+        assert seen == [m]
+    finally:
+        build._pathfind.npc_view = real
+    p, m = proj("700, -950", '\n[[npc]]\nname = "V"\npreset = "vivi"\npos = [-400, -900]\n')
+    npc_steps = build._autoroute_steps([dict(walk, actor="V")], p, m, {"name": "V", "pos": [-400, -900]})
+    assert "path" in npc_steps[0] and any(x > 0 for x, _z in npc_steps[0]["path"])   # the NPC detours east
+
+
+def test_a_wide_exit_zone_over_open_floor_and_a_strip_is_reachable(tmp_path):
+    rows = ('\n[[surface]]\nzone = [[-400, -520], [400, -520], [400, 0], [-400, 0]]\nblocks = "player"\n'
+            '\n[[gateway]]\nto = 4000\nzone = [[-600, -600], [600, -600], [600, 200], [-600, 200]]\n')
+    p, _m = _lane(tmp_path, rows)
+    assert not any("cannot walk into it" in s for s in _warns(p))
+    rows = rows.replace("[[-600, -600], [600, -600]", "[[-300, -450], [300, -450]]".replace("]]", "]")).replace(
+        "[600, 200], [-600, 200]]", "[300, -100], [-300, -100]]")
+    p, _m = _lane(tmp_path, rows)
+    assert any("cannot walk into it" in s for s in _warns(p))
+
+
+def test_a_borrow_fork_gets_the_strip_lints_on_the_real_mesh(tmp_path):
+    d = _room_and_strip()
+    (tmp_path / "walkmesh.bgi").write_bytes(d.to_bytes())
+    t = tmp_path / "b.field.toml"
+    t.write_text('[field]\nid = 30996\nname = "BRW"\narea = 21\nborrow_bg = "fbg_x"\n\n[camera]\npitch = 45\n'
+                 "\n[player]\nspawn = [500, 1100]\n", encoding="utf-8")
+    w = build.verify_walkmesh(build.FieldProject.load(t))["warnings"]
+    assert any("player spawn (500, 1100) is on a triangle closed to the player" in s for s in w), w
+
+
+def test_footstep_keys_on_a_verbatim_fork_are_called_dead():
+    out = build.lint_player_arrivals(SimpleNamespace(raw={"verbatim_eb": {"bin": "x.bin"},
+                                                          "player": {"footstep_alt": 907}}))
+    assert any("[player] footstep_alt is IGNORED on a verbatim fork" in s for s in out), out
+
+
+def test_the_inaudible_lint_judges_a_fork_by_what_it_ships(tmp_path):
+    """Review: a default --editable fork's player keeps the template's 912/912 unless the import writes the donor's pair,
+    and the lint used to exempt every fork -- so the carried alternate floor was silent and nothing said so."""
+    d = _donor()
+    p = _project(tmp_path, obj=_world_walkmesh_obj_text(d))
+    assert any("the surface is inaudible" in s for s in _warns(p))
+    p.raw["player"]["footstep_alt"] = 907
+    assert not any("inaudible" in s for s in _warns(p))
+    p.raw["player"].pop("footstep_alt")
+    p.raw["player_func"] = [{"bin": "pf.bin"}]                            # donor footstep rows spliced: they decide
+    assert not any("inaudible" in s for s in _warns(p))
+
+
+def test_the_template_footstep_constant_is_the_template():
+    from ff9mapkit import eventscan
+    fs = N.player_footsteps(data.blank_field_bytes("us"))
+    assert eventscan.TEMPLATE_FOOTSTEPS == ({s for c, *_r, s in fs if c == 16}.pop(),
+                                            {s for c, *_r, s in fs if c == 17}.pop())
+
+
+def test_the_import_writes_the_donor_zidanes_footstep_pair():
+    import tomllib
+    from ff9mapkit import eventscan
+    from ff9mapkit.extract import _player_block
+    assert eventscan.scan_player_footsteps(data.blank_field_bytes("us"))["footstep_alt"] == 912
+    dali = N.set_player_footsteps(data.blank_field_bytes("us"), alt=907)
+    fs = eventscan.scan_player_footsteps(dali)
+    assert (fs["footstep"], fs["footstep_alt"]) == (912, 907)
+    block = _player_block({"player_start": [0, -500], "player_footsteps": fs})
+    assert tomllib.loads(block)["player"] == {"spawn": [0, -500], "footstep": 912, "footstep_alt": 907}
+    plain = {"player_start": [0, -500], "player_footsteps": {"footstep": 912, "footstep_alt": 912}}
+    assert _player_block(plain) == _player_block({"player_start": [0, -500]}) == "[player]\nspawn = [0, -500]\n\n"

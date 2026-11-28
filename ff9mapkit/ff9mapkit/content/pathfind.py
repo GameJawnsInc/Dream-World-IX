@@ -765,6 +765,40 @@ class PlayerWalkmesh:
                 return self._floor.get(ti, self.mesh.tris[ti].floor_ndx)
         return None
 
+    def floors_at(self, x, z):
+        """EVERY floor of an OPEN triangle under (x, z), ascending -- :meth:`BgiWalkmesh.floors_at` minus the closed
+        triangles. Without it the route sweeps fall back to a one-floor shim that calls every floor change a wall."""
+        return sorted({self._floor.get(ti, self.mesh.tris[ti].floor_ndx)
+                       for ti in self.mesh.tris_at(x, z) if ti not in self.closed})
+
+    def seam_edges_xz(self) -> dict:
+        """The cross-floor seam edges between two OPEN triangles, in :meth:`BgiWalkmesh.seam_edges_xz`'s shape
+        (``{(fa, fb): [((ax, az), (bx, bz)), ...]}``, ``fa < fb``): a seam into a closed triangle is no crossing."""
+        from ..scene import bgi
+        if getattr(self, "_seams", None) is None:
+            tris, wv, nv = self.mesh.tris, self.mesh.world_verts(), len(self.mesh.world_verts())
+            seams, seen = {}, set()
+            for ti, t in enumerate(tris):
+                if ti in self.closed:
+                    continue
+                fa = self._floor.get(ti, t.floor_ndx)
+                for k in range(3):
+                    nb = t.nbr[k]
+                    if nb < 0 or nb >= len(tris) or nb in self.closed:
+                        continue
+                    fb = self._floor.get(nb, tris[nb].floor_ndx)
+                    key = (min(ti, nb), max(ti, nb))
+                    if fb == fa or key in seen:
+                        continue
+                    seen.add(key)
+                    i, j = bgi.SLOT_PAIRS[k]
+                    a, b = int(t.vtx[i]), int(t.vtx[j])
+                    if 0 <= a < nv and 0 <= b < nv:
+                        seams.setdefault((min(fa, fb), max(fa, fb)), []).append(
+                            ((wv[a][0], wv[a][2]), (wv[b][0], wv[b][2])))
+            self._seams = seams
+        return self._seams
+
     def distance_to_boundary(self, x, z):
         """Min XZ distance from (x, z) to a wall of its floor -- a mesh boundary or the edge of a closed
         triangle. None off the open floor."""

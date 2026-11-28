@@ -17,19 +17,19 @@ every footstep surface and door strip its donor had, and a novel field could not
 
 - The CPC/NPC bits are ANDed with `BGI_DEF.attributeMask`, which only `SetTriangleFlagMask` (0x27) writes. It is **0 at
   every field load** (FieldMap.cs:432 builds a fresh BGI_DEF) and on the return from a battle. Stock sets 255 with every
-  EnableMove and 127 with every DisableMove (13,387 / 12,523 calls in 815 of 817 scripts). The kit's docs said 255 on
+  EnableMove and 127 with every DisableMove (12,523 calls of 255 and 13,387 of 127, in 815 of 817 scripts). The kit's docs said 255 on
   load (WalkMesh.cs:1690 is the legacy path's PRIVATE mask) -- corrected.
 - Footstep sounds are `RunModelCode` 16 (sound) / 17 (STEP2 sound) / 18 (random pitch) / 19 (delete) per
   (actor, clip, frame) (fldchar.cs:122-150). The table is wiped on every field load, battle return included
   (FF9StateFieldMap.ff9ResetStateFieldMap); stock's Main_Reinit re-runs the player's footstep function. The kit
   template registers 912 for BOTH codes (Zidane walk clip 25 @4/@13, run clip 38 @0/@8).
-- The kit called RunModelCode rows "animation-pack loads". The dispatch has no load: 0 = animation rate, 4 = body slice,
+- The kit called RunModelCode rows "animation-pack loads". The dispatch has no load: 0 = semi-transparency blend (the PSX/Actor_Abr_<n> shader), 4 = body slice,
   8-11 = mirror, 16-19 = footsteps. Comments corrected; behaviour unchanged (the splice is what gives a fork its
   donor's footstep pair).
 
 ## The stock census (`stock_tri_census.py`, 674 .bgi / 90,499 tris)
 
-0x2001 73,381 · 0x1001 12,704 (STEP2 on 325 fields) · 0x0001 2,914 · 0xA001 922 · 0x9001 261 (CPC on 139 fields) ·
+0x2001 73,381 · 0x1001 12,704 (STEP2 on 325 walkmeshes / 426 field ids) · 0x0001 2,914 · 0xA001 922 · 0x9001 261 (CPC on 139 walkmeshes / 194 field ids) ·
 0x0101 135 · 0x8001 42 · 0xD001 24 (NPC only here, fields 158/1219/1811/3003) · low byte 0x02/0x03 on 2 fields (the
 walkmesh-animation frames of 404 and 2930). **98.6% of floors are uniform** -- stock authored these per floor, as
 Memoria's FieldCreator does. CPC strips: 89% touch a boundary edge; 69% cap a dead end. Joined to the scripts: 371 fields pair STEP2 triangles
@@ -37,27 +37,39 @@ with a different code-17 sound (912/907, 912/914, 914/923 are common); 55 have S
 
 ## Shipped (offline-proven; in-game pending)
 
-- **The carry** (`build._carry_tri_attributes`, in `resolve_walkmesh`'s obj branch): per rebuilt triangle, the attribute
-  of its named donor floor when uniform and corroborated; else the same face (vertex-index set, overlap-guarded); else
-  the donor triangles under its centroid when they agree. Low byte always 0x01. **Gate** (`carry_gate.py`): 674/674
-  stock fields exact unedited, vertices renumbered, nudged, and with the floor names stripped; 24/674 with the carry off.
+- **The carry** (`build._carry_tri_attributes`, in `resolve_walkmesh`'s obj branch). An explicit `o floor_<N>` name
+  decides first: a face under a UNIFORM donor floor's name takes its attribute wherever it moved; on a mixed floor the
+  same-index face if it overlaps at its level or moved rigidly, else that floor's donor triangles under it. Unnamed:
+  the same face (level-aware overlap) else the donor triangles under it. Low byte always 0x01. **Gate**
+  (`carry_gate.py`, every stock walkmesh): unedited, vertices renumbered, nudged, floor names stripped, an attribute
+  floor moved 250u, floor 0 deleted with renumbering -- 0 triangles WRONG in every variant, every field exact; 24/674
+  exact with the carry off. Two review rounds found the moved-strip, deleted-strip and stacked-twin cases the first
+  version got wrong; the gate now carries all three.
+- **The donor's footstep pair**: `eventscan.scan_player_footsteps` (the donor's first Zidane-form player entry, every
+  function -- stock often registers them in a footstep function, field 50's Zidane_11) and the import writes it as
+  `[player] footstep` / `footstep_alt` when it is not the template's 912 / 912 (Dali 350: 912 / 907). Without it the
+  carried alternate floor of a default `--editable` fork was inaudible.
 - **Authoring**: `usemtl ff9_tri_<hex4>` OBJ tags (bgi.py, vendored to Blender) and top-level `[[surface]]` rows
   (floor and/or zone; `footstep`, `blocks`); `[player] footstep` / `footstep_alt`.
 - **After a battle**: the handler re-registers the player's footsteps (a player tag-11 copy of the Init rows) and sets
   the mask 127 / 255-with-the-grant, as stock does.
-- **Lints**: spawn / arrival / gateway zone / NPC shut out by a strip; an inaudible alternate footstep on a novel field.
-  Kit NPC routing walls off NPC-closed triangles (`pathfind.npc_view`, identity on a mesh without one).
+- **Lints**: spawn / arrival / gateway zone (exact polygon-vs-triangle) / NPC shut out by a strip, on BG-borrow forks
+  too; an inaudible alternate footstep, judged on the pair the build ships; `[player] footstep*` ignored on a verbatim
+  fork. Kit NPC routing and the cutscene stall check wall off NPC-closed triangles (`pathfind.npc_view`, the identity on
+  a mesh without one, with its own `floors_at` / `seam_edges_xz` so multi-floor routes still cross seams); the
+  player's own cutscene walks keep the raw mesh.
 
 ## In-game ladder (one change per test)
 
-- **Rung 0 -- the bench (30913).** A novel field with a `[[surface]] blocks = "player"` strip beside an identical open
+- **Rung 0 -- the bench (30913; calibration copy 30914, `calib_deploy.py`).** A novel field with a `[[surface]] blocks = "player"` strip beside an identical open
   lane, a `footstep = "alt"` band and `footstep_alt = 907`. Harness: the player held into the strip never enters it
   (the open lane carries him past); the rover NPC crosses it. Owner: the band sounds different.
 - **Rung 0b -- after a battle.** On the bench: `start_battle` + flee, then walk. `steps_fired_player` rises again
   (it stayed 0 before the fix, if the source read is right -- calibrate on the old build first) and the strip still
   holds.
-- **Rung 1 -- the carry.** `import --editable` Dali 350 at 30914 with `[walkmesh] obj`: the player stalls at the stock
-  door strip exactly as on stock 350 (the PAIRED-WALK LAW); the owner hears Dali's 912/907 surfaces.
+- **Rung 1 -- the carry.** `import --editable` Dali 350 (at a free scratch id) with `[walkmesh] obj`: the player stalls
+  at the stock door strip exactly as on stock 350 (the PAIRED-WALK LAW); the owner hears Dali's 912/907 surfaces (the
+  import writes the pair).
 
 ## Not done
 

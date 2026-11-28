@@ -30,7 +30,7 @@ from ..eb import edit, opcodes
 from . import region as _region
 
 REINIT_TAG = 10
-FOOTSTEP_RESTORE_TAG = 11     # the player function that re-registers its footsteps (stock field 1's Zidane_11 is tag 11);
+FOOTSTEP_RESTORE_TAG = 11     # the player function that re-registers its footsteps (stock field 50's Zidane_11, HW export 1, is tag 11);
                               # clear of every kit player band (ladder 17+, forced ATE 38, jump 40+, platform 56+, ...)
 PLAYER_UID = 250
 
@@ -70,7 +70,7 @@ def add_footstep_restore(eb_bytes, *, tag: int = FOOTSTEP_RESTORE_TAG) -> tuple:
     """THE FOOTSTEP RESTORE: the engine wipes every footstep registration on each field load, the return from a
     battle included (HonoluluFieldMain.ff9InitStateFieldMap -> FF9StateFieldMap.ff9ResetStateFieldMap), and the
     player's Init -- where the template registers them -- does not run again after a battle. Stock's Main_Reinit
-    re-runs the player's footstep function (``RunScriptAsync(0, 250, 11)``, field 1's Zidane_11). This adds the
+    re-runs the player's footstep function (``RunScriptAsync(0, 250, 11)``, field 50's Zidane_11). This adds the
     same: a player function ``tag`` holding a byte-for-byte copy of the player Init's literal footstep
     registrations (RunModelCode 16/17/18, after every [player] footstep patch), and returns
     ``(eb_bytes, call)`` -- ``call`` the bytes the tag-10 handler runs (``restore=``). A player with no

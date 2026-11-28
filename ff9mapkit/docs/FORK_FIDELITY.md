@@ -93,8 +93,10 @@ caveats above are then governed by each donor's real story gating, presettable p
   `[walkmesh] obj` rebuild used to stamp 0x0001 on every triangle; the build now carries each triangle's byte from
   the donor `walkmesh.bgi` -- by its `o floor_<N>` floor (stock is 98.6% per-floor uniform), the same face, or
   position (`build._carry_tri_attributes`; 674/674 stock fields exact unedited, renumbered, nudged or with the floor
-  names stripped -- `studies/walkmesh-attrs/`). Not carried: a donor's walkmesh ANIMATION (2 stock fields, 404 and
-  2930), whose frame triangles load active after a rebuild, and the per-triangle slope normals.
+  names stripped, a floor moved or deleted: 0 wrong -- `studies/walkmesh-attrs/`). The import writes the donor
+  Zidane's footstep pair as `[player] footstep` / `footstep_alt`, so the carried floor is audible. Not carried: a
+  donor's walkmesh ANIMATION (2 stock fields, 404 and 2930), whose frame triangles load active after a rebuild,
+  and the per-triangle slope normals.
 - **MECHANICS** — navigable ladders (single/multi-rung/bent-vine) + jumps (Ice-Cavern arcs), verbatim;
   save-point synthesis (`Menu(4,0)`, save→reload into a custom field works); spawn-off-trigger guard.
 - **BATTLE** — random-encounter scene/frequency/pattern carry + field BGM (entry + after-battle resume) +

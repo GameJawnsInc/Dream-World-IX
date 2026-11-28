@@ -689,7 +689,8 @@ _OBJVAR_RE = re.compile(r"op78\((\d+),")  # B_OBJSPECA expression token: op78(ui
 
 # --- player-function graft (docs/PLAYER_GRAFT.md): carry the donor player funcs a carried object RunScripts ---
 RUN_MODEL_CODE_OP = 0x88     # RunModelCode(code, a, b, c) -> fldchar.FF9FieldCharDispatch: per-actor model settings, NOT
-#   animation loads -- 0 animation rate, 4 body slice (wading), 8-11 mirror, 16-19 footstep sounds (16 sound / 17
+#   animation loads -- 0 semi-transparency blend (the PSX/Actor_Abr_<n> shader), 4 body slice (wading), 8-11 mirror,
+#   16-19 footstep sounds (16 sound / 17
 #   alternate-footstep sound / 18 random pitch / 19 delete). A player Init's rows are almost all footsteps.
 # Every Zidane field-model FORM (GEO_MAIN_*_ZDN main/LOD F0-F5 + the ZDD disguise), so a Zidane field is not
 # misread as "non-Zidane" (was {98, 93} -> the ZDD/LOD forms leaked into the non-Zidane lists, e.g. field 401
@@ -1258,6 +1259,35 @@ def resolve_player_entries(eb) -> list:
     misses a referenced func defined on a later player entry."""
     return [e.index for e in eb.entries if not e.empty
             and any(ins.op == DEFINE_PC for f in e.funcs for ins in eb.instrs(f))]
+
+
+TEMPLATE_FOOTSTEPS = (912, 912)    # the blank template player's (code 16, code 17) sounds -- content.npc.player_footsteps
+
+
+def scan_player_footsteps(eb_bytes) -> dict | None:
+    """The donor's own ZIDANE footstep sounds: the most common literal ``RunModelCode`` 16 (normal) and 17 (the
+    alternate-footstep floor) sound across EVERY function of the donor's first Zidane-form player entry. The fork
+    player is the template Zidane, so his are the footsteps to carry: a field with several player entries (350:
+    Zidane, Vivi, Garnet -- scenario-gated) has a pair per character, and another character's on him would be wrong.
+    Stock registers them in the Init or in a footstep function its Main_Init and Main_Reinit both call (field 50's
+    Zidane_11). Returns ``{"footstep", "footstep_alt", "rows", "model"}``, or None when no Zidane entry registers
+    both kinds."""
+    from collections import Counter
+    eb = EbScript.from_bytes(bytes(eb_bytes))
+    pe = next((e for e in resolve_player_entries(eb) if _player_model(eb, e) in ZIDANE_MODELS), None)
+    if pe is None:
+        return None
+    model = _player_model(eb, pe)
+    by = {16: Counter(), 17: Counter()}
+    for f in eb.entry(pe).funcs:
+        for ins in eb.instrs(f):
+            if ins.op == RUN_MODEL_CODE_OP and len(ins.args) == 4 and not any(ins.arg_is_expr) \
+                    and int(ins.args[0]) in by:
+                by[int(ins.args[0])][int(ins.args[3])] += 1
+    if not by[16] or not by[17]:
+        return None
+    return {"footstep": by[16].most_common(1)[0][0], "footstep_alt": by[17].most_common(1)[0][0],
+            "rows": sum(by[16].values()) + sum(by[17].values()), "model": model}
 
 
 def _player_model(eb, player_entry_index):
