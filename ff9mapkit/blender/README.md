@@ -110,7 +110,9 @@ A typical pass:
    *Export to* folder, then *Export Field* writes `camera.bgx`, `walkmesh.obj`, the painted PNGs, and
    **two TOMLs** (Godot-style — placement vs. script):
    - `<name>.scene.toml` — the **spatial** layer (camera, walkmesh, layers, spawn, and each marker's
-     position/zone by name). **Overwritten every export**, so re-export freely.
+     position/zone by name). A field.toml row with no name, such as each `[[gateway]]` that
+     `ff9mapkit import` writes, is joined by its place in the list instead (`row = 0` is the first).
+     **Overwritten every export**, so re-export freely.
    - `<name>.field.toml` — the **logic** layer (`[field]` + per-entity dialogue/conditions + events
      + dialogue choices). Written **only the first time** (a scaffold from your markers); after that
      it's *yours* and Export never touches it. Edit dialogue, story flags, events, and choices here

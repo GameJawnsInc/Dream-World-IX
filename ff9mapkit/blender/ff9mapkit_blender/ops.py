@@ -18,7 +18,7 @@ import bpy
 from mathutils import Matrix
 
 from . import bridge
-from .vendor import bgx, cam, guide, paint
+from .vendor import bgx, cam, entityjoin, guide, paint
 
 CAMERA_NAME = "FF9_Camera"
 WALKMESH_NAME = "FF9_Walkmesh"
@@ -237,66 +237,76 @@ def _arrival_at_ff9(context, xz, entrance, face=None):
 def _import_content(context, field_cfg, scene_cfg):
     """Re-create placed content as Blender markers on import (round-trip): NPC / waypoint / gateway /
     event from the merged field.toml (logic) + scene.toml (positions). Positions are FF9 floor coords
-    mapped back to Blender. Skips a named entity already present (same kind+name) so a re-import doesn't
-    duplicate. Returns a {kind: count} tally."""
+    mapped back to Blender. Each marker keeps its JOIN KEY for the export: ``ff9_name``, or ``ff9_row``
+    (the field.toml index) for a row with no name -- every gateway ``ff9mapkit import`` writes is one.
+    No name is invented for such a row: an invented one ("NPC") joined nothing on export, so the build
+    APPENDED it beside the original (a doubled NPC; a gateway with no ``to``). Skips an entity already
+    present (same kind + key) so a re-import doesn't duplicate. Returns a {kind: count} tally."""
     def loc(x, z):
         return bridge.ff9_verts_to_blender([(float(x), 0.0, float(z))])[0]
-    existing = {(o.get(MARKER_KEY), o.get("ff9_name")) for o in context.scene.objects if o.get(MARKER_KEY)}
+
+    def key(kind, row, name):
+        if row is not None:
+            return (kind, "row", int(row))
+        return (kind, "name", name) if name is not None else None
+
+    existing = {key(o.get(MARKER_KEY), o.get("ff9_row"), o.get("ff9_name"))
+                for o in context.scene.objects if o.get(MARKER_KEY)}
+    existing.discard(None)
     made = {}
 
-    def add_empty(kind, name, x, z, props):
-        e = bpy.data.objects.new("FF9_NPC" if kind == "npc" else "FF9_Waypoint", None)
-        e.empty_display_type = "ARROWS" if kind == "npc" else "SPHERE"
-        e.empty_display_size = 200.0 if kind == "npc" else 120.0
-        e.location = loc(x, z)
-        e[MARKER_KEY] = kind
-        e["ff9_name"] = name
+    def tag(obj, kind, e, props):
+        obj[MARKER_KEY] = kind
+        for k, v in bridge.marker_key_props(e).items():
+            obj[k] = v
         for k, v in props.items():
             if v is not None:
-                e[k] = v
-        _link_active(context, e)
+                obj[k] = v
+        _link_active(context, obj)
 
-    def add_zone(kind, name, zone, props, color=None):
+    def fresh(kind, e):
+        k = key(kind, entityjoin.row_key(e), e.get("name"))
+        return k is None or k not in existing
+
+    def add_empty(kind, e, props):
+        x, z = e["pos"][0], e["pos"][1]
+        obj = bpy.data.objects.new("FF9_NPC" if kind == "npc" else "FF9_Waypoint", None)
+        obj.empty_display_type = "ARROWS" if kind == "npc" else "SPHERE"
+        obj.empty_display_size = 200.0 if kind == "npc" else 120.0
+        obj.location = loc(x, z)
+        tag(obj, kind, e, props)
+
+    def add_zone(kind, e, props, color=None):
         mesh = bpy.data.meshes.new("FF9_Gateway" if kind == "gateway" else "FF9_Event")
-        mesh.from_pydata([list(loc(x, z)) for (x, z) in zone[:4]], [], [(0, 1, 2, 3)])
+        mesh.from_pydata([list(loc(x, z)) for (x, z) in e["zone"][:4]], [], [(0, 1, 2, 3)])
         mesh.update()
         obj = bpy.data.objects.new(mesh.name, mesh)
         obj.display_type = "WIRE"
         obj.show_in_front = True
         if color:
             obj.color = color
-        obj[MARKER_KEY] = kind
-        if name is not None:
-            obj["ff9_name"] = name
-        for k, v in props.items():
-            if v is not None:
-                obj[k] = v
-        _link_active(context, obj)
+        tag(obj, kind, e, props)
 
     for n in bridge.merge_import_entities(field_cfg, scene_cfg, "npc"):
-        nm = n.get("name") or "NPC"
-        if n.get("pos") and ("npc", nm) not in existing:
-            # marker = spatial only (name + position); the model/dialogue/logic stays in the field.toml,
-            # joined to this marker by name -- the spatial editor never carries the model (preset/model).
-            add_empty("npc", nm, n["pos"][0], n["pos"][1], {})
+        if n.get("pos") and fresh("npc", n):
+            # marker = spatial only (key + position); the model/dialogue/logic stays in the field.toml,
+            # joined to this marker by its key -- the spatial editor never carries the model (preset/model).
+            add_empty("npc", n, {})
             made["npc"] = made.get("npc", 0) + 1
     for m in bridge.merge_import_entities(field_cfg, scene_cfg, "marker"):
-        nm = m.get("name") or "waypoint"
-        if m.get("pos") and ("waypoint", nm) not in existing:
-            add_empty("waypoint", nm, m["pos"][0], m["pos"][1], {})
+        if m.get("pos") and fresh("waypoint", m):
+            add_empty("waypoint", m, {})
             made["marker"] = made.get("marker", 0) + 1
     for g in bridge.merge_import_entities(field_cfg, scene_cfg, "gateway"):
-        nm = g.get("name")
-        if g.get("zone") and not (nm and ("gateway", nm) in existing):
-            add_zone("gateway", nm, g["zone"],
+        if g.get("zone") and fresh("gateway", g):
+            add_zone("gateway", g,
                      {"ff9_to": int(g.get("to", 100)), "ff9_entrance": int(g.get("entrance", 0))})
             made["gateway"] = made.get("gateway", 0) + 1
     for ev in bridge.merge_import_entities(field_cfg, scene_cfg, "event"):
-        nm = ev.get("name") or "event"
-        if ev.get("zone") and ("event", nm) not in existing:
+        if ev.get("zone") and fresh("event", ev):
             sf = ev.get("set_flag")
             sf_idx = int(sf[0]) if isinstance(sf, (list, tuple)) else (int(sf) if sf is not None else -1)
-            add_zone("event", nm, ev["zone"],
+            add_zone("event", ev,
                      {"ff9_message": ev.get("message"), "ff9_set_flag": sf_idx,
                       "ff9_once": 1 if ev.get("once", True) else 0}, color=(1.0, 0.85, 0.1, 1.0))
             made["event"] = made.get("event", 0) + 1
@@ -1181,23 +1191,19 @@ def _collect_markers(context):
             # spatial only: name + position. The model + dialogue/logic is authored in the field.toml
             # (the logic side), joined to this marker by name -- the Blender add-on never carries it,
             # so the model (preset/model) lives ONLY in the field.toml, never in this spatial marker.
-            n = {"pos": bridge.marker_floor_pos(obj.matrix_world.translation)}
-            if obj.get("ff9_name"):
-                n["name"] = obj["ff9_name"]
-            npcs.append(n)
+            npcs.append({"pos": bridge.marker_floor_pos(obj.matrix_world.translation),
+                         **bridge.marker_join_keys(obj)})
         elif mk == "gateway" and obj.type == "MESH":
             zone = _zone_corners(obj)
             if zone is None:
                 continue
-            gateways.append({"to": int(obj.get("ff9_to", 100)),
-                             "entrance": int(obj.get("ff9_entrance", 0)), "zone": zone})
+            gateways.append({"to": int(obj.get("ff9_to", 100)), "entrance": int(obj.get("ff9_entrance", 0)),
+                             "zone": zone, **bridge.marker_join_keys(obj)})
         elif mk == "event" and obj.type == "MESH":
             zone = _zone_corners(obj)
             if zone is None:
                 continue
-            ev = {"zone": zone, "once": bool(int(obj.get("ff9_once", 1)))}
-            if obj.get("ff9_name"):
-                ev["name"] = obj["ff9_name"]
+            ev = {"zone": zone, "once": bool(int(obj.get("ff9_once", 1))), **bridge.marker_join_keys(obj)}
             if obj.get("ff9_message"):
                 ev["message"] = obj["ff9_message"]
             sf = int(obj.get("ff9_set_flag", -1))
@@ -1225,10 +1231,8 @@ def _collect_waypoints(context):
     out = []
     for obj in sorted(context.scene.objects, key=lambda o: o.name):
         if obj.get(MARKER_KEY) == "waypoint":
-            m = {"pos": bridge.marker_floor_pos(obj.matrix_world.translation)}
-            if obj.get("ff9_name"):
-                m["name"] = obj["ff9_name"]
-            out.append(m)
+            out.append({"pos": bridge.marker_floor_pos(obj.matrix_world.translation),
+                        **bridge.marker_join_keys(obj)})
     return out
 
 
@@ -1920,7 +1924,7 @@ def _write_split_files(out, p, scene_body, npcs, gateways, spawn, *, borrow_bg=N
     """Two-file export: write ``<name>.scene.toml`` (spatial; ALWAYS overwritten) + ``<name>.field.toml``
     (logic stub; created ONLY if it doesn't already exist, so the user's script is never clobbered).
     ``scene_body`` is the path-specific ``[camera]``/``[walkmesh]``/``[[layers]]`` text. Event zones go
-    in the scene; their actions go in the field stub (joined by name). Named movement ``markers`` are
+    in the scene; their actions go in the field stub (joined by name, or by ``row`` for an unnamed row). Named movement ``markers`` are
     spatial-only -> scene.toml; so are the spawn facing + per-door ``arrivals`` (the scene owns
     [player] per-key -- arrival markers here own the whole table). Returns True if a fresh field.toml
     stub was written (False = kept).
@@ -1938,11 +1942,15 @@ def _write_split_files(out, p, scene_body, npcs, gateways, spawn, *, borrow_bg=N
                 break
     except OSError:
         pass
+    field_path = os.path.join(out, f"{base}.field.toml")
+    keep = os.path.isfile(field_path)
+    if not keep:            # the stub about to be written is the only field.toml the `row` keys can index
+        npcs, gateways, events = (bridge.stub_row_keys(x) for x in (npcs, gateways, events))
+        markers = bridge.stub_row_keys(markers, in_stub=False)
     with open(os.path.join(out, f"{base}.scene.toml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(bridge.scene_toml(p.field_name, scene_body, npcs, gateways, spawn, events=events,
                                    markers=markers, spawn_face=spawn_face, arrivals=arrivals))
-    field_path = os.path.join(out, f"{base}.field.toml")
-    if os.path.isfile(field_path):
+    if keep:
         return False
     meta = {"field_id": p.field_id, "field_name": p.field_name, "area": p.area,
             "text_block": p.text_block, "borrow_bg": borrow_bg}

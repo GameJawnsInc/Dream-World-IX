@@ -7,7 +7,7 @@
    "addon": [
     0,
     9,
-    31
+    32
    ],
    "checks": {
     "import_attribute_is_int_face": true,
@@ -42,7 +42,7 @@
    "addon": [
     0,
     9,
-    31
+    32
    ],
    "checks": {
     "import_attribute_is_int_face": true,
@@ -153,7 +153,7 @@
    "addon": [
     0,
     9,
-    31
+    32
    ],
    "checks": {
     "import_attribute_is_int_face": true,
@@ -270,7 +270,7 @@
    "addon": [
     0,
     9,
-    31
+    32
    ],
    "checks": {
     "unmarked_has_no_attribute": true,
@@ -334,8 +334,10 @@
   "blender.novel.preview_colours": true,
   "full_build.A.ok": true,
   "full_build.A.bgi_equals_resolve_walkmesh": true,
+  "kit_B.gateways_intact": true,
   "full_build.B.ok": true,
   "full_build.B.bgi_equals_resolve_walkmesh": true,
+  "kit_C.gateways_intact": true,
   "full_build.C.ok": true,
   "full_build.C.bgi_equals_resolve_walkmesh": true,
   "A_is_the_carry": true,
@@ -344,10 +346,7 @@
   "C_differs_from_A_in_triFlags_only": true,
   "V_walkmesh_bgi_untouched": true
  },
- "notes": [
-  "B: stripped 8 unnamed spatial-only [[gateway]] row(s) from the Blender scene.toml (pre-existing merge bug, see the docstring)",
-  "C: stripped 8 unnamed spatial-only [[gateway]] row(s) from the Blender scene.toml (pre-existing merge bug, see the docstring)"
- ],
+ "notes": [],
  "changed_triangles": [
   [
    0,

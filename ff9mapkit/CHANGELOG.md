@@ -60,6 +60,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   when your marks differ from it. `import --editable` writes `bgi` by default: switch `[walkmesh]` to
   `obj = "walkmesh.obj"` (the comment under it shows how) before you import it into Blender to mark it.
 
+### Fixed — Blender add-on 0.9.32: a re-exported fork builds again
+- **An imported fork's exits survive Import Field → Export Field.** `ff9mapkit import` writes each `[[gateway]]` with no
+  `name`, and Export wrote it back into the scene.toml with nothing to join it by. The build kept the field.toml's rows
+  and appended the scene's, so Dali (field 350) failed with `[[gateway]] needs a 'to'` eight times. A scene row now
+  joins an unnamed field.toml row by its place in the list (`row = 3`), and Import Field uses the build's own join.
+  The Dali round trip now builds with all eight gateways, each with its own `to`, `entrance` and zone.
+- **A fork keeps its `[camera] control_direction` through Blender.** The scene's `[camera]` replaces the field.toml's
+  whole, and the add-on writes only the placement, so every re-export dropped the donor's WASD-vs-camera setting
+  that `import` records (and any `[camera.scroll]` `frame_count` / `scroll_type`). The build now carries those back
+  from the field.toml, as it already did `entry_settle`; a value the scene sets still wins. Unmarked, the Dali
+  round trip now ships the same files as the CLI fork, byte for byte.
+- **Forks imported before the fix need no re-import**, and a scene.toml an older add-on already wrote still builds
+  when it has as many unnamed rows as the field.toml (an untouched round trip). A different count pairs nothing and
+  fails as before, rather than shifting every later door's destination by one.
+- **Unnamed NPCs and events are no longer doubled.** Import Field named them "NPC" / "event", which matched nothing,
+  so the build quietly added a second copy. A **named** gateway also kept its name on export; it had been dropped.
+
 ### Fixed — footsteps and door strips after a battle
 - The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
   the return from a battle included. A novel field's after-battle handler restored neither, so after a fight

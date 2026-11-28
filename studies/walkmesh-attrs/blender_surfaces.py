@@ -17,11 +17,13 @@ add-on, faces marked with the Surfaces panel's operator, exported, built by the 
 
 PASS = B builds byte-identical to A (every imported face tagged with its own donor value == the kit's carry), C's
 triangles are exactly the marks (a CLEARed face takes the carry back), C differs from A in triFlags only, V's
-walkmesh is untouched and the export warned, and every in-Blender check held.
+walkmesh is untouched and the export warned, B/C keep A's gateways exactly, and every in-Blender check held.
 
-Pre-existing, NOT this round: a Blender re-export of an `--editable` fork writes the import's UNNAMED gateways into
-the scene.toml as spatial-only rows, and `_merge_entities` appends them beside the field.toml's (no `to`), so the
-project no longer validates. The runner strips those rows from B/C's scene.toml and says so.
+The gateways were a pre-existing bug when this harness was written: the export wrote the import's UNNAMED
+`[[gateway]]` rows into the scene.toml with no join key, `_merge_entities` appended them beside the field.toml's
+(no `to`), and the project stopped validating, so the runner stripped those rows (`strip_unnamed_scene_gateways`).
+Fixed in add-on 0.9.32: the scene row carries `row = <index>` and the build joins on it (scene/entityjoin.py).
+The workaround is gone; `kit_<lane>.gateways_intact` checks the round trip keeps every gateway instead.
 
 Run from <checkout>/ff9mapkit:  py ../studies/walkmesh-attrs/blender_surfaces.py [--full-build] [--build-kit DIR]
 """
@@ -65,13 +67,6 @@ def switch_to_obj(toml: Path):
     links = 'links = "walkmesh.links.toml"\n' if (toml.parent / "walkmesh.links.toml").is_file() else ""
     toml.write_text(s.replace(m.group(0), f'obj = "walkmesh.obj"\n{links}frame = "world"', 1), encoding="utf-8",
                     newline="\n")
-
-
-def strip_unnamed_scene_gateways(scene: Path) -> int:
-    s = scene.read_text(encoding="utf-8")
-    s2, n = re.subn(r'(?m)^\[\[gateway\]\]\nzone = .*\n\n?', "", s)
-    scene.write_text(s2, encoding="utf-8", newline="\n")
-    return n
 
 
 def main():
@@ -118,16 +113,14 @@ def main():
             out["checks"]["blender.verbatim.export_warned"] = any("NOT in the build" in w for w in res["stdout_warnings"])
             out["checks"]["blender.verbatim.walkmesh_obj_untouched"] = not res["walkmesh_obj_rewritten"]
 
-    scene_name = toml_name.replace(".field.toml", ".scene.toml")
-    for lane in "BC":
-        n = strip_unnamed_scene_gateways(work / lane / scene_name)
-        out["notes"].append(f"{lane}: stripped {n} unnamed spatial-only [[gateway]] row(s) from the Blender scene.toml "
-                            f"(pre-existing merge bug, see the docstring)")
-
-    built = {}
+    built, gateways = {}, {}
     for lane in "ABC":
         w: list = []
-        built[lane] = BLD.resolve_walkmesh(BLD.FieldProject.load(work / lane / toml_name), None, w)
+        project = BLD.FieldProject.load(work / lane / toml_name)
+        gateways[lane] = project.raw.get("gateway", [])
+        if lane != "A":     # the Blender scene.toml joins A's unnamed gateways by row: none doubled, none lost
+            out["checks"][f"kit_{lane}.gateways_intact"] = bool(gateways["A"]) and gateways[lane] == gateways["A"]
+        built[lane] = BLD.resolve_walkmesh(project, None, w)
         out["lanes"].setdefault(f"kit_{lane}", {})["warnings"] = [x for x in w if "walkmesh" in x or "surface" in x]
         if args.full_build:
             dst = work / f"out_{lane}"
