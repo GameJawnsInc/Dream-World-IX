@@ -5,6 +5,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `[difficulty]`: scripted boss fights broke when HP was scaled down
+- `enemy_hp` scaling ate the stock +10000 HP buffer of FF9's scripted "non-dying" bosses under the default
+  Memoria.ini (`[Battle] CustomBattleFlagsMeaning = 0`). A nerf could put a boss under the 10000 her script
+  treats as beaten, so it went into its ending from the first frame: Beatrix 1 at `enemy_hp = 0.5` (13630 to
+  6815 HP) never acted, her HP refilled every tick, and the battle never ended. The scaler now checks the mode
+  at battle start and, for those bosses, scales only the HP above 10000. Under `= 1` nothing changes. Rebuild
+  the mod and relaunch the game to pick it up.
+
 ### Added — Sounds tab: browse, hear and name every sound in the game
 - **A new Sounds tab (Assets, beside Models).** It lists every music track, sound effect, ambience stream and
   movie-audio track in your install (about 3,200), and plays the selected one in the app: play, pause, seek, a
