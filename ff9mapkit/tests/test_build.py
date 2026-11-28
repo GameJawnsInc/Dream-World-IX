@@ -876,6 +876,37 @@ def test_scene_merge_unit():
     assert m["gateway"][0]["to"] == 100 and m["gateway"][0]["zone"] == [[0, 0]]
 
 
+def test_scene_camera_keeps_the_field_camera_logic():
+    # A Blender re-export writes only placement into [camera] (borrow + scroll.enabled), and a scene [camera]
+    # replaces the field's wholesale. The field.toml's LOGIC keys must survive that -- an import's donor
+    # control_direction was lost on every re-export -- while the scene's own values still win.
+    from ff9mapkit.build import _merge_scene
+    base = {"camera": {"borrow": "camera.bgx", "control_direction": 0, "entry_settle": 30, "range": [960, 448],
+                       "scroll": {"enabled": True, "frame_count": 20, "scroll_type": 8}}}
+    scene = {"camera": {"borrow": "camera.bgx", "scroll": {"enabled": True}}}
+    assert _merge_scene(base, scene)["camera"] == {
+        "borrow": "camera.bgx", "control_direction": 0, "entry_settle": 30,          # range is placement: gone
+        "scroll": {"enabled": True, "frame_count": 20, "scroll_type": 8}}
+    assert scene == {"camera": {"borrow": "camera.bgx", "scroll": {"enabled": True}}}   # not mutated
+    own = {"camera": {"borrow": "camera.bgx", "control_direction": 3, "entry_settle": 0,
+                      "scroll": {"enabled": True, "scroll_type": 0}}}
+    cam = _merge_scene(base, own)["camera"]
+    assert (cam["control_direction"], cam["entry_settle"]) == (3, 0)
+    assert cam["scroll"] == {"enabled": True, "scroll_type": 0, "frame_count": 20}
+    assert "scroll" not in _merge_scene(base, {"camera": {"borrow": "camera.bgx"}})["camera"]   # stopped scrolling
+    assert _merge_scene(base, {})["camera"] is base["camera"]                    # no scene camera: untouched
+
+
+def test_scene_multicam_keeps_the_field_camera_logic_on_camera_0():
+    from ff9mapkit.build import _merge_scene
+    base = {"camera": [{"borrow": "a.bgx", "control_direction": 2}, {"borrow": "b.bgx", "entry_settle": 40}]}
+    cam = _merge_scene(base, {"camera": [{"borrow": "a.bgx"}, {"borrow": "b.bgx"}]})["camera"]
+    assert cam == [{"borrow": "a.bgx", "control_direction": 2, "entry_settle": 40}, {"borrow": "b.bgx"}]
+    # a multicam scene that sets the settle on ANY camera keeps its own (the settle is one Main_Init hold)
+    cam = _merge_scene(base, {"camera": [{"borrow": "a.bgx"}, {"borrow": "b.bgx", "entry_settle": 0}]})["camera"]
+    assert "entry_settle" not in cam[0] and cam[0]["control_direction"] == 2
+
+
 def test_explicit_scene_file_reference(tmp_path):
     s = tmp_path; _png(s / "floor.png")
     (s / "logic.field.toml").write_text(_LOGIC + '\n[scene]\nfile = "myscene.toml"\n', encoding="utf-8")

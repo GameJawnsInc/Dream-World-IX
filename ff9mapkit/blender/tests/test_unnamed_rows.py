@@ -206,8 +206,10 @@ def _project(root, field_text, scene_text=None):
     return FieldProject.load(root / "room.field.toml")
 
 
+# `control_direction = 0` is the donor's WASD twist, as `import` records it. Blender's scene [camera] (borrow
+# only) replaced the field's wholesale and dropped it, so the round trip shipped a different .eb.
 FIELD_TEXT = ('[field]\nid = 4011\nname = "ROOM"\narea = 21\ntext_block = 4011\n\n'
-              '[camera]\nborrow = "camera.bgx"\n\n[walkmesh]\nbgi = "walkmesh.bgi"\n\n'
+              '[camera]\nborrow = "camera.bgx"\ncontrol_direction = 0\n\n[walkmesh]\nbgi = "walkmesh.bgi"\n\n'
               '[player]\nspawn = [0, 800]\n\n'
               + "\n".join(f"[[gateway]]\nto = {g['to']}\nentrance = {g['entrance']}\nzone = {g['zone']}\n"
                           for g in DALI_EXITS))
@@ -215,7 +217,8 @@ FIELD_TEXT = ('[field]\nid = 4011\nname = "ROOM"\narea = 21\ntext_block = 4011\n
 
 def test_an_imported_fork_builds_identically_after_a_blender_round_trip(tmp_path):
     """The reported failure end to end: before the fix this build raised "[[gateway]] needs a 'to'" x8.
-    After it, the round trip ships the SAME .eb as the field.toml alone -- no gateway doubled or lost."""
+    After it, the round trip ships the SAME .eb as the field.toml alone -- no gateway doubled or lost, and the
+    camera's control_direction kept."""
     _, collected = _blender_round_trip(tomllib.loads(FIELD_TEXT), reverse=True)
 
     def ship(name, scene_text):
