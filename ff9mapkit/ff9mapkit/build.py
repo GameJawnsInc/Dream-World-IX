@@ -87,6 +87,7 @@ from .eb import EbScript, opcodes
 from .eb import disasm as _disasm
 from .eb.disasm import iter_code
 from .scene import bgi, bgx, cam, guide
+from .scene import entityjoin as _entityjoin
 from . import walkmesh_hotfixes as _walkmesh_hotfixes
 
 
@@ -103,26 +104,15 @@ class BuildError(RuntimeError):
 # clobbers your script. Single-file field.tomls (no scene sibling) build exactly as before.
 
 _SCENE_SCALAR = ("camera", "walkmesh", "layers", "camera_zone")   # spatial sections the scene owns
-_ENTITY_LISTS = ("npc", "gateway", "event", "marker")              # split by name (logic + spatial)
+_ENTITY_LISTS = _entityjoin.ENTITY_LISTS                           # split logic + spatial, joined per row
 
 
 def _merge_entities(base_list, scene_list):
-    """Merge two entity lists by `name`: a base (logic) entity is updated with its same-named scene
-    (spatial) entity's keys (scene wins per-key); scene-only entities are appended; base-only kept."""
-    scene_by_name = {e["name"]: e for e in scene_list if "name" in e}
-    used = set()
-    out = []
-    for b in base_list:
-        nm = b.get("name")
-        if nm is not None and nm in scene_by_name:
-            out.append({**b, **scene_by_name[nm]})       # scene supplies pos/zone, base the logic
-            used.add(nm)
-        else:
-            out.append(dict(b))
-    for e in scene_list:                                  # entities placed in Blender, no logic yet
-        if e.get("name") not in used:
-            out.append(dict(e))
-    return out
+    """Join a field.toml entity list (logic) with its scene.toml twin (spatial): by the scene row's
+    ``row`` index (how the Blender add-on carries an UNNAMED field row, e.g. an imported gateway), else by
+    ``name``; scene wins per key; scene-only rows are appended, field-only rows kept. The ONE join, shared
+    with the add-on's Import Field -- see scene/entityjoin.py."""
+    return _entityjoin.merge_entities(base_list, scene_list)
 
 
 def _auto_settle_frames(project, warnings=None) -> int:
