@@ -210,6 +210,61 @@ def test_render_ungated_is_always_on():
     assert "u.Magic" in src and "u.Strength" not in src and "maxHp" not in src
 
 
+def test_render_hp_keeps_the_stock_boss_buffer_under_the_default_ini():
+    """Under the DEFAULT Memoria.ini ([Battle] CustomBattleFlagsMeaning = 0) BattleUnit.MaximumHp/CurrentHp are
+    RAW HP (btl_para.Get/SetLogicalHP strip the +10000 only under = 1). A stock non-dying boss
+    (btl_para.IsNonDyingVanillaBoss -- the hard-coded scene set) carries its +10000 script buffer inside that raw
+    HP and its AI ends the fight below 10000, so a plain scale ate the buffer: Beatrix 1 (scene 4, MaxHP 13630)
+    at enemy_hp = 0.5 became 6815 and the fight ended on turn 1. Only the HP ABOVE the buffer may scale there;
+    under = 1 the properties already hide the buffer, so that path stays a plain scale (buffer 0)."""
+    src = difficulty.render(difficulty.DifficultySpec(hp=0.5))
+    # the mode split + the stock-boss test, at the call site
+    assert "Configuration.Battle.CustomBattleFlagsMeaning != 1" in src
+    assert "btl_para.IsNonDyingVanillaBoss(u.Data)" in src
+    # BOTH halves of the HP pair go through the buffer-aware scaler (a raw `u.MaximumHp * s` is the bug)
+    assert "ScaleHp(u.MaximumHp, 0.5, buffer)" in src
+    assert "ScaleHp(u.CurrentHp, 0.5, buffer)" in src
+    assert "u.MaximumHp * " not in src and "u.CurrentHp * " not in src
+    assert src.count("{") == src.count("}")
+
+
+def _run_cs_hp_scaler(tmp_path, src, calls):
+    """Compile the ScaleHp helper EXACTLY as rendered into a tiny exe and run it on ``calls`` (C# argument
+    strings) -- the arithmetic that ships, not a Python re-telling of it. csc-gated."""
+    import re
+    import subprocess
+    from ff9mapkit.battle import scriptcompile
+    csc = scriptcompile.find_csc()
+    if csc is None:
+        pytest.skip("no C# compiler (csc) to run the emitted HP scaler")
+    m = re.search(r"^( *)private static UInt32 ScaleHp\(.*?^\1\}\n", src, re.S | re.M)
+    assert m, "the rendered source has no ScaleHp helper"
+    lines = "\n".join(f"        Console.WriteLine(ScaleHp({c}));" for c in calls)
+    prog = f"using System;\nstatic class P\n{{\n{m.group(0)}    static void Main()\n    {{\n{lines}\n    }}\n}}\n"
+    (tmp_path / "p.cs").write_text(prog, encoding="utf-8")
+    exe = tmp_path / "p.exe"
+    proc = subprocess.run([str(csc), "/nologo", "/target:exe", f"/out:{exe}", str(tmp_path / "p.cs")],
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
+    return [int(x) for x in out.split()]
+
+
+def test_emitted_hp_scaler_keeps_the_boss_buffer_when_run(tmp_path):
+    src = difficulty.render(difficulty.DifficultySpec(hp=0.5))
+    got = _run_cs_hp_scaler(tmp_path, src, [
+        "13630, 0.5, 10000",      # Beatrix 1 max HP, default ini: 10000 + 3630*0.5 (was 6815 -> turn-1 end)
+        "13630, 2.0, 10000",      # buffed boss: only the logical part doubles
+        "13630, 0.5, 0",          # ordinary enemy / CustomBattleFlagsMeaning = 1: a plain scale, as before
+        "9000, 0.5, 10000",       # a boss already inside its dying band at init: left exactly as it is
+        "10001, 0.05, 10000",     # the logical part floors at 1 HP -- never scaled INTO the dying band
+        "10, 0.05, 0",            # ordinary floor: 1 HP
+        "5000000, 20.0, 10000",   # the logical-HP cap holds for the whole raw value
+        "5000000, 20.0, 0",
+    ])
+    assert got == [11815, 17260, 6815, 9000, 10001, 1, 9999999, 9999999]
+
+
 def test_write_source_lifecycle(tmp_path):
     layout = ModLayout(root=tmp_path / "FF9CustomMap")
     cs = difficulty.write_source(layout, difficulty.DifficultySpec(hp=2.0))
