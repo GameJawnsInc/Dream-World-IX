@@ -1317,6 +1317,10 @@ def _walkmesh_verify(path: str) -> int:
         print(line)
         extra = f", {len(rep['degenerate'])} degenerate tri(s)" if rep["degenerate"] else ""
         print(f"  {rep['tris']} tris, {rep['verts']} verts, {rep['seams']} cross-floor seam(s){extra}")
+        at = rep.get("attributes") or {}
+        if any(at.values()):
+            print(f"  triangle attributes: {at.get('alt_footstep', 0)} alternate footstep, "
+                  f"{at.get('closed_to_player', 0)} closed to the player, {at.get('closed_to_npcs', 0)} closed to NPCs")
         for ln in _floor_table_lines(rep.get("floor_table") or [], rep.get("floor_major")):
             print(ln)
         if rep.get("bounds"):

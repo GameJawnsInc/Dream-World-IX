@@ -10,7 +10,7 @@ pipeline completed). See ff9mapkit/fieldschema.py; regenerate with
 # generated-from: examples by _regen_fieldschema.py
 
 VOCAB = {
-    '': ('_household_conflict', '_household_error', '_siege_conflict', '_siege_error', 'ability_feature', 'ability_gem', 'armor', 'ate', 'battle_action', 'battle_attack', 'battle_bgm', 'battle_enemy', 'battle_patch', 'behavior', 'camera', 'camera_zone', 'carry_text', 'character', 'character_param', 'chest', 'chocobo', 'choice', 'command_set', 'coop', 'cutscene', 'deathrules', 'dialogue', 'difficulty', 'encounter', 'equip_bonus', 'equipment', 'event', 'ferry', 'field', 'flag', 'folklore', 'gateway', 'gateway_carry', 'gauge', 'household', 'item', 'item_effect', 'item_text', 'jump', 'ladder', 'layers', 'learn', 'leveling', 'logic_add', 'logic_edit', 'lowhp', 'magic_sword_set', 'marker', 'mint', 'music', 'npc', 'numeric_input', 'object', 'on_entry', 'party', 'photo', 'platform', 'playable', 'player', 'player_func', 'prop', 'qte', 'rebalance', 'save_moogle', 'savepoint', 'scene', 'shop', 'siege', 'sps', 'sps_edit', 'start_inventory', 'startup', 'status', 'status_set', 'summon', 'synthesis', 'synthesis_edit', 'text_table', 'verbatim_eb', 'walkmesh', 'weapon'),
+    '': ('_household_conflict', '_household_error', '_siege_conflict', '_siege_error', 'ability_feature', 'ability_gem', 'armor', 'ate', 'battle_action', 'battle_attack', 'battle_bgm', 'battle_enemy', 'battle_patch', 'behavior', 'camera', 'camera_zone', 'carry_text', 'character', 'character_param', 'chest', 'chocobo', 'choice', 'command_set', 'coop', 'cutscene', 'deathrules', 'dialogue', 'difficulty', 'encounter', 'equip_bonus', 'equipment', 'event', 'ferry', 'field', 'flag', 'folklore', 'gateway', 'gateway_carry', 'gauge', 'household', 'item', 'item_effect', 'item_text', 'jump', 'ladder', 'layers', 'learn', 'leveling', 'logic_add', 'logic_edit', 'lowhp', 'magic_sword_set', 'marker', 'mint', 'music', 'npc', 'numeric_input', 'object', 'on_entry', 'party', 'photo', 'platform', 'playable', 'player', 'player_func', 'prop', 'qte', 'rebalance', 'save_moogle', 'savepoint', 'scene', 'shop', 'siege', 'sps', 'sps_edit', 'start_inventory', 'startup', 'status', 'status_set', 'summon', 'surface', 'synthesis', 'synthesis_edit', 'text_table', 'verbatim_eb', 'walkmesh', 'weapon'),
     'armor': ('m_def', 'm_eva', 'name', 'p_def', 'p_eva'),
     'behavior': ('alternators', 'brains', 'byte_band', 'counters', 'drift', 'group', 'hud', 'pick', 'pool', 'public_flags', 'scan', 'schedule', 'stream', 'table', 'tick', 'timer', 'unit', 'warmup'),
     'behavior.alternators': ('frames', 'name'),
@@ -68,7 +68,7 @@ VOCAB = {
     'playable.abilities.command1.abilities.script': ('body', 'field', 'template'),
     'playable.abilities.command2.abilities': ('animation1', 'animation2', 'camera', 'category', 'default_ally', 'default_on_dead', 'element', 'elements', 'for_dead', 'menu_window', 'mp', 'power', 'rate', 'script', 'script_id', 'targets', 'type', 'vfx1', 'vfx2'),
     'playable.abilities.learn': ('ability', 'ap'),
-    'player': ('arrival', 'face', 'locked_entrances', 'model', 'shadow', 'spawn'),
+    'player': ('arrival', 'face', 'footstep', 'footstep_alt', 'locked_entrances', 'model', 'shadow', 'spawn'),
     'prop': ('attach_to', 'bone', 'box', 'collision', 'dialogue', 'duration', 'face', 'flag', 'hold', 'instant', 'lock', 'lock_menu', 'model', 'motion', 'name', 'no_focus', 'no_turbo', 'options', 'pos', 'pose', 'prop', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'shadow', 'signal', 'speed', 'steps', 'tail', 'window_pos'),
     'prop.motion': ('bob', 'height', 'period', 'phase', 'radius', 'reverse', 'swing', 'to', 'turn'),
     'prop.motion.bob': ('amp', 'period', 'phase'),
@@ -82,6 +82,7 @@ VOCAB = {
     'start_inventory': ('items',),
     'startup': ('bytes', 'flags', 'once', 'reveal_markers', 'scenario', 'words'),
     'startup.flags': ('flag', 'value'),
+    'surface': ('blocks', 'floor', 'footstep', 'zone'),
     'synthesis': ('bubble', 'recipes', 'shop', 'zone'),
     'synthesis.recipes': ('ingredients', 'price', 'result'),
     'text_table': ('name', 'rows'),
@@ -155,6 +156,7 @@ ENFORCED = frozenset({
     'start_inventory',
     'startup',
     'startup.flags',
+    'surface',
     'synthesis',
     'synthesis.recipes',
     'text_table',

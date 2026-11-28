@@ -87,6 +87,14 @@ caveats above are then governed by each donor's real story gating, presettable p
   at build / `walkmesh verify` / `lint`) warns and never rewrites donor bytes. Fix: keep the donor mesh
   (`[walkmesh] bgi = "walkmesh.bgi"`), or reshape without adding, deleting or reordering faces (the editable OBJ
   round trip preserves every id).
+- **WALKMESH ATTRIBUTES (carried)** — each triangle's attribute byte: the alternate footstep (0x1000, on 325 of the
+  674 stock walkmeshes) and the door strips closed to the player (0x8000, 139 walkmeshes; 0x4000 for NPCs only
+  inside 0xD001). A
+  `[walkmesh] obj` rebuild used to stamp 0x0001 on every triangle; the build now carries each triangle's byte from
+  the donor `walkmesh.bgi` -- by its `o floor_<N>` floor (stock is 98.6% per-floor uniform), the same face, or
+  position (`build._carry_tri_attributes`; 674/674 stock fields exact unedited, renumbered, nudged or with the floor
+  names stripped -- `studies/walkmesh-attrs/`). Not carried: a donor's walkmesh ANIMATION (2 stock fields, 404 and
+  2930), whose frame triangles load active after a rebuild, and the per-triangle slope normals.
 - **MECHANICS** — navigable ladders (single/multi-rung/bent-vine) + jumps (Ice-Cavern arcs), verbatim;
   save-point synthesis (`Menu(4,0)`, save→reload into a custom field works); spawn-off-trigger guard.
 - **BATTLE** — random-encounter scene/frequency/pattern carry + field BGM (entry + after-battle resume) +

@@ -688,7 +688,9 @@ RENDER_TAGS = (0, 1)                  # Init + Loop: model/pose/placement/flags/
 _OBJVAR_RE = re.compile(r"op78\((\d+),")  # B_OBJSPECA expression token: op78(uid, field) -- a uid read
 
 # --- player-function graft (docs/PLAYER_GRAFT.md): carry the donor player funcs a carried object RunScripts ---
-RUN_MODEL_CODE_OP = 0x88     # RunModelCode(code, pack) -- the player Init's animation-pack loads
+RUN_MODEL_CODE_OP = 0x88     # RunModelCode(code, a, b, c) -> fldchar.FF9FieldCharDispatch: per-actor model settings, NOT
+#   animation loads -- 0 animation rate, 4 body slice (wading), 8-11 mirror, 16-19 footstep sounds (16 sound / 17
+#   alternate-footstep sound / 18 random pitch / 19 delete). A player Init's rows are almost all footsteps.
 # Every Zidane field-model FORM (GEO_MAIN_*_ZDN main/LOD F0-F5 + the ZDD disguise), so a Zidane field is not
 # misread as "non-Zidane" (was {98, 93} -> the ZDD/LOD forms leaked into the non-Zidane lists, e.g. field 401
 # "Zidane(ZDD)"). 93 = the blank custom-field placeholder rig (kept). A non-Zidane donor's clips won't match these.
@@ -1390,9 +1392,10 @@ def scan_arrival_table(eb_bytes) -> dict:
 
 
 def _player_init_packs(eb, player_entries) -> list:
-    """The animation-pack loads (``RunModelCode``) in the player Init(s). The fork player loads only the
-    blank-field default pack, so a grafted func that plays a clip from one of these donor packs needs the
-    pack spliced into the fork player Init (else the clip is silently unloaded -- docs/PLAYER_GRAFT.md S4)."""
+    """The literal ``RunModelCode`` rows in the player Init(s) -- historically called "animation-pack loads", but the
+    engine's dispatch (fldchar.cs) has no load among its codes: they are per-actor model settings, in a player Init
+    almost always the FOOTSTEP registrations (16/17/18, see RUN_MODEL_CODE_OP). Splicing them into the fork player
+    Init (docs/PLAYER_GRAFT.md S4) is what gives a fork its donor's own footstep sounds."""
     packs = []
     for pe in player_entries:
         fi = eb.entry(pe).func_by_tag(0)

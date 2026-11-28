@@ -329,15 +329,15 @@ def test_reinit_with_and_without_fade():
     eb = EbScript.from_bytes(out)
     assert eb.to_bytes() == out
     assert eb.entry(0).func_by_tag(10) is not None
-    assert _ops(eb, 0, 10) == [0xEC, 0x05, 0x02, 0x2E, 0x04]   # FadeFilter, grant-gate expr,
-    #                                                            JMP_FALSE, EnableMove, return --
+    assert _ops(eb, 0, 10) == [0x27, 0xEC, 0x05, 0x02, 0x2E, 0x27, 0x04]   # mask 127, FadeFilter, grant-gate expr,
+    #                                                            JMP_FALSE, EnableMove, mask 255, return --
     #                                                            restore-not-grant (survey item 7)
     # the player object (entry 1) survived the entry-0 growth + relocation
     assert eb.entry(1).func_by_tag(0) is not None
     assert 0x2C in _ops(eb, 1, 0)                    # DefinePlayerCharacter still intact
 
     plain = reinit.add_reinit(CLEAN, with_fade=False)
-    assert _ops(EbScript.from_bytes(plain), 0, 10) == [0x05, 0x02, 0x2E, 0x04]
+    assert _ops(EbScript.from_bytes(plain), 0, 10) == [0x27, 0x05, 0x02, 0x2E, 0x27, 0x04]
 
 
 def test_reinit_with_prologue():
@@ -353,7 +353,7 @@ def test_reinit_with_prologue():
     assert ops[0] == 0x05                            # the wipe-flag condition expr comes first
     assert 0x2B in ops                               # Field(warp_to) present
     assert ops.index(0x2B) < ops.index(0x2E)         # the warp branch sits before the normal EnableMove tail
-    assert ops[-2:] == [0x2E, 0x04]                  # ...which is unchanged (fade-in pinned by the sibling test)
+    assert ops[-3:] == [0x2E, 0x27, 0x04]            # ...which is unchanged (fade-in pinned by the sibling test)
     assert deathrules.field_prologue(None) == b""    # no on_defeat -> byte-identical reinit (sibling test)
     assert deathrules.field_prologue(deathrules.DeathRulesSpec(second_wind=True)) == b""
 
@@ -432,7 +432,7 @@ def test_apply_wipe_warp_into_existing_reinit():
     eb = EbScript.from_bytes(out)
     ops = _ops(eb, 0, 10)
     assert ops[0] == 0x05 and 0x2B in ops                          # the check runs FIRST, warp present
-    assert ops[-5:] == [0xEC, 0x05, 0x02, 0x2E, 0x04]              # the donor's original tail is intact
+    assert ops[-6:] == [0xEC, 0x05, 0x02, 0x2E, 0x27, 0x04]        # the donor's original tail is intact
     #                                                                (fade + the gated grant + return)
     assert eb.entry(1).func_by_tag(0) is not None                  # later entries survived the relocation
     # no tag-10 (a battle-less donor) -> byte-identical; no [deathrules] -> byte-identical
@@ -501,7 +501,8 @@ def test_behavior_battle_without_deathrules_has_no_prologue(tmp_path):
                  encoding="utf-8")
     body = _tag10_body(build_script(FieldProject.load(p), "us", {0: 501}))
     assert 0x2B not in [ins.op for ins in iter_code(body, 0, len(body))]  # no Field() warp in it at all
-    assert body.endswith(reinit.GRANT_GATE + bytes([0x02, 0x01, 0x00]) + opcodes.ENABLE_MOVE + opcodes.RETURN)
+    assert body.endswith(reinit.GRANT_GATE + bytes([0x02, 0x04, 0x00]) + opcodes.ENABLE_MOVE
+                         + opcodes.set_triangle_flag_mask(255) + opcodes.RETURN)
 
 
 def test_after_battle_handler_leaves_main_loop_out_of_range(tmp_path):

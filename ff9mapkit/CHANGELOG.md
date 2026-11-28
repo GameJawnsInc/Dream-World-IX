@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — footstep surfaces and door strips on the walkmesh
+- **Forks keep them.** Each walkmesh triangle has an attribute byte the engine reads: the alternate footstep sound
+  (0x1000) and the door strips closed to the player (0x8000) or to NPCs (0x4000). A fork built from its `.obj`
+  (`[walkmesh] obj`, what a reshape uses) used to lose all of them, so a forked Dali lost its doorway strips and
+  every alternate footstep. The build now carries each triangle's attribute from the donor `walkmesh.bgi`, by
+  its floor, its face, or its position: exact on all 674 stock walkmeshes, edited or not. `walkmesh verify`
+  prints the counts.
+- **Novel fields can author them**, with a top-level `[[surface]]` row (by floor and/or a zone: `footstep =
+  "alt"`, `blocks = "player" | "npc" | "both" | "none"`) or an `.obj` material tag `usemtl ff9_tri_<hex4>`.
+- **`[player] footstep` / `footstep_alt`** set the sound ids. The template plays 912 on both, so an alternate
+  surface was inaudible; the build warns when it still would be.
+- **Lints** for a spawn, an arrival, a gateway zone or an NPC that a strip shuts out. Kit NPC routes (cutscene
+  walks, `[behavior]` `route = "auto"`) treat an NPC-closed triangle as a wall.
+
+### Fixed — footsteps and door strips after a battle
+- The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
+  the return from a battle included. A novel field's after-battle handler restored neither, so after a fight
+  the player's footsteps fell silent and door strips stopped blocking (read from the engine source; the
+  in-game check is pending). It now re-registers the footsteps and sets the mask as stock's Main_Reinit does.
+
 ### Fixed — `[difficulty]`: scripted boss fights broke when HP was scaled down
 - `enemy_hp` scaling ate the stock +10000 HP buffer of FF9's scripted "non-dying" bosses under the default
   Memoria.ini (`[Battle] CustomBattleFlagsMeaning = 0`). A nerf could put a boss under the 10000 her script

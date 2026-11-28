@@ -981,7 +981,8 @@ def autoroute_plan(raw: dict, wmesh) -> dict:
         pts = _resolve_route(r["value"], positions, mpaths, ctx)
         closed = r["verb"] == "patrol"
         try:
-            routed, inserted = _pathfind.route_polyline(wmesh, pts, closed=closed)
+            # an NPC-closed strip ([[surface]] blocks = "npc"/"both") is a wall to a unit; identity without one
+            routed, inserted = _pathfind.route_polyline(_pathfind.npc_view(wmesh), pts, closed=closed)
         except _pathfind.RouteLegError as e:
             raise BehaviorTomlError(f"{ctx} route=\"auto\": {e}") from e
         if len(routed) > ROUTE_CEILING and inserted:
@@ -1020,7 +1021,7 @@ def autoroute_plan(raw: dict, wmesh) -> dict:
                    f"({r['verb']} {p['label']})")
             try:
                 _r2, ins2 = _pathfind.route_polyline(
-                    wmesh, [tuple(spawn), first], closed=False)
+                    _pathfind.npc_view(wmesh), [tuple(spawn), first], closed=False)
             except _pathfind.RouteLegError as e:
                 raise BehaviorTomlError(
                     f"{ctx}: member {m!r} cannot reach the route's first point "

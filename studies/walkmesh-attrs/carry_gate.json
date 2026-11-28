@@ -1,0 +1,117 @@
+{
+ "results": {
+  "identity": {
+   "fields_exact": 674,
+   "fields": 674,
+   "bad_tris": 0,
+   "meaningful_bad_tris": 0,
+   "low_bad": 0,
+   "tris": 90499,
+   "unresolved": 0,
+   "how": {
+    "floor": 85576,
+    "face": 2318,
+    "position": 0
+   },
+   "worst": []
+  },
+  "nocarry": {
+   "fields_exact": 24,
+   "fields": 674,
+   "bad_tris": 87585,
+   "meaningful_bad_tris": 14069,
+   "low_bad": 0,
+   "tris": 90499,
+   "unresolved": 0,
+   "how": {},
+   "worst": [
+    [
+     318,
+     "fbg_n36_glgv_map802_gv_mgs_0"
+    ],
+    [
+     311,
+     "fbg_n30_bmvl_map531a_bv_ztn_0"
+    ],
+    [
+     272,
+     "fbg_n34_mdsr_map574_ms_ssd_0"
+    ],
+    [
+     219,
+     "fbg_n36_glgv_map803_gv_pw4_0"
+    ],
+    [
+     217,
+     "fbg_n06_vgdl_map099_dl_whl_0"
+    ],
+    [
+     186,
+     "fbg_n53_hlg3_mapv50b_g3_brg_2"
+    ],
+    [
+     164,
+     "fbg_n36_glgv_map804_gv_mg1_0"
+    ],
+    [
+     153,
+     "fbg_n29_cpmp_map513_cm_mp3_0"
+    ],
+    [
+     150,
+     "fbg_n14_chcb_map304_ch_pds_0"
+    ],
+    [
+     150,
+     "fbg_n01_alxt_map023_at_rof_0"
+    ]
+   ]
+  },
+  "renumber": {
+   "fields_exact": 674,
+   "fields": 674,
+   "bad_tris": 0,
+   "meaningful_bad_tris": 0,
+   "low_bad": 0,
+   "tris": 90499,
+   "unresolved": 0,
+   "how": {
+    "floor": 85576,
+    "face": 0,
+    "position": 2318
+   },
+   "worst": []
+  },
+  "nudge": {
+   "fields_exact": 674,
+   "fields": 674,
+   "bad_tris": 0,
+   "meaningful_bad_tris": 0,
+   "low_bad": 0,
+   "tris": 90499,
+   "unresolved": 0,
+   "how": {
+    "floor": 85576,
+    "face": 2318,
+    "position": 0
+   },
+   "worst": []
+  },
+  "unnamed": {
+   "fields_exact": 674,
+   "fields": 674,
+   "bad_tris": 0,
+   "meaningful_bad_tris": 0,
+   "low_bad": 0,
+   "tris": 90499,
+   "unresolved": 0,
+   "how": {
+    "floor": 55271,
+    "face": 32623,
+    "position": 0
+   },
+   "worst": []
+  }
+ },
+ "errors": {}
+}
