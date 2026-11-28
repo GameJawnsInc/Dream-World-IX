@@ -1044,6 +1044,39 @@ def dry_run_logic_adds(project: FieldProject) -> "str | None":
         return f"{type(ex).__name__}: {ex}"
 
 
+def _validate_verbatim_retarget(project: FieldProject, problems: list) -> None:
+    """OFFLINE check: a ``[verbatim_eb] retarget`` entry that sends a donor ``ChangeDisc`` to a fork id above
+    16383 cannot be encoded (the engine reads 14 bits of a disc change's field), and ``remap_fields`` refuses
+    it at build. Report it in `lint`/the Workspace Check too -- import-chain writes these tables, and a plain
+    verbatim fork has no other validator that composes its `.eb`. Each captured language donor is checked."""
+    spec = project.raw.get("verbatim_eb")
+    if not isinstance(spec, dict) or not spec.get("bin") or not spec.get("retarget"):
+        return
+    from .content import verbatim as _verbatim
+    try:
+        retarget = {int(k): int(v) for k, v in dict(spec["retarget"]).items()}
+    except (TypeError, ValueError):
+        return                                            # a malformed table fails the build's own parse
+    seen = set()
+    for lang in LANGS:
+        own = _verbatim.has_lang_donor(project, lang)
+        rel = _verbatim.lang_bin_rel(spec["bin"], lang) if own else spec["bin"]
+        if rel in seen:
+            continue
+        seen.add(rel)
+        try:
+            bad = _verbatim.unencodable_disc_targets(project.path(rel).read_bytes(), retarget)
+        except (OSError, ValueError, IndexError):        # an unreadable donor is reported by the build itself
+            continue
+        for dest, new in bad:
+            problems.append(f"[verbatim_eb] retarget {dest} = {new}: the donor reaches field {dest} through a "
+                            f"ChangeDisc, which packs its destination into 14 bits (max "
+                            f"{_verbatim.DISC_FIELD_MASK}), so the build refuses it. Give that fork an id of "
+                            f"{_verbatim.DISC_FIELD_MASK} or below (e.g. the 4000-9899 band).")
+        if bad:
+            return                                        # one report per table; every language agrees
+
+
 def _validate_music(project: FieldProject, problems: list) -> None:
     """OFFLINE check: a [music] song on a VERBATIM fork REPLACES the donor's field BGM in place (at build via
     music.replace_field_music). Surface the no-replaceable-BGM case (a silent / expression-scored donor) in
@@ -1282,6 +1315,7 @@ def validate(project: FieldProject) -> list[str]:
     _validate_sps_edits(project, problems)
     _validate_sps_blocks(project, problems)
     _validate_music(project, problems)
+    _validate_verbatim_retarget(project, problems)
     _validate_folklore(project, problems)
     _validate_summon(project, problems)
     story_names = _story_names(project)

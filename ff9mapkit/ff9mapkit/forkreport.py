@@ -31,6 +31,7 @@ from .eb import disasm as _disasm
 
 # --- bytecode signals -------------------------------------------------------------------------------
 FIELD_OP = 0x2B            # Field(target) -- a warp; in an object's tag-1 LOOP => a cutscene director/actor
+CHANGE_DISC_OP = 0xAC      # ChangeDisc -- a warp too (stock 1800's Dagger_Loop); content.verbatim.WARP_OPS
 PHASE_SWITCH_OP = 0x06     # op_06 -- a phase/state jump-table (the other director tell)
 LOOP_TAG = 1               # object LOOP function (where cutscene warps live)
 TALK_TAG = 3               # press-action talk handler
@@ -405,7 +406,7 @@ def _is_director(eb: EbScript, donor_idx: int) -> bool:
         return False
     if loop is None:
         return False
-    return any(ins.op in (FIELD_OP, PHASE_SWITCH_OP) for ins in eb.instrs(loop))
+    return any(ins.op in (FIELD_OP, CHANGE_DISC_OP, PHASE_SWITCH_OP) for ins in eb.instrs(loop))
 
 
 def scenario_gates(eb_bytes) -> list[int]:

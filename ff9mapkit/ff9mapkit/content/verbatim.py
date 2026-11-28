@@ -4,8 +4,8 @@ The faithful realization of "entry-0 carry" (docs/FORK_FIDELITY.md): a story fie
 arms its objects/regions and gates the cast by ScenarioCounter, and the gated doors read MAP vars it sets --
 so the only way those references resolve is to keep the donor's WHOLE entry layout. This mode does exactly
 that: the build ships the donor's `.eb` verbatim (entry-0 + every object + every gateway, slots intact) and
-only **remaps the `Field()` destinations**; the field then runs its real logic. Proven in-game on Dali Inn
-(the gated door opens, the cast gates by story beat).
+only **remaps the warp destinations** (``Field()`` and ``ChangeDisc``); the field then runs its real logic.
+Proven in-game on Dali Inn (the gated door opens, the cast gates by story beat).
 
 The declarative content blocks ([[npc]]/[[gateway]]/...) are NOT used in this mode -- the `.eb` is whole, so
 there is nothing to synthesize. Pair with a `[startup]` block to boot a chosen beat. LIMITS (vs a perfect
@@ -29,12 +29,48 @@ import struct
 from ..eb import EbScript
 
 FIELD_OP = 0x2B           # Field(dest) -- the warp; dest is a 2-byte literal at instruction offset +2
+# ChangeDisc(packed) is a warp too: the same 2-byte literal at +2 packs the destination field into its low 14
+# bits and the disc into the top 2 (DoEventCode.cs DISCCHANGE: map_id = v & 16383, disc = v >> 14 & 3; the
+# engine sets FieldMapNo = map_id and the field loop changes field). Stock: 70 -> 800, 1800 -> 1812, 2750 -> 3052.
+CHANGE_DISC_OP = 0xAC
+DISC_FIELD_MASK = 0x3FFF  # a ChangeDisc destination's bits -- a field id above 16383 cannot be one
+WARP_OPS = (FIELD_OP, CHANGE_DISC_OP)
 BASE_LANG = "us"          # the language ``[verbatim_eb] bin`` holds; every other language is a sibling of it
 
 
-def remap_fields(eb_bytes: bytes, retarget: dict) -> bytes:
-    """Patch every ``Field(id)`` literal whose id is in ``retarget`` (real destination -> fork id). Ids NOT in
-    the map are left as live seams (the door warps back into the real game). Empty ``retarget`` -> unchanged."""
+def warp_dest(ins) -> int | None:
+    """The destination field of a literal warp instruction -- ``Field(N)`` -> N, ``ChangeDisc(v)`` -> its
+    14-bit field -- else ``None`` (any other op, or a computed/expression operand)."""
+    if ins.op not in WARP_OPS:
+        return None
+    v = ins.imm(0)
+    if v is None:
+        return None
+    return int(v) & DISC_FIELD_MASK if ins.op == CHANGE_DISC_OP else int(v)
+
+
+def warp_dests(eb_bytes, ops=WARP_OPS) -> list:
+    """The sorted distinct literal destinations of the script's warps whose opcode is in ``ops`` (default both
+    ``Field()`` and ``ChangeDisc``; pass ``(CHANGE_DISC_OP,)`` / ``(FIELD_OP,)`` for one kind)."""
+    eb = EbScript.from_bytes(bytes(eb_bytes))
+    return sorted({d for e in eb.entries if not e.empty for f in e.funcs for i in eb.instrs(f)
+                   if i.op in ops and (d := warp_dest(i)) is not None})
+
+
+def unencodable_disc_targets(eb_bytes, retarget: dict) -> list:
+    """``[(dest, fork_id)]`` for each ChangeDisc destination ``retarget`` maps above 16383 -- the ones
+    :func:`remap_fields` refuses, because the engine reads only 14 bits of a disc change's field. ``validate``
+    reports the same pairs, so lint and the Workspace Check refuse the table before a build does."""
+    return [(d, int(retarget[d])) for d in warp_dests(eb_bytes, (CHANGE_DISC_OP,))
+            if d in retarget and not 0 <= int(retarget[d]) <= DISC_FIELD_MASK]
+
+
+def remap_fields(eb_bytes: bytes, retarget: dict, *, change_disc: bool = True) -> bytes:
+    """Patch every warp literal whose destination is in ``retarget`` (real destination -> fork id): each
+    ``Field(id)`` and, with ``change_disc`` (the default), each ``ChangeDisc`` -- its 14-bit field is swapped
+    and its disc bits are kept. Ids NOT in the map are left as live seams (the door warps back into the real
+    game). Empty ``retarget`` -> unchanged. Raises ValueError when a ChangeDisc's destination maps to a fork id
+    above 16383: the engine reads only 14 bits, so the disc change would land on a different field."""
     if not retarget:
         return eb_bytes
     eb = EbScript.from_bytes(eb_bytes)
@@ -46,6 +82,15 @@ def remap_fields(eb_bytes: bytes, retarget: dict) -> bytes:
             for i in eb.instrs(f):
                 if i.op == FIELD_OP and i.imm(0) in retarget:
                     struct.pack_into("<H", buf, i.off + 2, int(retarget[i.imm(0)]) & 0xFFFF)
+                elif change_disc and i.op == CHANGE_DISC_OP and warp_dest(i) in retarget:
+                    dest, new = warp_dest(i), int(retarget[warp_dest(i)])
+                    if not 0 <= new <= DISC_FIELD_MASK:
+                        raise ValueError(
+                            f"ChangeDisc({dest}) cannot be retargeted to field {new}: a disc change packs its "
+                            f"destination into 14 bits (max {DISC_FIELD_MASK}), so the game would land on field "
+                            f"{new & DISC_FIELD_MASK}. Give that fork an id of {DISC_FIELD_MASK} or below "
+                            f"(e.g. the 4000-9899 band).")
+                    struct.pack_into("<H", buf, i.off + 2, (int(i.imm(0)) & ~DISC_FIELD_MASK & 0xFFFF) | new)
     return bytes(buf)
 
 
@@ -53,7 +98,8 @@ def render_retarget(dests, id_remap=None):
     """The ``[verbatim_eb] retarget`` portion for a verbatim fork's ``Field()`` exits, plus the count of
     exits actually retargeted.
 
-    ``dests`` = the field's distinct ``Field(id)`` destinations (real ids). With ``id_remap`` (a
+    ``dests`` = the field's distinct warp destinations (real ids, ``Field()`` and ``ChangeDisc`` alike --
+    :func:`warp_dest`). With ``id_remap`` (a
     ``{real_id: fork_id}`` map from import-chain) this emits a LIVE ``retarget = {...}`` table for the
     in-chain destinations and a comment listing the rest (left as live seams back into the real game) --
     so a forked CHAIN's doors warp into its OWN member forks. Without ``id_remap`` (single-field

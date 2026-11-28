@@ -2127,7 +2127,6 @@ def write_native_project(field: str, out_dir, *, name: str | None = None, field_
         from . import dialogue as _dlg
         from .content import verbatim as _vb
         from .config import LANGS as _LANGS
-        from .eb import EbScript
         # the donor's .eb PER LANGUAGE, in one pass: the bytecode is not language-identical (dialogue-window
         # operands, text pacing and voice ids differ; some fields differ in length), so each language ships
         # its own. `bin` stays the us donor; every other language lands beside it (verbatim.lang_bin_rel) and
@@ -2141,9 +2140,8 @@ def write_native_project(field: str, out_dir, *, name: str | None = None, field_
             if _lang != _vb.BASE_LANG:
                 (out / _vb.lang_bin_rel(f"{name}.verbatim_eb.bin", _lang)).write_bytes(_leb)
         missing_langs = [L for L in _LANGS if L != _vb.BASE_LANG and L not in donor_by_lang]
-        _de = EbScript.from_bytes(donor_eb)
-        dests = sorted({int(i.imm(0)) for e in _de.entries if not e.empty for f in e.funcs
-                        for i in _de.instrs(f) if i.op == 0x2B and i.imm(0) is not None})
+        # every literal warp -- Field() AND ChangeDisc (70/1800/2750 change disc), so the retarget covers both
+        dests = _vb.warp_dests(donor_eb)
         # Donor battle BGM: a verbatim fork carries the real Battle()/BattleEx() ops, but its custom id misses
         # the engine's (fldMapNo, scene) song lookup -> the boss/special theme is lost. Auto-emit [[battle_bgm]]
         # for the donor's scripted battle scenes whose song is non-zero (build -> a scene-keyed Music: line).
