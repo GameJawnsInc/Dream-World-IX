@@ -202,6 +202,15 @@ half the busiest worker's queue.
   passes alone. Under load its walk stops at 20.8-24.8 u, which clears the row's own floor of 20 but misses
   the test's tighter "stops at 25" bound. The scheduled task was found **Disabled** after its 11-20 run, so
   `latest.json` stays red and stale until it is re-enabled.
+- **The 11-28 reds were one stale generated file plus five load flakes.** The first run since 11-20 covered 24
+  merges (`ea72ef8b`..`7452552d`). `test_tutorial_system.py::test_form_inventory_is_fresh_against_the_live_specs`
+  was real: `editor/forms.py` gained the footstep fields (`1365f57a`) and the `[[surface]]` form (`0700489c`), and
+  neither merge re-ran `py docsite/uiharvest.py`. Regenerated in `480bf218`. **A change to `forms.py` re-runs the
+  harvester before it merges**; no domain test file catches it, only the docsite one. The other five each passed
+  alone 3 of 3 on `7452552d` in the gate worktree: the two `test_s166b_w3b_a_role_flip_*` cases (a 10 s landing wait
+  on a test that takes 8.5 s alone; also red on 11-09, 11-10 and 11-15), `test_s166t2_roam_old_on_a0b_and_the_seam_fault`,
+  `test_o4_drive_paced_policy_lands_in_its_band` (raw 78 against a band floor of 79) and
+  `test_music_is_judged_on_the_sound_instances_through_each_legs_own_call_site[held]`.
 
 **On red — whose job is the fix?** The gate only detects; the responsibility rule is
 **first-reader triages**: the first session of the day that reads a red ledger must triage
