@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 
+import bmesh
 import bpy
 from mathutils import Matrix
 
@@ -48,6 +49,13 @@ def _layer_z_update(self, context):
     for bg in cam_obj.data.background_images:
         if bg.image and os.path.basename(bg.image.filepath) == tgt:
             bg.display_depth = "FRONT" if self.z < 1000 else "BACK"
+
+
+def _surface_preview_changed(self, context):
+    """The Preview Surfaces toggle's update hook. Blender evaluates the (string) property annotations outside
+    this module's globals, so the property names this module-level function, which looks the worker up here
+    at call time (a lambda in the annotation could not see it)."""
+    _surface_preview_update(self, context)
 
 
 class FF9MKLayer(bpy.types.PropertyGroup):
@@ -112,6 +120,11 @@ class FF9MKProps(bpy.types.PropertyGroup):
     front_y: bpy.props.FloatProperty(name="Floor front (canvas Y)", default=432.0)
     walkmesh: bpy.props.PointerProperty(name="Walkmesh", type=bpy.types.Object,
                                         poll=lambda self, o: o.type == "MESH")
+    surface_preview: bpy.props.BoolProperty(
+        name="Preview Surfaces", default=False, update=_surface_preview_changed,
+        description="Colour the walkmesh by surface (Solid shading > Attribute) instead of by floor: "
+                    "amber = alternate footstep, red = closed to the player, blue = closed to NPCs, "
+                    "black = unset (the build decides)")
     export_dir: bpy.props.StringProperty(
         name="Export to", subtype="DIR_PATH", default="ff9field",
         description="Output folder. A plain name (or //name) resolves next to the .blend; or pick "
@@ -358,13 +371,154 @@ def _build_seam_overlay(context, bgi_bytes):
     return len(sedges)
 
 
-def _show_material_colors(context):
-    """Set 3D viewports to Solid + Material colour so the per-floor colours are visible."""
-    for area in context.screen.areas:
+def _show_material_colors(context, color_type="MATERIAL"):
+    """Set 3D viewports to Solid + Material colour so the per-floor colours are visible (or another Solid
+    colour source: "VERTEX" is the UI's "Attribute", which shows the surface preview)."""
+    screen = getattr(context, "screen", None)
+    if screen is None:                                   # background mode: no viewport to set
+        return
+    for area in screen.areas:
         if area.type == "VIEW_3D":
             for space in area.spaces:
                 if space.type == "VIEW_3D":
-                    space.shading.color_type = "MATERIAL"
+                    space.shading.color_type = color_type
+
+
+# --- walkmesh SURFACES (the ff9_tri_flags face attribute; bridge holds the bpy-free rules) ----------------
+def _set_tri_flags_attr(mesh, values):
+    """(Re)write the INT FACE attribute ``ff9_tri_flags`` (one value per polygon) on an Object-Mode mesh."""
+    a = mesh.attributes.get(bridge.TRI_FLAGS_ATTR)
+    if a is not None and (a.domain != "FACE" or a.data_type != "INT"):
+        mesh.attributes.remove(a)
+        a = None
+    if a is None:
+        a = mesh.attributes.new(bridge.TRI_FLAGS_ATTR, "INT", "FACE")
+    a.data.foreach_set("value", [int(v) for v in values])
+
+
+def _tri_flags_per_polygon(mesh):
+    """Each polygon's ``ff9_tri_flags`` (0 = unset), or None when the mesh has no such INT FACE attribute (a novel
+    room nobody marked). In Edit Mode the attribute API reports NO data (length 0, even after
+    ``update_from_editmode``), so the values come from the edit bmesh, whose face order is the polygon order
+    ``update_from_editmode`` writes."""
+    if mesh.is_editmode:
+        bm = bmesh.from_edit_mesh(mesh)
+        il = bm.faces.layers.int.get(bridge.TRI_FLAGS_ATTR)
+        return None if il is None else [int(f[il]) for f in bm.faces]
+    a = mesh.attributes.get(bridge.TRI_FLAGS_ATTR)
+    if a is None or a.domain != "FACE" or a.data_type != "INT":
+        return None
+    vals = [0] * len(mesh.polygons)
+    a.data.foreach_get("value", vals)
+    return vals
+
+
+def _refresh_surface_preview(obj):
+    """Recolour the ``ff9_surface_preview`` CORNER colour attribute from each face's ``ff9_tri_flags`` and make it
+    the active colour (what Solid shading > Attribute draws). Works in Edit Mode (bmesh) and Object Mode."""
+    me = obj.data
+    if obj.mode == "EDIT":
+        bm = bmesh.from_edit_mesh(me)
+        il = bm.faces.layers.int.get(bridge.TRI_FLAGS_ATTR)
+        cl = (bm.loops.layers.float_color.get(bridge.SURFACE_PREVIEW_ATTR)
+              or bm.loops.layers.float_color.new(bridge.SURFACE_PREVIEW_ATTR))
+        for f in bm.faces:
+            col = bridge.surface_preview_color(f[il] if il is not None else 0)
+            for loop in f.loops:
+                loop[cl] = col
+        bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
+    else:
+        vals = _tri_flags_per_polygon(me) or [0] * len(me.polygons)
+        ca = me.color_attributes.get(bridge.SURFACE_PREVIEW_ATTR)
+        if ca is not None and (ca.domain != "CORNER" or ca.data_type != "FLOAT_COLOR"):
+            me.color_attributes.remove(ca)
+            ca = None
+        if ca is None:
+            ca = me.color_attributes.new(bridge.SURFACE_PREVIEW_ATTR, "FLOAT_COLOR", "CORNER")
+        cols = [0.0] * (4 * len(me.loops))
+        for poly in me.polygons:
+            col = bridge.surface_preview_color(vals[poly.index])
+            for li in poly.loop_indices:
+                cols[4 * li:4 * li + 4] = col
+        ca.data.foreach_set("color", cols)
+        me.update()
+    ca = me.color_attributes.get(bridge.SURFACE_PREVIEW_ATTR)
+    if ca is not None:
+        me.color_attributes.active_color = ca
+
+
+def _surface_preview_update(props, context):
+    """The Preview Surfaces toggle: on = recolour + Solid shading by Attribute; off = back to the floor colours."""
+    obj = props.walkmesh
+    if props.surface_preview and obj is not None and obj.type == "MESH":
+        _refresh_surface_preview(obj)
+    _show_material_colors(context, "VERTEX" if props.surface_preview else "MATERIAL")
+
+
+def _selected_face_count(obj):
+    if obj.mode == "EDIT":
+        return sum(1 for f in bmesh.from_edit_mesh(obj.data).faces if f.select)
+    return sum(1 for poly in obj.data.polygons if poly.select)
+
+
+def _mark_selected_faces(obj, action):
+    """Apply one surface action to the walkmesh's SELECTED faces (Edit Mode: the live selection; Object Mode: the
+    selection Edit Mode left). Returns how many faces it changed."""
+    me = obj.data
+    n = 0
+    if obj.mode == "EDIT":
+        bm = bmesh.from_edit_mesh(me)
+        il = bm.faces.layers.int.get(bridge.TRI_FLAGS_ATTR) or bm.faces.layers.int.new(bridge.TRI_FLAGS_ATTR)
+        for f in bm.faces:
+            if f.select:
+                f[il] = bridge.apply_surface(f[il], action)
+                n += 1
+        bmesh.update_edit_mesh(me, loop_triangles=False, destructive=False)
+        return n
+    vals = _tri_flags_per_polygon(me) or [0] * len(me.polygons)
+    for poly in me.polygons:
+        if poly.select:
+            vals[poly.index] = bridge.apply_surface(vals[poly.index], action)
+            n += 1
+    _set_tri_flags_attr(me, vals)
+    me.update()
+    return n
+
+
+class FF9MK_OT_mark_surface(bpy.types.Operator):
+    bl_idname = "ff9mk.mark_surface"
+    bl_label = "Mark Surface"
+    bl_description = "Mark the walkmesh's selected faces (Edit Mode, face select) with a footstep surface or door strip"
+    bl_options = {"REGISTER", "UNDO"}
+
+    action: bpy.props.EnumProperty(
+        name="Surface", items=[(a[0], a[1], a[2]) for a in bridge.SURFACE_ACTIONS], default="FOOT_ALT")
+
+    @classmethod
+    def description(cls, context, properties):
+        for a in bridge.SURFACE_ACTIONS:
+            if a[0] == properties.action:
+                return a[2]
+        return cls.bl_description
+
+    def execute(self, context):
+        p = context.scene.ff9mapkit
+        obj = p.walkmesh
+        if obj is None or obj.type != "MESH":
+            self.report({"ERROR"}, "Set a Walkmesh mesh object first.")
+            return {"CANCELLED"}
+        if _selected_face_count(obj) == 0:
+            self.report({"WARNING"}, f"no faces selected on {obj.name}: Tab into Edit Mode, face select, pick "
+                                     f"the faces, then mark them")
+            return {"CANCELLED"}
+        n = _mark_selected_faces(obj, self.action)
+        if p.surface_preview:
+            _refresh_surface_preview(obj)
+        what = next(a[1] for a in bridge.SURFACE_ACTIONS if a[0] == self.action)
+        self.report({"INFO"}, f"{n} face(s) of {obj.name}: {what}"
+                              + (" (the build decides: a fork's carried donor attribute, else plain)"
+                                 if self.action == "CLEAR" else ""))
+        return {"FINISHED"}
 
 
 def _camera_obj_to_ff9(context, cam_obj):
@@ -440,11 +594,13 @@ def _collect_cameras(context):
 
 
 def _walkmesh_world_mesh(obj):
-    """(world_verts, tri_faces, floor_ids) for a mesh object, triangulated.
+    """(world_verts, tri_faces, floor_ids, tri_flags) for a mesh object, triangulated.
 
     ``floor_ids`` is each triangle's material slot index (the per-floor colouring set on import, so a
     re-exported multi-floor field keeps its floors); a single/zero-material mesh yields all-0 = one
-    floor. Flushes live Edit-Mode edits first: Blender doesn't push edit-mode changes to ``obj.data``
+    floor. ``tri_flags`` is each triangle's ``ff9_tri_flags`` face attribute (the surface marks; 0 = unset), read
+    through ``loop_triangles[i].polygon_index`` so an n-gon's triangles share its mark, or None when the mesh has
+    no such attribute. Flushes live Edit-Mode edits first: Blender doesn't push edit-mode changes to ``obj.data``
     until you leave Edit Mode, so exporting mid-edit would otherwise capture the STALE mesh.
     """
     if obj.mode == "EDIT":
@@ -455,7 +611,35 @@ def _walkmesh_world_mesh(obj):
     verts = [list(mw @ v.co) for v in mesh.vertices]
     faces = [tuple(lt.vertices) for lt in mesh.loop_triangles]
     floor_ids = [int(lt.material_index) for lt in mesh.loop_triangles]
-    return verts, faces, floor_ids
+    per_poly = _tri_flags_per_polygon(mesh)
+    tri_flags = None if per_poly is None else [int(per_poly[lt.polygon_index]) for lt in mesh.loop_triangles]
+    return verts, faces, floor_ids, tri_flags
+
+
+def _unshipped_surface_marks(obj, bgi_path):
+    """How many of a verbatim fork's walkmesh faces carry a surface mark that differs from the ``walkmesh.bgi``
+    the build will ship as is (0 when nothing differs, the mesh has no marks, or there is no .bgi to compare)."""
+    if obj is None or obj.type != "MESH" or not os.path.isfile(bgi_path):
+        return 0
+    if obj.mode == "EDIT":
+        obj.update_from_editmode()
+    vals = _tri_flags_per_polygon(obj.data)
+    if vals is None:
+        return 0
+    try:
+        with open(bgi_path, "rb") as fh:
+            donor = bridge.walkmesh_tri_flags(fh.read())
+    except (OSError, ValueError):
+        return 0
+    if len(donor) != len(vals):                         # reshaped: faces no longer pair up -- nothing to compare
+        return 0
+    return sum(1 for v, d in zip(vals, donor) if bridge.tri_flags_value(v) != d)
+
+
+def _surface_note(tri_flags):
+    """The export report's surface clause: how many triangles ship a surface tag."""
+    n = sum(1 for v in (tri_flags or ()) if bridge.tri_flags_value(v))
+    return f", {n} surface-tagged triangle(s)" if n else ""
 
 
 def _set_quad_mesh(obj, corners):
@@ -570,6 +754,8 @@ class FF9MK_OT_setup_scene(bpy.types.Operator):
             coll.objects.link(wm)
         _set_quad_mesh(wm, corners)
         p.walkmesh = wm
+        if p.surface_preview:                              # the new quad is unset: show it as such
+            _refresh_surface_preview(wm)
         # widen the 3D viewport clipping too, so the large FF9-scale scene is visible when you orbit
         for area in context.screen.areas:
             if area.type == "VIEW_3D":
@@ -647,6 +833,8 @@ class FF9MK_OT_walkmesh_from_floor(bpy.types.Operator):
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         _set_quad_mesh(wm, corners)
+        if p.surface_preview:
+            _refresh_surface_preview(wm)
         self.report({"INFO"}, "walkmesh reset to the current floor frame")
         return {"FINISHED"}
 
@@ -680,7 +868,7 @@ class FF9MK_OT_compute_guide(bpy.types.Operator):
         lines.append(f"  walkmesh corners (x,z): {guide.walkmesh_corners(frame)}")
         # the designated walkmesh's own world bounds projected to canvas
         if p.walkmesh and p.walkmesh.type == "MESH":
-            verts, _, _ = _walkmesh_world_mesh(p.walkmesh)
+            verts, _, _, _ = _walkmesh_world_mesh(p.walkmesh)
             ff9v = bridge.blender_verts_to_ff9(verts)
             canv = [cam.to_canvas(v, c) for v in ff9v]
             xs = [cx for cx, cy in canv]
@@ -786,7 +974,7 @@ def _collect_walkmesh(context):
     if wm is None or wm.type != "MESH":
         return None
     try:
-        verts, tris, _ = _walkmesh_world_mesh(wm)
+        verts, tris, _, _ = _walkmesh_world_mesh(wm)
     except Exception:   # noqa: BLE001 - never let a degenerate mesh abort the export
         return None
     return (bridge.blender_verts_to_ff9(verts), tris) if verts and tris else None
@@ -1434,11 +1622,16 @@ class FF9MK_OT_import_field(bpy.types.Operator):
         mesh.from_pydata([[v[0], v[1], v[2]] for v in verts], [], [list(f) for f in faces])
         mesh.update()
         _color_mesh_by_floor(mesh, bridge.walkmesh_floor_ids(bgi_bytes))   # legible multi-floor fields
+        # each face's SURFACE (footstep / door strip): the donor triangle's triFlags, faces in wm.tris order. Never 0
+        # (0 = unset, what a face you add gets), so Export tags every imported face with its own donor value.
+        _set_tri_flags_attr(mesh, bridge.walkmesh_tri_flags(bgi_bytes))
         wm_obj.data = mesh
         if old and old.users == 0:
             bpy.data.meshes.remove(old)
-        _show_material_colors(context)
         p.walkmesh = wm_obj
+        if p.surface_preview:
+            _refresh_surface_preview(wm_obj)
+        _show_material_colors(context, "VERTEX" if p.surface_preview else "MATERIAL")
 
         # highlight the cross-floor SEAM edges (FF9_Seams) so you don't move them when reshaping a
         # multi-floor fork -- they re-attach the floors by world position on build.
@@ -1599,6 +1792,12 @@ class FF9MK_OT_export_field(bpy.types.Operator):
             stub = _write_split_files(out, p, scene_body, npcs, gateways, spawn, events=events,
                                       markers=_collect_waypoints(context),
                                       spawn_face=_spawn_face(context), arrivals=_collect_arrivals(context))
+            _unshipped = _unshipped_surface_marks(p.walkmesh, os.path.join(out, "walkmesh.bgi"))
+            if _unshipped:
+                self.report({"WARNING"}, f"{_unshipped} walkmesh face(s) carry surface marks that differ from "
+                                         f"walkmesh.bgi, and a verbatim fork ships walkmesh.bgi as is: they are NOT "
+                                         f"in the build. Switch the field.toml's [walkmesh] to obj = "
+                                         f"\"walkmesh.obj\", then Import Field again and mark.")
             _arr_note = ""
             if _collect_arrivals(context):
                 _arr_note = (" NOTE: arrival markers were written, but a VERBATIM fork carries the "
@@ -1620,9 +1819,9 @@ class FF9MK_OT_export_field(bpy.types.Operator):
             if not os.path.isfile(cbgx):
                 with open(cbgx, "w", encoding="utf-8", newline="\n") as fh:
                     fh.write(bgx.build(c, [], header_comment=f"{p.field_name} camera (forked)"))
-            verts, faces, floor_ids = _walkmesh_world_mesh(p.walkmesh)
+            verts, faces, floor_ids, tri_flags = _walkmesh_world_mesh(p.walkmesh)
             with open(os.path.join(out, "walkmesh.obj"), "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(bridge.mesh_to_ff9_obj(verts, faces, floor_ids))
+                fh.write(bridge.mesh_to_ff9_obj(verts, faces, floor_ids, tri_flags))
             has_links = os.path.isfile(os.path.join(out, "walkmesh.links.toml"))
             layers = []
             for L in p.layers:
@@ -1652,7 +1851,7 @@ class FF9MK_OT_export_field(bpy.types.Operator):
                                   markers=_collect_waypoints(context),
                                       spawn_face=_spawn_face(context), arrivals=_collect_arrivals(context))
             self.report({"INFO"}, f"editable fork {p.field_name}: scene.toml ({len(layers)} layer(s), "
-                                  f"{'multi-floor' if has_links else 'single-floor'})"
+                                  f"{'multi-floor' if has_links else 'single-floor'}{_surface_note(tri_flags)})"
                                   f"{', field.toml stub created' if stub else ' (your field.toml kept)'}"
                                   f"; run: ff9mapkit build {p.field_name.lower()}.field.toml")
             return {"FINISHED"}
@@ -1677,9 +1876,9 @@ class FF9MK_OT_export_field(bpy.types.Operator):
                         + ("[camera.scroll]\nenabled = true\n" if p.scroll_enabled else "")
                         + f"[camera.frame]\nback = {p.back_y:g}\nfront = {p.front_y:g}\n")
         # walkmesh.obj (FF9 coords; one `o floor_N` group per material slot => multi-floor)
-        verts, faces, floor_ids = _walkmesh_world_mesh(p.walkmesh)
+        verts, faces, floor_ids, tri_flags = _walkmesh_world_mesh(p.walkmesh)
         with open(os.path.join(out, "walkmesh.obj"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(bridge.mesh_to_ff9_obj(verts, faces, floor_ids))
+            fh.write(bridge.mesh_to_ff9_obj(verts, faces, floor_ids, tri_flags))
         # painted layers: copy each PNG next to the toml + collect (basename, z [, camera])
         layers = []
         for L in p.layers:
@@ -1710,6 +1909,7 @@ class FF9MK_OT_export_field(bpy.types.Operator):
         ar = f", {len(arrivals)} arrival(s)" if arrivals else ""
         self.report({"INFO"}, f"exported {p.field_name}: {len(cam_objs)} camera(s), {len(layers)} layer(s), "
                               f"{len(npcs)} NPC(s), {len(gateways)} gateway(s), {len(events)} event(s){cz}{ar}"
+                              f"{_surface_note(tri_flags)}"
                               f"{', field.toml stub created' if stub else ' (your field.toml kept)'}"
                               f"; run: ff9mapkit build {p.field_name.lower()}.field.toml")
         return {"FINISHED"}
@@ -1995,7 +2195,7 @@ CLASSES = (FF9MKLayer, FF9MKProps, FF9MK_OT_setup_scene, FF9MK_OT_pose_camera, F
            FF9MK_OT_add_layer, FF9MK_OT_clear_layers,
            FF9MK_OT_add_npc, FF9MK_OT_add_waypoint, FF9MK_OT_add_gateway, FF9MK_OT_add_event,
            FF9MK_OT_add_camera, FF9MK_OT_add_camzone, FF9MK_OT_set_spawn, FF9MK_OT_add_arrival,
-           FF9MK_OT_view_ff9_camera,
+           FF9MK_OT_view_ff9_camera, FF9MK_OT_mark_surface,
            FF9MK_OT_import_field, FF9MK_OT_export_field,
            FF9MK_OT_import_battle, FF9MK_OT_export_battle)
 

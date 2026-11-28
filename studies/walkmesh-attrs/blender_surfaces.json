@@ -1,0 +1,429 @@
+{
+ "field": "350",
+ "lanes": {
+  "plain": {
+   "mode": "plain",
+   "blender": "5.1.1",
+   "addon": [
+    0,
+    9,
+    31
+   ],
+   "checks": {
+    "import_attribute_is_int_face": true,
+    "import_fills_donor_flags": true,
+    "import_never_zero": true,
+    "panel_icons_valid": true,
+    "panel_props_exist": true,
+    "panel_warns_iff_verbatim": true,
+    "export_reads_marks": true
+   },
+   "import": [
+    "FINISHED"
+   ],
+   "verbatim_fork": false,
+   "editable_fork": true,
+   "panel_labels": [
+    "Surfaces",
+    "Footstep:",
+    "Closed to:",
+    "Edit Mode: select faces, mark."
+   ],
+   "changed": 0,
+   "export": [
+    "FINISHED"
+   ],
+   "walkmesh_obj_rewritten": true,
+   "stdout_warnings": []
+  },
+  "marked": {
+   "mode": "marked",
+   "blender": "5.1.1",
+   "addon": [
+    0,
+    9,
+    31
+   ],
+   "checks": {
+    "import_attribute_is_int_face": true,
+    "import_fills_donor_flags": true,
+    "import_never_zero": true,
+    "panel_icons_valid": true,
+    "panel_props_exist": true,
+    "panel_warns_iff_verbatim": true,
+    "preview_object_mode": true,
+    "nothing_selected_cancels": true,
+    "every_mark_finished": true,
+    "export_reads_marks_in_edit_mode": true,
+    "stored_equals_expected": true,
+    "preview_edit_mode": true
+   },
+   "import": [
+    "FINISHED"
+   ],
+   "verbatim_fork": false,
+   "editable_fork": true,
+   "panel_labels": [
+    "Surfaces",
+    "Footstep:",
+    "Closed to:",
+    "Edit Mode: select faces, mark."
+   ],
+   "ops": [
+    [
+     "BLOCK_NPC",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "BLOCK_PLAYER",
+     [
+      6,
+      7
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "FOOT_ALT",
+     [
+      6,
+      7
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "FOOT_NORMAL",
+     [
+      152,
+      153,
+      154,
+      155
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "BLOCK_NONE",
+     [
+      110,
+      111,
+      112
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "CLEAR",
+     [
+      113,
+      114
+     ],
+     [
+      "FINISHED"
+     ]
+    ]
+   ],
+   "changed": 17,
+   "export": [
+    "FINISHED"
+   ],
+   "walkmesh_obj_rewritten": true,
+   "stdout_warnings": [
+    "Warning: no faces selected on FF9_Walkmesh: Tab into Edit Mode, face select, pick the faces, then mark them"
+   ]
+  },
+  "verbatim": {
+   "mode": "verbatim",
+   "blender": "5.1.1",
+   "addon": [
+    0,
+    9,
+    31
+   ],
+   "checks": {
+    "import_attribute_is_int_face": true,
+    "import_fills_donor_flags": true,
+    "import_never_zero": true,
+    "panel_icons_valid": true,
+    "panel_props_exist": true,
+    "panel_warns_iff_verbatim": true,
+    "preview_object_mode": true,
+    "nothing_selected_cancels": true,
+    "every_mark_finished": true,
+    "export_reads_marks_in_edit_mode": true,
+    "stored_equals_expected": true,
+    "preview_edit_mode": true
+   },
+   "import": [
+    "FINISHED"
+   ],
+   "verbatim_fork": true,
+   "editable_fork": false,
+   "panel_labels": [
+    "Surfaces",
+    "Ships [walkmesh] bgi as is:",
+    "marks here never reach a build.",
+    "To mark: switch [walkmesh] to",
+    "obj = \"walkmesh.obj\" (see its",
+    "comment), then Import again.",
+    "Footstep:",
+    "Closed to:",
+    "Edit Mode: select faces, mark."
+   ],
+   "ops": [
+    [
+     "BLOCK_NPC",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "BLOCK_PLAYER",
+     [
+      6,
+      7
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "FOOT_ALT",
+     [
+      6,
+      7
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "FOOT_NORMAL",
+     [
+      152,
+      153,
+      154,
+      155
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "BLOCK_NONE",
+     [
+      110,
+      111,
+      112
+     ],
+     [
+      "FINISHED"
+     ]
+    ],
+    [
+     "CLEAR",
+     [
+      113,
+      114
+     ],
+     [
+      "FINISHED"
+     ]
+    ]
+   ],
+   "changed": 17,
+   "export": [
+    "FINISHED"
+   ],
+   "walkmesh_obj_rewritten": false,
+   "stdout_warnings": [
+    "Warning: no faces selected on FF9_Walkmesh: Tab into Edit Mode, face select, pick the faces, then mark them",
+    "Warning: 17 walkmesh face(s) carry surface marks that differ from walkmesh.bgi, and a verbatim fork ships walkmesh.bgi as is: they are NOT in the build. Switch the field.toml's [walkmesh] to obj = \"walkmesh.obj\", then Import Field again and mark."
+   ]
+  },
+  "novel": {
+   "mode": "novel",
+   "blender": "5.1.1",
+   "addon": [
+    0,
+    9,
+    31
+   ],
+   "checks": {
+    "unmarked_has_no_attribute": true,
+    "unmarked_obj_byte_identical": true,
+    "mark_finished": true,
+    "ngon_marks_both_triangles": true,
+    "ngon_obj_tag": true,
+    "preview_colours": true
+   },
+   "stdout_warnings": []
+  },
+  "kit_A": {
+   "warnings": []
+  },
+  "kit_B": {
+   "warnings": []
+  },
+  "kit_C": {
+   "warnings": []
+  }
+ },
+ "checks": {
+  "blender.plain.import_attribute_is_int_face": true,
+  "blender.plain.import_fills_donor_flags": true,
+  "blender.plain.import_never_zero": true,
+  "blender.plain.panel_icons_valid": true,
+  "blender.plain.panel_props_exist": true,
+  "blender.plain.panel_warns_iff_verbatim": true,
+  "blender.plain.export_reads_marks": true,
+  "blender.marked.import_attribute_is_int_face": true,
+  "blender.marked.import_fills_donor_flags": true,
+  "blender.marked.import_never_zero": true,
+  "blender.marked.panel_icons_valid": true,
+  "blender.marked.panel_props_exist": true,
+  "blender.marked.panel_warns_iff_verbatim": true,
+  "blender.marked.preview_object_mode": true,
+  "blender.marked.nothing_selected_cancels": true,
+  "blender.marked.every_mark_finished": true,
+  "blender.marked.export_reads_marks_in_edit_mode": true,
+  "blender.marked.stored_equals_expected": true,
+  "blender.marked.preview_edit_mode": true,
+  "blender.verbatim.import_attribute_is_int_face": true,
+  "blender.verbatim.import_fills_donor_flags": true,
+  "blender.verbatim.import_never_zero": true,
+  "blender.verbatim.panel_icons_valid": true,
+  "blender.verbatim.panel_props_exist": true,
+  "blender.verbatim.panel_warns_iff_verbatim": true,
+  "blender.verbatim.preview_object_mode": true,
+  "blender.verbatim.nothing_selected_cancels": true,
+  "blender.verbatim.every_mark_finished": true,
+  "blender.verbatim.export_reads_marks_in_edit_mode": true,
+  "blender.verbatim.stored_equals_expected": true,
+  "blender.verbatim.preview_edit_mode": true,
+  "blender.verbatim.export_warned": true,
+  "blender.verbatim.walkmesh_obj_untouched": true,
+  "blender.novel.unmarked_has_no_attribute": true,
+  "blender.novel.unmarked_obj_byte_identical": true,
+  "blender.novel.mark_finished": true,
+  "blender.novel.ngon_marks_both_triangles": true,
+  "blender.novel.ngon_obj_tag": true,
+  "blender.novel.preview_colours": true,
+  "full_build.A.ok": true,
+  "full_build.A.bgi_equals_resolve_walkmesh": true,
+  "full_build.B.ok": true,
+  "full_build.B.bgi_equals_resolve_walkmesh": true,
+  "full_build.C.ok": true,
+  "full_build.C.bgi_equals_resolve_walkmesh": true,
+  "A_is_the_carry": true,
+  "B_equals_A_byte_for_byte": true,
+  "C_triangles_are_the_marks": true,
+  "C_differs_from_A_in_triFlags_only": true,
+  "V_walkmesh_bgi_untouched": true
+ },
+ "notes": [
+  "B: stripped 8 unnamed spatial-only [[gateway]] row(s) from the Blender scene.toml (pre-existing merge bug, see the docstring)",
+  "C: stripped 8 unnamed spatial-only [[gateway]] row(s) from the Blender scene.toml (pre-existing merge bug, see the docstring)"
+ ],
+ "changed_triangles": [
+  [
+   0,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   1,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   2,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   3,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   4,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   5,
+   "0x2001",
+   "0x6001"
+  ],
+  [
+   6,
+   "0x2001",
+   "0x9001"
+  ],
+  [
+   7,
+   "0x2001",
+   "0x9001"
+  ],
+  [
+   110,
+   "0xa001",
+   "0x2001"
+  ],
+  [
+   111,
+   "0xa001",
+   "0x2001"
+  ],
+  [
+   112,
+   "0xa001",
+   "0x2001"
+  ],
+  [
+   152,
+   "0x1001",
+   "0x2001"
+  ],
+  [
+   153,
+   "0x1001",
+   "0x2001"
+  ],
+  [
+   154,
+   "0x1001",
+   "0x2001"
+  ],
+  [
+   155,
+   "0x1001",
+   "0x2001"
+  ]
+ ],
+ "pass": true
+}

@@ -96,7 +96,11 @@ to a fresh party and records a C1 that could not run as a failure.
 
 ## Not done
 
-- Blender authoring (a face attribute + panel; export writes the tags) and a Workspace form for `[[surface]]`.
+- A Workspace form for `[[surface]]`. (Blender authoring is DONE, add-on 0.9.31, offline: the Surfaces panel marks an INT
+  face attribute `ff9_tri_flags`, 0 = unset; Import fills it from the donor; Export writes `usemtl` runs.
+  `blender_surfaces.py` runs the whole loop headless on Dali 350 -- import, mark in Object and Edit Mode, export,
+  `ff9mapkit build` -- and the built .bgi has exactly the 15 marked triangles changed, an unmarked round trip is
+  byte-identical to the carry, and a `[walkmesh] bgi` toml warns and ships untouched. In-game check pending.)
 - A donor's walkmesh ANIMATION (fields 404, 2930) and the per-triangle slope normals are still lost by an obj rebuild.
 - `[player] model` re-skins keep footstep records keyed to Zidane's clips (likely silent; unverified).
 - 320 of 674 stock .bgi do not round-trip byte-exact through `BgiWalkmesh.to_bytes` (a 2-byte pad after the vertex

@@ -756,17 +756,177 @@ def field_logic_stub(meta, npcs=(), gateways=(), events=()):
     return "\n".join(L) + "\n"
 
 
-def mesh_to_ff9_obj(world_verts, tri_faces, floor_ids=None):
+# --- walkmesh SURFACES: the triangle attribute byte (footstep surfaces + door strips) -----
+# Each FF9 walkmesh triangle's u16 triFlags has a high ATTRIBUTE byte the engine reads in three bits: 0x10 the
+# alternate footstep, 0x80 closed to the player, 0x40 closed to NPCs (0x20 marks a normal footstep in stock data;
+# nothing reads it). The low byte is the engine's own state, always shipped as 0x01. In Blender the value lives on
+# the walkmesh as an INT FACE attribute holding the whole u16; 0 is RESERVED for "unset" -- the kit's default, which
+# is the donor's carried attribute on a fork and plain 0x0001 on a novel field -- and is never written. A real value
+# always ends in 01, so it is never 0. The material slots stay the FLOORS (`o floor_<slot>`), so the attribute is a
+# separate channel. Export writes a tagged face as `usemtl ff9_tri_<hex4>` (vendor/bgi.py parses it; a tag beats the
+# kit's fork carry), and nothing at all for a mesh with no tagged face, so those outputs are unchanged.
+TRI_FLAGS_ATTR = "ff9_tri_flags"                 # INT, FACE domain
+SURFACE_PREVIEW_ATTR = "ff9_surface_preview"     # FLOAT_COLOR, CORNER domain (Solid shading > Attribute shows it)
+SURFACE_UNTAGGED_MTL = "ff9_kit_default"         # a non-kit `usemtl`: ends a tag run before untagged faces
+
+# the kit's attribute bits and its [[surface]] vocabulary (ff9mapkit/build.py SURFACE_FOOTSTEP / SURFACE_BLOCKS;
+# the add-on cannot import the kit inside Blender, so blender/tests/test_surfaces.py pins these to it)
+TRI_ATTR_CPC = 0x80                              # closed to the player
+TRI_ATTR_NPC = 0x40                              # closed to NPCs
+TRI_ATTR_STEP1 = 0x20                            # the normal-footstep marker (no engine reader)
+TRI_ATTR_STEP2 = 0x10                            # the alternate footstep
+TRI_LOW_ACTIVE = 0x01
+SURFACE_FOOTSTEP = {"alt": (TRI_ATTR_STEP2, TRI_ATTR_STEP1), "normal": (TRI_ATTR_STEP1, TRI_ATTR_STEP2)}   # (set, clear)
+SURFACE_BLOCKS = {"player": (TRI_ATTR_CPC, TRI_ATTR_NPC), "npc": (TRI_ATTR_NPC, TRI_ATTR_CPC),
+                  "both": (TRI_ATTR_CPC | TRI_ATTR_NPC, 0), "none": (0, TRI_ATTR_CPC | TRI_ATTR_NPC)}
+
+# the panel's buttons: (id, label, tooltip, (table, key) or None for CLEAR)
+SURFACE_ACTIONS = (
+    ("FOOT_NORMAL", "Normal", "Footstep: the actor's normal footstep sound (stock 0x2001)",
+     (SURFACE_FOOTSTEP, "normal")),
+    ("FOOT_ALT", "Alternate", "Footstep: the actor's ALTERNATE footstep sound -- a wooden bridge, a rug "
+     "(stock 0x1001; set [player] footstep_alt so it sounds different)", (SURFACE_FOOTSTEP, "alt")),
+    ("BLOCK_PLAYER", "Player", "Closed to the player: a door strip he cannot step onto; NPCs and his own "
+     "scripted walks still cross it (stock 0xA001)", (SURFACE_BLOCKS, "player")),
+    ("BLOCK_NPC", "NPCs", "Closed to NPCs: every actor but the player is kept off it", (SURFACE_BLOCKS, "npc")),
+    ("BLOCK_BOTH", "Both", "Closed to the player AND to NPCs", (SURFACE_BLOCKS, "both")),
+    ("BLOCK_NONE", "Open", "Open to everyone: clears both closed bits, keeps the footstep", (SURFACE_BLOCKS, "none")),
+    ("CLEAR", "Clear (kit default)", "Unmark: the face ships untagged, so the build decides -- a fork's carried "
+     "donor attribute, else plain", None),
+)
+_SURFACE_ACTION = {a[0]: a for a in SURFACE_ACTIONS}
+
+
+def tri_flags_value(v) -> int:
+    """A stored face value as the u16 the kit ships: 0 (or negative) = unset -> 0; otherwise the attribute byte with
+    the engine's low state byte forced to 0x01 (the kit refuses an authored low byte, bgi.parse_tri_tag)."""
+    v = int(v or 0)
+    if v <= 0:
+        return 0
+    return (v & 0xFF00) | TRI_LOW_ACTIVE
+
+
+def walkmesh_tri_flags(bgi_bytes):
+    """Each triangle's triFlags, in the SAME order as `bgi_walkmesh_to_blender` faces, as the face attribute stores
+    it: the donor's attribute byte with the low byte 0x01 (stock's walkmesh-animation frames carry 0x02/0x03 there;
+    the kit never ships them) -- so an imported face is never 0, which stays free to mean "unset"."""
+    wm = bgi.BgiWalkmesh.from_bytes(bgi_bytes)
+    return [((int(t.tri_flags) >> 8) & 0xFF) << 8 | TRI_LOW_ACTIVE for t in wm.tris]
+
+
+def apply_surface(flags, action) -> int:
+    """The face value after one panel action (:data:`SURFACE_ACTIONS`). CLEAR returns 0 (unset). Any other action
+    keeps the attribute bits it does not set, exactly as a kit ``[[surface]]`` row does; an unset face starts
+    from plain 0x0001 (bgi.build's default)."""
+    if action not in _SURFACE_ACTION:
+        raise ValueError(f"unknown surface action {action!r} (one of {', '.join(_SURFACE_ACTION)})")
+    spec = _SURFACE_ACTION[action][3]
+    if spec is None:
+        return 0
+    table, key = spec
+    set_bits, clear_bits = table[key]
+    cur = tri_flags_value(flags) or TRI_LOW_ACTIVE
+    attr = ((cur >> 8) & ~clear_bits | set_bits) & 0xFF
+    return (attr << 8) | TRI_LOW_ACTIVE
+
+
+def surface_label(flags) -> str:
+    """A short human description of a face value ("alternate footstep, closed to the player")."""
+    v = tri_flags_value(flags)
+    if not v:
+        return "unset (kit default)"
+    a = v >> 8
+    parts = ["alternate footstep" if a & TRI_ATTR_STEP2 else "normal footstep"]
+    closed = [w for bit, w in ((TRI_ATTR_CPC, "the player"), (TRI_ATTR_NPC, "NPCs")) if a & bit]
+    if closed:
+        parts.append("closed to " + " and ".join(closed))
+    return ", ".join(parts)
+
+
+# preview colours (linear RGBA): the closed bits pick the hue, an alternate footstep tints it amber
+_SURF_UNSET = (0.10, 0.10, 0.10, 1.0)
+_SURF_OPEN = (0.80, 0.80, 0.80, 1.0)
+_SURF_ALT = (1.00, 0.55, 0.05, 1.0)
+_SURF_CLOSED = {TRI_ATTR_CPC: (0.85, 0.05, 0.05, 1.0), TRI_ATTR_NPC: (0.05, 0.25, 0.95, 1.0),
+                TRI_ATTR_CPC | TRI_ATTR_NPC: (0.65, 0.05, 0.85, 1.0)}
+# The Surfaces panel's text. Every line is <= SURFACE_LINE_MAX characters: Blender middle-truncates a label wider than
+# the sidebar ("the field.toml shi...gi byte for byte" at the default width -- caught in a real UI screenshot, which a
+# recording stand-in cannot show). blender/tests/test_surfaces.py enforces the width.
+SURFACE_LINE_MAX = 32
+SURFACE_LEGEND = ("grey = open · black = unset",
+                  "amber = alternate footstep",
+                  "red / blue / purple = closed to",
+                  "player / NPCs / both",
+                  "(amber-tinted: + alt footstep)")
+SURFACE_VERBATIM_WARNING = ("Ships [walkmesh] bgi as is:",
+                            "marks here never reach a build.",
+                            "To mark: switch [walkmesh] to",
+                            "obj = \"walkmesh.obj\" (see its",
+                            "comment), then Import again.")
+SURFACE_BORROW_WARNING = ("BG-borrow ships the donor's",
+                          "walkmesh: marks here never",
+                          "reach the build. To mark one:",
+                          "ff9mapkit import --editable")
+SURFACE_HINT = "Edit Mode: select faces, mark."
+
+
+def surface_preview_color(flags):
+    """The preview colour (linear RGBA) of a face value -- see :data:`SURFACE_LEGEND`."""
+    v = tri_flags_value(flags)
+    if not v:
+        return _SURF_UNSET
+    a = v >> 8
+    closed = a & (TRI_ATTR_CPC | TRI_ATTR_NPC)
+    alt = bool(a & TRI_ATTR_STEP2)
+    if not closed:
+        return _SURF_ALT if alt else _SURF_OPEN
+    base = _SURF_CLOSED[closed]
+    if not alt:
+        return base
+    return tuple(round(0.6 * b + 0.4 * t, 4) for b, t in zip(base[:3], _SURF_ALT[:3])) + (1.0,)
+
+
+def _face_tags(tri_faces, tri_flags):
+    """Per face its ``usemtl`` tag name, or None for an untagged face (0 / no attribute)."""
+    if tri_flags is None:
+        return [None] * len(tri_faces)
+    if len(tri_flags) != len(tri_faces):
+        raise ValueError(f"tri_flags has {len(tri_flags)} entries for {len(tri_faces)} faces")
+    return [bgi.tri_tag(v) if v else None for v in (tri_flags_value(f) for f in tri_flags)]
+
+
+def mesh_to_ff9_obj(world_verts, tri_faces, floor_ids=None, tri_flags=None):
     """Wavefront .obj text for a Blender mesh (world verts + triangle faces), in FF9 coords.
 
     With per-face ``floor_ids`` (distinct ids => a multi-level walkmesh), emit one ``o floor_<id>``
     group per floor so ``ff9mapkit build`` (load_obj_floors) reconstructs the floors. A single floor
     or ``floor_ids=None`` writes a flat face list, unchanged.
+
+    ``tri_flags`` (per face, the ``ff9_tri_flags`` face attribute; 0 = unset) writes each tagged face under a
+    ``usemtl ff9_tri_<hex4>`` line: one line per run of equal tags, repeated at the start of every ``o`` group (an
+    ``o`` does not end a ``usemtl`` in OBJ, but a reader that splits groups keeps its tag), and a
+    ``usemtl ff9_kit_default`` line ending a run before untagged faces. A mesh with no tagged face writes no
+    ``usemtl`` line at all, byte for byte the old output.
     """
+    tags = _face_tags(tri_faces, tri_flags)
     fv = flip_walkmesh_y(blender_verts_to_ff9(world_verts))   # render->build (inverse of the import flip)
     lines = ["# ff9mapkit walkmesh (FF9 world coords; y=0 floor)"]
     for (x, y, z) in fv:
         lines.append(f"v {x:.4f} {y:.4f} {z:.4f}")
+    active = None                                 # the tag a reader holds for the next face
+
+    def face(i, group_start):
+        nonlocal active
+        want = tags[i]
+        if want is not None and (want != active or group_start):
+            lines.append(f"usemtl {want}")
+            active = want
+        elif want is None and active is not None:
+            lines.append(f"usemtl {SURFACE_UNTAGGED_MTL}")
+            active = None
+        a, b, cc = tri_faces[i]
+        lines.append(f"f {a + 1} {b + 1} {cc + 1}")         # .obj is 1-based
+
     if floor_ids and len(set(floor_ids)) > 1:
         order = []
         for fid in floor_ids:
@@ -774,16 +934,18 @@ def mesh_to_ff9_obj(world_verts, tri_faces, floor_ids=None):
                 order.append(fid)
         for fid in order:
             lines.append(f"o floor_{fid}")
-            for (a, b, cc), f in zip(tri_faces, floor_ids):
+            start = True
+            for i, f in enumerate(floor_ids):
                 if f == fid:
-                    lines.append(f"f {a + 1} {b + 1} {cc + 1}")     # .obj is 1-based
+                    face(i, start)
+                    start = False
     else:
-        for (a, b, cc) in tri_faces:
-            lines.append(f"f {a + 1} {b + 1} {cc + 1}")
+        for i in range(len(tri_faces)):
+            face(i, i == 0)
     return "\n".join(lines) + "\n"
 
 
-def mesh_to_bgi_bytes(world_verts, tri_faces, floor_ids=None):
+def mesh_to_bgi_bytes(world_verts, tri_faces, floor_ids=None, tri_flags=None):
     """.bgi.bytes for a Blender mesh (world verts + triangle faces).
 
     Distinct per-face ``floor_ids`` => a multi-floor WORLD-frame walkmesh (bgi.build, org=0, every
@@ -791,12 +953,18 @@ def mesh_to_bgi_bytes(world_verts, tri_faces, floor_ids=None):
     may interleave the material slots; bgi.build regroups the triangles floor by floor (the engine's
     floor-major law), so this has the OBJ route's topology and floor partition (:func:`mesh_to_ff9_obj` +
     ``ff9mapkit build``) -- byte-equal for integer coordinates, while a coordinate that the OBJ's ``.4f``
-    text rounds across a .5 boundary can land one unit apart.
+    text rounds across a .5 boundary can land one unit apart. ``tri_flags`` stamps each tagged face's
+    triFlags as the OBJ route's ``usemtl`` tags do (untagged faces keep the builder's 0x0001).
     """
+    tags = _face_tags(tri_faces, tri_flags)                  # validates the length
     fv = flip_walkmesh_y(blender_verts_to_ff9(world_verts))   # render->build (inverse of the import flip)
     if floor_ids and len(set(floor_ids)) > 1:
-        return bgi.build(fv, list(tri_faces), floor_ids=list(floor_ids)).to_bytes()
-    return bgi.build_flat(fv, list(tri_faces)).to_bytes()
+        mesh = bgi.build(fv, list(tri_faces), floor_ids=list(floor_ids))
+    else:
+        mesh = bgi.build_flat(fv, list(tri_faces))
+    if any(t is not None for t in tags):
+        bgi.apply_face_flags(mesh, [tri_flags_value(f) or None for f in tri_flags])
+    return mesh.to_bytes()
 
 
 # --- battle map (3D BBG geometry) <-> Blender mesh data (bpy-free) ------------------------

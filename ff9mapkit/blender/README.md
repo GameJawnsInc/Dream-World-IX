@@ -160,6 +160,38 @@ different aspect, so switch with this rather than the View menu). Note: repainti
 field via `--editable` captures **camera 0 only** (the fork warns); for a faithful multi-camera
 fork use `ff9mapkit import <field> --verbatim` (it keeps the real camera switching + all art).
 
+## Walkmesh surfaces (footsteps + door strips)
+
+Each walkmesh triangle has an attribute the engine reads: the **alternate footstep** sound (a wooden
+bridge, a rug), **closed to the player** (stock's door strips, which the player can't step onto but
+NPCs and his own cutscene walks can cross) and **closed to NPCs**. The **Surfaces** section of the
+Walkmesh box marks them:
+
+1. Tab into Edit Mode, switch to **face select**, and pick the faces.
+2. Click **Footstep: Normal / Alternate**, or **Closed to: Player / NPCs / Both / Open**. A footstep
+   click keeps the face's closed bits, and a closed click keeps its footstep, as a `[[surface]]` row does.
+   **Clear (kit default)** unmarks a face.
+3. Toggle **Preview** to colour the walkmesh by surface instead of by floor: grey = open, amber =
+   alternate footstep, red = closed to the player, blue = closed to NPCs, purple = both, and black =
+   unset. It uses Solid shading by *Attribute*; turning it off returns to the floor colours.
+
+The marks live on the mesh as an integer face attribute, `ff9_tri_flags`, holding the triangle's raw
+triFlags. **0 means unset**: a face you add starts there, and Export writes no tag for it, so the build
+decides (a fork's carried donor attribute, else plain). **Import Field** fills the attribute from the real
+walkmesh, so an imported fork shows its donor's surfaces and keeps them face by face through a reshape.
+Export writes each tagged face under a `usemtl ff9_tri_<hex4>` line in `walkmesh.obj`. A tag beats the
+kit's fork carry. A mesh with no marks writes the same `walkmesh.obj` as before, byte for byte.
+
+**A field.toml that ships `[walkmesh] bgi` never takes marks.** That walkmesh ships byte for byte, so Export
+leaves it alone and warns if your marks differ from it. `ff9mapkit import --editable` writes
+`bgi = "walkmesh.bgi"` by default. To mark or reshape, first switch the field.toml's `[walkmesh]` to
+`obj = "walkmesh.obj"` (plus `links` and `frame = "world"`; the comment under it shows how), then
+**Import Field**. A BG-borrow field walks the donor's own walkmesh, so marks there are a preview only.
+
+The alternate footstep is silent until the player has a different sound for it: an import writes the
+donor's pair into `[player] footstep` / `footstep_alt`, and a novel field sets `footstep_alt` itself
+(`ff9mapkit/docs/FORMAT.md`, *Triangle attributes*).
+
 ## Reshape a battle map (3D)
 
 Battle backgrounds are a **separate pillar** from fields — real textured 3D geometry, not a flat
