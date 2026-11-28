@@ -2078,7 +2078,7 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam")
+PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam", "surface")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
@@ -2092,7 +2092,11 @@ def snap_place(ctx: _Ctx, state: str) -> None:
     wash), or that fork as a two-camera room placed under its SECOND camera ('multicam' — the
     Camera chooser shown, the floor and markers seen from a steeper angle; the stand-in art is
     camera 0's photo, so under camera 1 the footprint does not sit on it -- a real multi-camera
-    room brings each camera's own art)."""
+    room brings each camera's own art), or the Regions tool's Surface kind on a NOVEL room whose
+    floor is a 4x4 grid of quads ('surface' -- an alternate-footstep zone drawn ON grid lines, so
+    exactly its 8 triangles fill in; a door strip drawn across them, so it fills the triangles
+    whose centre it holds and warns that it cuts through the rest; a gateway beside both for
+    contrast)."""
     if state not in PLACE_STATES:
         raise ValueError(f"unknown place state {state!r} (know: {', '.join(PLACE_STATES)})")
     # 'fork' deliberately ends with an UNSAVED placed prop, so win.close() would fire the
@@ -2111,7 +2115,7 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         win.tabs.setCurrentWidget(win.place_doc)
         _settle(4)
         assert win.place_doc._blocked, "the bundled example must refuse placement"
-    elif state in ("fork", "regions", "multicam"):
+    elif state in ("fork", "regions", "multicam", "surface"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -2135,9 +2139,13 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         a, b, c, d = ((x, 0.0, z) for x, z in (w(*pt) for pt in floor))
         mx, mz = w(110, 340)                           # Mira, on the floor left of the pillar
         pf = root / "PLACEDEMO.field.toml"
-        pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\nsource_field = 351\n\n'
-                      '[[npc]]\nname = "Mira"\npreset = "vivi"\ndialogue = "..."\n'
-                      f'pos = [{round(mx)}, {round(mz)}]\n', encoding="utf-8")
+        if state == "surface":                         # NOVEL (no donor): a surface marks the walkmesh
+            pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\n\n'   # this field builds
+                          '[player]\nfootstep_alt = 907\n', encoding="utf-8")
+        else:
+            pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\nsource_field = 351\n\n'
+                          '[[npc]]\nname = "Mira"\npreset = "vivi"\ndialogue = "..."\n'
+                          f'pos = [{round(mx)}, {round(mz)}]\n', encoding="utf-8")
         if state == "fork":                            # an NPC Blender placed: Place shows it, greyed,
             bx, bz = w(200, 410)                       # and refuses to move it (a locked marker)
             (root / "PLACEDEMO.scene.toml").write_text(
@@ -2150,14 +2158,41 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         n_cams = 2 if state == "multicam" else 1
         cams = [cam, _guide.make_camera(_if.DEFAULT_PITCH + 12, _if.DEFAULT_DISTANCE,
                                         fov_x_deg=_if.DEFAULT_FOV)][:n_cams]
+        src = pd._source if state == "surface" else ("real", 351)   # (the doc's own spelling)
+        tris = [(a, b, c), (a, c, d)]
+        if state == "surface":                         # the floor as a 4x4 grid of quads: a zone
+            def g(i, j):                               # picks triangles, so it needs some to pick
+                u, v = i / 4, j / 4
+                return tuple(a[k] * (1 - u) * (1 - v) + b[k] * u * (1 - v) + c[k] * u * v
+                             + d[k] * (1 - u) * v for k in range(3))
+            tris = [t for i in range(4) for j in range(4)
+                    for t in ((g(i, j), g(i + 1, j), g(i + 1, j + 1)),
+                              (g(i, j), g(i + 1, j + 1), g(i, j + 1)))]
         for ci, cm in enumerate(cams):
-            pd._bundles[(("real", 351), ci)] = {
-                "donor": 351, "source": ("real", 351), "cam_index": ci, "n_cams": n_cams,
-                "cam": cm, "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0]}
+            pd._bundles[(src, ci)] = {
+                "donor": None if state == "surface" else 351, "source": src, "cam_index": ci,
+                "n_cams": n_cams, "cam": cm, "png": str(photo), "tris": tris,
+                "floors": [0] * len(tris), "floor_names": None}
         ci = n_cams - 1                                # multicam: placed under camera 1, chosen
-        pd._cam_pick[("real", 351)] = ci               # through the doc's own pick
-        pd._apply_bundle(pd._bundles[(("real", 351), ci)], refit=True)
-        if state == "regions":
+        pd._cam_pick[src] = ci                         # through the doc's own pick
+        pd._apply_bundle(pd._bundles[(src, ci)], refit=True)
+        if state == "surface":
+            pd.tools.set_current("regions")
+            pd._ask_field_id = lambda cur: None
+            pd.gw_to.setValue(4005)
+
+            def zone(*px):
+                return [w(*pt) for pt in px]
+            pd._on_region_drawn(zone((30, 430), (150, 430), (160, 395), (45, 395)))   # a gateway
+            pd.rkind_btns["surface"].setChecked(True)
+            assert pd.rkind_btns["surface"].isEnabled(), "a novel room must take surfaces"
+            pd._on_region_drawn([(x, z) for x, _y, z in (g(1, 1), g(3, 1), g(3, 3), g(1, 3))])
+            pd.sf_marks.setCurrentIndex(pd.sf_marks.findData("blocks=player"))
+            pd._on_region_drawn([(x, z) for x, _y, z in       # the front-right strip, off the grid
+                                 (g(2.2, 3.1), g(4, 3.1), g(4, 4), g(2.2, 4))])   # lines: it cuts
+            n = [len(r["picked"]) for r in pd._region_rows_cache if r["kind"] == "surface"]
+            assert n == [8, 4], f"surface picks {n} -- snap void"
+        elif state == "regions":
             pd.tools.set_current("regions")            # the rung-4 tool, through its own strip
             pd._ask_message = lambda cur: None         # a drawn event asks for its words (P27):
             pd._ask_field_id = lambda cur: None        # Cancel, so the placeholder warns on the art
@@ -2565,6 +2600,12 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # [[surface]]: the two ENUM combos filled, a floor index and a 4-point zone -- and a second,
+        # floor-only row so the tree shows how a nameless row is labelled. No footstep_alt: the
+        # Inspector beside it must say the alt surface is inaudible (912 on both).
+        "surface": ('[[surface]]\nfootstep = "alt"\nblocks = "player"\nfloor = 0\n'
+                    'zone = [[-600, -1200], [600, -1200], [600, -400], [-600, -400]]\n\n'
+                    '[[surface]]\nfloor = 0\nblocks = "npc"\n'),
         # post-redesign: the tree node is a SUMMARY + the door to the Cutscene tab -- the subject
         # here is the summary card itself (per-scene lines + the accented "Open the Cutscene tab").
         # The step-editing surfaces are the cutscene:* snaps.
@@ -2598,7 +2639,7 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         win = _make_win(ctx)
         assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
         sect = state.split("-")[0]
-        if sect in ("npc", "gateway", "chest"):           # array tables: the group header has no
+        if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
             win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
             win._select_object("GLADE", f"{sect}:0")
             assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
@@ -2607,6 +2648,8 @@ def snap_form(ctx: _Ctx, state: str) -> None:
             win._goto_tree_section("GLADE", sect)
         _settle(6)
         _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints, not a thumb)
+        if state == "surface":                      # + the tree's label for a nameless row, and the badge
+            _grab(ctx, f"form-{state}-window", win)
         _close(win)
     finally:
         ctx.guided = guided
@@ -2827,7 +2870,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "gateway", "chest", "cutscene",
-               "cutscene-dispatch")
+               "cutscene-dispatch", "surface")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",

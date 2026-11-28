@@ -13,7 +13,10 @@ Rung 4 adds the REGIONS tool (a :class:`~.widgets.ToolStrip` — one click seman
 time, explicit): gateway / walk-in-event trigger quads drawn as four clicks on the art,
 reshaped by corner or whole-quad drags, the walk-out edge rotated from the quad's own menu —
 with both region laws RENDERED, not just accepted (the TREADQUAD overlap starvation and the
-IsInQuad engine-fan audit, judged in :func:`region_rows`).
+IsInQuad engine-fan audit, judged in :func:`region_rows`). Its third kind draws a
+``[[surface]]`` zone (footstep surfaces and door strips): no trigger, so neither law applies —
+the triangles it marks are painted instead, picked by the build's own
+``build.surface_picks`` (:func:`surface_rows`).
 
 Writes land in the OPEN doc through PURE ops (:func:`place_npc` / :func:`place_prop` /
 :func:`set_spawn` / :func:`set_arrival` / :func:`place_gateway` / :func:`place_event` /
@@ -48,6 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import imagefield
+from ..editor import forms as _forms
 from ..editor import names as _names
 from ..editor.model import protected_reason
 from . import widgets
@@ -160,17 +164,121 @@ def move_zone(data: dict, kind, index, quad) -> str:
     if len(old) == 5 and old[-1] == old[-2]:           # the stored doubled form, as the canvas saw it
         old = old[:4]
     row["zone"] = _zone_ints(quad)
-    name = row.get("name") or f"{kind} {index}"
+    name = _row_words(kind, index, row)
     if len(old) >= 3 and row["zone"] == _zone_ints(old[1:] + old[:1]):   # the menu's rotate: the
         return f"rotate walk-out edge of {name}"          # same corners, order turned by one
     return f"reshape {kind} {name} zone"
 
 
+def _row_words(kind, index, row) -> str:
+    """How an undo label names a region row: its name, a surface by its place in the list (rows
+    apply in file order and carry no name), else ``kind index``."""
+    if kind == "surface":
+        return f"#{int(index) + 1}"
+    return row.get("name") or f"{kind} {index}"
+
+
 def delete_region(data: dict, kind, index) -> str:
     rows = data.get(kind, [])
-    label = rows[index].get("name") or f"{kind} {index}"
+    label = _row_words(kind, index, rows[index])
     del rows[index]
     return f"delete {kind} {label}"
+
+
+# What a drawn [[surface]] zone marks -- the Surface kind's picker, most-asked first. Each entry is the
+# ONE key = value the new row gets (its floor, or a second mark, are the Editor form's); the words are
+# forms.surface_what's, the values the build's own (fenced in test_workspace_place).
+SURFACE_MARKS = (("footstep", "alt"), ("blocks", "player"), ("blocks", "npc"), ("blocks", "both"),
+                 ("blocks", "none"), ("footstep", "normal"))
+
+
+def place_surface(data: dict, quad, key, value) -> str:
+    """Append a ``[[surface]]`` row from a drawn outline, marking ``key = value`` (one of
+    :data:`SURFACE_MARKS`). No name: the build reads none, and a row is its place in the list."""
+    if (key, value) not in SURFACE_MARKS:
+        raise ValueError(f"a surface marks one of {SURFACE_MARKS}, not {key} = {value!r}")
+    lst = data.setdefault("surface", [])
+    lst.append({key: value, "zone": _zone_ints(quad)})
+    return f"draw surface #{len(lst)} ({_forms.surface_what(lst[-1])})"
+
+
+def surface_row_problems(data: dict, row) -> list:
+    """What is wrong with one ``[[surface]]`` row of field ``data``, in the author's words -- from the
+    build's own judges, never a copy: its shape (``build._surface_problems``), a field with no walkmesh
+    of its own to mark (``build.surface_home_problem``), and an alternate footstep that plays the
+    floor's own sound (``build.alt_footstep_inaudible``). The Editor tree's badge and the Place canvas
+    both ask here."""
+    from .. import build                            # lazy: the judges, not the builder
+    if not isinstance(row, dict):
+        return ["must be a table"]
+    out = [p.split(": ", 1)[-1] for p in build._surface_problems(row, 0)]
+    home = build.surface_home_problem(data)
+    if home:
+        out.append(home.removeprefix("[[surface]]: "))
+    elif row.get("footstep") == "alt":
+        same = build.alt_footstep_inaudible(data)
+        if same is not None:
+            out.append(f"inaudible: the alternate footstep is sound {same}, the floor's own -- set "
+                       f"Alternate footstep sound (Player & entry)")
+    return out
+
+
+def surface_rows(data: dict, tris, floors, floor_names=None, *, refusal=None, judge=None) -> list:
+    """The canvas feed for ``[[surface]]`` rows: ``[{"kind": "surface", "index", "quad" (the
+    zone's outline, or None for a row held to a floor alone), "picked" (render-frame triangles),
+    "label", "warn"}]``.
+
+    ``picked`` is what the BUILD marks: :func:`build.surface_picks`, the build's own pick, over the
+    loaded walkmesh (``tris`` / ``floors`` from ``imagefield.mesh_world_tris``; ``floor_names``: the
+    ``.obj``'s ``o`` names, when the walkmesh is built from one). ``refusal``: why this canvas cannot
+    show what the rows mark (the field has no walkmesh of its own, or the canvas is a donor's room)
+    -- nothing is picked and every row is drawn ``locked`` with that reason. ``judge``: the field
+    as the build sees it (the scene overlaid), for the row problems; ``data`` by default."""
+    from .. import build                            # lazy: the judge, not the builder
+    judge = data if judge is None else judge
+    names = list(floor_names) if floor_names is not None else None
+    n_floors = 1 + max((f for f in floors or () if f is not None), default=-1)
+    out = []
+    for idx, row in enumerate(data.get("surface") or []):
+        if not isinstance(row, dict):
+            continue
+        zone, quad = row.get("zone"), None
+        if isinstance(zone, (list, tuple)) and len(zone) >= 3:
+            try:
+                quad = [(float(p[0]), float(p[1])) for p in zone]
+            except (TypeError, ValueError, IndexError):
+                quad = None
+        warns = surface_row_problems(judge, row)
+        picked = []
+        if refusal is None and not build._surface_problems(row, idx):
+            fl = row.get("floor")
+            if isinstance(fl, str):                 # an `o` name: the build resolves it the same way
+                if names is None or fl not in names:
+                    known = ", ".join(repr(n) for n in names or () if n)
+                    warns.append(f"floor {fl!r} names no floor of this walkmesh (its floors: "
+                                 f"{known or 'unnamed -- use a number'})")
+                    fl = False
+                else:
+                    fl = names.index(fl)
+            if fl is not False and fl is not None and fl >= n_floors:
+                warns.append(f"floor {fl}, but this walkmesh has {n_floors} floor(s)")
+                fl = False
+            if fl is not False:
+                ix, cut = build.surface_picks(fl, quad, tris, floors)
+                picked = [tris[t] for t in ix]
+                if not ix:
+                    warns.append("picks no triangle: no triangle's centre is inside its zone"
+                                 + (" on that floor" if fl is not None else "")
+                                 + " -- it changes nothing")
+                elif cut:
+                    warns.append(f"cuts through {cut} triangle(s): each is marked whole (its centre "
+                                 f"is inside) -- the fill shows exactly what is marked")
+        r = {"kind": "surface", "index": idx, "quad": quad, "picked": picked,
+             "label": f"#{idx + 1} {_forms.surface_what(row)}", "warn": "; ".join(warns) or None}
+        if refusal is not None:
+            r["locked"] = refusal
+        out.append(r)
+    return out
 
 
 def region_rows(data: dict) -> list:
@@ -340,6 +448,10 @@ def build_surface_from_project(toml_path, cam_index: int = 0) -> dict:
     from ..scene import bgi as _bgi
 
     project = _build.FieldProject.load(str(toml_path))
+    # Place reads the GEOMETRY. resolve_walkmesh also applies the [[surface]] rows and raises on one the
+    # build would refuse (an empty new row "sets nothing", a floor name the .obj lacks), which cost the
+    # author the whole room; the rows are judged on the canvas instead (surface_rows).
+    project.raw.pop("surface", None)
     cams = _build.resolve_cameras(project)
     if not cams:
         raise imagefield.ImageFieldError(f"{_Path(toml_path).name}: no camera to place against")
@@ -348,9 +460,13 @@ def build_surface_from_project(toml_path, cam_index: int = 0) -> dict:
     # per camera); the selected camera only draws it and casts the clicks (review finding E4).
     mesh = _bgi.BgiWalkmesh.from_bytes(_build.resolve_walkmesh(project, cams[0]))
     tris, floors = imagefield.mesh_world_tris(mesh)
+    wm = project.raw.get("walkmesh") or {}
+    names = (_bgi.obj_floor_names(str(project.path(wm["obj"])))    # what a [[surface]] floor = "name"
+             if wm.get("obj") and not wm.get("bgi") else None)      # resolves through (resolve_walkmesh)
     return {"donor": None, "source": ("project", str(toml_path)), "cam_index": ci,
             "n_cams": len(cams), "cam": cams[ci],
-            "png": _project_backdrop(project, cams[ci], ci), "tris": tris, "floors": floors}
+            "png": _project_backdrop(project, cams[ci], ci), "tris": tris, "floors": floors,
+            "floor_names": names}
 
 
 def _project_backdrop(project, camera, cam_index: int = 0):
@@ -442,7 +558,8 @@ def build_surface(donor: int, cam_index: int = 0) -> dict:
         if ok is None:                                 # no readable art: the mesh alone still places
             png = None
     return {"donor": donor, "source": ("real", donor), "cam_index": ci, "n_cams": len(cams),
-            "cam": cams[ci], "png": str(png) if png else None, "tris": tris, "floors": floors}
+            "cam": cams[ci], "png": str(png) if png else None, "tris": tris, "floors": floors,
+            "floor_names": None}
 
 
 # --------------------------------------------------------------------- the document
@@ -453,6 +570,12 @@ class PlaceDoc(QWidget):
     ``npc:2`` or ``player``); without one, no marker offers it."""
 
     MODES = (("npc", "NPC"), ("prop", "Prop"), ("spawn", "Spawn"), ("arrival", "Arrival"))
+    RKIND_TIPS = {
+        "gateway": "An exit: walking into the zone sends the player to another field.",
+        "event": "A walk-in trigger: a message, an item or a story flag when the player steps in.",
+        "surface": "Footstep surfaces and door strips: the walkmesh triangles whose centre falls "
+                   "inside the zone take what 'marks' says -- painted in, so you see exactly which.",
+    }
     MODE_TIPS = {
         "npc": "Click the floor to stand an NPC there, drawn as a circle. It starts as a silent "
                "Vivi; give it a model and words in the Editor (NPCs).",
@@ -533,9 +656,9 @@ class PlaceDoc(QWidget):
         self.tools = widgets.ToolStrip(
             [("place", "Place", "Click the walkable footprint to place content — NPCs, "
                                 "props, spawn, arrival."),
-             ("regions", "Regions", "Draw trigger zones on the art — gateways and walk-in "
-                                    "events (4 clicks = one zone; Esc cancels a half-drawn "
-                                    "one).")])
+             ("regions", "Regions", "Draw zones on the art — gateways, walk-in events, and "
+                                    "surfaces (footstep surfaces and door strips) — 4 clicks = "
+                                    "one zone; Esc cancels a half-drawn one.")])
         self.tools.changed.connect(lambda _k: self._apply_tool())
         row.addWidget(self.tools)
         row.addSpacing(6)
@@ -562,9 +685,10 @@ class PlaceDoc(QWidget):
         # the Regions tool's own cluster (visible only while it is the active tool)
         self.rkind_group = QButtonGroup(self)
         self.rkind_btns = {}
-        for key, label in (("gateway", "Gateway"), ("event", "Event")):
+        for key, label in (("gateway", "Gateway"), ("event", "Event"), ("surface", "Surface")):
             rb = QRadioButton(label)
             rb.setAccessibleName(f"Draw {label} zones")
+            rb.setToolTip(self.RKIND_TIPS[key])
             rb.toggled.connect(self._on_rkind_toggled)
             self.rkind_group.addButton(rb)
             self.rkind_btns[key] = rb
@@ -590,6 +714,16 @@ class PlaceDoc(QWidget):
                                "dispatch on.")
         self.gw_ent_label.setBuddy(self.gw_ent)
         row.addWidget(self.gw_ent)
+        self.sf_label = QLabel("marks")
+        row.addWidget(self.sf_label)
+        self.sf_marks = QComboBox()
+        for key, value in SURFACE_MARKS:              # item data is "key=value": a str survives
+            self.sf_marks.addItem(_forms.surface_what({key: value}), f"{key}={value}")   # findData
+        self.sf_marks.setAccessibleName("What a drawn surface marks")
+        self.sf_marks.setToolTip("What the next surface you draw marks on the triangles inside it. "
+                                 "The Editor form (Surfaces) holds a floor, or a second mark.")
+        self.sf_label.setBuddy(self.sf_marks)
+        row.addWidget(self.sf_marks)
         self.control_row = widgets.SpillRow(lead, tail, margins=(0, 0, 0, 0))
         root.addWidget(self.control_row)
 
@@ -600,6 +734,7 @@ class PlaceDoc(QWidget):
         self.canvas.region_deleted.connect(self._on_region_deleted)
         self.canvas.region_retarget.connect(self._on_region_retarget)
         self.canvas.region_reword.connect(self._on_region_reword)
+        self.canvas.region_opened.connect(self._on_region_opened)
         self.canvas.marker_moved.connect(self._on_marker_moved)
         self.canvas.marker_clicked.connect(self._on_marker_clicked)
         self.canvas.marker_deleted.connect(self._on_marker_deleted)
@@ -933,16 +1068,19 @@ class PlaceDoc(QWidget):
     def _sync_tool_clusters(self):
         """The control row shows exactly the active tool's cluster (a strip that grows on
         selection shrinks the canvas out from under itself — visibility swaps, never adds)."""
-        if getattr(self, "gw_ent", None) is None:
+        if getattr(self, "sf_marks", None) is None:
             return                               # construction order: radios fire before the boxes
         placing = self.tools.current() == "place"
         for key, _label in self.MODES:
             self.mode_btns[key].setVisible(placing)
-        for w in (self.rkind_btns["gateway"], self.rkind_btns["event"]):
+        for w in self.rkind_btns.values():
             w.setVisible(not placing)
         gw = not placing and self.rkind_btns["gateway"].isChecked()
         for w in (self.gw_to_label, self.gw_to, self.gw_ent_label, self.gw_ent):
             w.setVisible(gw)
+        sf = not placing and self.rkind_btns["surface"].isChecked()
+        for w in (self.sf_label, self.sf_marks):
+            w.setVisible(sf)
         self._on_mode_toggled()
 
     # ---------------------------------------------------------------- the Blender scene (P2)
@@ -1033,8 +1171,31 @@ class PlaceDoc(QWidget):
                 # no field.toml row at all: EVERY gesture is refused (_scene_refusal), so the
                 # canvas must not offer one -- no grab cursor, no handles, no menu, no Delete
                 r["locked"] = self._scene_refusal(r, None)
+        bundle = self._bundle()
+        for r in surface_rows(self._data, bundle["tris"], bundle["floors"], bundle.get("floor_names"),
+                              refusal=self._surface_refusal(), judge=view):
+            r["i"] = len(rows)
+            r["data_index"] = r["index"]           # rows live in the field.toml alone (no scene twin)
+            r["scene"] = None
+            r["open"] = self.on_open is not None
+            rows.append(r)
         self._region_rows_cache = rows
         self.canvas.set_regions(self._region_rows_cache)
+
+    def _surface_refusal(self):
+        """Why the Surface kind cannot draw here, else None: the field has no walkmesh of its own to
+        mark (the build's judge), or the canvas is a donor's room -- its triangles are not the ones
+        this field builds, so a highlight on them would be a guess."""
+        from .. import build                        # lazy: the judge, not the builder
+        if self._data is None:
+            return None
+        home = build.surface_home_problem(self._view())
+        if home:
+            return home.removeprefix("[[surface]]: ")
+        if self._source is not None and self._source[0] == "real":
+            return (f"this canvas is donor field #{self._source[1]}'s own walkmesh, not one this "
+                    "field builds -- a surface marks the walkmesh built from this field's own files")
+        return None
 
     def _on_region_drawn(self, quad):
         if self._blocked is not None or self._data is None:
@@ -1044,6 +1205,9 @@ class PlaceDoc(QWidget):
         # land as ONE undo step; Cancel keeps the flagged placeholder. Asked BEFORE any write,
         # and the answer goes only to the field it was asked for (the dialog is modal, and the
         # shell can re-feed under it).
+        if self.rkind_btns["surface"].isChecked():
+            self._draw_surface(quad)
+            return
         data = self._data
         gateway = self.rkind_btns["gateway"].isChecked()
         to = self.gw_to.value() if gateway else None
@@ -1076,6 +1240,31 @@ class PlaceDoc(QWidget):
             self.on_edit(self._member, label)
         self._refresh_regions()
         self._refresh(note, state)
+
+    def _draw_surface(self, quad):
+        why = self._surface_refusal()
+        if why is not None:                         # (the radio is off then; a late draw still asks)
+            self._refresh(f"No surface drawn — {why}.", "warn")
+            return
+        key, _, value = str(self.sf_marks.currentData() or "footstep=alt").partition("=")
+        label = place_surface(self._data, quad, key, value)
+        if self.on_edit:
+            self.on_edit(self._member, label)
+        self._refresh_regions()
+        mine = next((r for r in reversed(self._region_rows_cache) if r["kind"] == "surface"), None)
+        warn = (mine or {}).get("warn")
+        n = len((mine or {}).get("picked") or [])
+        note = f"{label} — {n} triangle{'' if n == 1 else 's'} marked, filled in"
+        self._refresh(f"{note} · ⚠ {warn}" if warn else
+                      note + " · a floor, or a second mark, in the Editor (Surfaces)", "warn" if warn else "")
+
+    def _on_region_opened(self, i):
+        """A surface's menu, Edit in the Editor: its form holds what it marks and its floor."""
+        if self.on_open is None or not 0 <= i < len(self._region_rows_cache):
+            return
+        r = self._region_rows_cache[i]
+        if r["kind"] == "surface" and r.get("data_index") is not None:
+            self.on_open(self._member, f"surface:{r['data_index']}")
 
     def _on_region_changed(self, i, quad):
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
@@ -1181,9 +1370,16 @@ class PlaceDoc(QWidget):
         for key, _label in self.MODES:
             self.mode_btns[key].setEnabled(not blocked)
             self.mode_btns[key].setToolTip(self.MODE_TIPS[key])   # a refusal below never sticks
-        for w in (self.rkind_btns["gateway"], self.rkind_btns["event"],
-                  self.gw_to, self.gw_ent):
+        for w in (*self.rkind_btns.values(), self.gw_to, self.gw_ent, self.sf_marks):
             w.setEnabled(not blocked)
+        self.rkind_btns["surface"].setToolTip(self.RKIND_TIPS["surface"])
+        why = None if blocked else self._surface_refusal()
+        if why is not None:
+            for w in (self.rkind_btns["surface"], self.sf_marks):
+                w.setEnabled(False)
+            self.rkind_btns["surface"].setToolTip(f"No surfaces here: {why}.")
+            if self.rkind_btns["surface"].isChecked():
+                self.rkind_btns["gateway"].setChecked(True)
         if not blocked and self._verbatim:
             for key in ("spawn", "arrival"):
                 self.mode_btns[key].setEnabled(False)
@@ -1459,13 +1655,17 @@ class PlaceDoc(QWidget):
             n = len(self._region_rows_cache)
             warned = sum(1 for r in self._region_rows_cache if r.get("warn"))
             gateway = self.rkind_btns["gateway"].isChecked()
-            note = (f"Click 4 corners to draw {'a gateway' if gateway else 'an event'} zone · "
-                    f"{n} zone{'' if n == 1 else 's'}")
+            surface = self.rkind_btns["surface"].isChecked()
+            what = "a gateway" if gateway else "a surface" if surface else "an event"
+            note = f"Click 4 corners to draw {what} zone · {n} zone{'' if n == 1 else 's'}"
             if warned:
-                note += f" · ⚠ {warned} with law warnings (hover a marked zone)"
+                note += f" · ⚠ {warned} with warnings (hover a marked zone)"
             if gateway:
                 note += (" · your first two corners make the walk-out edge, drawn thick with an "
                          "arrow (right-click a zone to rotate or delete it)")
+            elif surface:
+                note += (" · the triangles whose centre falls inside are the ones marked, filled in "
+                         "(right-click a surface to edit or delete it)")
             else:
                 note += " · right-click a zone to set its message or delete it"
             if self._verbatim:

@@ -32,7 +32,8 @@ _INLINE_TABLE_KEYS = frozenset({"anims", "scene", "scroll", "frame", "motion"})
 _INLINE_AOT_KEYS = frozenset({"steps"})
 
 # Canonical section order for readable output (unknown keys keep their insertion order, appended).
-_ROOT_ORDER = ("field", "camera", "walkmesh", "layers", "player", "npc", "gateway", "event",
+# ``surface`` sits beside the walkmesh it marks (docs/FORMAT.md documents it there).
+_ROOT_ORDER = ("field", "camera", "walkmesh", "surface", "layers", "player", "npc", "gateway", "event",
                "choice", "camera_zone", "encounter", "music", "cutscene", "scene")
 
 

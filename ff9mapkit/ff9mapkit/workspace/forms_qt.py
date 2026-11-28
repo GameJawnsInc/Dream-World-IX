@@ -6,7 +6,8 @@ editor uses -- so a field edited in the Qt shell round-trips byte-identically to
 editor. The renderer is thin; all parsing/validation stays in ``editor.forms`` (unit-tested headless).
 
 Mapping: BOOL -> QCheckBox, PRESET -> an editable QComboBox seeded with the archetype names (a custom
-string is still accepted), everything else -> a QLineEdit. A catalog-backed field also gets a "Browse…"
+string is still accepted), ENUM -> a non-editable QComboBox of its fixed words, everything else -> a
+QLineEdit. A catalog-backed field also gets a "Browse…"
 button wired to :class:`CatalogPicker`, which reuses the UI-agnostic ``infohub.browse`` spine (exactly
 like the tkinter editor's picker) so the two stay in lockstep.
 """
@@ -189,6 +190,24 @@ def _model_hint(getters):
     return resolve_block_model(block, kind=kind, strict=False)
 
 
+ENUM_UNSET = "(not set)"            # an ENUM combo's blank row: the key is omitted from the file
+
+
+def _enum_combo(field, current):
+    """A fixed-choice field (:data:`forms.ENUM`): a NON-editable combo whose rows carry the exact word the
+    file takes as item data, under a first row that omits the key. A hand-authored word outside the set
+    gets a row of its own -- a combo that cannot show a value would save it away silently -- and the
+    parser's notice says why it is refused."""
+    combo = QComboBox()
+    combo.addItem(ENUM_UNSET, "")
+    for c in field.choices or ():
+        combo.addItem(c, c)
+    if current and combo.findData(current) < 0:
+        combo.addItem(current, current)
+    combo.setCurrentIndex(max(0, combo.findData(current)))
+    return combo
+
+
 def _changed_signal(widget):
     """The 'value changed' signal of a form widget (QLineEdit/QPlainTextEdit textChanged, QComboBox
     currentTextChanged, QCheckBox toggled), or None."""
@@ -271,6 +290,9 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             combo.addItems(list(forms.PRESETS))
             combo.setCurrentText(str(values.get(f.key, "") or ""))
             widget, getters[f.key], setter = combo, combo.currentText, combo.setCurrentText
+        elif f.kind == forms.ENUM:
+            widget = _enum_combo(f, str(values.get(f.key, "") or ""))
+            getters[f.key] = lambda c=widget: c.currentData() or ""
         elif f.key in DIALOGUE_KEYS:
             # MULTI-LINE: dialogue carries explicit line breaks (Enter = a real \n, which is FF9's native
             # in-window line break; type [PAGE] for a new window). QLineEdit collapses newlines -> use a
@@ -371,7 +393,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
                 continue
             n = notes[f.key]
             try:
-                forms._parse_field(f.kind, getters[f.key]())
+                forms._parse_field(f.kind, getters[f.key](), f.choices)
             except ValueError as e:
                 n.setText(f"⚠  {e}")
                 n.setProperty("state", "error")         # -> the notice[state=error] rule, at the body rung
