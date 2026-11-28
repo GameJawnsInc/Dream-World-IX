@@ -362,6 +362,19 @@ def test_the_suite_cap_fits_inside_the_scheduled_tasks_limit():
     assert "default=DEFAULT_TIMEOUT_MIN" in _SRC
 
 
+def test_the_trigger_is_local_wall_clock_time_not_a_fixed_utc_offset():
+    """THE TRIGGER TIME: New-ScheduledTaskTrigger -At pins the UTC offset of the day it registers, so a 04:00 gate
+    registered in winter fires at 05:00 all summer. register_task overwrites the StartBoundary with an offset-free
+    local time, which Task Scheduler keeps at 04:00 all year -- after the JawnRPG nightly at 03:00."""
+    from datetime import date
+    assert ng.local_start_boundary("04:00", date(2026, 11, 27)) == "2026-11-27T04:00:00"
+    assert ng.local_start_boundary("4:30", date(2026, 7, 4)) == "2026-07-04T04:30:00"
+    with pytest.raises(ValueError):
+        ng.local_start_boundary("4am", date(2026, 11, 27))
+    assert "$t.StartBoundary = '{local_start_boundary(at)}'" in _SRC
+    assert 'ap.add_argument("--at", default="04:00"' in _SRC
+
+
 def test_the_suite_runs_under_worksteal_and_a_narrowed_run_can_override_it():
     """THE SCHEDULING TAIL (2026-11-09): xdist's default ``load`` handed gw4 the adjacent test_coop_world_* files as one
     consecutive block and never took them back -- gw4 busy 12,397 s, the other five 5,033-7,074 s, the night 3.5 h. A
