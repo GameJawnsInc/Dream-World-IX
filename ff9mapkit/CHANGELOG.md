@@ -25,8 +25,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 ### Fixed — footsteps and door strips after a battle
 - The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
   the return from a battle included. A novel field's after-battle handler restored neither, so after a fight
-  the player's footsteps fell silent and door strips stopped blocking (read from the engine source; the
-  in-game check is pending). It now re-registers the footsteps and sets the mask as stock's Main_Reinit does.
+  the player's footsteps fell silent and door strips stopped blocking. It now re-registers the footsteps and
+  sets the mask as stock's Main_Reinit does. Checked in-game: the harness measured a strip that the old
+  handler lost after a battle and the new one kept, and a playtest heard the footsteps after a fight. That
+  the old handler made them SILENT is still read from the engine source, not heard.
 
 ### Fixed — `[difficulty]`: scripted boss fights broke when HP was scaled down
 - `enemy_hp` scaling ate the stock +10000 HP buffer of FF9's scripted "non-dying" bosses under the default
