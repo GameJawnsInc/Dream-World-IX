@@ -1,0 +1,94 @@
+# =====================================================================================
+# [[mechanism]], RUNG 0 -- a lever that lowers a bridge, and keeps it lowered  --  field 30965
+# =====================================================================================
+# studies/mechanism/PLAN.md. One floor of three lanes (x) by five bands (z), 30 triangles (mech0.walkmesh.obj); the
+# camera sits at -z, so "up" on screen walks the player +z (north, away from the camera) up a lane.
+#
+#   west lane   x -1220..-407  the GAP band (z -900..-700) is CLOSED until the lever is pulled (the mechanism's `open`)
+#   middle lane x  -407.. 407  the same band, never touched -- the control: the same push carries him through
+#   east lane   x   407..1220  the lever: a [[choice]] zone at its south end ("Pull" / "Leave it")
+#
+#   The state is drawn by TWO overlays over the west gap band, so a missing replay shows in BOTH directions (the scene
+#   loads with every overlay visible): CYAN gap.png while OFF, a narrower MAGENTA strip (bridge_strip.png, drawn in
+#   front) while ON -- both showing reads as a cyan rim round magenta. YELLOW witness.png over the middle band is
+#   always on (the instrument's own check). art/ is made by make_art.py through the build's camera.
+#   [encounter] arms the after-battle handler, where the end state must be replayed again.
+#
+#   py tools/deploy_field.py studies/mechanism/bench/mech0.field.toml --id 30965 --name MECH0 --text-block 30965
+
+[field]
+id = 30965
+name = "MECH0"
+area = 11
+title = "MECH 0"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+obj = "mech0.walkmesh.obj"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+[[layers]]
+image = "art/gap.png"
+z = 2990
+[[layers]]
+image = "art/bridge_strip.png"
+z = 2980                         # in front of the gap: both showing = a cyan rim round magenta
+[[layers]]
+image = "art/witness.png"
+z = 2990
+
+[player]
+spawn = [-813, -1500]
+
+[[flag]]
+name = "bridge_down"
+index = 9640
+
+[[mechanism]]                    # the bridge over the west gap
+name = "bridge"
+flag = "bridge_down"
+show = ["bridge_strip.png"]
+hide = ["gap.png"]
+open = { zone = [[-1220, -900], [-407, -900], [-407, -700], [-1220, -700]] }
+
+[[choice]]                       # the lever
+zone = [[600, -1700], [1000, -1700], [1000, -1300], [600, -1300]]
+prompt = "A lever. Pull it?"
+options = [
+  { text = "Pull", mechanism = "bridge" },
+  { text = "Leave it" },
+]
+
+[[npc]]                          # the HUD's host: a [behavior] block runs only with a unit
+name = "keeper"
+model = "GEO_NPC_F0_CSO"
+pos = [813, -300]
+
+[encounter]
+scene = 67
+
+[behavior]
+warmup = 30
+
+  [[behavior.unit]]
+  npc = "keeper"
+  branch = [{ do = { hold_post = true } }]
+
+  [[behavior.hud]]
+  window = 6
+  digits = [3]
+  values = ["expr:B_PTR(250) B_BGIID"]
+  text = """[MPOS=8,8]== MECH 0 30965 ==
+PTRI [NUMB=0]"""

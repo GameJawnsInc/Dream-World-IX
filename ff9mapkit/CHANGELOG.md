@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `[[mechanism]]`: levers, lamps and bells that change the room
+- **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
+  `--native` fork it can also play the donor's own tile animation), opens or closes walkmesh triangles, and sets a save
+  flag. It is pulled from its own press zone or from a `[[choice]]` option (`mechanism = "<name>"`), once or as a
+  toggle.
+- **The end state survives.** The engine rebuilds the scene and walkmesh on every field load, a battle return included,
+  so the build replays the state from the flag at the top of Main_Init (after `[startup]`) and in the after-battle
+  handler. This copies FF9's own doors (Gizamaluke's bell doors, the Ice Cavern wall), which replay in both places.
+- **Checked at build.** No engine op checks its overlay, animation, frame or triangle index, and a bad one throws
+  in-game, so the build range-checks each one against the layers, the donor `.bgs` (each animation's own frames),
+  `borrow_scene_counts` or the walkmesh, and `walkmesh verify` / `lint` report a refused one as an error. On a
+  `--native` fork the replay draws against the donor's load state (it shows the overlays the donor ships hidden).
+  Lints flag a spawn, arrival or NPC stranded on a triangle a mechanism closes, a press zone it shuts out, a picker
+  that picks nothing, a stock save bit, a flag two mechanisms share or another writer changes, and a multi-camera
+  field. A `once` lever's zone retires with its flag. Verbatim forks are refused for now.
+- **`[field] borrow_scene_counts` is a known key.** It is documented for `[[gauge]]` on a BG-borrow field, but the
+  unknown-key check used to flag it.
+
 ### Added — footstep surfaces and door strips on the walkmesh
 - **Forks keep them.** Each walkmesh triangle has an attribute byte the engine reads: the alternate footstep sound
   (0x1000) and the door strips closed to the player (0x8000) or to NPCs (0x4000). A fork built from its `.obj`

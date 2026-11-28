@@ -1,0 +1,872 @@
+[
+ {
+  "file": "test2_106.txt",
+  "fid": 403,
+  "name": "Dali/Production Area",
+  "fn": "Zidane_23",
+  "line": 1723,
+  "var": "VARL_GenBool_2090",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "choice",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_186.txt",
+  "fid": 702,
+  "name": "Gizamaluke/Cavern",
+  "fn": "Zidane_Loop",
+  "line": 923,
+  "var": "VARL_GenBool_3831",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_187.txt",
+  "fid": 703,
+  "name": "Gizamaluke/Cavern",
+  "fn": "Zidane_Loop",
+  "line": 2182,
+  "var": "VARL_GenBool_3830",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "camera",
+   "sound",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_187.txt",
+  "fid": 703,
+  "name": "Gizamaluke/Cavern",
+  "fn": "Zidane_Loop",
+  "line": 2253,
+  "var": "VARL_GenBool_3829",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "camera",
+   "sound",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_187.txt",
+  "fid": 703,
+  "name": "Gizamaluke/Cavern",
+  "fn": "Zidane_Loop",
+  "line": 2324,
+  "var": "VARL_GenBool_3828",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "camera",
+   "sound",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_188.txt",
+  "fid": 704,
+  "name": "Gizamaluke/Bell Room",
+  "fn": "Zidane_Loop",
+  "line": 1303,
+  "var": "VARL_GenBool_3827",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_188.txt",
+  "fid": 704,
+  "name": "Gizamaluke/Bell Room",
+  "fn": "Zidane_Loop",
+  "line": 1376,
+  "var": "VARL_GenBool_3826",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "item",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_206.txt",
+  "fid": 764,
+  "name": "Burmecia/Vault",
+  "fn": "Zidane_11",
+  "line": 2123,
+  "var": "VARL_GenBool_7309",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "item",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_420.txt",
+  "fid": 1460,
+  "name": "Mage Village/Item Shop",
+  "fn": "Region10_SpeakBTN",
+  "line": 1449,
+  "var": "VARL_GenBool_7414",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "item",
+   "speakbtn-direct",
+   "sound",
+   "disablemove-in-fn"
+  ]
+ },
+ {
+  "file": "test2_420.txt",
+  "fid": 1460,
+  "name": "Mage Village/Item Shop",
+  "fn": "Region11_Range",
+  "line": 1526,
+  "var": "VARL_GenBool_2816",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "range",
+   "sound",
+   "disablemove-in-fn"
+  ]
+ },
+ {
+  "file": "test2_607.txt",
+  "fid": 2213,
+  "name": "Palace/Lobby",
+  "fn": "Zidane_14",
+  "line": 1028,
+  "var": "VARL_GenBool_3582",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_607.txt",
+  "fid": 2213,
+  "name": "Palace/Lobby",
+  "fn": "Vivi_15",
+  "line": 1229,
+  "var": "VARL_GenBool_3583",
+  "op": "=",
+  "ops_near": [
+   "SetTilePositionEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_608.txt",
+  "fid": 2214,
+  "name": "Palace/Light Chamber",
+  "fn": "Main_15",
+  "line": 180,
+  "var": "VARL_GenBool_3590",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx",
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "camera",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_608.txt",
+  "fid": 2214,
+  "name": "Palace/Light Chamber",
+  "fn": "Main_15",
+  "line": 183,
+  "var": "VARL_GenBool_3589",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx",
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "camera",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Region13_16",
+  "line": 1861,
+  "var": "VARL_GenBool_3584",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Region13_16",
+  "line": 1862,
+  "var": "VARL_GenBool_3577",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_14",
+  "line": 2197,
+  "var": "VARL_GenBool_3581",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_22",
+  "line": 2245,
+  "var": "VARL_GenBool_3580",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_29",
+  "line": 2293,
+  "var": "VARL_GenBool_3579",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_35",
+  "line": 2341,
+  "var": "VARL_GenBool_3578",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_19",
+  "line": 2389,
+  "var": "VARL_GenBool_3576",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_26",
+  "line": 2437,
+  "var": "VARL_GenBool_3575",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_32",
+  "line": 2485,
+  "var": "VARL_GenBool_3574",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_609.txt",
+  "fid": 2215,
+  "name": "Palace/Fire Chamber",
+  "fn": "Code17_38",
+  "line": 2533,
+  "var": "VARL_GenBool_3573",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_61.txt",
+  "fid": 204,
+  "name": "Prima Vista/Hallway",
+  "fn": "Main_Loop",
+  "line": 329,
+  "var": "VARL_GenBool_2436",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx",
+   "SetTileAnimationFrame"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "camera",
+   "sound",
+   "disablemove-in-fn",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_610.txt",
+  "fid": 2216,
+  "name": "Palace/Hallway",
+  "fn": "Region1_12",
+  "line": 373,
+  "var": "VARL_GenBool_3572",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_611.txt",
+  "fid": 2217,
+  "name": "Palace/Stairwell",
+  "fn": "Region1_16",
+  "line": 888,
+  "var": "VARL_GenBool_3566",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_611.txt",
+  "fid": 2217,
+  "name": "Palace/Stairwell",
+  "fn": "Region1_17",
+  "line": 922,
+  "var": "VARL_GenBool_3567",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_611.txt",
+  "fid": 2217,
+  "name": "Palace/Stairwell",
+  "fn": "Region1_18",
+  "line": 956,
+  "var": "VARL_GenBool_3565",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_612.txt",
+  "fid": 2220,
+  "name": "Palace/Library",
+  "fn": "Main_12",
+  "line": 667,
+  "var": "VARL_GenBool_3571",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_612.txt",
+  "fid": 2220,
+  "name": "Palace/Library",
+  "fn": "Main_13",
+  "line": 680,
+  "var": "VARL_GenBool_3570",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_612.txt",
+  "fid": 2220,
+  "name": "Palace/Library",
+  "fn": "Main_16",
+  "line": 723,
+  "var": "VARL_GenBool_3569",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_612.txt",
+  "fid": 2220,
+  "name": "Palace/Library",
+  "fn": "Main_17",
+  "line": 766,
+  "var": "VARL_GenBool_3568",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_613.txt",
+  "fid": 2221,
+  "name": "Palace/Shadow Cham.",
+  "fn": "Region14_15",
+  "line": 1052,
+  "var": "VARL_GenBool_3561",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_613.txt",
+  "fid": 2221,
+  "name": "Palace/Shadow Cham.",
+  "fn": "Region14_14",
+  "line": 1112,
+  "var": "VARL_GenBool_3562",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_613.txt",
+  "fid": 2221,
+  "name": "Palace/Shadow Cham.",
+  "fn": "Region14_13",
+  "line": 1171,
+  "var": "VARL_GenBool_3563",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_613.txt",
+  "fid": 2221,
+  "name": "Palace/Shadow Cham.",
+  "fn": "Region14_12",
+  "line": 1230,
+  "var": "VARL_GenBool_3564",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_613.txt",
+  "fid": 2221,
+  "name": "Palace/Shadow Cham.",
+  "fn": "Region14_16",
+  "line": 1297,
+  "var": "VARL_GenBool_3585",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_614.txt",
+  "fid": 2222,
+  "name": "Palace/Top Level",
+  "fn": "Main_15",
+  "line": 218,
+  "var": "VARL_GenBool_3560",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_669.txt",
+  "fid": 2505,
+  "name": "I. Castle/Inverted Roo",
+  "fn": "Zidane_Loop",
+  "line": 973,
+  "var": "VARL_GenBool_3468",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx",
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_669.txt",
+  "fid": 2505,
+  "name": "I. Castle/Inverted Roo",
+  "fn": "Zidane_Loop",
+  "line": 1066,
+  "var": "VARL_GenBool_3469",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx",
+   "ShowTile"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound",
+   "button-poll"
+  ]
+ },
+ {
+  "file": "test2_672.txt",
+  "fid": 2508,
+  "name": "I. Castle/Lift",
+  "fn": "Zidane_16",
+  "line": 1116,
+  "var": "VARL_GenBool_3470",
+  "op": "=",
+  "ops_near": [
+   "EnablePathTriangle",
+   "RunTileAnimationEx",
+   "SetTilePositionEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "camera",
+   "sound",
+   "disablemove-in-fn"
+  ]
+ },
+ {
+  "file": "test2_729.txt",
+  "fid": 2803,
+  "name": "Daguerreo/2nd Floor",
+  "fn": "Zidane_23",
+  "line": 2583,
+  "var": "VARL_GenBool_2926",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "choice",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_738.txt",
+  "fid": 2952,
+  "name": "Chocobo\u2019s Air Garden",
+  "fn": "Code13_12",
+  "line": 4626,
+  "var": "VARL_GenBool_1421",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "camera",
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_741.txt",
+  "fid": 3100,
+  "name": "Mognet Central",
+  "fn": "Code18_11",
+  "line": 1420,
+  "var": "VARL_GenBool_4047",
+  "op": "=",
+  "ops_near": [
+   "ShowTile"
+  ],
+  "reinit_replays": false,
+  "feats": []
+ },
+ {
+  "file": "test2_741.txt",
+  "fid": 3100,
+  "name": "Mognet Central",
+  "fn": "Zidane_12",
+  "line": 1682,
+  "var": "VARL_GenBool_4046",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimation"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "sound",
+   "disablemove-in-fn"
+  ]
+ },
+ {
+  "file": "test2_817.txt",
+  "fid": 3059,
+  "name": "Mage Village/Item Shop",
+  "fn": "Region11_SpeakBTN",
+  "line": 899,
+  "var": "VARL_GenBool_7414",
+  "op": "=",
+  "ops_near": [
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": false,
+  "feats": [
+   "item",
+   "speakbtn-direct",
+   "sound",
+   "disablemove-in-fn"
+  ]
+ },
+ {
+  "file": "test2_82.txt",
+  "fid": 302,
+  "name": "Ice Cavern/Ice Path",
+  "fn": "Vivi_23",
+  "line": 1801,
+  "var": "VARL_GenBool_3462",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "EnablePathTriangle",
+   "ResetTileAnimation",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_83.txt",
+  "fid": 303,
+  "name": "Ice Cavern/Icicle Fiel",
+  "fn": "Vivi_26",
+  "line": 2580,
+  "var": "VARL_GenBool_3460",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "ResetTileAnimation",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_83.txt",
+  "fid": 303,
+  "name": "Ice Cavern/Icicle Fiel",
+  "fn": "Vivi_45",
+  "line": 2650,
+  "var": "VARL_GenBool_3461",
+  "op": "=",
+  "ops_near": [
+   "EnablePath",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "file": "test2_84.txt",
+  "fid": 304,
+  "name": "Ice Cavern/Ice Path",
+  "fn": "Vivi_22",
+  "line": 1991,
+  "var": "VARL_GenBool_3459",
+  "op": "=",
+  "ops_near": [
+   "ResetTileAnimation",
+   "RunTileAnimationEx"
+  ],
+  "reinit_replays": true,
+  "feats": [
+   "sound"
+  ]
+ }
+]

@@ -637,7 +637,7 @@ _FLAG_INDEX_KEYS = ("requires_flag", "requires_flag_clear", "flag")
 _FLAG_PAIR_KEYS = ("set_flag",)
 # the content sections whose items (and nested options/steps) carry flag fields.
 # (``chest``: its ``flag`` = the opened-bit + ``requires_flag``/``requires_flag_clear`` = the appearance gate.)
-_FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_entry", "chest")
+_FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_entry", "chest", "mechanism")
 
 
 def _norm(s) -> str:

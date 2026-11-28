@@ -59,6 +59,7 @@ from .content import playable as _playable
 from .content import reinit as _reinit
 from .content import entry_settle as _entry_settle
 from .content import walkmesh_hotfix as _walkmesh_hotfix
+from .content import mechanism as _mechanism
 from .content import savepoint as _savepoint
 from .content import shadow as _shadow
 from .content import shop as _shop
@@ -1344,6 +1345,7 @@ def validate(project: FieldProject) -> list[str]:
     _validate_music(project, problems)
     _validate_verbatim_retarget(project, problems)
     _validate_surfaces(project, problems)
+    _validate_mechanisms(project, problems)
     _validate_folklore(project, problems)
     _validate_summon(project, problems)
     story_names = _story_names(project)
@@ -3690,6 +3692,21 @@ def lint_logic(project: FieldProject) -> list[str]:
     # cutscene opens another field's door -- is the campaign norm, and the campaign-tier lint owns the
     # true dangling check; without this the member-scoped check false-positives every cross-member gate.
     settable |= set(getattr(project, "external_settable", ()) or ())
+    # a [[mechanism]] SETS its flag when pulled -- from its own press zone or a [[choice]] / [ate] option that names it
+    _pulled = {ref for _w, ref, _o in _mechanism_refs(raw) if isinstance(ref, str)}
+    for _m in raw.get("mechanism") if isinstance(raw.get("mechanism"), list) else []:
+        if (isinstance(_m, dict) and isinstance(_m.get("flag"), int)
+                and (_m.get("zone") or (isinstance(_m.get("name"), str) and _m["name"] in _pulled))):
+            settable.add(int(_m["flag"]))
+    _preset = {p.get("flag") for p in ((raw.get("startup") or {}).get("flags") or [])
+               if isinstance(p, dict) and p.get("value", 1) not in (0, False)} if isinstance(raw.get("startup"), dict) else set()
+    for _m in raw.get("mechanism") if isinstance(raw.get("mechanism"), list) else []:
+        if (isinstance(_m, dict) and isinstance(_m.get("flag"), int) and not isinstance(_m.get("flag"), bool)
+                and int(_m["flag"]) not in settable and _m["flag"] not in _preset):
+            out.append(f"[[mechanism]] {_m.get('name')!r}: nothing pulls it (no zone, no option names it) and nothing "
+                       f"sets its flag {_m['flag']} -- it never changes. Give it a zone or a [[choice]] option, or set "
+                       f"the flag from another field (a campaign member). (advisory)")
+    out.extend(_lint_mechanism_flags(raw))
     for flag, who in need_set:
         if flag not in settable:
             out.append(f"{who} requires flag {flag}, but no event sets it -- it can never appear/fire. "
@@ -4032,6 +4049,10 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
                 _write(_flag_index(o["set_flag"]), f"choice #{c} option {oi}")
             if "requires_flag" in o:
                 _read(o["requires_flag"], f"choice #{c} option {oi}")
+    _mrows = raw.get("mechanism")
+    for k, m in enumerate(_mrows if isinstance(_mrows, list) else []):     # a lever's state bit: the pull writes it
+        if isinstance(m, dict) and "flag" in m:
+            _write(m["flag"], f"[[mechanism]] {m.get('name', '#' + str(k))!r}")
     su = raw.get("startup")                            # [startup] presets assert real flags by design, but
     if isinstance(su, dict):                           # a preset into a RESERVED region still corrupts state
         for i, p in enumerate(su.get("flags", []) or []):
@@ -5565,6 +5586,575 @@ def _apply_surfaces(project: FieldProject, mesh, floor_names, warnings) -> int:
     return len(rows)
 
 
+# --------------------------------------------------------------------------- [[mechanism]]
+# A lever / lamp / bell that changes the room visibly (tile layers, a donor tile animation) and physically (walkmesh
+# triangles) and keeps the end state on every later entry. The emitters are content/mechanism.py; this resolves the
+# toml (layer names -> overlay indices, walkmesh pickers -> triangle ids, the donor scene's frame counts and load state,
+# all range-checked: the engine checks no index and a bad one THROWS in-game) and the build wires the replay into
+# Main_Init and the after-battle handler.
+_MECH_PICKS = ("open", "close")
+
+
+def _xz_points_ok(pts, n_min: int, *, i16: bool = False) -> bool:
+    """A list of at least ``n_min`` ``[x, z]`` FINITE numeric points (a NaN picks arbitrary triangles and crashes the
+    lints); ``i16`` also bounds them to the int16 a region's SetRegion stores (a larger one raises in the encoder)."""
+    def ok(c):
+        return (isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c)
+                and (not i16 or -32768 <= c <= 32767))
+    return isinstance(pts, list) and len(pts) >= n_min and all(
+        isinstance(pt, (list, tuple)) and len(pt) == 2 and all(ok(c) for c in pt) for pt in pts)
+
+
+def _mechanism_problems(raw: dict, i: int, row) -> list:
+    """Offline shape check of one ``[[mechanism]]`` row (no walkmesh or scene needed). A closed key set: the schema
+    harvest lists every key ``flags`` looks for on a flag section's rows (requires_flag, set_flag, ...), none of which
+    a mechanism reads -- accepted silently they would be a gate that never gates."""
+    p, where = [], f"[[mechanism]] #{i + 1}"
+    if not isinstance(row, dict):
+        return [f"{where}: must be a table"]
+    if not isinstance(row.get("name"), str) or not row["name"]:
+        p.append(f"{where}: needs a `name` (what a [[choice]] option's `mechanism = ...` names)")
+    else:
+        where = f"[[mechanism]] {row['name']!r}"
+    extra = sorted(set(row) - set(_mechanism.KEYS))
+    if extra:
+        p.append(f"{where}: {', '.join(map(repr, extra))} {'is not a key' if len(extra) == 1 else 'are not keys'} of "
+                 f"[[mechanism]] (it takes {', '.join(_mechanism.KEYS)}) -- to gate a lever, gate the [[choice]] "
+                 f"option that pulls it")
+    fl = row.get("flag")
+    if isinstance(fl, bool) or not isinstance(fl, int):
+        p.append(f"{where}: needs a `flag` -- a [[flag]] name or an index: the save bit that holds its state")
+    elif not 0 <= fl < 2048 * 8:
+        p.append(f"{where}: flag = {fl} is not a gEventGlobal bit (0-16383)")
+    if row.get("mode", "once") not in _mechanism.MODES:
+        p.append(f"{where}: mode = {row.get('mode')!r} -- \"once\" (default) or \"toggle\"")
+    zone = row.get("zone")
+    if zone is not None and not (_xz_points_ok(zone, 4, i16=True) and len(zone) == 4):
+        p.append(f"{where}: zone must be 4 [x, z] corners (the press region, like an [[event]] zone; -32768..32767)")
+    if "bubble" in row and not isinstance(row["bubble"], bool):
+        p.append(f"{where}: bubble = {row['bubble']!r} -- true or false")
+    elif row.get("bubble") and zone is None:
+        p.append(f"{where}: bubble needs a zone -- the \"!\" shows in the mechanism's own press zone")
+    for key in ("show", "hide"):
+        v = row.get(key, [])
+        if not isinstance(v, list) or not all(
+                isinstance(x, str) or (isinstance(x, int) and not isinstance(x, bool) and x >= 0) for x in v):
+            p.append(f"{where}: {key} must be a list of [[layers]] images (\"bridge.png\") or overlay indices")
+    if all(isinstance(row.get(k, []), list) for k in ("show", "hide")):
+        both = [x for x in row.get("show", []) if x in row.get("hide", [])]
+        if both:
+            p.append(f"{where}: {both[0]!r} is in both show and hide -- an overlay is visible in one state")
+    anims = row.get("anim", [])
+    if not isinstance(anims, list):
+        p.append(f"{where}: anim must be a list of {{ index, range = [first, last] }} tables")
+        anims = []
+    for a in anims:
+        rng = a.get("range") if isinstance(a, dict) else None
+        if not (isinstance(a, dict) and isinstance(a.get("index"), int) and not isinstance(a.get("index"), bool)
+                and a["index"] >= 0 and isinstance(rng, list) and len(rng) == 2
+                and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in rng)):
+            p.append(f"{where}: anim rows are {{ index = <anim>, range = [first, last] }} (frames 0-255)")
+            continue
+        bad = sorted(set(a) - set(_mechanism.ANIM_KEYS))
+        if bad:
+            p.append(f"{where}: anim key(s) {', '.join(map(repr, bad))} -- an anim row takes "
+                     f"{', '.join(_mechanism.ANIM_KEYS)}")
+        sp = a.get("speed", _mechanism.DEFAULT_SPEED)
+        if isinstance(sp, bool) or not isinstance(sp, int) or not _mechanism.MIN_SPEED <= sp <= _mechanism.MAX_SPEED:
+            p.append(f"{where}: anim speed = {sp!r} -- {_mechanism.MIN_SPEED} to {_mechanism.MAX_SPEED} (256 = one frame "
+                     f"a tick; faster steps over the frame the animation must stop on, slower can stall outright under "
+                     f"the speed booster -- either way it never stops; stock plays at 80-256)")
+        st = a.get("settle", "last")
+        if st not in _mechanism.SETTLES and not (isinstance(st, int) and not isinstance(st, bool) and 0 <= st <= 255):
+            p.append(f"{where}: anim settle = {st!r} -- \"last\", \"hidden\" or a frame number")
+    idx = [a["index"] for a in anims if isinstance(a, dict) and isinstance(a.get("index"), int)]
+    if len(idx) != len(set(idx)):
+        p.append(f"{where}: anim {sorted({i for i in idx if idx.count(i) > 1})} listed twice -- the second play "
+                 f"replaces the first, whose stop marker is never read")
+    for key in _MECH_PICKS:
+        pk = row.get(key)
+        if pk is None:
+            continue
+        if not isinstance(pk, dict) or not (set(pk) & {"floor", "zone", "tris"}) or set(pk) - {"floor", "zone", "tris"}:
+            p.append(f"{where}: {key} = {{ floor = ..., zone = [[x, z], ...] }} or {{ tris = [...] }} -- the walkmesh "
+                     f"triangles it {'opens' if key == 'open' else 'closes'}")
+            continue
+        if "tris" in pk and not (isinstance(pk["tris"], list) and pk["tris"]
+                                 and all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in pk["tris"])):
+            p.append(f"{where}: {key}.tris must be a list of triangle ids")
+        pf = pk.get("floor")
+        if pf is not None and not (isinstance(pf, str) or (isinstance(pf, int) and not isinstance(pf, bool) and pf >= 0)):
+            p.append(f"{where}: {key}.floor = {pf!r} -- a floor index or its `o` name in the .obj")
+        if "tris" in pk and ("floor" in pk or "zone" in pk):
+            p.append(f"{where}: {key} takes `tris` OR a floor / zone picker, not both")
+        if "zone" in pk and not _xz_points_ok(pk["zone"], 3):
+            p.append(f"{where}: {key}.zone must be 3 or more finite [x, z] points")
+    if not any(row.get(k) for k in ("show", "hide", "anim", "open", "close")):
+        p.append(f"{where}: changes nothing -- give it show / hide / anim / open / close")
+    sfx = row.get("sfx")
+    if sfx is not None and (isinstance(sfx, bool) or not isinstance(sfx, int) or not 0 <= sfx <= 0xFFFF):
+        p.append(f"{where}: sfx = {sfx!r} -- a sound id 0-65535 (`ff9mapkit sfx-list`)")
+    if "verbatim_eb" in raw:
+        p.append(f"{where}: a verbatim fork ships the donor's script whole -- not supported yet (fork it --native "
+                 f"or --editable)")
+    fld = raw.get("field") or {}
+    if anims and not fld.get("bgs"):
+        p.append(f"{where}: anim plays a DONOR tile animation, which only a --native fork's scene carries; on another "
+                 f"field use show / hide")
+    named = [x for k in ("show", "hide") for x in (row.get(k) or []) if isinstance(x, str)] \
+        if all(isinstance(row.get(k, []), list) for k in ("show", "hide")) else []
+    if named and (fld.get("borrow_bg") or fld.get("bgs")):
+        p.append(f"{where}: {named[0]!r} -- a {'BG-borrow' if fld.get('borrow_bg') else '--native'} field runs the "
+                 f"donor's scene, whose overlays are not [[layers]]: name them by overlay index")
+    numbered = [x for k in ("show", "hide") for x in (row.get(k) or []) if isinstance(x, int)] \
+        if all(isinstance(row.get(k, []), list) for k in ("show", "hide")) else []
+    counts = fld.get("borrow_scene_counts")
+    if numbered and fld.get("borrow_bg") and not (
+            isinstance(counts, list) and len(counts) == 2
+            and all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts)):
+        p.append(f"{where}: an overlay index on a BG-borrow field needs [field] borrow_scene_counts = [<overlays>, "
+                 f"<anims>] (the donor .bgs header's counts) to range-check it -- ShowTile throws past the end")
+    return p
+
+
+def _mechanism_refs(raw: dict) -> list:
+    """``(where, name, option)`` for every option that pulls a mechanism: [[choice]] options and [ate] options. Never
+    raises on a malformed table (lint's never-crash contract): a non-list ``options`` is skipped, a non-string name is
+    returned as is for :func:`_validate_mechanisms` to report."""
+    def opts(tbl):
+        o = tbl.get("options") if isinstance(tbl, dict) else None
+        return o if isinstance(o, list) else []
+    out = []
+    choices = raw.get("choice")
+    for ci, ch in enumerate(choices if isinstance(choices, list) else []):
+        for oi, opt in enumerate(opts(ch)):
+            if isinstance(opt, dict) and "mechanism" in opt:
+                out.append((f"[[choice]] #{ci} option {oi}", opt["mechanism"], opt))
+    for oi, opt in enumerate(opts(raw.get("ate"))):
+        if isinstance(opt, dict) and "mechanism" in opt:
+            out.append((f"[ate] option {oi}", opt["mechanism"], opt))
+    return out
+
+
+def _option_flag_writes(opt: dict) -> dict:
+    """``{flag: value}`` an option's own ``set_flag`` / ``set_flags`` WRITE (resolved ints; anything else skipped)."""
+    out = {}
+    sf = opt.get("set_flag")
+    if isinstance(sf, (list, tuple)) and sf and isinstance(sf[0], int) and not isinstance(sf[0], bool):
+        out[int(sf[0])] = sf[1] if len(sf) > 1 else 1
+    sfs = opt.get("set_flags")
+    for p in sfs if isinstance(sfs, list) else []:
+        if isinstance(p, dict) and isinstance(p.get("flag"), int) and not isinstance(p.get("flag"), bool):
+            out[int(p["flag"])] = p.get("value", 1)
+    return out
+
+
+def _validate_mechanisms(project: FieldProject, problems: list) -> None:
+    rows = project.raw.get("mechanism")
+    if rows is not None and not isinstance(rows, list):
+        problems.append("[[mechanism]] must be an array of tables ([[mechanism]] rows)")
+        rows = []
+    rows = rows or []
+    seen = set()
+    for i, row in enumerate(rows):
+        problems.extend(_mechanism_problems(project.raw, i, row))
+        nm = row.get("name") if isinstance(row, dict) else None
+        if isinstance(nm, str):
+            if nm in seen:
+                problems.append(f"[[mechanism]] {nm!r}: two mechanisms share the name")
+            seen.add(nm)
+    flag_of = {r["name"]: r.get("flag") for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)}
+    for where, ref, opt in _mechanism_refs(project.raw):   # runs with no rows too: the build would raise on it
+        if not isinstance(ref, str):
+            problems.append(f"{where}: mechanism = {ref!r} -- the name of one [[mechanism]] (a string)")
+        elif ref not in seen:
+            problems.append(f"{where}: mechanism = {ref!r} names no [[mechanism]]")
+        elif flag_of.get(ref) in _option_flag_writes(opt):
+            if _option_flag_writes(opt)[flag_of[ref]] in (0, False):
+                problems.append(f"{where}: clears flag {flag_of[ref]} AND pulls [[mechanism]] {ref!r}, whose state that "
+                                f"flag is -- the clear lands first, so every pick pulls it from OFF (a once lever "
+                                f"plays again each time). Drop the set_flag: the pull owns the flag")
+            else:
+                problems.append(f"{where}: writes flag {flag_of[ref]} AND pulls [[mechanism]] {ref!r}, whose state that "
+                                f"flag is -- the write lands first, so the pull sees it already set and never runs. "
+                                f"Drop the set_flag: the pull sets it")
+    choices = project.raw.get("choice")
+    for ci, ch in enumerate(choices if isinstance(choices, list) else []):
+        if not isinstance(ch, dict) or (ch.get("trigger") or "action") != "walk" or "flag" not in ch:
+            continue
+        opts = ch.get("options") if isinstance(ch.get("options"), list) else []
+        for ref in {o.get("mechanism") for o in opts if isinstance(o, dict) and isinstance(o.get("mechanism"), str)}:
+            if ref in flag_of and flag_of[ref] == ch["flag"]:
+                problems.append(f"[[choice]] #{ci}: its once flag {ch['flag']} is the state of [[mechanism]] {ref!r}, "
+                                f"which an option pulls -- the walk trigger sets it before the menu, so the pull "
+                                f"never runs. Give the [[choice]] its own flag")
+    by_anim = {}
+    for r in rows:
+        if isinstance(r, dict) and isinstance(r.get("anim"), list):
+            for a in r["anim"]:
+                if isinstance(a, dict) and isinstance(a.get("index"), int):
+                    by_anim.setdefault(a["index"], []).append(str(r.get("name")))
+    for idx, names in sorted(by_anim.items()):
+        if len(set(names)) > 1:
+            problems.append(f"[[mechanism]] {', '.join(map(repr, sorted(set(names))))} all play anim {idx} -- one "
+                            f"animation has one resting frame and one stop marker; give it to one mechanism")
+
+
+def _native_scene(project: FieldProject):
+    """A --native fork's donor scene, read from its .bgs: ``overlays`` / ``cameras`` (counts), ``frames`` (per
+    animation, its ``(target, hold)`` frames -- the bound the animation ops index unchecked) and ``load_hidden`` (the
+    overlays the scene loads hidden: neither Active in the .bgs nor an animation's frame 0)."""
+    from types import SimpleNamespace
+    from .scene import bgs as _bgs
+    data = project.path(project.field["bgs"]).read_bytes()
+    hdr = _bgs.parse_header(data)
+    return SimpleNamespace(overlays=int(hdr.overlayCount), cameras=int(hdr.cameraCount),
+                           frames=_bgs.parse_anim_frames(data),
+                           load_hidden=frozenset(set(range(hdr.overlayCount)) - _bgs.overlays_visible_at_load(data)))
+
+
+def _mechanism_overlay(project: FieldProject, ref, where: str, scene=None) -> int:
+    """A ``show`` / ``hide`` entry -> the scene's overlay index, range-checked (ShowTile does no bounds check). A string
+    is a ``[[layers]]`` image (its position in [[layers]] is its overlay -- a novel or --editable field only); an int is
+    the overlay itself -- below a --native fork's .bgs overlay count (``scene``), a BG-borrow field's pinned
+    ``borrow_scene_counts``, or the layer count."""
+    layers = project.raw.get("layers", []) or []
+    if isinstance(ref, str):
+        hits = [i for i, ly in enumerate(layers) if ly.get("image") == ref or Path(str(ly.get("image"))).name == ref]
+        if len(hits) != 1:
+            raise BuildError(f"{where}: {ref!r} {'names no' if not hits else 'names more than one'} [[layers]] image")
+        return hits[0]
+    if scene is not None:
+        count = scene.overlays
+    elif project.field.get("borrow_bg"):
+        counts = project.field.get("borrow_scene_counts")
+        if not counts:
+            raise BuildError(f"{where}: overlay {ref} on a BG-borrow field needs [field] borrow_scene_counts = "
+                             f"[overlays, anims] (the donor .bgs header) to range-check it")
+        count = int(counts[0])
+    else:
+        count = len(layers)
+    if not 0 <= int(ref) < min(count, 256):
+        raise BuildError(f"{where}: overlay {ref} is out of range (the scene has {count}) -- ShowTile would throw")
+    return int(ref)
+
+
+def _mechanism_walkmesh(project: FieldProject):
+    """The walkmesh a mechanism's triangle ids index: the built one, or a BG-borrow field's real one."""
+    if project.field.get("borrow_bg"):
+        return _borrow_walkmesh(project)
+    return bgi.BgiWalkmesh.from_bytes(resolve_walkmesh(project, resolve_camera(project), []))
+
+
+def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
+    """Every ``[[mechanism]]`` resolved to a :class:`content.mechanism.Mechanism` against ``wmesh`` (resolved here when
+    None): layer images -> overlay indices, ``open`` / ``close`` pickers -> triangle ids on the BUILT mesh (a ``floor`` /
+    ``zone`` picks by centroid exactly as [[surface]] does; ``tris`` are ids, checked against the mesh), donor animations
+    checked against a --native .bgs (index, every frame of the range, a frame ``settle``), and the scene's load state.
+    Raises BuildError on anything the engine would throw on."""
+    rows = project.raw.get("mechanism") or []
+    if not rows:
+        return []
+    probs = []
+    for i, row in enumerate(rows):
+        probs.extend(_mechanism_problems(project.raw, i, row))
+    if probs:
+        raise BuildError(probs[0])
+    mesh = wmesh if wmesh is not None else _mechanism_walkmesh(project)
+    names = []
+    wm_cfg = project.raw.get("walkmesh", {}) or {}
+    if wm_cfg.get("obj") and not wm_cfg.get("bgi"):
+        names = bgi.obj_floor_names(str(project.path(wm_cfg["obj"])))
+    tri_pts = tri_floors = None
+    if mesh is not None:
+        wv = mesh.world_verts()
+        tri_pts = [tuple(wv[v] for v in t.vtx) for t in mesh.tris]
+        tf = {ti: fi for fi, floor in enumerate(mesh.floors) for ti in floor.tri_ndx_list}
+        tri_floors = [tf.get(ti) for ti in range(len(mesh.tris))]
+    scene = _native_scene(project) if project.field.get("bgs") else None
+    load_hidden = (scene.load_hidden if scene is not None
+                   else None if project.field.get("borrow_bg") else frozenset())
+    load_closed = (frozenset(i for i, t in enumerate(mesh.tris) if not t.tri_flags & 1) if mesh is not None
+                   else frozenset())
+    out = []
+    for row in rows:
+        where = f"[[mechanism]] {row['name']!r}"
+        picks = {}
+        for key in _MECH_PICKS:
+            pk = row.get(key)
+            if not pk:
+                picks[key] = []
+                continue
+            if mesh is None:
+                raise BuildError(f"{where}: {key} needs the walkmesh, and this field has none to read "
+                                 f"(a BG-borrow toml without its sibling walkmesh.bgi)")
+            if "tris" in pk:
+                bad = [t for t in pk["tris"] if not 0 <= t < len(mesh.tris)]
+                if bad:
+                    raise BuildError(f"{where}: {key}.tris {bad} are not triangles of the walkmesh (it has "
+                                     f"{len(mesh.tris)}) -- EnablePathTriangle would throw")
+                picks[key] = sorted(set(int(t) for t in pk["tris"]))
+                continue
+            fl = pk.get("floor")
+            if isinstance(fl, str):
+                if fl not in names:
+                    raise BuildError(f"{where}: {key}.floor = {fl!r} names no floor of the walkmesh .obj")
+                fl = names.index(fl)
+            if fl is not None and not 0 <= int(fl) < len(mesh.floors):
+                raise BuildError(f"{where}: {key}.floor = {fl} but the walkmesh has {len(mesh.floors)} floor(s)")
+            picked, _cut = surface_picks(fl, pk.get("zone"), tri_pts, tri_floors)
+            picks[key] = sorted(picked)
+        anims = []
+        for a in row.get("anim", []) or []:
+            idx, (first, last) = int(a["index"]), (int(a["range"][0]), int(a["range"][1]))
+            hold = 1
+            if scene is not None:
+                if not 0 <= idx < len(scene.frames):
+                    raise BuildError(f"{where}: anim {idx} is out of range (the scene has {len(scene.frames)}) -- "
+                                     f"RunTileAnimationEx would throw")
+                n = len(scene.frames[idx])
+                st = a.get("settle", "last")
+                for what, fr in (("range", first), ("range", last), ("settle", st if isinstance(st, int) else 0)):
+                    if not 0 <= fr < n:
+                        raise BuildError(f"{where}: anim {idx} {what} frame {fr} is past its {n} frame(s) (0-{n - 1}) "
+                                         f"-- the engine indexes the frame list unchecked and throws")
+                lo, hi = min(first, last), max(first, last)
+                hold = max([1] + [int(h) for _t, h in scene.frames[idx][lo:hi + 1]])
+                ends = (int(scene.frames[idx][first][1]), int(scene.frames[idx][last][1]))
+            else:
+                ends = (1, 1)
+            anims.append(_mechanism.Anim(idx, first, last, int(a.get("speed", _mechanism.DEFAULT_SPEED)),
+                                         a.get("settle", "last"), hold, first_hold=ends[0], last_hold=ends[1]))
+        show = [_mechanism_overlay(project, r, where, scene) for r in row.get("show", []) or []]
+        hide = [_mechanism_overlay(project, r, where, scene) for r in row.get("hide", []) or []]
+        if set(show) & set(hide):
+            raise BuildError(f"{where}: overlay {sorted(set(show) & set(hide))[0]} is in both show and hide (by name "
+                             f"and by index) -- an overlay is visible in one state")
+        if scene is not None:
+            for a in anims:
+                drawn = sorted({t for t, _h in scene.frames[a.index]} & (set(show) | set(hide)))
+                if drawn:
+                    raise BuildError(f"{where}: overlay {drawn[0]} is a frame of anim {a.index}, which this mechanism "
+                                     f"plays -- the animation draws its own frames (use its `settle`), so a show / "
+                                     f"hide of one would end the pull and the replay differently")
+        out.append(_mechanism.Mechanism(
+            name=row["name"], flag=int(row["flag"]), mode=row.get("mode", "once"),
+            show=show, hide=hide,
+            anims=anims, open_tris=picks["open"], close_tris=picks["close"], sfx=row.get("sfx"),
+            zone=[list(p) for p in row["zone"]] if row.get("zone") else None, bubble=bool(row.get("bubble")),
+            load_hidden=load_hidden, load_closed=load_closed))
+    return out
+
+
+def _zone_meets_tri(zone, a, b, c) -> bool:
+    """Does polygon ``zone`` (``[(x, z), ...]``) overlap the XZ triangle ``a, b, c`` (a corner of either inside the other,
+    or crossing edges)? Exact -- a sampled test called a wide zone over open floor 'unreachable'."""
+    tri = (a, b, c)
+    if any(_pathfind._in_poly(p[0], p[1], zone) for p in tri):
+        return True
+    if any(bgi._pt_in_tri_xz(p[0], p[1], (a[0], 0, a[1]), (b[0], 0, b[1]), (c[0], 0, c[1])) for p in zone):
+        return True
+    n = len(zone)
+    return any(_pathfind._crosses(tri[i], tri[(i + 1) % 3], zone[j], zone[(j + 1) % n])
+               for i in range(3) for j in range(n))
+
+
+def _lint_mechanisms(project: FieldProject, wmesh, warnings: list, refused: list | None = None) -> None:
+    """Warnings for a mechanism that defeats itself or the field (the engine is silent about all of them):
+
+    * an index the build REFUSES (an overlay / triangle / animation frame out of range, a floor the .obj lacks, a picker
+      on a borrow with no walkmesh): reported here too, into ``refused`` -- `walkmesh verify` and lint must not read
+      clean on a toml the build rejects (a SHAPE problem is validate's, reported once there);
+    * an ``open`` / ``close`` picker that picks no triangle;
+    * the player's spawn, an arrival or an NPC on a triangle a mechanism holds closed in either state -- he can step off
+      it but never back on. Judged per floor (a shared edge with an open neighbour is not stranded; a stacked floor
+      is judged on its own);
+    * the mechanism's own press zone: off the walkmesh, or overlapping no triangle the player can stand on in a state
+      it is pulled from (a once lever: OFF; a toggle: both) -- the mechanism's own closures, the walkmesh's load state
+      and door strips counted, other mechanisms not (a chained puzzle opens the way);
+    * a stock save bit (below the safe band) as the state -- legitimate only with its stock meaning;
+    * on a --native fork: a ``hide`` overlay the donor loads hidden (the OFF state SHOWS it, which the donor never does
+      at load -- 704's bell frames 21 / 22), a ``close`` triangle the walkmesh ships closed (the OFF state opens it),
+      and a toggle's animation whose donor shows more than its first frame at load (the way back ends on that frame
+      alone, a reload shows the donor's set);
+    * a multi-camera field: the engine keeps a walkmesh copy per camera and a triangle op reaches only the current one
+      (walking still reads the shared table; an NPC's PathTo and click-to-move read the copy)."""
+    rows = project.raw.get("mechanism") or []
+    if not rows or not isinstance(rows, list):
+        return
+    if any(_mechanism_problems(project.raw, i, r) for i, r in enumerate(rows)):
+        return
+    try:
+        mechs = resolve_mechanisms(project, wmesh)
+    except BuildError as e:
+        msg = f"{e} (the build refuses this)"
+        warnings.append(msg)
+        if refused is not None:
+            refused.append(msg)
+        return
+    if wmesh is None:
+        return
+    scene = _native_scene(project) if project.field.get("bgs") else None
+    for row, m in zip(rows, mechs):
+        for key, tris in (("open", m.open_tris), ("close", m.close_tris)):
+            if row.get(key) and not tris:
+                warnings.append(f"[[mechanism]] {m.name!r}: its {key} picks no triangle -- it changes nothing there")
+        if m.flag < _flags.FIRST_SAFE_FLAG:
+            warnings.append(f"[[mechanism]] {m.name!r}: flag {m.flag} is a stock save bit (below "
+                            f"{_flags.FIRST_SAFE_FLAG}) -- right only with its stock meaning (a fork's own door)")
+        stripped = sorted(t for t in set(m.open_tris) | set(m.close_tris)
+                          if tri_attr(wmesh.tris[t].tri_flags) & TRI_ATTR_CPC)
+        if stripped:
+            warnings.append(f"[[mechanism]] {m.name!r}: triangle(s) {stripped} are a door strip closed to the player "
+                            f"([[surface]] blocks, or the donor's) -- EnablePathTriangle cannot lift that, so he never "
+                            f"walks them in either state")
+        shipped_shut = sorted(set(m.close_tris) & m.load_closed)
+        if shipped_shut:
+            warnings.append(f"[[mechanism]] {m.name!r}: close triangle(s) {shipped_shut} ship CLOSED in this walkmesh, so "
+                            f"the OFF state OPENS them, which the walkmesh never does at load")
+        if scene is not None:
+            for o in m.hide:
+                if o in scene.load_hidden:
+                    warnings.append(f"[[mechanism]] {m.name!r}: hide overlay {o} loads HIDDEN in the donor scene, so "
+                                    f"the OFF state shows it, which the donor never does at load -- list only the "
+                                    f"overlays the donor shows (an animation's frames past 0 load hidden)")
+            if m.mode == "toggle":
+                for a in (a for a in m.anims if a.first == 0):        # first != 0: rest(False) draws it
+                    shown = {t for t, _h in scene.frames[a.index]} - scene.load_hidden
+                    if shown - {scene.frames[a.index][a.first][0]}:
+                        warnings.append(f"[[mechanism]] {m.name!r}: anim {a.index} shows overlays {sorted(shown)} at "
+                                        f"load; a toggle's way back ends on frame {a.first} alone, so a reload "
+                                        f"looks different from the moment after the pull")
+    closed = set().union(*(_mechanism.closed_in(m, True) | _mechanism.closed_in(m, False) for m in mechs))
+    if closed:
+        floor_of = {ti: fi for fi, fl in enumerate(wmesh.floors) for ti in fl.tri_ndx_list}
+
+        def shut(x, z) -> str | None:
+            """None when the point is not stranded; else "" (every floor under it is closed there) or a note naming
+            the closed floor and the open one(s) it is ALSO over (a pos has no floor: the lint cannot tell which)."""
+            by_floor = {}
+            for t in wmesh.tris_at(int(round(x)), int(round(z))):
+                by_floor.setdefault(floor_of.get(t), []).append(t)
+            shut_fl = [f for f, ts in by_floor.items() if all(t in closed for t in ts)]
+            if not shut_fl:
+                return None
+            open_fl = sorted(f for f in by_floor if f not in shut_fl)
+            return (f" (on floor {shut_fl[0]}; the point is also over open floor(s) {open_fl} -- if it stands on floor "
+                    f"{shut_fl[0]})") if open_fl else ""
+
+        pl = project.raw.get("player") or {}
+        sp = pl.get("spawn")
+        if sp and (why := shut(sp[0], sp[1])) is not None:
+            warnings.append(f"player spawn ({int(sp[0])}, {int(sp[1])}) is on a triangle a [[mechanism]] closes{why} -- "
+                            f"he can walk off it but never back on")
+        for a in pl.get("arrival") or []:
+            p = a.get("pos") if isinstance(a, dict) else None
+            if isinstance(p, (list, tuple)) and len(p) >= 2 and (why := shut(p[0], p[1])) is not None:
+                warnings.append(f"[[player.arrival]] entrance {a.get('entrance')}: pos ({int(p[0])}, {int(p[1])}) is "
+                                f"on a triangle a [[mechanism]] closes{why}")
+        for i, n in enumerate(project.raw.get("npc", []) or []):
+            p = n.get("pos")
+            if p and len(p) >= 2 and (why := shut(p[0], p[1])) is not None:
+                warnings.append(f"NPC {n.get('name', f'#{i}')!r} at ({int(p[0])}, {int(p[1])}) stands on a triangle "
+                                f"a [[mechanism]] closes{why}")
+    wv = wmesh.world_verts()
+    for m in mechs:
+        if not m.zone:
+            continue
+        zone = [tuple(p) for p in m.zone]
+        touched = [ti for ti in range(len(wmesh.tris))
+                   if _zone_meets_tri(zone, *((wv[v][0], wv[v][2]) for v in wmesh.tris[ti].vtx))]
+        if not touched:
+            warnings.append(f"[[mechanism]] {m.name!r}: its press zone is off the walkmesh -- the player can never "
+                            f"stand in it")
+            continue
+        for on in ((False,) if m.mode == "once" else (False, True)):
+            walk = set(m.open_tris if on else m.close_tris)
+            stand = _pathfind.PlayerWalkmesh(wmesh, opened=walk & m.load_closed,      # only what the state activates:
+                                             closed=(m.close_tris if on else m.open_tris))   # a strip stays a strip
+            if all(ti in stand.closed for ti in touched):
+                warnings.append(f"[[mechanism]] {m.name!r}: its press zone lies on triangles closed while it can be "
+                                f"pulled ({'ON' if on else 'OFF'}) -- the player may never reach it")
+                break
+    cams = len(camera_cfgs(project))
+    if scene is not None:
+        cams = max(cams, scene.cameras)
+    if cams > 1 and closed:
+        warnings.append("[[mechanism]] on a multi-camera field: the engine keeps a walkmesh copy per camera and a "
+                        "triangle op reaches only the current camera's -- walking stays right (it reads the shared "
+                        "table), but an NPC's PathTo / click-to-move on another camera may not see the change")
+
+
+def _lint_mechanism_flags(raw: dict) -> list:
+    """Logic notes on a mechanism's flag (no walkmesh needed): two mechanisms on ONE flag replay each other's ON state
+    (pulling either shows both on the next entry), and another writer of the flag (an [[event]], a [[choice]] option's
+    set_flag, a [[chest]], a cutscene step) changes the room only on the NEXT entry -- the replay draws it, but nothing
+    plays the change now. Pull the mechanism from a [[choice]] option instead (`mechanism = "<name>"`)."""
+    out, by_flag = [], {}
+    rows = raw.get("mechanism")
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("flag"), int) and not isinstance(row.get("flag"), bool):
+            by_flag.setdefault(int(row["flag"]), []).append(str(row.get("name")))
+    for f, names in by_flag.items():
+        if len(names) > 1:
+            out.append(f"[[mechanism]] {', '.join(map(repr, names))} share flag {f}: pulling one replays every one of "
+                       f"them ON on the next entry (advisory)")
+    if not by_flag:
+        return out
+
+    def flag_of(v):
+        if isinstance(v, (list, tuple)) and v and isinstance(v[0], int) and not isinstance(v[0], bool):
+            return int(v[0])
+        return int(v) if isinstance(v, int) and not isinstance(v, bool) else None
+
+    def rows_of(key):
+        v = raw.get(key)
+        return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+
+    def set_flags_of(d, who):
+        v = d.get("set_flags")
+        return [(flag_of(q.get("flag")), f"{who} set_flags") for q in (v if isinstance(v, list) else [])
+                if isinstance(q, dict) and q.get("value", 1) not in (0, False)]
+
+    writers = []
+    for k, ev in enumerate(rows_of("event")):
+        who = f"[[event]] {ev.get('name', '#' + str(k))!r}"
+        writers += [(flag_of(ev.get("set_flag")), who)]
+        if ev.get("once", True):
+            writers += [(flag_of(ev.get("flag")), who)]
+    pulls = {id(opt) for _w, _r, opt in _mechanism_refs(raw)}     # validate owns an option that pulls AND writes
+    for c, ch in enumerate(rows_of("choice")):
+        if (ch.get("trigger") or "action") == "walk":
+            writers += [(flag_of(ch.get("flag")), f"[[choice]] #{c} (its walk trigger's once flag)")]
+        for oi, o in enumerate(ch.get("options") if isinstance(ch.get("options"), list) else []):
+            if isinstance(o, dict) and id(o) not in pulls:
+                writers += [(flag_of(o.get("set_flag")), f"[[choice]] #{c} option {oi}")]
+                writers += set_flags_of(o, f"[[choice]] #{c} option {oi}")
+    for k, chest in enumerate(rows_of("chest")):
+        writers += [(flag_of(chest.get("flag")), f"[[chest]] #{k}")]
+    for cs in _cutscene.blocks(raw.get("cutscene")):
+        for j, st in enumerate(cs.get("steps", []) or []):
+            if isinstance(st, dict):
+                writers += [(flag_of(st.get("set_flag")), f"cutscene step #{j}")]
+        if cs.get("once", True):
+            writers += [(flag_of(cs.get("flag")), "cutscene (its once flag)")]
+        writers += set_flags_of(cs, "cutscene")
+    for k, h in enumerate(rows_of("on_entry")):
+        writers += set_flags_of(h, f"[[on_entry]] #{k}")
+        if h.get("once", True):
+            writers += [(flag_of(h.get("flag")), f"[[on_entry]] #{k} (its once flag)")]
+    for k, co in enumerate(rows_of("coop")):
+        writers += [(flag_of(co.get("set_flag")), f"[[coop]] gate {co.get('name', '#' + str(k))!r}")]
+    for gw in rows_of("gateway"):
+        writers += set_flags_of(gw, f"gateway -> {gw.get('to')}")
+    for f, who in writers:
+        if f in by_flag:
+            out.append(f"{who} writes flag {f}, the state of [[mechanism]] {by_flag[f][0]!r}: the room changes only on "
+                       f"the next entry (nothing plays the change now) -- pull it with a [[choice]] option's "
+                       f"`mechanism = {by_flag[f][0]!r}` instead (advisory)")
+    return out
+
+
 def _lint_tri_attributes(project: FieldProject, wmesh, warnings: list) -> None:
     """Warnings for content the walkmesh's triangle attributes defeat (silent until something reads them):
 
@@ -5603,17 +6193,8 @@ def _lint_tri_attributes(project: FieldProject, wmesh, warnings: list) -> None:
     wv = wmesh.world_verts()
 
     def meets(zone, ti) -> bool:
-        """Does gateway polygon ``zone`` overlap triangle ``ti`` in XZ (a corner of either inside the other, or
-        crossing edges)? Exact -- a sampled test called a wide exit zone over open floor 'unreachable'."""
-        a, b, c = ((wv[v][0], wv[v][2]) for v in wmesh.tris[ti].vtx)
-        tri = (a, b, c)
-        if any(_pathfind._in_poly(p[0], p[1], zone) for p in tri):
-            return True
-        if any(bgi._pt_in_tri_xz(p[0], p[1], (a[0], 0, a[1]), (b[0], 0, b[1]), (c[0], 0, c[1])) for p in zone):
-            return True
-        n = len(zone)
-        return any(_pathfind._crosses(tri[i], tri[(i + 1) % 3], zone[j], zone[(j + 1) % n])
-                   for i in range(3) for j in range(n))
+        """Does gateway polygon ``zone`` overlap triangle ``ti`` in XZ (exact: :func:`_zone_meets_tri`)?"""
+        return _zone_meets_tri(zone, *((wv[v][0], wv[v][2]) for v in wmesh.tris[ti].vtx))
 
     for gw in project.raw.get("gateway", []) or []:
         zone = [tuple(pt[:2]) for pt in (gw.get("zone") or []) if isinstance(pt, (list, tuple)) and len(pt) >= 2]
@@ -5884,11 +6465,13 @@ def verify_walkmesh(project: FieldProject) -> dict:
         wmesh = _borrow_walkmesh(project)
         source = f"BG-borrow ({project.field['borrow_bg']})"
         if wmesh is None:
-            return {"source": source, "warnings": [
-                "no walkmesh to verify -- a BG-borrow fork without a [walkmesh] reference or a sibling "
-                "walkmesh.bgi (hand-written borrow toml). The engine uses the real field's walkmesh."]}
+            warnings.append("no walkmesh to verify -- a BG-borrow fork without a [walkmesh] reference or a sibling "
+                            "walkmesh.bgi (hand-written borrow toml). The engine uses the real field's walkmesh.")
+            _lint_mechanisms(project, None, warnings, refused)      # its overlay range checks need no walkmesh
+            return {"source": source, "warnings": warnings, "refused": refused}
         _validate_content_placement(project, wmesh, warnings)     # content only (borrowed mesh is authoritative)
         _lint_tri_attributes(project, wmesh, warnings)            # its real door strips / footstep floor
+        _lint_mechanisms(project, wmesh, warnings, refused)
     else:
         camera = resolve_camera(project)
         wm_cfg = project.raw.get("walkmesh", {}) or {}
@@ -5909,6 +6492,7 @@ def verify_walkmesh(project: FieldProject) -> dict:
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
         _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
+        _lint_mechanisms(project, wmesh, warnings, refused)
     return {"source": source, **_walkmesh_stats(wmesh, names), "warnings": warnings, "refused": refused}
 
 
@@ -6411,7 +6995,7 @@ def _starts_battles(raw: dict) -> bool:
     return _encounter_armed(raw) or _behaviortoml.fires_battle(raw)
 
 
-def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore) -> bytes:
+def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"") -> bytes:
     """Install a synthesized field's after-battle handler -- the entry-0 tag-10 Main_Reinit. After ANY battle
     the engine runs tag-10 (not Main_Init), and ``EnterBattleEnd`` keeps every object suspended until tag-10
     returns at level 0. ONE installer for every battle source (an ``[encounter]``'s random battles, a
@@ -6424,6 +7008,10 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore) -> by
         registrations (a player tag-11 copy of the Init's rows) and the walkmesh's triangle mask, so footsteps
         are heard and door strips hold after a fight (content.reinit)."""
     eb, footsteps = _reinit.add_footstep_restore(eb)
+    # [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2) (704 / 302 both wait before
+    # their tile ops; the scene was just rebuilt)
+    if mechanisms:
+        footsteps += opcodes.wait(2) + mechanisms
     eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw), restore=footsteps)
     song = (project.raw.get("music") or {}).get("song")
     if song is not None:
@@ -6780,7 +7368,8 @@ def _write_authored_sps(project: FieldProject, layout: "ModLayout", fbg: str, *,
                              "(see `ff9mapkit sps <this field>` for its effect ids).")
 
 
-def _apply_ate(project: FieldProject, eb: bytes, ate_txids: dict, auto: "_FlagAlloc") -> bytes:
+def _apply_ate(project: FieldProject, eb: bytes, ate_txids: dict, auto: "_FlagAlloc",
+               mechanisms: dict | None = None) -> bytes:
     """Synthesize the field's ``[ate]`` block (an Active Time Event) into ``eb``: a SELECT-polling menu
     code-entry (opened by the real ``usercontrol AND avail AND B_KEYON(SELECT)`` gate) + the Main_Init
     wiring (the ``ATE(mode)`` prompt + the avail flag + ``InitCode``). Each menu row's body reuses the
@@ -6797,7 +7386,7 @@ def _apply_ate(project: FieldProject, eb: bytes, ate_txids: dict, auto: "_FlagAl
     from .content import behavior as _behavior
     _timer_disarm = (_behavior.TIMER_DISARM
                      if (_behaviortoml.table(project.raw) or {}).get("timer") is not None else b"")
-    opt_bodies = [_choice.option_body(o, replies.get(oi), pre_warp=_timer_disarm)
+    opt_bodies = [_choice.option_body(o, replies.get(oi), pre_warp=_timer_disarm, mechanisms=mechanisms)
                   for oi, o in enumerate(a["options"])]
     setup, _ = _choice.pre_choose(a)
     avail_idx = int(a["flag"]) if "flag" in a else auto.ate()
@@ -8003,6 +8592,15 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # story-state presets ([startup]): assert the beat the forked field represents (ScenarioCounter +
     # gEventGlobal story bits), prepended to Main_Init so every gate evaluated afterwards sees the
     # asserted state. Absent -> no injection, so the build is byte-identical to before.
+    # [[mechanism]] (content.mechanism): the end state of every lever / lamp / bell, REPLAYED on entry -- the scene and
+    # walkmesh load with every overlay visible and every triangle open, so the replay hides and closes what its flag
+    # says. Prepended here, BEFORE [startup] in build order: a later offset-0 prepend runs first, so the replay reads
+    # the flag AFTER [startup] presets it. Absent -> byte-identical.
+    _mechs = resolve_mechanisms(project, walkmesh) if project.raw.get("mechanism") else []
+    if _mechs:
+        from .eb import edit as _mech_edit
+        eb = _mech_edit.insert_in_function(eb, 0, 0, 0, b"".join(_mechanism.replay_block(m) for m in _mechs))
+    _mech_bodies = {m.name: _mechanism.fire_body(m) for m in _mechs}
     eb = _apply_startup(project, eb)
     # party membership ([party]): add/remove existing playable characters at field load (B_PARTYADD /
     # RemoveParty), prepended to Main_Init. Decoupled from [startup] (party state, not story flags). A
@@ -8115,7 +8713,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             replies = ct.get("replies", {})
             opt_bodies = [_choice.option_body(o, replies.get(oi), input_slots=input_slots,
                                               input_specs=input_specs, qte_slots=qte_slots,
-                                              pre_warp=_timer_disarm)
+                                              pre_warp=_timer_disarm, mechanisms=_mech_bodies)
                           for oi, o in enumerate(ch.get("options", []))]
             setup, _ = _choice.pre_choose(ch)
             _cw, _cf, _ = _window_attrs(ch, None, label=f"[[choice]] npc={n.get('name')!r}")
@@ -8316,6 +8914,10 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                           "lock_menu": bool(ev.get("lock_menu")),
                           "bubble": bool(ev.get("bubble"))})
         eb = _event.inject_events(eb, specs)
+    # [[mechanism]] press zones: a locked PRESS region per lever (a `once` lever's zone retires once its flag is set)
+    _mech_specs = [sp for sp in (_mechanism.trigger_spec(m) for m in _mechs) if sp]
+    if _mech_specs:
+        eb = _event.inject_events(eb, _mech_specs)
 
     # treasure chests: an openable, savable chest (one object -- a save-flag-gated open/closed pose Init + a
     # press-to-open handler that animates the lid, gives the item/gil, shows the centered "Received X" box,
@@ -8342,7 +8944,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         replies = ct.get("replies", {})
         opt_bodies = [_choice.option_body(o, replies.get(oi), input_slots=input_slots,
                                           input_specs=input_specs, qte_slots=qte_slots,
-                                          pre_warp=_timer_disarm)
+                                          pre_warp=_timer_disarm, mechanisms=_mech_bodies)
                       for oi, o in enumerate(ch.get("options", []))]
         setup, _ = _choice.pre_choose(ch)
         # an `input`/`qte` row opens its own windows -> the nested-window sysvar-9 law:
@@ -8517,7 +9119,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # [ate]: synthesize an Active Time Event -- the blinking "Active Time Event" prompt + a SELECT-opened
     # winATE menu that branches to each row's body (a reply line / warp). A menu code-entry (the SELECT
     # poll) + the ATE(mode)/avail-flag/InitCode wiring prepended to Main_Init. Absent -> byte-identical.
-    eb = _apply_ate(project, eb, ate_txids, _auto)
+    eb = _apply_ate(project, eb, ate_txids, _auto, mechanisms=_mech_bodies)
 
     # ladders: FF9's real ladder mechanism -- walk to the base ("!" prompt via tread Bubble) + press
     # action to climb (the region's action func RunScriptSyncs the player's climb function, which runs
@@ -9128,7 +9730,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # from the RAW tree because the behavior compiles later; the [behavior] block below refuses a
     # compiled tree that disagrees.
     if _starts_battles(project.raw):
-        eb = _install_after_battle(eb, project, cam_restore)
+        eb = _install_after_battle(eb, project, cam_restore,
+                                   b"".join(_mechanism.replay_block(m) for m in _mechs))
 
     # [behavior] -- compile the field's behavior trees (content.behavior) and install them
     # LAST: each unit's tag-1 standby becomes its duty walk, dispatch/nudge bodies are added
@@ -10668,6 +11271,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
         _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
+        _lint_mechanisms(project, wmesh, warnings)
         fm = layout.fieldmap_dir(fbg)
         shutil.copyfile(project.path(native_bgs), fm / f"{fbg}.bgs.bytes")
         if project.field.get("atlas"):
@@ -10727,6 +11331,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         _validate_walkmesh_geometry(project, wmesh, warnings)
         _lint_fork_walkmesh_ids(project, wmesh, warnings)      # donor walkmesh-id literals vs a rebuilt mesh
         _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
+        _lint_mechanisms(project, wmesh, warnings)
         overlays = build_overlays(project, range_wh=tuple(camera.range))
         # [[gauge]] fill-state overlays + their SingleFrame ANIMATION selectors append AFTER the
         # layers (gauge_layout is the shared index authority with the script daemon).
@@ -10760,6 +11365,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         if ref is not None:
             _validate_content_placement(project, ref, warnings)
             _lint_tri_attributes(project, ref, warnings)          # the borrowed mesh's real strips + footstep floor
+            _lint_mechanisms(project, ref, warnings)
         # [[gauge]] on a borrow: ship a USE_BASE_SCENE .bgx under the DONOR scene's name -- the
         # engine loads the donor atlas+EBG first, then appends our fill-state overlays + selector
         # anims at indices after the donor's own counts ([field] borrow_scene_counts pins them).

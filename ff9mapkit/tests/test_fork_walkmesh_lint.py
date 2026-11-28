@@ -510,6 +510,7 @@ _NON_CARRY_READERS = {
     "build_mod": "the BUILT .eb read back from the output layout",
     "mapconfig_bytes": "the donor's MapConfigData (per-floor lights), re-keyed for a renumbered reshape",
     "_validate_verbatim_retarget": "the verbatim donor .eb, scanned for ChangeDisc targets (validation only)",
+    "_native_scene": "the native .bgs scene's counts, animation frames and load state ([[mechanism]] range checks)",
 }
 
 
