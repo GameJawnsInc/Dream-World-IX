@@ -214,8 +214,9 @@ def test_render_hp_keeps_the_stock_boss_buffer_under_the_default_ini():
     """Under the DEFAULT Memoria.ini ([Battle] CustomBattleFlagsMeaning = 0) BattleUnit.MaximumHp/CurrentHp are
     RAW HP (btl_para.Get/SetLogicalHP strip the +10000 only under = 1). A stock non-dying boss
     (btl_para.IsNonDyingVanillaBoss -- the hard-coded scene set) carries its +10000 script buffer inside that raw
-    HP and its AI ends the fight below 10000, so a plain scale ate the buffer: Beatrix 1 (scene 4, MaxHP 13630)
-    at enemy_hp = 0.5 became 6815 and the fight ended on turn 1. Only the HP ABOVE the buffer may scale there;
+    HP and its AI goes into its scripted ending at 10000, so a plain scale ate the buffer: Beatrix 1 (scene 4,
+    MaxHP 13630) at enemy_hp = 0.5 became 6815 -- in-game she never acted and the battle never ended (solo Zidane,
+    6 min). Only the HP ABOVE the buffer may scale there;
     under = 1 the properties already hide the buffer, so that path stays a plain scale (buffer 0)."""
     src = difficulty.render(difficulty.DifficultySpec(hp=0.5))
     # the mode split + the stock-boss test, at the call site
@@ -253,7 +254,7 @@ def _run_cs_hp_scaler(tmp_path, src, calls):
 def test_emitted_hp_scaler_keeps_the_boss_buffer_when_run(tmp_path):
     src = difficulty.render(difficulty.DifficultySpec(hp=0.5))
     got = _run_cs_hp_scaler(tmp_path, src, [
-        "13630, 0.5, 10000",      # Beatrix 1 max HP, default ini: 10000 + 3630*0.5 (was 6815 -> turn-1 end)
+        "13630, 0.5, 10000",      # Beatrix 1 max HP, default ini: 10000 + 3630*0.5 (was 6815 -> her ending)
         "13630, 2.0, 10000",      # buffed boss: only the logical part doubles
         "13630, 0.5, 0",          # ordinary enemy / CustomBattleFlagsMeaning = 1: a plain scale, as before
         "9000, 0.5, 10000",       # a boss already inside its dying band at init: left exactly as it is

@@ -106,7 +106,7 @@ exception = vanilla). All in-game proven 2026-07-11.
   hide the +10000 boss buffer ONLY under Memoria.ini `[Battle] CustomBattleFlagsMeaning = 1`; under the
   default `0` they are RAW and a stock scripted boss (`btl_para.IsNonDyingVanillaBoss`) carries the
   buffer inside them, so the emitted C# checks the mode and scales only HP above 10000 for those bosses
-  (a plain 0.5x put Beatrix 1 under 10000 and ended the fight on turn 1).
+  (a plain 0.5x put Beatrix 1 at 6815: in-game she never acted and the battle never ended).
 - **`[rebalance]`** — `player_damage`/`enemy_damage` (floats 0.05-20) + `flag`. Scales the final
   HpDamage at `OnDamageFinalChanges`, both directions by `Caster.IsPlayer`; pure HP damage only (heals
   untouched); flag bites per-HIT. The ONLY way to scale what the PARTY deals. **The 9999 cap** (quoted

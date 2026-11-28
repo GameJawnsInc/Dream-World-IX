@@ -17,11 +17,13 @@ logs the scaled roster). Engine facts (pinned 6b8bb2d5): ``BattleUnit.MaximumHp/
 ``btl_para.Get/SetLogicalHP``, but those hide the +10000 non-dying-boss buffer ONLY under Memoria.ini
 ``[Battle] CustomBattleFlagsMeaning = 1`` (for ``FLG_NON_DYING_BOSS`` enemies). Under the default ``0`` they read
 and write RAW HP, and a stock scripted boss (``btl_para.IsNonDyingVanillaBoss`` -- a hard-coded scene-id set,
-e.g. Beatrix 1 at 13630) carries the 10000 buffer inside that raw HP; its AI ends the fight below 10000. The
-ini is install-wide (a mod cannot set it), so the emitted class checks the mode at run time and, under the
-default, scales only the HP ABOVE 10000 for those bosses -- a plain scale would end the fight on turn 1.
-``Strength``/``Magic`` are settable Bytes; ``FF9StateSystem.EventState.gEventGlobal`` is a public ``Byte[2048]`` (bit N -> byte
-``N>>3`` mask ``1<<(N&7)``). Players (and monster-transformed players) are never touched: the loop skips
+e.g. Beatrix 1 at 13630) carries the 10000 buffer inside that raw HP; its AI switches to its scripted ending
+once raw HP reaches 10000. The ini is install-wide (a mod cannot set it), so the emitted class checks the mode at
+run time and, under the default, scales only the HP ABOVE 10000 for those bosses. A plain scale puts the boss in
+its ending from the first frame: in-game at 0.5x, Beatrix 1 (6815 raw) stopped acting, her script refilled her
+HP every tick, and with a solo Zidane the battle never ended.
+``Strength``/``Magic`` are settable Bytes; ``FF9StateSystem.EventState.gEventGlobal`` is a public
+``Byte[2048]`` (bit N -> byte ``N>>3`` mask ``1<<(N&7)``). Players (and monster-transformed players) are never touched: the loop skips
 ``u.IsPlayer``. The whole body is try/catch-swallowed -- a difficulty bug must degrade to VANILLA, never
 break a battle (an EventState hiccup means the gate reads closed -> no scaling).
 
@@ -157,10 +159,10 @@ namespace Memoria.Scripts.Overload
 # HP goes through btl_para.Get/SetLogicalHP (the BattleUnit properties), but those are LOGICAL only under
 # [Battle] CustomBattleFlagsMeaning = 1 (they strip/re-add +10000 for FLG_NON_DYING_BOSS). Under the default 0
 # they are RAW, and a stock non-dying boss (btl_para.IsNonDyingVanillaBoss: the hard-coded scene set) carries
-# its +10000 script buffer inside that raw HP -- its AI ends the fight below 10000. A mod cannot pick the
+# its +10000 script buffer inside that raw HP -- its AI goes into its scripted ending at 10000. A mod cannot pick the
 # mode (the ini is install-wide), so the class asks at run time and keeps the buffer itself there.
 _HP_HELPER = """\
-        // The stock non-dying-boss script buffer: the AI ends the fight once raw HP drops below it.
+        // The stock non-dying-boss script buffer: the AI goes into its scripted ending once raw HP reaches it.
         private const UInt32 BossHpBuffer = 10000;
 
         // Scale one HP value. buffer > 0 keeps that many HP unscaled underneath (a scripted boss under the
