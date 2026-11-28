@@ -87,6 +87,7 @@ from .eb import EbScript, opcodes
 from .eb import disasm as _disasm
 from .eb.disasm import iter_code
 from .scene import bgi, bgx, cam, guide
+from .scene import entityjoin as _entityjoin
 from . import walkmesh_hotfixes as _walkmesh_hotfixes
 
 
@@ -103,26 +104,15 @@ class BuildError(RuntimeError):
 # clobbers your script. Single-file field.tomls (no scene sibling) build exactly as before.
 
 _SCENE_SCALAR = ("camera", "walkmesh", "layers", "camera_zone")   # spatial sections the scene owns
-_ENTITY_LISTS = ("npc", "gateway", "event", "marker")              # split by name (logic + spatial)
+_ENTITY_LISTS = _entityjoin.ENTITY_LISTS                           # split logic + spatial, joined per row
 
 
 def _merge_entities(base_list, scene_list):
-    """Merge two entity lists by `name`: a base (logic) entity is updated with its same-named scene
-    (spatial) entity's keys (scene wins per-key); scene-only entities are appended; base-only kept."""
-    scene_by_name = {e["name"]: e for e in scene_list if "name" in e}
-    used = set()
-    out = []
-    for b in base_list:
-        nm = b.get("name")
-        if nm is not None and nm in scene_by_name:
-            out.append({**b, **scene_by_name[nm]})       # scene supplies pos/zone, base the logic
-            used.add(nm)
-        else:
-            out.append(dict(b))
-    for e in scene_list:                                  # entities placed in Blender, no logic yet
-        if e.get("name") not in used:
-            out.append(dict(e))
-    return out
+    """Join a field.toml entity list (logic) with its scene.toml twin (spatial): by the scene row's
+    ``row`` index (how the Blender add-on carries an UNNAMED field row, e.g. an imported gateway), else by
+    ``name``; scene wins per key; scene-only rows are appended, field-only rows kept. The ONE join, shared
+    with the add-on's Import Field -- see scene/entityjoin.py."""
+    return _entityjoin.merge_entities(base_list, scene_list)
 
 
 def _auto_settle_frames(project, warnings=None) -> int:
@@ -161,6 +151,48 @@ def _camera_entry_settle(cam):
     return None
 
 
+#: The [camera] keys that are LOGIC, not placement, so the field.toml owns them. A scene's [camera] replaces
+#: the field's WHOLESALE (merged per key, a room that stopped scrolling would keep its old wide range under a
+#: camera re-solved for one screen), so a Blender re-export -- which writes none of these -- dropped them. Each
+#: is read off camera 0: ``entry_settle`` (the entry black-hold), ``control_direction`` (the WASD-vs-camera
+#: twist an import records from its donor) and ``scroll`` ``frame_count`` / ``scroll_type`` (how the scrolling
+#: camera eases onto the player; the add-on writes only ``enabled``).
+_CAMERA_LOGIC = ("control_direction",)
+_CAMERA_SCROLL_LOGIC = ("frame_count", "scroll_type")
+
+
+def _first_camera(cam):
+    """Camera 0's table of a ``[camera]`` table or a ``[[camera]]`` list, or None."""
+    if isinstance(cam, dict):
+        return cam
+    if isinstance(cam, list) and cam and isinstance(cam[0], dict):
+        return cam[0]
+    return None
+
+
+def _camera_logic_graft(base_cam, scene_cam) -> dict:
+    """The field.toml's camera LOGIC keys a scene camera does not set, to put back into its camera 0. The
+    scene's own value always wins; a scene camera with no ``scroll`` table takes no scroll keys back (the
+    room no longer scrolls)."""
+    s0 = _first_camera(scene_cam)
+    if s0 is None:
+        return {}
+    graft = {}
+    es = _camera_entry_settle(base_cam)
+    if es is not None and _camera_entry_settle(scene_cam) is None:
+        graft["entry_settle"] = es
+    b0 = _first_camera(base_cam) or {}
+    for k in _CAMERA_LOGIC:
+        if k in b0 and k not in s0:
+            graft[k] = b0[k]
+    bs, ss = b0.get("scroll"), s0.get("scroll")
+    if isinstance(bs, dict) and isinstance(ss, dict):
+        keep = {k: bs[k] for k in _CAMERA_SCROLL_LOGIC if k in bs and k not in ss}
+        if keep:
+            graft["scroll"] = {**ss, **keep}
+    return graft
+
+
 def _merge_scene(base: dict, scene: dict) -> dict:
     """Overlay a Blender `scene.toml` onto a `field.toml` dict. Spatial sections come from the scene;
     content lists merge by name (scene = position/zone, field = logic)."""
@@ -168,16 +200,11 @@ def _merge_scene(base: dict, scene: dict) -> dict:
     for key in _SCENE_SCALAR:
         if key in scene:
             merged[key] = scene[key]
-    # entry_settle is the camera's one LOGIC key (the entry black-hold) -- the scene owns the SPATIAL
-    # camera, but a Blender re-export must not silently drop the field.toml's settle (the scene's own
-    # value, if it ever carries one, wins).
-    _es = _camera_entry_settle(base.get("camera"))
-    if "camera" in scene and _es is not None and _camera_entry_settle(merged.get("camera")) is None:
-        cam = merged["camera"]
-        if isinstance(cam, dict):
-            merged["camera"] = {**cam, "entry_settle": _es}
-        elif isinstance(cam, list) and cam and isinstance(cam[0], dict):
-            merged["camera"] = [{**cam[0], "entry_settle": _es}] + list(cam[1:])
+    if "camera" in scene:                       # the scene owns the SPATIAL camera, the field its logic keys
+        graft = _camera_logic_graft(base.get("camera"), merged["camera"])
+        if graft:
+            cam = merged["camera"]
+            merged["camera"] = {**cam, **graft} if isinstance(cam, dict) else [{**cam[0], **graft}] + list(cam[1:])
     if "player" in scene:
         merged["player"] = {**base.get("player", {}), **scene["player"]}
     for key in _ENTITY_LISTS:

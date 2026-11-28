@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 
-from .vendor import bgi, cam, guide
+from .vendor import bgi, cam, entityjoin, guide
 
 # --- coordinate convention (pinned by tests) ---------------------------------------------
 # Blender world is Z-up; FF9 world is +y up with the floor at y=0 and +z = depth toward the
@@ -619,57 +619,93 @@ def markers_to_toml(markers):
 
 
 def merge_import_entities(field_cfg, scene_cfg, kind):
-    """Merge a field.toml entity list (logic) with a scene.toml one (positions) by name, for RE-CREATING
-    Blender markers on import (the inverse of the export split). The scene supplies ``pos``/``zone``;
-    the field supplies the logic; scene-only entities are kept. A CLI import (no scene.toml) keeps the
-    field.toml's own inline ``pos``/``zone``. Returns a list of merged dicts."""
-    field_list = list(field_cfg.get(kind, []) or [])
-    scene_list = list((scene_cfg or {}).get(kind, []) or [])
-    scene_by_name = {e["name"]: e for e in scene_list if e.get("name")}
-    out = []
-    for e in field_list:
-        m = dict(e)
-        sc = scene_by_name.get(e.get("name"))
-        if sc:
-            for k in ("pos", "zone"):
-                if k in sc:
-                    m[k] = sc[k]
-        out.append(m)
-    names = {e.get("name") for e in field_list}
-    out += [dict(e) for e in scene_list if e.get("name") not in names]
+    """Merge a field.toml entity list (logic) with a scene.toml one (positions), for RE-CREATING Blender
+    markers on import (the inverse of the export split) -- through the build's own join
+    (vendor/entityjoin), so Blender shows what the build ships. A CLI import (no scene.toml) keeps the
+    field.toml's own inline ``pos``/``zone``. A field row with no ``name`` comes back with ``row`` = its
+    index in the field.toml list: the only key it has, which the marker keeps and the export writes back
+    (an imported fork's gateways are all unnamed). Returns a list of merged dicts."""
+    field_list = [e for e in (field_cfg.get(kind, []) or []) if isinstance(e, dict)]
+    out = entityjoin.merge_entities(field_list, (scene_cfg or {}).get(kind, []))
+    for i, e in enumerate(field_list):          # the join keeps the field rows first, in order
+        if e.get("name") is None:
+            out[i]["row"] = i
     return out
 
 
 # --- Two-file split (Godot-style): scene.toml (spatial, Blender-owned) + field.toml (logic, yours) -
+def marker_key_props(entity):
+    """The custom props Import Field stamps on a marker so its export can find the field.toml row again:
+    ``ff9_name``, and ``ff9_row`` for a row with no name (vendor/entityjoin). Nothing is invented for an
+    unnamed row -- an invented name joins nothing, so the build would APPEND the marker beside it."""
+    props = {}
+    if entity.get("name") is not None:
+        props["ff9_name"] = entity["name"]
+    if entityjoin.row_key(entity) is not None:
+        props["ff9_row"] = int(entity["row"])
+    return props
+
+
+def marker_join_keys(props):
+    """The join keys Export writes for a marker, read from its custom props (a Blender object or any
+    ``.get``-able): ``name`` from ``ff9_name``, ``row`` from ``ff9_row``. Every marker kind carries both
+    -- a gateway once dropped its name here, so even a NAMED door re-exported as a second, ``to``-less one."""
+    out = {}
+    nm = props.get("ff9_name")
+    if nm:
+        out["name"] = nm
+    r = props.get("ff9_row")
+    if isinstance(r, int) and not isinstance(r, bool) and r >= 0:
+        out["row"] = r
+    return out
+
+
+def stub_row_keys(entities, in_stub=True):
+    """Re-key collected markers for a FRESH field.toml stub (no field.toml on disk, e.g. a new Blender
+    project, or one deleted after an import): a stale ``row`` would index a file that is gone. Rows the
+    stub writes (``in_stub``) without a name get ``row`` = their index in the stub's list, so both files
+    agree by construction; named rows and scene-only kinds (``in_stub=False``) carry no ``row``."""
+    out = []
+    for i, e in enumerate(entities):
+        d = {k: v for k, v in e.items() if k != "row"}
+        if in_stub and not d.get("name"):
+            d["row"] = i
+        out.append(d)
+    return out
+
+
+def _entity_key_lines(kind, e):
+    """The ``[[kind]]`` header + join key(s) of one scene block: ``row`` (the field.toml index of an
+    UNNAMED row -- see vendor/entityjoin) and/or ``name``."""
+    L = [f"[[{kind}]]"]
+    if entityjoin.row_key(e) is not None:
+        L.append(f"row = {int(e['row'])}")
+    if e.get("name"):
+        L.append(f"name = {_toml_str(e['name'])}")
+    return L
+
+
 def _entity_scene_blocks(npcs=(), gateways=(), events=(), markers=()):
-    """Spatial-only entity blocks for scene.toml: just ``name`` + ``pos`` / ``zone`` (the logic --
-    dialogue/conditions/target/actions -- lives in the field.toml, joined by name). Markers are
-    spatial-only (named points), so they live ENTIRELY here."""
+    """Spatial-only entity blocks for scene.toml: the join key (``name``, or ``row`` for a field.toml row
+    that has no name) + ``pos`` / ``zone``. The logic -- dialogue/conditions/target/actions -- lives in
+    the field.toml. Markers are spatial-only (named points), so they live ENTIRELY here."""
     out = []
     for m in markers:
-        L = ["[[marker]]"]
-        if m.get("name"):
-            L.append(f"name = {_toml_str(m['name'])}")
+        L = _entity_key_lines("marker", m)
         L.append(f"pos = [{int(m['pos'][0])}, {int(m['pos'][1])}]")
         out.append("\n".join(L))
     for n in npcs:
-        L = ["[[npc]]"]
-        if n.get("name"):
-            L.append(f"name = {_toml_str(n['name'])}")
+        L = _entity_key_lines("npc", n)
         L.append(f"pos = [{int(n['pos'][0])}, {int(n['pos'][1])}]")
         out.append("\n".join(L))
     for g in gateways:
         zone = ", ".join(f"[{int(x)}, {int(z)}]" for (x, z) in g["zone"])
-        L = ["[[gateway]]"]
-        if g.get("name"):
-            L.append(f"name = {_toml_str(g['name'])}")
+        L = _entity_key_lines("gateway", g)
         L.append(f"zone = [{zone}]")
         out.append("\n".join(L))
     for e in events:
         zone = ", ".join(f"[{int(x)}, {int(z)}]" for (x, z) in e["zone"])
-        L = ["[[event]]"]
-        if e.get("name"):
-            L.append(f"name = {_toml_str(e['name'])}")
+        L = _entity_key_lines("event", e)
         L.append(f"zone = [{zone}]")
         out.append("\n".join(L))
     return "\n\n".join(out)
@@ -679,8 +715,8 @@ def scene_toml(field_name, scene_body, npcs=(), gateways=(), spawn=None, events=
                spawn_face=None, arrivals=()):
     """The Blender-owned spatial overlay ``<field>.scene.toml``: the path-specific ``scene_body``
     (``[camera]`` / ``[walkmesh]`` / ``[[layers]]`` text) + ``[player]`` (spawn + facing + per-door
-    arrival markers) + each entity's name+pos/zone + named movement markers. OVERWRITTEN on every
-    export; holds no logic, so re-exporting can't clobber your script. NOTE the build merge is
+    arrival markers) + each entity's join key (name, or row) + pos/zone + named movement markers.
+    OVERWRITTEN on every export; holds no logic, so re-exporting can't clobber your script. NOTE the build merge is
     scene-wins-per-KEY on [player]: arrival markers here own the WHOLE table (a field.toml table is
     replaced); with no arrival markers the field.toml's rows survive."""
     parts = [f"# {field_name} -- SCENE (spatial; Blender-owned, overwritten on export).",
