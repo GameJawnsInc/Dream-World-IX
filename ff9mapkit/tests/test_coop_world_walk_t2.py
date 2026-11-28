@@ -707,8 +707,13 @@ for k, v in dict(FIELD_S=10.0, DIAL_S=8.0, REJOIN_S=12.0).items():
     setattr(cw, k, v)
 for k, v in dict(WIRE_S=2.0, WIRE_CLEAR_S=1.0, WIRE_PAIR_S=10.0, WIRE_WORLD_S=20.0, LAND_S=30.0, EVENT_S=30.0, TH_A_S=20.0,
                  TH_B_S=8.0, TH_C_S=1.5, TH_TAIL_S=0.4, TH_DIAL_S=10.0, POLL_S=0.004, D_S=0.5, D_LAND_S=15.0, TAP_S=0.003,
-                 D_WALK_FRAMES=300, D_WALK_S=1.0, D_WALK_TAIL_S=0.1, D_HOLD_SETTLE_S=0.05, D_HOLD_READ_S=2.0).items():
+                 D_WALK_FRAMES=300, D_WALK_S=4.0, D_WALK_TAIL_S=0.1, D_HOLD_SETTLE_S=0.05, D_HOLD_READ_S=2.0).items():
     setattr(t2, k, v)
+# [W2b stand-in] D_WALK_S keeps the scenario's own rule (its 6 s lets the hold's cap run out down to ~33 fps) at the stand-in's REAL
+# rate: a duo's two fakes, its link and its Taps share one process and turn ~130 frames a wall second alone and ~55-100 under -n 6,
+# never the fps=600 they ask for. At 1.0 s the 0.2 u/frame walk stopped on the clock, not the distance (13.2-21.6 u on the nightly
+# gate, every night 11-09..11-20); at 4 s the 25 u goal (~125 frames: 0.9-2.4 s measured) clears it down to ~32 fps, and only a walk
+# that never gets there (ow_blocked) waits it out
 FAKES = []
 
 def root():
@@ -1007,7 +1012,22 @@ class StubDuo:
     def note(self, msg):
         self.notes.append(msg)
 
-AWAIT_HOST_LIVE, WALK_OUT_TAPPED = t2._await_host_live, t2._walk_out_tapped
+AWAIT_HOST_LIVE, WALK_OUT_TAPPED, WALK_HOST = t2._await_host_live, t2._walk_out_tapped, t2._walk_host
+
+def _watched(walk, fakes, frames):
+    """[W2b stand-in] THE RELEASE'S PROOF on the walker's OWN frames: once the walk returns (its release sent, its wall tail out) the
+    Taps keep sampling ``frames`` more of the walker's frames. A wall tail shrinks with the load (D_WALK_TAIL_S 0.1 s is ~13 frames
+    alone, fewer under -n 6), so a release that never landed walked on only ~2 u past a healthy walk and stayed inside the row's bound
+    (27.6-28.8 u measured); counted in frames it walks on 0.2 u a frame into the row's own `moved` (100 frames: 48.4-49.6 u), at any
+    load. A release that landed adds nothing (26.0-26.4 u)."""
+    def walk_then_watch(host, th, *a, **kw):
+        why = walk(host, th, *a, **kw)
+        f = fakes[id(host)]
+        f0, end = f.frame, time.time() + 30.0
+        while f.frame < f0 + frames and time.time() < end:
+            time.sleep(0.005)
+        return f"{why}; watched {f.frame - f0} more frame(s)"
+    return walk_then_watch
 
 def _walk_seam(kind):
     """[W2c review] the walk out failing ('fail') or raising ('raise') AFTER the hold was sent: run_duo's backstop must release it."""
@@ -1028,6 +1048,7 @@ def duo(run):
     t2._walk_out_tapped = _walk_seam(run["walk_seam"]) if run.get("walk_seam") else WALK_OUT_TAPPED
     cb.CALIBRATE = bool(run.get("cal"))
     t2.LEVER_RAW = run.get("lever")
+    t2._walk_host = WALK_HOST                                   # restored per run, like the seams above
     if run.get("old_walk"):                                     # [W2b] the round-A route: a fixed 90-frame hold, a fixed sleep
         def old_walk(host, th, riding=False):
             host.hold("up", 90)
@@ -1035,6 +1056,8 @@ def duo(run):
             return "the OLD fixed hold"
         t2._walk_host = old_walk
     gh, gg = session(th, fh), session(tg, fgst)
+    if run.get("watch_frames"):
+        t2._walk_host = _watched(t2._walk_host, {id(gh): fh, id(gg): fgst}, int(run["watch_frames"]))
     with gh, gg:
         for g in (gh, gg):
             g.newgame(settle=0)
@@ -1256,13 +1279,17 @@ def test_s166t2_the_duo_walks_on_distance_at_the_real_on_foot_speed():
     # 1 s sleep can end before the hold does (14.0 / 14.8 / 12.4 u seen under -n 6), so the bound is the cap, never the exact 18.0
     walked = float(re.search(r"moved ([0-9.]+) u \(want >= 20\)", old["detail"]["S166-D-G1"]).group(1))
     assert walked <= 18.0 + 1e-6, _show(old)
-    new = _run("duo", ow_speed=0.2)
+    new = _run("duo", ow_speed=0.2, watch_frames=100)
     assert set(new["red"]) == _NOT_ON_STAND_IN, _show(new)
     # [W2b review] ...and it STOPS there: the release lands, so the walk never runs on to its 300-frame cap (60 u at 0.2) onto ground no
-    # run covered -- D-G1 and D-DOTRIDE each moved D_MOVE_U + D_MOVE_MARGIN_U (25 u) plus a small overshoot, never near the cap
-    for row in ("S166-D-G1", "S166-D-DOTRIDE"):
+    # run covered -- D-G1 and D-DOTRIDE each stopped ON THE DISTANCE (never the deadline: the closed loop's own stop) at D_MOVE_U +
+    # D_MOVE_MARGIN_U (25 u) plus a small overshoot, and stood still for the 100 frames the Taps watched after it (a release that never
+    # lands walks on 20 u in them: >= 45 u), never near the cap
+    for row, walk in (("S166-D-G1", "D-G1"), ("S166-D-DOTRIDE", "D-DOTRIDE")):
+        why = next((n for n in new["notes"] if n.startswith(f"{walk}: ")), None)
+        assert why is not None and why.startswith(f"{walk}: the walk stopped on the distance"), (row, new["notes"])
         moved = float(re.search(r"moved ([0-9.]+) u", new["detail"][row]).group(1))
-        assert 25.0 <= moved < 35.0, (row, new["detail"][row])
+        assert 25.0 <= moved < 35.0, (row, why, new["detail"][row])
 
 
 def test_s166t2_a_host_that_never_moves_fails_the_walk_rows_honestly():
