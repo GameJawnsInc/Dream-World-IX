@@ -2214,6 +2214,90 @@ reply = "The Lantern Quay it is!"    # optional line before the fade
 > { arrive = [x, z], face = N }` for hand-built menus; `[[ferry]]` is the productized surface and the
 > one that gets linted (≥1 destination, a decline arm, and arrive/face validated like a gateway's).
 
+## `[[mechanism]]` (optional, repeatable) — levers, lamps and bells that change the room
+
+A switch that changes the room **visibly** (tile layers shown or hidden; on a `--native` fork, the donor's own tile
+animation) and **physically** (walkmesh triangles opened or closed), sets a save flag, and **keeps its end state on
+every later entry**. This is how FF9's own doors and switches work (the Ice Cavern's melting wall, the Gizamaluke bell
+doors, Fossil Roo's track switches).
+
+| key | meaning |
+|---|---|
+| `name` | required: the name a `[[choice]]` option's `mechanism = "…"` uses |
+| `flag` | required: a `[[flag]]` name or an index — the **save** bit that holds the state (set = ON) |
+| `mode` | `"once"` (default: pulled once, it stays) or `"toggle"` (each pull flips it; an animation plays backwards to go back) |
+| `zone` | optional: 4 `[x, z]` corners — the mechanism's own press region (walk up, press Confirm). Without one, only a `[[choice]]` option pulls it. A `once` mechanism's zone **retires** with its flag: the zone ends the moment it is pulled (its "!" goes with it), and later visits create no zone at all (stock's rule for a solved puzzle) |
+| `bubble` | optional (needs a `zone`): the kit's "!" bubble in the zone. Without it the engine may still show its own "!" over the zone (as over any press region) |
+| `show` | overlays visible only when ON: `[[layers]]` images (`"bridge.png"`, by file name or the path as written) or overlay indices. On a `--native` or BG-borrow field, indices only (the donor's overlays are not `[[layers]]`) |
+| `hide` | overlays visible only when OFF |
+| `anim` | `--native` forks only: donor tile animations, `{ index, range = [first, last], speed = 256, settle = "last" }`. `range` may run either way (`[4, 0]` plays backwards); every frame must exist in that animation. `speed` is 16–256 (256 = one frame a tick; stock plays at 80–256): a faster rate can skip the frame the animation must stop on, and a slower one can stall outright under the speed booster, either way it never stops. One animation belongs to one mechanism, and the animation draws its own frames: a `show` / `hide` overlay may not be one of them (use `settle`). `settle` is the ON resting state: `"last"`, `"hidden"` (every frame hidden — for a last frame that is the open doorway, as in 704) or a frame number |
+| `open` | walkmesh triangles walkable only when ON: `{ floor = …, zone = [[x, z], …] }` (picked by centre, exactly as `[[surface]]` picks) or `{ tris = [ids] }` |
+| `close` | walkmesh triangles walkable only when OFF (same pickers) |
+| `sfx` | optional sound id played on the pull (`ff9mapkit sfx-list`) |
+
+A row needs at least one of `show` / `hide` / `anim` / `open` / `close`. Other keys are refused: a mechanism has no
+`requires_flag` of its own; to gate a lever, gate the `[[choice]]` option that pulls it. An option that pulls a
+mechanism must not also write that mechanism's flag (`set_flag` / `set_flags`): the write would land first, and the pull
+would see the lever already pulled (a clear makes every pick pull it from OFF). For the same reason a walk-trigger
+`[[choice]]` that pulls one needs its own `flag`, not the mechanism's. An overlay is in `show` or `hide`, never both.
+
+**Every entry replays the end state.** The engine rebuilds the scene and the walkmesh on every field load, the return
+from a battle included; only the save flag survives. So the build puts the replay at the top of Main_Init (after
+`[startup]`'s presets, so a preset state shows) and, on a field that can start a battle, in the after-battle handler
+after a two-tick wait, as stock does. The replay sets the state directly against how the scene LOADS: it hides what
+the state hides, shows what the state shows if the scene loads it hidden (a donor `.bgs` ships most animation frames
+hidden), puts each animation on its resting frame, and closes what the state closes (or opens a triangle the walkmesh
+ships closed, where the state wants it walkable). The animation is never played again.
+
+**The pull** (in the locked press handler, or a `[[choice]]` / `[ate]` option) plays the sound, closes what closes,
+plays the animation and waits for it, puts it on its `settle` frame, swaps the tiles, opens what opens, then sets the
+flag (a toggle going OFF clears it). Each play first restores the donor's own hold on both of its end frames, so a play
+cut short (the speed booster, an animation on another camera) never leaves a stop marker behind for the next one. An option with `mechanism` pulls after its own flag and item writes and before
+any warp.
+
+**Every index is checked at build.** No engine op checks its index, and a bad overlay, animation, frame or triangle
+throws in-game. An overlay index must be below the layer count (novel and `--editable` fields), the `.bgs` header's
+count (`--native`), or `[field] borrow_scene_counts = [overlays, anims]` (BG-borrow, where it is required). Triangle
+ids are checked against the built walkmesh; an animation's index, every frame of its `range` and a frame `settle`
+against the `.bgs`. `walkmesh verify` and `lint` report a refused index as an error too. Pick triangles with `floor` /
+`zone` where you can: ids change when the walkmesh is rebuilt. Not supported on a verbatim fork yet (the donor's
+script ships whole).
+
+```toml
+[[flag]]
+name = "bridge_lowered"
+index = 8800
+
+[[mechanism]]                     # the lever by the chasm
+name = "bridge"
+flag = "bridge_lowered"
+zone = [[-900, -600], [-700, -600], [-700, -800], [-900, -800]]
+bubble = true
+show = ["bridge.png"]             # the lowered-bridge layer
+hide = ["gap.png"]                # the chasm layer
+open = { floor = "bridge" }       # the bridge's own walkmesh floor
+
+[[choice]]                        # or pull it from a menu: a keeper who lowers it
+npc = "Keeper"
+prompt = "Lower the bridge?"
+options = [{ text = "Lower it", mechanism = "bridge" }, { text = "Not now" }]
+```
+
+The build warns when the player's spawn, an arrival or an NPC stands on a triangle a mechanism closes in either state
+(he can walk off it, never back on), when a mechanism's own zone lies on triangles closed while it can be pulled, when
+a picker picks nothing, when the flag is a stock save bit (below 8712: right only with its stock meaning, such as a
+`--native` fork's own door flag, given as an index), and on a multi-camera field. There the engine keeps a walkmesh copy
+per camera, and a triangle op reaches only the current camera's copy. Walking stays right because it reads the shared
+table, but an NPC's `PathTo` and click-to-move on another camera may not see the change. On a `--native` fork it also
+warns when a `hide` overlay loads hidden in the donor (the OFF state would show it, which the donor never does), and
+when a toggle's animation shows more than its first frame at load (its way back ends on one frame). It warns when an
+`open` / `close` triangle is a door strip closed to the player (`EnablePathTriangle` cannot lift a strip), and when a
+stranded spawn, arrival or NPC sits over a closed floor stacked above an open one, it says the point is ambiguous.
+`lint` notes a mechanism nothing pulls and nothing sets (it never changes), two
+mechanisms sharing one flag (pulling either replays both), and another writer of a mechanism's flag (an `[[event]]`,
+a `[[choice]]` option's `set_flag`, a `[[chest]]`, a cutscene step): the room then changes only on the next entry, so
+pull the mechanism from the option instead. A flag in a reserved band is a flag-band error, as for any writer.
+
 ## `[[choice]]` (optional, repeatable)
 
 A **dialogue choice** — pick from a menu and **branch** on the answer. This is the interaction /
@@ -2272,6 +2356,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].requires_flag_clear` | *(optional)* hide this row **once** story flag N is set. |
 | `options[].reply` | optional line shown after the player picks it. |
 | `options[].give_item` / `remove_item` / `gil` / `set_flag` | optional actions, same as `[[event]]` — `give_item`/`remove_item = ["Potion", 1]` (id or name; a trade row gives one item and takes another), `gil` negative charges, `set_flag` raises a story flag. |
+| `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
 | `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to** — the World-Hub journey destination the choice launches. |
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |

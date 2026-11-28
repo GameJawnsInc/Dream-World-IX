@@ -301,6 +301,39 @@ grade_button = "l1"
 hide = ["player", "Vivi", "all"]
 grade = true
 """),
+    # [[mechanism]] (content.mechanism, switch-driven world state): no bundled example authors one. A toggle lever with
+    # its own press zone, a layer it hides and walkmesh it opens/closes on vivi-hut's quad, plus a [[choice]] option
+    # that pulls it. (`anim` needs a --native fork's donor animations, so it cannot run here: its row keys stay
+    # vocabulary-only, never enforced against an author.)
+    ("mechanism", """
+[[flag]]
+name = "stub_lever"
+index = 8792
+
+[[mechanism]]
+name = "stub_bridge"
+flag = "stub_lever"
+mode = "toggle"
+zone = [[-200, -1500], [200, -1500], [200, -1300], [-200, -1300]]
+bubble = true
+hide = [0]
+open = { zone = [[-1400, -2400], [1400, -2400], [1400, -1700], [-1400, -1700]] }
+close = { tris = [0] }
+sfx = 1312
+
+[[npc]]
+name = "Lever"
+preset = "vivi"
+pos = [600, -1200]
+
+[[choice]]
+npc = "Lever"
+prompt = "Pull it?"
+options = [
+  { text = "Pull", mechanism = "stub_bridge" },
+  { text = "Leave it" },
+]
+"""),
     # [[surface]] (walkmesh triangle attributes, build._apply_surfaces): no bundled example authors one. vivi-hut's
     # walkmesh is a 2-triangle quad, so a zone picks whole triangles by centre -- one row by zone, one by floor index.
     ("surface", """

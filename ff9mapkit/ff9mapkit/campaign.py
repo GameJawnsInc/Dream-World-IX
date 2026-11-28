@@ -725,8 +725,18 @@ def _collect_flags(obj, produced: set, consumed: set):
 
 
 def _member_flags_from_toml(member_raw: dict):
+    """A member's explicit flag writes / reads. A ``[[mechanism]]`` row's ``flag`` is its STATE, written only when it
+    is pulled -- by its own press zone or an option naming it -- so a never-pulled mechanism produces nothing (its
+    replay just reads the flag another member sets)."""
     produced, consumed = set(), set()
-    _collect_flags(member_raw, produced, consumed)
+    _collect_flags({k: v for k, v in member_raw.items() if k != "mechanism"}, produced, consumed)
+    from .build import _mechanism_refs
+    pulled = {ref for _w, ref, _o in _mechanism_refs(member_raw) if isinstance(ref, str)}
+    rows = member_raw.get("mechanism")
+    for m in rows if isinstance(rows, list) else []:
+        if isinstance(m, dict) and isinstance(m.get("flag"), int) and not isinstance(m.get("flag"), bool) and (
+                m.get("zone") or (isinstance(m.get("name"), str) and m["name"] in pulled)):
+            produced.add(int(m["flag"]))
     return produced, consumed
 
 
