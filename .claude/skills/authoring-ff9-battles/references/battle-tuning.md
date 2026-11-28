@@ -40,6 +40,9 @@ The only DLL needs: a genuinely NEW formula/scriptId (→ `references/scripts-dl
   affinities by name (`weak`/`null`/`absorb`/`half`), status masks, drop/steal, `flags`
   (incl. `non_dying_boss`), placement, `monster_count`, camera, model. Check the CODE for coverage, not a
   doc's "absent" column (the doc went stale once already).
+- `non_dying_boss` is INERT unless the player's Memoria.ini has `[Battle] CustomBattleFlagsMeaning = 1`
+  (default 0, the live ini too): under 0 only the engine's hard-coded stock boss scenes keep HP at 1
+  (`btl_para.cs` `NonDyingBossBattles`), so a minted boss dies. Use the +10000-HP buffer + an AI end.
 - `monster_count` re-authors Main_Init's `InitObject` bindings up to the 4-enemy engine cap — spawning
   more enemies than the donor's AI was authored for corrupts event state (the "player twitch" bug).
 - Do not hand-parse the 116-byte layout — offsets live once in the memory file and `battle/scene_codec.py`

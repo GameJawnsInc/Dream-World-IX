@@ -197,7 +197,9 @@ def build_override(stock: bytes, target: int, tk: int | None) -> bytes:
         raise ValueError(f"stock field {NEWGAME_FIELD} has no Field() warp in Main_Init")
     if stock_dest == target:
         return stock
-    out = remap_fields(stock, {stock_dest: target})
+    # change_disc=False: only the New-Game Field() moves -- 70's own disc-change branch (ChangeDisc -> 800)
+    # stays stock even if a target or prior wiring ever names 800.
+    out = remap_fields(stock, {stock_dest: target}, change_disc=False)
     if out == stock:
         raise ValueError(f"Field({stock_dest}) not found to patch")
     return set_handoff(out, stop=tk != _ambient.ambient_id(stock))
@@ -311,7 +313,7 @@ def _retarget_one(path: Path, target: int, frm: int | None, tk: int | None, *, b
         if verbose:
             print(f"  {path.name}: no Field() warp in Main_Init -- not an opening override; skipped  [{path}]")
         return 0, False, None
-    out = data if old == target else remap_fields(data, {old: target})
+    out = data if old == target else remap_fields(data, {old: target}, change_disc=False)   # see build_override
     if out == data and old != target:
         if verbose:
             print(f"  {path.name}: Field({old}) not found to patch (unexpected); skipped")

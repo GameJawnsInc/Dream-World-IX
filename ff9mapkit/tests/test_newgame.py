@@ -375,3 +375,18 @@ def test_real_override_stops_643_before_its_warp():
     assert newgame.set_handoff(o, stop=False) == swap
     assert newgame.build_override(s, 6000, 643) == remap_fields(s, {50: 6000})
     assert newgame.build_override(s, 50, 643) == s
+
+
+def test_retarget_leaves_70s_disc_change_alone(tmp_path):
+    """remap_fields now moves ChangeDisc too, so the New-Game rewire opts out (change_disc=False): only the
+    New-Game Field() may move. An override already warping 800 -- the field 70's own ChangeDisc(17184) goes to
+    (disc 1) -- re-pointed at 4700 must keep the disc change on 800."""
+    old = eb_edit.add_function(_opening(800), 0, 30, bytes([0xAC, 0x00]) + struct.pack("<H", 17184) + b"\x04")
+    game, root = _game(tmp_path, target=4700, own=65535, overrides={"us": old})
+    res = newgame.retarget(game, 4700, backups_dir=tmp_path / "bk", reverts_dir=tmp_path / "rv", verbose=False)
+    got = (root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()
+    s = EbScript.from_bytes(got)
+    ops = [(i.op, i.imm(0)) for e in s.entries if not e.empty for f in e.funcs for i in s.instrs(f)
+           if i.op in (0x2B, 0xAC)]
+    assert res["ok"] and newgame.newgame_target(got) == 4700
+    assert (0xAC, 17184) in ops and (0x2B, 800) not in ops

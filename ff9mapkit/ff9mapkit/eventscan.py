@@ -1536,7 +1536,8 @@ def scan_all_warps(eb_bytes) -> dict:
         ``if(flag){A}else{B}`` story-conditional door (only one active per story state; re-author with
         ``requires_flag`` on each). ~2.9% of real region exits; the rest are plain unconditional doors.
       * ``scripted``        -- ``[{to, entrance, host_entry, host_tag, trigger}]`` for a bare ``Field()``
-        whose entry has NO region (cutscene / teleport / post-battle warp). Target + entrance are
+        whose entry has NO region (cutscene / teleport / post-battle warp), and for every ``ChangeDisc``
+        (its 14-bit field; those rows add ``via = "ChangeDisc"``). Target + entrance are
         literals (FF9 never computes a warp id). ~41% of real connectivity is scripted, so the strict
         walk-in scan alone misses a lot -- but these are predominantly one-way story transitions, so a
         walk should treat them as seams by default, not auto-followed.
@@ -1554,6 +1555,7 @@ def scan_all_warps(eb_bytes) -> dict:
     for g in walk_in:
         g["story_conditional"] = len(by_zone[tuple(map(tuple, g["zone"]))]) > 1
 
+    from .content.verbatim import CHANGE_DISC_OP, warp_dest     # local: content.object imports this module
     scripted, overworld = [], []
     for e in eb.entries:
         if e.empty:
@@ -1577,6 +1579,15 @@ def scan_all_warps(eb_bytes) -> dict:
                     scripted.append({"to": int(tgt), "entrance": int(entrance),
                                      "host_entry": e.index, "host_tag": int(f.tag),
                                      "trigger": _classify_trigger(e.index, f.tag)})
+                elif ins.op == CHANGE_DISC_OP:
+                    # a disc change is a scripted warp too (stock 70 -> 800, 1800 -> 1812, 2750 -> 3052) --
+                    # in ANY entry: scan_gateways only claims Field(), so a region entry's would vanish
+                    tgt = warp_dest(ins)
+                    if tgt is None or tgt in SHARED_MENU_WARPS:
+                        continue
+                    scripted.append({"to": tgt, "entrance": int(entrance),
+                                     "host_entry": e.index, "host_tag": int(f.tag),
+                                     "trigger": _classify_trigger(e.index, f.tag), "via": "ChangeDisc"})
     return {"walk_in": walk_in, "scripted": scripted, "overworld_exits": sorted(set(overworld))}
 
 

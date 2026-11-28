@@ -64,6 +64,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   plays without a second click. The animation pickers in the field editor get the same player.
 - **A filter box over the clip list** for models with more clips than the list shows (Zidane has 416).
 
+### Fixed — Disc changes on forks, and the boss flag that did nothing
+- **A verbatim fork's disc change now stays in the mod.** FF9 changes disc with its own warp (stock fields 70,
+  1800 and 2750 use it), and the fork remap only knew the ordinary field warp, so that scene dropped the player
+  into the real game. The remap now retargets it too and keeps the disc number. A disc change can only reach
+  field ids up to 16383, so a `retarget` past that is refused by `lint` and the build, with the fix named.
+- **import-chain and lint-campaign now see disc changes.** They are listed as exits and as scripted seams, so a
+  chain that leaves one out is warned about like any other scene that warps out of the fork. An object whose loop
+  changes disc is no longer carried onto a rebuilt fork as a plain NPC, and New Game wiring leaves field 70's
+  own disc change alone.
+- **`non_dying_boss` now says when it does nothing.** The engine reads that enemy flag only when the player's
+  `Memoria.ini` has `[Battle] CustomBattleFlagsMeaning = 1` (default 0). Under the default only the game's own
+  boss battles keep HP at 1, so a boss in a new battle scene could be killed. The build now warns and points to
+  the game's own method: 10000 extra HP and an AI that ends the fight below it.
+
 ### Fixed — Models tab
 - Minting onto an id the mod folder already uses replaced that model without a word. It now asks first and names
   the next free id; Refresh and a finished deploy move the id box off a taken id.

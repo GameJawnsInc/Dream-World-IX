@@ -194,6 +194,14 @@ half the busiest worker's queue.
   `test_worldview3d.py::test_gpu_matches_the_committed_bench_cameras`, read 0 tris: it reads Path D's
   disc-9 bench from the install, and `FF9CustomMap-world` has held only `Disc1` and `Disc4` since
   11-08 16:00.
+- **The 11-10 to 11-20 reds were load flakes too, with no merge to blame.** All 11 nights ran the same
+  sha (`ea72ef8b`) and a different set went red each night, so no merge could be the cause. Triaged
+  11-27 on clean master `2c845c38`. The 11-20 ledger's 3 reds and the 3 other co-op reds from a full run
+  that day were re-run alone, and 22 of 23 runs passed. The one red was `test_a_cold_return_at_the_spawn_still_reds_place`'s camera row, read
+  0.048 deg against a 0.05 tolerance. The only test red every night, `test_s166t2_the_duo_walks_on_distance_*`,
+  passes alone. Under load its walk stops at 20.8-24.8 u, which clears the row's own floor of 20 but misses
+  the test's tighter "stops at 25" bound. The scheduled task was found **Disabled** after its 11-20 run, so
+  `latest.json` stays red and stale until it is re-enabled.
 
 **On red — whose job is the fix?** The gate only detects; the responsibility rule is
 **first-reader triages**: the first session of the day that reads a red ledger must triage
