@@ -63,7 +63,7 @@ says so. The table is not kept here: the host loads the x64 entries of the kit's
 `ff9mapkit/ff9mapkit/sfxplugin.py`, which the `[SfxHybrid]` arm refusal also reads and a kit test pins
 to the engine's s53/s58/s152 constants -- so a re-measured or newly pinned build reaches all three at once.
 
-## Calibration (`hx_gates.py`, 8/8 PASS)
+## Calibration (`hx_gates.py`, 9/9 PASS)
 
 Each gate compares the headless run with something measured **in game**, or with a mechanism a cast
 already proved.
@@ -78,6 +78,7 @@ already proved.
 | HX4 | W3 retime, offline | aligned: last frame 561→609 (+48), every post-entrance H install +48, creature window 408→456 frames. Mis-retime: the same +48 camera, creature window 410. That's the desync the owner saw in the cast |
 | HX5 | ef407's scroll blits really run | 252 blits rewrite (704,384) from (704,256), frames 66–192 |
 | HX6 | the Phoenix dome mechanism | see *Findings* |
+| HX7 | **the request**: the host draws exactly the frames the game drew, against the cast battery's logs | Odin's short cut f41–97, Magic Hammer f42–77, an enemy's Goblin Punch f33–63, all exact. Falsifiers: without the skip-channel flag Odin's cut draws f5–116; a player casting Goblin Punch draws f42–72. Both rejected |
 
 Outside the matrix window, the frames that differ are explained. f59–127 is Bahamut's entrance-phase
 camera shake (`rand()` × an envelope, per W3's emulator): rotation is identical, translation is off by
@@ -398,8 +399,8 @@ tests: code plus counts, with zero Square Enix bytes.
 | File | |
 |---|---|
 | `sfx_host.py` | the host, the child-process runner, the census, the CLI |
-| `hx_gates.py` | the calibration gates HX0–HX6 |
-| `test_sfx_host.py` | 26 tests; one is install-gated and says why it skips |
+| `hx_gates.py` | the calibration gates HX0–HX7 |
+| `test_sfx_host.py` | 27 tests; one is install-gated and says why it skips |
 | `raster.py` | the managed-renderer port: run / diff / routes / calibrate |
 | `rx_gates.py` | the calibration gates RX0–RX4 |
 | `stale_census.py` | the refresh census: every copy joined to the reads that see it, with its falsifier |

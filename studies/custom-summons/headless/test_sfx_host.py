@@ -321,6 +321,22 @@ def test_gate_parsers(tmp_path):
     assert G.from_58([(58, 256), (577, 490)], upto=None) == [(58, 256), (577, 490)]
 
 
+def test_log_span_is_the_first_casts_drawn_frames(tmp_path):
+    log = tmp_path / "probe.log"
+    log.write_text("# header\n"
+                   "MESH,424,40,0,0099BD08,4,2,0,0,0,0,0,0\n"          # a mesh row is not a drawn primitive
+                   "STATE,424,41,0,231,DR_MOVE,608,272,32,48,576,256,MV,5\n"
+                   "PRIM,424,41,2,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,74,50,0,46,FT4,-1.0000,0,0\n"                  # another effect
+                   "PRIM,424,97,0,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,424,12,0,46,FT4,-7840.0000,322,-221\n"         # the frame goes back: a second cast
+                   "PRIM,424,200,0,46,FT4,-7840.0000,322,-221\n")
+    assert G.log_span(log, 424) == (41, 97)
+    assert G.log_span(log, 74) == (50, 50)
+    assert G.log_span(log, 4) is None                                  # ",4," must not match ",424,"
+    assert G.drawn({"prim_frames": [41, 97, 57]}) == (41, 97) and G.drawn({}) is None
+
+
 # --------------------------------------------------------------------------- integration (install-gated)
 _staged = H.staged_bins()
 needs_plugin = pytest.mark.skipif(
