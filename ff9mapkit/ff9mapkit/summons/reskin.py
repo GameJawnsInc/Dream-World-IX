@@ -163,6 +163,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 from . import camera as W
 from . import container as EC
 from . import export
+from . import part_order as PO
 from . import rescore as R
 from . import texanim as TA
 from . import texture as KT
@@ -172,7 +173,8 @@ __all__ = [
     "ReskinError",
     "MOD_SUBPATH", "STAGING_BASE", "LEGACY_STAGING", "staging_root",
     "WHOLE_SET_CEILING", "BLOWOUT_FRACTION", "EF227_NAMES", "ID9_SLOT_BIT", "id9_slot_vram",
-    "SO_MAGIC", "SO_BPP", "MAX_SO_PARTS", "so_record", "NO_CLUT_CELL", "Binding", "Attribution",
+    "SO_MAGIC", "SO_BPP", "MAX_SO_PARTS", "SO_TABLE_ENTRIES", "so_record", "NO_CLUT_CELL", "Binding",
+    "Attribution",
     "attribution",
     "WITNESS_INCUMBENT", "WITNESS_NOVEL", "WITNESS_ALL", "WITNESS_CLASSES",
     "TexAnim", "texanim_region", "assert_region_invariant",
@@ -342,6 +344,17 @@ def _check_witness(witness: str) -> str:
 #: The corpus maximum is pinned SEPARATELY (``w6b3_gates`` G1) precisely so this constant can never
 #: be mistaken for the measurement.
 MAX_SO_PARTS = 15
+
+#: ★ A MEASUREMENT, NOT A BOUND: THE EFFECT PLUGIN'S PER-MODEL BINDING TABLE HOLDS SIX ENTRIES.  A
+#: face's part byte indexes the record's arrays, and part bytes 0..5 reach them.  The corpus has one
+#: record longer than that (ef130 ``0x29cf8``, ``P = 7``): with a marker CLUT word on every entry and
+#: every part byte forced to 6, its faces drew with tpage 1 / CLUT 0 -- none of the record's entries
+#: (2026-11-29, ``studies/custom-summons/tier-w/SO-ORDER.md`` section 5.4; the draw census agrees: no
+#: draw of ef130 reads through the palette entry 6 names, on any roll).  So an entry at this index or
+#: above is stored in the record and BINDS NOTHING, and :func:`attribution` does not hand it out as a
+#: binding -- at every scope, because this is what the bytes do, not a reading an author chooses.
+#: The value is owned by the measurement's cache (:data:`ff9mapkit.summons.part_order.TABLE_ENTRIES`).
+SO_TABLE_ENTRIES = PO.TABLE_ENTRIES
 
 
 def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
@@ -551,6 +564,11 @@ class Attribution:
     #: recolour"*, and a completeness that depends on records no kit could read a rung ago is not the
     #: same fact as one the pre-W6b-3 reader already established.
     geom_with_so_novel: int = 0
+    #: ★ THE ENTRIES A RECORD STORES AND NO DRAW GOES THROUGH: those at index
+    #: :data:`SO_TABLE_ENTRIES` or above.  They are NOT in :attr:`bindings`.  They are kept here, in
+    #: the same shape, so a verdict about a palette one of them names can say *"a record names this
+    #: and binds nothing with it"* instead of the false *"no record names this"*.
+    past_table: Tuple[Binding, ...] = ()
 
     @property
     def coverage(self) -> float:
@@ -601,6 +619,12 @@ class Attribution:
         return [b for b in self.bindings
                 if not b.direct and b.cell == cell and b.entries == entries]
 
+    def named_past_table(self, cell: Tuple[int, int], entries: int) -> List[Binding]:
+        """The entries past the plugin's table that NAME a palette -- identification for a reason
+        string, never binders (:attr:`past_table`)."""
+        return [b for b in self.past_table
+                if not b.direct and b.cell == cell and b.entries == entries]
+
 
 def attribution(blob: bytes, include_direct: bool = False,
                 witness: str = WITNESS_ALL) -> Attribution:
@@ -635,6 +659,13 @@ def attribution(blob: bytes, include_direct: bool = False,
     ⚠ ``coverage`` / ``geom_with_so`` / ``geom_total`` / ``complete`` stay **per-GEOM-BLOCK counters**
     and are never re-based on slots -- a multi-part record is ONE block's coverage however many
     entries it carries, and a ``P == 0`` record is still a record (:func:`so_record`'s P=0 invariant).
+
+    ★ **AN ENTRY PAST THE PLUGIN'S TABLE IS NOT A BINDING** (:data:`SO_TABLE_ENTRIES`, 2026-11-29).
+    It goes to :attr:`Attribution.past_table` and to no consumer's binding list. The record is still
+    a record and still counts toward coverage: the model's other faces are drawn through its other
+    entries. One corpus entry is in this class (ef130 record ``0x29cf8`` entry 6), and taking it out
+    moved one verdict in the corpus -- a palette that read ``DERIVED PRIVATE`` on a binding no draw
+    goes through -- and no texel surface at any scope.
     """
     _check_witness(witness)
     mp = EC.creature_package(blob)
@@ -653,6 +684,7 @@ def attribution(blob: bytes, include_direct: bool = False,
         return -1
 
     binds: List[Binding] = []
+    past: List[Binding] = []
     total = with_so = with_so_novel = 0
     for g in EC.scan_geom(blob):
         if creature_geom is not None and g.base == creature_geom:
@@ -684,19 +716,23 @@ def attribution(blob: bytes, include_direct: bool = False,
                           # per-slot pick -- the pick is `Binding.mover`, which answers only where
                           # `P <= 1` makes it arity-1 rather than an order claim.
                           second_pairs=tuple(rec["second"]))
+            # ★ THE TABLE'S END, AT THE ONE PLACE A BINDING IS MINTED.  An entry the part byte cannot
+            # reach is built exactly like its neighbours and filed apart, so nothing downstream has
+            # to remember to ask.
+            sink = binds if k < SO_TABLE_ENTRIES else past
             if bpp == 15:                                    # direct colour: no palette to bind
                 if not include_direct:
                     continue
-                binds.append(Binding(bpp=15, clut_word=cw or 0, cell=NO_CLUT_CELL, entries=0,
-                                     **common))
+                sink.append(Binding(bpp=15, clut_word=cw or 0, cell=NO_CLUT_CELL, entries=0,
+                                    **common))
                 continue
             if not cw:                                       # an indexed slot naming no CLUT word
                 continue
-            binds.append(Binding(bpp=bpp, clut_word=cw, cell=clut_word_xy(cw),
-                                 entries=16 if bpp == 4 else 256, **common))
+            sink.append(Binding(bpp=bpp, clut_word=cw, cell=clut_word_xy(cw),
+                                entries=16 if bpp == 4 else 256, **common))
     return Attribution(bindings=binds, geom_total=total, geom_with_so=with_so,
                        include_direct=include_direct, witness=witness,
-                       geom_with_so_novel=with_so_novel)
+                       geom_with_so_novel=with_so_novel, past_table=tuple(past))
 
 
 # ============================================================ (1b) THE TEXANIM REGION -- MEASURED
@@ -1092,6 +1128,23 @@ _NOVEL_DEPENDENT_CAVEAT = (
     "not say what does, or that only one thing does")
 
 
+def _past_table_note(dead: Sequence[Binding]) -> str:
+    """What a verdict says of a palette an ``so`` record names only at an entry no draw goes through.
+
+    Empty when there is none. The sentence is the measurement, with the entry named so an author can
+    look it up; it is appended to an UNBOUND verdict and never changes which verdict that is.
+    """
+    if not dead:
+        return ""
+    ids = ", ".join("record %#x entry %d" % (b.record_at, b.slot)
+                    for b in sorted(dead, key=lambda x: (x.geom, x.record_at, x.slot)))
+    return ("  NAMED WITHOUT BEING BOUND: %s name(s) this cell, at index %d or above -- past the effect "
+            "plugin's %d-entry binding table.  Measured 2026-11-29: a face whose part byte is that "
+            "high is drawn with none of its record's entries, so the entry binds nothing and is not "
+            "counted as a model reading this palette"
+            % (ids, SO_TABLE_ENTRIES, SO_TABLE_ENTRIES))
+
+
 def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette]:
     """Hang the DERIVED ``shared`` flag and binder list on every scenery palette.
 
@@ -1121,6 +1174,13 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
     VERDICT (shared -> private) and 2 flip only the printed COUNT while staying shared** -- and there
     are **0** cases of one GEOM binding one palette at two different DEPTHS, so the dedupe can never
     collapse a depth conflict.
+
+    ★ **AN ENTRY PAST THE PLUGIN'S TABLE IS NOT A MODEL READING THE PALETTE** (2026-11-29). It is not
+    in ``attrib.bindings``, so a palette only such an entry names lands in one of the three UNBOUND
+    states below, by the same rules as any other. What changes is the sentence: *"no ``so`` record
+    names this cell"* would be false of it, so the reason says a record names it and binds nothing
+    (:func:`_past_table_note`). One corpus palette is in this class, ef130 ``pal.s0.x112_y244.e16``,
+    which read ``DERIVED PRIVATE`` until then.
     """
     out: List[Palette] = []
     pct = 100.0 * attrib.coverage
@@ -1129,6 +1189,7 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             out.append(p)
             continue
         binders = attrib.binders(p.vram, p.entries)
+        dead = _past_table_note(attrib.named_past_table(p.vram, p.entries))
         # ★ THE DEDUPE, at the call site.  `models` is the tuple the `binders` field always CLAIMED
         # to be: distinct GEOM bases, lowest first.
         by_geom: Dict[int, List[Binding]] = {}
@@ -1176,8 +1237,9 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                       % attrib.geom_with_so_novel if attrib.geom_with_so_novel else ""))
             out.append(dataclasses.replace(
                 p, shared=True,
-                shared_reason="SHARED-UNKNOWN: no `so` record names this cell, and %s -- sharing "
-                              "cannot be ruled out" % why,
+                shared_reason="SHARED-UNKNOWN: no `so` record %s this cell, and %s -- sharing "
+                              "cannot be ruled out%s"
+                              % ("binds" if dead else "names", why, ("." + dead) if dead else ""),
                 note=p.note or "UNATTRIBUTED at %.0f%% so-coverage" % pct))
         elif attrib.complete_is_novel_dependent:
             # ★ THE 122-PALETTE RELEASE, TAKEN (2026-11-28).  `shared` was True here from W6b-3i until
@@ -1188,10 +1250,10 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                 shared_reason="UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (%d/%d): the header "
                               "declares it and no GEOM model reads it -- but %d of those %d GEOM "
                               "blocks were read ONLY by W6b-3's multi-part reader, so this "
-                              "container's COMPLETENESS is exactly what the new reading bought.  %s"
+                              "container's COMPLETENESS is exactly what the new reading bought.  %s%s"
                               % (attrib.geom_with_so, attrib.geom_total,
                                  attrib.geom_with_so_novel, attrib.geom_with_so,
-                                 _NOVEL_DEPENDENT_CAVEAT),
+                                 _NOVEL_DEPENDENT_CAVEAT, ("." + dead) if dead else ""),
                 note=p.note or "declared by the header, attributed to no GEOM model "
                                "(completeness rests on %d multi-part record(s))"
                                % attrib.geom_with_so_novel))
@@ -1199,8 +1261,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             out.append(dataclasses.replace(
                 p, shared=False,
                 shared_reason="UNBOUND at COMPLETE so-coverage (%d/%d): the header declares it and "
-                              "no GEOM model reads it -- something not in the model list does"
-                              % (attrib.geom_with_so, attrib.geom_total),
+                              "no GEOM model reads it -- something not in the model list does%s"
+                              % (attrib.geom_with_so, attrib.geom_total, ("." + dead) if dead else ""),
                 note=p.note or "declared by the header, attributed to no GEOM model"))
     return out
 

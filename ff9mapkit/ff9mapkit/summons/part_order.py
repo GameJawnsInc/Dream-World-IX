@@ -14,7 +14,8 @@ unmeasured until 2026-11-29, when it was measured by intervention through the ef
   archived in-game probe logs hold it on three containers (999 rows).
 * **THE PLUGIN'S TABLE ENDS AT SIX ENTRIES** (:data:`TABLE_ENTRIES`).  One record in the corpus has a
   seventh; faces with part byte 6 draw with no entry of the record.  An entry at index 6 or above is
-  therefore never a reader.
+  therefore never a reader -- and never a BINDING: :func:`ff9mapkit.summons.reskin.attribution` files
+  it apart at every scope (``reskin.SO_TABLE_ENTRIES`` is this module's value).
 * **ONE DRAW PATH APPLIES NO U HALF.**  On three records (one skinned model in three containers) the
   second pair's v half is applied and its u half is not, at any size.  ``halves == "v"`` on those rows.
 
@@ -24,10 +25,12 @@ casts, as an enemy casts, or from another roll of the dice); they are not here, 
 record of a container this table has never seen.  ``effect is None`` reaches nothing.  *A measured
 law is spent where it was measured.*
 
-WHERE IT IS SPENT: :func:`ff9mapkit.summons.repaint.part_models`, the ``"so-part"`` channel of the edit
-surface (:data:`ff9mapkit.summons.repaint.EDIT_CHANNELS`).  Nowhere else: the census and licensed
-scopes, channel A's page-granular read of the same array, and
+WHERE THE ORDER IS SPENT: :func:`ff9mapkit.summons.repaint.part_models`, the ``"so-part"`` channel of
+the edit surface (:data:`ff9mapkit.summons.repaint.EDIT_CHANNELS`).  Nowhere else: the census and
+licensed scopes, channel A's page-granular read of the same array, and
 :attr:`ff9mapkit.summons.reskin.Binding.mover` all still treat a multi-part record's entries as a SET.
+The table's END is a different finding and is spent wider, on purpose: an entry no part byte reaches is
+not a member of that set at any scope.
 
 Ids, offsets and counts only -- no stock byte.  The table is re-derived row for row by
 ``so_order_gates.py`` from the run's own output; never hand-edit a row (``so_order.py table`` prints

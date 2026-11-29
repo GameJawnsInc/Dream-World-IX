@@ -2470,6 +2470,8 @@ def test_the_direct_binder_population_is_the_only_thing_include_direct_adds_corp
 
     The POPULATION moved with the reader fix (580 / 649 over 69 direct binders in 17 effects, up from
     316 / 340 / 24 / 12), because ``attribution`` now answers the TRUE binding population by default.
+    It is 579 / 648 since 2026-11-29: one stored entry (ef130 record ``0x29cf8`` entry 6) lies past the
+    effect plugin's six-entry table and binds nothing (``reskin.SO_TABLE_ENTRIES``).
     ★ **The INCUMBENT witness reproduces the old numbers exactly**, and pinning both is what makes
     "the census does not move" a statement about this function's OUTPUT rather than a hope.
     """
@@ -2496,7 +2498,7 @@ def test_the_direct_binder_population_is_the_only_thing_include_direct_adds_corp
         i_direct += len(i1.direct)
         if i1.direct:
             i_effects.add(ef)
-    assert off_n == 580 and on_n == 649
+    assert off_n == 579 and on_n == 648, "649 entries are stored; one is past the plugin's table"
     assert (direct, len(effects)) == (69, 17)
     assert i_off_n == 316 and i_on_n == 340, \
         "THE CONTAINMENT RUNG: the incumbent binding population is byte-for-byte pre-W6b-3"

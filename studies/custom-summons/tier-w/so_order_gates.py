@@ -97,7 +97,9 @@ PIN = {
     "log_reversed": 265, "log_best_other": 265,
     "log_frames": 999, "log_frames_bound": 999, "log_frames_exact": 992,
     # O8 -- the kit
-    "novel_bindings": 309, "kit_rows": 117, "kit_effects": 28, "part_readers": 286,
+    # 309 entries are stored; 308 are bindings.  Since 2026-11-29 the kit files the one entry the run
+    # found UNREACHED apart (`reskin.SO_TABLE_ENTRIES`, `Attribution.past_table`), at every scope.
+    "novel_bindings": 308, "kit_rows": 117, "kit_effects": 28, "part_readers": 286,
     # O9 -- (pages, refusals) per scope: three that must not have moved, and the edit surface
     "surfaces": {"census": (249, 2487), "licensed": (300, 2499), "edit_before": (289, 2453),
                  "edit": (374, 2375)},
@@ -443,9 +445,12 @@ def o8_kit_spends_it_once() -> None:
     # (b) the frozen scopes cannot see it, structurally
     novel = answered = joined = licensed_parts = readers = no_effect = 0
     pairs_ok = 0
+    past = []
     for ef in multi():
         blob, recs = recs_of(ef)
-        for b in RS.attribution(blob, include_direct=True).bindings:
+        attrib = RS.attribution(blob, include_direct=True)
+        past += ["ef%03d %#x entry %d" % (ef, b.record_at, b.slot) for b in attrib.past_table]
+        for b in attrib.bindings:
             if b.novel:
                 novel += 1
                 answered += int(b.mover is not None)
@@ -465,6 +470,15 @@ def o8_kit_spends_it_once() -> None:
             a, v = by_rec[m.record_at].second[m.entry]
             pairs_ok += int(m.mover == ((a, v) if halves[m.record_at] == "uv" else (0, v)))
     chk("multi-part bindings the kit reads", novel, PIN["novel_bindings"])
+    chk("...the entries it files apart as binding nothing ARE the ones O3 found unreached", past,
+        PIN["unreached"])
+    chk("...so stored entries = bindings + those", novel + len(past), PIN["slots"])
+    chk("...and the reader's table size is the measurement's", RS.SO_TABLE_ENTRIES, PO.TABLE_ENTRIES)
+    blob130 = recs_of(130)[0]
+    dead = {p.name: p for p in RS.palette_map(blob130).palettes}["pal.s0.x112_y244.e16"]
+    chk("the palette only that entry names is no longer DERIVED PRIVATE, and says which entry names it",
+        (dead.shared, dead.binders, dead.shared_reason.split(":")[0],
+         "record 0x29cf8 entry 6" in dead.shared_reason), (True, (), "SHARED-UNKNOWN", True))
     chk("...on which `Binding.mover` answers (must be 0: the frozen scopes read it)", answered, 0)
     chk("multi-part models in `bound_models` (must be 0)", joined, 0)
     chk("multi-part readers joined at the licensed scope (must be 0)", licensed_parts, 0)

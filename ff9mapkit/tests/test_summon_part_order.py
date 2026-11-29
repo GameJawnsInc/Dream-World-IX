@@ -10,6 +10,8 @@ Everything here is synthetic -- a record, two faces and their part bytes, built 
 """
 from __future__ import annotations
 
+import dataclasses
+import re
 import struct
 from types import SimpleNamespace
 
@@ -29,13 +31,16 @@ FT4_PART = KC.PRIM_FIELDS["FT4"]["part"]
 
 
 def _two_part_geom(parts, uvs, second=((0, 0), (0, 0)), part_bytes=(0, 1)) -> bytes:
-    """A MULTI-PART ``so`` record (P = 2) + a GEOM block of TWO FT4 quads, one per part byte.
+    """A MULTI-PART ``so`` record (P = ``len(parts)``, two unless a test wants more) + a GEOM block
+    of FT4 quads, one per entry of ``uvs``.
 
-    ``parts`` is the record's two ``(tpage, clut)`` entries, ``uvs`` the two faces' uv rects, and
+    ``parts`` is the record's ``(tpage, clut)`` entries, ``uvs`` the faces' uv rects, and
     ``part_bytes`` the part byte each face carries -- ``(0, 1)`` unless a test wants otherwise.
     Synthesised: the header is ``0x6F73, 1, 8 + 8P, 8 + 4P`` and every value is invented.
     """
-    nf, nv = 2, 4
+    nf, nv = len(uvs), 4
+    P = len(parts)
+    second = tuple(second) + ((0, 0),) * (P - len(second))
     p_vpb = 0x40
     p_pos = _a4(p_vpb + 2 * 1)
     p_prim = _a4(p_pos + 8 * nv)
@@ -58,7 +63,7 @@ def _two_part_geom(parts, uvs, second=((0, 0), (0, 0)), part_bytes=(0, 1)) -> by
         u0, v0, u1, v1 = uvs[f]
         for k, (u, v) in enumerate(((u0, v0), (u1, v0), (u0, v1), (u1, v1))):
             struct.pack_into("<H", g, p_uv + 2 * (4 * f + k), u | (v << 8))
-    so = struct.pack("<HHHH", 0x6F73, 1, 8 + 8 * 2, 8 + 4 * 2)
+    so = struct.pack("<HHHH", 0x6F73, 1, 8 + 8 * P, 8 + 4 * P)
     for tp, cw in parts:
         so += struct.pack("<HH", tp, cw)
     for a, b in second:
@@ -318,7 +323,124 @@ def test_the_order_s_two_sentences_survive_percent_formatting_and_say_what_is_tr
     assert (DA.NOVEL_MOVER_SLOTS, DA.NOVEL_MOVER_SLOTS_MODELLED, DA.NOVEL_MOVER_SLOTS_LEFT) == (142, 131, 11)
 
 
+# ============================================================================ the table's end
+#: SEVEN entries: 0..5 name the 8bpp palette the fixture's other models read; entry 6 ALONE names
+#: the 4bpp palette at (32, 244)
+SEVEN = ((_tpage(448, 256, 8), _clut_word(0, 245)),) * 6 + ((_tpage(576, 256, 4), _clut_word(32, 244)),)
+LONE = "pal.s0.x32_y244.e16"
+
+
+def _seven(parts=SEVEN, part_bytes=(0, 6)) -> bytes:
+    return build_scenery_container(extra_models=_two_part_geom(parts, UVS, part_bytes=part_bytes))
+
+
+def _palette(blob: bytes, name: str = LONE, **kw):
+    return {p.name: p for p in RS.palette_map(blob, **kw).palettes}[name]
+
+
+def test_an_entry_past_the_plugin_s_table_is_stored_and_is_no_binding():
+    """The reader returns what the record stores -- seven entries.  ``attribution`` hands out six:
+    the seventh is one no part byte reaches, so it is filed apart, on every witness and with or
+    without the direct binders."""
+    blob = _seven()
+    geom = max(b.geom for b in RS.attribution(blob).bindings if b.novel)
+    rec = RS.so_record(blob, geom)
+    assert rec["nparts"] == len(rec["parts"]) == len(rec["second"]) == 7
+    for kw in ({}, {"include_direct": True}, {"witness": RS.WITNESS_NOVEL}):
+        a = RS.attribution(blob, **kw)
+        assert max(b.slot for b in a.bindings if b.novel) == 5, kw
+        assert [(b.slot, b.cell, b.entries, b.witness) for b in a.past_table] == \
+            [(6, (32, 244), 16, RS.WITNESS_NOVEL)], kw
+        assert a.binders((32, 244), 16) == [] and len(a.named_past_table((32, 244), 16)) == 1
+    assert RS.attribution(blob, witness=RS.WITNESS_INCUMBENT).past_table == ()
+    # the record is still a record: no coverage counter sees the cut
+    a, two = RS.attribution(blob), RS.attribution(_container())
+    assert (a.geom_total, a.geom_with_so, a.geom_with_so_novel, a.complete) == \
+        (two.geom_total, two.geom_with_so, two.geom_with_so_novel, two.complete)
+    assert RS.SO_TABLE_ENTRIES == PO.TABLE_ENTRIES == 6 and RS.MAX_SO_PARTS == 15
+
+
+def test_a_palette_only_such_an_entry_names_is_unbound_and_its_verdict_says_why():
+    blob = _seven()
+    pal = _palette(blob)
+    assert pal.binders == () and not pal.shared
+    assert pal.shared_reason.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)")
+    assert "NAMED WITHOUT BEING BOUND: record %#x entry 6" % _record_at(blob) in pal.shared_reason
+    assert "DERIVED PRIVATE" not in pal.shared_reason
+    # THE CONTROL: the same palette named by entry 5 -- the last one inside the table -- is bound
+    bound = _palette(_seven(parts=SEVEN[:5] + (SEVEN[6],), part_bytes=(0, 5)))
+    assert bound.shared_reason.startswith("DERIVED PRIVATE: exactly one GEOM model")
+    assert "NAMED WITHOUT" not in bound.shared_reason
+
+
+def test_at_incomplete_coverage_the_same_palette_is_SHARED_UNKNOWN_and_names_the_entry():
+    """ef130's own case, on the fixture: one GEOM block carries no record, so nothing can be ruled
+    out.  The sentence may not say *no record names this cell* -- one does."""
+    blob = _seven()
+    half = dataclasses.replace(RS.attribution(blob), geom_total=RS.attribution(blob).geom_total + 1)
+    pal = _palette(blob, attrib=half)
+    assert pal.shared and pal.binders == ()
+    assert pal.shared_reason.startswith("SHARED-UNKNOWN: no `so` record binds this cell")
+    assert "NAMED WITHOUT BEING BOUND" in pal.shared_reason and "entry 6" in pal.shared_reason
+    # ...and a palette nothing names keeps the sentence it always had
+    bare = dataclasses.replace(half, bindings=[], past_table=())
+    other = _palette(blob, attrib=bare)
+    assert other.shared_reason.startswith("SHARED-UNKNOWN: no `so` record names this cell")
+    assert "NAMED WITHOUT" not in other.shared_reason
+
+
+def test_the_cut_can_fail_lift_it_and_the_false_verdict_comes_back(monkeypatch):
+    blob = _seven()
+    monkeypatch.setattr(RS, "SO_TABLE_ENTRIES", RS.MAX_SO_PARTS + 1)
+    assert RS.attribution(blob).past_table == ()
+    assert _palette(blob).shared_reason.startswith("DERIVED PRIVATE: exactly one GEOM model")
+
+
+def test_a_seven_entry_record_reads_on_every_texel_scope_as_its_first_six_entries(measured):
+    """The cut is at the one place a binding is minted, so the texel lanes get it too: channel A
+    reads the array as a set, and an entry no draw goes through is not a member of it."""
+    seven, six = _seven(), _seven(parts=SEVEN[:6])
+    scopes = (RP.CENSUS_CHANNELS, RP.LICENSED_CHANNELS, RP.DISPLACED_CHANNELS, RP.EDIT_CHANNELS)
+    for ch in scopes:
+        assert _verdicts(seven, ch) == _verdicts(six, ch), ch
+    measured(seven, entries=7)
+    assert _record_at(six) == _record_at(seven)
+    assert _verdicts(seven, RP.EDIT_CHANNELS) == _verdicts(six, RP.EDIT_CHANNELS)
+    assert sorted(m.entry for m in RP.part_models(seven, EFFECT)) == list(range(PO.TABLE_ENTRIES)), \
+        "a reader per entry the part byte reaches, and none for the seventh"
+
+
 # ============================================================================ the corpus
+@needs_corpus
+def test_THE_CORPUS_one_entry_lies_past_the_table_and_one_palette_verdict_moved():
+    """649 binding entries are stored in the corpus and 648 are bindings.  The one that is not is
+    ef130's seventh, and the one verdict it carried was false: a palette no draw reads through."""
+    past, n = [], 0
+    for path in sorted(CORPUS.glob("ef*.bytes")):
+        if not re.fullmatch(r"ef\d{3}\.bytes", path.name):
+            continue
+        a = RS.attribution(path.read_bytes(), include_direct=True)
+        n += len(a.bindings)
+        past += [(int(path.name[2:5]), b.record_at, b.slot, b.cell, b.entries) for b in a.past_table]
+    assert past == [(130, 0x29cf8, 6, (112, 244), 16)]
+    assert n == 648
+    blob = (CORPUS / "ef130.bytes").read_bytes()
+    pals = {p.name: p for p in RS.palette_map(blob).palettes}
+    dead = pals["pal.s0.x112_y244.e16"]
+    assert dead.shared and dead.binders == ()
+    assert dead.shared_reason.startswith("SHARED-UNKNOWN: no `so` record binds this cell")
+    assert "record 0x29cf8 entry 6" in dead.shared_reason
+    assert sorted(k for k, p in pals.items() if p.shared_reason.startswith("DERIVED PRIVATE")) == [
+        "pal.s0.x0_y245.e256", "pal.s0.x0_y246.e256", "pal.s0.x128_y244.e16", "pal.s0.x64_y244.e16",
+        "pal.s0.x80_y244.e16", "pal.s0.x96_y244.e16"]
+    # THE OTHER WITNESS: every palette a live entry of that record names is read by a draw of the
+    # effect, and the seventh's is read by none, on any roll of the census
+    from ff9mapkit.summons import draw_census as DC
+    read = {(r[5], r[6]) for r in DC._READ_CLUT_ROWS if r[0] == 130}
+    live = {b.cell for b in RS.attribution(blob).bindings if b.record_at == 0x29cf8}
+    assert len(live) == 6 and live <= read and (112, 244) not in read
+
+
 @needs_corpus
 def test_THE_CORPUS_what_so_part_moves_on_the_edit_surface_and_nowhere_else():
     """The delta, re-rolled from the 28 containers that hold a measured record -- the only ones the

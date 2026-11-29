@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-reskin`: one palette read as private on a binding nothing draws through (ef130)
+- **What was wrong.** ef130's palette `pal.s0.x112_y244.e16` read `DERIVED PRIVATE: exactly one GEOM model binds
+  this cell`. The binding it rested on is the seventh entry of a seven-entry record, and the game's effect code
+  keeps six entries per model: faces that ask for the seventh are drawn with none of the record's entries. Nothing
+  the effect draws reads that palette, so recolouring it would have changed nothing on screen, with no error.
+- **What it reads now.** `SHARED-UNKNOWN`, with the entry named in the reason (`NAMED WITHOUT BEING BOUND: record
+  0x29cf8 entry 6`). A spec that enables that palette now needs `acknowledge_shared = true`.
+- **How far it reaches.** An entry at index 6 or above is no longer a binding anywhere in the kit. The game has
+  one such entry. One palette verdict moved in 372 effects; no texel page moved at any reading.
+- **For toolkit developers.** `reskin.SO_TABLE_ENTRIES` (the value is `part_order.TABLE_ENTRIES`); `attribution`
+  files such entries in `Attribution.past_table` instead of `bindings`. The corpus binding count is 648 of 649
+  stored entries.
+
 ### Changed — `summon-reskin`: the faces of a multi-part effect model are now readers (85 more pages)
 - **What was measured.** An effect model's binding record can name several texture pages and palettes, and each
   face of the model carries a part byte. Which entry a face draws with had never been measured, so the kit treated

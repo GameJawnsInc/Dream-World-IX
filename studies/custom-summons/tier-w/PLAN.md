@@ -538,8 +538,12 @@ scenery must be re-authored *together*.
   8 never. Boards that pin the default surface re-pinned with the old values beside the new
   (`SO-ORDER.md` section 11 has the table); `render_target.SURFACE_15BPP` 22 -> 27,
   `scroll_blit.EDIT_SURFACE_CELLS` 208 -> 237, channel D's reach 1,668 -> 1,602.
-  **⚠ STILL OPEN: ef130's false `DERIVED PRIVATE` on `pal.s0.x112_y244.e16` (a CLUT-lane verdict, not
-  part of the question the owner answered); and no `so-part` page has been painted and cast.**
+  **ef130's false `DERIVED PRIVATE`, FIXED the same day on a second yes:** `reskin.attribution` no
+  longer hands out an entry at index 6 or above (`SO_TABLE_ENTRIES`; it goes to
+  `Attribution.past_table`), at every scope. One verdict moved in the corpus -- ef130
+  `pal.s0.x112_y244.e16` reads `SHARED-UNKNOWN` and names the entry -- and no texel surface. Bindings
+  649 -> 648; `w6b3_gates` G7 and `so_order_gates` O8 re-cut.
+  **⚠ STILL OPEN: no `so-part` page has been painted and cast.**
   **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's
