@@ -340,12 +340,15 @@ def test_a_killed_suite_still_names_what_failed_before_the_kill(tmp_path):
     ancestor of the suite and the log (the two-token drift)."""
     cmd, env, results, suite = _stub_suite(tmp_path)
     assert "-p" in cmd and ng.PLUGIN_NAME in cmd, "the plugin must load through -p, from PLUGIN_DIR on PYTHONPATH"
-    lines = []
+    lines, cut = [], []
     with pytest.raises(subprocess.TimeoutExpired):
         # cwd = the suite (no ini: pytest's rootdir is the common ancestor of cwd and the args), so a correct worker
         # roots at suite/ -- and the two-token drift roots it at tmp_path, the ancestor of the suite and the log
-        ng.run(cmd, lines.append, cwd=suite, env=env, timeout=20, tee_to=tmp_path / "run.log")
-    got = ng.parse_results(results)
+        ng.run(cmd, lines.append, cwd=suite, env=env, timeout=20, tee_to=tmp_path / "run.log",
+               before_kill=lambda: cut.append(ng.file_size(results)))
+    # read as main() reads a killed run: only what was written before the kill began (the race is its own test, below)
+    assert len(cut) == 1 and cut[0] > 0
+    got = ng.parse_results(results, upto=cut[0])
     assert got["finished"] is False
     assert got["failed_ids"] == ["test_stub.py::test_bad"], (got, (tmp_path / "run.log").read_text())
     assert got["error_ids"] == ["test_stub.py::test_setup_err"]
@@ -430,9 +433,71 @@ def test_main_names_failures_on_both_paths():
     # timeout branch (where the summary never printed), and also on a complete run
     assert "cmd += extra" in _SRC and "plugin_args(results, env, log)" in _SRC
     timeout_branch = _SRC[_SRC.index("except subprocess.TimeoutExpired:\n            entry[\"result\"] = \"timeout\""):]
-    assert timeout_branch.index("parse_results(results)") < timeout_branch.index("return 1")
+    assert timeout_branch.index("parse_results(results, upto=cut[0] if cut else None)") < timeout_branch.index("return 1")
     assert "parse_short_summary(suite_log)" in _SRC
     assert "kill_tree(p.pid, log)" in _SRC
+
+
+# ---- THE KILL WRITES ROWS OF ITS OWN: a killed run names what failed BEFORE the kill, not what was in flight -----------
+def test_a_row_the_kill_itself_caused_is_not_in_the_killed_runs_names(tmp_path):
+    """THE RACE (2026-11-28; it had redded this file's own kill test once in ten runs, and once in the 11-10 nightly).
+    ``taskkill /T`` takes the xdist workers before the controller. A controller that outlives its worker by a few
+    milliseconds sees a crashed worker and records the test it was RUNNING as failed -- a ``???`` row for a test that
+    had not failed. On a real killed night that is up to one innocent test per worker in ``failed_ids``.
+
+    Here the race is made certain instead of occasional: the pre-kill hook takes the cut, then kills the hung worker
+    ALONE and waits for the controller to write its crash row. The whole log must show the innocent test as failed
+    (or this test proved nothing); the log read up to the cut must not."""
+    if importlib.util.find_spec("xdist") is None:
+        pytest.skip("needs pytest-xdist: without workers there is no controller to outlive one")
+    import signal
+    cmd, env, results, suite = _stub_suite(tmp_path)
+    cut, lines = [], []
+
+    def before_kill():
+        cut.append(ng.file_size(results))
+        pid = int((tmp_path / "worker.pid").read_text())
+        os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)   # on Windows SIGTERM is TerminateProcess
+        deadline = time.time() + 20
+        while '"???"' not in results.read_text(encoding="utf-8", errors="replace") and time.time() < deadline:
+            time.sleep(0.05)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        ng.run(cmd, lines.append, cwd=suite, env=env, timeout=20, tee_to=tmp_path / "run.log", before_kill=before_kill)
+    whole = ng.parse_results(results)
+    assert "test_stub.py::test_hangs" in whole["failed_ids"], \
+        ("the race did not reproduce -- the controller wrote no crash row, so this test proved nothing", whole)
+    got = ng.parse_results(results, upto=cut[0])
+    assert got["failed_ids"] == ["test_stub.py::test_bad"] and got["error_ids"] == ["test_stub.py::test_setup_err"]
+    assert got["passed"] == 1 and got["failed"] == 1 and got["finished"] is False
+
+
+def test_parse_results_reads_only_up_to_the_cut(tmp_path):
+    # the cut is a BYTE offset, and a row the cut tears in half is skipped like any other torn line
+    p = tmp_path / "r.results.jsonl"
+    first = json.dumps({"id": "t/a.py::bad", "w": "call", "o": "failed", "d": 1.0}) + "\n"
+    late = json.dumps({"id": "t/a.py::in_flight", "w": "???", "o": "failed", "d": 0.0}) + "\n"
+    p.write_bytes((first + late + json.dumps({"ev": "finish", "exitstatus": 1, "collected": 2}) + "\n").encode("utf-8"))
+    assert ng.parse_results(p)["failed_ids"] == ["t/a.py::bad", "t/a.py::in_flight"] and ng.parse_results(p)["finished"]
+    for upto in (len(first.encode("utf-8")), len(first.encode("utf-8")) + 9):
+        got = ng.parse_results(p, upto=upto)
+        assert got["failed_ids"] == ["t/a.py::bad"] and got["finished"] is False and "suite_collected" not in got
+    assert ng.parse_results(p, upto=0)["failed_ids"] == [] and ng.file_size(tmp_path / "absent") == 0
+
+
+def test_run_takes_the_cut_before_it_kills_anything(tmp_path):
+    """The hook must fire after the timeout and BEFORE the kill: called after, it measures the kill's own rows too.
+    main() must pass it for the suite and read the killed run's log up to it."""
+    events = []
+    with pytest.raises(subprocess.TimeoutExpired):
+        ng.run([sys.executable, "-c", "import time; time.sleep(60)"], events.append, timeout=1,
+               tee_to=tmp_path / "run.log", before_kill=lambda: events.append("CUT"))
+    assert events.count("CUT") == 1
+    if os.name == "nt":
+        assert events.index("CUT") < next(i for i, e in enumerate(events) if e.startswith("taskkill")), events
+    src_run = _SRC[_SRC.index("def run(cmd, log"):_SRC.index("def file_size(")]
+    assert src_run.index("before_kill()") < src_run.index("kill_tree(p.pid, log)") < src_run.index("p.kill()")
+    assert "before_kill=lambda: cut.append(file_size(results)))" in _SRC
 
 
 # ---- THE ALONE RE-RUN: a failure that passes alone is a flake, not a red (2026-11-28) ---------------------------------

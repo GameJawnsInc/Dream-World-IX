@@ -113,6 +113,15 @@ results log is missing.
 - **A timeout kills the whole tree** with `taskkill /T /F`. `Popen.kill` killed only the `py` launcher.
   On 2026-11-08 the xdist workers kept writing the suite log for three more minutes and kept tripping
   benchguard.
+- **The kill writes rows of its own, and a `timeout` row does not read them.** `taskkill /T` takes the
+  xdist workers before the controller. A controller that outlives its worker by a few milliseconds sees
+  a crashed worker and records the test it was only *running* as failed: a `???` row for a test that
+  had not failed (measured 2026-11-28: the row lands 60 ms after the worker dies). So the gate notes the
+  results log's size when the timeout expires, before it kills anything, and reads a killed run's names
+  only up to there. Without that a killed night could name up to one innocent test per worker. The race
+  redded the gate's own kill test about once in ten runs, and once in the 11-10 nightly;
+  `test_nightly_gate.py` now forces it (kills the hung worker alone, waits for the crash row) and checks
+  the cut leaves that row out.
 - Proven 2026-11-08: a narrowed run on a stub suite with `--timeout-min 0.75` was killed and its ledger
   row named the one failure and the one setup error (`finished: false`). Do the same to re-check:
   `--pytest-args "<stub dir>/test_x.py --dist loadfile" --workers 2 --timeout-min 0.75`. A narrowed row

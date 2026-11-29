@@ -179,9 +179,11 @@ def kill_tree(pid: int, log) -> None:
     log(f"taskkill /T /F /PID {pid}: rc={p.returncode} {(p.stdout or p.stderr).strip()[:300]}")
 
 
-def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
+def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None, before_kill=None):
     """Run a child, streaming combined output to the run log (and optionally a separate file). On ``timeout`` the
-    WHOLE process tree is killed (:func:`kill_tree`) and ``subprocess.TimeoutExpired`` is raised, as before."""
+    WHOLE process tree is killed (:func:`kill_tree`) and ``subprocess.TimeoutExpired`` is raised, as before.
+    ``before_kill`` is called once the timeout has expired and BEFORE anything is killed: the last moment at which
+    what the child has written is still its own account, not the kill's (:func:`file_size` is what main() takes)."""
     log(f"$ {' '.join(str(c) for c in cmd)}" + (f"   (cwd={cwd})" if cwd else ""))
     sink = open(tee_to, "a", encoding="utf-8", errors="replace") if tee_to else log.fh
     try:
@@ -190,6 +192,8 @@ def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
         try:
             return p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
+            if before_kill is not None:
+                before_kill()
             kill_tree(p.pid, log)
             p.kill()
             try:
@@ -200,6 +204,14 @@ def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
     finally:
         if tee_to:
             sink.close()
+
+
+def file_size(path: Path) -> int:
+    """``path``'s size in bytes now; 0 when it does not exist (yet)."""
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
 
 
 def child_env() -> dict:
@@ -406,7 +418,7 @@ def plugin_args(results: Path, env: dict, log):
     return ["-p", PLUGIN_NAME, f"--gate-results={results}"]
 
 
-def parse_results(path: Path) -> dict:
+def parse_results(path: Path, upto=None) -> dict:
     """Read a results log into ledger fields, counting REPORTS the way pytest's own summary line does: a failed call
     (or an xdist worker crash, phase ``???``) is ``failed``; a failed setup or teardown, or a collection error, is
     ``error``; ``completed`` is how many distinct tests reached an outcome; ``finished`` is False when the
@@ -414,11 +426,17 @@ def parse_results(path: Path) -> dict:
     ``worker_busy_s`` sums it per xdist worker (a wide spread is a scheduling tail, not a slow suite). ``rootdir`` is
     what the ids are relative to (the start record's) and ``suite_collected`` is how many tests the session itself
     collected (the finish record's); both are absent on a log an older plugin wrote. Torn or non-JSON lines (a kill
-    mid-write) are skipped. ``{}`` when the file is absent."""
+    mid-write) are skipped. ``{}`` when the file is absent.
+
+    ``upto`` reads only the first ``upto`` bytes: the log as it stood when a kill BEGAN. ``taskkill /T`` takes the
+    workers before the xdist controller, and a controller that outlives its worker by a few milliseconds records the
+    test that worker was merely RUNNING as a crash -- a ``???`` failed row for a test that had not failed (measured
+    2026-11-28: the row lands 60 ms after the worker dies). A killed night has up to one such test per worker."""
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        data = path.read_bytes()
     except OSError:
         return {}
+    lines = (data if upto is None else data[:upto]).decode("utf-8", errors="replace").splitlines()
     counts, failed, errors, done, per_file, per_worker = {}, [], [], set(), {}, {}
     finished, rootdir, suite_collected = False, None, None
     for ln in lines:
@@ -858,12 +876,16 @@ def main() -> int:
             entry["results_log"] = str(results)
         prune_results(results.parent)
         suite_t0 = time.time()
+        cut = []                                               # the results log's size when the kill BEGAN
         try:
-            rc = run(cmd, log, cwd=kit, env=env, timeout=args.timeout_min * 60, tee_to=suite_log)
+            rc = run(cmd, log, cwd=kit, env=env, timeout=args.timeout_min * 60, tee_to=suite_log,
+                     before_kill=lambda: cut.append(file_size(results)))
         except subprocess.TimeoutExpired:
             entry["result"] = "timeout"
             entry["timeout_min"] = args.timeout_min
-            got = parse_results(results)
+            # only what was written BEFORE the kill: the kill itself makes the controller record each in-flight
+            # test as a crash, and a timeout row that names those sends its triage after tests that never failed
+            got = parse_results(results, upto=cut[0] if cut else None)
             got.pop("rootdir", None)                           # the re-run's input, not a ledger field
             entry.update(got)
             log(f"suite exceeded {args.timeout_min} min -- killed after {got.get('completed', '?')} of "
