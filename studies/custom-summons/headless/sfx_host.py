@@ -28,12 +28,18 @@ model: LOAD_IMAGE (100) writes it, STORE_IMAGE (101) reads it back into the plug
 (102) and non-screen ``DR_MOVE`` prims move it.
 
 Eight actors stand where the stock DEBUG ROOM puts them (``SFX.InitBattleParty`` isDebugMode arm:
-``btl_id = 1 << i``, players 0-3) -- at the origin, with one bone per actor at its position. Every
-animation is ``motion_frames`` long. THAT is the one calibrated parameter: the plugin waits on the
-caster's animation before an effect's program starts, and ``motion_frames = 1`` reproduces the
-archived in-game s53 Bahamut cast exactly (every authored H change on its frame, the creature's first
-frame on f82 -- ``hx_gates.py`` HX1, with HX2 proving the comparison can fail). Positions matter for
-WHERE prims land on screen, not for timing.
+``btl_id = 1 << i``, players 0-3) -- at the origin, with one bone per actor at its position.
+Positions matter for WHERE prims land on screen, not for timing.
+
+THE REQUEST IS THE GAME'S (``request_for``, ``signal_start``): an SFXRework cast sets ``flgs`` bit 0, which
+makes the native program skip its own caster channel, and the engine then sends a start signal an
+enemy's effect waits on. Until 2026-11-28 this host sent ``flgs = 0``: every program ran its channel
+first, which drew a caster burst no cast has (f5-44) and put the effects that wait on it 19 frames late
+(``tier-w/CAST-BATTERY.md``). With the game's request all 21 archived casts of 12 effects align at frame
+offset 0, and Bahamut's timeline equals the archived s53 cast exactly (every authored H change on its
+frame, the creature's first frame on f82 -- ``hx_gates.py`` HX1, with HX2 proving the comparison can
+fail). In LEGACY mode (``flgs = 0``, the SFXRework=0 engine's request) the channel runs and waits on the
+caster's animation, ``motion_frames`` long: that is HX2's wrong host.
 
 NOT modelled: Unity (prims are DATA, not pixels -- rasterising them is ``SFXRender``'s open-source
 job), the battle background, the managed ``.seq`` layer (under SFXRework the outer text sequence owns
