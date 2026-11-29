@@ -8,10 +8,15 @@ BINDS instead -- `repaint.READINGS["bound"]`: `[reskin] readership = "bound"`, `
 --readership bound`, `channels=` on `texel_page` / `export_art` / `build`.  This runner proves that
 reading is what it says:
 
-D1  THE RECOVERY.  On every corpus container the EFFECTIVE path, with every measured displacement
+D1  THE RECOVERY.  On every corpus container the displaced path, with every measured displacement
     forced to identity (`reskin.Binding.mover` answering None for the run), returns the `bound`
     reading's page set and its export-blocking refusals exactly -- so `bound` is the adoption UNDONE,
     not a third surface.  And the comparison can fail: unforced, the two readings differ (pinned).
+    ★ The displaced path is `single-part` since 2026-11-29.  The default `effective` reading also reads
+    the multi-part records' faces (`so-part`, `SO-ORDER.md` section 11), which do not go through
+    `Binding.mover`, so forcing it does not undo them.  `single-part` IS the default with that channel
+    taken out (asserted by channel set), so the chain is: effective, decline `so-part` -> single-part,
+    force the movers -> bound.
 D2  RESOLUTION, 372/372.  `texel_page(channels=bound)` returns every addressable `bound` page identical
     to the surface's and refuses every name only the effective reading resolves, saying the default
     would have licensed it; the DEFAULT `texel_page` still resolves every addressable effective page.
@@ -30,7 +35,9 @@ D5  THE CLI.  `summon-reskin export-art --readership bound` on ef407 writes a ma
     refuses, because a reading stated only on a command line would build one thing and verify another.
 D6  THE POPULATION, pinned: the containers where the readings differ, the names only one of them
     resolves, the GAINED names among the effective-only ones, and how many of the loss half's names
-    the `bound` reading hands back as pages.
+    the `bound` reading hands back as pages.  Pinned twice: `effective` against `bound` (what an author
+    declining to `bound` gives up today) and `single-part` against `bound` (the W6b-3 (iv) adoption's
+    own population, which the multi-part readers must not have moved).
 
 Reads `C:\gd\SCRATCH\summon-format` ONLY; exports go to a temp dir under it and are deleted -- no
 install read, no deploy, no install write, no commit.
@@ -64,6 +71,7 @@ assert os.path.normcase(os.path.abspath(RP.__file__)).startswith(os.path.normcas
 
 CORPUS = r"C:\gd\SCRATCH\summon-format"
 BOUND, EFFECTIVE = RP.READINGS["bound"], RP.READINGS["effective"]
+SINGLE = RP.READINGS["single-part"]
 LANES = {"indexed": (4, 8), "direct15": (15,)}
 CAST_SPEC = os.path.join(_HERE, "ef407_gain.toml")
 #: the zebra cast's patched container, rebuilt on THE UPLOAD WALK's page map.  The cast itself ran as
@@ -73,14 +81,23 @@ CAST_SHA_PREFIX = "53d93424"
 GAIN_CELL, LOSS_CELL = "cell.s0.x704_y256", "cell.s0.x640_y384"
 
 # THE POPULATION PINS (D6), measured by this runner's own walk
-PIN_DIFFERING_CONTAINERS = 29
-PIN_BOUND_ONLY = 72
-PIN_EFFECTIVE_ONLY = 52
-PIN_GAINED = 43
+#: `effective` against `bound`.  (29, 72, 52, 43) until 2026-11-29, when the default gained the multi-part
+#: records' readers: 16 more containers differ, 76 more names resolve only on the default, and 7 fewer only
+#: on `bound` (cells the displacement left readerless that a multi-part record's faces read).
+PIN_DIFFERING_CONTAINERS = 45
+PIN_BOUND_ONLY = 65
+PIN_EFFECTIVE_ONLY = 128
+PIN_GAINED = 78
 #: the LOSS half on the effective reading (`displaced-readerless` + `-substituted` names) and how many of
-#: them the `bound` reading resolves -- the cells declining the gain half hands back as pages
-PIN_LOSS_NAMES = 55
-PIN_LOSS_RESOLVED_ON_BOUND = 54
+#: them the `bound` reading resolves -- the cells declining the gain half hands back as pages.  (55, 54)
+#: until 2026-11-29.
+PIN_LOSS_NAMES = 52
+PIN_LOSS_RESOLVED_ON_BOUND = 47
+#: `single-part` against `bound` -- the adoption's own population, as it was pinned before the multi-part
+#: readers.  `(containers, bound-only names, single-part-only names, GAINED among them)` and the loss half.
+#: These are the numbers above as they stood; they must not move.
+PIN_SINGLE = (29, 72, 52, 43)
+PIN_SINGLE_LOSS = (55, 54)
 
 _FAILS: List[str] = []
 
@@ -182,13 +199,15 @@ def _walk() -> Dict[int, dict]:
             try:
                 lp, lr = RP.scenery_surface(blob, ef, channels=BOUND)
                 ep, er = RP.scenery_surface(blob, ef, channels=EFFECTIVE)
+                sp, sr = RP.scenery_surface(blob, ef, channels=SINGLE)
                 with _Identity():
-                    ip, ir = RP.scenery_surface(blob, ef, channels=EFFECTIVE)
+                    ip, ir = RP.scenery_surface(blob, ef, channels=SINGLE)
             except Exception as exc:                              # a container the lane cannot read
                 row["err"] = "%s: %s" % (type(exc).__name__, exc)
                 _WALK[ef] = row
                 continue
-            row.update(bound=(lp, lr), eff=(ep, er), ident=(ip, ir))
+            row.update(bound=(lp, lr), eff=(ep, er), single=(sp, sr), ident=(ip, ir),
+                       single_pop=_population(lp, lr, sp, sr))
             t2 = time.time()
             with _SurfaceCache(blob):
                 row["resolve"] = _resolve(blob, ef, lp, lr, ep, er)
@@ -242,6 +261,18 @@ def _resolve(blob, ef, lp, lr, ep, er) -> dict:
     out.update(eff_only=eff_only, bound_only=bound_only, gained=gained, loss=loss,
                loss_on_bound=[n for n in loss if n in la])
     return out
+
+
+def _population(lp, lr, xp, xr) -> dict:
+    """D6's population for a reading other than the default, read off the two surfaces: the names only
+    one of (it, `bound`) resolves, the GAINED ones among its own (the surface's own hazard record), and
+    the loss half."""
+    la, xa = _addressable(lp, lr), _addressable(xp, xr)
+    x_only, bound_only = sorted(set(xa) - set(la)), sorted(set(la) - set(xa))
+    gained = sum(1 for n in x_only if xa[n].hazards is not None and xa[n].hazards.displaced_gained)
+    loss = sorted({r.name for r in xr if r.klass in _LOSS})
+    return dict(x_only=x_only, bound_only=bound_only, gained=gained, loss=loss,
+                loss_on_bound=[n for n in loss if n in la])
 
 
 def _export(blob, ef, lp, lr, ep, er, tmp) -> dict:
@@ -305,11 +336,17 @@ def d1_recovery() -> None:
     differ = [ef for ef, r in rows
               if [_ident(p) for p in r["eff"][0]] != [_ident(p) for p in r["bound"][0]]
               or _blocking(r["eff"][1]) != _blocking(r["bound"][1])]
-    print("   %d containers; identity-forced effective == bound on %d; unforced they differ on %d"
-          % (len(w), same, len(differ)))
+    differ_single = [ef for ef, r in rows
+                     if [_ident(p) for p in r["single"][0]] != [_ident(p) for p in r["bound"][0]]
+                     or _blocking(r["single"][1]) != _blocking(r["bound"][1])]
+    print("   %d containers; identity-forced single-part == bound on %d; unforced, effective differs "
+          "from bound on %d and single-part on %d" % (len(w), same, len(differ), len(differ_single)))
     chk("D1 the corpus is the 372 and every container reads", (len(w), errs), (372, []))
-    chk("D1 identity-forced effective == bound, pages + export-blocking refusals", same, len(rows))
-    chk("D1 the comparison can fail: unforced, the readings differ", bool(differ), True)
+    chk("D1 identity-forced single-part == bound, pages + export-blocking refusals", same, len(rows))
+    chk("D1 single-part is the default with the multi-part readers declined, by channel set",
+        tuple(c for c in EFFECTIVE if c != "so-part"), SINGLE)
+    chk("D1 the comparison can fail: unforced, the readings differ",
+        (bool(differ), bool(differ_single)), (True, True))
     # the forcing really reached the surface: no displaced readership survives it
     leak = [ef for ef, r in rows if any(p.readership == "displaced" for p in r["ident"][0])]
     chk("D1 the forced run carries no displaced reader", leak, [])
@@ -461,15 +498,23 @@ def d6_population() -> None:
         (PIN_DIFFERING_CONTAINERS, PIN_BOUND_ONLY, PIN_EFFECTIVE_ONLY, PIN_GAINED))
     chk("D6 the loss half handed back", (loss, loss_back),
         (PIN_LOSS_NAMES, PIN_LOSS_RESOLVED_ON_BOUND))
+    pops = [r["single_pop"] for _ef, r in rows]
+    single = (sum(1 for p in pops if p["x_only"] or p["bound_only"]), sum(len(p["bound_only"]) for p in pops),
+              sum(len(p["x_only"]) for p in pops), sum(p["gained"] for p in pops))
+    single_loss = (sum(len(p["loss"]) for p in pops), sum(len(p["loss_on_bound"]) for p in pops))
+    print("   single-part against bound: %d containers, %d names only bound resolves, %d only single-part "
+          "(%d GAINED); loss half %d, %d back on bound" % (single + single_loss))
+    chk("D6 single-part against bound: the adoption's own population has not moved", single, PIN_SINGLE)
+    chk("D6 single-part against bound: its loss half", single_loss, PIN_SINGLE_LOSS)
 
 
 GATES = [
-    ("D1", "THE RECOVERY -- identity-forced effective == bound, 372/372", d1_recovery),
+    ("D1", "THE RECOVERY -- identity-forced single-part == bound, 372/372", d1_recovery),
     ("D2", "RESOLUTION -- texel_page on both readings, every name, 372/372", d2_resolution),
     ("D3", "EXPORT -- export_art on both readings and both lanes, 372/372", d3_export),
     ("D4", "BUILD -- ef407's gain cast and its loss cell, on both readings", d4_build),
     ("D5", "THE CLI -- export-art --readership bound, and plan reading the spec", d5_cli),
-    ("D6", "THE POPULATION -- what the two readings disagree on, pinned", d6_population),
+    ("D6", "THE POPULATION -- what the readings disagree with `bound` on, pinned", d6_population),
 ]
 
 

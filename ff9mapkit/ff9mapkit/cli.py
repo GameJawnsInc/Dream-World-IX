@@ -3038,7 +3038,7 @@ _SUMMON_EDIT_ACTIONS = ("scaffold", "plan", "build", "verify", "deploy", "revert
 #: that does not.
 _SUMMON_ART_LANES = ("indexed", "rgba", "direct15", "paint")
 #: ...and `--readership`'s, likewise literal and PINNED EQUAL to `repaint.READINGS` by a test.
-_SUMMON_READINGS = ("effective", "bound")
+_SUMMON_READINGS = ("effective", "single-part", "bound")
 
 
 class _SummonEditUsage(Exception):
@@ -10112,7 +10112,11 @@ def build_parser() -> argparse.ArgumentParser:
                           "no error. `bound` DECLINES that: the cell each record BINDS, the "
                           "pre-adoption reading, where a gained cell refuses as it used to (and 54 "
                           "of the 55 cells the displacement empties are pages again, behind the "
-                          "build's second-array gate). export-art: the reading the art "
+                          "build's second-array gate). `single-part` is `effective` with the "
+                          "MULTI-PART effect models declined: by default the faces of a model whose "
+                          "binding record names several texture entries are readers too (85 corpus "
+                          "pages exist only that way, none of them cast in game), and this reading "
+                          "is the edit surface without them. export-art: the reading the art "
                           "and scaffold are written under (the scaffold states it as [reskin] "
                           "readership). plan/build/verify/deploy: a CHECK -- the spec's own "
                           "`readership` decides, and a mismatch refuses")

@@ -517,9 +517,29 @@ scenery must be re-authored *together*.
   a binding no draw goes through; and one model (ef094 / ef154 / ef237) takes the second pair's v half
   and no u half. Nine records are never drawn and are not measured. A dry run of a promotion: all 142
   displaced multi-part slots become modelled, none breaks the intra-page law, and the edit surface would
-  read 374 / 2,375 for 289 / 2,453. **`ORDER_UNMEASURED`, `Binding.mover` and every default verdict are
-  as shipped. ⚠ OPEN, owner decisions (`SO-ORDER.md` section 10): promote or not; at which scope; the
-  nine undrawn records; the false verdict on ef130; the constant's now-stale wording.**
+  read 374 / 2,375 for 289 / 2,453. At that point nothing was promoted.
+  **★★ PROMOTED AT THE EDIT SCOPE ONLY, the same day, on the owner's word (`SO-ORDER.md` section 11).**
+  A new channel `"so-part"` on `EDIT_CHANNELS`: a multi-part record's faces are readers, one per array
+  entry, routed by their part byte (`repaint.part_models`), behind the table of the 117 records the
+  measurement drew (`summons/part_order.py`; the nine undrawn records, `effect is None` and any entry
+  at index 6 or above contribute nothing). Census 249 / 2,487 and licensed 300 / 2,499 are unmoved, and
+  the edit surface as it was is the named, frozen `DISPLACED_CHANNELS` (289 / 2,453; `u1_gates` U7 and
+  the W6b-3 (iv) kit tests read it by name). The shipped edit surface is **374 / 2,375**: 90 cells in 24
+  containers, 85 more pages, 78 fewer refusals; 131 of the 142 displaced multi-part pairs modelled.
+  Readers are identified by (GEOM, entry), and single-part readers keep the lead in a cell's reader
+  list, so no page a single-part reader led changes depth or key (2 readerless pages are re-keyed:
+  ef261 and ef438 `cell.s0.x448_y384`). `ORDER_UNMEASURED` is renamed `ORDER_CLAUSE` and rewritten.
+  Held to a second join built in the study, cell for cell (`so_order_gates` O9, 0 differ).
+  A third reading, `readership = "single-part"`, is the default with `so-part` declined
+  (`READINGS["single-part"] == DISPLACED_CHANNELS`): `leviathan_drawn.toml` states it, because its cell
+  gained a multi-part reader whose picture spans four cells, and rebuilds its staged container on it.
+  Held to the draw census (`screen_gates` C3): of the 85 new pages the draws read 69 at their own
+  depth only, 8 at that depth and another (the drawn-conflict gate holds them), 0 only at another,
+  8 never. Boards that pin the default surface re-pinned with the old values beside the new
+  (`SO-ORDER.md` section 11 has the table); `render_target.SURFACE_15BPP` 22 -> 27,
+  `scroll_blit.EDIT_SURFACE_CELLS` 208 -> 237, channel D's reach 1,668 -> 1,602.
+  **⚠ STILL OPEN: ef130's false `DERIVED PRIVATE` on `pal.s0.x112_y244.e16` (a CLUT-lane verdict, not
+  part of the question the owner answered); and no `so-part` page has been painted and cast.**
   **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's

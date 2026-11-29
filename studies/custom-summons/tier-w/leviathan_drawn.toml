@@ -21,8 +21,16 @@
 #
 # Cast from the bench: Steiniv -> Rune -> "Stock Leviathan" (row 206, the only 7 MP row).
 
+# THE READING THIS WAS CAST UNDER, STATED (inserted 2026-11-29; nothing below this block moved).  The cast
+# was built on the edit surface as it stood before the order of a multi-part `so` record's array was
+# measured.  On today's default that surface also reads the multi-part records' faces (`so-part`,
+# `SO-ORDER.md` section 11), and this cell has one: GEOM 0xa0830 entry 1, 8bpp through CLUT (0,245) --
+# the depth and palette the cast read in game.  Its picture spans four cells, so the default reading would
+# oblige this one-cell mark to name all four.  `single-part` is the surface the cast was made on, and on
+# it this spec rebuilds the staged container byte for byte.
 [reskin]
 effect = 179
+readership = "single-part"
 label  = "ef179-channel-d-drawn-zebra"
 expect_sha256 = "701cb0ead80f29aa70884c14b09c8aeb68430aee0f50ebe8b6ac8001d3f7f441"
 

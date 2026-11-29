@@ -30,9 +30,11 @@ over all 372 containers, 0 errors). **66 containers render into the target.** Of
 page) pairs read at 15bpp, 70 read the target, 88 the blur texture, 13 the ground capture and 10 VRAM
 (Stop's hard-coded page, Carbuncle's four gem variants read before -- or without -- a target, a
 reserved depth-3 page, and four rows on three effects the port does not model, :data:`UNPORTED`).
-Against the texel edit surface (:data:`SURFACE_15BPP`): **every one of the 22 default-surface 15bpp
-cells reads NEVER_VRAM**, and so do 79 of the 87 reachable with every acknowledgement. The cast record
-agrees three times out of three (:data:`CASTS`).
+Against the texel edit surface (:data:`SURFACE_15BPP`): **every one of the 27 default-surface 15bpp
+cells reads NEVER_VRAM**, and so do 82 of the 90 reachable with every acknowledgement. (22 and 79 of 87
+until 2026-11-29: the default surface gained five 15bpp pages when the multi-part ``so`` records' faces
+became readers, ``"so-part"``, and all five read NEVER_VRAM too.) The cast record agrees three times out
+of three (:data:`CASTS`).
 
 THE TWO CAST PATHS. At Battle Speed < 3 a cast runs live through ``SFXDataMesh.Runtime`` -- the path the
 headless host ports, and the one the census measures. At Speed >= 3 (``UseCamera`` false,
@@ -51,7 +53,7 @@ sampled, only that a 15bpp read of its page could see them.
 
 CHANNEL D -- THE DEPTH A CELL IS DRAWN AT
 ----------------------------------------
-The remedy names what the target is DRAWN from, and on 20 of the 22 refusals those cells were ones the
+The remedy names what the target is DRAWN from, and on 20 of the then-22 refusals those cells were ones the
 static derivation gives no depth to (``depth-unknown``) or calls readerless (``displaced``) -- so it named
 nothing an author could paint. But the census MEASURES each feeder: the depth the drawing primitive's own
 tpage mode reads it at, and (a second run, ``_FEED_CLUT_ROWS``) the CLUT each fragment was read through.
@@ -61,9 +63,9 @@ at that depth, keyed by the lowest-addressed CLUT the draw used. A cell drawn at
 never emits. Calibrated before it was trusted (``studies/custom-summons/tier-w/drawn_gates.py`` D2): where
 the static derivation also speaks the depths agree on 13 cells and differ on 6 -- five of them a 15bpp
 reader that never reads VRAM over bytes the draw reads at 8bpp, the sixth a channel-G column bound at 4
-that the draw reads at 8 (ef499 ``x704_y384``). With the key the remedy names a paintable feeder on 14 of
-the 22 (:data:`SURFACE_15BPP_KEYED_REMEDY`), and headless a repaint of one reaches the screen through the
-target. What it cannot see is :data:`DRAWN_CAVEAT`.
+that the draw reads at 8 (ef499 ``x704_y384``). With the key the remedy names a paintable feeder on 16 of
+the 27 (:data:`SURFACE_15BPP_PAINTABLE_REMEDY` outright plus :data:`SURFACE_15BPP_KEYED_REMEDY`), and
+headless a repaint of one reaches the screen through the target. What it cannot see is :data:`DRAWN_CAVEAT`.
 
 THE SECOND HALF: EVERY DRAW, PER PAGE (:mod:`ff9mapkit.summons.draw_census`). The feeds are booked per CELL
 and only for draws INTO the target. The draw census renders every frame of all 372 containers and charges
@@ -71,10 +73,13 @@ every sampling fragment -- screen or target, before the cutout test -- to the PA
 followed through every copy.  So :func:`drawn_depth` takes the page (its container offset) and, on a
 censused container, answers from that page's reads alone: a cell is not a picture (several writers upload
 into one; the program copies bytes between cells), and a per-cell view mistakes two writers' bytes read at
-two depths for one picture read twice.  With it the channel hands out 1,668 pages in 329 containers, holds
-back 41 of the 187 the feeds alone handed out (their bytes are also read on the screen at a second depth),
-and ``repaint``'s drawn-conflict gate refuses an edit to the 78 indexed pages the draws read at a depth not
+two depths for one picture read twice.  With it the channel hands out 1,602 pages in 329 containers, holds
+back 40 of the 186 the feeds alone handed out (their bytes are also read on the screen at a second depth),
+and ``repaint``'s drawn-conflict gate refuses an edit to the 86 indexed pages the draws read at a depth not
 their own (:data:`DRAWN_CONFLICT_KEY`).  Gates ``studies/custom-summons/tier-w/screen_gates.py`` C1-C7.
+(1,668, 41 of 187 and 78 until 2026-11-29.  The multi-part ``so`` records' faces are readers on the
+default surface since then: 66 pages the channel used to hand out need no acknowledgement now, and eight
+of the pages those readers added are read by a draw at a second depth, so the conflict gate holds them.)
 
 WHY THIS IS A CACHED CONSTANT, AND WHAT PINS IT
 -----------------------------------------------
@@ -551,17 +556,25 @@ FEED_CLUT_ROWS = 371
 #: ``scenery_texel_pages`` at its defaults; ``WIDE`` adds every acknowledgement that widens resolution
 #: (program depth, array depth, displacement).  ``*_OWN_FEED``: the cells whose OWN bytes the target's
 #: draw reads at 4/8 bpp -- the only ones a 15bpp repaint reaches the screen through at all.
-SURFACE_15BPP, SURFACE_15BPP_CONTAINERS, SURFACE_15BPP_OWN_FEED = 22, 9, 8
-SURFACE_15BPP_VERDICTS = {"NEVER_VRAM": 22}
+#:
+#: ⚠ RE-DERIVED 2026-11-29, when the default surface gained the multi-part records' readers
+#: (``repaint.EDIT_CHANNELS``' ``"so-part"``): 22 / 9 / 8 became 27 / 12 / 8 (five new 15bpp pages in
+#: three more containers -- ef210, 2; ef226, 2; ef508, 1 -- none with a feed of its own), the wide
+#: surface 87 / 37 / 51 became 90 / 38 / 51, and the two ef210 pages' remedies name a cell the
+#: ``indexed`` lane hands out.
+SURFACE_15BPP, SURFACE_15BPP_CONTAINERS, SURFACE_15BPP_OWN_FEED = 27, 12, 8
+SURFACE_15BPP_VERDICTS = {"NEVER_VRAM": 27}
 #: the default-surface NEVER_VRAM cells whose remedy names a feeder the ``indexed`` lane hands out --
 #: the rest are drawn from cells the kit's own derivation refuses (depth-unknown, displaced).
-SURFACE_15BPP_PAINTABLE_REMEDY = 2
+SURFACE_15BPP_PAINTABLE_REMEDY = 4
 #: ...and the ones whose remedy names a feeder a STATED KEY hands out at the depth the target's draw
-#: reads it at -- CHANNEL D's ``acknowledge_drawn_depth``, alone or after the displacement key.  The
-#: other 8: a program-VRAM writer (ef381, 5), a feeder drawn at two depths (ef429, 2), a veto (ef447).
+#: reads it at -- CHANNEL D's ``acknowledge_drawn_depth``, alone or after the displacement key.  Of
+#: the other 11, 8 name no route -- a program-VRAM writer (ef381, 5), a feeder drawn at two depths
+#: (ef429, 2), a veto (ef447) -- and 3 read the battle-ground capture, which no cell of their
+#: container draws (ef226, 2; ef508, 1: all three pages the multi-part readers added).
 SURFACE_15BPP_KEYED_REMEDY = 12
-WIDE_15BPP, WIDE_15BPP_CONTAINERS, WIDE_15BPP_OWN_FEED = 87, 37, 51
-WIDE_15BPP_VERDICTS = {"NEVER_VRAM": 79, "UNREAD": 6, "UNPORTED": 2}
+WIDE_15BPP, WIDE_15BPP_CONTAINERS, WIDE_15BPP_OWN_FEED = 90, 38, 51
+WIDE_15BPP_VERDICTS = {"NEVER_VRAM": 82, "UNREAD": 6, "UNPORTED": 2}
 
 #: the six verdicts a cell can carry, in the order a disclosure is most to least certain of.
 NEVER_VRAM, READS_VRAM, MIXED = "NEVER_VRAM", "READS_VRAM", "MIXED"

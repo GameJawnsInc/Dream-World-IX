@@ -2634,13 +2634,14 @@ def test_every_readable_corpus_cell_round_trips_BYTE_IDENTICALLY_at_its_own_dept
         "the two channels, still separable inside it: channel G contributes 28 + 24 + 3 = 55 writer " \
         "records and `so-uv` 48 + 142 + 14 = 204.  THE CODEC IS UNTOUCHED -- every one of them " \
         "round-trips at the depth its own channel states"
-    assert (ne[4], ne[8], ne[15]) == (66, 151, 22), (
+    assert (ne[4], ne[8], ne[15]) == (74, 221, 27), (
         "...and the SHIPPED edit surface (`EDIT_CHANNELS`), where the reader join is taken on "
-        "the cell the hardware SAMPLES.  239 round-trippable writer records against the W6b-3 "
-        "scope's 259: 52 cells lose their `so-uv` page to the two DISPLACED-* classes and 70 "
-        "gain one, and the depth mix moves with them because an arriving reader brings its OWN "
-        "tpage's depth.  THE CODEC IS UNTOUCHED on either surface -- every page of both "
-        "round-trips at the depth its own channel states, which is what this test is for.")
+        "the cell the hardware SAMPLES and the multi-part records' faces are readers too.  322 "
+        "round-trippable writer records: the W6b-3 (iv) scope's 66 + 151 + 22 = 239 (52 cells "
+        "lose their `so-uv` page to the two DISPLACED-* classes and 70 gain one, against the "
+        "W6b-3 scope's 259) plus the 8 + 70 + 5 = 83 the `so-part` readers hand out.  THE CODEC "
+        "IS UNTOUCHED on either surface -- every page of both round-trips at the depth its own "
+        "channel states, which is what this test is for.")
     print("W6b identity: %d 4bpp + %d 8bpp + %d 15bpp cell views (W6b-3 scope), "
           "%d + %d + %d (edit surface), 0 mismatches"
           % (n[4], n[8], n[15], ne[4], ne[8], ne[15]))
@@ -4348,7 +4349,7 @@ def test_so_array_needs_ack_and_expect_bpp():
     assert "CHANNEL A, DISCLOSE" in r.reason and "record 0x" in r.reason
     assert "binds that column at 8 bpp" in r.reason
     assert RP.ACK_ARRAY_DEPTH in r.reason and "expect_bpp = 8" in r.reason
-    assert DA.ARRAY_CAVEAT in r.reason and DA.ORDER_UNMEASURED in r.reason
+    assert DA.ARRAY_CAVEAT in r.reason and DA.ORDER_CLAUSE in r.reason
     assert DA.ARRAY_RESIDUE_LINE in r.reason, "the second residue line, never reconciled with the first"
     # ...and NOT under census scope, where the channel was never consulted
     assert "CHANNEL A" not in {x.name: x for x in RP.scenery_surface(blob, 999)[1]}[ARRAY_CELL].reason
@@ -4361,7 +4362,8 @@ def test_so_array_needs_ack_and_expect_bpp():
                  "t", blob=blob)
     assert "states NO `expect_bpp`" in str(e.value) and RP.ACK_ARRAY_DEPTH in str(e.value)
     assert "record 0x" in str(e.value) and "slot 0" in str(e.value)
-    assert "THE ARITY IS MEASURED TWICE; THE ORDER IS NOT" in str(e.value)
+    assert "THE ARITY IS MEASURED TWICE AND THE ORDER ONCE, AND THIS CHANNEL SPENDS ONLY THE ARITY" \
+        in str(e.value)
     assert "NOTHING ABOUT CHANNEL A IS IN-GAME" in str(e.value)
 
     # (2) a MISMATCHING expect_bpp fails by name, and says WHICH channel it argues with
@@ -4388,7 +4390,7 @@ def test_so_array_needs_ack_and_expect_bpp():
     assert "DEPTH FROM CHANNEL A" in txt and "record 0x" in txt
     assert "NOTHING ABOUT CHANNEL A IS IN-GAME" in txt
     assert "0 HITS, 4 MISSES and 2 VACUOUS PASSES" in txt
-    assert "THE ORDER IS CORROBORATED BY NOTHING" in txt
+    assert "THE ORDER was measured on 2026-11-29" in txt and "as a SET" in txt
 
 
 def test_array_dual_refuses_under_ack():
@@ -4530,7 +4532,7 @@ def test_depth_derived_by_covers_every_source():
     assert "so-array" in RP.DEPTH_SOURCES and "so-array" in RP.LICENSED_CHANNELS
     assert "so-array" not in RP.CENSUS_CHANNELS, "the census channel set is W6b-1's own, unchanged"
     assert "a BINDING is not a DRAW" in RP._DEPTH_DERIVED_BY["so-array"]
-    assert "UNMEASURED" in RP._DEPTH_DERIVED_BY["so-array"]
+    assert "as a SET" in RP._DEPTH_DERIVED_BY["so-array"]
 
 
 def test_refusal_text_covers_every_new_class():
@@ -4905,10 +4907,17 @@ def test_the_refusal_TEXT_is_quotable_and_carries_no_literal_percent():
     # reproducing in the same log.  That is a claim becoming FALSE, not a claim being dropped, so the
     # replacement is at least as strong: the two new containers and the settled operation are pinned
     # PRESENT, and the three operations the ef227 value test EXCLUDED are pinned ABSENT.
+    # ⚠ THE ORDER MEASUREMENT (2026-11-29) MOVED ONE MORE: "THE REACH IS THE INCUMBENT RECORDS ONLY"
+    # was pinned PRESENT and is now pinned ABSENT from the caveat -- the edit surface joins the
+    # multi-part records the order was measured on -- and the sentence that replaced it is PRESENT,
+    # with the count it leaves out.  (It stays TRUE of the `second-array-mover` class above, which
+    # lives on the reading that does not spend the order.)
     for piece in ("0.97", "PAIR POSITION 0 DISPLACES u", "THE v AXIS IS RESOLVED",
                   "LINEAR ADDITION", "ef227", "ef446", "THE INTRA-PAGE LAW",
-                  "THE REACH IS THE INCUMBENT RECORDS ONLY"):
+                  "THE REACH IS THE SINGLE-PART RECORDS, PLUS THE MULTI-PART ONES THE ORDER WAS "
+                  "MEASURED ON", "the other 11 are in records no cast draws"):
         assert piece in DA.U_DISPLACEMENT_CAVEAT, piece
+    assert "THE REACH IS THE INCUMBENT RECORDS ONLY" not in DA.U_DISPLACEMENT_CAVEAT
     for gone in ("0.84", "0.68", "UNRESOLVED", "NEITHER is preferred",
                  "ONE CONTAINER, ONE CAST", "IF IT GENERALISES", "MODELS NOTHING"):
         assert gone not in DA.U_DISPLACEMENT_CAVEAT, gone
@@ -5102,7 +5111,7 @@ def test_the_firing_set_over_the_WHOLE_CORPUS_reconciles_with_the_impact_scoping
 # synthetic half proves the SHAPE; the corpus-gated half proves the POPULATION.
 
 def _p2_geom(tpage: int, clut: int, uv, second=((0, 0), (0, 0))) -> bytes:
-    """A **MULTI-PART** ``so`` record (``P == 2``) + one UV-bound GEOM -- the ORDER_UNMEASURED
+    """A **MULTI-PART** ``so`` record (``P == 2``) + one UV-bound GEOM -- the ORDER clause's
     vehicle.  Built here rather than in ``_uv_geom`` because the whole point is the arity: at
     ``P == 2`` ``Binding.mover`` must REFUSE to answer, so no displacement of any size may reach the
     cover no matter what the second array holds."""
@@ -5191,11 +5200,13 @@ def test_THE_INTRA_PAGE_LAW_is_enforced_at_the_call_site_and_fails_CLOSED():
         raise AssertionError("the law must fire on the models the CALLER handed in, too")
 
 
-def test_ORDER_UNMEASURED_a_multipart_record_is_NEVER_displaced():
+def test_a_multipart_record_is_NEVER_displaced_through_Binding_mover_or_bound_models():
     """★ Q4.  THE REACH BOUNDARY, enforced at the accessor.  A ``P >= 2`` record's second array may
-    hold anything at all; pairing entry *k* with binding slot *k* is the ORDER nothing corroborates,
-    so :attr:`Binding.mover` refuses to answer and NOTHING in this lane may displace that binding.
-    The corpus carries 142 such pairs, so the effective cover is a LOWER BOUND on readership."""
+    hold anything at all; pairing entry *k* with binding slot *k* is an ORDER claim, so
+    :attr:`Binding.mover` refuses to answer and nothing :func:`bound_models` returns is displaced by
+    it.  The order IS measured (``summons/part_order.py``), and it is spent by ``part_models`` alone,
+    for a NAMED container whose record the measurement drew -- which this fixture's is not
+    (``test_summon_part_order.py`` holds that half).  The corpus carries 142 such pairs."""
     blob = build_scenery_container(
         extra_models=_p2_geom(_tpage(448, 256, 8), _clut_word(0, 245), (0, 0, 100, 60),
                               second=((0x0080, 0x0080), (0x0080, 0x0080))))
@@ -5220,8 +5231,10 @@ def test_the_CHANNEL_TOKEN_is_gated_and_DEPENDS_on_so_uv():
     assert "so-displaced" not in RP.DEPTH_SOURCES, "it states no DEPTH"
     assert "so-displaced" in RP._CHANNEL_TOKENS and "so-displaced" in RP.EDIT_CHANNELS
     assert "so-displaced" not in RP.LICENSED_CHANNELS and "so-displaced" not in RP.CENSUS_CHANNELS
-    assert RP.EDIT_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "drawn"), \
-        "DERIVED, never re-typed -- the displacement, then CHANNEL D"
+    assert RP.EDIT_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "so-part", "drawn"), \
+        "DERIVED, never re-typed -- the displacement, the multi-part readers, then CHANNEL D"
+    assert RP.DISPLACED_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "drawn"), \
+        "...and the W6b-3 (iv) scope, the same set less the one token, named and FROZEN"
     with pytest.raises(RP.RepaintError, match="requires 'so-uv'"):
         RP.scenery_surface(blob, 999, channels=("so-page", "so-displaced"))
     with pytest.raises(RP.RepaintError, match="unknown depth channel"):
@@ -5350,8 +5363,8 @@ def test_the_new_class_texts_carry_NO_LITERAL_PERCENT_through_the_REAL_refusal_p
         assert got.klass == k and "GEOM 0x1234" in got.reason and got.reason.endswith("tail")
         assert DA.U_DISPLACEMENT_CAVEAT in got.reason
     # the two constants that DO carry literal percents may only ever be spent in ARGUMENT position
-    assert "%" in DA.ORDER_UNMEASURED and "%" in DA.ARRAY_ACK_WARNING
-    assert all(DA.ORDER_UNMEASURED not in t for t in RP._REFUSAL_TEXT.values())
+    assert "%" in DA.ORDER_CLAUSE and "%" in DA.ARRAY_ACK_WARNING
+    assert all(DA.ORDER_CLAUSE not in t for t in RP._REFUSAL_TEXT.values())
     assert "%" not in DA.U_DISPLACEMENT_CAVEAT and "%" not in DA.U_DISPLACEMENT_ACK_WARNING
     assert "%" not in DA.DISPLACEMENT_DERIVATION
 
@@ -5373,7 +5386,10 @@ def test_THE_WHOLE_CORPUS_re_derives_every_W6b3iv_constant():
         try:
             models = RP.bound_models(blob)
             cells = RS.page_cells(blob)
-            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)
+            # ⚠ ON THE W6b-3 (iv) SCOPE, BY NAME.  These constants were measured on the edit surface
+            # as it stood before `so-part`; that surface is `DISPLACED_CHANNELS` now, frozen, and
+            # what `so-part` moved on top of it is pinned in `test_summon_part_order.py`.
+            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS)
             l_pages, l_ref = RP.scenery_surface(blob, ef, channels=RP.LICENSED_CHANNELS)
             c_pages, _c = RP.scenery_surface(blob, ef, channels=RP.CENSUS_CHANNELS)
         except (RS.ReskinError, EC.ContainerError, RP.RepaintError):
@@ -5556,9 +5572,10 @@ def _displacement_ledger() -> dict:
             "page_offset", "page_bytes")
     for ef, blob in _corpus_effects():
         try:
+            # THE W6b-3 (iv) SCOPE, by name: the ledger is that rung's, measured before `so-part`
             l_pages, l_ref = RP.scenery_surface(blob, ef, channels=RP.LICENSED_CHANNELS)
-            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)
-            a_pages, a_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS,
+            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS)
+            a_pages, a_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS,
                                                 displacement_ack=True)
         except (RS.ReskinError, KC.ContainerError, RP.RepaintError):
             continue
@@ -5675,16 +5692,20 @@ def _gain_fixture() -> bytes:
         extra_models=_mover_model(x=384, y=256, bpp=8, second=(0x0080, 0x0000)))
 
 
-def test_the_TWO_READINGS_are_the_two_named_scopes_and_the_DEFAULT_is_unchanged():
+def test_the_READINGS_are_the_named_scopes_and_the_DEFAULT_is_unchanged():
     import inspect
-    assert RP.READINGS == {"effective": RP.EDIT_CHANNELS, "bound": RP.LICENSED_CHANNELS}
+    # three since 2026-11-29: `single-part` is the edit surface with the multi-part records declined
+    assert RP.READINGS == {"effective": RP.EDIT_CHANNELS, "single-part": RP.DISPLACED_CHANNELS,
+                           "bound": RP.LICENSED_CHANNELS}
     assert RP.READINGS["effective"] is RP.EDIT_CHANNELS and RP.READINGS["bound"] is RP.LICENSED_CHANNELS
+    assert RP.READINGS["single-part"] is RP.DISPLACED_CHANNELS
+    assert RP.reading_of(RP.DISPLACED_CHANNELS) == "single-part"
     assert RP.DEFAULT_READING == "effective" and RP.READING_KEY == "readership"
     assert set(cli._SUMMON_READINGS) == set(RP.READINGS), "the parser's literal is pinned"
     assert RP.reading_of(RP.EDIT_CHANNELS) == "effective"
     assert RP.reading_of(tuple(reversed(RP.LICENSED_CHANNELS))) == "bound", "a SET, not an order"
     assert RP.reading_of(RP.CENSUS_CHANNELS) == "", "a scope no author chooses has no name"
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.reading_channels("sampled")
     # THE DEFAULT IS UNCHANGED at every author-facing entry point
     for fn in (RP.texel_page, RP.export_art, RP.scenery_texel_pages, RP.scenery_cell_refusals):
@@ -5793,7 +5814,7 @@ def test_build_reads_the_SPEC_and_a_caller_reading_is_a_CHECK_never_an_override(
     with pytest.raises(RP.RepaintError, match="Under the default 'effective' reading"):
         RP.build(gained, "t", blob=blob)
     gained["reskin"]["readership"] = "sampled"
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.build(gained, "t", blob=blob)
 
 
@@ -5814,6 +5835,35 @@ def test_READING_DRIFT_art_exported_under_one_reading_refuses_under_the_other(tm
     assert b.patched == blob, "the unedited export is a no-op on its own reading"
 
 
+def test_READING_DRIFT_compares_the_CHANNEL_SET_where_the_manifest_records_one(tmp_path):
+    """``"effective"`` named :data:`DISPLACED_CHANNELS` until the multi-part readers were adopted, so an
+    export from before carries that name over that set. A spec stating ``"single-part"`` -- the same
+    set under today's name -- builds it; the name alone still refuses where the sets differ."""
+    blob = _gain_fixture()
+    out = tmp_path / "art"
+    man = RP.export_art(blob, 999, out_dir=out, overlays=False)
+    assert man["readership"] == "effective" and man["channels"] == list(RP.EDIT_CHANNELS)
+    e = next(e for e in man["scenery"] if not e["spill_out"] and not e["spill_in"]
+             and len(e["writers"]) == 1)
+    rows = [{"name": e["name"], "source": str(out / e["png"])}]
+    spec = _spec_dict(blob, rows)
+    spec["reskin"]["readership"] = "single-part"
+    with pytest.raises(RP.RepaintError, match="READING DRIFT"):
+        RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+    # the same directory as an export from before the adoption wrote it: the old name, the old set
+    mf = out / RP.ART_MANIFEST
+    doc = json.loads(mf.read_text(encoding="utf-8"))
+    doc["channels"] = list(RP.DISPLACED_CHANNELS)
+    mf.write_text(json.dumps(doc), encoding="utf-8")
+    b = RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+    assert b.reading == "single-part" and b.patched == blob
+    # ...and a manifest that records no channel set gets the name check, as before
+    doc.pop("channels")
+    mf.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(RP.RepaintError, match="READING DRIFT"):
+        RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+
+
 def test_the_reading_is_the_TEXEL_lane_s_and_load_spec_refuses_it_elsewhere(tmp_path):
     blob = _gain_fixture()
     sha = hashlib.sha256(blob).hexdigest()
@@ -5827,7 +5877,7 @@ def test_the_reading_is_the_TEXEL_lane_s_and_load_spec_refuses_it_elsewhere(tmp_
     bad = tmp_path / "bad.toml"
     bad.write_text('[reskin]\neffect = 999\nreadership = "sampled"\n'
                    '[[reskin.texel]]\nname = "%s"\n' % DARK_CELL, encoding="utf-8")
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.load_spec(bad)
 
 

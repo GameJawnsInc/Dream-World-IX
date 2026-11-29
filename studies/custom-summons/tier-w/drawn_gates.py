@@ -19,9 +19,10 @@ D3  THE CHANNEL'S REACH.  Consulting channel D moves no page and no refusal clas
     surface -- it adds reasons, never pages; with the ack every cell it hands out is single-depth,
     keyed by a CLUT the container declares, and named in the census; no dual-depth cell ever emits;
     the ``bound`` reading does not consult it.
-D4  THE REMEDY.  Every one of the default surface's 22 NEVER_VRAM 15bpp refusals is read: how many name
-    a feeder paintable outright, how many one paintable behind stated keys -- and EVERY keyed claim is
-    resolved through ``texel_page`` with exactly those keys, at the depth it names, export-unblocked.
+D4  THE REMEDY.  Every NEVER_VRAM 15bpp refusal the default surface carries in a container that renders
+    a target is read (24; 22 before the multi-part readers' pages): how many name a feeder paintable
+    outright, how many one paintable behind stated keys -- and EVERY keyed claim is resolved through
+    ``texel_page`` with exactly those keys, at the depth it names, export-unblocked.
 D5  THE PRE-RUN, AND ITS FALSIFIER.  ``drawn_feed_prerun.py`` paints ef150's largest drawn feeder,
     builds it through the kit, and renders stock against the build headless: screen frames change while
     the feeder drew only into the target (``REACHES``).  The same run with the art UNEDITED moves no
@@ -84,10 +85,15 @@ PIN_CONTRADICTIONS = [
 ]
 #: (pages handed out behind the ack, containers) -- names, so a co-transform cell counts per writer.
 #: (187, 52) on the feeds alone; with the draw census (screen_gates.py) every draw of these 66 target
-#: containers is read, per page, and the reach here is (335, 62) -- the whole corpus is screen_gates C4's
-PIN_REACH = (335, 62)
-#: (outright, behind stated keys, total) of the 22 default-surface NEVER_VRAM 15bpp refusals
-PIN_REMEDY = (2, 12, 22)
+#: containers is read, per page, and the reach here is (320, 62) -- the whole corpus is screen_gates C4's.
+#: ★ (335, 62) until 2026-11-29: 15 of those names are pages WITHOUT the ack now, read by a multi-part
+#: record's faces (`so-part`, `SO-ORDER.md` section 11), so the channel no longer has them to hand out.
+PIN_REACH = (320, 62)
+#: (outright, behind stated keys, total) of the default surface's NEVER_VRAM 15bpp refusals in these 66
+#: containers.  (2, 12, 22) until 2026-11-29: the two more are ef210's, pages the multi-part readers
+#: added, whose remedy names a cell the indexed lane hands out.  The whole default surface carries 27;
+#: the other 3 (ef226, ef508) read the battle-ground capture in containers that render no target.
+PIN_REMEDY = (4, 12, 24)
 #: no route: a program-VRAM writer (ef381), a feeder drawn at TWO depths (ef429), a veto (ef447)
 PIN_REMEDY_BLOCKED = [
     (381, "cell.s0.x704_y384"), (381, "cell.s1.x704_y384"), (381, "cell.s3.x704_y384"),
@@ -351,7 +357,7 @@ GATES = [
     ("D1", "THE RE-DERIVATION -- the feeds census reproduces both tables row for row", d1_rederive),
     ("D2", "THE CALIBRATION -- the census against the static derivation, pinned", d2_calibration),
     ("D3", "THE REACH -- reasons without the ack, keyed single-depth pages with it", d3_reach),
-    ("D4", "THE REMEDY -- 22 refusals read, every keyed claim resolved", d4_remedy),
+    ("D4", "THE REMEDY -- 24 refusals read, every keyed claim resolved", d4_remedy),
     ("D5", "THE PRE-RUN -- a painted feeder reaches the screen; the no-op does not", d5_prerun),
     ("D6", "PROVENANCE -- ids, coordinates, depths and counts", d6_provenance),
 ]

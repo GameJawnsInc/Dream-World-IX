@@ -141,9 +141,15 @@ ALL_CONTAINERS = 63
 #: routine adds ef226 and ef509's x448_y384 + x512_y384 -- the open gap -- and ef038's x512_y384 +
 #: x576_y384, which its program-VRAM write already refused; each of the six is both a destination
 #: and a source, its top 64 lines rewritten from its own or its neighbour's bottom 64.)
-EDIT_SURFACE_CELLS = 208
-DEST_CONTAINERS, DEST_CELLS = 22, 94
-SOURCE_CONTAINERS, SOURCE_CELLS = 21, 88
+#:
+#: ★ RE-DERIVED 2026-11-29, when the default surface gained the multi-part records' readers
+#: (``repaint.EDIT_CHANNELS``' ``"so-part"``): 208 / 22, 94 / 21, 88 became 237 / 24, 100 / 24, 92 --
+#: 29 more editable cells in these containers, six of them destinations and four sources.  The sites
+#: did not move; the surface they are held against did.  The op-144-alone figures quoted above and in
+#: the module docstring are the surface as it stood when they were measured.
+EDIT_SURFACE_CELLS = 237
+DEST_CONTAINERS, DEST_CELLS = 24, 100
+SOURCE_CONTAINERS, SOURCE_CELLS = 24, 92
 #: the PSX VRAM, in halfwords x lines -- what the hardware's fit predicate is stated against.
 VRAM_W, VRAM_H = 1024, 512
 #: one census page-cell: 64 halfwords x 128 lines (``reskin.PAGE_CELL_W`` / ``PAGE_CELL_LINES``; the

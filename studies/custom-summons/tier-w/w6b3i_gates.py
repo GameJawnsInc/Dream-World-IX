@@ -992,9 +992,10 @@ def i2_safety_fix(D: Data) -> None:
     chk("★ ...and the VANISHING set IS the historical FALSE PRIVATE set, palette for palette",
         sorted(D.prev_vanish), sorted(D.false_priv_before))
     miss = [k for k, r in D.prev_reasons.items()
-            if "ORDER inside a record's binding array is UNMEASURED" not in r
+            if "reads a record's binding array as a SET" not in r
             or "NO column is picked" not in r]
-    chk("...and every vanished preview carries a REASON naming the unmeasured order", len(miss), 0)
+    chk("...and every vanished preview carries a REASON saying this lane spends no entry order",
+        len(miss), 0)
     print("   PREVIEWS: %d APPEAR (a palette that had no single binder now has one) and %d VANISH."
           "  ★ THE VANISHING SET IS EXACTLY THE FIVE HISTORICAL FALSE PRIVATE PALETTES -- which is"
           " the strongest form this number could take: the previews the fix withdraws are precisely"
@@ -1052,7 +1053,7 @@ def i3_flagship(D: Data) -> None:
         reason.startswith("DERIVED SHARED: 7 GEOM models"), True)
     chk("...and names the multi-part evidence as IDENTIFICATION ONLY",
         "MULTI-PART record the kit did not read before W6b-3" in reason
-        and "identification only" in reason and "ORDER" in reason, True)
+        and "identification only" in reason and "reads a record's array as a SET" in reason, True)
     chk("...and the INCUMBENT one is entry 0 of a record", sum(1 for t in ident if t[2] == 0), 1)
     print("   %d slots on %d DISTINCT GEOM models (%d of them novel).  slot-count == model-count == %d"
           " -- the flagship number is TRUE under both predicates, so it is evidence about the format"
@@ -1531,7 +1532,14 @@ def _spec(blob: bytes, effect: int, row: dict) -> dict:
     the depth channel refuses."""
     r = dict(row)
     r.setdefault("enabled", False)
-    return {"reskin": {"effect": effect, "label": "w6b3i",
+    # ★ ON THE `bound` READING, STATED.  This board measures the LICENSED scope, and the ladder is
+    # CHANNEL A's: its vehicles are cells whose only depth is an array entry read at page granularity.
+    # On the default edit surface the multi-part records' faces are readers since 2026-11-29
+    # (`so-part`, `SO-ORDER.md` section 11), so some of those cells are plain `so-uv` pages there and
+    # there is no ladder to climb.  `readership = "bound"` is the reading an author uses to get this
+    # scope, and it is `LICENSED_CHANNELS` exactly -- so the ladder is driven where it still exists,
+    # through the same spec key an author would write.
+    return {"reskin": {"effect": effect, "label": "w6b3i", RP.READING_KEY: "bound",
                        "expect_sha256": hashlib.sha256(blob).hexdigest(), "texel": [r]}}
 
 
@@ -1636,7 +1644,7 @@ def i7_ack_ladder(D: Data) -> None:
     dis = "  ".join(RP._scenery_disclosures(t))
     chk("(7) ...and the disclosure names the RECORD and SLOT", "record 0x" in dis and "slot " in dis,
         True)
-    chk("(7) ...and carries the ORDER clause", DA.ORDER_UNMEASURED[:60] in dis, True)
+    chk("(7) ...and carries the ORDER clause", DA.ORDER_CLAUSE[:60] in dis, True)
     chk("(7) ...and the in-game standing, which is NOTHING", DA.ARRAY_CAVEAT[:60] in dis, True)
     chk("(7) ...and, on a lower half, the INHERITANCE clause",
         (DA.INHERITED_LINE in dis) if V[2] % PAGE_LINES else True, True)
@@ -1681,22 +1689,33 @@ _ORDER_ADJUDICATED: Dict[str, str] = {
         "structure from the `so` record, on the creature lane, whose index mapping predates this "
         "rung -- and it is exactly the structure whose SPLIT layout w6b3 scored as the control and "
         "rejected for the `so` record.  Naming it here is what keeps the two from being confused.",
+    "part_order.py :: binding.second_pairs[binding.slot]":
+        "★ THE ONE SPEND SITE OF THE `so` RECORD'S ORDER CLAUSE, since 2026-11-29.  The order was "
+        "MEASURED (part byte k draws with entry k and takes second pair k: `SO-ORDER.md`, "
+        "`so_order_gates.py`), and `part_order.pair` reads the pair by entry index behind the table "
+        "of records that measurement drew.  Its only caller is `repaint.part_models`, the `so-part` "
+        "channel of the EDIT surface -- a scope this board does not measure (I8b runs at "
+        "`LICENSED_CHANNELS`, where the array is still a SET and stays permutation-invariant).",
 }
 
 
 def i8_order_not_shipped(D: Data) -> None:
-    """★ **THE ORDER CLAUSE IS NOT SHIPPED -- a STRUCTURAL assertion, not a statistic.**
+    """★ **THE ORDER CLAUSE IS SPENT AT ONE NAMED SITE AND NOWHERE ELSE -- a STRUCTURAL assertion.**
 
-    The record's array has a measured ARITY and an UNMEASURED ORDER.  Every claim in this rung is a
-    SET claim, and the way to prove that is not to grep for a caveat but to prove no module can
-    consume the order: **no kit module indexes a UV box, a cover or a cell by a part/slot value.**
+    When this gate was written the record's array had a measured ARITY and an UNMEASURED ORDER, and
+    it proved the kit could not consume the order at all.  The order was measured on 2026-11-29
+    (``SO-ORDER.md``) and is now spent, at ONE site: ``part_order.pair``, behind the measured table,
+    for the edit surface's ``so-part`` join.  So the gate proves the same thing one step later: **no
+    kit module indexes by a part/slot value except the sites adjudicated by name below**, and the
+    new one is on that list with its reason.  Every claim THIS rung makes -- channel A, the palette
+    verdicts, the licensed surface -- is still a SET claim, which I8b proves by permutation.
     An AST scan over the whole ``summons`` package is the instrument.
 
     The withheld refinement is named too, because the honest form of "we do not ship this" is a
     sentence, not an absence: the recon's *5 DIRECT READS* and its 4-cell cast shortlist are both
     computed by indexing a part's UV box with that slot's own index, so both stay STUDY-only.
     """
-    print("[I8] THE ORDER CLAUSE IS NOT SHIPPED -- proved structurally over the summons package")
+    print("[I8] THE ORDER CLAUSE IS SPENT AT ONE NAMED SITE -- proved structurally over the summons package")
     pkg = os.path.join(_REPO, "ff9mapkit", "ff9mapkit", "summons")
     files = sorted(glob.glob(os.path.join(pkg, "*.py")))
     chk("summons modules scanned", len(files) > 5, True)
@@ -1736,8 +1755,9 @@ def i8_order_not_shipped(D: Data) -> None:
         for h in hits[:8]:
             print("      !! %s" % h)
     print("   %d modules scanned by AST: %d UNADJUDICATED subscripts indexed by a `part`/`slot`"
-          " value.  The `so` binding array is consumed as a SET everywhere, so no verdict can depend"
-          " on which entry came first." % (len(files), len(hits)))
+          " value.  The `so` binding array is consumed as a SET everywhere but at the one adjudicated"
+          " spend site, so no verdict on THIS rung's scopes can depend on which entry came first."
+          % (len(files), len(hits)))
     for key in sorted(adjudicated):
         print("      ADJUDICATED, NOT SILENT -- %s : %s" % (key, _ORDER_ADJUDICATED[key]))
     chk("...and `so_record`'s ONE positional read is documented as a COMPATIBILITY VIEW",
@@ -1748,12 +1768,12 @@ def i8_order_not_shipped(D: Data) -> None:
 
     # ...and no channel-A string may assert a part -> entry mapping.
     strings = [RP._REFUSAL_TEXT["array-dual-depth"], RP._REFUSAL_TEXT["array-vs-column-depth"],
-               RP._DEPTH_DERIVED_BY["so-array"], DA.ORDER_UNMEASURED, DA.ARRAY_CAVEAT,
+               RP._DEPTH_DERIVED_BY["so-array"], DA.ORDER_CLAUSE, DA.ARRAY_CAVEAT,
                DA.ARRAY_ACK_WARNING]
     chk("no channel-A string asserts that part k draws with entry k",
         len([s for s in strings if re.search(r"part \d+ .{0,20}entry \d+", s)]), 0)
-    chk("`_DEPTH_DERIVED_BY['so-array']` states the ORDER is unmeasured",
-        "UNMEASURED" in RP._DEPTH_DERIVED_BY["so-array"], True)
+    chk("`_DEPTH_DERIVED_BY['so-array']` states the depth does not rest on the entry ORDER",
+        "as a SET and does not depend on the entry's ORDER" in RP._DEPTH_DERIVED_BY["so-array"], True)
     chk("★ A7.m2: ...and ends on the registration clause's parity line",
         "a BINDING is not a DRAW" in RP._DEPTH_DERIVED_BY["so-array"], True)
     chk("every reason that names a slot calls it identification",
@@ -1761,13 +1781,13 @@ def i8_order_not_shipped(D: Data) -> None:
     chk("`_DEPTH_DERIVED_BY` covers every source (else `assert_expect_bpp` raises KeyError)",
         set(RP._DEPTH_DERIVED_BY) == set(RP.DEPTH_SOURCES), True)
     print("   ...and the strings agree with the structure: `_DEPTH_DERIVED_BY['so-array']` states the"
-          " order is UNMEASURED and closes on '…and a BINDING is not a DRAW'; every reason that"
+          " depth is read off the array as a SET and closes on '…and a BINDING is not a DRAW'; every reason that"
           " names a `record 0x… slot N` calls it IDENTIFICATION ONLY.")
-    print("   ⚠ THE OPEN QUESTION, RE-PRINTED RATHER THAN RESOLVED (W6b-3's own statistic, inherited"
-          " and NOT re-measured here): the best available order discriminator scores identity 63.3 %"
-          " / reversed 56.0 % / random permutations 59.4 %, ~0.9 sigma above chance.  82 of the 126"
-          " novel records name more than one distinct tpage, so an arbitrary pick would"
-          " mis-attribute the majority of them.")
+    print("   THE QUESTION THIS GATE USED TO RE-PRINT AS OPEN IS CLOSED: W6b-3's static discriminator"
+          " scored identity 63.3 % / reversed 56.0 % / random permutations 59.4 %; the order was then"
+          " MEASURED by intervention through the plugin (`SO-ORDER.md`): identity on 286 of the 287"
+          " entries of the 117 multi-part records the plugin draws.  It is spent on the edit surface"
+          " only, and this board's scopes are unmoved by it.")
     print("   ⚠ AND WHAT IS DELIBERATELY WITHHELD: the recon's 5 DIRECT READS and its 4-cell cast"
           " shortlist are computed by indexing a part's UV box with that slot's own index -- they"
           " CONSUME the unmeasured clause, so they stay STUDY-only.  An error running into false"
