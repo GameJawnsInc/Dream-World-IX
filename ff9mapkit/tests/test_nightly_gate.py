@@ -830,11 +830,28 @@ def test_the_hook_still_banners_a_red_night_and_says_what_passed_alone(tmp_path)
     out = _run_hook(tmp_path, {"timestamp": _stamp(), "result": "red", "mode": "full", "flaky_count": 5,
                                "failed_ids": ["a::real"], "failed": 6})
     assert "THE NIGHTLY GATE IS NOT GREEN: result=red" in out and "TRIAGE BEFORE ANY" in out
-    assert "5 other failure(s) passed when re-run alone" in out
+    assert "RE-RAN each failure alone" in out and "5 other" in out and "did pass alone" in out
+    assert "Nothing in this row was re-run alone" not in out
+
+
+def test_the_hook_never_claims_a_rerun_that_did_not_happen(tmp_path):
+    """THE BANNER MUST NOT LIE AT THE MOMENT OF TRIAGE. Found by running the new hook on the real 11-28 row, which an
+    older script wrote: the banner said the gate had 'already re-run each failure alone' and it had not. The same was
+    true of a capped night (``rerun.skipped``) and a killed suite. ``flaky_count`` is in a row only when the re-run
+    really ran, so the banner keys on it -- and a re-run where NOTHING passed alone (count 0) still counts as one."""
+    for name, row in (("legacy", {"result": "red", "failed_ids": ["a::b"], "failed": 6}),
+                      ("capped", {"result": "red", "failed_ids": ["a::b"], "rerun": {"skipped": "over-cap", "ids": 73}}),
+                      ("killed", {"result": "timeout", "failed_ids": ["a::b"], "finished": False})):
+        out = _run_hook(tmp_path / name, {"timestamp": _stamp(), "mode": "full", **row})
+        assert f"NOT GREEN: result={row['result']}" in out and "TRIAGE BEFORE ANY" in out, name
+        assert "Nothing in this row was re-run alone" in out and "RE-RAN" not in out, name
+    out = _run_hook(tmp_path / "none-passed", {"timestamp": _stamp(), "result": "red", "flaky_count": 0,
+                                               "failed_ids": ["a::b"], "rerun": {"ran": 1, "passed_alone": 0}})
+    assert "RE-RAN each failure alone" in out and "0 other" in out and "Nothing in this row" not in out
 
 
 def test_the_hook_keeps_green_calm_and_every_other_result_loud(tmp_path):
     assert _run_hook(tmp_path / "g", {"timestamp": _stamp(), "result": "green"}).strip().startswith(
         "[test-gate] last nightly gate: green")
-    out = _run_hook(tmp_path / "t", {"timestamp": _stamp(), "result": "timeout", "failed_ids": ["a::b"]})
-    assert "NOT GREEN: result=timeout" in out and "passed when re-run alone" not in out
+    out = _run_hook(tmp_path / "t", {"timestamp": _stamp(), "result": "lint-up", "ruff_f": 110})
+    assert "NOT GREEN: result=lint-up" in out and "REVERT the" in out and out.count("!! ====") == 2

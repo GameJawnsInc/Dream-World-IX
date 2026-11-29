@@ -328,7 +328,8 @@ that keeps red from being nobody's problem.
 CLAUDE.md telling sessions to read the ledger is advisory; the hook makes it automatic at the one
 moment it matters. `.git/hooks/post-merge` in the **main repo** prints the gate state after every
 merge **into master** (a one-liner when green; a one-liner naming the count when `flaky`; a loud
-multi-line banner for every other result, with a line saying how many failures passed alone) — the text
+multi-line banner for every other result, which says whether the gate re-ran the failures alone
+and how many passed) — the text
 lands in the merging session's command output, so no session can merge without seeing it. Hooks
 live in the shared `.git`, so every worktree and account inherits it with zero per-session setup.
 It is warning-only by design: a fast-forward merge (the common case here) fires no blockable hook,
@@ -395,18 +396,30 @@ case "$result" in
 !! [test-gate] THE NIGHTLY GATE IS NOT GREEN: result=$result ($stamp)
 !! You just merged into master on top of a failing/unknown suite state.
 !! PROTOCOL (CLAUDE.md / tools/nightly_gate.md) -- TRIAGE BEFORE ANY
-!! FURTHER MASTER WORK. On result=red the gate has ALREADY re-run each
-!! failure alone: what is left in failed_ids / error_ids did not pass
-!! alone, so it is not a load flake. Rule out a deployed-state false
-!! red, bisect yesterday's merges with the failing file, fix if
-!! small/in-domain, otherwise REVERT the culprit merge and report.
-!! Never build on a red master silently.
+!! FURTHER MASTER WORK.
+EOF
+        # flaky_count is in the row only when the gate really re-ran the failures alone. A capped
+        # night (rerun.skipped), a killed suite, and a row an older script wrote have none.
+        if [ -n "$flaky" ]; then
+            cat <<EOF
+!! The gate RE-RAN each failure alone: what is left in failed_ids /
+!! error_ids did not pass alone, so it is not a load flake. $flaky other
+!! failure(s) did pass alone (flaky_ids): not yours to triage.
+EOF
+        else
+            cat <<EOF
+!! Nothing in this row was re-run alone (no flaky_count): if it names
+!! failed tests, re-run one on clean master first -- it may be a load
+!! flake.
+EOF
+        fi
+        cat <<EOF
+!! Rule out a deployed-state false red, bisect yesterday's merges with
+!! the failing file, fix if small/in-domain, otherwise REVERT the
+!! culprit merge and report. Never build on a red master silently.
 !! Ledger: $ledger
 !! =====================================================================
 EOF
-        if [ -n "$flaky" ] && [ "$flaky" -gt 0 ]; then
-            echo "[test-gate] $flaky other failure(s) passed when re-run alone (flaky_ids) -- triage only failed_ids / error_ids"
-        fi
         ;;
 esac
 exit 0
