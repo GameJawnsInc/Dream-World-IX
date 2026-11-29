@@ -152,7 +152,10 @@ ones" will reach for the same list.
 **The headless host's request did not carry the flag an SFXRework cast carries.** Fixed in
 `headless/sfx_host.py` (`REQ_SKIP_CHANNEL`, `request_for`, `signal_start`) and `headless/raster.py`;
 `hx_gates.py` 9 of 9 and `rx_gates.py` 4 of 4 with it. HX7 is new and holds the fix to the game: the
-frames three of these effects drew, with the two wrong requests as its falsifiers.
+frames three of these effects drew, with the two wrong requests as its falsifiers. The gates that
+drive the host live were re-run against it and pass unchanged: `rx_gates.py --battery` (15 of 15 scored
+owner verdicts), and tier-w's `drawn_gates` 6 of 6, `scroll_blit_gates` 8 of 8, `render_target_gates`
+6 of 6 and `screen_gates` 9 of 9. Those four still read the censuses made before the fix.
 
 What the engine does (Memoria `6b8bb2d5`):
 
