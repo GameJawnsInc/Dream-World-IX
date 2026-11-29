@@ -90,7 +90,11 @@ def _caster_slot(g, ability: str, *, timeout: float = 120.0) -> int:
     raise RuntimeError(f"nobody who was asked for a command has {ability!r}")
 
 
-def _cast(g, label: str, ability: str, effect: int) -> dict:
+def _cast(g, label: str, ability: str, effect: int, *, shot_gap: float = SHOT_GAP_S,
+          max_shots: int = MAX_SHOTS) -> dict:
+    """One battle, one cast of ``ability``: frames ``shot_gap`` seconds apart from the commit to the end of the
+    battle (or the caster's next prompt), the probe log copied out, the battle played out.  Shared with
+    `cast_battery.py`, which wants a sparse visual record rather than a dense one."""
     g.start_battle(SCENE)
     g.shot(f"{label}-battle-up")
     roster = [(u.get("name"), u.get("hp"), u.get("mp"), bool(u.get("player"))) for u in g.state.units()]
@@ -106,7 +110,7 @@ def _cast(g, label: str, ability: str, effect: int) -> dict:
     shots: list[dict] = []
     t0 = time.time()
     ended = "cap"
-    while time.time() - t0 < CAPTURE_CAP_S and len(shots) < MAX_SHOTS:
+    while time.time() - t0 < CAPTURE_CAP_S and len(shots) < max_shots:
         st = g.state
         if st.battle_epoch == epoch and (st.battle_result != 0 or not st.in_battle):
             ended = f"battle over ({st.battle_result_name})"
@@ -125,12 +129,12 @@ def _cast(g, label: str, ability: str, effect: int) -> dict:
             path = g.shot(name)
         except Exception as err:
             print(f"[cast] {label}: frame {name} not captured ({str(err)[:120]})")
-            time.sleep(SHOT_GAP_S)
+            time.sleep(shot_gap)
             continue
         st = g.state
         shots.append({"name": path.name, "t": round(time.time() - t0, 3), "frame": st.frame, "ui": st.ui_state,
                       "turn": st.turn_slot, "result": st.battle_result})
-        time.sleep(SHOT_GAP_S)
+        time.sleep(shot_gap)
     seconds = round(time.time() - t0, 2)
     print(f"[cast] {label}: {len(shots)} frames over {seconds} s; capture ended: {ended}")
     (Path(g.run_dir) / f"{label}.shots.json").write_text(
