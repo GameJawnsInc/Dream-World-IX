@@ -82,6 +82,21 @@ assert os.path.normcase(os.path.abspath(RP.__file__)).startswith(
 
 CORPUS = r"C:\gd\SCRATCH\summon-format"
 RASTER = os.path.join(_REPO, "studies", "custom-summons", "headless", "raster.py")
+#: THE READING the run resolves its page under (``--readership``).  The kit's default unless a cast's
+#: spec states another: a cast staged on the edit surface as it stood before the multi-part records'
+#: faces were readers is re-run on ``single-part``, the surface it was made on.
+READING = RP.DEFAULT_READING
+
+
+def _channels() -> Tuple[str, ...]:
+    return RP.READINGS[READING]
+
+
+def _state_reading(spec: dict) -> dict:
+    """State the run's reading in a generated spec -- omitted on the default, as an author would."""
+    if READING != RP.DEFAULT_READING:
+        spec["reskin"][RP.READING_KEY] = READING
+    return spec
 
 
 def _lum(word: int) -> float:
@@ -169,7 +184,7 @@ def _build(blob: bytes, ef: int, page, raw: bytes, art: Path, tag: str, row_keys
                        "expect_sha256": hashlib.sha256(blob).hexdigest(),
                        "texel": [dict({"name": page.name, "source": str(png), "expect_bpp": page.bpp},
                                       **row_keys)]}}
-    b = RP.build(spec, str(art / ("prerun.%s.toml" % tag)), blob=blob)
+    b = RP.build(_state_reading(spec), str(art / ("prerun.%s.toml" % tag)), blob=blob)
     b.check = RP.self_check(b)
     patched = art.parent / ("ef%03d.%s.bytes" % (ef, tag))
     patched.write_bytes(b.patched)
@@ -217,7 +232,7 @@ def run_conflict(ef: int, cell: str, out: Path, reuse: bool = False) -> dict:
     if art.exists():
         shutil.rmtree(art)
     RP.export_art(blob, ef, art, overlays=False, scaffold=True)
-    page = RP.texel_page(blob, cell, ef)
+    page = RP.texel_page(blob, cell, ef, channels=_channels())
     assert RP.drawn_conflict(page), (cell, "the drawn-conflict gate does not fire on this page")
     other = RT.drawn_depth(ef, page.cell, page.page_offset)
     clut, w4 = other_clut(blob, ef, page)
@@ -322,11 +337,11 @@ def stamp_art(blob: bytes, ef: int, cell: str, art_dir: str, conflict: bool) -> 
     stamp cannot land twice or on someone else's art.
     """
     if conflict:
-        page = RP.texel_page(blob, cell, ef)
+        page = RP.texel_page(blob, cell, ef, channels=_channels())
         a, b = parity_pair(blob, ef, page)
         raw = paint8(blob, page, a, b)
     else:
-        page = RP.texel_page(blob, cell, ef, allow_drawn_depth=True)
+        page = RP.texel_page(blob, cell, ef, channels=_channels(), allow_drawn_depth=True)
         assert page.depth_source == "drawn", (cell, page.depth_source)
         raw = zebra(blob, page)
     png = Path(art_dir) / ("%s.png" % cell)
@@ -348,8 +363,8 @@ def run(ef: int, cell: str, out: Path, noop: bool = False, screen: bool = False)
     if out.exists():
         shutil.rmtree(out)
     art = out / "art"
-    RP.export_art(blob, ef, art, overlays=False, scaffold=True, drawn_depth=True)
-    page = RP.texel_page(blob, cell, ef, allow_drawn_depth=True)
+    RP.export_art(blob, ef, art, overlays=False, scaffold=True, drawn_depth=True, channels=_channels())
+    page = RP.texel_page(blob, cell, ef, channels=_channels(), allow_drawn_depth=True)
     assert page.depth_source == "drawn", (cell, page.depth_source)
     png = art / ("%s.png" % cell)
     raw = (blob[page.page_offset:page.page_offset + page.page_bytes] if noop else zebra(blob, page))
@@ -362,7 +377,7 @@ def run(ef: int, cell: str, out: Path, noop: bool = False, screen: bool = False)
                        "expect_sha256": hashlib.sha256(blob).hexdigest(),
                        "texel": [{"name": cell, "source": str(png), "expect_bpp": page.bpp,
                                   RT.DRAWN_ACK_KEY: True}]}}
-    b = RP.build(spec, str(art / "prerun.toml"), blob=blob)
+    b = RP.build(_state_reading(spec), str(art / "prerun.toml"), blob=blob)
     b.check = RP.self_check(b)
     patched = out / ("ef%03d.patched.bytes" % ef)
     patched.write_bytes(b.patched)
@@ -413,7 +428,11 @@ def main(argv=None) -> int:
                     help="with --conflict: keep the renders already on disk (the builds still run)")
     ap.add_argument("--art", metavar="DIR",
                     help="stamp the cast mark into this export-art directory's own PNG and stop")
+    ap.add_argument("--readership", choices=sorted(RP.READINGS), default=RP.DEFAULT_READING,
+                    help="the reading the page is resolved under (default: the kit's)")
     a = ap.parse_args(argv)
+    global READING
+    READING = a.readership
     if a.art:
         blob = (Path(CORPUS) / ("ef%03d.bytes" % a.ef)).read_bytes()
         print(json.dumps(stamp_art(blob, a.ef, a.cell, a.art, a.conflict), indent=1))

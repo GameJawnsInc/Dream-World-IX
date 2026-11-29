@@ -631,7 +631,7 @@ gains one more switch:
 
 | key | required | meaning |
 |---|---|---|
-| `readership` | no, default `"effective"` | which cell a scenery model is taken to read. `"effective"` is the cell the hardware samples under the measured second-array displacement (`linear-add-v1`); `"bound"` is the cell each record binds, the reading from before that was adopted, which declines the gain half (see THE EFFECTIVE COVER, below). `export-art --readership bound` writes it for you; art exported under one reading refuses to build under the other. Refused on a spec with no `[[reskin.texel]]`. |
+| `readership` | no, default `"effective"` | which cell a scenery model is taken to read. `"effective"` is the cell the hardware samples under the measured second-array displacement (`linear-add-v1`); `"bound"` is the cell each record binds, the reading from before that was adopted, which declines the gain half (see THE EFFECTIVE COVER, below). `"single-part"` sits between them: the default without the faces of multi-part effect models, which is the default as it was before 2026-11-29 (see *The order of a multi-part record's array*). `export-art --readership bound` (or `single-part`) writes it for you; art exported under one reading refuses to build under another. Refused on a spec with no `[[reskin.texel]]`. |
 | `orthogonality.reskin` | *conditional* | a sibling `[[reskin.target]]` spec's path (relative to THIS file), composed onto by `compose = true` — see Composing with the CLUT lane, below. |
 | `orthogonality.compose` | no, default `false` | `true` rebuilds the named `reskin` sibling and splices this spec's texel edits onto ITS patched bytes instead of stock — the CLI's own one-spec path sets this implicitly whenever a spec carries both tables. |
 
@@ -821,8 +821,8 @@ models**. A disclosure, never a refusal.
   at all).
 - **SCROLL-BLIT DESTINATION — the write the list above never held.** 63 effects animate a texture by
   copying one band of VRAM onto another every frame (a scroll with wraparound, done as a VRAM blit:
-  vertical in 59 of them, and horizontal in 6 that carry a scroll routine of their own), and on 22 of
-  them the band they copy *onto* covers cells you can export — 94 cells. Paint
+  vertical in 59 of them, and horizontal in 6 that carry a scroll routine of their own), and on 24 of
+  them the band they copy *onto* covers cells you can export — 100 cells. Paint
   there and your edit is byte-correct on disk, deploys, verifies, and is **overwritten while the blit
   runs**: nothing on screen, no error anywhere. So the build counts how many of your changed texels
   land in such a band and refuses by name, telling you which cell the band is copied **from** — paint
@@ -910,7 +910,7 @@ Every page you get back now carries **`depth_source`**, and the plan/report line
 | `so-page` | **CHANNEL G**: no model samples this cell, but the container binds its **column**, so the depth is inherited from the page (57 cells) | **LICENSED** — no key |
 | `so-array` | **CHANNEL A** (W6b-3): the same `so` record class read at its true length — the depth comes from an **entry of the column's multi-part binding array**, an entry no kit before W6b-3 could read (65 cells) | **DISCLOSED** — an acknowledgement *and* a matching `expect_bpp`, and **nothing about this channel is in-game** |
 | `program` | **CHANNEL P**: the effect's own id-3 program *registers* this page at a constant depth (189 cells) | **DISCLOSED** — an edit needs an acknowledgement *and* a matching `expect_bpp`, **and even then it reaches only the 55 that are 15bpp** (see below) |
-| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,668 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
+| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,602 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
 
 > **THE ONE COUNT THAT MOVED, AND IT MOVED THE STRICT WAY.** Channel A holds **veto** power and never
 > emission power, so consulting it can only ever make the picture *less* certain. On the author-facing
@@ -979,12 +979,13 @@ cover (what the hardware reads — what the editable surface is now joined on). 
   `[reskin]`. The kit then reads the cell each record *binds*, the reading from before the second array
   was adopted. A gained cell refuses again with its old reason, and the refusal says the default reading
   would have licensed it. Declining it also lifts the early refusal of the loss half: 54 of the 55
-  cells whose every model the displacement moves away come back as pages, and the build stops an unacknowledged
+  cells whose every model the displacement moves away (47 of 52 on today's default, which also reads
+  multi-part models) come back as pages, and the build stops an unacknowledged
   repaint there with the second-array gate instead (`acknowledge_second_array_displacement`). The
   reading lives in the spec. On `plan` / `build` / `verify` / `deploy`, `--readership` only checks the
   spec and refuses a mismatch, and art exported under one reading refuses to build under the other.
-  `readership_gates.py` D1 checks that this is the earlier reading exactly: forcing every
-  displacement to zero reproduces its pages and refusals on all 372 containers.
+  `readership_gates.py` D1 checks that this is the earlier reading exactly: on the `single-part`
+  reading, forcing every displacement to zero reproduces its pages and refusals on all 372 containers.
   **27 of those 30 hand back a paintable PNG:**
   21 straight out of
   `export-art`, and 6 more (all 15 bpp) via `export-art --art-lane direct15` — though all 6 sit in
@@ -1010,8 +1011,10 @@ cover (what the hardware reads — what the editable surface is now joined on). 
 
 **Scope, and it is the containment.** There are now three channel sets: `CENSUS_CHANNELS` (frozen at
 W6b-1), `LICENSED_CHANNELS` (frozen at the W6b-3 scope), and **`EDIT_CHANNELS`** — the licensed set
-plus `so-displaced` — which is what `texel_page`, `export-art`, `build`, `scenery_texel_pages` and
-`scenery_lines` default to. Measured over all 372 containers, **the first two surfaces are
+plus `so-displaced` (and, since the order measurement below, `so-part`, with `drawn` consulted) —
+which is what `texel_page`, `export-art`, `build`, `scenery_texel_pages` and `scenery_lines` default
+to. The edit set as this rung left it is kept under its own name, `DISPLACED_CHANNELS`, and every
+count in this section was measured on it. Measured over all 372 containers, **the first two surfaces are
 byte-identical before and after this rung**: 0 moved pages, 0 moved cells, 0 moved refusal classes,
 0 moved bytes. One deliberate exception, stated so a literal diff does not read as a surprise: the
 55 `second-array-mover` records on the licensed surface carry a **rewritten reason string**, because
@@ -1019,10 +1022,12 @@ the caveat they quote was rewritten when the mechanism generalised. No page, cel
 byte moves with it, and `u1_gates` U6 pins the retired wording as ABSENT so a silent revert fails
 loud.
 
-**And the reach is stated, not implied.** A `P >= 2` record's array entry order is unmeasured, so
-`Binding.mover` refuses to answer there and **142 novel slots carry a pair nothing here models**. The
-effective cover is a **lower bound** on readership, which is why every refusal in this class says *"no
-reader this kit can attribute samples here"* and never *"nothing reads it"*. Deriving that a model
+**And the reach is stated, not implied.** When this rung shipped, a `P >= 2` record's array entry
+order was unmeasured, so `Binding.mover` refused to answer there and 142 multi-part slots carried a
+pair nothing modelled. The order has since been measured and the edit surface models 131 of those 142
+(*The order of a multi-part record's array*, below); the other 11 sit in records no cast draws. The
+effective cover is still a **lower bound** on readership, which is why every refusal in this class
+says *"no reader this kit can attribute samples here"* and never *"nothing reads it"*. Deriving that a model
 samples a cell makes it DERIVABLE, never proven visible: BINDING-IS-NOT-A-DRAW still holds.
 
 **CHANNEL G LICENSES.** It is not new evidence — it is the *same* `so` record the lane already ships
@@ -1082,17 +1087,83 @@ program-VRAM write** (2 cells carry two of those, so the three account for 65 on
 counted once). All 65 come out of the 861 covered-but-uncovered cells; the 1,278 cells behind the
 structural wall gain **zero**, and that zero is an identity, not a measurement.
 
-★ **And one clause of the record's own spec is UNMEASURED, so the kit ships the other one.** *"selected
-by the primitive's `part` byte"* states an **arity** and an **order**. The arity is corroborated twice
-from outside the record's own header (the part-byte range test: 0 of 502 records has `max(part) >= P`,
-and a stride-8 reading over-runs on 126 of 126; the CLUT-arity test: 264/264 against a 16.2% random
-floor and a 53.3% ambient). **The order is corroborated by nothing** — identity 63.3% / reversed 56.0%
-/ random permutations 59.4%, about 0.9σ above chance. So the kit treats `parts` as a **SET**
-everywhere: a reason string may name a record offset and a slot index as *identification*, and no
-verdict may assert that part *k* draws with entry *k*. A sharper reading of the lower halves (five of
+★ **And one clause of the record's own spec was unmeasured when this channel shipped, so the channel
+spends only the other one.** *"selected by the primitive's `part` byte"* states an **arity** and an
+**order**. The arity is corroborated twice from outside the record's own header (the part-byte range
+test: 0 of 502 records has `max(part) >= P`, and a stride-8 reading over-runs on 126 of 126; the
+CLUT-arity test: 264/264 against a 16.2% random floor and a 53.3% ambient). The order was not: a
+static fit scored identity 63.3% / reversed 56.0% / random permutations 59.4%, about 0.9σ above
+chance. It has since been measured (next section). **Channel A still treats `parts` as a SET**: it
+reads the array at page granularity, a reason string names a record offset and a slot index as
+*identification*, and the depth it states does not depend on which entry came first. A sharper reading of the lower halves (five of
 the 65 are **directly sampled** rather than inherited, and a four-cell cast shortlist follows from it)
 is **withheld for exactly that reason** and stays in the study record. An error running into false
 modesty is a defect; shipping a correction on unmeasured evidence would be a worse one.
+
+#### The order of a multi-part record's array: measured, and spent on the edit surface
+
+A multi-part `so` record names several `(tpage, CLUT)` entries, and each face of its model carries a
+part byte. **A face whose part byte is *k* is drawn with entry *k*, and takes second pair *k*.** That
+was measured on 2026-11-29 by asking the effect plugin directly, offline: every entry was given a
+marker CLUT word of its own, then every part byte of a model was forced to one value and the emitted
+primitives were read back. On 117 of the corpus's 126 multi-part records, 286 of 287 entries read
+identity and none read any other order; the shipped part bytes agree; and the archived in-game probe
+logs hold it on three effects (ef424, ef179, ef226). The record is
+`studies/custom-summons/tier-w/SO-ORDER.md`.
+
+**What the kit does with it, and where.** On the default edit surface (and only there) a multi-part
+record's model is a reader, one reader per entry: the faces whose part byte is *k*, on entry *k*'s
+page and palette, moved by second pair *k*. This is the `so-part` channel of `EDIT_CHANNELS`. The
+`bound` reading (`readership = "bound"`) declines it along with the displacement, and the census and
+licensed surfaces cannot see it.
+
+**You can decline it on its own.** `readership = "single-part"` (or `export-art --readership
+single-part`) is the default surface without these readers: the edit surface exactly as it was before
+this change. A cell only a multi-part model reads refuses there with the reason it had before, and the
+refusal says the default reading would have licensed it. Use it when you want the surface the casts on
+record were made on, or to keep building a spec written before 2026-11-29 (below).
+
+**What moves for an author.** 90 cells in 24 effects, all on the default edit surface:
+
+- 78 cells that refused (71 `depth-unknown`, 7 `displaced-readerless`) are now pages: 59 + 7 at 8bpp,
+  7 at 4bpp, 5 at 15bpp.
+- 7 more are pages with a refusal still beside them (5 `program-vram-write`, 2
+  `same-bytes-two-depths`), so they are listed and not handed out.
+- 5 change the refusal they carry.
+- A page that already had a reader keeps its depth and its palette, and may list more readers (47 do).
+  Two pages that had no reader and were keyed by their column, ef261 and ef438 `cell.s0.x448_y384`,
+  now take the palette of the faces that sample them; art exported for those two before this change
+  is refused at build rather than built in the old palette.
+
+A page read through a multi-part record says so in its disclosures (`MULTI-PART READER(S)`), and the
+reader is named with its entry (`GEOM 0x2f9bc entry 0`).
+
+**A spec written before this change may ask for more than it did.** The new readers are held to the
+same rules as the old ones. If a multi-part model's picture reaches your cell and three others, the
+build now tells you so and asks you to name all four (the name-every-column gate), where before it
+knew of no such model and built. Two ways on: add the rows it names, or put `readership =
+"single-part"` in `[reskin]` and the spec builds as it did. Art exported before this change carries
+the old surface in its manifest, and a spec that states `single-part` accepts it as it is.
+
+**The new pages against what the effect draws.** The kit also holds a census of every draw of every
+effect, run offline. Of the 85 new pages, 69 are read by the effect's draws at the page's own depth
+and no other. 8 are read at their own depth and at a second one; an edit to those is refused without
+`acknowledge_drawn_conflict`, as it is for any page drawn at two depths. None is read only at another
+depth. 8 are read by no draw in any cast tried, so a repaint of one of those may never be seen.
+
+**The limits, which are the measurement's.**
+
+- **Only where it was measured.** The kit carries the list of the 117 records the measurement drew.
+  Nine multi-part records are never drawn by any cast tried, and are readers of nothing; so is any
+  record of an effect the kit was not told the id of.
+- **The plugin's table holds six entries.** One record (ef130) has a seventh; faces with part byte 6
+  draw with none of the record's entries, so that entry is no reader.
+- **One model applies no u half.** On three records (one model in ef094, ef154, ef237) the second
+  pair's v half is applied and its u half is not. Their stock u half is 0, so nothing moves.
+- **A binding is still not a draw.** The order says which bytes a face is submitted with. A page it
+  hands out is licensed on that evidence alone, like every other `so-uv` page; whether a pixel of it
+  reaches the screen is the draw census's question (`acknowledge_drawn_depth`, *Channel D*).
+- **Nothing was cast for this change.** No page it adds has been painted and looked at in game.
 
 #### `acknowledge_program_derived_depth` — and why it is useless alone
 

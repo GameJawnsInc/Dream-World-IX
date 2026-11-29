@@ -6,15 +6,17 @@ r"""THE ORDER CLAUSE, MEASURED -- does part byte k draw with entry k of the `so`
     py so_order.py run --roll 3            # ... from another roll of the effect programs' dice (its own folder)
     py so_order.py run --caster enemy      # ... as an enemy casts (its own folder)
     py so_order.py show [--ef 424]         # print the report a run left
+    py so_order.py table                   # the kit's table of measured records, as the run derives it
 
 THE QUESTION
 ------------
 A container's ``so`` record carries two arrays of P entries: P ``(tpage, clut)`` pairs, then P second pairs
 (a texel displacement, u then v).  The format note says both are "selected by the primitive's part byte".
-The kit has measured the ARITY of that twice and the ORDER never
-(``ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED``), so everywhere in the kit ``parts`` is a set.
-The static attempt could only correlate: does a part's UV box fit entry k's page better than another's.
-It scored identity 63.3%, reversed 56.0%, random 59.4%.
+When this was written the kit had measured the ARITY of that twice and the ORDER never, so ``parts``
+was a set everywhere in it.  The static attempt could only correlate: does a part's UV box fit entry
+k's page better than another's.  It scored identity 63.3%, reversed 56.0%, random 59.4%.  (The kit has
+since spent this measurement, at the edit scope: ``ff9mapkit.summons.part_order``, whose table
+``so_order.py table`` prints and ``so_order_gates.py`` O8 holds to the run row for row.)
 
 THE METHOD: AN INTERVENTION, NOT A CORRELATION
 ---------------------------------------------
@@ -698,6 +700,47 @@ def summarise(reps: List[dict], root: Path, write: bool = True) -> dict:
     return out
 
 
+def kit_rows(roll: int = 0, caster: str = "player") -> List[Tuple[int, int, int, str]]:
+    """THE KIT'S TABLE, RE-DERIVED: ``(effect, record offset, entries, halves)`` for every multi-part
+    record the run measured -- the rows ``ff9mapkit.summons.part_order`` ships.
+
+    A record is in the table when the plugin drew its model and every entry a part byte reaches read
+    ``identity`` on the first array.  ``halves`` is what the second array's marks showed: ``"uv"`` (pair
+    k moved u and v) or ``"v"`` (pair k moved v and nothing moved u).  A record the run did not draw is
+    NOT in the table, and neither is one that read any other way.
+    """
+    rows = []
+    for rep in load_reports(roll, caster):
+        for r in rep["records"]:
+            if r["class"] == "not drawn":
+                continue
+            reached = [s for s in r["slots"] if s["first"] != "unreached"]
+            if not reached or any(s["first"] != "identity" for s in reached):
+                continue
+            kinds = {s["second"] for s in reached}
+            if kinds == {"identity"}:
+                halves = "uv"
+            elif kinds == {"identity, v only"}:
+                halves = "v"
+            else:
+                continue
+            rows.append((rep["effect"], int(r["record"], 16), r["P"], halves))
+    return sorted(rows)
+
+
+def _print_table() -> None:
+    rows = kit_rows()
+    print("# %d rows -- (effect, record offset, entries, halves); `py so_order.py table`" % len(rows))
+    line = "   "
+    for ef, at, n, h in rows:
+        cell = " (%d, %#x, %d, %r)," % (ef, at, n, h)
+        if len(line) + len(cell) > 108:
+            print(line)
+            line = "   "
+        line += cell
+    print(line)
+
+
 def _print_records() -> None:
     recs = all_records()
     rows = [r for rs in recs.values() for r in rs]
@@ -772,6 +815,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("records")
+    sub.add_parser("table")
     r = sub.add_parser("run")
     r.add_argument("--only", default="")
     r.add_argument("--jobs", type=int, default=4)
@@ -786,6 +830,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "records":
         _print_records()
+        return 0
+    if a.cmd == "table":
+        _print_table()
         return 0
     if a.cmd == "run":
         only = [int(x) for x in a.only.split(",") if x.strip()]

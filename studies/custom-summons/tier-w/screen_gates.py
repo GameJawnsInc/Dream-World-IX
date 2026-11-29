@@ -342,19 +342,34 @@ PIN_ONE_ROLL = {"wide": (3, 6), "all": (1, 1)}
 PIN_UNCHARGED = {'(charged to every page holding the same bytes)': 200955192,
                  'bytes no container upload supplied': 54064494,
                  'container bytes outside any one page': 81203135}
+#: THE DEFAULT SURFACE'S PAGES against the reads of their own bytes.
+#:
+#: ★ RE-PINNED 2026-11-29, when the default surface gained the multi-part records' readers (`so-part`,
+#: `SO-ORDER.md` section 11).  Before the re-pin every name that moved in the three by-name lists below
+#: was held to the containers the order was measured on (28), and none lay outside them.  What moved:
+#: `so-uv` read at its depth only 160 -> 231, at its depth AND another 33 -> 41, unread 26 -> 34;
+#: `so-page` read at its depth only 11 -> 9 (two pages a reader now states the depth of).  The eight new
+#: names read at a second depth are in `PIN_PAGES_ELSEWHERE`, and the drawn-conflict gate refuses an
+#: edit to each of them without its key (the check below it).  `PIN_PART_PAGES` is the same delta
+#: measured directly.
 PIN_PAGES = {'so-page, read at ONLY another depth': 8,
              'so-page, read at its depth AND another': 1,
-             'so-page, read at its depth only': 11,
+             'so-page, read at its depth only': 9,
              'so-page, read at unread': 3,
              'so-uv, read at ONLY another depth': 47,
-             'so-uv, read at its depth AND another': 33,
-             'so-uv, read at its depth only': 160,
-             'so-uv, read at unread': 26}
-PIN_PAGES_ELSEWHERE = [(179, 'cell.s0.x704_y384', 8, 'so-page', (4,)),
+             'so-uv, read at its depth AND another': 41,
+             'so-uv, read at its depth only': 231,
+             'so-uv, read at unread': 34}
+PIN_PAGES_ELSEWHERE = [(179, 'cell.id9.s0.x832_y384', 8, 'so-uv', (4, 8)),
+                       (179, 'cell.s0.x512_y256', 4, 'so-uv', (4, 8)),
+                       (179, 'cell.s0.x704_y384', 8, 'so-page', (4,)),
+                       (184, 'cell.s0.x576_y256', 8, 'so-uv', (4, 8)),
                        (203, 'cell.s0.x576_y384', 15, 'so-uv', (8,)),
                        (203, 'cell.s0.x640_y384', 15, 'so-uv', (8,)),
                        (205, 'cell.s0.x448_y256', 8, 'so-uv', (4, 8)),
                        (205, 'cell.s0.x512_y384', 4, 'so-page', (8,)),
+                       (210, 'cell.id9.s0.x320_y256', 4, 'so-uv', (4, 8)),
+                       (210, 'cell.id9.s0.x320_y384', 4, 'so-uv', (4, 8)),
                        (225, 'cell.s0.x640_y384', 4, 'so-uv', (4, 8)),
                        (225, 'cell.s1.x448_y384', 8, 'so-uv', (4, 8)),
                        (225, 'cell.s1.x512_y384', 8, 'so-uv', (4, 8)),
@@ -365,7 +380,9 @@ PIN_PAGES_ELSEWHERE = [(179, 'cell.s0.x704_y384', 8, 'so-page', (4,)),
                        (228, 'cell.s0.x512_y384', 8, 'so-page', (4,)),
                        (254, 'cell.s0.x448_y256', 8, 'so-uv', (4, 8)),
                        (255, 'cell.s0.x448_y256', 8, 'so-uv', (4, 8)),
+                       (276, 'cell.id9.s0.x320_y256', 4, 'so-uv', (4, 8)),
                        (294, 'cell.s0.x512_y384', 8, 'so-page', (4,)),
+                       (300, 'cell.s0.x704_y256', 4, 'so-uv', (4, 8)),
                        (381, 'cell.id9.s0.x768_y256', 4, 'so-uv', (8,)),
                        (381, 'cell.id9.s0.x768_y384', 4, 'so-uv', (8,)),
                        (381, 'cell.s0.x512_y256', 4, 'so-uv', (8,)),
@@ -419,6 +436,7 @@ PIN_PAGES_ELSEWHERE = [(179, 'cell.s0.x704_y384', 8, 'so-page', (4,)),
                        (405, 'cell.s0.x512_y384', 8, 'so-uv', (4, 8)),
                        (405, 'cell.s0.x576_y384', 15, 'so-uv', (4,)),
                        (405, 'cell.s0.x704_y384', 4, 'so-uv', (4, 8)),
+                       (415, 'cell.id9.s0.x832_y256', 4, 'so-uv', (4, 8)),
                        (424, 'cell.s0.x448_y256', 8, 'so-uv', (4, 8)),
                        (429, 'cell.s0.x448_y256', 15, 'so-uv', (8,)),
                        (429, 'cell.s0.x448_y384', 15, 'so-uv', (4,)),
@@ -439,24 +457,35 @@ PIN_PAGES_ELSEWHERE = [(179, 'cell.s0.x704_y384', 8, 'so-page', (4,)),
                        (502, 'cell.s0.x448_y256', 8, 'so-uv', (4, 8)),
                        (502, 'cell.s0.x512_y384', 4, 'so-page', (8,)),
                        (510, 'cell.s0.x640_y384', 4, 'so-uv', (4, 8))]
+#: THE PAGES `so-part` ADDED, by what the draws read of their bytes -- registered before it was run, off
+#: the class counts above: `so-uv` gained 71 / 8 / 0 / 8 and `so-page` lost 2 read at their depth only,
+#: so 85 new names (69 / 8 / 0 / 8) and 2 pages a reader now states the depth of.  None is read only at
+#: another depth; the 8 unread are pages no draw of any roll samples, and are licensed on the binding alone.
+PIN_PART_PAGES = {"its depth only": 69, "its depth AND another": 8, "unread": 8}
+PIN_PART_RESOURCED = {"its depth only": 2}
 PIN_REFUSED = {'array-dual-depth, read at no depth': 2,
                'array-dual-depth, read at one depth': 9,
                'array-dual-depth, read at two depths': 1,
                'array-vs-column-depth, read at one depth': 2,
-               'depth-unknown, read at no depth': 382,
-               'depth-unknown, read at one depth': 1668,
-               'depth-unknown, read at two depths': 215,
+               'depth-unknown, read at no depth': 374,
+               'depth-unknown, read at one depth': 1602,
+               'depth-unknown, read at two depths': 207,
                'displaced-readerless, read at no depth': 2,
-               'displaced-readerless, read at one depth': 40,
+               'displaced-readerless, read at one depth': 36,
                'displaced-readerless, read at two depths': 3,
-               'displaced-readership-substituted, read at one depth': 9,
+               'displaced-readership-substituted, read at one depth': 10,
                'displaced-readership-substituted, read at two depths': 1,
                'displaced-vs-page-depth, read at two depths': 1,
                'program-dual-depth, read at no depth': 6,
                'program-dual-depth, read at one depth': 10,
                'program-dual-depth, read at two depths': 8}
-PIN_REACH = (1668, 329, {4: 697, 8: 947, 15: 24})
-PIN_OLD = (187, {'kept at the same depth': 145, 'refused': 41, 'dropped': 1})
+#: ★ (1668, 329, {4: 697, 8: 947, 15: 24}) until 2026-11-29.  The 66 names the channel no longer hands out
+#: are pages WITHOUT the acknowledgement now, read by a multi-part record's faces -- the same 66 that left
+#: `depth-unknown, read at one depth` above (1668 -> 1602).  The container count did not move.
+PIN_REACH = (1602, 329, {4: 691, 8: 887, 15: 24})
+#: ★ (187, ... 'refused': 41 ...) until 2026-11-29: ef276 `cell.id9.s0.x320_y256` left the old channel's
+#: set -- it is a 4bpp `so-uv` page now (read at 4 and 8, so the drawn-conflict gate holds it).
+PIN_OLD = (186, {'kept at the same depth': 145, 'refused': 40, 'dropped': 1})
 PIN_OLD_MOVED = [(14, 'cell.s0.x640_y384', 8, 'refused: read at two depths (4, 8)'),
                  (14, 'cell.s0.x704_y256', 8, 'refused: read at two depths (4, 8)'),
                  (26, 'cell.s0.x576_y256', 8, 'refused: read at two depths (4, 8)'),
@@ -491,7 +520,6 @@ PIN_OLD_MOVED = [(14, 'cell.s0.x640_y384', 8, 'refused: read at two depths (4, 8
                  (236, 'cell.s0.x512_y256', 8, 'refused: read at two depths (4, 8)'),
                  (237, 'cell.s0.x512_y256', 8, 'refused: read at two depths (4, 8)'),
                  (251, 'cell.s0.x512_y384', 8, 'dropped: no read of its own bytes'),
-                 (276, 'cell.id9.s0.x320_y256', 8, 'refused: read at two depths (4, 8)'),
                  (384, 'cell.s0.x704_y256', 8, 'refused: read at two depths (4, 8)'),
                  (392, 'cell.s0.x448_y384', 4, 'refused: read at two depths (4, 8)'),
                  (392, 'cell.s0.x512_y256', 8, 'refused: read at two depths (4, 8)'),
@@ -499,7 +527,9 @@ PIN_OLD_MOVED = [(14, 'cell.s0.x640_y384', 8, 'refused: read at two depths (4, 8
                  (436, 'cell.s0.x512_y256', 8, 'refused: read at two depths (4, 8)'),
                  (492, 'cell.s0.x704_y256', 8, 'refused: read at two depths (4, 8)'),
                  (504, 'cell.s0.x448_y256', 8, 'refused: read at two depths (4, 8)')]
-PIN_REMEDY = (2, 12,
+#: ★ (2, 12, the same eight) until 2026-11-29: the two more paintable outright are ef210's, pages the
+#: multi-part readers added.
+PIN_REMEDY = (4, 12,
               [(381, 'cell.s0.x704_y384'), (381, 'cell.s1.x704_y384'), (381, 'cell.s3.x704_y384'),
                (381, 'cell.s6.x704_y384'), (381, 'cell.s8.x704_y384'), (429, 'cell.s0.x448_y256'),
                (429, 'cell.s0.x448_y384'), (447, 'cell.s2.x704_y384')])
@@ -689,6 +719,31 @@ def c3_calibration() -> None:
     chk("C3 the drawn-conflict gate fires on exactly the indexed ones",
         flagged, [(e, n) for e, n, b, s, _d in elsewhere if b != 15 and s != "drawn"])
     chk("C3 the refused page records", dict(rf), PIN_REFUSED)
+    # THE MULTI-PART READERS' PAGES, HELD TO THE DRAWS (2026-11-29, `SO-ORDER.md` section 11).  A page
+    # `so-part` hands out is licensed on which bytes a face is SUBMITTED with.  The draw census is the
+    # other witness: what the effect's draws READ.  Each page the default surface has and `single-part`
+    # lacks -- or holds from another source -- is put to it here.
+    from ff9mapkit.summons import part_order as PO
+    part, resourced, off = Counter(), Counter(), []
+    for ef, r in _walk().items():
+        if ef not in PO.EFFECTS:
+            continue
+        before = {p.name: p for p in RP.scenery_surface(r["blob"], ef, channels=RP.DISPLACED_CHANNELS)[0]}
+        for p in r["base"][0]:
+            q = before.get(p.name)
+            if q is not None and (q.bpp, q.depth_source) == (p.bpp, p.depth_source):
+                continue
+            dd = set(_depths(RT, ef, p.cell, p.page_offset))
+            k = ("unread" if not dd else "its depth only" if dd == {p.bpp}
+                 else "its depth AND another" if p.bpp in dd else "ONLY another depth")
+            (part if q is None else resourced)[k] += 1
+            if q is None and k == "ONLY another depth":
+                off.append((ef, p.name, p.bpp, tuple(sorted(dd))))
+    print("   the multi-part readers added %d page(s): %s; re-sourced %d: %s"
+          % (sum(part.values()), dict(part), sum(resourced.values()), dict(resourced)))
+    chk("C3 the pages the multi-part readers added, against the draws", dict(part), PIN_PART_PAGES)
+    chk("C3 the pages they re-sourced, against the draws", dict(resourced), PIN_PART_RESOURCED)
+    chk("C3 no page they added is read ONLY at another depth", off, [])
 
 
 def _ident(p):
@@ -873,6 +928,12 @@ def _bench_rows() -> List[dict]:
     return rows
 
 
+def _cast_reading(RP, spec_name: str) -> str:
+    """The reading a staged cast's spec states (omitted = the kit's default)."""
+    spec = RP.load_spec(os.path.join(_HERE, spec_name))
+    return spec["reskin"].get(RP.READING_KEY, RP.DEFAULT_READING)
+
+
 def c8_casts() -> None:
     _DA, _DC, _RT, RP, _RS = _kit()
     import drawn_feed_prerun as PRE
@@ -887,9 +948,13 @@ def c8_casts() -> None:
             (ef, 1, cell, True))
         b = RP.build(spec, path, blob=blob)
         check = RP.self_check(b)
-        print("   %s: ef%03d %s (%s half) builds %s..., self-check %d/%d, %d byte(s) moved" % (
-            spec_name, ef, cell, half, b.sha_out[:8], sum(1 for g in check.gates if g.ok), len(check.gates),
-            len(check.changed)))
+        # the page is resolved under the reading the SPEC states: a cast staged before the multi-part
+        # records' faces were readers says `single-part`, the surface it was made on
+        ch = RP.READINGS[_cast_reading(RP, spec_name)]
+        print("   %s: ef%03d %s (%s half, `%s`) builds %s..., self-check %d/%d, %d byte(s) moved" % (
+            spec_name, ef, cell, half, b.reading, b.sha_out[:8], sum(1 for g in check.gates if g.ok),
+            len(check.gates), len(check.changed)))
+        chk("C8 %s is built on the reading it states" % spec_name, b.reading, _cast_reading(RP, spec_name))
         chk("C8 %s builds, self-check whole" % spec_name, all(g.ok for g in check.gates), True)
         if sha is None:
             _FAILS.append("C8 %s has no pinned sha (built %s)" % (spec_name, b.sha_out[:8]))
@@ -897,10 +962,10 @@ def c8_casts() -> None:
             chk("C8 %s rebuilds the staged container" % spec_name, b.sha_out[:len(sha)], sha)
         # the art IS the pre-run's mark, re-derived from the stock page
         if half == "drawn":
-            page = RP.texel_page(blob, cell, ef, allow_drawn_depth=True)
+            page = RP.texel_page(blob, cell, ef, channels=ch, allow_drawn_depth=True)
             want = PRE.zebra(blob, page)
         else:
-            page = RP.texel_page(blob, cell, ef)
+            page = RP.texel_page(blob, cell, ef, channels=ch)
             want = PRE.paint8(blob, page, *PRE.parity_pair(blob, ef, page))
         got = (RP.read_indexed4_png(row["source"], page.w, page.h) if page.bpp == 4
                else RP.read_indexed_png(row["source"], page.w, page.h, 256))
@@ -925,9 +990,11 @@ PRERUN_CASTS = {"drawn": ("DIRECT", ["--screen"]), "conflict": ("SECOND-PICTURE"
 
 
 def c9_cast_preruns() -> None:
+    RP = _kit()[3]
     procs = {}
     for spec_name, ef, cell, half, _key, _sha in CASTS:
         want, extra = PRERUN_CASTS[half]
+        extra = extra + ["--readership", _cast_reading(RP, spec_name)]
         procs[spec_name] = (want, half, subprocess.Popen(
             [sys.executable, PRERUN, "--ef", str(ef), "--cell", cell] + extra,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=_HERE))

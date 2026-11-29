@@ -1,14 +1,15 @@
 # The order of the `so` record's arrays, measured (2026-11-29)
 
-**Status: measured. Nothing in the kit is changed: `ORDER_UNMEASURED` and every default verdict ship
-as they were. What the owner is asked to decide is section 10.**
+**Status: measured, and PROMOTED AT THE EDIT SCOPE ONLY on the owner's word the same day (section
+11). Sections 1 to 10 are the measurement and the dry run as they were written, before anything in the
+kit moved; section 11 is what was then done, and what is still open.**
 
 A container's `so` record carries two arrays of P entries: P `(tpage, CLUT)` pairs, then P second
 pairs (a texel displacement, u then v). The format note says both are "selected by the primitive's
 part byte". The kit has measured the arity of that clause twice and its order never
-(`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`), so `parts` is a set everywhere,
-`Binding.mover` answers `None` on a record with `P >= 2`, and no multi-part model is a reader of any
-cell.
+(`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`, as the constant was then called), so
+`parts` was a set everywhere, `Binding.mover` answered `None` on a record with `P >= 2`, and no
+multi-part model was a reader of any cell.
 
 **The order is identity.** A face whose part byte is k is drawn with entry k of the first array and
 takes second pair k.
@@ -29,7 +30,7 @@ Tools (all read and write `C:\gd\SCRATCH\summon-format` only; nothing is deploye
 | `so_order.py records` | the multi-part records and their classes |
 | `so_order.py run [--roll N] [--caster enemy]` | the measurement: the plugin, headless, on edited SCRATCH copies |
 | `so_order_logs.py` | the archived in-game probe logs, held to the model's own faces |
-| `so_order_dryrun.py` | what a promotion would move in the kit, without promoting |
+| `so_order_dryrun.py` | first the dry run of section 10; since the promotion, the second join the kit's is held to (section 11) |
 | `so_order_gates.py` | re-derives every figure here from the run's tables; O0 to O9 |
 | `test_so_order.py` | the instrument on cases it could get wrong (no plugin, no corpus) |
 
@@ -402,16 +403,157 @@ a false verdict, the other a stale sentence); promote at the edit scope only, wh
 already stands between a page and a claim about the screen; and leave the nine undrawn records out,
 since leaving them out costs no page and keeps every modelled slot on measured ground.
 
-## 11. Reproduce
+## 11. Promoted at the edit scope (2026-11-29)
+
+The owner answered the one question put to them ("Promote the measured order in the kit, at the edit
+scope only?") with yes. This is what that became.
+
+**What the kit does now.**
+
+- **A new channel, `"so-part"`, on the edit surface and on no other scope.**
+  `repaint.EDIT_CHANNELS` is `LICENSED_CHANNELS + ("so-displaced", "so-part", "drawn")`. On a scope
+  that names it, a multi-part record's model joins the readers as one reader per array entry: the
+  faces whose part byte is k, on entry k's page and CLUT, moved by second pair k
+  (`repaint.part_models`).
+- **It is spent only where it was measured.** `summons/part_order.py` is the table of the 117 records
+  the plugin run drew (effect, record offset, entries, which halves of the pair the draw applies).
+  A record that is not in it contributes no reader: the nine no cast draws, any record of a
+  container the caller did not name (`effect is None`), and any entry at index 6 or above. The three
+  records of section 5.5 hand back the v half alone. `so_order.py table` prints the rows and gate O8
+  holds the kit's table to them row for row.
+- **The frozen scopes cannot see it, by construction.** `bound_models` is unchanged and still holds no
+  multi-part model; `Binding.mover` still answers `None` on a multi-part binding (it has no container
+  to ask the table about, and every frozen scope reads it). The one place a record's array is read by
+  entry index is `part_order.pair`, and `w6b3i_gates` I8, which scans the kit for exactly that
+  subscript, now adjudicates it by name.
+- **The edit surface as it was is a named scope, and a reading an author can state.**
+  `repaint.DISPLACED_CHANNELS` is the edit set less `"so-part"`, frozen. Every count W6b-3 (iv) minted
+  was measured on it, and the tests and `u1_gates` U7 that pin those counts read it by name, so what
+  moved is a diff between two named sets. It is also `READINGS["single-part"]`: `readership =
+  "single-part"` in a spec, `--readership single-part` on the CLI. That was not asked for. It was added
+  because the promotion needed a way to be declined that is not `bound` (which also declines the
+  displacement), and because a cast of record needed it to keep building (below).
+- **Readers are identified by (GEOM, entry).** One GEOM can now be several readers, so every identity
+  test in the hazard predicates and the name-every-column gate is taken on that pair.
+- **The constant is renamed and rewritten.** `ORDER_UNMEASURED` is `ORDER_CLAUSE` and says the order
+  is measured and that channel A, which quotes it, still reads the array as a set. The other
+  sentences that called the order unmeasured are reworded the same way (they sit in lanes that do
+  not spend it, and their behaviour did not change).
+
+**What it moved**, re-derived twice (gate O9: the kit's join, and a join built in the study from the
+corpus bytes and the run's reports, compared cell for cell over the 28 containers; 0 cells differ):
+
+| Scope | Before | After |
+|---|---:|---:|
+| census | 249 / 2,487 | 249 / 2,487 |
+| licensed | 300 / 2,499 | 300 / 2,499 |
+| the edit surface before (`DISPLACED_CHANNELS`) | 289 / 2,453 | 289 / 2,453 |
+| the edit surface (`EDIT_CHANNELS`) | 289 / 2,453 | **374 / 2,375** |
+
+90 cells in 24 containers, the kinds section 10's table lists: 78 refused cells become pages, 7 more
+become pages that keep a refusal beside them, 5 change the refusal they carry. 131 of the 142
+displaced multi-part pairs are modelled; the 11 that are not sit in the nine undrawn records.
+
+**One thing the dry run did not show, found while promoting.** The dry run compared depth and refusal
+classes, not the palette a page is exported in. A cell's display key is its first reader's, and with
+readers sorted by address alone a multi-part reader took the lead on 14 pages a single-part reader
+already led, and re-keyed them. The join now puts the single-part readers first
+(`BoundModel.rank`), so **a page that already had a single-part reader keeps its depth and its key**
+and gains readers behind it (47 pages gain or lose a reader this way). Two pages are still re-keyed,
+and should be: ef261 `cell.s0.x448_y384` and ef438 `cell.s0.x448_y384` had no reader at all and were
+keyed by their column's own record; they now take the key of the faces that sample them. Art exported
+for those two before today will be refused by the manifest gate rather than built in the old key.
+
+**Three more things the dry run did not show, found on the other boards.**
+
+1. **A new reader brings its obligations.** `leviathan_drawn.toml`, the committed spec of an owner
+   cast, stopped building. Its one cell, ef179 `cell.s0.x576_y384`, has a multi-part reader now (GEOM
+   `0xa0830` entry 1, 8bpp through CLUT (0,245): the depth and palette the cast read in game), and
+   that reader's picture spans four cells, so the name-every-column gate asked a one-cell mark to
+   name all four. The gate is right about the default surface. The spec is a record of a cast made on
+   the surface before, so it now states `readership = "single-part"` (one inserted line and a
+   comment; nothing else in the file moved) and rebuilds the staged container `8db2eefe...` byte for
+   byte. `fenrir_conflict.toml` builds unchanged on the default.
+2. **A reading's name is a label over a channel set, and one label moved.** The art manifest beside
+   an export records the reading by name and the channel set itself. `"effective"` named
+   `DISPLACED_CHANNELS` until today. The drift guard compared names, so the Leviathan art (exported
+   under the old `effective`) refused under `single-part` although it is the same surface. The guard
+   now lets the recorded channel set decide where the names differ. It widens in that direction only.
+3. **A refusal on `single-part` says whose choice it was.** A cell only a multi-part record reads
+   refuses there as `depth-unknown`, which alone reads as "nothing licenses this". The refusal now
+   adds that the default reading licenses it and that the caller's reading declined the multi-part
+   readers, the same line `bound` already carried for the displacement.
+
+**The promotion, held to the draws.** `so-part` licenses a page on which bytes a face is SUBMITTED
+with. The draw census (every frame of every container, every sampling fragment charged to the page
+whose bytes it read) is the other witness. `screen_gates` C3 now puts each page the default has and
+`single-part` lacks to it, with the split registered before the run from the class counts:
+
+| The 85 new pages, by what the draws read of their bytes | |
+|---|---:|
+| read at the page's own depth, and no other | 69 |
+| read at its own depth and at a second | 8 |
+| read only at another depth | 0 |
+| read by no draw of any roll | 8 |
+
+The 8 read at two depths are held by the drawn-conflict gate like any other such page (C3's
+existing check, that the gate fires on exactly the indexed pages read at another depth, passes with
+them in the list). Two more pages changed source without changing depth: a reader states the depth
+the column used to. The 8 unread pages are the plain case of BINDING-IS-NOT-A-DRAW.
+
+**The boards that pin the default surface.** Each was re-run. Where a pin moved, every moved name
+was first held to the 28 containers the order was measured on (none lay outside), and the old value
+is kept beside the new one in the board.
+
+| Board | What moved | Why |
+|---|---|---|
+| `screen_gates` C3 | `so-uv` pages 266 -> 353; `so-page` 23 -> 21; refused `depth-unknown` 2,265 -> 2,183 | the 85 pages, and 2 a reader re-sourced |
+| `screen_gates` C4, `drawn_gates` D3 | pages behind `acknowledge_drawn_depth`: 1,668 -> 1,602 (335 -> 320 in the 66 target containers) | 66 of them are pages without the key now |
+| `screen_gates` C5 | old per-cell channel 187 -> 186 pages | ef276 `cell.id9.s0.x320_y256` is a 4bpp `so-uv` page |
+| `render_target_gates` R2, `drawn_gates` D4, `screen_gates` C5 | default 15bpp cells 22 -> 27 in 9 -> 12 containers, all still NEVER_VRAM; wide 87 -> 90; remedies paintable outright 2 -> 4 | ef210 (2, paintable), ef226 (2) and ef508 (1), which read the battle-ground capture |
+| `scroll_blit_gates` S2, S7 | editable cells in scroll-blit containers 208 -> 237; destinations 94 in 22 -> 100 in 24; sources 88 in 21 -> 92 in 24 | new pages in those containers; the blit gates apply to them unchanged |
+| `readership_gates` D1, D6 | D1 forces the movers on `single-part` (the multi-part readers do not go through `Binding.mover`); D6 pins `effective` against `bound` (45 / 65 / 128 / 78, loss 52 / 47) and `single-part` against `bound` (29 / 72 / 52 / 43, loss 55 / 54, unmoved) | the default is two rungs from `bound` now |
+| `w6b3i_gates` I7, I8 | the acknowledgement ladder is driven on `bound`; I8 adjudicates `part_order.pair` by name | on the default some of the ladder's cells are plain pages |
+| `u1_gates` U6, U7 | U7 reads `DISPLACED_CHANNELS` by name; U6's reach sentence | the W6b-3 (iv) counts are that scope's |
+| `screen_gates` C8, C9 | the Leviathan cast is rebuilt and pre-run on `single-part` | item 1 above |
+
+The render-target and scroll-blit counts are constants in the kit (`render_target.SURFACE_15BPP*`,
+`scroll_blit.EDIT_SURFACE_CELLS` and its neighbours); they describe the default surface and were
+re-derived with it. `w6b_gates`, `w6b2_gates`, `w6b2i_gates`, `w6b3_gates` and `w6q_gates` did not
+move.
+
+**What was decided, and what was not.**
+
+| Section 10's question | Outcome |
+|---|---|
+| 1. Promote the order | Yes (the owner). |
+| 2. At which scope | The edit scope only (the owner). Census and licensed are unmoved. |
+| 3. The nine undrawn records | Left out. Not asked separately; this follows the recommendation, costs no page, and is how the table works: a record is a reader only if it was measured. |
+| 4. ef130's seventh entry | **NOT DONE, STILL OPEN.** The `so-part` join gives entry 6 no reader, but `pal.s0.x112_y244.e16` still reads `DERIVED PRIVATE` on the CLUT lane. That is a change to a palette verdict at every scope, which the question did not cover. |
+| 5. The constant's wording | Done, as part of 1: the sentence was false once the kit spent the order. |
+| (not asked) A way to decline | Added: the `single-part` reading. It changes no default. Without it the only way back to the surface before was `bound`, which gives up the displacement too. |
+
+**Still true after the promotion.** BINDING-IS-NOT-A-DRAW: the pages `so-part` hands out are `so-uv`
+pages, licensed with no acknowledgement, on the evidence that a face is SUBMITTED with those bytes.
+Nothing was cast in game for this promotion; the measurement was held to archived logs on three
+containers (section 6), and no page among the 85 has been painted and looked at.
+
+## 12. Reproduce
 
 ```
 py -I ../headless/sfx_host.py stage          # once: the install's plugin into the SCRATCH cache
 py so_order.py run --jobs 6                  # about 25 minutes; 287 plugin runs
 py so_order_logs.py                          # the archived logs
-py so_order_dryrun.py                        # about 12 minutes: every container at three scopes
+py so_order_dryrun.py                        # about 20 minutes: every container at four scopes, two joins
 py so_order_gates.py                         # O0..O9
 py -m pytest test_so_order.py -q
 ```
+
+A change to what the default edit surface reads moves every board and kit constant that describes
+that surface, not only this rung's. After one, run them all (each is `py <board>.py`, corpus on
+SCRATCH, between 2 and 30 minutes): `screen_gates`, `drawn_gates`, `render_target_gates`,
+`scroll_blit_gates`, `readership_gates`, `u1_gates`, `w6b3i_gates`, `w6b3_gates`, `w6q_gates`,
+`w6b_gates`, `w6b2_gates`, `w6b2i_gates`, `w4_gates` to `w7_gates`, `cast_log_check`.
 
 Output: `C:\gd\SCRATCH\summon-format\repaint-w6b\so-order\` (`roll0\ef###\` holds each run's
 primitive table and summary and the container's `report.json`; `summary.json`, `logs.json`,

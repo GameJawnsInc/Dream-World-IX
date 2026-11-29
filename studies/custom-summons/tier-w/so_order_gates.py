@@ -1,10 +1,11 @@
 r"""THE ORDER CLAUSE, MEASURED -- `py so_order_gates.py` prints O0..O9 with PASS/FAIL.
 
-The ``so`` record's two arrays are "selected by the primitive's part byte".  The kit ships the arity of
-that and calls the order unmeasured (``depth_attribution.ORDER_UNMEASURED``).  ``so_order.py`` measured it
-by intervention through the user's own plugin, ``so_order_logs.py`` held it to the archived in-game logs,
-and ``so_order_dryrun.py`` asked what a promotion would move.  This runner re-derives every figure the
-record ``SO-ORDER.md`` quotes, from the run's own tables, with its own arithmetic:
+The ``so`` record's two arrays are "selected by the primitive's part byte".  The kit shipped the arity
+of that and called the order unmeasured.  ``so_order.py`` measured it by intervention through the user's
+own plugin, ``so_order_logs.py`` held it to the archived in-game logs, and on the owner's word the kit
+now SPENDS it, at the edit scope only: ``repaint.part_models``, the ``"so-part"`` channel of
+``EDIT_CHANNELS``, behind the measured table ``ff9mapkit.summons.part_order``.  This runner re-derives
+every figure the record ``SO-ORDER.md`` quotes, from the run's own tables, with its own arithmetic:
 
 O0  THE INSTRUMENT.  The staged plugin is the pinned build, the host sends the request an SFXRework cast
     carries, and every run in the measurement was made with both.
@@ -27,11 +28,14 @@ O6  THE FALSIFIER.  The SAME checks as O3 and O5, run on a wrong world and on a 
 O7  THE GAME.  The archived in-game probe logs: every row drawn with an isolated entry's pair fits the
     faces identity predicts and no other reading fits as many; and frame by frame the game's bound is
     the headless run's.
-O8  THE KIT IS UNMOVED.  ``ORDER_UNMEASURED`` ships as it was, ``Binding.mover`` answers ``None`` on
-    every multi-part binding, and ``bound_models`` holds no multi-part model.  This rung measured; it
-    licensed nothing.
-O9  THE DRY RUN.  ``so_order_dryrun.py``'s report: its shipped side reproduces the surfaces'
-    pinned totals (so it measured the kit), and the promoted side is the figures the record quotes.
+O8  THE KIT SPENDS IT AT ONE SCOPE.  The kit's table of measured records is the run's own, row for
+    row; ``Binding.mover`` still answers ``None`` on every multi-part binding and ``bound_models`` still
+    holds no multi-part model, so the census and licensed scopes cannot see the order; and
+    ``part_models`` hands out a reader for exactly the entries the run measured.
+O9  THE PROMOTION, DERIVED TWICE.  ``so_order_dryrun.py``'s report: the two frozen scopes and the
+    edit scope with ``"so-part"`` declined read what was pinned before the promotion; the edit scope
+    reads what the dry run predicted; and the kit's join equals, cell for cell, a join built in the
+    study from the corpus bytes and the run's reports.
 
 ``py so_order_gates.py --wrong-world`` is the board shown failing: O3 is handed the mirrored-label runs
 as if they were the measurement and O5 the labels read backwards, and the board must exit 1 with both
@@ -93,14 +97,26 @@ PIN = {
     "log_reversed": 265, "log_best_other": 265,
     "log_frames": 999, "log_frames_bound": 999, "log_frames_exact": 992,
     # O8 -- the kit
-    "novel_bindings": 309,
-    # O9 -- the dry run (pages, refusals) per scope with the multi-part models joined
-    "promoted": {"census": (304, 2443), "licensed": (347, 2453), "edit": (374, 2375)},
-    # ... and with only the records the plugin run measured (the nine undrawn ones left out)
-    "promoted_measured": {"census": (304, 2442), "licensed": (347, 2453), "edit": (374, 2375)},
-    "promoted_cells": {"census": 58, "licensed": 54, "edit": 90},
-    "promoted_refusing": {"census": [], "licensed": [], "edit": []},
-    "nonzero_measured": 131, "modelled": 142, "unmodelled": (0, 0, 0), "past_the_table": 1,
+    "novel_bindings": 309, "kit_rows": 117, "kit_effects": 28, "part_readers": 286,
+    # O9 -- (pages, refusals) per scope: three that must not have moved, and the edit surface
+    "surfaces": {"census": (249, 2487), "licensed": (300, 2499), "edit_before": (289, 2453),
+                 "edit": (374, 2375)},
+    "moved_cells": 90, "moved_containers": 24,
+    "moves": {
+        "refused(depth-unknown) -> page@8bpp": 59,
+        "refused(depth-unknown) -> page@4bpp": 7,
+        "refused(displaced-readerless) -> page@8bpp": 7,
+        "refused(depth-unknown) -> page@15bpp": 5,
+        "refused(depth-unknown) -> refused(displaced-readerless)": 4,
+        "refused(depth-unknown) -> page@8bpp with refused(program-vram-write)": 4,
+        "refused(depth-unknown) -> page@4bpp with refused(same-bytes-two-depths)": 2,
+        "refused(displaced-readerless) -> refused(displaced-readership-substituted)": 1,
+        "refused(depth-unknown) -> page@4bpp with refused(program-vram-write)": 1,
+    },
+    "rekeyed": ["ef261 cell.s0.x448_y384", "ef438 cell.s0.x448_y384"],
+    "kept_key_changed_readers": 47,
+    "pairs_modelled": 131, "pairs_left": 11, "past_the_table": 1, "displaced_readers": 131,
+    "kit_unmodelled": [10, 11],
 }
 
 _FAILS: List[str] = []
@@ -412,10 +428,21 @@ def o7_game() -> None:
 
 
 # --------------------------------------------------------------------------- O8
-def o8_kit_unmoved() -> None:
-    chk("ORDER_UNMEASURED still says the order is not measured",
-        "THE ORDER IS NOT" in DA.ORDER_UNMEASURED and "63.3%" in DA.ORDER_UNMEASURED, True)
-    novel = answered = joined = 0
+def o8_kit_spends_it_once() -> None:
+    from ff9mapkit.summons import part_order as PO
+    # (a) the kit's table IS the run's: re-derived from the reports, row for row
+    rows = SO.kit_rows()
+    chk("records the run measured (drawn, every reached entry identity)", len(rows), PIN["kit_rows"])
+    chk("the kit's table equals them ROW FOR ROW", list(PO._ROWS) == rows, True)
+    chk("...over this many effects", len(PO.EFFECTS), PIN["kit_effects"])
+    chk("...its v-only rows are the three records O4 names",
+        sorted("ef%03d %#x" % (r.effect, r.record_at) for r in PO.MEASURED.values() if r.halves == "v"),
+        PIN["v_only_records"])
+    chk("...and the plugin's table size is the one O3 measured (the first unreached entry)",
+        PO.TABLE_ENTRIES, int(PIN["unreached"][0].rsplit(" ", 1)[1]))
+    # (b) the frozen scopes cannot see it, structurally
+    novel = answered = joined = licensed_parts = readers = no_effect = 0
+    pairs_ok = 0
     for ef in multi():
         blob, recs = recs_of(ef)
         for b in RS.attribution(blob, include_direct=True).bindings:
@@ -424,38 +451,74 @@ def o8_kit_unmoved() -> None:
                 answered += int(b.mover is not None)
         geoms = {r.geom for r in recs}
         joined += sum(1 for m in RP.bound_models(blob) if m.geom in geoms)
+        licensed_parts += sum(1 for m in RP.joined_models(blob, RP.LICENSED_CHANNELS, ef) if m.entry is not None)
+        no_effect += len(RP.part_models(blob, None))
+        # (c) a reader for exactly the entries the run measured, carrying that entry's own pair
+        by_rec = {r.at: r for r in recs}
+        measured = {(r[1], k) for r in rows if r[0] == ef for k in range(min(r[2], PO.TABLE_ENTRIES))}
+        got = RP.part_models(blob, ef)
+        readers += len(got)
+        if {(m.record_at, m.entry) for m in got} != measured:
+            _FAILS.append("ef%03d: part_models' readers are not the measured entries" % ef)
+        halves = {r[1]: r[3] for r in rows if r[0] == ef}
+        for m in got:
+            a, v = by_rec[m.record_at].second[m.entry]
+            pairs_ok += int(m.mover == ((a, v) if halves[m.record_at] == "uv" else (0, v)))
     chk("multi-part bindings the kit reads", novel, PIN["novel_bindings"])
-    chk("...on which `Binding.mover` answers", answered, 0)
-    chk("multi-part models in `bound_models`", joined, 0)
+    chk("...on which `Binding.mover` answers (must be 0: the frozen scopes read it)", answered, 0)
+    chk("multi-part models in `bound_models` (must be 0)", joined, 0)
+    chk("multi-part readers joined at the licensed scope (must be 0)", licensed_parts, 0)
+    chk("multi-part readers with no container named (must be 0)", no_effect, 0)
+    chk("readers `part_models` hands out, one per measured entry", readers, PIN["part_readers"])
+    chk("...each carrying its own entry's pair (the v half alone on a v-only record)", pairs_ok,
+        PIN["part_readers"])
+    chk("the edit scope names the channel and no other scope does",
+        ("so-part" in RP.EDIT_CHANNELS, "so-part" in RP.LICENSED_CHANNELS, "so-part" in RP.CENSUS_CHANNELS,
+         "so-part" in RP.DISPLACED_CHANNELS), (True, False, False, False))
+    chk("the kit's own counts of the pairs it models and leaves",
+        (DA.NOVEL_MOVER_SLOTS, DA.NOVEL_MOVER_SLOTS_MODELLED, DA.NOVEL_MOVER_SLOTS_LEFT),
+        (PIN["nonzero_second"], PIN["pairs_modelled"], PIN["pairs_left"]))
+    chk("the kit's scope note quotes the delta O9 re-derives",
+        (DA.PART_MOVED_CELLS, DA.PART_MOVED_CONTAINERS, DA.PART_PAGES_GAINED, DA.PART_REFUSALS_LIFTED,
+         DA.PART_PAGES_REKEYED),
+        (PIN["moved_cells"], PIN["moved_containers"],
+         PIN["surfaces"]["edit"][0] - PIN["surfaces"]["edit_before"][0],
+         PIN["surfaces"]["edit_before"][1] - PIN["surfaces"]["edit"][1], len(PIN["rekeyed"])))
+    chk("the order sentence says measured, and the old constant is gone",
+        ("THE ORDER was measured" in DA.ORDER_CLAUSE, hasattr(DA, "ORDER_UNMEASURED")), (True, False))
 
 
 # --------------------------------------------------------------------------- O9
-def o9_dry_run() -> None:
+def o9_derived_twice() -> None:
     import so_order_dryrun as DR
     rep = json.loads(_need(DR.OUT).read_text(encoding="utf-8"))
-    for scope in ("census", "licensed", "edit"):
+    for scope in ("census", "licensed", "edit_before", "edit"):
         c = rep["C_surfaces"][scope]
-        chk("%s: the dry run's shipped side is the pinned surface" % scope,
-            (c["shipped_pages"], c["shipped_refusals"]), DR.SHIPPED_PINS[scope])
-        chk("%s: with the multi-part models joined" % scope,
-            (c["promoted_pages"], c["promoted_refusals"]), PIN["promoted"][scope])
-        chk("%s: ...cells whose verdict changes" % scope, c["cells_that_change"], PIN["promoted_cells"][scope])
-        chk("%s: with only the measured records joined" % scope,
-            (c["measured_only_pages"], c["measured_only_refusals"]), PIN["promoted_measured"][scope])
-        chk("%s: containers that would refuse outright" % scope,
-            sorted(x["ef"] for x in c["containers_that_would_refuse_outright"]), PIN["promoted_refusing"][scope])
-    A, B = rep["A_mover"], rep["B_models"]
-    chk("records / slots `Binding.mover` would answer on",
-        (A["records"], A["slots"] - A["slots_past_the_plugin_table"]),
-        (PIN["records"], PIN["slots"] - PIN["past_the_table"]))
-    chk("...slots past the plugin's table, which it would not", A["slots_past_the_plugin_table"],
-        PIN["past_the_table"])
-    chk("...non-zero pairs among them", A["nonzero_pairs"], PIN["nonzero_second"])
-    chk("...in records the plugin run measured", A["nonzero_pairs_in_measured_records"], PIN["nonzero_measured"])
-    chk("displaced slots the kit could model", B["modelled"], PIN["modelled"])
-    chk("...with no binding / no face / breaking the intra-page law",
-        (B["with_no_binding"], B["with_no_face"], B["breaking_the_intra_page_law"]), PIN["unmodelled"])
-    chk("the dry run left the kit's `bound_models` in place", rep["kit_bound_models_restored"], True)
+        what = {"census": "FROZEN", "licensed": "FROZEN", "edit_before": "`so-part` declined: the surface before",
+                "edit": "the shipped edit surface"}[scope]
+        chk("%-11s (%s)" % (scope, what), (c["pages"], c["refusals"]), PIN["surfaces"][scope])
+    A, B, mv = rep["A_pairs"], rep["B_readers"], rep["moved"]
+    chk("THE TWO JOINS: cells where the kit's edit surface differs from the study's own join",
+        rep["two_joins"]["cells_that_differ"], [])
+    chk("...over this many containers", rep["two_joins"]["containers"], PIN["containers"])
+    chk("readers built in the study / handed out by the kit / the same reader with the same covers",
+        (B["built here"], B["kit"], B["same reader, same covers"]), (PIN["part_readers"],) * 3)
+    chk("non-zero pairs the join models / leaves", (A["nonzero_pairs_modelled"], A["nonzero_pairs_left"]),
+        (PIN["pairs_modelled"], PIN["pairs_left"]))
+    chk("...all the ones it leaves are in records no cast draws", A["nonzero_pairs_left_in_undrawn_records"],
+        PIN["pairs_left"])
+    chk("`part_order.unmodelled`, summed over the containers (records, pairs)", A["kit_unmodelled"],
+        PIN["kit_unmodelled"])
+    chk("displaced readers / that break the intra-page law",
+        (B["displaced_readers"], B["breaking_the_intra_page_law"]), (PIN["displaced_readers"], 0))
+    chk("WHAT IT MOVED: cells whose verdict changed / containers", (mv["cells"], mv["containers"]),
+        (PIN["moved_cells"], PIN["moved_containers"]))
+    chk("...by kind", mv["moves"], PIN["moves"])
+    chk("pages that were already pages and changed depth or key, by name",
+        sorted(mv["pages_whose_depth_or_key_changed"]), PIN["rekeyed"])
+    chk("pages that kept depth and key and gained or lost a reader",
+        len(mv["pages_that_kept_their_key_and_changed_readers"]), PIN["kept_key_changed_readers"])
+    chk("the comparison left the kit's `bound_models` in place", rep["kit_bound_models_restored"], True)
 
 
 GATES = [
@@ -467,8 +530,10 @@ GATES = [
     ("O5", "THE STOCK BYTES -- identity explains every primitive of the shipped models", o5_stock_bytes),
     ("O6", "THE FALSIFIER -- a wrong world and a wrong reading must fail", o6_falsifier),
     ("O7", "THE GAME -- the archived in-game logs, row by row and frame by frame", o7_game),
-    ("O8", "THE KIT IS UNMOVED -- measured, not licensed", o8_kit_unmoved),
-    ("O9", "THE DRY RUN -- what a promotion would move", o9_dry_run),
+    ("O8", "THE KIT SPENDS IT AT ONE SCOPE -- the table is the run's, the frozen scopes cannot see it",
+     o8_kit_spends_it_once),
+    ("O9", "THE PROMOTION, DERIVED TWICE -- two joins, and the scopes that must not have moved",
+     o9_derived_twice),
 ]
 
 

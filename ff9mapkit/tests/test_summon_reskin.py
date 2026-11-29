@@ -1954,8 +1954,8 @@ def test_so_record_P0_invariant_survives_the_second_array():
 def test_Binding_mover_REFUSES_TO_INDEX_a_multi_part_second_array():
     """★ R3 -- THE ORDER LAW, ENFORCED AT THE CALL SITE RATHER THAN DESCRIBED.
 
-    Pairing second-array entry *k* with binding slot *k* is exactly the claim ``ORDER_UNMEASURED``
-    says nothing corroborates, so :attr:`reskin.Binding.mover` answers ``None`` on a NOVEL binding NO
+    Pairing second-array entry *k* with binding slot *k* is an ORDER claim, and this accessor makes
+    none: :attr:`reskin.Binding.mover` answers ``None`` on a NOVEL binding NO
     MATTER what the array holds -- a positional read is UNAVAILABLE, not merely discouraged.
     ``second_pairs`` still carries the WHOLE array on every slot, for identification.
     """
@@ -2061,10 +2061,10 @@ def test_shared_verdict_counts_models_not_slots():
     assert len(pal.binders) == 1
     # ★ AND THE SLOT LIST CARRIES THE SAME QUALIFIER ITS `DERIVED SHARED` SIBLING DOES.  This is the
     # ONE branch where an author reads a slot index next to a PRIVATE verdict, so it is the branch
-    # where "record N slot k" is most readable as an ordering claim -- and the order is unmeasured.
+    # where "record N slot k" is most readable as an ordering claim -- and this lane makes none.
     assert "record 0x" in pal.shared_reason and "slot " in pal.shared_reason
     assert "identification only" in pal.shared_reason
-    assert "ORDER inside a record's array is UNMEASURED" in pal.shared_reason
+    assert "this lane reads a record's array as a SET" in pal.shared_reason
 
 
 def test_shared_verdict_count_matches_its_noun():
@@ -2158,7 +2158,7 @@ def test_preview_source_refuses_with_a_reason():
     why = reasons[0]
     assert "NO PREVIEW" in why and "ONE model, 2 entries of its own binding array" in why
     assert "576, 704" in why, "BOTH columns are named -- that is why no column can be picked"
-    assert "ORDER" in why and "UNMEASURED" in why
+    assert "ORDER" in why and "as a SET" in why
     assert "became visible only at W6b-3" in why
 
     # ★ AND THE DIRECTION THAT ACTUALLY LOSES A PICTURE: one incumbent binder plus a NOVEL one on a

@@ -22,7 +22,8 @@ fixture is not a pin, and repairing one is not moving a population -- but "not o
     U5  THE SHIPPED CASTS -- the cast cells clean, the ONE that fires named out loud, and the two
         W6b-3 (ii) ODIN RECORDS proved FROZEN (they hard-fail twice; the ack does not rescue them)
     U6  THE ACK AND THE CONSTANT -- literal boolean, registered key, and NO BYTE MOVES
-    U7  THE EFFECTIVE COVER -- the W6b-3 (iv) ADOPTION, re-rolled at `EDIT_CHANNELS` scope
+    U7  THE EFFECTIVE COVER -- the W6b-3 (iv) ADOPTION, re-rolled at its own scope (`DISPLACED_CHANNELS`:
+        the edit surface as it stood before `so-part`, frozen; what `so-part` adds is `so_order_gates`')
 
 ★ AND U7 IS THE ONLY INSTRUMENT IN THE ARC AIMED AT THE SURFACE AN AUTHOR ACTUALLY GETS.  U1..U6 and
 every board beside them measure :data:`RP.LICENSED_CHANNELS` -- two of them DERIVE their scope as
@@ -154,6 +155,15 @@ PIN = {
 }
 
 # ------------------------------------------------------------------- U7's PINS, AND ONLY U7's
+#: ★ **U7's SCOPE, NAMED.**  U7 was written about the edit surface when that was the single-part
+#: readers, displaced.  On 2026-11-29 the edit surface gained ``"so-part"`` (the multi-part records'
+#: faces as readers, by the measured order), and the kit froze the surface U7 measures under its own
+#: name, ``repaint.DISPLACED_CHANNELS`` -- the precedent ``LICENSED_CHANNELS`` set one channel earlier.
+#: Every U7 literal below is that scope's and did not move.  The delta on the shipped default
+#: (289 / 2,453 -> 374 / 2,375) is re-derived twice by ``so_order_gates.py`` / ``so_order_dryrun.py``.
+U7_CHANNELS = RP.DISPLACED_CHANNELS
+assert "so-part" not in U7_CHANNELS and "so-part" in RP.EDIT_CHANNELS
+assert tuple(c for c in RP.EDIT_CHANNELS if c != "so-part") == U7_CHANNELS
 #: ★ **A SECOND DICT, DELIBERATELY, AND NOTHING READS BOTH.**  U7 measures a DIFFERENT SURFACE from
 #: U1..U6 -- :data:`RP.EDIT_CHANNELS`, the one every author-facing entry point defaults to -- through
 #: a walk of its own (:class:`Effective`), and the point of the exercise is two independent
@@ -670,7 +680,7 @@ class Effective:
             self._reach(models)
             RP.bound_models = lambda _b, _m=models: _m
             try:
-                surf = {"edit": RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS),
+                surf = {"edit": RP.scenery_surface(blob, ef, channels=U7_CHANNELS),
                         "licensed": RP.scenery_surface(blob, ef, channels=RP.LICENSED_CHANNELS),
                         "census": RP.scenery_surface(blob, ef)}
             except (RS.ReskinError, EC.ContainerError, RP.RepaintError):
@@ -817,7 +827,7 @@ class Effective:
         # arc before.
         if not self.poison_calibrated and models:
             try:
-                RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)
+                RP.scenery_surface(blob, ef, channels=U7_CHANNELS)
             except AssertionError as exc:
                 self.poison_calibrated = _Poison.TOKEN in str(exc)
 
@@ -831,7 +841,7 @@ class Effective:
         theirs = [(m.geom, m.record_at, m.mover, m.bpp, m.page, m.u, m.v,
                    tuple(sorted(m.cover)), tuple(sorted(m.effective_cover))) for m in fresh]
         self.control_models += int(mine == theirs)
-        for tag, chan in (("edit", RP.EDIT_CHANNELS), ("licensed", RP.LICENSED_CHANNELS),
+        for tag, chan in (("edit", U7_CHANNELS), ("licensed", RP.LICENSED_CHANNELS),
                           ("census", RP.CENSUS_CHANNELS)):
             got = RP.scenery_surface(blob, ef, channels=chan)
             same = _dump(*got) == _dump(*surf[tag])
@@ -1035,7 +1045,8 @@ def u5_shipped_casts(D: Data) -> None:
     print("   ★ AND NOTHING RESTS ON REBUILDING THEM: the finding they carry -- BLADE (part 1) -> "
           "slot 1 -> column 704, IDENTITY ordering -- was scored on video and rests on a BAND COUNT, "
           "which is DEPTH-INVARIANT by construction.  ROW 1 (`cell.s0.x704_y384`, record 0x2f9a4, "
-          "P = 2) is out of the adoption's reach under ORDER_UNMEASURED and is unmoved.")
+          "P = 2) was out of the W6b-3 (iv) adoption's reach; the order it read was MEASURED on "
+          "2026-11-29 (`SO-ORDER.md`: identity, as the band count said).")
     print("   ⚠ the %d spec(s) above are identified at LICENSED_CHANNELS -- the scope they were CAST "
           "at.  At the shipped EDIT default their cell emits no page at all, so a sweep there names "
           "ZERO, which would read as 'the adoption touches none of the arc's casts'." % len(specs))
@@ -1062,12 +1073,17 @@ def u6_ack_and_constant(D: Data) -> None:
     # fails LOUD instead of passing quietly.  "0.84" / "0.68" / "UNRESOLVED" were retired that way by
     # the s77 read; "ONE CONTAINER, ONE CAST" was retired by the owner's four-cast session, which read
     # the same mechanism on ef227 and ef446 and made the one-container claim FALSE.
+    # ...and "THE REACH IS THE INCUMBENT RECORDS ONLY" was retired the same way on 2026-11-29: the
+    # order of a multi-part record's array was MEASURED (`SO-ORDER.md`) and the edit surface joins
+    # those records' faces, so the reach rider became false as written.  Its successor is pinned
+    # PRESENT, with the count it still leaves out and the scope note that carries the delta.
     for piece in ("0.97", "PAIR POSITION 0 DISPLACES u", "THE v AXIS IS RESOLVED",
                   "LINEAR ADDITION", "ef227", "ef446", "THE INTRA-PAGE LAW",
-                  "THE REACH IS THE INCUMBENT RECORDS ONLY"):
-        chk("the caveat carries %r" % piece, piece in DA.U_DISPLACEMENT_CAVEAT, True)
+                  "THE REACH IS THE SINGLE-PART RECORDS, PLUS THE MULTI-PART ONES THE ORDER WAS "
+                  "MEASURED ON", "the other 11 are in records no cast draws", DA.PART_SCOPE_NOTE):
+        chk("the caveat carries %r" % piece[:72], piece in DA.U_DISPLACEMENT_CAVEAT, True)
     for gone in ("0.84", "0.68", "UNRESOLVED", "NEITHER is preferred",
-                 "ONE CONTAINER, ONE CAST"):
+                 "ONE CONTAINER, ONE CAST", "THE REACH IS THE INCUMBENT RECORDS ONLY"):
         chk("the caveat has RETIRED %r" % gone, gone in DA.U_DISPLACEMENT_CAVEAT, False)
     for piece in ("cell.s0.x704_y256", "cell.s0.x704_y384"):
         chk("the sharpest-unmodelled statement names %r" % piece,

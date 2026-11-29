@@ -111,9 +111,11 @@ refused.
   Every count in the W6b-2 section above is therefore a W6b-2-SCOPE count; the delta on the shipped
   set is stated by :data:`~ff9mapkit.summons.depth_attribution.A2_SCOPE_NOTE`, which every
   author-facing string quoting one of them carries;
-* the array's ARITY is measured twice and its ORDER by nothing, so ``parts`` is a **SET** everywhere:
-  a reason string names a record and a slot as IDENTIFICATION, and no verdict maps part *k* to entry
-  *k* (:data:`~ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`).
+* the array's ARITY is measured twice and its ORDER once (2026-11-29, part *k* draws with entry
+  *k*: :mod:`ff9mapkit.summons.part_order`). CHANNEL A does not spend the order: at page granularity
+  ``parts`` is a **SET**, and a reason string names a record and a slot as IDENTIFICATION
+  (:data:`~ff9mapkit.summons.depth_attribution.ORDER_CLAUSE`). The order is spent at one place, the
+  edit surface's ``"so-part"`` reader join (:func:`part_models`).
 
 W6b-3 (iii) -- THE SECOND ARRAY: A DISCLOSURE ABOUT **READERSHIP**, NOT A DEPTH
 --------------------------------------------------------------------------------
@@ -336,6 +338,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 from . import container as EC
 from . import depth_attribution as DA
 from . import export
+from . import part_order as PO
 from . import render_target as RT
 from . import rescore as R
 from . import reskin as RS
@@ -360,11 +363,11 @@ __all__ = [
     # --- W6b-3 (iii): the SECOND ARRAY, disclosed (a READERSHIP question, never a depth) ----------
     "ACK_SECOND_ARRAY", "SecondArrayRead",
     # --- W6b-3 (iv): the SECOND ARRAY, ADOPTED -- the effective cover ----------------------------
-    "EDIT_CHANNELS", "DISPLACEMENT_MODEL", "sampled_halfword", "effective_cell",
+    "EDIT_CHANNELS", "DISPLACED_CHANNELS", "DISPLACEMENT_MODEL", "sampled_halfword", "effective_cell",
     "assert_intra_page", "effective_cell_readers", "novel_displacement_reach",
     # --- ...and DECLINABLE: the two readings an author chooses between ---------------------------
     "READINGS", "DEFAULT_READING", "READING_KEY", "reading_channels", "reading_of",
-    "reading_models",
+    "reading_models", "part_models", "joined_models",
     # --- CHANNEL D: the depth a cell is DRAWN at, read off the effect's draws (screen + target) ---
     "ACK_DRAWN_DEPTH", "ACK_DRAWN_CONFLICT", "drawn_conflict",
     # --- the SCROLL BLIT (HLE op 144): a destination band is REWRITTEN every frame ---------------
@@ -573,6 +576,13 @@ LICENSED_CHANNELS = ("so-uv", "so-page", "so-array", "program")
 #:   (enforced at the call site, below) because it is not a new channel at all -- it is the SAMPLING
 #:   ARITHMETIC of a channel this set already consults, and there is no coherent sense in which a
 #:   caller consults ``so-uv`` while declining its correct arithmetic;
+#: * ``"so-part"`` -- **ADOPTED 2026-11-29, AT THIS SCOPE ONLY**: a MULTI-PART ``so`` record's model
+#:   joins the readers, one reader per array entry -- the faces whose part byte is ``k``, on entry
+#:   ``k``'s page, moved by second pair ``k`` (:func:`part_models`). That routing is the record's
+#:   ORDER clause, measured by intervention through the effect plugin
+#:   (:mod:`ff9mapkit.summons.part_order`), and it is spent on the records that measurement drew and
+#:   on nothing else. It requires ``"so-uv"`` and ``"so-displaced"`` (enforced at the call site): a
+#:   part reader IS a displaced ``so-uv`` reader, and a scope that declines either has no join for it;
 #: * ``"drawn"`` -- CHANNEL D is CONSULTED: a ``depth-unknown`` refusal gains the depth the
 #:   effect's draws read the cell at, and a displaced refusal says a draw this kit cannot attribute
 #:   samples it (DISCLOSURES); emitting needs ``drawn_depth=True``, i.e. :data:`ACK_DRAWN_DEPTH`.
@@ -585,20 +595,41 @@ LICENSED_CHANNELS = ("so-uv", "so-page", "so-array", "program")
 #: files at a surface they were never measured on. This is the same two-scope device
 #: :data:`CENSUS_CHANNELS` is, one channel later, and it is why the delta this rung emits is a
 #: nameable diff between two named sets rather than a number that moved under a constant's old name.
-EDIT_CHANNELS = LICENSED_CHANNELS + ("so-displaced", "drawn")
+EDIT_CHANNELS = LICENSED_CHANNELS + ("so-displaced", "so-part", "drawn")
+
+#: **THE W6b-3 (iv) SCOPE** -- the edit surface as it stood before ``"so-part"``: the single-part
+#: readers, displaced, and channel D consulted. **FROZEN, on the precedent** :data:`LICENSED_CHANNELS`
+#: **set one channel earlier.** Every count W6b-3 (iv) minted (45 displaced-readerless cells, 7
+#: substituted, 70 gained, the 289 / 2,453 surface) was measured on THIS set, and the tests and gate
+#: boards that pin them read it by name -- so what ``"so-part"`` moved is a nameable diff between two
+#: named sets (:data:`ff9mapkit.summons.depth_attribution.PART_SCOPE_NOTE`) rather than a number that
+#: changed under :data:`EDIT_CHANNELS`' old name. No author-facing entry point defaults to it.
+DISPLACED_CHANNELS = LICENSED_CHANNELS + ("so-displaced", "drawn")
 
 #: every token :func:`scenery_surface` accepts. **NOT** :data:`DEPTH_SOURCES`: ``"so-displaced"``
-#: states no depth (it re-aims READERSHIP), so putting it in ``DEPTH_SOURCES`` would break both
-#: guards that constant is load-bearing in -- the unknown-channel check here and
+#: and ``"so-part"`` state no depth of their own (they re-aim and widen READERSHIP; a part reader's
+#: depth is its own ``so`` entry's, i.e. ``so-uv``), so putting either in ``DEPTH_SOURCES`` would
+#: break both guards that constant is load-bearing in -- the unknown-channel check here and
 #: :func:`assert_expect_bpp`'s ``_DEPTH_DERIVED_BY`` coverage assert.
-_CHANNEL_TOKENS = frozenset(DEPTH_SOURCES) | frozenset(("so-displaced",))
+_CHANNEL_TOKENS = frozenset(DEPTH_SOURCES) | frozenset(("so-displaced", "so-part"))
 
-#: **THE TWO READINGS AN AUTHOR CHOOSES BETWEEN** -- ``[reskin] readership = "..."`` in the spec,
+#: **THE READINGS AN AUTHOR CHOOSES BETWEEN** -- ``[reskin] readership = "..."`` in the spec,
 #: ``--readership`` on ``summon-reskin export-art``, ``channels=`` on :func:`texel_page`,
 #: :func:`export_art` and :func:`build`. ``"effective"`` is :data:`EDIT_CHANNELS`, the default,
-#: where the reader join is taken on the cell the hardware SAMPLES (:data:`DISPLACEMENT_MODEL`).
-#: ``"bound"`` is :data:`LICENSED_CHANNELS`, THE PRE-ADOPTION READING: the join on the cell each
-#: record BINDS, with the displacement applied nowhere.
+#: where the reader join is taken on the cell the hardware SAMPLES (:data:`DISPLACEMENT_MODEL`) and
+#: a multi-part record's faces are readers too (``"so-part"``). ``"single-part"`` is
+#: :data:`DISPLACED_CHANNELS`: the same join with the multi-part records DECLINED -- the edit surface
+#: as it stood before the order of their arrays was measured. ``"bound"`` is
+#: :data:`LICENSED_CHANNELS`, THE PRE-ADOPTION READING: the join on the cell each record BINDS, with
+#: the displacement applied nowhere and no multi-part reader.
+#:
+#: ★ **``"single-part"`` EXISTS FOR THE REASON ``"bound"`` DOES, ONE RUNG LATER.** The pages the
+#: multi-part readers hand out are licensed on a derivation -- which bytes a face is SUBMITTED with
+#: -- and none of them has been painted and cast, so an author who wants the surface the casts of
+#: record were made on needs a way to say so that is not a re-derivation. It is ALSO what keeps a
+#: spec written before 2026-11-29 buildable where a multi-part reader's spill would now oblige it to
+#: name cells it never painted: such a spec states the reading it was made under. It is the
+#: promotion UNDONE, not a new surface: every count W6b-3 (iv) minted is this reading's.
 #:
 #: It exists because the gain half fails SILENTLY -- a gained cell is licensed on the derivation
 #: alone, with no key -- so an author who distrusts ``linear-add-v1`` on THEIR container needs a way
@@ -611,19 +642,20 @@ _CHANNEL_TOKENS = frozenset(DEPTH_SOURCES) | frozenset(("so-displaced",))
 #: resolve again as pages, as they did before W6b-3 (iv) (``readership_gates.py`` D6), and what stops
 #: an unacknowledged repaint there is the build's SECOND-ARRAY GATE (:data:`ACK_SECOND_ARRAY`) -- the
 #: obligation those rows carried then. One arithmetic, one choice.
-READINGS = {"effective": EDIT_CHANNELS, "bound": LICENSED_CHANNELS}
+READINGS = {"effective": EDIT_CHANNELS, "single-part": DISPLACED_CHANNELS, "bound": LICENSED_CHANNELS}
 DEFAULT_READING = "effective"
 #: the ``[reskin]`` key a spec states its reading in; omitted = :data:`DEFAULT_READING`.
 READING_KEY = "readership"
 
 
 def reading_channels(reading, where: str = "[reskin] %s" % READING_KEY) -> Tuple[str, ...]:
-    """The channel set a NAMED reading stands for -- or a refusal naming both readings."""
+    """The channel set a NAMED reading stands for -- or a refusal naming every reading."""
     if not isinstance(reading, str) or reading not in READINGS:
         raise RepaintError(
-            "%s = %r -- this lane has two readings: %r (the default, the cell the hardware SAMPLES "
-            "under %s) and %r (the pre-adoption reading, the cell each record BINDS)"
-            % (where, reading, DEFAULT_READING, DISPLACEMENT_MODEL, "bound"))
+            "%s = %r -- this lane has three readings: %r (the default, the cell the hardware SAMPLES "
+            "under %s, a multi-part record's faces read as well), %r (the same with the multi-part "
+            "records declined) and %r (the pre-adoption reading, the cell each record BINDS)"
+            % (where, reading, DEFAULT_READING, DISPLACEMENT_MODEL, "single-part", "bound"))
     return READINGS[reading]
 
 
@@ -958,6 +990,10 @@ class BoundModel:
     #: because a disclosure that recomputes its own evidence's address is one arithmetic change away
     #: from naming the wrong bytes.
     record_at: int = -1
+    #: WHICH ENTRY of a MULTI-PART record's array this reader is -- the part byte its faces carry
+    #: (:mod:`ff9mapkit.summons.part_order`). ``None`` on a single-part reader, which is every reader
+    #: :func:`bound_models` returns; set only by :func:`part_models`.
+    entry: Optional[int] = None
 
     #: W6b-3 (iv): where the hardware actually SAMPLES -- :attr:`cover` with this binding's own
     #: measured ``(du, dv)`` applied (:func:`sampled_halfword`). **It IS :attr:`cover`, the same
@@ -1000,6 +1036,28 @@ class BoundModel:
         """This binding carries a NON-ZERO measured displacement, so its two covers can differ."""
         return bool(self.mover) and bool(self.mover[0] or self.mover[1])
 
+    @property
+    def key(self) -> Tuple[int, int]:
+        """WHO this reader is: ``(GEOM, entry)``, with ``-1`` for a single-part reader. One GEOM can
+        be several readers once a multi-part record's entries are readers, so every identity test
+        in this lane is taken on this and never on the GEOM alone."""
+        return (self.geom, -1 if self.entry is None else self.entry)
+
+    @property
+    def rank(self) -> Tuple[int, int, int]:
+        """WHERE this reader sorts in a cell's reader list: the single-part readers first, by GEOM,
+        then the multi-part ones by ``(GEOM, entry)``.
+
+        ★ **THE ORDER IS A STABILITY RULE, AND IT IS LOAD-BEARING.** A cell's DISPLAY BINDING -- the
+        key its exported PNG is in -- is its FIRST reader. Sorting on :attr:`key` alone would let a
+        multi-part reader at a lower address take the lead on a cell a single-part reader already
+        led, and re-key a page that existed before ``"so-part"`` did (measured: 14 corpus pages).
+        Under this rule the join ADDS readers behind the ones the kit has always read, so no page
+        with a single-part reader changes its key; a multi-part reader leads only where no
+        single-part reader samples the cell at all.
+        """
+        return (0 if self.entry is None else 1, self.geom, -1 if self.entry is None else self.entry)
+
 
 #: ★ THE ADOPTED MODEL'S NAME, stamped on every artifact this rung emits so a future measurement can
 #: say WHICH arithmetic a manifest, a scaffold or a ledger row was written under. One name, not a
@@ -1032,11 +1090,13 @@ def sampled_halfword(page: Tuple[int, int], u: int, v: int, per: int,
       ``{16, 41, 101, 127}``. 41 and 101 are 25 and 85 PLUS 16. OR would read 25 and 85; XOR 9 and
       69; a FLAG reading predicts ``u`` in ``[128, 239]`` against an observed ``[16, 127]``, DISJOINT.
       ADD is the only surviving operation, refuted independently on ef227 and ef446.
-    * LIMIT 1 -- **THE REACH IS THE INCUMBENT RECORDS ONLY.** ``Binding.mover`` returns ``None`` on a
-      ``P >= 2`` record, so nothing here pairs array entry *k* with binding slot *k* and
-      ``ORDER_UNMEASURED`` is untouched. 142 of the corpus's 309 novel slots carry a non-zero pair
-      and NONE of them is modelled: the effective cover is a **LOWER BOUND** on readership, which is
-      why no string in this lane may say *"nothing reads this cell"*.
+    * LIMIT 1 -- **THE REACH IS THE SINGLE-PART RECORDS, PLUS THE MULTI-PART ONES THE ORDER WAS
+      MEASURED ON, AT THE EDIT SCOPE.** ``Binding.mover`` returns ``None`` on a ``P >= 2`` record;
+      pairing array entry *k* with the faces whose part byte is *k* is spent by :func:`part_models`
+      alone, on a scope that names ``"so-part"``. 142 of the corpus's 309 multi-part slots carry a
+      non-zero pair: 131 are modelled there and 11 (in records no cast draws) are not, so the
+      effective cover is still a **LOWER BOUND** on readership, which is why no string in this lane
+      may say *"nothing reads this cell"*.
     * LIMIT 2 -- **LINEAR vs mod-256 WRAP is DEGENERATE HERE, and the reason is structural, not
       statistical.** See :func:`assert_intra_page`: a tpage is cell-aligned, stored ``u, v <= 255``,
       and ``max(u) + du <= 255`` / ``max(v) + dv <= 255`` on **340 of 340** incumbent readers -- so
@@ -1172,10 +1232,11 @@ def bound_models(blob: bytes) -> List[BoundModel]:
 
     And there is **no order-free way to make it correct otherwise**: rasterising a multi-part model's
     cover means routing each FACE to its part's array entry through the primitive ``part`` byte --
-    precisely the ORDER clause nothing has measured -- and 82 of the 126 multi-part records name more
-    than one distinct tpage, so an arbitrary pick mis-attributes the majority of them. A parameter
-    with no correct second consumer is speculative generality; what the law needs is the ASSERTION
-    below, at the call site, because *a law not enforced at the call site is not enforced.*
+    the ORDER clause. That clause is MEASURED since 2026-11-29 and the routing exists, as
+    :func:`part_models`; it is deliberately NOT folded in here, because this function is the frozen
+    population and a parameter on it would re-aim every gate written about it. What the law needs
+    here is still the ASSERTION below, at the call site, because *a law not enforced at the call
+    site is not enforced.*
 
     ★★ **W6b-3 (iv): TWO COVERS, ONE WALK, AND THE INCUMBENT-ONLY REACH IS UNCHANGED.** Each model
     now carries :attr:`BoundModel.cover` (what the record BINDS -- the population every gate board
@@ -1183,8 +1244,8 @@ def bound_models(blob: bytes) -> List[BoundModel]:
     (what the hardware SAMPLES, :func:`sampled_halfword`). They are the SAME OBJECT wherever
     :attr:`BoundModel.mover` is absent or zero, so the undisplaced path is untouched by construction
     rather than by inspection. ``Binding.mover`` still returns ``None`` on a ``P >= 2`` record, so
-    the reach is EXACTLY the 340 incumbent readers / 151 movers and ``ORDER_UNMEASURED`` is
-    untouched.
+    the reach of THIS function is EXACTLY the 340 incumbent readers / 151 movers; the multi-part
+    readers are :func:`part_models`' and join only on a scope that names ``"so-part"``.
 
     ⚠ **AND THE RASTERISER DOES NOT ENFORCE THE INTRA-PAGE LAW -- :func:`effective_cell_readers`
     DOES.** This function is walked by every scope, including the two FROZEN ones that never read
@@ -1220,42 +1281,100 @@ def bound_models(blob: bytes) -> List[BoundModel]:
                        # `b.chunk_slot`, the CONTAINER CHUNK slot, and `second_pairs[m.slot]` is a
                        # different (and wrong) quantity that drops readers on chunk slots >= 1.
                        page=b.page, mover=b.mover, record_at=b.record_at)
-        per = KT.TEXELS_PER_HW[b.bpp]
-        # THE MEASURED TERM, taken ONCE per binding off the accessor that enforces the ORDER law.
-        disp = m.mover if m.displaced else (0, 0)
-        umin = vmin = 1 << 30
-        umax = vmax = -1
-        for mesh in g.meshes:
-            pool = g.base + mesh.p_uv
-            for prim in EC.iter_primitives(blob, g, mesh):
-                uvs = prim.get("uv")
-                if not uvs:
-                    continue
-                m.faces += 1
-                pts = []
-                for ui in uvs:
-                    word = struct.unpack_from("<H", blob, pool + 2 * ui)[0]
-                    u, v = word & 0xFF, (word >> 8) & 0xFF
-                    umin, umax = min(umin, u), max(umax, u)
-                    vmin, vmax = min(vmin, v), max(vmax, v)
-                    pts.append((u, v))
-                for t in _face_polys(pts):
-                    _cover_tri(m, t, per)
-                    if disp != (0, 0):
-                        _cover_tri(m, t, per, disp)
-                for (u, v) in pts:
-                    _cover_mark(m, u, v, per)
-                    if disp != (0, 0):
-                        _cover_mark(m, u, v, per, disp)
-        if m.faces:
-            m.u, m.v = (umin, umax), (vmin, vmax)
-        # ★ THE IDENTITY, NOT A COPY: on a binding with no measured displacement the two covers are
-        # the SAME OBJECT, so "the displacement changed nothing here" is a fact about object identity
-        # a gate can assert, not a set comparison that could pass for the wrong reason.
-        if disp == (0, 0):
-            m.effective_cover = m.cover
+        _rasterise_faces(blob, g, m)
         out.append(m)
     return out
+
+
+def _rasterise_faces(blob: bytes, g, m: BoundModel, part: Optional[int] = None) -> None:
+    """Rasterise a model's UV faces into ``m.cover`` -- and into ``m.effective_cover`` where ``m``
+    carries a displacement. ONE walk for both kinds of reader: every textured face of the model
+    (``part is None``, a single-part reader), or only the faces whose part byte is ``part`` (one
+    entry of a multi-part record, :func:`part_models`)."""
+    per = KT.TEXELS_PER_HW[m.bpp]
+    # THE MEASURED TERM, taken ONCE per reader off whichever accessor handed this reader its pair.
+    disp = m.mover if m.displaced else (0, 0)
+    umin = vmin = 1 << 30
+    umax = vmax = -1
+    for mesh in g.meshes:
+        pool = g.base + mesh.p_uv
+        for prim in EC.iter_primitives(blob, g, mesh):
+            uvs = prim.get("uv")
+            if not uvs or (part is not None and prim.get("part") != part):
+                continue
+            m.faces += 1
+            pts = []
+            for ui in uvs:
+                word = struct.unpack_from("<H", blob, pool + 2 * ui)[0]
+                u, v = word & 0xFF, (word >> 8) & 0xFF
+                umin, umax = min(umin, u), max(umax, u)
+                vmin, vmax = min(vmin, v), max(vmax, v)
+                pts.append((u, v))
+            for t in _face_polys(pts):
+                _cover_tri(m, t, per)
+                if disp != (0, 0):
+                    _cover_tri(m, t, per, disp)
+            for (u, v) in pts:
+                _cover_mark(m, u, v, per)
+                if disp != (0, 0):
+                    _cover_mark(m, u, v, per, disp)
+    if m.faces:
+        m.u, m.v = (umin, umax), (vmin, vmax)
+    # ★ THE IDENTITY, NOT A COPY: on a reader with no measured displacement the two covers are
+    # the SAME OBJECT, so "the displacement changed nothing here" is a fact about object identity
+    # a gate can assert, not a set comparison that could pass for the wrong reason.
+    if disp == (0, 0):
+        m.effective_cover = m.cover
+
+
+def part_models(blob: bytes, effect: Optional[int]) -> List[BoundModel]:
+    """★ **THE ``so-part`` READERS: a MULTI-PART record's model, one reader per array entry.**
+
+    Reader ``k`` of a record is the model's faces whose PART BYTE is ``k``, on entry ``k``'s page and
+    CLUT, moved by second pair ``k``. That routing is the record's ORDER clause, and it is MEASURED
+    (:mod:`ff9mapkit.summons.part_order`): the kit shipped it as unmeasured until the effect plugin
+    was asked directly, with a sentinel on every entry and every part byte forced.
+
+    **THE REACH IS THE MEASUREMENT'S, ENFORCED HERE.** A record contributes only where
+    :func:`ff9mapkit.summons.part_order.reaches` says so -- a record the measurement drew, an entry
+    inside the plugin's six-entry table, and a container the caller NAMED (``effect is None`` reaches
+    nothing: a record offset means nothing without its container). The nine multi-part records no
+    cast draws, and ef130's seventh entry, are readers of nothing.
+
+    **AND IT IS A SECOND FUNCTION, NOT A PARAMETER ON** :func:`bound_models`, for the reason
+    :func:`effective_cell_readers` is one: ``bound_models`` is the population the census gates are
+    written about and it takes no argument. These readers exist on a scope that names
+    ``"so-part"`` (:data:`EDIT_CHANNELS`) and on no other.
+
+    The face walk is :func:`_rasterise_faces`, the one ``bound_models`` uses.
+    """
+    if effect is None or int(effect) not in PO.EFFECTS:
+        return []
+    attrib = RS.attribution(blob, include_direct=True, witness=RS.WITNESS_NOVEL)
+    geoms = {g.base: g for g in EC.scan_geom(blob)}
+    out: List[BoundModel] = []
+    for b in attrib.bindings:
+        pair = PO.pair(effect, b)
+        if pair is None:
+            continue
+        m = BoundModel(geom=b.geom, slot=b.chunk_slot, tpage=b.tpage, bpp=b.bpp,
+                       clut_word=b.clut_word,
+                       clut_cell=(None if b.direct else b.cell), clut_entries=b.entries,
+                       page=b.page, mover=pair, record_at=b.record_at, entry=b.slot)
+        _rasterise_faces(blob, geoms[b.geom], m, part=b.slot)
+        out.append(m)
+    return out
+
+
+def joined_models(blob: bytes, channels: Sequence[str], effect: Optional[int]) -> List[BoundModel]:
+    """:func:`bound_models`, plus :func:`part_models` on a scope that names ``"so-part"`` -- the
+    single-part readers first and in the order they always had, the multi-part ones after them
+    (:attr:`BoundModel.rank`). On every other scope this IS ``bound_models(blob)``, the same list in
+    the same order."""
+    models = bound_models(blob)
+    if "so-part" in frozenset(channels):
+        models = models + sorted(part_models(blob, effect), key=lambda m: m.rank)
+    return models
 
 
 def novel_displacement_reach(blob: bytes) -> Tuple[int, int]:
@@ -1263,10 +1382,12 @@ def novel_displacement_reach(blob: bytes) -> Tuple[int, int]:
 
     Carried so that no string in this lane can say *"nothing reads this cell"* when what it means is
     *"no reader this kit can attribute samples here"*. :attr:`ff9mapkit.summons.reskin.Binding.mover`
-    refuses to answer on a ``P >= 2`` record (``ORDER_UNMEASURED``), so a displacement on one of those
-    slots is invisible to every predicate in this lane -- 142 of the corpus's 309 novel slots carry
-    one. A silence that cannot tell ignorance from safety is the defect ``program-vram-unknown`` was
-    minted to fix, and this is the number that lets the disclosure say which it is.
+    refuses to answer on a ``P >= 2`` record, so on a scope that does not name ``"so-part"`` a
+    displacement on one of those slots is invisible to every predicate in this lane -- 142 of the
+    corpus's 309 novel slots carry one. On a scope that does, the count that matters is
+    :func:`ff9mapkit.summons.part_order.unmodelled`, which is what the join still leaves out. A
+    silence that cannot tell ignorance from safety is the defect ``program-vram-unknown`` was minted
+    to fix, and these are the numbers that let the disclosure say which it is.
     """
     mp = EC.creature_package(blob)
     creature_geom = mp.geom_offset if mp is not None else None
@@ -1296,7 +1417,7 @@ def cell_readers(blob: bytes, models: Optional[Sequence[BoundModel]] = None
         for cell in m.cover:
             out.setdefault(cell, []).append(m)
     for v in out.values():
-        v.sort(key=lambda m: m.geom)
+        v.sort(key=lambda m: m.rank)
     return out
 
 
@@ -1340,11 +1461,12 @@ def effective_cell_readers(blob: bytes, models: Optional[Sequence[BoundModel]] =
         for cell in m.effective_cover:
             out.setdefault(cell, []).append(m)
     for v in out.values():
-        v.sort(key=lambda m: m.geom)
+        v.sort(key=lambda m: m.rank)
     return out
 
 
-def reading_models(blob: bytes, channels: Sequence[str] = EDIT_CHANNELS) -> List[BoundModel]:
+def reading_models(blob: bytes, channels: Sequence[str] = EDIT_CHANNELS,
+                   effect: Optional[int] = None) -> List[BoundModel]:
     """:func:`bound_models` at the CALLER'S READING -- the models every consumer downstream of
     :func:`scenery_surface` reads its cover from (the export's model join and spill sheets, the
     NAME-EVERY-COLUMN gate, the build's coverage census).
@@ -1354,8 +1476,11 @@ def reading_models(blob: bytes, channels: Sequence[str] = EDIT_CHANNELS) -> List
     otherwise owe art for a cell its surface says the model does not read. So on such a scope every
     effective cover IS the bound one -- the same object, the identity :func:`bound_models` already
     gives a non-mover -- and the surface and its consumers answer the one question.
+
+    ``effect`` names the container, which the ``"so-part"`` readers need (:func:`part_models`): a
+    scope that names that channel without it gets the single-part readers alone.
     """
-    models = bound_models(blob)
+    models = joined_models(blob, channels, effect)
     if "so-displaced" not in frozenset(channels):
         for m in models:
             m.effective_cover = m.cover
@@ -1411,6 +1536,19 @@ class CellReader:
     #: every cell this reader SAMPLES under the adopted displacement, so a refusal on the cell it
     #: LEFT can say where it went. Empty wherever ``"so-displaced"`` was not consulted.
     effective_cells: Tuple[Tuple[int, int], ...] = ()
+    #: which ENTRY of a multi-part record's array this reader is (:attr:`BoundModel.entry`); ``None``
+    #: on a single-part reader.
+    entry: Optional[int] = None
+
+    @property
+    def key(self) -> Tuple[int, int]:
+        """``(GEOM, entry)`` -- :attr:`BoundModel.key`. The identity every hazard predicate compares."""
+        return (self.geom, -1 if self.entry is None else self.entry)
+
+    @property
+    def who(self) -> str:
+        """How a sentence names this reader: its GEOM, and its entry where it is one of several."""
+        return "GEOM %#x" % self.geom + ("" if self.entry is None else " entry %d" % self.entry)
 
     @property
     def palette_name(self) -> str:
@@ -1553,8 +1691,8 @@ class CellHazards:
     bpp_hint: Optional[int] = None
     # ---- W6b-3: CHANNEL A, as data ---------------------------------------------------------------
     #: CHANNEL A -- every depth an ENTRY of a MULTI-PART ``so`` record's binding array states for this
-    #: cell's **COLUMN** (:func:`ff9mapkit.summons.reskin.array_depth_view`). A **SET**: the entry
-    #: ORDER inside a record's array is UNMEASURED, so nothing here may be read positionally. Empty
+    #: cell's **COLUMN** (:func:`ff9mapkit.summons.reskin.array_depth_view`). A **SET**: this channel
+    #: does not spend the entry ORDER inside a record's array, so nothing here is read positionally. Empty
     #: wherever the caller did not consult ``"so-array"`` -- an unconsulted channel can SAY nothing.
     array_depths: Tuple[int, ...] = ()
     #: the GEOM bases behind :attr:`array_depths`, lowest first.
@@ -1602,6 +1740,11 @@ class CellHazards:
     #: :func:`novel_displacement_reach`. The effective cover is a LOWER BOUND on readership and this
     #: is the number that says by how much it could be wrong.
     novel_reach: Tuple[int, int] = (0, 0)
+    #: whether the caller consulted ``"so-part"``. When it did, :attr:`novel_reach` is what that join
+    #: still leaves out (:func:`ff9mapkit.summons.part_order.unmodelled`) and
+    #: :attr:`part_modelled` is how many non-zero pairs it took in.
+    part_adopted: bool = False
+    part_modelled: int = 0
     # ---- THE SCROLL BLIT (HLE op 144), as data ---------------------------------------------------
     #: every op-144 rect whose DESTINATION overlaps this cell (:mod:`ff9mapkit.summons.scroll_blit`)
     #: -- a band the program REWRITES from its source every frame the blit runs. Effect-keyed, like
@@ -1791,11 +1934,13 @@ class CellHazards:
     # ---- W6b-3 (iv): the three classes THE EFFECTIVE COVER mints, as predicates -------------------
     @property
     def _bound_geoms(self) -> frozenset:
-        return frozenset(r.geom for r in self.bound_readers)
+        """The readers under the BOUND join, by reader key -- ``(GEOM, entry)``, which on a scope with
+        no multi-part reader is one key per GEOM, as it always was."""
+        return frozenset(r.key for r in self.bound_readers)
 
     @property
     def _eff_geoms(self) -> frozenset:
-        return frozenset(r.geom for r in self.readers)
+        return frozenset(r.key for r in self.readers)
 
     @property
     def displaced_readerless(self) -> bool:
@@ -1864,7 +2009,7 @@ class CellHazards:
         here -- :func:`_scenery_disclosures` takes the substituted branch first.
         """
         return (self.displacement_adopted and bool(self.bound_readers) and bool(self.readers)
-                and self.bound_readers[0].geom != self.readers[0].geom)
+                and self.bound_readers[0].key != self.readers[0].key)
 
     @property
     def displaced_vs_page_depth(self) -> bool:
@@ -2068,7 +2213,8 @@ _REFUSAL_TEXT = {
         "this class, which is why ef038 `cell.s0.x640_y256` -- 20 movers and SEVEN zero-pair "
         "controls -- is not in it.  AND THE REACH IS THE INCUMBENT RECORDS ONLY: a cell read solely "
         "through a MULTI-PART record cannot be tested here at all, because pairing an array entry to "
-        "a binding slot is the ORDER this kit does not claim.  To paint it anyway say `"
+        "a binding slot is the ORDER clause, which this reading does not spend (the default edit "
+        "surface does, through `so-part`).  To paint it anyway say `"
         + DA.ACK_MOVER_KEY + " = true` on that row -- an acknowledgement is stated, never inferred, "
         "and the author carries the judgement the kit declines to make.  "
         + DA.U_DISPLACEMENT_CAVEAT),
@@ -2205,16 +2351,16 @@ def _displacement_detail(hz: "CellHazards", cell: Tuple[int, int]) -> str:
     cell it samples INSTEAD -- the thing the pre-adoption refusal could not say, because it had only
     two candidate labellings and no applied arithmetic.
     """
-    here = {x.geom for x in hz.readers}
-    gone = [r for r in hz.bound_readers if r.geom not in here]
-    L = ["GEOM %#x (record %#x, du=%d dv=%d, %dbpp) binds this cell and samples %s instead"
-         % (r.geom, r.record_at, r.mover[0], r.mover[1], r.bpp,
+    here = {x.key for x in hz.readers}
+    gone = [r for r in hz.bound_readers if r.key not in here]
+    L = ["%s (record %#x, du=%d dv=%d, %dbpp) binds this cell and samples %s instead"
+         % (r.who, r.record_at, r.mover[0], r.mover[1], r.bpp,
             ", ".join("x%d_y%d" % c for c in r.effective_cells) or "nothing")
          for r in gone]
     if hz.readers:
         L.append("and %s displaced ONTO it instead"
-                 % ", ".join("GEOM %#x (record %#x, du=%d dv=%d, %dbpp, binds column %d)"
-                             % (r.geom, r.record_at, r.mover[0], r.mover[1], r.bpp, r.page[0])
+                 % ", ".join("%s (record %#x, du=%d dv=%d, %dbpp, binds column %d)"
+                             % (r.who, r.record_at, r.mover[0], r.mover[1], r.bpp, r.page[0])
                              for r in hz.readers))
     return "; ".join(L)
 
@@ -2225,16 +2371,29 @@ def _reach_line(hz: "CellHazards") -> str:
     ``program-vram-unknown`` was minted to fix, and the effective cover is a LOWER BOUND: it models
     the INCUMBENT records only."""
     recs, pairs = hz.novel_reach
-    if not pairs:
+    if not pairs and not hz.part_modelled:
         return ("DISPLACEMENT REACH: this container declares no multi-part `so` record carrying a "
                 "second-array pair, so the effective cover is complete for it.  MODEL: %s."
                 % DISPLACEMENT_MODEL)
+    if not pairs:
+        return ("DISPLACEMENT REACH: this container's multi-part `so` records carry %d non-zero "
+                "pair(s), and every one is modelled -- each entry's faces are a reader here, routed "
+                "by their part byte (the measured order), so the effective cover is complete for "
+                "it.  MODEL: %s." % (hz.part_modelled, DISPLACEMENT_MODEL))
+    if hz.part_adopted:
+        return ("DISPLACEMENT REACH -- READ THIS AS A LOWER BOUND: this container also declares %d "
+                "MULTI-PART `so` record(s) the order measurement did not see drawn (or an entry "
+                "past the plugin's %d-entry table), carrying %d non-zero pair(s), and NOTHING in "
+                "this kit models those: the measured order is spent only on the records it was "
+                "measured on.  The verdict above therefore says NO READER THIS KIT CAN ATTRIBUTE "
+                "samples this cell -- never that nothing does.  MODEL: %s."
+                % (recs, PO.TABLE_ENTRIES, pairs, DISPLACEMENT_MODEL))
     return ("DISPLACEMENT REACH -- READ THIS AS A LOWER BOUND: this container also declares %d "
-            "MULTI-PART `so` record(s) whose array carries %d non-zero pair(s), and NOTHING in this "
-            "kit models those.  Pairing array entry k with binding slot k is the ORDER "
-            "`ORDER_UNMEASURED` says nothing corroborates, so `Binding.mover` refuses to answer "
-            "there and a reader displaced onto these bytes through one of them is invisible to "
-            "every predicate in this lane.  The verdict above therefore says NO READER THIS KIT CAN "
+            "MULTI-PART `so` record(s) whose array carries %d non-zero pair(s), and NOTHING on this "
+            "scope models those.  Routing a multi-part model's faces to their entries is the "
+            "`so-part` channel, which this scope does not consult, so `Binding.mover` does not "
+            "answer there and a reader displaced onto these bytes through one of them is invisible "
+            "to every predicate here.  The verdict above therefore says NO READER THIS KIT CAN "
             "ATTRIBUTE samples this cell -- never that nothing does.  MODEL: %s."
             % (recs, pairs, DISPLACEMENT_MODEL))
 
@@ -2338,7 +2497,7 @@ def _depth_evidence(hint: Optional[int], pd: Optional[DA.ProgramDepth], consulte
                  "carries the check.  %s"
                  % (ad.depths[0],
                     ", ".join("record %#x slot %d" % r for r in a_records) or "an array entry",
-                    DA.ARRAY_CAVEAT, DA.DEPTH_COROLLARY, DA.ORDER_UNMEASURED,
+                    DA.ARRAY_CAVEAT, DA.DEPTH_COROLLARY, DA.ORDER_CLAUSE,
                     DA.ACK_ARRAY_KEY, ad.depths[0], DA.ARRAY_RESIDUE_LINE))
     if hint is not None:
         L.append("** AND THE CONTAINER NARROWS IT (CHANNEL H): %s -- a NARROWING, not a depth, so it "
@@ -2438,6 +2597,17 @@ def scenery_surface(blob: bytes, effect: Optional[int] = None, *,
             "%s), so without that join there is nothing for it to re-aim and its three classes "
             "would all answer on an empty set.  Pass %r (the shipped edit surface) or %r for the "
             "W6b-3 scope." % (DISPLACEMENT_MODEL, EDIT_CHANNELS, LICENSED_CHANNELS))
+    # ★ `so-part` DEPENDS ON BOTH, on the same precedent.  A part reader is a `so-uv` reader whose
+    # faces carry one entry's displacement, so a scope that declines the reader join or its sampling
+    # arithmetic has nothing to join it to -- and it would otherwise arrive BOUND, on the cell its
+    # entry names rather than the one it samples.  A guard may only ever fail CLOSED.
+    if "so-part" in ch and not {"so-uv", "so-displaced"} <= ch:
+        raise RepaintError(
+            "channel 'so-part' requires 'so-uv' and 'so-displaced' in the same channel set.  It "
+            "adds READERS -- a multi-part `so` record's faces, routed to their array entry by their "
+            "part byte (the measured order) -- and each of them is a `so-uv` reader displaced by its "
+            "own entry's pair (MODEL %s).  Pass %r (the shipped edit surface) or %r for the W6b-3 "
+            "scope." % (DISPLACEMENT_MODEL, EDIT_CHANNELS, LICENSED_CHANNELS))
     # ★ CHANNEL A DEPENDS ON CHANNEL G, AND THE DEPENDENCY IS ENFORCED HERE RATHER THAN DESCRIBED.
     # Both of channel A's hazards compare the column's NOVEL reading against its INCUMBENT one, and
     # the incumbent half is `pdv` -- empty unless the caller named "so-page".  Asked for "so-array"
@@ -2456,14 +2626,23 @@ def scenery_surface(blob: bytes, effect: Optional[int] = None, *,
             "comparison silently answers 'no conflict' on the one corpus column that has one.  Pass "
             "%r (or %r for W6b-1's own surface)." % (LICENSED_CHANNELS, CENSUS_CHANNELS))
     cells = RS.page_cells(blob)
-    models = bound_models(blob)
+    # ★ THE ONE LINE WHERE `so-part` JOINS.  On a scope that names it the multi-part records the
+    # order was measured on contribute one reader per array entry (`part_models`); on every other
+    # scope `joined_models` IS `bound_models(blob)`, the same list -- so the census and licensed
+    # surfaces cannot see this channel, by construction rather than by a count that happens to hold.
+    parted = "so-part" in ch
+    models = joined_models(blob, ch, effect)
     bound_by_cell = cell_readers(blob, models)
     # ★★ THE ONE LINE WHERE THE ADOPTION HAPPENS.  `bound_by_cell` is what the records BIND and is
     # kept whatever the scope (the refusals below have to name which reader LEFT, and a set with no
     # history teaches nothing); `readers` is what the caller's channel set says the hardware READS.
     displaced = "so-displaced" in ch
     readers = effective_cell_readers(blob, models) if displaced else bound_by_cell
-    novel_reach = novel_displacement_reach(blob) if displaced else (0, 0)
+    novel_all = novel_displacement_reach(blob) if displaced else (0, 0)
+    # what the joined readers still leave out: with `so-part`, only the records the measurement did
+    # not draw (and an entry past the plugin's table); without it, every multi-part record.
+    novel_reach = PO.unmodelled(blob, effect) if (parted and novel_all[0]) else novel_all
+    part_modelled = (novel_all[1] - novel_reach[1]) if parted else 0
     pmap = RS.palette_map(blob, effect=effect)
     # CHANNEL G is derived LIVE from the container and never cached, and is consulted only when the
     # caller names it -- an unconsulted channel costs nothing and, more importantly, can SAY nothing.
@@ -2554,7 +2733,8 @@ def scenery_surface(blob: bytes, effect: Optional[int] = None, *,
                 # invent an unsatisfiable NAME-EVERY-COLUMN obligation on 129 of 340 readers.
                 own_column=(m.page[0] == pc.x), mover=(m.mover or (0, 0)),
                 record_at=m.record_at, page=m.page, bound_columns=m.columns,
-                effective_cells=(tuple(sorted(m.effective_cover)) if displaced else ()))
+                effective_cells=(tuple(sorted(m.effective_cover)) if displaced else ()),
+                entry=m.entry)
 
         for m in rds:
             crs.append(_reader(m, m.effective_cover if displaced else m.cover,
@@ -2619,6 +2799,7 @@ def scenery_surface(blob: bytes, effect: Optional[int] = None, *,
             # appear to have spoken*, and every author-facing entry point passes LICENSED_CHANNELS.
             second_array=tuple(sa_notes) if consulted else (),
             displacement_adopted=displaced, bound_readers=brs, novel_reach=novel_reach,
+            part_adopted=parted, part_modelled=part_modelled,
             drawn_depths=dpd.depths if dpd is not None else (),
             drawn_clut_cells=dpd.clut_cells if dpd is not None else (),
             drawn_evidence=dpd.evidence() if dpd is not None else "",
@@ -3124,8 +3305,8 @@ _DEPTH_DERIVED_BY = {
                "INHERITED FROM THE COLUMN, never direct)",
     "so-array": "the container's own `so` record's BINDING ARRAY for this cell's COLUMN (CHANNEL A "
                 "-- an array entry the kit could not read before W6b-3; the depth is INHERITED FROM "
-                "THE COLUMN, the entry's ORDER within the array is UNMEASURED, and a BINDING is not "
-                "a DRAW)",
+                "THE COLUMN, it is read off the array as a SET and does not depend on the entry's "
+                "ORDER, and a BINDING is not a DRAW)",
     "program": "the container's own id-3 program's registered tpage (CHANNEL P -- a REGISTRATION, "
                "and registration is not a draw)",
     "drawn": "the depth the effect's draws read this cell at, measured by the headless draw census "
@@ -3205,15 +3386,20 @@ def assert_expect_bpp(blob: bytes, page: TexelPage, stated: int, where: str) -> 
 
 def _declined_line(blob: bytes, name: str, effect: Optional[int], channels: Sequence[str],
                    **kw) -> str:
-    """On a reading that declines the displacement, what the DEFAULT reading says of this name.
+    """On a reading that DECLINES something, what the DEFAULT reading says of this name.
 
     A cell the gain half licenses refuses on the bound reading with whatever it refused as before
     W6b-3 (iv) -- usually ``depth-unknown`` -- and that reason alone reads as *"nothing licenses
-    this"*. The refusal says instead that the author's own choice is what withdrew it. Empty on the
-    effective reading, and wherever the effective reading refuses the name too.
+    this"*. The refusal says instead that the author's own choice is what withdrew it. The same holds
+    one rung later: ``"single-part"`` declines the multi-part records' readers, and a cell only they
+    read refuses there with the reason it had before the order was measured. Empty on the effective
+    reading, and wherever the effective reading refuses the name too.
     """
-    if "so-displaced" in frozenset(channels):
+    ch = frozenset(channels)
+    if "so-displaced" in ch and "so-part" in ch:
         return ""
+    declines = ("the displacement" if "so-displaced" not in ch
+                else "the multi-part records' readers")
     try:
         pages, refused = scenery_surface(blob, effect, channels=EDIT_CHANNELS, **kw)
     except (RS.ReskinError, EC.ContainerError, RepaintError):
@@ -3224,12 +3410,12 @@ def _declined_line(blob: bytes, name: str, effect: Optional[int], channels: Sequ
     if p is None:
         return ""
     return ("Under the default %r reading (MODEL %s) this cell IS addressable%s; this caller reads "
-            "%r, which declines the displacement -- that choice, not the container, withdrew it."
+            "%r, which declines %s -- that choice, not the container, withdrew it."
             % (DEFAULT_READING, DISPLACEMENT_MODEL,
                (" -- GAINED: it binds no reader and %s arrive(s) from another column"
-                % ", ".join("GEOM %#x" % r.geom for r in p.hazards.readers))
+                % ", ".join(r.who for r in p.hazards.readers))
                if p.hazards is not None and p.hazards.displaced_gained else "",
-               reading_of(channels) or tuple(channels)))
+               reading_of(channels) or tuple(channels), declines))
 
 
 def texel_page(blob: bytes, name: str, effect: Optional[int] = None, *,
@@ -3890,7 +4076,7 @@ def alternate_palette_rows(blob: bytes, page: TexelPage,
     from the NOVEL array entries, and :attr:`CellHazards.column_clut_cells` picks the right source, so
     the 34 class-C cells of the channel-A surface each get their alternate PNGs by the same rule that
     already served channel G. **Every key in the set gets an alternate** -- which is what makes the
-    display-binder CONVENTION safe while the array's entry ORDER stays unmeasured.
+    display-binder CONVENTION safe on a channel that does not spend the array's entry ORDER.
     """
     hz = page.hazards
     if hz is None or page.direct or not page.clut_entries:
@@ -4778,10 +4964,13 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             "stp_share": stp_share,
             "writers": [{"tag": w.tag, "kind": w.kind, "offset": w.off, "bytes": w.nbytes,
                          "provenance": w.provenance} for w in hz.writers],
-            "readers": [{"geom": r.geom, "bpp": r.bpp, "clut_cell": (list(r.clut_cell)
-                                                                    if r.clut_cell else None),
-                         "palettes": list(r.palettes), "columns": list(r.columns),
-                         "own_column": r.own_column, "halfwords_here": r.halfwords_here}
+            # a multi-part reader carries the array ENTRY it is; a single-part one has no such key,
+            # so every manifest written before `so-part` reads back unchanged
+            "readers": [dict({"geom": r.geom, "bpp": r.bpp, "clut_cell": (list(r.clut_cell)
+                                                                         if r.clut_cell else None),
+                              "palettes": list(r.palettes), "columns": list(r.columns),
+                              "own_column": r.own_column, "halfwords_here": r.halfwords_here},
+                             **({} if r.entry is None else {"entry": r.entry}))
                         for r in hz.readers],
             "spill_in": [r.geom for r in hz.spill_in],
             "spill_out": list(hz.spill_out),
@@ -4833,7 +5022,7 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
     if scen:
         # AT THE EXPORT'S OWN READING: on `bound` every effective cover IS the bound one, so the
         # model join, the spill sheets and the scaffold's column lists answer what the surface does.
-        for m in reading_models(blob, channels):
+        for m in reading_models(blob, channels, effect):
             if not m.effective_cover:
                 continue
             # THE UNWRITTEN COLUMN, derived once and used by both the preview and the record: 11
@@ -4844,11 +5033,12 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             spill_png, unrendered = "", []
             if m.effective_spills:
                 sp, unwritten, unrendered = _spill_sheet(
-                    blob, m, by_cell, out / ("spill.geom%#x.png" % m.geom))
+                    blob, m, by_cell, out / ("spill.geom%#x%s.png" % (
+                        m.geom, "" if m.entry is None else ".e%d" % m.entry)))
                 written.append(sp)
                 spill_png = os.path.basename(sp)
             model_entries.append({
-                "geom": m.geom, "slot": m.slot, "tpage": m.tpage, "bpp": m.bpp,
+                "geom": m.geom, "entry": m.entry, "slot": m.slot, "tpage": m.tpage, "bpp": m.bpp,
                 "clut_cell": (list(m.clut_cell) if m.clut_cell else None),
                 "clut_entries": m.clut_entries, "faces": m.faces,
                 "u": list(m.u), "v": list(m.v), "columns": list(m.columns),
@@ -5844,7 +6034,9 @@ def _gate_spill_columns(blob: bytes, targets: Sequence["TexelTarget"],
             live.setdefault(t.page.cell, []).append(t)
     if not live:
         return {}
-    by_geom = {m.geom: m for m in models}
+    # BY READER KEY, never by GEOM: a multi-part record's entries are several readers of one GEOM,
+    # and a {geom: model} dict would keep the last of them and gate on the wrong picture.
+    by_key = {m.key: m for m in models}
     cells = RS.page_cells(blob)
     written = {pc.cell for pc in cells.values()}
     notes: Dict[str, str] = {}
@@ -5861,8 +6053,8 @@ def _gate_spill_columns(blob: bytes, targets: Sequence["TexelTarget"],
         # rung's own second cast.
         if not hz.spills:
             continue
-        spillers = [by_geom[r.geom] for r in hz.readers
-                    if r.geom in by_geom and by_geom[r.geom].effective_spills]
+        spillers = [by_key[r.key] for r in hz.readers
+                    if r.key in by_key and by_key[r.key].effective_spills]
         foreign = [r for r in hz.readers if not r.own_column]
         if not spillers:                                         # pragma: no cover - hz.spills implies
             continue
@@ -5881,7 +6073,7 @@ def _gate_spill_columns(blob: bytes, targets: Sequence["TexelTarget"],
             missing = sorted(c for c in m.effective_cover if c not in live)
             if missing:
                 where = ("GEOM %#x's own column is %d, so it SPILLS IN here" % (m.geom, m.page[0])
-                         if any(r.geom == m.geom for r in foreign) else
+                         if any(r.key == m.key for r in foreign) else
                          "GEOM %#x reads this cell and spills OUT of it" % m.geom)
                 raise RepaintError(
                     "THE NAME-EVERY-COLUMN GATE, %s: %s -- its picture covers %d VRAM cell(s) and "
@@ -6282,8 +6474,8 @@ def _scenery_disclosures(t: "TexelTarget") -> List[str]:
                     DA.A2_SCOPE_NOTE))
     elif t.page.depth_source == "so-array":
         # ★ CHANNEL A's disclosure says all four things in one breath: which ENTRY of which RECORD
-        # (identification), which COLUMN the depth was inherited from, that the entry ORDER is
-        # UNMEASURED, and the channel's in-game standing -- which is nothing.
+        # (identification), which COLUMN the depth was inherited from, that the depth does not rest
+        # on the entry ORDER, and the channel's in-game standing -- which is nothing.
         L.append("DEPTH FROM CHANNEL A (AN ENTRY OF THE COLUMN'S `so` BINDING ARRAY), acknowledged: "
                  "no `so` reader samples this cell and no record the kit could read before W6b-3 "
                  "names its COLUMN; %s binds the column at %dbpp (GEOM %s), and a page's draw mode "
@@ -6368,6 +6560,12 @@ def _scenery_disclosures(t: "TexelTarget") -> List[str]:
         L.append("LOWER HALF: this cell is the bottom 128 lines of an h=256 rect -- one of the 20 "
                  "cells the per-VRAM-cell map makes addressable at all; `scenery_pages`' (tag, x) key "
                  "can only ever reach the top half")
+    part_readers = [r for r in hz.readers if r.entry is not None]
+    if part_readers:
+        L.append("MULTI-PART READER(S): %s -- the faces of a multi-part `so` record's model, routed "
+                 "to their array entry by their part byte.  %s."
+                 % (", ".join("%s (record %#x, %dbpp)" % (r.who, r.record_at, r.bpp)
+                              for r in part_readers), PO.ORDER_MEASURED))
     L.append("COVER: %d of %d halfwords in this cell are sampled by some model"
              % (hz.covered_halfwords, RS.PAGE_CELL_W * CELL_LINES))
     return L
@@ -6593,10 +6791,21 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
     # states none, and gets no extra guard -- it is never fabricated).  The two readings hand back
     # different surfaces and, on a cell whose display binding moved, a different key for the SAME
     # bytes, so art from one under a build of the other is drift with no symptom.
-    if "readership" in man and man.get("readership") != reading:
+    #
+    # ★ A READING'S NAME IS A LABEL OVER A CHANNEL SET, AND ONE LABEL HAS MOVED.  Until 2026-11-29
+    # ``"effective"`` was the set now called ``"single-part"`` (:data:`DISPLACED_CHANNELS`); since then
+    # it also reads the multi-part records' faces.  The manifest records the channel set itself beside
+    # the name, so where the names differ the SETS decide: art exported under the old ``"effective"``
+    # is art from today's ``"single-part"`` surface, and a spec that states that reading builds it.
+    # The widening is one-directional and reads only what the manifest wrote -- a manifest with no
+    # ``channels`` gets the name check as before.
+    recorded = man.get("channels")
+    same_surface = (isinstance(recorded, list) and reading in READINGS
+                    and tuple(recorded) == tuple(READINGS[reading]))
+    if "readership" in man and man.get("readership") != reading and not same_surface:
         raise RepaintError(
             "READING DRIFT on %s: %s was exported under readership %r and this build reads %r.  "
-            "The two readings are different surfaces (which cells are pages, which reader keys a "
+            "The readings are different surfaces (which cells are pages, which reader keys a "
             "PNG), so the art was painted against a picture this build does not resolve.  Re-export "
             "with `--readership %s`, or set `%s` in [reskin] to the reading the art came out of."
             % (target_name, mf, man.get("readership"), reading, reading, READING_KEY))
@@ -6880,7 +7089,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
                 "derivation is %dbpp, off %s (identification only) -- write `expect_bpp = %d` if you "
                 "mean it.  %s  %s"
                 % (where, DA.ACK_ARRAY_KEY, page.bpp, _ident or "the column's novel array entries",
-                   page.bpp, DA.ORDER_UNMEASURED, DA.ARRAY_CAVEAT))
+                   page.bpp, DA.ORDER_CLAUSE, DA.ARRAY_CAVEAT))
         # ...and CHANNEL D's, on the same rung: the depth is measured, and still the author states it.
         if page.depth_source == "drawn" and "expect_bpp" not in d:
             raise RepaintError(
@@ -6968,7 +7177,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
                               if n]
     # AT THE BUILD'S OWN READING: the NAME-EVERY-COLUMN gate and the coverage census below owe art
     # for, and count, the cells the resolved surface says each model reads -- never the other cover.
-    models = reading_models(blob, ch) if scenery_live else []
+    models = reading_models(blob, ch, effect) if scenery_live else []
     ct_notes = _gate_cotransform(blob, targets)
     sp_notes = _gate_spill_columns(blob, targets, models)
     sa_notes = _gate_second_array(targets)
@@ -7459,7 +7668,8 @@ def self_check(b: TexelBuild) -> SelfCheck:
         _gate_spans(b.stock, b.targets)
         _gate_cotransform(b.stock, b.targets)
         _gate_spill_columns(b.stock, b.targets,
-                            bound_models(b.stock) if any(t.page.scenery for t in b.enabled) else [])
+                            joined_models(b.stock, b.channels, b.effect)
+                            if any(t.page.scenery for t in b.enabled) else [])
         for t in b.enabled:
             _gate_program_vram(t.page, "self_check %s" % t.name)
     except RepaintError as e:
@@ -8003,7 +8213,7 @@ def depth_attribution_lines(blob: bytes, effect: Optional[int],
             else ("4bpp or 15bpp" if hint == 4 else "8bpp or 15bpp") + " -- a NARROWING, not a depth"),
          "    %s" % DA.REGISTRATION_CAVEAT,
          "    %s" % DA.DEPTH_COROLLARY,
-         "    %s" % DA.ORDER_UNMEASURED,
+         "    %s" % DA.ORDER_CLAUSE,
          "    %s" % DA.ARRAY_CAVEAT,
          "    %s" % DA.ARRAY_RESIDUE_LINE,
          # W6b-3 (iii): the REPORT-ONLY consumption site of the second-array caveat -- the last of

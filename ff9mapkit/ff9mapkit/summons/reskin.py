@@ -395,17 +395,19 @@ def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
     unsafe**, so a ``P == 0`` record returns a dict with ``parts == []`` and NO ``tpage``/``clut``
     keys -- exactly the old 8-byte shape plus the three new keys.
 
-    ⚠ **THE ARITY IS MEASURED TWICE; THE ORDER IS NOT, AND THIS READER SHIPS ONLY THE ARITY.** The
-    array is *"selected by the primitive's ``part`` byte"*, which states an arity **and** an order.
-    The arity is corroborated from outside the header twice (the part-byte range test: 0 of 502
-    records has ``max(part) >= P``, and stride 8 would over-run on 126/126; the CLUT-arity test:
-    264/264 against a 16.2% random floor and a 53.3% ambient). **The order is corroborated by
-    nothing** -- the best available discriminator scores identity 63.3% / reversed 56.0% / random
-    permutations 59.4%, ~0.9 sigma above chance. **No kit verdict may map a part INDEX to an array
-    ENTRY.** Every consumer treats ``parts`` as a **SET**. A reason string may name the record offset
-    and the slot index as *identification*; it may not assert that part *k* draws with entry *k*.
-    Carried as the quotable call-sited constant
-    :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED` -- *a law in a docstring is a wish.*
+    ⚠ **THE ARITY IS MEASURED TWICE AND THE ORDER ONCE, AND THIS READER SPENDS NEITHER.** The array
+    is *"selected by the primitive's ``part`` byte"*, which states an arity **and** an order. The
+    arity is corroborated from outside the header twice (the part-byte range test: 0 of 502 records
+    has ``max(part) >= P``, and stride 8 would over-run on 126/126; the CLUT-arity test: 264/264
+    against a 16.2% random floor and a 53.3% ambient). **The order was measured on 2026-11-29** by
+    intervention through the effect plugin: part *k* draws with entry *k*, on 286 of the 287 entries
+    of the 117 multi-part records the plugin draws (:mod:`ff9mapkit.summons.part_order`). This reader
+    returns the array as it is stored and says nothing about which face takes which entry. **Every
+    consumer in THIS module treats ``parts`` as a SET**, and a reason string names the record offset
+    and the slot index as *identification*. The order is spent at one place, behind the measured
+    table: :func:`ff9mapkit.summons.repaint.part_models`, on the edit surface. The channel-A sites
+    quote :data:`ff9mapkit.summons.depth_attribution.ORDER_CLAUSE` -- *a law in a docstring is a
+    wish.*
 
     ``tpage`` / ``clut`` remain as a **COMPATIBILITY VIEW of entry 0** (absent at ``P == 0``), which
     keeps the 340/340 slot-0 rung assertable as a live containment check. Read them on an
@@ -420,9 +422,9 @@ def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
     on ONE container -- baked into the submitted primitive and absent from the stored UV pool, so
     ``u``/``v`` here remain the UNDISPLACED coordinates. The kit still models nothing with it and
     DISCLOSES it (:data:`ff9mapkit.summons.depth_attribution.U_DISPLACEMENT_CAVEAT`). ⚠ That read
-    settles POSITION-WITHIN-A-PAIR, not array ORDER: it says nothing about mapping entry *k* to part
-    *k*, so ``ORDER_UNMEASURED`` above is untouched by it. ``P == 0`` yields ``[]``, so the P = 0
-    invariant above is untouched too.
+    settled POSITION-WITHIN-A-PAIR, not array ORDER; mapping entry *k* to part *k* was a separate
+    measurement (the order clause above). ``P == 0`` yields ``[]``, so the P = 0 invariant above is
+    untouched too.
 
     Returns ``{at, len, textured, nparts, witness, parts, second, [tpage, clut]}``; see
     :data:`WITNESS_INCUMBENT` / :data:`WITNESS_NOVEL` for what ``witness`` decides.
@@ -465,10 +467,10 @@ class Binding:
 
     ★ **ONE ENTRY OF AN ARRAY, since W6b-3.** An ``so`` record carries ``P`` ``(tpage, clut)`` pairs,
     so one GEOM model can contribute more than one ``Binding``. :attr:`slot` says which entry this
-    came out of and :attr:`record_at` says which record -- both **IDENTIFICATION ONLY**. Neither is
-    an ordering claim: the array's ARITY is measured twice and its ORDER by nothing
-    (:func:`so_record`'s order clause / :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`),
-    so no verdict in this kit may map a primitive's ``part`` byte to array entry ``k``.
+    came out of and :attr:`record_at` says which record -- both **IDENTIFICATION ONLY** to every
+    consumer in this module. The array's ORDER is measured (part byte ``k`` draws with entry ``k``:
+    :mod:`ff9mapkit.summons.part_order`), and that mapping is spent by exactly one consumer,
+    :func:`ff9mapkit.summons.repaint.part_models`, behind the table of records it was measured on.
     """
     geom: int
     #: WHICH ENTRY of the record's binding array -- **identification, never an order**. Always 0 on
@@ -497,12 +499,16 @@ class Binding:
         """This binding's own second-array pair -- or ``None`` where the ORDER would have to be assumed.
 
         ★ **THE ORDER LAW, ENFORCED AT THE CALL SITE RATHER THAN ASKED FOR.** Pairing second-array
-        entry *k* with binding slot *k* is exactly the claim
-        :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED` says nothing corroborates, so
-        this accessor REFUSES TO ANSWER on a NOVEL record instead of indexing into
-        :attr:`second_pairs`. On an INCUMBENT one ``P <= 1``, the array holds exactly one pair, and
-        *"this binding's pair"* is an arity-1 identity rather than an ordering claim -- which is why
-        the disclosure lane is incumbent-only and says so in its own refusal text.
+        entry *k* with binding slot *k* is an ORDER claim, so this accessor REFUSES TO ANSWER on a
+        NOVEL record instead of indexing into :attr:`second_pairs`. On an INCUMBENT one ``P <= 1``,
+        the array holds exactly one pair, and *"this binding's pair"* is an arity-1 identity rather
+        than an ordering claim -- which is why the disclosure lane is incumbent-only and says so in
+        its own refusal text.
+
+        The order IS measured now (:mod:`ff9mapkit.summons.part_order`), and this accessor still
+        declines, on purpose: it has no container to ask the measured table about, and every frozen
+        scope reads it. The pairing is answered by :func:`ff9mapkit.summons.part_order.pair`, which
+        takes the effect and answers only on a record the measurement drew.
         """
         if self.witness != WITNESS_INCUMBENT or not self.second_pairs:
             return None
@@ -1136,8 +1142,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                               for b in sorted(novel, key=lambda x: (x.geom, x.record_at, x.slot)))
         if len(models) > 1:
             extra = ("  -- %d of these binding(s) come from a MULTI-PART record the kit did not read "
-                     "before W6b-3 (%s; identification only -- the entry ORDER inside a record's "
-                     "array is UNMEASURED)" % (len(novel), novel_ids)) if novel else ""
+                     "before W6b-3 (%s; identification only -- this lane reads a record's array "
+                     "as a SET)" % (len(novel), novel_ids)) if novel else ""
             out.append(dataclasses.replace(
                 p, shared=True, binders=tuple(models),
                 shared_reason="DERIVED SHARED: %d GEOM models bind this cell (%s)%s"
@@ -1152,8 +1158,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             # lapse exactly where it is easiest to read as an ordering claim.
             arity = ("  (through %d entries of its own binding array%s)"
                      % (len(by_geom[models[0]]),
-                        "; %s -- identification only, the entry ORDER inside a record's array is "
-                        "UNMEASURED" % novel_ids if novel else "")
+                        "; %s -- identification only, this lane reads a record's array as a "
+                        "SET" % novel_ids if novel else "")
                      ) if len(by_geom[models[0]]) > 1 else ""
             out.append(dataclasses.replace(
                 p, shared=False, binders=(models[0],),
@@ -1673,7 +1679,8 @@ def page_depth_view(blob: bytes, include_direct: bool = True,
     for cell, binders in sorted(rolled.items()):
         # ★ A TOTAL ORDER ON VALUES.  `key=b.geom` alone became non-deterministic the moment two
         # bindings could share a geom, and completing it with the array index would let the DISPLAY
-        # pick depend on storage order -- the unmeasured clause.  `(geom, tpage, clut_word)` is
+        # pick depend on storage order -- the ORDER clause, which this view does not spend
+        # (`part_order` measured it; only `repaint.part_models` uses it).  `(geom, tpage, clut_word)` is
         # permutation-invariant: it ties only between identical values.  Under the incumbent witness
         # it is equivalent to the old key (one binding per GEOM block), so channel G's display binder
         # is provably unmoved.
@@ -1694,10 +1701,10 @@ def array_depth_view(blob: bytes, include_direct: bool = True
     NAMEABLE by a gate, a doc and a refusal -- **not** so they are separately DERIVED.
 
     ⚠ CHANNEL A **DISCLOSES**; it does not license. Nothing about it is in-game
-    (:data:`ff9mapkit.summons.depth_attribution.ARRAY_CAVEAT`), and the entry ORDER inside a record's
-    array is UNMEASURED (:data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`), so every
-    product taken off this view must be order-free -- a SET of depths, a SET of CLUT words, and a
-    display pick that ties on VALUES.
+    (:data:`ff9mapkit.summons.depth_attribution.ARRAY_CAVEAT`), and this view does not spend the
+    entry ORDER inside a record's array (:data:`ff9mapkit.summons.depth_attribution.ORDER_CLAUSE`):
+    every product taken off it is order-free -- a SET of depths, a SET of CLUT words, and a display
+    pick that ties on VALUES.
     """
     return page_depth_view(blob, include_direct=include_direct, witness=WITNESS_NOVEL)
 
@@ -1839,8 +1846,9 @@ def _preview_refusal_reason(pal: Palette, bind: List[Binding]) -> str:
     W6b-3 gave this refusal a second cause: a preview can now vanish because a SECOND binder became
     visible, including on the 3 self-shared palettes where the second binder is the **same model**.
     On 2 of those 3 the model's two entries name DIFFERENT columns, so there is no order-free way to
-    pick which upload to draw -- picking entry 0 would consume the ORDER clause :func:`so_record`
-    says is unmeasured. So the refusal stands and carries this instead.
+    pick which upload to draw -- picking entry 0 would consume the ORDER clause, which this lane does
+    not spend (it is measured, :mod:`ff9mapkit.summons.part_order`, and spent on the texel lane's
+    edit surface alone). So the refusal stands and carries this instead.
     """
     if not bind:
         return ("%s: NO PREVIEW -- no `so` binding names this CLUT cell, so nothing in this "
@@ -1853,9 +1861,9 @@ def _preview_refusal_reason(pal: Palette, bind: List[Binding]) -> str:
     extra = ("  %d of these became visible only at W6b-3 (%s -- identification only)."
              % (len(novel), ", ".join("record %#x slot %d" % (b.record_at, b.slot)
                                       for b in novel))) if novel else ""
-    return ("%s: NO PREVIEW -- %d binders resolve this CLUT cell (%s), naming column(s) %s.  The "
-            "entry ORDER inside a record's binding array is UNMEASURED, so NO column is picked: "
-            "choosing one would manufacture a certainty the format does not state.%s"
+    return ("%s: NO PREVIEW -- %d binders resolve this CLUT cell (%s), naming column(s) %s.  This "
+            "lane reads a record's binding array as a SET and does not spend its entry ORDER, so NO "
+            "column is picked: choosing one here would be an ordering claim this lane does not make.%s"
             % (pal.name, len(bind), who, ", ".join(str(c) for c in cols), extra))
 
 

@@ -1,37 +1,35 @@
-r"""WHAT PROMOTING THE ORDER WOULD MOVE IN THE KIT -- a dry run.  NOTHING HERE CHANGES THE KIT.
+r"""THE PROMOTION OF THE ORDER, DERIVED TWICE -- the kit's ``so-part`` join against a join built here.
 
-    py so_order_dryrun.py                # the whole dry run -> SCRATCH so-order\dryrun.json, and a printout
+    py so_order_dryrun.py                # every container -> SCRATCH so-order\dryrun.json, and a printout
     py so_order_dryrun.py --only 424     # some containers (no corpus totals)
 
-``so_order.py`` measured the order clause of the ``so`` record's arrays: part byte k draws with entry k,
-and takes second pair k.  The kit ships that clause as unmeasured, and three things in it hang on that:
+``so_order.py`` measured the order clause of the ``so`` record's arrays: part byte k draws with entry k
+and takes second pair k.  This file first ran as a DRY RUN, before anything in the kit moved: it built
+the promoted reading here and asked the kit's own surface what would change (``SO-ORDER.md`` section
+10).  The owner then said to promote it at the edit scope only, and the kit now does
+(``repaint.part_models``, the ``"so-part"`` channel of ``EDIT_CHANNELS``, behind the measured table
+``ff9mapkit.summons.part_order``).
 
-1. ``reskin.Binding.mover`` answers ``None`` on a ``P >= 2`` record, so the second pair of a multi-part
-   record's slot is never applied;
-2. ``repaint.bound_models`` is the single-part records only, because routing each FACE of a multi-part
-   model to its entry is the order clause itself -- so no multi-part model is a reader of any cell;
-3. every count the three scenery surfaces publish (census / licensed / edit) is taken on that population.
+So the same code is now the SECOND DERIVATION the kit's join is held to:
 
-This asks what each would read if the order were promoted, WITHOUT promoting it:
+A. THE PAIRS.  The 142 non-zero second pairs of the multi-part records: how many the kit's join models
+   (a record the measurement drew, an entry inside the plugin's table) and how many it leaves out.
+B. THE MODELS.  One reader per (record, entry k) built HERE -- the model's faces whose part byte is k,
+   on entry k's page, moved by second pair k -- and the same readers as the kit's ``part_models`` hands
+   them out.  They must be the same readers with the same covers.  Every displaced one must keep the
+   kit's intra-page law.
+C. THE SURFACES, at four scopes over all 372 containers:
 
-A. THE MOVER.  Which records and slots ``Binding.mover`` would answer on, and how many of those pairs
-   are non-zero (the 142 the kit says nothing models).
-B. THE MODELS.  One reader per (record, entry k): the model's faces whose part byte is k, on entry k's
-   page, displaced by second pair k -- built beside the kit with the kit's own rasteriser.  Which of the
-   142 displaced slots then have a cover, and which satisfy the kit's own intra-page law
-   (``repaint.assert_intra_page``), which the kit would refuse a container outright for breaking.
-C. THE SURFACES.  ``repaint.scenery_surface`` at each of the three channel scopes, shipped and with the
-   promoted models joined to the reader population.  THE SCENARIO IS ONE OF SEVERAL an owner could pick
-   (the promoted models joined everywhere and nothing else changed -- channel A's refusals and
-   disclosures as shipped).  It is the widest; a promotion at the edit scope alone is its edit row.
-   Run twice: with every multi-part record joined, and with only the ones the plugin run measured (the
-   records it never draws left out).  No reader is joined for an entry past the plugin's six-entry
-   table in either.  CALIBRATION: the shipped side must reproduce the totals ``u1_gates`` pins, or this
-   harness is not measuring the kit.
+   * census and licensed -- FROZEN.  They must read what ``u1_gates`` pinned before the promotion.
+   * the edit scope with ``"so-part"`` declined -- the surface as it was the day before.  It must read
+     the old edit pin, which is what makes the promotion a nameable diff and not a number that moved.
+   * the edit scope -- the kit's join.  It must equal, cell for cell (page depth, page key, refusal
+     classes), the surface this file gets by handing the kit ITS OWN readers through the one name the
+     old dry run swapped (``repaint.bound_models``), on a scope that does not name ``"so-part"``.
 
-HOW IT STAYS A DRY RUN.  The promoted reading lives in this file.  The kit's surface is asked through
-its own function with ONE name swapped for the length of the call (``repaint.bound_models``), in this
-process only, restored in a ``finally`` and asserted restored.  ``Binding.mover`` is never patched.
+HOW THE SECOND JOIN STAYS INDEPENDENT.  The readers are built in this file from the corpus bytes and
+the run's own reports (which records were drawn), never from ``part_order``'s table.  The name swap is
+for the length of one call, in this process, restored in a ``finally`` and asserted restored.
 """
 from __future__ import annotations
 
@@ -42,37 +40,40 @@ import os
 import struct
 import sys
 from collections import Counter, defaultdict
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 
 import so_order as SO                                            # noqa: E402  (sets up sys.path for the kit)
 from ff9mapkit.summons import container as EC                    # noqa: E402
-from ff9mapkit.summons import depth_attribution as DA            # noqa: E402
+from ff9mapkit.summons import part_order as PO                   # noqa: E402
 from ff9mapkit.summons import repaint as RP                      # noqa: E402
 from ff9mapkit.summons import reskin as RS                       # noqa: E402
 from ff9mapkit.summons import texture as KT                      # noqa: E402
 
 OUT = SO.OUT / "dryrun.json"
-SCOPES = {"census": RP.CENSUS_CHANNELS, "licensed": RP.LICENSED_CHANNELS, "edit": RP.EDIT_CHANNELS}
-#: what ``u1_gates`` pins for the shipped surfaces over the 372 containers: (pages, refusals)
-SHIPPED_PINS = {"census": (249, 2487), "licensed": (300, 2499), "edit": (289, 2453)}
+#: the edit scope as it was before the promotion: every token but the one it added.  The kit names
+#: and freezes that scope itself (``repaint.DISPLACED_CHANNELS``); the two must be the same set.
+EDIT_BEFORE = tuple(c for c in RP.EDIT_CHANNELS if c != "so-part")
+assert EDIT_BEFORE == RP.DISPLACED_CHANNELS, (EDIT_BEFORE, RP.DISPLACED_CHANNELS)
+SCOPES = {"census": RP.CENSUS_CHANNELS, "licensed": RP.LICENSED_CHANNELS, "edit_before": EDIT_BEFORE,
+          "edit": RP.EDIT_CHANNELS}
+#: (pages, refusals) over the 372 containers.  The first three are what ``u1_gates`` pinned BEFORE the
+#: promotion and must not have moved; the fourth is what the dry run predicted and the kit now reads.
+PINS = {"census": (249, 2487), "licensed": (300, 2499), "edit_before": (289, 2453), "edit": (374, 2375)}
 _SHIPPED_BOUND_MODELS = RP.bound_models
 #: the plugin's binding table, as measured: part bytes 0..5 reach an entry, part byte 6 reaches none
-#: (``SO-ORDER.md`` section 5; one record in the corpus has a seventh entry).  The dry run joins no
-#: reader for an entry the plugin never draws with.
+#: (``SO-ORDER.md`` section 5.4).  Typed here, not read from the kit: this file is the second join.
 TABLE_ENTRIES = 6
 
 
-# =========================================================================== B. the promoted models
-def novel_models(blob: bytes, skip: Sequence[int] = ()) -> List[RP.BoundModel]:
-    """One reader per (multi-part record, entry k) UNDER THE IDENTITY ORDER -- the dry run's reading.
+# =========================================================================== B. the readers, built here
+def novel_models(blob: bytes, skip: Sequence[int] = (), v_only: Sequence[int] = ()) -> List[RP.BoundModel]:
+    """One reader per (multi-part record, entry k) UNDER THE IDENTITY ORDER -- this file's own join.
 
-    Built the way ``repaint.bound_models`` builds a single-part reader, with two differences, both of them
-    the order clause: only the faces whose part byte is ``k`` are rasterised, and the mover is the
-    record's second pair ``k``.  ``skip`` names records (by file offset) to leave out: the ones the
-    plugin run did not draw, for the narrower of the two scenarios.
+    ``skip`` names records (by file offset) to leave out: the ones the plugin run did not draw.
+    ``v_only`` names the records whose draw applies no u half.
     """
     attrib = RS.attribution(blob, include_direct=True, witness=RS.WITNESS_NOVEL)
     geoms = {g.base: g for g in EC.scan_geom(blob)}
@@ -81,10 +82,11 @@ def novel_models(blob: bytes, skip: Sequence[int] = ()) -> List[RP.BoundModel]:
         if b.slot >= TABLE_ENTRIES or b.record_at in skip:       # an entry no part byte reaches / left out
             continue
         g = geoms[b.geom]
+        a, v = b.second_pairs[b.slot]
         m = RP.BoundModel(geom=b.geom, slot=b.chunk_slot, tpage=b.tpage, bpp=b.bpp, clut_word=b.clut_word,
                           clut_cell=(None if b.direct else b.cell), clut_entries=b.entries, page=b.page,
-                          mover=b.second_pairs[b.slot], record_at=b.record_at)
-        m.entry = b.slot                                         # identification, for this file's tables
+                          mover=((0, v) if b.record_at in v_only else (a, v)), record_at=b.record_at,
+                          entry=b.slot)
         per = KT.TEXELS_PER_HW[b.bpp]
         disp = m.mover if m.displaced else (0, 0)
         umin = vmin = 1 << 30
@@ -99,18 +101,18 @@ def novel_models(blob: bytes, skip: Sequence[int] = ()) -> List[RP.BoundModel]:
                 pts = []
                 for ui in uvs:
                     word = struct.unpack_from("<H", blob, pool + 2 * ui)[0]
-                    u, v = word & 0xFF, (word >> 8) & 0xFF
+                    u, vv = word & 0xFF, (word >> 8) & 0xFF
                     umin, umax = min(umin, u), max(umax, u)
-                    vmin, vmax = min(vmin, v), max(vmax, v)
-                    pts.append((u, v))
+                    vmin, vmax = min(vmin, vv), max(vmax, vv)
+                    pts.append((u, vv))
                 for t in RP._face_polys(pts):
                     RP._cover_tri(m, t, per)
                     if disp != (0, 0):
                         RP._cover_tri(m, t, per, disp)
-                for (u, v) in pts:
-                    RP._cover_mark(m, u, v, per)
+                for (u, vv) in pts:
+                    RP._cover_mark(m, u, vv, per)
                     if disp != (0, 0):
-                        RP._cover_mark(m, u, v, per, disp)
+                        RP._cover_mark(m, u, vv, per, disp)
         if m.faces:
             m.u, m.v = (umin, umax), (vmin, vmax)
         if disp == (0, 0):
@@ -119,16 +121,14 @@ def novel_models(blob: bytes, skip: Sequence[int] = ()) -> List[RP.BoundModel]:
     return out
 
 
-def promoted_bound_models(blob: bytes, skip: Sequence[int] = ()) -> List[RP.BoundModel]:
-    """The shipped readers, untouched, plus the multi-part ones under the identity order."""
-    return sorted(_SHIPPED_BOUND_MODELS(blob) + novel_models(blob, skip), key=lambda m: (m.geom, m.record_at))
-
-
 @contextlib.contextmanager
-def promoted(skip: Sequence[int] = ()):
-    """Swap the ONE name for the length of a call, in this process, and put it back."""
-    assert RP.bound_models is _SHIPPED_BOUND_MODELS, "a promotion is already in force"
-    RP.bound_models = lambda blob: promoted_bound_models(blob, skip)
+def own_readers(skip: Sequence[int] = (), v_only: Sequence[int] = ()):
+    """Hand the kit this file's readers through ``repaint.bound_models``, for the length of a call."""
+    assert RP.bound_models is _SHIPPED_BOUND_MODELS, "a swap is already in force"
+    # the readers the kit has always read, in their own order, then this file's: the same order the
+    # kit's join hands out (`BoundModel.rank`), so "the first reader" means the same thing in both
+    RP.bound_models = lambda blob: _SHIPPED_BOUND_MODELS(blob) + sorted(
+        novel_models(blob, skip, v_only), key=lambda m: m.key)
     try:
         yield
     finally:
@@ -145,45 +145,59 @@ def intra_page(m: RP.BoundModel) -> Optional[str]:
     return None
 
 
+def _same_reader(a: RP.BoundModel, b: RP.BoundModel) -> bool:
+    return (a.key, a.page, a.bpp, a.clut_word, a.mover, a.faces, a.u, a.v, a.record_at) == \
+           (b.key, b.page, b.bpp, b.clut_word, b.mover, b.faces, b.u, b.v, b.record_at) and \
+        a.cover == b.cover and a.effective_cover == b.effective_cover
+
+
 # =========================================================================== C. the surfaces
 def surface(blob: bytes, ef: int, channels: Sequence[str]):
-    """One container at one scope: ``({cell name: (page depth or None, refusal classes)}, pages,
-    refusals, error)``.  The two counts are the surface's own lists, counted as the gates count them; a
-    cell can be a page AND carry a refusal that sits alongside, so the verdict keeps both."""
+    """One container at one scope: ``({cell name: verdict}, pages, refusals, error)``.
+
+    A verdict is the page's depth, key and source (or ``None`` for no page) and the sorted refusal
+    classes; the two counts are the surface's own lists, counted as the gates count them.  A cell can
+    be a page AND carry a refusal that sits alongside, so the verdict keeps both.
+    """
     try:
         pages, refused = RP.scenery_surface(blob, ef, channels=channels)
     except RP.RepaintError as e:
         return {}, 0, 0, str(e)[:300]
-    depth = {p.name: p.bpp for p in pages}
+    page = {p.name: (p.bpp, p.tpage, p.clut, p.palette_name, p.clut_offset, p.depth_source, p.readership,
+                     tuple((r.key, r.bpp, r.clut_cell, r.halfwords_here) for r in p.hazards.readers))
+            for p in pages}
     klass: Dict[str, list] = defaultdict(list)
     for r in refused:
         klass[r.name].append(r.klass)
-    out = {name: (depth.get(name), tuple(sorted(klass.get(name, ())))) for name in set(depth) | set(klass)}
+    out = {name: (page.get(name), tuple(sorted(klass.get(name, ())))) for name in set(page) | set(klass)}
     return out, len(pages), len(refused), None
 
 
-def counts(blob: bytes, ef: int, channels: Sequence[str]) -> Tuple[int, int, Optional[str]]:
-    try:
-        pages, refused = RP.scenery_surface(blob, ef, channels=channels)
-    except RP.RepaintError as e:
-        return 0, 0, str(e)[:300]
-    return len(pages), len(refused), None
+def _short(v: Optional[tuple]) -> str:
+    if v is None:
+        return "absent"
+    page, classes = v
+    ref = "refused(%s)" % "+".join(classes) if classes else ""
+    if page is None:
+        return ref
+    return "page@%dbpp" % page[0] + (" with " + ref if ref else "")
 
 
 def run(only: Optional[Sequence[int]] = None) -> dict:
     paths = SO.corpus()
-    measured: Dict[Tuple[int, str], str] = {}
+    drawn: Dict[int, set] = defaultdict(set)
+    undrawn: Dict[int, set] = defaultdict(set)
+    v_only: Dict[int, set] = defaultdict(set)
     for rep in SO.load_reports():
         for r in rep["records"]:
-            measured[(rep["effect"], r["record"])] = r["class"]
+            at = int(r["record"], 16)
+            (undrawn if r["class"] == "not drawn" else drawn)[rep["effect"]].add(at)
+            if "u half not applied" in r["class"]:
+                v_only[rep["effect"]].add(at)
 
-    undrawn: Dict[int, set] = defaultdict(set)
-    for (ef, rec), cls in measured.items():
-        if cls == "not drawn":
-            undrawn[ef].add(int(rec, 16))
-
-    # ---- A + B: the mover and the models, over the containers that hold a multi-part record
+    # ---- A + B: the pairs and the readers, over the containers that hold a multi-part record
     slots, per_ef = [], {}
+    readers = Counter()
     for ef, path in paths.items():
         if only and ef not in only:
             continue
@@ -191,103 +205,93 @@ def run(only: Optional[Sequence[int]] = None) -> dict:
         recs = SO.records(blob, ef)
         if not recs:
             continue
-        shipped = RS.attribution(blob, include_direct=True)
-        assert all(b.mover is None for b in shipped.bindings if b.novel), "the kit already answers: not a dry run"
-        models = {(m.record_at, m.entry): m for m in novel_models(blob)}
+        per_ef[ef] = blob
+        mine = {m.key + (m.record_at,): m for m in novel_models(blob, undrawn[ef], v_only[ef])}
+        kit = {m.key + (m.record_at,): m for m in RP.part_models(blob, ef)}
+        readers["built here"] += len(mine)
+        readers["kit"] += len(kit)
+        readers["same reader, same covers"] += sum(1 for k in mine if k in kit and _same_reader(mine[k], kit[k]))
+        readers["kit readers with no container named"] += len(RP.part_models(blob, None))
+        attrib = RS.attribution(blob, include_direct=True)
+        readers["bindings `Binding.mover` answers on"] += sum(1 for b in attrib.bindings
+                                                             if b.novel and b.mover is not None)
         for r in recs:
-            cls = measured.get((ef, "%#x" % r.at), "not run")
             for k in range(r.P):
                 pair = r.second[k]
-                m = models.get((r.at, k))
-                bound = any(b.record_at == r.at and b.slot == k for b in shipped.bindings)
+                m = kit.get((r.geom, k, r.at))
                 row = {"ef": ef, "record": "%#x" % r.at, "entry": k, "P": r.P, "pair": list(pair),
-                       "measured": cls, "nonzero": bool(pair[0] or pair[1]),
-                       "faces": m.faces if m else 0, "has_binding": bound,
-                       "bpp": m.bpp if m else None}
+                       "drawn": r.at in drawn[ef], "nonzero": bool(pair[0] or pair[1]),
+                       "modelled": m is not None, "faces": m.faces if m else 0}
                 if m is not None and m.displaced:
                     row["intra_page"] = intra_page(m)
-                    row["bound_cells"] = sorted("x%d_y%d" % c for c in m.cover)
-                    row["effective_cells"] = sorted("x%d_y%d" % c for c in m.effective_cover)
+                    row["moves_cells"] = sorted(m.cover) != sorted(m.effective_cover)
                 slots.append(row)
-        per_ef[ef] = blob
 
     nz = [s for s in slots if s["nonzero"]]
-    modelled = [s for s in nz if s["has_binding"] and s["faces"] and s.get("intra_page") is None]
-    ok = lambda s: s["measured"].startswith("identity")          # noqa: E731  (every class the run measured)
     A = {
         "records": len({(s["ef"], s["record"]) for s in slots}), "slots": len(slots),
         "nonzero_pairs": len(nz),
-        "records_measured_identity": len({(s["ef"], s["record"]) for s in slots if ok(s)}),
-        "records_not_drawn": len({(s["ef"], s["record"]) for s in slots if s["measured"] == "not drawn"}),
-        "records_measured_otherwise": sorted({"ef%03d %s: %s" % (s["ef"], s["record"], s["measured"]) for s in slots
-                                              if not ok(s) and s["measured"] != "not drawn"}),
-        "nonzero_pairs_in_measured_records": sum(1 for s in nz if ok(s)),
-        "nonzero_pairs_in_undrawn_records": sum(1 for s in nz if s["measured"] == "not drawn"),
+        "nonzero_pairs_modelled": sum(1 for s in nz if s["modelled"]),
+        "nonzero_pairs_left": sum(1 for s in nz if not s["modelled"]),
+        "nonzero_pairs_left_in_undrawn_records": sum(1 for s in nz if not s["modelled"] and not s["drawn"]),
+        "slots_modelled": sum(1 for s in slots if s["modelled"]),
         "slots_past_the_plugin_table": sum(1 for s in slots if s["entry"] >= TABLE_ENTRIES),
+        "kit_unmodelled": [sum(x) for x in zip(*(PO.unmodelled(b, ef) for ef, b in per_ef.items()))],
     }
-    B = {
-        "nonzero_slots": len(nz),
-        "with_no_binding": sum(1 for s in nz if not s["has_binding"]),
-        "with_no_face": sum(1 for s in nz if s["has_binding"] and not s["faces"]),
+    B = dict(readers)
+    B.update({
+        "displaced_readers": sum(1 for s in nz if s["modelled"]),
         "breaking_the_intra_page_law": sum(1 for s in nz if s.get("intra_page")),
-        "modelled": len(modelled),
-        "modelled_in_measured_records": sum(1 for s in modelled if ok(s)),
-        "modelled_that_change_cells": sum(1 for s in modelled if s["bound_cells"] != s["effective_cells"]),
-        "containers_breaking_the_law": sorted({s["ef"] for s in nz if s.get("intra_page")}),
-    }
+        "displaced_readers_that_change_cells": sum(1 for s in nz if s.get("moves_cells")),
+    })
 
     # ---- C: the surfaces
     C: Dict[str, dict] = {}
-    refusing: Dict[str, list] = defaultdict(list)
     for scope, channels in SCOPES.items():
-        ship_p = ship_r = 0
-        if not only:                                             # the calibration: every container, shipped
+        tot_p = tot_r = 0
+        if not only:
             for ef, path in paths.items():
                 if ef in per_ef:
                     continue
-                p, r, err = counts(path.read_bytes(), ef, channels)
+                _v, p, r, err = surface(path.read_bytes(), ef, channels)
                 assert err is None, (ef, err)
-                ship_p, ship_r = ship_p + p, ship_r + r
-        d_pages = d_ref = m_pages = m_ref = m_cells = 0
-        moves: Counter = Counter()
-        cells = []
+                tot_p, tot_r = tot_p + p, tot_r + r
         for ef, blob in per_ef.items():
-            before, bp, br, err0 = surface(blob, ef, channels)
-            assert err0 is None, (ef, err0)
-            with promoted():
-                after, ap, ar, err1 = surface(blob, ef, channels)
-            ship_p, ship_r = ship_p + bp, ship_r + br
-            if err1 is not None:
-                refusing[scope].append({"ef": ef, "why": err1})
+            _v, p, r, err = surface(blob, ef, channels)
+            assert err is None, (ef, err)
+            tot_p, tot_r = tot_p + p, tot_r + r
+        C[scope] = {"pages": tot_p, "refusals": tot_r, "pin": list(PINS[scope]),
+                    "is_the_pin": (not only) and (tot_p, tot_r) == PINS[scope]}
+
+    # ---- the two joins at the edit scope, cell for cell, and what the promotion moved
+    differ, moves, cells = [], Counter(), []
+    key_moved, readers_moved = [], []
+    for ef, blob in per_ef.items():
+        before, _p0, _r0, _e0 = surface(blob, ef, EDIT_BEFORE)
+        kit, _p1, _r1, _e1 = surface(blob, ef, RP.EDIT_CHANNELS)
+        with own_readers(undrawn[ef], v_only[ef]):
+            mine, _p2, _r2, err = surface(blob, ef, EDIT_BEFORE)
+        assert err is None, (ef, err)
+        for name in sorted(set(kit) | set(mine)):
+            if kit.get(name) != mine.get(name):
+                differ.append("ef%03d %s" % (ef, name))
+        for name in sorted(set(before) | set(kit)):
+            a, b = before.get(name), kit.get(name)
+            if a == b:
                 continue
-            d_pages, d_ref = d_pages + ap - bp, d_ref + ar - br
-            # the narrower scenario: only the records the plugin run measured (the undrawn ones left out)
-            if undrawn.get(ef):
-                with promoted(undrawn[ef]):
-                    narrow, np_, nr, err2 = surface(blob, ef, channels)
-                assert err2 is None, (ef, err2)
-            else:
-                narrow, np_, nr = after, ap, ar
-            m_pages, m_ref = m_pages + np_ - bp, m_ref + nr - br
-            m_cells += sum(1 for name in set(before) | set(narrow) if before.get(name) != narrow.get(name))
-            for name in sorted(set(before) | set(after)):
-                a, b = before.get(name), after.get(name)
-                if a == b:
-                    continue
-                key = "%s -> %s" % (_short(a), _short(b))
-                moves[key] += 1
+            if _short(a) != _short(b):
+                moves["%s -> %s" % (_short(a), _short(b))] += 1
                 cells.append({"ef": ef, "cell": name, "from": _short(a), "to": _short(b)})
-        C[scope] = {"shipped_pages": ship_p, "shipped_refusals": ship_r,
-                    "calibrated": (not only) and (ship_p, ship_r) == SHIPPED_PINS[scope],
-                    "pin": list(SHIPPED_PINS[scope]),
-                    "promoted_pages": ship_p + d_pages, "promoted_refusals": ship_r + d_ref,
-                    "measured_only_pages": ship_p + m_pages, "measured_only_refusals": ship_r + m_ref,
-                    "measured_only_cells_that_change": m_cells,
-                    "containers_with_a_cell_that_changes": len({c["ef"] for c in cells}),
-                    "cells_that_change": len(cells), "moves": dict(moves.most_common()),
-                    "containers_that_would_refuse_outright": refusing[scope], "cells": cells}
-    rep = {"A_mover": A, "B_models": B, "C_surfaces": C, "slots": slots,
-           "order_unmeasured_still_shipped": "THE ORDER IS NOT" in DA.ORDER_UNMEASURED,
+            if a and b and a[0] and b[0] and a[0][:6] != b[0][:6]:
+                key_moved.append("ef%03d %s" % (ef, name))       # a page that WAS a page changed its key
+            elif a and b and a[0] and b[0] and a[0][7] != b[0][7]:
+                readers_moved.append("ef%03d %s" % (ef, name))   # ... or kept its key and gained a reader
+    rep = {"A_pairs": A, "B_readers": B, "C_surfaces": C,
+           "two_joins": {"containers": len(per_ef), "cells_that_differ": differ},
+           "moved": {"cells": len(cells), "containers": len({c["ef"] for c in cells}),
+                     "moves": dict(moves.most_common()), "list": cells,
+                     "pages_whose_depth_or_key_changed": key_moved,
+                     "pages_that_kept_their_key_and_changed_readers": readers_moved},
            "kit_bound_models_restored": RP.bound_models is _SHIPPED_BOUND_MODELS}
     if not only:
         OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -295,48 +299,36 @@ def run(only: Optional[Sequence[int]] = None) -> dict:
     return rep
 
 
-def _short(v: Optional[tuple]) -> str:
-    if v is None:
-        return "absent"
-    depth, classes = v
-    ref = "refused(%s)" % "+".join(classes) if classes else ""
-    if depth is None:
-        return ref
-    return "page@%dbpp" % depth + (" with " + ref if ref else "")
-
-
 def _print(rep: dict) -> None:
-    A, B = rep["A_mover"], rep["B_models"]
-    print("A. THE MOVER: `Binding.mover` would answer on %d records / %d slots (it answers on none of them today; "
-          "%d more slot(s) lie past the plugin's table);"
-          % (A["records"], A["slots"] - A["slots_past_the_plugin_table"], A["slots_past_the_plugin_table"]))
-    print("   %d of those pairs are non-zero.  The plugin run measured identity on %d of the records "
-          "(%d of the non-zero pairs); %d records were not drawn (%d pairs)."
-          % (A["nonzero_pairs"], A["records_measured_identity"], A["nonzero_pairs_in_measured_records"],
-             A["records_not_drawn"], A["nonzero_pairs_in_undrawn_records"]))
-    print("B. THE MODELS: of the %d displaced slots, %d have a cover the kit could model (%d of them in a measured "
-          "record); %d have no binding the kit reads, %d no face, %d break the intra-page law%s."
-          % (B["nonzero_slots"], B["modelled"], B["modelled_in_measured_records"], B["with_no_binding"],
-             B["with_no_face"], B["breaking_the_intra_page_law"],
-             (" (containers %s)" % ", ".join("ef%03d" % e for e in B["containers_breaking_the_law"]))
-             if B["containers_breaking_the_law"] else ""))
-    print("   %d of the modelled slots sample other cells than they bind." % B["modelled_that_change_cells"])
-    print("C. THE SURFACES (pages / refusals), shipped -> with the multi-part models joined:")
+    A, B = rep["A_pairs"], rep["B_readers"]
+    print("A. THE PAIRS: %d multi-part records, %d slots, %d non-zero second pairs.  The kit's `so-part` join "
+          "models %d of them and leaves %d (%d in records no cast draws); %d slot(s) lie past the plugin's "
+          "table.  `part_order.unmodelled`, summed: %s."
+          % (A["records"], A["slots"], A["nonzero_pairs"], A["nonzero_pairs_modelled"], A["nonzero_pairs_left"],
+             A["nonzero_pairs_left_in_undrawn_records"], A["slots_past_the_plugin_table"], A["kit_unmodelled"]))
+    print("B. THE READERS: %d built here, %d from the kit's `part_models`, %d the same reader with the same "
+          "covers; %d with no container named (must be 0); `Binding.mover` answers on %d multi-part "
+          "binding(s) (must be 0).  %d displaced, %d break the intra-page law, %d sample other cells than "
+          "they bind."
+          % (B["built here"], B["kit"], B["same reader, same covers"], B["kit readers with no container named"],
+             B["bindings `Binding.mover` answers on"], B["displaced_readers"], B["breaking_the_intra_page_law"],
+             B["displaced_readers_that_change_cells"]))
+    print("C. THE SURFACES (pages / refusals):")
     for scope, c in rep["C_surfaces"].items():
-        print("   %-8s %d / %s -> %d / %s   (%s; %d cells change in %d containers)"
-              % (scope, c["shipped_pages"], "{:,}".format(c["shipped_refusals"]), c["promoted_pages"],
-                 "{:,}".format(c["promoted_refusals"]),
-                 "shipped side reproduces the pin" if c["calibrated"] else "shipped side NOT calibrated: pin %s" % c["pin"],
-                 c["cells_that_change"], c["containers_with_a_cell_that_changes"]))
-        print("            ... with only the measured records joined: %d / %s (%d cells change)"
-              % (c["measured_only_pages"], "{:,}".format(c["measured_only_refusals"]),
-                 c["measured_only_cells_that_change"]))
-        for k, n in c["moves"].items():
-            print("       %3d  %s" % (n, k))
-        for r in c["containers_that_would_refuse_outright"]:
-            print("       ef%03d WOULD REFUSE OUTRIGHT: %s" % (r["ef"], r["why"][:160]))
-    print("   ORDER_UNMEASURED still shipped: %s; kit's bound_models restored: %s"
-          % (rep["order_unmeasured_still_shipped"], rep["kit_bound_models_restored"]))
+        print("   %-12s %d / %s   %s" % (scope, c["pages"], "{:,}".format(c["refusals"]),
+                                         "the pin" if c["is_the_pin"] else "NOT the pin %s" % c["pin"]))
+    tj, mv = rep["two_joins"], rep["moved"]
+    print("   THE TWO JOINS at the edit scope, %d containers: %d cell(s) differ%s"
+          % (tj["containers"], len(tj["cells_that_differ"]),
+             (" -- " + ", ".join(tj["cells_that_differ"][:8])) if tj["cells_that_differ"] else ""))
+    print("   WHAT THE PROMOTION MOVED: %d cells in %d containers; of the cells that were already pages, %d "
+          "changed depth or key (%s) and %d kept both and changed their reader list"
+          % (mv["cells"], mv["containers"], len(mv["pages_whose_depth_or_key_changed"]),
+             ", ".join(mv["pages_whose_depth_or_key_changed"]) or "none",
+             len(mv["pages_that_kept_their_key_and_changed_readers"])))
+    for k, n in mv["moves"].items():
+        print("       %3d  %s" % (n, k))
+    print("   kit's bound_models restored: %s" % rep["kit_bound_models_restored"])
 
 
 def main(argv=None) -> int:

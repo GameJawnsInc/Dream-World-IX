@@ -61,8 +61,8 @@ def test_the_table_is_the_measurement_and_its_counts_close():
     assert sum(len(v) for v in RT.ROUTES.values()) == RT.ROUTE_ROWS
     assert len(RT.CENSUS_IDS) == 372 and 16 not in RT.CENSUS_IDS and 510 in RT.CENSUS_IDS
     assert RT.UNPORTED == {126, 250, 274, 395, 435}
-    assert sum(RT.SURFACE_15BPP_VERDICTS.values()) == RT.SURFACE_15BPP == 22
-    assert sum(RT.WIDE_15BPP_VERDICTS.values()) == RT.WIDE_15BPP == 87
+    assert sum(RT.SURFACE_15BPP_VERDICTS.values()) == RT.SURFACE_15BPP == 27
+    assert sum(RT.WIDE_15BPP_VERDICTS.values()) == RT.WIDE_15BPP == 90
     assert RT.ACK_KEY == "acknowledge_render_target" and RT.ACK_KEY in RP._TEXEL_KEYS
     assert RP.ACK_RENDER_TARGET == RT.ACK_KEY
 

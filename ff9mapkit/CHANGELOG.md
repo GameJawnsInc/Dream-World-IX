@@ -5,6 +5,40 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — `summon-reskin`: the faces of a multi-part effect model are now readers (85 more pages)
+- **What was measured.** An effect model's binding record can name several texture pages and palettes, and each
+  face of the model carries a part byte. Which entry a face draws with had never been measured, so the kit treated
+  such a model as reading nothing. It is measured now, by asking the effect plugin directly, offline: a face whose
+  part byte is *k* draws with entry *k*. That held on 286 of 287 entries over the 117 multi-part records the plugin
+  draws, with none in any other order, and the archived in-game probe logs agree on three effects.
+- **What moves for an author.** On the default edit surface, 90 cells in 24 effects. 78 cells that used to refuse
+  (`depth-unknown`, or `displaced-readerless`) are now pages you can export and repaint; 7 more are listed with a
+  refusal still beside them; 5 change the refusal they carry. A page that already had a reader keeps its depth and
+  its palette. Two pages that had no reader, ef261 and ef438 `cell.s0.x448_y384`, now export in the palette of the
+  faces that sample them, and art exported for those two before this change is refused at build.
+- **You can decline it.** A third reading, `readership = "single-part"` (`export-art --readership single-part`),
+  is the default surface without these readers, exactly as it was before this change. A cell only a multi-part
+  model reads refuses there, and the refusal says the default would have licensed it.
+- **A spec written before this change may ask for more.** If a multi-part model's picture spans your cell and
+  others, the build now asks you to name them all. Add the rows it names, or state `readership = "single-part"`
+  and the spec builds as it did. Art exported before this change is accepted as it is by a spec that states
+  `single-part`: the art manifest records the surface it came from, and the build compares that, not the name.
+- **The new pages against the draw census.** Of the 85, the effect's own draws read 69 at the page's depth only,
+  8 at that depth and a second (an edit to those needs `acknowledge_drawn_conflict`), none only at another depth,
+  and 8 are read by no draw in any cast tried.
+- **What does not move.** `readership = "bound"` declines this along with the displacement. Palette verdicts
+  (`summon-reskin` targets) are unchanged. Nothing was cast in game for this change.
+- **Counts that describe the default surface moved with it.** Pages needing `acknowledge_drawn_depth`: 1,668 →
+  1,602 (66 of them need no key now). 15bpp cells that read their render target: 22 → 27. Cells a scroll blit
+  copies onto: 94 in 22 effects → 100 in 24. The gates that guard those cells apply to the new pages unchanged.
+- **Limits.** Nine multi-part records are never drawn by any cast tried and stay unmodelled; one record's seventh
+  entry is past the plugin's six-entry table; one model ignores the horizontal half of its offset pair. A new page
+  is licensed because a face is submitted with those bytes, which does not prove a pixel of it reaches the screen.
+- **For toolkit developers.** The channel is `so-part` in `repaint.EDIT_CHANNELS`; the measured records are
+  `summons/part_order.py`; the edit surface as it was is `repaint.DISPLACED_CHANNELS`, which is
+  `READINGS["single-part"]`.
+  `depth_attribution.ORDER_UNMEASURED` is renamed `ORDER_CLAUSE`. Record: `studies/custom-summons/tier-w/SO-ORDER.md`.
+
 ### Changed — `summon-reskin`: the draw census is re-measured on a cast's own frames, over several rolls
 - **Frame numbers in summon messages are now the cast's own.** The offline run that measures what an effect draws
   used to ask the effect plugin for the wrong thing, so it drew a caster burst no cast shows and counted most later
