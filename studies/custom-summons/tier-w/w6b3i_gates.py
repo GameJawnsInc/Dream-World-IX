@@ -33,13 +33,16 @@ independently is the point, and a shared constant would make the agreement a tau
 ★ AND THE TWO OWNER-RATIFIED POSTURE CALLS THIS BOARD PINS (addendum A1 / A2), because a gate that
 did not name them would read green about a kit that shipped something else:
 
-    A1  THE 122-PALETTE RELEASE DOES NOT SHIP.  `complete` is HONEST (the denominator is the bytes'),
-        but where completeness DEPENDS on novel records the verdict is
-        `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)` with `shared = True`: the guard stays
-        ARMED.  I2 pins the guarded split 301 / 122 with 0 released BY THE COVERAGE FLIP -- and,
-        beside it, the WHOLE `_gate_shared` obligation delta (46 released / 5 armed), because the
-        unconditional safety fix moves palettes off `shared` too and an unqualified zero would have
-        read as a claim about the gate.
+    A1  THE 122-PALETTE RELEASE: HELD AT W6b-3i, TAKEN 2026-11-28.  `complete` is HONEST (the
+        denominator is the bytes'), and where completeness DEPENDS on novel records the verdict keeps
+        its own name, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`.  W6b-3i shipped it with
+        `shared = True`: 0 released BY THE COVERAGE FLIP.  The release was taken on a cast of one of
+        the 122 and a headless sweep of all of them, at the owner's word (PLAN.md, the W6b-3i
+        bullet, "DECISION (1)"; `palette_release_prerun.py`).  I2 pins the split 301 / 122 with all
+        122 released on that branch -- and, beside it, the WHOLE `_gate_shared` obligation delta
+        (46 + 122 released / 5 armed), each release charged to its own cause, because the
+        unconditional safety fix moves palettes off `shared` too and one number under one noun
+        would have let either cause hide in the other.
     A2  ALL 12 ARRAY-DUAL CELLS REFUSE OUTRIGHT on any path that consults `so-array`, including the
         4 whose columns another channel already serves -- CHANNEL A holds VETO power, never emission
         power.  I6 pins the licensed-path addressability at -6 and prints the refused -2 alternative.
@@ -113,12 +116,13 @@ PIN = {
     "tpage_bearing": 466,
     "textured": 465,
     "compat_view_agrees": 340,
-    # -- I2 THE SAFETY FIX (A1's guarded split)
+    # -- I2 THE SAFETY FIX (A1's split: the NOVEL-DEPENDENT class, held armed at W6b-3i, released
+    #    2026-11-28 -- `n_released` was 0 and `guard_released` 46 until then)
     "before_private": 107, "before_shared": 87, "before_unknown": 2600, "before_unbound": 301,
     "n_private": 148, "n_shared": 129, "n_unknown": 2395,
     "n_unbound_complete": 301,
-    "n_unbound_complete_novel_guarded": 122,
-    "n_released": 0,
+    "n_unbound_complete_novel_dependent": 122,
+    "n_released": 122,
     "palettes_total": 3095,
     "false_private_now": 0, "false_private_before": 5,
     "unknown_gains": 83,
@@ -126,14 +130,15 @@ PIN = {
     "gain_split_slot": (43, 40),
     "complete_flips": 19,
     #: ★ THE `_gate_shared` OBLIGATION DELTA -- measured on `Palette.shared`, the field that gate
-    #: reads, in BOTH directions.  `n_released` above is A1's COMPLETENESS branch alone and is 0;
-    #: this is the whole obligation surface, and the release here is the SAFETY FIX's own direction
-    #: (a palette that gains a NAMED single binder is PRIVATE, which is the repair, not a loosening
-    #: by omission).  Named because "0 palettes are released" is true of one branch and would read as
-    #: a claim about the gate.  ★ AND THE ARMED DIRECTION IS THE STRONGEST FORM THE NUMBER COULD
+    #: reads, in BOTH directions.  `n_released` above is A1's COMPLETENESS branch alone; this is the
+    #: whole obligation surface, and it has TWO causes the gate keeps apart: 46 are the SAFETY FIX's
+    #: own direction (a palette that gains a NAMED single binder is PRIVATE, which is the repair,
+    #: not a loosening by omission), and 122 are the NOVEL-DEPENDENT class, released 2026-11-28 on a
+    #: cast.  Both are pinned, and so is their sum, so neither can stand in for the other.
+    #: ★ AND THE ARMED DIRECTION IS THE STRONGEST FORM THE NUMBER COULD
     #: TAKE: it is EXACTLY the five historical FALSE PRIVATE palettes, so the fix arms the guard on
     #: precisely the palettes that were being edited against a verdict the container contradicts.
-    "guard_released": 46, "guard_armed": 5,
+    "guard_released": 168, "guard_released_private_flip": 46, "guard_armed": 5,
     "self_shared_verdict": 3, "self_shared_count_only": 2,
     "one_geom_two_depths": 0,
     #: A7.m3.  MEASURED HERE THROUGH THE SHIPPED `preview_source`, not carried: the design's
@@ -438,8 +443,11 @@ class Data:
         self.self_shared: List[str] = []
         self.count_only: List[str] = []
         self.one_geom_two_depths: List[str] = []
+        #: the NOVEL-DEPENDENT class ("guarded" is its W6b-3i name: the guard was armed on it until the
+        #: 2026-11-28 release).  `guarded_shared_ok` counts the ones that STILL carry shared = True.
         self.guarded_shared_ok = 0
         self.guarded_n = 0
+        self.guarded_names: List[str] = []
         #: ★ THE `_gate_shared` OBLIGATION DELTA, measured on the flag that gate actually reads.
         #: "0 palettes are released" is true of A1's COMPLETENESS branch and of nothing else -- the
         #: unconditional SAFETY FIX also moves palettes off `shared = True` by giving them a NAMED
@@ -618,6 +626,7 @@ class Data:
             elif r.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)"):
                 self.verdicts["guarded"] += 1
                 self.guarded_n += 1
+                self.guarded_names.append("ef%03d %s" % (ef, pal.name))
                 if pal.shared is True:
                     self.guarded_shared_ok += 1
             elif r.startswith("UNBOUND at COMPLETE"):
@@ -843,22 +852,28 @@ def i2_safety_fix(D: Data) -> None:
     by handing `palette_map` an INCUMBENT attribution, which is exactly the population the retired
     reader could see -- and pins the move.
 
-    ★ **AND IT PINS ADDENDUM A1'S GUARDED SPLIT.**  ``complete`` flips INCOMPLETE -> COMPLETE on 19
+    ★ **AND IT PINS ADDENDUM A1'S SPLIT.**  ``complete`` flips INCOMPLETE -> COMPLETE on 19
     containers, and left as a bare boolean that would have DISSOLVED ``acknowledge_shared`` on 122
     palettes -- 24x the population of the 5 verdicts the fix exists to repair, moving in the
-    PERMISSIVE direction, as a side effect of a SAFETY fix.  So the release is **measured and NOT
-    taken**: those palettes take the ``NOVEL-DEPENDENT`` verdict variant with ``shared = True``.
-    **0 palettes are released BY THE COVERAGE FLIP**, and the counterfactual is printed rather than
-    banked.
+    PERMISSIVE direction, as a side effect of a SAFETY fix.  So W6b-3i **measured the release and did
+    NOT take it**: those palettes took the ``NOVEL-DEPENDENT`` verdict variant with ``shared = True``
+    and this gate pinned **0 released BY THE COVERAGE FLIP**.
 
-    ⚠ **AND THAT ZERO IS SCOPED TO A1's BRANCH, DELIBERATELY.**  The unconditional safety fix moves
-    palettes off ``shared`` too -- a SHARED-UNKNOWN palette that gains a NAMED single binder is
+    ★★ **THE RELEASE WAS TAKEN 2026-11-28, AND THIS GATE NOW PINS THAT INSTEAD.**  One of the 122 was
+    recoloured and cast in game (one surface moved; the multi-part model beside it did not), a headless
+    sweep re-aimed every record of the class and saw none of the 122's readers move, and the owner
+    said go.  The verdict keeps its name and its own bucket; what moved is ``shared``, on all 122 and
+    on nothing else.  So the rows below pin 122 released on this branch, NONE still armed, and every
+    one of the 122 in the released set BY NAME.
+
+    ⚠ **AND THE BRANCH FIGURE IS STILL KEPT APART FROM THE GATE'S.**  The unconditional safety fix
+    moves palettes off ``shared`` too -- a SHARED-UNKNOWN palette that gains a NAMED single binder is
     ``DERIVED PRIVATE``, which IS the repair and is design-sanctioned by A1's ``46 + 37`` -- so the
     whole ``_gate_shared`` obligation delta is measured here in **both directions** on the flag that
-    gate reads, beside the branch figure. A zero under an unqualified noun would have read as a
-    claim about the gate.
+    gate reads, and its released side is asserted to be EXACTLY those 46 plus the 122.  One number
+    under one noun would let either cause hide in the other.
     """
-    print("[I2] THE SAFETY FIX -- the verdict census, the dedupe law, and A1's GUARDED release")
+    print("[I2] THE SAFETY FIX -- the verdict census, the dedupe law, and A1's release (taken 2026-11-28)")
     v = D.verdicts
     chk("(before) DERIVED PRIVATE", v["before_private"], PIN["before_private"])
     chk("(before) DERIVED SHARED", v["before_shared"], PIN["before_shared"])
@@ -868,26 +883,29 @@ def i2_safety_fix(D: Data) -> None:
     chk("DERIVED SHARED", v["shared"], PIN["n_shared"])
     chk("SHARED-UNKNOWN", v["unknown"], PIN["n_unknown"])
     chk("UNBOUND at COMPLETE (incumbent completeness)", v["unbound"], PIN["n_unbound_complete"])
-    chk("★ UNBOUND at COMPLETE (NOVEL-DEPENDENT) -- the guard still ARMED", v["guarded"],
-        PIN["n_unbound_complete_novel_guarded"])
+    chk("★ UNBOUND at COMPLETE (NOVEL-DEPENDENT) -- still its own class, RELEASED 2026-11-28",
+        v["guarded"], PIN["n_unbound_complete_novel_dependent"])
     chk("...no other verdict string exists", v["OTHER"], 0)
     total = sum(v[k] for k in ("private", "shared", "unknown", "unbound", "guarded"))
     chk("the identity: every palette lands in exactly one bucket", total, PIN["palettes_total"])
-    chk("★ palettes RELEASED from `acknowledge_shared` by the COVERAGE FLIP (A1's branch)",
-        PIN["n_unbound_complete_novel_guarded"] - D.guarded_shared_ok, PIN["n_released"])
-    chk("...i.e. every NOVEL-DEPENDENT palette really carries shared = True", D.guarded_shared_ok,
-        D.guarded_n)
+    chk("★ palettes RELEASED from `acknowledge_shared` on the NOVEL-DEPENDENT branch (A1's; 0 at W6b-3i)",
+        D.guarded_n - D.guarded_shared_ok, PIN["n_released"])
+    chk("...i.e. NO NOVEL-DEPENDENT palette still carries shared = True", D.guarded_shared_ok, 0)
     # ★ AND THE WHOLE OBLIGATION SURFACE, not just A1's branch -- measured on the flag `_gate_shared`
-    # reads.  "0 released" is a statement about the COMPLETENESS branch; the SAFETY FIX moves
-    # palettes off `shared` too, by giving them a NAMED single binder, and that number is design-
-    # sanctioned (A1) but was measured by nothing.  A count that does not match its own noun is the
-    # defect this rung repairs, so the noun is narrowed and the other direction gets its own pin.
+    # reads.  The branch figure is a statement about the COMPLETENESS branch; the SAFETY FIX moves
+    # palettes off `shared` too, by giving them a NAMED single binder.  A count that does not match
+    # its own noun is the defect this rung repairs, so each cause gets its own pin and the surface
+    # is asserted to be their sum, by name.
     chk("★ `_gate_shared` obligation RELEASED corpus-wide (shared True -> False)",
         len(D.guard_released), PIN["guard_released"])
     chk("★ ...and ARMED where it was not (shared False -> True)", len(D.guard_armed),
         PIN["guard_armed"])
-    chk("...and the release is EXACTLY the SHARED-UNKNOWN palettes that gained a PRIVATE binder",
-        len(D.guard_released), D.split_geom["priv"])
+    chk("...of which the SHARED-UNKNOWN palettes that gained a PRIVATE binder (the safety fix's own)",
+        D.split_geom["priv"], PIN["guard_released_private_flip"])
+    chk("★ ...every NOVEL-DEPENDENT palette is in the released set, BY NAME",
+        sorted(set(D.guarded_names) - set(D.guard_released)), [])
+    chk("...and the release is EXACTLY the private flips plus the NOVEL-DEPENDENT class, nothing else",
+        len(set(D.guard_released) - set(D.guarded_names)), D.split_geom["priv"])
     chk("★★ ...and the ARMED set IS the five historical FALSE PRIVATE palettes, name for name",
         sorted(D.guard_armed), sorted(D.false_priv_before))
     print("   BEFORE (the retired reader's population, reproduced through the shipped path):"
@@ -916,32 +934,33 @@ def i2_safety_fix(D: Data) -> None:
     chk("...by name", sorted(D.flips),
         [58, 94, 154, 155, 179, 186, 237, 261, 290, 300, 382, 390, 415, 424, 431, 432, 438, 439,
          490])
-    chk("THE 205-PALETTE MOVE CLOSES: 83 gain a binder + 122 are guarded by the flip",
+    chk("THE 205-PALETTE MOVE CLOSES: 83 gain a binder + 122 take the NOVEL-DEPENDENT verdict",
         D.gains + v["guarded"], v["before_unknown"] - v["unknown"])
     print("   the %d SHARED-UNKNOWN palettes that gain a named binder split %d PRIVATE + %d SHARED"
           " counting distinct GEOM MODELS -- the noun the reason string uses, and what ships;"
           " %d + %d counting binding SLOTS.  The two differ, which is why the dedupe is a LAW."
           % (D.gains, D.split_geom["priv"], D.split_geom["shared"], D.split_slot["priv"],
              D.split_slot["shared"]))
-    print("   THE 205 CLOSES: %d - %d = %d = %d gaining a named binder + %d moved to the GUARDED"
-          " NOVEL-DEPENDENT verdict by the coverage flip (guarded, NOT released)"
+    print("   THE 205 CLOSES: %d - %d = %d = %d gaining a named binder + %d moved to the"
+          " NOVEL-DEPENDENT verdict by the coverage flip (held armed at W6b-3i, released 2026-11-28)"
           % (v["before_unknown"], v["unknown"], v["before_unknown"] - v["unknown"], D.gains,
              v["guarded"]))
     print("   ★★ A1, PINNED: `complete` flips on %d containers (%s) and %d palettes hang on it."
-          "  The completeness is HONEST -- the denominator is the container's own bytes -- but the"
-          " OBLIGATION is not dissolved by it: all %d take the NOVEL-DEPENDENT verdict with"
-          " shared = True, so **%d palettes are released BY THE COVERAGE FLIP**.  The release is"
-          " MEASURED and NOT TAKEN, pending owner ratification: loosening later is cheap, tightening"
-          " after shipping is not."
+          "  The completeness is HONEST -- the denominator is the container's own bytes.  W6b-3i did"
+          " not let that dissolve the OBLIGATION: it shipped all of them with shared = True and"
+          " pinned 0 released by the flip.  THE RELEASE WAS TAKEN 2026-11-28, on a cast of one of"
+          " them and a headless sweep of all, at the owner's word: %d of the %d now carry"
+          " shared = False and %d still carry True.  The verdict keeps its name, so the class is"
+          " still counted apart from the %d whose completeness never depended on the new reading."
           % (len(D.flips), ", ".join("ef%03d" % e for e in sorted(D.flips)), v["guarded"],
-             D.guarded_shared_ok, PIN["n_unbound_complete_novel_guarded"] - D.guarded_shared_ok))
-    print("   ...AND THE NOUN IS NARROWED ON PURPOSE.  Corpus-wide the `_gate_shared` obligation is"
-          " RELEASED on %d palettes and ARMED on %d -- the release is the SAFETY FIX's OWN direction"
-          " (a SHARED-UNKNOWN palette that gains a NAMED single binder is PRIVATE, which is the"
-          " repair), it is design-sanctioned by A1's `46 + 37`, and it is the same %d.  'Zero"
-          " released' is a statement about the COMPLETENESS branch and about nothing else; both"
-          " numbers are pinned so neither can stand in for the other."
-          % (len(D.guard_released), len(D.guard_armed), D.split_geom["priv"]))
+             D.guarded_n - D.guarded_shared_ok, D.guarded_n, D.guarded_shared_ok, v["unbound"]))
+    print("   ...AND THE NOUN IS STILL NARROWED ON PURPOSE.  Corpus-wide the `_gate_shared` obligation"
+          " is RELEASED on %d palettes and ARMED on %d.  The released side has two causes: %d are the"
+          " SAFETY FIX's OWN direction (a SHARED-UNKNOWN palette that gains a NAMED single binder is"
+          " PRIVATE, which is the repair; design-sanctioned by A1's `46 + 37`) and %d are the"
+          " NOVEL-DEPENDENT class.  Each is pinned and the surface is asserted to be exactly their"
+          " sum, by name, so neither can stand in for the other."
+          % (len(D.guard_released), len(D.guard_armed), D.split_geom["priv"], D.guarded_n))
     print("   ★★ AND THE ARMED SET IS THE FIVE FALSE PRIVATE PALETTES, NAME FOR NAME (%s) -- the"
           " guard is armed on exactly the palettes that were being recoloured against a verdict the"
           " container's own bytes contradict.  That is the safety fix, stated as an obligation"
@@ -2251,8 +2270,8 @@ GATES = [
     ("I0", "CALIBRATE -- THE WITNESS PARTITION, tuple for tuple against the frozen reader",
      i0_partition),
     ("I1", "THE READER -- 502/649, arrayB informative on the 126, and the P=0 invariant", i1_reader),
-    ("I2", "THE SAFETY FIX -- 148/129/2,395 + A1's GUARDED 301/122, 0 released by the flip "
-           "(guard: 46 released / 5 armed)", i2_safety_fix),
+    ("I2", "THE SAFETY FIX -- 148/129/2,395 + A1's 301/122, the 122 RELEASED 2026-11-28 "
+           "(guard: 46 + 122 released / 5 armed)", i2_safety_fix),
     ("I3", "THE FLAGSHIP -- ef381: slot-count and model-count AGREE at 7", i3_flagship),
     ("I4", "THE CONTAINMENT, A/B -- the shipped defaults, then the leak declined", i4_containment),
     ("I5", "CHANNEL A's REACH -- 65 + 8, class C at the DEPTH's granularity", i5_channel_a),
@@ -2282,8 +2301,8 @@ def main(argv=None) -> int:
     print("W6b-3 INTEGRATION GATES -- the multi-part `so` record, as SHIPPED KIT BEHAVIOUR")
     print("corpus: %s" % SCRATCH)
     print("THE LINE: THE READER FIX IS UNCONDITIONAL.  THE DEPTH DISCLOSES AT CHANNEL P's TIER.")
-    print("A1: the 122-palette release is MEASURED and NOT TAKEN.  A2: all 12 array-dual cells "
-          "REFUSE.")
+    print("A1: the 122-palette release was HELD at W6b-3i and TAKEN 2026-11-28, on a cast.  A2: all 12 "
+          "array-dual cells REFUSE.")
     print("=" * 78)
     D = Data()
     _perm_baseline(D)

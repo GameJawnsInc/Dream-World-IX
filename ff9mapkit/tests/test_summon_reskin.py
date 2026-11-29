@@ -2189,19 +2189,22 @@ _NOVEL_DEPENDENT_BINDINGS = ((0x88, _CELL_UNDECLARED),
 _INCUMBENT_COMPLETE_BINDINGS = ((0x88, _CELL_UNDECLARED),)
 
 
-def test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED():
-    """★ A1: THE 122-PALETTE RELEASE DOES NOT SHIP -- coverage tells the truth, the guard stays armed.
+def test_a_NOVEL_DEPENDENT_completeness_is_RELEASED_and_says_what_it_rests_on():
+    """★ A1, CLOSED: THE 122-PALETTE RELEASE SHIPS -- on a cast, not as a side effect of the reader fix.
 
-    The reader fix flips ``complete`` to True on 19 corpus containers, and a bare boolean would then
-    release 122 palettes from ``acknowledge_shared`` **with no binder naming any of them** -- 24x the
-    population of the 5 false PRIVATE verdicts the fix exists to repair, and moving in the PERMISSIVE
-    direction.  A loosening produced by a safety fix is still a loosening.
+    The reader fix flips ``complete`` to True on 19 corpus containers, and a bare boolean would have
+    released 122 palettes from ``acknowledge_shared`` **with no binder naming any of them** -- 24x the
+    population of the 5 false PRIVATE verdicts the fix exists to repair, in the PERMISSIVE direction.
+    W6b-3i therefore shipped a second predicate and held ``shared = True`` wherever completeness would
+    not hold without the multi-part records.
 
-    So the denominator stays HONEST (the container's own bytes say 2 of 2) and the OBLIGATION is
-    decided by a second predicate: where completeness would not hold without the multi-part records,
-    the verdict is ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` and ``shared`` stays **True**.
-    Nothing about that reading is in-game, so the release awaits an owner-ratified decision instead of
-    arriving as a side effect of a bug fix.
+    The release was taken on 2026-11-28, at the owner's word, after one of those palettes was recoloured
+    and cast in game (one surface moved, the multi-part model beside it did not) and a headless sweep
+    re-aimed every record in the class and saw none of the 122's readers move.  So the verdict is now
+    ``shared = False`` -- but it is STILL ITS OWN VERDICT: it keeps the ``(NOVEL-DEPENDENT)`` name, the
+    count of records it rests on, and a reason that carries the evidence AND what the evidence does not
+    cover.  A release that dropped its provenance would read exactly like the incumbent class, whose
+    completeness never depended on anything.
     """
     blob = build_synth_creatureless_container(bindings=_NOVEL_DEPENDENT_BINDINGS)
     a = RS.attribution(blob)
@@ -2213,30 +2216,38 @@ def test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED():
 
     pmap = RS.palette_map(blob)
     for pal in pmap.palettes:
-        assert pal.shared is True, pal.name
-        assert pal.shared_reason.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (2/2)")
+        assert pal.shared is False, pal.name
+        assert pal.shared_reason.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (2/2)"), \
+            "released, and still named: the class stays countable apart from the incumbent one"
         assert "1 of those 2 GEOM blocks were read ONLY by W6b-3's multi-part reader" \
             in pal.shared_reason
         assert RS._NOVEL_DEPENDENT_CAVEAT in pal.shared_reason, \
-            "the caveat travels WITH the verdict -- one that travels separately is one nobody reads"
-        assert "awaits owner ratification" not in pal.note, "the note is short; the reason carries it"
+            "the record travels WITH the verdict -- one that travels separately is one nobody reads"
 
-    # ★ AND THE GUARD IS LIVE, not merely a flag: `_gate_shared` refuses through `build`
-    with pytest.raises(RS.ReskinError, match="SHARED palette") as e:
-        RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0}]), "t", blob=blob)
-    assert "NOVEL-DEPENDENT" in str(e.value), \
-        "the refusal quotes the verdict, so an author reads WHY it is armed rather than only THAT"
+    # ★ THE RECORD SAYS BOTH HALVES: what the release was taken on, and what that does not cover.
+    cav = RS._NOVEL_DEPENDENT_CAVEAT
+    assert cav.startswith("RELEASED 2026-11-28") and "the owner's word" in cav
+    assert "ef424" in cav and "cast in game" in cav, "the evidence is named, not alluded to"
+    assert "121 of the 122 were never cast" in cav and "NO GEOM MODEL" in cav, \
+        "a release that states no limit reads as a licence for more than was measured"
+    assert "IN-GAME" not in cav and "stays ARMED" not in cav, "the armed-era text is gone, not appended to"
+
+    # ★ AND THE RELEASE IS LIVE, not merely a flag: `build` asks for no key ...
+    assert RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0}]),
+                    "t", blob=blob).targets[0].enabled, "no ack needed, and none is demanded"
+    # ... and a spec that still carries the key (every spec written while the guard was armed) builds too.
     assert RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0,
                                   "acknowledge_shared": True}]), "t", blob=blob).targets[0].enabled
 
-    # ★ THE OBLIGATION IS THE SAME ONE THE PRE-FIX KIT IMPOSED.  Read with the incumbent witness this
-    # container is INCOMPLETE and every palette is SHARED-UNKNOWN -- also `shared = True`.  So the fix
-    # changed the REASON and never the answer: no palette here is released BY the fix.
-    inc = RS.palette_map(blob, attrib=RS.attribution(blob, witness=RS.WITNESS_INCUMBENT))
+    # ★ THE RELEASE IS THE MULTI-PART READING'S, AND ONLY ITS.  Read with the incumbent witness this
+    # container is INCOMPLETE and every palette is SHARED-UNKNOWN -- `shared = True`, the guard live.
+    # So what was released is exactly what the cast was about, and nothing rides along with it.
+    inc_attr = RS.attribution(blob, witness=RS.WITNESS_INCUMBENT)
+    inc = RS.palette_map(blob, attrib=inc_attr)
     assert all(p.shared and p.shared_reason.startswith("SHARED-UNKNOWN") for p in inc.palettes)
 
     # ...and the CONTRAST, or the assertions above would hold on a branch nothing can leave: a
-    # container COMPLETE on records the kit could always read still releases, exactly as it did.
+    # container COMPLETE on records the kit could always read releases under its OWN verdict.
     plain = build_synth_creatureless_container(bindings=_INCUMBENT_COMPLETE_BINDINGS)
     ap = RS.attribution(plain)
     assert ap.complete and not ap.complete_is_novel_dependent and ap.geom_with_so_novel == 0

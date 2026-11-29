@@ -225,10 +225,12 @@ PIN = {
     #   unknown_gains  83  ->  0    ...and the 0-binder branch's blindness with them.
     #   n_private     107  -> 148 / n_shared 87 -> 129 / n_unknown 2,600 -> 2,395
     "false_private": 0, "n_private": 148, "n_shared": 129, "n_unknown": 2395,
-    #: the 301 are UNCHANGED as a bucket; the 122 are the NEW guarded variant (A1) -- `complete`
-    #: flipped on their containers, but only BECAUSE of records first readable at W6b-3, so
-    #: `acknowledge_shared` stays ARMED and the release is measured rather than taken.
-    "n_unbound_complete": 301, "n_unbound_complete_novel_guarded": 122,
+    #: the 301 are UNCHANGED as a bucket; the 122 are the NOVEL-DEPENDENT variant (A1) -- `complete`
+    #: flipped on their containers, but only BECAUSE of records first readable at W6b-3.  W6b-3i
+    #: held `acknowledge_shared` ARMED on them (the release measured, not taken); it was RELEASED
+    #: 2026-11-28 on a cast.  This board counts the BUCKET, which did not move: the obligation is
+    #: `w6b3i_gates` I2's to pin.
+    "n_unbound_complete": 301, "n_unbound_complete_novel_dependent": 122,
     "unknown_gains": 0, "complete_flips": 19,
     "complete_flip_names": [58, 94, 154, 155, 179, 186, 237, 261, 290, 300, 382, 390, 415, 424,
                             431, 432, 438, 439, 490],
@@ -1776,8 +1778,8 @@ def g7_deflation(D: Data) -> None:
     chk("palettes the kit calls DERIVED SHARED", n_shared, PIN["n_shared"])
     chk("palettes the kit calls SHARED-UNKNOWN", n_unknown, PIN["n_unknown"])
     chk("palettes UNBOUND at COMPLETE so-coverage", n_unbound, PIN["n_unbound_complete"])
-    chk("... and UNBOUND at a NOVEL-DEPENDENT completeness (guard still ARMED)", n_guard,
-        PIN["n_unbound_complete_novel_guarded"])
+    chk("... and UNBOUND at a NOVEL-DEPENDENT completeness (its own bucket; released 2026-11-28)", n_guard,
+        PIN["n_unbound_complete_novel_dependent"])
     chk("** FALSE PRIVATE (INVERTED: the reader fix repaired all five)", len(false_priv),
         PIN["false_private"])
     chk("SHARED-UNKNOWN palettes a dropped record would give a named binder (INVERTED)", gains,
@@ -1818,8 +1820,9 @@ def g7_deflation(D: Data) -> None:
           " `acknowledge_shared` on all %d -- 24x the population of the 5 false PRIVATE the fix"
           " exists to repair, and moving in the PERMISSIVE direction.  So the kit ships the"
           " NOVEL-DEPENDENT verdict variant instead: the completeness is HONEST (the denominator is"
-          " the bytes'), the guard stays ARMED, and the release is measured and NOT taken pending"
-          " owner ratification."
+          " the bytes') and the class keeps its own name.  W6b-3i held the guard ARMED on it, the"
+          " release measured and not taken; it was TAKEN 2026-11-28, on a cast of one of the palettes"
+          " and a headless sweep of all of them, at the owner's word (PLAN.md, the W6b-3i bullet)."
           % (len(flips), ", ".join("ef%03d" % e for e in sorted(flips)), n_guard, n_guard))
 
 
