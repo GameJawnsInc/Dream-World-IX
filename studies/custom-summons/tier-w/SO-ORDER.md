@@ -1,8 +1,9 @@
 # The order of the `so` record's arrays, measured (2026-11-29)
 
 **Status: measured, and PROMOTED AT THE EDIT SCOPE ONLY on the owner's word the same day (section
-11). Sections 1 to 10 are the measurement and the dry run as they were written, before anything in the
-kit moved; section 11 is what was then done, and what is still open.**
+11). ef130's seventh entry was fixed on a second yes (section 11, the last part). Sections 1 to 10 are
+the measurement and the dry run as they were written, before anything in the kit moved; section 11 is
+what was then done, and what is still open.**
 
 A container's `so` record carries two arrays of P entries: P `(tpage, CLUT)` pairs, then P second
 pairs (a texel displacement, u then v). The format note says both are "selected by the primitive's
@@ -204,6 +205,7 @@ model (0x29d38) binds this cell`, and that model never draws through it. No text
 stock run, polygon or sprite, carries that CLUT word at all. An author who recolours that palette
 would see nothing move: an inert edit, not a wrong picture. The eight part-6 faces sample page (64, 0)
 at 4bpp through CLUT (0, 0), which is framebuffer space and no scenery cell. One slot of 309.
+(Fixed the same day; section 11, "ef130's seventh entry".)
 
 ### 5.5 One model's draw applies no u half
 
@@ -529,9 +531,48 @@ move.
 | 1. Promote the order | Yes (the owner). |
 | 2. At which scope | The edit scope only (the owner). Census and licensed are unmoved. |
 | 3. The nine undrawn records | Left out. Not asked separately; this follows the recommendation, costs no page, and is how the table works: a record is a reader only if it was measured. |
-| 4. ef130's seventh entry | **NOT DONE, STILL OPEN.** The `so-part` join gives entry 6 no reader, but `pal.s0.x112_y244.e16` still reads `DERIVED PRIVATE` on the CLUT lane. That is a change to a palette verdict at every scope, which the question did not cover. |
+| 4. ef130's seventh entry | Not covered by the first yes, so left open then. **Done on a second yes** ("Fix ef130's false DERIVED PRIVATE palette verdict as well?"), below. |
 | 5. The constant's wording | Done, as part of 1: the sentence was false once the kit spent the order. |
 | (not asked) A way to decline | Added: the `single-part` reading. It changes no default. Without it the only way back to the surface before was `bound`, which gives up the displacement too. |
+
+**ef130's seventh entry, fixed (2026-11-29, the owner's second yes).**
+
+- **The cut is where a binding is minted.** `reskin.attribution` no longer hands out an entry at
+  index 6 or above (`reskin.SO_TABLE_ENTRIES`, whose value is `part_order.TABLE_ENTRIES`). It files it
+  in `Attribution.past_table`, in the same shape, so a verdict can still name it. `so_record` is
+  unchanged and returns what the record stores, which the instrument here needs. The record still
+  counts toward coverage: the model's other faces draw through its other entries.
+- **Every scope gets it, on purpose.** The promotion was confined to the edit scope because it spends
+  the ORDER, which a reading can decline. The table's end is not a reading: an entry no part byte
+  reaches is not a member of the set channel A reads either.
+- **What moved in the corpus: one palette verdict.** ef130 `pal.s0.x112_y244.e16` reads
+  `SHARED-UNKNOWN` (one of the container's two GEOM blocks carries no record, so nothing can be ruled
+  out) where it read `DERIVED PRIVATE`. The reason says a record names the cell and binds nothing
+  with it. A spec that enables that palette now has to acknowledge it. The six palettes the record's
+  live entries name are still `DERIVED PRIVATE`.
+- **What did not move: every texel surface.** Census, licensed, `single-part` and edit, with and
+  without every acknowledgement, read the same names and verdicts on ef130. That is a fact about this
+  record, not a property of the cut: entry 6 names page (576, 256) at 4bpp, and entries 0, 2 and 3
+  name the same page at the same depth. A synthetic record whose seventh entry is alone on its page
+  does move channel A (kit test `test_a_seven_entry_record_reads_on_every_texel_scope_as_its_first_six_entries`).
+- **The other witness agrees.** The draw census (four rolls of ef130) holds a read through every
+  palette the six live entries name, and none through CLUT (112, 244).
+- **Pins that moved, each by one:** bindings 649 -> 648 (580 -> 579 without the direct binders) in
+  `test_summon_reskin.py`; multi-part bindings 309 -> 308 in `so_order_gates` O8, which now also holds
+  the entry the kit files apart to the one O3 found unreached; `w6b3_gates` G7's verdict census
+  (`DERIVED PRIVATE` 148 -> 147, `SHARED-UNKNOWN` 2,395 -> 2,396, the 83's split 46 + 37 -> 45 + 37).
+  G7's own walker reads what the record stores, so it now books an entry past the table apart and
+  pins the palette by name. `w6b3i_gates` I2 carries the same census and its consequences (palettes
+  that gained a named binder 83 -> 82, the `acknowledge_shared` release 168 -> 167, previews
+  appearing 43 -> 42).
+- **`w6b3i_gates` I8b, the permutation gate, is re-cut.** It shuffled every entry of every record and
+  asserted no verdict moved. With the cut that is false on the one seven-entry record, and rightly:
+  the table's end is an index. I8b now shuffles the six entries inside the table and asserts
+  invariance there (which of the six a face takes is still not spent at that scope), and it asserts
+  the other half on ef130: swap entries 5 and 6 and exactly the two palettes they name trade
+  verdicts.
+- **Not cast.** The verdict was wrong on the plugin's own behaviour, measured offline. Nobody has
+  recoloured that palette in game to watch nothing happen.
 
 **Still true after the promotion.** BINDING-IS-NOT-A-DRAW: the pages `so-part` hands out are `so-uv`
 pages, licensed with no acknowledgement, on the evidence that a face is SUBMITTED with those bytes.

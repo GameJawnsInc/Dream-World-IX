@@ -40,7 +40,7 @@ did not name them would read green about a kit that shipped something else:
         the 122 and a headless sweep of all of them, at the owner's word (PLAN.md, the W6b-3i
         bullet, "DECISION (1)"; `palette_release_prerun.py`).  I2 pins the split 301 / 122 with all
         122 released on that branch -- and, beside it, the WHOLE `_gate_shared` obligation delta
-        (46 + 122 released / 5 armed), each release charged to its own cause, because the
+        (45 + 122 released / 5 armed), each release charged to its own cause, because the
         unconditional safety fix moves palettes off `shared` too and one number under one noun
         would have let either cause hide in the other.
     A2  ALL 12 ARRAY-DUAL CELLS REFUSE OUTRIGHT on any path that consults `so-array`, including the
@@ -74,6 +74,7 @@ import reskin as RS                                              # noqa: E402  (
 import summon_camera as W                                        # noqa: E402
 from ff9mapkit.summons import container as EC                    # noqa: E402
 from ff9mapkit.summons import depth_attribution as DA            # noqa: E402
+from ff9mapkit.summons import part_order as PO                   # noqa: E402
 from ff9mapkit.summons import repaint as RP                      # noqa: E402
 
 CORPUS = W.SCRATCH_CORPUS
@@ -119,15 +120,25 @@ PIN = {
     # -- I2 THE SAFETY FIX (A1's split: the NOVEL-DEPENDENT class, held armed at W6b-3i, released
     #    2026-11-28 -- `n_released` was 0 and `guard_released` 46 until then)
     "before_private": 107, "before_shared": 87, "before_unknown": 2600, "before_unbound": 301,
-    "n_private": 148, "n_shared": 129, "n_unknown": 2395,
+    # ★ 2026-11-29, ONE PALETTE, AND EVERY PIN IT TOUCHES MOVES BY ONE.  The effect plugin's binding
+    # table holds six entries (`SO-ORDER.md` section 5.4), so the seventh entry of ef130 record 0x29cf8
+    # binds nothing and `reskin.attribution` no longer hands it out (`reskin.SO_TABLE_ENTRIES`).  The
+    # one palette only it names, `pal.s0.x112_y244.e16`, was one of the 83 that "gained a named
+    # binder" and read DERIVED PRIVATE; it reads SHARED-UNKNOWN again, with the entry named.  So:
+    # private 148 -> 147, unknown 2,395 -> 2,396, the gains 83 -> 82 (46 + 37 -> 45 + 37 by model,
+    # 43 + 40 -> 42 + 40 by slot), the guard's release 168 -> 167 (46 -> 45 of them the fix's own),
+    # previews appearing 43 -> 42 (13 -> 12 of them never drawn: it is a 16-entry palette).
+    "n_private": 147, "n_shared": 129, "n_unknown": 2396,
     "n_unbound_complete": 301,
     "n_unbound_complete_novel_dependent": 122,
     "n_released": 122,
     "palettes_total": 3095,
     "false_private_now": 0, "false_private_before": 5,
-    "unknown_gains": 83,
-    "gain_split_geom": (46, 37),
-    "gain_split_slot": (43, 40),
+    "unknown_gains": 82,
+    "gain_split_geom": (45, 37),
+    "gain_split_slot": (42, 40),
+    #: the palettes a record names ONLY past the plugin's table -- the 83rd, by name
+    "named_past_table": ["ef130 pal.s0.x112_y244.e16"],
     "complete_flips": 19,
     #: ★ THE `_gate_shared` OBLIGATION DELTA -- measured on `Palette.shared`, the field that gate
     #: reads, in BOTH directions.  `n_released` above is A1's COMPLETENESS branch alone; this is the
@@ -138,7 +149,7 @@ PIN = {
     #: ★ AND THE ARMED DIRECTION IS THE STRONGEST FORM THE NUMBER COULD
     #: TAKE: it is EXACTLY the five historical FALSE PRIVATE palettes, so the fix arms the guard on
     #: precisely the palettes that were being edited against a verdict the container contradicts.
-    "guard_released": 168, "guard_released_private_flip": 46, "guard_armed": 5,
+    "guard_released": 167, "guard_released_private_flip": 45, "guard_armed": 5,
     "self_shared_verdict": 3, "self_shared_count_only": 2,
     "one_geom_two_depths": 0,
     #: A7.m3.  MEASURED HERE THROUGH THE SHIPPED `preview_source`, not carried: the design's
@@ -151,9 +162,9 @@ PIN = {
     #: actually DRAWS (it filters `pal.entries != 256`).  `ff9mapkit/tests/test_summon_reskin.py`
     #: pins the DRAWN pair, and a board and a test quoting different numbers under one noun is the
     #: thing this split exists to stop.
-    "previews_appearing": 43, "previews_vanishing": 5,
+    "previews_appearing": 42, "previews_vanishing": 5,
     "previews_appearing_drawn": 30, "previews_vanishing_drawn": 4,
-    "previews_not_drawn": (13, 1),
+    "previews_not_drawn": (12, 1),
     # -- I3 THE FLAGSHIP
     "ef381_binders": 7, "ef381_models": 7, "ef381_novel": 6,
     # -- I4 THE CONTAINMENT
@@ -934,8 +945,24 @@ def i2_safety_fix(D: Data) -> None:
     chk("...by name", sorted(D.flips),
         [58, 94, 154, 155, 179, 186, 237, 261, 290, 300, 382, 390, 415, 424, 431, 432, 438, 439,
          490])
-    chk("THE 205-PALETTE MOVE CLOSES: 83 gain a binder + 122 take the NOVEL-DEPENDENT verdict",
+    chk("THE 204-PALETTE MOVE CLOSES: 82 gain a binder + 122 take the NOVEL-DEPENDENT verdict",
         D.gains + v["guarded"], v["before_unknown"] - v["unknown"])
+    # ...and the one that left the 83, by name: named by a record, at an entry no draw goes through
+    named_past = []
+    for ef in sorted(D.p2_efs):
+        a = RS.attribution(_blob(ef))
+        if not a.past_table:
+            continue
+        for pal in RS.palette_map(_blob(ef), attrib=a).palettes:
+            if a.named_past_table(pal.vram, pal.entries) and not a.binders(pal.vram, pal.entries):
+                named_past.append("ef%03d %s" % (ef, pal.name))
+                chk("ef%03d %s: named only past the table -- unbound, not DERIVED, and it says so"
+                    % (ef, pal.name),
+                    (tuple(pal.binders or ()), pal.shared, pal.shared_reason.split(":")[0],
+                     "NAMED WITHOUT BEING BOUND" in pal.shared_reason),
+                    ((), True, "SHARED-UNKNOWN", True))
+    chk("★ the palettes a record names ONLY past the plugin's six-entry table, by name", named_past,
+        PIN["named_past_table"])
     print("   the %d SHARED-UNKNOWN palettes that gain a named binder split %d PRIVATE + %d SHARED"
           " counting distinct GEOM MODELS -- the noun the reason string uses, and what ships;"
           " %d + %d counting binding SLOTS.  The two differ, which is why the dedupe is a LAW."
@@ -1802,6 +1829,14 @@ def i8b_permutation(D: Data) -> None:
     `so_record` monkeypatched **in memory** to hand back each record's ``parts`` in a seeded random
     PERMUTATION, every verdict-bearing output of the shipped path is **bit-identical**.
 
+    ★ **THE PERMUTATION IS OF THE ENTRIES INSIDE THE PLUGIN'S TABLE** (2026-11-29).  The table holds
+    six entries; an entry at index 6 or above is reached by no part byte and is no binding
+    (``reskin.SO_TABLE_ENTRIES``).  That is the one fact about storage order this rung's outputs DO
+    depend on, it is measured, and it is not the order clause: which of the six a face takes is still
+    unspent here.  So entries past the table stay where they are, the six are shuffled, and invariance
+    is asserted on that.  The other half is asserted too, on the one record long enough to show it:
+    swap its sixth and seventh entries and exactly the two palettes they name trade places.
+
     ★ **AND THERE IS NO DISPLAY-BINDER CARVE-OUT** (addendum A4).  The design's first form allowed
     the *display* pick to vary and merely counted how often; A4 replaced the sort key with one taken
     on VALUES -- ``(geom, tpage, clut_word)`` -- which ties only between IDENTICAL values, where the
@@ -1829,7 +1864,9 @@ def i8b_permutation(D: Data) -> None:
             if rec is None or len(rec.get("parts", ())) < 2:
                 return rec
             parts = list(rec["parts"])
-            rng.shuffle(parts)
+            head = parts[:PO.TABLE_ENTRIES]
+            rng.shuffle(head)
+            parts = head + parts[PO.TABLE_ENTRIES:]
             rec = dict(rec)
             rec["parts"] = parts
             rec["tpage"], rec["clut"] = parts[0]        # the COMPAT VIEW moves with the array
@@ -1903,6 +1940,40 @@ def i8b_permutation(D: Data) -> None:
                 moved += 1
     finally:
         RS.so_record = real
+
+    # ★ THE TABLE'S END IS AN INDEX, AND THE KIT FOLLOWS THE INDEX.  On every record longer than the
+    # table, swap the last entry inside it with the first one past it: the palette that entry names
+    # must lose its binder and the other must gain one -- exactly two verdicts, and no others.
+    def swapped(blob, geom_base):
+        rec = real(blob, geom_base)
+        if rec is None or len(rec.get("parts", ())) <= PO.TABLE_ENTRIES:
+            return rec
+        parts = list(rec["parts"])
+        e = PO.TABLE_ENTRIES
+        parts[e - 1], parts[e] = parts[e], parts[e - 1]
+        rec = dict(rec)
+        rec["parts"] = parts
+        return rec
+
+    long_efs = [ef for ef in efs if RS.attribution(_blob(ef)).past_table]
+    swap_moved = []
+    try:
+        RS.so_record = swapped
+        for ef in long_efs:
+            for pal in RS.palette_map(_blob(ef), effect=ef).palettes:
+                k = (ef, pal.name)
+                if pal.slot < 0 or k not in _PERM_BASE["verdict"]:
+                    continue
+                if (pal.shared, tuple(pal.binders or ())) != (_PERM_BASE["verdict"][k][0],
+                                                              _PERM_BASE["verdict"][k][2]):
+                    swap_moved.append("ef%03d %s: %s" % (ef, pal.name, pal.shared_reason.split(":")[0]))
+    finally:
+        RS.so_record = real
+    print("   records longer than the table: in %s; swapping the entries either side of its end moves "
+          "%s" % (long_efs, swap_moved))
+    chk("★ the table's end follows the INDEX: the two palettes either side of it trade places",
+        sorted(swap_moved), ["ef130 pal.s0.x0_y246.e256: SHARED-UNKNOWN",
+                             "ef130 pal.s0.x112_y244.e16: DERIVED PRIVATE"])
 
     chk("★ palette verdicts differing under permutation", len(set(verdict_bad)),
         PIN["perm_verdict_differs"])
@@ -2290,8 +2361,8 @@ GATES = [
     ("I0", "CALIBRATE -- THE WITNESS PARTITION, tuple for tuple against the frozen reader",
      i0_partition),
     ("I1", "THE READER -- 502/649, arrayB informative on the 126, and the P=0 invariant", i1_reader),
-    ("I2", "THE SAFETY FIX -- 148/129/2,395 + A1's 301/122, the 122 RELEASED 2026-11-28 "
-           "(guard: 46 + 122 released / 5 armed)", i2_safety_fix),
+    ("I2", "THE SAFETY FIX -- 147/129/2,396 + A1's 301/122, the 122 RELEASED 2026-11-28 "
+           "(guard: 45 + 122 released / 5 armed)", i2_safety_fix),
     ("I3", "THE FLAGSHIP -- ef381: slot-count and model-count AGREE at 7", i3_flagship),
     ("I4", "THE CONTAINMENT, A/B -- the shipped defaults, then the leak declined", i4_containment),
     ("I5", "CHANNEL A's REACH -- 65 + 8, class C at the DEPTH's granularity", i5_channel_a),

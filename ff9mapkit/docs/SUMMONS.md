@@ -420,6 +420,14 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   have read as SHARED when one model binds them, and 2 more would have had the right verdict with the
   wrong number. A single model binding through several entries now says so — *"through 2 entries of its
   own binding array"* — rather than hiding the arity behind a plain single binding.
+- **AN ENTRY NO FACE CAN SELECT IS NOT A BINDING.** The game's effect code keeps six binding entries
+  per model. One record in the game stores seven (ef130), and the faces that ask for the seventh are
+  drawn with none of the record's entries. The kit used to count that seventh entry as a model
+  reading `pal.s0.x112_y244.e16` and printed `DERIVED PRIVATE`; nothing the effect draws reads that
+  palette, so a recolour of it would have shown nothing. It now reads `SHARED-UNKNOWN`, asks for
+  `acknowledge_shared` like any palette the kit cannot attribute, and its reason names the entry
+  (*"NAMED WITHOUT BEING BOUND: record 0x29cf8 entry 6"*). One palette in 372 effects. No other
+  palette verdict moved, and no texel page at any reading.
 - **★ COVERAGE STATES ITS READER POPULATION, AND A LOOSENING PRODUCED BY A SAFETY FIX IS STILL A
   LOOSENING.** `so`-coverage decides between *"shared, acknowledge it"* and *"free to recolour"*. Reading
   the true record population flips **19 containers** to COMPLETE, which would have released **122**
@@ -1157,7 +1165,8 @@ depth. 8 are read by no draw in any cast tried, so a repaint of one of those may
   Nine multi-part records are never drawn by any cast tried, and are readers of nothing; so is any
   record of an effect the kit was not told the id of.
 - **The plugin's table holds six entries.** One record (ef130) has a seventh; faces with part byte 6
-  draw with none of the record's entries, so that entry is no reader.
+  draw with none of the record's entries, so that entry is no reader. It is no binding either, on any
+  reading: the palette only it names reads `SHARED-UNKNOWN` (see `acknowledge_shared`, above).
 - **One model applies no u half.** On three records (one model in ef094, ef154, ef237) the second
   pair's v half is applied and its u half is not. Their stock u half is 0, so nothing moves.
 - **A binding is still not a draw.** The order says which bytes a face is submitted with. A page it
