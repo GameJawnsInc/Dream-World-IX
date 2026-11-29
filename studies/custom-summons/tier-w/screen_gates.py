@@ -53,7 +53,11 @@ C10 THE GAME CHECK.  The table is a union of headless rolls, and an in-game cast
     no headless run started from.  So every read the archived probe logs show -- at the logs' own grain:
     a depth and a CLUT somewhere in a mesh key's u,v bound, or on its page where a log has no bound --
     must be in the table (``cast_log_check.py``).  A missing one is a finding, by name.  THE FALSIFIER:
-    with one effect's most-read CLUT withheld from the table, the check names the read.
+    with one effect's most-read CLUT withheld from the table, the check names the read.  THE ROLL'S
+    FALSIFIER: the logs hold nine casts of an OPEN container (ef294, ``open_container_cast.py``); held to
+    the rows ONE roll of the census read, four of the sixteen rolls miss reads those casts made -- roll 0
+    (the fresh process) on every cast but the one that was the first effect of its launch, which shows
+    exactly roll 0's rows.
 
 Reads `C:\gd\SCRATCH\summon-format` ONLY and writes there -- no install read, no deploy, no commit.
 
@@ -948,13 +952,29 @@ def c9_cast_preruns() -> None:
 # --------------------------------------------------------------------------- C10
 #: ``(logs, casts, censused effects, reads on the scenery surface, in the draw census, routed 15bpp,
 #: straddling the surface's edge and not scored)`` over the archived probe logs
-PIN_GAME = (16, 34, 9, 559, 536, 23, 24)
+PIN_GAME = (18, 43, 10, 620, 597, 23, 24)
 #: the falsifier's log and effect: Leviathan's stock cast of 2026-11-28 (the channel-D casts' log)
 GAME_FALSIFIER = ("sfxmeshprobe.channel-d-casts.2026-11-28.log", 179)
+#: THE OPEN CONTAINER the logs hold casts of (``open_container_cast.py``, ``RECENSUS.md`` section 11a):
+#: ef294, in two launches.  The first log is six casts, none the launch's first effect; the second is
+#: three, the first of them the first effect that launch played.
+GAME_OPEN = 294
+GAME_OPEN_LOGS = ("sfxmeshprobe.open-container-ef294.2026-11-29.log",
+                  "sfxmeshprobe.open-container-ef294-first.2026-11-29.log")
+#: per log, ``{roll: reads the check names missing}`` when its casts are held to the rows ONE roll of the
+#: census read, over the rolls that miss any.  Roll 0 is the fresh process, the table a one-roll
+#: regeneration would have shipped: it lacks the 4bpp read of ``x512_y384`` through CLUT (128,244), which
+#: every cast made but the one that was first in its launch (6 of 6, then 2 of 3).  The other twelve rolls
+#: hold every read the nine casts show.
+PIN_GAME_ROLLS = ({0: 6, 1: 5, 2: 5, 8: 11}, {0: 2, 1: 3, 2: 3, 8: 6})
+#: the cast that was the first effect of its launch: ``(log index, cast index)``.  Held to roll 0's rows
+#: it must show nothing missing -- a fresh process in the game is roll 0
+GAME_FIRST = (1, 0)
 
 
 def c10_game() -> None:
     import cast_log_check as G
+    from ff9mapkit.summons import draw_census as DC
     tot = G.run(say=print)
     print("   %d log(s), %d cast(s) of %d censused effect(s): %d read(s) on the scenery surface -- %d in the "
           "draw census, %d routed 15bpp, %d MISSING; %d straddling the surface's edge, not scored"
@@ -973,6 +993,25 @@ def c10_game() -> None:
     print("   falsifier: ef%03d with its most-read CLUT withheld -- %d read(s) named missing"
           % (GAME_FALSIFIER[1], named))
     chk("C10 THE FALSIFIER: a read the table lacks is named", named > 0, True)
+    # the cast whose roll matters: an OPEN container (a row some census roll lacks), logged in the game
+    chk("C10 the open containers the logs hold casts of", sorted(set(tot["effects"]) & DC.DEEP), [GAME_OPEN])
+    by_log, first_misses = [], None
+    for i, name in enumerate(GAME_OPEN_LOGS):
+        by_roll = {}
+        for roll in range(DC.rolls_run(GAME_OPEN)):
+            miss = G.roll_falsifier(os.path.join(G.LOGS, name), GAME_OPEN, roll)
+            if miss:
+                by_roll[roll] = len(miss)
+            if roll == 0 and i == GAME_FIRST[0]:
+                first_misses = sum(1 for m in miss if m["cast"] == GAME_FIRST[1])
+        by_log.append(by_roll)
+        print("   the open container: ef%03d's casts in %s, held to ONE roll's rows -- reads named missing, "
+              "by roll: %s" % (GAME_OPEN, name, by_roll or "none"))
+    print("   ... held to the union, %d; the first-of-launch cast held to roll 0's rows, %s"
+          % (sum(1 for m in tot["missing"] if m["effect"] == GAME_OPEN), first_misses))
+    chk("C10 THE ROLL'S FALSIFIER: one roll's rows miss reads the open container's casts made",
+        tuple(by_log), PIN_GAME_ROLLS)
+    chk("C10 the cast that was first in its launch shows nothing roll 0 lacks", first_misses, 0)
 
 
 GATES = [

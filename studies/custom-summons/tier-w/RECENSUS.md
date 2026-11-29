@@ -3,7 +3,7 @@
 **Status: done. The censuses are re-run under the fixed request, the kit's tables are regenerated from
 the union of several rolls of each effect's dice (the owner's choice, section 8), and the gates read the
 new generation. Sections 1 to 7 are the re-run and what it found; 8 to 13 are the union that was built
-from it.**
+from it; 11a is the union held to nine in-game casts of an open container, with no read missing.**
 
 Until 2026-11-28 the headless host asked the plugin for the wrong thing: its request left `flgs` at 0,
 so every native program ran its own caster channel first (`headless/README.md`, *The opening and the
@@ -24,6 +24,7 @@ Tools (all read and write `C:\gd\SCRATCH\summon-format` only):
 | `headless/raster.py routes --roll N`, `stale_census.py --roll N` | a whole census from roll N's state (pinned build only) |
 | `deep_rolls.py` | the containers with a row some roll lacks, rendered under more rolls |
 | `cast_log_check.py` | every read the archived in-game casts show, held against the tables |
+| `open_container_cast.py` | casts an open container on the live path through the harness, and reads the log back per cast (section 11a) |
 
 ## 1. What was run
 
@@ -357,6 +358,123 @@ has been logged. It has not yet been given a cast whose roll matters: none of th
 one of the fifteen open containers, and the old tables pass it with the same figures. A probe log of any
 open container (ef294 is the one with a refusal resting on it) would be that test.
 
+That test was run the same day: section 11a. The figures above are the check as it stood before it.
+
+## 11a. The cast of an open container: ef294, in the game (2026-11-29)
+
+`open_container_cast.py`. Nine casts of ef294 (Boomerang) in two launches, both logs archived, both held
+to the tables.
+
+**Result. No read is missing, and the roll is real in the game.** Every read the nine casts show is in
+the union's tables. The read ef294's `cell.s0.x512_y384` refusal rests on (4bpp, CLUT (128,244)) was
+made by all eight casts that were not the first effect of their launch, and not by the one that was.
+That one cast shows exactly roll 0's rows, with roll 0's frame counts.
+
+### The route, and why a plain bench row would not do
+
+The probe writes MESH and UVR rows (a draw's page, depth, CLUT and u,v bound) only on the live path
+(`CAST-BATTERY.md`). An effect is played live when its `LoadSFX` is given the camera. A summon's stock
+player sequence says `UseCamera=True`. **None of the fifteen open containers' does.** Each has a
+`LoadSFX` with the argument left out (ef003, ef052, ef250 and ef422 have a second one that says
+`UseCamera=False`), and where it is left out the engine decides by Battle Speed
+(`UnifiedBattleSequencer`, the `LoadSFX` case): live below 3, pre-recorded at this install's 5. A
+pre-recorded effect logs PRIM rows only, which name no page and no CLUT. So a row with `vfx1 = 294`
+would have given the check nothing.
+
+The bench row `"Stock Boomerang"` (`rung8.field.toml`, id 208, 2 MP) therefore points at a private effect
+folder, ef263, one of the 24 ids stock ships no folder for. It holds one file: ef294's stock
+`PlayerSequence.seq` with ` ; UseCamera=True` added to its one `LoadSFX` line. `open_container_cast.py
+stage` derives it from the install at stage time and `revert` removes it; no sequence text is in the
+repository. Nothing of ef294 is overridden. The folder id is only the path of the player sequence, and
+`LoadSFX: SFX=Boomerang` loads the stock container and the stock `Sequence.seq` by the resolved id. What
+the wrapper asks for is what a default-speed game does with the stock file. The scenario refuses when
+ef294 has an override in any mod folder or the staged file is not the derived one.
+
+### The casts
+
+Bench 30301, scene 67, Steiniv casting on one Goblin, each cast its own battle.
+
+| Launch | Log (`repaint-w6b\capture-logs`) | The launch, in the order it played |
+|---|---|---|
+| A | `sfxmeshprobe.open-container-ef294.2026-11-29.log` | ef074, **A1**, **A2**, ef074, ef074, **A3**, **A4**, ef320, **A5**, ef074, **A6** |
+| B | `sfxmeshprobe.open-container-ef294-first.2026-11-29.log` | **B1**, ef329, ef353, **B2**, **B3**, ef074 |
+
+The other effects are the enemy's (ef074 is Goblin Punch), each pre-recorded. Who acts first is the
+battle's: in launch A a Goblin Punch ran before the first cast, so none of A's six is a fresh-process
+roll. Launch B is the
+third of three short launches made for a cast that is (`OPEN_CAST_FIRST=1`): the first two were stopped
+after one cast because an enemy's effect had run first, and nothing of them is archived.
+
+Every cast drew frames 91 to 116, the headless run's own span, at offset 0 (`cast_battery_score.py`).
+
+**The four rows of ef294 that are not on every roll, per cast.** A figure is the number of frames on
+which a mesh at that depth through that CLUT had a bound reaching the cell; a dash is no such mesh on any
+frame.
+
+| Row | Census rolls | A1 | A2 | A3 | A4 | A5 | A6 | B1, first of its launch | B2 | B3 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `x512_y384` 4bpp CLUT (128,244) | 15 of 16, not roll 0 | 12 | 12 | 12 | 12 | 12 | 12 | **-** | 11 | 12 |
+| `x576_y384` 4bpp CLUT (144,244) | 13 of 16 (not 1, 2, 8) | 12 | 12 | 12 | 12 | 12 | **-** | 12 | 11 | 12 |
+| `x640_y256` 4bpp CLUT (176,244) | 15 of 16 (not 8) | 11 | 10 | 8 | 13 | 8 | 14 | 12 | 12 | 13 |
+| `x640_y384` 4bpp CLUT (176,244) | 15 of 16 (not 8) | 11 | 10 | 8 | 13 | 8 | 14 | 12 | 12 | 13 |
+
+The six rows that are on every roll were made by every cast. No cast has a bound in a scenery cell the
+table has no row for at that depth and CLUT. (B2's log holds 25 of the cast's 26 frames, so its counts
+sit one low.)
+
+- **The refusal's read is the game's.** `x512_y384` at 4bpp through CLUT (128,244): 8 of the 8 casts
+  that followed another effect, on 12 frames (the table's figure) on seven of them and 11 on B2.
+- **A fresh process in the game is roll 0.** B1 lacks the one row roll 0 lacks and has the other nine.
+  Its texture keys are the fresh headless run's, 7 and 7 with none on one side only. Its frames per read
+  row are 18, 24, none, 12, 15, 15, 10, 10: the table's figures, which are roll 0's, on every row. No
+  other cast matches them (A1: 18, 24, 12, 12, 14, 14, 15, 15).
+- **A row comes and goes between casts of one launch.** A6 did not read `x576_y384`, which A1 to A5 did.
+  The headless rolls 1, 2 and 8 lack the same row.
+
+### The check
+
+`cast_log_check.py`, both logs in: **18 logs, 43 casts of 10 censused effects; 620 reads on the scenery
+surface; 597 in the draw census, 23 routed 15bpp, 0 missing** (24 straddling, not scored). The two new
+logs are 41 of 41 and 20 of 20.
+
+It has now been given casts whose roll matters, and it can tell. `cast_log_check.roll_falsifier` holds a
+log's casts to the rows ONE roll of the census read:
+
+| The table from | Reads named missing, launch A | Launch B |
+|---|---|---|
+| roll 0 alone, the fresh process (section 8's option A) | 6, one on every cast | 2 (B2 and B3; none on B1) |
+| roll 1 alone, or roll 2 alone | 5 (A1 to A5) | 3 |
+| roll 8 alone | 11 | 6 |
+| any one of the other twelve rolls | 0 | 0 |
+| the union | 0 | 0 |
+
+So the one-roll regeneration would have failed the game on eight of these nine casts, and would have
+licensed `cell.s0.x512_y384` against a read every cast but the first of a launch makes.
+
+### What this does not show
+
+- One container of the fifteen, nine casts, two launches, one scene, one caster. The other fourteen are
+  as unlogged as before, and a tenth cast could still make a read no roll did.
+- The live path only. At Battle Speed 3 and up stock pre-records these effects, and that path logs no
+  read. The plugin is handed the same program and the same request either way; what it reads there is
+  not observed.
+- The grain is section 11's: a bound, not a fragment.
+- "A fresh process is roll 0" rests on one cast of one effect, at the grain of rows and frame counts.
+  The primitive stream itself matches the headless one on 2 of 26 frames on every cast, B1 included: the
+  battle's camera and actors are not the headless stage's.
+
+### Pins and resting state
+
+`screen_gates.py` C10: `PIN_GAME` (16, 34, 9, 559, 536, 23, 24) became **(18, 43, 10, 620, 597, 23, 24)**.
+New: `GAME_OPEN` / `GAME_OPEN_LOGS` (the logs hold casts of exactly one open container), `PIN_GAME_ROLLS`
+(the table above, per log) and `GAME_FIRST` (B1 held to roll 0's rows shows nothing missing). Broken on
+purpose, each fails: naming B2 the first-of-launch cast, and the old `PIN_GAME`.
+
+The bench was deployed to slot 30301 for the casts and reverted after them, and the wrapper folder
+removed: against a manifest of `FF9CustomMap` taken before the deploy (2,535 files), none gone, none
+new, none changed, and `Memoria.ini` the same. To cast again: `py open_container_cast.py stage`, deploy
+`rung8.field.toml` with `--id 30301`, relaunch, and revert both after.
+
 ## 12. What an author sees move (today's tables to the union)
 
 The author-facing surface of all 372 containers, dumped under the tables as shipped (`surface-old.json`)
@@ -417,7 +535,7 @@ Every gate was run against the union's tables. `render_target_gates.py` 6 / 6, `
 | `PIN_CHANNEL_OLD` (new, replaces the burst check) | | 278 | the containers that read the channel's cells (`x832_y256@4`, `x832_y384@4`) by frame 5: 278 in the old census, 0 in every roll of the new. It pins which generation is on disk |
 | `PIN_OPEN` (new) | | 15 | the open containers (section 10) |
 | `PIN_ONE_ROLL` (new) | | wide (3, 6), all (1, 1) | read and CLUT rows only one roll saw, before the deep rolls and after |
-| `PIN_GAME` (new, gate C10) | | (16, 34, 9, 559, 536, 23, 24) | section 11's counts |
+| `PIN_GAME` (new, gate C10) | | (16, 34, 9, 559, 536, 23, 24) | section 11's counts; (18, 43, 10, 620, 597, 23, 24) since section 11a |
 
 `PIN_PAGES` and `PIN_PAGES_ELSEWHERE` did not move: the one-roll dry run would have moved both
 (section 6), and the union keeps ef294's row. New checks with no pin: every corpus-wide roll covers the
@@ -461,6 +579,11 @@ skipped. Every output is in SCRATCH `recensus-diff\union-gates`.
   `surface-new.json`, `surface-diff.json`, `.txt` and `dryrun\kit-tables-one-roll.patch`: the one-roll dry
   run of sections 5 and 6
 - `recensus-diff\game-check-old-tables.json`: section 11's check against the tables before the union
+- section 11a: the two logs in `repaint-w6b\capture-logs`;
+  `recensus-diff\game-check-open-container-2026-11-29.json` (the check with both in);
+  `repaint-w6b\open-container-cast\rows-2026-11-29.json` and `rows-first-2026-11-29.json` (each cast's
+  rows and the launches' order); the headless scores in
+  `cast-battery\skip-channel\2026-11-29-open-container` and `...-open-container-first`
 - `recensus-diff\union-gates\`: every gate's output against the union, and the three test runs
 - `raster\rolls.log`, `raster\deep-rolls.log`: the rolls as they ran
 - `seed-probe\calibrate`, `sweep`, `sweep-old-request`, `sweep-draw`, `sweep-draw-old-request`,

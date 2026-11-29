@@ -76,6 +76,10 @@ Read with the table:
   short cut on set 3 (56 of 57), Shiva's short cut on 10-23 (119 of 120), and Goblin Punch on the channel-D
   log (16 of 31 against 3 or 4 on its later casts). Effects cast later in a launch match on a minority.
   That is what a random generator carried from one effect to the next would do; the reading is not tested.
+  (Tested since, at the grain of rows: of nine logged casts of ef294, the one that was the first effect
+  of its launch shows exactly the rows and frame counts of the fresh headless run, and the other eight
+  make a read that run lacks. `RECENSUS.md` section 11a. Its primitive stream still matches on 2 of 26
+  frames, like the other eight, so "nearly every frame" is not what a first cast always does.)
 - **The command buffer is scored on depth-matched frames.** It was scored on sequence-matched ones. A
   mesh's place in the buffer is the place of its key's first primitive, and two particles of one code at
   other depths trade places without changing a row (`raster.input_match`, and `headless/README.md` for the

@@ -32,6 +32,11 @@ MESH rows one class: an 8bpp page whose origin is left of 384 spans a creature c
 scenery column, and a row that names only the key cannot say which it read.  Those are counted as
 STRADDLING and not scored; where the same key has a bound, the bound decides.
 
+THE ROLL'S FALSIFIER (``roll_falsifier``).  The same check against the rows ONE roll of the census read
+is what a one-roll table would have been held to.  It has something to say only for an OPEN container,
+one with a row some roll lacks; the logs hold nine casts of one, ef294 (``open_container_cast.py``,
+``RECENSUS.md`` section 11a), and four of its sixteen rolls miss reads those casts made.
+
 Reads `C:\gd\SCRATCH\summon-format` ONLY (the archived logs) and the kit's tables; runs no plugin.
 """
 from __future__ import annotations
@@ -207,6 +212,37 @@ def falsifier(log: str, effect: int) -> int:
         cut.append(r)
     casts = read_casts(log).get(effect, [])
     return sum(len(check_cast(effect, c, reads=tuple(cut))["missing"]) for c in casts)
+
+
+def one_roll(effect: int, roll: int = 0) -> tuple:
+    """The table as ONE roll of the census would have left it: the rows of ``effect`` that roll read, each
+    with only the CLUTs that roll read through (``Read.rolls`` / ``clut_rolls``, the rows' masks)."""
+    from ff9mapkit.summons import draw_census as DC
+    import dataclasses
+    keep = []
+    for r in DC.READS[effect]:
+        if not r.rolls >> roll & 1:
+            continue
+        if r.cluts and r.clut_rolls:
+            pairs = [(c, m) for c, m in zip(r.cluts, r.clut_rolls) if m >> roll & 1]
+            if not pairs:
+                continue
+            r = dataclasses.replace(r, cluts=tuple(c for c, _m in pairs), clut_rolls=tuple(m for _c, m in pairs))
+        keep.append(r)
+    return tuple(keep)
+
+
+def roll_falsifier(log: str, effect: int, roll: int = 0) -> List[dict]:
+    """THE ROLL'S FALSIFIER.  Hold one effect's casts in one log to what ONE roll of the census read, the
+    table a one-roll regeneration would have shipped.  Returns the reads it names missing, each with its
+    cast: where a cast made a read that roll lacks, the union is what stands between the game and a table
+    that misses it.  Empty when no cast in the log left that roll's rows."""
+    reads = one_roll(effect, roll)
+    out = []
+    for i, cast in enumerate(read_casts(log).get(effect, [])):
+        for m in check_cast(effect, cast, reads=reads)["missing"]:
+            out.append(dict(m, cast=i))
+    return out
 
 
 def main(argv=None) -> int:

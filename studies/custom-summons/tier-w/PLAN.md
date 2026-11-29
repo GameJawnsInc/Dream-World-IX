@@ -886,6 +886,11 @@ scenery must be re-authored *together*.
   is newly refused at two depths and seven export in another palette. Every read the 16 archived probe
   logs show is in the tables (`cast_log_check.py`, gate C10: 559 reads, 0 missing), though none of the nine
   logged effects is one of the 15. The rolls are a sample: one read still rests on one roll of sixteen.
+  **An open container has since been cast and logged** (`open_container_cast.py`, `RECENSUS.md` section
+  11a): nine casts of ef294 in two launches, no read missing against the union (gate C10: 18 logs, 43
+  casts, 620 reads). The read ef294's refusal rests on is made by every cast but the first effect of a
+  launch, and that one cast shows roll 0's rows. A roll-0-only table would have missed a read on eight
+  of the nine.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

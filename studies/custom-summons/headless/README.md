@@ -448,8 +448,15 @@ tests: code plus counts, with zero Square Enix bytes.
   read the 16 archived probe logs show (34 casts of nine effects, 559 reads on the scenery surface) is
   in the tables at the log's grain: 536 in the draw census, 23 routed 15bpp, 0 missing. None of the nine
   is an open container, so the check has not yet been given a cast whose roll matters.
-- **A cast of an open container, logged.** ef294 is the one with a refusal resting on a read roll 0
-  lacks. A probe log of it (or of any of the fifteen) is the test section 11 of `RECENSUS.md` asks for.
+- ~~**A cast of an open container, logged.**~~ **DONE** (2026-11-29, `tier-w/open_container_cast.py`,
+  `RECENSUS.md` section 11a). Nine casts of ef294 in two launches: no read missing against the union
+  (18 logs, 43 casts, 620 reads). The read its refusal rests on was made by all eight casts that
+  followed another effect and not by the one that was the first effect of its launch, which shows
+  exactly roll 0's rows and frame counts. Held to roll 0's rows alone, eight of the nine casts show a
+  read the table lacks. The other fourteen open containers are unlogged. To log one, note that none of
+  the fifteen asks for the camera in its stock player sequence, so at Battle Speed 3 and up it is
+  pre-recorded and the probe writes no MESH or UVR row: cast it through a private wrapper folder as
+  that script does.
 - **More rolls where the corpus-wide four agreed.** 357 containers were never rolled past four. A
   container can agree on four rolls and still differ on a fifth (ef072 and ef311 did under the old
   request).
