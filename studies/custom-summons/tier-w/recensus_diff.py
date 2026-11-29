@@ -1,9 +1,12 @@
 r"""THE RE-CENSUS, DIFFED -- what moved when the headless host began sending the SFXRework request.
 
-    py recensus_diff.py raw                    # the two draw censuses, effect by effect
-    py recensus_diff.py tables                 # the kit's tables, re-derived from each generation
+    py recensus_diff.py raw                    # the two draw censuses (roll 0 of each), effect by effect
+    py recensus_diff.py tables                 # the kit's tables: the old generation against the new union
+    py recensus_diff.py tables --roll0         # ... against the new generation's roll 0 alone
+    py recensus_diff.py tables --rolls         # ... the new roll 0 against the new union: what the rolls add
+    py recensus_diff.py rolls                  # which rolls saw each draw-census row (the record of the union)
     py recensus_diff.py surface --out A.json   # the author-facing surface under THIS checkout's tables
-    py recensus_diff.py surface-diff A.json B.json
+    py recensus_diff.py surface-diff A.json B.json [--out NAME.json]
 
 Until 2026-11-28 the host's request left ``flgs`` at 0, so every native program ran its own caster
 channel first: a particle burst on frames 5-44 that no in-game cast draws, and on an effect that waits
@@ -18,6 +21,9 @@ fix moved, at three levels, so a regenerated kit table is never the first place 
              was not expected to make, and is listed by name.
 ``tables``   Each kit table re-derived from each generation by the function its own gate uses, and the
              rows compared by key: gone, new, and which column changed.
+``rolls``    The union's own record: for every read row and CLUT row, the rolls that saw it (and each
+             roll's seed), the containers that are OPEN, and the rows only one roll saw.  The kit's
+             tables carry the same thing as a bit mask; this is the readable copy, in SCRATCH.
 ``surface``  What the kit hands an author: every page (depth, palette, where the depth came from, the
              drawn-conflict flag, the render-target verdict and remedy class, the refresh verdict) and
              every refusal, on the default EDIT reading and with the drawn-depth key, for all 372
@@ -82,7 +88,7 @@ def _triples(s: dict) -> Dict[tuple, List[int]]:
 
 
 def raw() -> int:
-    old_dir, new_dir = CD.OLD["SCREEN"], CD.NEW["SCREEN"]
+    old_dir, new_dir = CD.OLD["SCREEN"][0], CD.NEW["SCREEN"][0]
     with open(os.path.join(new_dir, "routes.json"), encoding="utf-8") as fh:
         new_doc = json.load(fh)
     with open(os.path.join(old_dir, "routes.json"), encoding="utf-8") as fh:
@@ -150,25 +156,18 @@ def _gates():
     return SG, DG, RG, BG
 
 
-def _derive(gen: Dict[str, str]) -> dict:
-    """Every kit table, re-derived from one generation of censuses by its own gate's function."""
+def _derive(gen: Dict[str, list]) -> dict:
+    """Every kit table, re-derived from one generation of censuses (``{kind: [a folder per roll]}``) by
+    its own gate's function: the union over that generation's rolls."""
     SG, DG, RG, BG = _gates()
-    keep = (SG.SCREEN, DG.FEEDS, RG.ROUTES_DIR, BG.ROUTES, BG.STALE_CENSUS)
-    try:
-        SG.SCREEN, DG.FEEDS, RG.ROUTES_DIR = gen["SCREEN"], gen["FEEDS"], gen["ROUTES"]
-        BG.ROUTES = os.path.join(gen["ROUTES"], "routes.json")
-        BG.STALE_CENSUS = os.path.join(gen["STALE"], "stale.json")
-        sdoc, reads, read_cluts, drawn_feeds = SG.census()
-        last = dict(SG.LAST_READ)
-        uncharged = dict(SG.UNCHARGED)
-        rdoc, route, target, feed, unported = RG.rederive()
-        _f, feed2, feed_clut = DG.rederive()
-        copying, dst_off, src_off, halfwords, flip, fold_ok, left = BG.executed_copies()
-        stale_doc, refresh = BG.measured_refresh()
-    finally:
-        SG.SCREEN, DG.FEEDS, RG.ROUTES_DIR, BG.ROUTES, BG.STALE_CENSUS = keep
+    sdoc, reads, read_cluts, drawn_feeds = SG.census(folders=gen["SCREEN"])
+    uncharged = dict(SG.UNCHARGED)
+    rdoc, route, target, feed, unported = RG.rederive(folders=gen["ROUTES"])
+    _f, feed2, feed_clut = DG.rederive(folders=gen["FEEDS"])
+    copying, dst_off, src_off, halfwords, flip, fold_ok, left = BG.executed_copies(folders=gen["ROUTES"])
+    stale_doc, refresh = BG.measured_refresh(folders=gen["STALE"])
     frames = {int(e[2:]): r["frames"] for e, r in rdoc["rows"].items() if "error" not in r}
-    return {"reads": reads, "read_cluts": read_cluts, "last_read": last, "uncharged": uncharged,
+    return {"reads": reads, "read_cluts": read_cluts, "uncharged": uncharged,
             "drawn_feeds": drawn_feeds, "route": route, "target": target, "feed": feed,
             "feed_again": feed2, "feed_clut": feed_clut, "unported": sorted(unported),
             "copies": {"containers": len(copying), "dst_off": dst_off, "src_off": src_off,
@@ -208,14 +207,25 @@ def _cmp(name: str, old, new, n: int, cols: Tuple[str, ...], rep: dict, show: in
             print("        ... and %d more %s (in the JSON)" % (len(ks) - show, tag))
 
 
-def tables() -> int:
-    old, new = _derive(CD.OLD), _derive(CD.NEW)
+def tables(which: str = "") -> int:
+    roll0 = {k: v[:1] for k, v in CD.NEW.items()}
+    a_gen, b_gen, title, out = {
+        "": (CD.OLD, CD.NEW, "the old generation against the new one, the union over its rolls", "tables.json"),
+        "--roll0": (CD.OLD, roll0, "the old generation against the new one's roll 0 alone", "tables-roll0.json"),
+        "--rolls": (roll0, CD.NEW, "the new generation's roll 0 against the union over its rolls",
+                    "tables-rolls.json"),
+    }[which]
+    old, new = _derive(a_gen), _derive(b_gen)
     rep: dict = {"errors": new["errors"]}
-    print("TABLES -- each kit table re-derived from each generation of censuses")
-    print("   errors in the new censuses: %s" % new["errors"])
+    print("TABLES -- %s" % title)
+    print("   errors in the second set of censuses: %s" % new["errors"])
     _cmp("_READ_ROWS", old["reads"], new["reads"], 5,
-         ("screen reads", "shown", "screen frames", "target reads", "target frames"), rep)
-    _cmp("_READ_CLUT_ROWS", old["read_cluts"], new["read_cluts"], 7, ("reads",), rep)
+         ("screen reads", "shown", "screen frames", "target reads", "target frames", "rolls"), rep, show=40)
+    _cmp("_READ_CLUT_ROWS", old["read_cluts"], new["read_cluts"], 7, ("reads", "rolls"), rep, show=60)
+    for name, key in (("_READ_ROWS", "reads"), ("_READ_CLUT_ROWS", "read_cluts")):
+        by = Counter(bin(r[-1]).count("1") for r in new[key])
+        print("   %-16s by how many rolls saw the row: %s" % (name, dict(sorted(by.items()))))
+        rep["%s_rolls_seen" % name] = dict(by)
     _cmp("_ROUTE_ROWS", old["route"], new["route"], 4, ("mesh renders", "first frame", "last frame"), rep)
     _cmp("_TARGET_ROWS", old["target"], new["target"], 1, ("first frame",), rep)
     _cmp("_FEED_ROWS", old["feed"], new["feed"], 4, ("fragments", "frames"), rep)
@@ -241,8 +251,7 @@ def tables() -> int:
                         for k in set(ca) | set(cb) if ca.get(k) != cb.get(k))
     print("   PAGES whose set of read DEPTHS moved (effect, page offset): %d" % len(depth_moved))
     for k, x, y in depth_moved:
-        lr = old["last_read"].get(k)
-        print("        ef%03d page %d: %s -> %s   (old census: last read on f%s)" % (k[0], k[1], x, y, lr))
+        print("        ef%03d page %d: %s -> %s" % (k[0], k[1], x, y))
     print("   (page, depth) whose set of read CLUTs moved: %d" % len(clut_moved))
     for k, x, y in clut_moved:
         print("        ef%03d page %d at %dbpp: %s -> %s" % (k[0], k[1], k[2], x, y))
@@ -294,7 +303,50 @@ def tables() -> int:
                             if xa.get(k) != xb.get(k)]
     print("   stale reads of LoadImage/MoveImage writes: %d -> %d" % (len(old["other_stale"]),
                                                                      len(new["other_stale"])))
-    print("-> %s" % _dump("tables.json", rep))
+    print("-> %s" % _dump(out, rep))
+    return 0
+
+
+# ============================================================== rolls
+def rolls() -> int:
+    sys.path.insert(0, os.path.normpath(os.path.join(_HERE, "..", "headless")))
+    import sfx_host as H
+    SG = _gates()[0]
+    _doc, reads, cluts, _feeds = SG.census(folders=CD.NEW["SCREEN"])
+    n = len(CD.NEW["SCREEN"])
+    seeds = [{"roll": i, "seed": H.roll_seed(i), "folder": os.path.basename(f),
+              "containers": SG.ROLL_DOCS[i][0], "errors": SG.ROLL_DOCS[i][1]}
+             for i, f in enumerate(CD.NEW["SCREEN"])]
+    deep = set(SG.OPEN)
+
+    def rows(table, k):
+        out = []
+        for r in table:
+            of = n if r[0] in deep else CD.ROLLS
+            seen = CD.mask_rolls(r[-1])
+            if len(seen) != of:
+                out.append({"key": list(r[:k]), "rolls": seen, "of": of})
+        return out
+    part_r, part_c = rows(reads, 5), rows(cluts, 7)
+    by = [dict(sorted(Counter(len(x["rolls"]) for x in t).items())) for t in (part_r, part_c)]
+    print("ROLLS -- the union over %d corpus-wide rolls, %d on the %d open container(s)"
+          % (CD.ROLLS, n, len(deep)))
+    print("   open: %s" % ", ".join("ef%03d" % e for e in sorted(deep)))
+    print("   read rows: %d in all, %d not on every roll of their container %s"
+          % (len(reads), len(part_r), by[0]))
+    print("   CLUT rows: %d in all, %d not on every roll of their container %s"
+          % (len(cluts), len(part_c), by[1]))
+    print("   rows only ONE roll saw (read, CLUT): %s over the corpus-wide rolls, %s over all"
+          % (SG.ONE_ROLL["wide"], SG.ONE_ROLL["all"]))
+    for tag, t in (("read", part_r), ("CLUT", part_c)):
+        for x in t:
+            print("      %-4s %s  on %d of %d: rolls %s" % (tag, tuple(x["key"]), len(x["rolls"]), x["of"],
+                                                         x["rolls"]))
+    print("-> %s" % _dump("rolls-seen.json", {
+        "rolls": seeds, "open": sorted(deep), "one_roll": dict(SG.ONE_ROLL),
+        "read_rows": len(reads), "clut_rows": len(cluts),
+        "read_rows_not_on_every_roll": part_r, "clut_rows_not_on_every_roll": part_c,
+        "note": "a row not listed was read under every roll its container was rendered under"}))
     return 0
 
 
@@ -390,7 +442,7 @@ LICENCE = ("bpp", "depth_source", "palette", "clut_offset", "conflict", "drawn_d
 WORDING = ("drawn_evidence", "scroll_remedy", "route_text", "remedy_text")
 
 
-def surface_diff(a_path: str, b_path: str) -> int:
+def surface_diff(a_path: str, b_path: str, out: str = "surface-diff.json") -> int:
     with open(a_path, encoding="utf-8") as fh:
         a = json.load(fh)
     with open(b_path, encoding="utf-8") as fh:
@@ -436,7 +488,7 @@ def surface_diff(a_path: str, b_path: str) -> int:
     for x in licence:
         print("      ef%03d %s" % (x[0], " | ".join(str(v) for v in x[1:])))
     print("   wording that quotes a measured number, changed on: %s" % (dict(wording) or "nothing"))
-    print("-> %s" % _dump("surface-diff.json", {"a": a_path, "b": b_path, "licence": licence,
+    print("-> %s" % _dump(out, {"a": a_path, "b": b_path, "licence": licence,
                                                 "wording": dict(wording)}))
     return 1 if licence else 0
 
@@ -446,11 +498,13 @@ def main(argv=None) -> int:
     if args[:1] == ["raw"]:
         return raw()
     if args[:1] == ["tables"]:
-        return tables()
+        return tables(args[1] if len(args) > 1 else "")
     if args[:1] == ["surface"] and "--out" in args:
         return surface(args[args.index("--out") + 1])
-    if args[:1] == ["surface-diff"] and len(args) == 3:
-        return surface_diff(args[1], args[2])
+    if args[:1] == ["rolls"]:
+        return rolls()
+    if args[:1] == ["surface-diff"] and len(args) in (3, 5):
+        return surface_diff(args[1], args[2], *([args[4]] if args[3:4] == ["--out"] else []))
     print(__doc__)
     return 2
 

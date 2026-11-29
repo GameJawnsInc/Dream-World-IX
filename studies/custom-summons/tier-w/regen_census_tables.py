@@ -5,7 +5,8 @@ r"""REGENERATE THE KIT'S CENSUS TABLES from the headless censuses on disk.
 
 Three kit modules carry a CACHE OF A MEASUREMENT, each pinned row for row by a gate here:
 
-    summons/draw_census.py    _READ_ROWS, _READ_CLUT_ROWS, _COVERED_RANGES      screen_gates.py   C2
+    summons/draw_census.py    _READ_ROWS, _READ_CLUT_ROWS, _COVERED_RANGES,     screen_gates.py   C2
+                              _DEEP_RANGES
     summons/render_target.py  _ROUTE_ROWS, _TARGET_ROWS, _FEED_ROWS             render_target_gates.py R1
                               _FEED_CLUT_ROWS                                   drawn_gates.py    D1
                               _CENSUS_RANGES (checked, never rewritten)         render_target_gates.py R1
@@ -15,8 +16,9 @@ Three kit modules carry a CACHE OF A MEASUREMENT, each pinned row for row by a g
 A table and its gate must not be derived two ways, so this script derives nothing itself: it calls the
 function each gate compares against (``screen_gates.census``, ``render_target_gates.rederive``,
 ``drawn_gates.rederive``, ``scroll_blit_gates.executed_copies`` / ``measured_refresh``) and writes what
-it returns.  The censuses it reads are the ones those gates read -- their own module constants -- so
-"which census" is decided in one place.
+it returns.  The censuses it reads are the ones those gates read -- ``census_dirs.CURRENT``, one folder
+per roll of the effect programs' dice -- so "which census" is decided in one place, and every table is
+the union over the rolls (``census_dirs.union``).
 
 It rewrites the ROWS and the integer COUNT constants asserted against them at import.  It does not touch
 prose: a docstring or message that quotes a count or a frame number is a human's to re-read, and the
@@ -84,6 +86,7 @@ def measure() -> Dict[str, Dict[str, object]]:
     """``{kit module: {"blocks": {table: source lines}, "ints": {constant: value}, "dicts": {...}}}``."""
     sdoc, reads, read_cluts, _feeds = SG.census()
     covered = _ranges(int(e[2:]) for e, r in sdoc["rows"].items() if "error" not in r)
+    deep = _ranges(SG.OPEN)
     rdoc, route, target, feed, _unported = RG.rederive()
     _fdoc, _ffeed, feed_clut = DG.rederive()
     _c, _d, _s, _h, flip, _ok, _left = BG.executed_copies()
@@ -96,7 +99,7 @@ def measure() -> Dict[str, Dict[str, object]]:
     return {
         "draw_census.py": {
             "blocks": {"_READ_ROWS": _pack(reads, 3), "_READ_CLUT_ROWS": _pack(read_cluts, 3),
-                       "_COVERED_RANGES": _pack(covered, 8)},
+                       "_COVERED_RANGES": _pack(covered, 8), "_DEEP_RANGES": _pack(deep, 8)},
             "ints": {"READ_ROWS": len(reads), "READ_CLUT_ROWS": len(read_cluts)}},
         "render_target.py": {
             "blocks": {"_ROUTE_ROWS": _pack(route), "_TARGET_ROWS": _pack(target),
@@ -172,8 +175,9 @@ def apply(src: List[str], spec: Dict[str, object], notes: List[str]) -> List[str
 def main(argv=None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     write = "--write" in args
-    print("censuses: %s\n          %s\n          %s\n          %s\n          %s"
-          % (SG.SCREEN, RG.ROUTES_DIR, DG.FEEDS, BG.ROUTES, BG.STALE_CENSUS))
+    import census_dirs as CD
+    for kind in ("SCREEN", "ROUTES", "FEEDS", "STALE"):
+        print("censuses: %-6s %d roll(s), roll 0 %s" % (kind, len(CD.CURRENT[kind]), CD.CURRENT[kind][0]))
     moved = 0
     for mod, spec in measure().items():
         path = os.path.join(_KIT, mod)
