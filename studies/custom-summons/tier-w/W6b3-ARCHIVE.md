@@ -739,6 +739,17 @@ ARMED**. ⛳ **OPEN — OWNER DECISION: the 122-palette release** (ratify, or up
 46 palettes released by the private-flip are the safety fix's own direction (a palette with exactly
 one named binder is private) and DID ship.
 
+**★ CLOSED 2026-11-28 — CAST, THEN RELEASED (the paragraph above stays as it shipped).** One of the 122
+(ef424 `pal.s0.x48_y244.e16`) was recoloured and cast through the in-game harness beside a stock control:
+one surface moved, the container's multi-part model did not, and the probe log paired the CLUT with one
+page. A headless sweep re-aimed every indexed `so` record entry in the 18 containers that hold the 122 and
+saw every model primitive follow its record and none of the 122's readers move. On that evidence, and at
+the owner's word, `_apply_attribution`'s NOVEL-DEPENDENT branch now sets `shared = False`; the verdict keeps
+its name and its reason carries the record and its limits (121 of the 122 never cast; headless counts CLUT
+words, not pixels). Record: `PLAN.md`, the W6b-3i bullet, "DECISION (1)". Moved pins:
+`W6B3I-PIN-DELTA.md` §7. §8.1's line *"Nothing here is in-game"* is also no longer true of channel A's
+record class: W6b-3ii cast its depth and this cast its palette side.
+
 **§8.2 item 2 — CHANNEL A (`so-array`) DISCLOSES**, behind `acknowledge_array_derived_depth` + a
 matching `expect_bpp`, reasons naming the record offset and slot index as identification only; 65
 cells (26 clean / 34 class-C / 7 program-write, overlap 2); **A is for ARRAY, not ARCHIVE**. The

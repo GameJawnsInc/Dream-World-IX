@@ -1,0 +1,78 @@
+# TIER W / W6b-3i OPEN DECISION (1) -- THE 122-PALETTE RELEASE, CAST ON ONE PALETTE.
+#
+# ef424 (Odin, the short cut) `pal.s0.x48_y244.e16` recoloured GREEN.
+#
+# THE QUESTION.  122 palettes in 18 containers read `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`:
+# no GEOM model binds them, and the container's `so` coverage is complete only because the multi-part
+# reader (W6b-3) reads records no earlier kit could.  Releasing them would make them `shared = False`
+# ("no GEOM model reads it -- something not in the model list does") and drop `acknowledge_shared`.
+# The kit measured that and did not take it.  This cast puts one of them on screen.
+#
+# THE VEHICLE, AND WHY THIS ONE.  ef424 is complete at 11/11 with ONE multi-part record (GEOM 0x2f9bc,
+# record 0x2f9a4, two entries): the spear.  This palette is one of its four guarded ones.  Headless, the
+# only draws that read CLUT (48,244) are 2,293 POLY_FT4 on the 4bpp page column at x=640, frames 89-116:
+# the pink-white puff cloud that ends the cast.  The spear is on screen beside it through frame 108, drawn
+# as POLY_FT3 through CLUTs (0,247) and (0,248) -- exactly the two pairs its record names.  So one surface
+# carries the palette, and the model whose record the container's completeness rests on stands next to it
+# in the same frames.  The bench already casts ef424 ("Stock Odin Short", Steiniv's Rune): no new row.
+#
+# WHAT THE CAST SHOULD SHOW, WRITTEN BEFORE IT RAN.
+#   IF THE RELEASE'S VERDICT IS RIGHT (no GEOM model reads this palette):
+#     - the puff cloud turns green, from its first frame to its last;
+#     - the spear, the fire, the ground ring, the flash, the red sparks and the debris keep their stock
+#       colours: no green anywhere before the puffs appear, none on the spear while both are on screen;
+#     - the probe log pairs CLUT (48,244) with the 4bpp page column at x=640 and nothing else, and the
+#       spear's two record pairs (8bpp x=448 through (0,248), 8bpp x=704 through (0,247)) are drawn.
+#   IF IT IS WRONG (a GEOM model reads it -- the spear is the one the record could be wrong about):
+#     - green also on the spear, or on any other set piece, on frames where the puffs are not yet drawn;
+#     - or the probe log pairs CLUT (48,244) with a page other than the 4bpp column at x=640.
+#   IF THE CAST PROVES NOTHING: no green at all (the edit did not reach the screen) -- then the offline
+#     pre-run is wrong about the reader and the verdict stays open.
+#
+# Pre-run offline first: `py palette_release_prerun.py` (SCRATCH repaint-w6b/palette-release; it also
+# breaks the instrument on purpose -- the spear's record re-aimed at this palette must light up frames
+# the puffs are not on).  Cast: `py tools/play.py studies/custom-summons/tier-w/palette_release_cast.py`.
+#
+# `acknowledge_shared = true` below is the guard doing its job: the kit still calls this palette shared.
+# The cast is what would let that key go; this spec does not assume its own answer.
+#
+# CAST 2026-11-28 (everything above this line was written before it): the RIGHT branch.  The puff cloud went
+# green, the spear stayed red beside it, and the probe log pairs CLUT (48,244) with the 4bpp column at x=640
+# on 26 frames and with nothing else.  Record: PLAN.md, the W6b-3i bullet, "DECISION (1)".
+#
+# RELEASED the same day, at the owner's word: the kit no longer asks for `acknowledge_shared` on this palette
+# or on the other 121.  The key stays below because this is the spec the cast ran on -- it builds the same
+# container (sha 7936aa7d) with the key or without it.
+#
+# RE-RUN 2026-11-29: the headless frame numbers above (89-116, 108) are the old host request's.  The host
+# now sends the request the game sends, and the same pre-run puts the cloud on frames 70-97 -- the frames
+# the cast's log shows -- with the spear beside it through frame 89.  Same verdict, same build.
+
+[reskin]
+effect = 424
+label  = "ef424-palette-release-green"
+expect_sha256 = "6a3cb4d7fb26c7cd5c497b2fd4b2364039aabb0e491ed7b26e7b6060e0400773"
+
+[reskin.spans.s0_clut_band0]
+offset = 0x000860    # id-0 inline rect 0: VRAM (x=0 y=242 w=256 h=2)
+length = 1024
+
+[reskin.spans.s0_clut_band1]
+offset = 0x000c68    # id-0 inline rect 1: VRAM (x=0 y=244 w=256 h=5)
+length = 2560
+
+[reskin.defaults]
+saturation = 1.0
+value      = 1.0
+
+[[reskin.target]]
+name = "pal.s0.x48_y244.e16"
+expect_entries = 16
+expect_vram = [48, 244]
+expect_offset = 0x000cc8
+enabled = true
+acknowledge_shared = true   # the guard was ARMED on this palette when it was cast; that was the thing under test
+hue_to = 120.0              # stock mean hue 347.6 (pink): green is a hue the stock cast never shows
+saturation = 2.0              # stock S 0.35 -- lift it so the mark is a colour, not a tint (2.6 trips the blowout gate)
+value      = 1.0            # peak 30/31: no headroom to spend
+note = "the cast mark: the closing puff cloud, green"
