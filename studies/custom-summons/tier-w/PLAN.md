@@ -845,8 +845,16 @@ scenery must be re-authored *together*.
     install held before the launch (another session's effect 353, 989 lines) is archived beside it.
   - **Not judged.** The owner has not looked. A still frame says the hatch is there and the bands are not;
     it does not say how either reads in motion.
-  - **Resting: STILL STAGED.** Both containers and bench rows 206/207 are in the install as they were, so
-    the owner can cast them without a deploy. `revert_channel_d_casts.py` is unrun.
+  - **Resting: REVERTED, on the owner's word, the same evening.** `revert_channel_d_casts.py` ran clean and
+    was then checked against the backups, not its own report: `FF9_Data\SpecialEffects` is gone again (it
+    held only ef179 and ef226), the 27 files 30301's revert restores are each byte-identical to their
+    `20261025-005304` pre-deploy backup, and `Actions.csv` is `a6bc2de3...`, rows 192-195. Against a
+    snapshot taken just before, `DictionaryPatch` lost exactly the two 30301 lines (`FieldScene`,
+    `MessageFile`) and `BattlePatch` exactly the 30301 block; 30300 stays registered. Checked first: every
+    file the bench revert overwrites whole still carried the staging deploy's own timestamp, so nothing
+    another session wrote was in its way (`JournalPatch` had a later one and identical bytes). Both specs
+    rebuild their pins from the repo, and bench rows 206/207 come back with a deploy of the bench. The SFX
+    probe is still armed in `Memoria.ini`, as it was before this staging.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and
