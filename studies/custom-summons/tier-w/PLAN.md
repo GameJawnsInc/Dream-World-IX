@@ -802,6 +802,51 @@ scenery must be re-authored *together*.
   - **Gates.** `screen_gates.py` C8 (each spec rebuilds its pin, carries the pre-run's own mark, refuses
     without its key, and is cast by one bench row; a wrong pin, a stock PNG and a missing row each fail
     it) and C9 (both pre-runs on the staged bytes). `drawn_feed_prerun.py --conflict` is the new mode.
+  **★★ BOTH CAST, THROUGH THE IN-GAME HARNESS — BANDS ON LEVIATHAN, HATCH WITHOUT BANDS ON FENRIR.** Not an
+  owner cast. The harness took the turns: `channel_d_cast.py` boots one battle per summon on bench 30301,
+  commits the row by name (`Session.act`), captures a frame from inside the engine about four times a
+  second and copies the probe log out before the game closes. One launch, 162 s, 7/7 checks, both battles
+  won, the game closed by the harness. Both verdicts are read off the game twice: the frames, and the s77
+  probe's own record of which page, depth and CLUT each draw read.
+  - **The drawn page: BANDS.** ef179 `x576_y384`. Bold light and dark horizontal bands lie across the
+    sky-and-sea panel behind Leviathan from the first sea shot to the wave (capture frames 032–092 of 152),
+    which is the offline sheet's picture. In the log one mesh key reaches the cell, `00B9BD40` (tpage 185:
+    x576, y256, 8bpp), through CLUT (0,245), on **265 frames**, f131–410. The census said 265 frames at 8bpp
+    through that CLUT, and the pre-run f131–409. No mesh at another depth has a bound that reaches the cell.
+  - **The conflict premise: HATCH, NO BANDS.** ef226 `x576_y384`. The dust around the rising rock carries a
+    fine vertical hatch whose phase steps at the 16-row band edges, and no light or dark band anywhere
+    (capture frames 033–041 of 156): the pre-run's parity row, not its plain-zebra row. In the log the only
+    mesh whose bound reaches the cell is `0099BD00` (tpage 57: 4bpp), through CLUT (0,244), on 52 frames,
+    f94–460 (census 57; the real battle's camera is not the headless stage's), ten of them wholly inside
+    the cell. The two 8bpp meshes on the same page word read u 128–255, which is column 640. Asked for the
+    page's own depth, the reader answers REFUTED. So an edit painted at the page's depth did reach the
+    screen as a second picture, and THE DRAWN-CONFLICT GATE refuses the right thing.
+  - **The static cover was wrong about both, and the kit said so in a build line.** Both builds printed
+    "100 % of the edit in the never-sampled pad -- inert at run time". Both edits were on screen. The cover
+    is rasterised from GEOM models and cannot see the program's own draws. Fixed: on a scenery row the
+    dead-pad line now asks the draw census about the page's own bytes and says "inert" only where no draw
+    reads them (`repaint._dead_pad_line`); a creature row keeps the W6a sentence. No emitted byte moves:
+    both specs still build their pins.
+  - **The cast record rides in the kit.** `render_target.DRAWN_CASTS` is quoted by both key warnings and by
+    the conflict refusal, beside `DRAWN_CAVEAT`. The caveat's own limit is what these casts covered: they
+    ran at Battle Speed 5 (the pre-recorded path) in a real battle, under a camera and targets the headless
+    stage does not have. It is two pages, one cast each, not a licence for the rest of channel D's surface.
+  - **Alignment: offset 0, both.** `raster.py calibrate` against the log: ef179 has 103 input-matched frames
+    at offset 0 and 1–2 at ±1; ef226 has 214 at 0 and 57 at ±1. On those frames the port reproduces the
+    in-game command buffer, 103 of 103 and 199 of 199 scored. The 19-frame lead (Odin's short cut, Shiva's
+    short cut) is not a property of every cast.
+  - **The reader** is `channel_d_verdict.py`, calibrated first on the ef407 gain log, where the answer was
+    known: `00BABDC0` at 8bpp HOLDS, 4bpp REFUTED. A UVR row is one mesh's u,v bound, and a mesh is a whole
+    page and CLUT, so a page drawn across four cells is inside none of them (Leviathan's reads u 0–255,
+    v 0–189). What a log can settle is the other direction: no mesh at another depth reaches the cell.
+  - **Evidence** (SCRATCH, not committed): 310 frames, two contact sheets and the per-frame record under
+    `repaint-w6b\channel-d-casts\2026-11-28\`; the log is
+    `repaint-w6b\capture-logs\sfxmeshprobe.channel-d-casts.2026-11-28.log` (sha `7681a9d6…`). The log the
+    install held before the launch (another session's effect 353, 989 lines) is archived beside it.
+  - **Not judged.** The owner has not looked. A still frame says the hatch is there and the bands are not;
+    it does not say how either reads in motion.
+  - **Resting: STILL STAGED.** Both containers and bench rows 206/207 are in the install as they were, so
+    the owner can cast them without a deploy. `revert_channel_d_casts.py` is unrun.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

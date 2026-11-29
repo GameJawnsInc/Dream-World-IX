@@ -241,6 +241,9 @@ reaching the screen only as speckle on saturated ice (â‰¤ 8.6% of pixels, f214â€
   slot/serial, and state left by an earlier cast. Bahamut's timeline from f58 is unaffected (RX1/RX2 run
   there); **Odin's in-game timeline runs ~19 frames ahead of the headless one**, so a frame number from a
   headless run is not a cast frame until it has been aligned against a capture.
+  The lead is not general: the two channel-D casts (Leviathan ef179 and Fenrir ef226, full cuts, cast
+  through the harness) align at offset 0 -- 103 and 214 input-matched frames against 1-2 and 57 at
+  +-1, with the in-game command buffer reproduced on every scored one (`tier-w/PLAN.md`).
 
 ### Limits
 
