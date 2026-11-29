@@ -43,6 +43,10 @@
 # RELEASED the same day, at the owner's word: the kit no longer asks for `acknowledge_shared` on this palette
 # or on the other 121.  The key stays below because this is the spec the cast ran on -- it builds the same
 # container (sha 7936aa7d) with the key or without it.
+#
+# RE-RUN 2026-11-29: the headless frame numbers above (89-116, 108) are the old host request's.  The host
+# now sends the request the game sends, and the same pre-run puts the cloud on frames 70-97 -- the frames
+# the cast's log shows -- with the spear beside it through frame 89.  Same verdict, same build.
 
 [reskin]
 effect = 424

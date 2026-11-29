@@ -539,8 +539,9 @@ scenery must be re-authored *together*.
     where a wrong page reads REFUTED). Marked cast: **HOLDS**. CLUT (48,244) is carried by one mesh key, on
     page (640,256) at 4bpp, on 26 frames f70–97, and by no sprite row. The record's two pairs are drawn as
     named, (448,256) at 8bpp through (0,248) and (704,256) at 8bpp through (0,247), 45 frames f42–89 each.
-    The stock control reads the same (25 frames), and so does the August cast (28). In game the cloud runs
-    19 frames ahead of headless (f70–97 against f89–116), Odin's known lead.
+    The stock control reads the same (25 frames), and so does the August cast (28). Against the pre-run as
+    it was run then, the cloud is 19 frames early in game (f70–97 against f89–116). That lead was the
+    headless host's own, and is gone under the fixed request (the re-run bullet below).
   - **All 122, headless: THE SENTINEL SWEEP** (`palette_release_prerun.py --sweep`, verdict `UNMOVED`). In
     each of the 18 containers that hold the 122, every indexed record entry (212; 177 of them multi-part) is
     re-aimed at a CLUT cell of its own that nothing else uses, and the prim stream is tabulated beside
@@ -553,6 +554,18 @@ scenery must be re-authored *together*.
     words, not pixels. The 32 palettes no headless draw reads were not shown to be read by anything; the
     release only says no model reads them. The frame count locates nothing: that the green is on the cloud
     and not on the spear is read by eye from the sheets.
+  - **★ RE-RUN 2026-11-29 UNDER THE FIXED HEADLESS REQUEST — BOTH OFFLINE VERDICTS HOLD, AND THE FRAMES NOW
+    AGREE WITH THE GAME.** The host fix (`78741c49`: the host sends the SFXRework request, as the game
+    does) reached master after the cast, and both offline halves were run again on it before this branch
+    merged (`repaint-w6b\palette-release\skip-channel\`; the pre-cast `prerun.json` and `sweep.json` are left
+    as they were). Pre-run: `ONE-SURFACE` again. The readers are 2,296 POLY_FT4 on the same page on
+    **f70–97, the frames the cast's log shows**; the build changes those 28 frames and no other; in the
+    wrong world the spear carries the CLUT on 679 + 1,450 POLY_FT3 (f41–89) and the same bytes change 52
+    frames, 24 of them outside the cloud's. Sweep: `UNMOVED` again. 122 of 122 unmoved, 90 read and 32
+    unread as before, 205 of 212 entries drawn (173 of 177 multi-part); 486,024 primitives leave the record
+    cells and 486,024 land on sentinels, none elsewhere. So the figures f89–116, f61–108, 2,293 and 486,475
+    in the bullets above are the old request's. Nothing the release rests on moved, and the "32" the kit's
+    reason quotes is the same number on either request.
   - **★ RELEASED 2026-11-28, AT THE OWNER'S WORD — the plan in the next bullet, done as written.**
     `_apply_attribution`'s NOVEL-DEPENDENT branch sets `shared = False`; the branch, its predicate and its
     reason prefix stay, so the 122 are still their own class. `_NOVEL_DEPENDENT_CAVEAT` is now this
