@@ -111,6 +111,16 @@ INIT_ACTORS_OFF = 8
 REQ_SIZE = 72
 REQ_TRG0_OFF = 8
 REQ_TRGNO_OFF = 56
+REQ_FLGS_OFF = 68
+#: ``flgs`` bit 0: the native program SKIPS ITS OWN CASTER CHANNEL (the chant burst and the wait on the
+#: caster's animation). The legacy engine sets it in three places, none with a chant (``btlseq.SeqExecVfx``:
+#: raw17 code 26, "set spell animation" WITHOUT channel; ``SysPhantom``/``SysLastPhoenix``; a reflected spell). SFXRework
+#: sets it on EVERY cast -- ``UnifiedBattleSequencer`` ``LoadSFX``: ``sfxArg[3] = 1`` (its commented-out
+#: neighbour names the bit ``SkipChannel``) -- because the text sequence's own ``Channel`` op does the chant.
+REQ_SKIP_CHANNEL = 1
+#: who casts -> (exe, trg0) btl_ids. With bit 0 set a program cast by an ENEMY waits for the start signal
+#: (``signal_start``) and runs on its own timeline: Goblin Punch draws f33-63 from an enemy, f42-72 from a player.
+CASTERS = {"player": (1, 16), "enemy": (16, 1)}
 
 N_ACTORS = 8
 
@@ -127,13 +137,38 @@ def build_init_param(geo_radius: int = 256, geo_height: int = 1024) -> bytearray
     return buf
 
 
-def build_request(exe: int = 1, trg0: int = 16) -> bytearray:
-    """``SFX.SetDebug()``: caster = party slot 0 (btl_id 1), one target = enemy 0 (btl_id 16)."""
+def build_request(exe: int = 1, trg0: int = 16, flgs: int = REQ_SKIP_CHANNEL) -> bytearray:
+    """``SFX.SetDebug()``'s actors -- caster = party slot 0 (btl_id 1), one target = enemy 0 (btl_id 16) --
+    with the ``flgs`` an SFXRework cast carries (``REQ_SKIP_CHANNEL``; pass 0 for a legacy request)."""
     buf = bytearray(128)
     struct.pack_into("<H", buf, 0, exe)
     struct.pack_into("<H", buf, REQ_TRG0_OFF, trg0)
     buf[REQ_TRGNO_OFF] = 1
+    struct.pack_into("<H", buf, REQ_FLGS_OFF, flgs)
     return buf
+
+
+def request_for(mode: str = "rework", caster: str = "player") -> bytearray:
+    """The request the live game hands ``SFX_Play`` in ``mode``, cast by a ``caster`` of ``CASTERS``.
+
+    THIS is what set the frame offset the cast battery measured (``tier-w/CAST-BATTERY.md``): the host used
+    to send ``flgs = 0``, so every program ran its own channel first -- a caster burst no cast draws, and a
+    wait that put the three short summon cuts and Magic Hammer 19 frames late."""
+    if caster not in CASTERS:
+        raise ValueError("caster must be one of %s, not %r" % (sorted(CASTERS), caster))
+    exe, trg0 = CASTERS[caster]
+    return build_request(exe, trg0, REQ_SKIP_CHANNEL if mode == "rework" else 0)
+
+
+def signal_start(dll, req) -> None:
+    """``SFX.SetTaskMonsteraStart()`` (``SFX_SendIntData(9, 0, 0, 0)``), sent where the engine sends it: once,
+    before the FIRST ``SFX_Update`` of a request with bit 0 set (``SFXDataMesh.Runtime.Load``; the
+    pre-recorded ``SFXData.LoadSFXRawLoop`` sends it for an enemy caster only). An enemy's program waits on
+    it and never draws without it; a player's runs the same with or without (11 effects measured)."""
+    if struct.unpack_from("<H", req, REQ_FLGS_OFF)[0] & REQ_SKIP_CHANNEL:
+        dll.SFX_SendIntData.argtypes = [C.c_int32] * 4
+        dll.SFX_SendIntData.restype = C.c_int32
+        dll.SFX_SendIntData(9, 0, 0, 0)
 
 
 # ============================================================== VRAM (1024 x 512 halfwords)
@@ -624,7 +659,7 @@ def _install_no_dialog(bin_dir: Path) -> None:
 
 def run_in_process(bin_dir: Path, blob: bytes, effnum: int, *, mode: str = "rework", motion_frames: int = 1,
                    max_frames: int = 8000, pin: Optional[dict] = None,
-                   frames_csv: Optional[Path] = None) -> dict:
+                   frames_csv: Optional[Path] = None, caster: str = "player") -> dict:
     """Load the plugin into THIS process and play one container. Use ``run_effect`` from outside."""
     _install_no_dialog(bin_dir)
     dll = C.CDLL(str(bin_dir / PLUGIN))
@@ -646,10 +681,11 @@ def run_in_process(bin_dir: Path, blob: bytes, effnum: int, *, mode: str = "rewo
     param = build_init_param()
     pbuf = (C.c_ubyte * len(param)).from_buffer(param)
     dll.SFX_InitBattle(C.addressof(pbuf))
-    req = build_request()
+    req = request_for(mode, caster)
     rbuf = (C.c_ubyte * len(req)).from_buffer(req)
     bbuf = (C.c_ubyte * len(blob)).from_buffer_copy(blob)
     dll.SFX_Play(effnum, C.addressof(bbuf), len(blob), C.addressof(rbuf))
+    signal_start(dll, req)
 
     base = dll._handle
     prims = PrimStats()
@@ -705,7 +741,9 @@ def run_in_process(bin_dir: Path, blob: bytes, effnum: int, *, mode: str = "rewo
 
     if frames_csv:
         _write_frames_csv(frames_csv, rows)
-    return summarize(effnum, blob, rows, prims, host, ended, pin is not None, motion_frames)
+    res = summarize(effnum, blob, rows, prims, host, ended, pin is not None, motion_frames)
+    res.update(caster=caster, request_flgs=struct.unpack_from("<H", req, REQ_FLGS_OFF)[0])
+    return res
 
 
 def _write_frames_csv(path: Path, rows: List[dict]) -> None:
@@ -798,8 +836,10 @@ def load_container(effnum: int, container: Optional[str], from_install: bool, ga
 def run_effect(effnum: int, *, container: Optional[str] = None, from_install: bool = False,
                bin_dir: Optional[str] = None, game=None, mode: str = "rework", motion_frames: int = 1,
                max_frames: int = 8000, timeout: float = 120.0,
-               frames_csv: Optional[str] = None) -> dict:
+               frames_csv: Optional[str] = None, caster: str = "player") -> dict:
     """Play one container in a child process and return its summary plus an ``outcome`` verdict."""
+    if caster not in CASTERS:
+        raise ValueError("caster must be one of %s, not %r" % (sorted(CASTERS), caster))
     blob, source, blob_path = load_container(effnum, container, from_install, game)
     bdir, sha = resolve_bin(bin_dir, game)
     if blob_path is None:                          # read from the install: hand the child a SCRATCH copy
@@ -809,7 +849,7 @@ def run_effect(effnum: int, *, container: Optional[str] = None, from_install: bo
         if not blob_path.exists():
             blob_path.write_bytes(blob)
     args = {"bin": str(bdir), "blob": str(blob_path), "effnum": effnum, "mode": mode, "motion_frames": motion_frames,
-            "max_frames": max_frames, "sha": sha,
+            "max_frames": max_frames, "sha": sha, "caster": caster,
             "frames_csv": str(_refuse_repo_path(Path(frames_csv))) if frames_csv else None}
     t0 = time.time()
     try:
@@ -836,7 +876,7 @@ def _child_main(argjson: str) -> int:
     pin = PINNED_BUILDS.get(a["sha"])
     res = run_in_process(Path(a["bin"]), Path(a["blob"]).read_bytes(), a["effnum"],
                          mode=a.get("mode", "rework"), motion_frames=a["motion_frames"],
-                         max_frames=a["max_frames"], pin=pin,
+                         max_frames=a["max_frames"], pin=pin, caster=a.get("caster", "player"),
                          frames_csv=Path(a["frames_csv"]) if a.get("frames_csv") else None)
     print(RESULT_TAG + json.dumps(res, default=list), flush=True)
     return 0
@@ -851,14 +891,15 @@ def corpus_ids(corpus: Path = CORPUS) -> List[int]:
 
 
 def census(ids: Sequence[int], *, jobs: int = 4, timeout: float = 120.0, mode: str = "rework", motion_frames: int = 1,
-           out_dir: Path = OUT_DIR, bin_dir: Optional[str] = None, progress=print) -> dict:
+           out_dir: Path = OUT_DIR, bin_dir: Optional[str] = None, progress=print, caster: str = "player") -> dict:
     out_dir = _refuse_repo_path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     bdir, sha = resolve_bin(bin_dir)
     rows: Dict[int, dict] = {}
 
     def one(e):
-        return e, run_effect(e, bin_dir=str(bdir), mode=mode, motion_frames=motion_frames, timeout=timeout)
+        return e, run_effect(e, bin_dir=str(bdir), mode=mode, motion_frames=motion_frames, timeout=timeout,
+                             caster=caster)
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
         for i, (e, r) in enumerate(ex.map(one, ids), 1):
@@ -867,6 +908,7 @@ def census(ids: Sequence[int], *, jobs: int = 4, timeout: float = 120.0, mode: s
                 progress("  [%3d/%d] ef%03d %s" % (i, len(ids), e, r["outcome"]))
     outcomes = Counter(r["outcome"] for r in rows.values())
     doc = {"plugin_sha256": sha, "host_mode": mode, "motion_frames": motion_frames, "timeout_s": timeout,
+           "caster": caster, "request_flgs": struct.unpack_from("<H", request_for(mode, caster), REQ_FLGS_OFF)[0],
            "containers": len(rows), "outcomes": dict(outcomes),
            "rows": {"ef%03d" % e: rows[e] for e in sorted(rows)}}
     with open(out_dir / "census.json", "w", encoding="utf-8") as f:
@@ -921,6 +963,8 @@ def main(argv=None) -> int:
     rp.add_argument("--bin")
     rp.add_argument("--mode", choices=("rework", "legacy"), default="rework")
     rp.add_argument("--motion-frames", type=int, default=1, help="legacy mode only")
+    rp.add_argument("--caster", choices=sorted(CASTERS), default="player",
+                    help="who casts; an enemy's effect runs on its own timeline (see CASTERS)")
     rp.add_argument("--max-frames", type=int, default=8000)
     rp.add_argument("--timeout", type=float, default=120.0)
     rp.add_argument("--frames-csv", help="per-frame table (SCRATCH only)")
@@ -930,6 +974,7 @@ def main(argv=None) -> int:
     cp.add_argument("--timeout", type=float, default=120.0)
     cp.add_argument("--mode", choices=("rework", "legacy"), default="rework")
     cp.add_argument("--motion-frames", type=int, default=1, help="legacy mode only")
+    cp.add_argument("--caster", choices=sorted(CASTERS), default="player")
     cp.add_argument("--only", help="comma-separated effect ids")
     cp.add_argument("--out", default=str(OUT_DIR))
     cp.add_argument("--bin")
@@ -941,7 +986,7 @@ def main(argv=None) -> int:
     if a.cmd == "run":
         r = run_effect(a.ef, container=a.container, from_install=a.from_install, bin_dir=a.bin,
                        game=a.game, mode=a.mode, motion_frames=a.motion_frames, max_frames=a.max_frames,
-                       timeout=a.timeout, frames_csv=a.frames_csv)
+                       timeout=a.timeout, frames_csv=a.frames_csv, caster=a.caster)
         _print_summary(r)
         if a.json:
             p = _refuse_repo_path(Path(a.json))
@@ -951,7 +996,7 @@ def main(argv=None) -> int:
     if a.cmd == "census":
         ids = [int(x) for x in a.only.split(",")] if a.only else corpus_ids()
         doc = census(ids, jobs=a.jobs, timeout=a.timeout, mode=a.mode, motion_frames=a.motion_frames,
-                     out_dir=Path(a.out), bin_dir=a.bin)
+                     out_dir=Path(a.out), bin_dir=a.bin, caster=a.caster)
         print("census: %d containers  %s  -> %s" % (doc["containers"], doc["outcomes"], a.out))
         return 0
     return 2

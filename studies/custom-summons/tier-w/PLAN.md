@@ -666,7 +666,9 @@ scenery must be re-authored *together*.
   (`…\repaint-w6b\capture-logs\sfxmeshprobe.ef407-gain-zebra.2026-10-23.log`) agrees mechanically: the
   in-game timeline runs **19 frames ahead** of the headless one (Odin's offset again), and at that offset
   **121 of 121** in-game frames' DR_MOVE commands equal the headless ones move for move (0 at any other
-  offset); the (704,384) copy ran in-game f66–172 (headless f85–191) and the band's readers
+  offset; **the lead was the host's own** -- its request lacked the SFXRework flag, fixed 2026-11-28, and
+  this log now aligns at offset 0: `CAST-BATTERY.md`); the (704,384) copy ran in-game f66–172 (headless
+  f85–191 in the run of the day) and the band's readers
   (`00BABDC0`) drew after it on 104 of those frames. `raster.py calibrate --offset 19`: RX2 12/12 on the
   input-matched frames — 108 frames differ in their INPUT, the real battle's camera and targets not being
   the headless stage's. Still open on this item: nothing.
@@ -834,7 +836,8 @@ scenery must be re-authored *together*.
   - **Alignment: offset 0, both.** `raster.py calibrate` against the log: ef179 has 103 input-matched frames
     at offset 0 and 1–2 at ±1; ef226 has 214 at 0 and 57 at ±1. On those frames the port reproduces the
     in-game command buffer, 103 of 103 and 199 of 199 scored. The 19-frame lead (Odin's short cut, Shiva's
-    short cut) is not a property of every cast.
+    short cut) is not a property of every cast. (It was the host's own: `CAST-BATTERY.md`, *The cause of
+    the offset*.)
   - **The reader** is `channel_d_verdict.py`, calibrated first on the ef407 gain log, where the answer was
     known: `00BABDC0` at 8bpp HOLDS, 4bpp REFUTED. A UVR row is one mesh's u,v bound, and a mesh is a whole
     page and CLUT, so a page drawn across four cells is inside none of them (Leviathan's reads u 0–255,

@@ -26,8 +26,9 @@ runs that over the corpus and joins it to ``ff9mapkit.summons.scroll_blit``'s 16
 THE FALSIFIER (``--control``): ef407 with ClearKey suppressed for column 640 only. The census must then
 call (704,384) READ_STALE; if it does not, the instrument cannot see the failure it exists to find.
 
-Headless limits apply (``README.md``): actors at the origin, no battle camera, and an opening that can
-run 19 frames off the game's. A frame count here is a headless frame count.
+Headless limits apply (``README.md``): actors at the origin and no battle camera. A census written before
+the host sent the SFXRework request (2026-11-28) counts the program's own channel too, and its frames run
+up to 21 late on an effect that channels; re-run it before quoting a frame number as the game's.
 """
 from __future__ import annotations
 
