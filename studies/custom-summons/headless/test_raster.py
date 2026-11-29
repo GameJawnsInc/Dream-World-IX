@@ -387,6 +387,22 @@ def test_bahamut_frame_renders_in_a_child():
     assert lit > 0.1 * R.SCREEN_W * R.SCREEN_H        # creature + wings: about a sixth of the screen is lit
 
 
+# ---------------------------------------------------------------- the input match (pure)
+def _ft4(x: int = 0, y: int = 0) -> bytes:
+    return struct.pack("<II", 0, (y & 0xFFFF) << 16 | (x & 0xFFFF)) + bytes(28)
+
+
+def test_input_match_needs_the_depths_not_just_the_row_sequence():
+    """Two particles of one code that trade depths leave the probe's (index, code) rows as they were."""
+    head = [(0x2E, _ft4(), 5312), (0x2E, _ft4(), 5296), (0xE1, bytes(8), 0)]
+    row = lambda z0, z1: {"prims": [(0, 0x2E, float(z0), 35, 0), (1, 0x2E, float(z1), 35, 0)],  # noqa: E731
+                          "states": [(2, 0xE1, "DR_TPAGE")]}
+    assert R.input_match(row(5312, 5296), head) == (True, True)
+    assert R.input_match(row(5328, 5296), head) == (True, False)       # same rows, another depth: not the same input
+    other = {"prims": [(0, 0x2E, 5312.0, 35, 0), (1, 0x24, 5296.0, 35, 0)], "states": [(2, 0xE1, "DR_TPAGE")]}
+    assert R.input_match(other, head) == (False, False)
+
+
 # ---------------------------------------------------------------- rx_gates scoring (pure)
 def test_rx1_rx2_scoring_counts_only_input_matched_frames():
     import rx_gates as G
@@ -395,6 +411,9 @@ def test_rx1_rx2_scoring_counts_only_input_matched_frames():
                       "xy_delta": {"[35, 0]": 90, "[36, -1]": 8, "[0, 0]": 2}}]}
     (r1, m1), (r2, m2), lines = G.rx1_rx2([((227, Path("x.log")), rep)])
     assert r1 and "90.0%" in m1 and r2 and m2.startswith("2/2")
+    rep["casts"][0]["rx2"]["depths_differ_differ"] = 1               # same rows, other depths: reported, not scored
+    (r1, m1), (r2, m2), lines = G.rx1_rx2([((227, Path("x.log")), rep)])
+    assert r2 and m2.startswith("2/2") and "other depths differ" in lines[0]
     rep["casts"][0]["rx2"]["differ"] = 1
     assert not G.rx1_rx2([((227, Path("x.log")), rep)])[1][0]       # one wrong command buffer fails RX2
 

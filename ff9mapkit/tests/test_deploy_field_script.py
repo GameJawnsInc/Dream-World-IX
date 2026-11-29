@@ -579,3 +579,50 @@ def test_a_photo_deploy_is_gated_by_the_same_fork_donor_guard():
     ifs = [n for n in ast.walk(tree) if isinstance(n, ast.If) and n.lineno < guard <= max(
         getattr(s, "end_lineno", s.lineno) for s in n.body) and "any_motion" in ast.unparse(n.test)]
     assert ifs and "any_photo" in ast.unparse(ifs[0].test)
+
+
+def _kit_resolution(src):
+    """The generated revert's kit-resolution lines, up to and including its ``sys.path.insert``."""
+    lines = src.splitlines()
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("sys.path.insert("))
+    return "\n".join(ln for ln in lines[:end + 1] if not ln.startswith("#!"))
+
+
+def test_a_revert_whose_worktree_is_gone_imports_the_kit_beside_the_backups(tmp_path, monkeypatch):
+    """A revert pins the kit of the checkout that deployed it, and worktrees are removed. The 2026-10-25
+    bench revert pinned one that no longer existed: it died at ``import ff9mapkit`` before touching anything,
+    and the next deploy of that slot was refused as "possibly half-reverted". The backups root at the MAIN
+    repo, so the kit beside them is the fallback -- and a pinned kit that still exists must still win."""
+    from ff9mapkit.reverttmpl import build_revert_script
+    main = tmp_path / "main"
+    (main / "backups").mkdir(parents=True)
+    (main / "ff9mapkit" / "ff9mapkit").mkdir(parents=True)
+    live = tmp_path / "wt" / "ff9mapkit"
+    (live / "ff9mapkit").mkdir(parents=True)
+    gone = tmp_path / "removed-worktree" / "ff9mapkit"
+
+    def first_path(kit):
+        src = build_revert_script(kit=kit, backup_dir=main / "backups", stamp="s", mod_folder="M", fid=4003,
+                                  name="T", fbg="F", text_block=4003, repo="r")
+        compile(src, "<revert>", "exec")
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        exec(_kit_resolution(src), {})  # noqa: S102 -- our own generated kit-resolution lines, nothing else
+        return pathlib.Path(sys.path[0])
+
+    assert first_path(gone) == main / "ff9mapkit", "a removed worktree's pin must fall back to the main repo's kit"
+    assert first_path(live) == live, "a pinned kit that still exists must still be the one imported"
+
+
+def test_the_prelude_revert_is_handed_this_kit_as_a_fallback():
+    """The older revert scripts on disk carry the bare pin, so the deploy that runs one as its prelude puts
+    its OWN kit on PYTHONPATH: behind the script's ``sys.path.insert(0, ...)``, never ahead of it."""
+    tree = ast.parse(_SRC)
+    (run,) = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+              and n.func.attr == "run" and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"]
+    env = {k.arg: k.value for k in run.keywords}.get("env")
+    assert isinstance(env, ast.Name), "the prelude must run with an explicit env"
+    writes = [n for n in ast.walk(tree) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Subscript)
+              and isinstance(n.targets[0].value, ast.Name) and n.targets[0].value.id == env.id
+              and isinstance(n.targets[0].slice, ast.Constant) and n.targets[0].slice.value == "PYTHONPATH"]
+    assert len(writes) == 1 and any(isinstance(n, ast.Name) and n.id == "KIT" for n in ast.walk(writes[0].value)), \
+        "the prelude's PYTHONPATH must carry this deploy's own KIT"

@@ -17,6 +17,7 @@ py -I sfx_host.py run --ef 227                            # one container from t
 py -I sfx_host.py run --ef 227 --from-install             # ... read from the install's resources.assets
 py -I sfx_host.py run --ef 227 --container <path>         # an edited container / mod-folder override
 py -I sfx_host.py run --ef 227 --frames-csv C:/gd/SCRATCH/summon-format/headless/ef227.csv
+py -I sfx_host.py run --ef 74 --caster enemy              # an effect an ENEMY casts (its own timeline)
 py -I sfx_host.py census --jobs 6                         # all 372 containers -> SCRATCH census.json/.tsv
 py -I hx_gates.py                                         # the calibration (exit 0 / 1 FAIL / 2 MISSING input)
 py -m pytest studies/custom-summons/headless/test_sfx_host.py -q
@@ -31,8 +32,9 @@ match Memoria's `DllImport` block one-to-one, and a single host callback. The ho
 2. routes CRT asserts to stderr **before** the plugin loads (the CRT's default is a modal dialog on the
    desktop);
 3. calls `SFX_InitSystem(callback)`, `SFX_InitBattle` with the stock debug-room actors
-   (`btl_id = 1 << i`, players 0–3), `SFX_Play`, and then per frame `SFX_Update`, `SFX_LateUpdate`,
-   `SFX_BeginRender`, `SFX_GetPrim` until empty, then `SFX_UpdateCamera`;
+   (`btl_id = 1 << i`, players 0–3), `SFX_Play` with **the request an SFXRework cast carries** (below),
+   the engine's start signal, and then per frame `SFX_Update`, `SFX_LateUpdate`, `SFX_BeginRender`,
+   `SFX_GetPrim` until empty, then `SFX_UpdateCamera`;
 4. runs every container in a **child process**, so an assert, a native crash or a hang (the HIRAISHI
    self-loop class) becomes a verdict (`assert`/`crash`/`timeout`) instead of a dead caller.
 
@@ -43,13 +45,25 @@ Animation echoes its argument. Each code writes exactly the bytes the managed ha
 width corrupted the plugin's stack in the first spike. `--mode legacy` gives `SFX.BattleCallback`
 semantics (SFXRework=0) instead.
 
+**The request is the SFXRework one: `flgs` bit 0 set, then the start signal.** Bit 0 tells the native
+program to skip its own caster channel (the chant burst, and a wait on the caster's animation). The
+legacy engine sets it in three places, none with a chant; SFXRework sets it on every cast
+(`UnifiedBattleSequencer` `LoadSFX`: `sfxArg[3] = 1`), because the text sequence's `Channel` op does the
+chant. The engine then calls `SFX.SetTaskMonsteraStart()` (`SFX_SendIntData(9, 0, 0, 0)`) once before the
+first `SFX_Update` (`SFXDataMesh.Runtime.Load`). An effect cast by an enemy waits on that signal and never
+draws without it. `sfx_host.request_for(mode, caster)` builds the request and `signal_start` sends the
+signal; `--mode legacy` sends `flgs = 0` and no signal, the SFXRework=0 engine's request for a
+player's ordinary cast.
+**The host sent `flgs = 0` until 2026-11-28, and that was the frame offset** the cast battery measured:
+see *The opening and the frame offset* under *Pixels*, and `tier-w/CAST-BATTERY.md`.
+
 **The plugin's internal offsets** (summon slot, view matrix, OFX/OFY/H) are read only on the pinned
 build (`PINNED_BUILDS`, x64 sha `5e01f899…`). On any other build those columns are `None` and the run
 says so. The table is not kept here: the host loads the x64 entries of the kit's one pin table,
 `ff9mapkit/ff9mapkit/sfxplugin.py`, which the `[SfxHybrid]` arm refusal also reads and a kit test pins
 to the engine's s53/s58/s152 constants -- so a re-measured or newly pinned build reaches all three at once.
 
-## Calibration (`hx_gates.py`, 8/8 PASS)
+## Calibration (`hx_gates.py`, 9/9 PASS)
 
 Each gate compares the headless run with something measured **in game**, or with a mechanism a cast
 already proved.
@@ -62,8 +76,9 @@ already proved.
 | HX2 | **the falsifier**: a wrong host (legacy, 30-frame caster animation) | H at f106/201/350, so HX1's comparison **rejects** it |
 | HX3 | determinism | two runs, byte-identical primitive stream |
 | HX4 | W3 retime, offline | aligned: last frame 561→609 (+48), every post-entrance H install +48, creature window 408→456 frames. Mis-retime: the same +48 camera, creature window 410. That's the desync the owner saw in the cast |
-| HX5 | ef407's scroll blits really run | 252 blits rewrite (704,384) from (704,256), frames 85–211 |
+| HX5 | ef407's scroll blits really run | 252 blits rewrite (704,384) from (704,256), frames 66–192 |
 | HX6 | the Phoenix dome mechanism | see *Findings* |
+| HX7 | **the request**: the host draws exactly the frames the game drew, against the cast battery's logs | Odin's short cut f41–97, Magic Hammer f42–77, an enemy's Goblin Punch f33–63, all exact. Falsifiers: without the skip-channel flag Odin's cut draws f5–116; a player casting Goblin Punch draws f42–72. Both rejected |
 
 Outside the matrix window, the frames that differ are explained. f59–127 is Bahamut's entrance-phase
 camera shake (`rand()` × an envelope, per W3's emulator): rotation is identical, translation is off by
@@ -74,7 +89,11 @@ Frame numbers everywhere are the plugin's own `frameIndex`, the number every in-
 **There is no fitted parameter.** The draft spike reproduced the cast only after a "caster animation
 length" was set to 1. The SFXRework callback turned out to answer exactly that literal. The +18-frame
 offset the first spike showed came from its stub reporting a 30-frame animation: the plugin waits on
-the caster's animation.
+the caster's animation. That wait is the program's own channel, and it ran only because the host's
+request did not carry the SFXRework flag. With the flag the program asks for the caster's animation
+length once in a full summon cut and never in a short cut or a spell (it asked 7 and 48 times before),
+so the literal no longer decides anything in rework mode. HX2's falsifier is the legacy request, which
+still channels.
 
 ## Census (372 containers, rework host, 6 children)
 
@@ -105,7 +124,8 @@ before it's a statement about the container.**
   (704,384) shows up, and right about 8bpp. The reason is that it's a scroll-blit *source*. That's also
   why no record binds it. (HX6)
 - **ef407's scroll blits are reachable.** The Tier R DR_MOVE check found statically that (704,384) is a
-  destination, but couldn't establish that the blit runs. It does: frames 85–211. A repaint there is
+  destination, but couldn't establish that the blit runs. It does: frames 66–192 (85–211 in runs made
+  before the request fix, which were 19 frames late on this effect). A repaint there is
   overwritten every frame, so tier-w's planned gain-half cast must paint the source (704,256). (HX5)
 - **The native plugin emits on-screen 15bpp-sampling primitives.** ef429's (448,256/384) and ef251's
   x512 column are examples, matching their registered tpages (e.g. 0x138, the "tpage 312"). So the
@@ -126,7 +146,7 @@ py -I raster.py routes --jobs 6 [--control]                     # every containe
 py -I raster.py routes --draw --jobs 8 --out <SCRATCH>\raster\screen   # THE DRAW CENSUS: every frame, traced
 py -I raster.py run --ef 150 --trace                             # one container, reads charged to uploads
 py -I stale_census.py [--only 499] [--control] [--rejoin]       # every container: is each copy ever SEEN?
-py -I raster.py calibrate --ef 227 --log <s48 probe log> [--offset 19]   # in-game f vs headless f+19
+py -I raster.py calibrate --ef 227 --log <s48 probe log> [--caster enemy] [--offset N]
 py -I rx_gates.py [--battery]                                    # RX0-RX3 (+ RX4, the owner-verdict battery)
 ```
 
@@ -151,10 +171,24 @@ container, cast, judged on screen by the owner).
 | Gate | Checks | Result |
 |---|---|---|
 | RX0 | the staged plugin is the pinned build | x64 `5e01f899…` |
-| RX1 | input: on frames where the game and the host emitted the same prim sequence, first vertices agree | 207,453 vertices, **95.0% exactly** at Memoria's widescreen `drOffsetX` (+35, 0) |
-| RX2 | batching: on those frames, the port reproduces the in-game command buffer (index, key, triangles) | **306/306** frames exact (Bahamut ×2, Phoenix ×2, Shiva) |
-| RX3 | falsifier: the wrong render order (Add before Opa) must fail RX2 | 9/34 Bahamut and 122/229 Phoenix frames break |
+| RX1 | input: on frames where the game and the host emitted the same prim sequence, first vertices agree | 754,632 vertices, **98.1% exactly** at Memoria's widescreen `drOffsetX` (+35, 0) |
+| RX2 | batching: on frames whose primitives match in sequence **and depth**, the port reproduces the in-game command buffer (index, key, triangles) | **829/829** frames exact (Bahamut ×2, Phoenix ×2, Shiva) |
+| RX3 | falsifier: the wrong render order (Add before Opa) must fail RX2 | 3/60 Bahamut and 122/258 Phoenix frames break |
 | RX4 | pixels: 16 owner-verdict casts, edited container vs its pre-state, drawn vs not drawn | **15/15** scored verdicts reproduced; 1 contested (below) |
+
+These counts are with the request fix. Before it RX1 had 207,453 vertices at 95.0% and RX2 306/306: far
+fewer frames matched. One Bahamut capture now matches the headless stream on **504 of 504** frames (it
+was 36). The likely reason is that the channel's burst drew from the plugin's random generator; that is
+not tested.
+
+**RX2's basis changed with the fix, and the reason is on the record.** RX2 used to score every frame whose
+PRIM and STATE rows matched in index and code. With 877 such frames in place of 306, one fails: Phoenix
+f88, where two meshes sit the other way round in the game's buffer. On that frame 25 primitives are at
+other depths in game than headless. They are particles of one code (FT4), so they trade places in the
+depth-sorted stream without changing a row's index or code, and a mesh's place in the buffer is the place
+of its key's first primitive. The rows matched; the primitives did not. RX2 now also requires every
+primitive's depth to match (`raster.input_match`), which leaves 829 frames, all exact. The 48
+same-sequence frames it sets aside show in the gate's per-cast lines, with the count of them that differ.
 
 RX4's cases: the Phoenix ladder (1a/1b wheels into (704,256) never seen; 1c–1f and the dome drawn),
 Odin's channel-A cast A, ef446 cast B, ef251 cast 15 and its x512 probe, and ef429's census probe and
@@ -224,8 +258,10 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
   The copy is visible only because a SECOND roll writes column 640: the readers' 8bpp decode is keyed at
   x640, and a write whose origin is in column 704 alone would leave it stale. **Cast-confirmed**: with
   the mark made legible (zebra bands; the first bars were measurable but invisible to the eye) the owner
-  saw the bands, and the archived log runs 19 frames ahead of headless, where all 121 frames' DR_MOVEs
-  match move for move (`calibrate --offset 19`; `tier-w/PLAN.md`, owner item 1).
+  saw the bands, and the archived log ran 19 frames ahead of the headless run of the day, where all 121
+  frames' DR_MOVEs matched move for move (`tier-w/PLAN.md`, owner item 1). The frame numbers in this
+  bullet are that run's: with the request fix the same cast aligns at offset 0, 119 of 120 frames
+  matching exactly, and every number here is 19 lower.
 - **The binding census over-counts drawable cells, and the reason is now mechanical:** a cell can be bound
   and uploaded yet unreachable because a blit overwrites it before any read ((704,256) on Phoenix), or
   because its depth routes to the render target (the 15bpp class).
@@ -234,16 +270,35 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
   texels at half the PSX brightness); a decoded texture is refreshed only when a VRAM write's *origin* lies
   in its own 64×256 page, so a write into the second column of an 8bpp page, or a CLUT upload, leaves the
   old decode on screen; at most 50 textures per cast and 64 meshes per frame, beyond which Memoria throws.
-- **OPEN, a host finding: the opening diverges.** Every headless cast opens with a caster-side particle
-  burst (G4 + sprites, ~f5–44) and opening camera installs that no in-game capture contains (Bahamut,
-  Odin, Goblin Punch). Ruled out: the request flags, the SFXRework set-up/catch-up drive, a real battle
-  camera (raw17 plunge), start type, camera index, auto/fixed camera, actor placement, the caster's
-  slot/serial, and state left by an earlier cast. Bahamut's timeline from f58 is unaffected (RX1/RX2 run
-  there); **Odin's in-game timeline runs ~19 frames ahead of the headless one**, so a frame number from a
-  headless run is not a cast frame until it has been aligned against a capture.
-  The lead is not general: the two channel-D casts (Leviathan ef179 and Fenrir ef226, full cuts, cast
-  through the harness) align at offset 0 -- 103 and 214 input-matched frames against 1-2 and 57 at
-  +-1, with the in-game command buffer reproduced on every scored one (`tier-w/PLAN.md`).
+- ★ **THE OPENING AND THE FRAME OFFSET: ONE CAUSE, FOUND, AND IT WAS THE HOST'S** (2026-11-28,
+  `tier-w/CAST-BATTERY.md`). Every headless cast opened with a caster-side particle burst (G4 + sprites,
+  ~f5–44) and an opening camera install no in-game capture contains, and the game's timeline ran ahead of
+  the headless one by a constant of the effect: 0 on seven effects, 19 frames on the three short summon
+  cuts and Magic Hammer, 28 on an enemy's Goblin Punch. **The burst and the lead are the native program's
+  own caster channel**, which the game never runs under SFXRework: its request sets `flgs` bit 0
+  (`sfxArg[3] = 1`) and the text sequence's `Channel` op does the chant. The host sent `flgs = 0`.
+  With the bit set (and the engine's start signal, and an enemy as the caster for an enemy's effect) **all
+  21 archived casts of the 12 effects align at offset 0**, and the headless run draws exactly the cast's
+  first and last frame on 19 of them (the other two are one cast whose log stops early and one that draws
+  a single frame longer in game). Goblin Punch's 28 was two things: 19 for the channel and 9 for being
+  played as a player's cast (a player's draws f42–72, an enemy's f33–63, the game's own).
+  - **RETRACTED: "the request flags" as ruled out.** An earlier round listed them among the things that
+    do not remove the burst (with the SFXRework set-up drive, a real battle camera, start type, camera
+    index, auto/fixed camera, actor placement, the caster's slot/serial, and state left by an earlier
+    cast). No script or record of that trial is in the repository, so what it set cannot be checked. Bit
+    0 of `flgs` (struct offset 68) removes the burst on all twelve effects. The other items on that list
+    were not re-tested and are not needed.
+  - **What this changes for a reader:** a frame number from a run made with the fixed host is the cast's
+    frame number. Runs made before it are in the old numbering: the SCRATCH censuses (`census.json`,
+    `raster/routes`, `raster/screen`, the stale census) and the kit tables built from them
+    (`summons/draw_census.py`, `render_target.py`, `scroll_blit.py`) hold the burst's draws and, on an
+    effect that channels, frames 19 late. See *What it unlocks next*.
+  - **What is left of the difference.** Exact frame matches are still a minority on most casts. In every
+    log the FIRST effect of the launch matches on nearly every frame (Bahamut 504 of 504, Shiva 335 of
+    342, Shiva's short cut 119 of 120, Odin's 56 of 57) and later ones on a minority, which is what a
+    random generator carried from one effect to the next would do; that reading is not tested (it needs
+    a headless replay of a whole launch's effects in order). Target count (1 to 4) changes nothing on the
+    three effects tried.
 
 ### Limits
 
@@ -262,14 +317,24 @@ top-left fill rule, an 8-bit backbuffer) but is not a bit-exact GPU.
   member), but an effect anchored to units will emit at different screen positions than in a real
   battle. Timing matched on the one calibrated cast; positions are not calibrated.
 - **No battle camera, no `.seq` layer.** Before an effect's camera takes over (Bahamut: before f58), the
-  game shows the battle camera; this host shows the plugin's idle state. Under SFXRework the outer text
+  game shows the battle camera (H 300 on f11–57 in all three captures); this host shows the plugin's idle
+  state (H 512). Under SFXRework the outer text
   sequence owns sounds, fades and damage. The host logs what the *program* asked for, not what Unity did.
 - **Random state.** Runs are deterministic from a fresh process. The game's generator state at cast time
-  is not, so `rand()`-driven motion (shakes, particle jitter) differs from any given cast.
+  is not, so `rand()`-driven motion (shakes, particle jitter) differs from any given cast. The first
+  effect a launch plays is the exception the logs show: it matches the headless run on nearly every frame.
+- **Who casts is an input.** `--caster player` (the default) or `enemy`. An enemy's effect played as a
+  player's runs on another timeline (Goblin Punch: 9 frames later). The corpus does not say which effects
+  are whose; the census runs every container as a player's cast.
 - **x64 only.** The x86 plugin is a different file (sha `8635255d…`) and needs a 32-bit Python. It is
   unpinned.
-- **One calibrated container.** HX1/HX1b calibrate Bahamut. Other containers are trusted because they run
-  the same plugin through the same host, not because each one has been compared with a cast.
+- **Calibrated on twelve containers, not 372.** HX1/HX1b calibrate Bahamut's timing and view matrix. The
+  cast battery (`tier-w/CAST-BATTERY.md`) then compared the game's own probe log with the host on nine
+  live summon effects: every texture key the game drew is one the host drew and the other way round (one
+  one-frame key on Madeen aside, and one key a single cast did not draw), the renderer port reproduces
+  the command buffer on 1,266 of 1,266 depth-matched frames, and all 222 of the draw census's rows there
+  are confirmed in game. Three pre-recorded effects are aligned only. All twelve align at offset 0.
+  Every other container is still trusted because it runs the same plugin through the same host.
 
 ## Provenance
 
@@ -317,17 +382,26 @@ tests: code plus counts, with zero Square Enix bytes.
     1,665 pages in 329 containers; 41 of the 187 the feeds alone handed out are read on the screen at a
     second depth and no longer emit. ef383 `cell.s0.x448_y256`, painted with the key, changes 36 of
     36 frames through its own screen draws (`drawn_feed_prerun.py --screen`).
-- **The opening divergence.** Find what the game gives the plugin that suppresses the caster burst; until
-  then, align a headless frame against a capture before quoting it as a cast frame.
+- ~~**The opening divergence.**~~ **FOUND**: the request's `flgs` bit 0 (*The opening and the frame
+  offset*, above).
+- **Re-run the censuses and regenerate the kit tables under the fixed request.** The prim-level census was
+  re-run under it into `headless\census-skip-channel` (372 of 372 complete, the old `census.json` left as
+  it was) and compared: 254 containers end 19 to 21 frames sooner and 10 more by 1 or 2, 108 keep their
+  length; 272 lose one or two sampled cells (the channel's own, `x832_y256@4` on most) and none gains
+  one; the executed blit destinations are the same cells in all 372 and the VRAM uploads identical in
+  all 372. So the cell-level findings stand and the FRAME numbers move. Still to do, as its own change:
+  re-run `raster.py routes --draw` and the stale census, regenerate `summons/draw_census.py`,
+  `render_target.py`'s feed rows and `scroll_blit.py`'s frame figures from them, and re-pin the tier-w
+  gates that quote the old numbering (`screen_gates.py` C3 pins the cells only the burst reads).
 
 ## Files
 
 | File | |
 |---|---|
 | `sfx_host.py` | the host, the child-process runner, the census, the CLI |
-| `hx_gates.py` | the calibration gates HX0–HX6 |
-| `test_sfx_host.py` | 23 tests; one is install-gated and says why it skips |
+| `hx_gates.py` | the calibration gates HX0–HX7 |
+| `test_sfx_host.py` | 27 tests; one is install-gated and says why it skips |
 | `raster.py` | the managed-renderer port: run / diff / routes / calibrate |
 | `rx_gates.py` | the calibration gates RX0–RX4 |
 | `stale_census.py` | the refresh census: every copy joined to the reads that see it, with its falsifier |
-| `test_raster.py` | 30 tests on synthetic primitives and the gate scoring; one is install-gated |
+| `test_raster.py` | 32 tests on synthetic primitives and the gate scoring; one is install-gated |

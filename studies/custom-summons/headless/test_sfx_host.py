@@ -51,6 +51,53 @@ def test_request_is_set_debug():
     assert r[H.REQ_TRGNO_OFF] == 1
 
 
+def flgs(req) -> int:
+    return struct.unpack_from("<H", req, H.REQ_FLGS_OFF)[0]
+
+
+def test_the_rework_request_skips_the_programs_own_channel_and_the_legacy_one_does_not():
+    # S_Eff_Req_Org: 14 x BTL_DATA_REQ (4 bytes), trgno, rtrgno, monbone0/1, trgcpos xyz + pad, THEN flgs, arg0
+    assert H.REQ_FLGS_OFF == 14 * 4 + 4 + 8 and H.REQ_FLGS_OFF + 4 == H.REQ_SIZE
+    assert flgs(H.request_for("rework")) == H.REQ_SKIP_CHANNEL == 1      # UnifiedBattleSequencer: sfxArg[3] = 1
+    assert flgs(H.request_for("legacy")) == 0                            # SetupVfxRequest(cmd, null): the chant runs
+    assert flgs(H.build_request()) == 1 and flgs(H.build_request(flgs=0)) == 0
+
+
+def test_an_enemy_caster_swaps_the_two_sides():
+    r = H.request_for("rework", "enemy")
+    assert struct.unpack_from("<H", r, 0)[0] == 16                        # exe: enemy 0
+    assert struct.unpack_from("<H", r, H.REQ_TRG0_OFF)[0] == 1            # target: party slot 0
+    assert r[H.REQ_TRGNO_OFF] == 1
+    with pytest.raises(ValueError):
+        H.request_for("rework", "nobody")
+    with pytest.raises(ValueError):
+        H.run_effect(227, caster="nobody")
+
+
+class _Export:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def __call__(self, *a):
+        self.calls.append(a)
+        return 0
+
+
+class _Dll:
+    def __init__(self):
+        self.calls = []
+        self.SFX_SendIntData = _Export(self.calls)
+
+
+def test_the_start_signal_goes_only_with_the_skip_channel_bit():
+    d = _Dll()
+    H.signal_start(d, H.request_for("rework", "enemy"))
+    assert d.calls == [(9, 0, 0, 0)]                                      # SFX.SetTaskMonsteraStart
+    d = _Dll()
+    H.signal_start(d, H.request_for("legacy"))
+    assert d.calls == []                                                  # legacy: the raw17 sequence sends it
+
+
 # --------------------------------------------------------------------------- VRAM
 def test_vram_round_trip_clips_and_moves():
     v = H.Vram()
@@ -274,6 +321,22 @@ def test_gate_parsers(tmp_path):
     assert G.from_58([(58, 256), (577, 490)], upto=None) == [(58, 256), (577, 490)]
 
 
+def test_log_span_is_the_first_casts_drawn_frames(tmp_path):
+    log = tmp_path / "probe.log"
+    log.write_text("# header\n"
+                   "MESH,424,40,0,0099BD08,4,2,0,0,0,0,0,0\n"          # a mesh row is not a drawn primitive
+                   "STATE,424,41,0,231,DR_MOVE,608,272,32,48,576,256,MV,5\n"
+                   "PRIM,424,41,2,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,74,50,0,46,FT4,-1.0000,0,0\n"                  # another effect
+                   "PRIM,424,97,0,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,424,12,0,46,FT4,-7840.0000,322,-221\n"         # the frame goes back: a second cast
+                   "PRIM,424,200,0,46,FT4,-7840.0000,322,-221\n")
+    assert G.log_span(log, 424) == (41, 97)
+    assert G.log_span(log, 74) == (50, 50)
+    assert G.log_span(log, 4) is None                                  # ",4," must not match ",424,"
+    assert G.drawn({"prim_frames": [41, 97, 57]}) == (41, 97) and G.drawn({}) is None
+
+
 # --------------------------------------------------------------------------- integration (install-gated)
 _staged = H.staged_bins()
 needs_plugin = pytest.mark.skipif(
@@ -286,6 +349,8 @@ needs_plugin = pytest.mark.skipif(
 def test_bahamut_matches_the_archived_cast():
     r = H.run_effect(227)
     assert r["outcome"] == "ok"
+    assert r["request_flgs"] == 1 and r["caster"] == "player"
+    assert r["prim_frames"][0] == 11        # the game's first drawn frame; the old flgs=0 request drew a chant from f5
     assert G.from_58(r["h_changes"]) == G.INGAME_H_FROM_58
     assert r["creature_window"][0] == G.INGAME_CREATURE_FIRST
     assert r["native_frame_index"] == G.INGAME_LAST_FRAME

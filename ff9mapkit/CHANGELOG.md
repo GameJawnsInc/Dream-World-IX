@@ -17,6 +17,25 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - The verdict keeps its name, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, and its reason states the
   evidence and its limits: it says no model reads the palette, not what does. 121 of the 122 were never cast.
 
+### Fixed — `summon-reskin`: an edit that reaches the screen is no longer called "inert"
+- **The dead-pad line was wrong for scenery the effect draws itself.** A build reports how much of an edit lies
+  outside every model's UV cover, and it used to call that part "inert at run time". The cover only counts the
+  container's models; an effect's program also draws pages no model samples. Two edits the build called 100 % inert
+  were cast in game (Leviathan's sky panel, Fenrir's dust) and both were on screen. On a scenery page the line now
+  asks the draw census about that page and says what it saw; it says "inert" only where no draw reads the page.
+- **The two casts are quoted where the kit asks you to trust the draw census.** The `acknowledge_drawn_depth` and
+  `acknowledge_drawn_conflict` notes, and the refusal the second one lifts, now state what the game showed: bands at
+  the depth the census named, and a hatch with no bands on a page read at another depth than it is painted at.
+  They also carry a wider check made without any edit: stock casts of nine summons, whose every draw-census row
+  the game's own log confirms.
+
+### Fixed — `deploy_field`: a slot's revert script survives the worktree that wrote it
+- **A revert no longer dies with its worktree.** A deploy writes `revert_deploy_<id>.py`, and the next deploy of
+  that slot runs it first. The script imported the kit of the checkout that deployed it, so once that worktree
+  was removed it failed at the import, before touching anything, and the redeploy was refused as "possibly
+  half-reverted". A new script falls back to the kit beside the backups (the main repo's), and a deploy hands
+  the older scripts already on disk its own kit as the fallback. A pinned kit that still exists is still used.
+
 ### Added — `[[mechanism]]`: levers, lamps and bells that change the room
 - **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
   `--native` fork it can also play the donor's own tile animation), opens or closes walkmesh triangles, and sets a save

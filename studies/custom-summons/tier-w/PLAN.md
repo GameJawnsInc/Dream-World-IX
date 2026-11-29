@@ -758,7 +758,9 @@ scenery must be re-authored *together*.
   (`…\repaint-w6b\capture-logs\sfxmeshprobe.ef407-gain-zebra.2026-10-23.log`) agrees mechanically: the
   in-game timeline runs **19 frames ahead** of the headless one (Odin's offset again), and at that offset
   **121 of 121** in-game frames' DR_MOVE commands equal the headless ones move for move (0 at any other
-  offset); the (704,384) copy ran in-game f66–172 (headless f85–191) and the band's readers
+  offset; **the lead was the host's own** -- its request lacked the SFXRework flag, fixed 2026-11-28, and
+  this log now aligns at offset 0: `CAST-BATTERY.md`); the (704,384) copy ran in-game f66–172 (headless
+  f85–191 in the run of the day) and the band's readers
   (`00BABDC0`) drew after it on 104 of those frames. `raster.py calibrate --offset 19`: RX2 12/12 on the
   input-matched frames — 108 frames differ in their INPUT, the real battle's camera and targets not being
   the headless stage's. Still open on this item: nothing.
@@ -926,7 +928,8 @@ scenery must be re-authored *together*.
   - **Alignment: offset 0, both.** `raster.py calibrate` against the log: ef179 has 103 input-matched frames
     at offset 0 and 1–2 at ±1; ef226 has 214 at 0 and 57 at ±1. On those frames the port reproduces the
     in-game command buffer, 103 of 103 and 199 of 199 scored. The 19-frame lead (Odin's short cut, Shiva's
-    short cut) is not a property of every cast.
+    short cut) is not a property of every cast. (It was the host's own: `CAST-BATTERY.md`, *The cause of
+    the offset*.)
   - **The reader** is `channel_d_verdict.py`, calibrated first on the ef407 gain log, where the answer was
     known: `00BABDC0` at 8bpp HOLDS, 4bpp REFUTED. A UVR row is one mesh's u,v bound, and a mesh is a whole
     page and CLUT, so a page drawn across four cells is inside none of them (Leviathan's reads u 0–255,
@@ -937,8 +940,26 @@ scenery must be re-authored *together*.
     install held before the launch (another session's effect 353, 989 lines) is archived beside it.
   - **Not judged.** The owner has not looked. A still frame says the hatch is there and the bands are not;
     it does not say how either reads in motion.
-  - **Resting: STILL STAGED.** Both containers and bench rows 206/207 are in the install as they were, so
-    the owner can cast them without a deploy. `revert_channel_d_casts.py` is unrun.
+  - **Resting: REVERTED, on the owner's word, the same evening.** `revert_channel_d_casts.py` ran clean and
+    was then checked against the backups, not its own report: `FF9_Data\SpecialEffects` is gone again (it
+    held only ef179 and ef226), the 27 files 30301's revert restores are each byte-identical to their
+    `20261025-005304` pre-deploy backup, and `Actions.csv` is `a6bc2de3...`, rows 192-195. Against a
+    snapshot taken just before, `DictionaryPatch` lost exactly the two 30301 lines (`FieldScene`,
+    `MessageFile`) and `BattlePatch` exactly the 30301 block; 30300 stays registered. Checked first: every
+    file the bench revert overwrites whole still carried the staging deploy's own timestamp, so nothing
+    another session wrote was in its way (`JournalPatch` had a later one and identical bytes). Both specs
+    rebuild their pins from the repo, and bench rows 206/207 come back with a deploy of the bench. The SFX
+    probe is still armed in `Memoria.ini`, as it was before this staging.
+  **★★ FOLLOW-UP — THE CAST BATTERY: THE CENSUS AND THE HOST AGAINST THE GAME ON NINE EFFECTS, NOT TWO PAGES**
+  (record `CAST-BATTERY.md`; `cast_battery.py`, `cast_battery_score.py`). Log-only: stock casts through the
+  harness, no container edited, the s77 probe's log compared with the headless run and the census. 14 live
+  casts of nine summon effects: **324 of 324 census rows confirmed (222 distinct), none absent**, no textured
+  draw on the scenery surface without a row, the command buffer reproduced on 732 of 732 scored frames, one
+  one-frame key on Madeen the only key the game drew that headless did not. The frame offset is a constant
+  of the effect: 0 on seven, +19 on four (the three short cuts and Magic Hammer), +28 on Goblin Punch. A
+  split on `FixedCameraEffects` was predicted before two of the three sets were cast and Octopus refuted it;
+  the mechanism first written for it is retracted in the record. The cause is open, with four host
+  differences tried and none moving it. The bench was deployed for it and reverted after.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

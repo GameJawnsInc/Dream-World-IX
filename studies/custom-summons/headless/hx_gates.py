@@ -11,6 +11,7 @@ INPUTS (all local, none committed):
   * the extracted corpus ``<SCRATCH>\ef###.bytes`` (ef211, ef227, ef407)
   * the three archived in-game s53 Bahamut captures ``<SCRATCH>\inspect-r3\ef227.*.rows.csv``
   * the W3 retime pair named by ``<SCRATCH>\retime-w3\build_manifest.json`` (aligned + mis-retime)
+  * two cast-battery probe logs ``<SCRATCH>\repaint-w6b\capture-logs\sfxmeshprobe.cast-battery-set{2,3}...``
 
 THE GATES
   HX0  the staged plugin is the PINNED build (the offsets the slot/camera columns read are its own)
@@ -27,6 +28,10 @@ THE GATES
   HX5  ef407's scroll blits really run: (704,384) is rewritten from (704,256)
   HX6  the Phoenix dome mechanism: ef211's (704,384) is never sampled directly, it is blitted into
        (704,256), and the 8bpp page that samples (704,256) draws over exactly the blit's frames
+  HX7  THE REQUEST: the host draws exactly the frames the game drew -- Odin's short cut and Magic Hammer
+       (a player's casts) and Goblin Punch (an enemy's), first and last frame against the battery's logs.
+       Its falsifiers are the two wrong requests this host used to send: no skip-channel flag (the legacy
+       request: a caster burst from f5 and the cut 19 frames late) and a player cast as the enemy's caster
 """
 from __future__ import annotations
 
@@ -43,6 +48,13 @@ import sfx_host as H                            # noqa: E402
 CAPTURE_DIR = H.SCRATCH / "inspect-r3"
 RETIME_DIR = H.SCRATCH / "retime-w3"
 FRAMES_DIR = H.OUT_DIR / "gates"
+LOG_DIR = H.SCRATCH / "repaint-w6b" / "capture-logs"
+#: HX7 -- (effect, who cast it in the log, the cast-battery log that holds one cast of it)
+REQUEST_CASTS = [
+    (424, "player", LOG_DIR / "sfxmeshprobe.cast-battery-set3.2026-11-28.log"),
+    (130, "player", LOG_DIR / "sfxmeshprobe.cast-battery-set3.2026-11-28.log"),
+    (74, "enemy", LOG_DIR / "sfxmeshprobe.cast-battery-set2.2026-11-28.log"),
+]
 
 #: EF227-CHOREOGRAPHY.md's table of the archived s53 cast (and re-read from the captures by HX1):
 #: the effect camera's authored H installs, the creature's first drawn frame, the cast's last frame.
@@ -103,6 +115,28 @@ def run(ef: int, **kw) -> dict:
     return H.run_effect(ef, **kw)
 
 
+def log_span(path: Path, ef: int) -> Optional[Tuple[int, int]]:
+    """(first, last) frame of the FIRST cast of ``ef`` in an s48 probe log that carries a PRIM or STATE row
+    -- the frames the game drew. A frame number that goes backwards starts another cast."""
+    first = last = None
+    tag = (",%d," % ef)
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if not line.startswith(("PRIM,", "STATE,")) or not line[line.index(","):].startswith(tag):
+                continue
+            fr = int(line.split(",", 3)[2])
+            if last is not None and fr < last:
+                break
+            first = fr if first is None else first
+            last = fr
+    return None if first is None else (first, last)
+
+
+def drawn(res: dict) -> Optional[Tuple[int, int]]:
+    pf = res.get("prim_frames")
+    return (pf[0], pf[1]) if pf else None
+
+
 def from_58(changes, upto: int = HANDBACK_FRAME) -> List[Tuple[int, int]]:
     """The effect camera's H installs: from the f58 takeover, before the in-game hand-back (a headless
     run has none -- pass ``upto=None`` to compare two headless runs whose timelines are shifted)."""
@@ -117,7 +151,8 @@ def main() -> int:
         need(H.CORPUS / "ef407.bytes", "corpus container ef407"),
         need(CAPTURE_DIR, "archived s53 captures"),
         need(RETIME_DIR / "build_manifest.json", "W3 retime build manifest"),
-    ])
+    ] + [need(H.CORPUS / ("ef%03d.bytes" % ef), "corpus container ef%03d" % ef) for ef, _c, _l in REQUEST_CASTS]
+      + [need(log, "cast-battery probe log") for log in sorted({l for _e, _c, l in REQUEST_CASTS})])
     captures = sorted(CAPTURE_DIR.glob("ef227.*.rows.csv")) if CAPTURE_DIR.exists() else []
     if CAPTURE_DIR.exists() and not captures:
         record("INPUT", None, "no ef227.*.rows.csv capture in %s" % CAPTURE_DIR)
@@ -222,6 +257,22 @@ def main() -> int:
            "8bpp page on x704_y256 drawn over %s" % (dome_direct or "nothing",
                                                      blit and blit["from"], blit and blit["frames"],
                                                      page and page["frames"]))
+
+    # HX7 -- the request: the frames the game drew, and the two wrong requests that must not draw them
+    spans, got7 = {}, {}
+    for ef, caster, log in REQUEST_CASTS:
+        spans[ef] = log_span(log, ef)
+        got7[ef] = drawn(run(ef, caster=caster))
+    no_flag = drawn(run(424, mode="legacy"))                    # flgs = 0: the program's own channel runs
+    wrong_caster = drawn(run(74, caster="player"))              # an enemy's effect, cast by a player
+    hx7 = (all(spans[e] and got7[e] == spans[e] for e in spans)
+           and no_flag != spans[424] and wrong_caster != spans[74])
+    record("HX7", hx7, "headless draws %s; the game drew %s; without the skip-channel flag ef424 draws %s, and a "
+           "player casting ef074 draws %s -- the comparison %s both" % (
+               ", ".join("ef%03d f%s-%s" % ((e,) + (got7[e] or (None, None))) for e in got7),
+               ", ".join("ef%03d f%s-%s" % ((e,) + (spans[e] or (None, None))) for e in spans),
+               "f%s-%s" % (no_flag or (None, None)), "f%s-%s" % (wrong_caster or (None, None)),
+               "REJECTS" if (no_flag != spans[424] and wrong_caster != spans[74]) else "does NOT reject"))
 
     fails = [g for g, s, _ in results if s == "FAIL"]
     missing = [g for g, s, _ in results if s == "MISSING"]
