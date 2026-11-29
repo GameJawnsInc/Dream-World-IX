@@ -14,8 +14,12 @@ RX0  the staged plugin is the pinned build.
 RX1  INPUT: where the game and the headless host fed the renderer the same prim sequence (index +
      code), the first vertices agree up to Memoria's widescreen ``drOffsetX`` (+35, 0) -- the probe
      logs ``v + drOffset``; the headless screen is the 320-wide native one.
-RX2  BATCHING: on every input-matched frame the ported FrameBuilder reproduces the in-game command
-     buffer exactly (index, mesh key, triangle count).
+RX2  BATCHING: on every frame whose primitives match in sequence AND depth the ported FrameBuilder
+     reproduces the in-game command buffer exactly (index, mesh key, triangle count). Sequence alone is
+     not enough: a mesh's place in the buffer is its key's FIRST primitive, and two particles of one code
+     at different depths trade places without changing the row sequence (``raster.input_match``). Until
+     the host sent the SFXRework request few frames matched and none showed it; with it, ONE of 877
+     same-sequence frames (Phoenix f88, 25 primitives at other depths) has two meshes the other way round.
 RX3  FALSIFIER: the same comparison with the WRONG render order (Bahamut with Add drawn before Opa)
      must fail -- RX2 can tell a wrong port from a right one. (A wrong SUB order is NOT a falsifier
      here: the input-matched Bahamut frames carry no subtract meshes, so it cannot fail -- the first
@@ -147,13 +151,18 @@ def rx1_rx2(reports) -> tuple:
             d = c["rx2"].get("differ", 0)
             matched += m + d
             agree += m
-            lines.append("ef%03d %-44s cast %d: %3d/%3d input-matched frames, command buffer %d/%d"
-                         % (effect, Path(log).name[:44], c["cast"], c["rx1"].get("match", 0), c["frames"], m, m + d))
+            loose = c["rx2"].get("depths_differ_differ", 0)
+            lines.append("ef%03d %-44s cast %d: %3d/%3d frames match in sequence, %3d in depth too; command "
+                         "buffer %d/%d%s"
+                         % (effect, Path(log).name[:44], c["cast"], c["rx1"].get("match", 0), c["frames"],
+                            c["rx1"].get("match_depth", 0), m, m + d,
+                            "" if not loose else " (+%d same-sequence frame(s) at other depths differ)" % loose))
     rx1 = total > 0 and exact / total >= RX1_MIN_EXACT and near / total >= RX1_MIN_NEAR
     rx1_msg = "%d first vertices on input-matched frames: %.1f%% at exactly (+%d,0), %.1f%% within 2 px" % (
         total, 100.0 * exact / max(1, total), WIDESCREEN_DX, 100.0 * near / max(1, total))
     rx2 = matched > 0 and agree == matched
-    rx2_msg = "%d/%d input-matched frames reproduce the in-game command buffer exactly" % (agree, matched)
+    rx2_msg = "%d/%d frames matched in sequence and depth reproduce the in-game command buffer exactly" % (
+        agree, matched)
     return (rx1, rx1_msg), (rx2, rx2_msg), lines
 
 

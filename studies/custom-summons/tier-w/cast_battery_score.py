@@ -6,15 +6,21 @@ needs an edit or an eye:
 
   ALIGNMENT   at which frame offset does the game's primitive stream equal the headless host's, and on how
               many frames?  (`raster.calibrate`'s RX1, scanned over offsets instead of taken at one.)  At
-              that offset, does the renderer port reproduce the game's command buffer (RX2)?
+              that offset, does the renderer port reproduce the game's command buffer (RX2)?  The command
+              buffer is scored where the primitives match in sequence AND depth (`raster.input_match`).
   KEYS        is the set of texture keys the game drew the set the headless run drew?  A key is a page, a
               depth and a CLUT, so equal sets mean no draw in the game read a page another way.
   CENSUS      for every row of the kit's draw census (`summons/draw_census.py`: page cell, depth, CLUT), did
               a draw in the game read that cell at that depth through that CLUT?  And the other way: is
               there a textured draw in the game the census has no row for?
 
-    py cast_battery_score.py --log <sfxmeshprobe.log> --ef 227
+    py cast_battery_score.py --log <sfxmeshprobe.log> --ef 227 [--caster player|enemy|auto]
     py cast_battery_score.py --log <sfxmeshprobe.log> --all --out C:\\gd\\SCRATCH\\summon-format\\headless\\cast-battery\\<run>
+
+WHO CAST IT.  The log does not say, and it matters: an enemy's effect waits on the engine's start signal and
+runs on its own timeline (`sfx_host.CASTERS`).  `--caster auto` (the default) scores the effect as a player's
+cast, and when a cast does not align at offset 0 scores it again as an enemy's in a second process and
+keeps, cast by cast, whichever aligns better.  The caster kept is in the JSON and the table.
 
 WHAT THE LOG CAN AND CANNOT SAY.  A UVR row is one mesh key's u,v BOUND on one frame, and a mesh key is a whole
 page and CLUT.  So a census row is CONFIRMED when a mesh at its depth and CLUT has a bound that touches its cell,
@@ -106,21 +112,26 @@ def align(cast: dict, prim_log: dict, cmds: dict) -> dict:
     best = ranked[0][0]
     rx2 = Counter()
     first_miss = None
+    depth_matched = 0
     for f in sorted(cast):
+        # the command buffer is judged where both sides fed the renderer the same primitives: same row
+        # sequence AND same depths (two particles of one code at other depths trade places unseen)
+        same, depth = R.input_match(cast[f], prim_log[f + best]) if (f + best) in prim_log else (False, False)
+        depth_matched += int(depth and bool(cast[f]["prims"]))
         gm = [(i, k, t) for i, k, t in cast[f]["meshes"]]
         if not gm:
             continue
-        same = h_seq.get(f + best) == g_seq[f]
         hm = cmds.get(f + best, [])
         bucket = "match" if gm == hm else "differ"
-        if not same:
-            rx2["unscored_" + bucket] += 1
+        if not depth:
+            rx2[("depths_differ_" if same else "unscored_") + bucket] += 1
             continue
         rx2[bucket] += 1
         if bucket == "differ" and first_miss is None:
             first_miss = {"frame": f, "ingame": gm[:6], "headless": hm[:6]}
     with_prims = sum(1 for f in cast if cast[f]["prims"])
-    return {"offset": best, "matched_frames": ranked[0][1], "frames_with_prims": with_prims,
+    return {"offset": best, "matched_frames": ranked[0][1], "depth_matched_frames": depth_matched,
+            "frames_with_prims": with_prims,
             "runner_up": {"offset": ranked[1][0], "matched_frames": ranked[1][1]},
             "scan_top": [{"offset": o, "matched_frames": n} for o, n in ranked[:4]],
             "rx2": dict(rx2), "rx2_first_miss": first_miss}
@@ -220,7 +231,7 @@ def census(effect: int, rows: list[dict]) -> dict:
 
 
 # ---------------------------------------------------------------- one effect
-def score(log: Path, effect: int, container: str | None) -> dict:
+def score(log: Path, effect: int, container: str | None, caster: str = "player") -> dict:
     import raster as R
     import sfx_host as H
     casts = [c for c in R.read_probe_log(log, effect) if c]
@@ -232,11 +243,13 @@ def score(log: Path, effect: int, container: str | None) -> dict:
     def keep(f, screen, cs, stats):
         cmds[f] = [(i, "%08X" % c.mesh.key, len(c.mesh.tris)) for i, c in enumerate(cs) if c.kind == "mesh"]
 
-    res = R.run(bdir, blob, effect, frames=set(), max_frames=8000, on_frame=keep, keep_prims=True)
+    res = R.run(bdir, blob, effect, frames=set(), max_frames=8000, on_frame=keep, keep_prims=True, caster=caster)
+    drawn = sorted(f for f, hp in res["prim_log"].items() if hp)
     doc = {"effect": effect, "log": str(log), "container": source, "headless_frames": res["frames"], "casts": []}
     for i, cast in enumerate(casts):
         fs = sorted(cast)
-        rep = {"cast": i, "frames": [fs[0], fs[-1], len(fs)]}
+        rep = {"cast": i, "frames": [fs[0], fs[-1], len(fs)], "caster": caster,
+               "headless_drawn": [drawn[0], drawn[-1], len(drawn)] if drawn else None}
         rep["align"] = align(cast, res["prim_log"], cmds)
         # MESH and UVR rows are written by SFXDataMesh.Runtime.Render, the LIVE path (`LoadSFX ... UseCamera=True`).
         # An effect its sequence loads without the camera is PRE-RECORDED (LoadSFXRawLoop): the probe sees its
@@ -254,8 +267,11 @@ def say(doc: dict) -> None:
     for c in doc["casts"]:
         a = c["align"]
         rx2 = a["rx2"]
-        print("ef%03d cast %d: frames %d-%d (%d), headless %d frames" % (doc["effect"], c["cast"] + 1, *c["frames"],
-                                                                        doc["headless_frames"]))
+        hd = c.get("headless_drawn")
+        print("ef%03d cast %d: frames %d-%d (%d), headless %d frames%s, scored as %s cast"
+              % (doc["effect"], c["cast"] + 1, *c["frames"], doc["headless_frames"],
+                 "" if not hd else " (drawing %d-%d)" % (hd[0], hd[1]),
+                 "an enemy's" if c.get("caster") == "enemy" else "a player's"))
         if not c.get("meshes_logged", True):
             print("  ALIGN   offset %+d: %d of %d frames with primitives match the headless stream exactly "
                   "(next best %+d: %d)"
@@ -266,10 +282,13 @@ def say(doc: dict) -> None:
             continue
         k, cz = c["keys"], c["census"]
         print("  ALIGN   offset %+d: %d of %d frames with primitives match the headless stream exactly "
-              "(next best %+d: %d); command buffer %d of %d scored%s"
+              "(next best %+d: %d), %d in depth too; command buffer %d of %d scored%s%s"
               % (a["offset"], a["matched_frames"], a["frames_with_prims"], a["runner_up"]["offset"],
-                 a["runner_up"]["matched_frames"], rx2.get("match", 0), rx2.get("match", 0) + rx2.get("differ", 0),
-                 "" if not a["rx2_first_miss"] else ", first miss f%d" % a["rx2_first_miss"]["frame"]))
+                 a["runner_up"]["matched_frames"], a.get("depth_matched_frames", 0), rx2.get("match", 0),
+                 rx2.get("match", 0) + rx2.get("differ", 0),
+                 "" if not a["rx2_first_miss"] else ", first miss f%d" % a["rx2_first_miss"]["frame"],
+                 "" if not rx2.get("depths_differ_differ") else
+                 " (+%d same-sequence frame(s) at other depths differ)" % rx2["depths_differ_differ"]))
         print("  KEYS    %d in game, %d headless, %d shared; in-game only %d; headless only %d (%d inside the "
               "cast's frames)"
               % (k["ingame"], k["headless"], k["both"], len(k["ingame_only"]), len(k["headless_only"]),
@@ -293,29 +312,44 @@ def say(doc: dict) -> None:
 
 def table(dirs: list[str]) -> int:
     """One markdown row per scored cast in ``dirs`` (each a folder of efNNN.json): counts only."""
-    print("| effect | scored from | cast frames | offset | frames matched | command buffer | keys in game / shared "
-          "/ in-game only | census rows confirmed | page-only | absent | no census row |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| effect | scored from | cast frames | headless draws | offset | frames matched | in depth too "
+          "| command buffer | keys in game / shared / in-game only / headless only | census rows confirmed "
+          "| page-only | absent | no census row |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     tot: Counter = Counter()
     for d in dirs:
         for f in sorted(Path(d).glob("ef*.json")):
             doc = json.loads(f.read_text(encoding="utf-8"))
             for c in doc["casts"]:
                 a = c["align"]
+                who = "ef%03d%s" % (doc["effect"], " (enemy)" if c.get("caster") == "enemy" else "")
+                hd = c.get("headless_drawn") or [0, 0]
+                tot["frames"] += a["frames_with_prims"]
+                tot["seq"] += a["matched_frames"]
+                tot["depth"] += a.get("depth_matched_frames", 0)
+                tot["offset0" if a["offset"] == 0 else "offset_other"] += 1
+                tot["same_span" if (hd[0], hd[1]) == (c["frames"][0] + a["offset"], c["frames"][1] + a["offset"])
+                    else "other_span"] += 1
                 if not c.get("meshes_logged", True):
-                    print("| ef%03d | %s | %d-%d | %+d | %d of %d | pre-recorded: no mesh rows | - | - | - | - | - |"
-                          % (doc["effect"], Path(d).name, c["frames"][0], c["frames"][1], a["offset"],
-                             a["matched_frames"], a["frames_with_prims"]))
+                    print("| %s | %s | %d-%d | %d-%d | %+d | %d of %d | %d | pre-recorded: no mesh rows | - | - | - "
+                          "| - | - |"
+                          % (who, Path(d).name, c["frames"][0], c["frames"][1], hd[0], hd[1], a["offset"],
+                             a["matched_frames"], a["frames_with_prims"], a.get("depth_matched_frames", 0)))
                     tot["prerecorded"] += 1
                     continue
                 k, cz = c["keys"], c["census"]
                 t = cz["tally"]
                 rx = a["rx2"]
-                print("| ef%03d | %s | %d-%d | %+d | %d of %d | %d of %d | %d / %d / %d | %d of %d | %d | %d | %d |"
-                      % (doc["effect"], Path(d).name, c["frames"][0], c["frames"][1], a["offset"], a["matched_frames"],
-                         a["frames_with_prims"], rx.get("match", 0), rx.get("match", 0) + rx.get("differ", 0),
-                         k["ingame"], k["both"], len(k["ingame_only"]), t.get("confirmed", 0), cz["rows"],
+                print("| %s | %s | %d-%d | %d-%d | %+d | %d of %d | %d | %d of %d | %d / %d / %d / %d | %d of %d "
+                      "| %d | %d | %d |"
+                      % (who, Path(d).name, c["frames"][0], c["frames"][1], hd[0], hd[1], a["offset"],
+                         a["matched_frames"], a["frames_with_prims"], a.get("depth_matched_frames", 0),
+                         rx.get("match", 0), rx.get("match", 0) + rx.get("differ", 0),
+                         k["ingame"], k["both"], len(k["ingame_only"]), len(k["headless_only"]),
+                         t.get("confirmed", 0), cz["rows"],
                          t.get("page-only", 0), t.get("absent", 0), len(cz["unexplained"])))
+                tot["headless_only"] += len(k["headless_only"])
+                tot["loose_differ"] += rx.get("depths_differ_differ", 0)
                 tot["casts"] += 1
                 tot["rows"] += cz["rows"]
                 for v in ("confirmed", "page-only", "absent"):
@@ -326,11 +360,45 @@ def table(dirs: list[str]) -> int:
                 tot["rx2_n"] += rx.get("match", 0) + rx.get("differ", 0)
     print()
     print("%d live casts (+%d pre-recorded, aligned only): census %d of %d rows confirmed (%d page-only, %d absent); "
-          "%d in-game textured group(s) with no census row; %d in-game-only key(s); command buffer %d of %d scored "
-          "frames"
+          "%d in-game textured group(s) with no census row; %d in-game-only key(s), %d headless-only; command "
+          "buffer %d of %d scored frames (+%d same-sequence frame(s) at other depths that differ)"
           % (tot["casts"], tot["prerecorded"], tot["confirmed"], tot["rows"], tot["page-only"], tot["absent"],
-             tot["unexplained"], tot["ingame_only"], tot["rx2"], tot["rx2_n"]))
+             tot["unexplained"], tot["ingame_only"], tot["headless_only"], tot["rx2"], tot["rx2_n"],
+             tot["loose_differ"]))
+    print("offset 0 on %d of %d casts; headless draws exactly the cast's frames on %d; %d of %d frames match in "
+          "sequence, %d in depth too"
+          % (tot["offset0"], tot["offset0"] + tot["offset_other"], tot["same_span"], tot["seq"], tot["frames"],
+             tot["depth"]))
     return 0
+
+
+JSON_TAG = "CBSJSON "
+
+
+def _score_child(log: Path, effect: int, container: str | None, caster: str) -> dict | None:
+    """``score`` in a second process (the plugin is deterministic only from a fresh one)."""
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--log", str(log), "--ef", str(effect), "--caster", caster,
+           "--json-stdout"]
+    if container:
+        cmd += ["--container", container]
+    cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    for line in cp.stdout.splitlines():
+        if line.startswith(JSON_TAG):
+            return json.loads(line[len(JSON_TAG):])
+    return None
+
+
+def _alignment(c: dict) -> tuple:
+    a = c["align"]
+    return (a["offset"] == 0, a["matched_frames"])
+
+
+def keep_better(doc: dict, other: dict | None) -> dict:
+    """Cast by cast, the scoring whose caster aligns better: offset 0 first, then more matched frames."""
+    if other is None:
+        return doc
+    doc["casts"] = [b if _alignment(b) > _alignment(a) else a for a, b in zip(doc["casts"], other["casts"])]
+    return doc
 
 
 def main(argv=None) -> int:
@@ -341,6 +409,10 @@ def main(argv=None) -> int:
     ap.add_argument("--ef", type=int)
     ap.add_argument("--all", action="store_true", help="every effect in the log that has a stock container")
     ap.add_argument("--container", help="score against this container instead of the stock one")
+    ap.add_argument("--caster", choices=("auto", "player", "enemy"), default="auto",
+                    help="who cast it (the log does not say); auto = a player, re-scored as an enemy's where a "
+                         "cast does not align at offset 0")
+    ap.add_argument("--json-stdout", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--out", help="a SCRATCH folder for efNNN.json")
     a = ap.parse_args(argv)
     log = Path(a.log)
@@ -352,7 +424,10 @@ def main(argv=None) -> int:
             if not (H.CORPUS / ("ef%03d.bytes" % ef)).exists():
                 print("ef%03d: %d rows, no stock container in the corpus -- skipped" % (ef, n))
                 continue
-            cmd = [sys.executable, str(Path(__file__).resolve()), "--log", str(log), "--ef", str(ef)]
+            cmd = [sys.executable, str(Path(__file__).resolve()), "--log", str(log), "--ef", str(ef),
+                   "--caster", a.caster]
+            if a.container:
+                cmd += ["--container", a.container]
             if out:
                 cmd += ["--out", str(out)]
             cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -363,7 +438,13 @@ def main(argv=None) -> int:
         return rc
     if a.ef is None:
         ap.error("--ef or --all")
-    doc = score(log, a.ef, a.container)
+    doc = score(log, a.ef, a.container, "player" if a.caster == "auto" else a.caster)
+    if a.json_stdout:
+        print(JSON_TAG + json.dumps(doc))
+        return 0
+    if a.caster == "auto" and any(c["align"]["offset"] != 0 or not c["align"]["matched_frames"]
+                                  for c in doc["casts"]):
+        doc = keep_better(doc, _score_child(log, a.ef, a.container, "enemy"))
     say(doc)
     if out:
         out.mkdir(parents=True, exist_ok=True)
