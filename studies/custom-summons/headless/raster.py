@@ -1602,7 +1602,8 @@ def routes_main(a) -> int:
     previous frame, GENERATED = the render target, BACKGROUND = the ground capture)."""
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
-    out = H._refuse_repo_path(Path(a.out))
+    out = H._refuse_repo_path(Path(a.out) if a.out else
+                              RASTER_DIR / ("screen-skip-channel" if a.draw else "routes-skip-channel"))
     out.mkdir(parents=True, exist_ok=True)
     ids = [int(x) for x in a.only.split(",")] if a.only else H.corpus_ids()
     me = str(Path(__file__).resolve())
@@ -1611,12 +1612,16 @@ def routes_main(a) -> int:
 
     def one(e):
         dest = out / ("ef%03d" % e)
+        if a.resume and (dest / "summary.json").exists():
+            # a container's run is deterministic and its summary is written whole at the end, so one on
+            # disk IS the run: --resume re-runs only the containers that have none (a timeout, a kill)
+            return e, json.loads((dest / "summary.json").read_text(encoding="utf-8"))
         cmd = [sys.executable, "-I", me, "run", "--ef", str(e)] + ([] if a.draw else ["--no-draw"]) + \
               (["--trace"] if a.draw else []) + ["--out", str(dest)]
         if a.bin:
             cmd += ["--bin", a.bin]
         try:
-            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
         except subprocess.TimeoutExpired:
             return e, {"error": "timeout"}
         if cp.returncode != 0:
@@ -1679,13 +1684,20 @@ def main(argv=None) -> int:
     op = sub.add_parser("routes", help="every corpus container: where each texture key really reads from")
     op.add_argument("--jobs", type=int, default=6)
     op.add_argument("--only", help="comma-separated effect ids")
-    op.add_argument("--out", default=str(RASTER_DIR / "routes"))
+    op.add_argument("--out", help="output folder (SCRATCH only; default raster/routes-skip-channel, or "
+                                  "raster/screen-skip-channel with --draw -- the folders the tier-w gates "
+                                  "read; raster/routes and raster/screen are the old host's, kept)")
     op.add_argument("--bin")
     op.add_argument("--control", action="store_true",
                     help="run only the falsifier (ef429 with its target suppressed) into OUT/control.json")
     op.add_argument("--draw", action="store_true",
                     help="draw every frame to the screen too (slow): each summary.json then holds "
                          "visible_cells / visible_cell_cluts -- the SCREEN census")
+    op.add_argument("--resume", action="store_true",
+                    help="keep every container whose summary.json is already in OUT and run only the rest")
+    op.add_argument("--timeout", type=float, default=1200.0,
+                    help="seconds one container may take (the longest, ef381, needs more than the default "
+                         "when --draw shares the machine with anything else)")
     cp = sub.add_parser("calibrate", help="the RX gates vs an in-game s48 probe log")
     cp.add_argument("--ef", type=int, required=True)
     cp.add_argument("--log", required=True)

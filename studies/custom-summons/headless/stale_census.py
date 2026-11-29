@@ -1,6 +1,6 @@
 r"""THE REFRESH CENSUS -- does what a VRAM copy writes ever reach the texture the screen samples?
 
-    py -I stale_census.py                  # every corpus container, 6 children -> SCRATCH raster/stale/
+    py -I stale_census.py                  # every corpus container, 6 children -> SCRATCH raster/stale-skip-channel/
     py -I stale_census.py --only 407,38    # a few
     py -I stale_census.py --control        # the falsifier only (ef407, see below)
 
@@ -51,7 +51,10 @@ from ff9mapkit.summons import scroll_blit as SB           # noqa: E402
 
 assert os.path.normcase(SB.__file__).startswith(os.path.normcase(str(_REPO / "ff9mapkit"))), SB.__file__
 
-OUT = H.OUT_DIR / "raster" / "stale"
+#: the census made under the SFXRework request (``sfx_host.REQ_SKIP_CHANNEL``).  ``raster/stale`` beside
+#: it is the census the old host wrote (the program's own channel counted, frames up to 21 late): kept,
+#: never overwritten.
+OUT = H.OUT_DIR / "raster" / "stale-skip-channel"
 CONTROL = (407, 640)                                      # effect, the column whose ClearKey is suppressed
 
 
@@ -135,12 +138,13 @@ def main(argv=None) -> int:
                     help="re-join the SAVED runs to the current scroll-blit table (no plugin run): the "
                          "tracker stamps every DR_MOVE whatever issued it, so a table that gains rows "
                          "needs no new run")
+    ap.add_argument("--out", default=str(OUT), help="output folder (SCRATCH only; default %(default)s)")
     ap.add_argument("--child", nargs=2, metavar=("EF", "OUT"), help=argparse.SUPPRESS)
     ap.add_argument("--no-clear-column", type=int, default=-1, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.child:
         return child(int(a.child[0]), a.child[1], a.no_clear_column)
-    out = H._refuse_repo_path(OUT)
+    out = H._refuse_repo_path(Path(a.out))
     out.mkdir(parents=True, exist_ok=True)
 
     ef, col = CONTROL

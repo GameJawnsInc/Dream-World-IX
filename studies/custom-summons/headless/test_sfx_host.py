@@ -306,6 +306,15 @@ def test_outputs_never_land_in_the_repository(tmp_path):
     assert H._refuse_repo_path(tmp_path / "x.json") == (tmp_path / "x.json").resolve()
 
 
+def test_a_census_never_lands_on_another_requests_census():
+    """One folder per request: the bare ``census.json`` in OUT_DIR is the old host's (the program's own
+    channel run first) and no census a current host can make writes there."""
+    dirs = {(m, c): H.census_dir(m, c) for m in ("rework", "legacy") for c in sorted(H.CASTERS)}
+    assert all(d != H.OUT_DIR and d.parent == H.OUT_DIR for d in dirs.values())
+    assert dirs[("rework", "player")] != dirs[("rework", "enemy")] != dirs[("legacy", "player")]
+    assert dirs[("rework", "player")].name == "census-skip-channel"      # what tier-w/census_dirs.py reads
+
+
 def test_gate_parsers(tmp_path):
     cap = tmp_path / "ef227.rows.csv"
     m = ",".join(["1"] * 12)
