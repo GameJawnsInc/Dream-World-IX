@@ -7,10 +7,11 @@ target's feeders no depth.  The routes census MEASURES the depth each feeder is 
 run with the CLUT recorded per fragment says which palette -- so CHANNEL D (``"drawn"``) hands such a
 cell out at that depth, behind ``acknowledge_drawn_depth`` + ``expect_bpp``.  This runner checks it:
 
-D1  THE RE-DERIVATION.  The feeds census on disk (SCRATCH ``headless/raster/feeds``: the 66 target
-    containers, 0 errors) reproduces ``render_target._FEED_ROWS`` row for row -- the same run, again --
-    and its per-fragment CLUT split reproduces ``_FEED_CLUT_ROWS`` row for row, each feed's split
-    summing to the feed.
+D1  THE RE-DERIVATION.  The feeds censuses on disk (``census_dirs.FEEDS``: the 66 target containers,
+    0 errors, one census per ROLL of the effect programs' dice) reproduce ``render_target._FEED_ROWS``
+    row for row -- the same run, again -- and their per-fragment CLUT split reproduces
+    ``_FEED_CLUT_ROWS`` row for row, each feed's split summing to the feed; and no feed and no CLUT of
+    one depends on the roll.
 D2  THE CALIBRATION ("diff the two before trusting either", headless README).  Every scenery feed
     cell against the static edit surface: where both speak, how often the depths agree, and every
     contradiction BY NAME; where only the census speaks, by refusal class.  Pinned.
@@ -55,8 +56,11 @@ _REPO = os.path.normpath(os.path.join(_HERE, "..", "..", ".."))
 assert os.path.normcase(os.path.abspath(RT.__file__)).startswith(
     os.path.normcase(os.path.join(_REPO, "ff9mapkit"))), RT.__file__
 
-CORPUS = r"C:\gd\SCRATCH\summon-format"
-FEEDS = os.path.join(CORPUS, "headless", "raster", "feeds")
+import census_dirs as CD                                          # noqa: E402
+
+CORPUS = CD.CORPUS
+#: roll 0's feeds census (the fresh process); every roll's is ``CD.FEEDS``
+FEEDS = CD.FEEDS[0]
 PRERUN = os.path.join(_HERE, "drawn_feed_prerun.py")
 
 # THE PINS, measured by this runner's own walk
@@ -110,24 +114,58 @@ def _cell(k: str):
 
 
 # --------------------------------------------------------------------------- D1
-def d1_rederive() -> None:
-    with open(os.path.join(FEEDS, "routes.json"), encoding="utf-8") as fh:
+#: the tables' own row order: the census's cell and CLUT names, as strings
+_FEED_ORDER = (lambda k: (k[0], "x%d_y%d@%d" % k[1:]))
+_CLUT_ORDER = (lambda k: (k[0], "x%d_y%d@%d" % k[1:4], "x%d_y%d" % k[4:]))
+#: per table, the keys some roll of the census has and another lacks (filled by :func:`rederive`)
+UNSTEADY: dict = {}
+#: ``(containers, errors)`` of every roll's census, roll 0 first
+ROLL_DOCS: List[tuple] = []
+
+
+def rederive(folders=None):
+    """``(roll 0's census doc, feed rows, CLUT rows)`` -- read off the feeds censuses on disk
+    (``census_dirs.FEEDS``, one per roll of the dice), never through `render_target`: the union over the
+    rolls, a row being the first roll's that has it.  D1 compares them with the shipped tables and checks
+    that no key depends on the roll; ``regen_census_tables.py`` writes the CLUT split."""
+    per = [rederive_roll(f) for f in (folders if folders is not None else CD.FEEDS)]
+    UNSTEADY.clear()
+    UNSTEADY.update(feed=CD.unsteady([p[1] for p in per], 4), clut=CD.unsteady([p[2] for p in per], 6))
+    del ROLL_DOCS[:]
+    ROLL_DOCS.extend(({int(e[2:]) for e in p[0]["rows"]},
+                      sorted(e for e, r in p[0]["rows"].items() if "error" in r)) for p in per)
+    return (per[0][0], CD.union([p[1] for p in per], 4, mask=False, key=_FEED_ORDER),
+            CD.union([p[2] for p in per], 6, mask=False, key=_CLUT_ORDER))
+
+
+def rederive_roll(folder: str):
+    """ONE roll's feeds census: ``(census doc, feed rows, CLUT rows)``."""
+    with open(os.path.join(folder, "routes.json"), encoding="utf-8") as fh:
         doc = json.load(fh)
-    errs = sorted(e for e, r in doc["rows"].items() if "error" in r)
     feed, clut = [], []
     for e in sorted(doc["rows"]):
         ef = int(e[2:])
-        with open(os.path.join(FEEDS, e, "summary.json"), encoding="utf-8") as fh:
+        with open(os.path.join(folder, e, "summary.json"), encoding="utf-8") as fh:
             s = json.load(fh)
         for c, v in sorted(s["render_target_cells"].items()):
             feed.append((ef,) + _cell(c) + (v["pixels"], v["n_frames"]))
         for c, d in sorted(s["render_target_cell_cluts"].items()):
             for k, n in sorted(d.items()):
                 clut.append((ef,) + _cell(c) + _cell(k) + (n,))
-    print("   feeds census: %d containers, %d errors; %d feeds, %d CLUT rows"
-          % (doc["containers"], len(errs), len(feed), len(clut)))
+    return doc, feed, clut
+
+
+def d1_rederive() -> None:
+    doc, feed, clut = rederive()
+    errs = sorted(e for e, r in doc["rows"].items() if "error" in r)
+    print("   feeds census: %d roll(s) of %d containers, %d errors on roll 0; %d feeds, %d CLUT rows"
+          % (len(ROLL_DOCS), doc["containers"], len(errs), len(feed), len(clut)))
+    print("   keys some roll has and another lacks: %s"
+          % ({k: v for k, v in UNSTEADY.items() if v} or "none -- the feeds do not depend on the dice"))
     chk("D1 the feeds census covers the 66 target containers, 0 errors",
         ({int(e[2:]) for e in doc["rows"]}, errs), (set(RT.TARGETS), []))
+    chk("D1 ...on every roll", ROLL_DOCS, [(set(RT.TARGETS), [])] * len(CD.FEEDS))
+    chk("D1 no feed and no CLUT of one depends on the roll", UNSTEADY, {"feed": [], "clut": []})
     chk("D1 the feeds reproduce _FEED_ROWS, ROW FOR ROW", tuple(feed), RT._FEED_ROWS)
     chk("D1 the CLUT split reproduces _FEED_CLUT_ROWS, ROW FOR ROW", tuple(clut), RT._FEED_CLUT_ROWS)
     sums = Counter()

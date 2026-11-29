@@ -177,6 +177,35 @@ def signal_start(dll, req) -> None:
         dll.SFX_SendIntData(9, 0, 0, 0)
 
 
+# ============================================================== the dice (the programs' random generator)
+#: An effect program draws its random numbers from ONE generator: the ANSI C ``rand()`` LCG, inlined, on a
+#: state word in the plugin's data (tier-r ``CALLBACK-OPS.md``, HLE ops 48 / 49 / 50). The word loads as 0
+#: and nothing reseeds it between effects, so in a battle an effect starts from whatever the effects before
+#: it left. This is the word's RVA in the pinned x64 build (``seed_probe.py calibrate`` is its check).
+SEED_RVA = 0x3231DC
+LCG_A, LCG_C = 1103515245, 12345
+
+
+def roll_seed(roll: int, initial: int = 0) -> int:
+    """The generator's state for ROLL ``roll``. Roll 0 is the word as the DLL loads it: a fresh process,
+    which in game is the first effect a launch plays -- and from 0 the generator's first value is 0, so
+    roll 0 always rolls low first. Rolls 1.. are spread over the 32-bit state space, the same on every run."""
+    return initial if roll == 0 else (roll * 0x9E3779B9) & 0xFFFFFFFF
+
+
+def set_roll(dll, bin_dir, roll: int) -> Optional[int]:
+    """Put the generator at ROLL ``roll``: call it after ``SFX_InitBattle`` and before ``SFX_Play``.
+    Roll 0 touches nothing. Any other roll needs the pinned build, because the word is addressed by RVA.
+    Returns the word as set (None for roll 0)."""
+    if not roll:
+        return None
+    if _sha256(Path(bin_dir) / PLUGIN) not in PINNED_BUILDS:
+        raise SystemExit("--roll needs the pinned plugin build: the generator's state word is an RVA")
+    word = C.c_uint32.from_address(dll._handle + SEED_RVA)
+    word.value = roll_seed(roll, word.value)
+    return word.value
+
+
 # ============================================================== VRAM (1024 x 512 halfwords)
 class Vram:
     W, H = 1024, 512
@@ -896,9 +925,20 @@ def corpus_ids(corpus: Path = CORPUS) -> List[int]:
     return out
 
 
+def census_dir(mode: str = "rework", caster: str = "player") -> Path:
+    """Where a census of this request lives.  One folder per request, so no run overwrites another's:
+    ``census-skip-channel`` is the SFXRework request as a player casts (what the tier-w gates read),
+    ``-enemy`` the same as an enemy casts, ``census-legacy`` the SFXRework=0 request.  The bare
+    ``census.json`` in :data:`OUT_DIR` is the census the host wrote before it sent the skip-channel flag
+    (the program's own channel run first): kept as it was, never written again."""
+    if mode != "rework":
+        return OUT_DIR / "census-legacy"
+    return OUT_DIR / ("census-skip-channel" + ("" if caster == "player" else "-" + caster))
+
+
 def census(ids: Sequence[int], *, jobs: int = 4, timeout: float = 120.0, mode: str = "rework", motion_frames: int = 1,
-           out_dir: Path = OUT_DIR, bin_dir: Optional[str] = None, progress=print, caster: str = "player") -> dict:
-    out_dir = _refuse_repo_path(out_dir)
+           out_dir: Optional[Path] = None, bin_dir: Optional[str] = None, progress=print, caster: str = "player") -> dict:
+    out_dir = _refuse_repo_path(Path(out_dir) if out_dir is not None else census_dir(mode, caster))
     out_dir.mkdir(parents=True, exist_ok=True)
     bdir, sha = resolve_bin(bin_dir)
     rows: Dict[int, dict] = {}
@@ -982,7 +1022,7 @@ def main(argv=None) -> int:
     cp.add_argument("--motion-frames", type=int, default=1, help="legacy mode only")
     cp.add_argument("--caster", choices=sorted(CASTERS), default="player")
     cp.add_argument("--only", help="comma-separated effect ids")
-    cp.add_argument("--out", default=str(OUT_DIR))
+    cp.add_argument("--out", help="output folder (SCRATCH only; default: census_dir(mode, caster))")
     cp.add_argument("--bin")
     a = ap.parse_args(argv)
     if a.cmd == "stage":
@@ -1002,8 +1042,9 @@ def main(argv=None) -> int:
     if a.cmd == "census":
         ids = [int(x) for x in a.only.split(",")] if a.only else corpus_ids()
         doc = census(ids, jobs=a.jobs, timeout=a.timeout, mode=a.mode, motion_frames=a.motion_frames,
-                     out_dir=Path(a.out), bin_dir=a.bin, caster=a.caster)
-        print("census: %d containers  %s  -> %s" % (doc["containers"], doc["outcomes"], a.out))
+                     out_dir=Path(a.out) if a.out else None, bin_dir=a.bin, caster=a.caster)
+        print("census: %d containers  %s  -> %s" % (doc["containers"], doc["outcomes"],
+                                                    a.out or census_dir(a.mode, a.caster)))
         return 0
     return 2
 

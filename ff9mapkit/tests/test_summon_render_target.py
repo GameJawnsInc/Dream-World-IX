@@ -16,6 +16,7 @@ The table itself is a cache of a measurement; its re-derivation lives in
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 
 import pytest
@@ -220,7 +221,7 @@ def test_the_report_never_reads_clean_on_a_never_vram_cell(census):
 @needs_corpus
 def test_every_default_surface_15bpp_cell_of_ef446_refuses(tmp_path):
     """ef446 is the cast whose cyan 15bpp bands showed as a salmon checker: its 15bpp page reads the
-    target from f60. Every 15bpp cell its default surface hands out refuses at build, by name."""
+    target from f41 of a player's cast. Every 15bpp cell its default surface hands out refuses at build, by name."""
     blob = (CORPUS / "ef446.bytes").read_bytes()
     pages = [p for p in RP.scenery_texel_pages(blob, 446) if p.bpp == 15]
     assert sorted(p.name for p in pages) == ["cell.s0.x448_y384", "cell.s0.x512_y384"]
@@ -232,7 +233,7 @@ def test_every_default_surface_15bpp_cell_of_ef446_refuses(tmp_path):
     with pytest.raises(RP.RepaintError) as e:
         RP.build(spec, "?", blob=blob)
     assert str(e.value).startswith("RENDER TARGET, cell.s0.x448_y384:")
-    assert "this effect's target exists from f60" in str(e.value)
+    assert "this effect's target exists from f41" in str(e.value)
     # the key on the first row moves the refusal to the second: it is per cell, never per spec
     rows[0][RT.ACK_KEY] = True
     with pytest.raises(RP.RepaintError) as e:
@@ -454,6 +455,55 @@ def test_the_shipped_census_reads_pages_on_the_screen_and_into_the_target():
     assert d.dual and d.depths == (4, 8), "the target reads them at 8, the screen at 4"
     assert {r.bpp: (bool(r.screen), bool(r.target)) for r in d.reads} == {4: (True, False), 8: (False, True)}
     assert RT.drawn_cells(150)[(512, 256)] == (4, 8)
+
+
+# ---------------------------------------------------------------- (8b) THE DICE: the census is a union over rolls
+def test_the_census_is_a_union_over_rolls_of_the_effects_dice():
+    """Which CLUT a particle is drawn through -- on a few pages, whether the page is read at all -- is a
+    roll of the effect's own random numbers, and a fresh process always rolls low first.  So the table
+    holds a row if ANY of its rolls read it, and every row says which did.  A container with a row some
+    of the corpus-wide rolls lacked was rolled further, and its rows are counted out of those."""
+    assert (DC.ROLLS, DC.DEEP_ROLLS) == (4, 16)
+    every = (1 << DC.ROLLS) - 1
+    rows = [(ef, r) for ef, rs in DC.READS.items() for r in rs]
+    assert all(r.of == DC.rolls_run(ef) and 0 < r.rolls < 1 << r.of for ef, r in rows)
+    assert all(len(r.clut_rolls) == len(r.cluts) and all(m and m & ~r.rolls == 0 for m in r.clut_rolls)
+               for _ef, r in rows)
+    assert all(r.rolls == every and set(r.clut_rolls) <= {every} for ef, r in rows if ef not in DC.DEEP), \
+        "a container whose rows the corpus-wide rolls agreed on was not rolled further"
+    assert sum(1 for _ef, r in rows if r.n_rolls == r.of) > 2000, "most rows are the effect's, on every roll"
+    assert DC.rolls_run(294) == DC.DEEP_ROLLS and DC.rolls_run(150) == DC.ROLLS and DC.rolls_run(None) == 4
+    # THE READ ONE ROLL LOSES.  ef294's page at x512_y384 is read at 4bpp under every roll but the fresh
+    # process's; a census of that one run drops the row, and with it the drawn-conflict refusal it carries
+    lost = [r for r in DC.READS[294] if r.cell == (512, 384) and r.bpp == 4]
+    assert len(lost) == 1 and not lost[0].rolls & 1 and lost[0].n_rolls == 15
+    assert "on 15 of the census's 16 rolls of the effect's dice" in lost[0].describe()
+    assert "rolls" not in next(r for r in DC.READS[150] if r.rolls == every).describe(), \
+        "a row every roll read says nothing about rolls"
+
+
+def test_a_depth_one_roll_saw_counts_in_full(monkeypatch):
+    """A second depth seen under ONE roll makes the page dual: a missed read is the expensive error."""
+    page = _off(448, 256)
+    monkeypatch.setitem(DC.READS, 999, (
+        dataclasses.replace(_read(page, (448, 256), 8, screen=600, shown=300), rolls=0b1111,
+                            clut_rolls=(0b1111,)),
+        dataclasses.replace(_read(page, (448, 256), 4, screen=40, clut=(0, 244)), rolls=0b0100,
+                            clut_rolls=(0b0100,))))
+    d = RT.drawn_depth(999, (448, 256), page)
+    assert d.dual and d.depths == (4, 8) and d.bpp is None
+    assert "on 1 of the census's 4 rolls of the effect's dice" in d.evidence()
+    with pytest.raises(RP.RepaintError, match="AT TWO DEPTHS"):
+        RP.texel_page(build_scenery_container(), DARK, 999, allow_drawn_depth=True)
+
+
+def test_a_clut_some_rolls_missed_is_said_so_and_still_keys_the_page():
+    r = DC.Read(page=0, cell=(448, 256), bpp=4, screen=10, shown=5, screen_frames=2, target=0,
+                target_frames=0, cluts=(((0, 244), 10), ((32, 244), 3)), rolls=0b1111,
+                clut_rolls=(0b1111, 0b1110))
+    assert "through CLUT x0_y244, CLUT x32_y244 (3 of 4 rolls))" in r.describe()
+    d = RT.DrawnDepth(effect=999, cell=(448, 256), feeds=(), reads=(r,))
+    assert d.clut_cells == ((0, 244), (32, 244)), "a CLUT one roll missed is still one the draws use"
 
 
 # ---------------------------------------------------------------- (9) THE DRAWN-CONFLICT GATE

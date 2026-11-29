@@ -18,7 +18,11 @@ py -I sfx_host.py run --ef 227 --from-install             # ... read from the in
 py -I sfx_host.py run --ef 227 --container <path>         # an edited container / mod-folder override
 py -I sfx_host.py run --ef 227 --frames-csv C:/gd/SCRATCH/summon-format/headless/ef227.csv
 py -I sfx_host.py run --ef 74 --caster enemy              # an effect an ENEMY casts (its own timeline)
-py -I sfx_host.py census --jobs 6                         # all 372 containers -> SCRATCH census.json/.tsv
+py -I sfx_host.py census --jobs 6                         # all 372 containers -> SCRATCH census-skip-channel/
+py -I sfx_host.py census --caster enemy                   # ... as an enemy casts -> census-skip-channel-enemy/
+py -I seed_probe.py calibrate --ef 72                     # the random generator: is the address it? how many draws?
+py -I seed_probe.py sweep --ef 85,294 --seeds 8 [--draw] [--old-request]   # which reads are the dice's
+py -I seed_probe.py corpus --seeds 4                      # ... every container, primitive level
 py -I hx_gates.py                                         # the calibration (exit 0 / 1 FAIL / 2 MISSING input)
 py -m pytest studies/custom-summons/headless/test_sfx_host.py -q
 ```
@@ -106,7 +110,13 @@ still channels.
 | Scroll-blits that execute | 64 containers, 136 (container, destination cell) pairs |
 | Emit on-screen primitives sampling at 15bpp | 68 containers |
 
-Output (stock-derived, SCRATCH only): `C:\gd\SCRATCH\summon-format\headless\census.json` / `census.tsv`.
+Output (stock-derived, SCRATCH only): one folder per request under `C:\gd\SCRATCH\summon-format\headless\`,
+each with `census.json` / `census.tsv` (`sfx_host.census_dir`): `census-skip-channel` is the SFXRework
+request as a player casts, `census-skip-channel-enemy` the same as an enemy casts, `census-legacy` the
+SFXRework=0 request. The bare `census.json` beside them is the census the host wrote before it sent the
+skip-channel flag; it is kept and never written again. The raster's censuses follow the same rule
+(`raster\routes-skip-channel`, `screen-skip-channel`, `feeds-skip-channel`, `stale-skip-channel` beside
+the old `routes`, `screen`, `feeds`, `stale`); `tier-w/census_dirs.py` names both generations.
 Each row has the sampled cells (`"x704_y256@8"` → prims, on-screen prims, palettes, frame span), the
 executed blit destinations (with their source cells and frames), H installs, the creature window, sound
 and effect-point events, VRAM uploads, and the primitive-stream hash.
@@ -143,9 +153,10 @@ before it's a statement about the container.**
 py -I raster.py run --ef 227 --frames 82,150,300 --scale 2      # PNGs + visible cells (SCRATCH)
 py -I raster.py diff --ef 211 --b <edited container> --frames 230-290 --out <SCRATCH dir>
 py -I raster.py routes --jobs 6 [--control]                     # every container: key sources + copies
-py -I raster.py routes --draw --jobs 8 --out <SCRATCH>\raster\screen   # THE DRAW CENSUS: every frame, traced
+py -I raster.py routes --draw --jobs 8 [--resume] [--timeout S] # THE DRAW CENSUS: every frame, traced
+py -I raster.py routes --draw --roll 3 [--only 52,294]          # ... from roll 3 of the dice -> its own -roll3 folder
 py -I raster.py run --ef 150 --trace                             # one container, reads charged to uploads
-py -I stale_census.py [--only 499] [--control] [--rejoin]       # every container: is each copy ever SEEN?
+py -I stale_census.py [--only 499] [--control] [--rejoin] [--roll N]  # every container: is each copy ever SEEN?
 py -I raster.py calibrate --ef 227 --log <s48 probe log> [--caster enemy] [--offset N]
 py -I rx_gates.py [--battery]                                    # RX0-RX3 (+ RX4, the owner-verdict battery)
 ```
@@ -289,10 +300,30 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
     0 of `flgs` (struct offset 68) removes the burst on all twelve effects. The other items on that list
     were not re-tested and are not needed.
   - **What this changes for a reader:** a frame number from a run made with the fixed host is the cast's
-    frame number. Runs made before it are in the old numbering: the SCRATCH censuses (`census.json`,
-    `raster/routes`, `raster/screen`, the stale census) and the kit tables built from them
+    frame number. Runs made before it are in the old numbering: the old SCRATCH censuses (`census.json`,
+    `raster/routes`, `raster/screen`, `raster/stale`) and the kit tables built from them
     (`summons/draw_census.py`, `render_target.py`, `scroll_blit.py`) hold the burst's draws and, on an
-    effect that channels, frames 19 late. See *What it unlocks next*.
+    effect that channels, frames 19 late. Every census has been re-run under the fixed request into a
+    `-skip-channel` folder beside the old one, and the kit tables are rebuilt from those (2026-11-29).
+    See *What it unlocks next*.
+- ★ **THE DICE: A CENSUS IS ONE ROLL, AND A FRESH PROCESS ROLLS LOW** (2026-11-29, `seed_probe.py`,
+  `tier-w/RECENSUS.md`). An effect program draws its random numbers from one generator (the ANSI C LCG
+  on a state word in the plugin's data; nothing reseeds it between effects). The word loads as 0, and
+  the first value the generator yields from 0 is 0, so a run from a fresh process always takes the
+  lowest outcome on its first roll. The probe sets the word before `SFX_Play`. Calibrated: the word
+  sits on the LCG orbit of its start after a run (452 to 13,143 draws on five containers), one seed
+  gives one primitive stream, another seed another. Over all 372 containers at four seeds, primitive
+  level: every container draws; 343 emit a different stream under another seed; **none changes length
+  and none changes which cells it blits into; 9 have a (cell, depth, CLUT) read that comes and goes**,
+  and with every frame drawn more do (one-frame reads the primitive bounds do not separate).
+  This is what the re-census found beside the burst: fourteen reads on nine containers differ between
+  the old census and the new, none in the burst's window, and each is present under some seeds and
+  absent under others. ef294's `x512_y384` at 4bpp is in the old census, under five of six seeds with
+  the fixed request, and not in the new census, which ran from seed 0.
+  - **So the kit's tables are a union over rolls.** `--roll N` on `raster.py run / routes` and
+    `stale_census.py` starts the generator from roll N's state (roll 0 is the fresh process; the probe's
+    seed k is roll k). Four rolls of every census, sixteen of the draw census on the 15 containers a
+    row differed on; the tables hold a row if any roll read it (`tier-w/RECENSUS.md`, sections 8 to 13).
   - **What is left of the difference.** Exact frame matches are still a minority on most casts. In every
     log the FIRST effect of the launch matches on nearly every frame (Bahamut 504 of 504, Shiva 335 of
     342, Shiva's short cut 119 of 120, Odin's 56 of 57) and later ones on a minority, which is what a
@@ -323,9 +354,15 @@ top-left fill rule, an 8-bit backbuffer) but is not a bit-exact GPU.
 - **Random state.** Runs are deterministic from a fresh process. The game's generator state at cast time
   is not, so `rand()`-driven motion (shakes, particle jitter) differs from any given cast. The first
   effect a launch plays is the exception the logs show: it matches the headless run on nearly every frame.
+  It is more than motion: which CLUT a particle is drawn through, and on a few pages whether the page is
+  read at all, is a roll (*The dice*, above). One run holds one roll's reads, so the censuses the kit
+  is built from are several rolls (`--roll N`), combined; that is still a sample of the dice.
 - **Who casts is an input.** `--caster player` (the default) or `enemy`. An enemy's effect played as a
   player's runs on another timeline (Goblin Punch: 9 frames later). The corpus does not say which effects
-  are whose; the census runs every container as a player's cast.
+  are whose; the census runs every container as a player's cast. Measured over all 372
+  (`census-skip-channel-enemy`, every one completes): as an enemy's cast 348 run 5 to 17 frames sooner
+  (299 of them exactly 9) and 24 keep their length; the blit destinations are the same cells on all 372
+  and the sampled reads differ on 3. So the caster moves frame numbers and not cells.
 - **x64 only.** The x86 plugin is a different file (sha `8635255d…`) and needs a 32-bit Python. It is
   unpinned.
 - **Calibrated on twelve containers, not 372.** HX1/HX1b calibrate Bahamut's timing and view matrix. The
@@ -370,7 +407,9 @@ tests: code plus counts, with zero Square Enix bytes.
   carried through MoveImage and DR_MOVE, and every fragment that samples a texel (before the cutout test,
   changed pixel or not) is booked against that upload and its 128-row band (`read_sources`, `loads`).
   `tier-w/screen_gates.py` charges each upload's reads to the kit page holding those bytes; the kit carries
-  the result (`summons/draw_census.py`, 2,598 rows) and channel D reads it per page.
+  the result (`summons/draw_census.py`, 2,598 rows) and channel D reads it per page. (These are the
+  first census's figures. Since the re-census the folders are `screen-skip-channel` and its `-rollN`
+  siblings, the table has 2,603 rows and channel D hands out 1,668 pages; see the last items below.)
   - ★★ **It found a kit defect first.** Charging reads to pages failed for 1.2 G fragments that
     straddled two pages, and the uploads said why: **the kit put 943 of 2,531 id-0 page cells 380 to
     1,984 bytes too early.** The engine never splits a 64×128 upload unit across the id-0 / id-1
@@ -384,15 +423,43 @@ tests: code plus counts, with zero Square Enix bytes.
     36 frames through its own screen draws (`drawn_feed_prerun.py --screen`).
 - ~~**The opening divergence.**~~ **FOUND**: the request's `flgs` bit 0 (*The opening and the frame
   offset*, above).
-- **Re-run the censuses and regenerate the kit tables under the fixed request.** The prim-level census was
-  re-run under it into `headless\census-skip-channel` (372 of 372 complete, the old `census.json` left as
-  it was) and compared: 254 containers end 19 to 21 frames sooner and 10 more by 1 or 2, 108 keep their
-  length; 272 lose one or two sampled cells (the channel's own, `x832_y256@4` on most) and none gains
-  one; the executed blit destinations are the same cells in all 372 and the VRAM uploads identical in
-  all 372. So the cell-level findings stand and the FRAME numbers move. Still to do, as its own change:
-  re-run `raster.py routes --draw` and the stale census, regenerate `summons/draw_census.py`,
-  `render_target.py`'s feed rows and `scroll_blit.py`'s frame figures from them, and re-pin the tier-w
-  gates that quote the old numbering (`screen_gates.py` C3 pins the cells only the burst reads).
+- ~~**Re-run the censuses under the fixed request.**~~ **DONE** (2026-11-29, `tier-w/RECENSUS.md`). All
+  five censuses, 372 containers each, 0 errors, in `-skip-channel` folders beside the old ones. Diffed
+  (`tier-w/recensus_diff.py`): 264 containers end 1 to 21 frames sooner and 108 keep their length; the
+  burst's 356 reads on 278 containers are gone and were no kit row; no route, target, feed or refresh
+  row appears or disappears; 109 of 181 route rows and 47 of 66 targets are 19 frames sooner; the
+  executed copies still equal the static bands halfword for halfword. Two draw-census rows and fourteen
+  CLUT rows moved for another reason: *The dice*.
+- ~~**Regenerate the kit tables.**~~ **DONE: THE UNION OVER ROLLS** (2026-11-29, `tier-w/RECENSUS.md`
+  sections 8 to 13). The owner chose several rolls combined over one. `raster.py run / routes --roll N`
+  and `stale_census.py --roll N` start a run from roll N's state of the generator (roll 0, and no
+  `--roll`, is the fresh process; pinned build only). Every census was run under rolls 0 to 3, 372
+  containers each, 0 errors. No route, target, feed, flipbook-tile or refresh key depends on the roll,
+  so those tables carry roll 0's figures. The draw census does: 15 containers have a row some roll
+  lacks, and `tier-w/deep_rolls.py` ran those under 16. The tables are the union (a row is in if any
+  roll read it, with the counts of the first roll that did and a mask of the rolls): 2,603 read rows and
+  3,432 CLUT rows, against 2,596 and 3,419 from roll 0 alone; no row of the old tables is lost. Rows
+  only one roll saw: 3 and 6 after four rolls, 1 and 1 after the deep rolls, so it is a sample and the
+  kit says so. `tier-w/regen_census_tables.py --write` rewrote every census table through each gate's
+  own re-derivation, and `tier-w/census_dirs.CURRENT` is the new generation. For an author nothing
+  moves on the default edit surface; with the drawn-depth key four pages are newly handed out, one is
+  newly refused as read at two depths, and seven export in another palette (`RECENSUS.md` section 12).
+- ~~**A check of the union from the game.**~~ **DONE** (`tier-w/cast_log_check.py`, gate C10). Every
+  read the 16 archived probe logs show (34 casts of nine effects, 559 reads on the scenery surface) is
+  in the tables at the log's grain: 536 in the draw census, 23 routed 15bpp, 0 missing. None of the nine
+  is an open container, so the check has not yet been given a cast whose roll matters.
+- ~~**A cast of an open container, logged.**~~ **DONE** (2026-11-29, `tier-w/open_container_cast.py`,
+  `RECENSUS.md` section 11a). Nine casts of ef294 in two launches: no read missing against the union
+  (18 logs, 43 casts, 620 reads). The read its refusal rests on was made by all eight casts that
+  followed another effect and not by the one that was the first effect of its launch, which shows
+  exactly roll 0's rows and frame counts. Held to roll 0's rows alone, eight of the nine casts show a
+  read the table lacks. The other fourteen open containers are unlogged. To log one, note that none of
+  the fifteen asks for the camera in its stock player sequence, so at Battle Speed 3 and up it is
+  pre-recorded and the probe writes no MESH or UVR row: cast it through a private wrapper folder as
+  that script does.
+- **More rolls where the corpus-wide four agreed.** 357 containers were never rolled past four. A
+  container can agree on four rolls and still differ on a fifth (ef072 and ef311 did under the old
+  request).
 
 ## Files
 
@@ -400,7 +467,9 @@ tests: code plus counts, with zero Square Enix bytes.
 |---|---|
 | `sfx_host.py` | the host, the child-process runner, the census, the CLI |
 | `hx_gates.py` | the calibration gates HX0–HX7 |
-| `test_sfx_host.py` | 27 tests; one is install-gated and says why it skips |
+| `test_sfx_host.py` | 29 tests; one is install-gated and says why it skips |
+| `seed_probe.py` | the generator's state word set before the effect starts: which reads are the dice's |
+| `test_seed_probe.py` | 4 tests on the probe's arithmetic (no plugin) |
 | `raster.py` | the managed-renderer port: run / diff / routes / calibrate |
 | `rx_gates.py` | the calibration gates RX0–RX4 |
 | `stale_census.py` | the refresh census: every copy joined to the reads that see it, with its falsifier |

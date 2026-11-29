@@ -7,10 +7,12 @@ edit surface is in such an effect.  The kit now carries the census as a table
 (`ff9mapkit/summons/render_target.py`), refuses at build a 15bpp edit no 15bpp read samples, and names
 the cells that draw the target.  The table is a CACHE OF A MEASUREMENT, so this runner re-derives it:
 
-R1  THE RE-DERIVATION PIN.  The census on disk (`routes.json` + every container's `summary.json`) is
-    re-read and compared with the shipped `_ROUTE_ROWS` / `_TARGET_ROWS` / `_FEED_ROWS` ROW FOR ROW, and
-    the census must cover the corpus (372 containers, 0 errors) with the shipped id set and the shipped
-    UNPORTED set.
+R1  THE RE-DERIVATION PIN.  The censuses on disk (`census_dirs.ROUTES`: one per ROLL of the effect
+    programs' dice, each `routes.json` + every container's `summary.json`) are re-read and compared
+    with the shipped `_ROUTE_ROWS` / `_TARGET_ROWS` / `_FEED_ROWS` ROW FOR ROW; every roll must cover the
+    corpus (372 containers, 0 errors) with the shipped id set and the shipped UNPORTED set; and NO KEY
+    may depend on the roll -- which pages are read at 15bpp, which containers render a target and which
+    cells feed it are the effect's, not its dice's (the values are roll 0's, the fresh process).
 R2  THE CORPUS VERDICT, TWO JOINS.  The kit's per-cell join (`scenery_texel_pages` ->
     `hazards.render_route`) and an independent join computed here straight off `routes.json` must give
     every 15bpp cell the SAME verdict and the same own-feed depths, on the default surface and on the
@@ -56,8 +58,11 @@ _REPO = os.path.normpath(os.path.join(_HERE, "..", "..", ".."))
 assert os.path.normcase(os.path.abspath(RT.__file__)).startswith(
     os.path.normcase(os.path.join(_REPO, "ff9mapkit"))), RT.__file__
 
-CORPUS = r"C:\gd\SCRATCH\summon-format"
-ROUTES_DIR = os.path.join(CORPUS, "headless", "raster", "routes")
+import census_dirs as CD                                          # noqa: E402
+
+CORPUS = CD.CORPUS
+#: roll 0's routes census (the fresh process); every roll's is ``CD.ROUTES``
+ROUTES_DIR = CD.ROUTES[0]
 MEMORIA = r"C:\gd\FFIX\Memoria\Assembly-CSharp"
 EF429_CAST = os.path.join(CORPUS, "repaint-w6b", "ef429-15bpp", "cast-b", "build_manifest.json")
 WIDE = dict(program_depth=True, array_depth=True, displacement_ack=True)
@@ -75,21 +80,50 @@ def _load(ef: int) -> bytes:
         return fh.read()
 
 
-def _census():
-    with open(os.path.join(ROUTES_DIR, "routes.json"), encoding="utf-8") as fh:
+def _census(folder: str = None):
+    with open(os.path.join(folder or ROUTES_DIR, "routes.json"), encoding="utf-8") as fh:
         return json.load(fh)
 
 
-def _summary(ef: int) -> dict:
-    with open(os.path.join(ROUTES_DIR, "ef%03d" % ef, "summary.json"), encoding="utf-8") as fh:
+def _summary(ef: int, folder: str = None) -> dict:
+    with open(os.path.join(folder or ROUTES_DIR, "ef%03d" % ef, "summary.json"), encoding="utf-8") as fh:
         return json.load(fh)
 
 
 # --------------------------------------------------------------------------- R1
-def r1_rederive() -> None:
-    doc = _census()
+#: the tables' own row order: the census's page and cell names, as strings (``x128`` before ``x64``)
+_ROUTE_ORDER = (lambda k: (k[0], "x%d_y%d@15/%s" % k[1:]))
+_FEED_ORDER = (lambda k: (k[0], "x%d_y%d@%d" % k[1:]))
+#: per table, the keys some roll of the census has and another lacks (filled by :func:`rederive`)
+UNSTEADY: dict = {}
+#: ``(containers, errors)`` of every roll's census, roll 0 first
+ROLL_DOCS: List[tuple] = []
+
+
+def rederive(folders=None):
+    """``(roll 0's census doc, route rows, target rows, feed rows, the unported set)`` -- the kit's three
+    tables read off the censuses on disk (``census_dirs.ROUTES``, one per roll of the dice), never through
+    `render_target`: the union over the rolls, a row being the first roll's that has it.  R1 compares
+    them with the shipped tables and checks that no key depends on the roll (:data:`UNSTEADY`);
+    ``regen_census_tables.py`` writes them."""
+    per = [rederive_roll(f) for f in (folders if folders is not None else CD.ROUTES)]
+    UNSTEADY.clear()
+    UNSTEADY.update(route=CD.unsteady([p[1] for p in per], 4), target=CD.unsteady([p[2] for p in per], 1),
+                    feed=CD.unsteady([p[3] for p in per], 4),
+                    unported=sorted(set.union(*[p[4] for p in per]) - set.intersection(*[p[4] for p in per])))
+    del ROLL_DOCS[:]
+    ROLL_DOCS.extend((p[0]["containers"], sorted(e for e, r in p[0]["rows"].items() if "error" in r))
+                     for p in per)
+    return (per[0][0], CD.union([p[1] for p in per], 4, mask=False, key=_ROUTE_ORDER),
+            CD.union([p[2] for p in per], 1, mask=False), CD.union([p[3] for p in per], 4, mask=False,
+                                                                   key=_FEED_ORDER),
+            set.union(*[p[4] for p in per]))
+
+
+def rederive_roll(folder: str):
+    """ONE roll's routes census: ``(census doc, route rows, target rows, feed rows, the unported set)``."""
+    doc = _census(folder)
     rows = doc["rows"]
-    errors = sorted(e for e, r in rows.items() if "error" in r)
     route, target, feed, unported = [], [], [], set()
     for e, r in sorted(rows.items()):
         ef = int(e[2:])
@@ -98,7 +132,7 @@ def r1_rederive() -> None:
             m = re.match(r"x(\d+)_y(\d+)@15$", page)
             if m:
                 route.append((ef, int(m.group(1)), int(m.group(2)), kind, n, f0, f1))
-        s = _summary(ef)
+        s = _summary(ef, folder)
         if s.get("unported_special"):
             unported.add(ef)
         if r.get("dr_area"):
@@ -107,9 +141,22 @@ def r1_rederive() -> None:
                 m = re.match(r"x(\d+)_y(\d+)@(\d+)$", c)
                 feed.append((ef, int(m.group(1)), int(m.group(2)), int(m.group(3)), v["pixels"],
                              v["n_frames"]))
-    print("   census: %d containers, %d errors; %d 15bpp route rows, %d targets, %d feeder rows"
-          % (doc["containers"], len(errors), len(route), len(target), len(feed)))
+    return doc, route, target, feed, unported
+
+
+def r1_rederive() -> None:
+    doc, route, target, feed, unported = rederive()
+    rows = doc["rows"]
+    errors = sorted(e for e, r in rows.items() if "error" in r)
+    print("   census: %d roll(s) of %d containers, %d errors on roll 0; %d 15bpp route rows, %d targets, "
+          "%d feeder rows" % (len(ROLL_DOCS), doc["containers"], len(errors), len(route), len(target),
+                              len(feed)))
+    print("   keys some roll has and another lacks: %s"
+          % ({k: v for k, v in UNSTEADY.items() if v} or "none -- these tables do not depend on the dice"))
     chk("R1 the census covers the corpus with no error", (doc["containers"], errors), (372, []))
+    chk("R1 ...on every roll", ROLL_DOCS, [(372, [])] * len(CD.ROUTES))
+    chk("R1 no route, target or feed key depends on the roll", UNSTEADY,
+        {"route": [], "target": [], "feed": [], "unported": []})
     chk("R1 the census ids are the shipped ids", {int(e[2:]) for e in rows}, set(RT.CENSUS_IDS))
     chk("R1 the route rows, ROW FOR ROW", tuple(route), RT._ROUTE_ROWS)
     chk("R1 the target rows, ROW FOR ROW", tuple(target), RT._TARGET_ROWS)

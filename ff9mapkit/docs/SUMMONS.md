@@ -910,7 +910,7 @@ Every page you get back now carries **`depth_source`**, and the plan/report line
 | `so-page` | **CHANNEL G**: no model samples this cell, but the container binds its **column**, so the depth is inherited from the page (57 cells) | **LICENSED** — no key |
 | `so-array` | **CHANNEL A** (W6b-3): the same `so` record class read at its true length — the depth comes from an **entry of the column's multi-part binding array**, an entry no kit before W6b-3 could read (65 cells) | **DISCLOSED** — an acknowledgement *and* a matching `expect_bpp`, and **nothing about this channel is in-game** |
 | `program` | **CHANNEL P**: the effect's own id-3 program *registers* this page at a constant depth (189 cells) | **DISCLOSED** — an edit needs an acknowledgement *and* a matching `expect_bpp`, **and even then it reaches only the 55 that are 15bpp** (see below) |
-| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,665 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
+| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,668 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
 
 > **THE ONE COUNT THAT MOVED, AND IT MOVED THE STRICT WAY.** Channel A holds **veto** power and never
 > emission power, so consulting it can only ever make the picture *less* certain. On the author-facing
@@ -1168,9 +1168,20 @@ expect_bpp  = 8                  # ...and here is the number the kit checks agai
   remedy still names 14 of its 22 refusals' feeders as paintable.
 
 **What it cannot see.** The run is the offline stage, not a battle: no battle camera, the actors at the
-origin, Battle Speed < 3. A draw on a frame the stage never reached, or one a real battle's camera
-would change, is invisible to it, which is why it needs your word. The stage's own opening burst
-draws the caster's shared textures, which are no page's bytes. Offline, a page only the screen's draws
+origin, Battle Speed < 3, and the effect cast by a player (cast by an enemy the same effect runs about
+9 frames sooner and reads the same cells, so a frame number in a message is a player's cast). A draw on
+a frame the stage never reached, or one a real battle's camera would change, is invisible to it, which
+is why it needs your word.
+
+**The dice.** An effect rolls its own random numbers, and which palette a particle is drawn through
+depends on the roll; on a few pages, so does whether the page is drawn at all. The offline run plays
+every effect under four rolls, and under sixteen where a read differed between those four (15 effects),
+and keeps a read if any roll made it. Where a read was not on every roll the message says so ("on 15 of
+the census's 16 rolls"). A depth seen on one roll counts in full, so a page can refuse over a read most
+casts will not make; that is the safe direction, and the keys above still lift it. The rolls are a
+sample, not every cast: a cast can make a draw no roll here made.
+
+Offline, a page only the screen's draws
 give a depth to (ef383 `cell.s0.x448_y256`), painted this way, changes all 36 of the frames it is drawn
 on; ef150's largest target feeder changes 40 of 92, only through the target.
 

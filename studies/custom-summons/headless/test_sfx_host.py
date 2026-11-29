@@ -306,6 +306,27 @@ def test_outputs_never_land_in_the_repository(tmp_path):
     assert H._refuse_repo_path(tmp_path / "x.json") == (tmp_path / "x.json").resolve()
 
 
+def test_a_census_never_lands_on_another_requests_census():
+    """One folder per request: the bare ``census.json`` in OUT_DIR is the old host's (the program's own
+    channel run first) and no census a current host can make writes there."""
+    dirs = {(m, c): H.census_dir(m, c) for m in ("rework", "legacy") for c in sorted(H.CASTERS)}
+    assert all(d != H.OUT_DIR and d.parent == H.OUT_DIR for d in dirs.values())
+    assert dirs[("rework", "player")] != dirs[("rework", "enemy")] != dirs[("legacy", "player")]
+    assert dirs[("rework", "player")].name == "census-skip-channel"      # what tier-w/census_dirs.py reads
+
+
+def test_no_roll_is_the_run_the_gates_know_and_a_roll_is_a_fixed_state():
+    """THE DICE.  Roll 0 is a fresh process and touches nothing in the plugin -- so a run with no roll
+    asked for is the run every gate calibrated; any other roll is a fixed generator state, the same on
+    every run, and an explicit opt-in."""
+    assert H.set_roll(None, "no-such-folder", 0) is None        # never reaches the DLL or its hash
+    assert H.roll_seed(0) == 0 and H.roll_seed(0, 77) == 77
+    seeds = [H.roll_seed(r) for r in range(1, 16)]
+    assert len(set(seeds)) == 15 and 0 not in seeds and all(0 < s < 1 << 32 for s in seeds)
+    assert (H.LCG_A, H.LCG_C) == (1103515245, 12345)
+    assert (0 * H.LCG_A + H.LCG_C) >> 16 == 0, "from state 0 the generator's first value is 0"
+
+
 def test_gate_parsers(tmp_path):
     cap = tmp_path / "ef227.rows.csv"
     m = ",".join(["1"] * 12)

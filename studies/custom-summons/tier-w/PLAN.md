@@ -973,6 +973,29 @@ scenery must be re-authored *together*.
   split on `FixedCameraEffects` was predicted before two of the three sets were cast and Octopus refuted it;
   the mechanism first written for it is retracted in the record. The cause is open, with four host
   differences tried and none moving it. The bench was deployed for it and reverted after.
+  **★★ FOLLOW-UP — THE RE-CENSUS UNDER THE FIXED REQUEST, AND THE DICE** (record `RECENSUS.md`;
+  `census_dirs.py`, `recensus_diff.py`, `regen_census_tables.py`, `headless/seed_probe.py`). The offset's
+  cause was the host's request (`CAST-BATTERY.md`, *The cause of the offset*). All five censuses are re-run
+  under the fixed one, 372 containers each, 0 errors, in `-skip-channel` folders beside the old ones. The
+  burst's 356 reads were no kit row; 264 containers end 1 to 21 frames sooner; no route, target, feed or
+  refresh row appears or goes. Fourteen reads on nine containers moved for another reason: an effect draws
+  its random numbers from one generator, a fresh process starts it at 0 (where its first value is 0), and
+  each of the fourteen is present under some seeds and absent under others. **A census is one roll.** A
+  one-roll regeneration would have turned ef294 `cell.s0.x512_y384`'s drawn-conflict refusal into a licence
+  on a read five of six seeds have, so the owner chose a union: every census under four rolls
+  (`raster.py routes --roll N`), the draw census under sixteen on the 15 containers a row differed on
+  (`deep_rolls.py`), and a row kept if any roll read it, with a mask of the rolls. **The kit tables are
+  regenerated from it** (2,603 read rows and 3,432 CLUT rows; no old row lost; no route, target, feed, tile
+  or refresh key depends on the roll) and the gates read the new generation (`census_dirs.CURRENT`).
+  Nothing moves on the default edit surface; with the drawn-depth key four pages are newly handed out, one
+  is newly refused at two depths and seven export in another palette. Every read the 16 archived probe
+  logs show is in the tables (`cast_log_check.py`, gate C10: 559 reads, 0 missing), though none of the nine
+  logged effects is one of the 15. The rolls are a sample: one read still rests on one roll of sixteen.
+  **An open container has since been cast and logged** (`open_container_cast.py`, `RECENSUS.md` section
+  11a): nine casts of ef294 in two launches, no read missing against the union (gate C10: 18 logs, 43
+  casts, 620 reads). The read ef294's refusal rests on is made by every cast but the first effect of a
+  launch, and that one cast shows roll 0's rows. A roll-0-only table would have missed a read on eight
+  of the nine.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

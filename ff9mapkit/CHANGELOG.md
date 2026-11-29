@@ -5,6 +5,30 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — `summon-reskin`: the draw census is re-measured on a cast's own frames, over several rolls
+- **Frame numbers in summon messages are now the cast's own.** The offline run that measures what an effect draws
+  used to ask the effect plugin for the wrong thing, so it drew a caster burst no cast shows and counted most later
+  frames 19 to 21 late. It now sends the request a real cast carries, and every census was run again. Frame numbers
+  in render-target and scroll-blit messages moved to match (ef446's target "exists from f41", was f60). They are a
+  player's cast; an enemy casting the same effect runs about 9 frames sooner and reads the same cells.
+- **The census is now several rolls of the effect's dice, combined.** An effect rolls its own random numbers, and
+  which palette a particle is drawn through depends on the roll; on a few pages, so does whether the page is drawn at
+  all. One run sees one roll. Every effect was run under four rolls, and the 15 where a read came and went under
+  sixteen. A read is kept if any roll made it, and a message says when a read was not on every roll ("on 15 of the
+  census's 16 rolls"). A depth seen on one roll counts in full, so the kit errs toward refusing. The rolls are a
+  sample: a cast can still make a draw no roll here made.
+- **What moves for an author.** Nothing on the default edit surface: every page, depth, refusal and render-target
+  or scroll-blit verdict is the same. With `acknowledge_drawn_depth`, four pages are newly handed out at 8bpp (ef052
+  `cell.s0.x448_y256` and `cell.s0.x448_y384`, ef305 `cell.s0.x576_y384`, ef457 `cell.s0.x640_y384`); one is newly
+  refused because two rolls read it at a second depth (ef303 `cell.s0.x448_y256`); and seven pages export in another
+  palette, the lowest-addressed one now taken over more rolls (ef072 `cell.s0.x448_y256`, ef215 `cell.s0.x512_y256`,
+  ef311's four cells, ef457 `cell.s0.x704_y384`), with the old one kept as a read-only alternate. ef066 and ef410
+  gain an alternate palette on one page each.
+- **Checked against the game.** Every draw the archived in-game probe logs show (43 casts of ten effects) is in the
+  combined census, at the grain the logs record. Nine of those casts are of ef294, one of the effects where a read
+  comes and goes: the read its `cell.s0.x512_y384` refusal rests on was made by every cast except the first effect
+  of a launch, so a census of one fresh run would have missed it.
+
 ### Changed — `summon-reskin`: 122 scenery palettes no longer ask for `acknowledge_shared`
 - In 18 stock effects, 122 palettes are bound by no model, in a container whose model list is complete only
   through the multi-part `so` records. The kit kept `acknowledge_shared` required on them until that reading had

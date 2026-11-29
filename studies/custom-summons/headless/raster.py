@@ -1223,7 +1223,7 @@ def parse_frames(spec: Optional[str]) -> Optional[set]:
 def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None, scale: int = 1,
         max_frames: int = 8000, on_frame=None, keep_prims: bool = False, watch: Iterable[str] = (),
         track: bool = False, suppress_target: bool = False, trace: bool = False,
-        caster: str = "player") -> dict:
+        caster: str = "player", roll: int = 0) -> dict:
     """Play ``blob`` through the plugin and render it. ``frames`` = the frames to draw (None = every one).
 
     ``on_frame(frame, screen_target_or_None, cmds, stats)`` is called after each frame. ``watch`` names
@@ -1233,7 +1233,9 @@ def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None
     ``suppress_target`` keeps ``isCreateGenTexture`` down -- the routes census's falsifier.
     ``trace`` arms the source tracker: ``stats.src_reads`` then charges every read to the upload whose
     bytes it sampled, and ``texture_cache.loads`` lists the uploads with their container offsets.
-    ``caster`` is who casts (``sfx_host.CASTERS``): an enemy's effect runs on its own timeline."""
+    ``caster`` is who casts (``sfx_host.CASTERS``): an enemy's effect runs on its own timeline.
+    ``roll`` is where the programs' random generator starts (``sfx_host.roll_seed``): 0 is a fresh
+    process, and a read that depends on the dice is in a run only if that roll put it there."""
     H._install_no_dialog(bin_dir)
     dll = C.CDLL(str(bin_dir / H.PLUGIN))
     host = RasterHost(effnum, mode="rework")
@@ -1258,6 +1260,7 @@ def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None
     param = H.build_init_param()
     pbuf = (C.c_ubyte * len(param)).from_buffer(param)
     dll.SFX_InitBattle(C.addressof(pbuf))
+    H.set_roll(dll, bin_dir, roll)
     req = H.request_for("rework", caster)             # the SFXRework request: the program skips its own channel
     rbuf = (C.c_ubyte * len(req)).from_buffer(req)
     bbuf = (C.c_ubyte * len(blob)).from_buffer_copy(blob)
@@ -1602,7 +1605,9 @@ def routes_main(a) -> int:
     previous frame, GENERATED = the render target, BACKGROUND = the ground capture)."""
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
-    out = H._refuse_repo_path(Path(a.out))
+    out = H._refuse_repo_path(Path(a.out) if a.out else
+                              RASTER_DIR / (("screen-skip-channel" if a.draw else "routes-skip-channel")
+                                            + ("-roll%d" % a.roll if a.roll else "")))
     out.mkdir(parents=True, exist_ok=True)
     ids = [int(x) for x in a.only.split(",")] if a.only else H.corpus_ids()
     me = str(Path(__file__).resolve())
@@ -1611,12 +1616,16 @@ def routes_main(a) -> int:
 
     def one(e):
         dest = out / ("ef%03d" % e)
+        if a.resume and (dest / "summary.json").exists():
+            # a container's run is deterministic and its summary is written whole at the end, so one on
+            # disk IS the run: --resume re-runs only the containers that have none (a timeout, a kill)
+            return e, json.loads((dest / "summary.json").read_text(encoding="utf-8"))
         cmd = [sys.executable, "-I", me, "run", "--ef", str(e)] + ([] if a.draw else ["--no-draw"]) + \
-              (["--trace"] if a.draw else []) + ["--out", str(dest)]
+              (["--trace"] if a.draw else []) + ["--out", str(dest), "--roll", str(a.roll)]
         if a.bin:
             cmd += ["--bin", a.bin]
         try:
-            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
         except subprocess.TimeoutExpired:
             return e, {"error": "timeout"}
         if cp.returncode != 0:
@@ -1668,6 +1677,8 @@ def main(argv=None) -> int:
     rp.add_argument("--no-target", action="store_true",
                     help="never set isCreateGenTexture (the routes falsifier: 15bpp keys read VRAM)")
     rp.add_argument("--caster", choices=sorted(H.CASTERS), default="player", help="who casts the effect")
+    rp.add_argument("--roll", type=int, default=0,
+                    help="where the random generator starts (0 = a fresh process; pinned build for any other)")
     dp = sub.add_parser("diff", help="render two containers (each in its own process) and diff the frames")
     dp.add_argument("--ef", type=int, required=True)
     dp.add_argument("--a", default="stock", help="container A (default: the stock corpus file)")
@@ -1679,13 +1690,22 @@ def main(argv=None) -> int:
     op = sub.add_parser("routes", help="every corpus container: where each texture key really reads from")
     op.add_argument("--jobs", type=int, default=6)
     op.add_argument("--only", help="comma-separated effect ids")
-    op.add_argument("--out", default=str(RASTER_DIR / "routes"))
+    op.add_argument("--out", help="output folder (SCRATCH only; default raster/routes-skip-channel, or "
+                                  "raster/screen-skip-channel with --draw -- the folders the tier-w gates "
+                                  "read; raster/routes and raster/screen are the old host's, kept)")
     op.add_argument("--bin")
     op.add_argument("--control", action="store_true",
                     help="run only the falsifier (ef429 with its target suppressed) into OUT/control.json")
     op.add_argument("--draw", action="store_true",
                     help="draw every frame to the screen too (slow): each summary.json then holds "
                          "visible_cells / visible_cell_cluts -- the SCREEN census")
+    op.add_argument("--roll", type=int, default=0,
+                    help="run every container from random roll N (default folders gain -rollN)")
+    op.add_argument("--resume", action="store_true",
+                    help="keep every container whose summary.json is already in OUT and run only the rest")
+    op.add_argument("--timeout", type=float, default=1200.0,
+                    help="seconds one container may take (the longest, ef381, needs more than the default "
+                         "when --draw shares the machine with anything else)")
     cp = sub.add_parser("calibrate", help="the RX gates vs an in-game s48 probe log")
     cp.add_argument("--ef", type=int, required=True)
     cp.add_argument("--log", required=True)
@@ -1720,9 +1740,9 @@ def main(argv=None) -> int:
             save_png(screen, out / ("f%04d.png" % f))
 
     res = run(bdir, blob, a.ef, frames=set() if a.no_draw else frames, scale=a.scale, max_frames=a.max_frames,
-              on_frame=save, suppress_target=a.no_target, trace=a.trace, caster=a.caster)
+              on_frame=save, suppress_target=a.no_target, trace=a.trace, caster=a.caster, roll=a.roll)
     doc = {k: v for k, v in res.items() if k not in ("stats", "prim_log", "host", "per_frame")}
-    doc.update(source=source, plugin_sha256=sha, caster=a.caster, frames_drawn=sorted(frames) if frames is not None else "all",
+    doc.update(source=source, plugin_sha256=sha, caster=a.caster, roll=a.roll, frames_drawn=sorted(frames) if frames is not None else "all",
                visible_cells=visible_cells(res["stats"]), render_target_cells=visible_cells(res["stats"], gen=True),
                visible_cell_cluts=cell_cluts(res["stats"]),
                render_target_cell_cluts=cell_cluts(res["stats"], gen=True),
