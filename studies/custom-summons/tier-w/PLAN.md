@@ -855,6 +855,16 @@ scenery must be re-authored *together*.
     another session wrote was in its way (`JournalPatch` had a later one and identical bytes). Both specs
     rebuild their pins from the repo, and bench rows 206/207 come back with a deploy of the bench. The SFX
     probe is still armed in `Memoria.ini`, as it was before this staging.
+  **★★ FOLLOW-UP — THE CAST BATTERY: THE CENSUS AND THE HOST AGAINST THE GAME ON NINE EFFECTS, NOT TWO PAGES**
+  (record `CAST-BATTERY.md`; `cast_battery.py`, `cast_battery_score.py`). Log-only: stock casts through the
+  harness, no container edited, the s77 probe's log compared with the headless run and the census. 14 live
+  casts of nine summon effects: **324 of 324 census rows confirmed (222 distinct), none absent**, no textured
+  draw on the scenery surface without a row, the command buffer reproduced on 732 of 732 scored frames, one
+  one-frame key on Madeen the only key the game drew that headless did not. The frame offset is a constant
+  of the effect: 0 on seven, +19 on four (the three short cuts and Magic Hammer), +28 on Goblin Punch. A
+  split on `FixedCameraEffects` was predicted before two of the three sets were cast and Octopus refuted it;
+  the mechanism first written for it is retracted in the record. The cause is open, with four host
+  differences tried and none moving it. The bench was deployed for it and reverted after.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

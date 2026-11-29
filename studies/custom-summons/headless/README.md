@@ -244,6 +244,15 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
   The lead is not general: the two channel-D casts (Leviathan ef179 and Fenrir ef226, full cuts, cast
   through the harness) align at offset 0 -- 103 and 214 input-matched frames against 1-2 and 57 at
   +-1, with the in-game command buffer reproduced on every scored one (`tier-w/PLAN.md`).
+  **THE OFFSET IS A CONSTANT OF THE EFFECT** (`tier-w/CAST-BATTERY.md`, 17 casts of 12 effects): 0 for
+  Shiva, Bahamut, Leviathan, Fenrir, Phoenix, Madeen and Octopus; +19 for the three short cuts (Odin,
+  Atomos, Shiva) and Magic Hammer; +28 for Goblin Punch; the same on every repeat. What decides it is
+  not found. It is NOT `FixedCameraEffects` membership (Octopus is off the list and aligns at 0; the list
+  is only read for an enemy's raw17 sequence) and not the live / pre-recorded load path (the short cuts
+  run live like the full ones). Four more host differences were tried and none moves the offset: a
+  longer caster animation (moves it the wrong way), a cursor that starts shown, no per-frame
+  `SFX_UpdateCamera`, and a tracked background intensity. So measure an effect's offset before reading a
+  headless frame number as a cast frame.
 
 ### Limits
 
@@ -268,8 +277,12 @@ top-left fill rule, an 8-bit backbuffer) but is not a bit-exact GPU.
   is not, so `rand()`-driven motion (shakes, particle jitter) differs from any given cast.
 - **x64 only.** The x86 plugin is a different file (sha `8635255d…`) and needs a 32-bit Python. It is
   unpinned.
-- **One calibrated container.** HX1/HX1b calibrate Bahamut. Other containers are trusted because they run
-  the same plugin through the same host, not because each one has been compared with a cast.
+- **Calibrated on twelve containers, not 372.** HX1/HX1b calibrate Bahamut's timing and view matrix. The
+  cast battery (`tier-w/CAST-BATTERY.md`) then compared the game's own probe log with the host on nine
+  live summon effects: every texture key the game drew is one the host drew (one one-frame key on Madeen
+  aside), the renderer port reproduces the command buffer on 732 of 732 input-matched frames, and all 222
+  of the draw census's rows there are confirmed in game. Three pre-recorded effects are aligned only.
+  Every other container is still trusted because it runs the same plugin through the same host.
 
 ## Provenance
 

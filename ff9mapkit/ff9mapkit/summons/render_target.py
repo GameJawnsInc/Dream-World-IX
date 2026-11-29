@@ -830,16 +830,20 @@ DRAWN_CAVEAT = (
     "draw on a frame the stage never reached, or one a real battle's camera and targets would change, "
     "is invisible to it, so it licenses nothing without your word")
 
-#: the cast record for channel D, read against the census after the fact -- two pages, one cast each.
-#: Both ran at Battle Speed 5 in a real battle: the pre-recorded path, under a camera and targets the
-#: headless stage does not have, which is the half :data:`DRAWN_CAVEAT` says the census cannot see.
+#: the cast record for channel D, read against the census after the fact -- two EDITED pages, one cast each,
+#: and a log-only battery of stock casts (``studies/custom-summons/tier-w/CAST-BATTERY.md``).  All ran at
+#: Battle Speed 5 in a real battle, under a camera and targets the headless stage does not have, which is
+#: the half :data:`DRAWN_CAVEAT` says the census cannot see.  The battery's unit is a mesh's u,v BOUND, not
+#: a fragment, and it reaches nine of the 372 effects: it is evidence, not a licence.
 DRAWN_CASTS = (
     "the cast record agrees two for two, on two pages, at Battle Speed 5 in a real battle: ef179's "
     "zebra on x576_y384 (a page only the draws give a depth to) showed as bands, and the in-game probe "
     "logged that cell read at 8bpp through CLUT x0_y245 on 265 frames, the census's own count; ef226's "
     "parity zebra on x576_y384 (an 8bpp page the census saw read at 4bpp) showed as a vertical hatch "
     "with no bands, and the probe logged every read of that cell at 4bpp through CLUT x0_y244 and none "
-    "at 8bpp")
+    "at 8bpp; and a log-only battery of 14 stock casts found every one of the census's 222 rows on nine "
+    "summon effects drawn in game at its depth and through its CLUT, by a mesh whose u,v bound reaches "
+    "the cell, with no textured draw on the scenery surface the census lacks")
 
 #: what saying :data:`DRAWN_ACK_KEY` means, printed on every build that uses it.
 DRAWN_ACK_WARNING = (

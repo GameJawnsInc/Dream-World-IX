@@ -14,6 +14,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **The two casts are quoted where the kit asks you to trust the draw census.** The `acknowledge_drawn_depth` and
   `acknowledge_drawn_conflict` notes, and the refusal the second one lifts, now state what the game showed: bands at
   the depth the census named, and a hatch with no bands on a page read at another depth than it is painted at.
+  They also carry a wider check made without any edit: stock casts of nine summons, whose every draw-census row
+  the game's own log confirms.
+
+### Fixed — `deploy_field`: a slot's revert script survives the worktree that wrote it
+- **A revert no longer dies with its worktree.** A deploy writes `revert_deploy_<id>.py`, and the next deploy of
+  that slot runs it first. The script imported the kit of the checkout that deployed it, so once that worktree
+  was removed it failed at the import, before touching anything, and the redeploy was refused as "possibly
+  half-reverted". A new script falls back to the kit beside the backups (the main repo's), and a deploy hands
+  the older scripts already on disk its own kit as the fallback. A pinned kit that still exists is still used.
 
 ### Added — `[[mechanism]]`: levers, lamps and bells that change the room
 - **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
