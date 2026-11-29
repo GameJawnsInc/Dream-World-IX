@@ -504,6 +504,22 @@ scenery must be re-authored *together*.
   the recon-lane pin; re-pinned **0.6443** (`QUAD-ORDER-DELTA.md` §6, `w6q_QUANTIZE.md` §4). The order
   clause + the 4-cell cast shortlist stay study-side; LICENSE still needs (i) the order measured
   and (ii) a cast.
+  **★ (i) THE ORDER, MEASURED 2026-11-29 -- IDENTITY. NOTHING PROMOTED.** Record `SO-ORDER.md`; tools
+  `so_order.py` / `so_order_logs.py` / `so_order_dryrun.py`; gates `so_order_gates.py` O0-O9 (10/10, and
+  `--wrong-world` exits 1). Asked of the plugin by intervention, headless: a sentinel CLUT word on every
+  entry of every multi-part record, then every part byte of a model forced to j. On 117 of the 126
+  records (287 of 309 slots) part byte j draws with entry j and takes second pair j: 286 slots identity,
+  0 any other order, 1 reached by no part byte. The shipped part bytes agree (654,534 primitives tied to
+  their model's faces, all under identity), a mirrored-label world fails the same check on 117 of 117
+  records, and the archived in-game logs hold it on ef424, ef179 and ef226 (999 rows; the entry's own
+  part fits all, any other part none). Two things beside the answer: the plugin's table ends at six
+  entries, so ef130's seventh is never drawn with and `pal.s0.x112_y244.e16` reads `DERIVED PRIVATE` on
+  a binding no draw goes through; and one model (ef094 / ef154 / ef237) takes the second pair's v half
+  and no u half. Nine records are never drawn and are not measured. A dry run of a promotion: all 142
+  displaced multi-part slots become modelled, none breaks the intra-page law, and the edit surface would
+  read 374 / 2,375 for 289 / 2,453. **`ORDER_UNMEASURED`, `Binding.mover` and every default verdict are
+  as shipped. ⚠ OPEN, owner decisions (`SO-ORDER.md` section 10): promote or not; at which scope; the
+  nine undrawn records; the false verdict on ef130; the constant's now-stale wording.**
   **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's
