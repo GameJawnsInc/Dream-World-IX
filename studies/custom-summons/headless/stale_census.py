@@ -59,7 +59,7 @@ CONTROL = (407, 640)                                      # effect, the column w
 
 
 # ============================================================== one container, in its own process
-def child(ef: int, out: str, no_clear_column: int = -1) -> int:
+def child(ef: int, out: str, no_clear_column: int = -1, roll: int = 0) -> int:
     import raster as R
     if no_clear_column >= 0:                              # THE CONTROL: this process only
         real = R.TextureCache.clear_key
@@ -70,20 +70,20 @@ def child(ef: int, out: str, no_clear_column: int = -1) -> int:
         R.TextureCache.clear_key = clear_key
     blob, source, _ = H.load_container(ef, None, False, None)
     bdir, sha = H.resolve_bin(None, None)
-    res = R.run(bdir, blob, ef, frames=set(), track=True)
+    res = R.run(bdir, blob, ef, frames=set(), track=True, roll=roll)
     stale = {k: dict(v, stale_kinds=dict(v["stale_kinds"]), copy_cells=dict(v["copy_cells"]),
                      stale_cells=dict(v["stale_cells"])) for k, v in res["stats"].stale.items()}
     doc = {"effect": ef, "frames": res["frames"], "faults": res["faults"][:20], "plugin_sha256": sha,
-           "no_clear_column": no_clear_column, "keys": stale}
+           "no_clear_column": no_clear_column, "roll": roll, "keys": stale}
     p = H._refuse_repo_path(Path(out))
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
     return 0
 
 
-def spawn(ef: int, out: Path, no_clear_column: int = -1) -> dict:
+def spawn(ef: int, out: Path, no_clear_column: int = -1, roll: int = 0) -> dict:
     cmd = [sys.executable, "-I", str(Path(__file__).resolve()), "--child", str(ef), str(out),
-           "--no-clear-column", str(no_clear_column)]
+           "--no-clear-column", str(no_clear_column), "--roll", str(roll)]
     cp = subprocess.run(cmd, capture_output=True, text=True, cwd=str(_HERE))
     if cp.returncode or not out.exists():
         return {"effect": ef, "error": (cp.stdout + cp.stderr)[-600:]}
@@ -138,20 +138,23 @@ def main(argv=None) -> int:
                     help="re-join the SAVED runs to the current scroll-blit table (no plugin run): the "
                          "tracker stamps every DR_MOVE whatever issued it, so a table that gains rows "
                          "needs no new run")
-    ap.add_argument("--out", default=str(OUT), help="output folder (SCRATCH only; default %(default)s)")
+    ap.add_argument("--out", help="output folder (SCRATCH only; default raster/stale-skip-channel, plus -rollN)")
+    ap.add_argument("--roll", type=int, default=0,
+                    help="where the random generator starts (0 = a fresh process; sfx_host.roll_seed)")
     ap.add_argument("--child", nargs=2, metavar=("EF", "OUT"), help=argparse.SUPPRESS)
     ap.add_argument("--no-clear-column", type=int, default=-1, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.child:
-        return child(int(a.child[0]), a.child[1], a.no_clear_column)
-    out = H._refuse_repo_path(Path(a.out))
+        return child(int(a.child[0]), a.child[1], a.no_clear_column, a.roll)
+    out = H._refuse_repo_path(Path(a.out) if a.out else
+                              OUT.with_name(OUT.name + ("-roll%d" % a.roll if a.roll else "")))
     out.mkdir(parents=True, exist_ok=True)
 
     ef, col = CONTROL
     if a.rejoin:
         ctrl = json.loads((out / "control" / ("ef%03d.json" % ef)).read_text(encoding="utf-8"))
     else:
-        ctrl = spawn(ef, out / "control" / ("ef%03d.json" % ef), col)
+        ctrl = spawn(ef, out / "control" / ("ef%03d.json" % ef), col, a.roll)
     cv = {r["site"]: r["verdict"] for r in site_verdicts({ef: ctrl}) if r["effect"] == ef}
     print("CONTROL ef%03d, ClearKey suppressed on column %d:" % (ef, col))
     for site, v in cv.items():
@@ -165,7 +168,7 @@ def main(argv=None) -> int:
                for e in ids]
     else:
         with ThreadPoolExecutor(a.jobs) as pool:
-            got = list(pool.map(lambda e: spawn(e, out / "runs" / ("ef%03d.json" % e)), ids))
+            got = list(pool.map(lambda e: spawn(e, out / "runs" / ("ef%03d.json" % e), roll=a.roll), ids))
     runs = {r["effect"]: r for r in got}
     errs = [r["effect"] for r in got if "error" in r]
     sites = site_verdicts(runs)

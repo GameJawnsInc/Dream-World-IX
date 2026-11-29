@@ -46,9 +46,10 @@ sys.path.insert(0, str(_HERE))
 import sfx_host as H                                     # noqa: E402
 
 OUT = H.OUT_DIR / "seed-probe"
-#: the generator's state word, as an RVA in the pinned x64 plugin (tier-r ``CALLBACK-OPS.md``)
-SEED_RVA = 0x3231DC
-LCG_A, LCG_C = 1103515245, 12345
+#: the generator's state word and its constants live with the host (``sfx_host.SEED_RVA``): a census
+#: run with ``--roll N`` and this probe's seed N are the same starting state
+SEED_RVA = H.SEED_RVA
+LCG_A, LCG_C = H.LCG_A, H.LCG_C
 #: how far ``calibrate`` walks the orbit looking for the state a run left
 MAX_DRAWS = 20_000_000
 
@@ -56,7 +57,7 @@ MAX_DRAWS = 20_000_000
 def seed_for(i: int, initial: int) -> int:
     """Seed ``i`` of a sweep: 0 is the word the DLL loads with (what every census ran from); the rest
     are spread over the 32-bit state space, the same values on every run."""
-    return initial if i == 0 else (i * 0x9E3779B9) & 0xFFFFFFFF
+    return H.roll_seed(i, initial)
 
 
 def draws_between(a: int, b: int, limit: int = MAX_DRAWS) -> int:

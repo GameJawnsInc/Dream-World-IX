@@ -177,6 +177,35 @@ def signal_start(dll, req) -> None:
         dll.SFX_SendIntData(9, 0, 0, 0)
 
 
+# ============================================================== the dice (the programs' random generator)
+#: An effect program draws its random numbers from ONE generator: the ANSI C ``rand()`` LCG, inlined, on a
+#: state word in the plugin's data (tier-r ``CALLBACK-OPS.md``, HLE ops 48 / 49 / 50). The word loads as 0
+#: and nothing reseeds it between effects, so in a battle an effect starts from whatever the effects before
+#: it left. This is the word's RVA in the pinned x64 build (``seed_probe.py calibrate`` is its check).
+SEED_RVA = 0x3231DC
+LCG_A, LCG_C = 1103515245, 12345
+
+
+def roll_seed(roll: int, initial: int = 0) -> int:
+    """The generator's state for ROLL ``roll``. Roll 0 is the word as the DLL loads it: a fresh process,
+    which in game is the first effect a launch plays -- and from 0 the generator's first value is 0, so
+    roll 0 always rolls low first. Rolls 1.. are spread over the 32-bit state space, the same on every run."""
+    return initial if roll == 0 else (roll * 0x9E3779B9) & 0xFFFFFFFF
+
+
+def set_roll(dll, bin_dir, roll: int) -> Optional[int]:
+    """Put the generator at ROLL ``roll``: call it after ``SFX_InitBattle`` and before ``SFX_Play``.
+    Roll 0 touches nothing. Any other roll needs the pinned build, because the word is addressed by RVA.
+    Returns the word as set (None for roll 0)."""
+    if not roll:
+        return None
+    if _sha256(Path(bin_dir) / PLUGIN) not in PINNED_BUILDS:
+        raise SystemExit("--roll needs the pinned plugin build: the generator's state word is an RVA")
+    word = C.c_uint32.from_address(dll._handle + SEED_RVA)
+    word.value = roll_seed(roll, word.value)
+    return word.value
+
+
 # ============================================================== VRAM (1024 x 512 halfwords)
 class Vram:
     W, H = 1024, 512
