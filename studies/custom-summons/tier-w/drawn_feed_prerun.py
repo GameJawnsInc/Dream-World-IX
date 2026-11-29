@@ -71,6 +71,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 
 import reskin as RS_STUDY                                        # noqa: E402,F401  (sets up sys.path)
+import census_dirs as CD                                          # noqa: E402
 from ff9mapkit.summons import render_target as RT                # noqa: E402
 from ff9mapkit.summons import repaint as RP                      # noqa: E402
 from ff9mapkit.summons import reskin as RSK                      # noqa: E402
@@ -238,7 +239,7 @@ def run_conflict(ef: int, cell: str, out: Path, reuse: bool = False) -> dict:
         refused = str(e)
     assert refused.startswith("DRAWN AT ANOTHER DEPTH"), refused or "built without the key"
     builds = {t: _build(blob, ef, page, paint8(blob, page, *m), art, t, ack) for t, m in marks.items()}
-    stats = json.loads((Path(CORPUS) / "headless" / "raster" / "screen" / ("ef%03d" % ef)
+    stats = json.loads((Path(CD.SCREEN) / ("ef%03d" % ef)
                         / "summary.json").read_text(encoding="utf-8"))
     key_other = "x%d_y%d@4" % page.cell
     key_own = "x%d_y%d@8" % page.cell
@@ -366,7 +367,7 @@ def run(ef: int, cell: str, out: Path, noop: bool = False, screen: bool = False)
     patched = out / ("ef%03d.patched.bytes" % ef)
     patched.write_bytes(b.patched)
     census = "screen" if screen else "feeds"
-    stats = json.loads((Path(CORPUS) / "headless" / "raster" / census / ("ef%03d" % ef)
+    stats = json.loads((Path(CD.SCREEN if screen else CD.FEEDS) / ("ef%03d" % ef)
                         / "summary.json").read_text(encoding="utf-8"))
     book = "read_cells" if screen else "render_target_cells"
     f0, f1 = stats[book]["x%d_y%d@%d" % (page.cell + (page.bpp,))]["frames"]

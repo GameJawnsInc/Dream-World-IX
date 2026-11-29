@@ -56,8 +56,10 @@ _REPO = os.path.normpath(os.path.join(_HERE, "..", "..", ".."))
 assert os.path.normcase(os.path.abspath(RT.__file__)).startswith(
     os.path.normcase(os.path.join(_REPO, "ff9mapkit"))), RT.__file__
 
-CORPUS = r"C:\gd\SCRATCH\summon-format"
-ROUTES_DIR = os.path.join(CORPUS, "headless", "raster", "routes")
+import census_dirs as CD                                          # noqa: E402
+
+CORPUS = CD.CORPUS
+ROUTES_DIR = CD.ROUTES
 MEMORIA = r"C:\gd\FFIX\Memoria\Assembly-CSharp"
 EF429_CAST = os.path.join(CORPUS, "repaint-w6b", "ef429-15bpp", "cast-b", "build_manifest.json")
 WIDE = dict(program_depth=True, array_depth=True, displacement_ack=True)
@@ -86,10 +88,12 @@ def _summary(ef: int) -> dict:
 
 
 # --------------------------------------------------------------------------- R1
-def r1_rederive() -> None:
+def rederive():
+    """``(census doc, route rows, target rows, feed rows, the unported set)`` -- the kit's three tables
+    read off the census on disk (:data:`ROUTES_DIR`), never through `render_target`.  R1 compares them
+    with the shipped tables; ``regen_census_tables.py`` writes them."""
     doc = _census()
     rows = doc["rows"]
-    errors = sorted(e for e, r in rows.items() if "error" in r)
     route, target, feed, unported = [], [], [], set()
     for e, r in sorted(rows.items()):
         ef = int(e[2:])
@@ -107,6 +111,13 @@ def r1_rederive() -> None:
                 m = re.match(r"x(\d+)_y(\d+)@(\d+)$", c)
                 feed.append((ef, int(m.group(1)), int(m.group(2)), int(m.group(3)), v["pixels"],
                              v["n_frames"]))
+    return doc, route, target, feed, unported
+
+
+def r1_rederive() -> None:
+    doc, route, target, feed, unported = rederive()
+    rows = doc["rows"]
+    errors = sorted(e for e, r in rows.items() if "error" in r)
     print("   census: %d containers, %d errors; %d 15bpp route rows, %d targets, %d feeder rows"
           % (doc["containers"], len(errors), len(route), len(target), len(feed)))
     chk("R1 the census covers the corpus with no error", (doc["containers"], errors), (372, []))

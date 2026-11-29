@@ -69,8 +69,10 @@ import reskin as RS_STUDY                                        # noqa: E402,F4
 
 _REPO = os.path.normpath(os.path.join(_HERE, "..", "..", ".."))
 
-CORPUS = r"C:\gd\SCRATCH\summon-format"
-SCREEN = os.path.join(CORPUS, "headless", "raster", "screen")
+import census_dirs as CD                                          # noqa: E402
+
+CORPUS = CD.CORPUS
+SCREEN = CD.SCREEN
 PRERUN = os.path.join(_HERE, "drawn_feed_prerun.py")
 
 _FAILS: List[str] = []

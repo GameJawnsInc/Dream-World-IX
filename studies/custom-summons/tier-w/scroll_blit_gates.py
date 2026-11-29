@@ -74,6 +74,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 
 import reskin as RS                                              # noqa: E402  (sets up sys.path)
+import census_dirs as CD                                          # noqa: E402
 from ff9mapkit.summons import repaint as RP                      # noqa: E402
 from ff9mapkit.summons import scroll_blit as SB                  # noqa: E402
 from ff9mapkit.summons import texture as KT                      # noqa: E402
@@ -389,12 +390,12 @@ def s6_provenance() -> None:
 
 
 # --------------------------------------------------------------------------- S7
-CENSUS = os.path.join(CORPUS, "headless", "census.json")
+CENSUS = CD.PRIMS
 #: THE OPEN GAP, by name: editable cells (not already refused as a program-VRAM write) the plugin
 #: executes a DR_MOVE into while the static table names no rect over them.  It was ef226 / ef509's
 #: x448_y384 + x512_y384 -- the program-scroll routine's bands -- until the routine joined the table.
 KNOWN_GAP: frozenset = frozenset()
-ROUTES = os.path.join(CORPUS, "headless", "raster", "routes", "routes.json")
+ROUTES = os.path.join(CD.ROUTES, "routes.json")
 
 
 def _tile_of(b, m):
@@ -479,6 +480,27 @@ def s7_executed_crosscheck() -> None:
     if not os.path.isfile(ROUTES):
         _FAILS.append("S7: no routes census at %s -- run `headless/raster.py routes`" % ROUTES)
         return
+    copying, dst_off, src_off, halfwords, flip, fold_ok, unattributed = executed_copies()
+    print("   routes census: %d containers copy; %d destination halfwords executed; destinations off "
+          "the table: %s; sources off the table: %s"
+          % (len(copying), halfwords, dst_off or "none", src_off or "none"))
+    print("   sources re-derived from the copies: %d bands read their fold, %d are FLIPBOOKS (%d tiles); "
+          "unattributed copies: %s" % (fold_ok, len(flip), sum(len(v) for v in flip.values()),
+                                       unattributed or "none"))
+    chk("S7 the containers that copy are exactly the table's", sorted(copying), sorted(SB.SCROLL_BLITS))
+    chk("S7 the executed destinations == the table's bands, halfword for halfword", dst_off, [])
+    chk("S7 every executed copy is attributed to one band's scroll", unattributed, {})
+    chk("S7 the flipbook tiles == scroll_blit.TILES, row for row", flip, SB.TILES)
+    chk("S7 the flipbook pins", (len(flip), sum(len(v) for v in flip.values())),
+        (SB.FLIPBOOK_PAIRS, SB.FLIPBOOK_TILES))
+    chk("S7 the executed sources == the table's sources, halfword for halfword", src_off, [])
+
+
+def executed_copies():
+    """Every copy the routes census (:data:`ROUTES`) saw execute, against the static bands: ``(the
+    containers that copy, destinations off the table, sources off the table, destination halfwords,
+    {flipbook band: its measured tiles}, bands that read their fold, {effect: unattributed copies})``.
+    S7 compares the flipbooks with ``scroll_blit.TILES``; ``regen_census_tables.py`` writes them."""
     with open(ROUTES, encoding="utf-8") as fh:
         rrows = json.load(fh)["rows"]
     copying, dst_off, src_off, halfwords = set(), [], [], 0
@@ -507,29 +529,16 @@ def s7_executed_crosscheck() -> None:
                 fold_ok += 1
             else:
                 flip[(ef,) + b.dst + b.size] = tuple(sorted((x, y, n) for (x, y), n in t.items()))
-    print("   routes census: %d containers copy; %d destination halfwords executed; destinations off "
-          "the table: %s; sources off the table: %s"
-          % (len(copying), halfwords, dst_off or "none", src_off or "none"))
-    print("   sources re-derived from the copies: %d bands read their fold, %d are FLIPBOOKS (%d tiles); "
-          "unattributed copies: %s" % (fold_ok, len(flip), sum(len(v) for v in flip.values()),
-                                       unattributed or "none"))
-    chk("S7 the containers that copy are exactly the table's", sorted(copying), sorted(SB.SCROLL_BLITS))
-    chk("S7 the executed destinations == the table's bands, halfword for halfword", dst_off, [])
-    chk("S7 every executed copy is attributed to one band's scroll", unattributed, {})
-    chk("S7 the flipbook tiles == scroll_blit.TILES, row for row", flip, SB.TILES)
-    chk("S7 the flipbook pins", (len(flip), sum(len(v) for v in flip.values())),
-        (SB.FLIPBOOK_PAIRS, SB.FLIPBOOK_TILES))
-    chk("S7 the executed sources == the table's sources, halfword for halfword", src_off, [])
+    return copying, dst_off, src_off, halfwords, flip, fold_ok, unattributed
 
 
-STALE_CENSUS = os.path.join(CORPUS, "headless", "raster", "stale", "stale.json")
+STALE_CENSUS = os.path.join(CD.STALE, "stale.json")
 
 
-def s8_refresh() -> None:
-    if not os.path.isfile(STALE_CENSUS):
-        _FAILS.append("S8: no refresh census at %s -- run studies/custom-summons/headless/stale_census.py"
-                      % STALE_CENSUS)
-        return
+def measured_refresh():
+    """``(census doc, {(effect, dst x, dst y, width, period): (verdict, stale reads, reads, reader
+    pages)})`` for every rect pair the refresh census (:data:`STALE_CENSUS`) does not call fresh.  S8
+    compares it with ``scroll_blit.REFRESH``; ``regen_census_tables.py`` writes it."""
     with open(STALE_CENSUS, encoding="utf-8") as fh:
         doc = json.load(fh)
     measured = {}
@@ -538,6 +547,15 @@ def s8_refresh() -> None:
             pages = tuple(sorted({rd.split(" ", 1)[1] for rd in r["readers"]}))
             measured[(r["effect"],) + tuple(r["dst"])] = (r["verdict"], r["stale_cell_reads"],
                                                          r["cell_reads"], pages)
+    return doc, measured
+
+
+def s8_refresh() -> None:
+    if not os.path.isfile(STALE_CENSUS):
+        _FAILS.append("S8: no refresh census at %s -- run studies/custom-summons/headless/stale_census.py"
+                      % STALE_CENSUS)
+        return
+    doc, measured = measured_refresh()
     kit = {k: (v.verdict, v.stale_reads, v.reads, tuple(sorted(v.pages))) for k, v in SB.REFRESH.items()}
     counts = {v: sum(1 for r in doc["sites"] if r["verdict"] == v)
               for v in ("READ_FRESH", "MIXED", "READ_STALE", "NOT_READ", "NO_RUN")}

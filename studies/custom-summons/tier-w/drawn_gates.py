@@ -55,8 +55,10 @@ _REPO = os.path.normpath(os.path.join(_HERE, "..", "..", ".."))
 assert os.path.normcase(os.path.abspath(RT.__file__)).startswith(
     os.path.normcase(os.path.join(_REPO, "ff9mapkit"))), RT.__file__
 
-CORPUS = r"C:\gd\SCRATCH\summon-format"
-FEEDS = os.path.join(CORPUS, "headless", "raster", "feeds")
+import census_dirs as CD                                          # noqa: E402
+
+CORPUS = CD.CORPUS
+FEEDS = CD.FEEDS
 PRERUN = os.path.join(_HERE, "drawn_feed_prerun.py")
 
 # THE PINS, measured by this runner's own walk
@@ -110,10 +112,12 @@ def _cell(k: str):
 
 
 # --------------------------------------------------------------------------- D1
-def d1_rederive() -> None:
+def rederive():
+    """``(census doc, feed rows, CLUT rows)`` -- read off the feeds census on disk (:data:`FEEDS`), never
+    through `render_target`.  D1 compares them with the shipped tables; ``regen_census_tables.py`` writes
+    the CLUT split."""
     with open(os.path.join(FEEDS, "routes.json"), encoding="utf-8") as fh:
         doc = json.load(fh)
-    errs = sorted(e for e, r in doc["rows"].items() if "error" in r)
     feed, clut = [], []
     for e in sorted(doc["rows"]):
         ef = int(e[2:])
@@ -124,6 +128,12 @@ def d1_rederive() -> None:
         for c, d in sorted(s["render_target_cell_cluts"].items()):
             for k, n in sorted(d.items()):
                 clut.append((ef,) + _cell(c) + _cell(k) + (n,))
+    return doc, feed, clut
+
+
+def d1_rederive() -> None:
+    doc, feed, clut = rederive()
+    errs = sorted(e for e, r in doc["rows"].items() if "error" in r)
     print("   feeds census: %d containers, %d errors; %d feeds, %d CLUT rows"
           % (doc["containers"], len(errs), len(feed), len(clut)))
     chk("D1 the feeds census covers the 66 target containers, 0 errors",
