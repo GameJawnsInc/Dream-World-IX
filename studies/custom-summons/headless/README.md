@@ -154,8 +154,9 @@ py -I raster.py run --ef 227 --frames 82,150,300 --scale 2      # PNGs + visible
 py -I raster.py diff --ef 211 --b <edited container> --frames 230-290 --out <SCRATCH dir>
 py -I raster.py routes --jobs 6 [--control]                     # every container: key sources + copies
 py -I raster.py routes --draw --jobs 8 [--resume] [--timeout S] # THE DRAW CENSUS: every frame, traced
+py -I raster.py routes --draw --roll 3 [--only 52,294]          # ... from roll 3 of the dice -> its own -roll3 folder
 py -I raster.py run --ef 150 --trace                             # one container, reads charged to uploads
-py -I stale_census.py [--only 499] [--control] [--rejoin]       # every container: is each copy ever SEEN?
+py -I stale_census.py [--only 499] [--control] [--rejoin] [--roll N]  # every container: is each copy ever SEEN?
 py -I raster.py calibrate --ef 227 --log <s48 probe log> [--caster enemy] [--offset N]
 py -I rx_gates.py [--battery]                                    # RX0-RX3 (+ RX4, the owner-verdict battery)
 ```
@@ -303,8 +304,8 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
     `raster/routes`, `raster/screen`, `raster/stale`) and the kit tables built from them
     (`summons/draw_census.py`, `render_target.py`, `scroll_blit.py`) hold the burst's draws and, on an
     effect that channels, frames 19 late. Every census has been re-run under the fixed request into a
-    `-skip-channel` folder beside the old one; the kit tables have not been rebuilt yet. See *What it
-    unlocks next*.
+    `-skip-channel` folder beside the old one, and the kit tables are rebuilt from those (2026-11-29).
+    See *What it unlocks next*.
 - ★ **THE DICE: A CENSUS IS ONE ROLL, AND A FRESH PROCESS ROLLS LOW** (2026-11-29, `seed_probe.py`,
   `tier-w/RECENSUS.md`). An effect program draws its random numbers from one generator (the ANSI C LCG
   on a state word in the plugin's data; nothing reseeds it between effects). The word loads as 0, and
@@ -319,6 +320,10 @@ reaching the screen only as speckle on saturated ice (≤ 8.6% of pixels, f214�
   the old census and the new, none in the burst's window, and each is present under some seeds and
   absent under others. ef294's `x512_y384` at 4bpp is in the old census, under five of six seeds with
   the fixed request, and not in the new census, which ran from seed 0.
+  - **So the kit's tables are a union over rolls.** `--roll N` on `raster.py run / routes` and
+    `stale_census.py` starts the generator from roll N's state (roll 0 is the fresh process; the probe's
+    seed k is roll k). Four rolls of every census, sixteen of the draw census on the 15 containers a
+    row differed on; the tables hold a row if any roll read it (`tier-w/RECENSUS.md`, sections 8 to 13).
   - **What is left of the difference.** Exact frame matches are still a minority on most casts. In every
     log the FIRST effect of the launch matches on nearly every frame (Bahamut 504 of 504, Shiva 335 of
     342, Shiva's short cut 119 of 120, Odin's 56 of 57) and later ones on a minority, which is what a
@@ -350,8 +355,8 @@ top-left fill rule, an 8-bit backbuffer) but is not a bit-exact GPU.
   is not, so `rand()`-driven motion (shakes, particle jitter) differs from any given cast. The first
   effect a launch plays is the exception the logs show: it matches the headless run on nearly every frame.
   It is more than motion: which CLUT a particle is drawn through, and on a few pages whether the page is
-  read at all, is a roll (*The dice*, above). A census is one run from the fresh-process state, so it
-  holds one roll's reads; `seed_probe.py` runs the others.
+  read at all, is a roll (*The dice*, above). One run holds one roll's reads, so the censuses the kit
+  is built from are several rolls (`--roll N`), combined; that is still a sample of the dice.
 - **Who casts is an input.** `--caster player` (the default) or `enemy`. An enemy's effect played as a
   player's runs on another timeline (Goblin Punch: 9 frames later). The corpus does not say which effects
   are whose; the census runs every container as a player's cast. Measured over all 372
@@ -402,7 +407,9 @@ tests: code plus counts, with zero Square Enix bytes.
   carried through MoveImage and DR_MOVE, and every fragment that samples a texel (before the cutout test,
   changed pixel or not) is booked against that upload and its 128-row band (`read_sources`, `loads`).
   `tier-w/screen_gates.py` charges each upload's reads to the kit page holding those bytes; the kit carries
-  the result (`summons/draw_census.py`, 2,598 rows) and channel D reads it per page.
+  the result (`summons/draw_census.py`, 2,598 rows) and channel D reads it per page. (These are the
+  first census's figures. Since the re-census the folders are `screen-skip-channel` and its `-rollN`
+  siblings, the table has 2,603 rows and channel D hands out 1,668 pages; see the last items below.)
   - ★★ **It found a kit defect first.** Charging reads to pages failed for 1.2 G fragments that
     straddled two pages, and the uploads said why: **the kit put 943 of 2,531 id-0 page cells 380 to
     1,984 bytes too early.** The engine never splits a 64×128 upload unit across the id-0 / id-1
@@ -423,14 +430,29 @@ tests: code plus counts, with zero Square Enix bytes.
   row appears or disappears; 109 of 181 route rows and 47 of 66 targets are 19 frames sooner; the
   executed copies still equal the static bands halfword for halfword. Two draw-census rows and fourteen
   CLUT rows moved for another reason: *The dice*.
-- **Regenerate the kit tables: WAITING ON THE OWNER.** `tier-w/regen_census_tables.py` rewrites every
-  census table in the kit from the censuses `tier-w/census_dirs.CURRENT` names, through each gate's own
-  re-derivation; from the old censuses it reproduces the shipped tables byte for byte. A dry run from
-  the new ones passes the render-target, scroll-blit and drawn gates with no pin moved and moves seven
-  pins in `screen_gates.py`, but it would also change what the kit licenses on eight containers, every
-  one a roll of the dice: ef294's drawn-conflict refusal would turn into a licence on a read five of
-  six seeds have. The choice is one roll (as planned) or several combined (`tier-w/RECENSUS.md`,
-  section 8). Until then `CURRENT` is the old generation and the kit's tables are in the old numbering.
+- ~~**Regenerate the kit tables.**~~ **DONE: THE UNION OVER ROLLS** (2026-11-29, `tier-w/RECENSUS.md`
+  sections 8 to 13). The owner chose several rolls combined over one. `raster.py run / routes --roll N`
+  and `stale_census.py --roll N` start a run from roll N's state of the generator (roll 0, and no
+  `--roll`, is the fresh process; pinned build only). Every census was run under rolls 0 to 3, 372
+  containers each, 0 errors. No route, target, feed, flipbook-tile or refresh key depends on the roll,
+  so those tables carry roll 0's figures. The draw census does: 15 containers have a row some roll
+  lacks, and `tier-w/deep_rolls.py` ran those under 16. The tables are the union (a row is in if any
+  roll read it, with the counts of the first roll that did and a mask of the rolls): 2,603 read rows and
+  3,432 CLUT rows, against 2,596 and 3,419 from roll 0 alone; no row of the old tables is lost. Rows
+  only one roll saw: 3 and 6 after four rolls, 1 and 1 after the deep rolls, so it is a sample and the
+  kit says so. `tier-w/regen_census_tables.py --write` rewrote every census table through each gate's
+  own re-derivation, and `tier-w/census_dirs.CURRENT` is the new generation. For an author nothing
+  moves on the default edit surface; with the drawn-depth key four pages are newly handed out, one is
+  newly refused as read at two depths, and seven export in another palette (`RECENSUS.md` section 12).
+- ~~**A check of the union from the game.**~~ **DONE** (`tier-w/cast_log_check.py`, gate C10). Every
+  read the 16 archived probe logs show (34 casts of nine effects, 559 reads on the scenery surface) is
+  in the tables at the log's grain: 536 in the draw census, 23 routed 15bpp, 0 missing. None of the nine
+  is an open container, so the check has not yet been given a cast whose roll matters.
+- **A cast of an open container, logged.** ef294 is the one with a refusal resting on a read roll 0
+  lacks. A probe log of it (or of any of the fifteen) is the test section 11 of `RECENSUS.md` asks for.
+- **More rolls where the corpus-wide four agreed.** 357 containers were never rolled past four. A
+  container can agree on four rolls and still differ on a fifth (ef072 and ef311 did under the old
+  request).
 
 ## Files
 
@@ -438,7 +460,7 @@ tests: code plus counts, with zero Square Enix bytes.
 |---|---|
 | `sfx_host.py` | the host, the child-process runner, the census, the CLI |
 | `hx_gates.py` | the calibration gates HX0–HX7 |
-| `test_sfx_host.py` | 28 tests; one is install-gated and says why it skips |
+| `test_sfx_host.py` | 29 tests; one is install-gated and says why it skips |
 | `seed_probe.py` | the generator's state word set before the effect starts: which reads are the dice's |
 | `test_seed_probe.py` | 4 tests on the probe's arithmetic (no plugin) |
 | `raster.py` | the managed-renderer port: run / diff / routes / calibrate |

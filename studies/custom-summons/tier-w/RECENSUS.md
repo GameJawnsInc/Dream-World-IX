@@ -1,7 +1,9 @@
 # The re-census under the fixed request (2026-11-28 / 29)
 
-**Status: the censuses are re-run and diffed. The kit's tables are NOT regenerated. One decision is the
-owner's (section 8).**
+**Status: done. The censuses are re-run under the fixed request, the kit's tables are regenerated from
+the union of several rolls of each effect's dice (the owner's choice, section 8), and the gates read the
+new generation. Sections 1 to 7 are the re-run and what it found; 8 to 13 are the union that was built
+from it.**
 
 Until 2026-11-28 the headless host asked the plugin for the wrong thing: its request left `flgs` at 0,
 so every native program ran its own caster channel first (`headless/README.md`, *The opening and the
@@ -14,10 +16,14 @@ Tools (all read and write `C:\gd\SCRATCH\summon-format` only):
 
 | | |
 |---|---|
-| `census_dirs.py` | where both generations of every census live; `CURRENT` is the one the gates read |
+| `census_dirs.py` | where both generations of every census live, a folder per roll; `CURRENT` is the one the gates read |
 | `recensus_diff.py raw` / `tables` / `surface` / `surface-diff` | what moved, at three levels |
+| `recensus_diff.py rolls` | which rolls saw each draw-census row (the union's readable record) |
 | `regen_census_tables.py` | rewrites the kit's census tables from `CURRENT`, through each gate's own function |
 | `headless/seed_probe.py` | runs a container from another random state: is a read the effect's, or the dice's? |
+| `headless/raster.py routes --roll N`, `stale_census.py --roll N` | a whole census from roll N's state (pinned build only) |
+| `deep_rolls.py` | the containers with a row some roll lacks, rendered under more rolls |
+| `cast_log_check.py` | every read the archived in-game casts show, held against the tables |
 
 ## 1. What was run
 
@@ -143,6 +149,8 @@ containers, and the drawn target books still equal the feeds.
 
 ## 5. What a one-roll regeneration would change for an author (dry run, not applied)
 
+*This dry run is what led to section 8's decision. It was never applied; what was applied is section 12.*
+
 The tables were regenerated in the working tree from the new censuses, the author-facing surface of all
 372 containers dumped before and after (`recensus_diff.py surface`: every page and refusal on the default
 edit reading and with the drawn-depth key, the drawn-conflict flag, the render-target verdict and
@@ -175,6 +183,8 @@ of them on the default surface: fragment counts and frame counts) and on 12 rend
 (frame numbers). That is the re-numbering, and is expected.
 
 ## 6. The pins a one-roll regeneration would move (dry run, not applied)
+
+*Also the dry run. The pins that did move are section 13.*
 
 The gates run against the regenerated tables and the new censuses. `render_target_gates.py` 6 / 6,
 `scroll_blit_gates.py` 8 / 8 and `drawn_gates.py` D1–D4 + D6 pass with **no pin moved**. `screen_gates.py`
@@ -223,39 +233,235 @@ reasons.
   (ef312, ef412, ef458 each lose one or two, the size of a roll of section 3's dice). So an enemy's
   cast moves frame numbers, by about 9, and not cells.
 
-## 8. The decision that is the owner's
+## 8. The decision: several rolls, combined
 
-The frame numbering can be fixed either way. What the tables are built from is the question.
+The frame numbering could be fixed either way. What the tables are built from was the question, and it
+was put to the owner as two options.
 
-**A. One roll, as planned.** Regenerate from the new censuses as they are (section 6's pins, section
-5's eight containers). The tables then describe a player's cast from a fresh process, which is the
-first effect a launch plays. It is done in an hour: the patch exists. It turns ef294's drawn-conflict
-refusal into a licence on a read five of six rolls have, and it moves four export palettes to whatever
-this roll saw. The old tables are one roll too, so this is one sample traded for another; but the new
-sample is the roll whose first number is always 0.
+**A. One roll.** Regenerate from the new censuses as they are (section 6's pins, section 5's eight
+containers). The tables then describe a player's cast from a fresh process, which is the first effect a
+launch plays. It turns ef294's drawn-conflict refusal into a licence on a read five of six rolls have,
+and it moves four export palettes to whatever this roll saw. The old tables are one roll too, so this is
+one sample traded for another; but the new sample is the roll whose first number is always 0.
 
-**B. Several rolls, combined.** Give `raster.py` a seed (the probe's state word, pinned build only),
-run the draw census and the routes census under three more seeds, and build each table as the union:
-a row is in the table if any roll read it, with the counts of the first roll that did (seed 0's
-wherever seed 0 has it, so the frame figures stay the ones a cast battery log can be held to). No
-table changes shape and no kit code changes; the tables gain rows and say how they were chosen.
-`drawn_depth` then errs toward refusing (a second depth seen under any roll makes the page dual) and
-a refusal no longer depends on one roll. Cost: about three more draw censuses (40 minutes each with
-the machine to itself) and a merge in `screen_gates.census`. Four rolls will still miss some one-frame
-reads; the count of rows only one roll saw says how far from closed it is.
+**B. Several rolls, combined.** Give `raster.py` a roll, run the censuses under more of them, and build
+each table as the union: a row is in the table if any roll read it. `drawn_depth` then errs toward
+refusing (a second depth seen under any roll makes the page dual) and a refusal no longer depends on one
+roll.
 
-**Recommended: B.** A missed read is the expensive error in this lane (the kit licenses a page the cast
-then shows as a second picture), and section 5's first row is that error, made by regenerating.
+**The owner chose B** (2026-11-29). The session that briefed this one set the terms it was built to:
 
-Until that word, `census_dirs.CURRENT` stays on the old generation, so the gates and the kit's tables
-still agree with each other; both are in the old numbering, and the kit's text still says so where it
-said so before.
+1. The fixed request only. No old-request census is folded into the union: it carries the channel's
+   burst.
+2. Roll 0's counts and frames wherever roll 0 has the row, so the headless gates (HX7) and the cast
+   battery's logs can still be held to them. A row roll 0 lacks carries the figures of the lowest roll
+   that has it, and SCRATCH keeps which rolls saw each row.
+3. Deepen where the census is known to be open: a container with a row that differs between the
+   corpus-wide rolls is run under many more, and the rows only one roll saw are counted before and
+   after.
+4. A check from the game that can fail (section 11).
+5. The surface diff from today's tables to the union goes in this record before the tables are committed
+   (section 12).
+6. The roll is an explicit opt-in on the pinned build. No roll is the run the gates know.
+7. The kit says its tables are the union of N rolls and that N rolls is a sample.
 
-## 9. Evidence (SCRATCH `summon-format\headless`)
+## 9. The rolls
 
-- the censuses: the folders in section 1; the old ones beside them, as they were
-- `recensus-diff\raw.json`, `tables.json`, `raw.txt`, `tables.txt`
-- `recensus-diff\surface-old.json`, `surface-new.json`, `surface-diff.json`, `surface-diff.txt`
-- `recensus-diff\dryrun\kit-tables-one-roll.patch` and the four gates' output under it
+A ROLL is a starting value of the generator's state word (section 3). Roll 0 is the value a fresh
+process has, 0, which is the run every census before this one was. Roll N sets the word to
+`N * 0x9E3779B9 mod 2^32` after `SFX_InitBattle` and before `SFX_Play` (`sfx_host.set_roll`; pinned build
+only, because the word is an RVA). `raster.py run --roll N`, `raster.py routes --roll N` and
+`stale_census.py --roll N` take it; each roll writes its own folder (`...-skip-channel-rollN`), and
+`census_dirs.NEW` lists them with roll 0 first. With no `--roll` nothing is set: `hx_gates.py` 9 / 9 and
+`rx_gates.py` 4 / 4 after the option went in, and a test holds roll 0 to the first census's summary
+field for field.
+
+| Census | Rolls | Containers | Result |
+|---|---|---|---|
+| routes | 0 to 3 | 372 each | 0 errors; 66 render into the target on every roll |
+| feeds | 0 to 3 | 66 each | 0 errors |
+| refresh | 0 to 3 | 372 each | 0 errors; the falsifier fired on every roll |
+| draws | 0 to 3 | 372 each | 0 errors |
+| draws, the open containers (section 10) | 4 to 15 | 15 each | 0 errors |
+
+**What does not depend on the roll.** Over rolls 0 to 3 every route key (181), target (66), feed key
+(280), feed CLUT key (371), flipbook tile (107 on 8 bands), refresh verdict (123 pairs, 12 not fresh)
+and upload is the same. The one figure that moves is how many distinct copies read a flipbook tile on
+ef131 and ef250. So `render_target._ROUTE_ROWS`, `_TARGET_ROWS`, `_FEED_ROWS`, `_FEED_CLUT_ROWS` and
+`scroll_blit._TILE_ROWS`, `_REFRESH_ROWS` carry roll 0's figures and no roll mask, and their gates assert
+that no key depends on the roll (R1, D1, S7, S8). The draw census is the table the dice reach.
+
+## 10. What the union holds
+
+`recensus_diff.py rolls` prints it, and SCRATCH `recensus-diff\rolls-seen.json` lists every row that is
+not on every roll of its container, with its rolls and each roll's seed. In the kit the same thing is the
+last column of each `draw_census` row: a bit mask of the rolls that read it.
+
+- **The open containers.** After the four corpus-wide rolls, 15 containers have a read row or a CLUT row
+  that some roll lacks: ef003, ef052, ef062, ef066, ef085, ef086, ef215, ef216, ef250, ef294, ef303,
+  ef305, ef410, ef422, ef457. All nine that section 3's primitive-level sweep named are among them; the
+  other six are separated only by drawing every frame. None renders into the target.
+- **The deep rolls.** Those 15 were rendered under rolls 4 to 15 as well (`deep_rolls.py --run`), 16
+  rolls in all. The other 357 were not rolled further.
+
+| | Read rows | CLUT rows |
+|---|---|---|
+| the old tables (one roll, old request) | 2,598 | 3,417 |
+| roll 0 alone, fixed request | 2,596 | 3,419 |
+| the union of rolls 0 to 3 | 2,601 | 3,430 |
+| the union with the open containers at 16 rolls: **the tables** | **2,603** | **3,432** |
+| rows only ONE roll saw, over rolls 0 to 3 | 3 | 6 |
+| rows only ONE roll saw, over all the rolls | 1 | 1 |
+| rows not on every roll of their container | 11 | 31 |
+| rows roll 0 lacks (their counts are a later roll's) | 7 | 13 |
+
+- **No row of the old tables is lost.** Old tables against the union (`recensus_diff.py tables`):
+  `_READ_ROWS` 0 gone and 5 new, `_READ_CLUT_ROWS` 0 gone and 15 new. The two read rows and six CLUT
+  rows the one-roll regeneration dropped (section 4) are each read under other rolls, ef294's
+  `x512_y384` at 4bpp under 15 of 16.
+- **The five new read rows:** ef052 `x448_y256` at 8bpp (14 of 16 rolls) and `x448_y384` at 8bpp (7 of
+  16, none of them a corpus-wide roll); ef303 `x448_y256` at 4bpp (rolls 3 and 11); ef305 `x576_y384` at
+  8bpp (11 of 16); ef457 `x640_y384` at 8bpp (roll 5 alone, one frame).
+- **Before and after the deep rolls.** The three read rows only one of rolls 0 to 3 saw were all roll
+  3's (ef052 `x512_y384` at 8bpp, ef303 `x448_y256` at 4bpp, ef305 `x576_y384` at 8bpp); over 16 rolls
+  they are on 10, 2 and 11. The deep rolls also found two read rows no corpus-wide roll had, and one of
+  those (ef457's) is the row that is still on one roll only.
+- **It is a sample, and the record says where it is thin.** Sixteen rolls on the open fifteen still end
+  with a read one roll saw, so more rolls would find more. A container the four corpus-wide rolls agreed
+  on was never deepened: ef072 and ef311 show a read on all four rolls here that one roll under the old
+  request did not have. The kit's text says so (`draw_census.CAVEAT`, `SUMMONS.md`, *The dice*).
+
+The frame figures and the other tables are section 4's: they are roll 0's under the fixed request, and
+the union changes none of them.
+
+## 11. The check from the game
+
+`cast_log_check.py`, gate C10 of `screen_gates.py`.
+
+The archived probe logs (SCRATCH `repaint-w6b\capture-logs`, 16 logs) are casts made in the game, from
+generator states no headless run started from. A MESH row says a mesh key was drawn: its texture page,
+depth and CLUT. Where a log carries UVR rows the key also has a u,v bound. The check holds every read a
+log shows on the scenery surface against the tables at the grain the log has: a draw-census row at that
+depth through that CLUT somewhere in the key's bound (on its page where the log has no bound), or, for a
+15bpp read, a render-target route.
+
+Against the union: **16 logs, 34 casts of 9 censused effects (ef038, ef179, ef211, ef226, ef227, ef251,
+ef407, ef424, ef446); 559 reads on the scenery surface; 536 in the draw census, 23 routed 15bpp, 0
+missing.** 24 more reads are at page grain on a page whose origin lies left of the surface (an 8bpp
+page there spans a creature column and the first scenery column): a row that names only the key cannot
+say which it read, so they are counted and not scored. The falsifier: with ef179's most-read CLUT withheld from
+the table, the check names the read.
+
+What this does and does not show. It can fail, and it holds the tables to the game wherever the game
+has been logged. It has not yet been given a cast whose roll matters: none of the nine logged effects is
+one of the fifteen open containers, and the old tables pass it with the same figures. A probe log of any
+open container (ef294 is the one with a refusal resting on it) would be that test.
+
+## 12. What an author sees move (today's tables to the union)
+
+The author-facing surface of all 372 containers, dumped under the tables as shipped (`surface-old.json`)
+and under the union (`surface-union.json`), then compared (`recensus_diff.py surface-diff`, SCRATCH
+`recensus-diff\surface-diff-union.json` and `.txt`).
+
+**Nothing moves on the default edit surface.** 289 pages before and after. No page, depth, palette,
+refusal, drawn-conflict flag, bound reading, render-target verdict or remedy, scroll-blit or refresh
+verdict changes. ef294 `cell.s0.x512_y384` keeps its drawn-conflict refusal.
+
+With the drawn-depth key (`acknowledge_drawn_depth`: 1,954 pages before, 1,957 after) nine containers
+change:
+
+| Container, page | Today | With the union | The read |
+|---|---|---|---|
+| ef052 `cell.s0.x448_y256` | not handed out (`depth-unknown`, no draw read it) | **handed out at 8bpp**, CLUT (0,245) | 14 of 16 rolls; roll 0 lacks it |
+| ef052 `cell.s0.x448_y384` | not handed out | **handed out at 8bpp**, CLUT (0,245) | 7 of 16; found by the deep rolls |
+| ef305 `cell.s0.x576_y384` | not handed out | **handed out at 8bpp**, CLUT (0,243) | 11 of 16 |
+| ef457 `cell.s0.x640_y384` | not handed out | **handed out at 8bpp**, CLUT (0,245) | 1 of 16 (roll 5), one frame |
+| ef303 `cell.s0.x448_y256` | handed out at 8bpp | **refused**: read at two depths (4, 8) | at 4bpp on 2 of 16 (rolls 3 and 11) |
+| ef072 `cell.s0.x448_y256` | palette `pal.s0.x64_y244` | palette `pal.s0.x32_y244` | CLUT (32,244) on all 4 rolls; the old-request roll lacked it |
+| ef215 `cell.s0.x512_y256` | palette `pal.s0.x0_y247` | palette `pal.s0.x0_y246` | (0,246) on 8 of 16, (0,247) on 5 |
+| ef311, four cells | palette `pal.s0.x96_y244` | palette `pal.s0.x80_y244` | CLUT (80,244) on all 4 rolls; the old-request roll lacked it |
+| ef457 `cell.s0.x704_y384` | palette `pal.s0.x16_y244` | palette `pal.s0.x0_y244` | (0,244) on 14 of 16, (16,244) on 9 |
+| ef066 `cell.s0.x512_y256` | one CLUT | (0,247) added as a read-only alternate | 13 of 16 |
+| ef410 `cell.s0.x512_y384` | one CLUT | (0,246) added as a read-only alternate | 7 of 16 |
+
+The palette rows are the kit handing a drawn page out in the lowest-addressed CLUT its draws used, now
+taken over more rolls; the palette it used before is kept as an alternate on each. The first five rows
+are the union doing what it was chosen for. Four pages gain a measured depth because some roll reads
+them, and one loses its licence because two rolls read it at a second depth. All five sit behind the
+key, so each is still the author's word against a named read, and each message now says how many rolls
+the read was on. ef457 `cell.s0.x640_y384` is the thinnest: one frame of one roll in sixteen.
+
+ef085, ef086 and ef422 gain CLUT rows too (section 10) and no page of theirs moves: the pages were
+already read at two depths, or already listed the CLUT.
+
+The wording that quotes a measured number changes on 1,246 pages' evidence sentence with the key (145
+of them on the default surface) and on 38 render-route sentences (22 on the default surface): fragment
+counts and frame numbers, which is the re-numbering.
+
+## 13. The pins that moved
+
+Every gate was run against the union's tables. `render_target_gates.py` 6 / 6, `scroll_blit_gates.py`
+8 / 8 and `drawn_gates.py` 6 / 6 pass with **no pin moved**. `screen_gates.py` moved these:
+
+| Pin | Old | New | Why |
+|---|---|---|---|
+| `PIN_ROWS` | (2598, 3417) | (2603, 3432) | five read rows and fifteen CLUT rows some roll read (section 10); none gone |
+| `PIN_UNCHARGED`, bytes no container upload supplied | 573,556,309 | 54,064,494 | the channel's burst read the caster's own textures: 519 M fragments, gone with the fixed request |
+| `PIN_UNCHARGED`, charged to every page holding the same bytes | 199,204,812 | 200,955,192 | roll 0 under the fixed request: the effect meets the generator at another phase, so particles land elsewhere |
+| `PIN_UNCHARGED`, container bytes outside any one page | 81,203,770 | 81,203,135 | the same |
+| `PIN_REFUSED`, depth-unknown read at no depth | 386 | 382 | ef052 `x448_y256` and `x448_y384`, ef305 `x576_y384`, ef457 `x640_y384` are now read |
+| `PIN_REFUSED`, depth-unknown read at one depth | 1665 | 1668 | those four in, ef303 `x448_y256` out |
+| `PIN_REFUSED`, depth-unknown read at two depths | 214 | 215 | ef303 `x448_y256`: 8bpp, and 4bpp on rolls 3 and 11 |
+| `PIN_REACH` | (1665, 329, 8bpp 944) | (1668, 329, 8bpp 947) | the same five pages |
+| `PIN_BURST`, `BURST_LAST`, `LAST_READ` | `[(389, 'cell.s0.x448_y256', 'page')]` | removed | there is no burst; three surface cells are last read by f45 for their own reasons |
+| `PIN_CHANNEL_OLD` (new, replaces the burst check) | | 278 | the containers that read the channel's cells (`x832_y256@4`, `x832_y384@4`) by frame 5: 278 in the old census, 0 in every roll of the new. It pins which generation is on disk |
+| `PIN_OPEN` (new) | | 15 | the open containers (section 10) |
+| `PIN_ONE_ROLL` (new) | | wide (3, 6), all (1, 1) | read and CLUT rows only one roll saw, before the deep rolls and after |
+| `PIN_GAME` (new, gate C10) | | (16, 34, 9, 559, 536, 23, 24) | section 11's counts |
+
+`PIN_PAGES` and `PIN_PAGES_ELSEWHERE` did not move: the one-roll dry run would have moved both
+(section 6), and the union keeps ef294's row. New checks with no pin: every corpus-wide roll covers the
+corpus with 0 errors, the deep rolls hold exactly the open containers, the kit's `DEEP` set is the
+re-derived one, and the uploads are the same under every roll (C2).
+
+Outside the gates:
+
+| Where | Old | New | Why |
+|---|---|---|---|
+| kit test `test_summon_render_target.py`, ef446 | "target exists from f60" | f41 | 19 frames sooner |
+| `scroll_blit.EF407_EXECUTED` and the module text | frames 85-211 | 66-192 | 19 sooner (HX5 already said so) |
+| `scroll_blit.H_EXECUTED` | ef509 76-196, ef226 321-473 | ef509 57-177, ef226 unchanged | ef509 waited on the channel; ef226 never did |
+| `render_target.DRAWN_CAVEAT`, `draw_census` text, `SUMMONS.md` | "with its opening caster burst" | gone; a player's cast, over rolls | there is no burst |
+| `render_target.FRAMES_NOTE` (new), on every route sentence | | "frames are a player's cast; an enemy's cast of the same effect runs about 9 sooner" | section 7 |
+| `draw_census` rows | 10 and 8 columns | 11 and 9: the roll mask | section 10 |
+
+**The pre-run gates.** They render through the host and take their frame windows from the census, so
+they are the ones that print frame figures. Against the union: ef383 `cell.s0.x448_y256`, painted with
+the key, changes 36 of 36 frames (C6); ef150's largest target feeder changes 40 of 92, through the target
+only (D5); the two staged casts rebuild to the same bytes and run as before (C8, C9: Leviathan's drawn
+page direct on 263 of 279 frames, Fenrir's conflict page a second picture on 55 of 367). These are the
+figures `SUMMONS.md` quotes, and no pin of theirs moved. In between, while the host was the fixed one and
+the gates still read the old censuses, D5's window sat 19 frames late and it changed 21 of 73.
+
+**The tally on this branch.** `screen_gates.py` 10 / 10, `drawn_gates.py` 6 / 6,
+`render_target_gates.py` 6 / 6, `scroll_blit_gates.py` 8 / 8, `hx_gates.py` 9 / 9, `rx_gates.py` 4 / 4.
+Tests, each set in its own run: headless 65 passed; the kit's summon tests (19 files) 968 passed and 4
+skipped (each of the four needs a live deployment and says so); the tier-w study tests 360 passed and 1
+skipped. Every output is in SCRATCH `recensus-diff\union-gates`.
+
+## 14. Evidence (SCRATCH `summon-format\headless`)
+
+- the censuses: the folders in sections 1 and 9; the old ones beside them, as they were
+- `recensus-diff\raw.json`, `raw.txt`: the two draw censuses, roll 0 of each
+- `recensus-diff\tables.json`, `tables-union.txt`: the old tables against the union;
+  `tables-rolls.json`, `tables-rolls.txt`: roll 0 against the union; `tables-roll0.json`: the old tables
+  against roll 0 alone (section 4)
+- `recensus-diff\rolls-seen.json`: which rolls saw each row
+- `recensus-diff\surface-old.json`, `surface-union.json`, `surface-diff-union.json`, `.txt`: section 12;
+  `surface-new.json`, `surface-diff.json`, `.txt` and `dryrun\kit-tables-one-roll.patch`: the one-roll dry
+  run of sections 5 and 6
+- `recensus-diff\game-check-old-tables.json`: section 11's check against the tables before the union
+- `recensus-diff\union-gates\`: every gate's output against the union, and the three test runs
+- `raster\rolls.log`, `raster\deep-rolls.log`: the rolls as they ran
 - `seed-probe\calibrate`, `sweep`, `sweep-old-request`, `sweep-draw`, `sweep-draw-old-request`,
   `corpus\corpus.json`

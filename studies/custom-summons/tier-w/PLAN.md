@@ -875,11 +875,17 @@ scenery must be re-authored *together*.
   burst's 356 reads were no kit row; 264 containers end 1 to 21 frames sooner; no route, target, feed or
   refresh row appears or goes. Fourteen reads on nine containers moved for another reason: an effect draws
   its random numbers from one generator, a fresh process starts it at 0 (where its first value is 0), and
-  each of the fourteen is present under some seeds and absent under others. **A census is one roll.** The
-  kit tables are NOT regenerated: a one-roll regeneration would turn ef294 `cell.s0.x512_y384`'s
-  drawn-conflict refusal into a licence on a read five of six seeds have. The choice (one roll, or a union
-  over several) is the owner's; until then the gates read the old censuses and the tables keep the old
-  numbering.
+  each of the fourteen is present under some seeds and absent under others. **A census is one roll.** A
+  one-roll regeneration would have turned ef294 `cell.s0.x512_y384`'s drawn-conflict refusal into a licence
+  on a read five of six seeds have, so the owner chose a union: every census under four rolls
+  (`raster.py routes --roll N`), the draw census under sixteen on the 15 containers a row differed on
+  (`deep_rolls.py`), and a row kept if any roll read it, with a mask of the rolls. **The kit tables are
+  regenerated from it** (2,603 read rows and 3,432 CLUT rows; no old row lost; no route, target, feed, tile
+  or refresh key depends on the roll) and the gates read the new generation (`census_dirs.CURRENT`).
+  Nothing moves on the default edit surface; with the drawn-depth key four pages are newly handed out, one
+  is newly refused at two depths and seven export in another palette. Every read the 16 archived probe
+  logs show is in the tables (`cast_log_check.py`, gate C10: 559 reads, 0 missing), though none of the nine
+  logged effects is one of the 15. The rolls are a sample: one read still rests on one roll of sixteen.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and
