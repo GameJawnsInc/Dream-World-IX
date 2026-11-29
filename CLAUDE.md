@@ -157,9 +157,11 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   the byte-level fork/graft/content core (the install-gated files → [[project-ff9-test-suite-perf]]) runs
   the full suite itself pre-merge (`-n 6`, in the gate worktree or the MAIN repo). → `tools/nightly_gate.md`.
   **RED LEDGER → TRIAGE FIRST, before any master work** (a post-merge hook prints the ledger on every
-  merge into master — heed it): re-run the failing file on clean master (deployed-state false reds are
-  real), bisect yesterday's merges with that file, fix if small/in-domain, else REVERT the culprit merge
-  and tell the user. Never build on a red master silently — triage is not optional or deferrable.
+  merge into master — heed it). The gate re-runs each failure alone before it judges: `flaky` (all
+  passed alone) owes no triage, and a `red` row's `failed_ids` already failed alone. Rule out a
+  deployed-state false red, bisect yesterday's merges with the failing file, fix if small/in-domain, else
+  REVERT the culprit merge and tell the user. Never build on a red master silently — triage is not
+  optional or deferrable.
 - **New Game lands via a stock field-70 override (`Field(<id>)`), not a DLL edit.** `deploy_campaign` now
   re-wires it automatically after its wholesale replace (recreating from stock when wiped); re-run
   `tools/wire_newgame_from_stock.py <id>` only for manual/other-tool edits. → [[project-ff9-new-game-entry]].
