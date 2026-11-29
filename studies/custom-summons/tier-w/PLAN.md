@@ -868,6 +868,18 @@ scenery must be re-authored *together*.
   split on `FixedCameraEffects` was predicted before two of the three sets were cast and Octopus refuted it;
   the mechanism first written for it is retracted in the record. The cause is open, with four host
   differences tried and none moving it. The bench was deployed for it and reverted after.
+  **★★ FOLLOW-UP — THE RE-CENSUS UNDER THE FIXED REQUEST, AND THE DICE** (record `RECENSUS.md`;
+  `census_dirs.py`, `recensus_diff.py`, `regen_census_tables.py`, `headless/seed_probe.py`). The offset's
+  cause was the host's request (`CAST-BATTERY.md`, *The cause of the offset*). All five censuses are re-run
+  under the fixed one, 372 containers each, 0 errors, in `-skip-channel` folders beside the old ones. The
+  burst's 356 reads were no kit row; 264 containers end 1 to 21 frames sooner; no route, target, feed or
+  refresh row appears or goes. Fourteen reads on nine containers moved for another reason: an effect draws
+  its random numbers from one generator, a fresh process starts it at 0 (where its first value is 0), and
+  each of the fourteen is present under some seeds and absent under others. **A census is one roll.** The
+  kit tables are NOT regenerated: a one-roll regeneration would turn ef294 `cell.s0.x512_y384`'s
+  drawn-conflict refusal into a licence on a read five of six seeds have. The choice (one roll, or a union
+  over several) is the owner's; until then the gates read the old censuses and the tables keep the old
+  numbering.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and
