@@ -6152,6 +6152,33 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
+    """The dead-pad report for one row: how much of the edit lies outside every model's UV cover, and
+    whether that makes it inert.
+
+    The cover is rasterised from GEOM models' uv pools, so it is blind to the effect program's OWN draws
+    -- and the two channel-D casts were both of edits it called 100 % dead pad: ef179's bands and
+    ef226's hatch were on screen.  So on a scenery page the line asks the draw census about the page's
+    bytes directly (a table lookup, whatever reading the build runs under: this is a claim about what
+    reaches the screen, not a depth a channel licenses) and says "inert" only where no draw reads them --
+    and "unmeasured" on a container the census does not cover, which is no corpus container today.
+    A creature page keeps the W6a sentence: its only reader is the model the cover is built from.
+    """
+    head = ("%s %d of %d edited texels are in the never-sampled pad (%.1f%% of the edit)"
+            % (t.name, t.dead_changed, len(t.changed), 100.0 * t.dead_changed / max(1, len(t.changed))))
+    if t.page.scenery and effect is not None:
+        dd = RT.drawn_depth(effect, t.page.cell, t.page.page_offset)
+        if dd is not None:
+            return ("%s -- NOT inert: no GEOM model samples them, but %s.  %s"
+                    % (head, dd.evidence(), _cap(RT.DRAWN_CASTS)))
+        if not RT.DC.censused(effect):
+            return ("%s -- no GEOM model samples them; whether the effect's own draws do is unmeasured "
+                    "(the headless draw census does not cover this container)" % head)
+        return ("%s -- no GEOM model samples them and the headless draw census saw no draw read this "
+                "page, so the edit is inert at run time as far as either instrument reaches" % head)
+    return head + (" -- inert at run time, exactly as a hue rotation is inert on an achromatic palette")
+
+
 def drawn_conflict(page: "TexelPage") -> bool:
     """A page the kit hands out at one depth that CHANNEL D's draws read at another, or at two.
 
@@ -6186,9 +6213,10 @@ def _gate_drawn_conflict(t: "TexelTarget") -> List[str]:
         raise RepaintError(
             "DRAWN AT ANOTHER DEPTH, %s: %d changed byte(s) on a page the effect's draws read at a "
             "depth it is not painted at: %s.  An edit here reaches the screen as a second picture of "
-            "the same bytes.  %s.  If you judge your cast reads them at %dbpp only, say `%s = true` on "
-            "this row -- an acknowledgement is stated, never inferred."
-            % (t.name, len(t.changed), what, _cap(RT.DRAWN_CAVEAT), t.page.bpp, RT.DRAWN_CONFLICT_KEY))
+            "the same bytes.  %s.  %s.  If you judge your cast reads them at %dbpp only, say `%s = true` "
+            "on this row -- an acknowledgement is stated, never inferred."
+            % (t.name, len(t.changed), what, _cap(RT.DRAWN_CAVEAT), _cap(RT.DRAWN_CASTS), t.page.bpp,
+               RT.DRAWN_CONFLICT_KEY))
     return ["DRAWN AT ANOTHER DEPTH, acknowledged: %d changed byte(s) -- %s.  %s"
             % (len(t.changed), what, RT.DRAWN_CONFLICT_WARNING)]
 
@@ -7402,12 +7430,7 @@ def self_check(b: TexelBuild) -> SelfCheck:
     dead_rows = [t for t in b.enabled if t.dead_changed]
     qual.append(Gate(True, "texels the geometry never samples (reported, not fatal)",
                      "no edited texel is outside the sampled island" if not dead_rows else
-                     "; ".join("%s %d of %d edited texels are in the never-sampled pad (%.1f%% of "
-                               "the edit) -- inert at run time, exactly as a hue rotation is inert "
-                               "on an achromatic palette"
-                               % (t.name, t.dead_changed, len(t.changed),
-                                  100.0 * t.dead_changed / max(1, len(t.changed)))
-                               for t in dead_rows)))
+                     "; ".join(_dead_pad_line(b.effect, t) for t in dead_rows)))
     ran = "; ".join("%s %d/%d sampled (%.1f%%), %d interior hole(s), %d faces"
                     % (t.name, t.cov.covered, t.cov.total, 100.0 * t.cov.covered_fraction,
                        t.cov.interior_holes, t.cov.faces)
