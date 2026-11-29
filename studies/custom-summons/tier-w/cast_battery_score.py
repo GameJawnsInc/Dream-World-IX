@@ -80,10 +80,11 @@ def uvr_casts(log: Path, effect: int) -> list[list[dict]]:
 
 
 def effects_in(log: Path) -> Counter:
+    """Every effect the log holds rows for.  PRIM rows count: a pre-recorded effect logs nothing else."""
     n: Counter = Counter()
     with open(log, encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            if line.startswith("MESH,"):
+            if line.startswith(("MESH,", "PRIM,")):
                 n[int(line.split(",", 2)[1])] += 1
     return n
 
@@ -237,18 +238,33 @@ def score(log: Path, effect: int, container: str | None) -> dict:
         fs = sorted(cast)
         rep = {"cast": i, "frames": [fs[0], fs[-1], len(fs)]}
         rep["align"] = align(cast, res["prim_log"], cmds)
-        rep["keys"] = keys(cast, cmds, rep["align"]["offset"])
-        rep["census"] = census(effect, uvr[i] if i < len(uvr) else [])
+        # MESH and UVR rows are written by SFXDataMesh.Runtime.Render, the LIVE path (`LoadSFX ... UseCamera=True`).
+        # An effect its sequence loads without the camera is PRE-RECORDED (LoadSFXRawLoop): the probe sees its
+        # primitives and never its meshes, so there is nothing to judge keys or the census with -- say so
+        # rather than score an empty set as "every row absent".
+        rep["meshes_logged"] = any(row["meshes"] for row in cast.values())
+        if rep["meshes_logged"]:
+            rep["keys"] = keys(cast, cmds, rep["align"]["offset"])
+            rep["census"] = census(effect, uvr[i] if i < len(uvr) else [])
         doc["casts"].append(rep)
     return doc
 
 
 def say(doc: dict) -> None:
     for c in doc["casts"]:
-        a, k, cz = c["align"], c["keys"], c["census"]
+        a = c["align"]
         rx2 = a["rx2"]
         print("ef%03d cast %d: frames %d-%d (%d), headless %d frames" % (doc["effect"], c["cast"] + 1, *c["frames"],
                                                                         doc["headless_frames"]))
+        if not c.get("meshes_logged", True):
+            print("  ALIGN   offset %+d: %d of %d frames with primitives match the headless stream exactly "
+                  "(next best %+d: %d)"
+                  % (a["offset"], a["matched_frames"], a["frames_with_prims"], a["runner_up"]["offset"],
+                     a["runner_up"]["matched_frames"]))
+            print("  NO MESH ROWS: a pre-recorded effect (its sequence loads it without the camera); the probe "
+                  "logs meshes on the live path only, so keys and the census are not judged")
+            continue
+        k, cz = c["keys"], c["census"]
         print("  ALIGN   offset %+d: %d of %d frames with primitives match the headless stream exactly "
               "(next best %+d: %d); command buffer %d of %d scored%s"
               % (a["offset"], a["matched_frames"], a["frames_with_prims"], a["runner_up"]["offset"],
@@ -285,7 +301,14 @@ def table(dirs: list[str]) -> int:
         for f in sorted(Path(d).glob("ef*.json")):
             doc = json.loads(f.read_text(encoding="utf-8"))
             for c in doc["casts"]:
-                a, k, cz = c["align"], c["keys"], c["census"]
+                a = c["align"]
+                if not c.get("meshes_logged", True):
+                    print("| ef%03d | %s | %d-%d | %+d | %d of %d | pre-recorded: no mesh rows | - | - | - | - | - |"
+                          % (doc["effect"], Path(d).name, c["frames"][0], c["frames"][1], a["offset"],
+                             a["matched_frames"], a["frames_with_prims"]))
+                    tot["prerecorded"] += 1
+                    continue
+                k, cz = c["keys"], c["census"]
                 t = cz["tally"]
                 rx = a["rx2"]
                 print("| ef%03d | %s | %d-%d | %+d | %d of %d | %d of %d | %d / %d / %d | %d of %d | %d | %d | %d |"
@@ -302,10 +325,11 @@ def table(dirs: list[str]) -> int:
                 tot["rx2"] += rx.get("match", 0)
                 tot["rx2_n"] += rx.get("match", 0) + rx.get("differ", 0)
     print()
-    print("%d casts: census %d of %d rows confirmed (%d page-only, %d absent); %d in-game textured group(s) with no "
-          "census row; %d in-game-only key(s); command buffer %d of %d scored frames"
-          % (tot["casts"], tot["confirmed"], tot["rows"], tot["page-only"], tot["absent"], tot["unexplained"],
-             tot["ingame_only"], tot["rx2"], tot["rx2_n"]))
+    print("%d live casts (+%d pre-recorded, aligned only): census %d of %d rows confirmed (%d page-only, %d absent); "
+          "%d in-game textured group(s) with no census row; %d in-game-only key(s); command buffer %d of %d scored "
+          "frames"
+          % (tot["casts"], tot["prerecorded"], tot["confirmed"], tot["rows"], tot["page-only"], tot["absent"],
+             tot["unexplained"], tot["ingame_only"], tot["rx2"], tot["rx2_n"]))
     return 0
 
 
@@ -326,7 +350,7 @@ def main(argv=None) -> int:
         rc = 0
         for ef, n in sorted(effects_in(log).items()):
             if not (H.CORPUS / ("ef%03d.bytes" % ef)).exists():
-                print("ef%03d: %d MESH rows, no stock container in the corpus -- skipped" % (ef, n))
+                print("ef%03d: %d rows, no stock container in the corpus -- skipped" % (ef, n))
                 continue
             cmd = [sys.executable, str(Path(__file__).resolve()), "--log", str(log), "--ef", str(ef)]
             if out:

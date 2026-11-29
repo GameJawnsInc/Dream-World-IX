@@ -518,6 +518,7 @@ def test_the_cast_record_rides_on_every_channel_d_statement(tmp_path, conflict):
     kit asks an author to take the headless census on trust -- both key warnings and the refusal."""
     said = RT.DRAWN_CASTS[1:]
     assert "ef179" in said and "ef226" in said and "Battle Speed 5" in said
+    assert "222 rows on nine summon effects" in said and "u,v bound" in said, "the battery, in its own unit"
     assert said in RT.DRAWN_ACK_WARNING and said in RT.DRAWN_CONFLICT_WARNING
     blob = build_scenery_container()
     conflict(8)
