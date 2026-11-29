@@ -510,3 +510,43 @@ def test_the_scaffold_states_the_conflict_and_its_first_build_is_a_no_op(tmp_pat
     txt = (tmp_path / "a" / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
     assert "# ** DRAWN AT ANOTHER DEPTH (CHANNEL D)" in txt and "%s = false" % RT.DRAWN_CONFLICT_KEY in txt
     assert RP.build(tomllib.loads(txt), str(tmp_path / "a" / "s.toml"), blob=blob).patched == blob
+
+
+# ---------------------------------------------------------------- (10) the cast record, and the dead pad
+def test_the_cast_record_rides_on_every_channel_d_statement(tmp_path, conflict):
+    """Two pages were cast (ef179 drawn, ef226 conflict); what the game showed is quoted wherever the
+    kit asks an author to take the headless census on trust -- both key warnings and the refusal."""
+    said = RT.DRAWN_CASTS[1:]
+    assert "ef179" in said and "ef226" in said and "Battle Speed 5" in said
+    assert said in RT.DRAWN_ACK_WARNING and said in RT.DRAWN_CONFLICT_WARNING
+    blob = build_scenery_container()
+    conflict(8)
+    p = _cell(blob, 576, 256)
+    with pytest.raises(RP.RepaintError) as err:
+        RP.build(_spec_dict(blob, [_row(p, _edit(tmp_path, blob, p), expect_bpp=4)]), "?", blob=blob)
+    assert said in str(err.value)
+
+
+def test_the_dead_pad_is_called_inert_only_where_no_draw_reads_the_page(screen):
+    """The UV cover is rasterised from GEOM models, so it cannot see the program's own draws: both cast
+    edits were '100 % never-sampled pad' and both were on screen.  A scenery row asks the draw census
+    about its own bytes; a creature row keeps the W6a sentence."""
+    from types import SimpleNamespace
+    blob = build_scenery_container()
+    p = _cell(blob, 576, 256)
+    assert p.page_offset == _off(576, 256), "the page the report asks about is the page the census keys"
+    row = SimpleNamespace(name=p.name, dead_changed=5, changed=range(10), page=p)
+    assert not DC.censused(999)
+    blind = RP._dead_pad_line(999, row)
+    assert "5 of 10 edited texels" in blind and "unmeasured" in blind and "inert" not in blind
+    screen((_off(576, 256), (576, 256), 4, dict(screen=800, shown=500, clut=(0, 244))))
+    read = RP._dead_pad_line(999, row)
+    assert "NOT inert: no GEOM model samples them, but the headless draw census saw this cell READ at 4bpp" in read
+    assert RT.DRAWN_CASTS[1:] in read and "inert at run time" not in read
+    # another page's bytes read at this cell are not this page's reads: censused, and nothing reads it
+    screen((_off(704, 256), (576, 256), 4, dict(screen=800)))
+    quiet = RP._dead_pad_line(999, row)
+    assert "NOT inert" not in quiet and quiet.endswith("inert at run time as far as either instrument reaches")
+    creature = SimpleNamespace(name="tex.part0", dead_changed=5, changed=range(10),
+                               page=SimpleNamespace(scenery=False))
+    assert RP._dead_pad_line(999, creature).endswith("inert on an achromatic palette")

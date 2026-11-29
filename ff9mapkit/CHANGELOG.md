@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-reskin`: an edit that reaches the screen is no longer called "inert"
+- **The dead-pad line was wrong for scenery the effect draws itself.** A build reports how much of an edit lies
+  outside every model's UV cover, and it used to call that part "inert at run time". The cover only counts the
+  container's models; an effect's program also draws pages no model samples. Two edits the build called 100 % inert
+  were cast in game (Leviathan's sky panel, Fenrir's dust) and both were on screen. On a scenery page the line now
+  asks the draw census about that page and says what it saw; it says "inert" only where no draw reads the page.
+- **The two casts are quoted where the kit asks you to trust the draw census.** The `acknowledge_drawn_depth` and
+  `acknowledge_drawn_conflict` notes, and the refusal the second one lifts, now state what the game showed: bands at
+  the depth the census named, and a hatch with no bands on a page read at another depth than it is painted at.
+
 ### Added — `[[mechanism]]`: levers, lamps and bells that change the room
 - **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
   `--native` fork it can also play the donor's own tile animation), opens or closes walkmesh triangles, and sets a save
