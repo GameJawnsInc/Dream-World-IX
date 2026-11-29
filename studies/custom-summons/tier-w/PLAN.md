@@ -496,12 +496,90 @@ scenery must be re-authored *together*.
   item 3)**, cost −6 licensed / 0 census, withdrawing one W6q paint vehicle (`ef179 x448_y256`,
   pinned by name in the amended G6b). Containment = THE WITNESS PARTITION (incumbent ≡ pre-fix,
   340/340 / 376/376 / 0 of 372 differing); census and channel G byte-identical. ⚠ OPEN, owner
-  decisions: (1) ratify-or-cast the 122-palette release; (2) optionally soften the 4 covered
+  decisions: (1) ~~ratify-or-cast the 122-palette release~~ **CAST 2026-11-28, the release is
+  SUPPORTED and still NOT TAKEN -- the sub-record below; what is left is the owner's word**;
+  (2) optionally soften the 4 covered
   archive-dual cells back to advisory (−2 variant, documented); (3) ~~`w6q_gates` G16's stale
   creature-cover pin~~ RESOLVED: the QUAD-ORDER Z fan (kit `6ed66133`) rode the `a3c16bcd` merge past
   the recon-lane pin; re-pinned **0.6443** (`QUAD-ORDER-DELTA.md` §6, `w6q_QUANTIZE.md` §4). The order
   clause + the 4-cell cast shortlist stay study-side; LICENSE still needs (i) the order measured
   and (ii) a cast.
+  **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
+  owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
+  control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's
+  record of which page each draw read through which CLUT) and off the plugin once more, headless, for all
+  122. **The cast supports the release. The release is NOT taken: `acknowledge_shared` stays armed on all
+  122 until the owner says.**
+  - **The vehicle.** ef424 (Odin, the short cut) `pal.s0.x48_y244.e16`, spec `odin_palette_release.toml`.
+    ef424 is complete at 11/11 through ONE multi-part record (GEOM `0x2f9bc`, record `0x2f9a4`, two
+    entries): the spear. Four of its palettes are guarded. Chosen because a bench row already casts it
+    ("Stock Odin Short": no deploy to 30301, no new row), because ef179's channel-D staging is still waiting
+    for the owner, and because W6b-3ii already cast this same record's page at its depth.
+  - **Written before the cast** (the spec's header, commit `2a20b1a4`). RIGHT: the closing puff cloud turns
+    green and nothing else does; the log pairs CLUT (48,244) with the 4bpp column at x=640 only, and the
+    spear's two record pairs are drawn. WRONG: green on the spear or any other set piece, or the CLUT paired
+    with another page. NOTHING: no green at all.
+  - **Offline first** (`palette_release_prerun.py`, verdict `ONE-SURFACE`). The only draws through CLUT
+    (48,244) are 2,293 POLY_FT4 on the 4bpp column at x=640, headless f89–116. The build (sha `7936aa7d`,
+    29 bytes, self-check 18/18) changes those 28 frames and no other. **The falsifier is a wrong world on
+    purpose:** a SCRATCH copy with the multi-part record's two entries re-aimed at (48,244). The spear's
+    678 + 1,450 POLY_FT3 (f61–108) then carry that CLUT word — the record IS what gives the model its CLUT —
+    and the same 29 bytes change 52 frames, 24 of them outside the cloud's window. So the diff can show a
+    model moving, and on the stock container it does not.
+  - **The frames.** Two launches of `palette_release_cast.py`, 57 s and 52 s, 4/4 checks each, both battles
+    won, the game closed by the harness. Marked cast: the puff cloud is green with a white core from its
+    first frame to its fade (capture frames 019–023 of 40). The spear stands in it, the stock dark red, on
+    019 and 020. The fire, the flash, the violet streak, the red sparks and the debris are stock. Stock
+    control: the same cloud, pink-white (024–028 of 45). Counted: the bench's cave is partly green on every
+    frame of both casts (control 704–29,725 px a frame), so the control's own peak is the floor; the marked
+    cast reads 88,966 / 167,895 / 113,907 px on frames 020–022 (5.6 times that peak) and 791–29,848 on the
+    19 frames before the cloud.
+  - **The log** (`palette_release_verdict.py`, calibrated first on the archived stock cast of 2026-08-01,
+    where a wrong page reads REFUTED). Marked cast: **HOLDS**. CLUT (48,244) is carried by one mesh key, on
+    page (640,256) at 4bpp, on 26 frames f70–97, and by no sprite row. The record's two pairs are drawn as
+    named, (448,256) at 8bpp through (0,248) and (704,256) at 8bpp through (0,247), 45 frames f42–89 each.
+    The stock control reads the same (25 frames), and so does the August cast (28). In game the cloud runs
+    19 frames ahead of headless (f70–97 against f89–116), Odin's known lead.
+  - **All 122, headless: THE SENTINEL SWEEP** (`palette_release_prerun.py --sweep`, verdict `UNMOVED`). In
+    each of the 18 containers that hold the 122, every indexed record entry (212; 177 of them multi-part) is
+    re-aimed at a CLUT cell of its own that nothing else uses, and the prim stream is tabulated beside
+    stock's. 486,475 primitives leave the record cells and 486,475 land on sentinels; none lands on any other
+    CLUT. 205 of the 212 entries are drawn (173 of 177 multi-part). All 122 guarded palettes keep the same
+    primitives on the same frames in both runs: 90 are read by some draw, 32 by none. So in the plugin a
+    model's CLUT word is its record's and nothing else, and what reads the 122 is not driven by a record.
+  - **What this is and is not.** In game: one palette, one container, one cast and its control. The other
+    121 rest on the sweep, which is headless (no battle camera, the live cast path only) and counts CLUT
+    words, not pixels. The 32 palettes no headless draw reads were not shown to be read by anything; the
+    release only says no model reads them. The frame count locates nothing: that the green is on the cloud
+    and not on the spear is read by eye from the sheets.
+  - **EXACTLY WHAT WOULD TAKE THE RELEASE (not done).** (1) `ff9mapkit/ff9mapkit/summons/reskin.py`,
+    `_apply_attribution`, the `elif attrib.complete_is_novel_dependent:` branch: `shared=True` becomes
+    `shared=False`. Keep the branch and its reason prefix, so the 122 stay countable as a class, and replace
+    `_NOVEL_DEPENDENT_CAVEAT` with this cast's record and its limits (its opening sentence, "NOTHING ABOUT
+    THE MULTI-PART READING IS IN-GAME", has been out of date since W6b-3ii). The docstrings of
+    `Attribution.complete_is_novel_dependent` and `_apply_attribution` follow. (2) The pins that move:
+    `ff9mapkit/tests/test_summon_reskin.py::test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED`
+    inverts (the palette builds without the key); `w6b3i_gates.py` `n_released` 0 → 122 and
+    `guard_released` 46 → 168, with I2's identity "the release IS the private flip" becoming 46 + 122 and
+    A1's two "still ARMED" rows re-worded; `w6b3_gates.py` G7's "guard still ARMED" row re-worded at the
+    same 122; a row in `W6B3I-PIN-DELTA.md`; `W6b3-ARCHIVE.md` §11's OPEN paragraph closes. (3) What an
+    author sees: the scaffold's 122 rows lose `enabled = false  # SHARED -- needs acknowledge_shared`. No
+    emitted byte moves; the change is read-side.
+  - **Found on the way, not fixed.** The scaffold header of a NOVEL-DEPENDENT container prints "COMPLETE:
+    an unbound palette is genuinely bound by no GEOM model" above rows that keep the guard armed for the
+    opposite reason; one of the two should yield. `summon-reskin build --root X` accepts `--root` (the MOD
+    FOLDER) and stages at the default root without a word; the staging root is `--out`.
+  - **Evidence** (SCRATCH, not committed): `repaint-w6b\palette-release\` holds the pre-run (`prerun.json`,
+    `sheet.png`, `sheet.wrong.png`), `sweep.json`, and `casts\2026-11-28\{stock,mark}\` (85 frames, the
+    per-frame records, both verdict JSONs, the sheets, `compare-spear.png`); the logs are
+    `repaint-w6b\capture-logs\sfxmeshprobe.palette-release-{stock,mark}.2026-11-28.log` (sha `0e6b1505…` /
+    `82f23336…`).
+  - **Resting: REVERTED.** The ef424 override is deleted through its own ledger. This cast touched nothing
+    else: the channel-D pair (`8db2eefe…` / `467c370d…`) and bench 30301 were as it found them when it
+    finished. The channel-D staging, bench included, was reverted separately the same evening, at the
+    owner's word, by the session that staged it -- so do not assume bench 30301 or a "Stock ..." row is
+    live: read the mod folder's `DictionaryPatch.txt`, and if 30301 is not registered deploy
+    `rung8.field.toml` with `--id 30301` and relaunch before casting this again.
 - **W6b-3ii — THE ODIN CHANNEL-A CAST LADDER ★★ CAST-PROVEN AND ADJUDICATED (record
   `W6B3II-ODIN-CAST.md` §9; verdict `…\repaint-w6b\ef424-channel-a\castC-read\REPORT-CASTC.md`,
   audited v1 preserved).** ef424 `(704,384)` — readerless, named by NO channel except A — is the

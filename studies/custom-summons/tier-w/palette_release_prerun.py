@@ -2,6 +2,7 @@ r"""W6b-3i OPEN DECISION (1), RUN OFFLINE -- does recolouring a NOVEL-DEPENDENT 
 
     py palette_release_prerun.py                    # ef424 pal.s0.x48_y244.e16, the spec beside this file
     py palette_release_prerun.py --reuse            # keep renders already on disk
+    py palette_release_prerun.py --sweep            # every container that holds one of the 122: THE SENTINEL SWEEP
 
 THE QUESTION
 ------------
@@ -30,6 +31,19 @@ WHAT THIS RUNS
 The verdict it wants is ``ONE-SURFACE``: the edit changes frames only where the target's own readers are
 drawn, and the wrong world lights up frames outside that window.
 
+THE SENTINEL SWEEP (``--sweep``)
+--------------------------------
+One palette on one container is one cast.  The sweep asks the plugin the same question about all of them,
+headless: in every container that holds a NOVEL-DEPENDENT palette, EVERY indexed ``so`` record entry
+(multi-part and single alike) is re-aimed at a CLUT cell of its own that nothing else uses -- a sentinel --
+and the prim stream is tabulated beside stock's.  A model's primitives follow their record to its sentinel.
+
+* A guarded palette whose readers are the same primitives on the same frames in both runs is read by
+  nothing a record drives -- the release's sentence, measured rather than derived.
+* A guarded palette that LOSES readers was being read by a model through something the record does not say
+  (an offset from its CLUT word, say), and must not be released.
+* Primitives that land on a CLUT that is neither stock's nor a sentinel would be that arithmetic, caught.
+
 Everything it writes goes to ``C:\gd\SCRATCH\summon-format\repaint-w6b\palette-release`` (edited containers
 and frames rendered from them).  Nothing is deployed.  The wrong-world container is never built by the kit
 and never leaves SCRATCH.
@@ -37,10 +51,8 @@ and never leaves SCRATCH.
 from __future__ import annotations
 
 import argparse
-import colorsys
 import json
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -301,6 +313,113 @@ def run(spec_path: str, out: Path, reuse: bool = False, scale: int = 2) -> dict:
     return rep
 
 
+# --------------------------------------------------------------------------- the sentinel sweep
+#: sentinel CLUT cells: the bottom rows of VRAM, 60 a row -- no container declares a palette there.
+SENTINEL_Y0, SENTINEL_PER_ROW = 496, 60
+
+
+def _by_clut(rows: List[dict]) -> Dict[Tuple[int, int], Tuple[int, int, int]]:
+    """CLUT cell -> (prims, first frame, last frame) over every indexed row of a prim table."""
+    out: Dict[Tuple[int, int], List[int]] = {}
+    for r in rows:
+        if r["bpp"] == 15:
+            continue
+        d = out.setdefault(tuple(r["clut"]), [0, 1 << 30, -1])
+        d[0] += r["prims"]
+        d[1], d[2] = min(d[1], r["frames"][0]), max(d[2], r["frames"][1])
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def sweep(out: Path, jobs: int = 4) -> dict:
+    """THE SENTINEL SWEEP -- see the module docstring."""
+    from concurrent.futures import ThreadPoolExecutor
+    import summon_camera as W                                    # noqa: E402  (the corpus walk)
+    sw = out / "sweep"
+    sw.mkdir(parents=True, exist_ok=True)
+    work = []
+    for path in W.corpus_paths():
+        ef = int(os.path.basename(path)[2:5])
+        blob = Path(path).read_bytes()
+        try:
+            attrib = RSK.attribution(blob)
+            pmap = RSK.palette_map(blob, effect=ef, attrib=attrib)
+        except Exception:                                        # noqa: BLE001  (not a reskin container)
+            continue
+        guarded = [p for p in pmap.palettes if p.slot >= 0 and p.shared_reason.startswith(GUARDED)]
+        if not guarded:
+            continue
+        entries = sorted({(b.record_at, b.slot, b.cell, b.novel) for b in attrib.bindings if not b.direct})
+        wrong = bytearray(blob)
+        sent = {}
+        for n, (at, slot, cell, nov) in enumerate(entries):
+            s_cell = (16 * (n % SENTINEL_PER_ROW), SENTINEL_Y0 + n // SENTINEL_PER_ROW)
+            assert struct.unpack_from("<H", blob, at + 10 + 4 * slot)[0] == clut_word(cell), (ef, hex(at), slot)
+            struct.pack_into("<H", wrong, at + 10 + 4 * slot, clut_word(s_cell))
+            sent[s_cell] = (at, slot, cell, nov)
+        wp = sw / ("ef%03d.sentinel.bytes" % ef)
+        wp.write_bytes(bytes(wrong))
+        work.append((ef, Path(path), wp, guarded, sent))
+
+    def tables(job):
+        ef, stock_path, wrong_path, _g, _s = job
+        return prim_table(ef, stock_path, timeout=1800.0), prim_table(ef, wrong_path, timeout=1800.0)
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(tables, work))
+
+    per = []
+    tot = {"palettes": 0, "unmoved": 0, "read": 0, "entries": 0, "entries_drawn": 0,
+           "novel_entries": 0, "novel_entries_drawn": 0, "moved": 0, "landed": 0, "stray": 0}
+    for (ef, _sp, _wp, guarded, sent), ((s_rows, s_meta), (w_rows, _wm)) in zip(work, results):
+        S, T = _by_clut(s_rows), _by_clut(w_rows)
+        rec_cells = {v[2] for v in sent.values()}
+        pal_rows = []
+        for p in guarded:
+            a, b = S.get(tuple(p.vram)), T.get(tuple(p.vram))
+            pal_rows.append({"name": p.name, "stock": a, "sentinel": b, "unmoved": a == b})
+        drawn = {c: T.get(c, (0, 0, 0))[0] for c in sent}
+        moved = sum(S.get(c, (0,))[0] - T.get(c, (0,))[0] for c in rec_cells)
+        stray = {str(c): v[0] for c, v in T.items() if c not in S and c not in sent}
+        row = {"effect": ef, "cast_frames": s_meta["cast_frames"], "palettes": pal_rows,
+               "entries": len(sent), "entries_drawn": sum(1 for n in drawn.values() if n),
+               "novel_entries": sum(1 for v in sent.values() if v[3]),
+               "novel_entries_drawn": sum(1 for c, v in sent.items() if v[3] and drawn[c]),
+               "prims_moved_off_record_cells": moved, "prims_landed_on_sentinels": sum(drawn.values()),
+               "prims_on_a_clut_neither_stock_nor_sentinel": stray,
+               "moved_palettes": [r["name"] for r in pal_rows if not r["unmoved"]]}
+        per.append(row)
+        tot["palettes"] += len(pal_rows)
+        tot["unmoved"] += sum(1 for r in pal_rows if r["unmoved"])
+        tot["read"] += sum(1 for r in pal_rows if r["stock"])
+        for k in ("entries", "entries_drawn", "novel_entries", "novel_entries_drawn"):
+            tot[k] += row[k]
+        tot["moved"] += moved
+        tot["landed"] += row["prims_landed_on_sentinels"]
+        tot["stray"] += sum(stray.values())
+    ok = (tot["unmoved"] == tot["palettes"] and not tot["stray"] and tot["moved"] == tot["landed"]
+          and tot["landed"] > 0)
+    rep = {"containers": len(per), "totals": tot, "per_container": per, "verdict": "UNMOVED" if ok else "MOVED"}
+    (out / "sweep.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    return rep
+
+
+def _print_sweep(rep: dict) -> None:
+    t = rep["totals"]
+    for r in rep["per_container"]:
+        print("ef%03d  %2d guarded palette(s), %2d read headless, %2d unmoved | record entries %2d (%2d drawn), "
+              "multi-part %2d (%2d drawn) | prims off record cells %6d, onto sentinels %6d, stray %d%s"
+              % (r["effect"], len(r["palettes"]), sum(1 for p in r["palettes"] if p["stock"]),
+                 sum(1 for p in r["palettes"] if p["unmoved"]), r["entries"], r["entries_drawn"],
+                 r["novel_entries"], r["novel_entries_drawn"], r["prims_moved_off_record_cells"],
+                 r["prims_landed_on_sentinels"], sum(r["prims_on_a_clut_neither_stock_nor_sentinel"].values()),
+                 ("  MOVED: " + ", ".join(r["moved_palettes"])) if r["moved_palettes"] else ""))
+    print("%d containers, %d guarded palettes: %d unmoved (%d of them read by some draw headless); record entries "
+          "%d (%d drawn), multi-part %d (%d drawn); %d prims left record cells, %d landed on sentinels, %d stray"
+          % (rep["containers"], t["palettes"], t["unmoved"], t["read"], t["entries"], t["entries_drawn"],
+             t["novel_entries"], t["novel_entries_drawn"], t["moved"], t["landed"], t["stray"]))
+    print("SWEEP VERDICT: %s" % rep["verdict"])
+
+
 def main(argv=None) -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--child-prims":
         print(json.dumps(_prim_table(int(sys.argv[2]), sys.argv[3])))
@@ -310,9 +429,15 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--reuse", action="store_true")
     ap.add_argument("--scale", type=int, default=2)
+    ap.add_argument("--sweep", action="store_true", help="the sentinel sweep over every container holding one")
+    ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args(argv)
     out = Path(a.out)
     assert os.path.normcase(str(out.resolve())).startswith(os.path.normcase(str(CORPUS))), "SCRATCH only"
+    if a.sweep:
+        rep = sweep(out, jobs=a.jobs)
+        _print_sweep(rep)
+        return 0 if rep["verdict"] == "UNMOVED" else 1
     rep = run(a.spec, out, reuse=a.reuse, scale=a.scale)
     print("ef%03d %s  CLUT %s  -- %s" % (rep["effect"], rep["palette"], tuple(rep["clut"]), rep["verdict_under_test"]))
     print("  coverage %s; multi-part: %s" % (rep["coverage"], ", ".join(rep["multi_part_records"])))

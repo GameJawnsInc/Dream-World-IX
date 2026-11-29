@@ -7,7 +7,12 @@ the SFX probe's log copied out BEFORE the game closes (the probe truncates its l
     py tools/play.py studies/custom-summons/tier-w/palette_release_cast.py --label palette-release-stock
     py tools/play.py studies/custom-summons/tier-w/palette_release_cast.py --label palette-release-mark
 
-It deploys nothing and edits nothing.  WHICH cast it is comes from what the install holds, and it says so:
+It deploys nothing and edits nothing, so the bench has to be live first: the 2026-11-28 casts rode the
+bench the channel-D staging had left deployed, and that staging has since been reverted.  Deploy
+`rung8-epic/bench/rung8.field.toml` with `--id 30301` and relaunch before running this; without it the warp
+refuses (an unregistered field) and nothing is cast.
+
+WHICH cast it is comes from what the install holds, and it says so:
 
     no ef424 override in FF9CustomMap   -> the STOCK CONTROL  (frames `odin-stock-NNN.png`)
     the staged green build (sha pinned)  -> the MARK CAST      (frames `odin-mark-NNN.png`)

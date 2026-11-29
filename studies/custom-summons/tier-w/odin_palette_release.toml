@@ -35,6 +35,11 @@
 #
 # `acknowledge_shared = true` below is the guard doing its job: the kit still calls this palette shared.
 # The cast is what would let that key go; this spec does not assume its own answer.
+#
+# CAST 2026-11-28 (everything above this line was written before it): the RIGHT branch.  The puff cloud went
+# green, the spear stayed red beside it, and the probe log pairs CLUT (48,244) with the 4bpp column at x=640
+# on 26 frames and with nothing else.  Record: PLAN.md, the W6b-3i bullet, "DECISION (1)".  The release is
+# still not taken, so the key below is still required.
 
 [reskin]
 effect = 424

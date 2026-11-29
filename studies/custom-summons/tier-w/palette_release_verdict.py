@@ -19,10 +19,12 @@ THE LOG HALF.  One UVR row per textured mesh per frame carries the primitives' o
                missing (the record's model was not drawn in this cast -- the log cannot speak for it).
 
 THE FRAME HALF.  Counts the cast mark's hue class (green: `palette_release_prerun.green_mask`) in every
-captured frame, in order, and says where the green starts and stops.  With --control it counts the same
-class in a stock cast's frames: a mark that the stock cast also shows is no mark.  It writes a contact
-sheet of the frames around the first green one; whether the green sits on one surface is read from that
-sheet by eye, and said so.
+captured frame, in order.  A battle is not a black stage: the bench's cave is partly in this class on every
+frame, so the count means nothing alone.  With --control the same class is counted in a STOCK cast's frames
+and the stock cast's own greenest frame is the floor: a frame "shows the mark" only above FLOOR_MARGIN
+times that.  It says which frames show the mark, that no frame before the first of them does, and writes a
+contact sheet from just before the first.  WHICH surface the green sits on is read from that sheet by eye --
+this half counts, it does not locate.
 
 Output is counts, frame numbers and page coordinates: no texel, palette or geometry byte is printed.
 Exit code: 0 HOLDS (or no expectation), 1 REFUTED, 2 UNDECIDED.
@@ -151,6 +153,17 @@ def _green_counts(shots: Path, label: str) -> list[tuple[str, int, int]]:
     return out
 
 
+#: a frame shows the mark above this many times the stock cast's own greenest frame
+FLOOR_MARGIN = 1.25
+
+
+def mark_frames(counts: list[int], control: list[int] | None, pixels: int) -> tuple[int, list[int]]:
+    """(floor, indices of the frames that show the mark).  With a control the floor is FLOOR_MARGIN times its
+    greenest frame; without one it is 0.05 % of the frame, which only means something on a black stage."""
+    floor = int(FLOOR_MARGIN * max(control)) if control else max(50, pixels // 2000)
+    return floor, [i for i, g in enumerate(counts) if g > floor]
+
+
 def frame_half(a) -> int:
     from PIL import Image
     shots = Path(a.frames)
@@ -158,24 +171,27 @@ def frame_half(a) -> int:
     if not rows:
         print(f"no frames named {a.label}-NNN.png in {shots}")
         return 1
-    floor = max(50, rows[0][2] // 2000)                 # a frame "shows green" above 0.05 % of its pixels
-    green = [i for i, (_n, g, _t) in enumerate(rows) if g >= floor]
-    print(f"{a.label}: {len(rows)} frames, {rows[0][2]} px each; a frame shows green at >= {floor} px")
-    print(f"  green px per frame: {[g for _n, g, _t in rows]}")
+    crow = _green_counts(Path(a.control), a.control_label or a.label) if a.control else []
+    ctl = [g for _n, g, _t in crow]
+    counts = [g for _n, g, _t in rows]
+    floor, green = mark_frames(counts, ctl or None, rows[0][2])
+    print(f"{a.label}: {len(rows)} frames, {rows[0][2]} px each")
+    print(f"  green px per frame: {counts}")
+    if ctl:
+        print(f"  control ({a.control_label or a.label}, stock): {len(ctl)} frames, green px per frame "
+              f"{min(ctl)}..{max(ctl)} -- the stage's own green; the floor is {FLOOR_MARGIN} x its peak = {floor}")
+    else:
+        print(f"  NO CONTROL: the floor is 0.05 % of the frame ({floor} px), which a lit stage clears by itself")
     if green:
         peak = max(rows, key=lambda r: r[1])
-        print(f"  green on {len(green)} frame(s), {rows[green[0]][0]} .. {rows[green[-1]][0]}; "
-              f"peak {peak[1]} px ({100.0 * peak[1] / peak[2]:.1f}%) on {peak[0]}; "
-              f"{len([i for i in range(green[0])])} frame(s) before the first green one show none")
+        before = max(counts[:green[0]]) if green[0] else 0
+        print(f"  the mark shows on {len(green)} frame(s), {rows[green[0]][0]} .. {rows[green[-1]][0]}; "
+              f"peak {peak[1]} px ({100.0 * peak[1] / peak[2]:.1f}% of the frame, "
+              f"{peak[1] / max(1, max(ctl) if ctl else 1):.1f} x the control's peak) on {peak[0]}; "
+              f"the {green[0]} frame(s) before the first stay at or under {before} px")
     else:
-        print("  NO green on any frame: the mark did not reach the screen")
-    ctl_total = None
-    if a.control:
-        crow = _green_counts(Path(a.control), a.control_label or a.label)
-        ctl_total = sum(g for _n, g, _t in crow)
-        cshow = [n for n, g, _t in crow if g >= floor]
-        print(f"  control ({a.control_label or a.label}, stock): {len(crow)} frames, {ctl_total} green px in all, "
-              f"{len(cshow)} frame(s) at or above the floor")
+        print("  NO frame is above the floor: the mark did not reach the screen")
+    ctl_total = sum(ctl) if ctl else None
     if green and a.sheet:
         lo = max(0, green[0] - 3)
         picks = list(range(lo, min(len(rows), lo + 12)))
