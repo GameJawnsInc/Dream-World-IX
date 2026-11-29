@@ -12,6 +12,10 @@ A release would call them ``shared = False`` -- "no GEOM model reads it".  This 
 palette before a cast is asked to: recolour it through the kit, render stock and edit headless, and say
 which draws moved.
 
+(It ran on 2026-11-28 with the guard armed; the cast followed, and the release was taken the same day at the
+owner's word.  The kit now calls the 122 ``shared = False`` under the same verdict name, and this script
+still reproduces the evidence that was taken on: `PLAN.md`, the W6b-3i bullet, "DECISION (1)".)
+
 WHAT THIS RUNS
 --------------
 1. THE VERDICT UNDER TEST: the kit's own palette map must still call the target NOVEL-DEPENDENT, and the
@@ -211,7 +215,9 @@ def run(spec_path: str, out: Path, reuse: bool = False, scale: int = 2) -> dict:
     attrib = RSK.attribution(blob)
     pmap = RSK.palette_map(blob, effect=ef, attrib=attrib)
     pal = next(p for p in pmap.palettes if p.name == name)
-    assert pal.shared and pal.shared_reason.startswith(GUARDED), (name, pal.shared_reason[:80])
+    # the CLASS, by its verdict name.  `pal.shared` is not asked: it was True when this ran before the
+    # cast and is False since the release (2026-11-28), and the run measures the same thing either way.
+    assert pal.shared_reason.startswith(GUARDED), (name, pal.shared_reason[:80])
     assert attrib.complete and attrib.complete_is_novel_dependent
     novel = sorted({(b.geom, b.record_at) for b in attrib.bindings if b.novel})
     novel_pairs = sorted({(b.page, b.bpp, b.cell) for b in attrib.bindings if b.novel})

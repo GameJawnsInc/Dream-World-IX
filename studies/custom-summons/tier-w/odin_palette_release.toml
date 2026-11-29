@@ -38,8 +38,11 @@
 #
 # CAST 2026-11-28 (everything above this line was written before it): the RIGHT branch.  The puff cloud went
 # green, the spear stayed red beside it, and the probe log pairs CLUT (48,244) with the 4bpp column at x=640
-# on 26 frames and with nothing else.  Record: PLAN.md, the W6b-3i bullet, "DECISION (1)".  The release is
-# still not taken, so the key below is still required.
+# on 26 frames and with nothing else.  Record: PLAN.md, the W6b-3i bullet, "DECISION (1)".
+#
+# RELEASED the same day, at the owner's word: the kit no longer asks for `acknowledge_shared` on this palette
+# or on the other 121.  The key stays below because this is the spec the cast ran on -- it builds the same
+# container (sha 7936aa7d) with the key or without it.
 
 [reskin]
 effect = 424
@@ -64,7 +67,7 @@ expect_entries = 16
 expect_vram = [48, 244]
 expect_offset = 0x000cc8
 enabled = true
-acknowledge_shared = true   # the guard is ARMED on this palette; that is the thing under test
+acknowledge_shared = true   # the guard was ARMED on this palette when it was cast; that was the thing under test
 hue_to = 120.0              # stock mean hue 347.6 (pink): green is a hue the stock cast never shows
 saturation = 2.0              # stock S 0.35 -- lift it so the mark is a colour, not a tint (2.6 trips the blowout gate)
 value      = 1.0            # peak 30/31: no headroom to spend

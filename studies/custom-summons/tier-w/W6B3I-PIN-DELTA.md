@@ -115,3 +115,25 @@ the census gaining the novel covers) is re-measured live by I4's B-half each run
 the A/B, kept as a gate rather than an archived file. The licensed-path addressability counterfactual
 is I6's: **−6 shipped / 0 census**, with the considered-and-refused softer treatment's **−2** printed
 beside it.
+
+## 7. THE 122-PALETTE RELEASE, TAKEN 2026-11-28 — what moved and what did not
+
+The integration above shipped A1 ARMED (`n_released` 0). The release was taken later, on a cast of one
+palette and a headless sweep of all 122, at the owner's word (`PLAN.md`, the W6b-3i bullet, "DECISION
+(1)"). **One keyword in the kit: `_apply_attribution`'s NOVEL-DEPENDENT branch sets `shared=False`.**
+Every row above describes the integration as it shipped and is left as written; these are the pins that
+moved on the release.
+
+| where | pin | old → new | note |
+|---|---|---|---|
+| `w6b3i_gates.py` I2 | `n_released` | 0 → **122** | measured as the NOVEL-DEPENDENT palettes no longer `shared`; a second row asserts NONE still is |
+| `w6b3i_gates.py` I2 | `guard_released` | 46 → **168** | the whole `_gate_shared` surface; `guard_released_private_flip` **46** ADDED so the safety fix's own releases keep their own pin |
+| `w6b3i_gates.py` I2 | "the release IS the private flip" | identity on 46 → **46 + 122, by NAME** | every NOVEL-DEPENDENT palette is in the released set by name, and what is left over is exactly the 46 |
+| `w6b3i_gates.py` / `w6b3_gates.py` | PIN key `n_unbound_complete_novel_guarded` | renamed **`n_unbound_complete_novel_dependent`**, value 122 UNCHANGED | the bucket did not move; the name stopped being true |
+| `ff9mapkit/tests/test_summon_reskin.py` | `test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED` | INVERTED and renamed `..._is_RELEASED_and_says_what_it_rests_on` | builds without the key; the reason must carry the evidence AND its limits; goes red if `shared` is put back |
+
+**Did NOT move:** `n_unbound_complete` 301 and `n_unbound_complete_novel_dependent` 122 (the buckets),
+`complete_flips` 19, `guard_armed` 5, `n_private / n_shared / n_unknown` 148 / 129 / 2,395, every census,
+depth and channel pin, and every emitted byte — the change is one read-side flag. The verdict STRING keeps
+its `(NOVEL-DEPENDENT)` prefix on purpose, so the class stays countable; only the text after it changed
+(`_NOVEL_DEPENDENT_CAVEAT` is now the cast record and its limits).

@@ -93,6 +93,11 @@ def test_the_committed_spec_builds_the_container_the_cast_script_pins():
     mod = importlib.util.module_from_spec(cast)
     cast.loader.exec_module(mod)
     assert b.sha_out.startswith(mod.MARK_SHA), (b.sha_out[:12], mod.MARK_SHA)
+    # the release (2026-11-28): the same palette builds the same container with the cast's key dropped
+    spec = RSK.load_spec(spec_path)
+    for t in spec["reskin"]["target"]:
+        t.pop("acknowledge_shared", None)
+    assert RSK.build(spec, spec_path, blob=blob).sha_out == b.sha_out, "the key no longer decides anything here"
     changed = [i for i in range(len(blob)) if blob[i] != b.patched[i]]
     assert changed and 0xcc8 <= min(changed) and max(changed) < 0xcc8 + 32, "the edit is one 16-entry palette"
 

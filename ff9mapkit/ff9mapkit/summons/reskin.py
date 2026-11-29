@@ -574,8 +574,12 @@ class Attribution:
         19 corpus containers are in this class and 122 palettes hang on it. Left as a bare boolean,
         :attr:`complete` would silently dissolve ``acknowledge_shared`` on every one of them -- a
         LOOSENING produced by a SAFETY FIX, which is the same class of defect the fix repairs. So the
-        predicate is named, carried into the verdict (``_apply_attribution``'s NOVEL-DEPENDENT
-        branch) and the guard stays ARMED until an owner ratifies the release.
+        predicate is named and carried into the verdict (``_apply_attribution``'s NOVEL-DEPENDENT
+        branch), and W6b-3i held the guard ARMED on all 122 until the reading was seen in game.
+
+        ★ **RELEASED 2026-11-28, on a cast and the owner's word** (:data:`_NOVEL_DEPENDENT_CAVEAT` is
+        the record and its limits). The predicate stays, and so does the verdict's name: the 122 are
+        still a class of their own, countable, whose reason says what their release rests on.
         """
         return (self.complete and self.geom_with_so_novel > 0
                 and self.geom_with_so - self.geom_with_so_novel < self.geom_total)
@@ -1066,12 +1070,20 @@ def creature_palettes(blob: bytes) -> Tuple[Optional[Span], List[Palette], str]:
 
 #: what a NOVEL-DEPENDENT completeness verdict has to say out loud, in one quotable place -- W6b-3's
 #: coverage flip is a LOOSENING produced by a SAFETY FIX, and a loosening nobody states is a leak.
+#: W6b-3i shipped it ARMED ("nothing about the multi-part reading is in-game").  This is the record
+#: the release was taken on, and what that record does NOT cover -- it rides in the reason string, so
+#: an author who recolours one of these palettes reads the evidence and its limits in the same place.
+#: Study record: ``studies/custom-summons/tier-w/PLAN.md``, the W6b-3i bullet, "DECISION (1)".
 _NOVEL_DEPENDENT_CAVEAT = (
-    "NOTHING ABOUT THE MULTI-PART READING IS IN-GAME: its ghost-layer prediction scored 0 hits, 4 "
-    "misses and 2 vacuous passes over six named cells, and BINDING-IS-NOT-A-DRAW plus THE DEPTH "
-    "COROLLARY apply in full.  So `acknowledge_shared` stays ARMED here rather than being dissolved "
-    "by a coverage figure that rests on records no kit could read a rung ago.  UPGRADE PATH: an "
-    "owner-ratified release, or a cast that puts one of these bindings on screen")
+    "RELEASED 2026-11-28 on a cast and the owner's word, so no `acknowledge_shared` is asked.  THE "
+    "EVIDENCE: one palette of this class was recoloured and cast in game (ef424 "
+    "`pal.s0.x48_y244.e16`) -- one surface changed, the container's multi-part model beside it did "
+    "not, and the probe log paired the CLUT with one page and nothing else.  Headless, re-aiming "
+    "every indexed `so` record entry in all 18 containers of the class moved every model primitive "
+    "to its record's new CLUT and left the readers of all 122 palettes where they were.  ITS LIMITS: "
+    "121 of the 122 were never cast, the headless stage has no battle camera, and 32 of them are "
+    "read by no headless draw at all.  So this verdict says NO GEOM MODEL reads the palette; it does "
+    "not say what does, or that only one thing does")
 
 
 def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette]:
@@ -1087,11 +1099,14 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
       table asserted ``shared = False`` here, which is the guard-rail defeated by construction.
     * **bound by no model at COMPLETE coverage** -> ``shared = False``, and the note says the honest
       thing: the header declares it, no GEOM model reads it, so something else (a sprite, a
-      particle) does. ★ **Unless that completeness DEPENDS on W6b-3's multi-part records**, in which
-      case the verdict is ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` and ``shared`` stays
-      **True** -- see :attr:`Attribution.complete_is_novel_dependent`. 19 corpus containers / 122
-      palettes are in that class; releasing them would be a loosening produced by a safety fix, and
-      it awaits owner ratification rather than arriving as a side effect.
+      particle) does. ★ **Where that completeness DEPENDS on W6b-3's multi-part records** the
+      verdict keeps its own name, ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` -- see
+      :attr:`Attribution.complete_is_novel_dependent`. 19 corpus containers / 122 palettes are in
+      that class. W6b-3i shipped them ``shared = True``: releasing them was a loosening produced by
+      a safety fix, and it waited for evidence instead of arriving as a side effect. **Released
+      2026-11-28** (``shared = False``) on a cast of one of them and a headless sweep of all 122,
+      at the owner's word; the reason string carries that record and its limits
+      (:data:`_NOVEL_DEPENDENT_CAVEAT`).
 
     ★ **THE DEDUPE LAW: THE VERDICT COUNTS DISTINCT GEOM MODELS, NEVER BINDING SLOTS.** Since W6b-3 a
     multi-part record can bind ONE palette from TWO entries of ONE model's own array. The reason
@@ -1159,8 +1174,11 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                               "cannot be ruled out" % why,
                 note=p.note or "UNATTRIBUTED at %.0f%% so-coverage" % pct))
         elif attrib.complete_is_novel_dependent:
+            # ★ THE 122-PALETTE RELEASE, TAKEN (2026-11-28).  `shared` was True here from W6b-3i until
+            # a cast put one of these palettes on screen.  The branch and its prefix STAY -- the class
+            # is still counted apart from the incumbent UNBOUND one, and its reason says why it is free.
             out.append(dataclasses.replace(
-                p, shared=True,
+                p, shared=False,
                 shared_reason="UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (%d/%d): the header "
                               "declares it and no GEOM model reads it -- but %d of those %d GEOM "
                               "blocks were read ONLY by W6b-3's multi-part reader, so this "

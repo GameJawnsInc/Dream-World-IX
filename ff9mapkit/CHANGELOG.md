@@ -5,6 +5,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — `summon-reskin`: 122 scenery palettes no longer ask for `acknowledge_shared`
+- In 18 stock effects, 122 palettes are bound by no model, in a container whose model list is complete only
+  through the multi-part `so` records. The kit kept `acknowledge_shared` required on them until that reading had
+  been seen in game. One of them (Odin's short cut, ef424 `pal.s0.x48_y244.e16`) has now been recoloured and
+  cast: one surface changed colour, the multi-part model beside it did not, and the game's draw log paired the
+  palette with one page. Offline, re-aiming every `so` record in all 18 effects moved every model's primitives
+  and none of the 122 palettes' readers.
+- Those palettes now build without the key. A spec that still carries `acknowledge_shared = true` on one builds
+  as before. `scaffold` no longer writes them `enabled = false  # SHARED`.
+- The verdict keeps its name, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, and its reason states the
+  evidence and its limits: it says no model reads the palette, not what does. 121 of the 122 were never cast.
+
 ### Added — `[[mechanism]]`: levers, lamps and bells that change the room
 - **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
   `--native` fork it can also play the donor's own tile animation), opens or closes walkmesh triangles, and sets a save

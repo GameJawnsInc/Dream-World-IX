@@ -305,7 +305,7 @@ flip rows on — you never hand-type an offset, a VRAM cell, or a palette name.
 | `hue_to` | no | the **absolute** hue in degrees the palette's own measured mean hue should land on; the build computes the delta for you. Required on **every** writer of a multi-writer CLUT cell (see the refusal table). |
 | `saturation` | no, default `1.0` | a scale on S. |
 | `value` | no, default `1.0` | a scale on V. `> 1.0` on a palette that already peaks at 31/31 (zero headroom) refuses without `acknowledge_headroom`. |
-| `acknowledge_shared` | *conditional* | required (`= true`) before an **enabled** target on a DERIVED-shared palette may build (bound by more than one GEOM model, or unattributed at incomplete `so`-coverage — see the laws, below). **W6b-3 repaired the binder count this gate reads** — the `so` record is a multi-part binding *array* the old reader dropped whole. Five palettes that claimed "exactly one GEOM model binds this cell" were wrong and now arm the key; 46 that could name no binder at all now resolve to one named model and no longer need it; and a fourth verdict, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, keeps the key **armed** on 122 palettes whose `so`-coverage is complete only because of records first readable at W6b-3. |
+| `acknowledge_shared` | *conditional* | required (`= true`) before an **enabled** target on a DERIVED-shared palette may build (bound by more than one GEOM model, or unattributed at incomplete `so`-coverage — see the laws, below). **W6b-3 repaired the binder count this gate reads** — the `so` record is a multi-part binding *array* the old reader dropped whole. Five palettes that claimed "exactly one GEOM model binds this cell" were wrong and now arm the key; 46 that could name no binder at all now resolve to one named model and no longer need it; and a fourth verdict, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, names the 122 palettes whose `so`-coverage is complete only because of records first readable at W6b-3. Those 122 needed the key until a cast put one of them on screen; they **no longer do** (see the laws, below). A spec that still carries the key on one of them builds as before. |
 | `acknowledge_headroom` | *conditional* | required (`= true`) before a `value > 1.0` on a zero-headroom row may build. |
 | `expect_entries` / `expect_vram` / `expect_offset` | no | guards: if the derivation disagrees with what you name here, the build refuses rather than splice at a place this row was not authored against. |
 | `note` | no | free text, carried into manifests/reports only. |
@@ -426,10 +426,20 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   palettes from `acknowledge_shared` **with no binder naming any of them** — 24× the population of the
   five verdicts the fix exists to repair, moving the permissive way. The coverage figure stays honest
   (publishing a number the container's own bytes contradict would be the same defect class the fix
-  repairs), and the **guard stays armed**: those palettes take a fourth verdict, `UNBOUND at COMPLETE
-  so-coverage (NOVEL-DEPENDENT)`, whose reason says that this container's completeness is exactly what
-  the new reading bought, that nothing about that reading is in-game, and that the release awaits an
-  owner-ratified decision or a cast. **0 palettes were released by the coverage flip.**
+  repairs), and those palettes take a fourth verdict of their own, `UNBOUND at COMPLETE so-coverage
+  (NOVEL-DEPENDENT)`, whose reason says that this container's completeness is exactly what the new
+  reading bought. The kit first shipped that verdict with the **guard armed**: 0 palettes were released
+  by the coverage flip, because nothing about the reading had been seen in game.
+- **★ THOSE 122 ARE NOW FREE TO RECOLOUR, ON A CAST.** One of them (Odin's short cut, ef424
+  `pal.s0.x48_y244.e16`) was recoloured green and cast: the closing puff cloud turned green, the spear
+  beside it (the model the multi-part record belongs to) kept its colour, and the game's own draw log
+  paired that palette with one page and nothing else. Offline, every `so` record in all 18 containers
+  was re-aimed at a marker palette: every model's primitives followed their record, and the readers of
+  all 122 palettes stayed put. So `acknowledge_shared` is no longer asked for on them. **What that does
+  and does not say:** it says no GEOM model reads the palette. It does not say what does, or that only
+  one thing does — 121 of the 122 were never cast, and 32 of them are read by nothing the offline run
+  draws. The verdict keeps its name and carries this record in its reason, so `scaffold` and `plan`
+  print it beside every such palette.
 - **The ModFileList refusal.** When a mod folder carries a `ModFileList.txt`, the engine's asset
   lookup TRUSTS that list and never probes the folder directly — so a file the list omits is
   invisible, and (per the law above) that invisibility logs nothing. `deploy` refuses outright into

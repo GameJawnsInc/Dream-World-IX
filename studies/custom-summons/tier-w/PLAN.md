@@ -496,8 +496,8 @@ scenery must be re-authored *together*.
   item 3)**, cost −6 licensed / 0 census, withdrawing one W6q paint vehicle (`ef179 x448_y256`,
   pinned by name in the amended G6b). Containment = THE WITNESS PARTITION (incumbent ≡ pre-fix,
   340/340 / 376/376 / 0 of 372 differing); census and channel G byte-identical. ⚠ OPEN, owner
-  decisions: (1) ~~ratify-or-cast the 122-palette release~~ **CAST 2026-11-28, the release is
-  SUPPORTED and still NOT TAKEN -- the sub-record below; what is left is the owner's word**;
+  decisions: (1) ~~ratify-or-cast the 122-palette release~~ **CAST 2026-11-28 and then RELEASED the
+  same day at the owner's word -- the sub-record below**;
   (2) optionally soften the 4 covered
   archive-dual cells back to advisory (−2 variant, documented); (3) ~~`w6q_gates` G16's stale
   creature-cover pin~~ RESOLVED: the QUAD-ORDER Z fan (kit `6ed66133`) rode the `a3c16bcd` merge past
@@ -508,8 +508,9 @@ scenery must be re-authored *together*.
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's
   record of which page each draw read through which CLUT) and off the plugin once more, headless, for all
-  122. **The cast supports the release. The release is NOT taken: `acknowledge_shared` stays armed on all
-  122 until the owner says.**
+  122. **The cast supports the release.** The record first closed with it NOT taken (`acknowledge_shared`
+  armed on all 122 until the owner said); **the owner said, and it was TAKEN the same day -- the last
+  bullets below say what changed.**
   - **The vehicle.** ef424 (Odin, the short cut) `pal.s0.x48_y244.e16`, spec `odin_palette_release.toml`.
     ef424 is complete at 11/11 through ONE multi-part record (GEOM `0x2f9bc`, record `0x2f9a4`, two
     entries): the spear. Four of its palettes are guarded. Chosen because a bench row already casts it
@@ -552,7 +553,20 @@ scenery must be re-authored *together*.
     words, not pixels. The 32 palettes no headless draw reads were not shown to be read by anything; the
     release only says no model reads them. The frame count locates nothing: that the green is on the cloud
     and not on the spear is read by eye from the sheets.
-  - **EXACTLY WHAT WOULD TAKE THE RELEASE (not done).** (1) `ff9mapkit/ff9mapkit/summons/reskin.py`,
+  - **★ RELEASED 2026-11-28, AT THE OWNER'S WORD — the plan in the next bullet, done as written.**
+    `_apply_attribution`'s NOVEL-DEPENDENT branch sets `shared = False`; the branch, its predicate and its
+    reason prefix stay, so the 122 are still their own class. `_NOVEL_DEPENDENT_CAVEAT` is now this
+    record and its limits, carried in every such palette's reason (so `scaffold` and `plan` print it). The
+    kit test is inverted and renamed `test_a_NOVEL_DEPENDENT_completeness_is_RELEASED_and_says_what_it_rests_on`,
+    and goes red with the flag put back (broken on purpose once to see it). `w6b3i_gates` I2 pins 122
+    released on the branch, none still armed, and the whole obligation surface as exactly the 46 private
+    flips plus the 122, by name. The PIN key `n_unbound_complete_novel_guarded` is renamed
+    `..._novel_dependent` in both boards (value 122, unmoved). `ff9mapkit/docs/SUMMONS.md` and the
+    changelog say it in user terms; `W6B3I-PIN-DELTA.md` §7 is the moved-pin table; `W6b3-ARCHIVE.md` §11's
+    OPEN is closed with its original left visible. No emitted byte moves: `odin_palette_release.toml`
+    builds `7936aa7d` with the key or without it, and a test holds that. The scaffold header's "COMPLETE:
+    an unbound palette is genuinely bound by no GEOM model" (below) now agrees with its rows.
+  - **EXACTLY WHAT WOULD TAKE THE RELEASE (written before it was taken).** (1) `ff9mapkit/ff9mapkit/summons/reskin.py`,
     `_apply_attribution`, the `elif attrib.complete_is_novel_dependent:` branch: `shared=True` becomes
     `shared=False`. Keep the branch and its reason prefix, so the 122 stay countable as a class, and replace
     `_NOVEL_DEPENDENT_CAVEAT` with this cast's record and its limits (its opening sentence, "NOTHING ABOUT
