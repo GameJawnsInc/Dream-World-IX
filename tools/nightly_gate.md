@@ -60,8 +60,9 @@ the floor while part of the suite silently isn't in it.
   "flaky_ids": ["ff9mapkit/tests/test_z.py::test_w"],    // failed in the suite, PASSED re-run alone
   "flaky_count": 1,             // how many (the hook reads this); absent when there was no re-run
   "rerun": {"ran": 2, "passed_alone": 1, "failed_again": 1, "timed_out": 0, "not_run": 0, "seconds": 71.3},
-                                // or {"skipped": "over-cap" | "no-time" | "no-names", ...}: no re-run, the night stays red
+                                // or {"skipped": "over-cap" | "no-time" | "no-names" | "error", ...}: no re-run, the night stays red
   "completed": 6962,            // tests that reached an outcome (the results log's count)
+  "suite_collected": 6962,      // tests the suite's own session collected; less "completed" = tests that never ran
   "slowest_files": [["ff9mapkit/tests/test_harness_netsync.py", 9123.4], ...],   // setup+call seconds, top 10
   "worker_busy_s": {"gw0": 10210, "gw1": 9874, ...},     // per-worker seconds: a wide spread is a scheduling tail
   "duration_s": 1130.4,
@@ -138,11 +139,16 @@ writes the verdict:
 - **`flaky` is not `red`.** It does not trip the triage rule, and the hook prints one line with the
   count instead of the banner. It is not `green` either: the suite did not pass as run, and the names
   stay in the row.
-- **Passed alone means a counted pass.** Exit code 0, and a summary line with at least one `passed` and
-  no failure or error. A test that skips alone has not passed. A re-run that hangs is killed with its
-  whole process tree at its cap and stays failed.
+- **Passed alone means one test ran and it passed.** Exit code 0, and a summary line that reads exactly
+  `1 passed`. A test that skips alone has not passed. A re-run that hangs is killed with its whole
+  process tree at its cap and stays failed.
 - **Only a test node is re-run.** A collection error names a file, and the gate does not run a whole
-  file to forgive it. That id stays in `error_ids`.
+  file to forgive it. That id stays in `error_ids`. A class that failed to collect has an id that
+  selects the whole class; several passes there are not one, so it is not forgiven either.
+- **The suite must have run whole.** xdist stops a session after (workers × 4) worker deaths and still
+  exits with code 1, and the tests it had not handed out never run. They have no row and no name. So
+  a night is `flaky` only if every collected test reached an outcome (`completed` = `suite_collected`).
+  If not, the night stays red and `rerun.never_ran` says how many tests did not run.
 - **`failed` and `error` stay the suite's own counts**, as pytest printed them for the full run. The
   first-pass tracebacks stay in `suite_log`. The alone runs write `rerun_log`.
 - **A flaky night is a baseline.** The collect floor and the lint ratchet take their baseline from the
@@ -157,6 +163,7 @@ writes the verdict:
     still fits the task limit ("The time budget"). One id gets at most 15 minutes (`RERUN_PER_ID_MIN`).
     An id the budget ran out on stays failed (`rerun.not_run`).
   - `no-names`: the suite failed and no failure has a name, so there is nothing to re-run.
+  - `error`: the re-run itself broke (`rerun.why`). The row is what the first pass wrote.
 
   A failure that pytest counted and no list names keeps the night red as well (`rerun.unnamed`).
 - **A killed suite gets no re-run.** A `timeout` row is as before. So is an `error` row (pytest exit
@@ -504,7 +511,11 @@ Everything is idempotent; re-running any step is safe.
   `over-cap` means more than 20 failed: look for one shared cause (a broken import, a wiped mod
   folder) before reading them one by one. `no-time` means the suite ran close to its cap: read
   "The time budget". `no-names` means the results log and pytest's short summary are both missing:
-  read the suite log.
+  read the suite log. `error` means the re-run code itself raised: `rerun.why` has the exception, and
+  that is a gate bug to fix.
+- **`red` with `rerun.never_ran`** → part of the suite did not run: pytest exited before every
+  collected test reached an outcome. Look for crashed workers in the suite log (`worker 'gw3' crashed`)
+  and fix that first. The ids that passed alone are still in `flaky_ids`.
 - **`red`, and the test passes when you run it** → read its block in the row's `rerun_log` first. The
   gate ran it alone on the same commit and it did not pass there. A test that failed alone at 06:00
   and passes for you is either a deployed-state red (the mod folders changed since) or a test that

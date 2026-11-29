@@ -481,7 +481,7 @@ def _first_pass(tmp_path, source):
     assert rc == 1, suite_log.read_text(encoding="utf-8", errors="replace")
     got = ng.parse_results(results)
     entry = {"result": "red", "exit_code": rc}
-    entry.update({k: got[k] for k in ("failed_ids", "error_ids") if got.get(k)})
+    entry.update({k: got[k] for k in ("failed_ids", "error_ids", "completed", "suite_collected") if got.get(k)})
     entry.update(ng.parse_summary(suite_log))
     return entry, [got.get("rootdir")], suite
 
@@ -493,6 +493,7 @@ def test_a_failure_that_passes_alone_is_flaky_and_the_night_is_not_red(tmp_path)
     entry, roots, suite = _first_pass(tmp_path, _CROWD_STUB)
     assert entry["failed_ids"] == ["test_stub.py::test_flaky"] and entry["error_ids"] == ["test_stub.py::test_flaky_setup"]
     assert roots == [str(suite)], "the plugin's start record must carry the rootdir the ids are relative to"
+    assert entry["suite_collected"] == entry["completed"] == 3, "the plugin's finish record must carry the collection"
     rerun_log = tmp_path / "state" / "r.rerun.log"
     ng.rerun_failures(entry, roots, suite, _quiet, rerun_log, 300)
     assert entry["result"] == ng.FLAKY_RESULT == "flaky"
@@ -525,7 +526,53 @@ def test_a_test_that_skips_alone_did_not_pass_alone(tmp_path):
     assert ng.passed_alone(0, {"skipped": 1}) is False
     assert ng.passed_alone(1, {"passed": 1}) is False and ng.passed_alone(0, {}) is False
     assert ng.passed_alone(0, {"passed": 1, "error": 1}) is False
+    assert ng.passed_alone(0, {"passed": 1, "skipped": 1}) is False
     assert ng.passed_alone(0, {"passed": 1}) is True
+
+
+def test_a_suite_that_did_not_run_whole_is_never_flaky(tmp_path):
+    """THE EARLY SHUTDOWN: after workers * 4 worker deaths xdist stops the session and still exits 1, and every test
+    it had not handed out never runs. Those tests have no row and no name. If the few that crashed pass alone, the
+    night would read flaky -- and become the collect baseline -- over a suite that mostly did not run. A flaky verdict
+    needs every collected test to have reached an outcome, and a row that cannot show it is not a proof."""
+    entry, ids = _red_entry(tmp_path)
+    entry.update(completed=40, suite_collected=17787)
+    fake = _FakeRunner({"::test_": _PASS})
+    ng.rerun_failures(entry, [tmp_path], tmp_path, _quiet, tmp_path / "rerun.log", 1800, runner=fake)
+    assert entry["result"] == "red" and entry["rerun"]["never_ran"] == 17747
+    assert entry["flaky_ids"] == ids and entry["rerun"]["passed_alone"] == 2
+    entry, ids = _red_entry(tmp_path)
+    del entry["suite_collected"]                                             # an older plugin's log: no count
+    ng.rerun_failures(entry, [tmp_path], tmp_path, _quiet, tmp_path / "rerun.log", 1800, runner=fake)
+    assert entry["result"] == "red" and entry["rerun"]["never_ran"] == "unknown"
+    p = tmp_path / "r.results.jsonl"
+    p.write_text(json.dumps({"id": "t/a.py::x", "w": "call", "o": "passed", "d": 1.0}) + "\n"
+                 + json.dumps({"ev": "finish", "exitstatus": 1, "collected": 9}) + "\n", encoding="utf-8")
+    assert ng.parse_results(p)["suite_collected"] == 9 and ng.parse_results(p)["completed"] == 1
+    assert '"completed", "suite_collected") if got.get(k)})' in _SRC, "main() must put the count in the row"
+
+
+def test_a_class_that_passes_whole_does_not_forgive_its_collect_error(tmp_path):
+    """A failed CLASS collect is reported under ``file.py::TestC`` -- an id with ``::`` in it, which selects the whole
+    class. Five passes there are not a re-run of the error. Passing alone is exactly one test, passed."""
+    entry, _ = _red_entry(tmp_path, n=0, kind="error")
+    entry.update(error_ids=["t/test_a.py::TestC"], error=1)
+    fake = _FakeRunner({"::TestC": (0, "5 passed in 1.00s\n")})
+    ng.rerun_failures(entry, [tmp_path], tmp_path, _quiet, tmp_path / "rerun.log", 1800, runner=fake)
+    assert entry["result"] == "red" and entry["error_ids"] == ["t/test_a.py::TestC"] and "flaky_ids" not in entry
+    assert ng.passed_alone(0, {"passed": 5}) is False
+
+
+def test_parse_summary_takes_its_counts_from_the_final_line(tmp_path):
+    """A count the tail sweep invents is a failure no list names, and that holds a flake-only night red: a short
+    summary line that SAYS '3 errors' must not become ``error: 3`` when pytest's own last line counts none."""
+    log = tmp_path / "run.pytest.log"
+    log.write_text("=== short test summary info ===\n"
+                   "FAILED tests/test_x.py::test_y - AssertionError: the leg reported 3 errors and 2 skipped rows\n"
+                   "1 failed, 17748 passed, 32 skipped, 1 xfailed in 8523.10s (2:22:03)\n", encoding="utf-8")
+    assert ng.parse_summary(log) == {"failed": 1, "passed": 17748, "skipped": 32, "xfailed": 1}
+    log.write_text("....F [ 87%]\n3 failed so far\n", encoding="utf-8")       # no final line: the old sweep
+    assert ng.parse_summary(log) == {"failed": 3}
 
 
 def test_final_counts_reads_only_the_last_summary_line():
@@ -575,7 +622,8 @@ def _red_entry(tmp_path, n=2, kind="failed"):
     (tmp_path / "t").mkdir(exist_ok=True)
     (tmp_path / "t" / "test_a.py").write_text("", encoding="utf-8")
     ids = [f"t/test_a.py::test_{i}" for i in range(n)]
-    return {"result": "red", f"{kind}_ids": list(ids), kind: n}, ids
+    # completed == suite_collected: the suite ran WHOLE (without that proof no night is flaky)
+    return {"result": "red", f"{kind}_ids": list(ids), kind: n, "completed": n + 40, "suite_collected": n + 40}, ids
 
 
 _PASS = (0, "1 passed in 1.00s\n")
@@ -692,6 +740,20 @@ def test_a_silent_alone_run_never_borrows_the_last_ids_pass(tmp_path):
     fake = _FakeRunner({"::test_0": _PASS, "::test_1": (0, "")})
     ng.rerun_failures(entry, [tmp_path], tmp_path, _quiet, tmp_path / "rerun.log", 1800, runner=fake)
     assert entry["result"] == "red" and entry["flaky_ids"] == ids[:1] and entry["failed_ids"] == ids[1:]
+
+
+def test_a_rerun_that_breaks_leaves_the_first_pass_row_red(tmp_path):
+    """The re-run must never cost more than its absence. If its own machinery raises (a log it cannot open, a launcher
+    that is gone), the row is exactly what the first pass wrote -- red, every id still named -- plus the reason."""
+    entry, ids = _red_entry(tmp_path)
+
+    def broken(*a, **k):
+        raise OSError("the launcher is gone")
+
+    ng.rerun_failures(entry, [tmp_path], tmp_path, _quiet, tmp_path / "rerun.log", 1800, runner=broken)
+    assert entry["result"] == "red" and entry["failed_ids"] == ids
+    assert entry["rerun"]["skipped"] == "error" and "the launcher is gone" in entry["rerun"]["why"]
+    assert "flaky_ids" not in entry and "flaky_count" not in entry
 
 
 def test_an_id_that_is_not_a_test_node_is_not_rerun_and_not_forgiven(tmp_path):

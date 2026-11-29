@@ -19,7 +19,8 @@ Record shapes (``nightly_gate.parse_results`` is the reader):
       w = the phase (setup/call/teardown, or "???" for an xdist worker crash); o = that report's outcome, with xfail
       folded in (xfailed / xpassed); d = its duration; s = the setup time already spent on this test (call rows only)
   {"id": "<nodeid>", "w": "collect", "o": "failed"}     a collection error
-  {"ev": "finish", "exitstatus": 1}                     ABSENT after a kill -- that absence is how the reader knows
+  {"ev": "finish", "exitstatus": 1, "collected": 17787} ABSENT after a kill -- that absence is how the reader knows.
+      collected = how many tests this session collected; fewer outcomes than that means part of the suite never ran
 """
 from __future__ import annotations
 
@@ -76,7 +77,10 @@ class GateResults:
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session, exitstatus):
-        self.write({"ev": "finish", "exitstatus": int(exitstatus)})
+        # how many tests THIS session collected (under xdist the controller's count of the workers' collection): the
+        # gate compares it with how many reached an outcome, because xdist can stop early and still exit 1
+        self.write({"ev": "finish", "exitstatus": int(exitstatus),
+                    "collected": int(getattr(session, "testscollected", 0) or 0)})
         self.fh.close()
 
 

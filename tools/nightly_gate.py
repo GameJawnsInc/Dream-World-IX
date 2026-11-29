@@ -370,8 +370,13 @@ def effective_collect_floor(static_floor: int, state: Path, log) -> int:
 
 
 def parse_summary(run_log: Path) -> dict:
+    """The suite's counts. From pytest's final summary line when the tail has one (:func:`final_counts`): a sweep of
+    the whole tail also reads a ``FAILED ... - AssertionError: got 3 errors`` line, and a count it invents there is a
+    failure no list can name -- which holds a flake-only night red. The sweep stays as the fallback."""
     tail = run_log.read_text(encoding="utf-8", errors="replace")[-4000:]
-    counts = {}
+    counts = final_counts(tail)
+    if counts:
+        return counts
     for n, word in re.findall(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)", tail):
         counts[word.rstrip("s") if word.startswith("error") else word] = int(n)
     return counts
@@ -407,14 +412,15 @@ def parse_results(path: Path) -> dict:
     ``error``; ``completed`` is how many distinct tests reached an outcome; ``finished`` is False when the
     session-finish record never came -- the run was killed. ``slowest_files`` sums setup + call time per file, top 10;
     ``worker_busy_s`` sums it per xdist worker (a wide spread is a scheduling tail, not a slow suite). ``rootdir`` is
-    what the ids are relative to (the start record's; absent on a log an older plugin wrote). Torn or non-JSON lines
-    (a kill mid-write) are skipped. ``{}`` when the file is absent."""
+    what the ids are relative to (the start record's) and ``suite_collected`` is how many tests the session itself
+    collected (the finish record's); both are absent on a log an older plugin wrote. Torn or non-JSON lines (a kill
+    mid-write) are skipped. ``{}`` when the file is absent."""
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return {}
     counts, failed, errors, done, per_file, per_worker = {}, [], [], set(), {}, {}
-    finished, rootdir = False, None
+    finished, rootdir, suite_collected = False, None, None
     for ln in lines:
         try:
             r = json.loads(ln)
@@ -424,6 +430,8 @@ def parse_results(path: Path) -> dict:
             continue
         if r.get("ev") == "finish":
             finished = True
+            if isinstance(r.get("collected"), int):
+                suite_collected = r["collected"]
             continue
         if r.get("ev") == "start":
             rootdir = r.get("rootdir") or rootdir
@@ -465,6 +473,8 @@ def parse_results(path: Path) -> dict:
         out["worker_busy_s"] = {k: round(v) for k, v in sorted(per_worker.items())}
     if rootdir:
         out["rootdir"] = rootdir
+    if suite_collected is not None:
+        out["suite_collected"] = suite_collected
     return out
 
 
@@ -509,10 +519,11 @@ def final_counts(text: str) -> dict:
 
 
 def passed_alone(rc, counts: dict) -> bool:
-    """Did one alone run PASS: exit code 0 AND a summary line that counts a pass and no failure or error. The exit
-    code alone would forgive too much -- pytest exits 0 for a test that SKIPPED alone, and that is not a pass. The
-    count alone would too: a run that printed no summary of its own has none to read."""
-    return rc == 0 and counts.get("passed", 0) >= 1 and not counts.get("failed") and not counts.get("error")
+    """Did one alone run PASS: exit code 0 AND a summary line that reads exactly ``1 passed`` -- one test ran, and it
+    passed. The exit code alone would forgive too much: pytest exits 0 for a test that SKIPPED alone. A count other
+    than one is not this failure's re-run: a failed CLASS collect carries an id (``file.py::TestC``) that selects the
+    whole class, and five passes there say nothing about the error that was reported."""
+    return rc == 0 and counts == {"passed": 1}
 
 
 def node_arg(nid: str, roots):
@@ -587,10 +598,12 @@ def rerun_failures(entry: dict, roots, kit: Path, log, rerun_log: Path, budget_s
     ``failed_ids`` / ``error_ids`` keep only what did NOT pass alone (it failed again, timed out, or was not re-run);
     what passed alone moves to ``flaky_ids``. ``failed`` / ``error`` stay the suite's own first-pass counts, and the
     first-pass tracebacks stay in the suite log. The row's ``result`` becomes :data:`FLAKY_RESULT` only when EVERY
-    first-pass failure passed alone -- anything else leaves it ``red``.
+    first-pass failure passed alone, every failure had a name, and the suite ran WHOLE (``completed`` reached
+    ``suite_collected``) -- anything else leaves it ``red``.
 
     Three nights get no re-run and stay red as they are: no failure has a name (nothing to re-run is not "nothing
-    failed"), more than RERUN_MAX_IDS failed (a broken night stays red quickly), or the suite left no time."""
+    failed"), more than RERUN_MAX_IDS failed (a broken night stays red quickly), or the suite left no time. A re-run
+    that itself raises leaves the row as the first pass wrote it, red, with the reason in ``rerun``."""
     ids = []
     for nid in entry.get("failed_ids", []) + entry.get("error_ids", []):
         if nid not in ids:
@@ -598,6 +611,12 @@ def rerun_failures(entry: dict, roots, kit: Path, log, rerun_log: Path, budget_s
     # a failure the summary line COUNTS but no list names can never be re-run, so it can never be forgiven either
     unnamed = sum(max(0, int(entry.get(n) or 0) - len(entry.get(k, [])))
                   for n, k in (("failed", "failed_ids"), ("error", "error_ids")))
+    # THE WHOLE SUITE: xdist stops a session after workers * 4 worker deaths and still exits 1, with every test it
+    # had not handed out never run. Those tests have no row and no name; if the few that crashed pass alone, the
+    # night would read flaky over a suite that mostly did not run. So a flaky verdict needs the proof that every
+    # collected test reached an outcome -- and no proof (an old plugin, no results log) is not a proof.
+    ran, of = entry.get("completed"), entry.get("suite_collected")
+    whole = isinstance(ran, int) and isinstance(of, int) and of > 0 and ran >= of
     why = None
     if not ids:
         why = "no-names"
@@ -611,7 +630,12 @@ def rerun_failures(entry: dict, roots, kit: Path, log, rerun_log: Path, budget_s
             f"-- the night stays red.")
         return
     log(f"re-running {len(ids)} failed id(s) ALONE, serial (budget {budget_s:.0f} s; output -> {rerun_log})")
-    rr = rerun_alone(ids, roots, kit, log, rerun_log, budget_s, runner=runner)
+    try:
+        rr = rerun_alone(ids, roots, kit, log, rerun_log, budget_s, runner=runner)
+    except Exception as exc:                                   # the re-run broke, not the suite: judge the first pass
+        entry["rerun"] = {"skipped": "error", "ids": len(ids), "why": f"{type(exc).__name__}: {exc}"[:300]}
+        log(f"!! the alone re-run itself failed ({entry['rerun']['why']}) -- the night stays red on its first pass.")
+        return
     flaky = [nid for nid in ids if nid in rr["passed"]]
     for key in ("failed_ids", "error_ids"):
         kept = [nid for nid in entry.get(key, []) if nid not in flaky]
@@ -627,11 +651,16 @@ def rerun_failures(entry: dict, roots, kit: Path, log, rerun_log: Path, budget_s
                       "not_run": len(rr["not_run"]), "seconds": rr["seconds"]}
     if unnamed:
         entry["rerun"]["unnamed"] = unnamed
+    if not whole:
+        known = isinstance(ran, int) and isinstance(of, int) and of > 0
+        entry["rerun"]["never_ran"] = of - ran if known else "unknown"
     entry["rerun_log"] = str(rerun_log)
-    if len(flaky) == len(ids) and not unnamed:
+    if len(flaky) == len(ids) and not unnamed and whole:
         entry["result"] = FLAKY_RESULT
     log(f"alone re-run done in {rr['seconds']} s: {len(flaky)} of {len(ids)} passed alone"
-        + (f", {unnamed} failure(s) had no name" if unnamed else "") + f" -> {entry['result']}")
+        + (f", {unnamed} failure(s) had no name" if unnamed else "")
+        + ("" if whole else f", the suite did not run whole ({ran} of {of} tests reached an outcome)")
+        + f" -> {entry['result']}")
 
 
 # ---- ledger ---------------------------------------------------------------------------------------
@@ -846,7 +875,7 @@ def main() -> int:
         # names (and the per-file profile). No names in it -> the short summary's FAILED/ERROR lines.
         got = parse_results(results)
         entry.update({k: got[k] for k in ("failed_ids", "error_ids", "failed_ids_total", "error_ids_total",
-                                          "slowest_files", "worker_busy_s", "completed") if got.get(k)})
+                                          "slowest_files", "worker_busy_s", "completed", "suite_collected") if got.get(k)})
         if not entry.get("failed_ids") and not entry.get("error_ids"):
             entry.update({k: v for k, v in parse_short_summary(suite_log).items() if v})
         entry.update(parse_summary(suite_log))
