@@ -2260,11 +2260,16 @@ _MASK = {r[:5]: r[10] for r in _READ_ROWS}
 assert all(c[8] & ~_MASK[c[:5]] == 0 for c in _READ_CLUT_ROWS)
 
 
-def _split_sums() -> Dict[Tuple[int, ...], int]:
-    """Per row, the fragments of the CLUTs its FIRST roll read through -- the roll its counts are from."""
+def _split_sums(mask: Dict[Tuple[int, ...], int]) -> Dict[Tuple[int, ...], int]:
+    """Per row, the fragments of the CLUTs its FIRST roll read through -- the roll its counts are from.
+
+    ``mask`` is each row's roll mask, HANDED IN: the module-level table it is built from is deleted
+    once these import-time checks have run, and a function that read that global by name would be a
+    ``NameError`` on any later call.
+    """
     s: Dict[Tuple[int, ...], int] = {}
     for c in _READ_CLUT_ROWS:
-        first = _MASK[c[:5]] & -_MASK[c[:5]]
+        first = mask[c[:5]] & -mask[c[:5]]
         if c[8] & first:
             s[c[:5]] = s.get(c[:5], 0) + c[7]
     return s
@@ -2272,6 +2277,6 @@ def _split_sums() -> Dict[Tuple[int, ...], int]:
 
 #: every indexed row's CLUT split, on the roll its counts are from, sums to its reads, screen and target
 #: together (a CLUT only a later roll read through carries that roll's fragments, and is not in the sum)
-_SUMS = _split_sums()
+_SUMS = _split_sums(_MASK)
 assert all(_SUMS.get(r[:5], 0) == r[5] + r[8] for r in _READ_ROWS if r[4] != 15)
 del _SUMS, _MASK
