@@ -82,6 +82,7 @@ def check_one(job):
             # a refusal BY NAME, and the right one: three stock effects (ef252, ef253, ef302) hold no
             # palette, so there is no recolour scaffold to hold to anything
             n["no_palette"] = 1
+            shutil.rmtree(work, ignore_errors=True)
             return ef, [], n
         return ef, ["R1 scaffold refused: %s" % str(e)[:200]], n
     except Exception as e:                                        # the scaffold itself broke
@@ -223,6 +224,11 @@ def main(argv=None) -> int:
              ", %d texel rows appended for %d exported page(s), %d effect(s) with no texel "
              "art (export-art refuses them by name, the spec untouched)"
              % (tot["texel_rows"], tot["texel_pages"], tot["no_texel"]) if a.texel else "", root))
+    if not bad and not a.root:
+        try:
+            os.rmdir(root)                                        # every effect passed: nothing is kept
+        except OSError:
+            pass
     return 0 if not bad else 1
 
 

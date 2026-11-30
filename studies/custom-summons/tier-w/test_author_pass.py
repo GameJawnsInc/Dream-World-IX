@@ -35,6 +35,9 @@ GOOD = {
     "riding_flag": False, "composed_guard_sha": G.STOCK_SHA, "composed_pin": G.STOCK_SHA,
     "riding_pin": G.RESKIN_SHA, "base_changed": 18357, "camera_changed": 3,
     "differ_from_stock": 18360, "same_bytes": True,
+    "as_run": G.RESKIN_SHA, "as_run_ok": True, "as_run_from": "ab" * 32,
+    "as_run_note": "art.manifest.json records ANOTHER container (sha256 %s), neither stock nor this "
+                   "build's composition base -- ACCEPTED ON THE PAGE'S OWN EVIDENCE" % ("ab" * 8),
 }
 
 
@@ -56,6 +59,12 @@ def test_the_gate_table_passes_the_record_and_fails_each_way_it_should():
     assert _failed(dict(GOOD, differ_from_stock=18361)) == {"A5"}
     # the falsifier inverted: a "declined" build that is still the composed container
     assert _failed(dict(GOOD, declined=G.CAST_SHA)) == {"A6"}
+    # the art guard: another reskin, a failing self-check, art that in fact came out of the recolour
+    # alone (the OLD rule would pass that, so it proves nothing), and an acceptance that does not say so
+    assert _failed(dict(GOOD, as_run="00" * 32)) == {"A7"}
+    assert _failed(dict(GOOD, as_run_ok=False)) == {"A7"}
+    assert _failed(dict(GOOD, as_run_from=G.RECOLOUR_SHA)) == {"A7"}
+    assert _failed(dict(GOOD, as_run_note="art.manifest.json stock_sha256 MATCHES")) == {"A7"}
 
 
 def test_the_cast_scenario_pins_the_container_the_board_builds():

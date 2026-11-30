@@ -1719,6 +1719,11 @@ built somewhere you cannot rebuild it (no art, another machine). Do not stack th
 spec that says `compose = true` and is handed a staged reskin refuses, because it would apply the
 reskin twice.
 
+A report on bytes handed in with `--from` labels them `source` and `source sha256`. `stock source`
+and `stock sha256` are printed only for bytes read out of the install, so on this route the hash at
+the top of the camera report is the staged reskin's, and it is labelled as such. (The same holds for
+`summon-reskin` and `export-art` with `--from`.)
+
 Both routes build the same bytes. On Ramuh ef186 (five palettes, three texel pages, two focal
 keyframes) each builds `00d82c089d7a…`, the container that was cast on 2026-11-29;
 `studies/custom-summons/tier-w/author_pass_gates.py` holds them equal on a fresh export. The
