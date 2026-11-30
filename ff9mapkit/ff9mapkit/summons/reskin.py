@@ -2558,7 +2558,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
     if blob is None:
         blob, source = R.read_stock_effect(effect, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = R.CALLER_SUPPLIED
     if not r.get("expect_sha256") and effect not in R.EXPECTED_STOCK_SHA \
             and not r.get("allow_unguarded"):
         raise ReskinError(
@@ -3657,9 +3657,10 @@ if __name__ == "__main__":
 
 # ============================================================ (7) REPORTING
 def describe(b: Build) -> List[str]:
+    src, sha = R.source_labels(b.source)
     L = ["ef%03d  %s" % (b.effect, b.label),
-         "  stock source   : %s" % b.source,
-         "  stock sha256   : %s  (drift guard %s)" % (b.sha_in, b.guard),
+         "  %-15s: %s" % (src, b.source),
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_in, b.guard),
          "  reskin sha256  : %s" % b.sha_out,
          "  container      : %d B in, %d B out (same length -- every palette is spliced in place)"
          % (len(b.orig), len(b.patched)),

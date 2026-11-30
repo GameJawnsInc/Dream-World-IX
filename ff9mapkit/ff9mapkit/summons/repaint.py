@@ -7080,7 +7080,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
     if blob is None:
         blob, source = R.read_stock_effect(effect, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = R.CALLER_SUPPLIED
     if not r.get("expect_sha256") and effect not in R.EXPECTED_STOCK_SHA \
             and not r.get("allow_unguarded"):
         raise RepaintError(
@@ -7480,6 +7480,11 @@ def build_spec(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes
                    base_label=("composed on this spec's own [[reskin.target]] rows (%d CLUT bytes)"
                                % len(b.check.changed)) if b is not None else "",
                    channels=channels)
+        if b is not None:
+            # the texel half was handed the bytes the recolour read; where THOSE came from is where
+            # these came from (the install, or a caller) -- not "a caller", which is what a build
+            # handed a blob says by default, and which the report would print as "source", not "stock"
+            bt.source = b.source
         bt.check = self_check(bt)
         if report is not None:
             report("texel", bt)
@@ -8424,9 +8429,10 @@ def derivation_lines(blob: bytes, pages: Sequence[TexelPage]) -> List[str]:
 
 
 def describe(b: TexelBuild) -> List[str]:
+    src, sha = R.source_labels(b.source)
     L = ["ef%03d  %s   [TEXEL REPAINT -- lever #2]" % (b.effect, b.label),
-         "  stock source   : %s" % b.source,
-         "  stock sha256   : %s  (drift guard %s)" % (b.sha_stock, b.guard),
+         "  %-15s: %s" % (src, b.source),
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_stock, b.guard),
          "  splice base    : %s" % (b.base_label or "the stock container"),
          "  repaint sha256 : %s" % b.sha_out,
          "  container      : %d B in, %d B out (same length -- every page is spliced in place)"

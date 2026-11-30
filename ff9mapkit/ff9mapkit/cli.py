@@ -3376,7 +3376,10 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 % (reading, rp.DISPLACEMENT_MODEL) if reading == rp.DEFAULT_READING else
                 "%s -- the cell each record BINDS; the gain half DECLINED, and the scaffold says so "
                 "in [reskin]" % reading))
-            print("  stock sha256  : %s  (the drift guard the pack re-reads)" % man["stock_sha256"])
+            # `--from` bytes are a file's -- on the paint lane's two-step, a staged recolour -- and
+            # are not called stock (`rescore.source_labels`)
+            print("  %-14s: %s  (the drift guard the pack re-reads)"
+                  % ("source sha256" if args.from_path else "stock sha256", man["stock_sha256"]))
             print("  out           : %s" % man["out_dir"])
             for e in man["parts"]:
                 cov = ("%d/%d sampled (%.1f%%), %d interior hole(s)"
