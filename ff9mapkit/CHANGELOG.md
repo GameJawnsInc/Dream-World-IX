@@ -39,6 +39,25 @@ The lever the author's pass could not find (`studies/custom-summons/tier-w/AUTHO
   a recolour through `--from`), and any way to cut inside a sequence `WAIT`, which is what stops most
   of the phases whose program the kit can retune.
 
+### Added — the Workspace's Summons tab: look inside a stock summon, and recolour it
+A new tab beside Sounds on the Assets rail (`workspace/summonsdoc.py`, Qt-free half
+`workspace/summonscan.py`).
+- **Browse.** The list is every named battle effect, the summons first. Picking one reads its container
+  out of your install on a worker and shows, decoded in memory: the texture pages `summon-reskin
+  export-art` can decode, the palette rows `summon-reskin scaffold` declares (as swatches, with the
+  measurements the scaffold prints), and the camera shots `summon-rescore read` lists, with each shot's
+  focal distance and durations. No decoded page, swatch or thumbnail is written anywhere.
+- **Recolour.** Each palette row has the knobs a `[[reskin.target]]` row has (in the build, hue as a
+  rotation or an absolute hue, saturation, value, the two acknowledgements, a note). Moving one rebuilds
+  the spec in memory through the kit's own builder and redraws the pages from the container that build
+  returned, a few hundredths of a second per move against 4 to 10 seconds for a fresh command.
+- **Save** writes an ordinary `ef###_reskin.toml`. The tab builds from the exact text it saves, so the
+  `reskin sha256` it shows is the one `summon-reskin plan` prints for the file. Save will not replace a
+  spec this session did not open or write, and Open refuses one that carries tables the tab does not edit.
+- **Plan / Build / Verify / Deploy / Revert** run `ff9mapkit summon-reskin` on the saved spec through the
+  Output panel. Deploy rehearses (`--dry-run`) unless you untick it. The tab adds no gate and bypasses
+  none: a refusal is shown as the kit worded it.
+
 ### Fixed — `summon-reskin` / `summon-rescore`: a revert acts only on the file its own deploy wrote
 Found casting tutorial 14's own example and deploying it over a live reskin
 (`studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 13).

@@ -118,6 +118,8 @@ _ICONS: dict[str, str] = {
     # sound (the Sounds tab): a beamed pair of notes.
     "sound": '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/>'
              '<circle cx="16.5" cy="16" r="2.5"/>',
+    # summon (the Summons tab): a four-point star, the flash a summon arrives in.
+    "summon": '<path d="M12 3l2.2 6.6 6.3 2.4-6.3 2.4L12 21l-2.2-6.6L3.5 12l6.3-2.4L12 3z"/>',
     # edit (the Cutscene accordion's unfold affordance) — SVG, never U+270E: the pencil
     # codepoint falls back to a legacy bitmap-ish font on Windows and renders as a pixelly
     # smudge (playtest-caught on the Settings toggle).
