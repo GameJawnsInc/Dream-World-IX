@@ -14,9 +14,9 @@ It deploys nothing and edits nothing.  The bench has to be live first (`rung8.fi
     the composed build of `AUTHOR-PASS.md`      -> the EDIT           (frames `ramuh-author-edit-NNN.png`)
     any other override of ef186                 -> it refuses: that is somebody else's container
 
-The composed build is `ramuh_author_reskin.toml` (five palettes, three texel pages) with
-`ramuh_author_rescore_riding.toml` (two focal keyframes) spliced onto it; its sha-256 is pinned
-below.  The look is the owner's to judge; this only records the frames.
+The composed build is `ramuh_author_reskin.toml` (five palettes, three texel pages) with two focal
+keyframes spliced onto it.  `ramuh_author_rescore_composed.toml` builds it in one command, and
+`ramuh_author_rescore_riding.toml` builds the same bytes by hand; its sha-256 is pinned below.  The look is the owner's to judge; this only records the frames.
 """
 from __future__ import annotations
 

@@ -211,25 +211,30 @@ edits land in disjoint bytes. Name a sibling that doesn't exist and the gate FAI
 SKIPS with that stated, so an unproven disjointness is never reported as a proven one.
 
 **The proof does not build the container.** Each verb reads stock and deploys to the same file, so
-deploying the reskin and then the rescore leaves only the rescore live. To ship both, build the
-camera edit on the reskin's staged container:
+deploying the reskin and then the rescore leaves only the rescore live. To ship both, add two lines
+to the camera spec and let `summon-rescore` build the one container:
 
-```powershell
-ff9mapkit summon-reskin build phoenix_reskin.toml --out C:/gd/SCRATCH/summon-format/reskin/ef211
+```toml
+[rescore.orthogonality]
+reskin  = "phoenix_reskin.toml"    # resolved relative to THIS file's own directory
+compose = true
 ```
 
-It prints `patched_sha256`. Copy `phoenix_rescore.toml` to `phoenix_rescore_on_reskin.toml`, set the
-copy's `expect_sha256` to that hash, and pass the staged container to every rescore sub-verb that
-reads one (`plan`, `build`, `verify`, `deploy`):
-
 ```powershell
-ff9mapkit summon-rescore deploy phoenix_rescore_on_reskin.toml --from C:/gd/SCRATCH/summon-format/reskin/ef211/mod/FF9_Data/SpecialEffects/ef211 --mod-folder FF9CustomMap
+ff9mapkit summon-rescore plan   phoenix_rescore.toml
+ff9mapkit summon-rescore deploy phoenix_rescore.toml --mod-folder FF9CustomMap
+ff9mapkit summon-rescore revert phoenix_rescore.toml
 ```
 
-The pin ties the camera spec to that one reskin build, so it is set again each time the reskin is
-rebuilt; the refusal you get if you forget prints the hash to use. Keep the stock-pinned
-`phoenix_rescore.toml` as well: it is the one the orthogonality gate rebuilds. Full detail:
-[SUMMONS.md](../SUMMONS.md#one-container-both-verbs--the-proof-does-not-build-it).
+`plan`, `build`, `verify` and `deploy` each rebuild `phoenix_reskin.toml` from stock, in memory, and
+splice the camera edit onto it: one container, one `revert`. The camera spec keeps the stock
+`expect_sha256` the scaffold wrote, however often you change the reskin. `plan` prints what each
+half changes and the gate `THE COMPOSED HALVES ARE DISJOINT`. If the named reskin is missing, is for
+another effect, or does not build, the camera build refuses and quotes the reskin's own refusal.
+
+There is an older route that needs no rebuild of the reskin (build the camera spec `--from` the
+reskin's staged container, with the camera spec's hash pinned to it by hand). It still works and is
+described in [SUMMONS.md](../SUMMONS.md#one-container-both-verbs).
 
 ## Command map
 

@@ -3,7 +3,8 @@
 # Record: AUTHOR-PASS.md.  Authored from `summon-reskin scaffold --ef 186` and `export-art --ef 186
 # --art-lane paint`; this is that spec with the rows left at identity taken out (an identity row
 # splices nothing, so the build is the same container).  The camera half is `ramuh_author_rescore.toml`,
-# and the one that rides on THIS build is `ramuh_author_rescore_riding.toml`.
+# `ramuh_author_rescore_composed.toml` composes it onto THIS spec's build (one container, no pinned
+# hash), and `ramuh_author_rescore_riding.toml` is the same container built by hand.
 #
 # The art is stock-derived and lives in SCRATCH only.  To regenerate it and rebuild (from `ff9mapkit/`):
 #

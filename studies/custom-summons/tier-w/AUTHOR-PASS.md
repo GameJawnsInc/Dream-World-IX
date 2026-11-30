@@ -11,7 +11,8 @@ three repaints and the first camera keyframe show in the cast frames; the second
 was not picked out in them. A retime could not be made: the kit has no such lever. The path stopped
 twice, pointed the wrong way twelve times, and was slow in five more places. Nine of those are
 fixed here, two more in the docs only, and one was fixed on master by another session during the
-pass. The seven left are listed with a proposal each.
+pass. The seven left are listed with a proposal each. One of the seven, the compose that needs no
+pinned hash, was built the next day and closes findings 2 and 18 (section 11).
 
 **The look is not judged.** The harness made the casts and this session read the frames listed in
 section 4. The owner has not looked.
@@ -146,7 +147,8 @@ Fixed means fixed in this branch. Each kit fix has a test that failed before the
    alone: build the camera spec `--from` the staged reskin, with a copy of the spec pinned to that
    build's hash. The first try refused with a message about "this install". *Fixed:* both docs give
    the route; the refusal on a `--from` file says the bytes were supplied, prints the hash to pin
-   and names the route. *Left:* doing it without a hand-pinned hash (section 6).
+   and names the route. *Closed 2026-11-30:* `[rescore.orthogonality] compose = true` builds the one
+   container with the camera spec pinned to stock (section 11).
 
 ### Misled: a message or a doc line was wrong, or pointed the wrong way
 
@@ -204,7 +206,8 @@ Fixed means fixed in this branch. Each kit fix has a test that failed before the
     three thousand characters about depth channels that no row of the spec touches, and the reskin
     scaffold repeats one 1,100-character `note` on eight rows. The two lines that say what the edit
     did sit in the middle. *Left.*
-18. **The hash is pinned by hand again after every reskin rebuild.** *Left* (with finding 2).
+18. **The hash is pinned by hand again after every reskin rebuild.** *Closed 2026-11-30* with
+    finding 2 (section 11): the composed camera spec is pinned to stock and never re-pinned.
 19. **The two-step needs a second copy of the spec** with its texel rows off, and a copy of the
     camera spec beside it for the orthogonality gate to find. *Left* (with finding 10).
 
@@ -224,9 +227,7 @@ One line each.
 
 - **A retime.** Ship the study's read-only two-clocks report as `summon-rescore clocks --ef N`
   first, so an author can see whether an effect has a clock pair to move at all.
-- **Compose without a pin (findings 2, 18).** `[rescore.orthogonality] reskin = "..."` with
-  `compose = true`, as the texel lane already does: the camera build rebuilds the named reskin and
-  splices onto it.
+- **Compose without a pin (findings 2, 18).** BUILT 2026-11-30, as proposed: section 11.
 - **The two-step without a second spec (findings 10, 19).** `summon-reskin build --clut-only`, and
   an art guard that checks the page's own bytes and palette row instead of the whole container.
 - **Skipped gates (finding 11).** Print `[--]` and report "16 of 16 gates, 2 skipped".
@@ -284,11 +285,91 @@ It is `ramuh_author_rescore_riding.toml` now.
 
 ## 10. Reproduce
 
-The commands are in the header of `ramuh_author_reskin.toml` and
-`ramuh_author_rescore_riding.toml`. Then, with bench 30301 deployed:
+The commands are in the headers of `ramuh_author_reskin.toml` (the art and the reskin),
+`ramuh_author_rescore_composed.toml` (the one container, no pin) and
+`ramuh_author_rescore_riding.toml` (the same container by hand). `py author_pass_gates.py` does all
+of it on a fresh export and checks the hashes. Then, with bench 30301 deployed:
 
     py tools/play.py studies/custom-summons/tier-w/author_pass_cast.py --label author-pass-stock
     py tools/play.py studies/custom-summons/tier-w/author_pass_cast.py --label author-pass-edit
 
 `author_pass_cast.py` casts the stock control when `FF9CustomMap` holds no ef186, the edit when it
 holds `00d82c089d7a...`, and refuses anything else.
+
+## 11. The compose that needs no pin (2026-11-30)
+
+The owner approved one item of section 6: "Yes, build it". The other six stay proposals.
+
+**What was built.** Two lines in the camera spec:
+
+    [rescore.orthogonality]
+    reskin  = "ramuh_author_reskin.toml"
+    compose = true
+
+`summon-rescore plan / build / verify / deploy` then rebuild the named reskin from stock, in memory,
+and splice the camera edit onto it. The camera spec is pinned to stock and stays so. The shape is the
+one proposed here, and the texel lane's own: naming a sibling proves the two edits disjoint,
+`compose = true` builds onto it. Nothing about the shape needed the owner's judgement.
+
+**One implementation of "what a reskin spec builds".** `repaint.build_spec` is new. The
+`summon-reskin` CLI builds through it, and so does the camera lane's compose, so what a camera spec
+rides on is what `summon-reskin build` stages.
+
+**Refusals, each by name, each with a test.** The named reskin is missing; is for another effect;
+does not build (its own refusal is quoted: a drifted install, art that is gone, any gate); fails its
+own self-check; changes a byte inside a camera block. `compose` is not a boolean. `compose = true`
+names no reskin. A composing spec handed a staged reskin through `--from` (the two routes stacked).
+
+**The hand-pinned route is unchanged** and held by a test against the composition: on a synthetic
+container the two build the same bytes.
+
+**On real bytes.** `ramuh_author_rescore_composed.toml` builds `00d82c089d7a...`, pinned to the
+stock hash. That is the container that was cast, byte for byte, so **no new cast is owed** and none
+was made. `author_pass_gates.py` (A1 to A6) re-exports the art, stamps it and rebuilds by both
+routes: 6 of 6. Its falsifier: the same spec with the composition declined builds `a1b234d2fd69...`,
+the camera edit on stock. Tutorial 14's own example was also run: `phoenix_rescore.toml` composed on
+`phoenix_reskin.toml` builds `17b6dcb630bd...` on the cast-proven reskin `4daab8ade693...`, 2,375
+bytes from stock. That composition has never been cast.
+
+**Deploy and revert**, against the three revert-safety fixes of 2026-11-29:
+
+- The reskin is rebuilt in memory and stages nothing, so a composed build leaves one container and
+  the camera lane's scripts only. No reskin or repaint script, manifest or container is written.
+- `build` writes `revert_summon_camera_staged_186.py`; only a real deploy writes
+  `revert_summon_camera_186.py`, the name `revert` reads.
+- A dry run stages under `<stage>/dry-run` and leaves the live deploy's revert script as it was. So
+  does a `build` after a deploy.
+- A composed deploy over a reskin that is already live keeps the reskin-only file as its one
+  backup; the camera's revert puts it back, the reskin's revert then removes it.
+
+The first three were run on real bytes into a scratch mod folder
+(`C:\gd\SCRATCH\summon-format\author-pass\ef186\fake-mod`): deployed `00d82c089d7a`, verified,
+dry-run, rebuilt, reverted, the file gone. The fourth is held by a synthetic test through the CLI.
+
+**One change outside the camera lane.** The reskin lane's own `rescore = "..."` gate used to rebuild
+the camera spec from the install, whatever bytes the reskin itself was built from. It now rebuilds
+it on the stock bytes the reskin build read, and always asks for the camera spec's own edit
+(`compose` declined). That is what lets two specs name each other, and what makes that gate work on
+`--from` bytes. On an install the result is the same.
+
+### Checks for this change
+
+| | |
+|---|---|
+| Kit summon tests, their own command | 1,045 passed, 4 skipped (22 new, in `tests/test_summon_compose.py`) |
+| Study tests (tier-w + headless), their own command | 447 passed, 1 skipped (3 new, `test_author_pass.py`) |
+| Boards | `w1_gates` 5/5, `w2_gates` 8/8, `w3_gates` 8/8, `w4_gates` 8/8, `w5_gates` 9/9 (the camera lane); `w6_gates` 7/7, `w6q_gates` 20/20, `w7_gates` 5/5, `so_order_gates` 12/12 (they build composed reskin specs); `author_pass_gates` 6/6 |
+
+Every new kit test was run before the feature and failed, except the two that check the fixture
+and an unknown key (those pass either way).
+
+### Not run, not checked
+
+- No cast, and no deploy into the shared install. The composed container is the one already cast.
+- The composed deploy over a live reskin was not run on real bytes, only through the synthetic test.
+- A pose edit, a container with runtime-chosen camera ops, and a reskin with a co-transform or
+  spill row were not composed. The compose reads none of those differently, but none was tried.
+- The full kit suite, and the tier-w boards that read neither lane (`screen_gates`, `drawn_gates`,
+  `render_target_gates`, `scroll_blit_gates`, `readership_gates`, `u1_gates`, `w6b_gates` and the
+  `w6b2`/`w6b3` boards, `cast_log_check`).
+- The other order (a reskin built on a staged rescore) still has no compose and is still untried.

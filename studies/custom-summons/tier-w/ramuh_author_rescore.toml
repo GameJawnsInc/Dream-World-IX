@@ -2,8 +2,9 @@
 #
 # Record: AUTHOR-PASS.md.  Authored from `summon-rescore scaffold --ef 186` and the read-out
 # (`summon-rescore read --ef 186`).  Pinned to STOCK: this is the spec that deploys the camera edit on
-# its own, and the one `ramuh_author_reskin.toml` names under [reskin.orthogonality].  The copy that
-# rides on the reskin's staged build is `ramuh_author_rescore_riding.toml`.
+# its own, and the one `ramuh_author_reskin.toml` names under [reskin.orthogonality].  To ship it in
+# ONE container with that reskin: `ramuh_author_rescore_composed.toml` (these edits plus the two
+# lines of [rescore.orthogonality]); `ramuh_author_rescore_riding.toml` is the same by hand.
 #
 #   shot A   chunk 0 sub-file 9    installs at seq tick 0, span 160 local frames; focal at f45, f57, f160
 #   shot B   chunk 0 sub-file 51   installs at seq tick 268, span 25 local frames; focal at f1

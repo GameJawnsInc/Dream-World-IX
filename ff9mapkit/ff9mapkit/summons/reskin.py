@@ -2798,9 +2798,20 @@ def _sibling_effect(path: str, table: str) -> Optional[int]:
         return None
 
 
-def _rebuild_rescore(path: str, mine: Set[int]) -> Tuple[Set[int], str]:
-    """Rebuild a camera rescore from its own toml and return ``(changed offsets, the detail line)``."""
-    b2 = R.build_patched(R.load_spec(path), os.path.basename(path))
+def _rebuild_rescore(path: str, mine: Set[int],
+                     blob: Optional[bytes] = None) -> Tuple[Set[int], str]:
+    """Rebuild a camera rescore from its own toml and return ``(changed offsets, the detail line)``.
+
+    ``compose=False``: an orthogonality proof needs the sibling's OWN delta. A camera spec may say
+    ``[rescore.orthogonality] compose = true`` and name THIS reskin; rebuilt as written it would
+    rebuild this reskin inside this reskin's own gate, and that one would rebuild the camera spec
+    again. So the gate asks for the camera edit on stock, and two specs may name each other.
+
+    ``blob`` is the stock container THIS build read (see :data:`ORTH_REBUILDERS`): the two halves of
+    the proof are then intersected on one container, and the gate works where there is no install
+    to re-read (``--from``).
+    """
+    b2 = R.build_patched(R.load_spec(path), os.path.basename(path), blob=blob, compose=False)
     d = {i for i in range(len(b2.orig)) if b2.orig[i] != b2.patched[i]}
     return d, ("W2 changes %d bytes (the camera Code at %s); intersection %d"
                % (len(d), ", ".join("%#x" % o for o in sorted(d)), len(d & mine)))
@@ -2830,10 +2841,16 @@ def _rebuild_repaint(path: str, mine: Set[int]) -> Tuple[Set[int], str]:
 #: is refusal-gated and it was not promoted). A spec naming a table with no rebuilder gets an explicit
 #: SKIP that says so, never a crash and never a silent pass. A caller that owns a retime
 #: implementation registers it here and the gate becomes a real intersection proof again.
-ORTH_REBUILDERS: Dict[str, Callable[[str, Set[int]], Tuple[Set[int], str]]] = {
+#:
+#: A rebuilder is called ``rebuild(path, mine)``. One that sets ``takes_stock = True`` is called
+#: ``rebuild(path, mine, stock)`` with the stock container THIS build read, so both halves of the
+#: proof are taken on one container and the gate works on ``--from`` bytes. The camera rebuilder
+#: takes it; a two-argument rebuilder registered from outside (the study's retime) is called as before.
+ORTH_REBUILDERS: Dict[str, Callable[..., Tuple[Set[int], str]]] = {
     "rescore": _rebuild_rescore,
     "repaint": _rebuild_repaint,
 }
+_rebuild_rescore.takes_stock = True
 
 #: sibling table name -> the TOP-LEVEL TOML table that sibling's own spec declares. A REPAINT spec is
 #: a ``[reskin]`` spec (its rows are ``[[reskin.texel]]``, one file two levers), so its effect id is
@@ -2928,7 +2945,8 @@ def _orthogonality(b: Build, mine: Set[int]) -> List[Gate]:
                             % (os.path.basename(path), table, table)))
             continue
         try:
-            d, detail = rebuild(path, mine)
+            d, detail = (rebuild(path, mine, b.orig) if getattr(rebuild, "takes_stock", False)
+                         else rebuild(path, mine))
             out.append(Gate(not (d & mine), title, detail))
         except Exception as e:                               # pragma: no cover - spec-dependent
             out.append(Gate(False, title, "FAILED to rebuild %s: %s" % (os.path.basename(path), e)))

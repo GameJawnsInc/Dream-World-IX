@@ -1,0 +1,46 @@
+# TIER W / THE AUTHOR'S PASS -- the camera edit, COMPOSED onto the reskin it names.  No pinned build.
+#
+# Record: AUTHOR-PASS.md.  The same two edits as `ramuh_author_rescore.toml`, plus the two lines of
+# [rescore.orthogonality].  `summon-rescore` rebuilds `ramuh_author_reskin.toml` from stock and
+# splices the camera edit onto that, so one build carries the recolour, the repaint and the camera:
+#
+#     py -m ff9mapkit summon-rescore build ../studies/custom-summons/tier-w/ramuh_author_rescore_composed.toml --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-composed
+#
+# It builds 00d82c089d7a... , the container that was cast -- byte for byte what the hand-pinned route
+# (`ramuh_author_rescore_riding.toml`, `--from` the staged reskin) builds.  `expect_sha256` here is
+# the STOCK hash and stays so however often the reskin is rebuilt.  `author_pass_gates.py` holds the
+# two routes equal on a fresh export.
+#
+# The reskin's texel rows read art from SCRATCH, so this spec builds only where that art is (the
+# header of `ramuh_author_reskin.toml` says how to make it).
+#
+# THE FILE NAME: every `*_reskin.toml` and `*_rescore.toml` in this folder is built against stock by
+# the registry gates, on machines that have no art.  This spec needs the art, so its name ends in
+# neither.
+
+[rescore]
+effect = 186
+label  = "ramuh-author-pass"
+# The drift guard: sha256 of the pristine STOCK container in the install.  A HASH, not data.
+expect_sha256 = "5f84b8adbe8b220c5103a44072f53c131c9b05d1a55b7c25427126162c36eeb2"
+
+[rescore.orthogonality]
+reskin  = "ramuh_author_reskin.toml"    # relative to THIS file
+compose = true
+
+[[edit]]
+shot     = "A"
+chunk    = 0
+subfile  = 9
+sequence = 0
+frame    = 57
+occurrence = 0
+focal    = { distance = 256 }
+
+[[edit]]
+shot     = "B"
+chunk    = 0
+subfile  = 51
+sequence = 0
+frame    = 1
+focal    = { distance = 245 }

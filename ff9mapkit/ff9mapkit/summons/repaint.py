@@ -7407,6 +7407,91 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
                       channels=ch, reading=reading)
 
 
+# ============================================================ (5b) ONE SPEC, BOTH LEVERS
+def spec_lanes(spec: dict) -> Tuple[bool, bool]:
+    """Which levers ONE ``[reskin]`` spec declares: ``(has CLUT targets, has TEXEL targets)``."""
+    r = spec.get("reskin") or {}
+    return bool(r.get("target")), bool(r.get("texel"))
+
+
+@dataclass
+class SpecBuild:
+    """What ONE ``[reskin]`` spec builds -- the recolour, the repaint, or the repaint composed on the
+    recolour -- each lever self-checked."""
+    spec_path: str
+    effect: int
+    stock: bytes = field(repr=False)
+    patched: bytes = field(repr=False)
+    clut: Optional["RS.Build"] = None
+    texel: Optional["TexelBuild"] = None
+
+    @property
+    def changed(self) -> Tuple[int, ...]:
+        """Every offset where the built container differs from STOCK, both levers together."""
+        return tuple(i for i in range(len(self.stock)) if self.stock[i] != self.patched[i])
+
+    @property
+    def builds(self) -> list:
+        return [x for x in (self.clut, self.texel) if x is not None]
+
+    @property
+    def ok(self) -> bool:
+        return all(x.check is not None and x.check.ok for x in self.builds)
+
+    @property
+    def failing(self) -> List[str]:
+        """``name: detail`` of every gate that says no, across both levers."""
+        return ["%s: %s" % (g.name, g.detail) for x in self.builds if x.check is not None
+                for g in x.check.gates if not g.ok]
+
+    @property
+    def lanes(self) -> str:
+        return " + ".join(n for n, x in (("recolour", self.clut), ("repaint", self.texel))
+                          if x is not None)
+
+
+def build_spec(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = None,
+               channels: Optional[Sequence[str]] = None,
+               report: Optional[Callable[[str, object], None]] = None) -> SpecBuild:
+    """Build everything ONE ``[reskin]`` spec declares, the way ``summon-reskin`` does.
+
+    A spec with both tables builds the recolour first and hands its patched bytes to the repaint, so
+    the result is one container. This is the ONE implementation of that composition: the CLI prints
+    through ``report`` (called as ``report("clut" | "texel", build)`` once each lever's self-check has
+    run), and the camera lane's ``compose = true`` calls it to rebuild the reskin it rides on -- so
+    what a camera spec composes onto is, by construction, what ``summon-reskin build`` stages.
+
+    ``blob`` is the STOCK container (the install's is read when it is ``None``). Nothing is staged and
+    nothing is written: both levers are built in memory.
+    """
+    has_clut, has_texel = spec_lanes(spec)
+    b = bt = None
+    if has_clut:
+        b = RS.build(spec, spec_path, game, blob=blob)
+        b.check = RS.self_check(b)
+        if report is not None:
+            report("clut", b)
+    if has_texel:
+        bt = build(spec, spec_path, game,
+                   # reuse the CLUT lane's already-read stock bytes rather than reading the install
+                   # a second time for the same container
+                   blob=(b.orig if b is not None else blob),
+                   base=(b.patched if b is not None else None),
+                   base_label=("composed on this spec's own [[reskin.target]] rows (%d CLUT bytes)"
+                               % len(b.check.changed)) if b is not None else "",
+                   channels=channels)
+        bt.check = self_check(bt)
+        if report is not None:
+            report("texel", bt)
+    art = bt if bt is not None else b
+    if art is None:
+        raise RepaintError("%s declares neither [[reskin.target]] (the CLUT lever) nor "
+                           "[[reskin.texel]] (the texel lever) -- nothing to do" % spec_path)
+    stock = bt.stock if bt is not None else b.orig
+    return SpecBuild(spec_path=str(spec_path), effect=int(spec["reskin"]["effect"]),
+                     stock=bytes(stock), patched=bytes(art.patched), clut=b, texel=bt)
+
+
 # ============================================================ (6) THE SELF-CHECK
 Gate = RS.Gate
 
@@ -7439,7 +7524,9 @@ def _rebuild_reskin(path: str, mine: Set[int], blob: bytes) -> Tuple[Set[int], s
 
 
 def _rebuild_rescore(path: str, mine: Set[int], blob: bytes) -> Tuple[Set[int], str]:
-    b2 = R.build_patched(R.load_spec(path), path, blob=blob)
+    # ``compose=False``: the proof needs the camera spec's OWN delta, and a camera spec that composes
+    # onto this very reskin would otherwise rebuild it from inside its own gate.
+    b2 = R.build_patched(R.load_spec(path), path, blob=blob, compose=False)
     d = {i for i in range(len(b2.orig)) if b2.orig[i] != b2.patched[i]}
     return d, ("W2 changes %d bytes (the camera Code at %s); intersection %d"
                % (len(d), ", ".join("%#x" % o for o in sorted(d)), len(d & mine)))
