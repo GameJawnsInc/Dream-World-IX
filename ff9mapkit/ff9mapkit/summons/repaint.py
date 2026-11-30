@@ -6594,9 +6594,12 @@ def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
     """
     head = ("%s %d of %d edited texels are in the never-sampled pad (%.1f%% of the edit)"
             % (t.name, t.dead_changed, len(t.changed), 100.0 * t.dead_changed / max(1, len(t.changed))))
-    if t.blit_fed:
+    # a row with no blit count (a caller's own stand-in for a target) is a row with none: the line
+    # is then exactly what it was before the count existed
+    blit_fed = getattr(t, "blit_fed", 0)
+    if blit_fed:
         head += (" -- %d of them are inside a scroll blit's SOURCE band, which the blit copies into "
-                 "the band it rewrites: those are BLIT-FED, not inert" % t.blit_fed)
+                 "the band it rewrites: those are BLIT-FED, not inert" % blit_fed)
     if t.page.scenery and effect is not None:
         dd = RT.drawn_depth(effect, t.page.cell, t.page.page_offset)
         if dd is not None:

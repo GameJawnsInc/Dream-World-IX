@@ -1374,6 +1374,24 @@ def test_export_art_spec_appends_its_rows_to_an_existing_spec(tmp_path, capsys, 
     assert spec.read_text(encoding="utf-8") == after
 
 
+def test_export_art_spec_keeps_the_specs_own_line_endings(tmp_path, capsys):
+    """A spec checked out with CRLF line endings stays CRLF: the block is appended in the file's own
+    line ending, and the bytes that were there are still there."""
+    blob = build_texel_container(nparts=2)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    crlf = spec.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    spec.write_bytes(crlf)
+    rc, cap = _run(["summon-reskin", "export-art", "--from", str(ef), "--out", str(tmp_path / "art"),
+                    "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    after = spec.read_bytes()
+    assert after.startswith(crlf.rstrip(b"\r\n")), "append-only, in bytes"
+    assert b"[[reskin.texel]]" in after[len(crlf) - 2:]
+    assert after.replace(b"\r\n", b"").count(b"\n") == 0 and b"\r\r" not in after, "one line ending"
+    assert RP.build_spec(RP.load_spec(spec), str(spec), blob=blob).patched == blob
+
+
 def test_export_art_spec_refuses_a_spec_it_was_not_derived_for(tmp_path, capsys):
     """Every refusal comes BEFORE the spec is written, and names what is wrong with it."""
     blob = build_texel_container(nparts=2)
