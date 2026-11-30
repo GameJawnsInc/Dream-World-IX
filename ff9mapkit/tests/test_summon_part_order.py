@@ -261,6 +261,26 @@ def test_a_page_read_through_a_multi_part_record_says_so(measured):
         RP.texel_page(blob, "cell.s0.x448_y256", EFFECT, channels=RP.LICENSED_CHANNELS)
 
 
+def test_the_scaffold_names_the_ENTRY_of_a_multi_part_reader(measured, tmp_path):
+    """One GEOM is several readers now, each its own picture on its own page, and identity is taken
+    on ``(GEOM, entry)`` everywhere else -- so a scaffold line that says only ``GEOM 0x...`` names
+    every entry's picture at once.  The line carries the entry; a single-part reader's is unchanged.
+    """
+    blob = _container()
+    measured(blob)
+    RP.export_art(blob, EFFECT, tmp_path)
+    txt = (tmp_path / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
+    row = lambda name: txt.split('name = "%s"' % name)[1].split("[[reskin.texel]]")[0]   # noqa: E731
+    geom = RP.texel_page(blob, "cell.s0.x448_y256", EFFECT).hazards.readers[0].geom
+    assert ("# reader GEOM %#x entry 0  8bpp" % geom) in row("cell.s0.x448_y256")
+    assert ("# reader GEOM %#x entry 1  4bpp" % geom) in row("cell.s0.x576_y256")
+    # ...and the bare form is what a SINGLE-part reader still gets, on the same page of the scaffold
+    single = [ln for ln in txt.splitlines() if ln.startswith("# reader ") and " entry " not in ln]
+    assert single and all(re.match(r"# reader GEOM 0x[0-9a-f]+  \d+bpp  ", ln) for ln in single)
+    assert not [ln for ln in txt.splitlines()
+                if ln.startswith("# reader GEOM %#x " % geom) and " entry " not in ln]
+
+
 def test_single_part_declines_the_multi_part_readers_and_its_refusal_says_whose_choice_that_was(measured):
     """The promotion, declinable: ``"single-part"`` is the edit surface with ``so-part`` taken out, a
     cell only a multi-part record reads refuses there as it did before -- and the refusal names the

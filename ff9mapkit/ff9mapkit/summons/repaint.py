@@ -5095,6 +5095,16 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
     return man
 
 
+def _who(rec: dict) -> str:
+    """:attr:`CellReader.who` for a reader or model RECORD (the export manifest's dict form).
+
+    Since ``so-part`` one GEOM can be several readers -- one per array entry, each its own picture on
+    its own page -- so a scaffold line that names the GEOM alone names up to six pictures at once.
+    """
+    entry = rec.get("entry")
+    return "GEOM %#x" % rec["geom"] + ("" if entry is None else " entry %d" % entry)
+
+
 def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
                   protected: Optional[Dict[int, list]] = None,
                   texanim_armed: bool = False,
@@ -5270,6 +5280,14 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
               "acknowledge_cutout_reshape = false"]
         # W6b-3 (iii): the ack is emitted ONLY on a firing row -- an acknowledgement offered on every
         # row of every container would be a key nobody reads by the third scaffold.
+        # W6b-1's two "name them all" obligations follow that rule too.  They used to be a comment
+        # alone, so the first an author heard of the KEY was the build refusing the row; the
+        # predicates are the gates' own (`_gate_cotransform`: more than one writer of the cell;
+        # `_gate_spill_columns`: `CellHazards.spills`).
+        if len(e["writers"]) > 1:
+            L += ["acknowledge_cotransform = false"]
+        if e.get("spill_in") or e.get("spill_out"):
+            L += ["acknowledge_spill = false"]
         if (e.get("second_array_all_readers") or e.get("displaced_readerless")
                 or e.get("displaced_substituted")):
             L += ["%s = false" % DA.ACK_MOVER_KEY]
@@ -5355,8 +5373,8 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
             L += ["#     %s  @%#08x  (%d B)" % (w["tag"], w["offset"], w["bytes"])
                   for w in e["writers"]]
         for r in e["readers"]:
-            L.append("# reader GEOM %#x  %dbpp  CLUT %s %s  %d halfword(s) here"
-                     % (r["geom"], r["bpp"], str(tuple(r["clut_cell"])) if r["clut_cell"] else "-",
+            L.append("# reader %s  %dbpp  CLUT %s %s  %d halfword(s) here"
+                     % (_who(r), r["bpp"], str(tuple(r["clut_cell"])) if r["clut_cell"] else "-",
                         "/".join(r["palettes"]) or "(no declared upload)", r["halfwords_here"]))
             if not r["own_column"]:
                 L.append("#   SPILLS IN: its own column is %d, so a PAGE-scope edit here silently"
@@ -5377,6 +5395,10 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
             L.append("# SPILL-OUT: this cell's own reader(s) also sample column(s) %s -- name every"
                      % ", ".join(str(c) for c in e["spill_out"]))
             L.append("#   one of them, or the author is handed half a picture.")
+        if e.get("spill_in") or e.get("spill_out"):
+            L.append("#   A picture that crosses a page is edited as a whole: a row for EVERY cell it")
+            L.append("#   covers, art for each, and `acknowledge_spill = true` (the key above) on every")
+            L.append("#   one of those rows.  The foot of this file lists each such picture's cells.")
         # ---- W6b-3 (iii): THE SECOND-ARRAY DISCLOSURE.  Printed only where the class FIRES, the
         # MEASURED reading named as such beside the retired one, and the page unchanged -- the
         # sentence an author needs BEFORE they paint, not after the playtest.
@@ -5485,8 +5507,8 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
             # `effective_spills`, so printing the BOUND `columns` beside it renders a crossing model
             # as a single column and reads as a kit bug.
             _cols = m.get("effective_columns") or m["columns"]
-            L.append("#   GEOM %#x  %dbpp  %d texels wide  columns %s%s"
-                     % (m["geom"], m["bpp"], (m["u"][1] - m["u"][0] + 1),
+            L.append("#   %s  %dbpp  %d texels wide  columns %s%s"
+                     % (_who(m), m["bpp"], (m["u"][1] - m["u"][0] + 1),
                         ", ".join(str(c) for c in _cols),
                         ("  (the record BINDS %s; the difference is the measured displacement)"
                          % ", ".join(str(c) for c in m["columns"]))

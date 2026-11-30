@@ -1188,9 +1188,16 @@ def test_the_whole_texel_ladder_runs_offline_through_from(tmp_path, capsys):
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
                     "--dry-run", "--no-previews"], capsys)
     assert rc == 0, cap.out + cap.err
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rehearsal = stage / "dry-run"                 # its own staging root (THE REHEARSAL LAW)
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
     assert mirror.is_file()
+    assert (rehearsal / "revert_summon_repaint_ledger_999.py").is_file()
+    # the build's own manifest, staged above, is still the build's: a rehearsal has its own
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    assert Path(man["container"]) == dest
     rc, cap = _run(["summon-reskin", "revert", str(spec), "--out", str(stage)], capsys)
+    assert rc == 2 and "dry-run rehearsal" in cap.err, "nothing was deployed from this root"
+    rc, cap = _run(["summon-reskin", "revert", str(spec), "--out", str(rehearsal)], capsys)
     assert rc == 0, cap.out + cap.err
     assert not mirror.exists()
 
@@ -2261,6 +2268,50 @@ def test_the_scaffold_carries_expect_bpp_expect_cell_and_a_COMMENTED_refusal_blo
     b = RP.build({"reskin": {"effect": 999, "expect_sha256": hashlib.sha256(blob).hexdigest(),
                              "texel": rows}}, str(tmp_path / "s.toml"), blob=blob)
     assert b.patched == blob
+
+
+def test_the_scaffold_emits_the_two_NAME_THEM_ALL_keys_on_the_rows_that_owe_them(tmp_path):
+    """``acknowledge_spill`` and ``acknowledge_cotransform`` used to be a COMMENT in the scaffold and a
+    key nowhere, so the first an author heard of the key was the build refusing the row.  They are
+    emitted now, ``false``, on the firing rows and on no other -- and "firing" is held to the gates
+    themselves: as emitted the picture refuses, and flipping exactly the emitted keys builds it.
+    """
+    import tomllib as _toml
+    blob = build_scenery_container(id9=1)
+    RP.export_art(blob, 999, tmp_path)
+    txt = (tmp_path / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
+    rows = {r["name"]: r for r in _toml.loads(txt)["reskin"]["texel"]}
+    a, b = _cell(blob, 320, 256, "s0"), _cell(blob, 320, 256, "id9.s0")
+    far, plain = _cell(blob, 384, 256), _cell(blob, 704, 256)
+    assert a.hazards.co_transform and a.hazards.spills and far.hazards.spills
+    assert not plain.hazards.spills and not plain.hazards.co_transform, "the control row"
+
+    for p in (a, b, far):
+        assert rows[p.name]["acknowledge_spill"] is False
+    for p in (a, b):
+        assert rows[p.name]["acknowledge_cotransform"] is False
+    assert "acknowledge_cotransform" not in rows[far.name], "one writer: nothing to co-transform"
+    assert not {"acknowledge_spill", "acknowledge_cotransform"} & set(rows[plain.name])
+    owes = lambda key: {n for n, r in rows.items() if key in r}                       # noqa: E731
+    assert owes("acknowledge_spill") == {n for n in rows
+                                         if RP.texel_page(blob, n, 999).hazards.spills}
+    assert owes("acknowledge_cotransform") == {n for n in rows
+                                               if RP.texel_page(blob, n, 999).hazards.co_transform}
+    row_text = txt.split('name = "%s"' % far.name)[1].split("[[reskin.texel]]")[0]
+    assert "`acknowledge_spill = true` (the key above)" in row_text
+
+    # THE GATES AGREE.  The whole picture, named and painted, with the keys as the scaffold wrote
+    # them: refused.  With exactly the emitted keys flipped: built.
+    picture = []
+    for p in (a, b, far):
+        src = _write_cell_png(tmp_path, blob, p, _bump_cell(p, _page_at(blob, p)), name=p.name)
+        picture.append(dict(rows[p.name], source=str(src), enabled=True))
+    with pytest.raises(RP.RepaintError, match="acknowledge_(cotransform|spill)"):
+        RP.build(_spec_dict(blob, picture), "?", blob=blob)
+    stated = [{k: (True if k in ("acknowledge_spill", "acknowledge_cotransform") else v)
+               for k, v in r.items()} for r in picture]
+    built = RP.build(_spec_dict(blob, stated), "?", blob=blob)
+    assert {t.name for t in built.enabled} == {a.name, b.name, far.name}
 
 
 def test_the_scenery_derivation_lines_DISCLOSE_the_program_class_and_the_refusal_tally():

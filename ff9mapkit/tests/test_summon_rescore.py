@@ -32,6 +32,8 @@ from pathlib import Path
 
 import pytest
 
+from ff9mapkit import cli
+from ff9mapkit import config
 from ff9mapkit.battle import camera_codec as CC
 from ff9mapkit.summons import camera as W
 from ff9mapkit.summons import container as C
@@ -602,6 +604,72 @@ def test_revert_is_idempotent(tmp_path):
     for _ in range(2):
         p = subprocess.run([sys.executable, out["revert_script"]], capture_output=True, text=True)
         assert p.returncode == 0, p.stderr
+
+
+def _rescore_cli_spec(tmp_path):
+    blob = one_shot_container()[0]
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = tmp_path / "ef999_rescore.toml"
+    lines = ["[rescore]", "effect = 999", 'label = "t"',
+             'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+             "[[edit]]", 'shot = "A"', "frame = 1", "[edit.camera]", "roll = 200", ""]
+    spec.write_text("\n".join(lines), encoding="utf-8")
+    return spec, ef
+
+
+def test_a_dry_run_after_a_real_deploy_leaves_the_live_revert_alone(tmp_path, capsys, monkeypatch):
+    """THE REHEARSAL LAW, on the camera verb: ``deploy --dry-run`` from the staging root of a live
+    deploy must not rewrite the one script that undoes it.  It used to, baked to its own mirror, so
+    the next bare ``revert`` deleted the mirror and reported the revert complete with the override
+    still live."""
+    game = tmp_path / "GAME"                       # a temp install -- never the machine's own
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--root", str(mod)]) == 0
+    assert live.is_file()
+    script = stage / "revert_summon_camera_999.py"
+    was = script.read_bytes()
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert script.read_bytes() == was, "a dry run rewrote the revert script of a LIVE deploy"
+    assert not (stage / "dry-run-mod").exists()
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    assert mirror.is_file() and (stage / "dry-run" / "revert_summon_camera_999.py").is_file()
+    assert str(stage / "dry-run") in out and "--out" in out
+
+    assert cli.main(["summon-rescore", "revert", "--ef", "999", "--out", str(stage)]) == 0
+    assert not live.exists(), "the override is still live after a revert that reported success"
+    assert mirror.is_file()
+
+
+def test_a_build_after_a_real_deploy_leaves_the_live_revert_alone(tmp_path, capsys, monkeypatch):
+    """The same loss by the other staging-only verb: ``build`` stages a local tree, and from the
+    staging root of a live deploy it must not replace that deploy's revert script either."""
+    game = tmp_path / "GAME"
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--root", str(mod)]) == 0
+    script = stage / "revert_summon_camera_999.py"
+    was = script.read_bytes()
+    assert cli.main(["summon-rescore", "build", str(spec), "--from", str(ef),
+                     "--out", str(stage)]) == 0
+    capsys.readouterr()
+    assert script.read_bytes() == was, "a build rewrote the revert script of a LIVE deploy"
+    assert cli.main(["summon-rescore", "revert", "--ef", "999", "--out", str(stage)]) == 0
+    assert not live.exists(), "the override is still live after a revert that reported success"
 
 
 def test_the_revert_script_takes_root_and_undoes_the_same_writes_in_another_folder(tmp_path):
