@@ -1,0 +1,79 @@
+# TIER W / `so-part` -- THE MULTI-PART PAGE CAST: ef179's water surface repainted as bold ZEBRA bands.
+#
+# Since 2026-11-29 the faces of a multi-part `so` record are readers on the default edit surface
+# (`SO-ORDER.md` section 11).  These four cells are one picture, 256 texels wide: the faces of GEOM
+# 0xa0830 whose part byte is 1 draw with entry 1 of its five-entry record -- 8bpp through CLUT (0,245).
+# On the surface before (`readership = "single-part"`) all four refuse `depth-unknown`.  This is the
+# first cast of a page built through that licence: no depth key, no readership key.
+#
+# `acknowledge_spill` is the one acknowledgement here.  It licenses nothing: the picture crosses a page
+# boundary, the kit makes the model the edit unit, and each row has to say the multi-cell edit is meant.
+#
+# `cell.s0.x576_y384` was cast once before as a CHANNEL-D page (`leviathan_drawn.toml`, 2026-11-28:
+# bands).  The other three cells have never been painted.
+#
+# Pre-run offline: `part_cast_prerun.py` (SCRATCH repaint-w6b/leviathan-part/prerun-all, sheet.png):
+# DIRECT, 263 of 279 frames change.  Generate the art first (export, then stamp -- the stamp refuses a
+# PNG that is not the stock page):
+#
+#     cd ff9mapkit
+#     py -m ff9mapkit summon-reskin export-art --ef 179 --out C:\gd\SCRATCH\summon-format\repaint-w6b\leviathan-part\art-zebra
+#     cd ..\studies\custom-summons\tier-w
+#     py part_cast_prerun.py --art C:\gd\SCRATCH\summon-format\repaint-w6b\leviathan-part\art-zebra
+#
+# Cast from the bench: Steiniv -> Rune -> "Stock Leviathan" (the only 7 MP row).  `part_cast.py`.
+
+[reskin]
+effect = 179
+label  = "ef179-so-part-zebra"
+expect_sha256 = "701cb0ead80f29aa70884c14b09c8aeb68430aee0f50ebe8b6ac8001d3f7f441"
+
+[[reskin.texel]]
+name = "cell.s0.x576_y256"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/leviathan-part/art-zebra/cell.s0.x576_y256.png"
+# --- the guards, emitted by export-art's derivation, never typed ---------------------------------
+expect_page_offset = 0x011474
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [576, 256]
+# --- the authored decisions ------------------------------------------------------------------------
+enabled = true
+acknowledge_spill = true             # one picture over four cells; all four are named
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x576_y384"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/leviathan-part/art-zebra/cell.s0.x576_y384.png"
+expect_page_offset = 0x015800
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [576, 384]
+enabled = true
+acknowledge_spill = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x640_y256"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/leviathan-part/art-zebra/cell.s0.x640_y256.png"
+expect_page_offset = 0x019800
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [640, 256]
+enabled = true
+acknowledge_spill = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x640_y384"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/leviathan-part/art-zebra/cell.s0.x640_y384.png"
+expect_page_offset = 0x01d800
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [640, 384]
+enabled = true
+acknowledge_spill = true
+acknowledge_cutout_reshape = false
