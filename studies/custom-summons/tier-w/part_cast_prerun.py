@@ -18,7 +18,7 @@ has always needed: it is the author saying the edit is a multi-cell one, and it 
 
 THE VEHICLE
 -----------
-ef179 (Leviathan), GEOM `0xa0830`, entry 1 of its five-entry record: 8bpp through CLUT (0,245).  Its
+ef179 (Leviathan), GEOM `0xa0830`, entry 1 of its three-entry record `0xa0810`: 8bpp through CLUT (0,245).  Its
 picture is 256 texels wide and spans FOUR cells -- (576,256), (576,384), (640,256), (640,384) -- so the
 kit's own rule makes the model the edit unit and the spec names all four.  On `single-part`, the
 surface before, every one of the four refuses `depth-unknown`.  The draw census reads each of them at

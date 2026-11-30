@@ -36,6 +36,12 @@ O9  THE PROMOTION, DERIVED TWICE.  ``so_order_dryrun.py``'s report: the two froz
     edit scope with ``"so-part"`` declined read what was pinned before the promotion; the edit scope
     reads what the dry run predicted; and the kit's join equals, cell for cell, a join built in the
     study from the corpus bytes and the run's reports.
+O10 THE CAST.  One multi-part picture painted through the kit and cast in game (``leviathan_part.toml``,
+    ef179 GEOM 0xa0830 entry 1, four cells): the spec builds the container that was cast, on the default
+    reading, stating no key but the spill statement, on cells that all refuse on ``single-part``; the
+    offline pre-run of that build says DIRECT; and in the archived logs of both casts (stock control and
+    mark) the game's draws read all four cells at 8bpp through CLUT (0,245) and at no other depth.  What
+    no gate holds is the picture: the bands were read by eye, from the frames.
 
 ``py so_order_gates.py --wrong-world`` is the board shown failing: O3 is handed the mirrored-label runs
 as if they were the measurement and O5 the labels read backwards, and the board must exit 1 with both
@@ -93,9 +99,16 @@ PIN = {
     "wrong_world_fixed_points": 17, "wrong_world_fails": 269,
     "backwards_full": 0, "backwards_prims": 48534,
     # O7 -- the game
-    "log_containers": [179, 226, 424], "log_records": 4, "log_casts": 6, "log_rows": 999,
-    "log_reversed": 265, "log_best_other": 265,
-    "log_frames": 999, "log_frames_bound": 999, "log_frames_exact": 992,
+    # (6 casts, 999 rows, reversed 265, frames 999 / 999 / 992 until the two casts of O10 joined the
+    #  archive on 2026-11-29: ef179 twice more, 556 + 553 rows, every one the entry's own part's)
+    "log_containers": [179, 226, 424], "log_records": 4, "log_casts": 8, "log_rows": 2108,
+    "log_reversed": 806, "log_best_other": 806,
+    "log_frames": 2108, "log_frames_bound": 2108, "log_frames_exact": 2087,
+    # O10 -- the cast
+    "cast_sha": "d202e0b9368a", "cast_prerun": ("DIRECT", 263, 279),
+    "cast_cells": ["cell.s0.x576_y256", "cell.s0.x576_y384", "cell.s0.x640_y256", "cell.s0.x640_y384"],
+    "cast_reader": "GEOM 0xa0830 entry 1", "cast_read": (8, (0, 245)),
+    "cast_logs": ("sfxmeshprobe.so-part-stock.2026-11-29.log", "sfxmeshprobe.so-part-mark.2026-11-29.log"),
     # O8 -- the kit
     # 309 entries are stored; 308 are bindings.  Since 2026-11-29 the kit files the one entry the run
     # found UNREACHED apart (`reskin.SO_TABLE_ENTRIES`, `Attribution.past_table`), at every scope.
@@ -535,6 +548,60 @@ def o9_derived_twice() -> None:
     chk("the comparison left the kit's `bound_models` in place", rep["kit_bound_models_restored"], True)
 
 
+# --------------------------------------------------------------------------- O10
+def o10_cast() -> None:
+    import channel_d_verdict as CV
+    spec_path = Path(_HERE) / "leviathan_part.toml"
+    spec = RP.load_spec(str(spec_path))
+    ef = spec["reskin"]["effect"]
+    blob = recs_of(ef)[0]
+    rows = spec["reskin"]["texel"]
+    art = [Path(r["source"]) for r in rows]
+    for a in art:
+        _need(a)
+    b = RP.build(spec, str(spec_path), blob=blob)
+    check = RP.self_check(b)
+    chk("the cast spec builds on the default reading", (b.reading, all(g.ok for g in check.gates)),
+        (RP.DEFAULT_READING, True))
+    chk("...the container that was cast", b.sha_out[:12], PIN["cast_sha"])
+    chk("...stating no key but the spill statement",
+        sorted({k for r in rows for k, v in r.items() if k.startswith("acknowledge") and v}),
+        ["acknowledge_spill"])
+    chk("...on the four cells of one picture", [r["name"] for r in rows], PIN["cast_cells"])
+    readers, refused = set(), 0
+    for r in rows:
+        page = RP.texel_page(blob, r["name"], ef)
+        readers.add((page.bpp, page.depth_source, tuple(x.who for x in page.hazards.readers)))
+        try:
+            RP.texel_page(blob, r["name"], ef, channels=RP.READINGS["single-part"])
+        except RP.RepaintError as exc:
+            refused += int("DEPTH-UNKNOWN" in str(exc) and "declines the multi-part records' readers" in str(exc))
+    chk("...each read by that one entry's faces, at 8bpp, through the reader channel", sorted(readers),
+        [(PIN["cast_read"][0], "so-uv", (PIN["cast_reader"],))])
+    chk("...and each refused depth-unknown on `single-part`, the refusal naming the reading", refused, 4)
+    rep = json.loads(_need(SO.CORPUS / "repaint-w6b" / "leviathan-part" / "prerun-all" / "prerun.json")
+                     .read_text(encoding="utf-8"))
+    chk("the offline pre-run of the same build", (rep["build_sha256"][:12], rep["verdict"], rep["frames_changed"],
+                                                 rep["frames_drawn"]), (PIN["cast_sha"],) + PIN["cast_prerun"])
+    chk("...every marked cell's own fragments on the screen, stock and build",
+        all(v["a"] and v["a"] == v["b"] for v in rep["cell_direct_to_screen_px"].values()), True)
+    bpp, clut = PIN["cast_read"]
+    for name in PIN["cast_logs"]:
+        casts = [c for c in CV.read_casts(_need(SL.LOGS / name), ef) if c]
+        verdicts, spans, keys = [], set(), set()
+        for r in rows:
+            res = CV.score(casts[0], tuple(r["expect_cell"])) if casts else {"reads": []}
+            verdicts.append(CV.judge(res, bpp, clut)[0])
+            for g in res["reads"]:
+                spans.add(tuple(g["touch_span"]))
+                keys.update(g["mesh_keys"])
+        print("   %s: %d cast(s); the four cells %s; frames %s; mesh key(s) %s"
+              % (name, len(casts), verdicts, sorted(spans), sorted(keys)))
+        chk("%s: one cast, all four cells read at %dbpp through CLUT %s and at no other depth"
+            % (name.split(".")[1], bpp, clut), (len(casts), verdicts), (1, [CV.HOLDS] * 4))
+        chk("...by ONE mesh, whose bound covers all four", len(keys), 1)
+
+
 GATES = [
     ("O0", "THE INSTRUMENT -- the pinned plugin, the cast's request", o0_instrument),
     ("O1", "THE POPULATION -- the multi-part records, through the kit's reader", o1_population),
@@ -548,6 +615,7 @@ GATES = [
      o8_kit_spends_it_once),
     ("O9", "THE PROMOTION, DERIVED TWICE -- two joins, and the scopes that must not have moved",
      o9_derived_twice),
+    ("O10", "THE CAST -- one multi-part picture, painted through the kit and cast in game", o10_cast),
 ]
 
 

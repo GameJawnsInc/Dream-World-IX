@@ -1,8 +1,8 @@
-# TIER W / `so-part` -- THE MULTI-PART PAGE CAST: ef179's water surface repainted as bold ZEBRA bands.
+# TIER W / `so-part` -- THE MULTI-PART PAGE CAST: ef179's sky dome repainted as bold ZEBRA bands.
 #
 # Since 2026-11-29 the faces of a multi-part `so` record are readers on the default edit surface
 # (`SO-ORDER.md` section 11).  These four cells are one picture, 256 texels wide: the faces of GEOM
-# 0xa0830 whose part byte is 1 draw with entry 1 of its five-entry record -- 8bpp through CLUT (0,245).
+# 0xa0830 whose part byte is 1 draw with entry 1 of its three-entry record -- 8bpp through CLUT (0,245).
 # On the surface before (`readership = "single-part"`) all four refuse `depth-unknown`.  This is the
 # first cast of a page built through that licence: no depth key, no readership key.
 #
