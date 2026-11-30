@@ -5,6 +5,62 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-reskin`: four shortcuts for one whole edit of one summon
+The leftovers of `studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 6. None changes what a spec builds.
+- **`build --clut-only` — the recolour alone, from the spec as it stands.** A paint row on a palette the same
+  spec recolours has to be painted on art exported from the recolour alone. That used to need a second copy of
+  the spec with every texel row switched off. `summon-reskin plan / build / verify <spec> --clut-only` builds
+  the spec's `[[reskin.target]]` rows and none of its texel rows, stages under its own `<stage>/clut-only` (it
+  never replaces the full build) and prints the `export-art --from` line to run next. It refuses on `deploy`,
+  `revert`, `scaffold` and `export-art`, and on a spec with no `[[reskin.target]]`.
+- **`export-art --spec <file>` — one spec, not two.** `scaffold` wrote one `[reskin]` file and `export-art`
+  another, and the texel rows were copied across by hand with every `source` re-based. `--spec` appends the
+  export's rows to the spec you already have. Nothing in the file is rewritten; every appended row is
+  `enabled = false`, so the spec builds what it built before; each `source` is written relative to the spec.
+  `--ef` may be left out. It refuses, before writing anything, a spec for another effect, a spec pinned to
+  another container, a non-default `--readership`, and a spec that already has those rows.
+- **`--brief` — the short report.** On `plan`, `build`, `verify` and `deploy` it prints the rows that are on
+  and the self-check: its count, every gate that failed or was skipped, and the totals. A failing gate is
+  printed whole; a note or hazard is cut to one line; passing gates are counted. On the Ramuh (ef186) spec of
+  the author pass the report goes from 264 lines to 67. The default report is unchanged, byte for byte.
+- **The scaffold writes `# hue_to = <mean hue>` under every `hue_rotate = 0.0`.** The scaffold recommends
+  `hue_to`, and adding it refused until the other line was deleted. The commented line is the absolute form at
+  the row's own mean hue: switched on in place of `hue_rotate`, it changes nothing until the number moves.
+- **Held to every stock effect, not only a test fixture**
+  (`studies/custom-summons/tier-w/scaffold_corpus_check.py`, over all 372). Of those, 369 have a recolour
+  scaffold: each parses, carries only known keys and builds zero changed bytes, as emitted and again with every
+  `hue_to` switched on (3,188 palette rows). The other three hold no palette and the scaffold refuses them by
+  name. `export-art --spec` appends 351 rows over 81 effects, each appended spec building zero changed bytes;
+  288 effects have no page this lane repaints, `export-art` refuses them by name and the spec is left as it
+  was.
+- **Not done:** printing each law once in the *default* report. That moves lines other tools and tests match
+  on; `--brief` does it for the short report only.
+
+### Fixed — `summon-reskin` / `summon-rescore`: five report and guard faults from the same edit
+- **The paint lane refused art that was the right painting.** A paint file is a render of two things: the
+  page's index bytes and the palette row it is read through. The art guard asked for the whole container the
+  export read to be stock or the recolour alone, so art exported from a build with another texel row on
+  refused as ART DRIFT, and its advice led back to the refusal before it. `export-art` now records the sha256
+  of the row beside the page's own (`clut_sha256` in `art.manifest.json`), and a **paint** row whose two hashes
+  are the bytes the build quantizes against is accepted, with the art-guard line saying so and naming the
+  container. Still refused, each tested: art rendered through a different row (stock colours on a recoloured
+  palette), a page whose indices moved, a manifest written before `clut_sha256` existed, and any indexed-lane
+  art from a container that is not stock. Art exported before this change keeps the old rule.
+- **`[ok]` on a gate that did not run.** The self-check printed `[ok]` over a detail line that said SKIPPED and
+  UNPROVEN, and counted it in "18/18 gates". A skipped gate now prints `[--]` and the header counts the gates
+  that ran: `SELF-CHECK  (17/17 gates, 1 skipped)`. Printing only: a skipped gate is still `ok` in the data, and
+  a named sibling that is missing still fails.
+- **"unsampled" for texels a scroll blit puts on screen.** A texel no model samples was reported "unsampled".
+  Inside a scroll blit's source band that reads wrongly: the blit copies it into the band the screen samples.
+  On a cell with a source band the row now reads `live 0, blit-fed 9210, unsampled 0`, and the staged manifest
+  carries `blit_fed`. Rows on every other cell are unchanged.
+- **A spec with both tables staged no preview of its recolour.** `build` staged the repainted pages' previews
+  only; a recoloured palette with no texel row had a before/after nowhere but `plan --previews`. Both sets are
+  staged now, in one manifest, and `verify` counts them. `--no-previews` still stages none.
+- **"stock sha256" on bytes that were not stock.** With `--from`, all three levers and `export-art` labelled
+  the supplied file's hash "stock". They now say "source" and "source sha256" for bytes a caller supplied, and
+  keep "stock" for bytes read from the install.
+
 ### Added — `summon-rescore`: a camera edit and a reskin in one container, with no hash to pin
 - **What it is.** Two lines in the camera spec, `[rescore.orthogonality] reskin = "<the reskin's spec>"` and
   `compose = true`. `summon-rescore plan / build / verify / deploy` then rebuild that reskin from stock, in

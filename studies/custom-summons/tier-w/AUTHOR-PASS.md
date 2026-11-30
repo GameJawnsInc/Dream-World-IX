@@ -12,7 +12,9 @@ was not picked out in them. A retime could not be made: the kit has no such leve
 twice, pointed the wrong way twelve times, and was slow in five more places. Nine of those are
 fixed here, two more in the docs only, and one was fixed on master by another session during the
 pass. The seven left are listed with a proposal each. One of the seven, the compose that needs no
-pinned hash, was built the next day and closes findings 2 and 18 (section 11).
+pinned hash, was built the next day and closes findings 2 and 18 (section 11). The rest of section 6,
+all but the retime, was then taken as one batch of eight (section 12). The retime is the one item
+still open.
 
 **The look is not judged.** The harness made the casts and this session read the frames listed in
 section 4. The owner has not looked.
@@ -183,33 +185,42 @@ Fixed means fixed in this branch. Each kit fix has a test that failed before the
     DRIFT with "re-run export-art against this install". That returns stock-coloured art and the
     first refusal again. It did not bite in the pass itself (the scenery rows were added later); it
     bit when the edit was rebuilt from the committed spec. *Fixed:* both refusals and the doc say
-    every texel row is off for that build. *Left:* a guard that accepts such art (section 6).
+    every texel row is off for that build. *Closed 2026-11-30* (section 12): `build --clut-only`
+    builds the recolour alone from the spec as it stands, and the art guard accepts a painting on
+    its own page and palette row.
 11. **`[ok]` on a gate that did not run.** The self-check prints `[ok] W2's rescore edits are
     disjoint from this reskin's` above a line that says SKIPPED and UNPROVEN, and counts it in
-    "18/18 gates". *Left.*
+    "18/18 gates". *Fixed 2026-11-30* (section 12): it prints `[--]` and is counted apart.
 12. **"unsampled" for texels the blit shows.** The stripes on `cell.s0.x640_y256` are reported
     "live 0, unsampled 9210", which reads as an edit nobody will see. The next line says the scroll
-    blit copies them in, and they are on screen in the cast. *Left.*
+    blit copies them in, and they are on screen in the cast. *Fixed 2026-11-30* (section 12): the
+    row reads "live 0, blit-fed 9210, unsampled 0".
 13. **Previews of the recolour.** Tutorial 14 says `build` renders a preview of every recoloured
     page. On a spec with both tables it stages the repainted pages' previews only; `plan --previews`
-    renders the rest. *Fixed* in the tutorial. *Left:* the build itself.
+    renders the rest. *Fixed* in the tutorial, and *in the build 2026-11-30* (section 12): it
+    stages both sets.
 14. **"stock sha256" on bytes that are not stock.** On the `--from` route the camera report labels
-    the supplied container's hash "stock sha256". *Left.*
+    the supplied container's hash "stock sha256". *Fixed 2026-11-30* (section 12): "source
+    sha256", on all three levers and `export-art`.
 
 ### Friction: it worked, slowly
 
 15. **`hue_rotate = 0.0` on every scaffolded row.** The scaffold recommends `hue_to`; adding it
-    refuses until the other line is deleted. The message is clear. *Fixed* in the docs only.
+    refuses until the other line is deleted. The message is clear. *Fixed* in the docs, and *in
+    the scaffold 2026-11-30* (section 12): it writes the `hue_to` line as a comment under each one.
 16. **Two scaffolds, merged by hand.** `scaffold` and `export-art` each write a `[reskin]` file. The
-    texel rows are copied across and their `source` paths re-based. *Left.*
+    texel rows are copied across and their `source` paths re-based. *Closed 2026-11-30* (section
+    12): `export-art --spec <file>` appends them.
 17. **Volume.** `plan` on this spec is about 310 lines. Several are single paragraphs of one to
     three thousand characters about depth channels that no row of the spec touches, and the reskin
     scaffold repeats one 1,100-character `note` on eight rows. The two lines that say what the edit
-    did sit in the middle. *Left.*
+    did sit in the middle. *Half closed 2026-11-30* (section 12): `--brief` prints the short
+    report. The default report is as long as it was.
 18. **The hash is pinned by hand again after every reskin rebuild.** *Closed 2026-11-30* with
     finding 2 (section 11): the composed camera spec is pinned to stock and never re-pinned.
 19. **The two-step needs a second copy of the spec** with its texel rows off, and a copy of the
-    camera spec beside it for the orthogonality gate to find. *Left* (with finding 10).
+    camera spec beside it for the orthogonality gate to find. *Closed 2026-11-30* with finding 10
+    (section 12): `--clut-only` builds from the one spec.
 
 ### What held
 
@@ -223,24 +234,30 @@ Fixed means fixed in this branch. Each kit fix has a test that failed before the
 
 ## 6. Left for later
 
-One line each.
+One line each, as proposed on 2026-11-29, with what became of it. One item is still open.
 
 - **A retime.** Ship the study's read-only two-clocks report as `summon-rescore clocks --ef N`
-  first, so an author can see whether an effect has a clock pair to move at all.
+  first, so an author can see whether an effect has a clock pair to move at all. **OPEN.** It was
+  left out of the batch on purpose and nothing here touches it.
 - **Compose without a pin (findings 2, 18).** BUILT 2026-11-30, as proposed: section 11.
 - **The two-step without a second spec (findings 10, 19).** `summon-reskin build --clut-only`, and
   an art guard that checks the page's own bytes and palette row instead of the whole container.
-- **Skipped gates (finding 11).** Print `[--]` and report "16 of 16 gates, 2 skipped".
+  BUILT 2026-11-30, both halves (`5b0d7b63`, `99b55cdf`): section 12.
+- **Skipped gates (finding 11).** Print `[--]` and report "16 of 16 gates, 2 skipped". BUILT
+  2026-11-30 (`5eeb694e`).
 - **Blit-fed texels (finding 12).** Count texels inside a scroll blit's source band apart from the
-  dead pad.
+  dead pad. BUILT 2026-11-30 (`129d2ca6`).
 - **Recolour previews on a composed build (finding 13).** Render them, as `plan --previews` does.
-- **The label (finding 14).** "source sha256" when the bytes came from `--from`.
+  BUILT 2026-11-30 (`ead85fad`).
+- **The label (finding 14).** "source sha256" when the bytes came from `--from`. BUILT 2026-11-30
+  (`da1e6083`).
 - **One scaffold (finding 16).** `export-art --spec <file>` appends its rows to an existing spec,
-  with paths relative to that file.
+  with paths relative to that file. BUILT 2026-11-30 (`1eb402ae`).
 - **Volume (finding 17).** Print each law once at the foot and key rows to it; `--brief` prints the
-  targets and the self-check only.
+  targets and the self-check only. HALF BUILT 2026-11-30 (`73179cda`): `--brief`. Printing each law
+  once in the default report was left, and section 12 says why.
 - **A commented `hue_to` (finding 15).** The scaffold writes `# hue_to = <measured mean>` beside
-  each `hue_rotate` line.
+  each `hue_rotate` line. BUILT 2026-11-30 (`fc7499da`).
 
 ## 7. Not tried
 
@@ -298,7 +315,8 @@ holds `00d82c089d7a...`, and refuses anything else.
 
 ## 11. The compose that needs no pin (2026-11-30)
 
-The owner approved one item of section 6: "Yes, build it". The other six stay proposals.
+The owner approved one item of section 6: "Yes, build it". The others stayed proposals until the
+batch of section 12.
 
 **What was built.** Two lines in the camera spec:
 
@@ -373,3 +391,158 @@ and an unknown key (those pass either way).
   `render_target_gates`, `scroll_blit_gates`, `readership_gates`, `u1_gates`, `w6b_gates` and the
   `w6b2`/`w6b3` boards, `cast_log_check`).
 - The other order (a reskin built on a staged rescore) still has no compose and is still untried.
+
+## 12. The batch of eight (2026-11-30)
+
+The owner approved the rest of section 6 as one batch ("Yes, batch them"): everything but the
+retime. One commit per item, the cheapest and safest first, each with a test that failed before the
+change. The two-step took two commits, so there are nine.
+
+| | Item | Finding | Commit | What an author sees |
+|---|---|---|---|---|
+| 1 | The label | 14 | `da1e6083` | Bytes handed in with `--from` are "source" and "source sha256". "stock" is kept for bytes read from the install. |
+| 2 | A commented `hue_to` | 15 | `fc7499da` | Under every `hue_rotate = 0.0` the scaffold writes `# hue_to = <the row's own mean hue>`. |
+| 3 | Recolour previews | 13 | `ead85fad` | `build` of a spec with both tables stages the recoloured palettes' previews too. |
+| 4 | Skipped gates | 11 | `5eeb694e` | `[--]` on a gate that did not run, and `SELF-CHECK  (17/17 gates, 1 skipped)`. |
+| 5 | Blit-fed texels | 12 | `129d2ca6` | `live 0, blit-fed 9210, unsampled 0` on a cell with a scroll-blit source band. |
+| 6 | The two-step: the build | 10, 19 | `5b0d7b63` | `build --clut-only` builds the recolour alone from the spec as it stands. |
+| 7 | The two-step: the guard | 10 | `99b55cdf` | A paint row's art is accepted on its own page and palette row. |
+| 8 | One scaffold | 16 | `1eb402ae` | `export-art --spec <file>` appends its rows to the spec. |
+| 9 | Volume | 17 | `73179cda` | `--brief`: the rows that are on, and the self-check. |
+
+Nothing in the batch changes what a spec builds. The Ramuh specs build the same four hashes as
+before it (`author_pass_gates.py` A1 to A6).
+
+### The art guard: what stopped being refused
+
+This was the one item with a condition on it: say exactly which cases stop being refused and why
+each is safe, and leave the guard alone if a case that was refused for a reason would now pass
+silently. None does. The guard was changed.
+
+A paint file is a render of two things: the page's index bytes and the palette row it is read
+through. The old rule asked for more. The whole container the export read had to be stock, or this
+build's composition base. `export-art` now records the sha256 of the row (`clut_sha256`) beside the
+page's own (`page_sha256`), and a paint row whose two hashes are the bytes the build is about to
+quantize against is accepted.
+
+Two cases stop being refused:
+
+- **Art exported from a build of the same spec that had other texel rows on.** This page's indices
+  and its row are, in that container, the composition base's. The quantizer's inputs are the same
+  bytes, so the build is the same build. This is the case finding 10 met.
+- **Art exported from any other container in which this page and its row are the bytes being
+  quantized against.** The render is a function of those two and nothing else, so the painting is
+  what an export from the base would have been. The rest of the container being built is still held
+  by the spec's own drift guard, and the page record (offset, size, depth, cell, reading) is still
+  checked against the header.
+
+Neither is silent. The art-guard line of the report says "ACCEPTED ON THE PAGE'S OWN EVIDENCE" and
+names the container the art came out of.
+
+What still refuses, each with a test:
+
+- The row is not the one being mapped onto (stock colours on a recoloured palette). This is the
+  case the old rule existed for.
+- The page's indices are not the ones being quantized (an earlier paint of the same page).
+- The manifest was written before `clut_sha256` existed. Art exported before this change keeps the
+  old rule.
+- Any indexed-lane art from a container that is not stock. The indexed lane was not touched.
+
+**On Ramuh's bytes.** `author_pass_gates.py` has a seventh gate for this. It exports the paint art
+from the recolour plus the two scenery rows (`ad803f5b9880...`, neither stock nor the recolour
+alone), stamps it, and builds the spec: `caca82805c31...`, the reskin of the cast, with the art
+guard naming that container. The gate fails if the export came out of the recolour alone, because
+the old rule would pass that and it would prove nothing.
+
+### Held to every stock effect
+
+Scaffold changes are easy to get right on a fixture and wrong on real data (finding 7 was one).
+`scaffold_corpus_check.py` runs both scaffold changes over all 372 effects in the SCRATCH corpus.
+
+- **The `hue_to` line.** 369 effects have a recolour scaffold, 3,188 palette rows. Each scaffold
+  parses, carries only known keys and builds zero changed bytes, as emitted and again with every
+  `hue_to` switched on in place of its `hue_rotate`. The value is the identity on every palette.
+  The other three effects (ef252, ef253, ef302) hold no palette and the scaffold refuses them by
+  name.
+- **`export-art --spec`.** Of those 369, 81 have a page the texel lane repaints. 351 rows were appended
+  for 351 exported pages. Each appended spec parses, carries only known keys and builds zero
+  changed bytes, and every `source` is a relative path to a file the export wrote. The other 288
+  effects are refused by `export-art` by name, as before, and their specs were checked to be byte
+  for byte what they were.
+
+372 pass, 0 fail. The first run of the texel half failed on ef012 because the check counted that
+named refusal as a failure; the check was wrong and was fixed, the kit was not.
+
+By the CLI, on Ramuh: `scaffold` then `export-art --spec` appends 13 rows in the indexed lane and
+in the paint lane, each spec plans with exit 0 and zero changed bytes, and a second `--spec` on the
+same spec refuses. A spec with CRLF line endings keeps them (tried by hand, see below).
+
+### Volume: `--brief`, and what was left
+
+`summon-reskin plan ramuh_author_reskin.toml` prints 264 lines, 47 KB. With `--brief` it prints 67
+lines, 6.7 KB: the rows that are on, each lever's self-check header, the one skipped gate of each,
+and the totals. A failing gate is printed whole.
+
+The default report is unchanged, and that was measured: `plan` on the author-pass spec and on a
+scaffolded and appended Ramuh spec is byte-identical before and after the change.
+
+**Left: each law printed once in the default report.** The rule for the batch was to restructure
+the default only if every board and test that reads it still passes unchanged, and to ship `--brief`
+alone otherwise. It was not tried. Moving a row's note to a footnote changes the line that row
+prints, and the tests that match on report text were not surveyed for it. `--brief` does print a
+note shared by several rows once.
+
+`summon-rescore` does not carry `--brief`. Its report is short.
+
+### Checks for the batch
+
+Each in its own command, on the branch as merged.
+
+| | |
+|---|---|
+| Kit summon tests (`pytest tests -k summon -n 6`, from `ff9mapkit/`) | 1,057 passed, 4 skipped |
+| Study tests (`pytest ../studies/custom-summons/tier-w ../studies/custom-summons/headless -n 4`) | 447 passed, 1 skipped |
+| `test_docs_cli_drift.py`, `test_provenance_tripwire.py`, `test_cli_game_flag.py` | 15 passed, 1 skipped |
+| `docsite/tests/test_tutorial_system.py`, `test_docsite.py` (tutorial 14 changed) | 33 passed |
+| Scaffold corpus, `scaffold_corpus_check.py --texel`, all 372 effects | 372 pass, 0 fail |
+| Boards: `w1_gates` 5/5, `w2_gates` 8/8, `w3_gates` 8/8, `w4_gates` 8/8, `w5_gates` 9/9, `w6_gates` 7/7, `w6b_gates` 7/7, `w6b2i_gates` 11/11, `w6q_gates` 20/20, `w7_gates` 5/5, `so_order_gates` 12/12, `readership_gates` 6/6, `u1_gates` 7/7, `scroll_blit_gates` 8/8, `render_target_gates` 6/6, `author_pass_gates` 7/7 | all pass |
+| The shared install against its manifest of 2026-11-29 (`install_manifest.py check`) | 2,536 files; 0 gone, 0 new, 0 changed |
+
+**The first full kit run failed once, and it was this batch's fault.** The blit-fed change
+(`129d2ca6`) made the dead-pad line read `blit_fed` off its row, and an existing test hands that
+line a stand-in row with no such field. It was not caught when the item was committed because only
+the files the item touched were run then. Fixed in `75586e5a`: a row with no count reads as none,
+so that test passes unchanged. The table above is the run after the fix.
+
+Every kit change has a test that failed before it, except two: the CRLF test of `--spec` (the
+behaviour was already right; the test holds it) and the test line that pins the default report to
+what it was.
+
+Order of the runs, since the code moved between them: the corpus check ran after item 6 and before
+item 7 and the fix; neither touches what a scaffold emits or what `--spec` appends. `w1_gates` and
+`w2_gates` ran before the fix; they are camera boards and never reach the dead-pad line. Everything
+else in the table ran on the final code.
+
+### Not run, not checked
+
+- No cast, and nothing deployed. Nothing in the batch changes a byte a spec builds, so no cast was
+  owed. The game was not started. The install was only read.
+- The look of anything. No frame was made.
+- The full kit suite. Only the summon tests and the files named above were run; the nightly gate
+  owns the rest. This batch was merged after the 04:00 gate began, so the first gate to test it is
+  the next night's.
+- The other tier-w boards: `screen_gates`, `drawn_gates`, `w6b2_gates`, `w6b3_gates`,
+  `w6b3i_gates`, `cast_log_check`. None reads an export, a scaffold or a report.
+- `--brief` on `verify` and on `deploy` (a dry run included) was not run on real bytes. It was run
+  on `plan` for Ramuh and on `plan` and `build` for a synthetic container. All four print through
+  the same call.
+- `export-art --spec` was held to the corpus in the indexed lane at the default reading only. The
+  paint lane was run on Ramuh alone. `--art-lane direct15` with `--spec` was not tried.
+- `build --clut-only` was run on Ramuh by hand: it stages `af3d48eb04f9...`, the recolour alone.
+  The export and the rebuild that follow it were run through the CLI on a synthetic container only;
+  on Ramuh they run through the library (`author_pass_gates.py`). `verify --clut-only` has no test
+  of its own.
+- Whether the two cases the art guard now accepts are the right two is a reading of the old rule's
+  reason, and it is this session's reading. The guard is one commit, `99b55cdf`; board gate A7 and
+  its test rest on it and would go with it. `--clut-only` does not depend on it.
+- Printing each law once in the default report (above).

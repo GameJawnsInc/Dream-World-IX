@@ -1,7 +1,7 @@
 r"""TIER W / the author's pass -- the committed Ramuh specs still build the container that was cast,
 by BOTH routes into one container.
 
-    py author_pass_gates.py                 # A1..A6, exit 0 only if every gate passes
+    py author_pass_gates.py                 # A1..A7, exit 0 only if every gate passes
     py author_pass_gates.py --root <dir>    # where the fresh export and its stamped art go
 
 `AUTHOR-PASS.md` cast one container, `00d82c089d7a...`: five recoloured palettes, three repainted
@@ -10,6 +10,12 @@ pages and two camera keyframes of Ramuh (ef186).  It was built the only way ther
 hash (`ramuh_author_rescore_riding.toml`).  `[rescore.orthogonality] compose = true` replaced the pin
 (`ramuh_author_rescore_composed.toml`).  This board holds the two routes to the same bytes, and both
 to the bytes that were cast, so "no new cast is owed" is a measurement and not a memory.
+
+A7 holds the art guard of 2026-11-30 to the same bytes: the two-step run the way the author first
+ran it, exporting the paint art from a build that still had the two scenery rows on.  That refused
+ART DRIFT then.  It has to build the same reskin now, and say it accepted the art on the page's own
+evidence -- and the container it exported from has to be neither stock nor the recolour alone, or the
+gate would be passing on the rule it replaced.
 
 It regenerates everything from the install: a fresh `export-art`, the stamps of `author_pass_art.py`,
 the recolour built alone, the re-export from it, the creature stamp.  The committed specs name their
@@ -92,7 +98,28 @@ def rebuild(root: Path) -> dict:
     # the falsifier: the same spec with the composition declined is the camera edit on stock
     declined = R.build_patched(R.load_spec(composed_path), str(composed_path), blob=stock,
                                compose=False)
+
+    # A7 -- THE TWO-STEP AS THE AUTHOR FIRST RAN IT.  The build the paint art is exported from is the
+    # recolour with the two SCENERY rows still on: only the paint row is left out.
+    full = RP.load_spec(reskin_path)
+    as_run_work = root / "as-run" / "ef186"
+    staged = RP.build_spec(
+        dict(full, reskin=dict(full["reskin"], texel=[r for r in full["reskin"]["texel"]
+                                                      if "source_paint" not in r])),
+        str(reskin_path), blob=stock)
+    RP.export_art(staged.patched, EFFECT, as_run_work / "art-recoloured",
+                  source="(the recolour plus the scenery rows)", lane="paint")
+    art.creature(as_run_work)
+    as_run_path = specs / "ramuh_author_as_run.toml"
+    as_run_path.write_text(
+        reskin_path.read_text(encoding="utf-8").replace(
+            (work / "art-recoloured").as_posix(), (as_run_work / "art-recoloured").as_posix()),
+        encoding="utf-8", newline="\n")
+    as_run = RP.build_spec(RP.load_spec(as_run_path), str(as_run_path), blob=stock)
+    paint_row = next(t for t in as_run.texel.enabled if t.quantized)
     return {
+        "as_run": _sha(as_run.patched), "as_run_ok": as_run.ok,
+        "as_run_from": _sha(staged.patched), "as_run_note": paint_row.manifest_note,
         "stock": _sha(stock), "recolour": _sha(recolour.patched), "reskin": _sha(reskin.patched),
         "reskin_ok": reskin.ok, "reskin_failing": reskin.failing,
         "alone": alone.sha_out, "riding": riding.sha_out, "composed": composed.sha_out,
@@ -142,6 +169,17 @@ def gates(m: dict) -> list:
          and CAST_SHA.startswith(_cast_pin()),
          "declined %s == camera alone %s; the cast scenario pins %s"
          % (m["declined"][:12], m["alone"][:12], _cast_pin())),
+        ("A7", "THE TWO-STEP WITH THE OTHER TEXEL ROWS LEFT ON builds the same reskin, on the page's "
+               "own evidence",
+         m["as_run"] == RESKIN_SHA and m["as_run_ok"]
+         and m["as_run_from"] not in (STOCK_SHA, RECOLOUR_SHA)
+         and "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in m["as_run_note"]
+         and m["as_run_from"][:16] in m["as_run_note"],
+         "paint art exported from %s (not stock, not the recolour alone) -> %s; the art guard %s"
+         % (m["as_run_from"][:12], m["as_run"][:12],
+            "names that container and says why it accepted"
+            if "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in m["as_run_note"]
+            else "did NOT accept on the page's evidence")),
     ]
 
 

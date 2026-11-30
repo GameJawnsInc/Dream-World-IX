@@ -2558,7 +2558,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
     if blob is None:
         blob, source = R.read_stock_effect(effect, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = R.CALLER_SUPPLIED
     if not r.get("expect_sha256") and effect not in R.EXPECTED_STOCK_SHA \
             and not r.get("allow_unguarded"):
         raise ReskinError(
@@ -2678,6 +2678,28 @@ class Gate:
     ok: bool
     name: str
     detail: str
+
+    @property
+    def skipped(self) -> bool:
+        """This gate did not RUN: it is ``ok`` (it found nothing wrong) and its detail says SKIPPED.
+
+        The data is what it always was -- a skipped gate is still ``ok``, so a build with no sibling
+        to intersect is not refused. It is a PRINTING fact: a report that wrote ``[ok]`` over
+        "SKIPPED ... UNPROVEN" and counted it in "18/18 gates" read as a proof nobody ran."""
+        return self.ok and self.detail.startswith("SKIPPED")
+
+
+def gate_tag(g: Gate) -> str:
+    """``ok`` / ``--`` (skipped: nothing was proven) / ``!!``, for a report line."""
+    return "!!" if not g.ok else ("--" if g.skipped else "ok")
+
+
+def gate_header(gates: Sequence[Gate]) -> str:
+    """The self-check's first line: the gates that RAN and passed, with the skipped ones apart."""
+    skipped = sum(1 for g in gates if g.skipped)
+    ran = len(gates) - skipped
+    head = "  SELF-CHECK  (%d/%d gates" % (sum(1 for g in gates if g.ok and not g.skipped), ran)
+    return head + (")" if not skipped else ", %d skipped)" % skipped)
 
 
 @dataclass
@@ -3657,9 +3679,10 @@ if __name__ == "__main__":
 
 # ============================================================ (7) REPORTING
 def describe(b: Build) -> List[str]:
+    src, sha = R.source_labels(b.source)
     L = ["ef%03d  %s" % (b.effect, b.label),
-         "  stock source   : %s" % b.source,
-         "  stock sha256   : %s  (drift guard %s)" % (b.sha_in, b.guard),
+         "  %-15s: %s" % (src, b.source),
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_in, b.guard),
          "  reskin sha256  : %s" % b.sha_out,
          "  container      : %d B in, %d B out (same length -- every palette is spliced in place)"
          % (len(b.orig), len(b.patched)),
@@ -3682,17 +3705,98 @@ def describe(b: Build) -> List[str]:
         if not t.enabled:
             L.append("    off  %-34s %s   %s" % (t.name, t.t, t.note))
             continue
-        r = t.result
-        L.append("    ON   %-34s %s" % (t.name, t.t))
-        L.append("         %4d/%4d bytes differ | live %3d, transparent %2d | STP %d->%d | "
-                 "distinct %3d->%3d | clipped %d (S%d V%d, %.1f%% of live) | luma rho %.4f"
-                 % (len(r.changed), t.pal.nbytes, r.live, r.zeros, r.stp_stock, r.stp_new,
-                    r.distinct_stock, r.distinct_new, r.clipped, r.sat_clipped, r.val_clipped,
-                    100.0 * r.clip_fraction, r.luma_rho))
-        L.append("         mean H %5.1f -> %5.1f   S %.2f -> %.2f   V %.2f -> %.2f   "
-                 "peak %d/31 (headroom %d, value ceiling x%.3f)   %s"
-                 % (r.hue_before, r.hue_after, r.sat_before, r.sat_after,
-                    r.val_before, r.val_after, r.peak_stock, r.headroom, r.value_ceiling, t.note))
+        head, moved, means = _on_row_lines(t)
+        L += [head, moved, "%s   %s" % (means, t.note)]
+    return L
+
+
+def _on_row_lines(t: Target) -> Tuple[str, str, str]:
+    """An ON row's three report lines: the transform, what moved, and the measured means.
+
+    ONE formatter for :func:`describe` and :func:`brief_lines`, so the short report can never print
+    a number the full one would not. The third line carries no note: the full report appends the
+    row's, the brief one keys it to a footnote."""
+    r = t.result
+    return ("    ON   %-34s %s" % (t.name, t.t),
+            "         %4d/%4d bytes differ | live %3d, transparent %2d | STP %d->%d | "
+            "distinct %3d->%3d | clipped %d (S%d V%d, %.1f%% of live) | luma rho %.4f"
+            % (len(r.changed), t.pal.nbytes, r.live, r.zeros, r.stp_stock, r.stp_new,
+               r.distinct_stock, r.distinct_new, r.clipped, r.sat_clipped, r.val_clipped,
+               100.0 * r.clip_fraction, r.luma_rho),
+            "         mean H %5.1f -> %5.1f   S %.2f -> %.2f   V %.2f -> %.2f   "
+            "peak %d/31 (headroom %d, value ceiling x%.3f)"
+            % (r.hue_before, r.hue_after, r.sat_before, r.sat_after,
+               r.val_before, r.val_after, r.peak_stock, r.headroom, r.value_ceiling))
+
+
+# ------------------------------------------------------------ THE BRIEF REPORT (`--brief`)
+#: the width a note, a hazard or a disclosure is cut to in the brief report (a FAILING gate is never cut)
+BRIEF_WIDTH = 132
+
+
+def brief_cut(text: str, width: int = BRIEF_WIDTH) -> str:
+    """One line of at most ``width`` characters; a cut one ends `` ...`` so it is seen to be cut."""
+    text = " ".join(str(text).split())
+    return text if len(text) <= width else text[:width - 4].rstrip() + " ..."
+
+
+def brief_gate_lines(check, title: str = "") -> List[str]:
+    """The self-check for the brief report: the header, every gate that did not simply pass, a count
+    of the ones that did.
+
+    A FAILING gate is printed whole -- its name and its detail, uncut -- because it is the one thing
+    in the report the author has to read. A SKIPPED gate keeps its ``[--]`` line (nothing was proven
+    there, and that is a fact about the build) with its detail cut to a line. A passing gate is
+    counted."""
+    gates = check.gates
+    L = [gate_header(gates) + (title and "   " + title)]
+    for g in gates:
+        if not g.ok:
+            L += ["    [!!] %s" % g.name, "         %s" % g.detail]
+        elif g.skipped:
+            L += ["    [--] %s" % g.name, "         %s" % brief_cut(g.detail, BRIEF_WIDTH - 9)]
+    passed = sum(1 for g in gates if g.ok and not g.skipped)
+    L.append("    %d gate(s) passed -- named, each with its measurement, without --brief" % passed)
+    return L
+
+
+def brief_lines(b: Build) -> List[str]:
+    """``plan`` / ``build`` / ``verify`` / ``deploy`` ``--brief``: the rows that are ON and the
+    self-check.
+
+    The full report (:func:`describe` + :func:`check_lines`) is the record: the derivation, every
+    palette, every gate with its measurement. This is the same build read for one question -- what
+    did my edit do, and did it pass -- so it prints the ON rows through the full report's own
+    formatter, each DISTINCT note once (rows are keyed to it), and the self-check as
+    :func:`brief_gate_lines`. Nothing here is computed for the brief report; it only leaves lines out.
+    """
+    _src, sha = R.source_labels(b.source)
+    on = b.enabled
+    L = ["ef%03d  %s   [--brief: the rows that are ON and the self-check.  The derivation, the "
+         "palette list and the passing" % (b.effect, b.label),
+         "  gates' measurements are not printed, and a note is cut to one line: drop --brief to "
+         "read them]",
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_in, brief_cut(b.guard, 60)),
+         "  reskin sha256  : %s" % b.sha_out]
+    for n in b.notes:
+        L.append("  NOTE  %s" % brief_cut(n, BRIEF_WIDTH - 8))
+    L += ["", "  THE TRANSFORMS  (%d ON, %d off)" % (len(on), len(b.targets) - len(on))]
+    notes: List[str] = []
+    for t in on:
+        head, moved, means = _on_row_lines(t)
+        if t.note and t.note not in notes:
+            notes.append(t.note)
+        key = "   [note %d]" % (notes.index(t.note) + 1) if t.note else ""
+        L += [head, moved, means + key]
+    for i, n in enumerate(notes):
+        L.append("    [note %d] %s" % (i + 1, brief_cut(n, BRIEF_WIDTH - 13)))
+    c = b.check
+    L += [""] + brief_gate_lines(c)
+    L.append("    per-target changed bytes: " + ", ".join(
+        "%s %d" % (k, v) for k, v in c.per_target.items()))
+    L.append("    TOTAL %d bytes of %d (%.3f%%), derived envelope %d"
+             % (len(c.changed), len(b.orig), 100.0 * len(c.changed) / len(b.orig),
+                b.pmap.envelope))
     return L
 
 
@@ -3738,13 +3842,13 @@ def derivation_lines(blob: bytes, pmap: PaletteMap) -> List[str]:
 
 def check_lines(b: Build) -> List[str]:
     c = b.check
-    L = ["", "  SELF-CHECK  (%d/%d gates)" % (sum(1 for g in c.gates if g.ok), len(c.gates))]
+    L = ["", gate_header(c.gates)]
     for title, gates in (("byte accounting", c.accounting), ("the hard rules", c.rules),
                          ("untouched regions", c.regions), ("orthogonality", c.orthogonality),
                          ("quality", c.quality)):
         L.append("    -- %s" % title)
         for g in gates:
-            L.append("    [%s] %s" % ("ok" if g.ok else "!!", g.name))
+            L.append("    [%s] %s" % (gate_tag(g), g.name))
             L.append("         %s" % g.detail)
     L.append("")
     L.append("    per-target changed bytes: " + ", ".join(
@@ -3881,6 +3985,12 @@ def scaffold(effect: int, blob: Optional[bytes] = None, game=None,
             if p.shared:
                 L.append("acknowledge_shared = false")
         L.append("hue_rotate = 0.0")
+        # THE ABSOLUTE FORM, BESIDE THE DELTA.  The header recommends `hue_to`, and a row that states
+        # both refuses -- so the form the author is steered to used to cost a refusal first.  It is
+        # written as a comment at this row's own mean hue, in full precision (`repr`): that is the
+        # build's own origin, so switching it on is the identity until the number is moved.
+        L.append("# hue_to = %r    # the ABSOLUTE form, at this row's own mean hue: use it INSTEAD of "
+                 "the line above" % h)
         L.append("saturation = 1.0")
         L.append("value      = 1.0")
         if peak >= 31:

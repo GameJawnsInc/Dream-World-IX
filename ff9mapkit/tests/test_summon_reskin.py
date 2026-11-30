@@ -703,6 +703,56 @@ def test_the_region_invariant_names_firstBlock_when_firstBlock_is_what_moved():
         RS.assert_region_invariant(blob, bytes(patched), "the F6 probe")
 
 
+def swap_in_hue_to(text: str) -> str:
+    """The scaffold with every row's commented ``hue_to`` switched ON in place of its ``hue_rotate``
+    line -- the one edit the comment invites.  Shared with the corpus check, which holds it to every
+    stock effect."""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        if (lines[i] == "hue_rotate = 0.0" and i + 1 < len(lines)
+                and lines[i + 1].startswith("# hue_to = ")):
+            out.append(lines[i + 1][2:].split("#")[0].rstrip())
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out) + "\n"
+
+
+def test_the_scaffold_writes_hue_to_beside_every_hue_rotate_at_identity():
+    """The scaffold's own header recommends ``hue_to``, and every row was emitted with
+    ``hue_rotate = 0.0`` -- so adding ``hue_to`` REFUSED (two spellings of one knob) until that line
+    was deleted.  Each row now carries the absolute form as a comment, at the row's own measured mean
+    hue and at full precision, so switching it on changes NOTHING until the number is moved."""
+    import tomllib as _toml
+    blob = build_synth_container()
+    text, pmap = RS.scaffold(999, blob=blob, source="(synthetic)")
+    lines = text.splitlines()
+    at = [i for i, ln in enumerate(lines) if ln == "hue_rotate = 0.0"]
+    rows = [i for i in at if lines[i + 1].startswith("# hue_to = ")]
+    assert len(rows) == len(pmap.palettes), "one commented hue_to per declared palette row"
+    assert len(at) == len(rows) + 1, "...and none under [reskin.defaults], which is not a row"
+
+    def build(t):
+        spec = _toml.loads(t)
+        for row in spec["reskin"]["target"]:               # every row ON: identity has to hold on all
+            row["enabled"] = True
+            if "acknowledge_shared" in row:
+                row["acknowledge_shared"] = True
+        return RS.build(spec, "?", blob=blob)
+
+    assert build(text).patched == blob, "as emitted: 0 changed bytes"
+    swapped = swap_in_hue_to(text)
+    assert "# hue_to = " not in swapped and swapped.count("\nhue_to = ") == len(rows)
+    b = build(swapped)
+    assert all(t.t.hue_to is not None for t in b.targets)
+    assert b.patched == blob, "hue_to at the row's own mean hue is the identity, exactly"
+    # the value is the build's own origin, not a rounded copy of it
+    for pal, i in zip(pmap.palettes, rows):
+        assert float(lines[i + 1][len("# hue_to = "):].split("#")[0]) == \
+            RS.palette_mean_hue(blob, pal)
+
+
 def test_the_scaffold_stops_emitting_acknowledge_texanim_and_prints_the_decoded_table():
     """W7 L2/L6.  A scaffold must not seed a key that does nothing, and an author reading it should
     see the CLIP TABLE -- not "TEXANIM ARMED (116 bytes)", which is exactly the opaque line that made
@@ -941,6 +991,37 @@ def test_orthogonality_skips_a_sibling_that_targets_another_effect(tmp_path):
     b = RS.build(spec, str(tmp_path / "x_reskin.toml"), blob=blob)
     g = [x for x in RS._orthogonality(b, set()) if "rescore" in x.name][0]
     assert g.ok and "targets ef227" in g.detail and "this reskin targets ef999" in g.detail
+
+
+def test_a_skipped_gate_is_printed_as_skipped_and_counted_apart(tmp_path):
+    """A gate that did not run printed ``[ok]`` over a line saying SKIPPED and UNPROVEN, and was
+    counted in "18/18 gates".  The gate's DATA is unchanged (boards and tests read ``ok`` and
+    ``detail``); what an author reads now says ``[--]`` and counts it apart.  A sibling the spec
+    NAMED and that is not there is a failure, and still prints ``[!!]``."""
+    blob = build_synth_container(npart=1)
+    b = RS.build(_spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}]),
+                 str(tmp_path / "x_reskin.toml"), blob=blob)
+    b.check = RS.self_check(b)
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert len(skipped) == 2 and all(g.ok and g.detail.startswith("SKIPPED") for g in skipped)
+    lines = RS.check_lines(b)
+    total = len(b.check.gates)
+    assert lines[1] == "  SELF-CHECK  (%d/%d gates, 2 skipped)" % (total - 2, total - 2)
+    assert "    [--] W2's rescore edits are disjoint from this reskin's" in lines
+    assert "    [--] W3's retime edits are disjoint from this reskin's" in lines
+    assert not [ln for ln in lines if ln.startswith(("    [ok] W2's", "    [ok] W3's"))]
+    assert sum(1 for ln in lines if ln.startswith("    [ok] ")) == total - 2
+
+    spec = _spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}])
+    spec["reskin"]["orthogonality"] = {"rescore": "no_such_spec.toml"}
+    b2 = RS.build(spec, str(tmp_path / "x_reskin.toml"), blob=blob)
+    b2.check = RS.self_check(b2)
+    bad = [g for g in b2.check.gates if "rescore" in g.name][0]
+    assert not bad.ok and not bad.skipped, "a named sibling that is missing FAILED; it did not skip"
+    assert "    [!!] W2's rescore edits are disjoint from this reskin's" in RS.check_lines(b2)
+    # with nothing skipped the header is what it always was
+    quiet = RS.SelfCheck([RS.Gate(True, "a", "fine")], [], [], [], [], [], {})
+    assert RS.gate_header(quiet.gates) == "  SELF-CHECK  (1/1 gates)"
 
 
 def test_a_declared_retime_sibling_skips_with_the_reason_named_and_never_crashes(tmp_path):
@@ -1246,6 +1327,64 @@ def test_reskin_cli_round_trip_scaffold_plan_build_verify_offline(tmp_path, caps
     rc, cap = _run(["summon-reskin", "verify", str(spec), "--from", str(ef), "--out", str(stage)],
                    capsys)
     assert rc == 0 and "VERIFY: PASS" in cap.out
+
+
+def test_brief_prints_the_rows_that_are_on_and_the_self_check(tmp_path, capsys):
+    """VOLUME.  ``plan`` on a real spec is hundreds of lines, most of them the derivation and the
+    passing gates' details, with the two lines that say what the edit did in the middle.  ``--brief``
+    prints the rows that are ON and the self-check, and nothing about the default changes."""
+    blob = build_synth_container(npart=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0},
+                                        {"name": "creature.part1", "hue_rotate": 10.0,
+                                         "enabled": False}])
+    b = RS.build(RS.load_spec(spec), str(spec), blob=blob)
+    b.check = RS.self_check(b)
+
+    # THE DEFAULT IS WHAT IT WAS: the two reports, whole, and the closing line
+    rc, full = _run(["summon-reskin", "plan", str(spec), "--from", str(ef)], capsys)
+    assert rc == 0, full.out + full.err
+    assert full.out == ("\n".join(RS.describe(b)) + "\n" + "\n".join(RS.check_lines(b)) + "\n"
+                        + "\nplan only -- nothing written.\n")
+
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--brief"], capsys)
+    assert rc == 0, cap.out + cap.err
+    out, lines = cap.out, cap.out.splitlines()
+    assert "--brief" in lines[0], "the first line says this is the short report, and what was cut"
+    assert any(ln.lstrip().startswith("ON   creature.part0") for ln in lines)
+    assert "1 ON, 1 off" in out and "creature.part1" not in out, "an off row is counted, not listed"
+    for cut in ("THE DERIVED SPANS", "THE DERIVED PALETTES", "THE HAZARD CENSUS",
+                "THE DERIVED ATTRIBUTION"):
+        assert cut in full.out and cut not in out
+    # the self-check: the header, the totals -- the SAME lines the full report ends on -- and every
+    # gate that did not simply pass
+    tail = [ln for ln in full.out.splitlines() if ln.lstrip().startswith(("TOTAL", "per-target"))]
+    assert tail and all(ln in lines for ln in tail)
+    assert RS.gate_header(b.check.gates) in lines
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert skipped and all("    [--] %s" % g.name in lines for g in skipped)
+    passed = [g for g in b.check.gates if g.ok and not g.skipped]
+    assert not any("    [ok] %s" % g.name in lines for g in passed), "a passing gate is counted"
+    assert "%d gate(s) passed" % len(passed) in out
+    assert len(lines) * 3 < len(full.out.splitlines())
+    assert max(len(ln) for ln in lines) <= 160, "a note is cut to one line"
+
+    # A FAILING GATE IS NEVER CUT: its name and its whole detail, and the exit code is the verdict's
+    bad = _write_spec(tmp_path, blob, [{"name": "creature.part0", "value": 3.0,
+                                        "acknowledge_headroom": True}], name="bad_reskin.toml")
+    bb = RS.build(RS.load_spec(bad), str(bad), blob=blob)
+    failed = [g for g in RS.self_check(bb).gates if not g.ok]
+    assert failed
+    rc, cap = _run(["summon-reskin", "plan", str(bad), "--from", str(ef), "--brief"], capsys)
+    assert rc == 1
+    for g in failed:
+        assert "    [!!] %s" % g.name in cap.out and g.detail in cap.out
+
+    # it is a REPORT flag: on a sub-verb that prints no report it refuses rather than do nothing
+    rc, cap = _run(["summon-reskin", "scaffold", "--ef", "999", "--from", str(ef), "--out",
+                    str(tmp_path / "s_reskin.toml"), "--brief"], capsys)
+    assert rc == 2 and "--brief" in cap.err
 
 
 def test_reskin_cli_verify_with_nothing_staged_is_a_VERDICT_exit_1(tmp_path, capsys):

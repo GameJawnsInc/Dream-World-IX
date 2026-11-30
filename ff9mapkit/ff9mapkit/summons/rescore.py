@@ -327,6 +327,21 @@ def read_stock_effect(ef_id: int, game=None) -> Tuple[bytes, str]:
                        % (want, ", ".join(str(c) for c in cands)))
 
 
+#: ``Build.source`` for bytes the caller handed over (``--from``, a gate runner's container) instead
+#: of the install's.
+CALLER_SUPPLIED = "(caller-supplied bytes)"
+
+
+def source_labels(source: str) -> Tuple[str, str]:
+    """What a report calls the bytes a build read, and their hash.
+
+    Out of the install they are ``stock``. Supplied by a caller they are only ``source``: on the
+    hand-pinned route ``--from`` is a staged reskin, and a report that printed its hash under "stock
+    sha256" called a recoloured container stock. Shared by all three levers' reports."""
+    return (("source", "source sha256") if source == CALLER_SUPPLIED
+            else ("stock source", "stock sha256"))
+
+
 #: What each lane's drift refusal tells its author to do next.  The guard is shared by all three
 #: levers; before it took a lane it told a recolour to "re-derive the shot indices".
 _DRIFT_REMEDY = {
@@ -989,7 +1004,7 @@ def build_patched(spec: dict, spec_path: str = "?", game=None,
     if blob is None:
         blob, source = read_stock_effect(ef_id, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = CALLER_SUPPLIED
     _sib_name, want = _orth_table(r)
     try:
         sha_in = drift_guard(ef_id, blob, r.get("expect_sha256"))
@@ -1250,9 +1265,10 @@ def verify(b: Build, mod_root=None) -> dict:
 # ============================================================ (9) reporting
 def describe(b: Build) -> List[str]:
     """The plan/build report -- the delta, the splice, and every gate's verdict, in one screen."""
+    src, sha = source_labels(b.source)
     L = ["ef%03d  %s" % (b.effect, b.label),
-         "  stock source : %s" % b.source,
-         "  stock sha256 : %s  (drift guard %s)" % (b.sha_in, b.guard),
+         "  %-13s: %s" % (src, b.source),
+         "  %-13s: %s  (drift guard %s)" % (sha, b.sha_in, b.guard),
          "  rescored sha : %s" % b.sha_out,
          "  container    : %d B in, %d B out (same length required)" % (len(b.orig), len(b.patched)),
          ""]

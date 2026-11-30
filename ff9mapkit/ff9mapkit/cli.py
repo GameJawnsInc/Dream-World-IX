@@ -3331,6 +3331,24 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 "the row carries.")
         # the reading governs which scenery cells resolve; `scaffold` (the CLUT lane's) and `revert`
         # (the ledger's own script) resolve none, so the flag would do nothing there -- say so.
+        # `--clut-only` builds the recolour ALONE (the paint lane's two-step exports from it).  It is
+        # a build-side flag: a deploy of half a spec would stage under the other lane's root, where
+        # this spec's own `revert` does not look.
+        if getattr(args, "clut_only", False) and args.action not in ("plan", "build", "verify"):
+            raise _SummonEditUsage("--clut-only builds the recolour ALONE, for `export-art --from` on "
+                                   "the paint lane's two-step.  It goes on plan, build and verify, "
+                                   "not on `%s`" % args.action)
+        # `--brief` shortens the REPORT of the sub-verbs that print one; the others print none, and
+        # a flag that does nothing must say so rather than be ignored.
+        brief = bool(getattr(args, "brief", False))
+        if brief and args.action not in ("plan", "build", "verify", "deploy"):
+            raise _SummonEditUsage("--brief shortens the report plan, build, verify and deploy "
+                                   "print (the rows that are ON and the self-check).  `%s` prints "
+                                   "no such report" % args.action)
+        if getattr(args, "append_spec", None) and args.action != "export-art":
+            raise _SummonEditUsage("--spec is export-art's: it appends the export's rows to an "
+                                   "existing spec.  `%s` takes its spec as the positional argument"
+                                   % args.action)
         if getattr(args, "readership", None) and args.action in ("scaffold", "revert"):
             raise _SummonEditUsage("--readership has nothing to govern on `%s` -- it chooses which "
                                    "scenery cells resolve, for export-art and the building "
@@ -3353,6 +3371,13 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             return _summon_edit_emit_spec(text, args.out, args.force, "reskin")
 
         if args.action == "export-art":
+            append_spec = getattr(args, "append_spec", None)
+            if args.ef is None and append_spec:
+                # --spec names the effect too: the rows go into THAT spec, so its effect is the one
+                try:
+                    args.ef = int(rp.load_spec(append_spec)["reskin"]["effect"])
+                except OSError:
+                    raise _SummonEditUsage("--spec: no spec at %s" % append_spec)
             if args.ef is None:
                 raise _SummonEditUsage("`export-art` needs --ef N (the stock effect id to read)")
             if args.from_path:
@@ -3364,7 +3389,8 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                                 overlays=not args.no_coverage,
                                 displacement_ack=getattr(args, "ack_displacement", False),
                                 channels=rp.reading_channels(reading, "--readership"),
-                                drawn_depth=getattr(args, "ack_drawn_depth", False))
+                                drawn_depth=getattr(args, "ack_drawn_depth", False),
+                                append_to=append_spec)
             # THE COUNT IS WHAT WAS WRITTEN.  It used to be the creature pages alone, so a container
             # with no creature package said "0 page(s) exported" beside every scenery cell it wrote.
             n_parts, n_cells = len(man["parts"]), len(man["scenery"])
@@ -3376,7 +3402,10 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 % (reading, rp.DISPLACEMENT_MODEL) if reading == rp.DEFAULT_READING else
                 "%s -- the cell each record BINDS; the gain half DECLINED, and the scaffold says so "
                 "in [reskin]" % reading))
-            print("  stock sha256  : %s  (the drift guard the pack re-reads)" % man["stock_sha256"])
+            # `--from` bytes are a file's -- on the paint lane's two-step, a staged recolour -- and
+            # are not called stock (`rescore.source_labels`)
+            print("  %-14s: %s  (the drift guard the pack re-reads)"
+                  % ("source sha256" if args.from_path else "stock sha256", man["stock_sha256"]))
             print("  out           : %s" % man["out_dir"])
             for e in man["parts"]:
                 cov = ("%d/%d sampled (%.1f%%), %d interior hole(s)"
@@ -3395,6 +3424,10 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                       % (n_cells, len(man["refused"]), rp.SCAFFOLD_NAME))
             if man.get("scenery_error"):
                 print("  ** %s" % man["scenery_error"])
+            if man.get("appended"):
+                print("  --spec        : appended %d row(s) to %s -- every one `enabled = false`, "
+                      "each `source` relative to that file"
+                      % (man["appended"]["rows"], man["appended"]["spec"]))
             tx = man.get("texanim") or {}
             if tx.get("armed"):
                 print()
@@ -3445,6 +3478,20 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         blob = Path(args.from_path).read_bytes() if args.from_path else None
         spec = rp.load_spec(spec_path)        # accepts target-only, texel-only, or both
         has_clut, has_texel = _summon_reskin_lanes(spec)
+        # --clut-only: this spec's [[reskin.target]] rows and NONE of its texel rows -- the bytes a
+        # two-step paint export has to come out of.  It stages under its OWN root, `<stage>/clut-only`,
+        # so it can never replace the full build staged beside it.
+        clut_only = bool(getattr(args, "clut_only", False))
+        out_root = args.out or None
+        if clut_only:
+            if not has_clut:
+                raise _SummonEditUsage("--clut-only: %s declares no [[reskin.target]] -- there is no "
+                                       "recolour to build alone" % spec_path)
+            spec = dict(spec, reskin={k: v for k, v in spec["reskin"].items()
+                                      if k not in ("texel", rp.READING_KEY)})
+            has_texel = False
+            out_root = str(Path(args.out or rk.staging_root(int(spec["reskin"]["effect"])))
+                           / "clut-only")
         # --readership on a BUILDING sub-verb is a CHECK against the spec, never an override (every
         # sub-verb rebuilds from the spec); `rp.build` refuses a mismatch.  On a CLUT-only spec it
         # governs nothing, and a flag that does nothing must say so rather than be ignored.
@@ -3472,6 +3519,12 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         # it composes onto is, by construction, what this verb stages.  Each lever's report prints as
         # that lever finishes, so a texel refusal still arrives under the recolour's own report.
         def _report(kind, built):
+            if brief:
+                # the same build, read for one question: what did the edit do, and did it pass
+                if kind != "clut":
+                    print("")
+                print("\n".join((rk if kind == "clut" else rp).brief_lines(built)))
+                return
             if kind == "clut":
                 print("\n".join(rk.describe(built)))
                 print("\n".join(rk.check_lines(built)))
@@ -3500,7 +3553,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
 
         if args.action == "plan":
             if args.previews:
-                root = Path(args.out or lane.staging_root(art.effect))
+                root = Path(out_root or lane.staging_root(art.effect))
                 files = []
                 if b is not None:
                     files += rk.render_previews(b, root / "previews")
@@ -3514,7 +3567,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             return 0 if ok else 1
 
         if args.action == "verify":
-            res = lane.verify(art, root=args.out or None)
+            res = lane.verify(art, root=out_root)
             print("")
             for line in res["lines"]:
                 print("  %s" % line)
@@ -3528,9 +3581,12 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
+        # a spec with both tables stages through the repaint lane, which is handed the recolour so
+        # its previews are staged too (a palette with no texel row has no other)
+        both = {"clut": b} if (bt is not None and b is not None) else {}
         if args.action == "build":
-            out = lane.stage(art, root=args.out or None, game_root=game_root,
-                             previews=not args.no_previews)
+            out = lane.stage(art, root=out_root, game_root=game_root,
+                             previews=not args.no_previews, **both)
             print("\n  STAGED")
         else:                                                    # deploy
             root = Path(args.out or lane.staging_root(art.effect))
@@ -3542,7 +3598,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 mod_root = _summon_edit_mod_root(args)
             out = lane.stage(art, root=root, game_root=game_root, allow_install=not args.dry_run,
                              previews=not args.no_previews, mod_root=mod_root,
-                             refuse_modfilelist=True)
+                             refuse_modfilelist=True, **both)
             print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
                               if args.dry_run else "DEPLOYED"))
         for k, v in out.items():
@@ -3556,6 +3612,13 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                     print("    %-22s %s" % (k, v2))
             else:
                 print("    %-22s %s" % (k, v))
+        if clut_only:
+            print("    CLUT-ONLY: the recolour alone -- every [[reskin.texel]] row of %s left out."
+                  % Path(str(spec_path)).name)
+            print("    For the paint lane's two-step, export the art from it, paint that, and build "
+                  "the spec as it stands:")
+            print("      ff9mapkit summon-reskin export-art --ef %d --art-lane paint --from %s "
+                  "--out <art dir>" % (art.effect, out["container"]))
         if args.action == "deploy" and args.dry_run:
             _summon_edit_dry_run_note("summon-reskin", spec_path, root)
         if args.action == "deploy" and not args.dry_run:
@@ -10204,6 +10267,28 @@ def build_parser() -> argparse.ArgumentParser:
                           "and scaffold are written under (the scaffold states it as [reskin] "
                           "readership). plan/build/verify/deploy: a CHECK -- the spec's own "
                           "`readership` decides, and a mismatch refuses")
+    srk.add_argument("--brief", action="store_true",
+                     help="plan/build/verify/deploy: print the SHORT report -- the rows that are ON "
+                          "(what moved, where it landed) and the self-check (its count, every gate "
+                          "that failed or was skipped, the totals) -- instead of the full one. The "
+                          "derivation, the palette and page lists, the depth channels and the "
+                          "passing gates' measurements are left out, and a note or hazard is cut "
+                          "to one line. A FAILING gate is always printed whole. Nothing about the "
+                          "build, the gates or what is staged changes")
+    srk.add_argument("--spec", dest="append_spec", default=None, metavar="SPEC",
+                     help="export-art: APPEND the export's [[reskin.texel]] rows to this existing "
+                          "spec (the one `scaffold` wrote, or your own) instead of leaving them only "
+                          "in the scaffold beside the art. Append-only: every row is `enabled = "
+                          "false`, each `source` is written relative to the spec, and nothing "
+                          "already in the spec is rewritten. --ef may be left out (the spec names "
+                          "the effect). Refuses a spec for another effect, pinned to another "
+                          "container, at a non-default readership, or that already has those rows")
+    srk.add_argument("--clut-only", dest="clut_only", action="store_true",
+                     help="plan/build/verify: build the spec's [[reskin.target]] rows and NONE of its "
+                          "[[reskin.texel]] rows -- the recolour ALONE. That is the container the "
+                          "paint lane's two-step exports from (`export-art --art-lane paint --from "
+                          "<it>`) when a paint row sits on a palette the same spec recolours. It "
+                          "stages under its own root, <stage>/clut-only, never over the full build")
     srk.add_argument("--dither", action="store_true",
                      help="REFUSES by name, with the measurement and a better workflow. Error "
                           "diffusion is stateful across texels, so an UNEDITED page would dither and "

@@ -329,6 +329,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -3702,6 +3703,19 @@ def palette_words(blob: bytes, page: TexelPage) -> Tuple[int, ...]:
     return struct.unpack_from("<%dH" % page.clut_entries, blob, page.clut_offset)
 
 
+def row_sha256(blob: bytes, page: TexelPage) -> str:
+    """sha256 of the CLUT row one page is read through, as the container holds it -- or ``""`` for a
+    page that indexes no palette.
+
+    The paint lane renders a page as a FUNCTION OF TWO THINGS: its index bytes and this row. The
+    export records both hashes (``page_sha256``, ``clut_sha256``), so a build can tell that a
+    painting was rendered from the bytes it is about to quantize against without the whole container
+    having to match."""
+    if page.clut_offset is None or not page.clut_entries:
+        return ""
+    return _sha(bytes(blob[page.clut_offset:page.clut_offset + 2 * page.clut_entries]))
+
+
 def transparent_indices(words: Sequence[int]) -> Tuple[int, ...]:
     """Which palette indices decode to alpha 0 -- DERIVED, never assumed to be ``{0}``.
 
@@ -4782,7 +4796,7 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
                overlays: bool = True, scaffold: bool = True,
                displacement_ack: bool = False,
                channels: Sequence[str] = EDIT_CHANNELS,
-               drawn_depth: bool = False) -> dict:
+               drawn_depth: bool = False, append_to=None) -> dict:
     """Decode every addressable page to a paintable PNG + its overlays + the manifest.
 
     ``channels`` is the READING (:data:`READINGS`), default :data:`EDIT_CHANNELS`; the manifest
@@ -4865,8 +4879,13 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
                ("  " + scen_error) if scen_error else ""))
     out = Path(export.assert_local_only(out_dir if out_dir else
                                         Path(staging_root(effect)) / "art"))
-    out.mkdir(parents=True, exist_ok=True)
     stock_sha = _sha(blob)
+    # `--spec`: every reason the rows cannot go into that spec is found HERE, before one file is
+    # written -- the art included.  A refused append leaves the spec and the art dir as they were.
+    appending = (_append_precheck(append_to, effect, stock_sha, reading_of(channels),
+                                  [p.name for p in pages] + [p.name for p in cells])
+                 if append_to is not None else None)
+    out.mkdir(parents=True, exist_ok=True)
     entries = []
     written: List[str] = []
     for p in pages:
@@ -4909,6 +4928,8 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             "transparent_indices": list(zeros),
             "index0_texels": sum(1 for x in px if x in zeros),
             "page_sha256": _sha(px),
+            # the row this page's PNG was rendered through -- the other half of what a paint file is
+            "clut_sha256": row_sha256(blob, p),
         })
     # ---- the SCENERY page-cells (W6b-1) ----------------------------------------------------------
     _pm_cache: List[RS.PaletteMap] = []
@@ -5032,6 +5053,8 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             "lower_half": hz.lower_half, "provenance": hz.provenance,
             "hazards": list(hz.names),
             "page_sha256": _sha(raw),
+            # the DISPLAY row this cell's PNG was rendered through ("" at 15bpp: no palette)
+            "clut_sha256": row_sha256(blob, p),
         })
 
     # ---- the MODEL direction of the join, + the stitched spill previews --------------------------
@@ -5097,18 +5120,122 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
     mpath = out / ART_MANIFEST
     fsutil.atomic_write_text(mpath, json.dumps(man, indent=2), encoding="utf-8", newline="\n")
     written.append(str(mpath))
+    if scaffold or appending is not None:
+        scaffold_body = scaffold_text(effect, stock_sha, entries, protected=prot,
+                                      texanim_armed=res_ta.armed,
+                                      scenery=scen_entries, models=model_entries,
+                                      refused=refusals, lane=lane, blob=blob, reading=reading)
     if scaffold:
         spath = out / SCAFFOLD_NAME
-        fsutil.atomic_write_text(spath, scaffold_text(effect, stock_sha, entries, protected=prot,
-                                                      texanim_armed=res_ta.armed,
-                                                      scenery=scen_entries, models=model_entries,
-                                                      refused=refusals, lane=lane, blob=blob,
-                                                      reading=reading),
-                                 encoding="utf-8", newline="\n")
+        fsutil.atomic_write_text(spath, scaffold_body, encoding="utf-8", newline="\n")
         written.append(str(spath))
+    if appending is not None:
+        man["appended"] = _append_rows(appending, scaffold_body, out)
     man["out_dir"] = str(out)
     man["files"] = written
     return man
+
+
+#: a `source` / `source_paint` line of the scaffold, live or commented: the path is a bare file name
+#: beside the scaffold, and it is what `--spec` re-bases onto the spec it appends to
+_SOURCE_LINE = re.compile(r'^(?P<head>(?:#\s*)?source(?:_paint)?\s*=\s*")(?P<path>[^"]*)(?P<tail>".*)$')
+
+
+def _append_precheck(spec_path, effect: int, stock_sha: str, reading: Optional[str],
+                     names: Sequence[str]) -> dict:
+    """Everything that stops `export-art --spec` from appending, found BEFORE anything is written.
+
+    The rows this export derives go into the spec an author already has -- the recolour scaffold, or
+    a spec they wrote -- so they have to belong there: the same effect, the same pinned container,
+    the default reading (a non-default one is a `[reskin]` key, and this verb appends rows; it never
+    rewrites a table), and no row of the same name already present.
+    """
+    path = Path(spec_path)
+    if not path.is_file():
+        raise RepaintError("--spec: no spec at %s.  `summon-reskin scaffold --ef %d --out <file>` "
+                           "writes one; --spec appends this export's rows to it" % (path, effect))
+    raw = path.read_bytes()
+    spec = check_spec(tomllib.loads(raw.decode("utf-8")), str(path))
+    r = spec["reskin"]
+    if int(r["effect"]) != int(effect):
+        raise RepaintError("--spec: %s targets ef%03d, and this export is ef%03d -- its rows are "
+                           "another effect's" % (path.name, int(r["effect"]), int(effect)))
+    pinned = r.get("expect_sha256")
+    if pinned and pinned != stock_sha:
+        raise RepaintError(
+            "--spec: %s pins expect_sha256 %s and this export read a container with sha256 %s.  The "
+            "rows' guards are derived from the bytes exported, so they are appended from the "
+            "container the spec is pinned to.  (For the paint lane's two-step, export `--from` the "
+            "recolour WITHOUT --spec: the row is already in the spec, and only its `source_paint` "
+            "moves.)" % (path.name, pinned, stock_sha))
+    if reading != DEFAULT_READING or r.get(READING_KEY, DEFAULT_READING) != DEFAULT_READING:
+        raise RepaintError(
+            "--spec: a non-default readership (%s) is a `[reskin]` key, and --spec appends rows; it "
+            "never rewrites a table of the spec.  Use the scaffold this export writes (%s), which "
+            "states the reading, or export at the default reading."
+            % (reading or r.get(READING_KEY), SCAFFOLD_NAME))
+    have = {row.get("name") for row in (r.get("texel") or [])}
+    twice = [n for n in names if n in have]
+    if twice:
+        raise RepaintError(
+            "--spec: %s already declares [[reskin.texel]] rows for %s.  Each page's row is appended "
+            "once; a second export would leave two rows of one name.  Re-export WITHOUT --spec to "
+            "refresh the art (the rows stay as they are)."
+            % (path.name, ", ".join(twice[:6]) + (" ..." if len(twice) > 6 else "")))
+    return {"path": path, "raw": raw, "names": list(names)}
+
+
+def _append_rows(appending: dict, scaffold_body: str, art_dir: Path) -> dict:
+    """Append the scaffold's rows to the spec: append-only, paths re-based onto the spec's own folder.
+
+    Not one byte of the existing spec is rewritten -- the new text is the old text plus a block. The
+    block is the scaffold's own rows (every one `enabled = false`, so the spec builds what it built
+    before), its page-crossing list and its refused-cell list, with each `source` made RELATIVE to
+    the spec file, which is where a spec's sources resolve from. The result is parsed and key-checked
+    before it replaces the file.
+    """
+    from .. import fsutil
+    path, raw = appending["path"], appending["raw"]
+    text = raw.decode("utf-8")
+    crlf = "%s%s" % (chr(13), chr(10))
+    eol = crlf if crlf in text else chr(10)
+    old = text.replace(crlf, chr(10))
+    lines = scaffold_body.splitlines()
+    start = lines.index("[reskin]")
+    while start < len(lines) and lines[start].strip():       # past the [reskin] table itself
+        start += 1
+    spec_dir = path.resolve().parent
+
+    def rebase(name: str) -> str:
+        target = (Path(art_dir) / name).resolve()
+        try:
+            return Path(os.path.relpath(target, spec_dir)).as_posix()
+        except ValueError:                                   # another drive: no relative path exists
+            return target.as_posix()
+
+    body = []
+    for ln in lines[start:]:
+        m = _SOURCE_LINE.match(ln)
+        body.append(ln if not m else m.group("head") + rebase(m.group("path")) + m.group("tail"))
+    while body and not body[0].strip():
+        body.pop(0)
+    block = ["", "",
+             "# " + "=" * 92,
+             "# THE TEXEL ROWS -- appended by `summon-reskin export-art --spec`.  Every row is",
+             "# `enabled = false`, so this spec builds exactly what it built before until one is switched",
+             "# on.  The art is in %s ;" % Path(art_dir).resolve().as_posix(),
+             "# each `source` below is relative to THIS file.",
+             ""] + body
+    new = old.rstrip(chr(10)) + chr(10) + chr(10).join(block).rstrip(chr(10)) + chr(10)
+    spec = check_spec(tomllib.loads(new), str(path))          # it still parses; every key is known
+    rows = [row.get("name") for row in (spec["reskin"].get("texel") or [])]
+    # the scaffold's LIVE rows (a page only a draw gives a depth to is a commented block there, and
+    # arrives here as one): every one of them is now a row of the spec
+    live = [row.get("name") for row in (tomllib.loads(scaffold_body)["reskin"].get("texel") or [])]
+    if [n for n in live if n not in rows]:                    # pragma: no cover - by construction
+        raise RepaintError("--spec: the appended block does not carry every exported page's row")
+    fsutil.atomic_write_text(path, new, encoding="utf-8", newline=eol)
+    return {"spec": str(path), "rows": len(live)}
 
 
 def _who(rec: dict) -> str:
@@ -5714,6 +5841,10 @@ class TexelTarget:
     cutout_fill: int = 0
     dead_changed: int = 0
     live_changed: int = 0
+    #: of ``dead_changed``, the bytes inside a band a scroll blit READS (this cell's SOURCE band): no
+    #: model samples them where they lie, and the blit copies them to where the screen does. They
+    #: are not the dead pad, and a report that called them "unsampled" read as an edit nobody sees.
+    blit_fed: int = 0
     cov: Optional[Coverage] = None
     distinct_stock: int = 0
     distinct_new: int = 0
@@ -5796,6 +5927,12 @@ def load_spec(path) -> dict:
     """
     with open(path, "rb") as fh:
         spec = tomllib.load(fh)
+    return check_spec(spec, path)
+
+
+def check_spec(spec: dict, path="?") -> dict:
+    """The rules :func:`load_spec` holds a parsed ``[reskin]`` spec to -- on a spec that is still TEXT
+    in memory as well (`export-art --spec` checks what it is about to write before it writes it)."""
     r = spec.get("reskin")
     if not isinstance(r, dict):
         raise RepaintError("%s has no [reskin] table" % path)
@@ -6414,6 +6551,35 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _source_bands(t: "TexelTarget") -> list:
+    """The rects of this cell that a scroll blit READS (op 144's source band, clipped to the cell)."""
+    hz = t.page.hazards
+    if hz is None or not t.page.scenery:
+        return []
+    return [r for b in (hz.scroll_src or ()) for r in b.source_overlaps(t.page.cell)]
+
+
+def _blit_fed(t: "TexelTarget", cover) -> int:
+    """How many of this edit's changed BYTES no model samples AND a scroll blit reads.
+
+    The same unit and the same arithmetic as :func:`_gate_scroll_blit` (halfword -> VRAM x, y), taken
+    on the dead bytes only: a sampled byte is ``live`` whatever a blit does with it."""
+    bands = _source_bands(t)
+    if not bands:
+        return 0
+    cell = t.page.cell
+    stride = t.page.page_bytes // (2 * t.page.h)
+    n = 0
+    for o in t.changed:
+        hw = o // 2
+        if hw in cover:
+            continue
+        x, y = cell[0] + hw % stride, cell[1] + hw // stride
+        if any(r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3] for r in bands):
+            n += 1
+    return n
+
+
 def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
     """The dead-pad report for one row: how much of the edit lies outside every model's UV cover, and
     whether that makes it inert.
@@ -6428,6 +6594,12 @@ def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
     """
     head = ("%s %d of %d edited texels are in the never-sampled pad (%.1f%% of the edit)"
             % (t.name, t.dead_changed, len(t.changed), 100.0 * t.dead_changed / max(1, len(t.changed))))
+    # a row with no blit count (a caller's own stand-in for a target) is a row with none: the line
+    # is then exactly what it was before the count existed
+    blit_fed = getattr(t, "blit_fed", 0)
+    if blit_fed:
+        head += (" -- %d of them are inside a scroll blit's SOURCE band, which the blit copies into "
+                 "the band it rewrites: those are BLIT-FED, not inert" % blit_fed)
     if t.page.scenery and effect is not None:
         dd = RT.drawn_depth(effect, t.page.cell, t.page.page_offset)
         if dd is not None:
@@ -6822,6 +6994,41 @@ def art_came_out_of_base(src: Path, base: bytes, blob: bytes) -> bool:
     return bool(man) and man.get("stock_sha256") == _sha(bytes(base))
 
 
+def _manifest_record(man: Optional[dict], target_name: str) -> Optional[dict]:
+    """One page's record out of an art manifest, over BOTH surfaces (creature parts, scenery cells)."""
+    if not man:
+        return None
+    known = list(man.get("parts") or []) + list(man.get("scenery") or [])
+    return next((e for e in known if e.get("name") == target_name), None)
+
+
+def art_rendered_from_these_bytes(src: Path, target_name: str, page: TexelPage, base: bytes,
+                                  base_page: bytes) -> bool:
+    """Was this PAINT file rendered from the page and the row this build quantizes against?
+
+    THE PAGE'S OWN EVIDENCE. A paint file is a function of two things, the page's index bytes and
+    the CLUT row it is read through, and the export records the sha256 of each. Where both are the
+    bytes of the composition base, the painting is byte for byte what an export from that base would
+    have produced -- whatever else the container it actually came out of held.
+
+    This is what lets the whole-container rule step aside on a paint row, and ONLY there:
+
+    * it needs BOTH hashes. A manifest written before ``clut_sha256`` existed has no row evidence and
+      gets the whole-container rule, unchanged;
+    * a different ROW (stock colours on a recoloured palette) fails it, so THE RECOLOURED-PALETTE
+      REFUSAL is reached exactly as before;
+    * a different PAGE (an earlier paint of this page) fails it, so the incumbent the lock reads is
+      still the one the art came out of;
+    * the INDEXED lane never asks: its pixels are indices and its format of record is stock's.
+    """
+    rec = _manifest_record(read_art_manifest(src), target_name)
+    if rec is None:
+        return False
+    row = row_sha256(base, page)
+    return (bool(row) and rec.get("clut_sha256") == row
+            and rec.get("page_sha256") == _sha(bytes(base_page)))
+
+
 def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
                    paint: bool = False, base_page: bytes = b"", base: bytes = b"",
                    reading: str = DEFAULT_READING) -> str:
@@ -6848,7 +7055,14 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
     got = man.get("stock_sha256")
     want = _sha(blob)
     base_sha = _sha(bytes(base)) if (paint and base and bytes(base) != bytes(blob)) else ""
-    if got != want and not (base_sha and got == base_sha):
+    # THE PAGE'S OWN EVIDENCE (paint rows only).  The whole-container hash is a proxy for "this art
+    # was rendered from the bytes being quantized against".  Where the manifest proves that directly
+    # -- this page's indices AND the row it was rendered through, both recorded, both equal -- the
+    # proxy is not needed, and the acceptance is DISCLOSED in the art-guard line below.
+    by_evidence = bool(
+        paint and got != want and not (base_sha and got == base_sha)
+        and art_rendered_from_these_bytes(src, target_name, page, base if base else blob, base_page))
+    if got != want and not (base_sha and got == base_sha) and not by_evidence:
         # A paint row on a composed build has ONE more way to get here, and "re-run export-art
         # against this install" is the wrong advice for it: that hands back stock-coloured art and
         # THE RECOLOURED-PALETTE REFUSAL again.  The two-step's export has to come out of the
@@ -6856,10 +7070,11 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
         # row off still carries every other texel row's edit, and so a different sha.
         two_step = (
             "  IF THIS ART WAS RE-EXPORTED `--from` A STAGED BUILD (the paint lane's two-step): that "
-            "build has to be the recolour ALONE, which is the composition base above.  Build once "
+            "build has to be the recolour ALONE, which is the composition base above.  "
+            "`summon-reskin build <spec> --clut-only` stages exactly that.  (By hand it is a build "
             "with EVERY [[reskin.texel]] row `enabled = false` -- not only this one; another row "
-            "left on puts its texels into the staged container too -- then run `export-art --from` "
-            "that container and switch the rows back on.  Otherwise:" if base_sha else "")
+            "left on puts its texels into the staged container too.)  Then run `export-art --from` "
+            "that container.  Otherwise:" if base_sha else "")
         raise RepaintError(
             "ART DRIFT on %s: %s was exported from a container with sha256 %s, but the container "
             "being patched is %s%s.%s  The art and the bytes underneath it are not the same summon (a "
@@ -6941,6 +7156,14 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
             "as the incumbent -- it is what makes an unedited re-import a byte-exact no-op -- so a "
             "page that moved would silently lock onto different ones.  Re-export."
             % (target_name, mf, got_sha, want_sha))
+    if by_evidence:
+        return ("%s records ANOTHER container (sha256 %s), neither stock nor this build's composition "
+                "base -- ACCEPTED ON THE PAGE'S OWN EVIDENCE: this page's index bytes (page_sha256 %s) "
+                "and the palette row it was rendered through (clut_sha256 %s) are, in that container, "
+                "the bytes this build quantizes against, so the painting is what an export from "
+                "those bytes would have been; page record agrees with the header; render_key %s"
+                % (ART_MANIFEST, str(got)[:16], want_sha[:16],
+                   row_sha256(base if base else blob, page)[:16], PAINT_RENDER_KEY))
     return ("%s %s; page record agrees with the header; render_key %s and page_sha256 %s -- the "
             "incumbent IS the one this art came out of"
             % (ART_MANIFEST,
@@ -6971,7 +7194,7 @@ def _clut_target_names(pmap: "RS.PaletteMap", rows: Sequence[dict], palette_name
 
 
 def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
-                             targets: Sequence[str], art_from_base: bool = False) -> str:
+                             targets: Sequence[str], art_from_base="") -> str:
     """**R9 -- THE COMPOSED-PALETTE REFUSAL.** Art painted against the STOCK row, quantized onto a row
     this same build already recoloured, would be mapped onto colours the author never saw.
 
@@ -7004,11 +7227,16 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
     live_row = palette_words(base, page)
     moved = [i for i in range(min(len(stock_row), len(live_row))) if stock_row[i] != live_row[i]]
     if moved and art_from_base:
-        return ("QUANTIZE base: %d of %s's %d entries differ from stock, and `%s` was RE-EXPORTED "
-                "against those bytes (the export manifest records this build's own composition base) "
+        # ``art_from_base`` is truthy either way; "row" is the page's own evidence (the manifest
+        # records this row's sha256), "base" / True the whole composition base.
+        how = ("was rendered through the row it is being mapped onto (the export manifest records "
+               "this row's own sha256, and this page's)" if art_from_base == "row" else
+               "was RE-EXPORTED against those bytes (the export manifest records this build's own "
+               "composition base)")
+        return ("QUANTIZE base: %d of %s's %d entries differ from stock, and `%s` %s "
                 "-- so the art was painted against the row it is being mapped onto"
                 % (len(moved), page.palette_name or page.name, len(live_row),
-                   os.path.basename(t.art_source)))
+                   os.path.basename(t.art_source), how))
     if not moved:
         return ("QUANTIZE base: %s is BYTE-IDENTICAL to stock, so this art was painted against the "
                 "row it is being mapped onto" % (page.palette_name or page.name))
@@ -7018,9 +7246,10 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
         raise RepaintError(
             "THE RECOLOURED-PALETTE REFUSAL, %s: %d of %s's %d entries are recoloured by %s, and `%s` "
             "was rendered against the STOCK row.  Quantize would map your colours onto colours you "
-            "never saw -- the entries that moved are %s.  Either build the CLUT half first -- with "
-            "EVERY [[reskin.texel]] row `enabled = false`, so the staged container is the recolour "
-            "alone -- and re-export with `--art-lane paint --from <staged container>`, or say "
+            "never saw -- the entries that moved are %s.  Either build the CLUT half first -- "
+            "`summon-reskin build <spec> --clut-only` stages the recolour alone (by hand: a build "
+            "with EVERY [[reskin.texel]] row `enabled = false`) -- and re-export with "
+            "`--art-lane paint --from <staged container>`, or say "
             "`acknowledge_recoloured_palette = true` on that row to map onto the new colours "
             "deliberately."
             % (t.name, len(moved), page.palette_name or page.name, len(live_row), who,
@@ -7080,7 +7309,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
     if blob is None:
         blob, source = R.read_stock_effect(effect, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = R.CALLER_SUPPLIED
     if not r.get("expect_sha256") and effect not in R.EXPECTED_STOCK_SHA \
             and not r.get("allow_unguarded"):
         raise RepaintError(
@@ -7299,8 +7528,10 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
         # if one of them moves, the change went into the wrong branch.
         if t.quantized:
             words = tuple(palette_words(base, t.page))
-            rc_note = _gate_recoloured_palette(blob, base, t, clut_targets,
-                                               art_came_out_of_base(src, base, blob))
+            rc_note = _gate_recoloured_palette(
+                blob, base, t, clut_targets,
+                "base" if art_came_out_of_base(src, base, blob) else
+                ("row" if art_rendered_from_these_bytes(src, t.name, t.page, base, t.stock) else ""))
             if rc_note:
                 t.hazard_notes.append(rc_note)
             # THE ALTERNATE ROWS COME FROM THE COMPOSITION BASE, exactly as `words` does two lines
@@ -7368,6 +7599,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
             cover = {hw for m in models for hw in m.effective_cover.get(t.page.cell, ())}
             t.dead_changed = sum(1 for o in t.changed if (o // 2) not in cover)
             t.live_changed = len(t.changed) - t.dead_changed
+            t.blit_fed = _blit_fed(t, cover)
         else:
             t.cov = coverage(blob, t.page.index)
             if t.cov.available:
@@ -7480,6 +7712,11 @@ def build_spec(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes
                    base_label=("composed on this spec's own [[reskin.target]] rows (%d CLUT bytes)"
                                % len(b.check.changed)) if b is not None else "",
                    channels=channels)
+        if b is not None:
+            # the texel half was handed the bytes the recolour read; where THOSE came from is where
+            # these came from (the install, or a caller) -- not "a caller", which is what a build
+            # handed a blob says by default, and which the report would print as "source", not "stock"
+            bt.source = b.source
         bt.check = self_check(bt)
         if report is not None:
             report("texel", bt)
@@ -7983,8 +8220,14 @@ def modfilelist_refusal(mod_root) -> Optional[str]:
 
 
 def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
-          previews: bool = True, mod_root=None, refuse_modfilelist: bool = False) -> dict:
+          previews: bool = True, mod_root=None, refuse_modfilelist: bool = False,
+          clut: Optional["RS.Build"] = None) -> dict:
     """Write the patched container, the previews and the two ``--root``-aware live scripts.
+
+    ``clut`` is the recolour this build is composed on, when the spec carries both tables. Its
+    before/after previews are staged beside the repaint's and listed in the same manifest: a palette
+    with no texel row has no other preview, and a build that staged only the repainted pages left the
+    recolour unseen until somebody ran ``plan --previews``.
 
     Deliberately the same shape as :func:`ff9mapkit.summons.reskin.stage` and driven by the SAME
     plan-rendered script templates: one deploy/revert implementation with a plan injected into it,
@@ -8012,7 +8255,9 @@ def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
 
     preview_files: List[str] = []
     if previews:
-        preview_files = render_previews(b, root / "previews")
+        if clut is not None:
+            preview_files += RS.render_previews(clut, root / "previews")
+        preview_files += render_previews(b, root / "previews")
 
     live_mod = Path(game_root) / "FF9CustomMap" if game_root else None
     note = ("this artifact is STOCK ef%03d + the texel repaint '%s'%s; it REPLACES whatever container "
@@ -8116,7 +8361,8 @@ def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
                             "hazards": list(t.page.hazards.names) if t.page.hazards else [],
                             "hazard_notes": list(t.hazard_notes),
                             "covered_halfwords": t.covered_halfwords,
-                            "dead_changed": t.dead_changed, "palette_from": t.palette_from}
+                            "dead_changed": t.dead_changed, "blit_fed": t.blit_fed,
+                            "palette_from": t.palette_from}
                    for t in b.targets},
     }
     from .. import fsutil
@@ -8424,9 +8670,10 @@ def derivation_lines(blob: bytes, pages: Sequence[TexelPage]) -> List[str]:
 
 
 def describe(b: TexelBuild) -> List[str]:
+    src, sha = R.source_labels(b.source)
     L = ["ef%03d  %s   [TEXEL REPAINT -- lever #2]" % (b.effect, b.label),
-         "  stock source   : %s" % b.source,
-         "  stock sha256   : %s  (drift guard %s)" % (b.sha_stock, b.guard),
+         "  %-15s: %s" % (src, b.source),
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_stock, b.guard),
          "  splice base    : %s" % (b.base_label or "the stock container"),
          "  repaint sha256 : %s" % b.sha_out,
          "  container      : %d B in, %d B out (same length -- every page is spliced in place)"
@@ -8448,23 +8695,7 @@ def describe(b: TexelBuild) -> List[str]:
         if not t.enabled:
             L.append("    off  %-12s %s" % (t.name, t.note or "(disabled -- states an intent)"))
             continue
-        cov = ("%d/%d halfwords sampled (%.1f%%)"
-               % (t.covered_halfwords, RS.PAGE_CELL_W * CELL_LINES,
-                  100.0 * t.covered_halfwords / float(RS.PAGE_CELL_W * CELL_LINES))
-               if t.page.scenery else
-               ("%d/%d sampled (%.1f%%)" % (t.cov.covered, t.cov.total,
-                                            100.0 * t.cov.covered_fraction)
-                if t.cov and t.cov.available else "coverage UNAVAILABLE"))
-        L.append("    ON   %-12s <- %s  (%s, %dbpp%s)"
-                 % (t.name, t.art_source, t.page.kind, t.page.bpp,
-                    ", QUANTIZE lane -- indices written, 0 CLUT bytes" if t.quantized else ""))
-        L.append("         %5d/%d bytes moved (%.2f%%) | live %d, unsampled %d | cutout punch %d "
-                 "fill %d%s | distinct %d->%d | %s"
-                 % (len(t.changed), t.page.page_bytes,
-                    100.0 * len(t.changed) / max(1, t.page.page_bytes), t.live_changed,
-                    t.dead_changed, t.cutout_punch, t.cutout_fill,
-                    " (ACKNOWLEDGED)" if t.ack_cutout and t.cutout_flips else "",
-                    t.distinct_stock, t.distinct_new, cov))
+        L += list(_on_row_lines(t))
         for line in census_lines(t.census):
             L.append("         %s" % line)
         for line in t.hazard_notes:
@@ -8478,15 +8709,95 @@ def describe(b: TexelBuild) -> List[str]:
     return L
 
 
+def _on_row_lines(t: "TexelTarget") -> Tuple[str, str]:
+    """An ON row's two report lines: where its art came from, and where the edit landed.
+
+    ONE formatter for :func:`describe` and :func:`brief_lines` (the short report never prints a
+    number the full one would not)."""
+    cov = ("%d/%d halfwords sampled (%.1f%%)"
+           % (t.covered_halfwords, RS.PAGE_CELL_W * CELL_LINES,
+              100.0 * t.covered_halfwords / float(RS.PAGE_CELL_W * CELL_LINES))
+           if t.page.scenery else
+           ("%d/%d sampled (%.1f%%)" % (t.cov.covered, t.cov.total,
+                                        100.0 * t.cov.covered_fraction)
+            if t.cov and t.cov.available else "coverage UNAVAILABLE"))
+    # WHERE THE EDIT LANDED.  On a cell with a scroll-blit source band the unsampled bytes are
+    # split: the ones the blit reads are named, because they reach the screen through it.
+    landed = ("live %d, blit-fed %d, unsampled %d"
+              % (t.live_changed, t.blit_fed, t.dead_changed - t.blit_fed)
+              if _source_bands(t) else
+              "live %d, unsampled %d" % (t.live_changed, t.dead_changed))
+    return ("    ON   %-12s <- %s  (%s, %dbpp%s)"
+            % (t.name, t.art_source, t.page.kind, t.page.bpp,
+               ", QUANTIZE lane -- indices written, 0 CLUT bytes" if t.quantized else ""),
+            "         %5d/%d bytes moved (%.2f%%) | %s | cutout punch %d "
+            "fill %d%s | distinct %d->%d | %s"
+            % (len(t.changed), t.page.page_bytes,
+               100.0 * len(t.changed) / max(1, t.page.page_bytes), landed,
+               t.cutout_punch, t.cutout_fill,
+               " (ACKNOWLEDGED)" if t.ack_cutout and t.cutout_flips else "",
+               t.distinct_stock, t.distinct_new, cov))
+
+
+def _composed_line(b: TexelBuild) -> str:
+    """THE COUNT ABOVE IS THIS LEVER'S OWN: how many bytes a composed build moved in all."""
+    return ("    COMPOSED: that count is the texel lever's own.  %s, so %d byte(s) differ from "
+            "stock in all."
+            % (b.base_label[:1].upper() + b.base_label[1:],
+               len(set(b.base_changed) | set(b.check.changed))))
+
+
+def brief_lines(b: TexelBuild) -> List[str]:
+    """The texel lever's ``--brief`` report: the rows that are ON and the self-check
+    (:func:`ff9mapkit.summons.reskin.brief_lines` is the recolour's, and says what a brief report is).
+
+    Per ON row: the two lines the full report prints, the QUANTIZE census's own first line, then
+    every hazard, the texanim note and the art guard CUT TO ONE LINE EACH -- they are disclosures
+    about this row, so none is dropped, and each says in its first words which one it is."""
+    _src, sha = R.source_labels(b.source)
+    on = b.enabled
+    cut = RS.brief_cut
+    L = ["ef%03d  %s   [TEXEL REPAINT -- lever #2]   [--brief: the rows that are ON and the "
+         "self-check.  The derivation," % (b.effect, b.label),
+         "  the page census and the depth channels are not printed, and a hazard is cut to one "
+         "line: drop --brief to read them]",
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_stock, cut(b.guard, 60)),
+         "  splice base    : %s" % (b.base_label or "the stock container"),
+         "  repaint sha256 : %s" % b.sha_out,
+         "", "  THE TEXEL TARGETS  (%d ON, %d off)" % (len(on), len(b.targets) - len(on))]
+    w = RS.BRIEF_WIDTH - 20
+    for t in on:
+        L += list(_on_row_lines(t))
+        census = census_lines(t.census)
+        if census:
+            L.append("         %s" % cut(census[0], w + 11))
+        L += ["         hazard   : %s" % cut(line, w) for line in t.hazard_notes]
+        if t.texanim_note:
+            L.append("         texanim  : %s" % cut(t.texanim_note, w))
+        if t.manifest_note:
+            L.append("         art guard: %s" % cut(t.manifest_note, w))
+        if t.note:
+            L.append("         %s" % cut(t.note, w + 11))
+    c = b.check
+    L += [""] + RS.brief_gate_lines(c)
+    L.append("    per-target changed bytes: " + (", ".join(
+        "%s %d" % (k, v) for k, v in c.per_target.items()) or "none"))
+    L.append("    TOTAL %d bytes of %d (%.4f%%)"
+             % (len(c.changed), len(b.orig), 100.0 * len(c.changed) / max(1, len(b.orig))))
+    if b.composed:
+        L.append(_composed_line(b))
+    return L
+
+
 def check_lines(b: TexelBuild) -> List[str]:
     c = b.check
-    L = ["", "  SELF-CHECK  (%d/%d gates)" % (sum(1 for g in c.gates if g.ok), len(c.gates))]
+    L = ["", RS.gate_header(c.gates)]
     for title, gates in (("byte accounting", c.accounting), ("the hard rules", c.rules),
                          ("untouched regions (TEXEL partition)", c.regions),
                          ("orthogonality", c.orthogonality), ("quality", c.quality)):
         L.append("    -- %s" % title)
         for g in gates:
-            L.append("    [%s] %s" % ("ok" if g.ok else "!!", g.name))
+            L.append("    [%s] %s" % (RS.gate_tag(g), g.name))
             L.append("         %s" % g.detail)
     L.append("")
     L.append("    per-target changed bytes: " + (", ".join(
@@ -8497,8 +8808,5 @@ def check_lines(b: TexelBuild) -> List[str]:
         # THE COUNT ABOVE IS THIS LEVER'S OWN.  A composed build whose texel rows are off ended its
         # report "TOTAL 0 bytes" about a container the recolour had already moved, and nothing here
         # said the number was one half's.
-        L.append("    COMPOSED: that count is the texel lever's own.  %s, so %d byte(s) differ from "
-                 "stock in all."
-                 % (b.base_label[:1].upper() + b.base_label[1:],
-                    len(set(b.base_changed) | set(c.changed))))
+        L.append(_composed_line(b))
     return L

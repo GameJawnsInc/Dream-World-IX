@@ -118,7 +118,14 @@ scenery must be re-authored *together*.
   One of the seven was built on 2026-11-30 (its section 11): a camera spec composes onto the
   reskin it names (`[rescore.orthogonality] compose = true`), so a recolour, a repaint and a
   camera edit ship in one container with no hash pinned by hand. Both routes build the cast
-  container (`author_pass_gates.py`, 6/6); no new cast was needed.
+  container (`author_pass_gates.py`); no new cast was needed.
+  The rest, all but the retime, was built as one batch the same day (its section 12):
+  `build --clut-only`, an art guard that accepts a painting on its own page and palette row,
+  `export-art --spec`, `--brief`, a commented `hue_to` in the scaffold, `[--]` for a gate that did
+  not run, `blit-fed` counted apart, recolour previews on a composed build, and "source sha256"
+  on `--from` bytes. Both scaffold changes are held to all 372 stock effects
+  (`scaffold_corpus_check.py`). `author_pass_gates.py` is 7/7. No cast was needed and none was made.
+  **Still open from the pass: a retime**, which no kit verb does.
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT

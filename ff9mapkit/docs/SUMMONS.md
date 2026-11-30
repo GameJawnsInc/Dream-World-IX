@@ -279,6 +279,24 @@ script or manifest of a deploy that is live; the command prints that folder, and
 `revert <spec> --out <staging root>/dry-run` rehearses the revert. A plain `revert` only ever undoes
 a real deploy. The same holds for `summon-rescore`.
 
+**`--brief` — the short report.** `plan`, `build`, `verify` and `deploy` print the whole record: the
+derivation, every palette and page, every gate with its measurement. On a real spec that is a few
+hundred lines. Add `--brief` to read the same build for one question — what did the edit do, and did
+it pass:
+
+```
+ff9mapkit summon-reskin plan phoenix_reskin.toml --brief
+```
+
+It prints the rows that are **on** (what moved and where it landed, the same lines the full report
+prints) and the self-check: its count, every gate that **failed or was skipped**, and the totals. A
+failing gate is always printed whole. A note, a hazard or an art-guard line is cut to one line ending
+` ...`, a note shared by several rows is printed once, and passing gates are counted rather than
+listed; the derivation, the palette and page lists and the depth channels are left out. It is a
+printing flag only: the build, the gates and what is staged are the same with or without it, and the
+default report is unchanged. `scaffold`, `export-art` and `revert` print no such report and refuse
+the flag. (`summon-rescore` does not carry it; its report is short already.)
+
 `scaffold` is the intended starting point on **any** stock summon, not just the ones this page
 names: it reads your install, derives every palette the container declares (creature parts *and*
 scenery cells, whichever exist), measures each row's hue/saturation/value and its 5-bit headroom,
@@ -287,8 +305,10 @@ and emits a complete TOML with the drift-guard hash filled in and every declared
 bytes. A row is live as soon as you move one of its numbers. The only rows written `enabled = false`
 are the ones a gate would refuse (a shared palette, say), each with the reason and the key it needs
 beside it. You dial `hue_to`/`saturation`/`value` — you never hand-type an offset, a VRAM cell, or a
-palette name. Every row carries `hue_rotate = 0.0`; to use `hue_to`, replace that line (a row that
-states both refuses).
+palette name. Every row carries `hue_rotate = 0.0` and, on the line under it, a commented
+`# hue_to = <the row's own measured mean hue>` — the absolute form, written at the value where it
+changes nothing. To use `hue_to`, delete the `hue_rotate` line, uncomment that one and move its
+number (a row that states both refuses).
 
 ### The spec schema
 
@@ -506,7 +526,7 @@ gated disjoint (see Orthogonality, below).
 ### `export-art` — the paint workflow
 
 ```
-ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage]
+ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage] [--spec SPEC]
 ```
 
 Reads the stock container out of your own install (or `--from <file>`), decodes every addressable
@@ -524,6 +544,27 @@ Square-Enix content):
 - **`texel.scaffold.toml`** — a fully guarded `[[reskin.texel]]` table, every `expect_*` filled in
   from the derivation and every row `enabled = false` — the same "scaffold at identity, dial one
   row at a time" posture the CLUT lane's own `scaffold` uses.
+
+**One spec, not two (`--spec`).** `summon-reskin scaffold` writes a `[reskin]` file holding the
+palette rows, and `export-art` writes another holding the texel rows. To have both in the spec you
+already have, without copying rows across and re-basing every `source` by hand, name that spec:
+
+```
+ff9mapkit summon-reskin export-art --spec ramuh_reskin.toml --out C:/gd/SCRATCH/summon-format/repaint/ef186/art
+```
+
+The export runs as usual (the scaffold beside the art is still written) and its rows are then
+**appended** to the spec. Nothing already in the file is rewritten. Every appended row is
+`enabled = false`, so the spec builds exactly what it built before until you switch one on, and each
+`source` is written relative to the spec file, which is where a spec's sources resolve from. `--ef`
+may be left out: the spec names the effect. It prints `--spec : appended N row(s) to <spec>`.
+
+It refuses, before it writes anything, a spec for another effect; a spec whose `expect_sha256` is
+not the container being exported (so not together with `--from` a recolour — in the paint lane's
+two-step the row is already in the spec, and only its art moves); a non-default `--readership`
+(that is a `[reskin]` key, and `--spec` appends rows, it never rewrites a table); and a spec that
+already has rows of those names (re-export without `--spec` to refresh the art). An effect with no
+page this lane can repaint refuses as `export-art` always has, and leaves the spec untouched.
 
 `--art-lane rgba` is named in the CLI on purpose, not omitted: asking for it returns the
 measurement that rules it out (below) rather than a bare "unknown choice" error. `--dither` is named
@@ -617,20 +658,34 @@ reproduces it exactly).
 recolours the row a paint row quantizes against (a `[[reskin.target]]` in this spec, or the sibling a
 `[reskin.orthogonality] compose = true` build composes onto), art painted against the *stock* colours
 would be mapped onto colours you never saw, and the build refuses. Its first named fix is the ordinary
-one: build the CLUT half on its own — **every** `[[reskin.texel]]` row `enabled = false`, not only the
-paint row — then
+one: build the recolour on its own, export the paint art from that, paint it.
 
 ```
-ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <the staged container> --out ...
+ff9mapkit summon-reskin build <spec> --clut-only --out <stage>     # the recolour ALONE, under <stage>/clut-only
+ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <stage>/clut-only/mod/FF9_Data/SpecialEffects/ef227 --out ...
 ```
 
-paint *that* export, and switch the rows back on. The staged container has to be the recolour alone:
-a texel row left on puts its own edit into it, the export records that container's hash, and the next
-build refuses the art as drift (the refusal says so). The build then measures — the export manifest records the
+Paint *that* export, point the row's `source_paint` at it, and build the spec as it stands.
+`--clut-only` builds the spec's `[[reskin.target]]` rows and none of its texel rows; it goes on
+`plan`, `build` and `verify`, and it stages under its own `<stage>/clut-only` so it never replaces
+the full build. It prints the `export-art` line to run next. (By hand the same container is a build
+with **every** `[[reskin.texel]]` row `enabled = false`, not only the paint row.) The build then
+measures — the export manifest records the
 whole-container sha256 of what it read, and it equals this build's own composition base — and prints
 `re-exported against the recoloured row` instead of refusing. `acknowledge_recoloured_palette = true`
 is the *other* answer, for when you want the stock-painted colours re-mapped onto the new row
 deliberately; it is never the only one.
+
+**What the art guard holds a paint file to.** A paint file is a render of two things: the page's
+index bytes and the palette row it is read through. `export-art` records the sha256 of each per
+page (`page_sha256`, `clut_sha256`). If the container the art came out of is stock or this build's
+composition base, the build accepts it as before. If it is neither, a paint row is still accepted
+when **both** of its hashes are the bytes the build is about to quantize against, and the build
+says so (`ACCEPTED ON THE PAGE'S OWN EVIDENCE`, naming that container). That is the case of an
+export taken from a build that had other texel rows switched on: the same painting, byte for byte.
+Everything else refuses as it did: a row that is not the one being mapped onto (stock colours on a
+recoloured palette), a page whose indices moved, a manifest written before `clut_sha256` existed,
+and any indexed-lane art from a container that is not stock.
 
 **What it does not claim, stated so no gate is asked to prove it:** that re-importing an *edited*
 paint file is exact. It never was on any lane. `acknowledge_quantize` is where you say so.
@@ -852,6 +907,9 @@ models**. A disclosure, never a refusal.
   land in such a band and refuses by name, telling you which cell the band is copied **from** — paint
   that one instead and your edit shows, scrolling. An edit that stays outside the band (some bands
   cover half a cell) builds and says so; painting the *source* cell never refuses and is disclosed.
+  Texels in a source band are usually ones no model samples where they lie, so the report counts
+  them on their own: `live 0, blit-fed 9210, unsampled 0` means the whole edit reaches the screen
+  through the blit, where `unsampled` alone would have read as an edit nobody sees.
   The refusal has a key because the kit does not know whether a blit runs during the part of the cast
   you care about. Every in-game check so far sides with the refusal: on Phoenix (ef211) two wheels
   painted on the fire-field cell `(704,256)`, a full destination, never showed, and the game's own
@@ -1576,8 +1634,9 @@ sibling named `repaint` reads its effect id out of its OWN `[reskin]` table (a t
 `[reskin]` spec too — one file, two possible levers), not a `[repaint]` table that doesn't exist. A
 texel-only spec proves the same disjointness from its own side, in reverse: `orthogonality.reskin =
 "…"` names the CLUT sibling it composes onto (see the texel-lane section, above). A sibling the spec names
-but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated,
-so an unproven disjointness is never reported as a proven one — and a sibling that targets a
+but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated
+(the report prints `[--]` for it, not `[ok]`, and counts it apart: `SELF-CHECK  (17/17 gates, 1
+skipped)`), so an unproven disjointness is never reported as a proven one — and a sibling that targets a
 *different* effect id is skipped too (rebuilding Bahamut's camera proves nothing about a reskin of
 Phoenix). On top of the changed-offset intersection, the check also gates whole regions
 byte-identical: sector 0 (the resource table + sequence stream), every id-3 program image, every
@@ -1659,6 +1718,11 @@ ff9mapkit summon-rescore deploy ramuh_rescore_riding.toml --from <the same file>
 built somewhere you cannot rebuild it (no art, another machine). Do not stack the two routes: a
 spec that says `compose = true` and is handed a staged reskin refuses, because it would apply the
 reskin twice.
+
+A report on bytes handed in with `--from` labels them `source` and `source sha256`. `stock source`
+and `stock sha256` are printed only for bytes read out of the install, so on this route the hash at
+the top of the camera report is the staged reskin's, and it is labelled as such. (The same holds for
+`summon-reskin` and `export-art` with `--from`.)
 
 Both routes build the same bytes. On Ramuh ef186 (five palettes, three texel pages, two focal
 keyframes) each builds `00d82c089d7a…`, the container that was cast on 2026-11-29;

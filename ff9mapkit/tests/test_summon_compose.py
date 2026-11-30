@@ -476,3 +476,27 @@ def test_the_camera_scaffold_names_the_two_keys(tmp_path):
     assert "[rescore.orthogonality]" in sc.text and "compose = true" in sc.text
     assert all(ln.startswith("#") for ln in sc.text.splitlines()
                if "orthogonality" in ln or "compose" in ln), "a HINT: the scaffold builds as before"
+
+
+# ============================================================ (4) what the report calls the bytes
+def test_bytes_a_caller_supplied_are_not_called_stock(tmp_path, monkeypatch):
+    """`--from` hands a build a FILE.  On the hand-pinned route that file is a staged reskin, and the
+    camera report printed its hash under "stock sha256".  Supplied bytes are labelled "source" on all
+    three levers; bytes read out of the install keep the label they had."""
+    blob = build_both_container()
+    spec, _ef = _write(tmp_path, blob, compose=None, reskin_name=None)
+    rs = RP.load_spec(tmp_path / RESKIN)
+
+    cam = "\n".join(R.describe(_build(spec, blob)))
+    assert "source sha256" in cam and "stock sha256" not in cam and "stock source" not in cam
+    sb = RP.build_spec(rs, str(tmp_path / RESKIN), blob=blob)
+    for text in ("\n".join(RS.describe(sb.clut)), "\n".join(RP.describe(sb.texel))):
+        assert "source sha256" in text and "stock sha256" not in text and "stock source" not in text
+
+    # ...and from the install, unchanged
+    monkeypatch.setattr(R, "read_stock_effect", lambda ef, game=None: (blob, "X:/resources.assets"))
+    cam = "\n".join(R.describe(R.build_patched(R.load_spec(spec), str(spec))))
+    assert "  stock source : X:/resources.assets" in cam and "  stock sha256 : " in cam
+    sb = RP.build_spec(rs, str(tmp_path / RESKIN))
+    assert "  stock source   : X:/resources.assets" in "\n".join(RS.describe(sb.clut))
+    assert "  stock sha256   : " in "\n".join(RP.describe(sb.texel))
