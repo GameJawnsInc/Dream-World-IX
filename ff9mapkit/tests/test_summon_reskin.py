@@ -993,6 +993,37 @@ def test_orthogonality_skips_a_sibling_that_targets_another_effect(tmp_path):
     assert g.ok and "targets ef227" in g.detail and "this reskin targets ef999" in g.detail
 
 
+def test_a_skipped_gate_is_printed_as_skipped_and_counted_apart(tmp_path):
+    """A gate that did not run printed ``[ok]`` over a line saying SKIPPED and UNPROVEN, and was
+    counted in "18/18 gates".  The gate's DATA is unchanged (boards and tests read ``ok`` and
+    ``detail``); what an author reads now says ``[--]`` and counts it apart.  A sibling the spec
+    NAMED and that is not there is a failure, and still prints ``[!!]``."""
+    blob = build_synth_container(npart=1)
+    b = RS.build(_spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}]),
+                 str(tmp_path / "x_reskin.toml"), blob=blob)
+    b.check = RS.self_check(b)
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert len(skipped) == 2 and all(g.ok and g.detail.startswith("SKIPPED") for g in skipped)
+    lines = RS.check_lines(b)
+    total = len(b.check.gates)
+    assert lines[1] == "  SELF-CHECK  (%d/%d gates, 2 skipped)" % (total - 2, total - 2)
+    assert "    [--] W2's rescore edits are disjoint from this reskin's" in lines
+    assert "    [--] W3's retime edits are disjoint from this reskin's" in lines
+    assert not [ln for ln in lines if ln.startswith(("    [ok] W2's", "    [ok] W3's"))]
+    assert sum(1 for ln in lines if ln.startswith("    [ok] ")) == total - 2
+
+    spec = _spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}])
+    spec["reskin"]["orthogonality"] = {"rescore": "no_such_spec.toml"}
+    b2 = RS.build(spec, str(tmp_path / "x_reskin.toml"), blob=blob)
+    b2.check = RS.self_check(b2)
+    bad = [g for g in b2.check.gates if "rescore" in g.name][0]
+    assert not bad.ok and not bad.skipped, "a named sibling that is missing FAILED; it did not skip"
+    assert "    [!!] W2's rescore edits are disjoint from this reskin's" in RS.check_lines(b2)
+    # with nothing skipped the header is what it always was
+    quiet = RS.SelfCheck([RS.Gate(True, "a", "fine")], [], [], [], [], [], {})
+    assert RS.gate_header(quiet.gates) == "  SELF-CHECK  (1/1 gates)"
+
+
 def test_a_declared_retime_sibling_skips_with_the_reason_named_and_never_crashes(tmp_path):
     """THE RETIME LANE IS STUDY-ONLY.  A spec that names one must get an explicit skip saying the lane
     is not part of this package -- never a ``ModuleNotFoundError`` dressed as a failed rebuild, and

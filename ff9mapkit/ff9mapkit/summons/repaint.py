@@ -8494,13 +8494,13 @@ def describe(b: TexelBuild) -> List[str]:
 
 def check_lines(b: TexelBuild) -> List[str]:
     c = b.check
-    L = ["", "  SELF-CHECK  (%d/%d gates)" % (sum(1 for g in c.gates if g.ok), len(c.gates))]
+    L = ["", RS.gate_header(c.gates)]
     for title, gates in (("byte accounting", c.accounting), ("the hard rules", c.rules),
                          ("untouched regions (TEXEL partition)", c.regions),
                          ("orthogonality", c.orthogonality), ("quality", c.quality)):
         L.append("    -- %s" % title)
         for g in gates:
-            L.append("    [%s] %s" % ("ok" if g.ok else "!!", g.name))
+            L.append("    [%s] %s" % (RS.gate_tag(g), g.name))
             L.append("         %s" % g.detail)
     L.append("")
     L.append("    per-target changed bytes: " + (", ".join(

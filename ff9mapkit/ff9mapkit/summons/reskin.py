@@ -2679,6 +2679,28 @@ class Gate:
     name: str
     detail: str
 
+    @property
+    def skipped(self) -> bool:
+        """This gate did not RUN: it is ``ok`` (it found nothing wrong) and its detail says SKIPPED.
+
+        The data is what it always was -- a skipped gate is still ``ok``, so a build with no sibling
+        to intersect is not refused. It is a PRINTING fact: a report that wrote ``[ok]`` over
+        "SKIPPED ... UNPROVEN" and counted it in "18/18 gates" read as a proof nobody ran."""
+        return self.ok and self.detail.startswith("SKIPPED")
+
+
+def gate_tag(g: Gate) -> str:
+    """``ok`` / ``--`` (skipped: nothing was proven) / ``!!``, for a report line."""
+    return "!!" if not g.ok else ("--" if g.skipped else "ok")
+
+
+def gate_header(gates: Sequence[Gate]) -> str:
+    """The self-check's first line: the gates that RAN and passed, with the skipped ones apart."""
+    skipped = sum(1 for g in gates if g.skipped)
+    ran = len(gates) - skipped
+    head = "  SELF-CHECK  (%d/%d gates" % (sum(1 for g in gates if g.ok and not g.skipped), ran)
+    return head + (")" if not skipped else ", %d skipped)" % skipped)
+
 
 @dataclass
 class SelfCheck:
@@ -3739,13 +3761,13 @@ def derivation_lines(blob: bytes, pmap: PaletteMap) -> List[str]:
 
 def check_lines(b: Build) -> List[str]:
     c = b.check
-    L = ["", "  SELF-CHECK  (%d/%d gates)" % (sum(1 for g in c.gates if g.ok), len(c.gates))]
+    L = ["", gate_header(c.gates)]
     for title, gates in (("byte accounting", c.accounting), ("the hard rules", c.rules),
                          ("untouched regions", c.regions), ("orthogonality", c.orthogonality),
                          ("quality", c.quality)):
         L.append("    -- %s" % title)
         for g in gates:
-            L.append("    [%s] %s" % ("ok" if g.ok else "!!", g.name))
+            L.append("    [%s] %s" % (gate_tag(g), g.name))
             L.append("         %s" % g.detail)
     L.append("")
     L.append("    per-target changed bytes: " + ", ".join(

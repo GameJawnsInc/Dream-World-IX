@@ -1576,8 +1576,9 @@ sibling named `repaint` reads its effect id out of its OWN `[reskin]` table (a t
 `[reskin]` spec too — one file, two possible levers), not a `[repaint]` table that doesn't exist. A
 texel-only spec proves the same disjointness from its own side, in reverse: `orthogonality.reskin =
 "…"` names the CLUT sibling it composes onto (see the texel-lane section, above). A sibling the spec names
-but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated,
-so an unproven disjointness is never reported as a proven one — and a sibling that targets a
+but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated
+(the report prints `[--]` for it, not `[ok]`, and counts it apart: `SELF-CHECK  (17/17 gates, 1
+skipped)`), so an unproven disjointness is never reported as a proven one — and a sibling that targets a
 *different* effect id is skipped too (rebuilding Bahamut's camera proves nothing about a reskin of
 Phoenix). On top of the changed-offset intersection, the check also gates whole regions
 byte-identical: sector 0 (the resource table + sequence stream), every id-3 program image, every
