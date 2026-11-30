@@ -543,7 +543,15 @@ scenery must be re-authored *together*.
   `Attribution.past_table`), at every scope. One verdict moved in the corpus -- ef130
   `pal.s0.x112_y244.e16` reads `SHARED-UNKNOWN` and names the entry -- and no texel surface. Bindings
   649 -> 648; `w6b3_gates` G7 and `so_order_gates` O8 re-cut.
-  **⚠ STILL OPEN: no `so-part` page has been painted and cast.**
+  **★ ONE `so-part` PICTURE CAST THROUGH THE HARNESS, AS PREDICTED (2026-11-29, `SO-ORDER.md` section
+  13; the owner has not looked):** ef179 GEOM 0xa0830 entry 1, the sky dome, four of the 85 new pages,
+  zebra, built at the default reading with `acknowledge_spill` and no depth or readership key
+  (`leviathan_part.toml`, build d202e0b9; `part_cast_prerun.py` DIRECT 263 of 279 frames;
+  `part_cast.py` stock control then mark). Mark cast: the whole dome banded, everything else stock;
+  probe log 8bpp CLUT (0,245) on all four cells f131-410, no other depth, both casts. Install
+  reverted and verified against a pre-deploy manifest (2,537 files, none moved). Gate
+  `so_order_gates` O10; O7 and `screen_gates` C10 re-pinned for the two new logs.
+  **⚠ STILL OPEN: 81 of the 85 new pages are uncast.**
   **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's

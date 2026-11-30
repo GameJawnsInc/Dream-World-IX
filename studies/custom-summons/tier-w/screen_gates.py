@@ -1019,7 +1019,9 @@ def c9_cast_preruns() -> None:
 # --------------------------------------------------------------------------- C10
 #: ``(logs, casts, censused effects, reads on the scenery surface, in the draw census, routed 15bpp,
 #: straddling the surface's edge and not scored)`` over the archived probe logs
-PIN_GAME = (18, 43, 10, 620, 597, 23, 24)
+#: (18, 43, 10, 620, 597, 23, 24) until the `so-part` cast's two logs joined the archive on 2026-11-29
+#: (`part_cast.py`: Leviathan stock and marked, 21 reads each, every one in the census).
+PIN_GAME = (20, 45, 10, 662, 639, 23, 24)
 #: the falsifier's log and effect: Leviathan's stock cast of 2026-11-28 (the channel-D casts' log)
 GAME_FALSIFIER = ("sfxmeshprobe.channel-d-casts.2026-11-28.log", 179)
 #: THE OPEN CONTAINER the logs hold casts of (``open_container_cast.py``, ``RECENSUS.md`` section 11a):

@@ -1172,7 +1172,11 @@ depth. 8 are read by no draw in any cast tried, so a repaint of one of those may
 - **A binding is still not a draw.** The order says which bytes a face is submitted with. A page it
   hands out is licensed on that evidence alone, like every other `so-uv` page; whether a pixel of it
   reaches the screen is the draw census's question (`acknowledge_drawn_depth`, *Channel D*).
-- **Nothing was cast for this change.** No page it adds has been painted and looked at in game.
+- **One of these pictures has been cast; the rest have not.** Leviathan's sky dome (ef179: one
+  picture over four of the 85 new pages) was repainted in bands through this licence and cast in game
+  on 2026-11-29. The dome showed the bands from edge to edge, in the two colours its palette
+  predicts, and the game's own draw log read all four pages at the depth and palette the kit states.
+  The other 81 pages have not been painted and looked at.
 
 #### `acknowledge_program_derived_depth` — and why it is useless alone
 

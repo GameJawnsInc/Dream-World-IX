@@ -40,7 +40,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   8 at that depth and a second (an edit to those needs `acknowledge_drawn_conflict`), none only at another depth,
   and 8 are read by no draw in any cast tried.
 - **What does not move.** `readership = "bound"` declines this along with the displacement. Palette verdicts
-  (`summon-reskin` targets) are unchanged. Nothing was cast in game for this change.
+  (`summon-reskin` targets) are unchanged.
+- **Cast in game, once.** One of the new pictures, Leviathan's sky dome (ef179, four of the 85 pages), was
+  repainted in bands through this licence and cast: the dome showed the bands, and the game's draw log read
+  all four pages at the depth and palette the kit states. The other 81 pages have not been cast.
 - **Counts that describe the default surface moved with it.** Pages needing `acknowledge_drawn_depth`: 1,668 →
   1,602 (66 of them need no key now). 15bpp cells that read their render target: 22 → 27. Cells a scroll blit
   copies onto: 94 in 22 effects → 100 in 24. The gates that guard those cells apply to the new pages unchanged.

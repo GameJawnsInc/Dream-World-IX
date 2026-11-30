@@ -625,8 +625,10 @@ _CHANNEL_TOKENS = frozenset(DEPTH_SOURCES) | frozenset(("so-displaced", "so-part
 #:
 #: ★ **``"single-part"`` EXISTS FOR THE REASON ``"bound"`` DOES, ONE RUNG LATER.** The pages the
 #: multi-part readers hand out are licensed on a derivation -- which bytes a face is SUBMITTED with
-#: -- and none of them has been painted and cast, so an author who wants the surface the casts of
-#: record were made on needs a way to say so that is not a re-derivation. It is ALSO what keeps a
+#: -- and one picture of them has been painted and cast (ef179's four-cell sky dome, 2026-11-29:
+#: it showed as painted; ``studies/custom-summons/tier-w/SO-ORDER.md`` section 13), the other 81
+#: pages not. So an author who wants the surface the earlier casts of record were made on needs a
+#: way to say so that is not a re-derivation. It is ALSO what keeps a
 #: spec written before 2026-11-29 buildable where a multi-part reader's spill would now oblige it to
 #: name cells it never painted: such a spec states the reading it was made under. It is the
 #: promotion UNDONE, not a new surface: every count W6b-3 (iv) minted is this reading's.

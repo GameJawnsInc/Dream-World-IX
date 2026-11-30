@@ -1,9 +1,9 @@
 # The order of the `so` record's arrays, measured (2026-11-29)
 
 **Status: measured, and PROMOTED AT THE EDIT SCOPE ONLY on the owner's word the same day (section
-11). ef130's seventh entry was fixed on a second yes (section 11, the last part). Sections 1 to 10 are
-the measurement and the dry run as they were written, before anything in the kit moved; section 11 is
-what was then done, and what is still open.**
+11). ef130's seventh entry was fixed on a second yes (section 11, the last part), and one of the new
+pictures was cast in game on a third (section 13). Sections 1 to 10 are the measurement and the dry
+run as they were written, before anything in the kit moved; section 11 is what was then done.**
 
 A container's `so` record carries two arrays of P entries: P `(tpage, CLUT)` pairs, then P second
 pairs (a texel displacement, u then v). The format note says both are "selected by the primitive's
@@ -21,7 +21,7 @@ takes second pair k.
 | The second array | pair k on all 286: both halves on 280, the v half alone on 6 (one model, section 5.5) |
 | The shipped part bytes | 654,534 primitives tied to their model's faces: identity explains all of them, the reversed reading 48,534, the best other reading per record 181,371 in sum |
 | A wrong world on purpose | the same check fails on 117 of 117 records |
-| In game | 999 rows from 6 casts of 3 containers (ef424 four times, ef179, ef226): **the faces of the entry's own part fit all 999, the faces of any other part fit 0** (section 6) |
+| In game | 999 rows from 6 casts of 3 containers (ef424 four times, ef179, ef226): **the faces of the entry's own part fit all 999, the faces of any other part fit 0** (section 6). With section 13's two casts in the archive: 2,108 rows from 8 casts, all 2,108 and 0 |
 | Not measured | 9 records (22 slots) whose model the plugin does not draw (section 8) |
 
 Tools (all read and write `C:\gd\SCRATCH\summon-format` only; nothing is deployed):
@@ -576,8 +576,9 @@ move.
 
 **Still true after the promotion.** BINDING-IS-NOT-A-DRAW: the pages `so-part` hands out are `so-uv`
 pages, licensed with no acknowledgement, on the evidence that a face is SUBMITTED with those bytes.
-Nothing was cast in game for this promotion; the measurement was held to archived logs on three
-containers (section 6), and no page among the 85 has been painted and looked at.
+When the promotion was made nothing had been cast for it: the measurement was held to archived
+logs on three containers (section 6), and no page among the 85 had been painted and looked at. One
+picture has been since (section 13); the other 81 pages have not.
 
 ## 12. Reproduce
 
@@ -599,3 +600,82 @@ SCRATCH, between 2 and 30 minutes): `screen_gates`, `drawn_gates`, `render_targe
 Output: `C:\gd\SCRATCH\summon-format\repaint-w6b\so-order\` (`roll0\ef###\` holds each run's
 primitive table and summary and the container's `report.json`; `summary.json`, `logs.json`,
 `dryrun.json` beside them). Edited containers are deleted as each run ends.
+
+## 13. The cast (2026-11-29)
+
+The owner's third yes ("Stage an in-game cast of one new multi-part page through the harness?").
+The harness made the casts and this session read the frames. The owner has not looked.
+
+**The vehicle.** ef179 (Leviathan), GEOM `0xa0830`, entry 1 of its three-entry record `0xa0810`:
+8bpp through CLUT (0,245). The picture is 256 texels wide and covers four cells, (576,256),
+(576,384), (640,256) and (640,384). It is the sky dome behind Leviathan. All four are among the 85
+new pages and each refuses `depth-unknown` on `single-part`. It was chosen because the bench can
+cast it, the draw census reads each cell at its own depth only (2.2 to 3.3 M shown fragments a cell,
+on 265 frames), and it is large on screen. `cell.s0.x576_y384` had been cast once before as a
+channel-D page (`leviathan_drawn.toml`, bands); the other three had never been painted.
+
+**The mark and the build.** `summon-reskin export-art --ef 179`, no flag, so the default reading.
+Zebra on all four cells: 16-row bands of the palette's brightest and darkest opaque entries.
+`leviathan_part.toml` names the four cells, as the name-every-column gate requires of a picture
+that crosses a page boundary, and each row says `acknowledge_spill`. That key licenses nothing; it
+is the author saying a multi-cell edit is meant. No depth key and no readership key is stated.
+Build `d202e0b9...`, 63,660 bytes moved, self-check 21/21.
+
+**Offline first** (`part_cast_prerun.py`): DIRECT. 263 of 279 frames change, 10.9 M pixels, and
+every marked cell's own fragments draw the screen on both sides.
+
+**In game.** Bench 30301, row "Stock Leviathan", two launches through the harness (`part_cast.py`):
+a stock control, then the mark. 141 and 133 frames captured.
+
+| | Stock control | Mark |
+|---|---|---|
+| The sky dome behind Leviathan | cloudy blue | light and dark bands from edge to edge, in every frame looked at where the dome is in view |
+| Leviathan, the sea, the bubbles, the rings, the HUD | stock | stock |
+| Probe log, each of the four cells | 8bpp through CLUT (0,245), frames 131 to 410, no other depth | the same |
+| Probe log, the mesh | one key, whose bound covers all four cells | the same key |
+| Probe log held to the model's own faces (`so_order_logs.py`) | 556 rows: the entry's own part fits 556, another part 0 | 553 rows: 553 and 0 |
+
+The frames looked at are a sheet of 24 spread over the mark cast (the dome is in view in 21 of them,
+banded in all 21), eight pairs matched by time against the control, and two pairs at larger size. The
+two band colours are the ones the offline pre-run renders, and none of those frames shows a patch of
+stock sky left on the dome. The other captured frames were not read one by one.
+
+**What each witness can and cannot say.**
+
+- The frames say the repainted bytes reach the screen, over the whole picture. They do not test the
+  depth: rows survive a depth change, so a page read at another depth would still show bands (in
+  other colours). The depth and the palette are the probe log's.
+- The log's rows are bounds of a mesh, and one mesh covers all four cells, so no row lies inside
+  one cell. What it settles is the other direction: nothing the game drew reaches any of the four
+  cells at another depth.
+- All four cells carry the same mark, so the frames do not show which band came from which cell.
+  `part_cast_prerun.py --only <cell>` gives that offline; it was not cast.
+- The bands were read by eye, from the sheets. No gate holds the picture.
+
+**The install.** A hash manifest of `FF9CustomMap` and `Memoria.ini` was taken before the bench was
+deployed (2,537 files). After the casts the container override was reverted through its ledger
+(deleted: there was none before) and the bench through `revert_deploy_30301.py`: 0 files gone, 0
+new, 0 changed. The harness closed the game both times and no arm file is left. The game-root
+`sfxmeshprobe.log` it replaced had already been archived.
+
+**Evidence** (SCRATCH): `repaint-w6b\leviathan-part\` holds the export, the pre-run, the staging
+roots and `casts\2026-11-29\{stock,mark}\` (frames, two contact sheets, the verdict JSONs). Logs:
+`repaint-w6b\capture-logs\sfxmeshprobe.so-part-{stock,mark}.2026-11-29.log`.
+
+**Gates.** `so_order_gates` O10 re-derives the cast offline: the spec builds the cast container on
+the default reading with no key but the spill statement, on four cells that refuse on
+`single-part`; the pre-run says DIRECT; both logs hold. Two pins moved because two logs joined the
+archive, and both are counts of the same thing: O7 (6 casts and 999 rows to 8 and 2,108) and
+`screen_gates` C10 (18 logs, 43 casts, 620 reads to 20, 45, 662; 0 missing before and after).
+
+**Limits.** One picture of one effect. 81 of the 85 new pages are uncast, and the 8 the draw census
+never reads would be the ones to distrust first.
+
+**Noticed while staging, not fixed.**
+
+- `summon-reskin deploy --dry-run` writes a ledger revert script into the staging root that points
+  at the dry-run folder. I did not test whether a real deploy from the same root replaces it; I
+  deployed from a fresh root (`stage-live`) and read the ledger back before casting.
+- The export scaffold's reader line says `GEOM 0xa0830` without the entry, and it does not write
+  an `acknowledge_spill` line on the rows of a picture that spills; the build's refusal names it.
+
