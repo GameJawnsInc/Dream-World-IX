@@ -3702,6 +3702,19 @@ def palette_words(blob: bytes, page: TexelPage) -> Tuple[int, ...]:
     return struct.unpack_from("<%dH" % page.clut_entries, blob, page.clut_offset)
 
 
+def row_sha256(blob: bytes, page: TexelPage) -> str:
+    """sha256 of the CLUT row one page is read through, as the container holds it -- or ``""`` for a
+    page that indexes no palette.
+
+    The paint lane renders a page as a FUNCTION OF TWO THINGS: its index bytes and this row. The
+    export records both hashes (``page_sha256``, ``clut_sha256``), so a build can tell that a
+    painting was rendered from the bytes it is about to quantize against without the whole container
+    having to match."""
+    if page.clut_offset is None or not page.clut_entries:
+        return ""
+    return _sha(bytes(blob[page.clut_offset:page.clut_offset + 2 * page.clut_entries]))
+
+
 def transparent_indices(words: Sequence[int]) -> Tuple[int, ...]:
     """Which palette indices decode to alpha 0 -- DERIVED, never assumed to be ``{0}``.
 
@@ -4909,6 +4922,8 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             "transparent_indices": list(zeros),
             "index0_texels": sum(1 for x in px if x in zeros),
             "page_sha256": _sha(px),
+            # the row this page's PNG was rendered through -- the other half of what a paint file is
+            "clut_sha256": row_sha256(blob, p),
         })
     # ---- the SCENERY page-cells (W6b-1) ----------------------------------------------------------
     _pm_cache: List[RS.PaletteMap] = []
@@ -5032,6 +5047,8 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
             "lower_half": hz.lower_half, "provenance": hz.provenance,
             "hazards": list(hz.names),
             "page_sha256": _sha(raw),
+            # the DISPLAY row this cell's PNG was rendered through ("" at 15bpp: no palette)
+            "clut_sha256": row_sha256(blob, p),
         })
 
     # ---- the MODEL direction of the join, + the stitched spill previews --------------------------
@@ -6858,6 +6875,41 @@ def art_came_out_of_base(src: Path, base: bytes, blob: bytes) -> bool:
     return bool(man) and man.get("stock_sha256") == _sha(bytes(base))
 
 
+def _manifest_record(man: Optional[dict], target_name: str) -> Optional[dict]:
+    """One page's record out of an art manifest, over BOTH surfaces (creature parts, scenery cells)."""
+    if not man:
+        return None
+    known = list(man.get("parts") or []) + list(man.get("scenery") or [])
+    return next((e for e in known if e.get("name") == target_name), None)
+
+
+def art_rendered_from_these_bytes(src: Path, target_name: str, page: TexelPage, base: bytes,
+                                  base_page: bytes) -> bool:
+    """Was this PAINT file rendered from the page and the row this build quantizes against?
+
+    THE PAGE'S OWN EVIDENCE. A paint file is a function of two things, the page's index bytes and
+    the CLUT row it is read through, and the export records the sha256 of each. Where both are the
+    bytes of the composition base, the painting is byte for byte what an export from that base would
+    have produced -- whatever else the container it actually came out of held.
+
+    This is what lets the whole-container rule step aside on a paint row, and ONLY there:
+
+    * it needs BOTH hashes. A manifest written before ``clut_sha256`` existed has no row evidence and
+      gets the whole-container rule, unchanged;
+    * a different ROW (stock colours on a recoloured palette) fails it, so THE RECOLOURED-PALETTE
+      REFUSAL is reached exactly as before;
+    * a different PAGE (an earlier paint of this page) fails it, so the incumbent the lock reads is
+      still the one the art came out of;
+    * the INDEXED lane never asks: its pixels are indices and its format of record is stock's.
+    """
+    rec = _manifest_record(read_art_manifest(src), target_name)
+    if rec is None:
+        return False
+    row = row_sha256(base, page)
+    return (bool(row) and rec.get("clut_sha256") == row
+            and rec.get("page_sha256") == _sha(bytes(base_page)))
+
+
 def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
                    paint: bool = False, base_page: bytes = b"", base: bytes = b"",
                    reading: str = DEFAULT_READING) -> str:
@@ -6884,7 +6936,14 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
     got = man.get("stock_sha256")
     want = _sha(blob)
     base_sha = _sha(bytes(base)) if (paint and base and bytes(base) != bytes(blob)) else ""
-    if got != want and not (base_sha and got == base_sha):
+    # THE PAGE'S OWN EVIDENCE (paint rows only).  The whole-container hash is a proxy for "this art
+    # was rendered from the bytes being quantized against".  Where the manifest proves that directly
+    # -- this page's indices AND the row it was rendered through, both recorded, both equal -- the
+    # proxy is not needed, and the acceptance is DISCLOSED in the art-guard line below.
+    by_evidence = bool(
+        paint and got != want and not (base_sha and got == base_sha)
+        and art_rendered_from_these_bytes(src, target_name, page, base if base else blob, base_page))
+    if got != want and not (base_sha and got == base_sha) and not by_evidence:
         # A paint row on a composed build has ONE more way to get here, and "re-run export-art
         # against this install" is the wrong advice for it: that hands back stock-coloured art and
         # THE RECOLOURED-PALETTE REFUSAL again.  The two-step's export has to come out of the
@@ -6978,6 +7037,14 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
             "as the incumbent -- it is what makes an unedited re-import a byte-exact no-op -- so a "
             "page that moved would silently lock onto different ones.  Re-export."
             % (target_name, mf, got_sha, want_sha))
+    if by_evidence:
+        return ("%s records ANOTHER container (sha256 %s), neither stock nor this build's composition "
+                "base -- ACCEPTED ON THE PAGE'S OWN EVIDENCE: this page's index bytes (page_sha256 %s) "
+                "and the palette row it was rendered through (clut_sha256 %s) are, in that container, "
+                "the bytes this build quantizes against, so the painting is what an export from "
+                "those bytes would have been; page record agrees with the header; render_key %s"
+                % (ART_MANIFEST, str(got)[:16], want_sha[:16],
+                   row_sha256(base if base else blob, page)[:16], PAINT_RENDER_KEY))
     return ("%s %s; page record agrees with the header; render_key %s and page_sha256 %s -- the "
             "incumbent IS the one this art came out of"
             % (ART_MANIFEST,
@@ -7008,7 +7075,7 @@ def _clut_target_names(pmap: "RS.PaletteMap", rows: Sequence[dict], palette_name
 
 
 def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
-                             targets: Sequence[str], art_from_base: bool = False) -> str:
+                             targets: Sequence[str], art_from_base="") -> str:
     """**R9 -- THE COMPOSED-PALETTE REFUSAL.** Art painted against the STOCK row, quantized onto a row
     this same build already recoloured, would be mapped onto colours the author never saw.
 
@@ -7041,11 +7108,16 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
     live_row = palette_words(base, page)
     moved = [i for i in range(min(len(stock_row), len(live_row))) if stock_row[i] != live_row[i]]
     if moved and art_from_base:
-        return ("QUANTIZE base: %d of %s's %d entries differ from stock, and `%s` was RE-EXPORTED "
-                "against those bytes (the export manifest records this build's own composition base) "
+        # ``art_from_base`` is truthy either way; "row" is the page's own evidence (the manifest
+        # records this row's sha256), "base" / True the whole composition base.
+        how = ("was rendered through the row it is being mapped onto (the export manifest records "
+               "this row's own sha256, and this page's)" if art_from_base == "row" else
+               "was RE-EXPORTED against those bytes (the export manifest records this build's own "
+               "composition base)")
+        return ("QUANTIZE base: %d of %s's %d entries differ from stock, and `%s` %s "
                 "-- so the art was painted against the row it is being mapped onto"
                 % (len(moved), page.palette_name or page.name, len(live_row),
-                   os.path.basename(t.art_source)))
+                   os.path.basename(t.art_source), how))
     if not moved:
         return ("QUANTIZE base: %s is BYTE-IDENTICAL to stock, so this art was painted against the "
                 "row it is being mapped onto" % (page.palette_name or page.name))
@@ -7337,8 +7409,10 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
         # if one of them moves, the change went into the wrong branch.
         if t.quantized:
             words = tuple(palette_words(base, t.page))
-            rc_note = _gate_recoloured_palette(blob, base, t, clut_targets,
-                                               art_came_out_of_base(src, base, blob))
+            rc_note = _gate_recoloured_palette(
+                blob, base, t, clut_targets,
+                "base" if art_came_out_of_base(src, base, blob) else
+                ("row" if art_rendered_from_these_bytes(src, t.name, t.page, base, t.stock) else ""))
             if rc_note:
                 t.hazard_notes.append(rc_note)
             # THE ALTERNATE ROWS COME FROM THE COMPOSITION BASE, exactly as `words` does two lines

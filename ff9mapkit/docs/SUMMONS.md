@@ -635,6 +635,17 @@ whole-container sha256 of what it read, and it equals this build's own compositi
 is the *other* answer, for when you want the stock-painted colours re-mapped onto the new row
 deliberately; it is never the only one.
 
+**What the art guard holds a paint file to.** A paint file is a render of two things: the page's
+index bytes and the palette row it is read through. `export-art` records the sha256 of each per
+page (`page_sha256`, `clut_sha256`). If the container the art came out of is stock or this build's
+composition base, the build accepts it as before. If it is neither, a paint row is still accepted
+when **both** of its hashes are the bytes the build is about to quantize against, and the build
+says so (`ACCEPTED ON THE PAGE'S OWN EVIDENCE`, naming that container). That is the case of an
+export taken from a build that had other texel rows switched on: the same painting, byte for byte.
+Everything else refuses as it did: a row that is not the one being mapped onto (stock colours on a
+recoloured palette), a page whose indices moved, a manifest written before `clut_sha256` existed,
+and any indexed-lane art from a container that is not stock.
+
 **What it does not claim, stated so no gate is asked to prove it:** that re-importing an *edited*
 paint file is exact. It never was on any lane. `acknowledge_quantize` is where you say so.
 

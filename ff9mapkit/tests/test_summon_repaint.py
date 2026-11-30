@@ -4146,13 +4146,18 @@ def test_the_recoloured_palette_refusal_is_CLEARED_by_its_own_first_named_fix(tm
                  str(tmp_path / "x_reskin.toml"), blob=blob, base=staged.patched)
 
 
-def test_the_two_step_says_EVERY_texel_row_is_off_for_the_build_it_exports_from(tmp_path):
-    """The two-step's intermediate build has to be the recolour ALONE.  The refusal and the docs said
-    to leave "the paint row" off; with another texel row still on, the staged container carries that
-    row's texels too, the re-exported art records ITS sha, and the next build refused ART DRIFT with
-    "re-run export-art against this install" -- which hands back stock-coloured art and the first
-    refusal again.  (Met rebuilding Ramuh, ef186, from its committed spec: two scenery rows were on.)
-    Both refusals now say which build the art has to come out of."""
+def test_paint_art_is_accepted_on_its_own_page_and_row_and_refused_without_them(tmp_path):
+    """THE ART GUARD IS THE PAGE'S OWN EVIDENCE.  The two-step's export has to give art rendered
+    from this page's indices through the row the build maps onto.  The guard asked for more: the
+    WHOLE container the export read had to be stock or the recolour alone.  So an export from a build
+    with another texel row still on -- the same painting, byte for byte -- refused ART DRIFT, with
+    advice ("re-run export-art against this install") that led back to the first refusal.  (Met
+    rebuilding Ramuh, ef186, from its committed spec: two scenery rows were on.)
+
+    The export now records the sha256 of the palette row it rendered each page through, beside the
+    page's own.  A paint row whose two hashes are the bytes being quantized against is accepted
+    whatever else that container held, and says so.  Every case that lacks the evidence refuses as
+    before."""
     blob = build_texel_container(nparts=2)
     targets = [{"name": "creature.part0", "hue_rotate": 40.0}]
     clut = RS.build({"reskin": {"effect": 999, "label": "clut",
@@ -4171,20 +4176,72 @@ def test_the_two_step_says_EVERY_texel_row_is_off_for_the_build_it_exports_from(
     assert "EVERY [[reskin.texel]] row" in first and "`enabled = false`" in first
 
     # the intermediate build as an author with a second texel row makes it: the recolour PLUS one
-    # texel of another page
+    # texel of ANOTHER page.  It used to refuse ART DRIFT.  The art's own page and its own palette
+    # row in that container ARE the bytes this build quantizes against -- so the painting is, byte
+    # for byte, what an export from the recolour alone would have been -- and it is accepted on that
+    # evidence, said out loud.
+    def spec_on(art_dir, with_targets=True):
+        return _spec_dict(blob, [_paint_row("tex.part0", art_dir / "tex.part0.paint.png")],
+                          targets=targets if with_targets else None)
+
+    def export(container, name):
+        out = tmp_path / name
+        RP.export_art(bytes(container), 999, out, lane="paint")
+        return out
+
+    other = RP.texel_page(blob, "tex.part1").page_offset + 5
+    mine = RP.texel_page(blob, "tex.part0").page_offset + 5
     staged = bytearray(clut.patched)
-    staged[RP.texel_page(blob, "tex.part1").page_offset + 5] ^= 0x01
-    art = tmp_path / "from-staged"
-    RP.export_art(bytes(staged), 999, art, lane="paint")
-    with pytest.raises(RP.RepaintError) as e:
-        RP.build(_spec_dict(blob, [_paint_row("tex.part0", art / "tex.part0.paint.png")],
-                            targets=targets), str(tmp_path / "x_reskin.toml"), blob=blob,
-                 base=clut.patched)
-    drift = str(e.value)
+    staged[other] ^= 0x01
+    art = export(staged, "from-staged")
+    ref = export(clut.patched, "from-the-recolour-alone")
+    assert (art / "tex.part0.paint.png").read_bytes() == (ref / "tex.part0.paint.png").read_bytes(), \
+        "the render is a function of the page's indices and its row, and both are the same there"
+    b = RP.build(spec_on(art), str(tmp_path / "x_reskin.toml"), blob=blob, base=clut.patched)
+    t = b.enabled[0]
+    assert "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in t.manifest_note
+    assert hashlib.sha256(bytes(staged)).hexdigest()[:16] in t.manifest_note, "it names the container"
+    assert any("rendered through the row it is being mapped onto" in n for n in t.hazard_notes)
+    assert not t.ack_recoloured and not t.changed, "no key, and an unedited re-export is a no-op"
+
+    # THE SAME EVIDENCE WITH NO RECOLOUR AT ALL: stock art out of a container that differs elsewhere
+    stock_plus = bytearray(blob)
+    stock_plus[other] ^= 0x01
+    b = RP.build(spec_on(export(stock_plus, "stock-plus-another-page"), with_targets=False),
+                 str(tmp_path / "x_reskin.toml"), blob=blob)
+    assert "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in b.enabled[0].manifest_note
+
+    # WHAT STILL REFUSES, each for its own reason.
+    def refusal(art_dir, **kw):
+        with pytest.raises(RP.RepaintError) as e:
+            RP.build(spec_on(art_dir, **kw), str(tmp_path / "x_reskin.toml"), blob=blob,
+                     base=clut.patched)
+        return str(e.value)
+
+    # (1) THE ROW is not the one being mapped onto: stock colours, out of a container that is not
+    #     stock either.  Nothing proves what the painter saw, so the whole-container rule stands --
+    #     and its advice is the two-step, by the flag that builds the recolour alone.
+    drift = refusal(export(stock_plus, "stock-colours"))
     assert "ART DRIFT on tex.part0" in drift
+    assert "--clut-only" in drift and "the recolour ALONE" in drift
     assert "EVERY [[reskin.texel]] row" in drift and "`enabled = false`" in drift
-    assert "--from" in drift and "the recolour ALONE" in drift
-    # an indexed row's drift is not this case and keeps its own advice
+
+    # (2) THE PAGE is not the one being quantized: the recolour plus an edit to THIS page
+    moved = bytearray(clut.patched)
+    moved[mine] ^= 0x01
+    assert "ART DRIFT on tex.part0" in refusal(export(moved, "this-page-moved"))
+
+    # (3) a manifest from before the row was recorded carries no evidence to accept on
+    old = export(staged, "old-manifest")
+    mf = old / RP.ART_MANIFEST
+    man = json.loads(mf.read_text(encoding="utf-8"))
+    for rec in man["parts"]:
+        assert rec.pop("clut_sha256"), "the export records the row it rendered each page through"
+    mf.write_text(json.dumps(man), encoding="utf-8")
+    assert "ART DRIFT on tex.part0" in refusal(old)
+
+    # (4) the INDEXED lane is untouched: its format of record is the stock container's indices, and
+    #     a foreign container is refused there exactly as before, with its own advice
     idx_src = _write_png(art, blob, "tex.part0", _page_bytes(blob, "tex.part0"))
     with pytest.raises(RP.RepaintError) as e:
         RP.build(_spec_dict(blob, [{"name": "tex.part0", "source": str(idx_src)}]),
