@@ -546,3 +546,83 @@ else in the table ran on the final code.
   reason, and it is this session's reading. The guard is one commit, `99b55cdf`; board gate A7 and
   its test rest on it and would go with it. `--clut-only` does not depend on it.
 - Printing each law once in the default report (above).
+
+## 13. Tutorial 14's own example, cast; the compose route on real bytes (2026-11-30)
+
+Section 11 left three things undone on real bytes: a cast of tutorial 14's Phoenix composition, a
+composed deploy over a reskin that is already live, and the paint lane's two-step through the CLI.
+This section does the three. 13.1 was written and committed before the game was started.
+
+### 13.1 The prediction, written before the first launch
+
+**What is cast.** `phoenix_rescore_composed.toml` (new: the one edit of `phoenix_rescore.toml` plus
+the two compose lines) on `phoenix_reskin.toml`. It builds
+`17b6dcb630bd66ba39589af6fc047bc87e86cea0fe07a5d813293b096c7c1338`, 2,375 bytes from stock: 2,374
+in eleven scenery palettes and one in the camera block. The reskin alone is `4daab8ade693...`.
+Three launches on bench 30301, row "Stock Phoenix", one change each: stock, the reskin alone, the
+composition.
+
+**What the prediction rests on.** The stock cast of 2026-11-28 (the cast battery's set 1 probe
+log) and two headless runs made today, stock and composed (`headless/sfx_host.py run`). Headless
+stock was first held to that log: the focal distance agrees on all 395 logged frames from f47 to
+f454, the view matrix on 388 of them. Frame numbers are the effect's own. From the two Ramuh casts
+of section 4 the effect runs about 15 frames a second and its frame 0 falls about 3 s after the
+command is committed, so "f133" is about 12 s into a capture. Those two numbers are estimates.
+
+**The camera.** One byte moves: shot A's only focal keyframe, distance 384 to 288.
+
+| Effect frames | Stock focal distance | Edit | About, in a capture |
+|---|---|---|---|
+| before f47 | 300 (the battle's camera) | the same | to 6 s |
+| f47 to f132 | 512 | 512 | 6 s to 12 s |
+| f133 to f171 | eases 508 down to 387 | eases 506 down to 293, lower than stock on every frame | 12 s to 14.5 s |
+| f172 to the hand-back (f455 in the stock log) | 384 | 288 | 14.5 s to 33 s |
+| after the hand-back | 300 | 300 | |
+
+So the two casts frame alike until f132. From f172 on, everything the effect draws is three
+quarters of its stock size about the middle of the screen (288 / 384), and that holds to the end
+of the cinematic. The view matrix does not change on any frame: the camera stands where it stood.
+
+**The colours.** Eleven palettes carry changed bytes. The stock cast reads ten of them:
+
+| Palette | Key | Read in the stock cast | About | Size of the read |
+|---|---|---|---|---|
+| `x32_y244` | 250 | f97 to f234, 4bpp, page (448,256) | 9.5 s to 18.5 s | 76,855 prims |
+| `x176_y244` | 250, a tint (S 0.09) | f78 to f121 | 8 s to 11 s | 4,950 |
+| `x112_y244` | 250, a tint (S 0.20) | f133 to f439, sprites | 12 s to 32 s | 157,410 |
+| `x0_y242` | 250 | f131 to f465, 8bpp, page (448,256) | 11.5 s to 34 s | 67,149 |
+| `x0_y248` | 250, a tint (S 0.09) | f123 to f189 | | 241 |
+| `x0_y245` | 240 | f147 to f189, sprites | | 310 |
+| `x0_y247`, the fire field | 280 | f235 to f284, 8bpp, page (704,256) | 18.5 s to 22 s | 52,416 |
+| `x80_y244` | 280 | f235 to f360, 4bpp, page (640,256) | 18.5 s to 27 s | 78,144 |
+| `x144_y244` | 250 | f301 to f360, 4bpp, page (768,256) | 23 s to 27 s | 12,846 |
+| `x160_y244` | 250 | f362 to f448, sprites | 27 s to 33 s | 210,226 |
+
+`x0_y243` is recoloured and no draw of the stock cast reads it.
+
+Left alone, and read: the six creature palettes (f109 to f360), so **the bird keeps its fire
+colours in every frame**; the two warm-locked palettes `x0_y246` (f123 to f189) and `x192_y244`
+(f124 to f226), so some warm pieces stay inside the cold set over those frames; seven grey
+palettes that a hue rotation cannot move. Party, enemies and HUD: stock.
+
+**What would count as a miss.**
+
+- *Log, camera.* Any frame from f47 to the hand-back where the reskin-only cast's focal distance
+  is not the stock control's; any frame where the composition's is not the table above (the
+  headless composed run's value, frame for frame, on f133 to f171); a hand-back more than two
+  frames from the control's.
+- *Log, colours.* The probe does not log a palette's contents, so the log can only say what was
+  read. A (depth, palette, page) group or a sprite palette that one cast reads and another does
+  not; a recoloured palette read outside its stock window by more than two frames in the
+  reskin-only cast. (Under the wider frame the headless run moves four creature windows by one
+  frame; the composition is allowed that.)
+- *Frames.* The reskin-only cast framed differently from stock at any time. The composition not
+  visibly wider than the reskin-only cast after about 14.5 s, or wider before about 12 s. The fire
+  field (about 18.5 s to 22 s) still orange. The bird recoloured. Anything of the party, the
+  enemies or the HUD changed.
+
+**One correction to section 11 before the cast.** It says the Phoenix composition "has never been
+cast". The bytes have been: `17b6dcb6...` is W5's "combined-v2" container, deployed and watched by
+the owner on 2026-07-26 ("the pull back works, set edges look fine", `PLAN.md`, W5). What had not
+been done is a build of it by the compose route, and a cast through the harness with a probe log
+and a stock control beside it.

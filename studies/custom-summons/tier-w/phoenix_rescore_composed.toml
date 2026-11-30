@@ -1,0 +1,34 @@
+# TIER W / TUTORIAL 14'S OWN EXAMPLE -- Phoenix's camera edit, COMPOSED onto the reskin it names.
+#
+# Record: AUTHOR-PASS.md section 13.  The one edit of `phoenix_rescore.toml`, plus the two lines of
+# [rescore.orthogonality].  `summon-rescore` rebuilds `phoenix_reskin.toml` from stock and splices
+# the camera edit onto it, so one build carries the recolour and the camera:
+#
+#     py -m ff9mapkit summon-rescore build ../studies/custom-summons/tier-w/phoenix_rescore_composed.toml --out C:/gd/SCRATCH/summon-format/tutorial14/stage-composed
+#
+# It builds 17b6dcb630bd... (2,375 bytes from stock): the container W5 made by hand as
+# "combined-v2", which the owner watched and approved on 2026-07-26 (PLAN.md, W5), and which was
+# cast through the harness beside a stock control on 2026-11-30.  `expect_sha256` is the STOCK
+# hash and stays so however often the reskin is rebuilt.  `test_author_pass.py` holds the hash.
+#
+# THE FILE NAME: every `*_reskin.toml` and `*_rescore.toml` in this folder is built by the registry
+# gates as that lane's OWN edit, and `phoenix_rescore.toml` is pinned there as the camera on stock.
+# This spec builds something else, so its name ends in neither.
+
+[rescore]
+effect = 211
+label  = "phoenix-w5-focal-pull"
+# The drift guard: sha256 of the pristine STOCK container in the install.  A HASH, not data.
+expect_sha256 = "5d028c0bae621deb6814c504c15d7aa3c9ae9c65ea210011b1403d67e4b509c1"
+
+[rescore.orthogonality]
+reskin  = "phoenix_reskin.toml"    # relative to THIS file
+compose = true
+
+[[edit]]
+shot     = "A"
+chunk    = 0
+subfile  = 8
+sequence = 0
+frame    = 87
+focal    = { distance = 288 }
