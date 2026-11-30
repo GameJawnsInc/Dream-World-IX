@@ -135,9 +135,11 @@ moved with the camera, which is the half of a retime the W3 mis-retime cast show
 **Reverted.** `summon-retime revert` deleted both files; `revert_deploy_30301.py`; the manifest:
 2,536 files, 0 gone, 0 new, 0 changed; no empty override folder left.
 
-**Not judged.** The look of a shorter entrance, and whether the sounds and the damage number land
-with it. The frames are in `C:\gd\SCRATCH\summon-format\retime-kit\cast-2026-11-30\run-edit\shots\`
-(stock-derived, SCRATCH only). They are the owner's.
+**The owner's verdict (2026-11-30): the shortened entrance looks good in motion.** The verdict was
+given after the sheets of section 2.2. It speaks to the look; whether the sounds and the damage
+number land with the shorter entrance was not part of it and is still unjudged. The frames are in
+`C:\gd\SCRATCH\summon-format\retime-kit\cast-2026-11-30\run-edit\shots\` (stock-derived, SCRATCH
+only).
 
 ### 2.2 A stock control at the same density, and the side-by-side sheets (16:49)
 

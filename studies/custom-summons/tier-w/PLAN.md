@@ -135,7 +135,8 @@ scenery must be re-authored *together*.
   (`retime_kit_headless.py`) one of those three breaks anyway. So the kit carries an engine record
   per phase: Bahamut's entrance is clean at every length run, Ark's `c3` state 4 at multiples of 8
   (a prediction, registered and then held), Bahamut's `c0` state 2 at none. The kit rebuilds the
-  W3 cast container byte for byte. One new cast: see `RETIME-KIT.md`.
+  W3 cast container byte for byte. One new cast, the entrance at -12 from a kit build: camera and
+  creature on the predicted frames, and the owner judged it good in motion (sound not judged).
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT

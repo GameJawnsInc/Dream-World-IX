@@ -1811,6 +1811,9 @@ which is not in that run, and it is not a picture.
 - **Bahamut's entrance at +48** was cast on 2026-07-26 from a hand-derived build
   (`studies/custom-summons/tier-w/W3-RETIME.md`). The kit builds that container byte for byte from
   the spec above (sha256 `692ec8cb…`), with the same text override.
+- **Bahamut's entrance at -12**, built by `summon-retime`, was cast on 2026-11-30: the camera's
+  installs and the creature's motion matched the engine's prediction frame for frame, and the owner
+  judged the shorter entrance good in motion. The sounds and the damage number were not judged.
 - **Ark has never been cast retimed.** Its clean record is the engine run alone.
 
 ### With a recolour or a reframe
