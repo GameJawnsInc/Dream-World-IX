@@ -1516,6 +1516,14 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 | `label` | no | a human tag, no engine meaning. Defaults to `ef###`. |
 | `expect_sha256` | no | sha256 of the pristine stock container this edit was derived against. Unlike the reskin lane, this is a **warn-not-refuse** guard: an effect with no registered hash and no `expect_sha256` builds anyway, reported as "UNGUARDED" rather than blocked — matching the deploy engine's existing posture toward an unrecognised donor. Set it (or let `scaffold` set it) whenever you want drift caught rather than warned about. |
 | `acknowledge_dynamic_ops` | *conditional* | required (`= true`) before the build proceeds on a container carrying a `PLAY_CAMERA arg2=3` op — see THE DYNAMIC-OP DISCLOSURE, below. A stale `= true` on a container with **zero** dynamic ops also refuses (a spec copied from another effect). |
+| `orthogonality` | no | a `[rescore.orthogonality]` sub-table, below: the reskin this camera edit is proven disjoint from, or built onto. |
+
+`[rescore.orthogonality]` (optional):
+
+| key | required | meaning |
+|---|---|---|
+| `reskin` | no | the path of a `[reskin]` spec **of the same effect**, relative to this spec file. Named alone it is a proof: the reskin is rebuilt from the same stock bytes and its changed bytes are held disjoint from the camera's. |
+| `compose` | no, default `false` | `true` (a literal boolean) splices the camera edit onto the named reskin's own rebuild instead of onto stock, so `summon-rescore` builds and deploys **one container** carrying both. `expect_sha256` stays the stock hash. See [One container, both verbs](#one-container-both-verbs), below. |
 
 `[[edit]]` (repeatable — one row per keyframe you touch):
 
@@ -1540,6 +1548,8 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 | a block's alternates genuinely differ and only one track was edited | `all_sequences = true`, or edit every track | THE THREE-SEQUENCE TRAP: the runtime selector may pick an alternate you never touched, and the cast looks completely unchanged. |
 | no `acknowledge_dynamic_ops`, and the container runs a `PLAY_CAMERA arg2=3` op | `acknowledge_dynamic_ops = true` | THE DYNAMIC-OP DISCLOSURE, below. |
 | `acknowledge_dynamic_ops = true`, but the container runs zero such ops | remove the key | a stale acknowledgement copied from another effect states a risk this container does not carry. |
+| `[rescore.orthogonality]` names a reskin that is missing, targets another effect, does not build, fails its own self-check, or changes a camera block | fix the reskin spec, or remove the key | a camera edit is never built onto a base the kit had to guess at. Each case is named; see [One container, both verbs](#one-container-both-verbs). |
+| `compose = true` with no `reskin`, or a `compose` that is not `true`/`false` | name the reskin; write a boolean | which bytes the edit is spliced into is stated, never inferred. |
 | a `build`/`deploy` destination inside a checkout, a mod-asset tree, or (without an explicit allow) the game install | *never — no `--force`* | the same local-only provenance guard every summon verb enforces. |
 | `deploy` into a mod folder that already has a `ModFileList.txt` | *never — and this verb never creates one either* | THE SILENT-FALLBACK LAW (see the reskin section, above — shared verbatim). |
 
@@ -1572,39 +1582,89 @@ so an unproven disjointness is never reported as a proven one — and a sibling 
 Phoenix). On top of the changed-offset intersection, the check also gates whole regions
 byte-identical: sector 0 (the resource table + sequence stream), every id-3 program image, every
 camera block, every GEOM block, the id-4 header+texel region, and the id-2 model image — i.e.
-everything a repaint or a retime would touch instead. There is no reverse gate on the rescore side
-today — running `summon-rescore`'s own `verify`/`plan` proves only that lane's own byte-identity; the
-disjointness proof is authored once, from whichever lane's spec names the other as a sibling.
+everything a repaint or a retime would touch instead. The camera spec can ask the same question
+from its side: `[rescore.orthogonality] reskin = "…"` rebuilds the reskin and reports the two
+edits disjoint, and with `compose = true` builds onto it (next section). Without that key,
+`summon-rescore`'s own `verify`/`plan` prove only that lane's own byte-identity.
 
-### One container, both verbs — the proof does not build it
+### One container, both verbs
 
-The `rescore = "…"` key proves the two edits *can* share a container. It does not put them in one.
 `summon-reskin` and `summon-rescore` each read the stock container, each stage their own, and each
 deploy to the same file (`<mod folder>/FF9_Data/SpecialEffects/ef###`). Deploy one after the other
 and only the second is live. (A recolour and a repaint are different: both are `summon-reskin`, and
 one spec carrying both tables builds one container.)
 
-To ship a reskin and a rescore together, build the camera edit **on the reskin's staged container**:
+To ship a reskin and a camera edit together, the camera spec **names the reskin and composes onto
+it**:
+
+```toml
+[rescore]
+effect = 186
+expect_sha256 = "…"                  # the STOCK hash, exactly as `scaffold` wrote it
+
+[rescore.orthogonality]
+reskin  = "ramuh_reskin.toml"        # a [reskin] spec of the same effect, relative to THIS file
+compose = true
+```
+
+```
+ff9mapkit summon-rescore plan   ramuh_rescore.toml
+ff9mapkit summon-rescore build  ramuh_rescore.toml --out <stage>
+ff9mapkit summon-rescore verify ramuh_rescore.toml --out <stage>
+ff9mapkit summon-rescore deploy ramuh_rescore.toml --mod-folder <folder>
+ff9mapkit summon-rescore revert ramuh_rescore.toml
+```
+
+- Every one of those rebuilds the named reskin from stock, in memory, and splices the camera edit
+  onto it. The rebuild is the one `summon-reskin build` runs (the recolour, the repaint, or the
+  repaint composed on the recolour), so what the camera rides on is what that verb would stage.
+- Nothing is staged for the reskin. There is one container, one ledger and one `revert`.
+- The camera spec stays pinned to **stock**. Change or rebuild the reskin as often as you like;
+  nothing in the camera spec moves.
+- `plan` prints the splice base, the bytes each half changes, and the count against stock. The gate
+  is `THE COMPOSED HALVES ARE DISJOINT`.
+- The reskin's art has to be where its spec says: a texel row reads its PNG on every build.
+- `reskin = "…"` without `compose = true` is the proof alone. The build is the camera edit on
+  stock, and the report says the two edits are disjoint (`NOT composed`).
+- The two specs may name each other (`[reskin.orthogonality] rescore = "…"` on the reskin). Each
+  gate rebuilds the other's own edit on stock, so neither rebuilds itself.
+- If the reskin is already deployed by itself, the composed deploy replaces it and keeps the
+  reskin-only file as its backup. Revert the camera spec first, then the reskin.
+
+It refuses, each by name, and builds nothing:
+
+| the named reskin… | what the refusal says |
+|---|---|
+| is not at that path | `no reskin spec at …` (a relative name resolves against the camera spec's own folder) |
+| targets another effect | `… targets ef227, this rescore targets ef186` |
+| does not build | `the named reskin … does not build`, followed by the reskin's own refusal: a drifted install, art that is gone, any of its gates |
+| fails its own self-check | `fails its own self-check`, with each failing gate |
+| changes a byte inside a camera block | `OVERLAP`, with the block and the first offset. No stock reskin can do this (its own gates hold every camera block byte-identical); it is checked, not assumed |
+
+`compose` has to be `true` or `false` (a string refuses), and `compose = true` with no `reskin`
+refuses.
+
+**The other route, by hand.** Before `compose` this was the only way, and it still works: build the
+camera spec on the reskin's *staged* container, with the camera spec pinned to that build.
 
 ```
 ff9mapkit summon-reskin  build  ramuh_reskin.toml --out <stage>      # from stock; prints patched_sha256
 #   copy the camera spec, and in the copy set [rescore] expect_sha256 to that patched_sha256
-ff9mapkit summon-rescore build  ramuh_rescore_on_reskin.toml --from <stage>/mod/FF9_Data/SpecialEffects/ef186 --out <stage-all>
-ff9mapkit summon-rescore verify ramuh_rescore_on_reskin.toml --from <the same file> --out <stage-all>
-ff9mapkit summon-rescore deploy ramuh_rescore_on_reskin.toml --from <the same file> --mod-folder <folder>
-ff9mapkit summon-rescore revert ramuh_rescore_on_reskin.toml         # a revert reads no container
+ff9mapkit summon-rescore build  ramuh_rescore_riding.toml --from <stage>/mod/FF9_Data/SpecialEffects/ef186 --out <stage-all>
+ff9mapkit summon-rescore deploy ramuh_rescore_riding.toml --from <the same file> --mod-folder <folder>
 ```
 
-- `--from` goes on every sub-verb that reads the container: `plan`, `build`, `verify`, `deploy`.
-- The pin holds the camera spec to that one reskin build. Rebuild the reskin and its hash changes,
-  so the pin is set again. If you forget, the refusal says the bytes came from `--from` and prints
-  the hash to pin.
-- Keep the stock-pinned camera spec too. It is the one `[reskin.orthogonality] rescore = "…"`
-  rebuilds (that gate reads stock), and it is the spec that deploys the camera edit alone.
-- On this route the rescore verbs count changed bytes against the `--from` file, not against stock.
-- Cast once this way: Ramuh ef186, five palettes, three texel pages and two focal keyframes in one
-  container (`studies/custom-summons/tier-w/AUTHOR-PASS.md`). The other order, a reskin built
-  `--from` a staged rescore, has not been tried.
+`--from` then goes on every sub-verb that reads the container (`plan`, `build`, `verify`,
+`deploy`), and the pin is set again each time the reskin is rebuilt. Use it when the reskin was
+built somewhere you cannot rebuild it (no art, another machine). Do not stack the two routes: a
+spec that says `compose = true` and is handed a staged reskin refuses, because it would apply the
+reskin twice.
+
+Both routes build the same bytes. On Ramuh ef186 (five palettes, three texel pages, two focal
+keyframes) each builds `00d82c089d7a…`, the container that was cast on 2026-11-29;
+`studies/custom-summons/tier-w/author_pass_gates.py` holds them equal on a fresh export. The
+composed route has not itself been cast, and did not need to be. A reskin built `--from` a staged
+rescore (the hand route in the other order) has not been tried.
 
 ## Byte-identity acceptance — how this promotion is held to the study's own proof
 

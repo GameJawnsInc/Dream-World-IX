@@ -162,7 +162,13 @@ _SECTIONS = {"camera": "campos", "target": "tgtpos", "focal": "focal",
 #: ``expect_sha256`` would silently drop the drift guard, which fails OPEN -- the one direction a
 #: provenance guard may never fail. (A mistyped acknowledge key fails CLOSED, which is fine, but the
 #: author still deserves to be told the spec does not say what they think it says.)
-_RESCORE_KEYS = frozenset(("effect", "label", "expect_sha256", "acknowledge_dynamic_ops"))
+_RESCORE_KEYS = frozenset(("effect", "label", "expect_sha256", "acknowledge_dynamic_ops",
+                           "orthogonality"))
+#: every key ``[rescore.orthogonality]`` understands. ``reskin`` names a ``[reskin]`` spec of the SAME
+#: effect, relative to this spec file; named alone it is a disjointness PROOF, and with
+#: ``compose = true`` the camera edit is spliced onto that reskin's own rebuild -- the texel lane's two
+#: keys, meaning here what they mean there.
+_ORTH_KEYS = frozenset(("reskin", "compose"))
 #: every key one ``[[edit]]`` understands: the addressing keys plus the five editable sections
 _EDIT_KEYS = frozenset(("shot", "chunk", "subfile", "sequence", "all_sequences",
                         "frame", "occurrence")) | frozenset(_SECTIONS)
@@ -190,12 +196,16 @@ class StockDriftError(RescoreError):
     want: str = ""
     got: str = ""
     lane: str = "rescore"
+    #: the spec says ``[rescore.orthogonality] compose = true`` -- it rebuilds its own reskin, so a
+    #: supplied file can only be the stock container
+    composing: bool = False
 
     def supplied_from(self, path) -> "StockDriftError":
         """This refusal, restated for bytes read from a ``--from`` FILE instead of the install."""
         if self.effect is None:
             return self
-        return _drift_error(self.effect, self.want, self.got, self.lane, str(path))
+        return _drift_error(self.effect, self.want, self.got, self.lane, str(path),
+                            composing=self.composing)
 
 
 # ============================================================ (0) provenance guards
@@ -327,24 +337,46 @@ _DRIFT_REMEDY = {
 }
 
 
+#: the way on from a ``--from`` drift, per lane and per what the spec says.  A camera spec has TWO
+#: routes into one container with a reskin, and the one that pins nothing is named first.
+_FROM_ROUTES = {
+    "composing": (
+        "This spec says `compose = true`, which rebuilds the reskin it names from the STOCK "
+        "container, so --from has to be the stock container (or be left out, to read the install).  "
+        "A staged reskin is the other route's input: to ride on one by hand instead, drop "
+        "`compose = true` and set expect_sha256 to the supplied hash."),
+    "rescore": (
+        "If that file is a STAGED RESKIN of this effect and this camera edit is meant to share its "
+        "container, there are two routes.  (1) No pin: leave this spec pinned to stock, drop "
+        "--from, and add `[rescore.orthogonality]` with `reskin = <the reskin's spec>` and "
+        "`compose = true`; the build then rebuilds the reskin itself.  (2) By hand: set "
+        "expect_sha256 to the supplied hash and pass the same --from to plan, build, verify and "
+        "deploy; that pin is set again whenever the staged build changes.  Otherwise the file is "
+        "stale, or is not this effect: drop --from to read the install."),
+    "reskin": (
+        "If that file is another lever's STAGED BUILD of this effect and this edit is meant to "
+        "ride on it (one container carrying both), say so in the spec: set expect_sha256 to the "
+        "supplied hash, and pass the same --from to plan, build, verify and deploy.  The pin "
+        "holds this edit to that one build, so it is set again whenever that build changes.  "
+        "Otherwise the file is stale, or is not this effect: drop --from to read the install."),
+}
+
+
 def _drift_error(ef_id: int, want: str, got: str, lane: str = "rescore",
-                 supplied: Optional[str] = None) -> "StockDriftError":
+                 supplied: Optional[str] = None, composing: bool = False) -> "StockDriftError":
     """The drift refusal, worded for where the bytes came from.
 
     ``supplied`` is the ``--from`` path.  A file is not "this install" and has not "changed"; and a
-    file that is ANOTHER LEVER'S STAGED BUILD is the one way two levers share a container (each verb
-    builds from stock and deploys to the same file), so the refusal names that route instead of
-    leaving an author to find it."""
+    file that is ANOTHER LEVER'S STAGED BUILD is how two levers used to share a container (each verb
+    builds from stock and deploys to the same file), so the refusal names the routes instead of
+    leaving an author to find them (:data:`_FROM_ROUTES`).  ``composing``: the spec rebuilds its own
+    reskin, and the only file it can be handed is stock."""
     if supplied:
+        way = _FROM_ROUTES["composing" if composing else (lane if lane in _FROM_ROUTES else "reskin")]
         msg = (
             "ef%03d: the bytes --from supplied are not the bytes this %s was derived against.\n"
-            "  --from          %s\n  expected sha256 %s\n  supplied sha256 %s\n"
-            "If that file is another lever's STAGED BUILD of this effect and this edit is meant to "
-            "ride on it (one container carrying both), say so in the spec: set expect_sha256 to the "
-            "supplied hash, and pass the same --from to plan, build, verify and deploy.  The pin "
-            "holds this edit to that one build, so it is set again whenever that build changes.  "
-            "Otherwise the file is stale, or is not this effect: drop --from to read the install."
-            % (ef_id, lane, supplied, want, got))
+            "  --from          %s\n  expected sha256 %s\n  supplied sha256 %s\n%s"
+            % (ef_id, lane, supplied, want, got, way))
     else:
         msg = (
             "ef%03d in this install does not match the bytes this %s was derived against.\n"
@@ -353,7 +385,7 @@ def _drift_error(ef_id: int, want: str, got: str, lane: str = "rescore",
             % (ef_id, lane, want, got,
                _DRIFT_REMEDY.get(lane, _DRIFT_REMEDY["rescore"]) % {"ef": ef_id}))
     err = StockDriftError(msg)
-    err.effect, err.want, err.got, err.lane = ef_id, want, got, lane
+    err.effect, err.want, err.got, err.lane, err.composing = ef_id, want, got, lane, composing
     return err
 
 
@@ -778,6 +810,7 @@ def load_spec(path) -> dict:
         raise RescoreError("[rescore].acknowledge_dynamic_ops must be a BOOLEAN (true/false), not "
                            "%r. A safety acknowledgement must be stated, never inferred from a "
                            "truthy string." % (ack,))
+    _orth_table(r, "%s [rescore.orthogonality]" % path)
     edits = spec.get("edit")
     if not edits:
         raise RescoreError("%s declares no [[edit]] -- nothing to rescore" % path)
@@ -811,6 +844,17 @@ class Build:
     #: ``EXPECTED_STOCK_SHA`` is still GUARDED when its own spec pins ``expect_sha256`` -- and on a
     #: generalised tool that is the normal case, so "unguarded" must not be printed for it.
     guard: str = "none -- UNGUARDED"
+    #: the pristine STOCK container the drift guard read.  ``orig`` is what THIS lane spliced into:
+    #: stock -- or, composed, the named reskin's own rebuild.
+    stock: bytes = field(default=b"", repr=False)
+    #: ``[rescore.orthogonality] compose = true``: the camera edit rides on the named reskin's bytes
+    composed: bool = False
+    #: where the splice base came from, in words (empty when it is stock)
+    base_label: str = ""
+    #: every offset where the splice base differs from stock -- the reskin's half of the container
+    base_changed: Tuple[int, ...] = ()
+    #: the ``[rescore.orthogonality]`` verdicts, ``(ok, title, detail)``, for the report
+    orth: Tuple[Tuple[bool, str, str], ...] = ()
 
 
 def _ack_flag(r: dict) -> bool:
@@ -827,13 +871,117 @@ def _ack_flag(r: dict) -> bool:
     return ack
 
 
+def _orth_table(r: dict, where: str = "[rescore.orthogonality]") -> Tuple[Optional[str], bool]:
+    """``(the named reskin spec or None, compose)`` out of ``[rescore.orthogonality]``, validated.
+
+    Called by :func:`load_spec` AND by :func:`build_patched`, because the build also takes in-memory
+    specs -- a law checked on only one of two entry paths is a law with a hole in it."""
+    orth = r.get("orthogonality")
+    if orth is None:
+        return None, False
+    if not isinstance(orth, dict):
+        raise RescoreError("%s must be a table" % where)
+    _unknown(where, orth, _ORTH_KEYS)
+    sib = orth.get("reskin")
+    if sib is not None and (not isinstance(sib, str) or not sib.strip()):
+        raise RescoreError("%s.reskin must be the PATH of a [reskin] spec (a string), not %r"
+                           % (where, sib))
+    compose = orth.get("compose", False)
+    if not isinstance(compose, bool):
+        raise RescoreError("%s.compose must be a BOOLEAN (true/false), not %r. It decides which "
+                           "bytes this edit is spliced into, and that is stated, never inferred from "
+                           "a truthy string." % (where, compose))
+    if compose and not sib:
+        raise RescoreError("%s says `compose = true` but names no `reskin` spec to compose onto. "
+                           "Add `reskin = <the [reskin] spec of this effect>`, a path relative to "
+                           "this file." % where)
+    return sib, compose
+
+
+def _spec_dir(spec_path) -> str:
+    """Where a RELATIVE sibling name resolves from: the SPEC FILE'S own directory, never this
+    module's (the same rule as the reskin lane's ``[reskin.orthogonality]``)."""
+    sp = str(spec_path or "")
+    if not sp or sp == "?":
+        return os.getcwd()
+    return os.path.dirname(os.path.abspath(sp))
+
+
+#: what a sibling's drift refusal means on THIS path, appended to it.  ``compose = true`` and the
+#: hand-pinned ``--from`` route both end in one container; stacked, the reskin would be applied twice.
+_TWO_ROUTES = ("`compose = true` rebuilds the reskin from the STOCK container, so the bytes this "
+               "build was given must be stock.  If they are a staged reskin (the other route: "
+               "`--from` it, with this spec's expect_sha256 pinned to its hash), keep ONE route -- "
+               "drop `--from` and pin this spec to stock, or drop `compose = true`.")
+
+
+def _sibling_reskin(r: dict, spec_path, ef_id: int, blob: bytes, game):
+    """Rebuild the ``[reskin]`` spec this camera spec names, FROM ``blob`` (the stock container).
+
+    Returns ``(path, the built spec, its changed offsets against stock)``, or ``None`` when no sibling
+    is named. Nothing is staged: the reskin is built in memory, through the SAME entry point
+    ``summon-reskin`` builds through (:func:`ff9mapkit.summons.repaint.build_spec` -- the recolour,
+    the repaint, or the repaint composed on the recolour), so what this lane composes onto is what
+    that verb would stage. Every way the sibling can fail is a refusal BY NAME here; this lane never
+    guesses at a base.
+    """
+    sib, _compose = _orth_table(r)
+    if not sib:
+        return None
+    path = sib if os.path.isabs(sib) else os.path.join(_spec_dir(spec_path), sib)
+    name = os.path.basename(path)
+    if not os.path.isfile(path):
+        raise RescoreError("[rescore.orthogonality]: no reskin spec at %s -- the spec NAMED it "
+                           "(a relative name resolves against this spec file's own directory)" % path)
+    # LAZY: repaint (and reskin) import this module for the shared drift guard and install reader.
+    from . import repaint as RP
+    sibling_errors = (RescoreError, RP.RepaintError, RP.RS.ReskinError, OSError, ValueError)
+
+    def _why(e: Exception) -> RescoreError:
+        hint = ("\n  " + _TWO_ROUTES) if isinstance(e, StockDriftError) else ""
+        return RescoreError("[rescore.orthogonality]: the named reskin %s does not build, so there "
+                            "is no reskin to put this camera edit with.  Its own refusal:\n  %s%s"
+                            % (name, e, hint))
+
+    try:
+        rspec = RP.load_spec(path)
+    except sibling_errors as e:
+        raise _why(e) from e
+    sib_ef = int(rspec["reskin"]["effect"])
+    if sib_ef != ef_id:
+        raise RescoreError("[rescore.orthogonality]: %s targets ef%03d, this rescore targets ef%03d "
+                           "-- another effect's edits are not this container's" % (name, sib_ef, ef_id))
+    try:
+        sb = RP.build_spec(rspec, path, game, blob=blob)
+    except sibling_errors as e:
+        raise _why(e) from e
+    if not sb.ok:
+        raise RescoreError("[rescore.orthogonality]: the named reskin %s fails its own self-check, "
+                           "and a reskin its own verb would refuse to stage is not a base to build "
+                           "on:\n  %s" % (name, "\n  ".join(sb.failing)))
+    if len(sb.patched) != len(blob):                             # pragma: no cover - by construction
+        raise RescoreError("[rescore.orthogonality]: %s builds a container of another length" % name)
+    changed = tuple(i for i in range(len(blob)) if blob[i] != sb.patched[i])
+    return path, sb, changed
+
+
 def build_patched(spec: dict, spec_path: str = "?", game=None,
-                  blob: Optional[bytes] = None) -> Build:
+                  blob: Optional[bytes] = None, compose: Optional[bool] = None) -> Build:
     """The whole offline half: read the install, apply every ``[[edit]]``, splice, self-check.
 
     ``blob`` supplies the container directly and skips the install read -- the entry point tests and
     gate runners use with a synthetic container. The drift guard, the disclosure and the self-check all
     still run, because a law that only holds on one of two entry paths is not a law.
+
+    ``[rescore.orthogonality] reskin = "..."`` names a ``[reskin]`` spec of the same effect. NAMED, it
+    is rebuilt from the same stock bytes and its changed bytes are held disjoint from this lane's (a
+    proof, reported). With ``compose = true`` the camera edit is spliced onto THAT REBUILD instead of
+    onto stock, so one container carries the recolour, the repaint and the camera edit -- and this
+    spec stays pinned to STOCK, with no hash of a build to keep in step by hand.
+
+    ``compose`` overrides the spec: ``False`` is what an orthogonality REBUILD of this spec passes (the
+    reskin lane's own ``rescore = "..."`` gate), so it gets this spec's OWN delta on stock and two
+    specs that name each other can never recurse into rebuilding themselves.
     """
     r = spec["rescore"]
     ef_id = int(r["effect"])
@@ -842,11 +990,44 @@ def build_patched(spec: dict, spec_path: str = "?", game=None,
         blob, source = read_stock_effect(ef_id, game)
     else:
         source = "(caller-supplied bytes)"
-    sha_in = drift_guard(ef_id, blob, r.get("expect_sha256"))
+    _sib_name, want = _orth_table(r)
+    try:
+        sha_in = drift_guard(ef_id, blob, r.get("expect_sha256"))
+    except StockDriftError as e:
+        # A composing spec's guard is the STOCK guard and nothing else can satisfy it; the refusal
+        # carries that, so the CLI's `--from` restatement does not advise re-pinning to a build.
+        e.composing = bool(want) and compose is not False
+        raise
     guard = ("the spec's own expect_sha256 -- MATCHES" if r.get("expect_sha256") else
              ("REGISTERED in EXPECTED_STOCK_SHA -- MATCHES" if ef_id in EXPECTED_STOCK_SHA
               else "none -- UNGUARDED (this spec pins no expect_sha256)"))
     src_name = "ef%03d" % ef_id
+
+    # THE SPLICE BASE.  Stock, unless this spec composes onto the reskin it names.
+    stock = blob
+    sibling = None if compose is False else _sibling_reskin(r, spec_path, ef_id, stock, game)
+    composed = sibling is not None and (want if compose is None else bool(compose))
+    base_label, base_changed = "", ()
+    if sibling is not None:
+        sib_path, sb, sib_changed = sibling
+        # THE CAMERA BLOCKS ARE STOCK IN THE BASE, all of them and whole.  This edit was read out of
+        # stock; a base that moved a byte of any camera block is not the container it was authored
+        # against.  No real reskin can do it (its own gates hold every camera block byte-identical),
+        # which is exactly why it is checked here and not assumed.
+        for shot in W.extract_shots(stock, src_name).shots:
+            hit = [o for o in sib_changed if shot.lo <= o < shot.hi]
+            if hit:
+                raise RescoreError(
+                    "[rescore.orthogonality] OVERLAP: the named reskin %s changes %d byte(s) inside "
+                    "camera block @file %#x..%#x (first at %#x), a block this lane re-serialises "
+                    "whole.  The two edits are not disjoint, so they cannot share a container -- "
+                    "nothing was built."
+                    % (os.path.basename(sib_path), len(hit), shot.lo, shot.hi, hit[0]))
+        if composed:
+            blob = sb.patched
+            base_changed = sib_changed
+            base_label = ("composed on %s (its %s: %d bytes)"
+                          % (os.path.basename(sib_path), sb.lanes, len(sib_changed)))
     ex = W.extract_shots(blob, src_name)
 
     # THE DYNAMIC-OP DISCLOSURE. Before a single byte is resolved: a container whose camera ops are
@@ -919,9 +1100,34 @@ def build_patched(spec: dict, spec_path: str = "?", game=None,
         raise RescoreError("SELF-CHECK FAILED: header_ok=%s roundtrip=%d/%d invariants=%s dir=%s"
                            % (chk.header_ok, chk.roundtrip_ok, chk.roundtrip_total,
                               chk.invariants, chk.directory_identical))
+    orth: List[Tuple[bool, str, str]] = []
+    if sibling is not None:
+        sib_path, _sb, sib_changed = sibling
+        mine = set(chk.changed_offsets)
+        inter = sorted(mine & set(sib_changed))
+        if inter:                                                # pragma: no cover - the block check
+            raise RescoreError(                                  # above refuses every such base first
+                "[rescore.orthogonality] OVERLAP: this rescore and the named reskin %s both change "
+                "%d byte(s) (first at %#x) -- nothing was built."
+                % (os.path.basename(sib_path), len(inter), inter[0]))
+        counts = ("%s changes %d byte(s), this rescore %d; intersection %d; no camera block is "
+                  "touched by the reskin" % (os.path.basename(sib_path), len(sib_changed), len(mine),
+                                             len(inter)))
+        if composed:
+            orth.append((True, "THE COMPOSED HALVES ARE DISJOINT",
+                         "%s.  %d byte(s) differ from stock in all (sha %s)"
+                         % (counts, len(mine) + len(sib_changed),
+                            hashlib.sha256(patched).hexdigest()[:16])))
+        else:
+            orth.append((True, "the reskin lane's edits are disjoint from this rescore's",
+                         "%s.  NOT composed: this build is the camera edit on stock alone -- say "
+                         "`compose = true` under [rescore.orthogonality] to build it onto the reskin"
+                         % counts))
     return Build(spec_path, ef_id, label, source, sha_in,
                  hashlib.sha256(patched).hexdigest(), blob, patched, splices,
-                 changes, verdicts, chk, tuple(dyn), ack, guard)
+                 changes, verdicts, chk, tuple(dyn), ack, guard,
+                 stock=stock, composed=composed, base_label=base_label,
+                 base_changed=tuple(base_changed), orth=tuple(orth))
 
 
 # ============================================================ (8) staging
@@ -1005,10 +1211,17 @@ def stage(b: Build, mod_root=None, work_dir=None, game_root=None,
     listed = ledger.add_list_line(Path(mod_root) / "ModFileList.txt",
                                   "%s/ef%03d" % (MOD_SUBPATH.split("/", 1)[1].lower(), b.effect))
     revert = ledger.write_revert_script(Path(work_dir), "%d" % b.effect, prefix=revert_prefix)
-    return {"dest": str(dest), "sha256": sha, "bytes": len(b.patched),
-            "mod_root": str(mod_root), "revert_script": str(revert),
-            "modfilelist_updated": listed,
-            "modfilelist_present": (Path(mod_root) / "ModFileList.txt").exists()}
+    out = {"dest": str(dest), "sha256": sha, "bytes": len(b.patched),
+           "mod_root": str(mod_root), "revert_script": str(revert),
+           "modfilelist_updated": listed,
+           "modfilelist_present": (Path(mod_root) / "ModFileList.txt").exists()}
+    if b.composed:
+        # ONE container, ONE ledger, ONE revert: the reskin was rebuilt in memory and staged nothing,
+        # so the script above is the only one that owns this file.
+        out["composed_on"] = b.base_label
+        out["changed_bytes_from_stock"] = (len(b.base_changed)
+                                           + (len(b.check.changed_offsets) if b.check else 0))
+    return out
 
 
 def verify(b: Build, mod_root=None) -> dict:
@@ -1043,6 +1256,10 @@ def describe(b: Build) -> List[str]:
          "  rescored sha : %s" % b.sha_out,
          "  container    : %d B in, %d B out (same length required)" % (len(b.orig), len(b.patched)),
          ""]
+    if b.composed:
+        # the camera edit is spliced into the named reskin's rebuild, not into stock: say which bytes
+        L.insert(3, "  splice base  : %s -- sha %s" % (b.base_label,
+                                                       hashlib.sha256(b.orig).hexdigest()))
     L.append("  THE DELTA")
     for who, section, k, old, new in b.changes:
         L.append("    %-14s %-12s %-12s %6d -> %-6d  (%+d)" % (who, section, k, old, new, new - old))
@@ -1083,6 +1300,14 @@ def describe(b: Build) -> List[str]:
                  % (len(c.changed_offsets),
                     ", ".join("%#x" % o for o in c.changed_offsets[:16])
                     + (" ..." if len(c.changed_offsets) > 16 else "")))
+        if b.composed:
+            L.append("      (this lane's own bytes, counted against the splice base)")
+    if b.orth:
+        L.append("")
+        L.append("  ORTHOGONALITY")
+        for ok, title, detail in b.orth:
+            L.append("    [%s] %s" % ("ok" if ok else "!!", title))
+            L.append("         %s" % detail)
     return L
 
 
@@ -1417,6 +1642,15 @@ def _scaffold_text(sc: Scaffold) -> str:
     if sc.dynamic:
         A("# MUST become `true` to build -- see THE DYNAMIC-OP DISCLOSURE above.")
         A("acknowledge_dynamic_ops = false")
+    A("")
+    A("# ONE CONTAINER WITH A RECOLOUR OR A REPAINT.  `summon-reskin` and this verb each build from")
+    A("# stock and deploy to the same file, so deploying one after the other leaves only the second.")
+    A("# To ship both, uncomment the table below and name the [reskin] spec of this effect: this")
+    A("# verb then rebuilds that reskin and splices the camera edit onto it.  One container, one")
+    A("# `revert`, and this spec stays pinned to stock.")
+    A("# [rescore.orthogonality]")
+    A('# reskin  = "ef%03d_reskin.toml"     # a path relative to THIS file' % sc.effect)
+    A("# compose = true")
     A("")
     A("")
     t = sc.target

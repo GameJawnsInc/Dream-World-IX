@@ -5,6 +5,32 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-rescore`: a camera edit and a reskin in one container, with no hash to pin
+- **What it is.** Two lines in the camera spec, `[rescore.orthogonality] reskin = "<the reskin's spec>"` and
+  `compose = true`. `summon-rescore plan / build / verify / deploy` then rebuild that reskin from stock, in
+  memory, and splice the camera edit onto it. One container carries the recolour, the repaint and the camera
+  edit; one `revert` undoes it. `summon-rescore scaffold` writes the two lines as a comment.
+- **Why.** `summon-reskin` and `summon-rescore` each build from stock and deploy to the same file. The only
+  way to ship both was to build the camera spec `--from` the reskin's staged container, with the camera spec's
+  `expect_sha256` set by hand to that build's hash, and set again after every reskin rebuild. With `compose`
+  the camera spec stays pinned to stock.
+- **The same keys as the texel lane.** Naming the reskin without `compose = true` is a proof only: the build is
+  the camera edit on stock, and the report says the two edits are disjoint. The two specs may name each other.
+- **It refuses, by name,** when the named reskin is missing, is for another effect, does not build (its own
+  refusal is quoted), fails its own self-check, or changes a byte inside a camera block; when `compose` is not
+  a boolean; and when `compose = true` names no reskin. A composing spec handed a staged reskin through `--from`
+  refuses too, and says to hand it the stock container.
+- **The hand-pinned route still works** and builds the same bytes; it is the fallback where the reskin cannot
+  be rebuilt. The refusal on a `--from` file now names both routes, the one with no pin first.
+- **Checked on real bytes.** The Ramuh (ef186) specs of `studies/custom-summons/tier-w/AUTHOR-PASS.md` build
+  `00d82c089d7a…` by both routes, the container that was cast on 2026-11-29
+  (`studies/custom-summons/tier-w/author_pass_gates.py`). The composed route was not cast again.
+- **For toolkit developers.** `repaint.build_spec` / `repaint.SpecBuild` is the one implementation of "what a
+  `[reskin]` spec builds", used by the `summon-reskin` CLI and by the camera lane's compose.
+  `rescore.build_patched(..., compose=)`; `Build.stock / composed / base_label / base_changed / orth`. A
+  rebuilder in `reskin.ORTH_REBUILDERS` that sets `takes_stock = True` is handed the stock container the build
+  read, so the reskin lane's `rescore = "…"` gate now works on `--from` bytes and never re-reads the install.
+
 ### Fixed — `summon-reskin` / `summon-rescore`: what one whole edit of one summon ran into
 Found by making one edit of Ramuh (ef186) with every lever, starting from the docs
 (`studies/custom-summons/tier-w/AUTHOR-PASS.md`).

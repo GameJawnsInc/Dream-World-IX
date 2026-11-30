@@ -3467,28 +3467,27 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 print("\n  VERIFY: FAIL")
                 return 1
 
-        b = bt = None
-        if has_clut:
-            b = rk.build(spec, spec_path, getattr(args, "game", None), blob=blob)
-            b.check = rk.self_check(b)
-            print("\n".join(rk.describe(b)))
-            print("\n".join(rk.check_lines(b)))
-        if has_texel:
-            if b is not None:
-                print("\n  COMPOSING -- the texel lever splices into the recolour's own patched bytes,")
-                print("  so this is ONE container carrying both levers, with one ledger and one revert.")
-            bt = rp.build(spec, spec_path, getattr(args, "game", None),
-                          # reuse the CLUT lane's already-read stock bytes rather than reading the
-                          # install a second time for the same container
-                          blob=(b.orig if b is not None else blob),
-                          base=(b.patched if b is not None else None),
-                          base_label=("composed on this spec's own [[reskin.target]] rows (%d CLUT "
-                                      "bytes)" % len(b.check.changed)) if b is not None else "",
-                          channels=reading_ch)
-            bt.check = rp.self_check(bt)
-            print("")
-            print("\n".join(rp.describe(bt)))
-            print("\n".join(rp.check_lines(bt)))
+        # ONE implementation of "what a [reskin] spec builds" (`rp.build_spec`).  The camera lane's
+        # `[rescore.orthogonality] compose = true` rebuilds a reskin through the same call, so what
+        # it composes onto is, by construction, what this verb stages.  Each lever's report prints as
+        # that lever finishes, so a texel refusal still arrives under the recolour's own report.
+        def _report(kind, built):
+            if kind == "clut":
+                print("\n".join(rk.describe(built)))
+                print("\n".join(rk.check_lines(built)))
+                if has_texel:
+                    print("\n  COMPOSING -- the texel lever splices into the recolour's own patched "
+                          "bytes,")
+                    print("  so this is ONE container carrying both levers, with one ledger and one "
+                          "revert.")
+            else:
+                print("")
+                print("\n".join(rp.describe(built)))
+                print("\n".join(rp.check_lines(built)))
+
+        sb = rp.build_spec(spec, spec_path, getattr(args, "game", None), blob=blob,
+                           channels=reading_ch, report=_report)
+        b, bt = sb.clut, sb.texel
 
         # The lane that OWNS the artifact: with both levers live the repaint's `patched` IS the
         # composed container, so it stages and verifies and the recolour never writes a second file.
