@@ -1404,6 +1404,55 @@ def test_export_art_spec_refuses_a_spec_it_was_not_derived_for(tmp_path, capsys)
     assert "[[reskin.texel]]" in spec.read_text(encoding="utf-8")
 
 
+def test_brief_on_a_spec_with_both_tables_prints_both_levers_rows_and_checks(tmp_path, capsys):
+    """``--brief`` on a composed build: each lever's ON rows, each lever's self-check, the totals of
+    both and the COMPOSED line -- and none of the derivation, the census or the depth channels."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    px = bytearray(_page_bytes(blob, "tex.part1"))
+    px[50 * 128 + 40] = (px[50 * 128 + 40] % 200) + 1
+    src = _write_png(tmp_path, blob, "tex.part1", bytes(px))
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "brief"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"', 'source = "%s"' % src.as_posix(),
+        "enabled = false",
+        "[[reskin.texel]]", 'name = "tex.part1"', 'source = "%s"' % src.as_posix()]) + "\n",
+        encoding="utf-8")
+
+    rc, full = _run(["summon-reskin", "plan", str(spec), "--from", str(ef)], capsys)
+    assert rc == 0, full.out + full.err
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--brief"], capsys)
+    assert rc == 0, cap.out + cap.err
+    out, lines = cap.out, cap.out.splitlines()
+    assert any(ln.lstrip().startswith("ON   creature.part0") for ln in lines)
+    assert any(ln.lstrip().startswith("ON   tex.part1") for ln in lines)
+    assert "tex.part0 " not in out and "1 ON, 1 off" in out
+    for cut in ("THE DERIVED TEXEL PAGES", "THE PAGE-WRITER CENSUS", "THE DERIVED PALETTES",
+                "THE DERIVED SPANS", "COMPOSING --"):
+        assert cut in full.out and cut not in out
+    tail = [ln for ln in full.out.splitlines()
+            if ln.lstrip().startswith(("TOTAL", "per-target", "COMPOSED:"))]
+    assert len(tail) == 5 and all(ln in lines for ln in tail), "both levers' totals, uncut"
+    assert sum(1 for ln in lines if ln.startswith("  SELF-CHECK")) == 2
+    assert "splice base" in out, "the texel half still says what it was spliced onto"
+    assert len(lines) * 3 < len(full.out.splitlines())
+
+    # the report flag rides build too, and changes nothing about what is staged
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "a"), "--no-previews", "--brief"], capsys)
+    assert rc == 0 and "STAGED" in cap.out, cap.out + cap.err
+    rc, _ = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                  str(tmp_path / "b"), "--no-previews"], capsys)
+    assert rc == 0
+    staged = [(tmp_path / d / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+              for d in ("a", "b")]
+    assert staged[0] == staged[1] != blob
+
+
 def _two_step_spec(tmp_path, blob, paint_from: Path, indexed_from: Path) -> Path:
     """A spec that recolours part 0, PAINTS part 0 (so the paint row needs the two-step) and also
     repaints part 1 on the indexed lane -- the second texel row that made the hand-run two-step fail."""

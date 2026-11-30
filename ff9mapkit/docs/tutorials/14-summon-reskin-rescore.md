@@ -52,8 +52,10 @@ documents in the abstract:
   luminance ordering refuses. This is THE SATURATED-RAMP LAW, not a bug in your numbers; leave the
   creature rows at identity (or dial `hue_to` within stock ±25°) and read the scenery instead.
 - **The scenery rows (`pal.s0.x…`) are where a Phoenix reskin actually lives.** Set a shared cold key
-  across them. Each scaffolded row carries `hue_rotate = 0.0`; to use `hue_to`, replace that line (a
-  row that states both refuses):
+  across them. Each scaffolded row carries `hue_rotate = 0.0` and, under it, a commented
+  `# hue_to = <the row's own measured mean hue>`. To use `hue_to`, delete the `hue_rotate` line,
+  uncomment that one and change its number (a row that states both refuses; as written, `hue_to` at
+  the row's own mean changes nothing):
 
   ```toml
   [[reskin.target]]
@@ -81,6 +83,15 @@ ff9mapkit summon-reskin plan phoenix_reskin.toml
 Prints the resolved delta for every enabled row (old value → new, byte count, the luminance-ordering
 ρ each recoloured palette survives at) and every refusal a disabled or misconfigured row would hit if
 you switched it on. Nothing is written to disk yet — run this after every edit to the toml.
+
+The full report is long (a few hundred lines on a real summon). While you are dialling, add
+`--brief`: it prints only the rows that are on and the self-check — its count, any gate that failed
+or was skipped, and the totals. Read the full report at least once before you deploy; it is the one
+that lists every gate with its measurement.
+
+```powershell
+ff9mapkit summon-reskin plan phoenix_reskin.toml --brief
+```
 
 ### 4. Build — stage it locally
 

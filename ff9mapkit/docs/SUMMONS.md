@@ -279,6 +279,24 @@ script or manifest of a deploy that is live; the command prints that folder, and
 `revert <spec> --out <staging root>/dry-run` rehearses the revert. A plain `revert` only ever undoes
 a real deploy. The same holds for `summon-rescore`.
 
+**`--brief` — the short report.** `plan`, `build`, `verify` and `deploy` print the whole record: the
+derivation, every palette and page, every gate with its measurement. On a real spec that is a few
+hundred lines. Add `--brief` to read the same build for one question — what did the edit do, and did
+it pass:
+
+```
+ff9mapkit summon-reskin plan phoenix_reskin.toml --brief
+```
+
+It prints the rows that are **on** (what moved and where it landed, the same lines the full report
+prints) and the self-check: its count, every gate that **failed or was skipped**, and the totals. A
+failing gate is always printed whole. A note, a hazard or an art-guard line is cut to one line ending
+` ...`, a note shared by several rows is printed once, and passing gates are counted rather than
+listed; the derivation, the palette and page lists and the depth channels are left out. It is a
+printing flag only: the build, the gates and what is staged are the same with or without it, and the
+default report is unchanged. `scaffold`, `export-art` and `revert` print no such report and refuse
+the flag. (`summon-rescore` does not carry it; its report is short already.)
+
 `scaffold` is the intended starting point on **any** stock summon, not just the ones this page
 names: it reads your install, derives every palette the container declares (creature parts *and*
 scenery cells, whichever exist), measures each row's hue/saturation/value and its 5-bit headroom,
@@ -287,8 +305,10 @@ and emits a complete TOML with the drift-guard hash filled in and every declared
 bytes. A row is live as soon as you move one of its numbers. The only rows written `enabled = false`
 are the ones a gate would refuse (a shared palette, say), each with the reason and the key it needs
 beside it. You dial `hue_to`/`saturation`/`value` — you never hand-type an offset, a VRAM cell, or a
-palette name. Every row carries `hue_rotate = 0.0`; to use `hue_to`, replace that line (a row that
-states both refuses).
+palette name. Every row carries `hue_rotate = 0.0` and, on the line under it, a commented
+`# hue_to = <the row's own measured mean hue>` — the absolute form, written at the value where it
+changes nothing. To use `hue_to`, delete the `hue_rotate` line, uncomment that one and move its
+number (a row that states both refuses).
 
 ### The spec schema
 

@@ -3338,6 +3338,13 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             raise _SummonEditUsage("--clut-only builds the recolour ALONE, for `export-art --from` on "
                                    "the paint lane's two-step.  It goes on plan, build and verify, "
                                    "not on `%s`" % args.action)
+        # `--brief` shortens the REPORT of the sub-verbs that print one; the others print none, and
+        # a flag that does nothing must say so rather than be ignored.
+        brief = bool(getattr(args, "brief", False))
+        if brief and args.action not in ("plan", "build", "verify", "deploy"):
+            raise _SummonEditUsage("--brief shortens the report plan, build, verify and deploy "
+                                   "print (the rows that are ON and the self-check).  `%s` prints "
+                                   "no such report" % args.action)
         if getattr(args, "append_spec", None) and args.action != "export-art":
             raise _SummonEditUsage("--spec is export-art's: it appends the export's rows to an "
                                    "existing spec.  `%s` takes its spec as the positional argument"
@@ -3512,6 +3519,12 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         # it composes onto is, by construction, what this verb stages.  Each lever's report prints as
         # that lever finishes, so a texel refusal still arrives under the recolour's own report.
         def _report(kind, built):
+            if brief:
+                # the same build, read for one question: what did the edit do, and did it pass
+                if kind != "clut":
+                    print("")
+                print("\n".join((rk if kind == "clut" else rp).brief_lines(built)))
+                return
             if kind == "clut":
                 print("\n".join(rk.describe(built)))
                 print("\n".join(rk.check_lines(built)))
@@ -10254,6 +10267,14 @@ def build_parser() -> argparse.ArgumentParser:
                           "and scaffold are written under (the scaffold states it as [reskin] "
                           "readership). plan/build/verify/deploy: a CHECK -- the spec's own "
                           "`readership` decides, and a mismatch refuses")
+    srk.add_argument("--brief", action="store_true",
+                     help="plan/build/verify/deploy: print the SHORT report -- the rows that are ON "
+                          "(what moved, where it landed) and the self-check (its count, every gate "
+                          "that failed or was skipped, the totals) -- instead of the full one. The "
+                          "derivation, the palette and page lists, the depth channels and the "
+                          "passing gates' measurements are left out, and a note or hazard is cut "
+                          "to one line. A FAILING gate is always printed whole. Nothing about the "
+                          "build, the gates or what is staged changes")
     srk.add_argument("--spec", dest="append_spec", default=None, metavar="SPEC",
                      help="export-art: APPEND the export's [[reskin.texel]] rows to this existing "
                           "spec (the one `scaffold` wrote, or your own) instead of leaving them only "

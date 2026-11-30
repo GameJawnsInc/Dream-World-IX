@@ -8692,29 +8692,7 @@ def describe(b: TexelBuild) -> List[str]:
         if not t.enabled:
             L.append("    off  %-12s %s" % (t.name, t.note or "(disabled -- states an intent)"))
             continue
-        cov = ("%d/%d halfwords sampled (%.1f%%)"
-               % (t.covered_halfwords, RS.PAGE_CELL_W * CELL_LINES,
-                  100.0 * t.covered_halfwords / float(RS.PAGE_CELL_W * CELL_LINES))
-               if t.page.scenery else
-               ("%d/%d sampled (%.1f%%)" % (t.cov.covered, t.cov.total,
-                                            100.0 * t.cov.covered_fraction)
-                if t.cov and t.cov.available else "coverage UNAVAILABLE"))
-        L.append("    ON   %-12s <- %s  (%s, %dbpp%s)"
-                 % (t.name, t.art_source, t.page.kind, t.page.bpp,
-                    ", QUANTIZE lane -- indices written, 0 CLUT bytes" if t.quantized else ""))
-        # WHERE THE EDIT LANDED.  On a cell with a scroll-blit source band the unsampled bytes are
-        # split: the ones the blit reads are named, because they reach the screen through it.
-        landed = ("live %d, blit-fed %d, unsampled %d"
-                  % (t.live_changed, t.blit_fed, t.dead_changed - t.blit_fed)
-                  if _source_bands(t) else
-                  "live %d, unsampled %d" % (t.live_changed, t.dead_changed))
-        L.append("         %5d/%d bytes moved (%.2f%%) | %s | cutout punch %d "
-                 "fill %d%s | distinct %d->%d | %s"
-                 % (len(t.changed), t.page.page_bytes,
-                    100.0 * len(t.changed) / max(1, t.page.page_bytes), landed,
-                    t.cutout_punch, t.cutout_fill,
-                    " (ACKNOWLEDGED)" if t.ack_cutout and t.cutout_flips else "",
-                    t.distinct_stock, t.distinct_new, cov))
+        L += list(_on_row_lines(t))
         for line in census_lines(t.census):
             L.append("         %s" % line)
         for line in t.hazard_notes:
@@ -8725,6 +8703,86 @@ def describe(b: TexelBuild) -> List[str]:
             L.append("         art guard: %s" % t.manifest_note)
         if t.note:
             L.append("         %s" % t.note)
+    return L
+
+
+def _on_row_lines(t: "TexelTarget") -> Tuple[str, str]:
+    """An ON row's two report lines: where its art came from, and where the edit landed.
+
+    ONE formatter for :func:`describe` and :func:`brief_lines` (the short report never prints a
+    number the full one would not)."""
+    cov = ("%d/%d halfwords sampled (%.1f%%)"
+           % (t.covered_halfwords, RS.PAGE_CELL_W * CELL_LINES,
+              100.0 * t.covered_halfwords / float(RS.PAGE_CELL_W * CELL_LINES))
+           if t.page.scenery else
+           ("%d/%d sampled (%.1f%%)" % (t.cov.covered, t.cov.total,
+                                        100.0 * t.cov.covered_fraction)
+            if t.cov and t.cov.available else "coverage UNAVAILABLE"))
+    # WHERE THE EDIT LANDED.  On a cell with a scroll-blit source band the unsampled bytes are
+    # split: the ones the blit reads are named, because they reach the screen through it.
+    landed = ("live %d, blit-fed %d, unsampled %d"
+              % (t.live_changed, t.blit_fed, t.dead_changed - t.blit_fed)
+              if _source_bands(t) else
+              "live %d, unsampled %d" % (t.live_changed, t.dead_changed))
+    return ("    ON   %-12s <- %s  (%s, %dbpp%s)"
+            % (t.name, t.art_source, t.page.kind, t.page.bpp,
+               ", QUANTIZE lane -- indices written, 0 CLUT bytes" if t.quantized else ""),
+            "         %5d/%d bytes moved (%.2f%%) | %s | cutout punch %d "
+            "fill %d%s | distinct %d->%d | %s"
+            % (len(t.changed), t.page.page_bytes,
+               100.0 * len(t.changed) / max(1, t.page.page_bytes), landed,
+               t.cutout_punch, t.cutout_fill,
+               " (ACKNOWLEDGED)" if t.ack_cutout and t.cutout_flips else "",
+               t.distinct_stock, t.distinct_new, cov))
+
+
+def _composed_line(b: TexelBuild) -> str:
+    """THE COUNT ABOVE IS THIS LEVER'S OWN: how many bytes a composed build moved in all."""
+    return ("    COMPOSED: that count is the texel lever's own.  %s, so %d byte(s) differ from "
+            "stock in all."
+            % (b.base_label[:1].upper() + b.base_label[1:],
+               len(set(b.base_changed) | set(b.check.changed))))
+
+
+def brief_lines(b: TexelBuild) -> List[str]:
+    """The texel lever's ``--brief`` report: the rows that are ON and the self-check
+    (:func:`ff9mapkit.summons.reskin.brief_lines` is the recolour's, and says what a brief report is).
+
+    Per ON row: the two lines the full report prints, the QUANTIZE census's own first line, then
+    every hazard, the texanim note and the art guard CUT TO ONE LINE EACH -- they are disclosures
+    about this row, so none is dropped, and each says in its first words which one it is."""
+    _src, sha = R.source_labels(b.source)
+    on = b.enabled
+    cut = RS.brief_cut
+    L = ["ef%03d  %s   [TEXEL REPAINT -- lever #2]   [--brief: the rows that are ON and the "
+         "self-check.  The derivation," % (b.effect, b.label),
+         "  the page census and the depth channels are not printed, and a hazard is cut to one "
+         "line: drop --brief to read them]",
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_stock, cut(b.guard, 60)),
+         "  splice base    : %s" % (b.base_label or "the stock container"),
+         "  repaint sha256 : %s" % b.sha_out,
+         "", "  THE TEXEL TARGETS  (%d ON, %d off)" % (len(on), len(b.targets) - len(on))]
+    w = RS.BRIEF_WIDTH - 20
+    for t in on:
+        L += list(_on_row_lines(t))
+        census = census_lines(t.census)
+        if census:
+            L.append("         %s" % cut(census[0], w + 11))
+        L += ["         hazard   : %s" % cut(line, w) for line in t.hazard_notes]
+        if t.texanim_note:
+            L.append("         texanim  : %s" % cut(t.texanim_note, w))
+        if t.manifest_note:
+            L.append("         art guard: %s" % cut(t.manifest_note, w))
+        if t.note:
+            L.append("         %s" % cut(t.note, w + 11))
+    c = b.check
+    L += [""] + RS.brief_gate_lines(c)
+    L.append("    per-target changed bytes: " + (", ".join(
+        "%s %d" % (k, v) for k, v in c.per_target.items()) or "none"))
+    L.append("    TOTAL %d bytes of %d (%.4f%%)"
+             % (len(c.changed), len(b.orig), 100.0 * len(c.changed) / max(1, len(b.orig))))
+    if b.composed:
+        L.append(_composed_line(b))
     return L
 
 
@@ -8747,8 +8805,5 @@ def check_lines(b: TexelBuild) -> List[str]:
         # THE COUNT ABOVE IS THIS LEVER'S OWN.  A composed build whose texel rows are off ended its
         # report "TOTAL 0 bytes" about a container the recolour had already moved, and nothing here
         # said the number was one half's.
-        L.append("    COMPOSED: that count is the texel lever's own.  %s, so %d byte(s) differ from "
-                 "stock in all."
-                 % (b.base_label[:1].upper() + b.base_label[1:],
-                    len(set(b.base_changed) | set(c.changed))))
+        L.append(_composed_line(b))
     return L

@@ -1329,6 +1329,64 @@ def test_reskin_cli_round_trip_scaffold_plan_build_verify_offline(tmp_path, caps
     assert rc == 0 and "VERIFY: PASS" in cap.out
 
 
+def test_brief_prints_the_rows_that_are_on_and_the_self_check(tmp_path, capsys):
+    """VOLUME.  ``plan`` on a real spec is hundreds of lines, most of them the derivation and the
+    passing gates' details, with the two lines that say what the edit did in the middle.  ``--brief``
+    prints the rows that are ON and the self-check, and nothing about the default changes."""
+    blob = build_synth_container(npart=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0},
+                                        {"name": "creature.part1", "hue_rotate": 10.0,
+                                         "enabled": False}])
+    b = RS.build(RS.load_spec(spec), str(spec), blob=blob)
+    b.check = RS.self_check(b)
+
+    # THE DEFAULT IS WHAT IT WAS: the two reports, whole, and the closing line
+    rc, full = _run(["summon-reskin", "plan", str(spec), "--from", str(ef)], capsys)
+    assert rc == 0, full.out + full.err
+    assert full.out == ("\n".join(RS.describe(b)) + "\n" + "\n".join(RS.check_lines(b)) + "\n"
+                        + "\nplan only -- nothing written.\n")
+
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--brief"], capsys)
+    assert rc == 0, cap.out + cap.err
+    out, lines = cap.out, cap.out.splitlines()
+    assert "--brief" in lines[0], "the first line says this is the short report, and what was cut"
+    assert any(ln.lstrip().startswith("ON   creature.part0") for ln in lines)
+    assert "1 ON, 1 off" in out and "creature.part1" not in out, "an off row is counted, not listed"
+    for cut in ("THE DERIVED SPANS", "THE DERIVED PALETTES", "THE HAZARD CENSUS",
+                "THE DERIVED ATTRIBUTION"):
+        assert cut in full.out and cut not in out
+    # the self-check: the header, the totals -- the SAME lines the full report ends on -- and every
+    # gate that did not simply pass
+    tail = [ln for ln in full.out.splitlines() if ln.lstrip().startswith(("TOTAL", "per-target"))]
+    assert tail and all(ln in lines for ln in tail)
+    assert RS.gate_header(b.check.gates) in lines
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert skipped and all("    [--] %s" % g.name in lines for g in skipped)
+    passed = [g for g in b.check.gates if g.ok and not g.skipped]
+    assert not any("    [ok] %s" % g.name in lines for g in passed), "a passing gate is counted"
+    assert "%d gate(s) passed" % len(passed) in out
+    assert len(lines) * 3 < len(full.out.splitlines())
+    assert max(len(ln) for ln in lines) <= 160, "a note is cut to one line"
+
+    # A FAILING GATE IS NEVER CUT: its name and its whole detail, and the exit code is the verdict's
+    bad = _write_spec(tmp_path, blob, [{"name": "creature.part0", "value": 3.0,
+                                        "acknowledge_headroom": True}], name="bad_reskin.toml")
+    bb = RS.build(RS.load_spec(bad), str(bad), blob=blob)
+    failed = [g for g in RS.self_check(bb).gates if not g.ok]
+    assert failed
+    rc, cap = _run(["summon-reskin", "plan", str(bad), "--from", str(ef), "--brief"], capsys)
+    assert rc == 1
+    for g in failed:
+        assert "    [!!] %s" % g.name in cap.out and g.detail in cap.out
+
+    # it is a REPORT flag: on a sub-verb that prints no report it refuses rather than do nothing
+    rc, cap = _run(["summon-reskin", "scaffold", "--ef", "999", "--from", str(ef), "--out",
+                    str(tmp_path / "s_reskin.toml"), "--brief"], capsys)
+    assert rc == 2 and "--brief" in cap.err
+
+
 def test_reskin_cli_verify_with_nothing_staged_is_a_VERDICT_exit_1(tmp_path, capsys):
     """Exit 1 is the verdict code and exit 2 is the refusal code: "I looked and it is wrong" must not
     be reported the same way as "I declined to look"."""
