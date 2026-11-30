@@ -248,17 +248,19 @@ def test_durations_are_refused():
                      section: {key: 5}}])
 
 
-def test_a_duration_refusal_says_the_kit_ships_no_retime():
+def test_a_duration_refusal_names_the_retime_verb_and_what_it_does_not_do():
     """The refusal ended "(the retime lane owns timing)": a lane, named, with no way to reach it.
-    There is none in the kit -- no verb retimes a stock summon -- so the refusal says that, and
-    says where the one retime that exists lives and what it covers."""
+    The lane exists now (`summon-retime`), so the refusal names the verb and its read-out -- and
+    says the one thing an author reaching for a duration needs to hear: a retime moves a phase's
+    end and the keyframes after it, and it does not change a duration either."""
     for section, frame in (("focal", 1), ("camera_move", 30)):
         with pytest.raises(R.RescoreError) as e:
             _build([{"shot": "A", "frame": frame, section: {"duration": 5}}])
         msg = str(e.value)
         assert "CLOCK" in msg
-        assert "No kit verb retimes a stock summon" in msg
-        assert "ef227" in msg and "W3-RETIME.md" in msg
+        assert "summon-retime clocks --ef N" in msg
+        assert "leaves every duration alone" in msg
+        assert "No kit verb retimes" not in msg
         assert "the retime lane owns timing" not in msg
 
 
