@@ -324,7 +324,8 @@ number (a row that states both refuses).
 ### In the Workspace — the Summons tab
 
 The same recolour, with the picture in front of you. Open the Workspace, go to **Assets → Summons**,
-and pick a summon. The tab reads that effect's container out of your install (a few seconds, once) and
+and pick a summon. The tab reads that effect's container out of your install (a few seconds, once; up
+to half a minute for the largest, Ark) and
 shows its texture pages, its palette rows and its camera shots. Nothing it decodes is written to disk.
 
 Pick a palette row under **Palettes and recolour** and move a knob. Each knob is one key of that row's

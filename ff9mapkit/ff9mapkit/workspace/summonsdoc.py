@@ -364,12 +364,14 @@ class SummonsDoc(QWidget):
             return widgets.empty_state("", detail or "Reading your install…",
                                        teach="The effect's container is read from your install and its "
                                              "pages, palettes and camera are decoded in memory. A few "
-                                             "seconds; nothing is written.",
+                                             "seconds for most effects, up to half a minute for the "
+                                             "largest (Ark); nothing is written.",
                                        icon_pixmap=glyph)
         return widgets.empty_state(                # "start" -- the front door
             "", "Look inside a stock summon",
             teach="Pick a summon on the left to see its texture pages, its palettes and its camera "
-                  "shots, and to recolour it. The pick reads your FF9 install (a few seconds). It only "
+                  "shots, and to recolour it. The pick reads your FF9 install (a few seconds; longer for "
+                  "the largest effects). It only "
                   "reads — nothing in the game is changed and no decoded art is saved anywhere.",
             icon_pixmap=glyph)
 
