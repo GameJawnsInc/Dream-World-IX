@@ -20,6 +20,8 @@ The lever the author's pass could not find (`studies/custom-summons/tier-w/AUTHO
 - **The kit rebuilds the one retime that was cast.** Bahamut's entrance at +48, cast in game on
   2026-07-26 from a hand-derived build, comes out byte for byte from a four-line spec (container
   sha256 `692ec8cb…`, same text override).
+- **And a kit-built retime was cast.** Bahamut's entrance shortened by 12 ticks: the camera and the
+  creature matched the engine's prediction frame for frame, and the owner judged it good in motion.
 - **A byte-level pass is not taken as proof.** Run on the game's own effect engine outside the game,
   one of the three phases (Bahamut `c0` state 2) passes every gate and still breaks: the creature
   keeps moving for the added ticks and stays 384 units per tick off its path until the next program
