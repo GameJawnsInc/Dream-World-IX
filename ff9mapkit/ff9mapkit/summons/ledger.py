@@ -42,7 +42,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import time
 from pathlib import Path
 from typing import List, Optional
@@ -98,9 +97,10 @@ class Ledger:
         dest = Path(dest)
         backup = None
         if dest.exists():
-            self.backup_dir.mkdir(parents=True, exist_ok=True)
-            backup = self.backup_dir / ("%s.pre-%s" % (dest.name, self.stamp))
-            shutil.copyfile(dest, backup)
+            # never onto an existing backup: the stamp is one second wide and shared by every file
+            # this ledger writes (`fsutil.backup_copy`)
+            backup = fsutil.backup_copy(dest, self.backup_dir,
+                                        "%s.pre-%s" % (dest.name, self.stamp))
         dest.parent.mkdir(parents=True, exist_ok=True)
         fsutil.atomic_write_bytes(dest, data)
         if dest.read_bytes() != data:                            # pragma: no cover
@@ -121,9 +121,7 @@ class Ledger:
         lines = lp.read_text(encoding="utf-8").splitlines()
         if any(l.strip().lower() == line for l in lines):
             return False
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
-        backup = self.backup_dir / ("%s.pre-%s" % (lp.name, self.stamp))
-        shutil.copyfile(lp, backup)
+        backup = fsutil.backup_copy(lp, self.backup_dir, "%s.pre-%s" % (lp.name, self.stamp))
         lines.append(line)
         fsutil.atomic_write_text(lp, "\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         self.list_line, self.list_path = line, str(lp)

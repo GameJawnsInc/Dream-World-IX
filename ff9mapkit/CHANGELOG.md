@@ -5,6 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — summons: a deploy could overwrite one of its own backups, and a revert then restored the wrong file
+- **What was wrong.** Every summon deploy backs a file up before replacing it, under the file's name plus a
+  one-second timestamp. Two files with one name therefore shared one backup. A `[[summon]]` with a short cast
+  writes `PlayerSequence.seq` into two effect folders, so on a redeploy the second backup replaced the first and
+  the revert put the short cast's old sequence into the full cast's folder. The same name was also reached by
+  two deploys of one effect inside a second (`summon-reskin`, `summon-rescore`), where the original bytes were
+  then gone from the backups.
+- **What it does now.** A backup is never written over another one: a second backup of the same name gets a
+  `.2` (then `.3`) suffix. Each revert script already records the exact backup it restores from, so nothing else
+  changes.
+- **Backups made before this fix** are as they were. If you redeployed a summon with a short cast and then
+  reverted, check the full cast's `PlayerSequence.seq`, or redeploy.
+- **For toolkit developers.** `fsutil.backup_copy` (exclusive create, so two processes cannot share a name
+  either); used by `summons.ledger.Ledger` and by `summons.deploy._Ledger`.
+
 ### Fixed — `summon-reskin` / `summon-rescore`: a rehearsal could replace the script that undoes a live deploy
 - **What was wrong.** `deploy --dry-run` staged into the same folder as a real deploy and rewrote that folder's
   revert script and build manifest, pointed at its own local mirror. After "deploy, then rehearse a variant", a

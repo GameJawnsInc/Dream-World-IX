@@ -226,6 +226,46 @@ def test_ledger_revert_round_trip(tmp_path):
     assert "3DModel 6201 GEO_MON_B0_M201" not in dp.read_text() # line dropped
 
 
+def test_one_deploy_backs_up_the_full_and_the_short_cast_sequence_apart(tmp_path):
+    """A BACKUP IS NEVER OVERWRITTEN.  A summon with a short cast writes ``PlayerSequence.seq`` into
+    TWO effect folders through one ledger.  Backups were named by base name and a one-second stamp,
+    so on a REDEPLOY (both files already there) the second backup replaced the first, and the revert
+    then put the short cast's old sequence into the full cast's folder.  No clock is involved: the
+    two writes share the ledger's one stamp by construction."""
+    full = tmp_path / "mod" / "ef900" / D.HOST_SEQ_NAME
+    short = tmp_path / "mod" / "ef901" / D.HOST_SEQ_NAME
+    for p, old in ((full, b"FULL-OLD"), (short, b"SHORT-OLD")):
+        p.parent.mkdir(parents=True)
+        p.write_bytes(old)
+    ledger = D._Ledger(tmp_path / ".bak")
+    ledger.write_bytes(full, b"FULL-NEW")
+    ledger.write_bytes(short, b"SHORT-NEW")
+    (_d1, b1), (_d2, b2) = ledger.files
+    assert b1 != b2, "two backups, one file name"
+    assert Path(b1).read_bytes() == b"FULL-OLD" and Path(b2).read_bytes() == b"SHORT-OLD"
+
+    rev = ledger.write_revert_script(tmp_path / ".rev", "6201")
+    rc = subprocess.run([sys.executable, str(rev)], capture_output=True, text=True)
+    assert rc.returncode == 0, rc.stderr
+    assert (full.read_bytes(), short.read_bytes()) == (b"FULL-OLD", b"SHORT-OLD")
+
+
+def test_a_second_deploy_in_the_same_second_keeps_the_first_deploys_backup(tmp_path):
+    """...and the clock's way to the same name: two ledgers on one backup dir inside a second.  The
+    stamp is set equal rather than patching the clock, which would be process-wide."""
+    f = tmp_path / "mod" / "ef900" / D.HOST_SEQ_NAME
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"ORIGINAL")
+    first = D._Ledger(tmp_path / ".bak")
+    first.write_bytes(f, b"FIRST DEPLOY")
+    second = D._Ledger(tmp_path / ".bak")
+    second.stamp = first.stamp
+    second.write_bytes(f, b"SECOND DEPLOY")
+    assert first.files[0][1] != second.files[0][1]
+    assert Path(first.files[0][1]).read_bytes() == b"ORIGINAL"
+    assert Path(second.files[0][1]).read_bytes() == b"FIRST DEPLOY"
+
+
 def _fake_install(tmp_path, plugins, *, engine=True) -> Path:
     """A synthetic offline 'install': the s58 engine marker (unless ``engine=False``), the given
     ``{arch: bytes}`` stand-ins for FF9SpecialEffectPlugin.dll, and a throwaway Memoria.ini. Never the

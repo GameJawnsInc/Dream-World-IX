@@ -173,3 +173,28 @@ def test_negative_control_unlocked_rewrites_DO_lose_lines(tmp_path):
     lines = [ln for ln in target.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) < 1 + _N_PROCS * _N_ROUNDS, \
         "the negative control lost nothing -- the positive test is vacuous"
+
+
+def test_backup_copy_never_writes_onto_an_existing_backup(tmp_path):
+    """A BACKUP IS NEVER OVERWRITTEN: the first free of ``name``, ``name.2``, ``name.3``, and each
+    one holds the bytes it was handed."""
+    src = tmp_path / "live"
+    made = []
+    for body in (b"one", b"two", b"three"):
+        src.write_bytes(body)
+        made.append(fsutil.backup_copy(src, tmp_path / "bk", "live.pre-20260101-000000"))
+    assert [p.name for p in made] == ["live.pre-20260101-000000", "live.pre-20260101-000000.2",
+                                      "live.pre-20260101-000000.3"]
+    assert [p.read_bytes() for p in made] == [b"one", b"two", b"three"]
+
+
+def test_backup_copy_leaves_no_partial_file_when_the_source_cannot_be_read(tmp_path):
+    """A backup that is there is a backup somebody will restore from, so a copy that fails must not
+    leave an empty file under the name -- and must not have touched the one already there."""
+    src = tmp_path / "live"
+    src.write_bytes(b"kept")
+    first = fsutil.backup_copy(src, tmp_path / "bk", "live.pre-x")
+    with pytest.raises(OSError):
+        fsutil.backup_copy(tmp_path / "gone", tmp_path / "bk", "live.pre-x")
+    assert sorted(p.name for p in (tmp_path / "bk").iterdir()) == ["live.pre-x"]
+    assert first.read_bytes() == b"kept"
