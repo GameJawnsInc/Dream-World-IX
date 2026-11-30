@@ -453,3 +453,45 @@ def test_ef022s_flipbook_names_its_measured_tiles_on_the_acknowledged_surface():
     assert "(704,256) holds 8 tile(s) but is `cell.s0.x704_y256`" in r
     src = pages["cell.s0.x704_y256"].hazards.scroll_src
     assert [len(b.source_overlaps((704, 256))) for b in src] == [8]
+
+
+# ============================================================ texels a blit READS are not the dead pad
+#: the top HALF of (704,256) is copied into the top half of (704,384): a source band that covers part
+#: of the cell, so an edit of the whole cell has blit-fed texels AND plain dead ones.
+TOP = SB.ScrollBlit(effect=999, dst=(704, 384), size=(64, 64), src=(704, 256), chunks=(0,), sites=1)
+
+
+def test_texels_a_scroll_blit_reads_are_counted_apart_from_the_dead_pad(tmp_path, blits):
+    """A texel no model samples is "unsampled", and the report read as if nobody would see it.  Inside
+    a scroll blit's SOURCE band that is false: the blit copies it into the band the screen samples
+    (Ramuh's cloud deck, ef186 `cell.s0.x640_y256`: "live 0, unsampled 9210" for stripes that are on
+    screen in the cast).  Those texels are counted on their own, and only where the cell has a
+    source band -- every other row's line is what it was."""
+    def built(*table):
+        blits(*table)
+        blob = build_scenery_container()
+        p = _cell(blob, 704, 256)
+        b = RP.build(_spec_dict(blob, [_row(p, _edit(tmp_path, blob, p))]), "?", blob=blob)
+        b.check = RP.self_check(b)
+        return b, b.enabled[0], [ln for ln in RP.describe(b) if "bytes moved" in ln][0]
+
+    b, t, line = built(FULL)                       # the source band is the WHOLE cell
+    assert t.live_changed > 0 and t.dead_changed > 0, "the fixture: part sampled, part not"
+    assert t.blit_fed == t.dead_changed
+    assert "| live %d, blit-fed %d, unsampled 0 |" % (t.live_changed, t.blit_fed) in line
+
+    b, t, line = built(TOP)                        # ...the top 64 lines of it
+    assert 0 < t.blit_fed < t.dead_changed
+    stride = t.page.page_bytes // (2 * t.page.h)
+    cover = {hw for m in RP.reading_models(b.stock, b.channels, 999)
+             for hw in m.effective_cover.get(t.page.cell, ())}
+    want = sum(1 for o in t.changed if (o // 2) not in cover and (o // 2) // stride < 64)
+    assert t.blit_fed == want, "dead AND inside the band the blit reads -- counted in BYTES"
+    assert ("| live %d, blit-fed %d, unsampled %d |"
+            % (t.live_changed, t.blit_fed, t.dead_changed - t.blit_fed)) in line
+    pad = [g.detail for g in b.check.gates if g.name.startswith("texels the geometry never samples")]
+    assert any("%d of them are inside a scroll blit's SOURCE band" % t.blit_fed in d for d in pad)
+
+    b, t, line = built()                           # no blit on this cell: the line as it always was
+    assert t.blit_fed == 0 and "blit-fed" not in line
+    assert "| live %d, unsampled %d |" % (t.live_changed, t.dead_changed) in line

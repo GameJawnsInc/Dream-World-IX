@@ -852,6 +852,9 @@ models**. A disclosure, never a refusal.
   land in such a band and refuses by name, telling you which cell the band is copied **from** — paint
   that one instead and your edit shows, scrolling. An edit that stays outside the band (some bands
   cover half a cell) builds and says so; painting the *source* cell never refuses and is disclosed.
+  Texels in a source band are usually ones no model samples where they lie, so the report counts
+  them on their own: `live 0, blit-fed 9210, unsampled 0` means the whole edit reaches the screen
+  through the blit, where `unsampled` alone would have read as an edit nobody sees.
   The refusal has a key because the kit does not know whether a blit runs during the part of the cast
   you care about. Every in-game check so far sides with the refusal: on Phoenix (ef211) two wheels
   painted on the fire-field cell `(704,256)`, a full destination, never showed, and the game's own

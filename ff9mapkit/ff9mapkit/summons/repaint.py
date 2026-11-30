@@ -5714,6 +5714,10 @@ class TexelTarget:
     cutout_fill: int = 0
     dead_changed: int = 0
     live_changed: int = 0
+    #: of ``dead_changed``, the bytes inside a band a scroll blit READS (this cell's SOURCE band): no
+    #: model samples them where they lie, and the blit copies them to where the screen does. They
+    #: are not the dead pad, and a report that called them "unsampled" read as an edit nobody sees.
+    blit_fed: int = 0
     cov: Optional[Coverage] = None
     distinct_stock: int = 0
     distinct_new: int = 0
@@ -6414,6 +6418,35 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _source_bands(t: "TexelTarget") -> list:
+    """The rects of this cell that a scroll blit READS (op 144's source band, clipped to the cell)."""
+    hz = t.page.hazards
+    if hz is None or not t.page.scenery:
+        return []
+    return [r for b in (hz.scroll_src or ()) for r in b.source_overlaps(t.page.cell)]
+
+
+def _blit_fed(t: "TexelTarget", cover) -> int:
+    """How many of this edit's changed BYTES no model samples AND a scroll blit reads.
+
+    The same unit and the same arithmetic as :func:`_gate_scroll_blit` (halfword -> VRAM x, y), taken
+    on the dead bytes only: a sampled byte is ``live`` whatever a blit does with it."""
+    bands = _source_bands(t)
+    if not bands:
+        return 0
+    cell = t.page.cell
+    stride = t.page.page_bytes // (2 * t.page.h)
+    n = 0
+    for o in t.changed:
+        hw = o // 2
+        if hw in cover:
+            continue
+        x, y = cell[0] + hw % stride, cell[1] + hw // stride
+        if any(r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3] for r in bands):
+            n += 1
+    return n
+
+
 def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
     """The dead-pad report for one row: how much of the edit lies outside every model's UV cover, and
     whether that makes it inert.
@@ -6428,6 +6461,9 @@ def _dead_pad_line(effect: Optional[int], t: "TexelTarget") -> str:
     """
     head = ("%s %d of %d edited texels are in the never-sampled pad (%.1f%% of the edit)"
             % (t.name, t.dead_changed, len(t.changed), 100.0 * t.dead_changed / max(1, len(t.changed))))
+    if t.blit_fed:
+        head += (" -- %d of them are inside a scroll blit's SOURCE band, which the blit copies into "
+                 "the band it rewrites: those are BLIT-FED, not inert" % t.blit_fed)
     if t.page.scenery and effect is not None:
         dd = RT.drawn_depth(effect, t.page.cell, t.page.page_offset)
         if dd is not None:
@@ -7368,6 +7404,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
             cover = {hw for m in models for hw in m.effective_cover.get(t.page.cell, ())}
             t.dead_changed = sum(1 for o in t.changed if (o // 2) not in cover)
             t.live_changed = len(t.changed) - t.dead_changed
+            t.blit_fed = _blit_fed(t, cover)
         else:
             t.cov = coverage(blob, t.page.index)
             if t.cov.available:
@@ -8129,7 +8166,8 @@ def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
                             "hazards": list(t.page.hazards.names) if t.page.hazards else [],
                             "hazard_notes": list(t.hazard_notes),
                             "covered_halfwords": t.covered_halfwords,
-                            "dead_changed": t.dead_changed, "palette_from": t.palette_from}
+                            "dead_changed": t.dead_changed, "blit_fed": t.blit_fed,
+                            "palette_from": t.palette_from}
                    for t in b.targets},
     }
     from .. import fsutil
@@ -8472,11 +8510,17 @@ def describe(b: TexelBuild) -> List[str]:
         L.append("    ON   %-12s <- %s  (%s, %dbpp%s)"
                  % (t.name, t.art_source, t.page.kind, t.page.bpp,
                     ", QUANTIZE lane -- indices written, 0 CLUT bytes" if t.quantized else ""))
-        L.append("         %5d/%d bytes moved (%.2f%%) | live %d, unsampled %d | cutout punch %d "
+        # WHERE THE EDIT LANDED.  On a cell with a scroll-blit source band the unsampled bytes are
+        # split: the ones the blit reads are named, because they reach the screen through it.
+        landed = ("live %d, blit-fed %d, unsampled %d"
+                  % (t.live_changed, t.blit_fed, t.dead_changed - t.blit_fed)
+                  if _source_bands(t) else
+                  "live %d, unsampled %d" % (t.live_changed, t.dead_changed))
+        L.append("         %5d/%d bytes moved (%.2f%%) | %s | cutout punch %d "
                  "fill %d%s | distinct %d->%d | %s"
                  % (len(t.changed), t.page.page_bytes,
-                    100.0 * len(t.changed) / max(1, t.page.page_bytes), t.live_changed,
-                    t.dead_changed, t.cutout_punch, t.cutout_fill,
+                    100.0 * len(t.changed) / max(1, t.page.page_bytes), landed,
+                    t.cutout_punch, t.cutout_fill,
                     " (ACKNOWLEDGED)" if t.ack_cutout and t.cutout_flips else "",
                     t.distinct_stock, t.distinct_new, cov))
         for line in census_lines(t.census):
