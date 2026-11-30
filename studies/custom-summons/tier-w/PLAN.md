@@ -551,7 +551,23 @@ scenery must be re-authored *together*.
   probe log 8bpp CLUT (0,245) on all four cells f131-410, no other depth, both casts. Install
   reverted and verified against a pre-deploy manifest (2,537 files, none moved). Gate
   `so_order_gates` O10; O7 and `screen_gates` C10 re-pinned for the two new logs.
-  **⚠ STILL OPEN: 81 of the 85 new pages are uncast.**
+  **★ THREE MORE `so-part` VEHICLES CAST THROUGH THE HARNESS (2026-11-29, `SO-ORDER.md` section 14;
+  the owner has not looked), each predicted offline before its launch (`777a7fbe`), a stock control
+  then the mark:** ef424 Odin Short, the spear's head (`odin_part.toml`, 47b33e20): banded, the shaft
+  stock; log 8bpp CLUT (0,247) on both cells, own part fits 84 of 84 rows. ef186 Ramuh, a reader that
+  takes second pair (0,128) (`ramuh_part.toml`, bbf48a7d): the wall of light banded; log 8bpp CLUT
+  (0,244) inside the displaced cell on f232-255. ef290 Tent, two of the eight never-read pages and the
+  only two no gate holds (`tent_part.toml`, 24f86823): nothing shows, as the draw census said, because
+  the model's 11,520 primitives all start above the top of the frame in this cast. Not cast, with
+  reasons: a page read at two depths (the build refuses it by name; three archived casts show both
+  reads) and the six other never-read pages (each held by a gate that names the reason). One miss of
+  the instrument: on Ramuh's record both parts fill the same u,v rectangle, so the box test cannot
+  tell them apart; the primitive count does (72 a row, the part-0 faces). Install reverted and verified
+  against a pre-deploy manifest (2,536 files, none moved). Gate `so_order_gates` O11; O7 and
+  `screen_gates` C10 re-pinned for the new logs. Bench rows added: Stock Ramuh (209), Stock Tent (210).
+  **⚠ STILL OPEN: 76 of the 85 new pages are uncast (9 cast: 7 show as predicted, 2 show nothing as
+  predicted). Of the 24 containers the bench has cast 4; five more summons need only a row. Nobody has
+  cast the Tent where its model is in frame.**
   **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
   owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
   control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's

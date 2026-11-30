@@ -65,9 +65,10 @@ def _copy_probe_log(g, name: str) -> Path | None:
     return dst
 
 
-def _effect_rows(log: Path, effect: int) -> int:
-    """How many MESH rows the log holds for one effect -- the probe's own record that the cast drew."""
-    want = f"MESH,{effect},"
+def _effect_rows(log: Path, effect: int, kind: str = "MESH") -> int:
+    """How many MESH rows the log holds for one effect -- the probe's own record that the cast drew.
+    (``kind="PRIM"`` for an effect its sequence plays PRE-RECORDED: that path logs no mesh row.)"""
+    want = f"{kind},{effect},"
     n = 0
     with open(log, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -91,7 +92,7 @@ def _caster_slot(g, ability: str, *, timeout: float = 120.0) -> int:
 
 
 def _cast(g, label: str, ability: str, effect: int, *, shot_gap: float = SHOT_GAP_S,
-          max_shots: int = MAX_SHOTS) -> dict:
+          max_shots: int = MAX_SHOTS, played: str = "MESH") -> dict:
     """One battle, one cast of ``ability``: frames ``shot_gap`` seconds apart from the commit to the end of the
     battle (or the caster's next prompt), the probe log copied out, the battle played out.  Shared with
     `cast_battery.py`, which wants a sparse visual record rather than a dense one."""
@@ -142,9 +143,9 @@ def _cast(g, label: str, ability: str, effect: int, *, shot_gap: float = SHOT_GA
                     "shots": shots}, indent=1), encoding="utf-8")
 
     log = _copy_probe_log(g, f"sfxmeshprobe.after-{label}.log")
-    rows = _effect_rows(log, effect) if log else 0
+    rows = _effect_rows(log, effect, played) if log else 0
     g.check(rows > 0, f"the probe logged ef{effect:03d}'s draws -- the cast played",
-            f"{rows} MESH rows for effect {effect} in {log.name if log else 'no log at all'}")
+            f"{rows} {played} rows for effect {effect} in {log.name if log else 'no log at all'}")
 
     # play the battle out, so the next cast starts from a field
     st = g.state

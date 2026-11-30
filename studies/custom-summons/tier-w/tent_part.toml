@@ -1,0 +1,57 @@
+# TIER W / `so-part` -- TWO PAGES THE DRAW CENSUS NEVER READS: ef290 (the Tent item's effect), ZEBRA.
+#
+# GEOM 0x11044 has a two-entry record (0x1102c), both entries on tpage (448,256) at 8bpp:
+#
+#     entry 0   CLUT (0,245)   second pair (0,0)     -> its faces read cell (448,256)
+#     entry 1   CLUT (0,246)   second pair (0,128)   -> its faces read cell (448,384)
+#
+# Both cells are among the 85 pages `so-part` added, and they are two of the EIGHT the draw census reads
+# at no depth on any roll.  The other six are held by a gate of the kit's own that names the reason (a
+# scroll-blit destination, the render target).  These two are held by nothing: the kit hands them out,
+# the build asks for no key, and nothing tells the author the paint may not show.
+#
+# THE TWO HEADLESS WITNESSES DISAGREE HERE, which is why this is cast.  The draw census (the raster
+# port) draws no fragment of this container at all: every frame of ef290 is black headless, on all four
+# rolls.  The primitive census (the plugin's own stream) holds 11,520 primitives of this model on frames
+# 43-122, sampling exactly these two cells, flagged on screen.  The kit's registered prediction is the
+# draw census's: NOTHING (`part_cast_prerun.py --vehicle tent`: 0 of 141 frames change).
+#
+# NO acknowledgement is stated (two one-cell pictures in one column; the build asks for nothing).
+#
+#     cd ff9mapkit
+#     py -m ff9mapkit summon-reskin export-art --ef 290 --out C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/tent/art-zebra
+#     cd ..\studies\custom-summons\tier-w
+#     py part_cast_prerun.py --vehicle tent --art C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/tent/art-zebra
+#
+# Cast from the bench: Steiniv -> Rune -> "Stock Tent" (the only 1 MP row).  `part_cast.py` with
+# PART_CAST=tent.  The effect's own sequence plays it PRE-RECORDED, so the probe logs PRIM rows only:
+# the frames are the witness, and the log cannot name a page or a CLUT.
+
+[reskin]
+effect = 290
+label  = "ef290-so-part-zebra"
+expect_sha256 = "68171e3ed18d92e9b51f13deb01233055b2463c2542000fddac8eee26e55da5b"
+
+[[reskin.texel]]
+name = "cell.s0.x448_y256"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/tent/art-zebra/cell.s0.x448_y256.png"
+# --- the guards, emitted by export-art's derivation, never typed ---------------------------------
+expect_page_offset = 0x000e3c
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [448, 256]
+# --- the authored decisions ------------------------------------------------------------------------
+enabled = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x448_y384"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/tent/art-zebra/cell.s0.x448_y384.png"
+expect_page_offset = 0x004e3c
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [448, 384]
+enabled = true
+acknowledge_cutout_reshape = false
