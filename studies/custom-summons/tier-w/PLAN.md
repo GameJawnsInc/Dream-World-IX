@@ -125,7 +125,17 @@ scenery must be re-authored *together*.
   not run, `blit-fed` counted apart, recolour previews on a composed build, and "source sha256"
   on `--from` bytes. Both scaffold changes are held to all 372 stock effects
   (`scaffold_corpus_check.py`). `author_pass_gates.py` is 7/7. No cast was needed and none was made.
-  **Still open from the pass: a retime**, which no kit verb does.
+  The last item, a retime, was built on 2026-11-30: `ff9mapkit summon-retime` (`RETIME-KIT.md`).
+- **The kit retime (2026-11-30)** — `RETIME-KIT.md`. `summon-retime` makes one phase of a stock
+  cinematic longer or shorter, moving the program, the sequence, the camera's frame words and the
+  text `Sequence.seq` in one build, from a spec that names a phase and a length. The kit now reads
+  effect programs (the tier-R reader and W5's derivation, carried unchanged, held to the study by
+  `retime_kit_parity.py`, 4/4). It is narrow: 12 of 372 effects have a readable state machine, 3
+  of their 88 phases pass every byte-level check, and run on the effect engine
+  (`retime_kit_headless.py`) one of those three breaks anyway. So the kit carries an engine record
+  per phase: Bahamut's entrance is clean at every length run, Ark's `c3` state 4 at multiples of 8
+  (a prediction, registered and then held), Bahamut's `c0` state 2 at none. The kit rebuilds the
+  W3 cast container byte for byte. One new cast: see `RETIME-KIT.md`.
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT

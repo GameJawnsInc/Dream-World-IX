@@ -67,6 +67,17 @@ If the rule is only the 8-frame emitter, Ark is clean at -8 and -16. If shorteni
 the boundary frame for a reason of its own, -8 and -16 may show the same one-frame difference at
 stock frame 708. Predicted, before the runs: **-8 and -16 are clean** (the rule stands as written).
 
+**Result.** -8 clean, as predicted. **-16 NOT clean: the prediction failed.** Shortened by 16, the
+phase has 9 of its 25 ticks left. After it, the camera, the view matrix and the creature's root
+match stock on every frame, but the primitive count differs on 129 of 1,039 frames, from stock frame
+728 to 1325, by up to 22 (the totals over those frames: 255,399 stock, 255,760 retimed). The phase
+spawns less when it is that short, and the difference surfaces 600 frames later.
+
+**What the rule became.** The kit's record applies a row's rule only between the shortest and the
+longest clean length that was actually run. Ark: a multiple of 8, from -8 to +96. Bahamut's
+entrance: any length, from -18 to +96. Outside that span a length is not clean until someone runs
+it, and `plan` says so.
+
 ## 2. Registered prediction: the cast of a kit-built retime (2026-11-30)
 
 **What is cast.** Bahamut's entrance (ef227 `c0` state 0) shortened by 12 ticks: 70 ticks become 58.
@@ -98,3 +109,58 @@ the cast's log disagrees with the stock run, so the scorer could have failed.
 **Not predicted, and not judged here.** Whether the shorter entrance looks right, and whether the
 sounds and the damage number land with it (they come from the text sequence, which the engine run
 does not have). Those are the frames, and the owner's.
+
+## 3. What was built
+
+`ff9mapkit summon-retime`, the third in-place verb, on the ladder `summon-reskin` and `summon-rescore`
+already use: `clocks`, `scaffold`, `plan`, `build`, `verify`, `deploy`, `revert`. A spec names the
+effect, the program image, the state and a length in ticks. Everything else is derived, and what
+`scaffold` writes under `[retime.expect]` is guards.
+
+| kit module | what it is | where it came from |
+|---|---|---|
+| `summons/mips.py` | the reachability-driven MIPS reader for a program image | `tier-r/tier_r_disasm.py`, 42 of its 69 top-level names |
+| `summons/mips_annot.py` | function segmentation | `tier-r/tier_r_annot.py`, 12 names |
+| `summons/phases.py` | the state machine: phases, thresholds, the guard instruction | `tier-r/summon_inspect.py` |
+| `summons/retime_program.py` | one phase's clock constants, RETUNE or KEEP per reciprocal, refusals by name | `tier-w/retime_derive.py`, plus the arithmetic it took from `w3_program_edits.py` and `w3_clock_emu.py` |
+| `summons/retime.py` | the lane | sections (0) to (8b) from `tier-w/retime.py`; section (K) new |
+
+The first four are carried by dependency closure: each kept definition is the study's own text.
+The study's 199 KB host-call dictionary stayed behind, because the derivation reads the same sites
+with it and without it on all 85 clock-guarded phases (measured before the carry). What section (K)
+adds: a target named by machine and state instead of hand-recorded offsets; every shot that
+straddles the cut instead of one; the shared-block refusal; the run-time camera op and the unread
+program as named refusals with acknowledgements; the text clock for any effect; the self-check; one
+ledger for the two overrides; the engine record.
+
+**One defect found while testing, fixed.** On a shortening the text clock counted a later `Wait` as
+moved by its NEW start against the anchor's STOCK end, so the `Wait` right after the anchor was
+never counted, and with only one such `Wait` the outer-text gate failed. The study's
+`build_text_edit` has the same test and was only ever run at +48. Not edited there: the study file
+is the record of the cast-proven build.
+
+## 4. The evidence
+
+| board | what it holds | result |
+|---|---|---|
+| `retime_kit_parity.py` | the carried reader against the study's: 385 program images, 85 phases at four lengths, Bahamut's W3 edit set | 4 of 4 |
+| `retime_corpus_check.py` | `summon-retime` over all 372 stock effects: `clocks` never raises, every RETIMABLE phase scaffolds to the identity, builds at every clean length on record, refuses a withheld acknowledgement and an off-rule length | see section 6 |
+| `retime_kit_headless.py` | every phase the bytes pass, run on the effect engine with the dice pinned, against the kit's record | 28 of 28 runs agree with the record; more since (section 1) |
+| `ff9mapkit/tests/test_summon_retime.py` | the lane on synthetic containers, the CLI end to end, and three install-gated checks on Bahamut | 130 passed |
+
+The kit builds Bahamut's +48 from a four-line spec with sha256 `692ec8cb…`, the container cast on
+2026-07-26, and the same text override. Its build with the program edit left out is the W3
+mis-retime, byte for byte.
+
+**How the engine record came to exist.** The first version of the lane had no engine record. Its
+self-check passed three phases. The headless board, written to show those three were sound, showed
+one was not: Bahamut's `c0` state 2. Its creature moves at a per-tick rate the phase does not
+normalise, so the added ticks carry it 384 units a tick off its path, and nothing in the bytes marks
+that. The byte-level gates are a regression harness; the engine run is the closest thing to a cast
+that can be made without the owner.
+
+**How the dice were found.** The first headless comparison did not pin the random generator. Two
+of the three phases then looked broken in the primitive count everywhere after the phase, because a
+longer phase draws more random numbers and every later particle moves. Resetting the generator's
+state word before every frame (`SEED_RVA`, `seed_probe.py`'s address) removed that noise without
+touching the program.
