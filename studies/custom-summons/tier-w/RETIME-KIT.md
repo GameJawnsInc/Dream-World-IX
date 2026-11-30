@@ -139,6 +139,37 @@ moved with the camera, which is the half of a retime the W3 mis-retime cast show
 with it. The frames are in `C:\gd\SCRATCH\summon-format\retime-kit\cast-2026-11-30\run-edit\shots\`
 (stock-derived, SCRATCH only). They are the owner's.
 
+### 2.2 A stock control at the same density, and the side-by-side sheets (16:49)
+
+The 2026-11-28 stock cast captured a frame every 1.3 s, about four across the entrance. For a sheet
+the owner can judge, one more launch cast stock Bahamut the way the retimed cast was captured (128
+frames over 43 s), on the same bench, reverted the same way (manifest: 2,536 files, 0 gone, 0 new,
+0 changed).
+
+**That stock log is not frame-exact against the engine.** It agrees with the engine's stock run on
+437 of 439 frames; the two that differ are the frames of two camera installs (512 at f302, 490 at
+f529), which this launch logged one frame late (f303, f530). The 2026-11-28 stock log and the
+retimed cast log every install on the engine's frame. So from one launch to the next the live log
+can place an install one frame late. Scored against this control the strict scorer holds 2 of 4
+(K1 and K3 fail by those two frames). It is left strict. The registered prediction named the
+2026-11-28 log as its control, and against it the cast holds 4 of 4.
+
+**The sheets** (`retime_kit_sheet.py`, written for this): the two casts are lined up from the
+pictures, not assumed. Fit: the retimed cast runs 0.38 s ahead of stock until the end of the
+entrance and 1.36 s ahead after it, so the pictures put the retime at 0.98 s; 12 ticks at 15 a
+second predicts 0.80 s. The frames are 0.32 s apart, so that agrees within the instrument. A first
+version of the tool held the difference to 0.15 s, finer than the frames can resolve, and called
+this fit a disagreement; the check is now one frame spacing, and the tool prints both numbers.
+
+- `sheet-entrance.png`: stock above, retimed below, at the same moment of the effect, from the white
+  flash through the vortex to the next shot. The retimed row leaves the vortex and reaches the dark
+  interstitial and the flyby while the stock row is still on the wing shot.
+- `sheet-after.png`: pairs at the same moment of the cinematic, about one a second, from the end of
+  the entrance to the battle's return. They show the same shot pair by pair, except one flash
+  shorter than the capture spacing.
+
+In `C:\gd\SCRATCH\summon-format\retime-kit\cast-2026-11-30\sheet\`. The look is the owner's.
+
 ## 3. What was built
 
 `ff9mapkit summon-retime`, the third in-place verb, on the ladder `summon-reskin` and `summon-rescore`
