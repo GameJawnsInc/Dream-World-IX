@@ -243,6 +243,11 @@ WHOLE_SET_CEILING = 8192
 #: sensitivity, and the per-target census prints either way so the number is judged.
 BLOWOUT_FRACTION = 0.10
 
+#: THE LUMINANCE-ORDERING FLOOR: the Spearman rho, between a palette's entries' luminance before and
+#: after the transform, under which a row is refused.  Frozen since the first reskin (the gate every
+#: cast-proven recolour passed); it has no acknowledge key.  Named so the failure can quote it.
+LUMA_RHO_FLOOR = 0.90
+
 #: THE ef227 NAMING OVERLAY -- and nothing but naming. The first version of this lane hard-coded an
 #: English ATTRIBUTION table keyed on BARE VRAM CELLS, which is the most dangerous single-effect-ism
 #: there is: ``(0,245)`` exists on most of the corpus and means something different on each one (ef038
@@ -3115,9 +3120,21 @@ def self_check(b: Build) -> SelfCheck:
     qual: List[Gate] = []
     worst = sorted(b.enabled, key=lambda t: t.result.luma_rho)[:3]
     lo_rho = min((t.result.luma_rho for t in b.enabled), default=1.0)
-    qual.append(Gate(lo_rho >= 0.90, "relative luminance ordering survives inside every palette",
-                     "min Spearman rho %.4f (%s)" % (lo_rho, ", ".join(
-                         "%s %.3f" % (t.name, t.result.luma_rho) for t in worst))))
+    # A FAILURE NAMES EVERY ROW UNDER THE FLOOR, and only those: the three lowest are a measurement on
+    # a pass, but on a failure they hid a fourth failing row and listed passing ones beside it.
+    under = sorted((t for t in b.enabled if t.result.luma_rho < LUMA_RHO_FLOOR),
+                   key=lambda t: t.result.luma_rho)
+    rho_detail = "min Spearman rho %.4f (%s)" % (lo_rho, ", ".join(
+        "%s %.3f" % (t.name, t.result.luma_rho) for t in worst))
+    if under:
+        rho_detail += ("; the floor is %.2f and %d row(s) are under it: %s.  A row under the floor is "
+                       "refused as it stands, and no key acknowledges it: bring its hue back toward "
+                       "the row's own (the `mean H` the scaffold and this report print for it) until "
+                       "`plan` passes it, or leave the row at identity"
+                       % (LUMA_RHO_FLOOR, len(under), ", ".join(
+                           "%s %.3f" % (t.name, t.result.luma_rho) for t in under)))
+    qual.append(Gate(lo_rho >= LUMA_RHO_FLOOR,
+                     "relative luminance ordering survives inside every palette", rho_detail))
     # The 5-bit re-quantisation merges entries -- unavoidable, and mostly among near-black darks a
     # saturation scale pulls together, which is invisible. The FLOOR is what matters: a palette that
     # lost 40% of its distinct colours has genuinely banded, and the previews would show it. The
