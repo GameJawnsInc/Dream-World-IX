@@ -659,7 +659,7 @@ new, 0 changed. The harness closed the game both times and no arm file is left. 
 `sfxmeshprobe.log` it replaced had already been archived.
 
 **Evidence** (SCRATCH): `repaint-w6b\leviathan-part\` holds the export, the pre-run, the staging
-roots and `casts\2026-11-29\{stock,mark}\` (frames, two contact sheets, the verdict JSONs). Logs:
+roots and `casts\2026-11-29\{stock,mark}\` (frames, three contact sheets, the verdict JSONs). Logs:
 `repaint-w6b\capture-logs\sfxmeshprobe.so-part-{stock,mark}.2026-11-29.log`.
 
 **Gates.** `so_order_gates` O10 re-derives the cast offline: the spec builds the cast container on
