@@ -47,3 +47,22 @@ the host's own creature test says it is a pose, and +7 is clean.
 **Bahamut's `c0` state 2** is not clean at any length run (-6, +7, +12, +24, +48): the creature keeps
 moving for the added ticks and ends 384 units per tick off its path until the next program takes
 over. That is a real motion, not a cycle, and no choice of length fixes it.
+
+### 1.1 Result (2026-11-30, the same afternoon)
+
+| N | predicted | measured |
+|---|---|---|
+| -12 | NOT clean, primitives off by 1, gaps of 4, stock frames 709 to 782 | NOT clean. Primitives off on 20 frames, stock frames 708 to 781. **Also stock frame 708, the first after the phase: the view matrix differs, and the primitive count by 10.** The prediction did not say that |
+| +36 | NOT clean, the same | NOT clean: primitives off by 1 on 19 frames, gaps of 4, stock frames 709 to 781. As predicted |
+| +72 | clean | clean |
+| +96 | clean | clean |
+
+All four verdicts held. The detail held at +36 and not at -12, where one more frame differs, at the
+boundary itself. Every other shortening run so far (-6 on Ark; -6, -12, -18 on Bahamut's entrance)
+left that frame alone.
+
+### 1.2 Second registered prediction: does a shortened multiple of 8 stay clean on Ark?
+
+If the rule is only the 8-frame emitter, Ark is clean at -8 and -16. If shortening by 12 disturbed
+the boundary frame for a reason of its own, -8 and -16 may show the same one-frame difference at
+stock frame 708. Predicted, before the runs: **-8 and -16 are clean** (the rule stands as written).
