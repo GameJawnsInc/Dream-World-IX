@@ -3162,6 +3162,36 @@ def _summon_edit_effect(args, suffix: str, table: str) -> int:
                                % (path, e))
 
 
+#: the folder a ``deploy --dry-run`` stages into, under the staging root it was pointed at
+_SUMMON_EDIT_DRY_RUN_DIR = "dry-run"
+
+
+def _summon_edit_dry_run_root(staging_root):
+    """The staging root of a REHEARSAL: ``<staging root>/dry-run``, a whole tree of its own.
+
+    THE REHEARSAL LAW: a dry run writes nothing into the record of a real deploy.  The staging root
+    holds the one script that can undo a live override (``revert`` looks for it by name, there) and
+    the manifest ``verify`` reads.  A dry run that staged into that same root rewrote both, baked to
+    its own mirror -- so after "deploy, then rehearse a variant", a bare ``revert`` deleted the mirror,
+    reported the revert complete, and left the override live with nothing on disc that could undo it.
+
+    So the rehearsal is given its OWN staging root one level down, and everything it writes -- the
+    mirror (``mod/``), the ledger revert, the plan scripts, the manifest, the previews, the backups --
+    lands there by construction rather than by a list of file names somebody has to keep complete.
+    ``revert --out <that root>`` rehearses the revert; a bare ``revert`` never sees it.
+    """
+    from pathlib import Path
+    return Path(staging_root) / _SUMMON_EDIT_DRY_RUN_DIR
+
+
+def _summon_edit_dry_run_note(verb: str, spec, rehearsal_root) -> None:
+    """What a dry run prints after its paths: where it went, what it left alone, how to rehearse on."""
+    print("    This rehearsal has its own staging root, %s -- the root above it (a live deploy's "
+          "revert script and manifest, if any) was not written to." % rehearsal_root)
+    print("    To rehearse the revert too:  ff9mapkit %s revert %s --out %s"
+          % (verb, spec, rehearsal_root))
+
+
 def _summon_edit_revert(script, args, what: str) -> int:
     """Run a ledger-emitted revert script.
 
@@ -3190,6 +3220,10 @@ def _summon_edit_revert(script, args, what: str) -> int:
               "  `deploy` writes one the moment it touches a mod folder.  A `build` only stages into "
               "a local tree and has nothing to undo in a mod folder -- delete the staging root "
               "instead." % script, file=sys.stderr)
+        rehearsal = _summon_edit_dry_run_root(script.parent)
+        if (rehearsal / script.name).is_file():
+            print("  A dry-run rehearsal is staged at %s and touched no mod folder.  To rehearse ITS "
+                  "revert, pass --out %s." % (rehearsal, rehearsal), file=sys.stderr)
         return 2
     from . import config
     explicit = bool(getattr(args, "root", None)) or \
@@ -3476,7 +3510,12 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             print("\n  STAGED")
         else:                                                    # deploy
             root = Path(args.out or lane.staging_root(art.effect))
-            mod_root = (root / "dry-run-mod") if args.dry_run else _summon_edit_mod_root(args)
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                root = _summon_edit_dry_run_root(root)
+                mod_root = root / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
             out = lane.stage(art, root=root, game_root=game_root, allow_install=not args.dry_run,
                              previews=not args.no_previews, mod_root=mod_root,
                              refuse_modfilelist=True)
@@ -3493,6 +3532,8 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                     print("    %-22s %s" % (k, v2))
             else:
                 print("    %-22s %s" % (k, v))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-reskin", spec_path, root)
         if args.action == "deploy" and not args.dry_run:
             print("    SFX.Play re-reads the container and wipes the texture cache on every cast, so "
                   "the edit is live on the NEXT cast -- no relaunch, no reload."
@@ -3555,7 +3596,7 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
         if args.action == "revert":
             ef = _summon_edit_effect(args, "rescore", "rescore")
             work = Path(args.out or rs.staging_root(ef))
-            return _summon_edit_revert(work / ("revert_summon_camera_%d.py" % ef),
+            return _summon_edit_revert(work / ("%s_%d.py" % (rs.DEPLOY_REVERT_PREFIX, ef)),
                                        args, "summon-rescore")
 
         spec_path = _summon_edit_spec_path(args, "rescore")
@@ -3584,21 +3625,33 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
             return 1
 
         if args.action == "build":
+            # A build stages a LOCAL tree, and its revert undoes that tree.  It is written under its
+            # own name because this staging root is also where a live deploy's revert script lives
+            # and where `revert` looks for it: under the one name, a build after a deploy replaced
+            # the only script that could undo the live override.
             out = rs.stage(b, mod_root=os.path.join(args.out, "mod") if args.out else None,
-                           work_dir=args.out or None, game_root=game_root)
+                           work_dir=args.out or None, game_root=game_root,
+                           revert_prefix=rs.STAGED_REVERT_PREFIX)
             print("\n  STAGED")
         else:                                                    # deploy
             # The work dir is passed EXPLICITLY on this path.  `stage` derives its default from the
             # resolved mod root's parent, which on a deploy is a directory inside the game install --
             # backups and the revert script must never land there.
             work = Path(args.out or rs.staging_root(b.effect))
-            mod_root = (work / "dry-run-mod") if args.dry_run else _summon_edit_mod_root(args)
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                work = _summon_edit_dry_run_root(work)
+                mod_root = work / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
             out = rs.stage(b, mod_root=mod_root, work_dir=work, game_root=game_root,
                            allow_install=not args.dry_run, refuse_modfilelist=True)
             print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
                               if args.dry_run else "DEPLOYED"))
         for k, v in out.items():
             print("    %-22s %s" % (k, v))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-rescore", spec_path, work)
         if not out["modfilelist_present"]:
             print("    (no ModFileList.txt in this mod folder -- correct: one must never be CREATED, "
                   "or every OTHER file in the folder becomes invisible at a stroke)")
@@ -10037,8 +10090,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "onto a folder it never wrote to deletes somebody else's override")
         sp.add_argument("--dry-run", dest="dry_run", action="store_true",
                         help="deploy: stage into a local dry-run mirror instead of the mod folder "
-                             "(the ledger and its revert script are still exercised). revert: print "
-                             "what would be restored or deleted and write nothing")
+                             "(the ledger and its revert script are still exercised). The rehearsal "
+                             "gets its own staging root, <staging root>/dry-run, so it never rewrites "
+                             "a live deploy's revert script or manifest; pass that root as --out to "
+                             "rehearse its revert. revert: print what would be restored or deleted "
+                             "and write nothing")
         sp.add_argument("--mod-folder", dest="mod_folder", default=argparse.SUPPRESS,
                         help="mod folder name inside the install (deploy/revert). SUPPRESS-defaulted "
                              "so a root-level --mod-folder survives into this subcommand")

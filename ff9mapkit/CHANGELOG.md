@@ -5,6 +5,35 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-reskin` / `summon-rescore`: a rehearsal could replace the script that undoes a live deploy
+- **What was wrong.** `deploy --dry-run` staged into the same folder as a real deploy and rewrote that folder's
+  revert script and build manifest, pointed at its own local mirror. After "deploy, then rehearse a variant", a
+  plain `revert` deleted the mirror, reported the revert complete, and left the override live in the mod folder
+  with nothing on disk that could undo it. On `summon-rescore`, a plain `build` after a deploy did the same.
+- **What it does now.** A dry run gets its own staging folder, `<staging root>/dry-run`, and everything it writes
+  lands there: the mirror (`mod/`), the revert script, the manifest, the previews and the backups. It prints that
+  folder and the command that rehearses the revert (`revert <spec> --out <staging root>/dry-run`).
+  `summon-rescore build` writes its staged tree's revert as `revert_summon_camera_staged_<ef>.py`, a name
+  `revert` never reads.
+- **What changes for you.** `revert` after only a dry run (or, on `summon-rescore`, only a build) now says there
+  is nothing to revert, and names the rehearsal if one is staged, instead of deleting a local mirror. The mirror
+  moved from `<staging root>/dry-run-mod` to `<staging root>/dry-run/mod`.
+- **A staging folder from before this fix** may still hold a revert script a dry run wrote. If you rehearsed in
+  the folder of a deploy that is still live, open that script and check the `mod_root` it records before
+  trusting it.
+- **For toolkit developers.** `cli._summon_edit_dry_run_root`; `rescore.stage(..., revert_prefix=)` with
+  `rescore.DEPLOY_REVERT_PREFIX` and `rescore.STAGED_REVERT_PREFIX`.
+
+### Fixed — `summon-reskin export-art`: the scaffold left out a reader's entry and two keys a row owes
+- **The reader line names the entry.** A multi-part effect model is several readers of one GEOM, each its own
+  picture on its own page. The scaffold's `# reader GEOM 0x...` line, and the list of page-crossing pictures at
+  its foot, now say `GEOM 0x... entry N` for those; a single-part reader's line is unchanged.
+- **The two "name them all" keys are written on the rows that owe them.** A row whose picture crosses a page
+  boundary now carries `acknowledge_spill = false`, and a row of a cell several writers upload carries
+  `acknowledge_cotransform = false`. Before, the scaffold only described the obligation in a comment and the
+  build's refusal was the first place the key appeared. No other row gains a key, and a scaffold still builds
+  zero changed bytes as emitted.
+
 ### Fixed — `summon-reskin`: one palette read as private on a binding nothing draws through (ef130)
 - **What was wrong.** ef130's palette `pal.s0.x112_y244.e16` read `DERIVED PRIVATE: exactly one GEOM model binds
   this cell`. The binding it rested on is the seventh entry of a seven-entry record, and the game's effect code
