@@ -27,8 +27,12 @@ and with `--texel` (it exports every page of every effect, about an hour):
   T2  as appended it builds zero changed bytes, and the rows are the export's own
   T3  every appended `source` is a path RELATIVE to the spec that resolves to a file the export wrote
 
+An effect with no page the texel lane can repaint is refused by `export-art` BY NAME; it is counted
+apart, and its spec is checked to be byte for byte what it was.
+
 Exit 0 only if every effect passes every check it was given.  Nothing is staged or deployed; decoded
-art is written under `--root` (default: a temp folder), never into the checkout.
+art is written under `--root` (default: a fresh folder beside the SCRATCH corpus), never into the
+checkout, and a passing effect's folder is removed as it finishes.
 """
 from __future__ import annotations
 
@@ -36,6 +40,7 @@ import argparse
 import glob
 import os
 import re
+import shutil
 import sys
 import tempfile
 import tomllib
@@ -65,7 +70,8 @@ def check_one(job):
     from ff9mapkit.summons import repaint as RP
     from ff9mapkit.summons import reskin as RS
     from tests.test_summon_reskin import swap_in_hue_to
-    fails, n = [], {"palettes": 0, "rows_on": 0, "texel_rows": 0, "no_palette": 0}
+    fails, n = [], {"palettes": 0, "rows_on": 0, "texel_rows": 0, "texel_pages": 0, "no_palette": 0,
+                    "no_texel": 0}
     blob = Path(path).read_bytes()
     work = Path(root) / ("ef%03d" % ef)
     work.mkdir(parents=True, exist_ok=True)
@@ -125,6 +131,18 @@ def check_one(job):
         try:
             man = RP.export_art(blob, ef, work / "art", source="(corpus)", overlays=False,
                                 append_to=spec_path)
+        except RP.RepaintError as e:
+            if "exports no texel art" in str(e):
+                # a refusal BY NAME, and the right one: this container holds no page the texel lane
+                # can repaint, so there is no row to append -- and the spec must be left as it was
+                n["no_texel"] = 1
+                if spec_path.read_text(encoding="utf-8") != text:
+                    fails.append("T1 a REFUSED export-art --spec wrote the spec")
+                if not fails:
+                    shutil.rmtree(work, ignore_errors=True)
+                return ef, fails, n
+            fails.append("T1 export-art --spec refused: %s" % str(e)[:300])
+            return ef, fails, n
         except Exception as e:
             fails.append("T1 export-art --spec raised %s: %s" % (type(e).__name__, str(e)[:300]))
             return ef, fails, n
@@ -134,12 +152,21 @@ def check_one(job):
             fails.append("T1 the appended spec does not load: %s" % str(e)[:300])
             return ef, fails, n
         rows = both["reskin"].get("texel") or []
-        n["texel_rows"] = len(rows)
+        n["texel_rows"] += len(rows)
+        # the export's own rows are the ones its scaffold beside the art carries LIVE: a page the
+        # scaffold leaves as a commented block (it names why) arrives in the spec as that block
+        scaf = tomllib.loads((work / "art" / RP.SCAFFOLD_NAME).read_text(encoding="utf-8"))
+        want = [r["name"] for r in (scaf["reskin"].get("texel") or [])]
         exported = {e_["name"] for e_ in man["parts"]} | {e_["name"] for e_ in man["scenery"]}
-        live = {r["name"] for r in rows}
-        if live != exported:
-            fails.append("T2 the appended rows are not the export's: %d row(s), %d page(s)"
-                         % (len(live), len(exported)))
+        n["texel_pages"] += len(exported)
+        if [r["name"] for r in rows] != want or man["appended"]["rows"] != len(want):
+            fails.append("T2 the appended rows are not the export's: %d row(s) in the spec, %d in "
+                         "the scaffold beside the art, %d reported"
+                         % (len(rows), len(want), man["appended"]["rows"]))
+        if set(want) - exported:
+            fails.append("T2 %d row(s) name a page the export did not write" % len(set(want) - exported))
+        if any(r.get("enabled", True) is not False for r in rows):
+            fails.append("T2 an appended row is not `enabled = false`")
         for r in rows:
             for key in ("source", "source_paint"):
                 if key in r:
@@ -150,10 +177,13 @@ def check_one(job):
         try:
             sb = RP.build_spec(both, str(spec_path), blob=blob)
             if sb.patched != blob:
-                fails.append("T2 the appended spec changes %d byte(s) as emitted" % len(sb.changed))
+                fails.append("T2 the appended spec changes %d byte(s) as emitted"
+                             % sum(1 for x, y in zip(blob, sb.patched) if x != y))
         except Exception as e:
             fails.append("T2 the appended spec does not build: %s: %s"
                          % (type(e).__name__, str(e)[:300]))
+    if not fails:
+        shutil.rmtree(work, ignore_errors=True)                  # decoded art does not pile up
     return ef, fails, n
 
 
@@ -165,12 +195,19 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default=None, help="a local-only folder for the specs and decoded art")
     a = ap.parse_args(argv)
     os.chdir(_KIT)                                                # `tests` resolves from the kit root
-    root = a.root or tempfile.mkdtemp(prefix="scaffold-corpus-")
+    # decoded stock art is local-only data: it goes beside the corpus it was read from, never into
+    # the checkout, and a passing effect's folder is removed as it finishes
+    if a.root:
+        root = a.root
+    else:
+        os.makedirs(os.path.join(CORPUS, "scaffold-corpus"), exist_ok=True)
+        root = tempfile.mkdtemp(prefix="run-", dir=os.path.join(CORPUS, "scaffold-corpus"))
     jobs = [(ef, p, a.texel, root) for ef, p in _effects(set(a.ef) if a.ef else None)]
     if not jobs:
         print("no corpus at %s" % CORPUS)
         return 2
-    bad, tot = 0, {"palettes": 0, "rows_on": 0, "texel_rows": 0, "no_palette": 0}
+    bad, tot = 0, {"palettes": 0, "rows_on": 0, "texel_rows": 0, "texel_pages": 0, "no_palette": 0,
+                    "no_texel": 0}
     with ProcessPoolExecutor(max_workers=max(1, a.jobs)) as ex:
         for ef, fails, n in ex.map(check_one, jobs, chunksize=4):
             for k in tot:
@@ -183,7 +220,9 @@ def main(argv=None) -> int:
     print("%d effect(s): %d pass, %d fail   | %d palette rows (%d live as emitted), %d effect(s) "
           "with no palette (the scaffold refuses them by name)%s   (root %s)"
           % (len(jobs), len(jobs) - bad, bad, tot["palettes"], tot["rows_on"], tot["no_palette"],
-             ", %d texel rows appended" % tot["texel_rows"] if a.texel else "", root))
+             ", %d texel rows appended for %d exported page(s), %d effect(s) with no texel "
+             "art (export-art refuses them by name, the spec untouched)"
+             % (tot["texel_rows"], tot["texel_pages"], tot["no_texel"]) if a.texel else "", root))
     return 0 if not bad else 1
 
 

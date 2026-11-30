@@ -329,6 +329,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -4795,7 +4796,7 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
                overlays: bool = True, scaffold: bool = True,
                displacement_ack: bool = False,
                channels: Sequence[str] = EDIT_CHANNELS,
-               drawn_depth: bool = False) -> dict:
+               drawn_depth: bool = False, append_to=None) -> dict:
     """Decode every addressable page to a paintable PNG + its overlays + the manifest.
 
     ``channels`` is the READING (:data:`READINGS`), default :data:`EDIT_CHANNELS`; the manifest
@@ -4878,8 +4879,13 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
                ("  " + scen_error) if scen_error else ""))
     out = Path(export.assert_local_only(out_dir if out_dir else
                                         Path(staging_root(effect)) / "art"))
-    out.mkdir(parents=True, exist_ok=True)
     stock_sha = _sha(blob)
+    # `--spec`: every reason the rows cannot go into that spec is found HERE, before one file is
+    # written -- the art included.  A refused append leaves the spec and the art dir as they were.
+    appending = (_append_precheck(append_to, effect, stock_sha, reading_of(channels),
+                                  [p.name for p in pages] + [p.name for p in cells])
+                 if append_to is not None else None)
+    out.mkdir(parents=True, exist_ok=True)
     entries = []
     written: List[str] = []
     for p in pages:
@@ -5114,18 +5120,122 @@ def export_art(blob: bytes, effect: int, out_dir=None, *, source: str = "", lane
     mpath = out / ART_MANIFEST
     fsutil.atomic_write_text(mpath, json.dumps(man, indent=2), encoding="utf-8", newline="\n")
     written.append(str(mpath))
+    if scaffold or appending is not None:
+        scaffold_body = scaffold_text(effect, stock_sha, entries, protected=prot,
+                                      texanim_armed=res_ta.armed,
+                                      scenery=scen_entries, models=model_entries,
+                                      refused=refusals, lane=lane, blob=blob, reading=reading)
     if scaffold:
         spath = out / SCAFFOLD_NAME
-        fsutil.atomic_write_text(spath, scaffold_text(effect, stock_sha, entries, protected=prot,
-                                                      texanim_armed=res_ta.armed,
-                                                      scenery=scen_entries, models=model_entries,
-                                                      refused=refusals, lane=lane, blob=blob,
-                                                      reading=reading),
-                                 encoding="utf-8", newline="\n")
+        fsutil.atomic_write_text(spath, scaffold_body, encoding="utf-8", newline="\n")
         written.append(str(spath))
+    if appending is not None:
+        man["appended"] = _append_rows(appending, scaffold_body, out)
     man["out_dir"] = str(out)
     man["files"] = written
     return man
+
+
+#: a `source` / `source_paint` line of the scaffold, live or commented: the path is a bare file name
+#: beside the scaffold, and it is what `--spec` re-bases onto the spec it appends to
+_SOURCE_LINE = re.compile(r'^(?P<head>(?:#\s*)?source(?:_paint)?\s*=\s*")(?P<path>[^"]*)(?P<tail>".*)$')
+
+
+def _append_precheck(spec_path, effect: int, stock_sha: str, reading: Optional[str],
+                     names: Sequence[str]) -> dict:
+    """Everything that stops `export-art --spec` from appending, found BEFORE anything is written.
+
+    The rows this export derives go into the spec an author already has -- the recolour scaffold, or
+    a spec they wrote -- so they have to belong there: the same effect, the same pinned container,
+    the default reading (a non-default one is a `[reskin]` key, and this verb appends rows; it never
+    rewrites a table), and no row of the same name already present.
+    """
+    path = Path(spec_path)
+    if not path.is_file():
+        raise RepaintError("--spec: no spec at %s.  `summon-reskin scaffold --ef %d --out <file>` "
+                           "writes one; --spec appends this export's rows to it" % (path, effect))
+    raw = path.read_bytes()
+    spec = check_spec(tomllib.loads(raw.decode("utf-8")), str(path))
+    r = spec["reskin"]
+    if int(r["effect"]) != int(effect):
+        raise RepaintError("--spec: %s targets ef%03d, and this export is ef%03d -- its rows are "
+                           "another effect's" % (path.name, int(r["effect"]), int(effect)))
+    pinned = r.get("expect_sha256")
+    if pinned and pinned != stock_sha:
+        raise RepaintError(
+            "--spec: %s pins expect_sha256 %s and this export read a container with sha256 %s.  The "
+            "rows' guards are derived from the bytes exported, so they are appended from the "
+            "container the spec is pinned to.  (For the paint lane's two-step, export `--from` the "
+            "recolour WITHOUT --spec: the row is already in the spec, and only its `source_paint` "
+            "moves.)" % (path.name, pinned, stock_sha))
+    if reading != DEFAULT_READING or r.get(READING_KEY, DEFAULT_READING) != DEFAULT_READING:
+        raise RepaintError(
+            "--spec: a non-default readership (%s) is a `[reskin]` key, and --spec appends rows; it "
+            "never rewrites a table of the spec.  Use the scaffold this export writes (%s), which "
+            "states the reading, or export at the default reading."
+            % (reading or r.get(READING_KEY), SCAFFOLD_NAME))
+    have = {row.get("name") for row in (r.get("texel") or [])}
+    twice = [n for n in names if n in have]
+    if twice:
+        raise RepaintError(
+            "--spec: %s already declares [[reskin.texel]] rows for %s.  Each page's row is appended "
+            "once; a second export would leave two rows of one name.  Re-export WITHOUT --spec to "
+            "refresh the art (the rows stay as they are)."
+            % (path.name, ", ".join(twice[:6]) + (" ..." if len(twice) > 6 else "")))
+    return {"path": path, "raw": raw, "names": list(names)}
+
+
+def _append_rows(appending: dict, scaffold_body: str, art_dir: Path) -> dict:
+    """Append the scaffold's rows to the spec: append-only, paths re-based onto the spec's own folder.
+
+    Not one byte of the existing spec is rewritten -- the new text is the old text plus a block. The
+    block is the scaffold's own rows (every one `enabled = false`, so the spec builds what it built
+    before), its page-crossing list and its refused-cell list, with each `source` made RELATIVE to
+    the spec file, which is where a spec's sources resolve from. The result is parsed and key-checked
+    before it replaces the file.
+    """
+    from .. import fsutil
+    path, raw = appending["path"], appending["raw"]
+    text = raw.decode("utf-8")
+    crlf = "%s%s" % (chr(13), chr(10))
+    eol = crlf if crlf in text else chr(10)
+    old = text.replace(crlf, chr(10))
+    lines = scaffold_body.splitlines()
+    start = lines.index("[reskin]")
+    while start < len(lines) and lines[start].strip():       # past the [reskin] table itself
+        start += 1
+    spec_dir = path.resolve().parent
+
+    def rebase(name: str) -> str:
+        target = (Path(art_dir) / name).resolve()
+        try:
+            return Path(os.path.relpath(target, spec_dir)).as_posix()
+        except ValueError:                                   # another drive: no relative path exists
+            return target.as_posix()
+
+    body = []
+    for ln in lines[start:]:
+        m = _SOURCE_LINE.match(ln)
+        body.append(ln if not m else m.group("head") + rebase(m.group("path")) + m.group("tail"))
+    while body and not body[0].strip():
+        body.pop(0)
+    block = ["", "",
+             "# " + "=" * 92,
+             "# THE TEXEL ROWS -- appended by `summon-reskin export-art --spec`.  Every row is",
+             "# `enabled = false`, so this spec builds exactly what it built before until one is switched",
+             "# on.  The art is in %s ;" % Path(art_dir).resolve().as_posix(),
+             "# each `source` below is relative to THIS file.",
+             ""] + body
+    new = old.rstrip(chr(10)) + chr(10) + chr(10).join(block).rstrip(chr(10)) + chr(10)
+    spec = check_spec(tomllib.loads(new), str(path))          # it still parses; every key is known
+    rows = [row.get("name") for row in (spec["reskin"].get("texel") or [])]
+    # the scaffold's LIVE rows (a page only a draw gives a depth to is a commented block there, and
+    # arrives here as one): every one of them is now a row of the spec
+    live = [row.get("name") for row in (tomllib.loads(scaffold_body)["reskin"].get("texel") or [])]
+    if [n for n in live if n not in rows]:                    # pragma: no cover - by construction
+        raise RepaintError("--spec: the appended block does not carry every exported page's row")
+    fsutil.atomic_write_text(path, new, encoding="utf-8", newline=eol)
+    return {"spec": str(path), "rows": len(live)}
 
 
 def _who(rec: dict) -> str:
@@ -5817,6 +5927,12 @@ def load_spec(path) -> dict:
     """
     with open(path, "rb") as fh:
         spec = tomllib.load(fh)
+    return check_spec(spec, path)
+
+
+def check_spec(spec: dict, path="?") -> dict:
+    """The rules :func:`load_spec` holds a parsed ``[reskin]`` spec to -- on a spec that is still TEXT
+    in memory as well (`export-art --spec` checks what it is about to write before it writes it)."""
     r = spec.get("reskin")
     if not isinstance(r, dict):
         raise RepaintError("%s has no [reskin] table" % path)

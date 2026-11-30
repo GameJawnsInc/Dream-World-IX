@@ -270,6 +270,11 @@ texels no face ever samples; paint there is inert) and two sidecars: `art.manife
 stock sha256 drift guard + every page's derived offset/size/palette) and `texel.scaffold.toml` (a
 fully guarded `[[reskin.texel]]` table, every row `enabled = false`).
 
+If you already have a spec for this summon — the one `summon-reskin scaffold` wrote in Part A, say —
+add `--spec <that file>` and the same rows are appended to it, every one `enabled = false` and with
+its `source` written relative to that file. That saves copying the rows across by hand in step 3.
+(`--ef` can then be left out; the spec names the effect.)
+
 ### 2. Edit the indexed PNG
 
 Open `tex.part0.png` in a **palette/indexed-mode** editor (not a generic RGBA one — an editor that

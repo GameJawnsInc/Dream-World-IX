@@ -1297,6 +1297,113 @@ def test_a_spec_with_both_levers_builds_ONE_composed_container_through_the_cli(t
         "the texel half landed"
 
 
+def _scaffolded(tmp_path, blob, capsys):
+    """The recolour scaffold of ``blob`` on disc, as `summon-reskin scaffold` writes it."""
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = tmp_path / "ef999_reskin.toml"
+    assert _run(["summon-reskin", "scaffold", "--ef", "999", "--from", str(ef), "--out", str(spec)],
+                capsys)[0] == 0
+    return ef, spec
+
+
+@pytest.mark.parametrize("which", ["creature", "scenery"])
+def test_export_art_spec_appends_its_rows_to_an_existing_spec(tmp_path, capsys, which):
+    """ONE SPEC.  `scaffold` and `export-art` each wrote a [reskin] file, and the texel rows were
+    copied across by hand with every `source` re-based.  ``--spec`` appends the export's rows to the
+    spec the author already has: append-only, every row `enabled = false`, paths relative to that
+    file -- so the spec builds exactly what it built before until a row is switched on."""
+    import tomllib as _toml
+    blob = build_texel_container(nparts=2) if which == "creature" else build_scenery_container(id9=1)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    before = spec.read_text(encoding="utf-8")
+    art = tmp_path / "art" / "ef999"                      # NOT beside the spec: the paths must say so
+
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(art), "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    after = spec.read_text(encoding="utf-8")
+    assert after.startswith(before), "append-only: not one byte of the author's spec is rewritten"
+    man = json.loads((art / RP.ART_MANIFEST).read_text(encoding="utf-8"))
+    exported = [e["name"] for e in man["parts"]] + [e["name"] for e in man["scenery"]]
+    assert exported and "appended %d" % len(exported) in cap.out and str(spec) in cap.out
+
+    both = RP.load_spec(spec)                              # parses; every key is a known key
+    rows = both["reskin"]["texel"]
+    assert [r["name"] for r in rows] == exported
+    assert all(r["enabled"] is False for r in rows)
+    for r in rows:
+        src = Path(r["source"])
+        assert not src.is_absolute() and ".." in src.parts, r["source"]
+        assert (spec.parent / src).resolve() == (art / src.name).resolve()
+        assert (spec.parent / src).is_file()
+    assert RP.build_spec(both, str(spec), blob=blob).patched == blob, "0 changed bytes as appended"
+    # the scaffold beside the art is still written, exactly as before
+    assert _toml.loads((art / RP.SCAFFOLD_NAME).read_text(encoding="utf-8"))["reskin"]["texel"]
+
+    # an appended row is a WORKING row: edit its art, switch it on, and the spec changes bytes
+    name = exported[0]
+    page = RP.texel_page(blob, name, 999)
+    raw = _page_at(blob, page) if page.scenery else _page_bytes(blob, name)
+    if page.scenery:
+        _write_cell_png(art, blob, page, _bump_cell(page, raw), name=name)
+    else:
+        px = bytearray(raw)
+        px[50 * 128 + 40] = (px[50 * 128 + 40] % 200) + 1
+        RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                             art / ("%s.png" % name))
+    text = spec.read_text(encoding="utf-8")
+    at = text.index('name = "%s"' % name, len(before))
+    on = text.index("enabled = false", at)
+    live = text[:on] + "enabled = true" + text[on + len("enabled = false"):]
+    for key in ("acknowledge_cotransform", "acknowledge_spill"):
+        live = live.replace("%s = false" % key, "%s = true" % key)
+    spec.write_text(live, encoding="utf-8")
+    try:
+        built = RP.build_spec(RP.load_spec(spec), str(spec), blob=blob)
+        assert built.patched != blob
+    except RP.RepaintError as e:                          # a cell that owes MORE rows says which
+        assert page.scenery and ("NAME-EVERY-COLUMN" in str(e) or "CO-TRANSFORM" in str(e)), str(e)
+    spec.write_text(after, encoding="utf-8")
+
+    # TWICE is refused, and the spec is left as it was
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(art), "--spec", str(spec)], capsys)
+    assert rc == 2 and "already declares" in cap.err
+    assert spec.read_text(encoding="utf-8") == after
+
+
+def test_export_art_spec_refuses_a_spec_it_was_not_derived_for(tmp_path, capsys):
+    """Every refusal comes BEFORE the spec is written, and names what is wrong with it."""
+    blob = build_texel_container(nparts=2)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    good = spec.read_text(encoding="utf-8")
+
+    def refused(text, *extra):
+        spec.write_text(text, encoding="utf-8")
+        rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                        str(tmp_path / "art"), "--spec", str(spec)] + list(extra), capsys)
+        assert rc == 2, cap.out
+        assert spec.read_text(encoding="utf-8") == text, "a refused append wrote the spec"
+        return cap.err
+
+    assert "targets ef227" in refused(good.replace("effect = 999", "effect = 227"))
+    sha = hashlib.sha256(blob).hexdigest()
+    assert "expect_sha256" in refused(good.replace(sha, "00" * 32))
+    assert "readership" in refused(good, "--readership", "bound")
+    spec.write_text(good, encoding="utf-8")
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(tmp_path / "art"), "--spec", str(tmp_path / "specs" / "nope.toml")], capsys)
+    assert rc == 2 and "no spec at" in cap.err
+    # --spec gives the effect too: --ef may be left out, and a different --ef refuses
+    rc, cap = _run(["summon-reskin", "export-art", "--from", str(ef), "--out",
+                    str(tmp_path / "art2"), "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "[[reskin.texel]]" in spec.read_text(encoding="utf-8")
+
+
 def _two_step_spec(tmp_path, blob, paint_from: Path, indexed_from: Path) -> Path:
     """A spec that recolours part 0, PAINTS part 0 (so the paint row needs the two-step) and also
     repaints part 1 on the indexed lane -- the second texel row that made the hand-run two-step fail."""

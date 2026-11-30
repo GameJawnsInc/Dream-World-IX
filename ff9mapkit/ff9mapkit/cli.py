@@ -3338,6 +3338,10 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             raise _SummonEditUsage("--clut-only builds the recolour ALONE, for `export-art --from` on "
                                    "the paint lane's two-step.  It goes on plan, build and verify, "
                                    "not on `%s`" % args.action)
+        if getattr(args, "append_spec", None) and args.action != "export-art":
+            raise _SummonEditUsage("--spec is export-art's: it appends the export's rows to an "
+                                   "existing spec.  `%s` takes its spec as the positional argument"
+                                   % args.action)
         if getattr(args, "readership", None) and args.action in ("scaffold", "revert"):
             raise _SummonEditUsage("--readership has nothing to govern on `%s` -- it chooses which "
                                    "scenery cells resolve, for export-art and the building "
@@ -3360,6 +3364,13 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             return _summon_edit_emit_spec(text, args.out, args.force, "reskin")
 
         if args.action == "export-art":
+            append_spec = getattr(args, "append_spec", None)
+            if args.ef is None and append_spec:
+                # --spec names the effect too: the rows go into THAT spec, so its effect is the one
+                try:
+                    args.ef = int(rp.load_spec(append_spec)["reskin"]["effect"])
+                except OSError:
+                    raise _SummonEditUsage("--spec: no spec at %s" % append_spec)
             if args.ef is None:
                 raise _SummonEditUsage("`export-art` needs --ef N (the stock effect id to read)")
             if args.from_path:
@@ -3371,7 +3382,8 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                                 overlays=not args.no_coverage,
                                 displacement_ack=getattr(args, "ack_displacement", False),
                                 channels=rp.reading_channels(reading, "--readership"),
-                                drawn_depth=getattr(args, "ack_drawn_depth", False))
+                                drawn_depth=getattr(args, "ack_drawn_depth", False),
+                                append_to=append_spec)
             # THE COUNT IS WHAT WAS WRITTEN.  It used to be the creature pages alone, so a container
             # with no creature package said "0 page(s) exported" beside every scenery cell it wrote.
             n_parts, n_cells = len(man["parts"]), len(man["scenery"])
@@ -3405,6 +3417,10 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                       % (n_cells, len(man["refused"]), rp.SCAFFOLD_NAME))
             if man.get("scenery_error"):
                 print("  ** %s" % man["scenery_error"])
+            if man.get("appended"):
+                print("  --spec        : appended %d row(s) to %s -- every one `enabled = false`, "
+                      "each `source` relative to that file"
+                      % (man["appended"]["rows"], man["appended"]["spec"]))
             tx = man.get("texanim") or {}
             if tx.get("armed"):
                 print()
@@ -10238,6 +10254,14 @@ def build_parser() -> argparse.ArgumentParser:
                           "and scaffold are written under (the scaffold states it as [reskin] "
                           "readership). plan/build/verify/deploy: a CHECK -- the spec's own "
                           "`readership` decides, and a mismatch refuses")
+    srk.add_argument("--spec", dest="append_spec", default=None, metavar="SPEC",
+                     help="export-art: APPEND the export's [[reskin.texel]] rows to this existing "
+                          "spec (the one `scaffold` wrote, or your own) instead of leaving them only "
+                          "in the scaffold beside the art. Append-only: every row is `enabled = "
+                          "false`, each `source` is written relative to the spec, and nothing "
+                          "already in the spec is rewritten. --ef may be left out (the spec names "
+                          "the effect). Refuses a spec for another effect, pinned to another "
+                          "container, at a non-default readership, or that already has those rows")
     srk.add_argument("--clut-only", dest="clut_only", action="store_true",
                      help="plan/build/verify: build the spec's [[reskin.target]] rows and NONE of its "
                           "[[reskin.texel]] rows -- the recolour ALONE. That is the container the "

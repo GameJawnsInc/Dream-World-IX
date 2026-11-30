@@ -506,7 +506,7 @@ gated disjoint (see Orthogonality, below).
 ### `export-art` — the paint workflow
 
 ```
-ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage]
+ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage] [--spec SPEC]
 ```
 
 Reads the stock container out of your own install (or `--from <file>`), decodes every addressable
@@ -524,6 +524,27 @@ Square-Enix content):
 - **`texel.scaffold.toml`** — a fully guarded `[[reskin.texel]]` table, every `expect_*` filled in
   from the derivation and every row `enabled = false` — the same "scaffold at identity, dial one
   row at a time" posture the CLUT lane's own `scaffold` uses.
+
+**One spec, not two (`--spec`).** `summon-reskin scaffold` writes a `[reskin]` file holding the
+palette rows, and `export-art` writes another holding the texel rows. To have both in the spec you
+already have, without copying rows across and re-basing every `source` by hand, name that spec:
+
+```
+ff9mapkit summon-reskin export-art --spec ramuh_reskin.toml --out C:/gd/SCRATCH/summon-format/repaint/ef186/art
+```
+
+The export runs as usual (the scaffold beside the art is still written) and its rows are then
+**appended** to the spec. Nothing already in the file is rewritten. Every appended row is
+`enabled = false`, so the spec builds exactly what it built before until you switch one on, and each
+`source` is written relative to the spec file, which is where a spec's sources resolve from. `--ef`
+may be left out: the spec names the effect. It prints `--spec : appended N row(s) to <spec>`.
+
+It refuses, before it writes anything, a spec for another effect; a spec whose `expect_sha256` is
+not the container being exported (so not together with `--from` a recolour — in the paint lane's
+two-step the row is already in the spec, and only its art moves); a non-default `--readership`
+(that is a `[reskin]` key, and `--spec` appends rows, it never rewrites a table); and a spec that
+already has rows of those names (re-export without `--spec` to refresh the art). An effect with no
+page this lane can repaint refuses as `export-art` always has, and leaves the spec untouched.
 
 `--art-lane rgba` is named in the CLI on purpose, not omitted: asking for it returns the
 measurement that rules it out (below) rather than a bare "unknown choice" error. `--dither` is named
