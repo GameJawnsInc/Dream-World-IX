@@ -10,12 +10,11 @@
 #
 #     py -m ff9mapkit summon-reskin export-art --ef 186 --art-lane paint --out C:/gd/SCRATCH/summon-format/author-pass/ef186/art
 #     py ../studies/custom-summons/tier-w/author_pass_art.py scenery
-#     py -m ff9mapkit summon-reskin build <a copy of this spec with ALL THREE texel rows `enabled = false`> --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut
+#     py -m ff9mapkit summon-reskin build ../studies/custom-summons/tier-w/ramuh_author_reskin.toml --clut-only --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut
 #         ^ the paint lane's two-step: `tex.part4` is painted on art exported from the recolour ALONE
-#           (af3d48eb04f9...).  Every texel row has to be off for it, not only the paint row -- with the
-#           two scenery rows left on the re-exported art refuses as ART DRIFT.  Keep the copy beside a
-#           copy of `ramuh_author_rescore.toml`, which the orthogonality gate looks for next to the spec.
-#     py -m ff9mapkit summon-reskin export-art --ef 186 --art-lane paint --from C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut/mod/FF9_Data/SpecialEffects/ef186 --out C:/gd/SCRATCH/summon-format/author-pass/ef186/art-recoloured
+#           (af3d48eb04f9...), which `--clut-only` stages under stage-clut/clut-only.  (When the pass
+#           was made the flag did not exist: it took a copy of this spec with all three texel rows off.)
+#     py -m ff9mapkit summon-reskin export-art --ef 186 --art-lane paint --from C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut/clut-only/mod/FF9_Data/SpecialEffects/ef186 --out C:/gd/SCRATCH/summon-format/author-pass/ef186/art-recoloured
 #     py ../studies/custom-summons/tier-w/author_pass_art.py creature
 #     py -m ff9mapkit summon-reskin build ../studies/custom-summons/tier-w/ramuh_author_reskin.toml --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage
 #

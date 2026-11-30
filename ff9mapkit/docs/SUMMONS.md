@@ -617,16 +617,19 @@ reproduces it exactly).
 recolours the row a paint row quantizes against (a `[[reskin.target]]` in this spec, or the sibling a
 `[reskin.orthogonality] compose = true` build composes onto), art painted against the *stock* colours
 would be mapped onto colours you never saw, and the build refuses. Its first named fix is the ordinary
-one: build the CLUT half on its own — **every** `[[reskin.texel]]` row `enabled = false`, not only the
-paint row — then
+one: build the recolour on its own, export the paint art from that, paint it.
 
 ```
-ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <the staged container> --out ...
+ff9mapkit summon-reskin build <spec> --clut-only --out <stage>     # the recolour ALONE, under <stage>/clut-only
+ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <stage>/clut-only/mod/FF9_Data/SpecialEffects/ef227 --out ...
 ```
 
-paint *that* export, and switch the rows back on. The staged container has to be the recolour alone:
-a texel row left on puts its own edit into it, the export records that container's hash, and the next
-build refuses the art as drift (the refusal says so). The build then measures — the export manifest records the
+Paint *that* export, point the row's `source_paint` at it, and build the spec as it stands.
+`--clut-only` builds the spec's `[[reskin.target]]` rows and none of its texel rows; it goes on
+`plan`, `build` and `verify`, and it stages under its own `<stage>/clut-only` so it never replaces
+the full build. It prints the `export-art` line to run next. (By hand the same container is a build
+with **every** `[[reskin.texel]]` row `enabled = false`, not only the paint row.) The build then
+measures — the export manifest records the
 whole-container sha256 of what it read, and it equals this build's own composition base — and prints
 `re-exported against the recoloured row` instead of refusing. `acknowledge_recoloured_palette = true`
 is the *other* answer, for when you want the stock-painted colours re-mapped onto the new row

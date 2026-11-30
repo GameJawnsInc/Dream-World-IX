@@ -6892,10 +6892,11 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
         # row off still carries every other texel row's edit, and so a different sha.
         two_step = (
             "  IF THIS ART WAS RE-EXPORTED `--from` A STAGED BUILD (the paint lane's two-step): that "
-            "build has to be the recolour ALONE, which is the composition base above.  Build once "
+            "build has to be the recolour ALONE, which is the composition base above.  "
+            "`summon-reskin build <spec> --clut-only` stages exactly that.  (By hand it is a build "
             "with EVERY [[reskin.texel]] row `enabled = false` -- not only this one; another row "
-            "left on puts its texels into the staged container too -- then run `export-art --from` "
-            "that container and switch the rows back on.  Otherwise:" if base_sha else "")
+            "left on puts its texels into the staged container too.)  Then run `export-art --from` "
+            "that container.  Otherwise:" if base_sha else "")
         raise RepaintError(
             "ART DRIFT on %s: %s was exported from a container with sha256 %s, but the container "
             "being patched is %s%s.%s  The art and the bytes underneath it are not the same summon (a "
@@ -7054,9 +7055,10 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
         raise RepaintError(
             "THE RECOLOURED-PALETTE REFUSAL, %s: %d of %s's %d entries are recoloured by %s, and `%s` "
             "was rendered against the STOCK row.  Quantize would map your colours onto colours you "
-            "never saw -- the entries that moved are %s.  Either build the CLUT half first -- with "
-            "EVERY [[reskin.texel]] row `enabled = false`, so the staged container is the recolour "
-            "alone -- and re-export with `--art-lane paint --from <staged container>`, or say "
+            "never saw -- the entries that moved are %s.  Either build the CLUT half first -- "
+            "`summon-reskin build <spec> --clut-only` stages the recolour alone (by hand: a build "
+            "with EVERY [[reskin.texel]] row `enabled = false`) -- and re-export with "
+            "`--art-lane paint --from <staged container>`, or say "
             "`acknowledge_recoloured_palette = true` on that row to map onto the new colours "
             "deliberately."
             % (t.name, len(moved), page.palette_name or page.name, len(live_row), who,

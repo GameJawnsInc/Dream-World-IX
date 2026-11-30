@@ -1297,6 +1297,85 @@ def test_a_spec_with_both_levers_builds_ONE_composed_container_through_the_cli(t
         "the texel half landed"
 
 
+def _two_step_spec(tmp_path, blob, paint_from: Path, indexed_from: Path) -> Path:
+    """A spec that recolours part 0, PAINTS part 0 (so the paint row needs the two-step) and also
+    repaints part 1 on the indexed lane -- the second texel row that made the hand-run two-step fail."""
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "two-step"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"',
+        'source_paint = "%s"' % (paint_from / "tex.part0.paint.png").as_posix(),
+        "acknowledge_quantize = true",
+        "[[reskin.texel]]", 'name = "tex.part1"',
+        'source = "%s"' % (indexed_from / "tex.part1.png").as_posix()]) + "\n", encoding="utf-8")
+    return spec
+
+
+def test_build_clut_only_stages_the_recolour_alone_for_the_two_step(tmp_path, capsys):
+    """THE TWO-STEP WITHOUT A SECOND SPEC.  The paint lane's art has to be re-exported from the
+    recolour ALONE, and the only way to build that was a copy of the spec with every texel row
+    switched off.  ``build --clut-only`` builds it from the spec as it stands, under its own
+    ``<stage>/clut-only`` so it can never replace the full build staged beside it."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part1")
+    px = bytearray(RP.read_indexed_png(art / "tex.part1.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200                                  # the indexed row really edits its page
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part1.png")
+    spec = _two_step_spec(tmp_path, blob, art, art)
+    stage = tmp_path / "stage"
+
+    # as the spec stands, the paint row is on art painted against STOCK colours: refused
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err
+    assert "--clut-only" in cap.err, "the refusal names the flag that builds the recolour alone"
+
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--clut-only", "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    alone = stage / "clut-only" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    want = RS.build({"reskin": {"effect": 999, "expect_sha256": hashlib.sha256(blob).hexdigest(),
+                                "target": [{"name": "creature.part0", "hue_rotate": 40.0}]}},
+                    "?", blob=blob).patched
+    assert alone.read_bytes() == want, "the recolour, and no texel row's bytes"
+    assert not (stage / "mod").exists(), "it staged under its own root, not the full build's"
+    assert "export-art" in cap.out and str(alone) in cap.out, "it prints the next command"
+
+    # THE TWO-STEP: export from that, repoint the paint row, and the WHOLE spec builds -- with the
+    # indexed row still on, which is what the hand-run version tripped over
+    art2 = tmp_path / "art-recoloured"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(alone), "--art-lane",
+                 "paint", "--out", str(art2)], capsys)[0] == 0
+    spec = _two_step_spec(tmp_path, blob, art2, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    full = (stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+    assert full != want and alone.read_bytes() == want, "both builds are staged, neither over the other"
+
+    # it is a build-side flag
+    for verb in ("deploy", "revert", "scaffold", "export-art"):
+        rc, cap = _run(["summon-reskin", verb, str(spec), "--from", str(ef), "--ef", "999",
+                        "--clut-only"], capsys)
+        assert rc == 2 and "--clut-only" in cap.err, verb
+    texel_only = tmp_path / "t_reskin.toml"
+    texel_only.write_text("\n".join([
+        "[reskin]", "effect = 999", 'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.texel]]", 'name = "tex.part1"',
+        'source = "%s"' % (art / "tex.part1.png").as_posix()]) + "\n", encoding="utf-8")
+    rc, cap = _run(["summon-reskin", "plan", str(texel_only), "--from", str(ef), "--clut-only"],
+                   capsys)
+    assert rc == 2 and "no [[reskin.target]]" in cap.err
+
+
 def test_a_composed_build_stages_the_recolours_previews_too(tmp_path, capsys):
     """`build` on a spec with both tables staged the repainted pages' previews and none of the
     recolour's -- the before/after of a palette that has no texel row was only in `plan --previews`.
