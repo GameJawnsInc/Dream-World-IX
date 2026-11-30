@@ -1136,6 +1136,28 @@ def test_the_cli_export_art_rgba_lane_refuses_exit_2(tmp_path, capsys):
     assert rc == 2 and RP.INDEXED_RGBA_REASON in cap.err
 
 
+def test_the_cli_export_art_headline_counts_the_scenery_cells_it_wrote(tmp_path, capsys):
+    """The headline counted creature pages only, so a container with no creature package (Odin Short,
+    the Tent) printed ``0 page(s) exported`` while writing every scenery cell beside it.  The count is
+    what was written, split by kind, and the refused cells are said to exist -- held to the manifest."""
+    blob = build_scenery_container()
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                    "--out", str(art)], capsys)
+    assert rc == 0, cap.out + cap.err
+    man = json.loads((art / RP.ART_MANIFEST).read_text(encoding="utf-8"))
+    cells, refused = len(man["scenery"]), len(man["refused"])
+    assert not man["parts"] and cells and refused, "the fixture: scenery only, one cell refused"
+    assert all((art / ("%s.png" % e["name"])).is_file() for e in man["scenery"])
+    head = cap.out.splitlines()[0]
+    assert "0 page(s) exported" not in cap.out
+    assert ("%d page(s) exported (0 creature, %d scenery cell(s))" % (cells, cells)) in head
+    assert ("%d cell(s) exported, %d refused" % (cells, refused)) in cap.out
+    assert RP.SCAFFOLD_NAME in cap.out, "say where the rows and the refusals are"
+
+
 def test_the_whole_texel_ladder_runs_offline_through_from(tmp_path, capsys):
     """export-art -> paint -> plan -> build -> verify -> revert, with no install anywhere: the same
     gate stack runs on caller-supplied bytes, because a law that held on only one of two entry paths

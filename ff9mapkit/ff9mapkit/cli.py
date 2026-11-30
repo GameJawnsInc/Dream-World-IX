@@ -3351,8 +3351,11 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                                 displacement_ack=getattr(args, "ack_displacement", False),
                                 channels=rp.reading_channels(reading, "--readership"),
                                 drawn_depth=getattr(args, "ack_drawn_depth", False))
-            print("ef%03d  %d page(s) exported -- lane %s" % (args.ef, len(man["parts"]),
-                                                              man["lane"]))
+            # THE COUNT IS WHAT WAS WRITTEN.  It used to be the creature pages alone, so a container
+            # with no creature package said "0 page(s) exported" beside every scenery cell it wrote.
+            n_parts, n_cells = len(man["parts"]), len(man["scenery"])
+            print("ef%03d  %d page(s) exported (%d creature, %d scenery cell(s)) -- lane %s"
+                  % (args.ef, n_parts + n_cells, n_parts, n_cells, man["lane"]))
             print("  source        : %s" % man["source"])
             print("  readership    : %s" % (
                 "%s -- the cell the hardware SAMPLES (MODEL %s), the default"
@@ -3370,6 +3373,14 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                        "coverage UNAVAILABLE (%s)" % e["coverage_reason"])
                 print("    %-12s %#08x %dx%d  %s" % (e["name"], e["page_offset"], e["wh"][0],
                                                      e["wh"][1], cov))
+            # The scenery rows are not listed here (a container can hold dozens, each with its own
+            # guards and disclosures): the line says how many there are and where to read them.
+            if n_cells or man["refused"] or man.get("scenery_error"):
+                print("  scenery       : %d cell(s) exported, %d refused -- each row, its guards and "
+                      "every refusal by name are in %s"
+                      % (n_cells, len(man["refused"]), rp.SCAFFOLD_NAME))
+            if man.get("scenery_error"):
+                print("  ** %s" % man["scenery_error"])
             tx = man.get("texanim") or {}
             if tx.get("armed"):
                 print()

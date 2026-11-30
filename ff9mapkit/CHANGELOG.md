@@ -39,6 +39,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **For toolkit developers.** `cli._summon_edit_dry_run_root`; `rescore.stage(..., revert_prefix=)` with
   `rescore.DEPLOY_REVERT_PREFIX` and `rescore.STAGED_REVERT_PREFIX`.
 
+### Fixed — `summon-reskin export-art`: "0 page(s) exported" on a container that has no creature
+- **What was wrong.** The first line of the output counted creature pages only. An effect with no creature
+  package (Odin's short cast, the Tent) printed `0 page(s) exported` while writing every scenery cell, and the
+  output said nothing else about them. The files, the manifest and the scaffold were right all along.
+- **What it prints now.** The count is what was written, split by kind: `N page(s) exported (C creature, S
+  scenery cell(s))`. A `scenery` line follows with how many cells were exported and how many were refused, and
+  names the scaffold file where each row and each refusal is listed.
+
 ### Fixed — `summon-reskin export-art`: the scaffold left out a reader's entry and two keys a row owes
 - **The reader line names the entry.** A multi-part effect model is several readers of one GEOM, each its own
   picture on its own page. The scaffold's `# reader GEOM 0x...` line, and the list of page-crossing pictures at
