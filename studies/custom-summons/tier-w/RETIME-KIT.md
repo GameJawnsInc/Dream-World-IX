@@ -66,3 +66,35 @@ left that frame alone.
 If the rule is only the 8-frame emitter, Ark is clean at -8 and -16. If shortening by 12 disturbed
 the boundary frame for a reason of its own, -8 and -16 may show the same one-frame difference at
 stock frame 708. Predicted, before the runs: **-8 and -16 are clean** (the rule stands as written).
+
+## 2. Registered prediction: the cast of a kit-built retime (2026-11-30)
+
+**What is cast.** Bahamut's entrance (ef227 `c0` state 0) shortened by 12 ticks: 70 ticks become 58.
+Built by `ff9mapkit summon-retime` from a scaffolded spec with `ticks = -12` (container sha256
+`87e76b0a3891…`, 23 bytes from stock; one `Wait:` line of `Sequence.seq`, `Time=56 -> 44`). This
+container is not the one cast on 2026-07-26: that was +48. It is the first shortened retime of any
+summon to be cast.
+
+**The stock control is not cast again.** The cast battery's stock Bahamut log of 2026-11-28
+(`repaint-w6b/capture-logs/sfxmeshprobe.cast-battery-set1.2026-11-28.log`) was held to the engine's
+stock run first: the projection distance H agrees on all 475 logged frames from f58 to f552
+(`retime_kit_cast_score.py`, K1).
+
+**The prediction is the engine's** (`retime-kit/ef227_c0_s0_-12/retimed.pinned.frames.csv`, made
+before the launch):
+
+| | stock (logged) | predicted for the cast |
+|---|---|---|
+| H changes to 256 | f58 | f58 (before the phase: unmoved) |
+| H changes to 415 | f153 | **f141** |
+| H changes to 512 | f302 | **f290** |
+| H changes to 490 | f529 | **f517** |
+| the effect's last frame | f561 | f549 |
+
+Scored by `retime_kit_cast_score.py` K2-K4: the cast's H on every logged frame equals the engine's
+retimed run; every H change after the cut lands 12 frames earlier and none before it moves; and
+the cast's log disagrees with the stock run, so the scorer could have failed.
+
+**Not predicted, and not judged here.** Whether the shorter entrance looks right, and whether the
+sounds and the damage number land with it (they come from the text sequence, which the engine run
+does not have). Those are the frames, and the owner's.
