@@ -273,6 +273,12 @@ ff9mapkit summon-reskin deploy   phoenix_reskin.toml  # write the override strai
 ff9mapkit summon-reskin revert   phoenix_reskin.toml  # undo exactly what deploy wrote
 ```
 
+`deploy --dry-run` rehearses the deploy against a local mirror instead of the mod folder. The
+rehearsal gets its own staging folder, `<staging root>/dry-run`, so it never rewrites the revert
+script or manifest of a deploy that is live; the command prints that folder, and
+`revert <spec> --out <staging root>/dry-run` rehearses the revert. A plain `revert` only ever undoes
+a real deploy. The same holds for `summon-rescore`.
+
 `scaffold` is the intended starting point on **any** stock summon, not just the ones this page
 names: it reads your install, derives every palette the container declares (creature parts *and*
 scenery cells, whichever exist), measures each row's hue/saturation/value and its 5-bit headroom,

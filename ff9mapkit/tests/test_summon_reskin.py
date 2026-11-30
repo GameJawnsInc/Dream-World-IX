@@ -1302,20 +1302,92 @@ def test_reskin_cli_deploy_dry_run_stages_a_mirror_and_revert_dry_run_reads_it(t
                     "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
     assert "DRY RUN" in cap.out
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rehearsal = stage / "dry-run"                 # its own staging root (THE REHEARSAL LAW)
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
     assert mirror.is_file() and mirror.suffix == "", "the override must be EXTENSIONLESS"
-    ledger_revert = stage / "revert_summon_reskin_ledger_999.py"
+    ledger_revert = rehearsal / "revert_summon_reskin_ledger_999.py"
     assert ledger_revert.is_file()
 
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
-                    "--root", str(stage / "dry-run-mod"), "--dry-run"], capsys)
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
+                    "--root", str(rehearsal / "mod"), "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
     assert mirror.is_file(), "a dry-run revert must not delete anything"
 
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
-                    "--root", str(stage / "dry-run-mod")], capsys)
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
+                    "--root", str(rehearsal / "mod")], capsys)
     assert rc == 0, cap.out + cap.err
     assert not mirror.exists(), "the ledger revert deletes a file the build newly created"
+
+
+def _deploy_for_real(spec, ef, stage, mod, capsys):
+    rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--root", str(mod), "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "DEPLOYED" in cap.out
+
+
+def test_a_dry_run_after_a_real_deploy_leaves_the_live_record_alone(tmp_path, capsys, monkeypatch):
+    """THE REHEARSAL LAW: a dry run writes nothing into the record of a real deploy.
+
+    The staging root holds the one script that can undo a live override, and the manifest ``verify``
+    reads.  ``deploy --dry-run`` from the SAME root used to rewrite both, baked to its own mirror: the
+    next bare ``revert`` then deleted the mirror, said the revert was complete, and left the override
+    live in the mod folder with nothing on disc that knew how to undo it.  The order that loses it is
+    the natural one -- deploy, then rehearse a variant -- so it is the order driven here.
+    """
+    game = tmp_path / "GAME"                       # a temp install: a real deploy resolves one, and
+    game.mkdir()                                   # the resolver must never fall through to the
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)   # machine's own
+    blob = build_synth_container(npart=1)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0}])
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    _deploy_for_real(spec, ef, stage, mod, capsys)
+    assert live.is_file()
+    record = {p: p.read_bytes() for p in (stage / "revert_summon_reskin_ledger_999.py",
+                                           stage / "revert_summon_reskin_999.py",
+                                           stage / "deploy_reskin.py",
+                                           stage / "build_manifest.json")}
+
+    rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--dry-run", "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    for p, was in record.items():
+        assert p.read_bytes() == was, "a dry run rewrote %s, the record of a LIVE deploy" % p.name
+    assert not (stage / "dry-run-mod").exists()
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    assert mirror.is_file() and live.is_file()
+    # the rehearsal is whole and self-contained: its own ledger, manifest and backups, one level down
+    assert (stage / "dry-run" / "revert_summon_reskin_ledger_999.py").is_file()
+    assert (stage / "dry-run" / "build_manifest.json").is_file()
+    assert str(stage / "dry-run") in cap.out and "--out" in cap.out, "say how to rehearse the revert"
+
+    # the bare revert still undoes the LIVE write -- which is the whole point
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert not live.exists(), "the override is still live after a revert that reported success"
+    assert mirror.is_file(), "...and the rehearsal mirror is not this revert's business"
+
+
+def test_a_bare_revert_after_only_a_dry_run_says_there_is_nothing_live(tmp_path, capsys):
+    """Nothing was deployed, so there is nothing to revert -- and saying so beats deleting a mirror
+    and reporting a revert.  The refusal names the rehearsal so its own revert can still be run."""
+    blob = build_synth_container(npart=1)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0}])
+    stage = tmp_path / "stage"
+    assert _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--dry-run", "--no-previews"], capsys)[0] == 0
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    assert rc == 2 and "nothing to revert" in cap.err
+    assert "dry-run rehearsal" in cap.err and str(stage / "dry-run") in cap.err
+    assert mirror.is_file()
 
 
 def test_plan_previews_into_the_repo_is_refused_at_the_CLI_seam(tmp_path, capsys):
@@ -1350,7 +1422,7 @@ def test_a_dry_run_deploy_needs_no_install_at_all(tmp_path, capsys, monkeypatch)
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
                     "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
-    assert (stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999").is_file()
+    assert (stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").is_file()
 
     # ...and a REAL deploy on the same machine refuses, naming the install, rather than guessing
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage)],
@@ -1383,14 +1455,15 @@ def test_revert_does_not_rebase_onto_the_resolved_folder_unless_told_to(tmp_path
     bystander.write_bytes(b"somebody else's perfectly good override")
     monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
 
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    rehearsal = stage / "dry-run"
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal)], capsys)
     assert rc == 0, cap.out + cap.err
     assert bystander.is_file(), "a bare revert must NEVER touch a folder this plan never wrote to"
     assert not mirror.exists(), "...and it must still undo its own writes, where they actually are"
 
     # ...and naming the folder explicitly DOES re-target, because then the user said so
-    assert "RE-TARGETED" in _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
+    assert "RE-TARGETED" in _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
                                   "--root", str(game / "FF9CustomMap"), "--dry-run"],
                                  capsys)[1].out
 
@@ -1489,8 +1562,10 @@ def test_the_cast_proven_rescore_regenerates_byte_for_byte_through_the_CLI(tmp_p
     dest = stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef211"
     assert dest.is_file() and dest.suffix == ""
     assert hashlib.sha256(dest.read_bytes()).hexdigest() == EF211_RESCORE_SHA
-    assert (stage / "revert_summon_camera_211.py").is_file(), \
+    assert (stage / "revert_summon_camera_staged_211.py").is_file(), \
         "the ledger's own revert script is written beside the staged kit, never inside it"
+    assert not (stage / "revert_summon_camera_211.py").exists(), \
+        "a BUILD must not write under the name `revert` reads a live deploy's script from"
     assert cli.main(["summon-rescore", "verify", str(spec), "--out", str(stage)]) == 0
 
 

@@ -888,9 +888,22 @@ def modfilelist_refusal(mod_root) -> Optional[str]:
             "    %s" % (mod_root, lp, "specialeffects/<the effect id>"))
 
 
+#: the revert script of a live DEPLOY: ``<work dir>/revert_summon_camera_<ef>.py``, the name
+#: ``summon-rescore revert`` looks for
+DEPLOY_REVERT_PREFIX = "revert_summon_camera"
+#: the revert script of a LOCAL staged tree (``summon-rescore build``).  A different name, because the
+#: two share a work dir and a staged build must never replace the script that undoes a live override.
+STAGED_REVERT_PREFIX = "revert_summon_camera_staged"
+
+
 def stage(b: Build, mod_root=None, work_dir=None, game_root=None,
-          allow_install: bool = False, refuse_modfilelist: bool = False) -> dict:
+          allow_install: bool = False, refuse_modfilelist: bool = False,
+          revert_prefix: str = DEPLOY_REVERT_PREFIX) -> dict:
     """Write the override + the revert script. Returns a dict describing what landed.
+
+    ``revert_prefix`` names the revert script, ``<work dir>/<prefix>_<ef>.py``. The default is the
+    deploy's; a caller staging a LOCAL tree into a work dir that may also hold a live deploy's record
+    passes :data:`STAGED_REVERT_PREFIX` so the two scripts can never be one file.
 
     ``mod_root=None`` resolves :func:`default_mod_root` FOR THIS BUILD'S EFFECT, so two effects staged
     in one session can never share a kit.
@@ -929,7 +942,7 @@ def stage(b: Build, mod_root=None, work_dir=None, game_root=None,
     sha = ledger.write_bytes(dest, b.patched)
     listed = ledger.add_list_line(Path(mod_root) / "ModFileList.txt",
                                   "%s/ef%03d" % (MOD_SUBPATH.split("/", 1)[1].lower(), b.effect))
-    revert = ledger.write_revert_script(Path(work_dir), "%d" % b.effect)
+    revert = ledger.write_revert_script(Path(work_dir), "%d" % b.effect, prefix=revert_prefix)
     return {"dest": str(dest), "sha256": sha, "bytes": len(b.patched),
             "mod_root": str(mod_root), "revert_script": str(revert),
             "modfilelist_updated": listed,
