@@ -35,7 +35,10 @@ This reads `ef211` out of your install, derives every palette the container actu
 creature parts *and* the effect's own scenery cells, whichever exist — measures each one's hue/
 saturation/value and its 5-bit headroom, and writes a complete TOML: the drift-guard `expect_sha256`
 filled in from your own bytes, every span guard, and one `[[reskin.target]]` row per declared
-palette, every row `enabled = false`. Nothing has been recoloured yet — this step only reads.
+palette, every row **at identity** (`hue_rotate = 0.0`, `saturation = 1.0`, `value = 1.0`). The
+file as written changes nothing; a row is live as soon as you move one of its numbers. Only a row a
+gate would refuse (a shared palette, say) is written `enabled = false`, with the reason and the key
+it needs beside it. Nothing has been recoloured yet — this step only reads.
 
 ### 2. Read what it found, then dial the art
 
@@ -43,13 +46,14 @@ Open `phoenix_reskin.toml`. Two things about Phoenix specifically are worth watc
 touch anything, because they are exactly the refusals [SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded)
 documents in the abstract:
 
-- **The `creature.part0`–`part5` rows will not build past `enabled = true` at a cold hue.** Phoenix
+- **The `creature.part0`–`part5` rows will not build at a cold hue.** Phoenix
   is one of the two most saturated creatures in the whole stock cast, and its fire ramp's apparent
   brightness is carried by *hue*, not by value — rotate it cold and the gate that protects relative
   luminance ordering refuses. This is THE SATURATED-RAMP LAW, not a bug in your numbers; leave the
-  creature rows off (or dial `hue_to` within stock ±25°) and read the scenery instead.
+  creature rows at identity (or dial `hue_to` within stock ±25°) and read the scenery instead.
 - **The scenery rows (`pal.s0.x…`) are where a Phoenix reskin actually lives.** Set a shared cold key
-  across them:
+  across them. Each scaffolded row carries `hue_rotate = 0.0`; to use `hue_to`, replace that line (a
+  row that states both refuses):
 
   ```toml
   [[reskin.target]]
@@ -158,10 +162,11 @@ content rescore moves neither).
 ff9mapkit summon-rescore scaffold --ef 211 --out phoenix_rescore.toml
 ```
 
-The scaffold prints the shot table (letter, chunk, sub-file, every keyframe's local frame) and a
-reframe-budget verdict per shot, cross-referenced against the effect's own phase table: a shot that
-draws the effect's own scenery is TIGHT (THE EFFECT-OWNED SCENERY LAW — widening the frame there
-finds the set's edges), a creature-only shot is forgiving. Author one `[[edit]]`:
+The scaffold prints the shot table (letter, chunk, sub-file, every keyframe's local frame). It does
+**not** print a reframe budget: that needs the effect's phase table, which the kit does not recover,
+so every shot's line says the budget is UNKNOWN. THE EFFECT-OWNED SCENERY LAW still holds — a shot
+that draws the effect's own scenery is tight, and widening the frame there finds the set's edges —
+so start with the focal distance and judge the result from a cast. Author one `[[edit]]`:
 
 ```toml
 [rescore]
@@ -192,7 +197,7 @@ mod folder, same `ModFileList.txt` refusal), and the emitted revert script.
 
 ## Shipping both together — orthogonality
 
-A reskin and a rescore of the *same* effect can ship in one container, but don't just assume it —
+A reskin and a rescore of the *same* effect can share a container, but don't just assume it —
 name the sibling and let the tool prove it:
 
 ```toml
@@ -204,6 +209,27 @@ rescore = "phoenix_rescore.toml"   # resolved relative to THIS file's own direct
 and intersect its changed-offset set with the reskin's — an empty intersection is the proof the two
 edits land in disjoint bytes. Name a sibling that doesn't exist and the gate FAILS; name none and it
 SKIPS with that stated, so an unproven disjointness is never reported as a proven one.
+
+**The proof does not build the container.** Each verb reads stock and deploys to the same file, so
+deploying the reskin and then the rescore leaves only the rescore live. To ship both, build the
+camera edit on the reskin's staged container:
+
+```powershell
+ff9mapkit summon-reskin build phoenix_reskin.toml --out C:/gd/SCRATCH/summon-format/reskin/ef211
+```
+
+It prints `patched_sha256`. Copy `phoenix_rescore.toml` to `phoenix_rescore_on_reskin.toml`, set the
+copy's `expect_sha256` to that hash, and pass the staged container to every rescore sub-verb that
+reads one (`plan`, `build`, `verify`, `deploy`):
+
+```powershell
+ff9mapkit summon-rescore deploy phoenix_rescore_on_reskin.toml --from C:/gd/SCRATCH/summon-format/reskin/ef211/mod/FF9_Data/SpecialEffects/ef211 --mod-folder FF9CustomMap
+```
+
+The pin ties the camera spec to that one reskin build, so it is set again each time the reskin is
+rebuilt; the refusal you get if you forget prints the hash to use. Keep the stock-pinned
+`phoenix_rescore.toml` as well: it is the one the orthogonality gate rebuilds. Full detail:
+[SUMMONS.md](../SUMMONS.md#one-container-both-verbs--the-proof-does-not-build-it).
 
 ## Command map
 
@@ -305,7 +331,9 @@ ff9mapkit summon-reskin deploy bahamut_emblem.toml --mod-folder FF9CustomMap
 `plan`/`build` print both lanes' self-checks when both tables are present — the recolour's gates,
 then a note that the texel lever is COMPOSING onto its patched bytes, then the texel lane's own
 gates (the inverted region partition, the cutout census, the dead-pad report, the texanim
-co-transform check, and the region invariant).
+co-transform check, and the region invariant). One difference from Part A: on a spec with both
+tables `build` stages the repainted pages' previews only. For the before/after of every recoloured
+palette, run `summon-reskin plan <spec> --previews`.
 `deploy` writes through the same ledger every summon verb uses; `revert` undoes exactly what it
 wrote. The texel lever's hot-reload guarantee is the *stronger* of the two: `SFX.Play` re-reads the
 container and unconditionally resets the texture cache on every cast, and a page upload IS the

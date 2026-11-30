@@ -248,6 +248,20 @@ def test_durations_are_refused():
                      section: {key: 5}}])
 
 
+def test_a_duration_refusal_says_the_kit_ships_no_retime():
+    """The refusal ended "(the retime lane owns timing)": a lane, named, with no way to reach it.
+    There is none in the kit -- no verb retimes a stock summon -- so the refusal says that, and
+    says where the one retime that exists lives and what it covers."""
+    for section, frame in (("focal", 1), ("camera_move", 30)):
+        with pytest.raises(R.RescoreError) as e:
+            _build([{"shot": "A", "frame": frame, section: {"duration": 5}}])
+        msg = str(e.value)
+        assert "CLOCK" in msg
+        assert "No kit verb retimes a stock summon" in msg
+        assert "ef227" in msg and "W3-RETIME.md" in msg
+        assert "the retime lane owns timing" not in msg
+
+
 def test_every_refused_key_is_refused_from_the_one_table():
     """All three clock keys, not just the two a synthetic container happens to reach."""
     assert set(R._REFUSED) == {("focal", "duration"), ("camera_move", "duration"),
@@ -454,6 +468,34 @@ def test_a_spec_pinned_hash_guards_an_unregistered_effect():
                                  expect="00" * 32), "t", blob=blob)
 
 
+def test_the_drift_refusal_speaks_for_the_lane_that_raised_it():
+    """All three levers share this guard.  It used to tell a recolour or a repaint that "this rescore"
+    had drifted and to "re-derive the shot indices", which is a camera remedy for a palette spec."""
+    with pytest.raises(R.StockDriftError) as e:
+        R.drift_guard(999, b"abc", "00" * 32, lane="reskin")
+    msg = str(e.value)
+    assert "this reskin was derived against" in msg
+    assert "rescore" not in msg and "shot indices" not in msg
+    assert "summon-reskin scaffold" in msg and "export-art" in msg
+    with pytest.raises(R.StockDriftError) as e:                       # the default is the camera lane's
+        R.drift_guard(999, b"abc", "00" * 32)
+    assert "this rescore was derived against" in str(e.value) and "shot indices" in str(e.value)
+
+
+def test_the_drift_refusal_on_supplied_bytes_says_they_were_supplied_and_how_to_ride_on_them():
+    """``--from`` hands the guard a FILE.  The refusal said "in this install" and "the install
+    changed" about it, and named no way on -- and a file that is another lever's staged build is the
+    one way to put two levers into one container, so the message is where an author learns that."""
+    with pytest.raises(R.StockDriftError) as e:
+        R.drift_guard(999, b"abc", "00" * 32, supplied="C:/stage/mod/FF9_Data/SpecialEffects/ef999")
+    msg = str(e.value)
+    assert "in this install" not in msg and "The install changed" not in msg
+    assert "--from" in msg and "C:/stage/mod/FF9_Data/SpecialEffects/ef999" in msg
+    assert "supplied sha256 %s" % hashlib.sha256(b"abc").hexdigest() in msg
+    assert "expect_sha256" in msg, "the way on: pin the spec to the build it rides on"
+    assert "plan, build, verify and deploy" in msg, "...and pass the same --from to every sub-verb"
+
+
 def test_an_unpinned_unregistered_effect_says_it_is_unguarded():
     assert _build999().guard == "none -- UNGUARDED (this spec pins no expect_sha256)"
 
@@ -616,6 +658,36 @@ def _rescore_cli_spec(tmp_path):
              "[[edit]]", 'shot = "A"', "frame = 1", "[edit.camera]", "roll = 200", ""]
     spec.write_text("\n".join(lines), encoding="utf-8")
     return spec, ef
+
+
+def test_a_camera_edit_rides_on_another_levers_staged_build_through_from(tmp_path, capsys):
+    """ONE CONTAINER, TWO LEVERS.  Each verb builds from stock and deploys to the same file, so the
+    only way a camera edit and a recolour share a container is to build one ON the other's staged
+    bytes: ``--from <that staged container>``, with the spec pinned to its hash.  The first try, with
+    the spec still pinned to stock, refuses -- and the refusal has to say exactly that."""
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stock = ef.read_bytes()
+    at = stock.index(b"\xaa" * 32)                     # an opaque sub-file: the other lever's bytes
+    staged = tmp_path / "staged" / "ef999"
+    staged.parent.mkdir()
+    staged.write_bytes(stock[:at] + b"\xab" + stock[at + 1:])
+    staged_sha = hashlib.sha256(staged.read_bytes()).hexdigest()
+
+    assert cli.main(["summon-rescore", "plan", str(spec), "--from", str(staged)]) == 2
+    err = capsys.readouterr().err
+    assert "--from" in err and "in this install" not in err
+    assert staged_sha in err and "expect_sha256" in err
+
+    spec.write_text(spec.read_text(encoding="utf-8").replace(
+        hashlib.sha256(stock).hexdigest(), staged_sha), encoding="utf-8")
+    stage = tmp_path / "stage"
+    assert cli.main(["summon-rescore", "build", str(spec), "--from", str(staged),
+                     "--out", str(stage)]) == 0
+    built = (stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+    assert built[at] == 0xAB, "the other lever's byte is in the composed container"
+    assert built != staged.read_bytes(), "...and so is the camera edit"
+    assert cli.main(["summon-rescore", "verify", str(spec), "--from", str(staged),
+                     "--out", str(stage)]) == 0
 
 
 def test_a_dry_run_after_a_real_deploy_leaves_the_live_revert_alone(tmp_path, capsys, monkeypatch):
@@ -1220,6 +1292,10 @@ def test_a_shot_with_no_recovered_phase_reports_the_budget_as_unknown():
     sc = R.scaffold(999, blob, "t")                   # no machines passed
     assert not sc.shots[0].phases
     assert "reframe budget is then UNKNOWN" in sc.text and "not loose" in sc.text
+    # ...and it says WHY there is none.  "none supplied for this shot" read as something the author
+    # could go and supply; no flag of this verb does.
+    assert "none supplied" not in sc.text
+    assert "this verb recovers no phase table" in sc.text
 
 
 # ============================================================ (13) ORTHOGONALITY -- the retime lane

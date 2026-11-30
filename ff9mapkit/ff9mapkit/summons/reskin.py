@@ -2567,7 +2567,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
             "Steam/Moguri patch or another mod could move a span under the edit and nothing would "
             "notice.  Run `ff9mapkit summon-reskin scaffold --ef %d` to emit the guard from your own "
             "install, or say `allow_unguarded = true` deliberately." % (effect, effect))
-    sha_in = R.drift_guard(effect, blob, r.get("expect_sha256"))
+    sha_in = R.drift_guard(effect, blob, r.get("expect_sha256"), lane="reskin")
     # Record WHICH guard matched, so `describe` can report the truth instead of inferring it from
     # the registry alone. `R.drift_guard` prefers the spec's own hash over the registered one, and
     # this string mirrors that precedence exactly.

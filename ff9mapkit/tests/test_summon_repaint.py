@@ -1297,6 +1297,37 @@ def test_a_spec_with_both_levers_builds_ONE_composed_container_through_the_cli(t
         "the texel half landed"
 
 
+def test_a_composed_build_reports_what_differs_from_STOCK_not_only_its_texel_half(tmp_path, capsys):
+    """With its texel row switched off, a spec that recolours a palette ended its build report
+    "TOTAL 0 bytes" and its STAGED block "changed_bytes 0" -- about a staged container hundreds of
+    bytes away from stock.  Both numbers are the texel lever's own, and nothing beside them said so.
+    (Met on Ramuh, ef186, on the build the paint lane's two-step asks for: the recolour alone.)"""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                 "--out", str(art)], capsys)[0] == 0
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "recolour-first"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"', "enabled = false",
+        'source = "%s"' % (art / "tex.part0.png").as_posix()]) + "\n", encoding="utf-8")
+    stage = tmp_path / "stage"
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    staged = Path(man["container"]).read_bytes()
+    moved = sum(1 for a, b in zip(blob, staged) if a != b)
+    assert moved > 0 and man["changed_bytes"] == 0, "the fixture: only the recolour moved a byte"
+    assert "TOTAL 0 bytes" in cap.out, "the texel lever's own count is unchanged"
+    assert "%d byte(s) differ from stock in all" % moved in cap.out
+    assert man["changed_bytes_from_stock"] == moved
+
+
 # ============================================================ (8) corpus / install-gated
 @needs_corpus
 def test_the_indexed_round_trip_is_byte_identical_on_every_page_of_the_real_corpus():
@@ -2334,6 +2365,80 @@ def test_the_scaffold_emits_the_two_NAME_THEM_ALL_keys_on_the_rows_that_owe_them
                for k, v in r.items()} for r in picture]
     built = RP.build(_spec_dict(blob, stated), "?", blob=blob)
     assert {t.name for t in built.enabled} == {a.name, b.name, far.name}
+
+
+def test_the_indexed_png_marks_EVERY_transparent_entry_of_its_row(tmp_path):
+    """The indexed PNG's ``tRNS`` is how a painter SEES the cutout.  It marked the row's FIRST
+    transparent entry and no other.  Every creature row has exactly one, so nothing showed; a scenery
+    row can hold dozens (Ramuh's cloud deck, ef186 `cell.s0.x640_y256`: 60), and all but one of them
+    opened in a palette editor as opaque black -- an index an author can pick, and a hole when cast.
+    The indices, and so the byte-identical round trip, are not touched by this."""
+    from PIL import Image
+    words = [0x0000, 0x7FFF, 0x0000, 0x1234, 0x0000] + [0x0421] * 11     # entries 0, 2 and 4 are holes
+    px = bytes(range(16)) * 4
+    assert list(RP.transparent_indices(words)) == [0, 2, 4]
+
+    def holes(im):
+        tr = im.info.get("transparency")
+        alpha = tr if isinstance(tr, bytes) else bytes(0 if i == tr else 255 for i in range(16))
+        return [i for i, a in enumerate(alpha) if a == 0]
+
+    path = tmp_path / "cell.png"
+    RP.write_indexed_png(px, words, 8, 8, path)
+    with Image.open(path) as im:
+        assert im.mode == "P" and im.tobytes() == px
+        assert holes(im) == [0, 2, 4]
+    with Image.open(io.BytesIO(RP.encode_indexed_png(px, words, 8, 8))) as im:
+        assert im.tobytes() == px and holes(im) == [0, 2, 4]
+    assert RP.read_indexed_png(path, 8, 8, 16) == px, "the import reads indices and nothing else"
+    # a row with ONE hole -- every creature row -- is written exactly as it always was
+    one = [0x0000] + [0x0421] * 15
+    assert RP.encode_indexed_png(px, one, 8, 8) == _encode_indexed_png_as_before(px, one, 8, 8)
+
+
+def _encode_indexed_png_as_before(px, words, w, h) -> bytes:
+    """The encoding as it was: the first transparent entry alone, as a single index."""
+    im = RP._indexed_image(px, words, w, h)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", transparency=RP.transparent_indices(words)[0])
+    return buf.getvalue()
+
+
+def test_the_scaffold_asks_for_no_spill_key_on_a_reader_that_arrives_whole(tmp_path):
+    """A reader the displacement moves to the NEXT column, its whole picture with it, crosses no page:
+    `_gate_spill_columns` runs on a column crossing of the cover the model READS and asks nothing of
+    it.  The scaffold keyed its row text on the BOUND column instead, so on such a cell it wrote
+    ``acknowledge_spill = false``, "SPILLS IN: its own column is <this cell's own column>" and "a row
+    for EVERY cell it covers" -- a key and rows the build never asks for, on a picture the foot of
+    the same file does not list.  (Met on Ramuh, ef186: the cloud deck's two cells and the staff
+    head.)  The row now says where the reader's record binds, and the gate agrees with it."""
+    import tomllib as _toml
+    blob = build_scenery_container(
+        extra_models=_mover_model(x=384, y=256, bpp=8, second=(0x0080, 0x0000)))
+    RP.export_art(blob, 999, tmp_path)
+    txt = (tmp_path / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
+    rows = {r["name"]: r for r in _toml.loads(txt)["reskin"]["texel"]}
+    page = RP.texel_page(blob, DARK_CELL, 999)
+    assert page.hazards.displaced_gained and page.hazards.spill_in, \
+        "the fixture: (448,256) is read only by a model whose record binds column 384"
+    mover = [m for m in RP.reading_models(blob, RP.EDIT_CHANNELS, 999) if m.displaced]
+    assert [m.effective_columns for m in mover] == [(448,)], "...and its picture is one column wide"
+
+    row_text = txt.split('name = "%s"' % DARK_CELL)[1].split("[[reskin.texel]]")[0]
+    assert "acknowledge_spill" not in rows[DARK_CELL]
+    assert "acknowledge_spill" not in row_text and "SPILLS IN" not in row_text
+    assert "a row for EVERY cell" not in row_text
+    assert "ARRIVES WHOLE" in row_text and "column 384" in row_text
+    # the rows that DO owe it still carry it, and the foot still lists their picture
+    far = _cell(blob, 384, 256)
+    assert rows[far.name]["acknowledge_spill"] is False
+    assert "SPILLS IN: its own column is 320" in txt.split('name = "%s"' % far.name)[1]
+
+    # THE GATE AGREES: the row as the scaffold wrote it, switched on with an edit, builds.
+    src = _write_cell_png(tmp_path, blob, page, _bump_cell(page, _page_at(blob, page)), name=page.name)
+    built = RP.build(_spec_dict(blob, [dict(rows[DARK_CELL], source=str(src), enabled=True)]),
+                     "?", blob=blob)
+    assert [t.name for t in built.enabled] == [DARK_CELL]
 
 
 def test_the_scenery_derivation_lines_DISCLOSE_the_program_class_and_the_refusal_tally():
@@ -3917,6 +4022,52 @@ def test_the_recoloured_palette_refusal_is_CLEARED_by_its_own_first_named_fix(tm
     with pytest.raises(RP.RepaintError, match="ART DRIFT"):
         RP.build(_spec_dict(blob, [{"name": "tex.part0", "source": str(idx_src)}]),
                  str(tmp_path / "x_reskin.toml"), blob=blob, base=staged.patched)
+
+
+def test_the_two_step_says_EVERY_texel_row_is_off_for_the_build_it_exports_from(tmp_path):
+    """The two-step's intermediate build has to be the recolour ALONE.  The refusal and the docs said
+    to leave "the paint row" off; with another texel row still on, the staged container carries that
+    row's texels too, the re-exported art records ITS sha, and the next build refused ART DRIFT with
+    "re-run export-art against this install" -- which hands back stock-coloured art and the first
+    refusal again.  (Met rebuilding Ramuh, ef186, from its committed spec: two scenery rows were on.)
+    Both refusals now say which build the art has to come out of."""
+    blob = build_texel_container(nparts=2)
+    targets = [{"name": "creature.part0", "hue_rotate": 40.0}]
+    clut = RS.build({"reskin": {"effect": 999, "label": "clut",
+                                "expect_sha256": hashlib.sha256(blob).hexdigest(),
+                                "target": targets}}, "?", blob=blob)
+
+    stock_art = tmp_path / "from-stock"
+    RP.export_art(blob, 999, stock_art, lane="paint")
+    with pytest.raises(RP.RepaintError) as e:
+        RP.build(_spec_dict(blob, [_paint_row("tex.part0", stock_art / "tex.part0.paint.png")],
+                            targets=targets), str(tmp_path / "x_reskin.toml"), blob=blob,
+                 base=clut.patched)
+    first = str(e.value)
+    assert "THE RECOLOURED-PALETTE REFUSAL" in first
+    assert "re-export with `--art-lane paint --from" in first
+    assert "EVERY [[reskin.texel]] row" in first and "`enabled = false`" in first
+
+    # the intermediate build as an author with a second texel row makes it: the recolour PLUS one
+    # texel of another page
+    staged = bytearray(clut.patched)
+    staged[RP.texel_page(blob, "tex.part1").page_offset + 5] ^= 0x01
+    art = tmp_path / "from-staged"
+    RP.export_art(bytes(staged), 999, art, lane="paint")
+    with pytest.raises(RP.RepaintError) as e:
+        RP.build(_spec_dict(blob, [_paint_row("tex.part0", art / "tex.part0.paint.png")],
+                            targets=targets), str(tmp_path / "x_reskin.toml"), blob=blob,
+                 base=clut.patched)
+    drift = str(e.value)
+    assert "ART DRIFT on tex.part0" in drift
+    assert "EVERY [[reskin.texel]] row" in drift and "`enabled = false`" in drift
+    assert "--from" in drift and "the recolour ALONE" in drift
+    # an indexed row's drift is not this case and keeps its own advice
+    idx_src = _write_png(art, blob, "tex.part0", _page_bytes(blob, "tex.part0"))
+    with pytest.raises(RP.RepaintError) as e:
+        RP.build(_spec_dict(blob, [{"name": "tex.part0", "source": str(idx_src)}]),
+                 str(tmp_path / "x_reskin.toml"), blob=blob, base=clut.patched)
+    assert "ART DRIFT" in str(e.value) and "the recolour ALONE" not in str(e.value)
 
 
 def test_the_recoloured_palette_refusal_does_not_over_fire_on_another_palette(tmp_path):
