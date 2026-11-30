@@ -3531,9 +3531,12 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
+        # a spec with both tables stages through the repaint lane, which is handed the recolour so
+        # its previews are staged too (a palette with no texel row has no other)
+        both = {"clut": b} if (bt is not None and b is not None) else {}
         if args.action == "build":
             out = lane.stage(art, root=args.out or None, game_root=game_root,
-                             previews=not args.no_previews)
+                             previews=not args.no_previews, **both)
             print("\n  STAGED")
         else:                                                    # deploy
             root = Path(args.out or lane.staging_root(art.effect))
@@ -3545,7 +3548,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 mod_root = _summon_edit_mod_root(args)
             out = lane.stage(art, root=root, game_root=game_root, allow_install=not args.dry_run,
                              previews=not args.no_previews, mod_root=mod_root,
-                             refuse_modfilelist=True)
+                             refuse_modfilelist=True, **both)
             print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
                               if args.dry_run else "DEPLOYED"))
         for k, v in out.items():

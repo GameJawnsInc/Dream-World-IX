@@ -336,9 +336,8 @@ ff9mapkit summon-reskin deploy bahamut_emblem.toml --mod-folder FF9CustomMap
 `plan`/`build` print both lanes' self-checks when both tables are present — the recolour's gates,
 then a note that the texel lever is COMPOSING onto its patched bytes, then the texel lane's own
 gates (the inverted region partition, the cutout census, the dead-pad report, the texanim
-co-transform check, and the region invariant). One difference from Part A: on a spec with both
-tables `build` stages the repainted pages' previews only. For the before/after of every recoloured
-palette, run `summon-reskin plan <spec> --previews`.
+co-transform check, and the region invariant). `build` stages both sets of previews under
+`<stage>/previews`: the before/after of every recoloured palette and of every repainted page.
 `deploy` writes through the same ledger every summon verb uses; `revert` undoes exactly what it
 wrote. The texel lever's hot-reload guarantee is the *stronger* of the two: `SFX.Play` re-reads the
 container and unconditionally resets the texture cache on every cast, and a page upload IS the

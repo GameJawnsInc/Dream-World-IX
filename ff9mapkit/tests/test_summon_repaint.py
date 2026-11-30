@@ -1297,6 +1297,49 @@ def test_a_spec_with_both_levers_builds_ONE_composed_container_through_the_cli(t
         "the texel half landed"
 
 
+def test_a_composed_build_stages_the_recolours_previews_too(tmp_path, capsys):
+    """`build` on a spec with both tables staged the repainted pages' previews and none of the
+    recolour's -- the before/after of a palette that has no texel row was only in `plan --previews`.
+    Both sets are staged now, listed in the manifest, and counted by `verify`."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                 "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part0")
+    px = bytearray(RP.read_indexed_png(art / "tex.part0.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part0.png")
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "both-levers"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        # the recolour is on part 1, which has NO texel row: only the CLUT lane can preview it
+        "[[reskin.target]]", 'name = "creature.part1"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"',
+        'source = "%s"' % (art / "tex.part0.png").as_posix()]) + "\n", encoding="utf-8")
+    stage = tmp_path / "stage"
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage)],
+                   capsys)
+    assert rc == 0, cap.out + cap.err
+    names = sorted(p.name for p in (stage / "previews").iterdir())
+    assert "tex.part0.repaint.png" in names, "the repaint's own preview, as before"
+    assert "creature-part1.png" in names, "the recolour's before/after is staged too"
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    listed = sorted(Path(f).name for f in man["previews"])
+    assert listed == names, "every staged preview is in the manifest, so `verify` counts it"
+    rc, cap = _run(["summon-reskin", "verify", str(spec), "--from", str(ef), "--out", str(stage)],
+                   capsys)
+    assert rc == 0 and "VERIFY previews    %d staged, 0 missing" % len(names) in cap.out
+    # --no-previews still means none
+    bare = tmp_path / "stage-bare"
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(bare),
+                 "--no-previews"], capsys)[0] == 0
+    assert not (bare / "previews").exists() or not list((bare / "previews").iterdir())
+
+
 def test_a_composed_build_reports_what_differs_from_STOCK_not_only_its_texel_half(tmp_path, capsys):
     """With its texel row switched off, a spec that recolours a palette ended its build report
     "TOTAL 0 bytes" and its STAGED block "changed_bytes 0" -- about a staged container hundreds of

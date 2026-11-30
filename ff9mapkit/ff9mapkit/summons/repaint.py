@@ -7988,8 +7988,14 @@ def modfilelist_refusal(mod_root) -> Optional[str]:
 
 
 def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
-          previews: bool = True, mod_root=None, refuse_modfilelist: bool = False) -> dict:
+          previews: bool = True, mod_root=None, refuse_modfilelist: bool = False,
+          clut: Optional["RS.Build"] = None) -> dict:
     """Write the patched container, the previews and the two ``--root``-aware live scripts.
+
+    ``clut`` is the recolour this build is composed on, when the spec carries both tables. Its
+    before/after previews are staged beside the repaint's and listed in the same manifest: a palette
+    with no texel row has no other preview, and a build that staged only the repainted pages left the
+    recolour unseen until somebody ran ``plan --previews``.
 
     Deliberately the same shape as :func:`ff9mapkit.summons.reskin.stage` and driven by the SAME
     plan-rendered script templates: one deploy/revert implementation with a plan injected into it,
@@ -8017,7 +8023,9 @@ def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
 
     preview_files: List[str] = []
     if previews:
-        preview_files = render_previews(b, root / "previews")
+        if clut is not None:
+            preview_files += RS.render_previews(clut, root / "previews")
+        preview_files += render_previews(b, root / "previews")
 
     live_mod = Path(game_root) / "FF9CustomMap" if game_root else None
     note = ("this artifact is STOCK ef%03d + the texel repaint '%s'%s; it REPLACES whatever container "
