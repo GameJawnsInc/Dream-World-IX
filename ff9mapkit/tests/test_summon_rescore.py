@@ -1301,14 +1301,15 @@ def test_a_shot_with_no_recovered_phase_reports_the_budget_as_unknown():
 
 
 # ============================================================ (13) ORTHOGONALITY -- the retime lane
-def test_the_retime_lane_is_out_of_kit_scope_on_every_surface():
-    """SCOPE, stated as a test rather than as a note. The retime lane -- which moves DURATIONS and
-    must carry the program's phase constants with it -- stayed in the study. The kit must not
-    half-ship it: no module to import, no ``[retime]`` table a spec may declare, and every duration
-    key refused BY NAME rather than quietly accepted as an ordinary field."""
-    with pytest.raises(ModuleNotFoundError):
-        __import__("ff9mapkit.summons.retime")
+def test_the_retime_is_its_own_lane_and_the_camera_lane_still_moves_no_clock():
+    """SCOPE, stated as a test rather than as a note.  This test once pinned the retime OUT of the
+    kit.  It ships now (2026-11-30) as its own module and its own verb, `summon-retime`, which moves
+    the program's phase constants with the camera and the sequence and touches no duration either.
+    What still holds is the line between the lanes: a camera spec may not declare a ``[retime]``
+    table, and every duration key is refused BY NAME rather than quietly accepted."""
+    from ff9mapkit.summons import retime as RT
     assert "retime" not in R._SPEC_KEYS
+    assert "rescore" not in RT._SPEC_KEYS and "edit" not in RT._SPEC_KEYS
     assert ("focal", "duration") in R._REFUSED
     assert "duration" not in R.POSE_FIELDS                   # nor by another name on a pose
 
