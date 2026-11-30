@@ -1791,7 +1791,7 @@ class Workspace(QMainWindow):
         # shots), decoded in memory from the user's own install. It reads NOTHING until the user picks
         # an effect (the startup-spend law), and no decoded art is ever written.
         self.summons_doc = SummonsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
-                                      on_setup=self._open_setup)
+                                      on_setup=self._open_setup, on_change=self._summons_changed)
         self.tabs.addTab(self.summons_doc, "Summons")
         # Phase 6b: Build & Deploy + Import folded in as documents (retiring the standalone tkinter apps).
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
@@ -5009,6 +5009,12 @@ class Workspace(QMainWindow):
             node = node.parent()
         chain.reverse()
         return chain
+
+    def _summons_changed(self):
+        """The Summons tab showed another effect (or a state page): the breadcrumb names it. The tab
+        reads its install on a worker, so its selection lands after the tab change that set the crumb."""
+        if getattr(self, "crumb", None) is not None and self.tabs.currentWidget() is self.summons_doc:
+            self.crumb.set([bc.Crumb("summon", self.summons_doc.crumb_label())])
 
     def _on_tab_changed(self, _idx=None):
         """Keep the breadcrumb + chip truthful on EVERY tab. Content tabs (Editor/Map) restore the cached

@@ -21,7 +21,6 @@ Three things this module is built around:
 """
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 import re
@@ -197,6 +196,13 @@ class Row:
     ack_shared: bool = False
     ack_headroom: bool = False
     note: str = ""
+
+    @property
+    def key(self) -> tuple:
+        """What this row SAYS in a spec. The hue of the form it is not in is not part of it: a row in
+        ``rotate`` form says nothing about ``hue_to``, so two rows that write the same lines are equal."""
+        return (self.name, self.enabled, self.mode, self.hue_to if self.mode == "to" else self.hue_rotate,
+                self.saturation, self.value, self.ack_shared, self.ack_headroom, self.note)
 
 
 @dataclass
@@ -609,8 +615,8 @@ def overwrite_refusal(path, own_paths: Sequence[str] = ()) -> str:
         return ""
     if str(p.resolve()).lower() in {str(Path(o).resolve()).lower() for o in own_paths}:
         return ""
-    return ("%s already exists and this tab did not open or write it in this session. Open it to "
-            "continue it, or save under another name." % p)
+    return ("%s already exists in that folder and this tab did not open or write it in this session. "
+            "Open it to continue it, or save under another name." % p.name)
 
 
 def save_spec(path, text: str) -> Path:
@@ -620,7 +626,3 @@ def save_spec(path, text: str) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(p, text, encoding="utf-8", newline="\n")
     return p
-
-
-def asdict(row: Row) -> dict:
-    return dataclasses.asdict(row)

@@ -17,7 +17,9 @@ Width constants are never asserted (offscreen lies about width): counts, text, s
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -25,9 +27,11 @@ pytest.importorskip("PySide6", reason="GUI extra not installed")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 
-from PySide6.QtWidgets import QApplication                                      # noqa: E402
+from PySide6.QtGui import QAccessible                                           # noqa: E402
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBox, QApplication,  # noqa: E402
+                               QComboBox, QLineEdit, QListWidget, QScrollBar, QWidget)
 
-from ff9mapkit import config                                                    # noqa: E402
+from ff9mapkit import cli, config                                               # noqa: E402
 from ff9mapkit.editor.theme import pick_palette                                 # noqa: E402
 from ff9mapkit.summons import rescore as R                                      # noqa: E402
 from ff9mapkit.summons import reskin as RS                                      # noqa: E402
@@ -76,22 +80,63 @@ def sample_read():
     return _Reads()
 
 
+class _Runner:
+    """The shell's ``run_job`` stand-in: records the job and lets the test finish it."""
+
+    def __init__(self):
+        self.jobs = []
+
+    def __call__(self, argv, **kw):
+        self.jobs.append((list(argv), kw))
+        return True
+
+    def finish(self, code=0):
+        self.jobs[-1][1]["on_finished"](code)
+
+
+def _answer_dialogs(sd, scratch):
+    """Every file dialog the tab can open answers from ``scratch`` -- no native dialog ever opens."""
+    scratch = Path(scratch)
+    sd.t_spec = scratch / "specs" / summonscan.default_spec_name(RAMUH)
+    sd.t_asked = []
+    sd._ask_save_path = lambda suggested: sd.t_asked.append(("save", suggested)) or str(sd.t_spec)
+    sd._ask_open_path = lambda start: sd.t_asked.append(("open", start)) or str(sd.t_spec)
+    sd._ask_mod_folder = lambda: str(scratch / "MOD")
+
+
+def _container_file(scratch) -> Path:
+    """The synthetic container as a FILE -- what the CLI reads through its own ``--from``."""
+    p = Path(scratch) / ("ef%03d.bytes" % RAMUH)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(sample_container())
+    return p
+
+
 def make_doc(tmp_path, *, pal=None, **over):
-    """A SummonsDoc wired entirely to doubles. Its doubles hang off it as ``doc.t_read``."""
+    """A SummonsDoc wired entirely to doubles: ``doc.t_read`` (the install read), ``doc.t_run`` (the
+    job runner), ``doc.t_spec`` (where a Save dialog lands), ``doc.t_stage`` (the staging root)."""
     read = over.pop("read_fn", None) or sample_read()
-    kw = dict(run=None, read_fn=read, sync=True)
+    run = over.pop("run", None) or _Runner()
+    kw = dict(run=run, read_fn=read, sync=True, staging=str(tmp_path / "stage"),
+              from_path=str(_container_file(tmp_path)))
     kw.update(over)
     doc = SummonsDoc(pal or pick_palette("dark"), tmp_path / "kit", **kw)
-    doc.t_read = read
+    doc.t_read, doc.t_run = read, run
+    doc.t_stage = Path(kw["staging"]) if kw["staging"] else None
+    _answer_dialogs(doc, tmp_path)
     return doc
 
 
-def rewire(sd, scratch=None, *, read=None):
+def rewire(sd, scratch, *, read=None):
     """Swap a LIVE SummonsDoc's seams for the doubles -- for the tab the real Workspace built (the
     shell fences below, and gui_snap's ``summons:*`` surfaces). After this the doc cannot reach an
-    install. Returns the read double."""
+    install, cannot open a native file dialog, and stages nowhere but ``scratch``. Returns the read
+    double."""
     sd._read_fn = read or sample_read()
     sd._sync = True
+    sd._staging = str(Path(scratch) / "stage")
+    sd._from_path = str(_container_file(scratch))
+    _answer_dialogs(sd, scratch)
     return sd._read_fn
 
 
@@ -235,7 +280,7 @@ def test_selecting_a_palette_row_shows_its_measurements(doc):
     p = ld.palettes[i16]
     assert doc.pal_name.text() == p.name
     assert "16 entries, 4bpp" in doc.pal_facts.text() and "headroom %d" % p.headroom in doc.pal_facts.text()
-    assert not doc.pal_swatch.pixmap().isNull()
+    assert not doc.sw_stock.pixmap().isNull() and not doc.sw_new.pixmap().isNull()
     private = next(i for i, p in enumerate(ld.palettes) if not p.shared)
     shared = next(i for i, p in enumerate(ld.palettes) if p.shared)
     doc.pal_list.setCurrentRow(private)
@@ -294,6 +339,8 @@ def test_nothing_decoded_is_written_anywhere(doc, tmp_path, monkeypatch):
     before = sorted(p for p in tmp_path.rglob("*") if p.is_file())
     doc.select(RAMUH)
     doc.pal_list.setCurrentRow(1)
+    doc.hue_spin.setValue(140.0)                   # a recolour redraws from memory, too
+    doc.compare_btn.setChecked(True)
     doc.retheme(pick_palette("light"))
     assert sorted(p for p in tmp_path.rglob("*") if p.is_file()) == before
 
@@ -321,6 +368,490 @@ def test_the_identity_rows_are_the_scaffolds_own():
     assert any(p.shared for p in ld.palettes) and any(not p.shared for p in ld.palettes)
 
 
+# ============================================================================ rung 1: recolour ===
+def _pick(doc, name):
+    doc.pal_list.setCurrentItem(doc._pal_items[name])
+
+
+def _img(doc, page):
+    return doc._tiles[page][0].pixmap().toImage()
+
+
+def _sha_file(path) -> str:
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _override(mod_root) -> Path:
+    return Path(mod_root) / "FF9_Data" / "SpecialEffects" / ("ef%03d" % RAMUH)
+
+
+def _target_row(text, name) -> dict:
+    return next(t for t in tomllib.loads(text)["reskin"]["target"] if t["name"] == name)
+
+
+def test_a_fresh_effect_builds_the_stock_container(doc):
+    """The rows the tab starts from are the scaffold's: 0 changed bytes, every gate run."""
+    doc.select(RAMUH)
+    res = doc.result()
+    assert res.built and res.ok and res.changed == 0
+    assert doc.sha_edit.text() == res.sha_out == doc.loaded().sha256
+    assert "SELF-CHECK" in doc.build_note.text() and "at identity" in doc.build_note.text()
+    assert doc.save_btn.text() == "Save spec" and not doc.model().dirty
+
+
+def test_moving_a_knob_redraws_the_page_that_palette_colours(doc):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    before0, before1 = _img(doc, "tex.part0"), _img(doc, "tex.part1")
+    doc.hue_spin.setValue(120.0)
+    res = doc.result()
+    assert res.built and res.changed > 0 and res.sha_out != doc.loaded().sha256
+    assert doc.sha_edit.text() == res.sha_out
+    assert _img(doc, "tex.part0") != before0, "the page drawn through the moved palette must redraw"
+    assert _img(doc, "tex.part1") == before1, "...and a page another palette colours must not"
+    assert "recoloured" in doc._pal_items["creature.part0"].text()
+    assert "recoloured" not in doc._pal_items["creature.part1"].text()
+    assert "%d bytes changed" % res.changed in doc.build_note.text()
+    assert "mean H" in doc.row_measure.text() and "bytes differ" in doc.row_measure.text()
+    assert doc.save_btn.text() == "Save spec *"
+
+
+def test_the_picture_is_the_container_the_spec_builds(doc):
+    """Not a preview of the edit: every indexed page is drawn through the CLUT row of the PATCHED
+    container the kit's own builder returned."""
+    doc.select(RAMUH)
+    _pick(doc, "creature.part1")
+    doc.hue_spin.setValue(-75.0)
+    doc.sat_spin.setValue(0.6)
+    res, ld = doc.result(), doc.loaded()
+    for name, (pic, pv, scale) in doc._tiles.items():
+        table = summonscan.color_table(summonscan.words_at(res.patched, pv.clut_offset, pv.clut_entries))
+        img = summonsdoc.page_image(pv, table)
+        shown = pic.pixmap().toImage()
+        for x, y in ((3, 3), (64, 64), (120, 9)):
+            want = img.pixelColor(x, y)
+            if want.alpha():                       # a cutout texel shows the ground, not a colour
+                assert shown.pixelColor(x * scale, y * scale).rgb() == want.rgb(), (name, x, y)
+    assert ld.blob != res.patched
+
+
+def test_the_preview_flips_between_stock_and_the_build(doc):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(150.0)
+    assert [pv.name for _pic, pv, _s in doc._preview] == ["tex.part0"]
+    pic = doc._preview[0][0]
+    built = pic.pixmap().toImage()
+    doc.compare_btn.setChecked(True)
+    stock = pic.pixmap().toImage()
+    assert stock != built and "STOCK" in doc.preview_note.text()
+    doc.compare_btn.setChecked(False)
+    assert pic.pixmap().toImage() == built
+    assert doc.sw_stock.pixmap().toImage() != doc.sw_new.pixmap().toImage()
+
+
+def test_the_slider_and_the_box_are_one_number(doc):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part1")
+    row = doc._current_row()
+    doc.hue_slider.setValue(45)
+    assert doc.hue_spin.value() == 45.0 and row.hue_rotate == 45.0
+    doc.hue_spin.setValue(-12.5)
+    assert doc.hue_slider.value() in (-12, -13) and row.hue_rotate == -12.5
+    doc.sat_slider.setValue(50)
+    assert doc.sat_spin.value() == 0.5 and row.saturation == 0.5
+    doc.sat_spin.setValue(3.0)                     # the box runs past the slider: the kit's range
+    assert doc.sat_slider.value() == doc.sat_slider.maximum() and row.saturation == 3.0
+    doc.val_slider.setValue(80)
+    assert row.value == 0.8
+
+
+def test_set_to_is_the_same_colour_restated_and_writes_hue_to(doc):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    stock = doc.loaded().sha256
+    doc.hue_to_radio.setChecked(True)              # at a zero rotation the switch moves no byte
+    assert doc.result().sha_out == stock and doc.result().changed == 0
+    row = _target_row(doc.result().text, "creature.part0")
+    assert "hue_to" in row and "hue_rotate" not in row
+    assert doc.hue_slider.minimum() == 0 and doc.hue_slider.maximum() == 360
+    doc.hue_spin.setValue(200.0)
+    assert doc.result().changed > 0 and doc._current_row().hue_to == 200.0
+    doc.hue_rotate_radio.setChecked(True)          # ...and back: a delta that lands within a tenth
+    row = _target_row(doc.result().text, "creature.part0")
+    assert "hue_rotate" in row and "hue_to" not in row
+    mean = doc.loaded().palette("creature.part0").mean_h
+    assert abs(((mean + row["hue_rotate"]) - 200.0 + 180.0) % 360.0 - 180.0) <= 0.05
+    assert doc.result().built and doc.result().changed > 0
+
+
+def test_reset_row_puts_the_scaffolds_row_back(doc):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(99.0)
+    doc.note_edit.setText("teal")
+    doc.note_edit.editingFinished.emit()
+    assert doc.model().dirty
+    doc.reset_btn.click()
+    assert not doc.model().dirty and doc.result().sha_out == doc.loaded().sha256
+    assert doc.hue_spin.value() == 0.0
+
+
+def test_a_refusal_is_the_kits_own_words_and_the_cli_says_the_same(doc, capsys):
+    """The tab adds no gate and bypasses none: enabling a shared palette refuses exactly as the
+    command line refuses the saved file, and the picture stays on the last spec that built."""
+    doc.select(RAMUH)
+    shared = next(p.name for p in doc.loaded().palettes if p.shared)
+    _pick(doc, shared)
+    doc.hue_spin.setValue(60.0)                    # the row is OFF: it states an intent, splices nothing
+    assert doc.result().built and doc.result().changed == 0
+    before = _img(doc, "tex.part0")
+    doc.row_enabled.setChecked(True)
+    res = doc.result()
+    assert not res.built and "SHARED palette" in res.refusal
+    assert doc.sha_edit.text() == ""
+    assert "REFUSED" in doc.build_note.text() and res.refusal in doc.build_note.text()
+    assert doc.build_note.property("state") == "error"
+    assert _img(doc, "tex.part0") == before
+    path = doc.save_spec()                         # a refused spec still saves: the CLI gets the last word
+    assert path and "refuses" in doc.spec_status.text()
+    capsys.readouterr()
+    rc = cli.main(["summon-reskin", "plan", path, "--from", doc._from_path])
+    cap = capsys.readouterr()
+    assert rc == 2 and "REFUSED" in cap.err and res.refusal in cap.err
+    doc.ack_shared.setChecked(True)                # the acknowledgement the refusal asked for
+    assert doc.result().built and doc.result().changed > 0
+    assert "REFUSED" not in doc.build_note.text() and doc.sha_edit.text() == doc.result().sha_out
+
+
+def test_a_value_lift_on_a_zero_headroom_row_refuses_until_acknowledged(doc, capsys):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    assert doc.loaded().palette("creature.part0").headroom == 0
+    doc.val_spin.setValue(1.2)
+    assert not doc.result().built and "ZERO HEADROOM" in doc.result().refusal
+    doc.ack_headroom.setChecked(True)
+    assert doc.result().built
+    doc.val_spin.setValue(3.0)                     # builds, and the self-check's blow-out gate FAILS
+    res = doc.result()
+    assert res.built and not res.ok and res.failing
+    assert "self-check FAILS" in doc.build_note.text() and res.failing[0] in doc.build_note.text()
+    assert doc.build_note.property("state") == "error"
+    path = doc.save_spec()
+    capsys.readouterr()
+    rc = cli.main(["summon-reskin", "build", path, "--from", doc._from_path, "--out",
+                   str(doc.t_stage), "--no-previews"])
+    cap = capsys.readouterr()
+    assert rc == 1 and "REFUSING TO STAGE" in cap.err, "the CLI refuses to stage what the tab flagged"
+
+
+# ================================================================================ the spec file ===
+NOTE = 'the "cold" pass \\ second part, with an e-acute: é'
+
+
+def test_the_saved_spec_plans_to_the_sha256_the_tab_shows(doc, capsys):
+    """THE PARITY FENCE: the file Save writes, run through `summon-reskin plan`, reports the output
+    sha256 the tab reported -- because the tab built from that very text."""
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(120.0)
+    doc.sat_spin.setValue(0.8)
+    _pick(doc, "creature.part1")
+    doc.hue_to_radio.setChecked(True)
+    doc.hue_spin.setValue(200.0)
+    doc.note_edit.setText(NOTE)
+    doc.note_edit.editingFinished.emit()
+    shown, gates = doc.sha_edit.text(), doc.result().gate_line
+    assert len(shown) == 64 and shown != doc.loaded().sha256
+    path = doc.save_spec()
+    assert path == str(doc.t_spec) and doc.t_asked and doc.t_asked[0][0] == "save"
+    assert Path(path).read_text(encoding="utf-8") == doc.result().text
+    assert b"\r" not in Path(path).read_bytes()
+    assert doc.save_btn.text() == "Save spec" and "Saved" in doc.spec_status.text()
+    assert _target_row(Path(path).read_text(encoding="utf-8"), "creature.part1")["note"] == NOTE
+    RS.load_spec(path)                             # an ordinary spec: the kit's own loader takes it
+    capsys.readouterr()
+    rc = cli.main(["summon-reskin", "plan", path, "--from", doc._from_path])
+    out = capsys.readouterr().out
+    assert "reskin sha256  : %s" % shown in out
+    assert gates in out
+    # ...and the VERDICT is the same one: plan exits 1 exactly when the tab says the self-check fails
+    assert rc == (0 if doc.result().ok else 1), out
+    assert ("self-check FAILS" in doc.build_note.text()) == (rc == 1)
+
+    # a gentle edit (a uniform value scale keeps every ramp's light-to-dark order): passes both ways
+    for name in ("creature.part0", "creature.part1"):
+        _pick(doc, name)
+        doc.reset_btn.click()
+    _pick(doc, "creature.part0")
+    doc.val_spin.setValue(0.9)
+    assert doc.result().ok and doc.result().changed > 0
+    shown = doc.sha_edit.text()
+    assert doc.save_spec() == path
+    capsys.readouterr()
+    rc = cli.main(["summon-reskin", "plan", path, "--from", doc._from_path])
+    out = capsys.readouterr().out
+    assert rc == 0 and "reskin sha256  : %s" % shown in out, out
+
+
+def test_save_will_not_replace_a_file_this_session_does_not_own(doc, tmp_path):
+    doc.select(RAMUH)
+    foreign = tmp_path / "mine" / summonscan.default_spec_name(RAMUH)
+    foreign.parent.mkdir()
+    foreign.write_text("# somebody's finished spec\n", encoding="utf-8")
+    doc.spec_edit.setText(str(foreign))
+    doc.spec_edit.editingFinished.emit()
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(30.0)
+    assert doc.save_spec() == ""
+    assert "already exists" in doc.spec_status.text() and doc.spec_status.property("state") == "error"
+    assert foreign.read_text(encoding="utf-8") == "# somebody's finished spec\n"
+    assert doc.t_asked == [], "a refusal is said in the tab, not asked in a dialog"
+    assert not doc.run_action("plan") and doc.t_run.jobs == [], "...and no job runs on an unsaved spec"
+    assert doc.save_spec(ask=True) == str(doc.t_spec)       # Save as... asks, and the answer is a yes
+
+
+def test_open_continues_a_saved_spec_and_then_owns_it(app, tmp_path):
+    a = make_doc(tmp_path / "a")
+    a.show()
+    a.select(RAMUH)
+    shared = next(p.name for p in a.loaded().palettes if p.shared)
+    _pick(a, "creature.part0")
+    a.hue_spin.setValue(-40.0)
+    a.val_spin.setValue(0.9)
+    _pick(a, "creature.part1")
+    a.hue_to_radio.setChecked(True)
+    a.hue_spin.setValue(310.0)
+    _pick(a, shared)
+    a.row_enabled.setChecked(True)
+    a.ack_shared.setChecked(True)
+    a.sat_spin.setValue(1.3)
+    a.note_edit.setText(NOTE)
+    a.note_edit.editingFinished.emit()
+    path = a.save_spec()
+    assert path
+    b = make_doc(tmp_path / "b")
+    b.show()
+    b.select(RAMUH)
+    assert b.open_spec(path)
+    assert [r.key for r in b.model().rows] == [r.key for r in a.model().rows]
+    assert b.result().sha_out == a.result().sha_out and not b.model().dirty
+    assert b.spec_edit.text() == path and "Opened" in b.spec_status.text()
+    _pick(b, "creature.part1")                     # the editor shows the opened row, in its own form
+    assert b.hue_to_radio.isChecked() and b.hue_spin.value() == 310.0
+    b.hue_spin.setValue(300.0)
+    assert b.save_spec() == path, "an opened spec is this session's to rewrite"
+    a.close()
+    b.close()
+
+
+def _other_effect(t):
+    return t.replace("effect = %d" % RAMUH, "effect = %d" % SHIVA)
+
+
+def _orthogonality(t):
+    return t + '\n[reskin.orthogonality]\nrescore = "cam.toml"\n'
+
+
+def _other_sha(t):
+    at = t.index('expect_sha256 = "') + len('expect_sha256 = "')
+    return t[:at] + "0" * 64 + t[at + 64:]
+
+
+def _unknown_palette(t):
+    return t.replace('name = "creature.part0"', 'name = "creature.part9"')
+
+
+def _unknown_key(t):
+    return t.replace("[reskin]", "[reskin]\nmint_clut = true", 1)
+
+
+@pytest.mark.parametrize("mutate,says", [
+    (_other_effect, "spec for ef038"),
+    (_orthogonality, "does not edit"),
+    (_other_sha, "different container"),
+    (_unknown_palette, "does not declare"),
+    (_unknown_key, "could not be read"),
+])
+def test_open_refuses_a_spec_it_cannot_carry_whole(doc, mutate, says):
+    doc.select(RAMUH)
+    before = [r.key for r in doc.model().rows]
+    text = mutate(summonscan.spec_text(doc.loaded(), doc.model().rows))
+    doc.t_spec.parent.mkdir(parents=True, exist_ok=True)
+    doc.t_spec.write_text(text, encoding="utf-8")
+    assert not doc.open_spec(str(doc.t_spec))
+    assert says in doc.spec_status.text() and doc.spec_status.property("state") == "error"
+    assert [r.key for r in doc.model().rows] == before and doc.model().path == ""
+
+
+def test_a_hand_written_spec_opens_with_its_unnamed_palettes_off(doc):
+    """A spec that names one palette builds one; the rest come back OFF at identity, so opening it
+    adds no edit and saving it adds no gate."""
+    doc.select(RAMUH)
+    ld = doc.loaded()
+    doc.t_spec.parent.mkdir(parents=True, exist_ok=True)
+    doc.t_spec.write_text(
+        '[reskin]\neffect = %d\nexpect_sha256 = "%s"\n[reskin.defaults]\nsaturation = 0.5\n'
+        '[[reskin.target]]\nname = "creature.part0"\nhue_rotate = 25.0\n' % (RAMUH, ld.sha256),
+        encoding="utf-8")
+    hand = RS.build(RS.load_spec(doc.t_spec), str(doc.t_spec), None, blob=ld.blob).sha_out
+    assert doc.open_spec(str(doc.t_spec))
+    rows = {r.name: r for r in doc.model().rows}
+    assert rows["creature.part0"].hue_rotate == 25.0 and rows["creature.part0"].saturation == 0.5
+    assert all(not r.enabled for n, r in rows.items() if n != "creature.part0")
+    assert doc.result().sha_out == hand, "the opened rows build what the hand-written file builds"
+
+
+# ============================================================================== the CLI ladder ===
+def test_each_button_runs_the_cli_on_the_saved_spec(doc, tmp_path):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(75.0)
+    spec, frm, stage = str(doc.t_spec), doc._from_path, str(doc.t_stage)
+    head = [sys.executable, "-m", "ff9mapkit", "summon-reskin"]
+    assert doc.run_action("plan")
+    argv, kw = doc.t_run.jobs[-1]
+    assert Path(spec).is_file(), "the button saved the spec first"
+    assert argv == head + ["plan", spec, "--from", frm, "--out", stage]
+    assert all(not b.isEnabled() for b in doc.job_btns.values())
+    assert not doc.run_action("build"), "one job at a time"
+    doc.t_run.finish(0)
+    assert all(b.isEnabled() for b in doc.job_btns.values()) and "exit 0" in doc.spec_status.text()
+    for action in ("build", "verify"):
+        assert doc.run_action(action)
+        assert doc.t_run.jobs[-1][0] == head + [action, spec, "--from", frm, "--out", stage]
+        doc.t_run.finish(0)
+    assert doc.rehearse_chk.isChecked(), "Deploy rehearses unless the user unticks it"
+    assert doc.run_action("deploy")
+    assert doc.t_run.jobs[-1][0] == head + ["deploy", spec, "--from", frm, "--dry-run", "--out", stage]
+    doc.t_run.finish(0)
+    assert doc.run_action("revert")                # the rehearsal's own staging root, the CLI's law
+    assert doc.t_run.jobs[-1][0] == head + ["revert", spec, "--out", str(Path(stage) / "dry-run")]
+    doc.t_run.finish(0)
+    doc.rehearse_chk.setChecked(False)
+    doc.mod_browse_btn.click()
+    mod = str(tmp_path / "MOD")
+    assert doc.mod_edit.text() == mod
+    assert doc.run_action("deploy")
+    assert doc.t_run.jobs[-1][0] == head + ["deploy", spec, "--from", frm, "--root", mod, "--out", stage]
+    doc.t_run.finish(2)
+    assert "exit 2" in doc.spec_status.text() and doc.spec_status.property("state") == "error"
+    assert doc.run_action("revert")                # a revert's destination is history: never --root
+    assert doc.t_run.jobs[-1][0] == head + ["revert", spec, "--out", stage]
+    doc.t_run.finish(0)
+    # the shell's job runner reads "deploy" in a subject as a FIELD deploy and snapshots the project
+    for _argv, kw in doc.t_run.jobs:
+        assert "deploy" not in kw["subject"].lower() and "install to game" not in kw["subject"].lower()
+        assert kw["cwd"] == doc.kit
+
+
+def test_with_no_seam_the_command_is_the_bare_cli(app, tmp_path):
+    """In production the tab passes nothing the user did not say: the CLI resolves the install, the
+    staging root and the mod folder exactly as it does on the command line."""
+    d = make_doc(tmp_path, staging=None, from_path=None)
+    d.show()
+    d.select(RAMUH)
+    head = [sys.executable, "-m", "ff9mapkit", "summon-reskin"]
+    for action in ("plan", "build", "verify"):
+        assert d.job_argv(action, "x.toml") == head + [action, "x.toml"]
+    assert d.job_argv("deploy", "x.toml") == head + ["deploy", "x.toml", "--dry-run"]
+    assert d.job_argv("revert", "x.toml") == head + [
+        "revert", "x.toml", "--out", str(Path(RS.staging_root(RAMUH)) / "dry-run")]
+    d.rehearse_chk.setChecked(False)
+    assert d.job_argv("deploy", "x.toml") == head + ["deploy", "x.toml"]
+    assert d.job_argv("revert", "x.toml") == head + ["revert", "x.toml"]
+    d.close()
+
+
+def test_the_ladder_runs_end_to_end_in_a_temp_tree(doc, tmp_path, capsys, monkeypatch):
+    """Plan, Build, Verify, Deploy and Revert, each as the command the button builds, run for real:
+    first as a rehearsal, then as a real write into a TEMP mod folder. Never the live install."""
+    game = tmp_path / "GAME"                       # a real deploy resolves an install; it must be this
+    game.mkdir()                                   # one and never fall through to the machine's own
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.val_spin.setValue(0.9)
+    assert doc.result().ok and doc.result().changed > 0
+    sha = doc.sha_edit.text()
+
+    def go(action):
+        assert doc.run_action(action)
+        argv, _kw = doc.t_run.jobs[-1]
+        capsys.readouterr()
+        rc = cli.main(argv[3:])
+        cap = capsys.readouterr()
+        doc.t_run.finish(rc)
+        return rc, cap
+
+    rc, cap = go("plan")
+    assert rc == 0 and "reskin sha256  : %s" % sha in cap.out and "nothing written" in cap.out
+    rc, cap = go("build")
+    assert rc == 0 and "STAGED" in cap.out, cap.out + cap.err
+    rc, cap = go("verify")
+    assert rc == 0 and "VERIFY: PASS" in cap.out, cap.out + cap.err
+    rc, cap = go("deploy")
+    assert rc == 0 and "DRY RUN" in cap.out, cap.out + cap.err
+    mirror = _override(doc.t_stage / "dry-run" / "mod")
+    assert mirror.is_file() and _sha_file(mirror) == sha, "the rehearsal staged the container the tab showed"
+    rc, cap = go("revert")
+    assert rc == 0 and not mirror.exists(), cap.out + cap.err
+
+    mod = tmp_path / "MOD"
+    doc.rehearse_chk.setChecked(False)
+    doc.mod_edit.setText(str(mod))
+    rc, cap = go("deploy")
+    assert rc == 0 and "DEPLOYED" in cap.out, cap.out + cap.err
+    assert _sha_file(_override(mod)) == sha
+    rc, cap = go("revert")
+    assert rc == 0 and not _override(mod).exists(), cap.out + cap.err
+    assert not any(game.rglob("*")), "nothing was written into the (temp) install"
+
+
+# ============================================================================== a11y and style ===
+_WATCH = (QAbstractButton, QLineEdit, QComboBox, QAbstractSpinBox, QListWidget, QAbstractSlider)
+
+
+def _acc_name(wd) -> str:
+    iface = QAccessible.queryAccessibleInterface(wd)
+    return (iface.text(QAccessible.Text.Name) or "").strip() if iface is not None else ""
+
+
+def test_every_control_of_the_loaded_tab_announces_a_name(app, doc):
+    """The Workspace-wide a11y sweep only ever sees this tab's front door (it never picks an effect),
+    so the loaded detail is swept here."""
+    doc.select(RAMUH)
+    app.processEvents()
+    holes = []
+    for wd in doc.findChildren(QWidget):
+        if not isinstance(wd, _WATCH) or not wd.isVisible() or isinstance(wd, QScrollBar):
+            continue
+        if wd.objectName().startswith("qt_") or isinstance(wd.parentWidget(), (QComboBox, QLineEdit)):
+            continue
+        if not _acc_name(wd):
+            holes.append(f"{type(wd).__name__}#{wd.objectName() or '-'}")
+    assert not holes, f"controls with no screen-reader name: {holes}"
+
+
+def test_the_recolour_sliders_carry_a_focus_ring_rule():
+    from ff9mapkit.workspace import style
+    css = style.qss(pick_palette("dark"))
+    assert "QSlider#summonHue, QSlider#summonSat, QSlider#summonVal { border: 1px solid transparent" in css
+    assert "QSlider#summonHue:focus, QSlider#summonSat:focus, QSlider#summonVal:focus" in css
+
+
+def test_the_button_rows_wrap_instead_of_flooring_the_pane(doc):
+    """Five buttons in an HBox floor their card at their SUM. The job row is a flow: its floor is its
+    widest button. Structural on purpose -- offscreen lies about every width."""
+    doc.select(RAMUH)
+    lay = doc.job_btns["plan"].parentWidget().layout()
+    assert isinstance(lay, summonsdoc._FlowLayout) and lay.count() == 5
+    widest = max(b.sizeHint().width() for b in doc.job_btns.values())
+    assert lay.minimumSize().width() <= widest
+    assert lay.heightForWidth(widest + 4) > lay.heightForWidth(4000), "narrow wraps to more lines"
+
+
 # ================================================================================== the shell ===
 @pytest.fixture
 def win(app):
@@ -335,7 +866,7 @@ def win(app):
     w.close()
 
 
-def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, monkeypatch):
+def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, tmp_path, monkeypatch):
     """The call-site law: a tab the rail, the Home page and Ctrl-K do not reach is a tab nobody finds.
     And reaching it reads nothing -- the install is read on the user's own pick."""
     hit = []
@@ -354,8 +885,11 @@ def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, monkeypa
     assert sd.listw.count() > 0, "...but the list is up: it is the packaged names table"
     win.retheme(pick_palette("light"))                              # the tinted glyph re-renders, no crash
     assert sd.pal == win.pal
-    rewire(sd)
+    rewire(sd, tmp_path)
+    crumbs = []
+    monkeypatch.setattr(win.crumb, "set", lambda cs: crumbs.append([c.label for c in cs]))
     assert sd.select(RAMUH) and sd.loaded().effect == RAMUH
+    assert crumbs and crumbs[-1] == ["Ramuh (full)"], "the breadcrumb follows the effect shown"
     win.retheme(pick_palette("dark"))                               # ...and so does a loaded effect
     assert sd.loaded().effect == RAMUH and set(sd._tiles) == {"tex.part0", "tex.part1"}
 
