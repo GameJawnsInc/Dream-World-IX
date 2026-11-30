@@ -7242,6 +7242,19 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
                 "row it is being mapped onto" % (page.palette_name or page.name))
     who = ("`[[reskin.target]] %s` IN THIS SPEC" % ", ".join(targets) if targets else
            "the sibling this build composes onto")
+    if not t.ack_recoloured and not os.path.isfile(str(t.art_source)):
+        # THE FIRST PASS OF THE TWO-STEP: the row is written, the art is not made yet.  Nothing was
+        # rendered against anything, so do not say it was -- say what makes the file.
+        raise RepaintError(
+            "THE RECOLOURED-PALETTE REFUSAL, %s: %d of %s's %d entries are recoloured by %s, and `%s` "
+            "is not there yet (%s).  Art for this row has to be painted on an export of the "
+            "RECOLOURED row, not of the stock one -- the entries that moved are %s.  Build the CLUT "
+            "half first -- `summon-reskin build <spec> --clut-only` stages the recolour alone (by "
+            "hand: a build with EVERY [[reskin.texel]] row `enabled = false`) -- then export with "
+            "`--art-lane paint --from <staged container>` into that folder and paint the export."
+            % (t.name, len(moved), page.palette_name or page.name, len(live_row), who,
+               os.path.basename(t.art_source), t.art_source,
+               ", ".join(str(i) for i in moved[:12]) + (", ..." if len(moved) > 12 else "")))
     if not t.ack_recoloured:
         raise RepaintError(
             "THE RECOLOURED-PALETTE REFUSAL, %s: %d of %s's %d entries are recoloured by %s, and `%s` "

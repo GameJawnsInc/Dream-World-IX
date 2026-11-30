@@ -1550,6 +1550,35 @@ def test_build_clut_only_stages_the_recolour_alone_for_the_two_step(tmp_path, ca
     assert rc == 2 and "no [[reskin.target]]" in cap.err
 
 
+def test_the_recoloured_palette_refusal_does_not_call_missing_art_stock_rendered(tmp_path, capsys):
+    """THE FIRST PASS OF THE TWO-STEP.  The spec is written with its paint row pointing at the art the
+    two-step is about to make, so the file is not there.  The refusal said the file "was rendered
+    against the STOCK row" (run on Ramuh's bytes, AUTHOR-PASS.md 13).  It says the file is missing,
+    where it looked, and what makes it -- and it still names ``--clut-only``."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    to_come = tmp_path / "art-recoloured"                   # the re-export's folder: not made yet
+    spec = _two_step_spec(tmp_path, blob, to_come, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err, cap.out + cap.err
+    assert "is not there yet" in cap.err and "tex.part0.paint.png" in cap.err
+    assert to_come.as_posix() in cap.err.replace("\\", "/"), "it says where it looked"
+    assert "rendered against the STOCK row" not in cap.err
+    assert "--clut-only" in cap.err and "--art-lane paint --from" in cap.err
+    assert "acknowledge_recoloured_palette" not in cap.err, "that key cannot make a file"
+    # with art that IS there and IS stock-rendered, the old sentence is the true one
+    spec = _two_step_spec(tmp_path, blob, art, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "rendered against the STOCK row" in cap.err
+    assert "acknowledge_recoloured_palette" in cap.err
+
+
 def test_verify_clut_only_holds_the_recolour_alone_and_never_the_full_build(tmp_path, capsys):
     """``verify --clut-only`` (and ``plan --clut-only``) had no test of their own.  The flag re-derives
     the recolour ALONE and holds it to what ``build --clut-only`` staged under ``<stage>/clut-only``;
