@@ -85,6 +85,19 @@ def _box_fit(faces: Sequence[SO.Face], box: Tuple[int, int, int, int]) -> Tuple[
     return (n > 0 and (lo_u, hi_u, lo_v, hi_v) == box), n
 
 
+def box_twins(faces: Dict[int, list]) -> List[Tuple[int, int]]:
+    """Pairs of parts whose faces fill the SAME stored u,v rectangle.  The box test cannot tell such
+    parts apart: whatever row one part's faces fit, the other's fit too, under the same second pair.
+    It is a blind spot of the test, not a reading -- identity fits those rows as well."""
+    box = {}
+    for p, fs in faces.items():
+        us = [u for f in fs for u in f.uv[0::2]]
+        vs = [v for f in fs for v in f.uv[1::2]]
+        if us:
+            box[p] = (min(us), max(us), min(vs), max(vs))
+    return [(p, q) for p in sorted(box) for q in sorted(box) if p < q and box[p] == box[q]]
+
+
 def readings(P: int) -> List[Tuple[Tuple[int, ...], str]]:
     """Every reading scored: ``(pi, which second pair)``.  ``pi[p]`` is the entry part ``p`` draws with."""
     out = []
@@ -205,7 +218,7 @@ def check(log: Path, ef: int, roll: int = 0) -> List[dict]:
                 "log": log.name, "ef": ef, "cast": ci, "record": "%#x" % r.at, "P": r.P, "rows": n_rows,
                 "entries": [{k: v for k, v in e.items() if k != "rows"} | {"rows": len(e["rows"])} for e in ent],
                 "identity": score[ident], "identity_count_consistent": count_ok,
-                "other_part": other_part,
+                "other_part": other_part, "box_twins": [list(t) for t in box_twins(faces)],
                 "reversed": score[(tuple(reversed(range(r.P))), "entry")],
                 "best_other": best[1],
                 "best_other_reading": ("%s, second pair by %s" % (list(best[0][0]), best[0][1])) if best[0] else None,
@@ -235,6 +248,9 @@ def run(logs: Optional[Sequence[Path]] = None, roll: int = 0) -> dict:
         "rows": sum(r["rows"] for r in scored),
         "identity": sum(r["identity"] for r in scored),
         "other_part": sum(r["other_part"] for r in scored),
+        # ...of those, the rows in a record with no twin parts: a real other-part fit, were there one
+        "other_part_outside_twins": sum(r["other_part"] for r in scored if not r["box_twins"]),
+        "box_twin_records": sorted({"ef%03d %s" % (r["ef"], r["record"]) for r in scored if r["box_twins"]}),
         "reversed": sum(r["reversed"] for r in scored),
         "best_other": sum(r["best_other"] for r in scored),
         "frames": sum(r["frames"].get("frames", 0) for r in scored),
@@ -269,6 +285,10 @@ def _print(rep: dict) -> None:
     print("  THE BOX TEST: %d rows; the faces of the entry's own part fit %d, the faces of any other part fit %d; "
           "as readings: reversed %d, the best other reading per record %d"
           % (t["rows"], t["identity"], t["other_part"], t["reversed"], t["best_other"]))
+    if t["box_twin_records"]:
+        print("    ...of the other-part fits, %d are outside a record whose parts fill the same u,v rectangle (%s): "
+              "there the box cannot tell the parts apart" % (t["other_part_outside_twins"],
+                                                             ", ".join(t["box_twin_records"])))
     print("  THE FRAME CHECK: %d key-frames; the bound equals the headless run's on %d, bound and count on %d"
           % (t["frames"], t["frames_bound_equal"], t["frames_bound_and_count_equal"]))
 

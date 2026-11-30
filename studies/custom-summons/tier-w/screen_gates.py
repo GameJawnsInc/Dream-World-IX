@@ -1021,7 +1021,12 @@ def c9_cast_preruns() -> None:
 #: straddling the surface's edge and not scored)`` over the archived probe logs
 #: (18, 43, 10, 620, 597, 23, 24) until the `so-part` cast's two logs joined the archive on 2026-11-29
 #: (`part_cast.py`: Leviathan stock and marked, 21 reads each, every one in the census).
-PIN_GAME = (20, 45, 10, 662, 639, 23, 24)
+#: (20, 45, 10, 662, 639, 23, 24) until four more `so-part` logs joined it the same day (`SO-ORDER.md`
+#: section 14): Odin Short stock and marked (12 reads each, 11 in the census and 1 routed 15bpp) and
+#: Ramuh stock and marked (13 each, every one in the census) -- ef186 is an eleventh effect.  The two
+#: Tent logs of that section are in the folder and not in these counts: its sequence plays ef290
+#: pre-recorded, and that path logs no mesh row.
+PIN_GAME = (24, 49, 11, 712, 687, 25, 24)
 #: the falsifier's log and effect: Leviathan's stock cast of 2026-11-28 (the channel-D casts' log)
 GAME_FALSIFIER = ("sfxmeshprobe.channel-d-casts.2026-11-28.log", 179)
 #: THE OPEN CONTAINER the logs hold casts of (``open_container_cast.py``, ``RECENSUS.md`` section 11a):

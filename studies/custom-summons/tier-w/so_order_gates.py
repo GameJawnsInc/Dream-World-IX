@@ -1,4 +1,4 @@
-r"""THE ORDER CLAUSE, MEASURED -- `py so_order_gates.py` prints O0..O9 with PASS/FAIL.
+r"""THE ORDER CLAUSE, MEASURED -- `py so_order_gates.py` prints O0..O11 with PASS/FAIL.
 
 The ``so`` record's two arrays are "selected by the primitive's part byte".  The kit shipped the arity
 of that and called the order unmeasured.  ``so_order.py`` measured it by intervention through the user's
@@ -42,6 +42,17 @@ O10 THE CAST.  One multi-part picture painted through the kit and cast in game (
     offline pre-run of that build says DIRECT; and in the archived logs of both casts (stock control and
     mark) the game's draws read all four cells at 8bpp through CLUT (0,245) and at no other depth.  What
     no gate holds is the picture: the bands were read by eye, from the frames.
+
+O11 THREE MORE CASTS, AND TWO NOT MADE (``SO-ORDER.md`` section 14).  Odin's spear head (ef424), a Ramuh
+    reader that takes a non-zero second pair (ef186), and the two pages of the Tent that no draw reads
+    (ef290): each spec builds the container that was cast, on the default reading, with no key; each cell
+    refuses on ``single-part``; the offline pre-run says what was registered before the launch.  The logs:
+    Odin's two cells and Ramuh's one at 8bpp through their own entry's CLUT and at no other depth; on
+    Ramuh's record, where the box test cannot tell the parts apart, every row drawn with entry 0's CLUT
+    holds exactly the part-0 faces' count and sits displaced by entry 0's pair; the Tent's model is drawn
+    in both casts, every primitive above the top edge of the screen.  And what was NOT cast: the page
+    read at two depths (the build refuses it, and three archived casts show both reads), and the six
+    other never-read pages (each held by a gate that names the reason).
 
 ``py so_order_gates.py --wrong-world`` is the board shown failing: O3 is handed the mirrored-label runs
 as if they were the measurement and O5 the labels read backwards, and the board must exit 1 with both
@@ -101,14 +112,59 @@ PIN = {
     # O7 -- the game
     # (6 casts, 999 rows, reversed 265, frames 999 / 999 / 992 until the two casts of O10 joined the
     #  archive on 2026-11-29: ef179 twice more, 556 + 553 rows, every one the entry's own part's)
-    "log_containers": [179, 226, 424], "log_records": 4, "log_casts": 8, "log_rows": 2108,
-    "log_reversed": 806, "log_best_other": 806,
-    "log_frames": 2108, "log_frames_bound": 2108, "log_frames_exact": 2087,
+    # (8 casts, 2,108 rows, reversed 806, frames 2,108 / 2,108 / 2,087 until section 14's logs joined it
+    #  the same day: ef424 twice more (84 + 84 rows) and ef186 twice, a container the logs had not held
+    #  (279 + 283 rows over three records).  ef186 `0x2cd9c` is the first scored record whose two parts
+    #  fill the SAME stored u,v rectangle: the box test fits either part on all 46 of its rows, so it
+    #  cannot tell them apart there.  O11 holds that record by its primitive counts instead.)
+    "log_containers": [179, 186, 226, 424], "log_records": 7, "log_casts": 12, "log_rows": 2838,
+    "log_reversed": 852, "log_best_other": 852,
+    "log_frames": 2838, "log_frames_bound": 2838, "log_frames_exact": 2809,
+    "log_other_part": 46, "log_box_twins": ["ef186 0x2cd9c"],
     # O10 -- the cast
     "cast_sha": "d202e0b9368a", "cast_prerun": ("DIRECT", 263, 279),
     "cast_cells": ["cell.s0.x576_y256", "cell.s0.x576_y384", "cell.s0.x640_y256", "cell.s0.x640_y384"],
     "cast_reader": "GEOM 0xa0830 entry 1", "cast_read": (8, (0, 245)),
     "cast_logs": ("sfxmeshprobe.so-part-stock.2026-11-29.log", "sfxmeshprobe.so-part-mark.2026-11-29.log"),
+    # O11 -- three more casts: spec, effect, the container cast, each cell's reader, the read the log is
+    # held to, and the pre-run as (registered, got, frames changed, frames drawn)
+    "casts14": {
+        "odin": ("odin_part.toml", 424, "47b33e20b66a",
+                 {"cell.s0.x704_y256": "GEOM 0x2f9bc entry 1", "cell.s0.x704_y384": "GEOM 0x2f9bc entry 1"},
+                 (8, (0, 247)), ("DIRECT", "DIRECT", 44, 47)),
+        "ramuh-448": ("ramuh_part.toml", 186, "bbf48a7d48f2",
+                      {"cell.s0.x448_y384": "GEOM 0x2cdb4 entry 0"},
+                      (8, (0, 244)), ("DIRECT", "DIRECT", 23, 23)),
+        "tent": ("tent_part.toml", 290, "24f86823609a",
+                 {"cell.s0.x448_y256": "GEOM 0x11044 entry 0", "cell.s0.x448_y384": "GEOM 0x11044 entry 1"},
+                 None, ("NOTHING", "NOTHING", 0, 141)),
+    },
+    # Ramuh's record 0x2cd9c in the game's rows, per entry: the cell pair k puts its faces in, the frames,
+    # and of the rows whose bound lies inside that cell the primitive counts and the v bound
+    "ramuh_counts": {0: ((448, 384), (232, 255), [72], (129, 255)),
+                     1: ((448, 256), (233, 255), [62, 63, 64], (1, 127))},
+    "ramuh_faces": {0: 72, 1: 64},
+    # the Tent's model in the game's PRIM rows: primitives, frames, inside the 320x240 frame, above its top
+    "tent_prims": (11520, (43, 122), 0, 11520),
+    # THE FRAME TEST, CALIBRATED: every PRIM row of the effect (not the model's alone) as (rows, first
+    # vertex inside 320x240).  The two mark casts whose effect is on screen in the frames, then the Tent's.
+    "frame_test": {("odin", "mark", 424): (26077, 23297), ("ramuh-448", "mark", 186): (214282, 142124),
+                   ("tent", "stock", 290): (15963, 0), ("tent", "mark", 290): (16829, 4)},
+    # the page read at two depths, and where the archived Leviathan casts show both reads
+    "two_depths": ("leviathan-id9", "DRAWN AT ANOTHER DEPTH", ["acknowledge_drawn_conflict"]),
+    "two_depths_reads": [(4, (128, 244), (196, 238)), (8, (0, 249), (382, 385))],
+    "two_depths_logs": ("sfxmeshprobe.channel-d-casts.2026-11-28.log",
+                        "sfxmeshprobe.so-part-stock.2026-11-29.log", "sfxmeshprobe.so-part-mark.2026-11-29.log"),
+    # the eight pages no draw reads, and the keys the build asked for before it would build an edit there
+    "unread": ["ef186 cell.s0.x640_y384", "ef210 cell.id9.s0.x768_y256", "ef210 cell.s0.x704_y256",
+               "ef226 cell.id9.s0.x768_y384", "ef226 cell.id9.s0.x832_y384", "ef290 cell.s0.x448_y256",
+               "ef290 cell.s0.x448_y384", "ef508 cell.s0.x640_y256"],
+    "unread_ladders": {
+        "tent": [],
+        "ramuh-640": ["acknowledge_scroll_blit_destination"],
+        "fenrir-earth": ["acknowledge_spill", "acknowledge_render_target"],
+        "fenrir": ["acknowledge_spill", "acknowledge_scroll_blit_destination", "acknowledge_render_target"],
+    },
     # O8 -- the kit
     # 309 entries are stored; 308 are bindings.  Since 2026-11-29 the kit files the one entry the run
     # found UNREACHED apart (`reskin.SO_TABLE_ENTRIES`, `Attribution.past_table`), at every scope.
@@ -432,14 +488,20 @@ def o7_game() -> None:
     chk("casts scored", t["casts"], PIN["log_casts"])
     chk("rows drawn with an isolated entry's pair", t["rows"], PIN["log_rows"])
     chk("...that fit the faces identity predicts", t["identity"], PIN["log_rows"])
-    chk("...that the faces of ANY OTHER part fit, under either second pair (must be 0)", t["other_part"], 0)
+    chk("...that the faces of ANOTHER part fit too, under either second pair", t["other_part"],
+        PIN["log_other_part"])
+    chk("...outside a record whose parts fill the same stored u,v rectangle (must be 0)",
+        t["other_part_outside_twins"], 0)
+    chk("...the records where the box cannot tell the parts apart (O11 holds them by count)",
+        t["box_twin_records"], PIN["log_box_twins"])
     chk("...that fit the reversed reading", t["reversed"], PIN["log_reversed"])
     chk("...that fit the best other reading (summed per record and cast)", t["best_other"], PIN["log_best_other"])
     chk("key-frames compared with the headless run", t["frames"], PIN["log_frames"])
     chk("...where the game's bound is the headless run's", t["frames_bound_equal"], PIN["log_frames_bound"])
     chk("...and the primitive count too", t["frames_bound_and_count_equal"], PIN["log_frames_exact"])
-    worst = [r for r in rep["rows"] if r["rows"] and r["best_other"] >= r["identity"]]
-    chk("record-casts where another reading fits as many rows as identity", len(worst), 0)
+    worst = [r for r in rep["rows"] if r["rows"] and r["best_other"] >= r["identity"] and not r["box_twins"]]
+    chk("record-casts where another reading fits as many rows as identity, twin-part records aside",
+        len(worst), 0)
 
 
 # --------------------------------------------------------------------------- O8
@@ -602,6 +664,168 @@ def o10_cast() -> None:
         chk("...by ONE mesh, whose bound covers all four", len(keys), 1)
 
 
+# --------------------------------------------------------------------------- O11
+def _prim_rows(log: Path, ef: int):
+    """The game's PRIM rows of one effect: ``(frame, code, x, y)`` -- a primitive's first vertex on the
+    320x240 PSX frame.  The probe writes these on the pre-recorded path too, where it writes no mesh row."""
+    out = []
+    want = "PRIM,%d," % ef
+    with open(log, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.startswith(want):
+                p = line.rstrip("\n").split(",")
+                out.append((int(p[2]), int(p[4]), int(p[7]), int(p[8])))
+    return out
+
+
+def o11_more_casts() -> None:
+    import census_dirs as CDIR
+    import channel_d_verdict as CV
+    import part_cast_prerun as PCP
+    from ff9mapkit.summons import render_target as RT
+    root = SO.CORPUS / "repaint-w6b" / "so-part-casts"
+
+    def log_of(vehicle: str, kind: str) -> Path:
+        return _need(SL.LOGS / ("sfxmeshprobe.so-part-%s-%s.2026-11-29.log" % (vehicle, kind)))
+
+    # (a) each spec is the cast: default reading, no key, the pinned container; the licence is `so-part`'s
+    for vehicle, (name, ef, sha, cells, read, prerun) in PIN["casts14"].items():
+        spec_path = Path(_HERE) / name
+        spec = RP.load_spec(str(spec_path))
+        blob = SO.corpus()[ef].read_bytes()
+        rows = spec["reskin"]["texel"]
+        for r in rows:
+            _need(Path(r["source"]))
+        b = RP.build(spec, str(spec_path), blob=blob)
+        check = RP.self_check(b)
+        keys = sorted({k for r in rows for k, v in r.items() if k.startswith("acknowledge") and v})
+        got_readers, refused = {}, 0
+        for r in rows:
+            page = RP.texel_page(blob, r["name"], ef)
+            got_readers[r["name"]] = (page.bpp, page.depth_source, [x.who for x in page.hazards.readers])
+            try:
+                RP.texel_page(blob, r["name"], ef, channels=RP.READINGS["single-part"])
+            except RP.RepaintError as exc:
+                refused += int("DEPTH-UNKNOWN" in str(exc)
+                               and "declines the multi-part records' readers" in str(exc))
+        chk("%s: the spec builds the container that was cast, on the default reading, stating no key" % vehicle,
+            (ef, b.reading, all(g.ok for g in check.gates), b.sha_out[:12], keys),
+            (spec["reskin"]["effect"], RP.DEFAULT_READING, True, sha, []))
+        chk("...each cell read by its own entry's faces alone, at 8bpp, through the reader channel",
+            got_readers, {n: (8, "so-uv", [who]) for n, who in cells.items()})
+        chk("...and refused depth-unknown on `single-part`, the refusal naming the reading", refused, len(cells))
+        rep = json.loads(_need(root / vehicle / "prerun-all" / "prerun.json").read_text(encoding="utf-8"))
+        chk("...the offline pre-run of that build: (registered, got, frames changed, frames drawn)",
+            (rep["build_sha256"][:12], rep["expected"], rep["verdict"], rep["frames_changed"], rep["frames_drawn"]),
+            (sha,) + prerun)
+        if read is None:
+            continue
+        for kind in ("stock", "mark"):
+            casts = [c for c in CV.read_casts(log_of(vehicle, kind), ef) if c]
+            verdicts = [CV.judge(CV.score(casts[0], tuple(r["expect_cell"])), read[0], read[1])[0]
+                        for r in rows] if casts else []
+            chk("...%s log: one cast, every cell read at %dbpp through CLUT %s and at no other depth"
+                % (kind, read[0], read[1]), (len(casts), verdicts), (1, [CV.HOLDS] * len(rows)))
+
+    # (b) RAMUH'S RECORD BY COUNT.  Its two parts fill the same stored u,v rectangle, so the box test
+    #     cannot say which part drew which entry (O7).  The count can: 72 faces carry part byte 0, 64 carry
+    #     part byte 1.  Every row the game drew with entry k's pair INSIDE the cell pair k points at must
+    #     hold part k's face count.  (Entry 0's page and CLUT are also drawn with by other models, in
+    #     other cells, on the same frames: those rows are not this entry's and are counted apart.)
+    _blob, recs = recs_of(186)
+    rec = next(r for r in recs if r.at == 0x2CD9C)
+    faces = Counter(f.part for f in rec.faces)
+    chk("ramuh: the faces of record 0x2cd9c by part byte", dict(sorted(faces.items())), PIN["ramuh_faces"])
+    chk("...and its entries' second pairs: entry 0 moves v by 128, entry 1 by nothing",
+        [tuple(x) for x in rec.second], [(0, 128), (0, 0)])
+    for kind in ("stock", "mark"):
+        cast = [c for c in CV.read_casts(log_of("ramuh-448", kind), 186) if c][0]
+        for k, (cell, frames, counts, vbound) in PIN["ramuh_counts"].items():
+            tp, cw = rec.parts[k]
+            pair = [x for x in cast if x["src"] == "P" and (x["tpage"] & SO.TPAGE_MASK, x["clut"]) ==
+                    (tp & SO.TPAGE_MASK, cw)]
+            mine = []
+            for x in pair:
+                x0, y0, x1, y1 = CV.vram_rect(x["tpage"], x["u0"], x["u1"], x["v0"], x["v1"])
+                if x0 >= cell[0] and x1 < cell[0] + CV.CELL_W and y0 >= cell[1] and y1 < cell[1] + CV.CELL_H:
+                    mine.append(x)
+            other = PIN["ramuh_faces"][1 - k]
+            wrong = (sum(1 for x in mine if x["prims"] == other) if k == 0
+                     else sum(1 for x in mine if x["prims"] > PIN["ramuh_faces"][1]))
+            print("        %s log, entry %d: %d row(s) drawn with its pair, %d of them inside cell %s"
+                  % (kind, k, len(pair), len(mine), cell))
+            chk("...%s log, entry %d: rows inside cell %s -- their frames, primitive counts, v bound; rows "
+                "holding the OTHER part's count (must be 0)" % (kind, k, cell),
+                ((min(x["frame"] for x in mine), max(x["frame"] for x in mine)),
+                 sorted({x["prims"] for x in mine}),
+                 (min(x["v0"] for x in mine), max(x["v1"] for x in mine)), wrong),
+                (frames, counts, vbound, 0))
+
+    # (c) THE TENT.  The draw census reads neither cell, on any roll; the primitive census holds the
+    #     model's primitives sampling both.  The game's rows say both are right: the model is drawn, and
+    #     every primitive of it starts above the top edge of the frame.
+    ef = 290
+    drawn = [RT.drawn_depth(ef, tuple(r["expect_cell"]), r["expect_page_offset"])
+             for r in RP.load_spec(str(Path(_HERE) / "tent_part.toml"))["reskin"]["texel"]]
+    chk("tent: the draw census reads neither cell at any depth", drawn, [None, None])
+    prims = json.loads(_need(Path(CDIR.PRIMS[0])).read_text(encoding="utf-8"))
+    row = prims["rows"]["ef%03d" % ef]
+    sampled = row["sampled_cells"]
+    chk("...the primitive census: primitives sampling the two cells, and their frames",
+        (sum(c["prims"] for c in sampled.values()), sorted(sampled),
+         sorted({tuple(c["frames"]) for c in sampled.values()})),
+        (PIN["tent_prims"][0], ["x448_y256@8", "x448_y384@8"], [PIN["tent_prims"][1]]))
+    model_codes = {int(k, 16) for k in row["prim_codes"]}
+    for kind in ("stock", "mark"):
+        log = log_of("tent", kind)
+        chk("...%s log: mesh rows of ef290 (none: its own sequence plays it pre-recorded)" % kind,
+            sum(len(c) for c in CV.read_casts(log, ef)), 0)
+        mine = [r for r in _prim_rows(log, ef) if r[1] in model_codes]
+        inside = sum(1 for _f, _c, x, y in mine if 0 <= x < 320 and 0 <= y < 240)
+        chk("...%s log: the model's primitives, their frames, first vertex inside the frame, above its top edge"
+            % kind, (len(mine), (min(r[0] for r in mine), max(r[0] for r in mine)), inside,
+                     sum(1 for r in mine if r[3] < 0)), PIN["tent_prims"])
+
+    # ...and the frame test can say "inside": on the casts whose effect the frames show on screen it
+    # finds most primitives there, and on the Tent's whole effect -- model and particles -- next to none
+    for (vehicle, kind, eff), want in PIN["frame_test"].items():
+        every = _prim_rows(log_of(vehicle, kind), eff)
+        got = (len(every), sum(1 for _f, _c, x, y in every if 0 <= x < 320 and 0 <= y < 240))
+        chk("...the frame test on %s %s, every primitive of ef%03d: (rows, inside the frame) -- %.1f%%"
+            % (vehicle, kind, eff, 100.0 * got[1] / max(1, got[0])), got, want)
+
+    # (d) NOT CAST: the page read at two depths.  The build refuses the mark by name, and the archived
+    #     casts of that container already show both reads on the census's own frames.
+    vehicle, gate, stated = PIN["two_depths"]
+    rep = json.loads(_need(root / vehicle / "prerun-all-unkeyed" / "unkeyed.json").read_text(encoding="utf-8"))
+    chk("the page read at two depths: the build's refusal, and the one key it names",
+        ([r["gate"] for r in rep["refusals"]], rep["stated"]), ([gate], stated))
+    v = PCP.VEHICLES[vehicle]
+    page = PCP.unit(recs_of(v.effect)[0], v.effect, v.geom, v.entry)[0]
+    chk("...the draw census reads that page at", list(PCP.drawn(v.effect, page)), [4, 8])
+    for name in PIN["two_depths_logs"]:
+        res = CV.score([c for c in CV.read_casts(_need(SL.LOGS / name), v.effect) if c][0], tuple(page.cell))
+        got = sorted((g["bpp"], tuple(g["clut"]), tuple(g["inside_span"])) for g in res["reads"]
+                     if g["inside_frames"])
+        chk("...%s: reads INSIDE the cell, as (bpp, CLUT, frames)" % name.split(".")[1], got,
+            PIN["two_depths_reads"])
+
+    # (e) NOT CAST: the other never-read pages.  The eight, re-derived; and for each the tool laddered,
+    #     the keys the build asked for by name before it would build an edit there.
+    from ff9mapkit.summons import part_order as PO
+    unread = []
+    for ef in sorted(PO.EFFECTS):
+        blob = recs_of(ef)[0]
+        before = {p.name for p in RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS)[0]}
+        unread += ["ef%03d %s" % (ef, p.name) for p in RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)[0]
+                   if p.name not in before and not PCP.drawn(ef, p)]
+    chk("the pages `so-part` added that no draw of any roll reads", unread, PIN["unread"])
+    for vehicle, keys in PIN["unread_ladders"].items():
+        rep = json.loads(_need(root / vehicle / "prerun-all-unkeyed" / "unkeyed.json").read_text(encoding="utf-8"))
+        chk("...%s: the keys the build named, in order, before an edit there built" % vehicle,
+            (rep["stated"], rep["verdict"]), (keys, "BUILDS-WITH-%d-KEY(S)" % len(keys)))
+
+
 GATES = [
     ("O0", "THE INSTRUMENT -- the pinned plugin, the cast's request", o0_instrument),
     ("O1", "THE POPULATION -- the multi-part records, through the kit's reader", o1_population),
@@ -616,6 +840,8 @@ GATES = [
     ("O9", "THE PROMOTION, DERIVED TWICE -- two joins, and the scopes that must not have moved",
      o9_derived_twice),
     ("O10", "THE CAST -- one multi-part picture, painted through the kit and cast in game", o10_cast),
+    ("O11", "THREE MORE CASTS, AND TWO NOT MADE -- Odin, Ramuh, the Tent; the two-depth and never-read pages",
+     o11_more_casts),
 ]
 
 

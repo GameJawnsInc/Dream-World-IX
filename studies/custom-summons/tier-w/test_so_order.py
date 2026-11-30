@@ -135,6 +135,23 @@ def test_the_box_test_needs_faces_inside_the_bound_that_reach_all_four_edges():
     assert SL._box_fit(faces, (200, 100, 1, 37)) == (False, 0), "a bound that wrapped is no bound"
 
 
+def test_the_box_test_is_blind_where_two_parts_fill_the_same_rectangle_and_says_so():
+    """ef186 record 0x2cd9c's shape (`SO-ORDER.md` section 14.4): two parts whose faces span the same
+    stored u,v box.  Whatever row one part fits the other fits, so the record must be named as a twin
+    -- and a record whose parts differ by one texel must not be."""
+    lo, hi = 11, 113                                # a made-up rectangle, u and v alike
+    a = [SO.Face(0, 0x24, 0, (lo, lo, hi, lo, lo, hi)), SO.Face(0, 0x24, 0, (lo + 4, 29, 61, 29, lo + 4, 47))]
+    b = [SO.Face(0, 0x24, 1, (lo, lo, hi, hi, lo, hi))]
+    assert SL.box_twins({0: a, 1: b}) == [(0, 1)]
+    box = (lo, hi, lo, hi)
+    assert SL._box_fit(a, box)[0] and SL._box_fit(b, box)[0], "both parts fit the row: the test is blind"
+    c = [SO.Face(0, 0x24, 1, (lo, lo, hi - 1, hi, lo, hi))]
+    assert SL.box_twins({0: a, 1: c}) == [], "one texel narrower: the box tells them apart"
+    assert SL._box_fit(c, box)[0] is False
+    assert SL.box_twins({0: a, 1: b, 2: c}) == [(0, 1)]
+    assert SL.box_twins({0: a, 1: []}) == [], "a part with no face is no twin"
+
+
 def test_the_readings_scored_are_every_permutation_and_both_second_pair_rules():
     r2 = SL.readings(2)
     assert ((0, 1), "entry") in r2 and ((1, 0), "entry") in r2 and ((1, 0), "part") in r2

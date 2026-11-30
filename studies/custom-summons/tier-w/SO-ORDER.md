@@ -2,8 +2,10 @@
 
 **Status: measured, and PROMOTED AT THE EDIT SCOPE ONLY on the owner's word the same day (section
 11). ef130's seventh entry was fixed on a second yes (section 11, the last part), and one of the new
-pictures was cast in game on a third (section 13). Sections 1 to 10 are the measurement and the dry
-run as they were written, before anything in the kit moved; section 11 is what was then done.**
+pictures was cast in game on a third (section 13). Three more vehicles were cast the same day and
+two kinds of page were examined and not cast (section 14): 9 of the 85 new pages are cast, 76 are
+not. Sections 1 to 10 are the measurement and the dry run as they were written, before anything in
+the kit moved; section 11 is what was then done.**
 
 A container's `so` record carries two arrays of P entries: P `(tpage, CLUT)` pairs, then P second
 pairs (a texel displacement, u then v). The format note says both are "selected by the primitive's
@@ -21,7 +23,7 @@ takes second pair k.
 | The second array | pair k on all 286: both halves on 280, the v half alone on 6 (one model, section 5.5) |
 | The shipped part bytes | 654,534 primitives tied to their model's faces: identity explains all of them, the reversed reading 48,534, the best other reading per record 181,371 in sum |
 | A wrong world on purpose | the same check fails on 117 of 117 records |
-| In game | 999 rows from 6 casts of 3 containers (ef424 four times, ef179, ef226): **the faces of the entry's own part fit all 999, the faces of any other part fit 0** (section 6). With section 13's two casts in the archive: 2,108 rows from 8 casts, all 2,108 and 0 |
+| In game | 999 rows from 6 casts of 3 containers (ef424 four times, ef179, ef226): **the faces of the entry's own part fit all 999, the faces of any other part fit 0** (section 6). With section 13's two casts in the archive: 2,108 rows from 8 casts, all 2,108 and 0. With section 14's: 2,838 rows from 12 casts of 4 containers; the own part fits all 2,838, and another part also fits 46, all of them in the one record whose two parts fill the same u,v rectangle, where a box cannot tell them apart (section 14.4) |
 | Not measured | 9 records (22 slots) whose model the plugin does not draw (section 8) |
 
 Tools (all read and write `C:\gd\SCRATCH\summon-format` only; nothing is deployed):
@@ -32,7 +34,7 @@ Tools (all read and write `C:\gd\SCRATCH\summon-format` only; nothing is deploye
 | `so_order.py run [--roll N] [--caster enemy]` | the measurement: the plugin, headless, on edited SCRATCH copies |
 | `so_order_logs.py` | the archived in-game probe logs, held to the model's own faces |
 | `so_order_dryrun.py` | first the dry run of section 10; since the promotion, the second join the kit's is held to (section 11) |
-| `so_order_gates.py` | re-derives every figure here from the run's tables; O0 to O9 |
+| `so_order_gates.py` | re-derives every figure here from the run's tables; O0 to O11 |
 | `test_so_order.py` | the instrument on cases it could get wrong (no plugin, no corpus) |
 
 ## 1. Why this could be measured now
@@ -578,7 +580,8 @@ move.
 pages, licensed with no acknowledgement, on the evidence that a face is SUBMITTED with those bytes.
 When the promotion was made nothing had been cast for it: the measurement was held to archived
 logs on three containers (section 6), and no page among the 85 had been painted and looked at. One
-picture has been since (section 13); the other 81 pages have not.
+picture has been since (section 13), and three more vehicles after it (section 14): 9 pages cast, 76
+not.
 
 ## 12. Reproduce
 
@@ -587,8 +590,11 @@ py -I ../headless/sfx_host.py stage          # once: the install's plugin into t
 py so_order.py run --jobs 6                  # about 25 minutes; 287 plugin runs
 py so_order_logs.py                          # the archived logs
 py so_order_dryrun.py                        # about 20 minutes: every container at four scopes, two joins
-py so_order_gates.py                         # O0..O9
+py so_order_gates.py                         # O0..O11
 py -m pytest test_so_order.py -q
+py part_cast_prerun.py --vehicles            # the cast vehicles of sections 13 and 14, and their cells
+py part_cast_prerun.py --vehicle odin        # one vehicle's offline prediction (also ramuh-448, tent)
+py part_cast_prerun.py --vehicle fenrir --unkeyed    # what the build says, key by key (no render)
 ```
 
 A change to what the default edit surface reads moves every board and kit constant that describes
@@ -669,7 +675,7 @@ archive, and both are counts of the same thing: O7 (6 casts and 999 rows to 8 an
 `screen_gates` C10 (18 logs, 43 casts, 620 reads to 20, 45, 662; 0 missing before and after).
 
 **Limits.** One picture of one effect. 81 of the 85 new pages are uncast, and the 8 the draw census
-never reads would be the ones to distrust first.
+never reads would be the ones to distrust first. (Section 14 takes both up.)
 
 **Noticed while staging, not fixed.**
 
@@ -679,3 +685,254 @@ never reads would be the ones to distrust first.
 - The export scaffold's reader line says `GEOM 0xa0830` without the entry, and it does not write
   an `acknowledge_spill` line on the rows of a picture that spills; the build's refusal names it.
 
+## 14. Three more casts, and two that were not made (2026-11-29)
+
+Section 13 was one picture of one effect. This section widens it: which of the 24 containers the bench
+can reach, three more vehicles chosen for what they could get wrong, and what the kit says about the
+two kinds of page section 11 flagged (read at two depths; never read). The harness made the casts and
+this session read the frames. **The owner has not looked.** Every prediction below was committed
+(`777a7fbe`) before the first launch.
+
+### 14.1 The 24 containers, and what bench 30301 can cast
+
+The effect names are the stock sequences' own (`LoadSFX: SFX=...`). "Live" means the effect's stock
+player sequence asks for the camera, so the game plays it on the path the probe logs meshes on; any
+other effect is pre-recorded at this install's Battle Speed 5, and its frames show but its log holds
+`PRIM` rows only (no page, no CLUT).
+
+| | Containers | New pages |
+|---|---|---:|
+| A bench row existed, live | ef179 Leviathan (6), ef226 Fenrir, wind (2), ef424 Odin, short (2) | 10 |
+| A bench row existed, pre-recorded | ef130 Magic Hammer (5) | 5 |
+| Row added here, live | ef186 Ramuh (8) | 8 |
+| Row added here, pre-recorded | ef290 Tent (2) | 2 |
+| A row would cast it, live (summons; not added) | ef184 Atomos (2), ef210 Fenrir, earth (10), ef276 Ifrit (3), ef415 Ramuh, short (6), ef508 Fenrir, earth, short (3) | 24 |
+| A row would play it, pre-recorded (not added, not tried) | ef058 Earthquake (1), ef094 Death (2), ef154 LV5 Death (2), ef155 Lava Gun (3), ef237 Roulette (2), ef296 Dragon Breath (2), ef300 Earthquake, strong (1), ef387 Cherry Blossom (2), ef490 Dragon's Crest (2) | 17 |
+| Not from this bench | ef431, ef432, ef438, ef439: the death scenes of Valia Pira, Ozma, the Silver Dragon and the Nova Dragon (6, 4, 3, 6) | 19 |
+
+The last row is a judgement, not a measurement: those four effects are a boss dying, and the bench
+has a Goblin or a Fang and a cloned caster. A row would start the effect; whether it then draws what
+the boss's own death draws was not tried. The nine pre-recorded effects in the row above could be given
+mesh rows the way ef294 was (`open_container_cast.py`: a private folder holding the stock sequence with
+the camera asked for); several are enemy attacks and none was tried. Two rows were added to
+`rung8.field.toml`, "Stock Ramuh" (id 209) and "Stock Tent" (id 210), after the last row so no id
+moved.
+
+### 14.2 What was picked, and why
+
+| Vehicle | What it could get wrong |
+|---|---|
+| ef424 GEOM `0x2f9bc` entry 1, cells (704,256) + (704,384) | A second container, a two-entry record (Leviathan's has three). Entry 1's faces are the spear's head and entry 0's its shaft, so the frames can show the mark on one part and not the other. |
+| ef186 GEOM `0x2cdb4` entry 0, cell (448,384) | The first cast of a reader that takes a NON-ZERO second pair. Both entries name tpage (448,256); entry 0's pair is (0,128), so the cell the kit hands out is the one below the tpage's own. With the other entry's pair the faces would read (448,256) and the mark would show nothing. |
+| ef290 GEOM `0x11044` entries 0 and 1, cells (448,256) + (448,384) | Two of the eight pages no draw reads, and the only two of the eight that no gate holds (14.6). The two headless witnesses disagree about them (14.5). |
+
+### 14.3 Odin's spear (ef424): as predicted
+
+**Predicted** (`part_cast_prerun.py --vehicle odin`, build `47b33e20`): DIRECT, 44 of 47 frames change
+(f43-89, 33,640 pixels); the spear's head banded, its shaft stock. The build asks for no key at all:
+the two cells are one above the other in one column, and the spill statement is about columns.
+
+**In game**, row "Stock Odin Short": stock control (37 frames over 11.0 s), then the mark (43 over
+12.3 s); 4 of 4 harness checks each.
+
+| | Stock control | Mark |
+|---|---|---|
+| The spear's head (blade, hub, crossguard) | dark red | black and white bands |
+| Its shaft | red, with chevrons | the same |
+| The burst, the rocks, the smoke, the HUD | stock | stock |
+| Probe log, cell (704,256) | 8bpp through CLUT (0,247), f44-89, no other depth | the same |
+| Probe log, cell (704,384) | the same, f43-89 | the same, f42-89 |
+| Rows held to the model's faces (`so_order_logs.py`) | 84: the entry's own part fits 84, the other part 0 | 84: 84 and 0 |
+| Game bound = the headless run's, per key and frame | 84 of 84, count too | 84 of 84, count too |
+
+The spear is in view on eight mark frames (016 to 023, 4.9 to 6.9 s) and its head is banded on all
+eight; each was read at larger size, four of them beside a stock frame of the same moment. One thing
+off the prediction by a frame: the mark cast's log has a row on f42, and the census window starts at
+f43.
+
+### 14.4 Ramuh (ef186): the mark shows, and the box test is blind on its record
+
+**Predicted** (`--vehicle ramuh-448`, build `bbf48a7d`): DIRECT, 23 of 23 frames change (f233-255,
+790,456 pixels): the wall of light round the staff banded. No key.
+
+**In game**, row "Stock Ramuh": stock (104 frames over 28.6 s), then the mark (104 over 27.8 s); 4 of 4
+checks each.
+
+| | Stock control | Mark |
+|---|---|---|
+| The wall of light round the staff | blue, flame-edged | light and dark bands, on the four frames it is in view (067 to 070, 17.8 to 18.6 s) |
+| The staff, the green dome, the bolts, Ramuh, the HUD | stock | stock |
+| Probe log, cell (448,384) | 8bpp through CLUT (0,244), bound INSIDE the cell on f232-255, no other depth | the same |
+| Probe log, cell (448,256), the other entry's | 8bpp through CLUT (0,245), inside on f233-255 | the same |
+
+So the draws made with entry 0's CLUT read the cell entry 0's pair points at, and the draws made with
+entry 1's CLUT read the tpage's own cell. The census has (448,384) read on 23 frames, f233-255; the game
+has 24, from f232, in both casts.
+
+**A miss of the instrument, on the vehicle's own record.** `so_order_logs.py` scores a row only where
+the entry's page and CLUT are drawn with by nothing else, and holds it to the faces of each part. On
+record `0x2cd9c`:
+
+- entry 0's pair is NOT isolated (other models draw with tpage (448,256) and CLUT (0,244) too), so the
+  painted entry's rows are not scored at all;
+- entry 1's rows are scored, 23 in each cast, and the faces of BOTH parts fit all 23. The two parts'
+  faces fill the same stored rectangle (u 0-127, v 1-127), so a box cannot tell them apart.
+
+I picked this record for its two CLUTs and had not checked either point before the cast. What the log
+can still say about it is a count. 72 faces carry part byte 0 and 64 carry part byte 1:
+
+| Rows drawn with | whose bound lies inside | Stock cast | Mark cast | Primitives a row | v bound |
+|---|---|---:|---:|---|---|
+| entry 0's pair | (448,384) | 81 | 81 | 72, every row | 129-255: the stored 1-127, plus 128 |
+| entry 1's pair | (448,256) | 76 | 77 | 62 to 64 | 1-127 |
+
+No row inside (448,384) holds 64 primitives. That is the part-0 faces drawn with entry 0 and moved by
+pair 0, read off the game's own rows; it is a count, on one record, and it is the only thing here that
+separates the parts. On the two other records of this container that the box test can score
+(`0x2b838`, `0x8d6f8`) the entry's own part fits every row and the other part none (256 rows in the
+stock cast, 260 in the mark).
+
+With these logs in the archive the folder-wide box test reads 2,838 rows over 12 casts of 4 containers:
+the entry's own part fits all 2,838, another part fits 46, and all 46 belong to that one record.
+
+### 14.5 The Tent (ef290): nothing, as the draw census said, and why
+
+**Predicted.** The two headless witnesses disagree. The draw census (the raster port, which is what
+section 11 quotes and what the kit's tables hold) reads neither cell on any of four rolls, and draws no
+fragment of this container at all: every headless frame of ef290 is black. The primitive census (the
+plugin's own stream) holds 11,520 primitives of this model on f43-122 sampling exactly these two cells,
+flagged on screen. The registered prediction is the draw census's: NOTHING
+(`--vehicle tent`, build `24f86823`: 0 of 141 frames change). No key.
+
+**In game**, row "Stock Tent": stock (40 frames over 11.0 s), then the mark (39 over 10.5 s); 4 of 4
+each. The effect's own sequence plays it pre-recorded, so the log holds `PRIM` rows and no mesh row.
+
+| | Stock control | Mark |
+|---|---|---|
+| A tent, or any banded surface | none, on any frame | none, on any frame |
+| The effect otherwise | the scene dims, the camera moves in, the hit lands | the same |
+| Probe log, the model's primitives | 11,520 on f43-122 | 11,520 on f43-122 |
+| ...first vertex inside the 320x240 frame | 0 | 0 |
+| ...first vertex above its top edge | 11,520 (y from -282 to -58) | 11,520 (y from -250 to -38) |
+
+The frame test was held to casts whose effect is on screen: the same test finds 89.3% of the
+primitives of Odin's mark cast inside the frame and 66.3% of Ramuh's. Of the Tent's whole effect,
+model and particles together, it finds 0 of 15,963 (stock) and 4 of 16,829 (mark). A `PRIM` row
+carries a primitive's first vertex only, so "above the frame" is said of that vertex.
+
+**A hit, and what it does not mean.** Both witnesses were right about what they measure. The plugin
+does draw the model, with the primitives and on the frames the primitive census holds; in this cast
+every one of them starts above the top of the frame, so no fragment reaches the screen and the paint
+shows nothing. That is a fact about where this cast puts the tent (a command row aimed at one enemy,
+under this battle's camera), not about the bytes. A cast that puts the tent in frame would read these
+two pages, and nothing here tried one: the item used on the party, as the game uses it, was not cast.
+"No draw reads it" in the kit's tables means no draw on the headless stage; here the stage and the
+bench agree.
+
+### 14.6 The eight pages no draw reads: what the kit does with each
+
+Re-derived by building a zebra on each through the kit and stating a key only after the build refused
+naming it (`part_cast_prerun.py --unkeyed`; ef508 by a hand-built spec, below).
+
+| Page | Depth | What an edit meets |
+|---|---|---|
+| ef186 `cell.s0.x640_y384` | 8bpp | refused: SCROLL-BLIT DESTINATION. Its reader's faces sample only rows the program's own blit rewrites every frame from (640,256); the refusal names that source as the cell to paint. Builds with that one key. |
+| ef210 `cell.id9.s0.x768_y256`, `cell.s0.x704_y256` | 15bpp | the spill statement, then refused: RENDER TARGET (the 15bpp read samples the captured battle scene, never VRAM). Builds with that key. |
+| ef226 `cell.id9.s0.x768_y384`, `cell.id9.s0.x832_y384` | 15bpp | the spill statement, then SCROLL-BLIT DESTINATION, then RENDER TARGET: three keys. Also not exported on the default art lane (`direct15` only). |
+| ef508 `cell.s0.x640_y256` | 15bpp | cannot be built: its reader's picture also covers `cell.s0.x576_y256`, which the kit refuses as array-dual-depth, so the name-every-column gate cannot be satisfied. |
+| ef290 `cell.s0.x448_y256`, `cell.s0.x448_y384` | 8bpp | **nothing.** The build asks for no key. The plan does say it, in two of its 104 lines: "CHANNEL D here: 0 page(s) whose bytes the effect's draws read", and the dead-pad line's "the headless draw census saw no draw read this page". |
+
+Six of the eight are held by a gate that names the reason. The two that are not are the two cast in
+14.5. Fenrir's pair (ef226) was on the bench and was not cast: with three keys stated, a cast would
+have tested those gates, which have their own cast records, and not this licence.
+
+### 14.7 A page read at two depths: what the kit does, and why it was not cast
+
+ef179 `cell.id9.s0.x832_y384`, 8bpp, read by GEOM `0xae1c4` entries 0 and 1 through second pair
+(0,128). A zebra on it is refused at build, by name:
+
+> DRAWN AT ANOTHER DEPTH ... this page is 8bpp (so-uv) and the headless draw census saw this cell READ
+> at 4bpp (10558597 fragment(s) on the screen over 43 frame(s) ... through CLUT x128_y244) AND 8bpp
+> (3479 fragment(s) on the screen over 4 frame(s) ... through CLUT x0_y249).
+
+It builds with `acknowledge_drawn_conflict`. It was not cast, for three reasons. The new reader's own
+read is four frames long, about an eighth of a second, and the harness captures a frame about every
+quarter second. What a paint would put on screen is overwhelmingly the 4bpp picture, which is the
+drawn-conflict gate's premise and was cast on Fenrir (`fenrir_conflict.toml`). And the game has
+already answered the part that is this licence's: in all three archived casts of ef179 (the channel-D
+cast, and section 13's stock and mark) the probe log has a mesh inside that cell at 4bpp through CLUT
+(128,244) on f196-238 and another at 8bpp through CLUT (0,249) on f382-385. Both reads are there, on
+the census's frames, and the 8bpp one is the reader's.
+
+Of the other seven pages read at two depths, two refuse outright as same-bytes-two-depths (ef179
+`cell.s0.x512_y256`, ef415 `cell.id9.s0.x832_y256`) and five carry the drawn-conflict flag (ef184
+`cell.s0.x576_y256`, ef210 `cell.id9.s0.x320_y256` and `x320_y384`, ef276 `cell.id9.s0.x320_y256`,
+ef300 `cell.s0.x704_y256`). Only the one above was put through a build.
+
+### 14.8 Where the 85 stand
+
+| What the draws read of the page | Pages | Cast | Outcome |
+|---|---:|---:|---|
+| at its own depth, and no other | 69 | 7 | the paint shows where predicted (Leviathan 4, Odin 2, Ramuh 1) |
+| at its own depth and a second | 8 | 0 | 2 refuse outright, 6 are held by the drawn-conflict gate; one checked against archived logs |
+| never | 8 | 2 | the paint shows nothing (the Tent); the other 6 are held by a gate, one of them unbuildable |
+| **all** | **85** | **9** | **76 uncast** |
+
+### 14.9 What I looked at, and what I did not
+
+- **Frames, by eye.** Odin: a sheet of the 17 mark frames from 3.2 to 7.8 s over their stock partners,
+  four pairs at full size, and four more mark frames at half size. Ramuh: all 104 mark frames at small size on one sheet, the eight from
+  17.3 to 19.2 s over their stock partners, three pairs at larger size. Tent: sixteen stock frames
+  (every other one of 004 to 034), stock 019 to 034 and mark 016 to 034 at half size, and both casts
+  from 2.1 to 9.6 s at quarter size. Nothing else was read frame by frame. No gate holds a picture.
+- **Stock and mark are separate launches.** They are paired by seconds since the command, and the two
+  casts of a pair run up to 1.3 s apart (who acts first is the battle's), so a pair is the same moment
+  only roughly. The Tent's two casts met different enemies.
+- **Bands do not test depth.** As in section 13, the depth and the CLUT are the log's.
+- **Entry 1 of Ramuh's model was not painted**, so no frame shows the two entries apart; the count in
+  14.4 is the only per-part evidence on that record.
+- **Whether a repaint looks right is the owner's.** The frames are listed below.
+
+### 14.10 The install, and the evidence
+
+A hash manifest of `FF9CustomMap` and `Memoria.ini` was taken before the bench deploy
+(`install_manifest.py take`: 2,536 files). Each mark was deployed from a fresh staging root with no dry
+run in it, its ledger's destination read back, and reverted through that ledger before the next
+vehicle; the bench was reverted through `revert_deploy_30301.py`. `install_manifest.py check`: 0 gone,
+0 new, 0 changed. The harness closed the game after each of the six launches; no arm file and no
+`SpecialEffects` override are left, and 30301 is unregistered. The game-root `sfxmeshprobe.log` is the
+Tent mark cast's, archived.
+
+Evidence (SCRATCH `repaint-w6b\so-part-casts\`):
+
+| | |
+|---|---|
+| `<vehicle>\prerun-all\` | the offline prediction: `prerun.json`, `sheet.png` (`odin`, `ramuh-448`, `tent`) |
+| `<vehicle>\prerun-all-unkeyed\unkeyed.json` | what the build said, key by key (also `fenrir`, `fenrir-earth`, `ramuh-640`, `leviathan-id9`) |
+| `<vehicle>\casts\2026-11-29\stock\`, `mark\` | the frames, their times, the run's report and probe log |
+| `odin\casts\2026-11-29\` | `sheet-stock-over-mark-effect.png`, `pairs-stock-left-mark-right.png`, `mark-016-020-022-023.png` |
+| `ramuh-448\casts\2026-11-29\` | `sheet-mark.png`, `sheet-stock-over-mark-window.png`, `pairs-stock-left-mark-right.png` |
+| `tent\casts\2026-11-29\` | `sheet-stock-16.png`, `sheet-stock-019-034.png`, `sheet-mark-effect-large.png`, `sheet-stock-over-mark-effect.png` |
+| `install-before.json` | the manifest |
+| `..\capture-logs\sfxmeshprobe.so-part-{odin,ramuh-448,tent}-{stock,mark}.2026-11-29.log` | the six logs |
+
+**Gates.** `so_order_gates` O11 re-derives all of this offline: the three specs build the containers
+that were cast with no key, on cells that refuse on `single-part`; the pre-runs say what was
+registered; the logs hold (14.3 to 14.5, the count of 14.4 and the Tent's off-frame primitives
+included); the two-depth page refuses and the archived logs show both reads; the eight never-read
+pages and the keys each asked for. Pins that moved because six logs joined the archive: O7 (8 casts and
+2,108 rows to 12 and 2,838; it now pins the 46 rows another part also fits and requires every one of
+them to be in a record whose parts fill the same rectangle) and `screen_gates` C10 (20 logs, 45 casts,
+662 reads to 24, 49, 712; 0 missing before and after; the Tent's two logs hold no mesh row and are not
+in those counts).
+
+**Tools.** `part_cast_prerun.py` takes a vehicle and states a key only after the build refused naming
+it. `part_cast.py` takes its vehicle from `PART_CAST`. New: `install_manifest.py`,
+`part_cast_sheets.py`, and the specs `odin_part.toml`, `ramuh_part.toml`, `tent_part.toml`.
+
+**Noticed, not fixed.**
+
+- `summon-reskin export-art` prints "0 page(s) exported" for a container with no creature package
+  (ef424, ef290) although it wrote every scenery cell: the line counts creature parts only.
+- The primitive census's `on_screen` figure counts all 11,520 of the Tent's primitives. In the game
+  every one starts above the frame. It is not a visibility test and should not be read as one.

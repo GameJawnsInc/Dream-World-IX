@@ -128,6 +128,8 @@ VEHICLES: Dict[str, Vehicle] = {v.key: v for v in (
     Vehicle("fenrir", 226, 0x97B94, 1, CASTS_ROOT / "fenrir", extra=(RP.ACK_SCROLL_BLIT, RT.ACK_KEY),
             what="Fenrir: two 15bpp cells reached through second pair (0,128), read by no draw; two "
                  "gates of the kit's own hold them (a scroll-blit destination, the render target)"),
+    Vehicle("fenrir-earth", 210, 0x83C9C, 0, CASTS_ROOT / "fenrir-earth", extra=(RP.ACK_SCROLL_BLIT, RT.ACK_KEY),
+            what="Fenrir (earth): two 15bpp cells read by no draw; the render-target guard holds them"),
     Vehicle("leviathan-id9", 179, 0xAE1C4, 0, CASTS_ROOT / "leviathan-id9", extra=(RT.DRAWN_CONFLICT_KEY,),
             what="a page read at TWO depths (8bpp by these faces, 4bpp by another draw): the "
                  "drawn-conflict gate holds it"),
