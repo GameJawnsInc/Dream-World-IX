@@ -37,6 +37,13 @@
 >   multi-writer, spilling and multi-palette cells and a named refusal (carrying its measurement) for
 >   the ones no remedy touches: see [the scenery texel lane](#the-scenery-texel-lane-w6b-1) below.
 >
+> - **Retime in place (`summon-retime`)** — makes one phase of a stock cinematic longer or shorter
+>   by moving four clocks together: the effect program, the sequence, the camera's frame words and
+>   the install's text `Sequence.seq`. It is a narrow lever. Of the 372 stock effects two phases
+>   qualify: Bahamut's entrance, which was cast in game at +48 on 2026-07-26 and which the kit
+>   rebuilds byte for byte, and one phase of Ark, which has an offline engine run and no cast. See
+>   [Retime a stock summon in place](#retime-a-stock-summon-in-place--summon-retime).
+>
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
 > stdout/SCRATCH for reading, and *forking* one summon's structure into a brand-new effect
 > (`summon-inspect` / `summon-disasm` / `summon-fork`, the study's disassembly-only
@@ -1563,11 +1570,11 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 1. **Durations are never touched.** A camera's keyframe timing and the effect program's own phase
    thresholds are two clocks the original author kept aligned by construction — a content rescore
    moves neither. Any `duration` key (`focal.duration`, `camera_move.duration`,
-   `target_move.duration`) is refused outright. **No kit verb retimes a stock summon.** A retime
-   has to move the effect program's phase constants together with the camera and the sequence, and
-   those constants were derived by hand for one effect: Bahamut ef227, in the study record
-   (`studies/custom-summons/tier-w/W3-RETIME.md`). The refusal says so, and the same edit builds
-   with the duration left out.
+   `target_move.duration`) is refused outright. A duration is the length of one interpolation, not
+   a position on the timeline, and no kit verb changes one. To make a phase of the cinematic longer
+   or shorter there is [`summon-retime`](#retime-a-stock-summon-in-place--summon-retime), which
+   moves the phase's end and every keyframe after it and leaves durations alone too. The refusal
+   says so, and the same edit builds with the duration left out.
 2. **The container's byte length never changes.** A camera sub-file's length is fixed by the next
    id-2 directory entry, and the slack is 0–2 bytes corpus-wide — so the rescored block must
    re-serialise to *exactly* the stock length, or the build refuses rather than risk shifting the
@@ -1634,10 +1641,165 @@ the outlier with zero. That is why `acknowledge_dynamic_ops` exists and why its 
 out that only an in-game cast across *varied* battle conditions closes the question an offline gate
 cannot.
 
+## Retime a stock summon in place — `summon-retime`
+
+`summon-retime` makes one **phase** of a stock summon's cinematic longer or shorter. A phase is a
+stretch of the cinematic that the effect's own program runs as one state: Bahamut's entrance, for
+example, is a phase of 70 ticks (15 ticks to the second).
+
+```
+ff9mapkit summon-retime clocks   --ef 227                           # what can be retimed here
+ff9mapkit summon-retime scaffold --ef 227 --machine c0 --state 0 --out ef227_retime.toml
+ff9mapkit summon-retime plan     ef227_retime.toml                  # build in memory, print every gate
+ff9mapkit summon-retime build    ef227_retime.toml                  # stage locally
+ff9mapkit summon-retime verify   ef227_retime.toml                  # re-check what is staged, as bytes
+ff9mapkit summon-retime deploy   ef227_retime.toml                  # write the override into a mod folder
+ff9mapkit summon-retime revert   --ef 227                           # undo exactly what deploy wrote
+```
+
+### Which summons it works on
+
+Very few. Run over all 372 stock effects (`studies/custom-summons/tier-w/retime_corpus_check.py`):
+
+| | |
+|---|---|
+| effects whose program is a readable state machine | 12 of 372 |
+| phase boundaries in those 12 | 88 |
+| phases that pass every check made on the bytes | 3 |
+| of those, clean when run on the game's own effect engine | **2**: Bahamut (ef227) `c0` state 0, its entrance, and Ark (ef381) `c3` state 4 |
+
+`clocks` prints this per effect. Each phase is either `RETIMABLE`, with the scaffold command for it,
+or `no` with the reason. The reason given is the first check that failed: no camera keyframe near the
+boundary or one that trails it (51 phases), a program the kit cannot retune mechanically (21), no
+`WAIT` in the sequence that ends on the cut (12), a camera interpolation still running at the cut (1),
+and one phase that builds and is not clean (below). Ramuh, Shiva, Ifrit, Odin, Leviathan and the rest
+have no readable state machine at all, and `clocks` says so.
+
+**The third phase is the reason the engine is consulted.** Bahamut's `c0` state 2 passes every check
+the kit can make on the bytes. Run on the engine, the creature keeps moving at that phase's own rate
+for the added ticks, ends 384 units per added tick off its path, and stays there for the 96 frames
+until the next program takes over. That motion is a plain per-tick rate, so there is nothing in the
+container that marks it. The kit therefore carries a record of what the engine did with each phase
+(`retime.ENGINE_RECORD`, measured by `studies/custom-summons/tier-w/retime_kit_headless.py`).
+
+**For one phase the length matters.** Each row of the record lists the lengths that were run and a
+rule for the rest:
+
+| phase | rule | run clean | run not clean |
+|---|---|---|---|
+| Bahamut's entrance (`ef227` `c0` 0) | any length | 18 lengths, -18 to +96 | none |
+| Ark (`ef381` `c3` 4) | a multiple of 8 ticks | +24, +48, +72, +96 | -12, -6, +7, +12, +36 |
+| Bahamut `c0` 2 | none | none | -6, +7, +12, +24, +48 |
+
+Ark's phase leaves an emitter that fires every 8 frames. At any other length it fires out of step
+with stock for the 73 frames after the phase: one primitive more or fewer on about 19 of them, and
+nothing else. The rule was predicted from five runs and then held at four more.
+
+`plan` says whether the length asked for was run or is judged by the rule. A length the record does
+not call clean is refused unless the spec says `acknowledge_engine_record = true`.
+
+Relaxing the camera rule would not help on its own. Tried as an experiment, a cut placed at the phase
+boundary itself opened none of the 85 refused phases: 47 still stop at the program and 35 at the
+sequence.
+
+### Why a retime moves four things
+
+A cinematic runs on four clocks that its author kept in step. Lengthen a phase on one and the others
+drift, so one build moves all four:
+
+| | the clock | what moves |
+|---|---|---|
+| E1 | the effect **program** | the phase's threshold, and the reciprocals that scale its ramps to the phase's length |
+| E2 | the **sequence** stream | one byte: the `WAIT` whose span ends on the cut. Later ops follow, because time in the stream is a running sum |
+| E3 | the **camera** | the frame word of every keyframe at or after the cut, in each shot installed before it. No duration is touched |
+| E4 | the install's text **`Sequence.seq`** | one `Wait: Time=` line. The engine plays this effect's sounds, fades and damage cue from that file, not from the container |
+
+The container override goes to `<mod>/FF9_Data/SpecialEffects/ef###` and the text override to
+`<mod>/StreamingAssets/Data/SpecialEffects/ef###/Sequence.seq`. One ledger owns both, so one revert
+puts both back. The build needs the game install on every sub-verb, because the text is read from it.
+
+### The spec
+
+`scaffold` writes it. As written it changes nothing: `ticks = 0` is the identity.
+
+```toml
+[retime]
+effect  = 227
+machine = "c0"          # the program image, as `clocks` names it
+state   = 0             # the phase, as `clocks` numbers it
+ticks   = 48            # +N lengthens, -N shortens; 15 ticks are one second
+expect_sha256 = "..."   # the container this was derived against
+
+[retime.expect]         # GUARDS, not instructions: the build derives each again and refuses a mismatch
+threshold   = 69
+beat        = 82
+cut_tick    = 81
+lead        = -1
+wait_offset = 0x432
+wait_time   = 46
+shots       = "A"
+frame_words = 10
+
+[retime.text]
+expect_sha256     = "..."   # the install's Sequence.seq
+expect_wait_index = 2
+expect_wait_time  = 56
+```
+
+Four acknowledgements exist. `scaffold` writes each one as `false` only when the phase needs it, and
+the build refuses until you change it to `true`:
+
+- `[retime] acknowledge_engine_record`: the record does not call this length clean (no record, a
+  phase that is clean at no length, or for Ark a length that is not a multiple of 8). `scaffold`
+  writes what the record says above the line.
+- `[retime] acknowledge_dynamic_ops`: a camera op before the cut picks its block at run time, so that
+  block cannot be retimed.
+- `[retime] acknowledge_unread_programs`: another program started before the cut keeps its own time.
+- `[retime.text] acknowledge_uncoretimed`: the caster's own script (`PlayerSequence.seq`) has timed
+  beats after the boundary, and a retime does not move them.
+
+### What `plan` proves, and what it does not
+
+The self-check re-reads both clocks out of the **patched** bytes and holds them to a table of
+camera-versus-phase pairs taken from the stock bytes:
+
+- every changed byte is named, and none is a duration;
+- the container re-parses and every camera block survives the codec;
+- the patched program's threshold moved by exactly N, and each retuned ramp still ends on its stock
+  value;
+- every pair keeps its lead, and every pair after the cut moved by N on both clocks;
+- with the program edit left out, the same table drifts by N. This shows the check could have failed.
+
+It does not replay the phase tick by tick, and that gap is real: a motion the phase leaves running
+is invisible to every check above. The engine record covers it for the phases it lists. `plan` prints
+the record for the phase being built.
+
+The engine run is made outside the game, with the engine's random generator reset before every
+frame so that a longer phase cannot change later particles by drawing more random numbers. A clean
+phase is one whose retimed run equals the stock run frame for frame until the phase begins, and
+equals the stock run N frames later from the phase's end to the end of the effect, on the projection
+distance, the summon slot and bones, the creature's root, the view matrix and the primitives per
+frame. It runs the native layer only: sounds, fades and the damage cue come from the text sequence,
+which is not in that run, and it is not a picture.
+
+### What has been cast
+
+- **Bahamut's entrance at +48** was cast on 2026-07-26 from a hand-derived build
+  (`studies/custom-summons/tier-w/W3-RETIME.md`). The kit builds that container byte for byte from
+  the spec above (sha256 `692ec8cb…`), with the same text override.
+- **Ark has never been cast retimed.** Its clean record is the engine run alone.
+
+### With a recolour or a reframe
+
+A retime derives every site from the bytes it is handed. To put it on a container another lever
+built, pass that staged container with `--from` and set `expect_sha256` to its hash. The text
+override is the retime's alone, so the two levers' reverts do not collide on it; they do share the
+container file, and the ledger's revert guard handles the order.
+
 ## Orthogonality — proving a reskin and a rescore can ship on one container together
 
 The proof runs from the **reskin** side: its `self_check` rebuilds a **sibling** spec from its own
-TOML (a rescore, a repaint, or a study-only retime) and intersects its changed-offset set with the
+TOML (a rescore, a repaint, or the study's own retime spec) and intersects its changed-offset set with the
 reskin's own — an empty intersection is the proof that the two edits land in disjoint bytes and can
 ship together. The sibling is named in `[reskin.orthogonality]` (`rescore = "…"`, `repaint = "…"`,
 `retime = "…"`), resolved **relative to the spec file's own directory**, never the module's. A

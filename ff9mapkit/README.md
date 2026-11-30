@@ -66,7 +66,8 @@ First-time walkthroughs → [`docs/tutorials/`](docs/tutorials/README.md).
   `model-preview` / `model-reskin` / `model-deployed` / `model-export` / `playable-anims` ·
   `image-field` · summon transplants (experimental): `summon-export` / `summon-rig-ref` /
   `summon-import` / `summon-deploy` · recolour/reframe a stock summon in place:
-  `summon-reskin` / `summon-rescore` (`scaffold` / `plan` / `build` / `verify` / `deploy` / `revert`)
+  `summon-reskin` / `summon-rescore` (`scaffold` / `plan` / `build` / `verify` / `deploy` / `revert`) ·
+  retime one phase of a stock summon: `summon-retime` (`clocks`, then the same six)
 - **Overworld** — `world-terrain` / `world-reclaim` / `world-coast` / `world-transplant` /
   `world-water` / `world-island` / `world-forest` / `world-hill` / `world-mountain` /
   `world-entrance` / `world-encounters` and the rest of the `world-*` suite
