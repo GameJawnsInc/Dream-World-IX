@@ -3882,6 +3882,12 @@ def scaffold(effect: int, blob: Optional[bytes] = None, game=None,
             if p.shared:
                 L.append("acknowledge_shared = false")
         L.append("hue_rotate = 0.0")
+        # THE ABSOLUTE FORM, BESIDE THE DELTA.  The header recommends `hue_to`, and a row that states
+        # both refuses -- so the form the author is steered to used to cost a refusal first.  It is
+        # written as a comment at this row's own mean hue, in full precision (`repr`): that is the
+        # build's own origin, so switching it on is the identity until the number is moved.
+        L.append("# hue_to = %r    # the ABSOLUTE form, at this row's own mean hue: use it INSTEAD of "
+                 "the line above" % h)
         L.append("saturation = 1.0")
         L.append("value      = 1.0")
         if peak >= 31:

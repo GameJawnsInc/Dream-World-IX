@@ -703,6 +703,56 @@ def test_the_region_invariant_names_firstBlock_when_firstBlock_is_what_moved():
         RS.assert_region_invariant(blob, bytes(patched), "the F6 probe")
 
 
+def swap_in_hue_to(text: str) -> str:
+    """The scaffold with every row's commented ``hue_to`` switched ON in place of its ``hue_rotate``
+    line -- the one edit the comment invites.  Shared with the corpus check, which holds it to every
+    stock effect."""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        if (lines[i] == "hue_rotate = 0.0" and i + 1 < len(lines)
+                and lines[i + 1].startswith("# hue_to = ")):
+            out.append(lines[i + 1][2:].split("#")[0].rstrip())
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out) + "\n"
+
+
+def test_the_scaffold_writes_hue_to_beside_every_hue_rotate_at_identity():
+    """The scaffold's own header recommends ``hue_to``, and every row was emitted with
+    ``hue_rotate = 0.0`` -- so adding ``hue_to`` REFUSED (two spellings of one knob) until that line
+    was deleted.  Each row now carries the absolute form as a comment, at the row's own measured mean
+    hue and at full precision, so switching it on changes NOTHING until the number is moved."""
+    import tomllib as _toml
+    blob = build_synth_container()
+    text, pmap = RS.scaffold(999, blob=blob, source="(synthetic)")
+    lines = text.splitlines()
+    at = [i for i, ln in enumerate(lines) if ln == "hue_rotate = 0.0"]
+    rows = [i for i in at if lines[i + 1].startswith("# hue_to = ")]
+    assert len(rows) == len(pmap.palettes), "one commented hue_to per declared palette row"
+    assert len(at) == len(rows) + 1, "...and none under [reskin.defaults], which is not a row"
+
+    def build(t):
+        spec = _toml.loads(t)
+        for row in spec["reskin"]["target"]:               # every row ON: identity has to hold on all
+            row["enabled"] = True
+            if "acknowledge_shared" in row:
+                row["acknowledge_shared"] = True
+        return RS.build(spec, "?", blob=blob)
+
+    assert build(text).patched == blob, "as emitted: 0 changed bytes"
+    swapped = swap_in_hue_to(text)
+    assert "# hue_to = " not in swapped and swapped.count("\nhue_to = ") == len(rows)
+    b = build(swapped)
+    assert all(t.t.hue_to is not None for t in b.targets)
+    assert b.patched == blob, "hue_to at the row's own mean hue is the identity, exactly"
+    # the value is the build's own origin, not a rounded copy of it
+    for pal, i in zip(pmap.palettes, rows):
+        assert float(lines[i + 1][len("# hue_to = "):].split("#")[0]) == \
+            RS.palette_mean_hue(blob, pal)
+
+
 def test_the_scaffold_stops_emitting_acknowledge_texanim_and_prints_the_decoded_table():
     """W7 L2/L6.  A scaffold must not seed a key that does nothing, and an author reading it should
     see the CLIP TABLE -- not "TEXANIM ARMED (116 bytes)", which is exactly the opaque line that made
