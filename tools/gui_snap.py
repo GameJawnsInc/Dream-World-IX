@@ -103,6 +103,7 @@ class _Ctx:
         self.height = args.height
         self.campaign = getattr(args, "campaign", None)
         self.thumb_source = getattr(args, "thumb_source", None)
+        self.summon_ef = int(getattr(args, "summon_ef", 186) or 186)
         self.out = Path(args.out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.saved: list[Path] = []
@@ -1838,6 +1839,128 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
+SUMMON_STATES = ("guide", "nogame", "browse", "recolour", "selfcheck", "refused")
+#: reads the developer's OWN install, so it is never part of `all`: the PNG holds decoded stock art
+SUMMON_LOCAL_STATES = ("real",)
+
+
+def _load_summons_fixture():
+    """The Summons tab's container / read doubles live in tests/test_workspace_summons.py -- ONE owner
+    (a kit-authored synthetic container, zero game bytes), loaded by path. It imports its sibling test
+    modules as ``tests.*``, so the kit dir goes on sys.path first."""
+    import importlib.util
+    kit = str(REPO / "ff9mapkit")
+    if kit not in sys.path:
+        sys.path.insert(0, kit)
+    p = REPO / "ff9mapkit" / "tests" / "test_workspace_summons.py"
+    spec = importlib.util.spec_from_file_location("_summons_fixture", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _grab_summon_cards(ctx: _Ctx, name: str, sd) -> None:
+    """The detail pane's numbers (viewport against content floor, per card) and its two working cards
+    grabbed whole -- a knob row judged inside a window shot is the downscaled-review mistake."""
+    from PySide6.QtWidgets import QFrame
+    host = sd._scroll.widget()
+    cards = {c.title_label.text(): c for c in host.findChildren(QFrame) if hasattr(c, "title_label")}
+    floors = {t: c.minimumSizeHint().width() for t, c in cards.items()}
+    print(f"      detail viewport {sd._scroll.viewport().width()}px  content floor "
+          f"{host.minimumSizeHint().width()}px  cards {floors}")
+    _grab(ctx, f"{name}-detail", host)                               # the whole detail, unscrolled
+    for title, slug in (("Palettes and recolour", "palettes"), ("Spec and build", "spec")):
+        if title in cards and cards[title].isVisible():
+            _grab(ctx, f"{name}-{slug}", cards[title])
+
+
+def snap_summons(ctx: _Ctx, state: str) -> None:
+    """The Summons tab: its front door with the summon list up ('guide'), the no-install teach
+    ('nogame'), a loaded effect -- pages, palettes, camera shots ('browse'), a palette recoloured with
+    its page redrawn and the spec saved ('recolour'), an edit that builds but FAILS the kit's
+    self-check ('selfcheck': a wide hue turn on a noise palette inverts its light-to-dark order), and
+    the kit refusing a shared palette enabled with no acknowledgement ('refused').
+
+    The real Workspace builds the tab; the snap then swaps its seams for the test file's doubles and
+    reads on the inline lane, so no pinned surface reaches an install, opens a native dialog or stages
+    anywhere but the snap's scratch folder. The pictures are a synthetic container's (kit-authored
+    noise), served under Ramuh's id because the browser lists named effects.
+
+    'real' is the one exception and is never part of `all`: it reads --summon-ef out of the developer's
+    OWN install to judge the surface on real art, recolours its first palette, saves the spec to the
+    scratch folder and PRINTS the sha256 the tab shows -- so `summon-reskin plan <that spec>` can be
+    held to it. Its PNGs hold decoded stock art -- local only (the out dir is gitignored), never
+    committable."""
+    if state not in SUMMON_STATES + SUMMON_LOCAL_STATES:
+        raise ValueError(f"unknown summons state {state!r} "
+                         f"(know: {', '.join(SUMMON_STATES + SUMMON_LOCAL_STATES)})")
+    win = _make_win(ctx)
+    sd = win.summons_doc
+    win.tabs.setCurrentWidget(sd)
+    _settle()
+    if state == "guide":
+        _grab(ctx, "summons-guide", win)
+        _close(win)
+        return
+    scratch = ctx.out / ("_summons_real" if state == "real" else "_summons_fixture")
+    if scratch.exists():
+        shutil.rmtree(scratch, ignore_errors=True)                   # a prior run's spec must not leak in
+    scratch.mkdir(parents=True, exist_ok=True)
+    effect = ctx.summon_ef
+    if state == "real":
+        sd._sync = True                                              # the real read, on the inline lane
+        sd._ask_save_path = lambda suggested: str(scratch / Path(suggested).name)
+    else:
+        fx = _load_summons_fixture()
+        read = fx.sample_read()
+        if state == "nogame":
+            from ff9mapkit import config as _config
+            read.fail = _config.ConfigError("FF9 install not found")  # what production raises
+        fx.rewire(sd, scratch, read=read)
+        effect = fx.RAMUH
+    sd.select(effect)
+    _settle()
+    if state == "nogame":
+        _grab(ctx, "summons-nogame", win)
+        _close(win)
+        return
+    ld = sd.loaded()
+    if state == "real":
+        _grab(ctx, "summons-real", win)
+        _grab_summon_cards(ctx, "summons-real", sd)
+    if state in ("recolour", "selfcheck", "real") and ld.palettes:
+        sd.pal_list.setCurrentRow(0)
+        if state == "recolour":                                       # a uniform darken: passes every gate
+            sd.val_spin.setValue(0.7)
+            sd.sat_spin.setValue(0.85)
+        else:
+            sd.hue_spin.setValue(110.0)
+            sd.sat_spin.setValue(0.9)
+        _settle()
+        path = sd.save_spec()
+        res = sd.result()
+        print(f"      tab sha256 {res.sha_out}  ok={res.ok}  changed={res.changed}  spec {path}")
+        sd._scroll.ensureWidgetVisible(sd.editor)
+        _settle()
+        name = "summons-real-recolour" if state == "real" else f"summons-{state}"
+        _grab(ctx, name, win)
+        _grab_summon_cards(ctx, name, sd)
+    elif state == "refused":
+        shared = next(i for i, p in enumerate(ld.palettes) if p.shared)
+        sd.pal_list.setCurrentRow(shared)
+        sd.hue_spin.setValue(60.0)
+        sd.row_enabled.setChecked(True)                               # no acknowledgement: the kit refuses
+        _settle()
+        sd._scroll.ensureWidgetVisible(sd.build_note)
+        _settle()
+        _grab(ctx, "summons-refused", win)
+        _grab_summon_cards(ctx, "summons-refused", sd)
+    elif state == "browse":
+        _grab(ctx, "summons-browse", win)
+        _grab_summon_cards(ctx, "summons-browse", sd)
+    _close(win)
+
+
 def snap_drift(ctx: _Ctx, state: str) -> None:
     """The drift chip + the change list: "am I looking at what the game is running?"
 
@@ -2884,6 +3007,7 @@ def all_surfaces() -> list[str]:
             + [f"map:{s}" for s in MAP_STATES] + [f"world:{s}" for s in WORLD_STATES]
             + [f"models:{s}" for s in MODEL_STATES]
             + [f"sounds:{s}" for s in SOUND_STATES]
+            + [f"summons:{s}" for s in SUMMON_STATES]
             + [f"console:{s}" for s in CONSOLE_STATES]
             + [f"panes:{s}" for s in PANE_STATES]
             + [f"drift:{s}" for s in DRIFT_STATES]
@@ -2910,6 +3034,8 @@ def main() -> None:
                     help="map:* surfaces: the campaign.toml to open (default: examples/stolen-ember)")
     ap.add_argument("--thumb-source", default=None,
                     help="map:art: a warm thumbs cache dir to copy real_<id>.png art from")
+    ap.add_argument("--summon-ef", type=int, default=186,
+                    help="summons:real: the stock effect id to read out of YOUR install (default 186)")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list or not args.surfaces:
@@ -2938,6 +3064,8 @@ def main() -> None:
                 snap_models(ctx, rest)
             elif kind == "sounds":
                 snap_sounds(ctx, rest)
+            elif kind == "summons":
+                snap_summons(ctx, rest)
             elif kind == "console":
                 snap_console(ctx, rest)
             elif kind == "panes":

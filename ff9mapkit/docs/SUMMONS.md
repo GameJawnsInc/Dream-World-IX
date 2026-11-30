@@ -321,6 +321,29 @@ palette name. Every row carries `hue_rotate = 0.0` and, on the line under it, a 
 changes nothing. To use `hue_to`, delete the `hue_rotate` line, uncomment that one and move its
 number (a row that states both refuses).
 
+### In the Workspace — the Summons tab
+
+The same recolour, with the picture in front of you. Open the Workspace, go to **Assets → Summons**,
+and pick a summon. The tab reads that effect's container out of your install (a few seconds, once) and
+shows its texture pages, its palette rows and its camera shots. Nothing it decodes is written to disk.
+
+Pick a palette row under **Palettes and recolour** and move a knob. Each knob is one key of that row's
+`[[reskin.target]]` table: *In the build* is `enabled`, *Rotate by* / *Set to* are `hue_rotate` /
+`hue_to`, then `saturation`, `value`, the two acknowledgements and `note`. Every move rebuilds the spec
+in memory through the same builder the command line uses, and the pages redraw from the container that
+build returned. If the kit refuses the spec, the refusal is shown as the kit worded it and the pictures
+stay on the last spec that built.
+
+**Save spec** writes an ordinary `ef###_reskin.toml`, the file every command on this page takes. The
+`reskin sha256` in the tab is the line `summon-reskin plan` prints for that file. **Plan**, **Build**,
+**Verify**, **Deploy** and **Revert** run those commands on the saved spec and print their whole report
+in the Output panel. *Rehearse (dry run)* is ticked by default, so Deploy stages into a local mirror
+until you untick it; *Mod folder*, when filled in, is passed as `--root`.
+
+What the tab does not do: it edits palettes only. A spec with `[[reskin.texel]]` rows or an
+orthogonality table is not opened here (saving would drop them), the camera shots are read-only, and
+there is no preview of the cast itself. The look in game is still judged by casting.
+
 ### The spec schema
 
 `[reskin]` (one per spec):

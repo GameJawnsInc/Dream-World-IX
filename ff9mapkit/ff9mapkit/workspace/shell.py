@@ -76,6 +76,7 @@ from . import icons
 from .animframes import AnimFrameService
 from .modelsdoc import ModelsDoc
 from .soundsdoc import SoundsDoc
+from .summonsdoc import SummonsDoc
 from .thumbs import ModelThumbService, ThumbService
 from .widgets import (PlaceholderListWidget, install_wheel_guard, nameplate,
                       prose as widgets_prose, repolish, section)
@@ -963,6 +964,8 @@ class Workspace(QMainWindow):
             self.world_doc.retheme(pal)                       # the world atlas canvas + its tinted guide glyph
         if getattr(self, "sounds_doc", None) is not None:
             self.sounds_doc.retheme(pal)                      # its transport icons + guide glyph are tinted
+        if getattr(self, "summons_doc", None) is not None:
+            self.summons_doc.retheme(pal)                     # its page ground + guide glyph are tinted
         if getattr(self, "behavior_doc", None) is not None:
             self.behavior_doc.retheme(pal)                    # the stage canvas + guide glyph paint too
         if getattr(self, "cutscene_doc", None) is not None:
@@ -1784,6 +1787,12 @@ class Workspace(QMainWindow):
         self.sounds_doc = SoundsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                     on_setup=self._open_setup)
         self.tabs.addTab(self.sounds_doc, "Sounds")
+        # the summon pillar's front door: look inside a stock summon (texture pages, palettes, camera
+        # shots), decoded in memory from the user's own install. It reads NOTHING until the user picks
+        # an effect (the startup-spend law), and no decoded art is ever written.
+        self.summons_doc = SummonsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
+                                      on_setup=self._open_setup, on_change=self._summons_changed)
+        self.tabs.addTab(self.summons_doc, "Summons")
         # Phase 6b: Build & Deploy + Import folded in as documents (retiring the standalone tkinter apps).
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
@@ -1865,7 +1874,8 @@ class Workspace(QMainWindow):
             # share the Author rail.
             ("Author", [self.doc_scroll, self.map, self.behavior_doc, self.cutscene_doc,
                         self.place_doc, self.floorplan_doc]),
-            ("Assets", [self.import_field, self.trace_doc, self.models_doc, self.sounds_doc, self.battle]),
+            ("Assets", [self.import_field, self.trace_doc, self.models_doc, self.sounds_doc,
+                        self.summons_doc, self.battle]),
             ("State", [self.story_state, self.item_equip]),
             ("Ship", [self.build_deploy, self.coop_doc, self.world_doc]),
         ]
@@ -2494,6 +2504,9 @@ class Workspace(QMainWindow):
         v.addWidget(self._home_row("sound", "Sounds", "hear every FF9 music track and sound effect — "
                                    "name them, export one, swap in your own",
                                    [("Go to Sounds", lambda: self.tabs.setCurrentWidget(self.sounds_doc), False)]))
+        v.addWidget(self._home_row("summon", "Summons", "look inside a stock summon — its texture pages, "
+                                   "palettes and camera shots",
+                                   [("Go to Summons", lambda: self.tabs.setCurrentWidget(self.summons_doc), False)]))
         v.addWidget(self._home_row("save", "Save", "edit a real save's story flags / items / equipment "
                                    "(orthogonal state)",
                                    [("Open Save…", self._open_save, False)]))
@@ -4997,6 +5010,12 @@ class Workspace(QMainWindow):
         chain.reverse()
         return chain
 
+    def _summons_changed(self):
+        """The Summons tab showed another effect (or a state page): the breadcrumb names it. The tab
+        reads its install on a worker, so its selection lands after the tab change that set the crumb."""
+        if getattr(self, "crumb", None) is not None and self.tabs.currentWidget() is self.summons_doc:
+            self.crumb.set([bc.Crumb("summon", self.summons_doc.crumb_label())])
+
     def _on_tab_changed(self, _idx=None):
         """Keep the breadcrumb + chip truthful on EVERY tab. Content tabs (Editor/Map) restore the cached
         tree-driven journey▸campaign▸field▸object trail + the selected node's chip; each self-contained doc tab
@@ -5050,6 +5069,9 @@ class Workspace(QMainWindow):
             self._set_chip("model")
         elif w is self.sounds_doc:                 # the browser names its selection; nothing is edited
             self.crumb.set([bc.Crumb("sound", w.crumb_label())])
+            self._set_chip(None)
+        elif w is self.summons_doc:                # the browser names the effect it shows
+            self.crumb.set([bc.Crumb("summon", w.crumb_label())])
             self._set_chip(None)
         elif w is self.world_doc:                  # the atlas names its scanned folder; no edit chip
             self.crumb.set([bc.Crumb("world", w.crumb_label())])
@@ -5589,6 +5611,8 @@ class Workspace(QMainWindow):
             ("Go to Models", "view", lambda: self.tabs.setCurrentWidget(self.models_doc)),
             ("Go to Sounds (hear and name every sound)", "view",
              lambda: self.tabs.setCurrentWidget(self.sounds_doc)),
+            ("Go to Summons (look inside a stock summon)", "view",
+             lambda: self.tabs.setCurrentWidget(self.summons_doc)),
             ("Go to Build & Deploy", "view", lambda: self.tabs.setCurrentWidget(self.build_deploy)),
             ("Go to Import", "view", lambda: self.tabs.setCurrentWidget(self.import_field)),
             ("Go to Co-op", "view", lambda: self.tabs.setCurrentWidget(self.coop_doc)),
