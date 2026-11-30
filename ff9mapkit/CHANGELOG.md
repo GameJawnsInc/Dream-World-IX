@@ -5,6 +5,30 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-reskin` / `summon-rescore`: a revert acts only on the file its own deploy wrote
+Found casting tutorial 14's own example and deploying it over a live reskin
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 13).
+- **Two deploys of one container no longer undo each other out of order.** A camera edit composed over a
+  reskin that is already live makes two deploys of one file, each with its own revert. Run first, the reskin's
+  revert deleted the composed container, a file it never wrote; the camera's revert then put the reskin back
+  and left it live with both scripts spent. And a revert run a second time, after everything was unwound,
+  copied its backup back into the mod folder. A deploy now records the sha256 it wrote and its revert reads the
+  live file first: its own file it restores or deletes as before; a file that is already what was there before
+  the deploy prints `already reverted` and exits 0; anything else prints `NOT REVERTED`, is left as it stands,
+  and the script exits 1. Run by hand with `--force`, the revert script behaves as it did. A deploy made by an
+  earlier version carries no hash, and its revert is unchanged. In the right order nothing changes: the file
+  goes composed, reskin-only, gone.
+- **A failed luminance gate names every row under its floor.** It printed the three lowest rows, failing or
+  not, with no floor and no way on. It now states the floor (0.90), names every row under it and none over it,
+  and says to bring the hue back toward the row's own or leave the row at identity.
+- **THE RECOLOURED-PALETTE REFUSAL no longer says art that does not exist "was rendered against the STOCK
+  row".** On the first pass of the paint lane's two-step the paint file has not been made yet; the refusal
+  says so, where it looked, and that `build --clut-only` then `export-art --from` makes it.
+- **Tutorial 14 builds the container that was cast.** Its prose gave Phoenix's hues and no saturation, and
+  following it built a different reskin. It now carries the key row by row, says which rows cannot hold a cold
+  key and how `plan` shows that, and quotes the hash each step prints. A study test follows the tutorial on a
+  fresh scaffold and holds it to those hashes.
+
 ### Added — `summon-reskin`: four shortcuts for one whole edit of one summon
 The leftovers of `studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 6. None changes what a spec builds.
 - **`build --clut-only` — the recolour alone, from the spec as it stands.** A paint row on a palette the same

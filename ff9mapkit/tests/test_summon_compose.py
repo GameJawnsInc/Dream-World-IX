@@ -468,6 +468,80 @@ def test_a_composed_deploy_over_a_live_reskin_unwinds_in_order(tmp_path, capsys,
     assert not live.exists()
 
 
+def _reskin_then_composed(tmp_path, monkeypatch):
+    """Both deploys of one file, the reskin first: ``(live file, the reskin's ledger revert, the
+    camera's, the reskin-only bytes, the composed bytes)``."""
+    _game(tmp_path, monkeypatch)
+    blob = build_both_container()
+    spec, ef = _write(tmp_path / "specs", blob)
+    rs = tmp_path / "specs" / RESKIN
+    rs_stage, cam_stage, mod = tmp_path / "stage-reskin", tmp_path / "stage-camera", tmp_path / "MOD"
+    assert cli.main(["summon-reskin", "deploy", str(rs), "--from", str(ef), "--out", str(rs_stage),
+                     "--root", str(mod), "--no-previews"]) == 0
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(cam_stage),
+                     "--root", str(mod)]) == 0
+    return (mod / "FF9_Data" / "SpecialEffects" / "ef999",
+            rs_stage / "revert_summon_repaint_ledger_999.py", cam_stage / "revert_summon_camera_999.py",
+            RP.build_spec(RP.load_spec(rs), str(rs), blob=blob).patched, _build(spec, blob).patched)
+
+
+def _revert(script: Path, *argv):
+    import subprocess
+    import sys
+    assert script.is_file(), script
+    return subprocess.run([sys.executable, str(script)] + list(argv), capture_output=True, text=True)
+
+
+def test_the_reskins_revert_leaves_a_container_another_deploy_laid_over_it(tmp_path, capsys,
+                                                                             monkeypatch):
+    """OUT OF ORDER.  With the composed container live over the reskin, the reskin's revert used to
+    DELETE it -- a file it never wrote -- and exit 0.  The camera's revert then put the reskin back,
+    and both scripts were spent with an override still live.  Run on Phoenix's real bytes in a scratch
+    mod folder on 2026-11-30 (AUTHOR-PASS.md 13).  A revert acts on a file only when it is the file
+    its own deploy wrote; here it says whose it is not, changes nothing and fails."""
+    live, rs_revert, cam_revert, reskin_only, composed = _reskin_then_composed(tmp_path, monkeypatch)
+    capsys.readouterr()
+
+    for dry in ((), ("--dry-run",)):
+        p = _revert(rs_revert, *dry)
+        assert p.returncode == 1, p.stdout + p.stderr
+        assert "NOT REVERTED" in p.stdout and "not the file this deploy wrote" in p.stdout
+        assert _sha(composed)[:12] in p.stdout and _sha(reskin_only)[:12] in p.stdout
+        assert "--force" in p.stdout and "complete" not in p.stdout
+        assert live.read_bytes() == composed, "nothing was deleted"
+
+    # in order it unwinds as before, and the reskin's revert is good for the file once it is its own
+    assert _revert(cam_revert).returncode == 0 and live.read_bytes() == reskin_only
+    p = _revert(rs_revert)
+    assert p.returncode == 0 and "deleted" in p.stdout and not live.exists()
+
+
+def test_a_spent_revert_run_again_puts_nothing_back(tmp_path, capsys, monkeypatch):
+    """A revert script stays on disc after it has run.  Run a SECOND time after the whole stack was
+    unwound, the camera's revert used to copy its backup -- the reskin-only container -- back into the
+    mod folder: an override nobody deployed, with no revert left for it.  Now a file that is already
+    what it was before the deploy is reported as reverted, and one that is neither is left alone."""
+    live, rs_revert, cam_revert, reskin_only, _composed = _reskin_then_composed(tmp_path, monkeypatch)
+    capsys.readouterr()
+
+    assert _revert(cam_revert).returncode == 0 and live.read_bytes() == reskin_only
+    p = _revert(cam_revert)                                  # at once: the file IS what was there before
+    assert p.returncode == 0 and "already reverted" in p.stdout, p.stdout
+    assert live.read_bytes() == reskin_only
+
+    assert _revert(rs_revert).returncode == 0 and not live.exists()
+    p = _revert(rs_revert)                                   # absent, as before that deploy
+    assert p.returncode == 0 and "already reverted" in p.stdout and not live.exists()
+
+    p = _revert(cam_revert)                                  # the whole stack is gone: put nothing back
+    assert p.returncode == 1 and "NOT REVERTED" in p.stdout and "absent" in p.stdout, p.stdout
+    assert not live.exists(), "a spent revert resurrected the reskin-only container"
+
+    # --force is the old behaviour, asked for by name
+    p = _revert(cam_revert, "--force")
+    assert p.returncode == 0 and live.read_bytes() == reskin_only
+
+
 def test_the_camera_scaffold_names_the_two_keys(tmp_path):
     """An author meets the composition where they start: the scaffold says how the camera edit ships
     in one container with a recolour or a repaint."""

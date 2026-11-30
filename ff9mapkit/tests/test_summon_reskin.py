@@ -846,6 +846,39 @@ def test_self_check_blowout_gate_FAILS_on_an_over_bright_knob_and_refuses_the_st
     assert not c.ok
 
 
+def _luma_gate(blob: bytes, hue: float):
+    b = RS.build(_spec(blob, [{"name": "creature.part%d" % i, "hue_rotate": hue} for i in range(5)]),
+                 "t", blob=blob)
+    c = RS.self_check(b)
+    return b, c, next(g for g in c.quality if "luminance ordering" in g.name)
+
+
+def test_a_failed_luminance_gate_names_every_row_under_its_floor_and_what_to_do():
+    """The gate that stops a cold key on a fire ramp printed ``min Spearman rho`` and the three
+    lowest rows -- failing or not -- with no floor and no way on.  An author keying thirteen palettes
+    to one hue met it three rows at a time (tutorial 14 on Phoenix, AUTHOR-PASS.md 13).  A failure
+    now states the floor, names EVERY row under it and no row over it, and says what clears it."""
+    blob = build_synth_container(npart=5)
+
+    b, c, g = _luma_gate(blob, 120.0)                       # all five under the floor
+    under = [t for t in b.enabled if t.result.luma_rho < RS.LUMA_RHO_FLOOR]
+    assert len(under) == 5 and not g.ok and not c.ok
+    assert "the floor is 0.90" in g.detail and "5 row(s) are under it" in g.detail
+    tail = g.detail.split("under it:", 1)[1]
+    assert all(("%s %.3f" % (t.name, t.result.luma_rho)) in tail for t in under)
+    assert "leave the row at identity" in g.detail and "mean H" in g.detail
+
+    b, c, g = _luma_gate(blob, 60.0)                        # one under, four over
+    under = [t.name for t in b.enabled if t.result.luma_rho < RS.LUMA_RHO_FLOOR]
+    assert under == ["creature.part3"] and not g.ok
+    tail = g.detail.split("under it:", 1)[1]
+    assert "creature.part3" in tail and not any(("creature.part%d" % i) in tail for i in (0, 1, 2, 4))
+
+    # a passing gate reads exactly as it did
+    b, c, g = _luma_gate(blob, 0.0)
+    assert g.ok and g.detail.startswith("min Spearman rho 1.0000 (") and "floor" not in g.detail
+
+
 def test_self_check_blowout_gate_PASSES_when_only_a_few_ceiling_entries_clip():
     """Not a tripwire on ANY clip: a handful of already-at-the-ceiling entries is normal and must
     still pass, with the census REPORTED rather than hidden."""

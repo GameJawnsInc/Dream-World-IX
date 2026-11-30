@@ -1550,6 +1550,119 @@ def test_build_clut_only_stages_the_recolour_alone_for_the_two_step(tmp_path, ca
     assert rc == 2 and "no [[reskin.target]]" in cap.err
 
 
+def test_the_recoloured_palette_refusal_does_not_call_missing_art_stock_rendered(tmp_path, capsys):
+    """THE FIRST PASS OF THE TWO-STEP.  The spec is written with its paint row pointing at the art the
+    two-step is about to make, so the file is not there.  The refusal said the file "was rendered
+    against the STOCK row" (run on Ramuh's bytes, AUTHOR-PASS.md 13).  It says the file is missing,
+    where it looked, and what makes it -- and it still names ``--clut-only``."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    to_come = tmp_path / "art-recoloured"                   # the re-export's folder: not made yet
+    spec = _two_step_spec(tmp_path, blob, to_come, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err, cap.out + cap.err
+    assert "is not there yet" in cap.err and "tex.part0.paint.png" in cap.err
+    assert to_come.as_posix() in cap.err.replace("\\", "/"), "it says where it looked"
+    assert "rendered against the STOCK row" not in cap.err
+    assert "--clut-only" in cap.err and "--art-lane paint --from" in cap.err
+    assert "acknowledge_recoloured_palette" not in cap.err, "that key cannot make a file"
+    # with art that IS there and IS stock-rendered, the old sentence is the true one
+    spec = _two_step_spec(tmp_path, blob, art, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "rendered against the STOCK row" in cap.err
+    assert "acknowledge_recoloured_palette" in cap.err
+
+
+def test_verify_clut_only_holds_the_recolour_alone_and_never_the_full_build(tmp_path, capsys):
+    """``verify --clut-only`` (and ``plan --clut-only``) had no test of their own.  The flag re-derives
+    the recolour ALONE and holds it to what ``build --clut-only`` staged under ``<stage>/clut-only``;
+    the full build staged beside it is a plain ``verify``'s.  Each fails on its own container and on
+    no other, and neither needs the paint art the other half of the two-step has yet to make."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part1")
+    px = bytearray(RP.read_indexed_png(art / "tex.part1.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part1.png")
+    spec = _two_step_spec(tmp_path, blob, art, art)       # the paint row is still on STOCK-coloured art
+    stage = tmp_path / "stage"
+    alone = stage / "clut-only" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    full = stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    def verify(*flags):
+        return _run(["summon-reskin", "verify", str(spec), "--from", str(ef), "--out", str(stage)]
+                    + list(flags), capsys)
+
+    # PLAN: the recolour's report and no texel lever's, and nothing written
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--clut-only"], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "creature.part0" in cap.out and "plan only -- nothing written." in cap.out
+    assert "COMPOSING --" not in cap.out and "tex.part1" not in cap.out
+    assert not stage.exists()
+
+    # nothing staged yet: it fails on the manifest it looks for, under its OWN root -- and it gets
+    # that far although the spec as it stands refuses (the paint row is on stock-coloured art)
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "VERIFY: FAIL" in cap.out, cap.out + cap.err
+    assert "no build manifest" in cap.out and str(stage / "clut-only") in cap.out
+    rc, cap = verify()
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err
+
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--clut-only", "--no-previews"], capsys)[0] == 0
+    rc, cap = verify("--clut-only")
+    assert rc == 0 and "VERIFY: PASS" in cap.out, cap.out + cap.err
+    assert "MATCHES the rebuild" in cap.out and "COMPOSING --" not in cap.out
+    assert not full.exists(), "a --clut-only verify staged nothing, and the full build is not there yet"
+
+    # the rest of the two-step, so both builds sit side by side
+    art2 = tmp_path / "art-recoloured"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(alone), "--art-lane",
+                 "paint", "--out", str(art2)], capsys)[0] == 0
+    spec = _two_step_spec(tmp_path, blob, art2, art)
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--no-previews"], capsys)[0] == 0
+    assert verify()[0] == 0 and verify("--clut-only")[0] == 0
+    assert full.read_bytes() != alone.read_bytes()
+
+    # each verify is held to ITS container: damage one, and only its own verify fails
+    def flip(path):
+        good = path.read_bytes()
+        bad = bytearray(good)
+        bad[-1] ^= 0xFF
+        path.write_bytes(bytes(bad))
+        return good
+
+    good = flip(alone)
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "DIVERGES" in cap.out and "VERIFY: FAIL" in cap.out
+    assert verify()[0] == 0, "the full build's verify does not read the recolour-alone stage"
+    alone.write_bytes(good)
+
+    good = flip(full)
+    assert verify()[0] == 1
+    assert verify("--clut-only")[0] == 0, "the recolour-alone verify does not read the full build"
+    full.write_bytes(good)
+
+    # and it is a REBUILD, not a re-read: move the recolour in the spec and the staged one is stale
+    spec.write_text(spec.read_text(encoding="utf-8").replace("hue_rotate = 40.0", "hue_rotate = 80.0"),
+                    encoding="utf-8")
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "DIVERGES" in cap.out
+
+
 def test_a_composed_build_stages_the_recolours_previews_too(tmp_path, capsys):
     """`build` on a spec with both tables staged the repainted pages' previews and none of the
     recolour's -- the before/after of a palette that has no texel row was only in `plan --previews`.

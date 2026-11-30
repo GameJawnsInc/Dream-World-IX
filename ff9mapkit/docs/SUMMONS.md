@@ -279,6 +279,17 @@ script or manifest of a deploy that is live; the command prints that folder, and
 `revert <spec> --out <staging root>/dry-run` rehearses the revert. A plain `revert` only ever undoes
 a real deploy. The same holds for `summon-rescore`.
 
+**A revert acts only on the file its own deploy wrote.** The deploy records the sha256 it wrote, and
+the revert reads the live file before it restores or deletes anything. If the file is already what
+was there before the deploy (or absent, when nothing was), it prints `already reverted` and exits 0,
+so a revert can be run again safely. If the file is anything else it prints `NOT REVERTED`, says
+whose file it is not, changes nothing and exits 1. That happens when a later deploy of the same
+effect was laid over this one (a camera edit composed over a reskin that was already live: revert
+the later one first), or when a revert whose work is long done is run again after everything under
+it was taken out too. The revert script is a standalone file in the staging root; run by hand with
+`--force` it restores or deletes whatever is there, as it did before it checked. A deploy made
+before this rule carries no hash and its revert behaves as it always did.
+
 **`--brief` — the short report.** `plan`, `build`, `verify` and `deploy` print the whole record: the
 derivation, every palette and page, every gate with its measurement. On a real spec that is a few
 hundred lines. Add `--brief` to read the same build for one question — what did the edit do, and did
@@ -1688,7 +1699,10 @@ ff9mapkit summon-rescore revert ramuh_rescore.toml
 - The two specs may name each other (`[reskin.orthogonality] rescore = "…"` on the reskin). Each
   gate rebuilds the other's own edit on stock, so neither rebuilds itself.
 - If the reskin is already deployed by itself, the composed deploy replaces it and keeps the
-  reskin-only file as its backup. Revert the camera spec first, then the reskin.
+  reskin-only file as its backup. Revert the camera spec first, then the reskin: the file goes
+  composed, reskin-only, gone. In the other order the reskin's revert finds a file it did not write,
+  prints `NOT REVERTED` and changes nothing (it used to delete the composed container, after which
+  the camera's revert put the reskin back and left it live).
 
 It refuses, each by name, and builds nothing:
 
@@ -1726,8 +1740,10 @@ the top of the camera report is the staged reskin's, and it is labelled as such.
 
 Both routes build the same bytes. On Ramuh ef186 (five palettes, three texel pages, two focal
 keyframes) each builds `00d82c089d7a…`, the container that was cast on 2026-11-29;
-`studies/custom-summons/tier-w/author_pass_gates.py` holds them equal on a fresh export. The
-composed route has not itself been cast, and did not need to be. A reskin built `--from` a staged
+`studies/custom-summons/tier-w/author_pass_gates.py` holds them equal on a fresh export. A
+composed build was cast on 2026-11-30: Phoenix ef211, `17b6dcb630bd…`, tutorial 14's own example,
+beside a stock control and the reskin alone, and deployed over the reskin while it was live
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 13). A reskin built `--from` a staged
 rescore (the hand route in the other order) has not been tried.
 
 ## Byte-identity acceptance — how this promotion is held to the study's own proof

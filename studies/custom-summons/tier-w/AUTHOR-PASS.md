@@ -14,7 +14,9 @@ fixed here, two more in the docs only, and one was fixed on master by another se
 pass. The seven left are listed with a proposal each. One of the seven, the compose that needs no
 pinned hash, was built the next day and closes findings 2 and 18 (section 11). The rest of section 6,
 all but the retime, was then taken as one batch of eight (section 12). The retime is the one item
-still open.
+still open. Section 13 then cast tutorial 14's own example (Phoenix), ran the composed deploy over a
+live reskin and the paint lane's two-step on real bytes, and found ten more things, one of them a
+revert that could delete another deploy's file.
 
 **The look is not judged.** The harness made the casts and this session read the frames listed in
 section 4. The owner has not looked.
@@ -347,7 +349,9 @@ was made. `author_pass_gates.py` (A1 to A6) re-exports the art, stamps it and re
 routes: 6 of 6. Its falsifier: the same spec with the composition declined builds `a1b234d2fd69...`,
 the camera edit on stock. Tutorial 14's own example was also run: `phoenix_rescore.toml` composed on
 `phoenix_reskin.toml` builds `17b6dcb630bd...` on the cast-proven reskin `4daab8ade693...`, 2,375
-bytes from stock. That composition has never been cast.
+bytes from stock. That composition has never been cast. (Wrong as written, see section 13.1: those
+bytes are W5's "combined-v2", cast and approved by the owner on 2026-07-26. What had not been cast
+was a build of them by this route; that was done on 2026-11-30, section 13.)
 
 **Deploy and revert**, against the three revert-safety fixes of 2026-11-29:
 
@@ -385,6 +389,7 @@ and an unknown key (those pass either way).
 
 - No cast, and no deploy into the shared install. The composed container is the one already cast.
 - The composed deploy over a live reskin was not run on real bytes, only through the synthetic test.
+  (Run on the install on 2026-11-30: section 13.4.)
 - A pose edit, a container with runtime-chosen camera ops, and a reskin with a co-transform or
   spill row were not composed. The compose reads none of those differently, but none was tried.
 - The full kit suite, and the tier-w boards that read neither lane (`screen_gates`, `drawn_gates`,
@@ -541,8 +546,335 @@ else in the table ran on the final code.
 - `build --clut-only` was run on Ramuh by hand: it stages `af3d48eb04f9...`, the recolour alone.
   The export and the rebuild that follow it were run through the CLI on a synthetic container only;
   on Ramuh they run through the library (`author_pass_gates.py`). `verify --clut-only` has no test
-  of its own.
+  of its own. (Both done on 2026-11-30: section 13.6.)
 - Whether the two cases the art guard now accepts are the right two is a reading of the old rule's
   reason, and it is this session's reading. The guard is one commit, `99b55cdf`; board gate A7 and
   its test rest on it and would go with it. `--clut-only` does not depend on it.
 - Printing each law once in the default report (above).
+
+## 13. Tutorial 14's own example, cast; the compose route on real bytes (2026-11-30)
+
+Section 11 left three things undone on real bytes: a cast of tutorial 14's Phoenix composition, a
+composed deploy over a reskin that is already live, and the paint lane's two-step through the CLI.
+This section does the three. 13.1 was written and committed before the game was started.
+
+### 13.1 The prediction, written before the first launch
+
+**What is cast.** `phoenix_rescore_composed.toml` (new: the one edit of `phoenix_rescore.toml` plus
+the two compose lines) on `phoenix_reskin.toml`. It builds
+`17b6dcb630bd66ba39589af6fc047bc87e86cea0fe07a5d813293b096c7c1338`, 2,375 bytes from stock: 2,374
+in eleven scenery palettes and one in the camera block. The reskin alone is `4daab8ade693...`.
+Three launches on bench 30301, row "Stock Phoenix", one change each: stock, the reskin alone, the
+composition.
+
+**What the prediction rests on.** The stock cast of 2026-11-28 (the cast battery's set 1 probe
+log) and two headless runs made today, stock and composed (`headless/sfx_host.py run`). Headless
+stock was first held to that log: the focal distance agrees on all 395 logged frames from f47 to
+f454, the view matrix on 388 of them. Frame numbers are the effect's own. From the two Ramuh casts
+of section 4 the effect runs about 15 frames a second and its frame 0 falls about 3 s after the
+command is committed, so "f133" is about 12 s into a capture. Those two numbers are estimates.
+
+**The camera.** One byte moves: shot A's only focal keyframe, distance 384 to 288.
+
+| Effect frames | Stock focal distance | Edit | About, in a capture |
+|---|---|---|---|
+| before f47 | 300 (the battle's camera) | the same | to 6 s |
+| f47 to f132 | 512 | 512 | 6 s to 12 s |
+| f133 to f171 | eases 508 down to 387 | eases 506 down to 293, lower than stock on every frame | 12 s to 14.5 s |
+| f172 to the hand-back (f455 in the stock log) | 384 | 288 | 14.5 s to 33 s |
+| after the hand-back | 300 | 300 | |
+
+So the two casts frame alike until f132. From f172 on, everything the effect draws is three
+quarters of its stock size about the middle of the screen (288 / 384), and that holds to the end
+of the cinematic. The view matrix does not change on any frame: the camera stands where it stood.
+
+**The colours.** Eleven palettes carry changed bytes. The stock cast reads ten of them:
+
+| Palette | Key | Read in the stock cast | About | Size of the read |
+|---|---|---|---|---|
+| `x32_y244` | 250 | f97 to f234, 4bpp, page (448,256) | 9.5 s to 18.5 s | 76,855 prims |
+| `x176_y244` | 250, a tint (S 0.09) | f78 to f121 | 8 s to 11 s | 4,950 |
+| `x112_y244` | 250, a tint (S 0.20) | f133 to f439, sprites | 12 s to 32 s | 157,410 |
+| `x0_y242` | 250 | f131 to f465, 8bpp, page (448,256) | 11.5 s to 34 s | 67,149 |
+| `x0_y248` | 250, a tint (S 0.09) | f123 to f189 | | 241 |
+| `x0_y245` | 240 | f147 to f189, sprites | | 310 |
+| `x0_y247`, the fire field | 280 | f235 to f284, 8bpp, page (704,256) | 18.5 s to 22 s | 52,416 |
+| `x80_y244` | 280 | f235 to f360, 4bpp, page (640,256) | 18.5 s to 27 s | 78,144 |
+| `x144_y244` | 250 | f301 to f360, 4bpp, page (768,256) | 23 s to 27 s | 12,846 |
+| `x160_y244` | 250 | f362 to f448, sprites | 27 s to 33 s | 210,226 |
+
+`x0_y243` is recoloured and no draw of the stock cast reads it.
+
+Left alone, and read: the six creature palettes (f109 to f360), so **the bird keeps its fire
+colours in every frame**; the two warm-locked palettes `x0_y246` (f123 to f189) and `x192_y244`
+(f124 to f226), so some warm pieces stay inside the cold set over those frames; seven grey
+palettes that a hue rotation cannot move. Party, enemies and HUD: stock.
+
+**What would count as a miss.**
+
+- *Log, camera.* Any frame from f47 to the hand-back where the reskin-only cast's focal distance
+  is not the stock control's; any frame where the composition's is not the table above (the
+  headless composed run's value, frame for frame, on f133 to f171); a hand-back more than two
+  frames from the control's.
+- *Log, colours.* The probe does not log a palette's contents, so the log can only say what was
+  read. A (depth, palette, page) group or a sprite palette that one cast reads and another does
+  not; a recoloured palette read outside its stock window by more than two frames in the
+  reskin-only cast. (Under the wider frame the headless run moves four creature windows by one
+  frame; the composition is allowed that.)
+- *Frames.* The reskin-only cast framed differently from stock at any time. The composition not
+  visibly wider than the reskin-only cast after about 14.5 s, or wider before about 12 s. The fire
+  field (about 18.5 s to 22 s) still orange. The bird recoloured. Anything of the party, the
+  enemies or the HUD changed.
+
+**One correction to section 11 before the cast.** It says the Phoenix composition "has never been
+cast". The bytes have been: `17b6dcb6...` is W5's "combined-v2" container, deployed and watched by
+the owner on 2026-07-26 ("the pull back works, set edges look fine", `PLAN.md`, W5). What had not
+been done is a build of it by the compose route, and a cast through the harness with a probe log
+and a stock control beside it.
+
+### 13.2 What following the tutorial built
+
+Tutorial 14 was followed as written, from two fresh scaffolds of ef211, into
+`C:\gd\SCRATCH\summon-format\tutorial14\work\`.
+
+| | Reskin | Composed | Bytes from stock |
+|---|---|---|---|
+| The tutorial's prose, as it stood | `98e93e92513d...` | `725264d6a2c1...` | 2,377 |
+| The committed specs, and the record | `4daab8ade693...` | `17b6dcb630bd...` | 2,375 |
+
+**The prose did not build the hash the record names.** It gave the hues (250, two rows at 280, one
+at 240) and no saturation. `phoenix_reskin.toml` lowers the saturation of seven rows to between
+0.80 and 0.95. With those seven numbers on the same scaffold the build is `4daab8ade693...` and the
+composition is `17b6dcb630bd...`, so the saturations are the whole difference, and the record's
+hash is confirmed. The tutorial now carries the key row by row, and
+`test_following_tutorial_14_builds_the_container_that_was_cast` follows it on a fresh scaffold.
+
+Findings on the way, each fixed (section 13.7 has the list).
+
+### 13.3 The casts
+
+Bench 30301, row "Stock Phoenix", three launches through the harness (`author_pass_cast.py` with
+`AUTHOR_CAST=phoenix`), 4 of 4 checks each. Between launches one thing changed: nothing, then the
+reskin deployed, then the composition deployed over it.
+
+| | Stock | Reskin alone | Composition |
+|---|---|---|---|
+| Container in `FF9CustomMap` | none | `4daab8ade693` | `17b6dcb630bd` |
+| Frames | 130 over 36.6 s | 129 over 37.2 s | 135 over 39.2 s |
+| Probe log, MESH rows for effect 211 | 10,896 | 10,935 | 11,242 |
+| Its cinematic starts later than the stock cast's by | | 0.45 s | 2.55 s |
+
+The last row was not predicted. A launch does not start the effect the same time after the
+command, so frames paired by seconds would have been 2.5 s apart. The lags are where each cast's
+brightness over time best matches the stock cast's (r 0.98 and 0.95); the sheets apply them.
+
+**The probe log** (`phoenix_compose_score.py`, 7 checks; with the wrong log handed in as the
+composition or as the reskin it misses 2 and 1):
+
+| | Predicted | Logged |
+|---|---|---|
+| Stock control, focal distance | 300, 512 from f47, the ease from f133, 384 from f172, 300 at the hand-back | that, on all 435 logged frames; hand-back f455 |
+| Reskin alone | the control's on every frame | equal on all 343 frames compared; hand-back f455 |
+| Composition | 512 to f132; the headless composed run's value on each eased frame; 288 from f172; hand-back within 2 frames | 512 to f132; all 33 logged eased frames equal; 288 on all 257 logged frames f172 to f454; hand-back f455 |
+| Composition against the control | lower from f133, the same before | lower on 266 of 266 frames f133 to f454; no frame before f133 differs |
+| Groups read | the same in all three casts | 31 in each (26 depth, palette and page groups, 5 sprite palettes), none in one cast only |
+| Recoloured palettes | ten read, each in its stock window; `x0_y243` never | ten read; in the reskin-alone cast every window within 2 frames of the control's; `x0_y243` in no cast |
+
+**One prediction missed, and it was the prediction.** 13.1 says the view matrix does not change on
+any frame. The composition's differs from the control's on 29 of 343 frames (the rotation on 9 of
+them). But the reskin-alone cast, which has the control's camera bytes, differs from the control on
+33 (rotation on 10). The matrix is not the same from one launch to the next, so "no frame" was
+never available. The check now holds the composition to that band. The warning was in the
+calibration and was not read: the 2026-11-28 cast already differed from headless on 7 of 395
+frames.
+
+**The frames. What I looked at:** two contact sheets, at the reduced size they open at, and no
+single frame at full size. They hold every composition frame from 2.5 s to 36.5 s (118 of 135),
+each under the stock and the reskin-alone frame nearest in time:
+
+    C:\gd\SCRATCH\summon-format\tutorial14\casts\2026-11-30\frames\sheet-stock-over-reskin-over-composed-a.png   (2.5 s to 21.5 s)
+    C:\gd\SCRATCH\summon-format\tutorial14\casts\2026-11-30\frames\sheet-stock-over-reskin-over-composed-b.png   (21.5 s to 36.5 s)
+
+**What they show.** A description, not a verdict. Times are the stock cast's.
+
+| About | Stock | Reskin alone | Composition |
+|---|---|---|---|
+| to 5 s | the battle fades to black | the same | the same |
+| 5.4 s to 7.5 s | a dark red swirl, a white ring | the same colours | the same |
+| 7.7 s to 10.4 s | a white starburst over orange | violet sparks in it from about 9.7 s | as the reskin |
+| 10.4 s to 11.9 s | the bird close up: yellow, red, green and violet feathers | the same bird | the same bird |
+| 12 s to 15 s | the bird in rings of light, orange sparks | the bird the same; the sparks blue-violet stars | the same colours; the bird smaller in frame by about 13.5 s |
+| 15.4 s to 17.5 s | rays over the ground, orange embers | blue-violet stars | the same, in a wider frame |
+| 18.1 s to 21.2 s | the fire field: an orange and yellow dome, then flames under the bird | the dome and the flames magenta and violet; the bird yellow and orange | the same colours; dome and bird smaller, a dark band above the dome |
+| 22.4 s to 24.2 s | an orange ball of fire, the bird circling it | the ball pink and magenta with blue-violet patches | the same, smaller |
+| 24.8 s to 25.7 s | the bird close up, yellow | the bird yellow, violet behind it | the same |
+| 27.3 s to 32.5 s | warm white sparkles, then orange star crosses filling the frame | violet-white sparkles, blue-violet crosses filling the frame | the same colours; the cluster smaller and centred |
+| from 32.7 s | the battle, the enemy falling | the same | the battle; a different enemy formation |
+
+Against 13.1: the fire field was predicted from 18.5 s to 22 s and is on the sheets from 18.1 s to
+21.2 s; the first recolour was predicted at 9.5 s and is there at about 9.7 s; the hand-back was
+predicted at 33 s and the battle is back at 32.7 s. The reskin-alone cast is framed as stock in
+every pair. The bird keeps its colours. Party and HUD are stock. The other enemy formation in the
+third launch is the bench's encounter, not the edit.
+
+Not picked out: the pieces the two warm-locked palettes should leave warm between 11 s and 18 s, and
+the three small reads (`x0_y248`, `x0_y245`, `x176_y244`).
+
+**The widening, measured on the frames** (`cast_scale_fit.py`: the scale about the frame centre that
+best maps one cast's frame onto another's; 288 / 384 predicts 0.75):
+
+| Stock clock | Stock to reskin alone | Reskin alone to composition |
+|---|---|---|
+| 5 s to 11.5 s | 1.000 (20 pairs) | 0.987 (14) |
+| 11.5 s to 14.5 s, the ease | 0.987 (9) | 0.725 (4) |
+| 14.5 s to 20 s | 1.012 (12) | 0.769 (8) |
+| 20 s to 26 s | 1.000 (20) | 0.725 (18) |
+| 26 s to 32.5 s | 0.962 (22) | 0.750 (10) |
+
+Medians. The fit steps by 0.0125 and the particles of two launches are not the same particles; the
+probe log's focal distance is the measurement and this agrees with it.
+
+**The look is not judged by this session.** The owner approved these bytes as cast on 2026-07-26;
+nobody has looked at today's frames but this session, at sheet size. All of them:
+
+    C:\gd\SCRATCH\summon-format\tutorial14\casts\2026-11-30\frames\stock\phoenix-tutorial-stock-NNN.png        (000 to 129)
+    C:\gd\SCRATCH\summon-format\tutorial14\casts\2026-11-30\frames\reskin\phoenix-tutorial-reskin-NNN.png      (000 to 128)
+    C:\gd\SCRATCH\summon-format\tutorial14\casts\2026-11-30\frames\composed\phoenix-tutorial-composed-NNN.png  (000 to 134)
+
+Each run's `report.json`, `*.shots.json` and probe logs are in `...\2026-11-30\stock`, `reskin` and
+`composed`. The three logs were NOT added to `capture-logs`, so no gate that counts that folder
+moved.
+
+**By the way, Ramuh's second keyframe.** Section 4 could not pick out shot B in the frames. The
+probe log has the focal distance on every frame (PSXCAM rows), which that pass did not use. In the
+two logs of 2026-11-29: stock 512 from f103 and the edit 256 on f103 to f205 (shot A); stock 490 on
+f318 to f341 and the edit 245 on f317 to f340 (shot B). Both keyframes were cast.
+
+### 13.4 A composed deploy over a live reskin, and the reverts, on the install
+
+The default staging roots, as the tutorial uses them. Manifests: `install-before.json` (2,536
+files, before the bench) and `install-bench-deployed.json` (2,555), both in
+`C:\gd\SCRATCH\summon-format\tutorial14\`.
+
+| | Step | `FF9_Data\SpecialEffects\ef211` in `FF9CustomMap` | Revert scripts and backups | Against the bench manifest |
+|---|---|---|---|---|
+| 1 | bench deployed, `--id 30301`; stock cast | absent | none | equal |
+| 2 | `summon-reskin deploy ... --dry-run` | absent | `reskin\ef211\dry-run\` only | equal |
+| 3 | `summon-reskin deploy phoenix_reskin.toml --mod-folder FF9CustomMap`; cast | `4daab8ade693` | `reskin\ef211\revert_summon_reskin_ledger_211.py`; no backup (there was no file) | 1 new |
+| 4 | `summon-rescore deploy phoenix_rescore_composed.toml ... --dry-run` | `4daab8ade693` | `rescore\ef211\dry-run\` only; the reskin's revert scripts byte-identical | 1 new |
+| 5 | `summon-rescore deploy phoenix_rescore_composed.toml --mod-folder FF9CustomMap`; cast | `17b6dcb630bd` | `rescore\ef211\revert_summon_camera_211.py`; one backup, `ef211.pre-20261130-095003` = `4daab8ade693`; the reskin's scripts byte-identical | 1 new |
+| 6 | `summon-rescore revert phoenix_rescore_composed.toml` | `4daab8ade693` | both still on disc | 1 new |
+| 7 | `summon-reskin revert phoenix_reskin.toml` | gone, and the `SpecialEffects` folder with it | both still on disc | equal: 2,555 files, 0 gone, 0 new, 0 changed |
+| 8 | `revert_deploy_30301.py` | | | against `install-before.json`: 2,536 files, 0 gone, 0 new, 0 changed |
+
+The file went composed, reskin-only, gone. 30301 is unregistered and the harness closed the game
+after each launch. The staging roots this made under `C:\gd\SCRATCH\summon-transplant\` (`reskin\ef211`,
+`rescore\ef211`) were removed afterwards: their revert scripts were spent and aimed at the install.
+
+### 13.5 The same two reverts in the wrong order, and a spent one run again
+
+Not on the install: on Phoenix's real bytes in a scratch mod folder
+(`...\tutorial14\revert-order\`), with the ledger as it was.
+
+- **The reskin's revert first.** It deleted the composed container, a file it had not written, and
+  exited 0. The camera's revert then restored its backup, the reskin-only file. Both reverts had
+  run and `ef211` was live as `4daab8ade693`.
+- **In order, then the camera's revert a second time.** After the file was gone, the spent script
+  copied its backup back in: `4daab8ade693` live again, exit 0. Its own header said "Idempotent:
+  safe to run more than once".
+
+Neither happened on the install, where each revert ran once and in order. Either would have left a
+recolour live in the shared install with nothing saying so.
+
+**Fixed** (`5e8e83a2`, one commit, so it can be taken out alone). A deploy records the sha256 it
+wrote. Its revert reads the live file first and acts only on its own:
+
+| The live file is | The revert |
+|---|---|
+| what this deploy wrote | restores or deletes, as before |
+| what was there before the deploy, or absent when nothing was | `already reverted`, exit 0 |
+| anything else | `NOT REVERTED`, says whose file it is not, changes nothing, exit 1 |
+
+`--force` on the script is the old behaviour. A plan written before the change has no hash and
+acts as it did. Run again on the real bytes with the fix (`...\revert-order-after-fix\`): the
+reskin's revert out of order exits 1 and leaves `17b6dcb630bd`; the camera's restores, and at once
+again says `already reverted`; the reskin's deletes, and again says `already reverted`; the camera's
+spent revert then exits 1 and puts nothing back.
+
+**This is a change to what a revert does**, made without asking. Two things an owner might read
+differently: a spent revert whose stack is gone exits 1 and not 0, and the override is `--force` on
+the script by hand, not a flag of the verb.
+
+### 13.6 The paint lane's two-step through the CLI, on Ramuh
+
+Offline, in `...\tutorial14\two-step\`, on re-aimed copies of `ramuh_author_reskin.toml` and its
+camera sibling. Every step is the CLI's.
+
+| | Command | Result |
+|---|---|---|
+| 1 | `summon-reskin export-art --ef 186 --art-lane paint`; the scenery stamps | art written |
+| 2 | `summon-reskin build <spec>` | refuses: THE RECOLOURED-PALETTE REFUSAL, naming `--clut-only` |
+| 3 | `summon-reskin plan <spec> --clut-only` | `af3d48eb04f9...`, 1,742 bytes, nothing written |
+| 4 | `summon-reskin build <spec> --clut-only --out <stage>` | stages `<stage>\clut-only\`, `af3d48eb04f9...`; prints the `export-art --from` line |
+| 5 | `summon-reskin verify <spec> --clut-only --out <stage>` | PASS |
+| 6 | that `export-art --from` line; the creature stamp | art written |
+| 7 | `summon-reskin build <spec> --out <stage>` | `caca82805c31...`; the art guard says the paint art was re-exported against the recoloured row |
+| 8 | `summon-reskin verify <spec> --out <stage>`, then `verify --clut-only` again | PASS, PASS: both builds staged, neither over the other |
+| 9 | one byte flipped in the recolour-alone stage | `verify --clut-only` FAILS (DIVERGES); `verify` still passes; restored, it passes |
+
+The two hashes are the record's (section 12). `verify --clut-only` now has a test
+(`test_verify_clut_only_holds_the_recolour_alone_and_never_the_full_build`), which also covers
+`plan --clut-only`. That test holds behaviour that was already right; it did not fail first.
+
+One finding, at step 2. The paint row points at art the two-step has yet to make, and the refusal
+said that file "was rendered against the STOCK row". It did not exist. The advice was the right
+one all the same. Fixed: it says the file is not there yet, where it looked, and what makes it.
+
+### 13.7 Findings, and what was fixed
+
+Each kit fix has a test that failed before it.
+
+| | Finding | Kind | Fixed |
+|---|---|---|---|
+| 20 | Tutorial 14's prose does not build the container its example is. It gives no saturation, and never says where "the shipped Phoenix spec" is | misled | the tutorial has the key row by row, the spec's path, and the hash each step prints; two study tests hold it |
+| 21 | "checking each one's own frontier in the scaffold's comments": the scaffold prints no hue frontier. "one page tops out at 240 and says so": nothing says so, the row fails the gate at 250 | misled | the tutorial says what happens: `plan` fails the gate and names the rows |
+| 22 | Two of Phoenix's rows hold no cold key at all, and the tutorial did not mention them | stopped | the tutorial names them and says to leave them at identity |
+| 23 | The failed luminance gate printed its three lowest rows, failing or not, with no floor and no way on | misled | `4e1319ad`: the floor, every row under it and none over it, and what clears it |
+| 24 | "renders preview PNGs of every recoloured page": on Phoenix one of eleven recoloured palettes has a preview | misled | the tutorial says which previews there are |
+| 25 | "emits a revert script beside it": the script is in the staging root, not beside the override | misled | the tutorial says where, and the name the report prints |
+| 26 | The reskin's revert deletes a composed container laid over it; a spent revert run again restores its backup | unsafe | `5e8e83a2` (13.5); `SUMMONS.md` and the tutorial give the order and what a refusal looks like |
+| 27 | THE RECOLOURED-PALETTE REFUSAL calls art that does not exist stock-rendered | misled | `0c395a87` |
+| 28 | Section 11: "has never been cast". The bytes were cast and approved on 2026-07-26 | the record | corrected in 13.1 and at section 11 |
+| 29 | Section 4: shot B "not picked out". It is in that cast's own probe log | the record | 13.3 |
+
+Tooling: `author_pass_cast.py` takes the summon from `AUTHOR_CAST`; `part_cast_sheets.py` takes
+`--rows` (more than two casts) and `--lag`; `phoenix_compose_score.py` and `cast_scale_fit.py` are
+new.
+
+### 13.8 Checks, and what was not run
+
+Each in its own command, on the branch as merged.
+
+| | |
+|---|---|
+| Kit summon tests (`pytest tests -k summon -n 6`, from `ff9mapkit/`) | 1,062 passed, 4 skipped (5 new) |
+| Study tests (`pytest ../studies/custom-summons/tier-w ../studies/custom-summons/headless -n 4`) | 449 passed, 1 skipped (2 new, in `test_author_pass.py`) |
+| `test_docs_cli_drift.py`, `test_provenance_tripwire.py`, `test_cli_game_flag.py` | 15 passed, 1 skipped |
+| `docsite/tests/test_tutorial_system.py`, `test_docsite.py` (tutorial 14 changed) | 33 passed |
+| `author_pass_gates.py` | 7/7, on a fresh export |
+| The install against `install-before.json` (`install_manifest.py check`) | 2,536 files; 0 gone, 0 new, 0 changed |
+
+Not run, not checked:
+
+- The look of anything. No frame was opened at full size.
+- The full kit suite; the nightly gate owns it. The other tier-w boards were not re-run: nothing
+  here changes a byte a spec builds, and the four hashes above are the record's.
+- The revert guard on the other lanes that use the same ledger was run through their tests only,
+  not by hand: the texel lane's deploy, and a `ModFileList.txt` line (those entries carry no hash
+  and act as before).
+- A revert script written before the guard, run after it: by reading, it is the old template and
+  is unchanged. No such script was run.
+- The wrong order was never run on the install, only in a scratch mod folder.
+- One cast of each container. A launch is one roll of the effect's dice.
+- The paint lane's two-step on a second summon; `--brief` on `verify` and `deploy` on real bytes
+  beyond the two `deploy --brief` runs here; a reskin built on a staged rescore.
