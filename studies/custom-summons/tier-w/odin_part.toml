@@ -1,0 +1,50 @@
+# TIER W / `so-part` -- A SECOND CONTAINER: ef424 (Odin's short cut), the spear's head repainted as ZEBRA.
+#
+# GEOM 0x2f9bc has a two-entry record (0x2f9a4).  Its faces with part byte 1 draw with entry 1: tpage
+# (704,256) at 8bpp through CLUT (0,247), second pair (0,0) -- the two cells below, one above the other in
+# one column.  Its faces with part byte 0 draw with entry 0, another tpage and CLUT, and are not touched.
+# On the surface before (`readership = "single-part"`) both cells refuse `depth-unknown`.
+#
+# NO acknowledgement is stated, not even `acknowledge_spill`: the picture stays inside one column, and
+# the build asks for nothing (`part_cast_prerun.py --vehicle odin --unkeyed`).
+#
+# Pre-run offline: `part_cast_prerun.py --vehicle odin` (SCRATCH repaint-w6b/so-part-casts/odin/prerun-all,
+# sheet.png): DIRECT, 44 of 47 frames change.  The prediction the cast is held to: the spear's HEAD is
+# banded and its SHAFT (the part-0 faces) is stock.  Generate the art first (export, then stamp -- the
+# stamp refuses a PNG that is not the stock page):
+#
+#     cd ff9mapkit
+#     py -m ff9mapkit summon-reskin export-art --ef 424 --out C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/odin/art-zebra
+#     cd ..\studies\custom-summons\tier-w
+#     py part_cast_prerun.py --vehicle odin --art C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/odin/art-zebra
+#
+# Cast from the bench: Steiniv -> Rune -> "Stock Odin Short".  `part_cast.py` with PART_CAST=odin.
+
+[reskin]
+effect = 424
+label  = "ef424-so-part-zebra"
+expect_sha256 = "6a3cb4d7fb26c7cd5c497b2fd4b2364039aabb0e491ed7b26e7b6060e0400773"
+
+[[reskin.texel]]
+name = "cell.s0.x704_y256"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/odin/art-zebra/cell.s0.x704_y256.png"
+# --- the guards, emitted by export-art's derivation, never typed ---------------------------------
+expect_page_offset = 0x021800
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [704, 256]
+# --- the authored decisions ------------------------------------------------------------------------
+enabled = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x704_y384"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/odin/art-zebra/cell.s0.x704_y384.png"
+expect_page_offset = 0x025800
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [704, 384]
+enabled = true
+acknowledge_cutout_reshape = false

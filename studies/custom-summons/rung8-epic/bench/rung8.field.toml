@@ -380,6 +380,18 @@ abilities = [
   #
   #   Actions.csv is a REGISTRATION change -> RELAUNCH.  The ef263 sequence itself is re-read every cast.
   { name = "Stock Boomerang", from = "Bahamut", targets = "AllEnemy", vfx1 = 263, vfx2 = 263, type = 0, power = 30, mp = 2 },
+  # --- `so-part`, TWO MORE VEHICLES (`tier-w/SO-ORDER.md` section 14).  Same shape, same donor, APPENDED
+  #     LAST so they take ids 209 and 210 and leave 192-208 where they are.
+  #   "Stock Ramuh" = effect 186, Ramuh's full cut.  Its stock player sequence asks for the camera
+  #     (`UseCamera=True`), so it is played live and the probe logs its draws.  vfx1 = vfx2, so the
+  #     short-summon roll cannot swap in ef415.  mp = 3, the one-glance tell.
+  #   "Stock Tent" = effect 290, the Tent ITEM's effect, on a command row.  Its stock sequence gives a
+  #     many-target cast one effect per target with `UseCamera=False`, so it is PRE-RECORDED whatever the
+  #     Battle Speed: the frames show it, the probe logs PRIM rows only (no page, no CLUT).  mp = 1.
+  #
+  #   Actions.csv is a REGISTRATION change -> RELAUNCH.  A container override of either effect is hot.
+  { name = "Stock Ramuh", from = "Bahamut", targets = "AllEnemy", vfx1 = 186, vfx2 = 186, type = 0, power = 30, mp = 3 },
+  { name = "Stock Tent", from = "Bahamut", targets = "AllEnemy", vfx1 = 290, vfx2 = 290, type = 0, power = 30, mp = 1 },
 ]
 
 # --- THE SUMMON --------------------------------------------------------------------------------------

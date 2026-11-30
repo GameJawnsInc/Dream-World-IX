@@ -1,0 +1,45 @@
+# TIER W / `so-part` -- A READER THAT TAKES A NON-ZERO SECOND PAIR: ef186 (Ramuh), one cell, ZEBRA.
+#
+# GEOM 0x2cdb4 has a two-entry record (0x2cd9c), and both entries name the SAME tpage, (448,256) at 8bpp:
+#
+#     entry 0   CLUT (0,244)   second pair (0,128)   -> its faces read cell (448,384)   <- THIS CELL
+#     entry 1   CLUT (0,245)   second pair (0,0)     -> its faces read cell (448,256)
+#
+# So the cell the kit hands out for entry 0 is not the one the record's tpage names: it is the tpage
+# moved by entry 0's own pair.  Both halves of the measured order are spent on this page -- part byte 0
+# draws with entry 0, and takes second pair 0.  Had the faces taken the other entry's pair they would
+# read (448,256) and a mark here would show nothing.  On the surface before (`readership =
+# "single-part"`) the cell refuses `depth-unknown`.
+#
+# NO acknowledgement is stated: one cell, and the build asks for nothing
+# (`part_cast_prerun.py --vehicle ramuh-448 --unkeyed`).
+#
+# Pre-run offline: `part_cast_prerun.py --vehicle ramuh-448` (SCRATCH
+# repaint-w6b/so-part-casts/ramuh-448/prerun-all, sheet.png): DIRECT, 23 of 23 frames change (f233-255),
+# the blue wall of light round the staff banded.  Generate the art first:
+#
+#     cd ff9mapkit
+#     py -m ff9mapkit summon-reskin export-art --ef 186 --out C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/ramuh-448/art-zebra
+#     cd ..\studies\custom-summons\tier-w
+#     py part_cast_prerun.py --vehicle ramuh-448 --art C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/ramuh-448/art-zebra
+#
+# Cast from the bench: Steiniv -> Rune -> "Stock Ramuh" (the only 3 MP row).  `part_cast.py` with
+# PART_CAST=ramuh-448.
+
+[reskin]
+effect = 186
+label  = "ef186-so-part-zebra"
+expect_sha256 = "5f84b8adbe8b220c5103a44072f53c131c9b05d1a55b7c25427126162c36eeb2"
+
+[[reskin.texel]]
+name = "cell.s0.x448_y384"
+source = "C:/gd/SCRATCH/summon-format/repaint-w6b/so-part-casts/ramuh-448/art-zebra/cell.s0.x448_y384.png"
+# --- the guards, emitted by export-art's derivation, never typed ---------------------------------
+expect_page_offset = 0x005a6c
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [448, 384]
+# --- the authored decisions ------------------------------------------------------------------------
+enabled = true
+acknowledge_cutout_reshape = false
