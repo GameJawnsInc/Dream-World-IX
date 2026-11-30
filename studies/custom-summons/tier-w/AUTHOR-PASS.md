@@ -493,3 +493,56 @@ prints, and the tests that match on report text were not surveyed for it. `--bri
 note shared by several rows once.
 
 `summon-rescore` does not carry `--brief`. Its report is short.
+
+### Checks for the batch
+
+Each in its own command, on the branch as merged.
+
+| | |
+|---|---|
+| Kit summon tests (`pytest tests -k summon -n 6`, from `ff9mapkit/`) | 1,057 passed, 4 skipped |
+| Study tests (`pytest ../studies/custom-summons/tier-w ../studies/custom-summons/headless -n 4`) | 447 passed, 1 skipped |
+| `test_docs_cli_drift.py`, `test_provenance_tripwire.py`, `test_cli_game_flag.py` | 15 passed, 1 skipped |
+| `docsite/tests/test_tutorial_system.py`, `test_docsite.py` (tutorial 14 changed) | 33 passed |
+| Scaffold corpus, `scaffold_corpus_check.py --texel`, all 372 effects | 372 pass, 0 fail |
+| Boards: `w1_gates` 5/5, `w2_gates` 8/8, `w3_gates` 8/8, `w4_gates` 8/8, `w5_gates` 9/9, `w6_gates` 7/7, `w6b_gates` 7/7, `w6b2i_gates` 11/11, `w6q_gates` 20/20, `w7_gates` 5/5, `so_order_gates` 12/12, `readership_gates` 6/6, `u1_gates` 7/7, `scroll_blit_gates` 8/8, `render_target_gates` 6/6, `author_pass_gates` 7/7 | all pass |
+| The shared install against its manifest of 2026-11-29 (`install_manifest.py check`) | 2,536 files; 0 gone, 0 new, 0 changed |
+
+**The first full kit run failed once, and it was this batch's fault.** The blit-fed change
+(`129d2ca6`) made the dead-pad line read `blit_fed` off its row, and an existing test hands that
+line a stand-in row with no such field. It was not caught when the item was committed because only
+the files the item touched were run then. Fixed in `75586e5a`: a row with no count reads as none,
+so that test passes unchanged. The table above is the run after the fix.
+
+Every kit change has a test that failed before it, except two: the CRLF test of `--spec` (the
+behaviour was already right; the test holds it) and the test line that pins the default report to
+what it was.
+
+Order of the runs, since the code moved between them: the corpus check ran after item 6 and before
+item 7 and the fix; neither touches what a scaffold emits or what `--spec` appends. `w1_gates` and
+`w2_gates` ran before the fix; they are camera boards and never reach the dead-pad line. Everything
+else in the table ran on the final code.
+
+### Not run, not checked
+
+- No cast, and nothing deployed. Nothing in the batch changes a byte a spec builds, so no cast was
+  owed. The game was not started. The install was only read.
+- The look of anything. No frame was made.
+- The full kit suite. Only the summon tests and the files named above were run; the nightly gate
+  owns the rest. This batch was merged after the 04:00 gate began, so the first gate to test it is
+  the next night's.
+- The other tier-w boards: `screen_gates`, `drawn_gates`, `w6b2_gates`, `w6b3_gates`,
+  `w6b3i_gates`, `cast_log_check`. None reads an export, a scaffold or a report.
+- `--brief` on `verify` and on `deploy` (a dry run included) was not run on real bytes. It was run
+  on `plan` for Ramuh and on `plan` and `build` for a synthetic container. All four print through
+  the same call.
+- `export-art --spec` was held to the corpus in the indexed lane at the default reading only. The
+  paint lane was run on Ramuh alone. `--art-lane direct15` with `--spec` was not tried.
+- `build --clut-only` was run on Ramuh by hand: it stages `af3d48eb04f9...`, the recolour alone.
+  The export and the rebuild that follow it were run through the CLI on a synthetic container only;
+  on Ramuh they run through the library (`author_pass_gates.py`). `verify --clut-only` has no test
+  of its own.
+- Whether the two cases the art guard now accepts are the right two is a reading of the old rule's
+  reason, and it is this session's reading. The guard is one commit, `99b55cdf`; board gate A7 and
+  its test rest on it and would go with it. `--clut-only` does not depend on it.
+- Printing each law once in the default report (above).
