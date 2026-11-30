@@ -115,6 +115,10 @@ scenery must be re-authored *together*.
   cast beside a stock control and reverted. 19 findings: 2 stops, 12 misleads, 5 frictions. 9 fixed
   in the kit and docs, 2 in the docs only, 1 fixed on master meanwhile, 7 left with a proposal each
   (its section 6). No kit verb retimes a summon. The owner has not looked at the frames.
+  One of the seven was built on 2026-11-30 (its section 11): a camera spec composes onto the
+  reskin it names (`[rescore.orthogonality] compose = true`), so a recolour, a repaint and a
+  camera edit ship in one container with no hash pinned by hand. Both routes build the cast
+  container (`author_pass_gates.py`, 6/6); no new cast was needed.
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT

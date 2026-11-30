@@ -1,10 +1,14 @@
-# TIER W / THE AUTHOR'S PASS -- the camera edit, built ON the reskin's staged container.
+# TIER W / THE AUTHOR'S PASS -- the camera edit, built ON the reskin's staged container BY HAND.
+#
+# THE HAND-PINNED ROUTE.  This is how the container was built for the cast, when it was the only
+# way.  `ramuh_author_rescore_composed.toml` is the route that needs no pin and builds the same
+# bytes; this one stays as the fallback's record, and `author_pass_gates.py` holds the two equal.
 #
 # Record: AUTHOR-PASS.md.  The same two edits as `ramuh_author_rescore.toml`.  The one difference is
 # `expect_sha256`: it is the sha256 of the container `ramuh_author_reskin.toml` builds, not of stock,
-# because this spec is built `--from` that staged file.  That is how the recolour, the repaint and
-# the camera edit end up in one container; each verb alone builds from stock and deploys to the same
-# file.  Pass the same `--from` to plan, build, verify and deploy (from `ff9mapkit/`):
+# because this spec is built `--from` that staged file.  Each verb alone builds from stock and
+# deploys to the same file.  Pass the same `--from` to plan, build, verify and deploy (from
+# `ff9mapkit/`):
 #
 #     py -m ff9mapkit summon-rescore build ../studies/custom-summons/tier-w/ramuh_author_rescore_riding.toml --from C:/gd/SCRATCH/summon-format/author-pass/ef186/stage/mod/FF9_Data/SpecialEffects/ef186 --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-all
 #
