@@ -3748,18 +3748,34 @@ def write_indexed_png(px: bytes, words: Sequence[int], w: int, h: int, path) -> 
     fringe index the way an RGBA editor does.
     """
     im = _indexed_image(px, words, w, h)
-    zeros = transparent_indices(words)
-    kw = {"transparency": zeros[0]} if zeros else {}
-    im.save(str(path), **kw)
+    im.save(str(path), **_trns_kw(words))
     return str(path)
+
+
+def _trns_kw(words: Sequence[int]) -> dict:
+    """The ``tRNS`` of an indexed export: EVERY transparent entry of the row, not the first.
+
+    It used to mark ``transparent_indices(words)[0]`` alone. Every creature row has exactly one such
+    entry, so that was the whole cutout there -- and a row with one is still written as the single
+    index it always was, byte for byte. A scenery row can hold dozens (ef186 `cell.s0.x640_y256`:
+    60), and all but the first opened in a palette editor as OPAQUE black: an index a painter can
+    pick, and a hole when it is cast. ``tRNS`` is display only -- the import reads indices -- so this
+    moves no container byte; the build's own cutout count is still what refuses a slip.
+    """
+    zeros = transparent_indices(words)
+    if not zeros:
+        return {}
+    if len(zeros) == 1:
+        return {"transparency": zeros[0]}
+    holes = set(zeros)
+    return {"transparency": bytes(0 if i in holes else 255 for i in range(zeros[-1] + 1))}
 
 
 def encode_indexed_png(px: bytes, words: Sequence[int], w: int, h: int) -> bytes:
     """The same encoding, to memory -- what the round-trip identity gate re-reads."""
     im = _indexed_image(px, words, w, h)
-    zeros = transparent_indices(words)
     buf = io.BytesIO()
-    im.save(buf, format="PNG", **({"transparency": zeros[0]} if zeros else {}))
+    im.save(buf, format="PNG", **_trns_kw(words))
     return buf.getvalue()
 
 
@@ -5138,6 +5154,25 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
     protected = protected or {}
     paint = lane == "paint"
 
+    # WHO OWES A SPILL STATEMENT, by the gate's own predicate.  `_gate_spill_columns` runs on a model
+    # whose picture, on the cover it READS, crosses a column (`effective_spills`).  `CellHazards.spills`
+    # is wider: it also holds a reader the displacement moved WHOLE into the next column, whose record
+    # binds another column and whose picture crosses nothing.  Keyed on that, a row told its author to
+    # name cells and state a key the build never asks for.  Keyed by READER, never by GEOM alone.
+    def _rkey(rec: dict) -> Tuple[int, Optional[int]]:
+        return (rec["geom"], rec.get("entry"))
+
+    by_reader = {_rkey(m): m for m in (models or [])}
+    spill_keys = {k for k, m in by_reader.items() if m.get("effective_spills", m.get("spills"))}
+
+    def _owes_spill(e: dict) -> bool:
+        return any(_rkey(r) in spill_keys for r in e.get("readers", ()))
+
+    def _bound_column(r: dict) -> Optional[int]:
+        """The column a reader's RECORD binds (its tpage's own), or None if the model is not listed."""
+        m = by_reader.get(_rkey(r))
+        return None if m is None else (int(m["tpage"]) & 0x0F) * RS.PAGE_CELL_W
+
     def _src_lines(e: dict) -> List[str]:
         """The ``source`` / ``source_paint`` pair, with exactly ONE of them live.
 
@@ -5283,10 +5318,11 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
         # W6b-1's two "name them all" obligations follow that rule too.  They used to be a comment
         # alone, so the first an author heard of the KEY was the build refusing the row; the
         # predicates are the gates' own (`_gate_cotransform`: more than one writer of the cell;
-        # `_gate_spill_columns`: `CellHazards.spills`).
+        # `_gate_spill_columns`: a reader whose picture crosses a column on the cover it reads --
+        # `_owes_spill`, above, and NOT `CellHazards.spills`, which the gate only starts from).
         if len(e["writers"]) > 1:
             L += ["acknowledge_cotransform = false"]
-        if e.get("spill_in") or e.get("spill_out"):
+        if _owes_spill(e):
             L += ["acknowledge_spill = false"]
         if (e.get("second_array_all_readers") or e.get("displaced_readerless")
                 or e.get("displaced_substituted")):
@@ -5377,9 +5413,19 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
                      % (_who(r), r["bpp"], str(tuple(r["clut_cell"])) if r["clut_cell"] else "-",
                         "/".join(r["palettes"]) or "(no declared upload)", r["halfwords_here"]))
             if not r["own_column"]:
-                L.append("#   SPILLS IN: its own column is %d, so a PAGE-scope edit here silently"
-                         % r["columns"][0])
-                L.append("#   edits a model this cell does not name.  The edit unit is the MODEL.")
+                bound = _bound_column(r)
+                if _rkey(r) in spill_keys:
+                    L.append("#   SPILLS IN: its own column is %d, so a PAGE-scope edit here silently"
+                             % (r["columns"][0] if bound is None else bound))
+                    L.append("#   edits a model this cell does not name.  The edit unit is the MODEL.")
+                else:
+                    # the displacement moved the reader here WHOLE: its record binds another
+                    # column, its picture crosses none, and the spill gate asks nothing of it
+                    L.append("#   ARRIVES WHOLE: its record binds column %s and the measured displacement"
+                             % ("?" if bound is None else "%d" % bound))
+                    L.append("#   puts its whole picture in column %s.  Nothing crosses a page, so no"
+                             % ", ".join(str(c) for c in r["columns"]))
+                    L.append("#   spill statement is owed (see READERSHIP below).")
         if len(e["readers"]) > 1:
             L.append("# SHARED READ: this one edit changes %d models.  Disclosure, not a refusal."
                      % len(e["readers"]))
@@ -5395,7 +5441,7 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
             L.append("# SPILL-OUT: this cell's own reader(s) also sample column(s) %s -- name every"
                      % ", ".join(str(c) for c in e["spill_out"]))
             L.append("#   one of them, or the author is handed half a picture.")
-        if e.get("spill_in") or e.get("spill_out"):
+        if _owes_spill(e):
             L.append("#   A picture that crosses a page is edited as a whole: a row for EVERY cell it")
             L.append("#   covers, art for each, and `acknowledge_spill = true` (the key above) on every")
             L.append("#   one of those rows.  The foot of this file lists each such picture's cells.")
@@ -6803,13 +6849,24 @@ def _gate_manifest(blob: bytes, src: Path, target_name: str, page: TexelPage, *,
     want = _sha(blob)
     base_sha = _sha(bytes(base)) if (paint and base and bytes(base) != bytes(blob)) else ""
     if got != want and not (base_sha and got == base_sha):
+        # A paint row on a composed build has ONE more way to get here, and "re-run export-art
+        # against this install" is the wrong advice for it: that hands back stock-coloured art and
+        # THE RECOLOURED-PALETTE REFUSAL again.  The two-step's export has to come out of the
+        # recolour ALONE (this build's composition base); a staged build made with only the paint
+        # row off still carries every other texel row's edit, and so a different sha.
+        two_step = (
+            "  IF THIS ART WAS RE-EXPORTED `--from` A STAGED BUILD (the paint lane's two-step): that "
+            "build has to be the recolour ALONE, which is the composition base above.  Build once "
+            "with EVERY [[reskin.texel]] row `enabled = false` -- not only this one; another row "
+            "left on puts its texels into the staged container too -- then run `export-art --from` "
+            "that container and switch the rows back on.  Otherwise:" if base_sha else "")
         raise RepaintError(
             "ART DRIFT on %s: %s was exported from a container with sha256 %s, but the container "
-            "being patched is %s%s.  The art and the bytes underneath it are not the same summon (a "
+            "being patched is %s%s.%s  The art and the bytes underneath it are not the same summon (a "
             "Steam/Moguri patch, another mod, or a stale export directory).  Re-run "
             "`summon-reskin export-art` against this install."
             % (target_name, mf, got, want,
-               " (or its composition base %s)" % base_sha if base_sha else ""))
+               " (or its composition base %s)" % base_sha if base_sha else "", two_step))
     from_base = bool(base_sha and got == base_sha)
     # THE READING, where the manifest states one (a manifest from before the reading was recorded
     # states none, and gets no extra guard -- it is never fabricated).  The two readings hand back
@@ -6961,8 +7018,9 @@ def _gate_recoloured_palette(blob: bytes, base: bytes, t: "TexelTarget",
         raise RepaintError(
             "THE RECOLOURED-PALETTE REFUSAL, %s: %d of %s's %d entries are recoloured by %s, and `%s` "
             "was rendered against the STOCK row.  Quantize would map your colours onto colours you "
-            "never saw -- the entries that moved are %s.  Either build the CLUT half first and "
-            "re-export with `--art-lane paint --from <staged container>`, or say "
+            "never saw -- the entries that moved are %s.  Either build the CLUT half first -- with "
+            "EVERY [[reskin.texel]] row `enabled = false`, so the staged container is the recolour "
+            "alone -- and re-export with `--art-lane paint --from <staged container>`, or say "
             "`acknowledge_recoloured_palette = true` on that row to map onto the new colours "
             "deliberately."
             % (t.name, len(moved), page.palette_name or page.name, len(live_row), who,
@@ -7031,7 +7089,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
             "Steam/Moguri patch or another mod moved a page under the edit, nothing would notice.  "
             "Run `ff9mapkit summon-reskin export-art --ef %d` to emit the guard from your own "
             "install, or say `allow_unguarded = true` deliberately." % (effect, effect))
-    sha_stock = R.drift_guard(effect, blob, r.get("expect_sha256"))
+    sha_stock = R.drift_guard(effect, blob, r.get("expect_sha256"), lane="reskin")
     guard = ("the spec's own expect_sha256 -- MATCHES" if r.get("expect_sha256") else
              ("REGISTERED in rescore.EXPECTED_STOCK_SHA -- MATCHES"
               if effect in R.EXPECTED_STOCK_SHA
@@ -7913,7 +7971,11 @@ def stage(b: TexelBuild, root=None, game_root=None, allow_install: bool = False,
         "composed": b.composed, "composed_on": b.base_label,
         "composed_base_bytes": len(b.base_changed),
         "container": str(dest), "scripts": scripts, "previews": preview_files,
+        # `changed_bytes` is the TEXEL lever's own count (0 when every texel row is off).  The one
+        # beside it is the staged container against stock, the composed recolour included.
         "changed_bytes": len(b.check.changed) if b.check else None,
+        "changed_bytes_from_stock": (len(set(b.base_changed) | set(b.check.changed))
+                                     if b.check else None),
         "per_target_bytes": b.check.per_target if b.check else None,
         "staging_root": str(root), "mod_root": str(mod_root),
         "texels": {t.name: {"enabled": t.enabled, "source": t.source,
@@ -8344,4 +8406,12 @@ def check_lines(b: TexelBuild) -> List[str]:
         "%s %d" % (k, v) for k, v in c.per_target.items()) or "none"))
     L.append("    TOTAL %d bytes of %d (%.4f%%)"
              % (len(c.changed), len(b.orig), 100.0 * len(c.changed) / max(1, len(b.orig))))
+    if b.composed:
+        # THE COUNT ABOVE IS THIS LEVER'S OWN.  A composed build whose texel rows are off ended its
+        # report "TOTAL 0 bytes" about a container the recolour had already moved, and nothing here
+        # said the number was one half's.
+        L.append("    COMPOSED: that count is the texel lever's own.  %s, so %d byte(s) differ from "
+                 "stock in all."
+                 % (b.base_label[:1].upper() + b.base_label[1:],
+                    len(set(b.base_changed) | set(c.changed))))
     return L

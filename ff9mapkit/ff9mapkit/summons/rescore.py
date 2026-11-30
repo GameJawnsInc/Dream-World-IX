@@ -142,11 +142,17 @@ MOVE_FIELDS = {"duration": (0, 2), "type": (2, 1), "unknown": (3, 1)}
 #: keys this lane refuses outright, with the reason quoted at the call site
 _REFUSED = {
     ("focal", "duration"): "a focal duration is a CLOCK -- a content rescore keeps every duration byte "
-                           "identical so the two clocks stay aligned (the retime lane owns timing)",
+                           "identical so the two clocks stay aligned",
     ("camera_move", "duration"): "a movement duration is a CLOCK -- see the two-clocks law; changing "
                                  "it drifts the cut off the program's phase beat",
     ("target_move", "duration"): "a movement duration is a CLOCK -- see the two-clocks law",
 }
+#: What every duration refusal ends with.  It used to end "(the retime lane owns timing)", which names
+#: a lane and no way to reach it: there is none in the kit.
+NO_RETIME = ("No kit verb retimes a stock summon.  A retime has to move the effect program's phase "
+             "constants with the camera and the sequence, and those were derived by hand for one "
+             "effect: Bahamut ef227, in the study record (studies/custom-summons/tier-w/W3-RETIME.md).  "
+             "Leave the duration out and this edit builds.")
 
 #: spec section -> the parsed Code sub-block it edits
 _SECTIONS = {"camera": "campos", "target": "tgtpos", "focal": "focal",
@@ -174,7 +180,22 @@ class RescoreError(RuntimeError):
 
 
 class StockDriftError(RescoreError):
-    """The install's bytes are not the bytes this edit was derived against."""
+    """The install's bytes are not the bytes this edit was derived against.
+
+    It carries what it measured (``effect``, ``want``, ``got``, ``lane``) so the one caller that knows
+    the bytes came from ``--from`` -- the CLI -- can restate it for that case (:meth:`supplied_from`)
+    without every build entry point growing a parameter for it."""
+
+    effect: Optional[int] = None
+    want: str = ""
+    got: str = ""
+    lane: str = "rescore"
+
+    def supplied_from(self, path) -> "StockDriftError":
+        """This refusal, restated for bytes read from a ``--from`` FILE instead of the install."""
+        if self.effect is None:
+            return self
+        return _drift_error(self.effect, self.want, self.got, self.lane, str(path))
 
 
 # ============================================================ (0) provenance guards
@@ -296,19 +317,60 @@ def read_stock_effect(ef_id: int, game=None) -> Tuple[bytes, str]:
                        % (want, ", ".join(str(c) for c in cands)))
 
 
-def drift_guard(ef_id: int, blob: bytes, expect: Optional[str] = None) -> str:
+#: What each lane's drift refusal tells its author to do next.  The guard is shared by all three
+#: levers; before it took a lane it told a recolour to "re-derive the shot indices".
+_DRIFT_REMEDY = {
+    "rescore": "Re-derive the shot indices from a fresh read-out before trusting this delta.",
+    "reskin": ("Re-derive the spec before trusting it: `ff9mapkit summon-reskin scaffold --ef %(ef)d` "
+               "for the palette rows, `ff9mapkit summon-reskin export-art --ef %(ef)d` for the texel "
+               "rows and their art."),
+}
+
+
+def _drift_error(ef_id: int, want: str, got: str, lane: str = "rescore",
+                 supplied: Optional[str] = None) -> "StockDriftError":
+    """The drift refusal, worded for where the bytes came from.
+
+    ``supplied`` is the ``--from`` path.  A file is not "this install" and has not "changed"; and a
+    file that is ANOTHER LEVER'S STAGED BUILD is the one way two levers share a container (each verb
+    builds from stock and deploys to the same file), so the refusal names that route instead of
+    leaving an author to find it."""
+    if supplied:
+        msg = (
+            "ef%03d: the bytes --from supplied are not the bytes this %s was derived against.\n"
+            "  --from          %s\n  expected sha256 %s\n  supplied sha256 %s\n"
+            "If that file is another lever's STAGED BUILD of this effect and this edit is meant to "
+            "ride on it (one container carrying both), say so in the spec: set expect_sha256 to the "
+            "supplied hash, and pass the same --from to plan, build, verify and deploy.  The pin "
+            "holds this edit to that one build, so it is set again whenever that build changes.  "
+            "Otherwise the file is stale, or is not this effect: drop --from to read the install."
+            % (ef_id, lane, supplied, want, got))
+    else:
+        msg = (
+            "ef%03d in this install does not match the bytes this %s was derived against.\n"
+            "  expected sha256 %s\n  install  sha256 %s\n"
+            "The install changed (a Steam/Moguri patch, or another mod wrote it). %s"
+            % (ef_id, lane, want, got,
+               _DRIFT_REMEDY.get(lane, _DRIFT_REMEDY["rescore"]) % {"ef": ef_id}))
+    err = StockDriftError(msg)
+    err.effect, err.want, err.got, err.lane = ef_id, want, got, lane
+    return err
+
+
+def drift_guard(ef_id: int, blob: bytes, expect: Optional[str] = None, *, lane: str = "rescore",
+                supplied: Optional[str] = None) -> str:
     """sha256 of the install bytes, refused if it drifts from the registered or spec-pinned constant.
 
     Hash only -- the constant is committable because it is not stock DATA. An unregistered donor is
-    ALLOWED but the caller is told there is no guard (``deploy.py``'s warn-not-refuse posture)."""
+    ALLOWED but the caller is told there is no guard (``deploy.py``'s warn-not-refuse posture).
+
+    ``lane`` names whose spec is being guarded (``"rescore"`` / ``"reskin"``), so the refusal names
+    the right spec and the right way to re-derive it.  ``supplied`` is a ``--from`` path, when the
+    bytes are a file's and not the install's (see :func:`_drift_error`)."""
     got = hashlib.sha256(blob).hexdigest()
     want = expect or EXPECTED_STOCK_SHA.get(ef_id)
     if want and got != want:
-        raise StockDriftError(
-            "ef%03d in this install does not match the bytes this rescore was derived against.\n"
-            "  expected sha256 %s\n  install  sha256 %s\n"
-            "The install changed (a Steam/Moguri patch, or another mod wrote it). Re-derive the shot "
-            "indices from a fresh read-out before trusting this delta." % (ef_id, want, got))
+        raise _drift_error(ef_id, want, got, lane, supplied)
     return got
 
 
@@ -494,8 +556,8 @@ def apply_edit(shot: "W.Shot", tgt: Target, edit: dict) -> List[Tuple[str, str, 
         for k, v in vals.items():
             why = _REFUSED.get((section, k))
             if why:
-                raise RescoreError("[[edit]].%s.%s is refused by the content rescore: %s"
-                                   % (section, k, why))
+                raise RescoreError("[[edit]].%s.%s is refused by the content rescore: %s.  %s"
+                                   % (section, k, why, NO_RETIME))
             if section in ("camera", "target"):
                 if k not in POSE_FIELDS:
                     raise RescoreError("unknown pose field %r (have %s)"
@@ -1331,8 +1393,9 @@ def _scaffold_text(sc: Scaffold) -> str:
                  "looser -- no phase under this shot draws effect models, so less of the effect's "
                  "own set is on screen here. H is still the safer lever."))
         else:
-            A("#     phases    : none supplied for this shot. The reframe budget is then UNKNOWN,")
-            A("#                 not loose -- judge it from an in-game cast.")
+            A("#     phases    : none -- this verb recovers no phase table (that needs the study's")
+            A("#                 program inspector). The reframe budget is then UNKNOWN, not loose")
+            A("#                 -- judge it from an in-game cast.")
         A("#")
     A("# DYNAMIC (RUNTIME-CHOSEN) CAMERA OPS: %d" % len(sc.dynamic))
     if not sc.dynamic:

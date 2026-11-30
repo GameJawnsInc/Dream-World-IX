@@ -5,6 +5,34 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-reskin` / `summon-rescore`: what one whole edit of one summon ran into
+Found by making one edit of Ramuh (ef186) with every lever, starting from the docs
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`).
+- **A recolour and a camera edit in one container: the docs said they "can ship" together and did not say
+  how.** Naming the sibling under `[reskin.orthogonality]` proves the two edits are disjoint; it does not build
+  them into one container, and each verb deploys to the same file. `SUMMONS.md` and tutorial 14 now give the
+  route: build the camera edit `--from` the reskin's staged container, with the camera spec's `expect_sha256`
+  set to that build's hash.
+- **The drift refusal on a `--from` file** said "in this install" and "the install changed". It now says the
+  bytes were supplied, prints the hash to pin, and names the route above. On a recolour or repaint spec it also
+  no longer says "this rescore" and "re-derive the shot indices".
+- **`export-art`'s scaffold asked for a spill key the build never asks for.** A reader the displacement moves
+  whole into the next column crosses no page, but its row said "SPILLS IN: its own column is" (followed by the
+  cell's own column), told the author to add a row for every cell and wrote `acknowledge_spill = false`. The
+  row now says the reader arrives whole and from which column; rows that do owe the key are unchanged.
+- **The indexed PNG marked one transparent entry.** A scenery row can hold dozens of transparent entries; all
+  but the first opened in a palette editor as opaque black. Every one is marked now. Indices are untouched, so
+  the round trip is byte for byte what it was, and art exported earlier still builds.
+- **"TOTAL 0 bytes" on a build that had recoloured a palette.** With every texel row off, a spec carrying both
+  tables ended its report with the texel lever's own count and nothing else. A composed build now adds how
+  many bytes differ from stock in all (`changed_bytes_from_stock` in the staged manifest).
+- **A `duration` key's refusal** ended "(the retime lane owns timing)". It now says that no kit verb retimes a
+  stock summon and where the one retime that exists is recorded. `summon-rescore scaffold` says why a shot has
+  no phases instead of "none supplied".
+- **Docs.** `scaffold` rows are written live at identity, not `enabled = false` (only a row a gate would
+  refuse is off); `summon-rescore scaffold` prints no reframe budget; `export-art` lists scenery cells and
+  refusals in its scaffold file, not in its printed report.
+
 ### Fixed — summons: a deploy could overwrite one of its own backups, and a revert then restored the wrong file
 - **What was wrong.** Every summon deploy backs a file up before replacing it, under the file's name plus a
   one-second timestamp. Two files with one name therefore shared one backup. A `[[summon]]` with a short cast

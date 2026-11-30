@@ -282,9 +282,13 @@ a real deploy. The same holds for `summon-rescore`.
 `scaffold` is the intended starting point on **any** stock summon, not just the ones this page
 names: it reads your install, derives every palette the container declares (creature parts *and*
 scenery cells, whichever exist), measures each row's hue/saturation/value and its 5-bit headroom,
-and emits a complete TOML with the drift-guard hash filled in, every acknowledgement it can compute
-pre-filled, and every declared row `enabled = false`. You dial `hue_to`/`saturation`/`value` and
-flip rows on — you never hand-type an offset, a VRAM cell, or a palette name.
+and emits a complete TOML with the drift-guard hash filled in and every declared row **at identity**
+(`hue_rotate = 0.0`, `saturation = 1.0`, `value = 1.0`), so the scaffold as written builds 0 changed
+bytes. A row is live as soon as you move one of its numbers. The only rows written `enabled = false`
+are the ones a gate would refuse (a shared palette, say), each with the reason and the key it needs
+beside it. You dial `hue_to`/`saturation`/`value` — you never hand-type an offset, a VRAM cell, or a
+palette name. Every row carries `hue_rotate = 0.0`; to use `hue_to`, replace that line (a row that
+states both refuses).
 
 ### The spec schema
 
@@ -306,7 +310,7 @@ flip rows on — you never hand-type an offset, a VRAM cell, or a palette name.
 | key | required | meaning |
 |---|---|---|
 | `name` | **yes** | the palette's *derived* name: `creature.part{N}` (the creature strip) or `pal.s{slot}.x{X}_y{Y}.e{entries}` (a scenery cell, keyed on chunk SLOT + VRAM cell + bit depth). A hand-authored ef227 spec's legacy `scenery.*` / `c{index}_*` names still resolve through an alias map. `scaffold` prints every name the container actually declares. |
-| `enabled` | no, default `true` | `false` ships the row's *intent* without splicing a byte — its acknowledgements only become mandatory the moment it is switched on. `scaffold` pre-seeds every declared row `enabled = false`. |
+| `enabled` | no, default `true` | `false` ships the row's *intent* without splicing a byte — its acknowledgements only become mandatory the moment it is switched on. `scaffold` writes it only on a row a gate would refuse (with the reason); every other row is emitted live, at identity. |
 | `hue_rotate` | no, default `0.0` | a hue **delta** in degrees. Mutually exclusive with `hue_to` on one row — declaring both refuses. |
 | `hue_to` | no | the **absolute** hue in degrees the palette's own measured mean hue should land on; the build computes the delta for you. Required on **every** writer of a multi-writer CLUT cell (see the refusal table). |
 | `saturation` | no, default `1.0` | a scale on S. |
@@ -390,8 +394,10 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   summon in two different locations and seeing the same ground both times). Rescoring the camera
   without regard for that set shows the set's edges, so: **focal distance (H) is the safest lever**
   — it reframes without moving the eye, exposing less of the effect's own set than a pose change
-  would — and a phase that draws effect models (readable off the camera lane's own scaffold) is a
-  phase where the reframe budget is tight (`PLAN.md` "★ THE EFFECT-OWNED SCENERY LAW"). Reskin
+  would — and a phase that draws effect models is a
+  phase where the reframe budget is tight (`PLAN.md` "★ THE EFFECT-OWNED SCENERY LAW"). The
+  kit's own `summon-rescore scaffold` cannot tell you which phases those are: it recovers no phase
+  table, so every shot's budget prints as UNKNOWN and a cast is how you find it. Reskin
   inherits this too: a reskin's scope is the WHOLE set, creature and scenery, precisely because the
   scenery is part of what the cinematic was authored to show.
 - **THE ADDITIVE-COMPOSITING COROLLARY, and probe-then-key.** For a VFX texture that the engine
@@ -530,8 +536,9 @@ colour*, below.
 
 Every export is a **P-mode (palette-indexed) PNG** whose *pixels are the palette indices*, with the
 live CLUT row loaded as the PNG's own palette (**display-only** — the container stays the palette
-authority, and this lane writes **zero CLUT bytes**) and `tRNS` marking the one transparent entry
-so the cutout is visible to a painter, not just correct on import. Measured over every stock
+authority, and this lane writes **zero CLUT bytes**) and `tRNS` marking every transparent entry
+(one on a creature row; a scenery row can hold dozens) so the cutout is visible to a painter, not
+just correct on import. Measured over every stock
 creature page: `decode → P-mode PNG → reload → indices` is **byte-identical 93/93** across all 24
 decodable packages. An RGBA round trip is not: 8.31% of the corpus's palette entries duplicate the
 full 16-bit word (STP included), so an RGBA export that **paints nothing at all** still moves 1,844
@@ -610,13 +617,16 @@ reproduces it exactly).
 recolours the row a paint row quantizes against (a `[[reskin.target]]` in this spec, or the sibling a
 `[reskin.orthogonality] compose = true` build composes onto), art painted against the *stock* colours
 would be mapped onto colours you never saw, and the build refuses. Its first named fix is the ordinary
-one: build the CLUT half on its own (leave the paint row `enabled = false`), then
+one: build the CLUT half on its own — **every** `[[reskin.texel]]` row `enabled = false`, not only the
+paint row — then
 
 ```
 ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <the staged container> --out ...
 ```
 
-paint *that* export, and switch the row on. The build then measures — the export manifest records the
+paint *that* export, and switch the rows back on. The staged container has to be the recolour alone:
+a texel row left on puts its own edit into it, the export records that container's hash, and the next
+build refuses the art as drift (the refusal says so). The build then measures — the export manifest records the
 whole-container sha256 of what it read, and it equals this build's own composition base — and prints
 `re-exported against the recoloured row` instead of refusing. `acknowledge_recoloured_palette = true`
 is the *other* answer, for when you want the stock-painted colours re-mapped onto the new row
@@ -653,7 +663,7 @@ gains one more switch:
 
 | key | required | meaning |
 |---|---|---|
-| `name` | **yes** | the page's *derived* name, over BOTH namespaces: `tex.part{N}` for a creature part, `cell.{writer}.x{X}_y{Y}` for a scenery VRAM page-cell (e.g. `cell.s0.x704_y256`, `cell.id9.s0.x832_y384`). The old rect spelling `page.*.h256` still refuses — an `h = 256` rect is **not** an addressable unit, it is two stacked cells the engine uploads separately — and the refusal now names the two `cell.*` halves it splits into. `export-art` prints every name the container declares, and every cell it refuses with the reason. |
+| `name` | **yes** | the page's *derived* name, over BOTH namespaces: `tex.part{N}` for a creature part, `cell.{writer}.x{X}_y{Y}` for a scenery VRAM page-cell (e.g. `cell.s0.x704_y256`, `cell.id9.s0.x832_y384`). The old rect spelling `page.*.h256` still refuses — an `h = 256` rect is **not** an addressable unit, it is two stacked cells the engine uploads separately — and the refusal now names the two `cell.*` halves it splits into. `export-art` writes every name the container declares, and every cell it refuses with the reason, into `texel.scaffold.toml`; its printed report lists the creature pages and counts the scenery cells exported and refused. |
 | `source` | *conditional* | the indexed PNG path (relative to the spec file), required the moment the row is `enabled` — unless the row uses `source_paint` instead. |
 | `source_paint` | *conditional* | the **RGBA painting**'s path — the QUANTIZE lane. Mutually exclusive with `source`: two formats of record for one page refuses by name. See *Painting in colour*, below. |
 | `acknowledge_quantize` | *conditional* | required (`= true`, a literal boolean) on every `source_paint` row: your colours are **approximated** onto the row the container already carries. |
@@ -878,8 +888,8 @@ models**. A disclosure, never a refusal.
   *Painting in colour*). The bare spellings `quantize` and `mint_clut` remain **unknown keys** on every
   table and refuse as such; the shipped quantize key is `source_paint`.
 
-Run `export-art` before you paint: it lists every cell it refuses **and why**, and the emitted scaffold
-prints them as a commented block. On this surface the refusals *are* most of the shape, so they are
+Run `export-art` before you paint: the scaffold it writes lists every cell it refuses **and why**, as a
+commented block (the printed report gives only the counts). On this surface the refusals *are* most of the shape, so they are
 written to teach rather than merely to omit.
 
 #### One more thing the build now protects
@@ -1484,8 +1494,11 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 1. **Durations are never touched.** A camera's keyframe timing and the effect program's own phase
    thresholds are two clocks the original author kept aligned by construction — a content rescore
    moves neither. Any `duration` key (`focal.duration`, `camera_move.duration`,
-   `target_move.duration`) is refused outright; retiming both clocks together is a separate,
-   study-only lane this promotion does not ship.
+   `target_move.duration`) is refused outright. **No kit verb retimes a stock summon.** A retime
+   has to move the effect program's phase constants together with the camera and the sequence, and
+   those constants were derived by hand for one effect: Bahamut ef227, in the study record
+   (`studies/custom-summons/tier-w/W3-RETIME.md`). The refusal says so, and the same edit builds
+   with the duration left out.
 2. **The container's byte length never changes.** A camera sub-file's length is fixed by the next
    id-2 directory entry, and the slack is 0–2 bytes corpus-wide — so the rescored block must
    re-serialise to *exactly* the stock length, or the build refuses rather than risk shifting the
@@ -1562,6 +1575,36 @@ camera block, every GEOM block, the id-4 header+texel region, and the id-2 model
 everything a repaint or a retime would touch instead. There is no reverse gate on the rescore side
 today — running `summon-rescore`'s own `verify`/`plan` proves only that lane's own byte-identity; the
 disjointness proof is authored once, from whichever lane's spec names the other as a sibling.
+
+### One container, both verbs — the proof does not build it
+
+The `rescore = "…"` key proves the two edits *can* share a container. It does not put them in one.
+`summon-reskin` and `summon-rescore` each read the stock container, each stage their own, and each
+deploy to the same file (`<mod folder>/FF9_Data/SpecialEffects/ef###`). Deploy one after the other
+and only the second is live. (A recolour and a repaint are different: both are `summon-reskin`, and
+one spec carrying both tables builds one container.)
+
+To ship a reskin and a rescore together, build the camera edit **on the reskin's staged container**:
+
+```
+ff9mapkit summon-reskin  build  ramuh_reskin.toml --out <stage>      # from stock; prints patched_sha256
+#   copy the camera spec, and in the copy set [rescore] expect_sha256 to that patched_sha256
+ff9mapkit summon-rescore build  ramuh_rescore_on_reskin.toml --from <stage>/mod/FF9_Data/SpecialEffects/ef186 --out <stage-all>
+ff9mapkit summon-rescore verify ramuh_rescore_on_reskin.toml --from <the same file> --out <stage-all>
+ff9mapkit summon-rescore deploy ramuh_rescore_on_reskin.toml --from <the same file> --mod-folder <folder>
+ff9mapkit summon-rescore revert ramuh_rescore_on_reskin.toml         # a revert reads no container
+```
+
+- `--from` goes on every sub-verb that reads the container: `plan`, `build`, `verify`, `deploy`.
+- The pin holds the camera spec to that one reskin build. Rebuild the reskin and its hash changes,
+  so the pin is set again. If you forget, the refusal says the bytes came from `--from` and prints
+  the hash to pin.
+- Keep the stock-pinned camera spec too. It is the one `[reskin.orthogonality] rescore = "…"`
+  rebuilds (that gate reads stock), and it is the spec that deploys the camera edit alone.
+- On this route the rescore verbs count changed bytes against the `--from` file, not against stock.
+- Cast once this way: Ramuh ef186, five palettes, three texel pages and two focal keyframes in one
+  container (`studies/custom-summons/tier-w/AUTHOR-PASS.md`). The other order, a reskin built
+  `--from` a staged rescore, has not been tried.
 
 ## Byte-identity acceptance — how this promotion is held to the study's own proof
 

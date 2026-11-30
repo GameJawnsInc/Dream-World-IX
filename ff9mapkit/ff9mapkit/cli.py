@@ -3266,6 +3266,20 @@ def _summon_reskin_spec_lanes(path) -> tuple:
         return (True, False)
 
 
+def _summon_edit_drift_from(e: Exception, args: argparse.Namespace) -> Exception:
+    """A drift refusal about a ``--from`` FILE, restated as one.
+
+    The shared guard words its refusal for the install ("in this install", "the install changed").
+    Only the CLI knows the bytes were a file's, so it restates the refusal here -- and a file that is
+    another lever's staged build is how two levers share one container, which is the way on that the
+    restated message names (`rescore.StockDriftError.supplied_from`)."""
+    from .summons import rescore as _rs
+    src = getattr(args, "from_path", None)
+    if src and isinstance(e, _rs.StockDriftError):
+        return e.supplied_from(src)
+    return e
+
+
 def _cmd_summon_reskin(args: argparse.Namespace) -> int:
     """Edit a STOCK summon's own art in place -- no model, no donor, the container's own bytes.
 
@@ -3556,6 +3570,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         # the paragraph the author is meant to read.  The CLASS is named alongside the message
         # because `ValueError`/`OSError` are in the net for spec and IO problems, and an unexpected
         # one of those must stay distinguishable from a gate that deliberately said no.
+        e = _summon_edit_drift_from(e, args)
         print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
               file=sys.stderr)
         return 2
@@ -3672,6 +3687,7 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
         # the paragraph the author is meant to read.  The CLASS is named alongside the message
         # because `ValueError`/`OSError` are in the net for spec and IO problems, and an unexpected
         # one of those must stay distinguishable from a gate that deliberately said no.
+        e = _summon_edit_drift_from(e, args)
         print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
               file=sys.stderr)
         return 2
@@ -10068,9 +10084,11 @@ def build_parser() -> argparse.ArgumentParser:
                              + (" | read: print the full shot read-out (W1's READ-OUT -- every "
                                 "keyframe in human terms), writing nothing" if lane == "rescore"
                                 else "")
-                             + (" | export-art: decode every creature texture page to a paintable "
-                                "INDEXED PNG + a UV coverage overlay + a guarded [[reskin.texel]] "
-                                "scaffold, under a local-only root" if lane == "reskin" else ""))
+                             + (" | export-art: decode every creature texture page, and every "
+                                "scenery cell whose depth the container states, to a paintable "
+                                "INDEXED PNG (+ a UV coverage overlay per creature page) + a guarded "
+                                "[[reskin.texel]] scaffold that also names every cell it refuses, "
+                                "under a local-only root" if lane == "reskin" else ""))
         sp.add_argument("spec", nargs="?", default=None,
                         help="the *_%s.toml (plan/build/verify/deploy, and revert when --ef is "
                              "omitted). With only --ef N, ef###_%s.toml is resolved in the CURRENT "
