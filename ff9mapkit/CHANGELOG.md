@@ -5,6 +5,40 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-retime`: make one phase of a stock summon's cinematic longer or shorter
+The lever the author's pass could not find (`studies/custom-summons/tier-w/AUTHOR-PASS.md`, finding 1).
+- **A third in-place verb, on the same ladder as `summon-reskin` and `summon-rescore`:** `clocks`
+  (read), `scaffold`, `plan`, `build`, `verify`, `deploy`, `revert`. A retime moves four clocks in one
+  build: the effect program's phase threshold and the reciprocals that scale its ramps, one `WAIT` of
+  the sequence, the camera's frame words, and one `Wait:` line of the install's text `Sequence.seq`.
+  The container and the text ship as two overrides under one ledger and one revert script.
+- **A spec names a phase and a length; every site is derived.** `[retime] machine`, `state`, `ticks`.
+  `scaffold` writes the guards and builds zero changed bytes as written. No offset is typed by hand.
+- **It is a narrow lever, and `clocks` says so per phase.** Of the 372 stock effects 12 have a program
+  the kit can read as a state machine, with 88 phase boundaries between them. Three phases pass every
+  check made on the bytes. Each of the other 85 is refused with its reason.
+- **The kit rebuilds the one retime that was cast.** Bahamut's entrance at +48, cast in game on
+  2026-07-26 from a hand-derived build, comes out byte for byte from a four-line spec (container
+  sha256 `692ec8cb…`, same text override).
+- **A byte-level pass is not taken as proof.** Run on the game's own effect engine outside the game,
+  one of the three phases (Bahamut `c0` state 2) passes every gate and still breaks: the creature
+  keeps moving for the added ticks and stays 384 units per tick off its path until the next program
+  takes over. The kit therefore carries a record of what the engine did with each phase, as the
+  lengths run and a rule for the rest (`retime.ENGINE_RECORD`), and refuses a length the record does
+  not call clean unless the spec says `acknowledge_engine_record = true`. Bahamut's entrance is clean
+  at every length run (18, from -18 to +96). Ark's `c3` state 4 is clean only at a multiple of 8
+  ticks: an emitter firing every 8 frames is otherwise out of step for 73 frames, by one primitive.
+  That rule was predicted from five runs and held at four more.
+- **The kit can now read a summon's effect program.** New modules `summons/mips.py`, `mips_annot.py`,
+  `phases.py` and `retime_program.py`, carried unchanged from the study by dependency closure and held
+  to it over every stock effect (`studies/custom-summons/tier-w/retime_kit_parity.py`, 4 of 4).
+- **`summon-rescore`'s duration refusal names the new verb,** and says what an author reaching for a
+  duration needs to hear: a retime moves a phase's end and the keyframes after it, and it does not
+  change a duration either.
+- Not built: an orthogonality rebuilder for a retime inside `summon-reskin`'s gate (a retime rides on
+  a recolour through `--from`), and any way to cut inside a sequence `WAIT`, which is what stops most
+  of the phases whose program the kit can retune.
+
 ### Added — the Workspace's Summons tab: look inside a stock summon, and recolour it
 A new tab beside Sounds on the Assets rail (`workspace/summonsdoc.py`, Qt-free half
 `workspace/summonscan.py`).

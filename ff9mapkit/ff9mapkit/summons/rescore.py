@@ -147,12 +147,15 @@ _REFUSED = {
                                  "it drifts the cut off the program's phase beat",
     ("target_move", "duration"): "a movement duration is a CLOCK -- see the two-clocks law",
 }
-#: What every duration refusal ends with.  It used to end "(the retime lane owns timing)", which names
-#: a lane and no way to reach it: there is none in the kit.
-NO_RETIME = ("No kit verb retimes a stock summon.  A retime has to move the effect program's phase "
-             "constants with the camera and the sequence, and those were derived by hand for one "
-             "effect: Bahamut ef227, in the study record (studies/custom-summons/tier-w/W3-RETIME.md).  "
-             "Leave the duration out and this edit builds.")
+#: What every duration refusal ends with.  It used to end "(the retime lane owns timing)", which named
+#: a lane and no way to reach it; then, while the kit had none, it said so.  The lane exists now, and
+#: it does not change a duration either -- which is the thing an author reaching for this key needs to
+#: be told.
+NO_RETIME = ("A duration is the length of one interpolation, not a position on the timeline, and no "
+             "kit verb changes one.  To make a phase of the cinematic longer or shorter use "
+             "`summon-retime` (`ff9mapkit summon-retime clocks --ef N` lists the phases that can be "
+             "retimed): it moves the phase's end and every keyframe after it, and it leaves every "
+             "duration alone too.  Leave the duration out and this edit builds.")
 
 #: spec section -> the parsed Code sub-block it edits
 _SECTIONS = {"camera": "campos", "target": "tgtpos", "focal": "focal",
@@ -349,6 +352,8 @@ _DRIFT_REMEDY = {
     "reskin": ("Re-derive the spec before trusting it: `ff9mapkit summon-reskin scaffold --ef %(ef)d` "
                "for the palette rows, `ff9mapkit summon-reskin export-art --ef %(ef)d` for the texel "
                "rows and their art."),
+    "retime": ("Re-derive the spec before trusting it: `ff9mapkit summon-retime clocks --ef %(ef)d` "
+               "to see the phases, then `summon-retime scaffold` for the one this spec names."),
 }
 
 
@@ -374,6 +379,13 @@ _FROM_ROUTES = {
         "supplied hash, and pass the same --from to plan, build, verify and deploy.  The pin "
         "holds this edit to that one build, so it is set again whenever that build changes.  "
         "Otherwise the file is stale, or is not this effect: drop --from to read the install."),
+    "retime": (
+        "If that file is another lever's STAGED BUILD of this effect (a recolour, a repaint or a "
+        "camera reframe) and this retime is meant to ride on it, say so in the spec: set "
+        "expect_sha256 to the supplied hash, and pass the same --from to plan, build, verify and "
+        "deploy.  A retime derives every site from the bytes it is handed, so it rides on a "
+        "recolour or a reframe unchanged.  Otherwise the file is stale, or is not this effect: "
+        "drop --from to read the install."),
 }
 
 

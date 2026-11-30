@@ -2863,11 +2863,12 @@ def _rebuild_repaint(path: str, mine: Set[int]) -> Tuple[Set[int], str]:
 
 
 #: ``[reskin.orthogonality]`` table name -> the callable that REBUILDS that sibling lane and returns
-#: ``(changed offset set, detail line)``. Only lanes this package actually ships appear here: the
-#: rescore and repaint lanes do, the RETIME lane does not (it is study-only -- the writing half of it
-#: is refusal-gated and it was not promoted). A spec naming a table with no rebuilder gets an explicit
-#: SKIP that says so, never a crash and never a silent pass. A caller that owns a retime
-#: implementation registers it here and the gate becomes a real intersection proof again.
+#: ``(changed offset set, detail line)``. The rescore and repaint lanes are registered. A ``retime``
+#: sibling is NOT: the table name was coined for the STUDY's retime spec (``bahamut_retime.toml``), whose
+#: schema is not the one :mod:`ff9mapkit.summons.retime` reads, and the study registers its own
+#: rebuilder for it. The kit's retime rides on a reskin through ``--from`` instead, where it derives
+#: every site from the bytes it is handed. A spec naming a table with no rebuilder gets an explicit
+#: SKIP that says so, never a crash and never a silent pass.
 #:
 #: A rebuilder is called ``rebuild(path, mine)``. One that sets ``takes_stock = True`` is called
 #: ``rebuild(path, mine, stock)`` with the stock container THIS build read, so both halves of the

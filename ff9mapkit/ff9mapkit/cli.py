@@ -3755,6 +3755,114 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
         return 2
 
 
+def _cmd_summon_retime(args: argparse.Namespace) -> int:
+    """Make one PHASE of a stock summon's cinematic longer or shorter, in place.
+
+    The third container-edit lane, on the same ladder as `summon-reskin` and `summon-rescore`:
+    `clocks` reads (which phases could be retimed, and what stops the others), `scaffold` emits a
+    guarded identity spec for one phase, `plan` builds in memory and prints every gate, `build`
+    stages, `verify` re-reads the staged bytes, `deploy` writes through the ledger and `revert` runs
+    that ledger's script.  A retime moves four clocks in one build -- the effect program, the
+    sequence, the camera's frame words and the install's text Sequence.seq -- and refuses, by name,
+    any phase where one of them cannot be derived."""
+    import os
+    from pathlib import Path
+
+    from . import config
+    from .summons import camera as _cam
+    from .summons import container as _con
+    from .summons import ledger as _led
+    from .summons import rescore as rs
+    from .summons import retime as rt
+
+    refusals = (rt.RetimeError, rs.RescoreError, _cam.SummonCameraError, _con.ContainerError,
+                _led.LedgerError, config.ConfigError, _SummonEditUsage, ValueError, OSError)
+    try:
+        if args.action in ("clocks", "scaffold"):
+            if args.ef is None:
+                raise _SummonEditUsage("`%s` needs --ef N (the stock effect id to read)" % args.action)
+            if args.from_path:
+                blob, source = Path(args.from_path).read_bytes(), args.from_path
+            else:
+                blob, source = rs.read_stock_effect(args.ef, getattr(args, "game", None))
+            if args.action == "clocks":
+                # the outer text clock is read from the install; without one the report still
+                # prints, and each verdict says it was not probed
+                print("source: %s" % source)
+                print("\n".join(rt.clocks_lines(blob, args.ef,
+                                                _summon_edit_game(args, required=False))))
+                return 0
+            if args.machine is None or args.state is None:
+                raise _SummonEditUsage(
+                    "`scaffold` needs --machine and --state: WHICH phase to retime. Run "
+                    "`ff9mapkit summon-retime clocks --ef %d` first; every phase that can be "
+                    "retimed is listed there with the exact scaffold command." % args.ef)
+            text = rt.scaffold_text(blob, args.ef, args.machine, args.state,
+                                    _summon_edit_game(args, required=True), source)
+            return _summon_edit_emit_spec(text, args.out, args.force, "retime")
+
+        if args.action == "revert":
+            ef = _summon_edit_effect(args, "retime", "retime")
+            work = Path(args.out or rt.staging_root(ef))
+            return _summon_edit_revert(work / ("%s_%d.py" % (rt.DEPLOY_REVERT_PREFIX, ef)),
+                                       args, "summon-retime")
+
+        spec_path = _summon_edit_spec_path(args, "retime")
+        blob = Path(args.from_path).read_bytes() if args.from_path else None
+        # The install is needed by EVERY building sub-verb, not only deploy: the outer text clock
+        # (Sequence.seq) is read from it.
+        game_root = _summon_edit_game(args, required=True)
+        b = rt.build_retime(rt.load_spec(spec_path), spec_path, getattr(args, "game", None),
+                            blob=blob, game_root=game_root, supplied=args.from_path)
+        print("\n".join(rt.describe(b, brief=getattr(args, "brief", False))))
+
+        if args.action == "plan":
+            print("\nplan only -- nothing written.")
+            return 0 if b.ok else 1
+
+        if args.action == "verify":
+            res = rt.verify(b, mod_root=os.path.join(args.out, "mod") if args.out else None)
+            print("\n  VERIFY  %s" % ("PASS" if res["ok"] else "FAIL"))
+            for what, path, sha, why in res["files"]:
+                print("    %-14s %s\n    %-14s sha %s -- %s" % (what, path, "", (sha or "-")[:16], why))
+            return 0 if res["ok"] else 1
+
+        if not b.ok:
+            print("\nREFUSING TO STAGE -- the self-check failed (see above).", file=sys.stderr)
+            return 1
+
+        if args.action == "build":
+            out = rt.stage(b, mod_root=os.path.join(args.out, "mod") if args.out else None,
+                           work_dir=args.out or None, game_root=game_root,
+                           revert_prefix=rt.STAGED_REVERT_PREFIX)
+            print("\n  STAGED")
+        else:                                                    # deploy
+            work = Path(args.out or rt.staging_root(b.effect))
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                work = _summon_edit_dry_run_root(work)
+                mod_root = work / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
+            out = rt.stage(b, mod_root=mod_root, work_dir=work, game_root=game_root,
+                           allow_install=not args.dry_run, refuse_modfilelist=True)
+            print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
+                              if args.dry_run else "DEPLOYED"))
+        for k, v in out.items():
+            print("    %-22s %s" % (k, v))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-retime", spec_path, work)
+        if args.action == "deploy" and not args.dry_run:
+            print("    The text sequence is re-read on every cast; the container is read when the "
+                  "battle loads.")
+        return 0
+    except refusals as e:
+        e = _summon_edit_drift_from(e, args)
+        print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
+              file=sys.stderr)
+        return 2
+
+
 def _cmd_image_field(args: argparse.Namespace) -> int:
     """EXPERIMENTAL: synthesize a walkable FF9 field from an image + a hand-traced floor polygon."""
     _safe_console()        # the report prints AFTER every file is written: an arrow in a message or
@@ -10135,7 +10243,8 @@ def build_parser() -> argparse.ArgumentParser:
         # keyframes, `export-art` decodes the texture pages.  Neither belongs on the other lane, and
         # an action a lane cannot perform is refused by argparse rather than by a handler.
         actions = list(_SUMMON_EDIT_ACTIONS)
-        actions += {"rescore": ["read"], "reskin": ["export-art"]}.get(lane, [])
+        actions += {"rescore": ["read"], "reskin": ["export-art"],
+                    "retime": ["clocks"]}.get(lane, [])
         sp.add_argument("action", choices=actions,
                         help="scaffold: read the stock container and EMIT a guarded spec, every knob "
                              "at identity | plan: build + print every gate, write nothing | build: "
@@ -10146,6 +10255,10 @@ def build_parser() -> argparse.ArgumentParser:
                              + (" | read: print the full shot read-out (W1's READ-OUT -- every "
                                 "keyframe in human terms), writing nothing" if lane == "rescore"
                                 else "")
+                             + (" | clocks: print the effect's phases on the sequence clock, the "
+                                "camera keyframe locked to each boundary, and whether each phase "
+                                "can be retimed (with the scaffold command) or what stops it, "
+                                "writing nothing" if lane == "retime" else "")
                              + (" | export-art: decode every creature texture page, and every "
                                 "scenery cell whose depth the container states, to a paintable "
                                 "INDEXED PNG (+ a UV coverage overlay per creature page) + a guarded "
@@ -10302,6 +10415,21 @@ def build_parser() -> argparse.ArgumentParser:
                               "frame word and any length change: the two clocks stay aligned")
     _add_summon_edit_args(srs, lane="rescore", suffix="rescore")
     srs.set_defaults(func=_cmd_summon_rescore)
+
+    srt = sub.add_parser("summon-retime",
+                         help="RETIME a stock summon in place -- make one phase of its cinematic "
+                              "longer or shorter. Moves the effect program, the sequence, the "
+                              "camera's frame words and the text Sequence.seq together; `clocks` "
+                              "lists the phases that can be retimed and names what stops the rest")
+    _add_summon_edit_args(srt, lane="retime", suffix="retime")
+    srt.add_argument("--machine", default=None,
+                     help="scaffold: the program image whose phase to retime, e.g. c0 (see `clocks`)")
+    srt.add_argument("--state", type=int, default=None,
+                     help="scaffold: the state number of the phase to retime (see `clocks`)")
+    srt.add_argument("--brief", action="store_true",
+                     help="plan/build/deploy: print each gate's title only, and the detail of any "
+                          "gate that failed")
+    srt.set_defaults(func=_cmd_summon_retime)
 
     imf = sub.add_parser("image-field",
                          help="EXPERIMENTAL: synthesize a walkable FF9 field from an image + a hand-traced "
