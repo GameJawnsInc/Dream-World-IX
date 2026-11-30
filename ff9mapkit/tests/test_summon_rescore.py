@@ -791,6 +791,69 @@ def test_the_ledger_records_delete_for_a_new_file_and_restore_for_an_existing_on
     assert (mod / "sub" / "old").read_bytes() == b"was here first"   # restored
 
 
+def test_a_backup_is_never_overwritten_by_a_second_ledger_in_the_same_second(tmp_path):
+    """A BACKUP IS NEVER OVERWRITTEN.  The name carries a one-second stamp, so two ledgers on one work
+    dir made inside a second chose ONE backup file: the second deploy's backup (of the FIRST deploy's
+    bytes) replaced the first's backup (of the ORIGINAL), and the first plan then "restored" the
+    wrong bytes with the original gone from disc.  The stamp is set equal here instead of patching
+    the clock -- a clock patch is process-wide."""
+    mod = tmp_path / "mod"
+    dest = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(b"ORIGINAL")
+    first = R.Ledger(tmp_path / "backups", mod_root=mod)
+    first.write_bytes(dest, b"FIRST DEPLOY")
+    second = R.Ledger(tmp_path / "backups", mod_root=mod)
+    second.stamp = first.stamp
+    second.write_bytes(dest, b"SECOND DEPLOY")
+
+    a, b = first.files[0]["backup"], second.files[0]["backup"]
+    assert a != b, "two backups, one file name"
+    assert Path(a).read_bytes() == b"ORIGINAL" and Path(b).read_bytes() == b"FIRST DEPLOY"
+    # ...so each plan still undoes exactly its own write, newest first
+    for lg, name, want in ((second, "second", b"FIRST DEPLOY"), (first, "first", b"ORIGINAL")):
+        script = lg.write_revert_script(tmp_path, name)
+        p = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr
+        assert dest.read_bytes() == want
+
+
+def test_one_ledger_backs_up_two_same_named_files_apart(tmp_path):
+    """The other way to the same name, with no clock in it: ONE ledger, two files that share a base
+    name in different folders."""
+    mod = tmp_path / "mod"
+    one, two = mod / "ef900" / "PlayerSequence.seq", mod / "ef901" / "PlayerSequence.seq"
+    for p, old in ((one, b"ONE-OLD"), (two, b"TWO-OLD")):
+        p.parent.mkdir(parents=True)
+        p.write_bytes(old)
+    lg = R.Ledger(tmp_path / "backups", mod_root=mod)
+    lg.write_bytes(one, b"ONE-NEW")
+    lg.write_bytes(two, b"TWO-NEW")
+    assert lg.files[0]["backup"] != lg.files[1]["backup"]
+    script = lg.write_revert_script(tmp_path, "t")
+    p = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert (one.read_bytes(), two.read_bytes()) == (b"ONE-OLD", b"TWO-OLD")
+
+
+def test_a_modfilelist_backup_is_never_overwritten_either(tmp_path):
+    """``add_list_line`` backs the list up under the same stamped name, so it owes the same law."""
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    lp = mod / "ModFileList.txt"
+    lp.write_text("something/else\n", encoding="utf-8")
+    first = R.Ledger(tmp_path / "backups", mod_root=mod)
+    assert first.add_list_line(lp, "specialeffects/ef998") is True
+    second = R.Ledger(tmp_path / "backups", mod_root=mod)
+    second.stamp = first.stamp
+    assert second.add_list_line(lp, "specialeffects/ef999") is True
+    a, b = first.files[0]["backup"], second.files[0]["backup"]
+    assert a != b
+    assert Path(a).read_text(encoding="utf-8") == "something/else\n"
+    assert Path(b).read_text(encoding="utf-8").splitlines() == ["something/else",
+                                                                "specialeffects/ef998"]
+
+
 def test_the_ledger_is_the_one_implementation_under_both_of_its_names():
     from ff9mapkit.summons import ledger
     assert R.Ledger is ledger.Ledger and ledger._Ledger is ledger.Ledger

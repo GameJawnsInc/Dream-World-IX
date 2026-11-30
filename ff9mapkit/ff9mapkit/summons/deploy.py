@@ -1083,9 +1083,9 @@ class _Ledger:
         dest = Path(dest)
         backup = None
         if dest.exists():
-            self.backup_dir.mkdir(parents=True, exist_ok=True)
-            backup = self.backup_dir / f"{dest.name}.pre-{self.stamp}"
-            shutil.copyfile(dest, backup)
+            # never onto an existing backup: one deploy writes PlayerSequence.seq into the full AND
+            # the short cast's folder under this one stamp (`fsutil.backup_copy`)
+            backup = fsutil.backup_copy(dest, self.backup_dir, f"{dest.name}.pre-{self.stamp}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         fsutil.atomic_write_bytes(dest, data)
         if dest.read_bytes() != data:
