@@ -110,6 +110,35 @@ the cast's log disagrees with the stock run, so the scorer could have failed.
 sounds and the damage number land with it (they come from the text sequence, which the engine run
 does not have). Those are the frames, and the owner's.
 
+### 2.1 The cast (2026-11-30, 16:25)
+
+One launch through the harness (`retime_kit_cast.py`, 4 of 4 harness checks): the install manifest
+taken (2,536 files), bench 30301 deployed, `summon-retime deploy` (both files read back:
+`87e76b0a…` and `a788a930…`), one cast of "Stock Bahamut", 148 frames over 42 s, the probe log copied
+out, the game closed.
+
+`retime_kit_cast_score.py`, against the prediction above: **4 of 4.**
+
+| | |
+|---|---|
+| K1 the stock log is the engine's stock run | 475 frames f58 to f552, 0 differ |
+| K2 the cast is the engine's retimed run | 456 frames f58 to f540, 0 differ |
+| K3 the camera installs | 415 at f141, 512 at f290, 490 at f517: each 12 frames early, as registered |
+| K4 the scorer could have failed | 35 of the cast's 456 frames differ from the stock run |
+
+**The creature, which the camera cannot show.** The probe also logs the summon's root matrix on
+every frame (`ROOT`). The cast's frame f-12 equals the stock cast's frame f on every frame from stock
+f129 to the effect's end (392 of 392 from f130), and the two casts are equal before the phase (9 of
+9 frames before f59). The effect's last frame is f549, stock f561. So in game the creature's clock
+moved with the camera, which is the half of a retime the W3 mis-retime cast showed going wrong.
+
+**Reverted.** `summon-retime revert` deleted both files; `revert_deploy_30301.py`; the manifest:
+2,536 files, 0 gone, 0 new, 0 changed; no empty override folder left.
+
+**Not judged.** The look of a shorter entrance, and whether the sounds and the damage number land
+with it. The frames are in `C:\gd\SCRATCH\summon-format\retime-kit\cast-2026-11-30\run-edit\shots\`
+(stock-derived, SCRATCH only). They are the owner's.
+
 ## 3. What was built
 
 `ff9mapkit summon-retime`, the third in-place verb, on the ladder `summon-reskin` and `summon-rescore`
@@ -164,3 +193,20 @@ of the three phases then looked broken in the primitive count everywhere after t
 longer phase draws more random numbers and every later particle moves. Resetting the generator's
 state word before every frame (`SEED_RVA`, `seed_probe.py`'s address) removed that noise without
 touching the program.
+
+## 5. What is not done
+
+- **Most of the corpus.** 360 of 372 stock effects have no program the kit can read as a state
+  machine, and 86 of the 88 boundaries in the other 12 are refused. The largest stops: no camera
+  keyframe locked to the boundary (51), a program the derivation cannot retune mechanically (21), no
+  sequence `WAIT` that ends on the cut (12). Cutting inside a `WAIT` would split the record and grow
+  the stream by one op; no such edit has been cast, and it is not built.
+- **A phase not in the engine record** is refused unless acknowledged. A new phase needs a headless
+  run first (`retime_kit_headless.py --only EF:cN:S --ticks N`) and a row.
+- **Ark has never been cast retimed.** Its row is engine runs only, and it has no bench row.
+- **The outer text clock's tick against the container's tick** is still assumed 1:1 (W3's
+  `delta = ticks`); no probe logs both. The cast scored the camera and the creature, not the sound.
+- **The study's `build_text_edit`** keeps the shortening defect the kit fixed (section 3). It is
+  only ever called at +48, where it does not bite.
+- **No retime rebuilder in the reskin's orthogonality gate.** A retime rides on a recolour by
+  `--from`, which was run once by hand (Bahamut, a recolour, then a retime planned on it).
