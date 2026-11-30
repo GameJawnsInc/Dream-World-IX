@@ -110,6 +110,11 @@ scenery must be re-authored *together*.
 
 ## Status
 
+- **The author's pass (2026-11-29)** — `AUTHOR-PASS.md`. One whole edit of Ramuh (ef186) made from
+  the user docs alone: five palettes, three texture pages and two camera keyframes in one container,
+  cast beside a stock control and reverted. 19 findings: 2 stops, 12 misleads, 5 frictions. 9 fixed
+  in the kit and docs, 2 in the docs only, 1 fixed on master meanwhile, 7 left with a proposal each
+  (its section 6). No kit verb retimes a summon. The owner has not looked at the frames.
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT

@@ -1,0 +1,39 @@
+# TIER W / THE AUTHOR'S PASS -- the camera edit, built ON the reskin's staged container.
+#
+# Record: AUTHOR-PASS.md.  The same two edits as `ramuh_author_rescore.toml`.  The one difference is
+# `expect_sha256`: it is the sha256 of the container `ramuh_author_reskin.toml` builds, not of stock,
+# because this spec is built `--from` that staged file.  That is how the recolour, the repaint and
+# the camera edit end up in one container; each verb alone builds from stock and deploys to the same
+# file.  Pass the same `--from` to plan, build, verify and deploy (from `ff9mapkit/`):
+#
+#     py -m ff9mapkit summon-rescore build ../studies/custom-summons/tier-w/ramuh_author_rescore_riding.toml --from C:/gd/SCRATCH/summon-format/author-pass/ef186/stage/mod/FF9_Data/SpecialEffects/ef186 --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-all
+#
+# It builds 00d82c089d7a... , the container that was cast (`author_pass_cast.py` pins it).
+# The pin below is set again whenever the reskin is rebuilt to different bytes.
+#
+# THE FILE NAME: every `*_reskin.toml` and `*_rescore.toml` in this folder is built against STOCK by
+# the registry gates (`test_reskin.py`, `rescore.discover_specs`).  This spec cannot be, so its name
+# ends in neither.
+
+[rescore]
+effect = 186
+label  = "ramuh-author-pass"
+# NOT stock: the container `ramuh_author_reskin.toml` builds (caca82805c31...).
+expect_sha256 = "caca82805c319ac0aa4ceb4382cdefb2e01851943795463b3c90c295aadc52fe"
+
+[[edit]]
+shot     = "A"
+chunk    = 0
+subfile  = 9
+sequence = 0
+frame    = 57
+occurrence = 0
+focal    = { distance = 256 }
+
+[[edit]]
+shot     = "B"
+chunk    = 0
+subfile  = 51
+sequence = 0
+frame    = 1
+focal    = { distance = 245 }
