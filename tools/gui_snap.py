@@ -103,6 +103,7 @@ class _Ctx:
         self.height = args.height
         self.campaign = getattr(args, "campaign", None)
         self.thumb_source = getattr(args, "thumb_source", None)
+        self.summon_ef = int(getattr(args, "summon_ef", 186) or 186)
         self.out = Path(args.out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.saved: list[Path] = []
@@ -1838,6 +1839,73 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
+SUMMON_STATES = ("guide", "nogame", "browse")
+#: reads the developer's OWN install, so it is never part of `all`: the PNG holds decoded stock art
+SUMMON_LOCAL_STATES = ("real",)
+
+
+def _load_summons_fixture():
+    """The Summons tab's container / read doubles live in tests/test_workspace_summons.py -- ONE owner
+    (a kit-authored synthetic container, zero game bytes), loaded by path. It imports its sibling test
+    modules as ``tests.*``, so the kit dir goes on sys.path first."""
+    import importlib.util
+    kit = str(REPO / "ff9mapkit")
+    if kit not in sys.path:
+        sys.path.insert(0, kit)
+    p = REPO / "ff9mapkit" / "tests" / "test_workspace_summons.py"
+    spec = importlib.util.spec_from_file_location("_summons_fixture", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def snap_summons(ctx: _Ctx, state: str) -> None:
+    """The Summons tab: its front door with the summon list up ('guide'), the no-install teach
+    ('nogame'), and a loaded effect -- pages, palettes, camera shots ('browse').
+
+    The real Workspace builds the tab; the snap then swaps its read seam for the test file's double and
+    reads on the inline lane, so no pinned surface reaches an install. The pictures are a synthetic
+    container's (kit-authored noise), served under Ramuh's id because the browser lists named effects.
+
+    'real' is the one exception and is never part of `all`: it reads --summon-ef out of the developer's
+    OWN install to judge the surface on real art. Its PNG holds decoded stock art -- local only (the
+    out dir is gitignored), never committable."""
+    if state not in SUMMON_STATES + SUMMON_LOCAL_STATES:
+        raise ValueError(f"unknown summons state {state!r} "
+                         f"(know: {', '.join(SUMMON_STATES + SUMMON_LOCAL_STATES)})")
+    win = _make_win(ctx)
+    sd = win.summons_doc
+    win.tabs.setCurrentWidget(sd)
+    _settle()
+    if state == "guide":
+        _grab(ctx, "summons-guide", win)
+        _close(win)
+        return
+    effect = ctx.summon_ef
+    if state == "real":
+        sd._sync = True                                              # the real read, on the inline lane
+    else:
+        fx = _load_summons_fixture()
+        read = fx.sample_read()
+        if state == "nogame":
+            from ff9mapkit import config as _config
+            read.fail = _config.ConfigError("FF9 install not found")  # what production raises
+        fx.rewire(sd, read=read)
+        effect = fx.RAMUH
+    sd.select(effect)
+    _settle()
+    _grab(ctx, f"summons-{state}", win)
+    if state != "nogame":
+        from PySide6.QtWidgets import QFrame
+        host = sd._scroll.widget()
+        floors = {c.title_label.text(): c.minimumSizeHint().width()
+                  for c in host.findChildren(QFrame) if hasattr(c, "title_label")}
+        print(f"      detail viewport {sd._scroll.viewport().width()}px  content floor "
+              f"{host.minimumSizeHint().width()}px  cards {floors}")
+        _grab(ctx, f"summons-{state}-detail", host)                   # the whole detail, unscrolled
+    _close(win)
+
+
 def snap_drift(ctx: _Ctx, state: str) -> None:
     """The drift chip + the change list: "am I looking at what the game is running?"
 
@@ -2884,6 +2952,7 @@ def all_surfaces() -> list[str]:
             + [f"map:{s}" for s in MAP_STATES] + [f"world:{s}" for s in WORLD_STATES]
             + [f"models:{s}" for s in MODEL_STATES]
             + [f"sounds:{s}" for s in SOUND_STATES]
+            + [f"summons:{s}" for s in SUMMON_STATES]
             + [f"console:{s}" for s in CONSOLE_STATES]
             + [f"panes:{s}" for s in PANE_STATES]
             + [f"drift:{s}" for s in DRIFT_STATES]
@@ -2910,6 +2979,8 @@ def main() -> None:
                     help="map:* surfaces: the campaign.toml to open (default: examples/stolen-ember)")
     ap.add_argument("--thumb-source", default=None,
                     help="map:art: a warm thumbs cache dir to copy real_<id>.png art from")
+    ap.add_argument("--summon-ef", type=int, default=186,
+                    help="summons:real: the stock effect id to read out of YOUR install (default 186)")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list or not args.surfaces:
@@ -2938,6 +3009,8 @@ def main() -> None:
                 snap_models(ctx, rest)
             elif kind == "sounds":
                 snap_sounds(ctx, rest)
+            elif kind == "summons":
+                snap_summons(ctx, rest)
             elif kind == "console":
                 snap_console(ctx, rest)
             elif kind == "panes":
