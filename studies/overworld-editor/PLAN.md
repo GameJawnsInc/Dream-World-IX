@@ -157,7 +157,8 @@ alone.
   raise (by 4, radius 14) on the Earth Shrine's plain, across the seam of blocks (17,5) and (17,6): card = hand =
   recipe over 886 files, 222 corners moved and none sideways, the seam's 13 corners level in both blocks, disc 4's
   different ground reshaped by the card's own second call. Promoted live, the live stack read back at nine probes.
-  Awaiting the owner's walk.
+  In game at two points (the owner's session): y 3.215 outside the rim (model 3.216), y 5.449 on the north flank
+  (model 5.511). The owner's verdict is not in yet. Promote's wrong NOT MIRRORED line for such a step: fixed.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
