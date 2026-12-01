@@ -1,6 +1,8 @@
 # Viewing a stock summon cast in Blender
 
-**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1-R9 PLANNED. The owner was asked whether to bring the headless host into the kit for a full-cast viewing export, and answered "Yes, plan it", then "Yes, start R0". Decisions 1-3 and 6-11 below are still open; R0 took 4 and 5 as recommended.
+**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1" (recommended defaults). Decisions 4-6 are taken; 1 (the raster carry's provenance ruling, before R6) and 7-11 are still open.
+
+**R1 deviations from the text below, measured:** (a) the pin table's `host` sub-dict holds only the seed RVA -- each later rung adds the RVAs it spends, measured and fenced then, rather than R1 pinning prototype numbers nothing reads; (b) KP3's caster control runs on ef179, because ef227 plays the same stream for either caster; (c) the host has a `refused` verdict (exit 64 + a tagged stderr line) so a host-side refusal is never reported as a plugin crash.
 **Arc home:** `studies/summon-viewing-export/`.
 **Viewing only:** nothing here goes back into the game.
 **Evidence:** the survey's prototypes, renders and numbers are LOCAL ONLY (decoded stock art), under

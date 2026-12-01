@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the headless effect host, inside the kit (no command yet)
+- `ff9mapkit/sfxhost/` plays a stock summon's effect container through **your own**
+  `FF9SpecialEffectPlugin.dll`, outside the game, and records what it emits: the primitives, the
+  camera, the summon slot. It is the player behind the planned `summon-view` cast export (rung R1 of
+  `studies/summon-viewing-export/PLAN.md`). Windows x64 only, and only on a plugin build the kit has
+  measured (`ff9mapkit/sfxplugin.py`).
+- It is the study's calibrated host carried into the kit, not a rewrite, and it is held to it: over
+  all 372 stock effect containers the two give identical results (`studies/custom-summons/headless/
+  kit_host_parity.py`), and at random-generator rolls 1-3 its output matches the study renderer's.
+- The plugin is copied from your install into a per-user cache outside any git tree, re-hashed on
+  every run, and loaded in a throw-away child process that dies with its parent (a Windows job).
+  Refused with a reason: not Windows, a 32-bit or non-x64 Python, an unmeasured plugin build, a missing
+  C runtime, a cache folder inside a git checkout. Before reading the plugin's memory, the host checks
+  the loaded image is the build its hash names; a run the host itself declines is reported as
+  `refused`, never as a plugin crash.
+- Provenance: a new section in `docs/PROVENANCE.md` (what is read, the only two writes, where output
+  goes); the provenance tripwire now also refuses committed `.dll`, `.ff9cast` and `ef###.bytes` files.
+
 ### Fixed — `summon-export`: textured summon creatures split every quad the wrong way
 - The default (textured) export triangulated each four-cornered face as `(0,1,2) + (0,2,3)`. Summon
   quads are Z-ordered (v0 v1 over v2 v3), so that split is a bowtie: one half of the face drawn twice,

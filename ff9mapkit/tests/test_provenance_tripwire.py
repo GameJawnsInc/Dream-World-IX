@@ -17,6 +17,7 @@ frozen one-off exception by the project owner -- see _RELEASE_DEMO_EXCEPTION bel
 from __future__ import annotations
 
 import glob
+import re
 import shutil
 import subprocess
 import tarfile
@@ -29,9 +30,14 @@ REPO = Path(__file__).resolve().parents[2]
 
 # Byte classes that are game-derived BY FORMAT (an .eb/.mes/.bgx/... in the tree is either extracted
 # from p0data or built ON the extracted templates -- both SE-derived unless proven kit-authored):
-_ONE = {".eb", ".mes", ".bgx", ".bgi", ".raw16", ".raw17", ".akb", ".inb", ".ff9mesh", ".strings"}
+_ONE = {".eb", ".mes", ".bgx", ".bgi", ".raw16", ".raw17", ".akb", ".inb", ".ff9mesh", ".strings",
+        # the headless effect host (ff9mapkit/sfxhost): the user's own plugin and its C runtime are staged
+        # into a per-user cache, never the tree; a capture of what the plugin emitted is stock-derived
+        ".dll", ".ff9cast"}
 _TWO = {".eb.bytes", ".bgi.bytes", ".raw16.bytes", ".raw17.bytes"}
-_NAME_FRAGS = ("p0data",)
+_NAME_FRAGS = ("p0data", "ff9specialeffectplugin", "msvcr120", "msvcp120")
+#: a stock effect container extracted from the install (``ef227.bytes``, ``ef227_edit.bytes``, ...)
+_EFFECT_CONTAINER = re.compile(r"(^|/)ef\d{3}[^/]*\.bytes$")
 
 # Tracked files of a flagged CLASS that are provably the KIT'S OWN bytes (each with its provenance):
 _ALLOWED = {
@@ -89,6 +95,8 @@ def _flagged(name: str) -> bool:
         return True
     if "".join(p.suffixes[-2:]) in _TWO:
         return True
+    if _EFFECT_CONTAINER.search(n.replace("\\", "/")):
+        return True
     # name fragments flag DATA files only -- a source file ABOUT p0data (tools/spike_p0data.py) is code
     return p.suffix not in _SOURCE_SUFFIXES and any(f in n for f in _NAME_FRAGS)
 
@@ -129,9 +137,23 @@ def test_wheel_package_data_stays_pinned_to_provenance_clean_files():
     assert "data/provenance/*.patch" in py
     section = py.split("[tool.setuptools.package-data]", 1)[1].split("[", 1)[0]
     code = "\n".join(ln for ln in section.splitlines() if not ln.lstrip().startswith("#"))
-    for banned in ("blank_field", "region_template.bin", "data/*.bin", "fixtures"):
+    for banned in ("blank_field", "region_template.bin", "data/*.bin", "fixtures", ".dll", ".ff9cast"):
         assert banned not in code, \
             f"package-data must never glob {banned!r} -- that is how a wheel bundles FF9 bytes"
+
+
+@pytest.mark.parametrize("name, flagged", [
+    ("x/FF9SpecialEffectPlugin.dll", True), ("cache/5e01f899e909/msvcr120.dll", True),
+    ("captures/ef227_r0_player.ff9cast", True), ("SCRATCH/ef227.bytes", True), ("ef381_reskin.bytes", True),
+    ("notes/msvcp120-notes.bin", True),
+    # each name fragment on its own (no .dll suffix to flag it first)
+    ("backup/FF9SpecialEffectPlugin.dll.bak", True), ("cache/msvcr120.bin", True),
+    # code and docs ABOUT the plugin stay committable
+    ("ff9mapkit/ff9mapkit/sfxplugin.py", False), ("ff9mapkit/ff9mapkit/sfxhost/stage.py", False),
+    ("docs/ef227.md", False), ("tests/fixtures/chef227.bytes", False),
+])
+def test_the_effect_host_byte_classes(name, flagged):
+    assert _flagged(name) is flagged
 
 
 def _leaked_test_packages(where: Path) -> list:
