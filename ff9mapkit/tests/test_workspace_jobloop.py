@@ -84,6 +84,54 @@ def test_clock_reads_minutes_seconds(win):
     win._set_busy(False)
 
 
+def _pump_until(app, cond, seconds=10.0):
+    import time
+    deadline = time.time() + seconds
+    while not cond() and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def test_a_program_that_cannot_start_ends_its_job(win, app, tmp_path):
+    """QProcess emits ONLY errorOccurred(FailedToStart) -- never finished -- when argv[0] cannot be
+    started. run_job used to hear nothing: 'Working…', Stop and every tab's busy state stayed up until a
+    restart, and on_finished never fired. A REAL QProcess on a missing program now ends like any failure:
+    once, with exit -1, the reason in Output and on the verdict, and the next job free to start."""
+    missing = tmp_path / "no-such-program.exe"
+    done = []
+    assert win.run_job([str(missing), "x"], cwd=str(tmp_path), subject="Lint (CLI)", on_finished=done.append)
+    _pump_until(app, lambda: done)
+    assert done == [-1], "on_finished fires, with a failing code"
+    assert not win._stop_btn.isVisible() and not win._busy_label.isVisible(), "the busy state is cleared"
+    assert win.banner.property("state") == "error"
+    assert "Could not start" in win.banner.text() and "no-such-program" in win.banner.text()
+    assert "Could not start" in win.output.toPlainText()
+    assert win._job_index[-1]["code"] == -1 and not win._job_index[-1]["stopped"]
+    again = []
+    assert win.run_job([str(missing)], cwd=str(tmp_path), subject="Lint (CLI)", on_finished=again.append), \
+        "the shell is free for the next job"
+    _pump_until(app, lambda: again)
+    for _ in range(20):                                  # and nothing ends a job twice
+        app.processEvents()
+    assert again == [-1] and done == [-1]
+
+
+def test_a_real_stop_ends_its_job_once(win, app, tmp_path):
+    """A REAL Stop: the kill emits errorOccurred(Crashed) AND finished. Only finished may end the job --
+    _proc_error answers FailedToStart alone, or a stopped job would end twice (on_finished twice)."""
+    import sys
+    done = []
+    assert win.run_job([sys.executable, "-c", "import time; time.sleep(30)"], cwd=str(tmp_path),
+                       subject="Lint (CLI)", on_finished=done.append)
+    _pump_until(app, lambda: win.proc.state() == win.proc.ProcessState.Running)
+    win._stop_job()
+    _pump_until(app, lambda: done)
+    for _ in range(20):
+        app.processEvents()
+    assert len(done) == 1 and done[0] != 0, "a Stop ends the job exactly once, non-zero"
+    assert "Stopped." in win.banner.text() and win._job_index[-1]["stopped"]
+
+
 def test_stop_kills_and_the_verdict_says_stopped(win):
     """Stop kills the subprocess and _proc_done posts the normal ERROR verdict whose next-step is 'Stopped.'."""
     win._job = ("Deploy to test field 4003", "ok", "", "See the Output panel.", None, 4003)

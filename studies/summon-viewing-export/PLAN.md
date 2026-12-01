@@ -431,9 +431,8 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
   - `gui_snap summons:view` was rendered and READ in dark/100 and light/150, mid-export and exported.
   - 60 tab tests pass. A 20-mutation sweep over the card and the shell wiring is caught 20/20; one survivor in the first run (the running job's effect not cleared at the end) got its assertion.
   - Three review lenses (lifecycle, the GUI laws, can-the-tests-fail) found 17 items. Every one is fixed except one below.
-- **Owed:**
-  - The owner's click-through on Bahamut.
-  - A pre-existing shell gap, out of R4's scope: `run_job` connects only `QProcess.finished`, so a program that FAILS TO START never calls `on_finished` and leaves every tab busy until restart.
+- **Owed:** the owner's click-through on Bahamut.
+- **Fixed after R4, at the owner's word:** the review's pre-existing shell gap. `run_job` connected only `QProcess.finished`, and a program that FAILS TO START emits only `errorOccurred(FailedToStart)`, so the job never ended and every tab stayed busy until restart. `shell._proc_error` now ends such a job through `_proc_done` (exit -1, "Could not start …"). It answers FailedToStart alone: the Stop kill also emits an error, then `finished`. Fenced by a real-QProcess missing-program test and a real-Stop end-once test in `test_workspace_jobloop.py`; four mutations are all caught.
 
 ### R5: the set: props placed per draw and textured (no raster) [L]
 
