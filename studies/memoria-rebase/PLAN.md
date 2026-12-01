@@ -1,7 +1,8 @@
 # Rebasing the engine patch stack onto Memoria v2026.11.09
 
 **Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
-there with zero errors, native projects included, no shim. **Nothing has run in-game. The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+there with zero errors, native projects included, no shim. **It has BOOTED on a separate game copy** (a walk-and-render
+smoke test, bare and with every mod folder); nothing beyond that is played. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -34,6 +35,9 @@ Memoria features. The new base is `c716e1fa`.
 | Patch-file round trip (`emit_check.py`) | 126 files apply in order to the base and reproduce `rebased` exactly |
 | Full solution build (`full_build.py`) | 0 errors, 27 warnings; every project in `Memoria.sln`, both C++ projects and the NativeAOT plugin |
 | Install files changed by that build | 0 of 16,660 fingerprinted |
+| First boot, bare game (`engine_root.py boot`) | title, New Game, clean quit; 0 exceptions in either log |
+| First boot, all 7 mod folders, bench 30801 | warp, 1014 u walked, lit frame with NPCs; 0 exceptions |
+| Install + mod-folder files changed by the two boots | 0 of 16,660 and 0 of 6,831 |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -51,6 +55,8 @@ later patches conflict with the fix.
 - `full_build.py` builds the whole solution with the deploy switched off and proves the install did not move (see
   "Building on this base"). `build_shim.py` is the older C#-only route (it drops the two native project references);
   `errs.py` counts build errors.
+
+- `engine_root.py ensure|verify|boot|teardown` is the game copy that owns its engine (see "Running it").
 
 ## Building on this base
 
@@ -76,9 +82,25 @@ Three traps met on the way, each now guarded in `full_build.py`:
 - **Idle MSBuild and compiler workers block the Visual Studio Installer** (exit 8006). The wrapper leaves none.
 - **The NativeAOT link step runs a bare `vswhere.exe`**, so the Visual Studio Installer folder must be on `PATH`.
 
+## Running it
+
+An ordinary instance root junctions the engine's folders to the install, so it cannot hold a second engine version.
+`engine_root.py` builds one that can, at `C:/gd/ff9-inst/rebased`: 5.7 GB of real copies (the game's archives, and
+everything upstream's deploy list installs, taken from the build alone) plus junctions for the big shared folders. It
+keeps the instance tool's claim, armed launch, parked `[Netsync]` and teardown. `--mods` links the install's mod
+folders and keeps its `FolderNames`; without it the root runs the bare game. Drive it only through `boot` (a plain
+`play.py --instance` refuses the root, by design). Tear it down ONLY with `engine_root.py teardown`.
+
+What the two boots showed, and no more than this: the harness agent answers on protocol 5, saves are sandboxed, the
+title and New Game work, the debug warp reaches a custom field through the rewritten `.eb` loader, the player walks
+the same 1014 u the old engine walks there, the room renders lit with its NPCs, our `ForkDonorPatch` reader runs, the
+v143 `SaXAudio` initialises, and the mod's Scripts DLL loads. **Not exercised:** any fork, any battle, the world map,
+dialogue, the party/UID mapping, co-op, and whether the mod's Scripts DLL (compiled against the OLD engine) still
+BINDS when a battle calls it.
+
 ## Known gaps
 
-1. **Not played.** Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
+1. **Barely played** (one smoke test; see "Running it"). Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
    party/UID mapping (`player_link`, `SetupPartyUID`, sysvar 5). Forks, co-op dress and the 13th character sit on both.
 2. **Silent breaks exist that a compiler cannot see.** Two were found by reading and are fixed in the port commit: the
    lighting rows became classes (`default(DMSMapChar)` is null), and light colours are pre-shifted at read (our ghost tint
@@ -113,8 +135,10 @@ Three traps met on the way, each now guarded in `full_build.py`:
 1. ~~Kit-side compatibility fixes (gap 8)~~ done in code; the in-game check on a stock v2026.11.09 install rides
    with step 3.
 2. ~~Install the toolchain; build the full solution, native projects included, without the shim~~ done.
-3. Prove the rebased engine on a SEPARATE game copy (`tools/harness/instance.py`) so the shared install keeps working for
-   every other session. Unverified: that an instance root can carry a different Memoria version end to end.
-4. Re-run the harness-proven benches there; then owner playtests and the two-PC co-op proofs.
+3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
+   different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
+   OUR rebased engine, and its mods were built for the old one).
+4. Re-run the harness-proven benches there (the harness suite first, then forks, battles, the world map); then owner
+   playtests and the two-PC co-op proofs. `play.py --suite` needs a way to take an `EngineRoot` first.
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
