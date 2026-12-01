@@ -1,0 +1,73 @@
+"""Offline validation of Import Summon Cast's bpy-free half (``ff9mapkit_blender.castplan``): reading the
+``.view.json`` the kit writes, the render border, finding the imported camera, and the command the add-on
+reports. The bpy operator itself is exercised in Blender by ``studies/summon-viewing-export/view_gates.py g2``."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # .../ff9mapkit/blender
+from ff9mapkit_blender import bridge, castplan   # noqa: E402
+from ff9mapkit_blender.vendor import summon_view_manifest as MAN   # noqa: E402
+
+
+def _sidecar(tmp_path, **kw):
+    doc = MAN.make(effect=227, glb="ef227_r0_player_cast.glb", frame_start=1, frame_end=561,
+                   camera_node="ff9_cast_camera", **kw)
+    glb = tmp_path / "ef227_r0_player_cast.glb"
+    glb.write_bytes(b"")
+    castplan.sidecar_for(glb).write_text(MAN.dumps(doc), encoding="utf-8")
+    return glb
+
+
+def test_the_plan_comes_from_the_kits_sidecar(tmp_path):
+    plan = castplan.load_plan(_sidecar(tmp_path))
+    assert (plan["fps"], plan["fps_base"]) == (15, 1.0)
+    assert (plan["frame_start"], plan["frame_end"]) == (1, 561)
+    assert plan["resolution"] == (320, 240) and plan["camera_node"] == "ff9_cast_camera"
+    assert plan["border"] == (0.0, 1.0, pytest.approx(20 / 240), 1.0)      # the top 220 rows the game shows
+
+
+def test_the_sidecar_sits_beside_the_glb():
+    assert castplan.sidecar_for("C:/x/ef186_r0_player_cast.glb").name == "ef186_r0_player_cast.view.json"
+
+
+def test_a_missing_or_foreign_sidecar_is_a_clear_error(tmp_path):
+    with pytest.raises(FileNotFoundError, match="summon-view"):
+        castplan.load_plan(tmp_path / "nothing_cast.glb")
+    glb = _sidecar(tmp_path)
+    castplan.sidecar_for(glb).write_text('{"schema": "other"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="not an ff9mapkit"):
+        castplan.load_plan(glb)
+
+
+def test_a_fractional_frame_rate_is_refused(tmp_path):
+    """Blender's importer times node keys with fps * fps_base but pointer (lens) keys with fps alone, so a
+    fractional rate would split the camera from its zoom: the sidecar refuses it."""
+    glb = _sidecar(tmp_path)
+    doc = MAN.loads(castplan.sidecar_for(glb).read_text(encoding="utf-8"))
+    doc["fps"] = 14.985
+    castplan.sidecar_for(glb).write_text(__import__("json").dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="whole frame rate"):
+        castplan.load_plan(glb)
+
+
+def test_the_border_clamps_to_the_plane():
+    assert castplan.border_for((320, 240), 240) == (0.0, 1.0, 0.0, 1.0)
+    assert castplan.border_for((320, 240), 999) == (0.0, 1.0, 0.0, 1.0)
+
+
+def test_the_imported_camera_is_found_through_blenders_rename():
+    names = ["Armature", "ff9_cast_camera", "ff9_cast_camera.001", "ff9_cast_camera.002", "ff9_cast_cameraX"]
+    assert castplan.find_camera(names, "ff9_cast_camera") == "ff9_cast_camera.002"
+    assert castplan.find_camera(["ff9_cast_camera"], "ff9_cast_camera") == "ff9_cast_camera"
+    assert castplan.find_camera(["Camera"], "ff9_cast_camera") is None
+
+
+def test_the_reported_command_makes_a_cast():
+    assert castplan.summon_view_argv(186) == ["summon-view", "make", "--ef", "186"]
+    assert bridge.quote_cmd(castplan.summon_view_argv(227, out="C:/my casts")) == \
+        'summon-view make --ef 227 --out "C:/my casts"'

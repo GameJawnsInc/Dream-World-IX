@@ -71,32 +71,37 @@ def _within(child: Path, parent: Path) -> bool:
         return False
 
 
-def assert_local_only(out_path) -> Path:
+def assert_local_only(out_path, *, game=None, default=None) -> Path:
     """Refuse a stock-creature export bound for a committable / distributable location; else return the
     resolved output path. A location is refused when it is:
 
       1. inside a git repo (any ancestor holds a ``.git`` file OR dir -- catches the kit itself, this
          worktree, and any other checkout, without hardcoding the repo root);
       2. inside a Memoria mod folder -- any ``StreamingAssets`` segment on the path; or
-      3. inside the resolved FF9 install (when one is resolvable; absent an install, checks 1+2 stand).
+      3. inside the FF9 install: the one ``game`` names (the install a command was pointed at), and the
+         auto-resolved one (when resolvable; absent an install, checks 1+2 stand).
 
-    The default :data:`DEFAULT_OUT_DIR` passes all three by construction.
+    ``default`` is the location the refusal names as the safe default (``DEFAULT_OUT_DIR`` when None --
+    another exporter passes its own). The default :data:`DEFAULT_OUT_DIR` passes all three by construction.
     """
     p = Path(out_path).resolve()
+    default = default if default is not None else DEFAULT_OUT_DIR
     for anc in (p, *p.parents):                          # 1) a git checkout == committable source tree
         if (anc / ".git").exists():
             raise SummonExportError(_REFUSE_MSG.format(
-                out=p, why=f"inside the git repo at {anc}", default=DEFAULT_OUT_DIR))
+                out=p, why=f"inside the git repo at {anc}", default=default))
     if any(seg.lower() == "streamingassets" for seg in p.parts):   # 2) a mod folder
         raise SummonExportError(_REFUSE_MSG.format(
-            out=p, why="inside a Memoria mod folder (a StreamingAssets tree)", default=DEFAULT_OUT_DIR))
+            out=p, why="inside a Memoria mod folder (a StreamingAssets tree)", default=default))
+    installs = [Path(game).resolve()] if game is not None else []
     try:                                                  # 3) the FF9 install (best-effort -- may be absent)
-        game = config.find_game_path().resolve()
+        installs.append(config.find_game_path().resolve())
     except config.ConfigError:
-        game = None
-    if game is not None and _within(p, game):
-        raise SummonExportError(_REFUSE_MSG.format(
-            out=p, why=f"inside the FF9 install at {game}", default=DEFAULT_OUT_DIR))
+        pass
+    for inst in installs:
+        if _within(p, inst):
+            raise SummonExportError(_REFUSE_MSG.format(
+                out=p, why=f"inside the FF9 install at {inst}", default=default))
     return p
 
 

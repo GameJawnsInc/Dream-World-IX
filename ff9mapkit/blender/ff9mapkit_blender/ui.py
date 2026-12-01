@@ -243,6 +243,15 @@ class FF9MK_PT_panel(bpy.types.Panel):
         row.operator("ff9mk.export_model", icon="EXPORT", text="Export Model")
         box.label(text="Export writes a .glb + copies the `model-import` command to run.", icon="INFO")
 
+        # A stock SUMMON CAST, view only: the kit captures it through the user's own effect plugin (outside
+        # Blender) and writes a .glb + .view.json; Import Cast sets the scene up from the sidecar first.
+        box = layout.box()
+        box.label(text="Summon Cast (view only)", icon="CAMERA_DATA")
+        row = box.row(align=True)
+        row.operator("ff9mk.summon_view_command", icon="CONSOLE", text="Cast Command")
+        row.operator("ff9mk.import_summon_cast", icon="IMPORT", text="Import Cast")
+        box.label(text="Make a cast:  ff9mapkit summon-view make --ef N", icon="INFO")
+
 
 def register():
     bpy.utils.register_class(FF9MK_PT_panel)

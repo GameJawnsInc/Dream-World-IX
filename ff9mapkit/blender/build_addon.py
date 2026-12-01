@@ -24,8 +24,10 @@ SCENE = KIT / "scene"
 VENDORED = ("cam.py", "bgi.py", "bgx.py", "guide.py", "placeholder.py", "paint.py",   # paint/placeholder = the content paint-template projector + stdlib rasterizer
             "entityjoin.py")   # the field.toml <-> scene.toml entity join, shared with the build
 # extra vendored modules from elsewhere in the kit, as (source_path, vendor_filename) pairs:
-VENDORED_EXTRA = ((KIT / "battle" / "fbx.py", "battle_fbx.py"),)   # battle-map FBX emit/parse (pure)
-VERSION = "0.9.32"
+VENDORED_EXTRA = ((KIT / "battle" / "fbx.py", "battle_fbx.py"),   # battle-map FBX emit/parse (pure)
+                  # the summon cast's .view.json schema (the kit writes it, Import Cast reads it)
+                  (KIT / "summons" / "view" / "manifest.py", "summon_view_manifest.py"))
+VERSION = "0.9.33"
 EXCLUDE_DIRS = {"__pycache__"}
 
 

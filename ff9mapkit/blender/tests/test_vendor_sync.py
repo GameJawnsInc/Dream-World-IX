@@ -23,7 +23,8 @@ def test_vendor_matches_source(name):
         f"vendor/{name} drifted from ff9mapkit/scene/{name}; run build_addon.py to re-sync"
 
 
-@pytest.mark.parametrize("src, dest", [("battle/fbx.py", "battle_fbx.py")])
+@pytest.mark.parametrize("src, dest", [("battle/fbx.py", "battle_fbx.py"),
+                                       ("summons/view/manifest.py", "summon_view_manifest.py")])
 def test_vendor_extra_matches_source(src, dest):
     assert (VENDOR / dest).read_bytes() == (KIT / src).read_bytes(), \
         f"vendor/{dest} drifted from ff9mapkit/{src}; run build_addon.py to re-sync"

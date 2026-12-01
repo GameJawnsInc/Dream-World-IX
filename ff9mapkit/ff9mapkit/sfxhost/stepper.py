@@ -109,7 +109,11 @@ def play(dll, blob: bytes, effnum: int, *, image=None, mode: str = "rework", cas
         row = {"n": n, "frame": frame.value, "prims": count}
         if image is not None:
             row.update(image.sample_row())
-        row["cam"] = bool(dll.SFX_UpdateCamera(0))
+        up = dll.SFX_UpdateCamera(0)
+        row["cam"] = bool(up)
+        # the 13 floats the engine hands Unity's camera (Memoria SFX.cs): the view matrix + H the plugin will
+        # project the NEXT frame with -- a self-check on the pinned columns (capture.f13_check)
+        row["f13"] = struct.unpack("<13f", C.string_at(up, 52)) if up else None
         if on_frame is not None:
             on_frame(row)
         rows.append(row)

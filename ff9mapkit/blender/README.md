@@ -244,6 +244,18 @@ whatever `ff9mapkit` you have.
 `Like` is normally left blank (the source model is auto-detected from the `.glb` stamp). If your CLI
 predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
 
+## View a stock summon's cast (view only)
+
+1. In a terminal (Windows, with the game installed): `ff9mapkit summon-view make --ef 227` (227 is
+   Bahamut). The panel's **Cast Command** button copies that command for an effect id you type.
+2. **Import Cast** and pick the `ef227_r0_player_cast.glb` it wrote. The add-on reads the
+   `.view.json` beside it and sets the scene up first (15 fps, the cast's frame range, 320x240 with a
+   border on the top 220 rows the game shows), then imports and makes the cast camera the scene camera.
+   Press Numpad 0 and play.
+
+The add-on never runs the kit: the capture needs the game's own effect plugin, outside Blender. The
+file is view only; the kit's importers refuse it.
+
 ## Scrolling rooms (larger-than-screen)
 
 Tick **Scrolling room** in the *Camera* box and set **Canvas W/H** (e.g. `768 × 448` = 2× wide).

@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-view`: watch a stock summon's cast in Blender through the game's own camera
+- `ff9mapkit summon-view make --ef 227` plays the summon through **your own** effect plugin (Windows
+  x64, the install), saves what it emitted as a local `.ff9cast` capture, and writes `_cast.glb` +
+  `_cast.view.json` to a per-user folder. `capture` and `export` run the halves apart; exporting a
+  capture runs on any OS. View only and local only (refused inside the repo, a mod folder or the install).
+- This first rung carries the **camera**: one key per game frame, with its zoom, in a correctly handed
+  frame (not the mirror `summon-export` writes). Within 0.2 px of the plugin's own projection, about 1 px
+  of the integer pixels the game draws. The creature's flight, the set, particles and moving textures
+  follow (`studies/summon-viewing-export/PLAN.md`).
+- Blender add-on **0.9.33**: a **Summon Cast** box with *Import Cast* (sets 15 fps, the frame range and
+  320x240 from the sidecar before importing, then looks through the cast camera; restores the scene if
+  the import fails) and *Cast Command* (copies the command to run). A plain glTF import of the same file
+  plays at 24 fps and stops at frame 250. The add-on manifest now passes Blender's extension validator
+  (its file-permission text was over the 64-character limit) and declares its clipboard use.
+- The capture checks itself: the 13 camera floats the plugin hands the engine each frame must be the
+  next frame's view matrix and zoom (561 of 561 on Bahamut), or the capture is refused.
+
 ### Added — the headless effect host, inside the kit (no command yet)
 - `ff9mapkit/sfxhost/` plays a stock summon's effect container through **your own**
   `FF9SpecialEffectPlugin.dll`, outside the game, and records what it emits: the primitives, the

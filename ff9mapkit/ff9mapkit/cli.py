@@ -2813,6 +2813,81 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_summon_view(args: argparse.Namespace) -> int:
+    """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb.
+    VIEWING ONLY and LOCAL-ONLY (studies/summon-viewing-export/PLAN.md; summons/view/cast.py)."""
+    from pathlib import Path
+
+    from .summons.view import cast
+    from .sfxhost import stage
+
+    def say(msg):
+        print("summon-view: " + msg, flush=True)
+
+    action = args.action
+    out = Path(args.out) if args.out else None
+    cap_path = Path(args.capture) if getattr(args, "capture", None) else None
+    game = getattr(args, "game", None)                     # export: an install named is still kept out of
+    try:
+        if action in ("capture", "make"):
+            if args.ef is None:
+                print("summon-view %s needs --ef N (the effect id, e.g. 227 for Bahamut)" % action, file=sys.stderr)
+                return 2
+            from . import config
+            try:
+                game = config.find_game_path(game)
+            except config.ConfigError as e:
+                print(str(e), file=sys.stderr)
+                return 2
+            container = source = None
+            if args.from_file:
+                container = Path(args.from_file).read_bytes()
+                source = str(args.from_file)
+            cap_path, cap, reused = cast.capture_effect(
+                args.ef, game=game, out=out, container=container, container_source=source, roll=args.roll,
+                caster=args.caster, timeout=args.timeout, reuse=not args.recapture, progress=say)
+            run = cap.manifest["run"]
+            chk = cap.manifest["self_checks"]["f13_next_row"]
+            print("captured ef%03d -> %s (%s)" % (cap.effect, cap_path, "reused" if reused else "new"))
+            print("  %s frames, primitives on frames %s, camera self-check %d/%d"
+                  % (run.get("frames"), run.get("prim_frames"), chk["agree"], chk["of"]))
+            if action == "capture":
+                return 0
+            out = out or cap_path.parent
+        elif action == "export":
+            if cap_path is None:
+                if args.ef is None:
+                    print("summon-view export needs --capture FILE (or --ef N to export its default capture)",
+                          file=sys.stderr)
+                    return 2
+                base = out or cast.default_out(args.ef, args.roll, args.caster)
+                cap_path = base / (cast.run_name(args.ef, args.roll, args.caster) + ".ff9cast")
+            if not cap_path.is_file():
+                print("no capture at %s -- make one first: ff9mapkit summon-view capture --ef N" % cap_path,
+                      file=sys.stderr)
+                return 2
+        say("writing the cast .glb")
+        res = cast.export_cast(cap_path, out=out, game=game)
+    except stage.HostRefused as e:
+        print("summon-view refused: %s" % e, file=sys.stderr)
+        return 2
+    except cast.CastError as e:
+        print("summon-view: %s" % e, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, RuntimeError) as e:
+        print("summon-view: %s" % e, file=sys.stderr)
+        return 2
+    print("exported ef%03d's cast -> %s" % (res["effect"], res["glb"]))
+    print("  camera on frames %d-%d (%d keys, 15 per second); Blender setup in %s"
+          % (res["frames"][0], res["frames"][1], res["keys"], res["view"].name))
+    for n in res["notes"]:
+        print("  ! " + n)
+    print("VIEW ONLY: the kit's importers refuse this file. LOCAL-ONLY: it is derived from a stock summon.")
+    print("Open in Blender with the FF9 Map Kit add-on: Summon Cast > Import Cast (sets 15 fps, the frame "
+          "range and 320x240 first).")
+    return 0
+
+
 def _summon_lanes():
     from .summons.deploy import LANES
     return LANES
@@ -10159,6 +10234,29 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--geo", default=None, help="GEO name to stamp (default: SUMMON_<ef-stem>)")
     sr.add_argument("--id", type=int, default=0, help="geo id to stamp in the manifest (default 0)")
     sr.set_defaults(func=_cmd_summon_rig_ref)
+
+    sv = sub.add_parser("summon-view",
+                        help="view a stock summon CAST in Blender: play it through YOUR OWN effect plugin "
+                             "(Windows x64), capture what it emits, export a .glb with the game's camera. "
+                             "View only, local only")
+    sv.add_argument("action", choices=["make", "capture", "export"],
+                    help="make = capture + export; capture = play the effect and save a .ff9cast (needs "
+                         "Windows x64 and the install); export = write the cast .glb from a capture (any OS)")
+    sv.add_argument("--ef", type=int, default=None, help="the effect id, e.g. 227 (Bahamut), 186 (Ramuh)")
+    sv.add_argument("--from", dest="from_file", default=None,
+                    help="play this container FILE instead of the install's stock one (an edited or "
+                         "reskinned build)")
+    sv.add_argument("--capture", default=None, help="export: the .ff9cast to read (default: --ef's capture)")
+    sv.add_argument("--out", default=None,
+                    help="output folder (default: a per-user folder, %%LOCALAPPDATA%%\\ff9mapkit\\summon-view\\"
+                         "ef###_r<roll>_<caster>\\). REFUSED inside the repo, a mod folder or the install")
+    sv.add_argument("--roll", type=int, default=0,
+                    help="where the effect programs' random generator starts (0 = a fresh game, the default)")
+    sv.add_argument("--caster", choices=["player", "enemy"], default="player", help="who casts (default player)")
+    sv.add_argument("--timeout", type=float, default=300.0, help="seconds before a run is given up (default 300)")
+    sv.add_argument("--recapture", action="store_true", help="capture again even if a matching capture exists")
+    sv.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
+    sv.set_defaults(func=_cmd_summon_view)
 
     def _add_summon_lane_args(sp, *, with_model_flag: bool):
         # shared [[summon]] block flags for summon-import / summon-deploy

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "ff9mapkit_blender"
-version = "0.9.32"
+version = "0.9.33"
 name = "FF9 Map Kit"
 tagline = "Visually author FF9 custom-field cameras and walkmeshes"
 maintainer = "FF9 Map Kit contributors"
@@ -15,6 +15,8 @@ license = ["SPDX:MIT"]
 tags = ["Import-Export", "3D View"]
 
 # The Export / Compute-Paint-Guide operators read painted layers and write the exported field
-# assets (camera.bgx, walkmesh.obj, field.toml, guide.txt) to the folder you choose.
+# assets (camera.bgx, walkmesh.obj, field.toml, guide.txt) to the folder you choose. Import Cast reads a
+# summon cast (.glb + .view.json) that `ff9mapkit summon-view` wrote.
 [permissions]
-files = "Read painted layers; write exported camera.bgx / walkmesh.obj / field.toml / guide.txt"
+files = "Read painted layers and summon casts, write field exports"
+clipboard = "Copy the ff9mapkit command to run in a terminal"

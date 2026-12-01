@@ -470,7 +470,11 @@ class FakePlugin:
 
     def _SFX_UpdateCamera(self, _):
         self._sentinel(999)
-        return 1 if self.n >= 2 else 0
+        if self.n < 2:
+            return None
+        f13 = (C.c_float * 13)(*[float(self.n * 100 + i) for i in range(13)])
+        self._keep.append(f13)
+        return C.addressof(f13)
 
 
 def test_play_walks_the_frames_in_the_study_hosts_order_and_summarises():
@@ -501,11 +505,15 @@ def test_play_walks_the_frames_in_the_study_hosts_order_and_summarises():
     assert [r["frame"] for r in rows_seen] == [1, 2, 3, 4]
     assert [r["H"] for r in rows_seen] == [300, 300, 256, 256]
     assert [r["bones"] for r in rows_seen] == [False, True, True, False]
+    # the 13 floats SFX_UpdateCamera returns ride along (None where it returned nothing)
+    assert rows_seen[0]["f13"] is None and rows_seen[1]["f13"] == tuple(float(200 + i) for i in range(13))
     # the DR_MOVE the plugin emitted on frame 2 was EXECUTED on the host's VRAM (Play uploaded 0x11 bytes
     # at (704,256); the move copied them to (704,384)), and a screen-area source is not
     assert dll.stored_after == b"\x11" * 4 and dll.screen_dst == b"\0" * 4
     # bind() declared the exports' C signatures
     assert dll.SFX_GetPrim.restype is C.c_void_p and dll.SFX_Update.restype is C.c_bool
+    # SFX_UpdateCamera's pointer is dereferenced (the 13 floats): a c_int restype would truncate it on x64
+    assert dll.SFX_UpdateCamera.restype is C.c_void_p and dll.SFX_UpdateCamera.argtypes == [C.c_int32]
     assert res["roll"] == 0 and res["seed_word"] is None
     assert not any(isinstance(e, tuple) and e[0] == "write" for e in log)    # roll 0 writes nothing
 

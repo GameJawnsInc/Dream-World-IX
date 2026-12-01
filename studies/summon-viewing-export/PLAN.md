@@ -1,6 +1,6 @@
 # Viewing a stock summon cast in Blender
 
-**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1" (recommended defaults). Decisions 4-6 are taken; 1 (the raster carry's provenance ruling, before R6) and 7-11 are still open.
+**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2 BUILT (`summon-view make|capture|export`, the `.ff9cast` capture with its f13 self-check, the cast camera, the add-on's Import Cast 0.9.33; gate `view_gates.py g2` PASS on ef227/186/179/038/381 + Blender 5.1, every control FAILS). R3-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1", "Yes, start R2" (recommended defaults). Decisions 4-7 are taken (7: the per-user default folder); 1 (the raster carry's provenance ruling, before R6) and 8-11 are still open.
 
 **R1 deviations from the text below, measured:** (a) the pin table's `host` sub-dict holds only the seed RVA -- each later rung adds the RVAs it spends, measured and fenced then, rather than R1 pinning prototype numbers nothing reads; (b) KP3's caster control runs on ef179, because ef227 plays the same stream for either caster; (c) the host has a `refused` verdict (exit 64 + a tagged stderr line) so a host-side refusal is never reported as a plugin crash.
 **Arc home:** `studies/summon-viewing-export/`.
@@ -275,13 +275,13 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
   - exit codes 0/1/2;
   - `--from FILE` takes an edited container.
 - **The add-on (`castplan.py`, `summon_ops.py`):**
-  - sets fps 15, the frame range, 320x240, the border and Raw BEFORE `import_scene.gltf`;
+  - sets fps 15, the frame range, 320x240, the border and the Standard view transform BEFORE `import_scene.gltf` (built: Standard, not Raw -- glTF imports base-colour textures as sRGB, which Raw would show linear and dark; R7's display-space particle blending revisits this per material, not by switching the scene);
   - makes the cast camera active;
   - with no export present, reports and copies `ff9mapkit summon-view make --ef N`;
   - is wired through `__init__.py:27-33`, a box after "3D Model" (`ui.py:238-244`), permissions and `sync_version`.
 
 **Proof (install-gated):**
-- **G2a:** points at 100-20,000 units are projected through the camera read back from the WRITTEN glb and through the integer GTE. They agree to ≤1 px on ≥99% of points on typical frames, and the close-up tail is disclosed. Controls that must fail: OFX+1, H±1, the previous M, the re-anchor, and t=f/30.
+- **G2a (as built):** points at 300-20,000 units in front of the plugin's camera are projected through the camera read back from the WRITTEN glb (each track through its channel) and through the plugin's EXACT float projection: p99 ≤ 0.25 px and max ≤ 0.5 px (measured over 5 casts: p99 0.13-0.16, max ≤ 0.20). The integer GTE is a DISCLOSED reference, not the gate: ~1.0 px median, p99 2.1-2.5 px, and a near-camera clamp tail (36 px on Ark ef381) -- the integer pipeline's always-floor truncation adds a ~0.8 px bias no float camera can remove, so the planned "≤1 px on ≥99% vs the integer GTE" was unmeetable (30-41% of points). Controls that must fail, and do on every cast: OFX+1, H±1, the previous frame's camera, t=f/30. The re-anchor control was dropped (the kit never implements that construction). Degenerate/mirrored frames are excluded from scoring and must HOLD the previous key, noted (Ark ef381 f422).
 - **G2b:** `SFX_UpdateCamera`'s floats equal the NEXT row's M+H on 100% of frames (ef227: 561/561). Control: the same row.
 - **G2c:** two ef227 captures are byte-identical.
 - **G2d:** the lint passes.

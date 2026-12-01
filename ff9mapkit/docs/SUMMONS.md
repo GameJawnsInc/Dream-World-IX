@@ -253,6 +253,36 @@ for field and battle models but mirrors a summon. Measured, not yet confirmed wi
 - Textured exports made before the "textured summon creatures split every quad" fix carry broken quads;
   re-export them.
 
+## View a stock summon's cast in Blender — `summon-view` (view only)
+
+`summon-view` plays a stock summon through **your own** effect plugin, outside the game, and writes a
+`.glb` that Blender plays as the cast. Today the `.glb` carries the **camera**: the game's own camera, frame
+by frame, with its zoom. The creature's flight, the set, the particles and the moving textures are the next
+rungs of `studies/summon-viewing-export/PLAN.md`.
+
+```
+ff9mapkit summon-view make --ef 227          # Bahamut: capture, then export
+ff9mapkit summon-view capture --ef 186       # just the capture (.ff9cast)
+ff9mapkit summon-view export --ef 186        # just the .glb, from that capture -- runs on any OS
+```
+
+- **Capturing needs Windows x64 and the install** (it runs the game's `FF9SpecialEffectPlugin.dll`, a
+  pinned build only). Exporting a capture runs anywhere. A capture of the same container, plugin build,
+  roll and caster is reused; `--recapture` makes a new one. `--from FILE` plays an edited container (a
+  `summon-reskin` build, say) instead of the stock one.
+- **Output** goes to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r<roll>_<caster>\`
+  (`--out` to choose; refused inside the repo, a mod folder or the install): the capture, the
+  `_cast.glb` and its `_cast.view.json`.
+- **In Blender**, use the add-on's *Summon Cast > Import Cast* on the `_cast.glb`. It first sets 15 frames
+  per second, the cast's frame range and 320x240 (the glTF importer would otherwise convert the keys at
+  24 fps and stop at frame 250), then imports and looks through the game's camera (Numpad 0). One plugin
+  frame is one Blender frame.
+- **How exact:** the camera is within 0.2 px of the plugin's own projection; against the integer pixels
+  the game draws, about 1 px (the integer arithmetic's rounding). It is the camera of one run: the
+  effect's random shake can differ from a given cast in the game.
+- **View only:** the file is in a different, correctly handed coordinate frame from `summon-export`'s, and
+  every kit importer refuses it. To make your own creature, skin against `summon-rig-ref`.
+
 ## Design-risk flag — read before you invest in skinning
 
 A humanoid or vehicle mesh riding a **93-node, long-necked flyer's** skeleton poses *correctly*
