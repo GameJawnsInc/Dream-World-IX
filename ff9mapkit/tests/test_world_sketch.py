@@ -184,6 +184,44 @@ def test_the_rounded_tips_are_what_lets_the_wall_follow_a_crescent(monkeypatch):
     assert not rep["clean"] and rep["open_edges"] > 0
 
 
+# ---------------------------------------------------------------- THE LATTICE-LINE T
+T_CRESCENT = [(1380.0, -160.0), (1410.0, -140.0), (1420.0, -110.0), (1410.0, -80.0), (1380.0, -60.0),
+              (1392.0, -84.0), (1398.0, -110.0), (1392.0, -136.0)]
+
+
+def test_two_lip_tris_meeting_along_a_lattice_line_are_welded(monkeypatch):
+    """A crowded lip (this crescent's north tip, seed 3) left one grass piece holding a vertex part way along an edge
+    its neighbour kept whole: three open edges, a refused island. The weld splits the whole edge there. BREAK IT:
+    with the weld off the open edges are back."""
+    ring = SK.dress(T_CRESCENT, seed=3.0)
+    assert SK.check(ring)["ok"]
+    kw = dict(center=SK.centre(ring), outline=ring, seed=3.0, n_patches=0)
+    rep = I.verify_landmass(I.build_landmass(**kw))
+    assert rep["clean"] and rep["open_edges"] == 0
+    monkeypatch.setattr(I, "LATTICE_T_WELD", False)
+    rep = I.verify_landmass(I.build_landmass(**kw))
+    assert not rep["clean"] and rep["open_edges"] == 3
+
+
+def test_the_weld_hands_a_clean_lip_back_untouched():
+    """No mint that built clean changes: with nothing to weld, every piece comes back the very tuple that went in."""
+    whole = ((0.0, 3.2, 0.0), (4.0, 3.2, 0.0), (4.0, 3.2, -4.0))
+    lip = ((4.0, 3.2, 0.0), (5.5, 3.2, -1.0), (4.0, 3.2, -4.0))
+    pieces = [((0, -1), whole), ((1, -1), lip)]
+    out = I._weld_lattice_ts(pieces)
+    assert out == pieces and all(a[1] is b[1] for a, b in zip(out, pieces))
+    # ...and a vertex part way along the shared edge splits the whole one there, in its own cell
+    cut = ((4.0, 3.2, -1.5), (5.5, 3.2, -1.0), (4.0, 3.2, -4.0))
+    out = I._weld_lattice_ts([((0, -1), whole), ((1, -1), ((4.0, 3.2, 0.0), (5.5, 3.2, -1.0), (4.0, 3.2, -1.5))),
+                              ((1, -1), cut)])
+    assert [c for c, _t in out] == [(0, -1), (0, -1), (1, -1), (1, -1)]
+    assert out[0][1] == ((4.0, 3.2, 0.0), (4.0, 3.2, -1.5), (0.0, 3.2, 0.0))
+    assert out[1][1] == ((4.0, 3.2, -1.5), (4.0, 3.2, -4.0), (0.0, 3.2, 0.0))
+    # a vertex the gate reads as the edge's own end (the same 3-decimal key) is left alone
+    near = ((4.0, 3.2, -0.0004), (5.5, 3.2, -1.0), (4.0, 3.2, -4.0))
+    assert I._weld_lattice_ts([((0, -1), whole), ((1, -1), near)])[0][1] is whole
+
+
 # ---------------------------------------------------------------- landmass(sketch=): the deploy path
 def _hermetic(monkeypatch):
     monkeypatch.setattr(I, "_real_block_parts", lambda blk, **k: {})

@@ -21,9 +21,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   a world point on all of them.
 
 ### Fixed — new islands are refused far less often
-- **Three causes of "landmass NOT CLEAN" are gone.** A stock meadow patch that does not fill its own outline left a
-  hole in the grass wherever it landed; a patch laid against the cliff lip could leave a hairline gap; and islands
-  of radius 45 to 60 could fail on a check that only planned the layout. Over 150 random islands the refusals fell
+- **Four causes of "landmass NOT CLEAN" are gone.** A stock meadow patch that does not fill its own outline left a
+  hole in the grass wherever it landed; a patch laid against the cliff lip could leave a hairline gap; two grass
+  triangles meeting along a grid line at a crowded tip could leave another; and islands of radius 45 to 60 could
+  fail on a check that only planned the layout. Over 150 random islands the refusals fell
   from 23 to about 10, and every island that built before builds the same bytes now. Minting is also about five
   times faster.
 - **A refused island says why.** "The cliff wall stands too steep in 1 place. Roll another --seed" replaces a
