@@ -167,7 +167,8 @@ alone.
   minted island was refused (the block's hidden Object stub was kept and tripped the frame gate), and the entrance
   was written before the building was judged (Check passed what Place refused). Card = hand over 72 files, disc 4
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
-  island, the beacon drawn by the engine. The owner's verdict on the entrance is not in yet.
+  island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
+  the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
