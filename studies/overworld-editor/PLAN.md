@@ -151,8 +151,8 @@ alone.
 - **C24, AN ISLAND OF A DRAWN COAST (2026-12-01)** -> [`C24.md`](C24.md). The island card's Draw the coast laid a
   thirteen-corner bay on (1..2, 1..2): card = hand = recipe over 846 files, promoted live with its disc-4 mirror, the
   live stack read back at seven probes. In game at one point (the owner's session, one teleport): y 3.199 on the west
-  arm, predicted 3.200. The walk of the rim, the tips and the bay is owed; bench 6603 (the labs' way to the world)
-  went with the 2026-11-08 reset, so the lab cannot open the game itself.
+  arm, predicted 3.200. **OWNER-WALKED: PASS** ("looks good, walks good"). Bench 6603 (the labs' way to the world)
+  went with the 2026-11-08 reset, so the lab cannot open the game itself: the teleport attached to the owner's.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
