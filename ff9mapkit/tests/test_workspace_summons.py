@@ -31,7 +31,7 @@ from PySide6.QtGui import QAccessible                                           
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBox, QApplication,  # noqa: E402
                                QComboBox, QLineEdit, QListWidget, QScrollBar, QWidget)
 
-from ff9mapkit import cli, config                                               # noqa: E402
+from ff9mapkit import cli, config, provision                                    # noqa: E402
 from ff9mapkit.editor.theme import pick_palette                                 # noqa: E402
 from ff9mapkit.summons import rescore as R                                      # noqa: E402
 from ff9mapkit.summons import reskin as RS                                      # noqa: E402
@@ -95,13 +95,17 @@ class _Runner:
 
 
 def _answer_dialogs(sd, scratch):
-    """Every file dialog the tab can open answers from ``scratch`` -- no native dialog ever opens."""
+    """Every file dialog the tab can open answers from ``scratch`` -- no native dialog ever opens -- and
+    Open folder records what it would have shown instead of launching Explorer."""
     scratch = Path(scratch)
     sd.t_spec = scratch / "specs" / summonscan.default_spec_name(RAMUH)
     sd.t_asked = []
     sd._ask_save_path = lambda suggested: sd.t_asked.append(("save", suggested)) or str(sd.t_spec)
     sd._ask_open_path = lambda start: sd.t_asked.append(("open", start)) or str(sd.t_spec)
     sd._ask_mod_folder = lambda: str(scratch / "MOD")
+    sd._ask_view_folder = lambda: str(scratch / "VIEW")
+    sd.t_revealed = []
+    sd._reveal_folder = lambda path: sd.t_revealed.append(str(path)) or True
 
 
 def _container_file(scratch) -> Path:
@@ -114,11 +118,12 @@ def _container_file(scratch) -> Path:
 
 def make_doc(tmp_path, *, pal=None, **over):
     """A SummonsDoc wired entirely to doubles: ``doc.t_read`` (the install read), ``doc.t_run`` (the
-    job runner), ``doc.t_spec`` (where a Save dialog lands), ``doc.t_stage`` (the staging root)."""
+    job runner), ``doc.t_spec`` (where a Save dialog lands), ``doc.t_stage`` (the staging root), and the
+    cast's folder pinned to ``tmp_path/cast`` (``view_out``)."""
     read = over.pop("read_fn", None) or sample_read()
     run = over.pop("run", None) or _Runner()
     kw = dict(run=run, read_fn=read, sync=True, staging=str(tmp_path / "stage"),
-              from_path=str(_container_file(tmp_path)))
+              from_path=str(_container_file(tmp_path)), view_out=str(tmp_path / "cast"))
     kw.update(over)
     doc = SummonsDoc(pal or pick_palette("dark"), tmp_path / "kit", **kw)
     doc.t_read, doc.t_run = read, run
@@ -130,12 +135,16 @@ def make_doc(tmp_path, *, pal=None, **over):
 def rewire(sd, scratch, *, read=None):
     """Swap a LIVE SummonsDoc's seams for the doubles -- for the tab the real Workspace built (the
     shell fences below, and gui_snap's ``summons:*`` surfaces). After this the doc cannot reach an
-    install, cannot open a native file dialog, and stages nowhere but ``scratch``. Returns the read
-    double."""
+    install, cannot open a native file dialog or Explorer, cannot start a real job (its runner is the
+    recording ``_Runner``: the SHELL's would launch the real CLI), and names no folder outside
+    ``scratch``. Returns the read double."""
     sd._read_fn = read or sample_read()
     sd._sync = True
     sd._staging = str(Path(scratch) / "stage")
     sd._from_path = str(_container_file(scratch))
+    sd._view_out = sd._view_out_base = str(Path(scratch) / "cast")
+    sd._run = _Runner()
+    sd._was_stopped = lambda: False
     _answer_dialogs(sd, scratch)
     return sd._read_fn
 
@@ -809,6 +818,308 @@ def test_the_ladder_runs_end_to_end_in_a_temp_tree(doc, tmp_path, capsys, monkey
     assert not any(game.rglob("*")), "nothing was written into the (temp) install"
 
 
+# ============================================================================ view in Blender ===
+@pytest.fixture
+def can_capture(monkeypatch):
+    """This machine can capture a cast (the Windows plugin). Swaps the NAME the tab looks up, never
+    ``sys`` itself -- a module-global patch is process-wide."""
+    monkeypatch.setattr(summonsdoc, "_view_platform_ok", lambda: True)
+
+
+def _view_head(effect=RAMUH):
+    return [sys.executable, "-m", "ff9mapkit", "summon-view", "make", "--ef", str(effect)]
+
+
+def _pin_user_dir(monkeypatch, user):
+    """The CLI's per-user ``summon-view`` folder under ``user``; every other sub stays the conftest's pin."""
+    pinned = provision._user_dir
+    monkeypatch.setattr(provision, "_user_dir", lambda sub: user / sub if sub == "summon-view" else pinned(sub))
+
+
+def _state(label):
+    return label.property("state") or ""
+
+
+def test_export_cast_runs_summon_view_make_through_the_job_runner(doc, can_capture, tmp_path):
+    doc.select(RAMUH)
+    assert doc.view_box.isVisible() and doc.view_btn.isEnabled()
+    assert doc.view_status.text() == "", "a capture-capable machine is told nothing before a click"
+    assert not doc.spec_box.isAncestorOf(doc.view_box), "outside the card that hides for palette-less effects"
+    doc.view_btn.click()
+    argv, kw = doc.t_run.jobs[-1]
+    assert argv == _view_head() + ["--from", doc._from_path, "--out", str(tmp_path / "cast")]
+    assert kw["cwd"] == doc.kit and "ef186" in kw["subject"]
+    # the shell's job runner reads "deploy" in a subject as a FIELD deploy and snapshots the project
+    assert "deploy" not in kw["subject"].lower() and "install to game" not in kw["subject"].lower()
+    assert "Exporting ef186" in doc.view_status.text()
+    assert not doc.view_btn.isEnabled() and not doc.view_folder_btn.isEnabled()
+    assert doc.view_open_btn.isEnabled(), "Open folder does not wait for the job"
+    assert all(not b.isEnabled() for b in doc.job_btns.values()), "one job at a time, shared with the ladder"
+    assert not doc.run_view() and not doc.run_action("plan") and len(doc.t_run.jobs) == 1
+    doc.t_run.finish(0)
+    assert doc.view_btn.isEnabled() and all(b.isEnabled() for b in doc.job_btns.values())
+    assert "ef186's cast is exported" in doc.view_status.text() and "Import Cast" in doc.view_status.text()
+    assert _state(doc.view_status) == ""
+    assert doc.view_status.accessibleName() == doc.view_status.text()
+
+
+def test_a_reskin_job_holds_export_cast_until_it_finishes(doc, can_capture):
+    doc.select(RAMUH)
+    _pick(doc, "creature.part0")
+    doc.hue_spin.setValue(75.0)
+    assert doc.run_action("plan")
+    assert not doc.view_btn.isEnabled() and not doc.run_view()
+    doc.t_run.finish(0)
+    assert doc.view_btn.isEnabled() and doc.run_view()
+
+
+def test_export_cast_says_why_it_failed_or_was_stopped(app, tmp_path, can_capture):
+    stopped = []
+    d = make_doc(tmp_path, was_stopped=lambda: bool(stopped))
+    d.show()
+    d.select(RAMUH)
+    for code, want in ((1, "exit 1: the plugin run did not finish"), (2, "exit 2: the kit refused"),
+                       (62097, "exit 62097")):
+        assert d.run_view()
+        assert _state(d.view_status) == "", "a new export clears the last failure's colour"
+        d.t_run.finish(code)
+        assert want in d.view_status.text() and _state(d.view_status) == "error"
+        assert d.view_btn.isEnabled(), "a failure frees the card"
+    assert d.run_view()
+    stopped.append(True)                           # the shell's Stop, set while THIS job runs (a kill)
+    d.t_run.finish(62097)
+    assert d.view_status.text().startswith("Stopped") and _state(d.view_status) == "warn"
+    stopped.clear()                                # the shell resets its flag at the next launch
+    assert d.run_view()
+    d.t_run.finish(1)
+    assert "exit 1" in d.view_status.text(), "an earlier Stop does not colour a later failure"
+    assert d.run_view()
+    d.t_run.finish(0)
+    assert "exported" in d.view_status.text() and _state(d.view_status) == ""
+    d.close()
+
+
+def test_a_runner_that_refuses_leaves_nothing_busy(app, tmp_path, can_capture):
+    class _Busy(_Runner):
+        def __call__(self, argv, **kw):
+            super().__call__(argv, **kw)
+            return False                           # the shell: another job is running
+
+    d = make_doc(tmp_path, run=_Busy())
+    d.show()
+    d.select(RAMUH)
+    assert not d.run_view()
+    assert d.view_btn.isEnabled() and not d._job_running and d._view_job_ef is None
+    assert all(b.isEnabled() for b in d.job_btns.values())
+    assert "Another job is running" in d.view_status.text() and _state(d.view_status) == "warn"
+    d.close()
+
+
+def test_the_job_keeps_the_effect_it_was_started_for(app, tmp_path, can_capture):
+    d = make_doc(tmp_path)
+    d.show()
+    d.select(RAMUH)
+    assert d.run_view()
+    assert d.select(SHIVA) and d.loaded().effect == SHIVA
+    assert not d.view_btn.isEnabled(), "still the one job, whichever effect is shown"
+    assert "Exporting ef186" in d.view_status.text(), "a running job's line stays: it names its effect"
+    d.t_run.finish(0)
+    text = d.view_status.text().replace(summonsdoc._ZWSP, "")
+    assert "ef186's cast is exported to %s" % (tmp_path / "cast") in text, "names the folder, not a button"
+    assert "Open folder" not in text and "ef038" not in text
+    assert d.t_run.jobs[-1][0][:7] == _view_head(RAMUH)
+    d.close()
+
+
+def test_a_finished_line_belongs_to_its_effect(app, tmp_path, can_capture):
+    d = make_doc(tmp_path)
+    d.show()
+    d.select(RAMUH)
+    assert d.run_view()
+    d.t_run.finish(2)
+    assert "ef186: exit 2" in d.view_status.text()
+    assert d.select(SHIVA) and d.view_status.text() == "", "another effect's failure is not this card's"
+    assert d.select(RAMUH) and d.view_status.text() == ""
+    d.retheme(pick_palette("light"))               # ...and a retheme of the SAME effect keeps a line
+    assert d.run_view()
+    d.t_run.finish(1)
+    d.retheme(pick_palette("dark"))
+    assert "ef186: exit 1" in d.view_status.text()
+    d.close()
+
+
+def test_with_no_seam_the_view_command_is_the_bare_cli(app, tmp_path, monkeypatch):
+    """In production the card passes nothing the user did not say, and the folder it names is the CLI's
+    own default -- computed, never created, and wrappable (a long path must not floor the pane)."""
+    user = tmp_path / "user"
+    _pin_user_dir(monkeypatch, user)
+    d = make_doc(tmp_path, from_path=None, view_out=None)
+    d.show()
+    d.select(RAMUH)
+    assert d.view_argv(RAMUH) == _view_head()
+    assert d.view_folder(RAMUH) == user / "summon-view" / "ef186_r0_player"
+    assert d.view_glb(RAMUH) == user / "summon-view" / "ef186_r0_player" / "ef186_r0_player_cast.glb"
+    assert "ef186_r0_player" in d.view_dest.text().replace(summonsdoc._ZWSP, "")
+    assert ("\\" + summonsdoc._ZWSP) in d.view_dest.text() or ("/" + summonsdoc._ZWSP) in d.view_dest.text()
+    assert not user.exists(), "picking an effect creates no folder"
+    d.close()
+
+
+def test_the_cast_folder_is_looked_at_only_when_open_folder_is_pressed(app, tmp_path, monkeypatch, can_capture):
+    """The no-I/O-uninvited law for the card, measured: picking, retheming and a whole job cycle never
+    look at the per-user cast folder; Open folder does (the spy is calibrated by that second half)."""
+    user = tmp_path / "user"
+    _pin_user_dir(monkeypatch, user)
+    looks = []
+    for name in ("exists", "is_dir", "is_file", "stat"):
+        real = getattr(Path, name)
+
+        def spy(self, *a, _real=real, _name=name, **k):
+            if str(self).startswith(str(user)):
+                looks.append(_name)
+            return _real(self, *a, **k)
+
+        monkeypatch.setattr(Path, name, spy)
+    d = make_doc(tmp_path, view_out=None)
+    d.show()
+    d.select(RAMUH)
+    d.retheme(pick_palette("light"))
+    assert d.select(SHIVA) and d.select(RAMUH)
+    assert d.run_view()
+    d.t_run.finish(1)
+    assert looks == [], "picking, retheming and a job cycle never look at the cast folder"
+    assert not d.open_view_folder()
+    assert looks, "Open folder is the one thing that looks"
+    d.close()
+
+
+def test_choose_folder_is_passed_as_out_and_default_folder_undoes_it(app, tmp_path, monkeypatch, can_capture):
+    user = tmp_path / "user"
+    _pin_user_dir(monkeypatch, user)
+    d = make_doc(tmp_path, view_out=None)
+    d.show()
+    d.select(RAMUH)
+    assert not d.view_default_btn.isVisible()
+    d.view_folder_btn.click()
+    chosen = str(tmp_path / "VIEW")
+    assert d.view_argv(RAMUH)[-2:] == ["--out", chosen] and d.view_folder(RAMUH) == Path(chosen)
+    assert "VIEW" in d.view_dest.text() and d.view_default_btn.isVisible()
+    d._ask_view_folder = lambda: ""                 # a cancelled dialog changes nothing
+    assert not d.choose_view_folder() and d.view_argv(RAMUH)[-1] == chosen
+    d.view_default_btn.click()
+    assert d.view_argv(RAMUH) == _view_head()[:5] + ["--ef", "186", "--from", d._from_path]
+    assert d.view_folder(RAMUH) == user / "summon-view" / "ef186_r0_player"
+    assert not d.view_default_btn.isVisible() and "ef186_r0_player" in d.view_dest.text().replace(
+        summonsdoc._ZWSP, "")
+    d.close()
+
+
+def test_open_folder_opens_only_when_this_effects_cast_is_there(doc, can_capture, tmp_path):
+    doc.select(RAMUH)
+    out = tmp_path / "cast"
+    doc.view_open_btn.click()
+    assert doc.t_revealed == [] and "Export cast first" in doc.view_status.text()
+    out.mkdir()
+    (out / "ef038_r0_player_cast.glb").write_bytes(b"")      # ANOTHER effect's cast in a shared folder
+    doc.view_open_btn.click()
+    assert doc.t_revealed == [] and "Nothing exported for ef186" in doc.view_status.text()
+    (out / "ef186_r0_player_cast.glb").write_bytes(b"")
+    doc.view_open_btn.click()
+    assert doc.t_revealed == [str(out)]
+    doc._reveal_folder = lambda path: False         # the desktop would not open it
+    assert not doc.open_view_folder() and "Could not open" in doc.view_status.text()
+
+
+def test_open_folder_during_its_own_export_says_it_is_still_running(doc, can_capture):
+    doc.select(RAMUH)
+    assert doc.run_view()
+    assert not doc.open_view_folder()
+    assert "Still exporting ef186" in doc.view_status.text() and _state(doc.view_status) == ""
+    assert doc.t_revealed == []
+    doc.t_run.finish(1)                            # it failed: nothing was written, and nothing runs now
+    assert not doc.open_view_folder()
+    assert "Nothing exported for ef186" in doc.view_status.text(), "a finished job is not still exporting"
+
+
+def test_the_platform_gate_is_sys_platform_only(monkeypatch):
+    """The real gate, not a stand-in: swap the module's NAME ``sys`` (never sys itself)."""
+    import types
+    for plat, want in (("win32", True), ("linux", False), ("darwin", False)):
+        monkeypatch.setattr(summonsdoc, "sys", types.SimpleNamespace(platform=plat, executable=sys.executable))
+        assert summonsdoc._view_platform_ok() is want
+
+
+def test_off_windows_the_card_says_why_and_stays_greyed(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(summonsdoc, "_view_platform_ok", lambda: False)
+    d = make_doc(tmp_path)
+    d.show()
+    d.select(RAMUH)
+    assert d.view_box.isVisible()
+
+    def any_live():
+        return d.view_btn.isEnabled() or d.view_folder_btn.isEnabled() or d.view_open_btn.isEnabled()
+
+    assert not any_live()
+    assert "needs Windows x64" in d.view_status.text()
+    assert not d.run_view() and d.t_run.jobs == []
+    _pick(d, "creature.part0")
+    d.hue_spin.setValue(75.0)
+    assert d.run_action("plan")
+    d.t_run.finish(0)
+    assert not any_live(), "a finished job must not re-enable what the platform disables"
+    d.close()
+
+
+def test_the_view_status_survives_a_retheme(doc, can_capture):
+    doc.select(RAMUH)
+    assert doc.run_view()
+    doc.t_run.finish(2)
+    text = doc.view_status.text()
+    doc.retheme(pick_palette("light"))
+    assert doc.view_status.text() == text and _state(doc.view_status) == "error"
+
+
+def test_construction_and_tab_show_resolve_no_cast_folder(app, tmp_path, monkeypatch):
+    """The startup-spend law for the card: with no seam, building and showing the tab never even
+    COMPUTES the per-user cast folder, let alone looks at it."""
+    seen = []
+    pinned = provision._user_dir
+    monkeypatch.setattr(provision, "_user_dir", lambda sub: seen.append(sub) or pinned(sub))
+    d = SummonsDoc(pick_palette("dark"), tmp_path / "kit")
+    d.show()
+    app.processEvents()
+    assert "summon-view" not in seen
+    d.close()
+
+
+def test_the_view_command_is_one_the_cli_takes(doc, can_capture, tmp_path, monkeypatch, capsys):
+    """The argv the button builds, run through the real CLI entry: it parses, resolves the (temp)
+    install, reads the --from container and asks for a capture into --out. The capture itself needs
+    the Windows plugin, so it is refused here the way the kit refuses it."""
+    from ff9mapkit.sfxhost import stage as ST
+    from ff9mapkit.summons.view import cast
+    game = tmp_path / "GAME"
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    seen = []
+
+    def refuse(ef, **kw):
+        seen.append((ef, kw["out"], kw["container"] == sample_container(), kw["game"]))
+        raise ST.HostRefused("no plugin on this test machine")
+
+    monkeypatch.setattr(cast, "capture_effect", refuse)
+    doc.select(RAMUH)
+    assert doc.run_view()
+    argv, _kw = doc.t_run.jobs[-1]
+    capsys.readouterr()
+    rc = cli.main(argv[3:])
+    doc.t_run.finish(rc)
+    assert rc == 2 and "summon-view refused: no plugin on this test machine" in capsys.readouterr().err
+    assert seen == [(RAMUH, tmp_path / "cast", True, game)]
+    assert "exit 2: the kit refused" in doc.view_status.text()
+    assert not any(game.rglob("*")) and not (tmp_path / "cast").exists()
+
+
 # ============================================================================== a11y and style ===
 _WATCH = (QAbstractButton, QLineEdit, QComboBox, QAbstractSpinBox, QListWidget, QAbstractSlider)
 
@@ -850,6 +1161,11 @@ def test_the_button_rows_wrap_instead_of_flooring_the_pane(doc):
     widest = max(b.sizeHint().width() for b in doc.job_btns.values())
     assert lay.minimumSize().width() <= widest
     assert lay.heightForWidth(widest + 4) > lay.heightForWidth(4000), "narrow wraps to more lines"
+    view = doc.view_btn.parentWidget().layout()     # the View in Blender row is a flow too
+    assert isinstance(view, summonsdoc._FlowLayout) and view.count() == 4
+    assert view.minimumSize().width() <= max(b.sizeHint().width() for b in
+                                             (doc.view_btn, doc.view_open_btn, doc.view_folder_btn,
+                                              doc.view_default_btn))
 
 
 # ================================================================================== the shell ===
@@ -874,6 +1190,13 @@ def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, tmp_path
     sd = win.summons_doc
     i = win.tabs.indexOf(sd)
     assert i >= 0 and win.tabs.tabText(i) == "Summons"
+    # the jobs run through the SHELL's runner (whose Stop kills the CLI, and the effect host with it),
+    # and the card learns a Stop from the shell's own flag
+    assert sd._run == win.run_job
+    win._stopped = True
+    assert sd._was_stopped() is True
+    win._stopped = False
+    assert sd._was_stopped() is False
     assets = dict(win._rail_groups)["Assets"]
     assert sd in assets and assets.index(sd) == assets.index(win.sounds_doc) + 1, "beside Sounds"
     cmds = {label: fn for label, _kind, fn in win._command_index()}
@@ -889,6 +1212,8 @@ def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, tmp_path
     crumbs = []
     monkeypatch.setattr(win.crumb, "set", lambda cs: crumbs.append([c.label for c in cs]))
     assert sd.select(RAMUH) and sd.loaded().effect == RAMUH
+    assert sd.view_box.isVisible(), "the View in Blender card is reached with the effect"
+    assert sd.view_btn.isEnabled() is (sys.platform == "win32"), "the REAL platform gate decides"
     assert crumbs and crumbs[-1] == ["Ramuh (full)"], "the breadcrumb follows the effect shown"
     win.retheme(pick_palette("dark"))                               # ...and so does a loaded effect
     assert sd.loaded().effect == RAMUH and set(sd._tiles) == {"tex.part0", "tex.part1"}

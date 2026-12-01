@@ -1,6 +1,6 @@
 # Viewing a stock summon cast in Blender
 
-**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2 BUILT (`summon-view make|capture|export`, the `.ff9cast` capture with its f13 self-check, the cast camera, the add-on's Import Cast 0.9.33; gate `view_gates.py g2` PASS on ef227/186/179/038/381 + Blender 5.1, every control FAILS). R3 BUILT (the creature in the cast: capture minor 1 -- summon/bones/prims tables + the container; the drawn gate, in-arena AND new by address or motion counter; the chained bake with a measured per-bone flight fallback; the one-tick-late hide mask keyed by Import Cast 0.9.34; gate `view_gates.py g3` on six creatures + Blender on four, every control and sensitivity check FAILS; adversarially reviewed: 16 findings fixed, then a verification round's 11 more). HANDEDNESS CONFIRMED: the owner's blind picks against in-game stills, 3 of 3 (frames 220/260/300); a five-agent blind panel with mirrored controls, unanimous; see "The handedness verdict" under R3. R4-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1", "Yes, start R2", "Yes, start R3" (recommended defaults). Decisions 4-7 are taken (7: the per-user default folder); 1 (the raster carry's provenance ruling, before R6) and 8-11 are still open.
+**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2 BUILT (`summon-view make|capture|export`, the `.ff9cast` capture with its f13 self-check, the cast camera, the add-on's Import Cast 0.9.33; gate `view_gates.py g2` PASS on ef227/186/179/038/381 + Blender 5.1, every control FAILS). R3 BUILT (the creature in the cast: capture minor 1 -- summon/bones/prims tables + the container; the drawn gate, in-arena AND new by address or motion counter; the chained bake with a measured per-bone flight fallback; the one-tick-late hide mask keyed by Import Cast 0.9.34; gate `view_gates.py g3` on six creatures + Blender on four, every control and sensitivity check FAILS; adversarially reviewed: 16 findings fixed, then a verification round's 11 more). HANDEDNESS CONFIRMED: the owner's blind picks against in-game stills, 3 of 3 (frames 220/260/300); a five-agent blind panel with mirrored controls, unanimous; see "The handedness verdict" under R3. R4 BUILT (the Summons tab's View in Blender card: Export cast / Open folder / Choose + Default folder through the shell's job runner; the Stop path proven on Windows; docs current; see "As built (R4)"); the owner's click-through on Bahamut is next. R5-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1", "Yes, start R2", "Yes, start R3" (recommended defaults). Decisions 4-7 are taken (7: the per-user default folder); 1 (the raster carry's provenance ruling, before R6) and 8-11 are still open.
 
 **R1 deviations from the text below, measured:** (a) the pin table's `host` sub-dict holds only the seed RVA -- each later rung adds the RVAs it spends, measured and fenced then, rather than R1 pinning prototype numbers nothing reads; (b) KP3's caster control runs on ef179, because ef227 plays the same stream for either caster; (c) the host has a `refused` verdict (exit 64 + a tagged stderr line) so a host-side refusal is never reported as a plugin crash.
 **Arc home:** `studies/summon-viewing-export/`.
@@ -410,6 +410,30 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
 `uiharvest` is untouched, since `forms.py` does not change.
 
 **Files:** `summonsdoc.py`, `tools/gui_snap.py`, `tests/test_workspace_summons.py`, and the docs, skill and memory listed above.
+
+**As built (R4), and where review moved the plan:**
+- **The card** (`summonsdoc._view_box`, below Camera shots and outside Spec and build) has four buttons:
+  - **Export cast** runs `summon-view make --ef N` through `self._run`, the shell's `run_job`. `--from` and `--out` appear only from a seam or the folder choice. The subject reads "Summon view — export the ef### cast" and never says "deploy".
+  - **Open folder** opens only when THIS effect's `<run>_cast.glb` exists. A chosen folder is shared by every effect and always exists (the dialog picks existing ones), so the first cut's folder check could never say "export first".
+  - **Choose folder…** sets `--out`.
+  - **Default folder** appears after a choice and goes back to the seam's folder.
+- **One job at a time with the five reskin buttons:** `_set_jobs_busy` calls `_sync_view_buttons`, which grey Export and the folder choice. Open folder does not wait. Off Windows, every button stays greyed whatever the busy state.
+- **The platform gate is `sys.platform` only** (`_view_platform_ok`, looked up by name). `sfxhost.stage.platform_refusal()` asks `platform.machine()`, which can run a WMI query: I/O this tab must not spend uninvited. The CLI makes the full check and reports its refusal.
+- **No I/O uninvited, measured:** a test spies on `Path.exists/is_dir/is_file/stat` under the pinned per-user folder. Picking, retheming and a whole job cycle make no look; Open folder makes the only one, which also calibrates the spy.
+- **Status lines carry their effect.** A finished line about another effect is cleared on a pick; a running job's line stays, since it names its effect. A job that finishes while another effect is shown names its folder instead of the Open folder button.
+- **Stop:**
+  - The stop flag is read when the job ENDS. The shell resets it at each launch, so a read at the click would report the previous job's Stop.
+  - The shell now passes `was_stopped=lambda: bool(self._stopped)`, as it does for TraceDoc.
+  - **The Stop path is proven** (`test_sfxhost::test_the_job_kills_the_host_when_the_workspace_stops_the_cli`). A stand-in CLI launches a stub host through the real launcher and is TerminateProcess'd, the way QProcess.kill works; the host dies with it. The control (no job) survives.
+  - Until R4 only the timeout path was tested.
+- **`rewire` (the tests' and gui_snap's seam swap) now also swaps the shell's runner for the recording `_Runner`** and pins `view_out` into scratch. Left live, a click from a snap would have started the real CLI. The shell fence asserts `sd._run == win.run_job` before it rewires.
+- **Proof:**
+  - `gui_snap summons:view` was rendered and READ in dark/100 and light/150, mid-export and exported.
+  - 60 tab tests pass. A 20-mutation sweep over the card and the shell wiring is caught 20/20; one survivor in the first run (the running job's effect not cleared at the end) got its assertion.
+  - Three review lenses (lifecycle, the GUI laws, can-the-tests-fail) found 17 items. Every one is fixed except one below.
+- **Owed:**
+  - The owner's click-through on Bahamut.
+  - A pre-existing shell gap, out of R4's scope: `run_job` connects only `QProcess.finished`, so a program that FAILS TO START never calls `on_finished` and leaves every tab busy until restart.
 
 ### R5: the set: props placed per draw and textured (no raster) [L]
 

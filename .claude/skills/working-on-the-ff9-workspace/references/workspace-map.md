@@ -30,7 +30,7 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 | `builddoc.py` `importdoc.py` `battledoc.py` `modelsdoc.py` `savedoc.py` `setupdialog.py` `tuningdialog.py` | The per-tab / per-dialog documents |
 | `fieldcards.py` `modelcards.py` `thumbs.py` `icons.py` `anim.py` `gamewin.py` | Card pickers, the thumbnail cache, the SVG icon family, the ONE motion module, the post-deploy game-raise |
 | `soundsdoc.py` + `audioplay.py` | The Sounds tab (browse / play / name / export every sound; reads NOTHING until the user's Load click, and every outside thing is a ctor seam: `catalog_fn` `audio_fn` `player_factory` `names_path` `mod_fn`, `sync=True` = the inline lane) and its tiered player. ⚠ `QtMultimedia` is a PySide6-**Addons** module and the `gui` extra pins Essentials: it is imported in ONE place, inside `QtPlayer.__init__`, and `make_player` falls back to `ffplay`, then the system player. The data half is `ff9mapkit/soundcat.py` (Qt-free), including `lore()`: the CATEGORY and the italic DESCRIPTION of an unnamed row are derived there (battle-effect names from the generated `_effectnames.py`, monster cries from the battle scenes, field-script usage, else the bank). A described row's font carries ONLY the italic flag so it follows the text dial, and `_RowsFitTheList` pins every row to the list's width so a long one elides in the middle instead of growing an h-bar |
-| `summonsdoc.py` + `summonscan.py` | The Summons tab (look inside a stock summon: texture pages, palettes, camera shots; recolour a palette with the pages redrawn live; save an `ef###_reskin.toml`; run the `summon-reskin` ladder through `run_job`) and its Qt-free half. Reads NOTHING until the user picks an effect, and the read is one worker at a time behind the `read_fn` ctor seam (`sync=True` = the inline lane; `staging` / `from_path` are the job seams a test aims at a temp tree). The pictures are QImages built from the container bytes in memory: no decoded page, swatch or thumbnail is ever written. `summonscan.build` parses `spec_text`'s OWN output and calls `repaint.build_spec` on the bytes in memory, so the sha256 the tab shows is the one `summon-reskin plan` prints for the saved file. The five job buttons run the CLI itself (a subject must not say "deploy": `run_job` reads that as a field deploy). ⚠ A status line must not carry a full path: a path is one unbreakable word and floored the Spec card at 566px (snap-caught) |
+| `summonsdoc.py` + `summonscan.py` | The Summons tab (look inside a stock summon: texture pages, palettes, camera shots; recolour a palette with the pages redrawn live; save an `ef###_reskin.toml`; run the `summon-reskin` ladder through `run_job`) and its Qt-free half. Reads NOTHING until the user picks an effect, and the read is one worker at a time behind the `read_fn` ctor seam (`sync=True` = the inline lane; `staging` / `from_path` are the job seams a test aims at a temp tree). The pictures are QImages built from the container bytes in memory: no decoded page, swatch or thumbnail is ever written. `summonscan.build` parses `spec_text`'s OWN output and calls `repaint.build_spec` on the bytes in memory, so the sha256 the tab shows is the one `summon-reskin plan` prints for the saved file. The five job buttons run the CLI itself (a subject must not say "deploy": `run_job` reads that as a field deploy). ⚠ A status line must not carry a full path: a path is one unbreakable word and floored the Spec card at 566px (snap-caught). The **View in Blender** card (below Camera shots, outside Spec and build, so every effect has it) runs `summon-view make --ef N` through `self._run` (= the shell's `run_job`): Export cast / Open folder / Choose folder (`--out`). It is one job at a time with the five reskin buttons: both go through `_set_jobs_busy` -> `_sync_view_buttons`. The Windows-only gate is `_view_platform_ok()` = `sys.platform` ONLY, never `sfxhost.stage.platform_refusal()` (its `platform.machine()` can run a WMI query, I/O the tab must not spend uninvited; the CLI makes the full check and its refusal reaches Output). Seams: `view_out`, `was_stopped` (the shell passes `lambda: bool(self._stopped)`), `_ask_view_folder`, `_reveal_folder`; the cast folder is computed on pick and LOOKED at only on Open folder. Stop is safe: the effect host lives inside the CLI's kill-on-close job (`sfxhost.child`) |
 | `animframes.py` `clipplayer.py` `animpicker.py` | The animation-preview trio: the clip-frame service (clip-shaped queue, `supersede()` cancels, warm disk answers sync, `clipPlanned` carries the fill's total), the transport + playback mixin BOTH surfaces spend (`ModelsDoc`, `AnimPickerDialog` — each places `anim_strip` then `anim_foot`), and the picker dialog itself (gesture / movement / slots). Which clip a STILL is posed from is `catalog.stand_clip`; where previews live, their two-part version key and the clip cache's size cap are `models/thumbcache.py` |
 
 ## `ff9mapkit/ff9mapkit/editor/` (the shared, mostly Qt-free backend)
@@ -51,7 +51,7 @@ dlg:new-field|new-campaign|new-journey|fork-regions|import-fields|setup|prefs|ab
     |concept-map|infohub|updates|fork-battle|campaign-newgame|anim-picker|animset-picker
 models:cliplist|player|filling|filtered|restpose|cachemenu
 sounds:guide|nogame|list|playing|naming
-summons:guide|nogame|browse|recolour|selfcheck|refused   (summons:real reads YOUR install; never in `all`)
+summons:guide|nogame|browse|recolour|selfcheck|refused|view   (summons:real reads YOUR install; never in `all`)
 coop:nogame|stock|s36|s37|ready|live                 map:empty|plain|art
 world:guide|nogame|atlas                             console:log|find|miss|jobs
 drift:none|synced|ahead|campaign                     script:tree|panel
@@ -89,6 +89,11 @@ content floor per card: a pane under its content's floor grows an h-bar (the fir
 `summons:*` builds the tab through the real Workspace, then swaps its seams for the doubles owned by
 `tests/test_workspace_summons.py` (`rewire`: a kit-authored synthetic container served under Ramuh's id,
 file dialogs answered from a scratch folder, staging aimed at it) -- so no pinned surface reads an install.
+`rewire` also swaps the SHELL's `run_job` for the test file's recording `_Runner` (a click on the real one
+would start the real CLI: install + plugin, for a minute), `_was_stopped` for `lambda: False`, and pins
+`view_out` into the scratch folder -- so `summons:view` clicks Export cast for real, PRINTS the argv, grabs
+the card mid-export, then finishes the job with exit 0 and grabs `summons-view-done`. The shell fence
+asserts `sd._run == win.run_job` BEFORE it rewires.
 Each loaded state also grabs the whole detail pane and the two working cards, and PRINTS the detail
 viewport against its content floor per card. `summons:real --summon-ef N` is the one surface that reads the
 developer's own install: it recolours the first palette, saves the spec to the scratch folder and prints the
@@ -151,7 +156,9 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 `test_model_cards.py`, `test_workspace_sounds.py` (the Sounds tab + the player tiers; its backend is
 `test_soundcat.py`), `test_workspace_summons.py` (the Summons tab over the compose suite's synthetic
 container; it runs the five job commands for real in a temp tree and holds the tab's sha256 to
-`summon-reskin plan`), `test_workspace_script_tree.py` (the verbatim Script presentation, over a
+`summon-reskin plan`; the View in Blender job cannot run for real there -- it needs the plugin -- so its
+argv goes through `cli.main` with `cast.capture_effect` monkeypatched to refuse, holding the parse, the
+`--from`/`--out` routing and the exit-2 status), `test_workspace_script_tree.py` (the verbatim Script presentation, over a
 synthetic .eb — runs in every worktree).
 
 `tests/conftest.py`'s one autouse fixture repoints `prefs._path` at a tmp file. Anything else that
