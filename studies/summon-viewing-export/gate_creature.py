@@ -54,6 +54,7 @@ BLENDER  the add-on imports the cast; Blender's evaluated (armature-deformed) cr
 """
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import subprocess
@@ -107,37 +108,72 @@ def _trs(t, r, s):
     return M
 
 
+def step_at(frames, values, frame):
+    """THE STEP LAW, as a viewer evaluates a STEP sampler: the value of the last key at or before ``frame``
+    (before the first key, the first key's -- glTF clamps)."""
+    return values[max(bisect.bisect_right(frames, frame) - 1, 0)]
+
+
 class Written:
-    """The written cast glb as a viewer evaluates it."""
+    """The written cast glb as a viewer evaluates it.
+
+    EACH CHANNEL THROUGH ITS OWN SAMPLER: a track's keys are its own sampler's input (R5b's props key only
+    where their T, R, S or weights change), evaluated STEP -- the last key at or before a frame -- and
+    resampled onto THE KEYS, the camera's input (one key per plugin frame; the camera and the creature
+    still share it). ``anim[(node, path)][i]`` is that track's value on key ``i``; ``tracks`` keeps every
+    channel's own (frames, values). THE CREATURE is the skin whose ``skeleton`` is the node named
+    ``creature.FLIGHT_NODE`` (by name, never ``skins[0]``), and ``meshes`` are the mesh nodes skinned to it:
+    an unskinned mesh (a prop) or one on another skin is not the creature's. A cast with no flight node has
+    no creature (no joints, no meshes)."""
 
     def __init__(self, glb_path, reverse_indices=False):
         g, b = _gltf_io.read_glb(glb_path)
         self.g = g
         an = g["animations"][0]
-        self.anim = {}
+        self.cam_node = next(i for i, n in enumerate(g["nodes"]) if "camera" in n)
+        yfov_ptr = f"/cameras/{g['nodes'][self.cam_node]['camera']}/perspective/yfov"
+        self.tracks = {}                                       # (node, path) -> (its frames, its values)
         yfov = None
         for c in an["channels"]:
             t = c["target"]
-            vals = _gltf_io.decode_accessor(g, b, an["samplers"][c["sampler"]]["output"])
+            s = an["samplers"][c["sampler"]]
+            if s.get("interpolation", "LINEAR") != "STEP":
+                raise ValueError(f"channel {t} is {s.get('interpolation', 'LINEAR')}: the cast is STEP-only")
+            frames = [round(v[0] * F.FPS) for v in _gltf_io.decode_accessor(g, b, s["input"])]
+            vals = _gltf_io.decode_accessor(g, b, s["output"])
+            if t.get("path") == "weights":                     # one scalar per morph target per key
+                n = len(vals) // max(len(frames), 1)
+                vals = [tuple(v[0] for v in vals[k * n:(k + 1) * n]) for k in range(len(frames))]
             if "node" in t:
-                self.anim[(t["node"], t["path"])] = vals
-            else:
-                yfov = [v[0] for v in vals]
-        times = _gltf_io.decode_accessor(g, b, an["samplers"][0]["input"])
-        self.frames = [round(t[0] * F.FPS) for t in times]
+                self.tracks[(t["node"], t["path"])] = (frames, vals)
+            elif ((t.get("extensions") or {}).get("KHR_animation_pointer") or {}).get("pointer") == yfov_ptr:
+                yfov = (frames, [v[0] for v in vals])
+        # THE KEYS: the camera's own input -- one key per plugin key frame
+        self.frames = list(self.tracks[(self.cam_node, "translation")][0])
         self.key_of = {f: i for i, f in enumerate(self.frames)}
+        self.anim = {k: vals if fr == self.frames else [step_at(fr, vals, f) for f in self.frames]
+                     for k, (fr, vals) in self.tracks.items()}
+        self.yfov = None if yfov is None else \
+            (yfov[1] if yfov[0] == self.frames else [step_at(*yfov, f) for f in self.frames])
         self.parent = {c: i for i, n in enumerate(g["nodes"]) for c in n.get("children", [])}
-        skin = g["skins"][0]
-        self.joints = skin["joints"]
-        self.ibm = np.array(_gltf_io.decode_accessor(g, b, skin["inverseBindMatrices"])).reshape(-1, 4, 4) \
-            .transpose(0, 2, 1)
-        self.cam_node = next(i for i, n in enumerate(g["nodes"]) if "camera" in n)
-        self.yfov = yfov
-        self.flight = next(i for i, n in enumerate(g["nodes"]) if n.get("name") == CR.FLIGHT_NODE)
+        self.flight = next((i for i, n in enumerate(g["nodes"]) if n.get("name") == CR.FLIGHT_NODE), None)
+        self.skin = None
+        if self.flight is not None:
+            self.skin = next((k for k, sk in enumerate(g.get("skins") or []) if sk.get("skeleton") == self.flight),
+                             None)
+            if self.skin is None:
+                raise ValueError(f"no skin names the flight node {CR.FLIGHT_NODE!r} as its skeleton")
+        if self.skin is None:
+            self.joints, self.ibm = [], np.zeros((0, 4, 4))
+        else:
+            skin = g["skins"][self.skin]
+            self.joints = skin["joints"]
+            self.ibm = np.array(_gltf_io.decode_accessor(g, b, skin["inverseBindMatrices"])).reshape(-1, 4, 4) \
+                .transpose(0, 2, 1)
         self.meshes = []                                       # (node name, P, joint per vertex, tris)
         for n in g["nodes"]:
-            if "mesh" not in n:
-                continue
+            if "mesh" not in n or self.skin is None or n.get("skin") != self.skin:
+                continue                                       # not the creature's: unskinned, or another skin
             prims = g["meshes"][n["mesh"]]["primitives"]
             P = np.array(_gltf_io.decode_accessor(g, b, prims[0]["attributes"]["POSITION"]), float)
             J = np.array(_gltf_io.decode_accessor(g, b, prims[0]["attributes"]["JOINTS_0"]), int)[:, 0]
@@ -173,7 +209,7 @@ class Written:
         return [np.einsum("nij,nj->ni", JW[J], np.c_[P, np.ones(len(P))])[:, :3] for _n, P, J, _t in self.meshes]
 
     def shown(self, i):
-        return self.anim[(self.flight, "scale")][i][0] != 0.0
+        return self.flight is not None and self.anim[(self.flight, "scale")][i][0] != 0.0
 
     def camera(self, i):
         t = np.array(self.anim[(self.cam_node, "translation")][i])
@@ -673,7 +709,8 @@ def blender_payload(r, n_keys=6) -> dict:
             meshes[name]["expect"][str(W.frames[i])] = [w if m[k] >= 0 else None for k, w in enumerate(want)]
     undrawn = next((f for f in W.frames if not expected_shown(cap, row_of[f])), None)
     checks = {node: [[f, not vis] for f, vis in runs] for node, runs in (r.get("mesh_visibility") or {}).items()}
-    return {"frames": [W.frames[i] for i in pick], "mirrored_frame": W.frames[mirrored[0]] if mirrored else None,
+    return {"armature": CR.FLIGHT_NODE,                     # Blender names the creature's armature after it
+            "frames": [W.frames[i] for i in pick], "mirrored_frame": W.frames[mirrored[0]] if mirrored else None,
             "hidden_frame": undrawn, "shown_frame": W.frames[drawn[len(drawn) // 2]] if drawn else None,
             "hide_checks": checks, "meshes": meshes, "rest_span": r["span"]}
 

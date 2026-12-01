@@ -138,17 +138,23 @@ def test_the_cast_document_is_one_stepped_animation_with_an_animated_fov():
     assert [a["name"] for a in gltf["animations"]] == [GLB.ANIMATION]           # ONE animation: Blender plays #0
     an = gltf["animations"][0]
     assert {s["interpolation"] for s in an["samplers"]} == {"STEP"}
-    assert len({s["input"] for s in an["samplers"]}) == 1                       # one shared time base
-    paths = [c["target"].get("path") for c in an["channels"]]
+    # the CAMERA's channels, picked by their target -- its node, and the pointer at its fov -- never by
+    # position: other parts of the cast (R5b's props) add channels, on time inputs of their own
+    cam = next(i for i, n in enumerate(gltf["nodes"]) if n.get("name") == GLB.CAMERA_NODE)
+    fov = "/cameras/%d/perspective/yfov" % gltf["nodes"][cam]["camera"]
+    cam_ch = [c for c in an["channels"] if c["target"].get("node") == cam
+              or ((c["target"].get("extensions") or {}).get("KHR_animation_pointer") or {}).get("pointer") == fov]
+    assert len({an["samplers"][c["sampler"]]["input"] for c in cam_ch}) == 1   # one shared time base
+    paths = [c["target"].get("path") for c in cam_ch]
     assert paths == ["translation", "rotation", "pointer"]
     # each channel drives the RIGHT track (a viewer reads channel -> sampler, never by position)
     kinds = {c["target"]["path"]: gltf["accessors"][an["samplers"][c["sampler"]]["output"]]["type"]
-             for c in an["channels"]}
+             for c in cam_ch}
     assert kinds == {"translation": "VEC3", "rotation": "VEC4", "pointer": "SCALAR"}
-    ptr = an["channels"][2]["target"]["extensions"]["KHR_animation_pointer"]["pointer"]
+    ptr = cam_ch[2]["target"]["extensions"]["KHR_animation_pointer"]["pointer"]
     assert ptr == "/cameras/0/perspective/yfov" and "KHR_animation_pointer" in gltf["extensionsUsed"]
     gltf["buffers"] = [{"byteLength": len(blob)}]
-    times = [v[0] for v in _gltf_io.decode_accessor(gltf, blob, an["samplers"][0]["input"])]
+    times = [v[0] for v in _gltf_io.decode_accessor(gltf, blob, an["samplers"][cam_ch[0]["sampler"]]["input"])]
     assert times == pytest.approx([f / 15.0 for f in range(1, 13)], abs=1e-6)  # frame f at f/15 s
     assert gltf["nodes"][0]["name"] == GLB.CAMERA_NODE and gltf["cameras"][0]["perspective"]["aspectRatio"] == 4 / 3
 

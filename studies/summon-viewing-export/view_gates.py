@@ -462,19 +462,24 @@ def g3(efs, blender: bool) -> int:
             c = b["creature"]
             span = r["span"]
             hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
+            # every mesh compared on at least one sampled key: neither keyed hidden nor collapsed at scale 0
             good = (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
-                    and all(isinstance(m, dict) and m["skipped_hidden"] < m["frames"] for m in c["meshes"].values())
+                    and c.get("armature") is not None
+                    and all(isinstance(m, dict) and m["skipped_hidden"] + m.get("skipped_scale0", 0) < m["frames"]
+                            for m in c["meshes"].values())
                     and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
                     and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
                     and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
             ok &= good
             skipped = sum(m["skipped_hidden"] for m in c["meshes"].values() if isinstance(m, dict))
-            print("G3 Blender ef%03d: armature %s; %d vertices (%d unmatched), worst %.4f%% of the rest span "
-                  "(%d mesh-frames keyed hidden, not evaluated); mirrored det %s; flight scale where not drawn %s, "
-                  "where drawn %s; hide keys %s -> %s"
-                  % (r["ef"], c["armature"], c["vertices"], c["unmatched"], 100 * c["worst"] / span, skipped,
-                     c.get("mirrored_det"), c.get("hidden_scale"), c.get("shown_scale"),
-                     "ok" if hide_ok else c["hide"], "PASS" if good else "FAIL"))
+            skipped0 = sum(m.get("skipped_scale0", 0) for m in c["meshes"].values() if isinstance(m, dict))
+            print("G3 Blender ef%03d: armature %s (of %s); %d vertices (%d unmatched), worst %.4f%% of the rest span "
+                  "(%d mesh-frames keyed hidden, %d at scale 0, not compared); mirrored det %s; flight scale where "
+                  "not drawn %s, where drawn %s; hide keys %s; %d prop object(s) -> %s"
+                  % (r["ef"], c["armature"], c.get("armatures"), c["vertices"], c["unmatched"],
+                     100 * c["worst"] / span, skipped, skipped0, c.get("mirrored_det"), c.get("hidden_scale"),
+                     c.get("shown_scale"), "ok" if hide_ok else c["hide"], (b.get("props") or {}).get("objects", 0),
+                     "PASS" if good else "FAIL"))
     print("G3", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

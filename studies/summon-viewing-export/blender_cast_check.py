@@ -8,6 +8,12 @@ projection puts them; the report says where Blender's camera puts them (``world_
 <creature json> (R3, ``gate_creature.blender_payload``): per mesh node, every vertex's bind position and
 bone and its native position on sampled frames (Blender coordinates); the report gives the worst distance
 of Blender's evaluated (armature-deformed) vertices from them, and reads the hide-mask keys back.
+
+The creature's armature is chosen BY NAME (the payload's ``armature``: Blender names it after the flight
+node), never the first armature -- a cast with props may import more than one. A key where the object
+evaluates at scale 0 (the flight or a prop hidden there) is skipped when comparing vertices, and counted.
+PROP objects (MESH objects named ``ff9_prop_...``, R5b) are reported on their own: vertex count, keys, and
+on sampled frames their world scale, determinant and shape-key values.
 """
 import json
 import sys
@@ -20,17 +26,33 @@ glb, probes, report, addon_dir = sys.argv[sys.argv.index("--") + 1:][:4]
 sys.path.insert(0, addon_dir)
 import ff9mapkit_blender  # noqa: E402
 
+#: the creature's armature when the payload does not name it (``creature.FLIGHT_NODE``)
+FLIGHT_NODE = "ff9_cast_flight"
+#: a prop node's name prefix (R5b: ``ff9_prop_<geom>_<k>``, view-only stamped after it)
+PROP_PREFIX = "ff9_prop_"
+#: an object whose every world axis is shorter than this is at scale 0: hidden there, not compared
+SCALE0 = 1e-9
+
 out = {}
 
 
-def keys_info(obj):
+def scale0(mw) -> bool:
+    """Every world axis collapsed: a node keyed hidden (scale 0), not a flattened draw (one axis 0)."""
+    return max(abs(x) for x in mw.to_scale()) < SCALE0
+
+
+def keys_info(obj, own_slot=False):
+    """The keys of ``obj``'s action. Blender 5.1 imports the cast's one glTF animation as ONE layered action
+    shared by every datablock it animates (measured: a prop object and its shape keys report the same 26
+    curves), one slot each -- so ``own_slot`` keeps only the curves of the slot ``obj`` is bound to."""
     ad = obj.animation_data
     act = ad.action if ad else None
     if act is None:
         return None
     try:                                                   # Blender 5.x: layered actions, channels in slots
+        slot = ad.action_slot if own_slot else None
         curves = [fc for layer in act.layers for strip in layer.strips
-                  for bag in strip.channelbags for fc in bag.fcurves]
+                  for bag in strip.channelbags if slot is None or bag.slot == slot for fc in bag.fcurves]
     except AttributeError:
         curves = list(act.fcurves)
     pts = [kp for fc in curves for kp in fc.keyframe_points]
@@ -110,7 +132,7 @@ if len(args) > 4:
                 cre["unmatched"] += 1
             else:
                 mapping.append((v.index, idx))
-        worst, skipped = 0.0, 0
+        worst, skipped, skipped0 = 0.0, 0, 0
         for f in cj["frames"]:
             scene.frame_set(f)
             if obj.hide_viewport:                              # keyed hidden: Blender does not evaluate it
@@ -118,8 +140,11 @@ if len(args) > 4:
                 continue
             dg = bpy.context.evaluated_depsgraph_get()
             ev = obj.evaluated_get(dg)
-            me = ev.to_mesh()
             mw = ev.matrix_world.copy()
+            if scale0(mw):                                     # keyed at scale 0: collapsed, not compared
+                skipped0 += 1
+                continue
+            me = ev.to_mesh()
             exp = info["expect"][str(f)]
             for vi, idx in mapping:
                 if exp[idx] is None:                           # no container vertex: the gate fails it apart
@@ -128,7 +153,7 @@ if len(args) > 4:
                 worst = max(worst, (mw @ me.vertices[vi].co - Vector(exp[idx])).length)
             ev.to_mesh_clear()
         cre["meshes"][node] = {"object": name, "matched": len(mapping), "worst": worst, "skipped_hidden": skipped,
-                               "frames": len(cj["frames"])}
+                               "skipped_scale0": skipped0, "frames": len(cj["frames"])}
         cre["worst"] = max(cre["worst"], worst)
         cre["vertices"] += len(mapping)
     # the hide mask, keyed by the add-on from the sidecar
@@ -142,18 +167,43 @@ if len(args) > 4:
             got.append([f, hidden, None if o is None else bool(o.hide_viewport), None if o is None else bool(o.hide_render)])
         hide[node] = got
     cre["hide"] = hide
-    arma = [o for o in bpy.data.objects if o.type == "ARMATURE"]
-    cre["armature"] = arma[0].name if arma else None
-    if arma and cj.get("mirrored_frame") is not None:
+    # the creature's armature BY NAME: a cast with props may import more than one armature
+    arma_names = sorted(o.name for o in bpy.data.objects if o.type == "ARMATURE")
+    aname = castplan.find_named(arma_names, cj.get("armature") or FLIGHT_NODE)
+    arm = bpy.data.objects[aname] if aname else None
+    cre["armature"], cre["armatures"] = aname, arma_names
+    if arm and cj.get("mirrored_frame") is not None:
         scene.frame_set(cj["mirrored_frame"])
-        cre["mirrored_det"] = arma[0].matrix_world.to_3x3().determinant()
-    if arma and cj.get("hidden_frame") is not None:
+        cre["mirrored_det"] = arm.matrix_world.to_3x3().determinant()
+    if arm and cj.get("hidden_frame") is not None:
         scene.frame_set(cj["hidden_frame"])
-        cre["hidden_scale"] = list(arma[0].matrix_world.to_scale())
-    if arma and cj.get("shown_frame") is not None:
+        cre["hidden_scale"] = list(arm.matrix_world.to_scale())
+    if arm and cj.get("shown_frame") is not None:
         scene.frame_set(cj["shown_frame"])
-        cre["shown_scale"] = list(arma[0].matrix_world.to_scale())
+        cre["shown_scale"] = list(arm.matrix_world.to_scale())
     out["creature"] = cre
+
+# ---- 2c. (R5b) the prop objects: what Blender made of each, on sampled frames
+cj_frames = (cj.get("prop_frames") or cj.get("frames")) if len(args) > 4 else None
+if not cj_frames:
+    lo, hi = scene.frame_start, scene.frame_end
+    cj_frames = sorted({lo + (hi - lo) * k // 5 for k in range(6)})
+props = {}
+for o in sorted((o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(PROP_PREFIX)),
+                key=lambda o: o.name):
+    sk = o.data.shape_keys
+    blocks = list(sk.key_blocks) if sk else []
+    rows = []
+    for f in cj_frames:
+        scene.frame_set(f)
+        mw = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world
+        rows.append({"frame": f, "scale": list(mw.to_scale()), "det": mw.to_3x3().determinant(),
+                     "scale0": scale0(mw), "hide_viewport": bool(o.hide_viewport),
+                     "weights": [kb.value for kb in blocks[1:]]})     # blocks[0] is the basis
+    props[o.name] = {"vertices": len(o.data.vertices), "polygons": len(o.data.polygons),
+                     "keys": keys_info(o, own_slot=True), "shape_keys": [kb.name for kb in blocks],
+                     "shape_key_keys": keys_info(sk, own_slot=True) if sk else None, "frames": rows}
+out["props"] = {"objects": len(props), "nodes": props}
 
 # ---- 3. CONTROL: the same file through a plain glTF import into a default scene (24 fps, 1-250)
 bpy.ops.wm.read_factory_settings(use_empty=True)
