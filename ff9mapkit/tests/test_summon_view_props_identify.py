@@ -1,10 +1,11 @@
 """THE IDENTIFICATION LAW (``ff9mapkit.summons.view.props.identify`` / ``place`` / ``claim_audit``), on synthetic
 arena layouts whose packets the plugin's integer GTE puts where each draw's faces land (``tests/_props_synth``):
 the candidate tiers T1-T5 and their order, the rank within a tier, the acceptance (evidence AND front share,
-both floors), the claims and THE TIE ORDER that picks them, the misses, the placement's counts, THE EXPLODED
-LAW's one-tick lag in every tier that offers it, multi-bone draws, and the tick-wide control -- R5b's CI 3
-(copies), 4 (one draw per head), 5 (multi-bone), 6's lag and 2's overrule, and the S4 review's mutation pass.
-No game byte, no DLL."""
+both floors), the claims and THE TIE ORDER that picks them (by ARENA offset, whatever order the capture lists
+its packets in: ``_props_synth.EMITS``), the misses, the placement's counts, THE EXPLODED LAW's one-tick lag in
+every tier that offers it, multi-bone draws, and the tick-wide control -- R5b's CI 3 (copies), 4 (one draw per
+head), 5 (multi-bone), 6's lag and 2's overrule, and the S4 and S4b reviews' mutation passes. No game byte, no
+DLL."""
 from __future__ import annotations
 
 import math
@@ -686,16 +687,18 @@ def test_a_draw_of_a_record_whose_twins_nothing_parted_is_counted():
     assert pl.counts["draws"]["twin_unresolved"] == 1
 
 
-def test_the_tick_wide_control_reads_the_whole_row_creature_window_and_pre_included():
+@pytest.mark.parametrize("emit", PS.EMITS)
+def test_the_tick_wide_control_reads_the_whole_row_creature_window_and_pre_included(emit):
     """G5e-x's control is claims WITHOUT THE SPLIT: every head's window is the whole row -- the creature's window
-    and ``pre`` too. A draw whose faces were also drawn before every head (faces 0-3) and in the creature's
-    window (faces 4-7) ties, tick-wide, to those earlier packets (THE TIE ORDER: lowest offset among the
-    exact), and G5e-x counts them; split, it ties to its own window only."""
+    and ``pre`` too, in ARENA order. A draw whose faces were also drawn before every head (faces 0-3) and in the
+    creature's window (faces 4-7) ties, tick-wide, to those earlier packets (THE TIE ORDER: lowest offset among
+    the exact -- listed reversed too, where its own packets have the lower ``cap.prims`` indices), and G5e-x
+    counts them; split, it ties to its own window only."""
     w = World([ring()])
     lay = [{"packets": w.packets(0, only=range(4))}, {"gap": PS.SEPARATOR}, {"creature": True},
            {"packets": w.packets(0, only=range(4, 8))},
            {"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": w.packets(0)}]
-    cap = w.cast({1: lay}, nb=3)
+    cap = w.cast({1: lay}, nb=3, emit=emit)
     pl, audit = _place(cap)
     (d,) = pl.draws
     assert set(d.ties.values()) == set(pl.windows[(1, d.off)]) and len(d.ties) == 8
@@ -733,11 +736,18 @@ QUAD = ((100, 100), (180, 100), (100, 180), (180, 180))
     ([(5, _moved(QUAD, (-1, -1), (-1, -1), (-1, -1), (-1, -1))), (6, _moved(QUAD, (0, 0), (0, 0), (0, 1)))], 6),
     # two corners 1 px off (2) and one corner 1 px off diagonally (2): equally near, so the arena's first
     ([(5, _moved(QUAD, (0, 0), (1, 0), (0, 1))), (6, _moved(QUAD, (0, 0), (1, 1)))], 5),
+    # THE FIRST CORNER (the index carries its distance): 1 px off diagonally (2), against 1 px off on one other
+    # corner (1) -- and against 1 px off on the first corner itself (1) -- each way the diagonal runs
+    ([(5, _moved(QUAD, (1, -1))), (6, _moved(QUAD, (0, 0), (0, 1)))], 6),
+    ([(5, _moved(QUAD, (-1, 1))), (6, _moved(QUAD, (0, 0), (0, 0), (0, 0), (1, 0)))], 6),
+    ([(5, _moved(QUAD, (1, 1))), (6, _moved(QUAD, (1, 0)))], 6),
+    ([(5, _moved(QUAD, (-1, -1))), (6, _moved(QUAD, (0, -1)))], 6),
 ])
 def test_a_face_takes_the_nearest_packet_summed_over_its_corners(window, want):
     """THE TIE ORDER, second key: of the packets within TOL of every corner, a face takes the one whose corners
     lie nearest, |dx| + |dy| summed over ALL its corners (at TOL 1, the summed squared distance) -- not the
-    first in the key's -1..+1 order, and not the nearest first corner."""
+    first in the key's -1..+1 order, and not the nearest first corner. The first corner counts the same way:
+    a diagonal pixel is 2 there too (the index carries that distance, apart from the other corners')."""
     fam, scr = _face(*QUAD)
     ties, ev, _fh, _fn = P._match(scr, fam, P.WindowIndex(window))
     assert ties == {0: want} and ev == 1
@@ -754,6 +764,31 @@ def test_a_face_takes_the_lowest_offset_among_equally_near_packets():
     assert P._match(scr, fam, P.WindowIndex([(9, QUAD), (4, QUAD)]))[0] == {0: 9}
 
 
+def _twice(w, first, then):
+    """Record 0's faces drawn twice in one window, every corner moved by ``first``, then by ``then``."""
+    pos = P.record_positions(w.records[0])
+    return [PS.draw_packets(CAMS[1], [(IDENT, (0, 0, 0))], pos, w.faces(0), nudge=(by,)) for by in (first, then)]
+
+
+@pytest.mark.parametrize("emit", PS.EMITS)
+def test_equally_near_packets_go_by_arena_offset_not_by_capture_order(emit):
+    """THE TIE ORDER's last key, end to end: the window lists its packets in ARENA order (``Arena``, then
+    ``WindowIndex.read``), whatever order the capture lists them in -- a real capture's is the ordering table's.
+    Every face drawn 1 px right, then 1 px down (equally near, 4 each): each face ties to its right copy, the
+    lower offset -- listed reversed too, where the lower ``cap.prims`` index is the down copy."""
+    w = World([ring(6)])
+    right, down = _twice(w, (1, 0), (0, 1))
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": right + down}]},
+                 emit=emit)
+    pl, audit = _place(cap)
+    (d,) = pl.draws
+    window = pl.windows[(1, d.off)]
+    offs = [cap.prim_off[i] for i in window]
+    assert offs == sorted(offs) and (window[0] < window[-1]) == (emit == "arena")
+    assert [d.ties[f] for f in sorted(d.ties)] == list(window[:6]) and d.evidence == 6
+    assert audit["double"] == 0 and pl.counts["claims"]["window_unclaimed"] == 6
+
+
 def test_a_claimed_packet_is_never_taken_again_however_near():
     """THE TIE ORDER, first key: a packet an earlier face claimed is out, however near -- three coincident faces
     against an exact packet and a 1 px one: the first face takes the exact packet, the second the other, the
@@ -766,18 +801,19 @@ def test_a_claimed_packet_is_never_taken_again_however_near():
         assert ties == {0: 5, 1: 6} and (ev, fn) == (2, 3), window
 
 
-def test_a_draws_ties_are_its_own_exact_packets_not_a_shadow_a_pixel_off():
+@pytest.mark.parametrize("emit", PS.EMITS)
+def test_a_draws_ties_are_its_own_exact_packets_not_a_shadow_a_pixel_off(emit):
     """R5c binds each face to its tied packet: a draw whose window holds, before its own packets, a shadow of
-    every face 1 px to the left (the S4 order read those first) ties every face to its own exact packet."""
+    every face 1 px to the left (the S4 order read those first) ties every face to its own exact packet --
+    whatever order the capture lists them in."""
     w = World([ring(6)])
-    shadow = PS.draw_packets(CAMS[1], [(IDENT, (0, 0, 0))], P.record_positions(w.records[0]), w.faces(0),
-                             nudge=((-1, 0),))
-    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
-                      {"packets": shadow + w.packets(0)}]})
+    shadow, own = _twice(w, (-1, 0), (0, 0))
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": shadow + own}]},
+                 emit=emit)
     pl = P.place(cap)
     (d,) = pl.draws
     window = pl.windows[(1, d.off)]
-    assert sorted(d.ties.values()) == list(window[6:]) and d.evidence == 6
+    assert [d.ties[f] for f in sorted(d.ties)] == list(window[6:]) and d.evidence == 6
     assert pl.counts["claims"]["window_unclaimed"] == 6
 
 

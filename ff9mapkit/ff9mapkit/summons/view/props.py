@@ -629,7 +629,9 @@ class WindowIndex:
 
     @classmethod
     def read(cls, cap, window: Sequence[int], *, tol: int = TOL) -> "WindowIndex":
-        """The polygon packets of ``window`` (``cap.prims`` indices, arena order)."""
+        """The polygon packets of ``window`` (``cap.prims`` indices, arena order), kept in the order given --
+        never ``cap.prims`` order: a capture lists its packets as the ordering table handed them back (CI:
+        ``_props_synth`` ``emit="reversed"``)."""
         polys, first = [], None
         for i in window:
             body = cap.prims[i][2]

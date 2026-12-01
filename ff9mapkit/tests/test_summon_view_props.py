@@ -420,6 +420,22 @@ def test_a_draws_window_runs_from_its_block_to_the_rows_next_link():
     assert P.join_records(cap)[0] == P.Join(b, (a,), "faces", False)
 
 
+@pytest.mark.parametrize("emit", PS.EMITS)
+def test_the_face_score_reads_a_draws_window_in_arena_order(emit):
+    """The face score reads a draw's window as identification does (THE TIE ORDER's last key: the lowest arena
+    offset): in ARENA order, whatever order the capture lists its packets in -- a real capture lists them as
+    the ordering table handed them back."""
+    blob, a, b, recs = _ring_twins_with_a_bystander()
+    own = {"slot": 4, "record": 0, "faces": PS.geom_faces(blob, b)}
+    other = {"slot": 5, "record": 1, "faces": PS.geom_faces(blob, b), "positions": PS.container_positions(blob, b)}
+    cap = _cap(blob, recs, {1: [own, other]}, emit=emit)
+    s = next(s for s in cap.effslots if s["slot"] == 4)
+    window = P._FaceScore(cap)._window(s["row"], s["m_off"])
+    offs = [cap.prim_off[i] for i, _c in window.polys]
+    assert len(offs) == 6 and offs == sorted(offs)
+    assert P.join_records(cap)[0] == P.Join(b, (a,), "faces", False)
+
+
 def test_each_packet_is_claimed_once():
     """A that repeats one face four times matches the one packet that face drew ONCE, not four times: B, whose
     four distinct faces were drawn, wins."""

@@ -12,6 +12,11 @@
   matrices and bone blocks with the slots linked at them, the creature's block by reference, packets, stale
   slot offsets.
 
+Both list a row's packets (``cap.prims``) in ``emit`` order (:data:`EMITS`): the arena's, or reversed -- a real
+capture lists them as the ordering table handed them back, not as the arena holds them, so a reading that
+takes ``cap.prims`` order for arena order passes on ``"arena"`` and fails on ``"reversed"``. Each packet keeps
+its arena offset (``prim_off``) either way.
+
 The corner law and the skin are written again here, independently of ``props.py``: these helpers make what a
 test expects."""
 from __future__ import annotations
@@ -28,6 +33,8 @@ from tests import _sfxcast_synth as SY
 
 SECTOR = 0x800
 ONE = 4096
+#: the orders a cast lists each row's packets in (``cap.prims``): the arena's, or last written first
+EMITS = ("arena", "reversed")
 #: the face kinds the builder writes: kind -> (bucket index, corner count)
 KINDS = {"FT4": (0, 4), "FT3": (1, 3), "G4": (4, 4)}
 #: where a relocated in-memory pointer starts (the loader's PSX addresses)
@@ -284,10 +291,17 @@ def draw_packets(cam: dict, block: Sequence[tuple], positions, faces, bones: Opt
                           for j, c in enumerate(cs)]) for code, cs in faces]
 
 
+def _emitted(prims: list, offs: list, emit: str) -> Tuple[list, list]:
+    """A row's packets and their arena offsets, listed in ``emit`` order (:data:`EMITS`)."""
+    if emit not in EMITS:
+        raise ValueError("an emit order the builder does not know: %r" % (emit,))
+    return (prims[::-1], offs[::-1]) if emit == "reversed" else (prims, offs)
+
+
 def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]], *, n: int = 6,
-         turn: float = 0.3, effect: int = 999):
+         turn: float = 0.3, effect: int = 999, emit: str = "arena"):
     """A capture of ``n`` orbit rows (``_sfxcast_synth.orbit_rows``, ``turn`` radians of yaw) whose prop columns
-    draw ``records``.
+    draw ``records``, each row's packets listed in ``emit`` order.
 
     ``ticks`` maps a row to its draws, in arena order: ``{"slot", "record", "faces", "r9", "t3", "block",
     "packets_block", "bones", "anchor", "link", "m_off", "positions", "nudge"}`` -- ``faces``
@@ -323,7 +337,7 @@ def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]],
                           "m_off": d.get("m_off", m_off if d.get("link", True) else None),
                           "m": (list(block[link][0]), list(block[link][1])),
                           "anchor": None})
-        per_row[i] = prims
+        per_row[i], offs = _emitted(prims, offs, emit)
         extra.append((at, offs, gaps, slots))
     SY.prims(rows, per_row)
     for r, (at, offs, gaps, slots) in zip(rows, extra):
@@ -357,9 +371,10 @@ def _slot(slot: int, record: int, records: Sequence[dict], m_off: int, m=None) -
 
 
 def arena_cast(blob: bytes, records: Sequence[dict], layout: Dict[int, Sequence[dict]], *, n: int = 4,
-               nb: int = 0, turn: float = 0.3, effect: int = 999):
+               nb: int = 0, turn: float = 0.3, effect: int = 999, emit: str = "arena"):
     """A capture of ``n`` orbit rows whose arenas are laid out item by item, in arena order (``layout``: row ->
-    items; other rows' arenas are empty). Consecutive gap bytes form ONE gap; a packet ends it. Items:
+    items; other rows' arenas are empty), each row's packets listed in ``emit`` order. Consecutive gap bytes
+    form ONE gap; a packet ends it. Items:
 
     * ``{"gap": bytes}`` -- raw gap bytes (``SEPARATOR``, ``E1_TAIL``, junk);
     * ``{"matrix": (r9, t3), "slots": [(slot, record), ...]}`` -- one 32-byte matrix, the slots linked at it;
@@ -410,7 +425,7 @@ def arena_cast(blob: bytes, records: Sequence[dict], layout: Dict[int, Sequence[
                 raise ValueError("an arena item the builder does not know: %r" % sorted(item))
         if gap is not None:
             gaps += struct.pack("<iI", gap[0], len(gap[1])) + gap[1]
-        per_row[i] = prims
+        per_row[i], offs = _emitted(prims, offs, emit)
         cols.append((at, offs, bytes(gaps), slots))
     SY.prims(rows, per_row)
     if cre:
