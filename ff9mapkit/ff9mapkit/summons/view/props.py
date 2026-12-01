@@ -19,11 +19,14 @@ Every in-memory record joins exactly ONE container GEOM, by the first tier that 
     pool, matched by one container GEOM.
 (b) ``delta``  -- the address delta ``(enc & 0x3FFFFF) - base``, keyed by ``(enc >> 24, the container resource
     holding the GEOM)`` and LEARNED ONLY FROM (a) joins. One delta per REGION is not enough: Ark's region 0
-    holds 4 and region 1 holds 2, and a single delta per region leaves 35 of its records unresolved.
+    learns 5 (one per resource) and region 1 learns 2, and its most common delta per region leaves 35 of its
+    71 records wrong or unresolved (ef227 2 of 14).
 (c) ``faces``  -- each candidate's faces, through the record's own pool and its slots' linked matrices, matched
     against those draws' packets (:class:`_FaceScore`); the most informative faces matched wins. A lone
-    candidate wins outright. EXPLODED twins always tie here (their corners are their corner count alone, the
-    positions the record's own), so only the delta parts them.
+    candidate wins outright. ONE-BONE exploded twins always tie here -- their corners are their corner count
+    alone, the positions the record's own, every corner on bone 0 -- so only the delta parts them (every
+    exploded GEOM on the nine is one-bone). Multi-bone exploded twins can part here, through their corners'
+    bones, which are the kit's unmeasured reading (THE EXPLODED LAW).
 (d) ``lowest`` -- a tie keeps the lowest base, flagged ``twin_unresolved``.
 
 The CANDIDATES are the record's header class narrowed to the members its bytes fit: the exact-pool members
@@ -37,20 +40,29 @@ THE EXPLODED LAW
 ----------------
 Shiva's animated pools (214 of its 242 records match no container pool) are runtime-EXPLODED meshes: the
 record's vertex count EQUALS the GEOM's corner total and DIFFERS from its vertex count (43 -> 216, 91 -> 420).
-The plugin keeps the GEOM's vertices-per-bone and primitive pointers and re-targets only the positions, so
-each face indexes one vertex per corner, corner by corner in ``iter_primitives`` order: face k's corner j is
-``3k + j`` in an all-triangle mesh, ``4k + j`` in an all-quad one, the running corner count in a mixed one.
-Measured: the FIRST record of each of Shiva's 7 exploded addresses equals its container GEOM's corner
-expansion (7 of 7, :func:`family_positions`); the 207 snapshots after them are animated (0% of their
-positions occur in the container); the re-indexed container faces explain 143 of the 145 exploded links. A
-plugin that also rewrote faces would need capture minor 3 (the in-memory primitive arrays).
+The plugin re-targets only the positions pointer: the primitive, uv, colour and vertices-per-bone POINTERS
+keep the GEOM's own offsets, and the vertices-per-bone WORDS there now sum to the corner total (the record's
+vertex count is that sum) -- measured on all 214 exploded records, the positions pointer moved on 214 and the
+other four on none. So each face indexes one vertex per corner, corner by corner in ``iter_primitives``
+order: face k's corner j is ``3k + j`` in an all-triangle mesh, ``4k + j`` in an all-quad one, the running
+corner count in a mixed one (meshes concatenated). Measured: the FIRST record of each of Shiva's 7 exploded
+addresses equals its container GEOM's corner expansion (7 of 7, :func:`family_positions`); the 207 snapshots
+after them are animated (0% of their positions occur in the container); the re-indexed container faces
+explain 143 of the 145 exploded links. A plugin that also rewrote faces would need capture minor 3 (the
+in-memory primitive arrays).
+
+OPEN -- which bone a MULTI-bone exploded record's corners are drawn on is UNMEASURED: every exploded GEOM on
+the nine is one-bone, and the capture keeps each mesh's rewritten vertex TOTAL, not its runs. The kit's
+reading gives each corner its face vertex's bone; a run-length skin over corners in emission order could not
+express that in general, so the reading may be wrong. :func:`join_records` notes every multi-bone exploded
+join.
 
 FAMILIES (:func:`families`)
 ---------------------------
 One family per ``(GEOM, exploded)``: its faces, each face's corners in the family's vertex space (the record
-pool's order: meshes concatenated), and each vertex's bone (the run-length rigid skin, carried to the corners
-when exploded). A family's twins are kept for the node extras: the bytes that cannot part them leave the
-texture choice to R5c.
+pool's order: meshes concatenated), and each vertex's bone (the run-length rigid skin; exploded, each corner
+its vertex's bone -- the OPEN reading above). A family's twins are kept for the node extras: the bytes that
+cannot part them leave the texture choice to R5c.
 
 Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
 """
@@ -289,9 +301,11 @@ class _FaceScore:
     is not proof of a draw this tick). An exploded record is drawn one tick LATE, so a record's draws are read
     at lag 0 (the slot names it on the row) and lag 1 (it named it on the row before); its score is the better
     lag's total of informative faces matched (Shiva's exploded records: lag 1 the better on 200 of 214, equal
-    on 14). Measured as a control on the nine, where no record needs this tier: a record's own family
-    out-scores a different family of the same vertex count on every record it was tried on (Ark 42 of 42,
-    ef227 5 of 5); blinded to its delta, every twin the delta parts ties here -- their faces are identical.
+    on 14). Measured as a control on the nine, where no record needs this tier: against every other family of
+    its vertex count (its twins aside), a record's own family never scores lower -- above all of them on 77
+    of 124 records, tied on 47 (Ark: 39 above, 10 tied, of 49), every tie with a family whose faces index the same
+    vertices: the score projects the record's own positions, so it is pool-blind and such siblings are
+    tier (d)'s. Blinded to its delta, every twin the delta parts ties here (ef038 140, ef211 2, Ark 4).
     Built once per capture, lazily."""
 
     def __init__(self, cap):
@@ -510,6 +524,12 @@ def join_records(cap, *, notes: Optional[List[str]] = None) -> List[Optional[Joi
         g, x = tied[0]
         how = "faces" if len(tied) == 1 else "lowest"
         joins[k] = Join(g.base, tuple(sorted(bases - {g.base})), how, x)
+    # THE EXPLODED LAW's OPEN half, said where it is spent: a multi-bone exploded join rests on an unmeasured
+    # reading of its corners' bones (and so may its tier (c) pick)
+    bone_count = {g.base: g.bone_count for cls in members.values() for g, _p in cls}
+    for base in sorted({j.geom for j in joins if j is not None and j.exploded and bone_count[j.geom] > 1}):
+        say("GEOM %#x joins EXPLODED on %d bones: its corners' bones are the kit's unmeasured reading "
+            "(each corner its face vertex's bone)" % (base, bone_count[base]))
     return joins
 
 
@@ -529,7 +549,7 @@ def _family(blob: bytes, g: EC.Geom, exploded: bool, twins: Tuple[int, ...]) -> 
             if exploded:                         # THE EXPLODED LAW: one vertex per corner, in emission order
                 n0 = len(bone_of)
                 corners.append(tuple(range(n0, n0 + len(v))))
-                bone_of.extend(bones[i] for i in v)
+                bone_of.extend(bones[i] for i in v)  # each corner its vertex's bone: the OPEN reading
             else:
                 corners.append(tuple(at + i for i in v))
             faces.append(dict(f, mesh=mi))

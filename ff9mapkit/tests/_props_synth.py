@@ -6,10 +6,11 @@
 * :func:`record` -- a block as a slot's in-memory GEOM record: pointers relocated, the pool as drawn, plain or
   EXPLODED (one vertex per corner, in emission order);
 * :func:`cast` -- a capture (through ``sfxhost.capture.build``) whose rows draw records: per draw an 8-byte
-  separator and the 32-byte matrix in the gaps, then the packets the plugin's integer GTE (``gte.py``) puts
-  the draw's faces at.
+  separator and the draw's bone block (one 32-byte matrix per bone) in the gaps, then the packets the plugin's
+  integer GTE (``gte.py``) puts the draw's faces at, each vertex on its own bone's matrix.
 
-The corner law is written again here, independently of ``props.py``: these helpers make what a test expects."""
+The corner law and the skin are written again here, independently of ``props.py``: these helpers make what a
+test expects."""
 from __future__ import annotations
 
 import hashlib
@@ -210,6 +211,22 @@ def container_positions(blob: bytes, base: int, exploded: bool = False) -> List[
     return out
 
 
+def vertex_bones(blob: bytes, base: int, exploded: bool = False) -> List[int]:
+    """Each vertex's bone, meshes concatenated: the run-length skin (``verts_per_bone``: the first run on bone
+    0, the next on bone 1, ...), or -- EXPLODED -- each corner its face vertex's bone (the kit's reading for a
+    multi-bone exploded record, which no capture has measured)."""
+    g = EC.parse_geom(blob, base)
+    out = []
+    for m in g.meshes:
+        skin = [b for b, n in enumerate(m.verts_per_bone) for _ in range(n)]
+        if exploded:
+            for f in EC.iter_primitives(blob, g, m):
+                out.extend(skin[v] for v in f["v"])
+        else:
+            out.extend(skin)
+    return out
+
+
 def record(blob: bytes, base: int, *, enc: int, positions: Optional[Sequence[Tuple[int, int, int]]] = None,
            exploded: bool = False) -> dict:
     """The block at ``base`` as a slot's in-memory record (``cap.geoms``): the header with every mesh pointer
@@ -248,13 +265,20 @@ def packet(code: int, pts: Sequence[Tuple[int, int]]) -> bytes:
     return struct.pack("<%dI" % len(words), *words)
 
 
-def draw_packets(cam: dict, r9, t3, positions, faces) -> List[bytes]:
-    """Each face through the plugin's integer GTE (one bone): its packet, corners in face order."""
+def draw_packets(cam: dict, block: Sequence[tuple], positions, faces, bones: Optional[Sequence[int]] = None,
+                 nudge: Sequence[Tuple[int, int]] = ((0, 0),)) -> List[bytes]:
+    """Each face through the plugin's integer GTE, each vertex on its own bone's matrix (``block``: per bone
+    ``(r9, t3)``; ``bones``: per position, default all bone 0): its packet, corners in face order, corner j
+    moved by ``nudge[j % len(nudge)]`` pixels."""
     mr, mt = gte.matrix_from_words(cam["M"])
-    br, bt = gte.matrix_from_words(list(r9) + list(t3))
-    lr, lt = gte.compose(mr, mt, br, bt)
-    scr = [gte.rtps(lr, lt, p, cam["H"], cam["OFX"], cam["OFY"]) for p in positions]
-    return [packet(code, [scr[c][:2] for c in cs]) for code, cs in faces]
+    lrt = []
+    for r9, t3 in block:
+        br, bt = gte.matrix_from_words(list(r9) + list(t3))
+        lrt.append(gte.compose(mr, mt, br, bt))
+    bones = bones if bones is not None else [0] * len(positions)
+    scr = [gte.rtps(*lrt[b], p, cam["H"], cam["OFX"], cam["OFY"]) for p, b in zip(positions, bones)]
+    return [packet(code, [(scr[c][0] + nudge[j % len(nudge)][0], scr[c][1] + nudge[j % len(nudge)][1])
+                          for j, c in enumerate(cs)]) for code, cs in faces]
 
 
 def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]], *, n: int = 6,
@@ -262,12 +286,16 @@ def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]],
     """A capture of ``n`` orbit rows (``_sfxcast_synth.orbit_rows``, ``turn`` radians of yaw) whose prop columns
     draw ``records``.
 
-    ``ticks`` maps a row to its draws, in arena order: ``{"slot", "record", "faces", "r9", "t3", "link",
-    "positions"}`` -- ``faces`` (``[(code, indices)]``, :func:`geom_faces`) and ``positions`` (default: the
-    record's pool) are what the packets show; ``r9`` / ``t3`` the drawn matrix (default: identity at the
-    origin); ``link`` (default True) puts the slot's matrix offset on the drawn block, ``m_off`` puts it
-    anywhere else in the row's arena. Each draw: an 8-byte separator and the matrix (one gap), then its
-    packets."""
+    ``ticks`` maps a row to its draws, in arena order: ``{"slot", "record", "faces", "r9", "t3", "block",
+    "packets_block", "bones", "anchor", "link", "m_off", "positions", "nudge"}`` -- ``faces``
+    (``[(code, indices)]``, :func:`geom_faces`), ``positions`` (default: the record's pool) and ``bones`` (each
+    position's bone, :func:`vertex_bones`; default all bone 0) are what the packets show, corners moved by
+    ``nudge`` (:func:`draw_packets`); ``block`` the bone block in the draw's gap, per bone ``(r9, t3)``
+    (default one bone: ``r9`` / ``t3``, identity at the origin), and the packets' too unless
+    ``packets_block`` names another; ``anchor`` where the slot's matrix offset points in it --
+    ``"first"`` (default) or ``"last"`` matrix; ``link`` (default True) puts that offset on the drawn block,
+    ``m_off`` puts it anywhere else in the row's arena. Each draw: an 8-byte separator and the block (one
+    gap), then its packets."""
     rows = SY.orbit_rows(n, turn=turn, last_repeats=False)
     per_row, extra = {}, []
     for i, r in enumerate(rows):
@@ -275,19 +303,22 @@ def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]],
         at, prims, offs, gaps, slots = 0, [], [], b"", []
         for d in ticks.get(i, ()):
             rec = records[d["record"]]
-            r9, t3 = d.get("r9", IDENT), d.get("t3", (0, 0, 0))
-            gaps += struct.pack("<iI", at, 40) + bytes(8) + matrix_bytes(r9, t3)
-            m_off = at + 8
-            at += 40
+            block = d.get("block") or [(d.get("r9", IDENT), d.get("t3", (0, 0, 0)))]
+            gaps += struct.pack("<iI", at, 8 + 32 * len(block)) + bytes(8)
+            gaps += b"".join(matrix_bytes(r9, t3) for r9, t3 in block)
+            link = len(block) - 1 if d.get("anchor", "first") == "last" else 0
+            m_off = at + 8 + 32 * link
+            at += 8 + 32 * len(block)
             pos = d.get("positions") or [v[:3] for v in struct.iter_unpack("<4h", rec["pool"])]
-            for body in draw_packets(cam, r9, t3, pos, d["faces"]):
+            for body in draw_packets(cam, d.get("packets_block") or block, pos, d["faces"], d.get("bones"),
+                                     d.get("nudge", ((0, 0),))):
                 prims.append((1, body))
                 offs.append(at)
                 at += 4 + len(body)
             slots.append({"slot": d["slot"], "data": True, "shade": 0, "drawoff": 0, "slice": 0,
                           "enc": rec["enc"], "parent_bone": 0, "geom": d["record"],
                           "m_off": d.get("m_off", m_off if d.get("link", True) else None),
-                          "m": (list(r9), list(t3)),
+                          "m": (list(block[link][0]), list(block[link][1])),
                           "anchor": None})
         per_row[i] = prims
         extra.append((at, offs, gaps, slots))
