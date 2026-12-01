@@ -1,8 +1,9 @@
 # Rebasing the engine patch stack onto Memoria v2026.11.09
 
 **Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
-there with zero errors, native projects included, no shim. **It has BOOTED on a separate game copy** (a walk-and-render
-smoke test, bare and with every mod folder); nothing beyond that is played. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+there with zero errors, native projects included, no shim. **It RUNS on a separate game copy**: the core harness suite passes 15 of
+15 there and eleven deployed forks behave exactly as on the current engine. No human has played it, and the world map
+and co-op have not run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -38,6 +39,10 @@ Memoria features. The new base is `c716e1fa`.
 | First boot, bare game (`engine_root.py boot`) | title, New Game, clean quit; 0 exceptions in either log |
 | First boot, all 7 mod folders, bench 30801 | warp, 1014 u walked, lit frame with NPCs; 0 exceptions |
 | Install + mod-folder files changed by the two boots | 0 of 16,660 and 0 of 6,831 |
+| Core harness suite, rebased engine | 15 of 15 scenarios, 95 of 95 checks, 514 s |
+| Core harness suite, current engine (control, same day) | 15 of 15, 95 of 95, 539 s |
+| Fork probe, 11 Dali forks, rebased vs current | 0 differences (after a repeat on each side) |
+| Install files changed by all the bench runs | 0 of 16,660 |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -56,7 +61,8 @@ later patches conflict with the fix.
   "Building on this base"). `build_shim.py` is the older C#-only route (it drops the two native project references);
   `errs.py` counts build errors.
 
-- `engine_root.py ensure|verify|boot|teardown` is the game copy that owns its engine (see "Running it").
+- `engine_root.py ensure|verify|boot|play|teardown` is the game copy that owns its engine (see "Running it");
+  `play` passes a scenario or `--suite` through to `tools/play.py` on that copy. `fork_probe.py` is the fork A/B.
 
 ## Building on this base
 
@@ -98,9 +104,35 @@ v143 `SaXAudio` initialises, and the mod's Scripts DLL loads. **Not exercised:**
 dialogue, the party/UID mapping, co-op, and whether the mod's Scripts DLL (compiled against the OLD engine) still
 BINDS when a battle calls it.
 
+## The benches (2026-12-01)
+
+Every bench ran TWICE: on the rebased engine (`engine_root.py play --mods -- ...`) and on the current engine through an
+ordinary instance root (`play.py --instance C:/gd/ff9-inst/host`), same mods, same day. The control is what makes a
+result mean anything; two things would have been misread without it.
+
+- **Core suite** (`studies/test-harness/suites/core.toml`): 15 of 15 on both. It covers the harness protocol and save
+  sandbox, movement, story flags, rendered dialogue and choices, menus, four battle scenarios (observe, play a fight
+  to its end, the command cursor, flee), a scripted cutscene and a gateway crossing. The two engine logs differ only
+  in the version stamp, the parked session code, and four "asset not found" notices the old engine prints and the new
+  one does not.
+- **`Exception: Failed to load embaded resources`** appears five times in Unity's log on the rebased engine, and five
+  times on the current one. It is not the rebase's.
+- **Fork probe** (`fork_probe.py`): warp into each of the eleven deployed Dali forks (30831-30841), record the field,
+  control, the player's position, every object the engine publishes and any open text, walk if control is given.
+  Both engines agree on all of it: eight hand over control and walk, 30835 opens the Mayor's dialogue with the same
+  text, 30840 and 30841 show the same stock "Error Env Play()" window at scenario zero.
+- **One difference appeared and was the instrument's.** The first control run ended 30838's walk one movement tick
+  (60 units) short. The rebased engine reproduced itself exactly on a repeat, and a second control run matched the
+  rebased engine on all eleven forks: the current engine differs from ITSELF by a tick there. A single A/B pair would
+  have reported it as a regression; repeat a side before believing a difference.
+
+Not run: the world map (no deployed bench leads there since the world reset, and the harness has no verb that enters
+it from a field), the story-trace sessions, anything co-op, the summon and Fort Condor benches, and a human at the
+controls.
+
 ## Known gaps
 
-1. **Barely played** (one smoke test; see "Running it"). Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
+1. **Bench-proven on a narrow slice, never played** (see "The benches"). Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
    party/UID mapping (`player_link`, `SetupPartyUID`, sysvar 5). Forks, co-op dress and the 13th character sit on both.
 2. **Silent breaks exist that a compiler cannot see.** Two were found by reading and are fixed in the port commit: the
    lighting rows became classes (`default(DMSMapChar)` is null), and light colours are pre-shifted at read (our ghost tint
@@ -138,7 +170,9 @@ BINDS when a battle calls it.
 3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
    different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
    OUR rebased engine, and its mods were built for the old one).
-4. Re-run the harness-proven benches there (the harness suite first, then forks, battles, the world map); then owner
-   playtests and the two-PC co-op proofs. `play.py --suite` needs a way to take an `EngineRoot` first.
+4. ~~The core suite and a fork A/B there~~ done, both equal to the current engine. Still owed before the pin moves:
+   a world-map bench (deploy one that leads there), a story-trace segment (fork vs stock, key for key), the duo
+   co-op smoke (`tools/harness/duo.py` needs to take an `EngineRoot` for both roles), then owner playtests and the
+   two-PC proofs.
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
