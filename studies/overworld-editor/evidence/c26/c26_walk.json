@@ -1,0 +1,34 @@
+{
+ "t": "2026-12-01 14:55",
+ "how": "the owner's own session, RELAUNCHED after the placement (FF9.exe started 14:54:44; the placement ended 14:44:30); a watcher saw Memoria.log load Block[1][1] Terrain from FF9CustomMap-world, then ran tools/world_teleport.py once (the harness armed for that request only; state.json armed=false after)",
+ "world_loaded": "01.12.2026 14:55:03 [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r1/Block[1][1] Terrain' from FF9CustomMap-world",
+ "game": {
+  "world_id": 9011,
+  "scenario": 0,
+  "disc": 1
+ },
+ "readings": [
+  {
+   "key": "A",
+   "asked": [
+    96.4,
+    -128.3
+   ],
+   "stood": [
+    100.627,
+    -133.1
+   ],
+   "y": 3.19921875,
+   "predicted_y": 3.2,
+   "note": "the owner was already walking when it settled: 6.4u from the asked point, still on the west arm",
+   "run_dir": ".harness-runs/20261201-145515-world-teleport"
+  }
+ ],
+ "still": "c26-A: the party on the island's grass, the bay behind; the beacon in frame to the west-north-west, seated on the grass, its stone shaft, brick lantern room and dark doorway drawn. No nameplate in frame (the party is off the trigger tiles)",
+ "not_read": [
+  "the nameplate",
+  "Confirm entering field 30980",
+  "the field's exit landing",
+  "the beacon's blocked footprint"
+ ]
+}
