@@ -19,11 +19,19 @@ from pathlib import Path
 # ONE candidate per launch by default: a candidate that fails can leave the game in a scene (311's exit at story state
 # zero leads into 312's cutscene, and no later warp got control back), so a list tried in one launch tests the first
 # entry and then the wreckage. Name another with WORLD_PROBE_FIELDS=856,1300.
-_ALL = {311: (-356, -1208), 856: (-533, -990), 650: (-1675, -994), 1300: (26, -1670), 2550: (190, 1535), 1700: (-233, -1643)}
+_ALL = {6603: (400, -1400), 311: (-356, -1208), 856: (-533, -990), 650: (-1675, -994), 1300: (26, -1670), 2550: (190, 1535), 1700: (-233, -1643)}
 import os  # noqa: E402
 
-CANDIDATES = tuple((int(f), _ALL[int(f)]) for f in os.environ.get("WORLD_PROBE_FIELDS", "650").split(","))
+CANDIDATES = tuple((int(f), _ALL[int(f)]) for f in os.environ.get("WORLD_PROBE_FIELDS", "6603").split(","))
+# 6603 is the Farshore landing bench (studies/overworld-topography/west-seam-continent/landing.field.toml, deployed with
+# --id 6603 --mod-folder FF9CustomMap-world): the terrain labs' route to the world. Its spawn stands ~193u from the
+# walk-out zone, so the calibration is told the zone (terrain-malleability/ingame/veh_lib.py: EXIT_AT, DOOR).
+HAZARDS = {6603: [[[285, -352], [875, -460], [424, -2944], [-166, -2836]]]}
 RETURN_FIELD = 30801
+# The world is 24 x 20 blocks of 64 units: x runs 0..1536, z runs 0..-1280 (the bench lands at 68, -444).
+WORLD_W, WORLD_H, GRID_STEP, GRID_X0, GRID_Z0 = 1536, 1280, 96, 32, -32
+LAND_ABOVE_SEA = 3.0
+WALK_SPOTS = 4
 DIRECTIONS = ("up", "right", "down", "left")
 
 
@@ -67,6 +75,7 @@ def _greedy_exit(g, fid, cx, cz, rounds: int = 8) -> list:
 def run(g):
     g.note("world_probe: reach the world map from a stock field, walk it, come back")
     g.newgame()
+    g.no_encounters()            # a random battle mid-walk ended the first control run in BattleHUD
     doc = {"tries": [], "arrival": None, "walks": [], "back": None}
     reached = None
     for fid, (cx, cz) in CANDIDATES:
@@ -79,7 +88,7 @@ def run(g):
                          "pos": [st.player_x, st.player_z]}
             g.shot(f"exit-{fid}")
             try:
-                g.calibrate_axes()
+                g.calibrate_axes(hazards=HAZARDS.get(fid, ()))
                 g.walk_to(cx, cz, strict=False, halt_on_transition=True)
                 row["how"] = "walk_to"
             except Exception as err:  # noqa: BLE001 -- a corridor has one free axis: calibration refuses it, rightly
@@ -101,14 +110,51 @@ def run(g):
         g.world_settle()
         doc["arrival"] = _world(g.state)
         g.shot("world-arrival")
-        home = (g.state.world_x, g.state.world_z)
-        for d in DIRECTIONS:
+        # THE HEIGHT MAP. The bench lands where the west-seam continent used to be: open sea since the world reset, and
+        # a walker in the sea cannot move. So teleport over a coarse grid of the whole 24x20-block world and read the
+        # height the engine publishes at each point. That is a fingerprint of the loaded world mesh in its own right,
+        # and it says where the land is.
+        sea = g.state.world_y
+        grid = {}
+        for gx in range(GRID_X0, WORLD_W, GRID_STEP):
+            for gz in range(GRID_Z0, -WORLD_H, -GRID_STEP):
+                try:
+                    g.teleport(gx, gz, timeout=5)
+                    g.wait_frames(6)
+                    y = g.state.world_y
+                    grid[f"{gx},{gz}"] = None if y is None else round(y, 1)
+                except Exception as err:  # noqa: BLE001
+                    grid[f"{gx},{gz}"] = f"{type(err).__name__}"
+        doc["sea"] = sea
+        doc["heights"] = grid
+
+        def land(gx, gz):
+            y = grid.get(f"{gx},{gz}")
+            return isinstance(y, (int, float)) and sea is not None and y > sea + LAND_ABOVE_SEA
+
+        inland = [(gx, gz) for gx in range(GRID_X0, WORLD_W, GRID_STEP) for gz in range(GRID_Z0, -WORLD_H, -GRID_STEP)
+                  if land(gx, gz) and all(land(gx + dx, gz + dz) for dx, dz in
+                                          ((GRID_STEP, 0), (-GRID_STEP, 0), (0, GRID_STEP), (0, -GRID_STEP)))]
+        doc["inland"] = inland[:WALK_SPOTS]
+        for gx, gz in inland[:WALK_SPOTS]:                # mountains are land too: try a few spots, record every one
+            spot = {"at": [gx, gz], "walks": []}
             try:
-                p = g.world_probe(d, home=home)
-                doc["walks"].append({"dir": d, **{k: p.get(k) for k in ("heading", "moved", "speed", "dy", "unsettled")}})
+                g.teleport(gx, gz, timeout=5)
+                g.world_settle()
+                home = (g.state.world_x, g.state.world_z)
+                spot["y"] = g.state.world_y
+                for d in DIRECTIONS:
+                    try:
+                        w = g.world_probe(d, home=home)
+                        spot["walks"].append({"dir": d, **{k: w.get(k) for k in ("heading", "moved", "speed", "dy")}})
+                    except Exception as err:  # noqa: BLE001
+                        spot["walks"].append({"dir": d, "error": f"{type(err).__name__}: {str(err)[:160]}"})
+                g.shot(f"world-land-{gx}-{-gz}")
             except Exception as err:  # noqa: BLE001
-                doc["walks"].append({"dir": d, "error": f"{type(err).__name__}: {str(err)[:200]}"})
-        g.shot("world-walked")
+                spot["error"] = f"{type(err).__name__}: {str(err)[:160]}"
+            doc["walks"].append(spot)
+        g.check(any((w.get("moved") or 0) > 0 for s_ in doc["walks"] for w in s_.get("walks", [])),
+                "the player walked somewhere on the world map", json.dumps(doc["walks"])[:500])
         try:
             g.world_warp(RETURN_FIELD)
             st = g.state
@@ -140,23 +186,35 @@ def compare(dir_a, dir_b, tol=64.0) -> int:
         pa, pb = a["arrival"]["pos"], b["arrival"]["pos"]
         if any((x is None) != (y is None) or (x is not None and abs(x - y) > tol) for x, y in zip(pa, pb)):
             diffs.append(f"arrival.pos: A={pa} B={pb}")
-        for wa, wb in zip(a["walks"], b["walks"]):
-            if ("error" in wa) != ("error" in wb):
-                diffs.append(f"walk {wa['dir']}: A={wa} B={wb}")
-            elif "error" not in wa:
-                ha, hb = wa.get("heading"), wb.get("heading")
-                if (ha is None) != (hb is None) or (ha is not None and abs((ha - hb + 180) % 360 - 180) > 20):
-                    diffs.append(f"walk {wa['dir']}.heading: A={ha} B={hb}")
-                if (wa.get("moved") or 0) > 0 and (wb.get("moved") or 0) == 0 or (wb.get("moved") or 0) > 0 and (wa.get("moved") or 0) == 0:
-                    diffs.append(f"walk {wa['dir']}.moved: A={wa.get('moved')} B={wb.get('moved')}")
+        ha, hb = a.get("heights", {}), b.get("heights", {})
+        off = [k for k in sorted(set(ha) | set(hb))
+               if ha.get(k) != hb.get(k) and not (isinstance(ha.get(k), (int, float)) and isinstance(hb.get(k), (int, float))
+                                                  and abs(ha[k] - hb[k]) <= 0.5)]
+        if off:
+            diffs.append(f"heights: {len(off)} of {len(ha)} grid points differ, e.g. {[(k, ha.get(k), hb.get(k)) for k in off[:5]]}")
+        if a.get("inland") != b.get("inland"):
+            diffs.append(f"inland spots: A={a.get('inland')} B={b.get('inland')}")
+        for sa, sb in zip(a["walks"], b["walks"]):
+            for wa, wb in zip(sa.get("walks", []), sb.get("walks", [])):
+                tag = f"walk at {sa.get('at')} {wa['dir']}"
+                if ("error" in wa) != ("error" in wb):
+                    diffs.append(f"{tag}: A={wa} B={wb}")
+                elif "error" not in wa:
+                    h1, h2 = wa.get("heading"), wb.get("heading")
+                    if (h1 is None) != (h2 is None) or (h1 is not None and abs((h1 - h2 + 180) % 360 - 180) > 20):
+                        diffs.append(f"{tag}.heading: A={h1} B={h2}")
+                    if ((wa.get("moved") or 0) > 0) != ((wb.get("moved") or 0) > 0):
+                        diffs.append(f"{tag}.moved: A={wa.get('moved')} B={wb.get('moved')}")
     if a["back"] != b["back"]:
         diffs.append(f"back: A={a['back']} B={b['back']}")
     print(f"{len(diffs)} difference(s)")
     for d in diffs:
         print("  ", d)
     print("   A tries:", ta, "arrival:", a["arrival"])
-    for w in a["walks"]:
-        print("   A walk:", w)
+    ys = [v for v in a.get("heights", {}).values() if isinstance(v, (int, float))]
+    print(f"   A heights: {len(ys)} points, sea {a.get('sea')}, {sum(1 for v in ys if v > (a.get('sea') or 0) + LAND_ABOVE_SEA)} on land, max {max(ys) if ys else None}")
+    for sp in a["walks"]:
+        print("   A spot:", sp.get("at"), "y", sp.get("y"), [(w["dir"], w.get("heading"), w.get("moved")) for w in sp.get("walks", [])], sp.get("error", ""))
     print("   A back:", a["back"])
     return 1 if diffs else 0
 
