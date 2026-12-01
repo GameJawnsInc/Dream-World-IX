@@ -31,6 +31,7 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   **New shape** only rolls shapes that pass.
 - **`--help` no longer crashes on a console that is not UTF-8** (`world-entrance --help` printed a traceback when
   piped on Windows).
+
 ### Added — Workspace: view a stock summon's cast in Blender from the Summons tab
 - Pick an effect on the **Summons** tab and its new **View in Blender** card runs
   `ff9mapkit summon-view make --ef N` for you. The CLI's own report streams into the Output panel, and it
