@@ -71,6 +71,8 @@ PREFAB_RELIEF_SALT = 0xF93
 #: THE LIP T-JUNCTION guard (see ``box_ok`` in :func:`build_landmass`): on always. A name so its test can switch it
 #: off and watch the open edges come back -- a guard nothing can break proves nothing.
 LIP_T_GUARD = True
+#: THE LATTICE-LINE T weld (:func:`_weld_lattice_ts`): on always; a name for the same reason.
+LATTICE_T_WELD = True
 #: per-family beach reference blocks (language pins AND the beach block's divert
 #: donor -- both host Terrain+Sea1/2/4/5+Beach1 transforms, verified 2026-07-15)
 BEACH_PINS = {"grass": (7, 17), "desert": (20, 5)}
@@ -428,6 +430,64 @@ def _clip_poly(poly, axis, val, keep_ge):
         if (da >= 0) != (db >= 0):
             t = da / (da - db)
             out.append(tuple(a[k] + t * (b[k] - a[k]) for k in range(5)))
+    return out
+
+
+def _weld_lattice_ts(pieces):
+    """THE LATTICE-LINE T (2026-12-01, found on a sketched crescent's tip). The cell-clipped lip cuts each grass tri
+    at the lattice lines it crosses, and two tris that meet ALONG a lattice line are each cut by the lines crossing
+    it at their own places -- so one side can hold a vertex part way along an edge the other side kept whole: a T,
+    three open edges at lawn height, and ``verify_landmass`` refused the island ("the grass has a hole in it"). It
+    wants a crowded lip: a narrow tip, a tight corner.
+
+    Every piece edge that runs along a lattice line is split at each other piece's vertex standing strictly inside
+    it (a fan from the piece's third corner, in its own cell, so its mains map is unchanged). The inside test is the
+    gate's own key (3 decimals): a vertex the gate reads as the edge's end is left alone. NO MINT THAT BUILT CLEAN
+    CHANGES -- such a vertex always left its open edges, so a clean mint has none and every piece comes back as it
+    went in."""
+    def k3(p):
+        return (round(p[0], 3), round(p[2], 3))
+
+    def line_of(v):
+        g = round(v / GRID)
+        return g if abs(v - GRID * g) < 1e-9 else None
+    on_line = collections.defaultdict(dict)              # (axis, lattice line) -> {gate key: the vertex}
+    for _cell, tri in pieces:
+        for p in tri:
+            for axis in (0, 2):
+                g = line_of(p[axis])
+                if g is not None:
+                    on_line[(axis, g)].setdefault(k3(p), p)
+
+    def split(tri):
+        for e in range(3):
+            a, b, c = tri[e], tri[(e + 1) % 3], tri[(e + 2) % 3]
+            for axis in (0, 2):
+                g = line_of(a[axis])
+                if g is None or line_of(b[axis]) != g:
+                    continue
+                other = 2 - axis
+                lo, hi = sorted((a[other], b[other]))
+                ends = {k3(a), k3(b)}
+                mids = [p for key, p in on_line[(axis, g)].items()
+                        if key not in ends and lo < p[other] < hi]
+                if not mids:
+                    continue
+                mids.sort(key=lambda p: abs(p[other] - a[other]))
+                chain = [a] + mids + [b]
+                out = []
+                for m in range(len(chain) - 1):
+                    out.extend(split((chain[m], chain[m + 1], c)))
+                return out
+        return [tri]
+
+    out = []
+    for cell, tri in pieces:
+        parts = split(tri)
+        if len(parts) == 1:
+            out.append((cell, tri))                      # untouched: the very tuple that came in
+        else:
+            out.extend((cell, part) for part in parts)
     return out
 
 
@@ -811,6 +871,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         else:
             pieces.append(((math.floor(sum(p[0] for p in tri) / 3.0 / GRID),
                             math.floor(sum(p[2] for p in tri) / 3.0 / GRID)), tri))
+    if cell_lip and LATTICE_T_WELD:
+        pieces = _weld_lattice_ts(pieces)
     cells_used = sorted({(math.floor((a[0]+b[0]+c[0])/3 / 4), math.floor((a[2]+b[2]+c[2])/3 / 4))
                          for (a, b, c) in fill0}
                         | (set(bch["berm_cells"]) if bch is not None else set()))
