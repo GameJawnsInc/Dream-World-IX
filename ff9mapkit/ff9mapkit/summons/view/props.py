@@ -196,29 +196,93 @@ re-tied below the bar); the kit adds 126, 116 of them at heads its forward scan 
 ef227 5, ef179 1, ef251 4, Ark 106). Ark places in 34-39 s (stdlib; 3-7% over the S4 order in the same
 runs, more under load), the eight others in at most 11 s.
 
+THE CONTINUITY LAW (:func:`tracks`: which NODE shows each draw)
+--------------------------------------------------------------
+The cast keys on its camera's key frames (``camera.camera_track``: strictly increasing, the plugin's repeated
+last row dropped); a key's row is the FIRST row of its frame (:func:`key_rows`), so a draw on a repeated row --
+or on a row the camera skipped -- is on no key and is not written. A node is a TRACK of one family (a glTF mesh
+each; tracks are keyed by FAMILY, not by slot: STEP keys make a swap between copies invisible, and fewer nodes
+are written). Per family, per key, in arena order:
+
+1. a LINKED draw (T1: its slot's matrix pointer names it) continues the track its slot's linked draw held on
+   the previous key -- the slot names one copy across ticks however far it moves;
+2. the rest go to the previous key's other tracks by NEAREST translation, greedy on the sorted distances
+   (ties: arena order, then the lower track);
+3. the leftovers take the lowest free track, or a new one -- so STACKED draws (one tick, GEOM and matrix: the
+   game draws each, and the binding will sum them) get a node each, and a flipbook (Leviathan's six GEOMs) is
+   a family per GEOM, each node shown only on its own ticks.
+
+Not by arena order: one GEOM's copies change places in the arena from tick to tick. Measured on the kit's
+draws, the pairing differs from arena order's on 56 of ef227's 179 transitions (both keys with two or more
+draws), 102 of 309 on ef251, 124 of 791 on Ark, 30 of 34 on Shiva; the p95 jump between a node's keys is 963
+against 1,119 units on ef227, 511 against 1,408 on ef251, 239 against 412 on Ark. Tracks written: ef211 13,
+ef227 37, ef429 1, ef186 8, ef179 19, ef038 48, ef251 106, ef261 7, Ark 164 -- at most 20 per family (Ark
+0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%).
+
+THE PROP NODES (:func:`attach`, :func:`manifest_block`)
+-----------------------------------------------------
+* ONE MESH per family: POSITION ``view_point(base) * 0.01`` (the kit's frame and scale), the base being the
+  container's -- a plain GEOM's pool (every plain record placed on the nine IS it: 0 exceptions), an exploded
+  one's corner expansion (the first record of every exploded address); indices by THE WINDING RULE
+  (:func:`winding`), UNSIGNED_SHORT; no NORMAL; one primitive per material key (THE LOOK SEAM, :class:`Look`:
+  culled faces on ``ff9_prop_cull``, single-sided; no-cull faces on ``ff9_prop_nocull``, double-sided; both a
+  grey placeholder, ``extras.ff9_placeholder``). One MORPH TARGET per distinct snapshot the family's draws place
+  that is not the base (Shiva: 200 -- 86 on 0x29dcc, 19 on each of six more -- of its 214 exploded draws, 14
+  drawing the base), the node's weights one-hot on the snapshot drawn (all 0: the base). Blender's importer
+  copies a mesh per node with animated weights, keys STEP weights CONSTANT, and welds duplicate vertices only
+  where their shape-key positions agree too (its source, 5.1), so exploded corners stay apart.
+* ONE NODE per track, ``ff9_prop_<GEOM:05x>_<k:02d>`` under the root ``ff9_cast_props`` (identity), appended to
+  scene 0 AFTER every node already there: the creature's node, mesh and skin indices hold. Its TRS is the
+  draw's matrix (:func:`pose`): ``T = view_point(t)``, ``(Q, S) = axis_decompose(M)``, ``R = view_quat(Q)`` -- a
+  MIRROR one negative scale (ef186 2 draws, Ark 13), a FLATTENED axis a zero scale (ef227 93, Ark 1); the
+  decomposition is near exact (worst ``|Q diag(S) - M|`` 0.0108 of the matrix's scale, ef251; p99 <= 0.0068).
+  HIDDEN = scale 0 with T, R and weights held; the node's static scale is 0, so a viewer that does not play the
+  animation shows nothing. A MULTI-bone family (CI only: none on the nine) is a skin of flat joints under its
+  track node (each joint keyed with its bone's pose, identity inverse binds, bone-local positions, each vertex
+  on its run's bone); its track node keys only its scale.
+* Each track keys STEP in the cast's ONE animation on its OWN input: the keys where its T, R, S or weights
+  change, plus the first and the last key frame -- Ark writes 7,756 prop keys where dense would be 286,344
+  (1,746 keys x 164 tracks). Names are read from the document AFTER ``frame.stamp_view_only`` -- the sidecar
+  names what Blender shows.
+
+Measured, the nine exported (``cast.export_cast``): Ark's cast is 4.61 MB, its prop part 0.52 MB (meshes
+181 KB, keys 341 KB), in 37.5 s; Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
+held STEP on its own input at every key frame -- every node is shown on exactly its track's draw keys and
+nowhere else (0 mismatches over 19,787 draws), its T, R and S :func:`pose`'s within 1.5e-5 (float32).
+
 Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
 """
 from __future__ import annotations
 
 import bisect
 import dataclasses
+import math
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
+from ...models import gltf as _gltf
+from ...models._gltf_io import (ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER, FLOAT, UNSIGNED_INT, UNSIGNED_SHORT,
+                                GltfBuffer)
 from .. import container as EC
+from . import frame as F
 from . import gte
+from .camera import quat_from_matrix
+from .creature import ROUGH_LIMIT, axis_decompose
 
 __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
     "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
     "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE",
+    "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
+    "PropTrack", "Look", "PropsPart",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
     "join_records", "families", "family_index", "family_positions",
     "relaxed", "strict", "heads", "pre_packets",
     "project", "score", "prefilter", "identify", "place", "claim_audit",
+    "key_rows", "tracks", "winding", "pose", "attach", "manifest_block",
 ]
 
 # ---------------------------------------------------------------- the constants (the design's, measured there)
@@ -361,7 +425,10 @@ class Draw:
 class Placement:
     """A capture's props, placed (:func:`place`): its families and joins, the identified draws, the misses (one
     dict per unidentified non-creature head), per row the creature's window and ``pre`` (``cap.prims``
-    indices), each non-creature head's window by ``(row, head offset)``, the counts, and notes."""
+    indices), each non-creature head's window by ``(row, head offset)``, the counts, and notes -- and what the
+    export needs of the capture: each camera row's ``frames`` (the plugin's frameIndex, THE CONTINUITY LAW's
+    row -> key map), each family's ``bases`` (:func:`family_positions`: its mesh), and the ``positions`` of
+    every record a draw placed (its morph target where it is not the base)."""
     families: List[Family]
     joins: List[Optional[Join]]
     draws: List[Draw] = field(default_factory=list)
@@ -371,6 +438,9 @@ class Placement:
     counts: dict = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
     windows: Dict[Tuple[int, int], Tuple[int, ...]] = field(default_factory=dict)
+    frames: List[int] = field(default_factory=list)
+    bases: List[Tuple[Tuple[int, int, int], ...]] = field(default_factory=list)
+    positions: Dict[int, Tuple[Tuple[int, int, int], ...]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- small readers
@@ -1325,7 +1395,8 @@ def place(cap, *, e_min: int = E_MIN, front_min: float = FRONT_MIN, tick_wide: b
     ar = Arena(cap)
     cache = Cache(cap, joins, fams, arena=ar)
     nb = cap.bone_count or None
-    pl = Placement(fams, joins, notes=notes)
+    pl = Placement(fams, joins, notes=notes, frames=[int(r["frame"]) for r in cap.camera],
+                   bases=[family_positions(cap.container, f) for f in fams])
     c: Dict[str, int] = defaultdict(int)
     by_tier: Dict[str, int] = defaultdict(int)
     unclaimed = 0
@@ -1363,6 +1434,8 @@ def place(cap, *, e_min: int = E_MIN, front_min: float = FRONT_MIN, tick_wide: b
             seen[(d.family, d.block)] += 1
             claimed.update(d.ties.values())
             c["claims"] += len(d.ties)
+            if d.record not in pl.positions:
+                pl.positions[d.record] = cache.positions(d.record)
         unclaimed += len(wins - claimed)
         c["with_polys"] += len(draws) + sum(1 for m in misses if m["class"] != "no_packets")
         pl.draws.extend(draws)
@@ -1386,6 +1459,9 @@ def place(cap, *, e_min: int = E_MIN, front_min: float = FRONT_MIN, tick_wide: b
                          "by_geom": dict(sorted(by_geom.items()))},
         "claims": {"props": c["claims"], "creature_window": sum(len(v) for v in pl.creature_window.values()),
                    "window_unclaimed": unclaimed, "pre": sum(len(v) for v in pl.pre.values())},
+        # the view word (R5a: one value per cast, never moving inside a tick): how many values it took
+        "view_word": {"values": len({v for a in cap.arena or () for v in (a.get("view_pre"), a.get("view"))
+                                     if v is not None})},
         "tick_wide": tick_wide}
     return pl
 
@@ -1411,3 +1487,462 @@ def claim_audit(pl: Placement) -> Dict[str, int]:
             pre += p in pr
     return {"ties": sum(count.values()), "packets": len(count), "double": sum(1 for v in count.values() if v > 1),
             "outside": outside, "creature": creature, "pre": pre}
+
+
+# ================================================================ THE EXPORT: tracks, prop nodes, the manifest block
+#: the root every prop track node hangs from (identity), appended to scene 0 AFTER the creature and the camera
+ROOT_NODE = "ff9_cast_props"
+#: a track node's name: its GEOM's base (five hex digits) and its number among that GEOM's tracks
+NODE_NAME = "ff9_prop_%05x_%02d"
+#: the placeholder every prop wears until its texture is bound: a plain grey (THE LOOK SEAM's default)
+GREY = (0.6, 0.6, 0.6, 1.0)
+#: the ``.view.json`` ``props`` block's version (``manifest.validate`` reads 1)
+PROPS_VERSION = 1
+
+
+@dataclass
+class PropTrack:
+    """One prop NODE (THE CONTINUITY LAW): family ``family`` (``Placement.families`` index; its GEOM ``geom``)
+    drawn on the cast's keys, at most once per key -- ``draws[k]`` the draw it shows on key ``k``, None where it
+    is hidden. ``k`` numbers its GEOM's tracks (the name's ``<k>``: a GEOM's plain and exploded families count
+    on together, so two nodes never share a name)."""
+    family: int
+    geom: int
+    k: int
+    draws: List[Optional[Draw]]
+
+    @property
+    def name(self) -> str:
+        return NODE_NAME % (self.geom, self.k)
+
+    @property
+    def shown(self) -> int:
+        """How many keys it is shown on (its draws)."""
+        return sum(1 for d in self.draws if d is not None)
+
+    @property
+    def slots(self) -> Tuple[int, ...]:
+        """The slots linked at its draws (T1), sorted."""
+        return tuple(sorted({d.slot for d in self.draws if d is not None and d.slot is not None}))
+
+
+def key_rows(pl: Placement, key_frames: Sequence[int]) -> Dict[int, int]:
+    """THE CONTINUITY LAW's row -> key map: a key frame's row is the FIRST row holding that frame
+    (``frame.strict_frames``), so the plugin's repeated last row -- and its draws -- map to no key. Raises when
+    the key frames do not strictly increase or name a frame no row holds."""
+    first = {f: r for r, f in F.strict_frames(pl.frames)}
+    out: Dict[int, int] = {}
+    last: Optional[int] = None
+    for k, f in enumerate(key_frames):
+        if last is not None and f <= last:
+            raise ValueError("the key frames must strictly increase (%d after %d)" % (f, last))
+        last = f
+        r = first.get(f)
+        if r is None:
+            raise ValueError("key frame %d is no frame of the placement's rows" % f)
+        out[r] = k
+    return out
+
+
+def _at(d: Draw) -> Tuple[int, ...]:
+    """A draw's translation (its first matrix's): THE CONTINUITY LAW's distance."""
+    return tuple(d.block[0][9:12])
+
+
+def tracks(pl: Placement, key_frames: Sequence[int]) -> List[PropTrack]:
+    """THE CONTINUITY LAW (module docstring): the placement's draws on the cast's key frames (:func:`key_rows`)
+    -> its prop tracks, family by family in ``Placement.families`` order, each family's in index order."""
+    rk = key_rows(pl, key_frames)
+    n = len(key_frames)
+    per: Dict[int, Dict[int, List[Draw]]] = defaultdict(lambda: defaultdict(list))
+    for d in pl.draws:                                  # place() lists each row's draws in arena order
+        k = rk.get(d.row)
+        if k is not None:
+            per[d.family][k].append(d)
+    out: List[PropTrack] = []
+    numbered: Dict[int, int] = defaultdict(int)         # GEOM -> its tracks numbered so far
+    for fi in sorted(per):
+        held: List[List[Optional[Draw]]] = []
+        prev: Dict[int, Draw] = {}                      # track -> the draw it showed on the previous key
+        for k in range(n):
+            got: Dict[int, Draw] = {}
+            # 1. a LINKED draw continues the track its slot's linked draw held on the previous key
+            by_slot = {d.slot: t for t, d in prev.items() if d.slot is not None}
+            rest: List[Draw] = []
+            for d in per[fi].get(k, ()):
+                t = by_slot.get(d.slot) if d.slot is not None else None
+                if t is not None and t not in got:
+                    got[t] = d
+                else:
+                    rest.append(d)
+            # 2. the rest go to the previous key's other tracks by NEAREST translation, greedy on sorted distances
+            # (never by arena order: copies of one GEOM swap places in the arena from tick to tick)
+            pairs = sorted((math.dist(_at(d), _at(prev[t])), i, t) for i, d in enumerate(rest)
+                           for t in prev if t not in got)
+            taken: Set[int] = set()
+            for _dist, i, t in pairs:
+                if i not in taken and t not in got:
+                    taken.add(i)
+                    got[t] = rest[i]
+            # 3. the leftovers: the lowest free track, or a new one (stacked draws each get their own)
+            for i, d in enumerate(rest):
+                if i in taken:
+                    continue
+                t = next((t for t in range(len(held)) if t not in got), len(held))
+                if t == len(held):
+                    held.append([None] * n)
+                got[t] = d
+            for t, d in got.items():
+                held[t][k] = d
+            prev = got
+        geom = pl.families[fi].geom
+        for draws in held:
+            out.append(PropTrack(fi, geom, numbered[geom], draws))
+            numbered[geom] += 1
+    return out
+
+
+def winding(corners: Sequence[int]) -> List[Tuple[int, int, int]]:
+    """THE WINDING RULE: a face's corners (face order, ``iter_primitives``) -> its glTF triangles, wound so the
+    plugin's FRONT class (y-down screen cross > 0, whose right-hand normal points INTO the surface: ``frame``)
+    is counter-clockwise from outside in the view frame -- a triangle ``(a, b, c)`` is written ``(a, c, b)``,
+    a Z-order quad ``(c0, c1, c2, c3)`` (the GPU draws ``c0 c1 c2`` and ``c1 c2 c3``) as ``(c0, c2, c1)`` and
+    ``(c1, c2, c3)``. Measured against each matched packet's own screen class at |cross| >= 4: culled faces
+    agree 1.0000 / 0.9927 / 0.9997 (ef227 / 186 / 179), no-cull >= 0.9955; unreversed, <= 0.0073."""
+    if len(corners) == 3:
+        a, b, c = corners
+        return [(a, c, b)]
+    if len(corners) == 4:
+        c0, c1, c2, c3 = corners
+        return [(c0, c2, c1), (c1, c2, c3)]
+    raise ValueError("a face of %d corners" % len(corners))
+
+
+def pose(words: Sequence[int], s: float = F.SCALE) -> Tuple[List[float], List[float], List[float], float]:
+    """A draw MATRIX (9 fp12 rotation words, row-major, then 3 translations) -> its node's ``(T, R, S, err)``
+    in the view frame: ``T = view_point(t)``; ``(Q, S) = axis_decompose(M)`` (exact for orthogonal columns: a
+    MIRROR is one negative ``S``, a FLATTENED axis ``S = 0``); ``R = view_quat(Q)``. ``err`` is the largest
+    entry of ``|Q diag(S) - M|`` over M's largest column norm (0: exact; 0 for an all-zero M)."""
+    m = [[words[3 * i + j] / gte.ONE for j in range(3)] for i in range(3)]
+    q, sc = axis_decompose(m)
+    norm = max(math.sqrt(m[0][j] ** 2 + m[1][j] ** 2 + m[2][j] ** 2) for j in range(3))
+    err = max(abs(q[i][j] * sc[j] - m[i][j]) for i in range(3) for j in range(3)) / norm if norm > 0 else 0.0
+    return F.view_point(words[9:12], s), F.view_quat(quat_from_matrix(q)), list(sc), err
+
+
+class Look:
+    """THE LOOK SEAM: what a written vertex carries besides its position, and which material a face wears. The
+    texture binding (bindings, texels, colours, blend classes) overrides it; R5b spends the default -- no vertex
+    key (a written vertex IS its family vertex, so the vertex count is the family's) and the face's cull
+    class, worn as a grey placeholder: culled faces single-sided, no-cull faces double-sided."""
+
+    def corner_key(self, fam: Family, face_i: int, corner: int) -> tuple:
+        """Face ``face_i``'s corner ``corner``'s attribute key: one family vertex under two keys is written as
+        two vertices."""
+        return ()
+
+    def material_key(self, fam: Family, face_i: int) -> str:
+        return "nocull" if fam.faces[face_i].get("no_cull") else "cull"
+
+    def material(self, key: str) -> dict:
+        return {"name": "ff9_prop_" + key, "doubleSided": key == "nocull",
+                "pbrMetallicRoughness": {"baseColorFactor": list(GREY), "metallicFactor": 0.0, "roughnessFactor": 1.0},
+                "extras": {"ff9_placeholder": True}}
+
+
+class PropsPart:
+    """The prop half of a cast document (:func:`attach`): the root node, each track's node (in ``trs`` order),
+    each family's mesh, the multi-bone tracks' skins, the key frames -- and the cast animation's prop samplers
+    and channels, each TRACK on its OWN time input (its change keys)."""
+
+    def __init__(self, root: int, frames: Sequence[int]):
+        self.root = root
+        self.frames = list(frames)
+        self.nodes: List[int] = []
+        self.meshes: List[int] = []
+        self.skins: List[int] = []
+        self._samplers: List[dict] = []
+        self._channels: List[dict] = []
+
+    def channels(self) -> Tuple[list, list]:
+        """``(samplers, channels)`` for the cast animation -- the samplers carry their own inputs; sampler indices
+        start at 0 (the caller offsets them)."""
+        return ([dict(x) for x in self._samplers],
+                [dict(c, target=dict(c["target"])) for c in self._channels])
+
+
+class _Mesh:
+    """One family's written mesh: its index, and its morph targets (record -> target index, None: the base)."""
+    __slots__ = ("index", "target_of", "n_targets")
+
+    def __init__(self, index: int, target_of: Dict[int, Optional[int]], n_targets: int):
+        self.index, self.target_of, self.n_targets = index, target_of, n_targets
+
+
+def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: Sequence[int], s: float,
+                 look: Look, material) -> _Mesh:
+    """THE PROP MESH of family ``fi``: its BASE positions (the container's: a plain GEOM's pool, an exploded
+    one's corner expansion -- the first record of every exploded address, 7 of 7 on Shiva), one MORPH TARGET
+    per distinct snapshot ``records`` place that is not the base, its faces by THE WINDING RULE in one
+    primitive per material key, and -- multi-bone -- each vertex on its bone (JOINTS_0 / WEIGHTS_0)."""
+    fam = pl.families[fi]
+    base = pl.bases[fi]
+    if len(base) != fam.n_vert:
+        raise ValueError("family %#x has %d base positions for %d vertices" % (fam.geom, len(base), fam.n_vert))
+    verts: List[Tuple[int, tuple]] = [(v, ()) for v in range(fam.n_vert)]     # (family vertex, attribute key)
+    where = {vk: i for i, vk in enumerate(verts)}
+    tris: Dict[str, List[Tuple[int, int, int]]] = defaultdict(list)
+    for face_i, cs in enumerate(fam.corners):
+        ws = []
+        for j, v in enumerate(cs):
+            vk = (v, tuple(look.corner_key(fam, face_i, j)))
+            w = where.get(vk)
+            if w is None:
+                w = where[vk] = len(verts)
+                verts.append(vk)
+            ws.append(w)
+        tris[look.material_key(fam, face_i)].extend(winding(ws))
+    if not tris:
+        raise ValueError("family %#x has no face to write" % fam.geom)
+    # the snapshots: each distinct record pool the family's draws place, other than the base, lowest record first
+    snaps: List[Tuple[int, Tuple[Tuple[int, int, int], ...]]] = []
+    index_of: Dict[tuple, Optional[int]] = {tuple(base): None}
+    target_of: Dict[int, Optional[int]] = {}
+    for rec in sorted(set(records)):
+        p = pl.positions[rec]
+        if len(p) != fam.n_vert:
+            raise ValueError("record %d has %d positions; family %#x has %d vertices"
+                             % (rec, len(p), fam.geom, fam.n_vert))
+        key = tuple(p)
+        if key not in index_of:
+            index_of[key] = len(snaps)
+            snaps.append((rec, key))
+        target_of[rec] = index_of[key]
+    vb = [F.view_point(base[v], s) for v, _k in verts]
+    attrs = {"POSITION": buf.add([c for p in vb for c in p], FLOAT, "VEC3", target=ARRAY_BUFFER, minmax=True)}
+    if fam.bones > 1:
+        attrs["JOINTS_0"] = buf.add([c for v, _k in verts for c in (fam.bone_of[v], 0, 0, 0)], UNSIGNED_SHORT,
+                                    "VEC4", target=ARRAY_BUFFER)
+        attrs["WEIGHTS_0"] = buf.add([c for _v in verts for c in (1.0, 0.0, 0.0, 0.0)], FLOAT, "VEC4",
+                                     target=ARRAY_BUFFER)
+    targets = []
+    for _rec, p in snaps:
+        delta: List[float] = []
+        for (v, _k), b in zip(verts, vb):
+            a = F.view_point(p[v], s)
+            delta.extend((a[0] - b[0], a[1] - b[1], a[2] - b[2]))
+        targets.append({"POSITION": buf.add(delta, FLOAT, "VEC3", target=ARRAY_BUFFER, minmax=True)})
+    comp = UNSIGNED_SHORT if len(verts) <= 0xFFFF else UNSIGNED_INT
+    prims = []
+    for key in sorted(tris):
+        prim = {"attributes": dict(attrs), "mode": 4, "material": material(key),
+                "indices": buf.add([i for tri in tris[key] for i in tri], comp, "SCALAR",
+                                   target=ELEMENT_ARRAY_BUFFER)}
+        if targets:
+            prim["targets"] = [dict(t) for t in targets]
+        prims.append(prim)
+    mesh = {"name": "ff9_prop_%05x%s" % (fam.geom, "_exploded" if fam.exploded else ""), "primitives": prims,
+            "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_exploded": fam.exploded}}
+    if targets:
+        mesh["weights"] = [0.0] * len(targets)
+        mesh["extras"]["targetNames"] = ["rec%d" % rec for rec, _p in snaps]
+    meshes = gltf.setdefault("meshes", [])
+    meshes.append(mesh)
+    return _Mesh(len(meshes) - 1, target_of, len(targets))
+
+
+def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack], key_frames: Sequence[int], *,
+           s: float = F.SCALE, look: Optional[Look] = None) -> PropsPart:
+    """THE PROP NODES (module docstring), appended to ``gltf`` (its accessors to ``buf``): the root
+    ``ff9_cast_props`` in scene 0 AFTER every node already there (the creature's node, mesh and skin indices
+    hold), one mesh per family, one node per track (:func:`tracks`, made on ``key_frames``). Each track keys
+    STEP on its OWN time input -- the keys where its translation, rotation, scale or morph weights change, plus
+    the first and the last key frame; hidden = scale 0 with T and R held; the node's static scale is 0. The
+    channels come back through :meth:`PropsPart.channels` for the cast's ONE animation; ``glb.cast_document``
+    stamps the document view-only afterwards, so read the names after it (:func:`manifest_block`)."""
+    look = look if look is not None else Look()
+    n = len(key_frames)
+    if n == 0:
+        raise ValueError("props need at least one key frame")
+    if any(len(t.draws) != n for t in trs):
+        raise ValueError("a prop track was made on other key frames than these %d" % n)
+    times = [F.frame_time(f) for f in key_frames]
+    if any(b <= a for a, b in zip(times, times[1:])):
+        raise ValueError("the key frames must strictly increase")
+    nodes = gltf.setdefault("nodes", [])
+    scenes = gltf.setdefault("scenes", [{"nodes": []}])
+    part = PropsPart(len(nodes), key_frames)
+    nodes.append({"name": ROOT_NODE, "children": [],
+                  "extras": {"ff9_what": "every prop the cast draws, one child per track; scale 0 = not drawn"}})
+    scenes[0].setdefault("nodes", []).append(part.root)
+    mats: Dict[str, int] = {}
+
+    def material(key: str) -> int:
+        if key not in mats:
+            ms = gltf.setdefault("materials", [])
+            mats[key] = len(ms)
+            ms.append(look.material(key))
+        return mats[key]
+
+    fams: Dict[int, _Mesh] = {}
+    for fi in sorted({t.family for t in trs}):
+        recs = [d.record for t in trs if t.family == fi for d in t.draws if d is not None]
+        fams[fi] = _family_mesh(gltf, buf, pl, fi, recs, s, look, material)
+        part.meshes.append(fams[fi].index)
+    zero = (0.0, 0.0, 0.0)
+    poses: Dict[Tuple[int, ...], tuple] = {}
+
+    def posed(words: Tuple[int, ...]) -> tuple:
+        got = poses.get(words)
+        if got is None:
+            p = pose(words, s)
+            got = poses[words] = (tuple(p[0]), tuple(p[1]), tuple(p[2]), p[3])
+        return got
+    for t in trs:
+        fam, mm = pl.families[t.family], fams[t.family]
+        bc = fam.bones
+        first = next((d for d in t.draws if d is not None), None)
+        if first is None:
+            raise ValueError("prop track %s is never shown" % t.name)
+        worst = 0.0
+        held = [posed(first.block[b]) for b in range(bc)]
+        weights = mm.target_of.get(first.record)
+        rows = []                                      # per key: (per bone (T, R, S), shown, morph target)
+        for d in t.draws:
+            if d is not None:
+                if len(d.block) != bc:
+                    raise ValueError("a draw of %s holds %d matrices; its family has %d bones"
+                                     % (t.name, len(d.block), bc))
+                held = [posed(d.block[b]) for b in range(bc)]
+                worst = max([worst] + [p[3] for p in held])
+                weights = mm.target_of.get(d.record)
+                rows.append((tuple(p[:3] for p in held), True, weights))
+            else:                                      # hidden: scale 0; translation, rotation and weights held
+                rows.append((tuple((p[0], p[1], zero if bc == 1 else p[2]) for p in held), False, weights))
+        keep = [k for k in range(n) if k == 0 or k == n - 1 or rows[k] != rows[k - 1]]
+        ni = len(nodes)
+        b0 = rows[0][0]
+        node = {"name": t.name, "mesh": mm.index, "scale": list(zero),
+                "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_twins": ["%#x" % b for b in fam.twins],
+                           "ff9_exploded": fam.exploded, "ff9_slots": list(t.slots), "ff9_draws": t.shown,
+                           "ff9_decomp_max": round(worst, 6)}}
+        nodes.append(node)
+        nodes[part.root]["children"].append(ni)
+        part.nodes.append(ni)
+        t_in = buf.add([times[k] for k in keep], FLOAT, "SCALAR", minmax=True)
+
+        def add(target: int, path: str, values: list, typ: str) -> None:
+            part._samplers.append({"input": t_in, "output": buf.add(values, FLOAT, typ), "interpolation": "STEP"})
+            part._channels.append({"sampler": len(part._samplers) - 1, "target": {"node": target, "path": path}})
+        if bc == 1:                                    # the track node IS the draw's matrix
+            node["translation"], node["rotation"] = list(b0[0][0]), list(b0[0][1])
+            add(ni, "translation", [c for k in keep for c in rows[k][0][0][0]], "VEC3")
+            add(ni, "rotation", [c for k in keep for c in rows[k][0][0][1]], "VEC4")
+            add(ni, "scale", [c for k in keep for c in rows[k][0][0][2]], "VEC3")
+        else:                                          # flat joints under the track node, one per bone
+            joints = []
+            for b in range(bc):
+                ji = len(nodes)
+                nodes.append({"name": "%s_b%02d" % (t.name, b), "translation": list(b0[b][0]),
+                              "rotation": list(b0[b][1]), "scale": list(b0[b][2])})
+                joints.append(ji)
+                add(ji, "translation", [c for k in keep for c in rows[k][0][b][0]], "VEC3")
+                add(ji, "rotation", [c for k in keep for c in rows[k][0][b][1]], "VEC4")
+                add(ji, "scale", [c for k in keep for c in rows[k][0][b][2]], "VEC3")
+            node["children"] = joints
+            add(ni, "scale", [c for k in keep for c in ((1.0, 1.0, 1.0) if rows[k][1] else zero)], "VEC3")
+            skins = gltf.setdefault("skins", [])
+            ibm = buf.add([1.0 if r == c else 0.0 for _j in joints for c in range(4) for r in range(4)], FLOAT,
+                          "MAT4")
+            node["skin"] = len(skins)
+            part.skins.append(len(skins))
+            skins.append({"name": t.name, "joints": joints, "skeleton": ni, "inverseBindMatrices": ibm})
+        if mm.n_targets:                               # one-hot on the snapshot drawn (all 0: the base)
+            add(ni, "weights", [1.0 if rows[k][2] == j else 0.0 for k in keep for j in range(mm.n_targets)],
+                "SCALAR")
+    return part
+
+
+def _det(words: Sequence[int]) -> int:
+    a, b, c, d, e, f, g, h, i = words[:9]
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
+def _flat(words: Sequence[int]) -> bool:
+    """A matrix with a dead column: a flattened axis (ef227 draws its rings at scale 0 along one)."""
+    return any(not (words[j] or words[3 + j] or words[6 + j]) for j in range(3))
+
+
+def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
+    """The ``.view.json`` ``props`` block (``manifest.validate`` checks it): per written node -- named as the
+    document names it AFTER ``frame.stamp_view_only`` (what Blender shows) -- its GEOM, twins, bones, whether it
+    is exploded, its morph targets, its draws and linked slots; the placement's counts (``draws`` adds how many
+    are ``written`` and how many lie ``off_keys``, on a repeated last row); the view word; and the disclosures,
+    each a count this cast has."""
+    by_base: Dict[str, Tuple[str, dict]] = {}
+    for nd in gltf.get("nodes") or ():
+        nm = str(nd.get("name") or "")
+        by_base.setdefault(nm.replace(_gltf.VIEW_NAME_MARK, ""), (nm, nd))
+    nodes: Dict[str, dict] = {}
+    worst: List[float] = []
+    for t in trs:
+        got = by_base.get(t.name)
+        if got is None:
+            raise ValueError("the document has no prop node %s" % t.name)
+        nm, nd = got
+        if _gltf.VIEW_NAME_MARK not in nm:
+            raise ValueError("prop node %s is not stamped view-only: read the names after the stamp" % nm)
+        fam = pl.families[t.family]
+        nodes[nm] = {"geom": "%#x" % fam.geom, "twins": ["%#x" % b for b in fam.twins], "bones": fam.bones,
+                     "exploded": fam.exploded, "targets": len(gltf["meshes"][nd["mesh"]].get("weights") or ()),
+                     "draws": t.shown, "slots": list(t.slots)}
+        worst.append(float((nd.get("extras") or {}).get("ff9_decomp_max", 0.0)))
+    counts = pl.counts
+    written = sum(t.shown for t in trs)
+    draws = dict(counts["draws"], by_tier=dict(counts["draws"]["by_tier"]), written=written,
+                 off_keys=len(pl.draws) - written)
+    shown = [d for t in trs for d in t.draws if d is not None]
+    mirrored = sum(1 for d in shown if any(_det(m) < 0 for m in d.block))
+    flat = sum(1 for d in shown if any(_flat(m) for m in d.block))
+    un = counts["unidentified"]
+    blind = un["by_class"].get("no_packets", 0)
+    lost = un["heads"] - blind
+    say = ["the props are untextured grey placeholders: their textures are not bound yet"]
+    if lost:
+        top = sorted(((v, k) for k, v in un["by_geom"].items()), reverse=True)[:3]
+        say.append("%d prop draw(s) that emitted polygons were not identified (%d polygons unplaced; most: %s)"
+                   % (lost, un["window_prims"], ", ".join("%s x%d" % ("no GEOM named" if k == "none" else k, v)
+                                                         for v, k in top)))
+    if blind:
+        say.append("%d prop matrix(es) emitted no polygon: nothing is shown for them" % blind)
+    cl = counts["claims"]
+    if cl["pre"] or cl["window_unclaimed"]:
+        say.append("%d packet(s) before a tick's first draw and %d unclaimed in identified draws' windows are not "
+                   "placed (particles and the like)" % (cl["pre"], cl["window_unclaimed"]))
+    if mirrored:
+        say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale)" % mirrored)
+    if flat:
+        say.append("%d draw(s) are flattened on an axis, as the plugin draws them (a zero scale)" % flat)
+    if draws["stacked"]:
+        say.append("%d draw(s) repeat another of the same tick, GEOM and matrix: each has its own node"
+                   % draws["stacked"])
+    if draws["lag1"]:
+        say.append("%d draw(s) place the pool their slot named a tick earlier (an exploded mesh is drawn a tick "
+                   "late)" % draws["lag1"])
+    t5 = draws["by_tier"].get("T5", 0)
+    if t5:
+        say.append("%d draw(s) were identified by trying every GEOM (no slot of the tick names them)" % t5)
+    if draws["link_overruled"]:
+        say.append("%d slot link(s) were overruled by what the draw's packets show" % draws["link_overruled"])
+    if draws["twin_unresolved"]:
+        say.append("%d draw(s) are of a GEOM whose twins nothing parted: the lowest was kept"
+                   % draws["twin_unresolved"])
+    if draws["off_keys"]:
+        say.append("%d draw(s) on a repeated last frame are not written" % draws["off_keys"])
+    rough = [w for w in worst if w > ROUGH_LIMIT]
+    if rough:
+        say.append("%d node(s) hold a draw whose matrix is not a rotation and axis scale (off by up to %.3f of its "
+                   "size): written as the nearest" % (len(rough), max(rough)))
+    return {"version": PROPS_VERSION, "nodes": nodes, "draws": draws,
+            "unidentified": {k: (dict(v) if isinstance(v, dict) else v) for k, v in un.items()},
+            "claims": dict(cl), "view_word": dict(counts.get("view_word") or {"values": 0}), "disclosures": say}

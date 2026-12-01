@@ -1,0 +1,664 @@
+"""THE EXPORT of the props (``ff9mapkit.summons.view.props`` ``tracks`` / ``attach`` / ``manifest_block``, through
+``glb.cast_document`` and ``cast.export_cast``), on synthetic casts (``tests/_props_synth``) read back the way a
+viewer reads them: THE CONTINUITY LAW (a linked draw keeps its slot's node, the rest the NEAREST previous node,
+never arena order; stacked draws a node each; the repeated last row dropped), the prop nodes (TRS rebuilding
+the draw's matrix -- mirror and flattened axis included -- hidden = scale 0, each track on its own strictly
+increasing change-only input from the first key frame to the last, still ONE animation; doubleSided by cull
+class; THE WINDING RULE; the view-only stamp; morph targets and one-hot STEP weights for an exploded family; a
+multi-bone family as a skin of flat joints), the creature's indices held, and the sidecar's validated
+``props`` block -- R5b's CI 8, 9 and 10. No game byte, no DLL."""
+from __future__ import annotations
+
+import bisect
+import functools
+import json
+
+import pytest
+
+from ff9mapkit.models import _gltf_io
+from ff9mapkit.models import gltf as G
+from ff9mapkit.sfxhost import capture as CAP
+from ff9mapkit.summons.view import camera as CAM
+from ff9mapkit.summons.view import cast as CAST
+from ff9mapkit.summons.view import creature as CR
+from ff9mapkit.summons.view import frame as F
+from ff9mapkit.summons.view import glb as GLB
+from ff9mapkit.summons.view import manifest as MAN
+from ff9mapkit.summons.view import props as P
+from tests import _props_synth as PS
+from tests import test_summon_view_props_identify as TI
+
+ONE = 4096
+IDENT = PS.IDENT
+S = F.SCALE
+
+
+def M(t=(0, 0, 0), r9=IDENT):
+    return (tuple(r9), tuple(t))
+
+
+# ------------------------------------------------------------------ evaluating a WRITTEN document
+class Doc:
+    """A cast document read the way a viewer reads it: each channel through its OWN sampler input, held STEP (the
+    last key at or before a time, the first before it), each node's world composed down its parents."""
+
+    def __init__(self, gltf, blob):
+        self.g, self.b = gltf, blob
+        an = gltf["animations"]
+        assert len(an) == 1 and an[0]["name"] == GLB.ANIMATION            # still ONE animation
+        self.an = an[0]
+        self.tracks = {}
+        for c in self.an["channels"]:
+            s = self.an["samplers"][c["sampler"]]
+            times = [v[0] for v in self.dec(s["input"])]
+            vals = self.dec(s["output"])
+            if c["target"].get("path") == "weights":
+                n = len(vals) // len(times)
+                vals = [tuple(v[0] for v in vals[k * n:(k + 1) * n]) for k in range(len(times))]
+            self.tracks[(c["target"].get("node"), c["target"]["path"])] = (times, vals)
+        self.parent = {ch: i for i, n in enumerate(gltf["nodes"]) for ch in n.get("children", [])}
+
+    def dec(self, acc):
+        return _gltf_io.decode_accessor(self.g, self.b, acc)
+
+    def node(self, name):
+        return next(i for i, n in enumerate(self.g["nodes"]) if n.get("name", "").replace(G.VIEW_NAME_MARK, "") == name)
+
+    def value(self, node, path, frame):
+        n = self.g["nodes"][node]
+        if (node, path) not in self.tracks:
+            return n.get(path, {"translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}.get(path))
+        times, vals = self.tracks[(node, path)]
+        i = bisect.bisect_right(times, F.frame_time(frame) + 1e-4) - 1     # float32 times: 1/15 s apart
+
+        return list(vals[max(i, 0)])
+
+    def local(self, node, frame):
+        t, r, s = (self.value(node, p, frame) for p in ("translation", "rotation", "scale"))
+        m = CAM.matrix_from_quat(r)
+        return [[m[i][0] * s[0], m[i][1] * s[1], m[i][2] * s[2], t[i]] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+
+    def world(self, node, frame):
+        m = self.local(node, frame)
+        return _mul(self.world(self.parent[node], frame), m) if node in self.parent else m
+
+    def prims(self, node):
+        return self.g["meshes"][self.g["nodes"][node]["mesh"]]["primitives"]
+
+
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _flat(rows):
+    return [c for r in rows for c in r]
+
+
+def _close(got, want, tol):
+    """Two lists of points equal within ``tol`` on every component (float32 read back)."""
+    got, want = _flat(got), _flat(want)
+    return len(got) == len(want) and max((abs(a - b) for a, b in zip(got, want)), default=0.0) <= tol
+
+
+def _apply(m, p):
+    return [m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3] for i in range(3)]
+
+
+def _document(cap, *, creature=None, look=None):
+    """``cap`` placed and written: ``(placement, tracks, keys, gltf, blob)``."""
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    gltf, blob = GLB.cast_document(keys, effect=999, creature=creature, props=functools.partial(
+        P.attach, pl=pl, trs=trs, key_frames=frames, **({"look": look} if look else {})))
+    return pl, trs, keys, gltf, blob
+
+
+def _draw(row, t, *, slot=None, family=0, record=0, off=0, r9=IDENT):
+    return P.Draw(row, row + 1, off, family, record, slot, "T1" if slot is not None else "T2", 0,
+                  ((*r9, *t),), {}, 3, 1.0)
+
+
+def _placement(rows, draws, families=1):
+    """A bare placement over ``rows`` camera rows (frames ``row + 1``) holding ``draws``, for the track rules."""
+    fam = P.Family(0x1000, False, 1, (), (), ())
+    return P.Placement([dataclass_replace(fam, geom=0x1000 + 0x100 * i) for i in range(families)], [],
+                       draws=list(draws), frames=list(range(1, rows + 1)))
+
+
+def dataclass_replace(obj, **kw):
+    import dataclasses
+    return dataclasses.replace(obj, **kw)
+
+
+def _xs(t):
+    return [None if d is None else d.block[0][9] for d in t.draws]
+
+
+# ================================================================ CI 8: THE CONTINUITY LAW
+def test_copies_that_swap_places_in_the_arena_keep_their_nodes_by_nearest_translation():
+    """Two unlinked copies of a GEOM (found through T2, by the linked copy after them) swap places in the arena
+    on row 2 and back on row 3: each node follows its copy by NEAREST translation -- read in arena order, both
+    nodes would jump across the screen and back."""
+    w = TI.World([TI.ring()])
+    lay = {}
+    for row, (a, b) in {1: ((-1500, 0, 0), (1500, 0, 0)), 2: ((1530, 0, 0), (-1530, 0, 0)),
+                        3: ((-1560, 0, 0), (1560, 0, 0))}.items():
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": M(a)}, {"packets": w.packets(0, a, row=row)},
+                    {"gap": PS.SEPARATOR}, {"matrix": M(b)}, {"packets": w.packets(0, b, row=row)},
+                    {"gap": PS.SEPARATOR}, {"matrix": M((0, 1500, 0)), "slots": [(4, 0)]},
+                    {"packets": w.packets(0, (0, 1500, 0), row=row)}]
+    pl = P.place(w.cast(lay))
+    assert [(d.row, d.tier) for d in pl.draws if d.row == 2] == [(2, "T2"), (2, "T2"), (2, "T1")]
+    trs = P.tracks(pl, [1, 2, 3, 4])
+    assert [_xs(t) for t in trs] == [[None, -1500, -1530, -1560], [None, 1500, 1530, 1560], [None, 0, 0, 0]]
+    assert [t.name for t in trs] == ["ff9_prop_%05x_%02d" % (w.bases[0], k) for k in range(3)]
+    assert [t.slots for t in trs] == [(), (), (4,)]
+
+
+def test_a_linked_draw_keeps_its_slots_node_even_where_another_is_nearer():
+    """The slot linked at a draw names it across ticks: its draw continues the node its slot's draw held on the
+    previous key, however far it moved; the unlinked draw takes the node left."""
+    pl = _placement(3, [_draw(0, (0, 0, 0), slot=4), _draw(0, (1000, 0, 0)),
+                        _draw(1, (1000, 0, 0), slot=4), _draw(1, (0, 0, 0))])
+    a, b = P.tracks(pl, [1, 2, 3])
+    assert (_xs(a), _xs(b)) == ([0, 1000, None], [1000, 0, None])
+
+
+def test_leftovers_take_the_lowest_free_node_then_a_new_one_and_stacked_draws_a_node_each():
+    """No previous node to follow (the family was hidden on the key before): the lowest free node, then new ones
+    -- three draws stacked at ONE matrix (the game draws all three) are three nodes."""
+    pl = _placement(5, [_draw(0, (0, 0, 0)), _draw(0, (500, 0, 0)), _draw(2, (900, 0, 0)),
+                        _draw(3, (5, 5, 5)), _draw(3, (5, 5, 5)), _draw(3, (5, 5, 5))])
+    trs = P.tracks(pl, [1, 2, 3, 4, 5])
+    assert [_xs(t) for t in trs] == [[0, None, 900, 5, None], [500, None, None, 5, None],
+                                     [None, None, None, 5, None]]
+
+
+def test_stacked_copies_through_place_are_a_node_each():
+    """Three copies at one matrix in a tick (CI 3's stacked case), placed: three draws, three nodes."""
+    _w, cap = TI._three_copies(stacked=True)
+    pl = P.place(cap)
+    trs = P.tracks(pl, [1, 2, 3, 4])
+    assert len(trs) == 3 and [t.shown for t in trs] == [1, 1, 1]
+    assert len({id(t.draws[1]) for t in trs}) == 3
+
+
+def test_a_flipbook_of_families_shows_each_node_only_on_its_ticks():
+    """One slot drawing GEOM A, then B, then A (Leviathan's flipbook): a family each, one node each, each shown
+    only on its own ticks."""
+    pl = _placement(4, [_draw(0, (0, 0, 0), slot=2, family=0), _draw(1, (0, 0, 0), slot=2, family=1),
+                        _draw(2, (0, 0, 0), slot=2, family=0)], families=2)
+    a, b = P.tracks(pl, [1, 2, 3, 4])
+    assert (a.family, _xs(a), b.family, _xs(b)) == (0, [0, None, 0, None], 1, [None, 0, None, None])
+    assert (a.name, b.name) == ("ff9_prop_01000_00", "ff9_prop_01100_00")
+
+
+def test_a_geoms_plain_and_exploded_families_number_their_nodes_on_together():
+    """Shiva draws seven GEOMs both as they are and EXPLODED: two families of one GEOM, whose nodes count on
+    together -- ``ff9_prop_<GEOM>_00`` the plain one's, ``_01`` and on the exploded one's -- so no two nodes share
+    a name."""
+    fam = P.Family(0x1000, False, 1, (), (), ())
+    pl = P.Placement([fam, dataclass_replace(fam, exploded=True)], [], frames=[1, 2],
+                     draws=[_draw(0, (0, 0, 0), family=0), _draw(0, (9, 0, 0), family=1),
+                            _draw(0, (900, 0, 0), family=1), _draw(1, (5, 0, 0), family=1)])
+    trs = P.tracks(pl, [1, 2])
+    assert [(t.family, t.name) for t in trs] == [(0, "ff9_prop_01000_00"), (1, "ff9_prop_01000_01"),
+                                                 (1, "ff9_prop_01000_02")]
+    assert _xs(trs[1]) == [9, 5] and _xs(trs[2]) == [900, None]
+
+
+def test_the_repeated_last_row_and_its_draws_are_dropped():
+    """The plugin repeats its last frameIndex: the key is the FIRST row of a frame, so a draw on the repeat is on
+    no key. Key frames that do not increase, or name no row, are refused."""
+    pl = _placement(4, [_draw(2, (7, 0, 0)), _draw(3, (8, 0, 0))])
+    pl.frames = [1, 2, 3, 3]
+    (t,) = P.tracks(pl, [1, 2, 3])
+    assert _xs(t) == [None, None, 7]
+    assert P.key_rows(pl, [1, 2, 3]) == {0: 0, 1: 1, 2: 2}
+    with pytest.raises(ValueError, match="strictly increase"):
+        P.tracks(pl, [1, 3, 2])
+    with pytest.raises(ValueError, match="no frame"):
+        P.tracks(pl, [1, 2, 4])
+
+
+def test_a_key_frame_skipped_by_the_camera_drops_its_rows_draws():
+    """The camera skips a degenerate first frame (no camera to hold yet): a draw on that row is on no key."""
+    pl = _placement(3, [_draw(0, (1, 0, 0)), _draw(1, (2, 0, 0))])
+    (t,) = P.tracks(pl, [2, 3])
+    assert _xs(t) == [2, None]
+
+
+# ================================================================ CI 9: the written props, read back
+#: exactly orthogonal words (a 3-4-5 rotation about z at scale 0.625), the z column normal, MIRRORED, FLATTENED
+_ROT = (1536, -2048, 0, 2048, 1536, 0, 0, 0, 0)
+
+
+def _r9(z):
+    return _ROT[:8] + (z,)
+
+
+def _poses_world():
+    """One linked slot drawing a no-cull ring on rows 1-3: plain (z 4096), MIRRORED (z -4096), FLATTENED (z 0),
+    each at its own translation; row 0 draws nothing."""
+    w = TI.World([TI.ring()])
+    lay = {}
+    for row, (z, t) in {1: (4096, (100, -200, 300)), 2: (-4096, (-400, 250, -90)), 3: (0, (60, 70, 80))}.items():
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": M(t, _r9(z)), "slots": [(4, 0)]},
+                    {"packets": w.packets(0, t, row=row, r9=_r9(z))}]
+    return w, w.cast(lay)
+
+
+def test_the_written_trs_rebuilds_each_draws_matrix_mirror_and_flattened_axis_included():
+    """Each key's node translation, rotation and scale rebuild the draw's matrix in the view frame
+    (``Rx M Rx``, ``view_point(t)``) within 1e-6: a mirror is one negative scale (det < 0), a flattened axis a
+    zero scale."""
+    w, cap = _poses_world()
+    pl, (t,), keys, gltf, blob = _document(cap)
+    assert [d.tier for d in pl.draws] == ["T1"] * 3
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    dets = []
+    for k, d in enumerate(t.draws):
+        if d is None:
+            continue
+        words = d.block[0]
+        want = F.view_rotation([[words[3 * i + j] / ONE for j in range(3)] for i in range(3)])
+        got = doc.local(node, keys[k].frame)
+        assert max(abs(got[i][j] - want[i][j]) for i in range(3) for j in range(3)) < 1e-6
+        assert max(abs(got[i][3] - F.view_point(words[9:12])[i]) for i in range(3)) < 1e-6
+        r = [row[:3] for row in got[:3]]
+        dets.append(r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+                    + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]))
+        assert P.pose(words)[3] < 1e-12                    # exactly orthogonal words: the decomposition is exact
+    assert dets[0] > 0 and dets[1] < 0 and abs(dets[2]) < 1e-9
+    assert sorted(doc.value(node, "scale", keys[3].frame)) == pytest.approx([0.0, 0.625, 0.625])
+    assert sum(1 for c in doc.value(node, "scale", keys[2].frame) if c < 0) == 1
+
+
+def test_hidden_keys_and_the_static_scale_are_zero_with_translation_and_rotation_held():
+    """Before its first draw a node is hidden at scale 0 -- and so is its static scale (a viewer that does not
+    play the animation shows nothing at the origin); its translation and rotation hold the nearest shown draw's
+    (here the first: nothing before it)."""
+    _w, cap = _poses_world()
+    _pl, (t,), keys, gltf, blob = _document(cap)
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    assert gltf["nodes"][node]["scale"] == [0.0, 0.0, 0.0]
+    assert doc.value(node, "scale", keys[0].frame) == [0.0, 0.0, 0.0]
+    for path in ("translation", "rotation"):
+        assert doc.value(node, path, keys[0].frame) == pytest.approx(doc.value(node, path, keys[1].frame))
+    assert gltf["nodes"][node]["translation"] == pytest.approx(doc.value(node, "translation", keys[1].frame))
+
+
+def _hidden_between():
+    """A slot drawing its ring on rows 1-2 and 5, nothing on 3-4 (six rows): the node hides, then returns."""
+    w = TI.World([TI.ring()])
+    cams = PS.cams(6)                                       # six rows: this cast's own cameras
+    pos = [v[:3] for v in P.record_positions(w.records[0])]
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(t), "slots": [(4, 0)]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, t)], pos, w.faces(0))}]
+           for row, t in {1: (0, 0, 0), 2: (0, 0, 0), 5: (40, 0, 0)}.items()}
+    return w, w.cast(lay, n=6)
+
+
+def test_each_track_keys_on_its_own_change_keys_from_the_first_key_frame_to_the_last():
+    """A track's samplers share ONE input of its own: strictly increasing, from the first key frame to the last,
+    holding only the keys where something changes -- and held STEP it gives every key's value (scale 0 on the
+    hidden keys, the draw's own on the shown)."""
+    _w, cap = _hidden_between()
+    pl, (t,), keys, gltf, blob = _document(cap)
+    assert [d.row for d in pl.draws] == [1, 2, 5]
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    mine = [c for c in doc.an["channels"] if c["target"].get("node") == node]
+    inputs = {doc.an["samplers"][c["sampler"]]["input"] for c in mine}
+    assert len(inputs) == 1 and len(mine) == 3
+    times = [v[0] for v in doc.dec(inputs.pop())]
+    assert all(b > a for a, b in zip(times, times[1:]))
+    assert times[0] == pytest.approx(F.frame_time(keys[0].frame)) and times[-1] == pytest.approx(F.frame_time(keys[-1].frame))
+    # frames 1..6: hidden, shown, (held), hidden, (held), moved -- change keys 1, 2, 4, 6 (6 also the last)
+    assert [round(x * F.FPS) for x in times] == [1, 2, 4, 6]
+    assert [doc.value(node, "scale", k.frame) == [0.0, 0.0, 0.0] for k in keys] == [True, False, False, True,
+                                                                                     True, False]
+    assert doc.value(node, "translation", keys[5].frame)[0] == pytest.approx(0.40)
+
+
+def _mixed_world():
+    """A GEOM of culled FT3 faces and no-cull FT4 faces, drawn by a linked slot on row 1."""
+    tri = PS.ring(4, kind="FT3", r0=300, r1=700)
+    quad = PS.ring(4, kind="FT4", r0=900, r1=1300, no_cull=True)
+    n = len(tri[0])
+    verts = tri[0] + quad[0]
+    faces = tri[1] + [(k, tuple(i + n for i in v), nc) for k, v, nc in quad[1]]
+    w = TI.World([(verts, faces)])
+    return w, w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
+                          {"packets": w.packets(0, row=1)}]})
+
+
+def test_double_sided_follows_the_cull_class_and_the_winding_is_reversed():
+    """Culled faces are one primitive on ``ff9_prop_cull`` (single-sided), no-cull faces another on
+    ``ff9_prop_nocull`` (double-sided), grey placeholders; each triangle is THE WINDING RULE's: (a, b, c) as
+    (a, c, b), a Z-order quad (c0, c1, c2, c3) as (c0, c2, c1) and (c1, c2, c3). Indices are UNSIGNED_SHORT; no
+    NORMAL is written."""
+    w, cap = _mixed_world()
+    pl, (t,), _keys, gltf, blob = _document(cap)
+    doc = Doc(gltf, blob)
+    prims = doc.prims(doc.node(t.name))
+    mats = [gltf["materials"][p["material"]] for p in prims]
+    assert [(m["name"], m["doubleSided"]) for m in mats] == [("ff9_prop_cull", False), ("ff9_prop_nocull", True)]
+    for m in mats:
+        assert m["pbrMetallicRoughness"] == {"baseColorFactor": [0.6, 0.6, 0.6, 1.0], "metallicFactor": 0.0,
+                                             "roughnessFactor": 1.0}
+        assert m["extras"]["ff9_placeholder"] is True
+    fam = pl.families[t.family]
+    want = {False: [], True: []}
+    for f, cs in zip(fam.faces, fam.corners):
+        if len(cs) == 3:
+            want[bool(f.get("no_cull"))].append((cs[0], cs[2], cs[1]))
+        else:
+            want[bool(f.get("no_cull"))] += [(cs[0], cs[2], cs[1]), (cs[1], cs[2], cs[3])]
+    for p, nc in zip(prims, (False, True)):
+        flat = [v[0] for v in doc.dec(p["indices"])]
+        assert [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)] == want[nc]
+        assert gltf["accessors"][p["indices"]]["componentType"] == _gltf_io.UNSIGNED_SHORT
+        assert set(p["attributes"]) == {"POSITION"} and p["mode"] == 4
+    pos = doc.dec(prims[0]["attributes"]["POSITION"])
+    assert _close(pos, [F.view_point(v) for v in pl.bases[t.family]], 1e-6)
+
+
+def test_the_view_only_stamp_marks_the_prop_nodes_and_the_sidecar_reads_the_stamped_names():
+    """``cast_document`` stamps the props view-only like the rest (their node and mesh names carry the mark); the
+    sidecar block names each node as the document does AFTER the stamp, and refuses names read before it."""
+    _w, cap = _poses_world()
+    pl, trs, _keys, gltf, _blob = _document(cap)
+    assert F.is_view_only(gltf)
+    (t,) = trs
+    stamped = t.name + G.VIEW_NAME_MARK
+    assert stamped in [n.get("name") for n in gltf["nodes"]]
+    assert all(G.VIEW_NAME_MARK in m["name"] for m in gltf["meshes"])
+    root = next(n for n in gltf["nodes"] if n.get("name") == P.ROOT_NODE)
+    assert root["extras"]["view_only"] is True and "translation" not in root and "scale" not in root
+    block = P.manifest_block(pl, trs, gltf)
+    assert list(block["nodes"]) == [stamped]
+    raw = json.loads(json.dumps(gltf))
+    for n in raw["nodes"]:
+        n["name"] = n.get("name", "").replace(G.VIEW_NAME_MARK, "")
+    with pytest.raises(ValueError, match="after the stamp"):
+        P.manifest_block(pl, trs, raw)
+
+
+def test_an_exploded_family_writes_a_morph_target_per_snapshot_and_one_hot_step_weights():
+    """An exploded slot names snapshots 1, 2, 3, 3, 1 on rows 1-5 and each row draws the one named a row before
+    (row 1: its own, the corner expansion = the base). The family's mesh is the corner expansion; a morph
+    target per distinct snapshot placed other than the base, its deltas exact; the node's weights one-hot on
+    the snapshot drawn (all 0 on the base), keyed only where they change."""
+    w, recs, snaps = TI._exploded_world()                       # records 1-3: snapshots 0 (the base), 1, 2
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    cams = PS.cams(6)
+    named = {1: 1, 2: 2, 3: 3, 4: 3, 5: 1}                       # row -> the record its slot names
+    shows = {1: 0, 2: 0, 3: 1, 4: 2, 5: 2}                       # row -> the snapshot it draws (a row late)
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, named[row])]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], snaps[shows[row]], faces)}]
+           for row in named}
+    cap = PS.arena_cast(w.blob, recs, lay, n=6)
+    pl, (t,), keys, gltf, blob = _document(cap)
+    assert [(d.row, d.record, d.lag) for d in pl.draws] == [(1, 1, 0), (2, 1, 1), (3, 2, 1), (4, 3, 1), (5, 3, 1)]
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    (prim,) = doc.prims(node)
+    base = doc.dec(prim["attributes"]["POSITION"])
+    assert _close(base, [F.view_point(p) for p in snaps[0]], 1e-6)
+    assert len(prim["targets"]) == 2 and gltf["meshes"][gltf["nodes"][node]["mesh"]]["weights"] == [0.0, 0.0]
+    for ti, snap in enumerate((snaps[1], snaps[2])):
+        delta = doc.dec(prim["targets"][ti]["POSITION"])
+        assert _close(delta, [[2.0 * (ti + 1), 0.0, 0.0]] * len(base), 1e-6)       # 200 units along x a snapshot
+        got = [[b[i] + d[i] for i in range(3)] for b, d in zip(base, delta)]
+        assert _close(got, [F.view_point(p) for p in snap], 1e-5)
+    assert [doc.value(node, "weights", k.frame) for k in keys] == [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [0, 1]]
+    times, _vals = doc.tracks[(node, "weights")]
+    assert [round(x * F.FPS) for x in times] == [1, 2, 4, 5, 6]     # change keys only, plus the first and the last
+    block = P.manifest_block(pl, [t], gltf)
+    assert list(block["nodes"].values())[0]["targets"] == 2 and block["draws"]["lag1"] == 4
+
+
+def test_a_hidden_key_holds_the_morph_weights_with_the_pose():
+    """Hidden between two draws of one snapshot, a node holds its weights (as it holds T and R): the scale alone
+    hides it, and nothing is keyed again when it returns on the same snapshot."""
+    w, recs, snaps = TI._exploded_world()
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    cams = PS.cams(7)
+    named = {1: 1, 2: 2, 3: 2, 5: 2}                            # row 4 draws nothing; row 5 draws its own (no lag)
+    shows = {1: 0, 2: 0, 3: 1, 5: 1}
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, named[row])]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], snaps[shows[row]], faces)}]
+           for row in named}
+    pl, (t,), keys, gltf, blob = _document(PS.arena_cast(w.blob, recs, lay, n=7))
+    assert [(d.row, d.record) for d in pl.draws] == [(1, 1), (2, 1), (3, 2), (5, 2)]
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    assert [doc.value(node, "weights", k.frame) for k in keys] == [[0]] * 3 + [[1]] * 4
+    assert [doc.value(node, "scale", k.frame) == [0.0] * 3 for k in keys] == [True, False, False, False, True,
+                                                                               False, True]
+    times, _vals = doc.tracks[(node, "weights")]
+    assert [round(x * F.FPS) for x in times] == [1, 2, 4, 5, 6, 7]  # frame 5, hidden: its scale alone changes
+
+
+def test_a_draw_on_the_repeated_last_row_is_counted_off_the_keys_and_disclosed():
+    """The plugin repeats its last frameIndex: a draw on that row is on no key -- not written, counted
+    ``off_keys`` in the sidecar, and disclosed."""
+    _w, cap = _poses_world()
+    cap.camera[3] = dict(cap.camera[3], frame=cap.camera[2]["frame"])
+    pl, trs, keys, gltf, _blob = _document(cap)
+    assert len(keys) == 3 and len(pl.draws) == 3
+    block = P.manifest_block(pl, trs, gltf)
+    assert (block["draws"]["written"], block["draws"]["off_keys"]) == (2, 1)
+    assert any("on a repeated last frame are not written" in s for s in block["disclosures"])
+    assert not any("flattened" in s for s in block["disclosures"])      # the flattened draw was the one dropped
+
+
+def test_a_multi_bone_family_is_a_skin_of_flat_joints_under_its_track_node():
+    """A two-bone GEOM linked at its block's first matrix: the track node holds the mesh and a skin whose joints
+    are its flat children (one per bone, each keyed with its bone's matrix), identity inverse binds,
+    bone-local positions, each vertex on its run's bone -- so each written vertex lands where the plugin drew
+    it: ``view_point(R_b p + t_b)``. Hidden, the track node's scale is 0."""
+    verts = [p for b in range(2) for p in TI._quad(0, 0, 100) + TI._quad(150, -60, 100)]
+    faces = [("FT4", tuple(range(4 * f, 4 * f + 4)), True) for f in range(4)]
+    w = TI.World([(verts, faces, [8, 8])], bones={0: 2})
+    block = [(_r9(2560), (-400, 0, 0)), (IDENT, (500, 120, 0))]          # exactly orthogonal words: exact poses
+    bones = [0] * 8 + [1] * 8
+    cap = w.cast({2: [{"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(4, 0)]},
+                      {"packets": w.packets(0, row=2, block=block, bones=bones)}]})
+    pl, (t,), keys, gltf, blob = _document(cap)
+    (d,) = pl.draws
+    assert len(d.block) == 2
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    skin = gltf["skins"][gltf["nodes"][node]["skin"]]
+    assert skin["skeleton"] == node and gltf["nodes"][node]["children"] == skin["joints"]
+    assert [gltf["nodes"][j]["name"] for j in skin["joints"]] == [t.name + "_b00", t.name + "_b01"]
+    ibm = doc.dec(skin["inverseBindMatrices"])
+    assert all(list(m) == [1.0 if r == c else 0.0 for c in range(4) for r in range(4)] for m in ibm)
+    (prim,) = doc.prims(node)
+    pos = doc.dec(prim["attributes"]["POSITION"])
+    jts = [j[0] for j in doc.dec(prim["attributes"]["JOINTS_0"])]
+    assert jts == bones and all(list(x) == [1.0, 0.0, 0.0, 0.0] for x in doc.dec(prim["attributes"]["WEIGHTS_0"]))
+    f = keys[2].frame
+    for p, j, v in zip(pos, jts, verts):
+        r9, tb = block[j]
+        nat = [sum(r9[3 * a + c] / ONE * v[c] for c in range(3)) + tb[a] for a in range(3)]
+        assert _apply(doc.world(skin["joints"][j], f), p) == pytest.approx(F.view_point(nat), abs=1e-5)
+    assert doc.value(node, "scale", keys[1].frame) == [0.0, 0.0, 0.0] and doc.value(node, "scale", f) == [1, 1, 1]
+
+
+def test_props_follow_the_creature_whose_node_mesh_and_skin_indices_hold():
+    """With a creature, the props come after it and the camera: the creature's nodes, meshes and ``skins[0]`` are
+    the same with props as without, the root ``ff9_cast_props`` is the scene's last root, and the camera and the
+    creature still share ONE time input (the props keying on their own)."""
+    from tests import test_summon_view_creature as TCR
+    w = TI.World([TI.ring()])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"creature": True}, {"gap": PS.SEPARATOR},
+                 {"matrix": M((0, 900, 0)), "slots": [(4, 0)]}, {"packets": w.packets(0, (0, 900, 0), row=row)}]
+           for row in (1, 2)}
+    cap = w.cast(lay, nb=3)
+    mdl, _owner = TCR.model()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    track = CR.bake(cap, frames, mdl)
+    bare, _b = GLB.cast_document(keys, effect=999, creature=CR.attach(mdl, track))
+    pl, trs, _k, gltf, blob = _document(cap, creature=CR.attach(mdl, track))
+    n_nodes, n_meshes = len(bare["nodes"]), len(bare["meshes"])
+    assert gltf["nodes"][:n_nodes] == bare["nodes"]
+    assert gltf["meshes"][:n_meshes] == bare["meshes"] and gltf["skins"][0] == bare["skins"][0]
+    assert gltf["scenes"][0]["nodes"] == bare["scenes"][0]["nodes"] + [n_nodes]
+    assert gltf["nodes"][n_nodes]["name"] == P.ROOT_NODE and len(trs) == 1
+    doc = Doc(gltf, blob)
+    props_nodes = {n_nodes} | set(gltf["nodes"][n_nodes]["children"])
+    rest = [c for c in doc.an["channels"] if c["target"].get("node") not in props_nodes]
+    assert len({doc.an["samplers"][c["sampler"]]["input"] for c in rest}) == 1
+    assert len(rest) == 3 + 3 + 3 * 3                     # camera 3 (yfov a pointer), flight 3, three joints 3 each
+    assert [c["target"]["path"] for c in doc.an["channels"] if c["target"].get("node") in props_nodes] == [
+        "translation", "rotation", "scale"]
+
+
+def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
+    """Exported end to end with no creature: the camera, then the props root and its nodes; the sidecar's
+    ``props`` block validates; the result says what was written."""
+    _w, cap = _poses_world()
+    res = CAST.export_cast(CAP.write(cap, tmp_path / "ef999_r0_player.ff9cast"))
+    gltf, _blob = _gltf_io.read_glb(res["glb"])
+    names = [n.get("name", "").replace(G.VIEW_NAME_MARK, "") for n in gltf["nodes"]]
+    assert names == [GLB.CAMERA_NODE, P.ROOT_NODE, "ff9_prop_%05x_00" % _w.bases[0]]
+    assert gltf["scenes"][0]["nodes"] == [0, 1] and "skins" not in gltf
+    side = MAN.loads(res["view"].read_text(encoding="utf-8"))
+    assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION
+    assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"]]
+    assert res["props"] == {"nodes": 1, "families": 1, "written": 3, "identified": 3, "heads": 3, "unidentified": 0}
+    assert res["creature"] is None and any("camera only" in n for n in res["notes"])
+    assert not any(n.startswith("no props") for n in res["notes"])
+
+
+def test_an_export_without_the_prop_tables_says_how_to_get_them_and_props_false_skips_them(tmp_path):
+    from tests import _sfxcast_synth as SY
+    cap = CAP.build(SY.result(SY.orbit_rows(6)), container_sha256="ab" * 32, container_source="s",
+                    kit_version="t")
+    path = CAP.write(cap, tmp_path / "ef227_r0_player.ff9cast")
+    res = CAST.export_cast(path)
+    assert res["props"] is None and any(n.startswith("no props: the capture was made without props")
+                                        for n in res["notes"])
+    assert "props" not in json.loads(res["view"].read_text(encoding="utf-8"))
+    old = CAP.Capture(dict(cap.manifest, minor=1), cap.camera)
+    assert "an older capture" in CAST.props_note(old)
+    _w, pcap = _poses_world()
+    res = CAST.export_cast(CAP.write(pcap, tmp_path / "ef999_r0_player.ff9cast"), props=False)
+    assert res["props"] is None and not any("props" in n for n in res["notes"])
+    gltf, _blob = _gltf_io.read_glb(res["glb"])
+    assert P.ROOT_NODE not in [n.get("name") for n in gltf["nodes"]]
+
+
+def test_a_placement_that_fails_is_a_cast_error_that_names_the_way_out(tmp_path, monkeypatch):
+    _w, cap = _poses_world()
+    path = CAP.write(cap, tmp_path / "ef999_r0_player.ff9cast")
+
+    def broken(_cap, **_kw):
+        raise ValueError("a broken table")
+    monkeypatch.setattr(P, "place", broken)
+    with pytest.raises(CAST.CastError, match="a broken table -- export without props"):
+        CAST.export_cast(path)
+
+
+def test_the_props_must_be_placed_on_the_cameras_frames():
+    _w, cap = _poses_world()
+    keys = CAM.camera_track(cap.camera)[0]
+    pl = P.place(cap)
+    frames = [k.frame for k in keys][1:]
+    trs = P.tracks(pl, frames)
+    with pytest.raises(ValueError, match="other frames"):
+        GLB.cast_document(keys, effect=1, props=functools.partial(P.attach, pl=pl, trs=trs, key_frames=frames))
+    with pytest.raises(ValueError, match="other key frames"):
+        P.attach({"nodes": []}, _gltf_io.GltfBuffer(), pl, trs, [k.frame for k in keys])
+
+
+def test_the_look_seam_splits_a_vertex_by_its_corner_key():
+    """THE LOOK SEAM: a corner keyed apart from its vertex's other corners is written as its own vertex (the
+    texture binding's UV / colour split), at the same position; R5b's default keys nothing."""
+    class ByFace(P.Look):
+        def corner_key(self, fam, face_i, corner):
+            return (face_i,)
+
+    _w, cap = _mixed_world()
+    pl, (t,), _keys, gltf, blob = _document(cap, look=ByFace())
+    doc = Doc(gltf, blob)
+    pos = doc.dec(doc.prims(doc.node(t.name))[0]["attributes"]["POSITION"])
+    fam = pl.families[t.family]
+    assert len(pos) == fam.n_vert + sum(len(cs) for cs in fam.corners)
+    idx = sorted({v[0] for p in doc.prims(doc.node(t.name)) for v in doc.dec(p["indices"])})
+    assert idx == list(range(fam.n_vert, len(pos)))         # every corner its own vertex
+    _pl, (t2,), _k2, g2, b2 = _document(cap)
+    doc2 = Doc(g2, b2)
+    assert len(doc2.dec(doc2.prims(doc2.node(t2.name))[0]["attributes"]["POSITION"])) == fam.n_vert
+
+
+def test_a_decomposition_off_a_rotation_and_axis_scale_is_measured():
+    """``pose`` reports how far ``Q diag(S)`` is from a sheared matrix, relative to its largest column."""
+    assert P.pose(IDENT + (0, 0, 0))[3] == 0.0 and P.pose((0,) * 12)[3] == 0.0
+    assert P.pose(TI._rot(0.2, shear=0.3) + (0, 0, 0))[3] > 0.05
+
+
+def test_winding_refuses_a_face_of_another_corner_count():
+    assert P.winding((1, 2, 3)) == [(1, 3, 2)] and P.winding((0, 1, 2, 3)) == [(0, 2, 1), (1, 2, 3)]
+    with pytest.raises(ValueError):
+        P.winding((1, 2))
+
+
+# ================================================================ CI 10: the sidecar's props block
+def _block():
+    _w, cap = _poses_world()
+    pl, trs, _keys, gltf, _blob = _document(cap)
+    return P.manifest_block(pl, trs, gltf)
+
+
+def test_the_props_block_validates_round_trips_and_discloses_what_the_cast_holds():
+    block = _block()
+    doc = MAN.make(effect=999, glb="x_cast.glb", frame_start=1, frame_end=4, camera_node=GLB.CAMERA_NODE, props=block)
+    assert MAN.loads(MAN.dumps(doc))["props"] == json.loads(json.dumps(block))
+    assert block["disclosures"][0].startswith("the props are untextured")
+    assert any("MIRRORED" in s for s in block["disclosures"]) and any("flattened" in s for s in block["disclosures"])
+    assert block["view_word"] == {"values": 1} and block["draws"]["off_keys"] == 0
+
+
+def _broken(path, value):
+    b = json.loads(json.dumps(_block()))
+    holder = b
+    for k in path[:-1]:
+        holder = holder[k] if not isinstance(holder, dict) or k in holder else holder[next(iter(holder))]
+    if value is _DEL:
+        del holder[path[-1]]
+    else:
+        holder[path[-1]] = value
+    return b
+
+
+_DEL = object()
+_NODE = "<node>"
+
+
+@pytest.mark.parametrize("path, value", [
+    (("version",), 2), (("version",), True), (("nodes",), []), (("nodes", _NODE, "geom"), "8fc20"),
+    (("nodes", _NODE, "geom"), "0xzz"), (("nodes", _NODE, "twins"), [7]), (("nodes", _NODE, "bones"), 0),
+    (("nodes", _NODE, "exploded"), 0), (("nodes", _NODE, "targets"), -1), (("nodes", _NODE, "slots"), ["4"]),
+    (("nodes", _NODE, "draws"), _DEL), (("draws", "identified"), -3), (("draws", "stacked"), _DEL),
+    (("draws", "by_tier"), {"T1": "3"}), (("draws", "written"), 1.5), (("unidentified", "by_geom"), [1]),
+    (("claims", "pre"), _DEL), (("view_word",), {"values": True}), (("disclosures",), [1]),
+    (("disclosures",), "x"), (("claims",), None)])
+def test_a_malformed_props_block_is_refused(path, value):
+    b = _broken(path, value)
+    with pytest.raises(ValueError, match="props"):
+        MAN.make(effect=999, glb="x_cast.glb", frame_start=1, frame_end=4, camera_node="c", props=b)
+
+
+def test_a_props_block_that_is_not_an_object_is_refused():
+    for bad in ([], "props", 3):
+        with pytest.raises(ValueError, match="props"):
+            MAN.make(effect=1, glb="x.glb", frame_start=1, frame_end=2, camera_node="c", props=bad)
