@@ -165,8 +165,25 @@ refuses, because a second copy would hide the first.
 py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --list
 ```
 
-lists the landmarks a folder holds. `world-entrance` remains for the cases this verb does not cover, with every
-option exposed.
+lists the landmarks a folder holds, and
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --remove --name "Waystation" --dry-run
+```
+
+says what taking one back out would undo (drop `--dry-run` to do it; `--at WX,WZ` names it by a point in its cell
+instead). Removal takes the trigger out of every world script, clears the event bits from its tiles and frees its
+name, so the nameplate case can be given to the next place. A script or name table left exactly as the game ships
+it is deleted from the folder. If the block also carries a building, add `--keep-building`: the entrance goes and the
+building stays as scenery, because what the ground under it looked like before is not on record.
+
+In the Workspace this is **Edit the map → Add a landmark**. Click the ground, pick the field it enters (the list
+holds the custom fields your mod folders register), type a name, and pick a building if you have one. The card shows
+the plan; **Place it** asks first, because a landmark is written into the folder itself and not into a draft (a draft
+carries the map's shape, not the world's scripts). Click a cell that already holds a landmark and the card offers
+**Remove it**.
+
+`world-entrance` remains for the cases this verb does not cover, with every option exposed.
 
 ## Interior relief on a deployed island
 

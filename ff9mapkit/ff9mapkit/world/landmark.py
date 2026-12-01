@@ -155,9 +155,15 @@ def _owner_conflict(mod_folder: str, game=None) -> list:
     except config.ConfigError:
         return []
     out = []
+    mine = Path(str(mod_folder))
     for folder in stack(game):
         if folder.lower() == str(mod_folder).lower():
             continue
+        try:                                             # the same folder, spelled as a path
+            if mine.is_absolute() and mine.resolve() == (root / folder).resolve():
+                continue
+        except OSError:
+            pass
         has_eb = any((root / folder / _EB_WORLD / "us").glob("*.eb.bytes")) \
             if (root / folder / _EB_WORLD / "us").is_dir() else False
         try:

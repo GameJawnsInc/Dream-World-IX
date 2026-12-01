@@ -276,7 +276,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab", "3d-terrain")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-landmark")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -1216,6 +1216,64 @@ def _snap_world_terrain(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_landmark(ctx: _Ctx, win) -> None:
+    """The landmark card on the pinned 3D page: a named custom place planned on the synthetic island (the cell's
+    square, the trigger disc, the plan in words, Place it); then ``-held``, a click on a cell that already holds a
+    landmark, with Remove it offered in Place's stead."""
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    at, y0 = (1232.0, -1200.0), 3.0
+    placed = {"cell": (36, 37), "event": 1, "at": (1168, -1200), "block": (18, 18), "worlds": ["world09"] * 9,
+              "enters": 4010, "case": 61, "route": "direct", "name": "Lamplight"}
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "at": list(at), "center": list(at), "cell": [38, 37],
+                 "block": [19, 18], "blocks": [[19, 18]], "enters": 6500, "route": "direct", "case": 62,
+                 "name": "Waystation", "tiles": 38, "refused": None, "written": [], "warnings": [],
+                 "words": ["at world (1232, -1200): cell (38, 37), block (19, 18)",
+                           "enters custom field 6500 (registered by FF9CustomMap) under the nameplate "
+                           "\"Waystation\": case 62, the lowest free one; shows \"?\" until the first visit, then "
+                           "the name; Confirm to enter",
+                           "trigger tiles within 14u of (1232, -1200)"]}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._landmark_runner = drafts, Scripted()
+    doc._landmark_seams = {"soup_fn": seams["soup_fn"], "sync": True, "ask": lambda title, text: True,
+                           "outline_fn": lambda _key: {"fields": {6500: "FF9CustomMap", 4010: "FF9CustomMap"},
+                                                       "placed": [placed]}}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        lt = doc.open_landmark(sync=True)
+        lt.enters_box.setCurrentIndex(1)
+        lt.name_edit.setText("Waystation")
+        for name, pt in (("", at), ("-held", (1170.0, -1196.0))):
+            lt.place(pt[0], pt[1], y0)
+            lt._timer.stop()
+            lt._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(1215.0, -1195.0, dist=150.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 42.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-landmark{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_forest_states(ctx: _Ctx, win, doc) -> None:
     ft, view = doc._forest, doc._view3d.view
     ft._on_reload = lambda x, z: None                    # the dev checkout's Show in game, offered
@@ -1378,6 +1436,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-terrain":
             _snap_world_terrain(ctx, win)
+            _close(win)
+            return
+        if state == "3d-landmark":
+            _snap_world_landmark(ctx, win)
             _close(win)
             return
         _settle()
