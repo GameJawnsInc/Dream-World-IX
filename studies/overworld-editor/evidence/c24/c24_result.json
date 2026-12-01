@@ -1,15 +1,15 @@
 {
  "prep_t": "2026-12-01 08:16:45",
- "t": "2026-12-01 08:17:22",
+ "t": "2026-12-01 08:24:48",
  "dry": {
   "rc": 0,
-  "seconds": 3.78,
+  "seconds": 0.67,
   "out": "would promote 36 file(s) at block(s) (1,1), (1,2), (2,1), (2,2) in FF9CustomMap-world. The game shows it on its next world load (leave the world map and come back).\n",
   "err": ""
  },
  "promote": {
   "rc": 0,
-  "seconds": 6.92,
+  "seconds": 3.15,
   "out": "ap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Terrain.ff9mesh\nmirrored 36 file(s), pinned 0 free-ride part(s), skipped 0 cell(s) -> Disc4\npromoted 36 file(s) at block(s) (1,1), (1,2), (2,1), (2,2) in FF9CustomMap-world (72 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
   "err": ""
  },
