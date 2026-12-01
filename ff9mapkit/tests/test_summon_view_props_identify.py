@@ -1,8 +1,10 @@
 """THE IDENTIFICATION LAW (``ff9mapkit.summons.view.props.identify`` / ``place`` / ``claim_audit``), on synthetic
 arena layouts whose packets the plugin's integer GTE puts where each draw's faces land (``tests/_props_synth``):
-the candidate tiers T1-T5 and their order, the rank within a tier, the acceptance (evidence AND front share),
-the claims, the misses, THE EXPLODED LAW's one-tick lag, multi-bone draws, and the tick-wide control -- R5b's
-CI 3 (copies), 4 (one draw per head), 5 (multi-bone), 6's lag and 2's overrule. No game byte, no DLL."""
+the candidate tiers T1-T5 and their order, the rank within a tier, the acceptance (evidence AND front share,
+both floors), the claims and THE TIE ORDER that picks them, the misses, the placement's counts, THE EXPLODED
+LAW's one-tick lag in every tier that offers it, multi-bone draws, and the tick-wide control -- R5b's CI 3
+(copies), 4 (one draw per head), 5 (multi-bone), 6's lag and 2's overrule, and the S4 review's mutation pass.
+No game byte, no DLL."""
 from __future__ import annotations
 
 import math
@@ -308,6 +310,49 @@ def test_back_faces_the_plugin_culled_are_not_in_the_front_share():
     assert d.front == 1.0 and len(d.ties) == len(front)
 
 
+def test_a_no_cull_face_turned_away_is_still_front_class():
+    """A no-cull ring seen from behind: every face's y-down cross is negative, and the plugin draws them all (it
+    culls nothing of a no-cull GEOM). The front class takes no-cull faces whatever their winding, so the draw is
+    whole -- front share 1.0 over all eight -- not 0 of 0 and refused."""
+    verts, faces = PS.ring(8, no_cull=True)
+    away = [(k, (v[1], v[0], v[3], v[2]), nc) for k, v, nc in faces]
+    w = World([(verts, away)])
+    scr = P.project(CAMS[1], ((*IDENT, 0, 0, 0),), [0] * len(verts), verts)
+    assert all(P._cross([scr[c] for c in v]) < 0 for _k, v, _nc in away)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": w.packets(0)}]})
+    (d,) = P.place(cap).draws
+    assert (d.front, d.evidence, len(d.ties)) == (1.0, 8, 8)
+    hs = P.heads(cap, 1, P.join_records(cap), None)
+    s = P.score(CAMS[1], hs[0], P.place(cap).families[0], P.record_positions(w.records[0]),
+                P.WindowIndex.read(cap, hs[0].window))
+    assert s.front_faces == 8
+
+
+def _half_drawn():
+    """An eight-face no-cull ring of which four faces were drawn: evidence 4, front share exactly 4/8."""
+    w = World([ring()])
+    return w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
+                       {"packets": w.packets(0, only=[0, 2, 4, 6])}]})
+
+
+def test_a_draw_at_exactly_the_front_share_floor_is_accepted():
+    """FRONT_MIN is a floor, not a bar to clear: a draw matched on exactly half its in-view front faces is
+    accepted."""
+    (d,) = P.place(_half_drawn()).draws
+    assert (d.front, d.evidence, len(d.ties)) == (P.FRONT_MIN, 4, 4)
+
+
+def test_place_hands_its_bars_to_identify():
+    """``place(e_min=, front_min=)`` are the bars ``identify`` accepts at (S6's controls turn them): the same
+    half-drawn ring is refused above either bar and accepted at both."""
+    cap = _half_drawn()
+    assert len(P.place(cap).draws) == 1 and len(P.place(cap, e_min=4, front_min=0.5).draws) == 1
+    for bars in ({"front_min": 0.6}, {"e_min": 5}):
+        pl = P.place(cap, **bars)
+        assert pl.draws == [] and [m["class"] for m in pl.misses] == ["stale_link_only"], bars
+        assert (pl.misses[0]["evidence"], pl.misses[0]["front"]) == (4, 0.5)
+
+
 # ================================================================ the tiers past T2
 def test_t4_reads_a_slots_record_of_the_rows_before():
     """A slot switched records at row 1, but the unlinked draw there still shows the record it named at row 0:
@@ -317,6 +362,20 @@ def test_t4_reads_a_slots_record_of_the_rows_before():
                   1: [{"gap": PS.SEPARATOR}, {"matrix": M()}, {"packets": w.packets(0)}, {"stale": (4, 1, None)}]})
     (d,) = P.place(cap).draws
     assert (d.row, d.record, d.tier, d.lag, d.slot) == (1, 0, "T4", 1, None)
+
+
+def test_t4_reads_a_slots_record_two_rows_back_too():
+    """The slot names three records on rows 0-2; row 2's unlinked draw shows the one it named TWO rows back. T3
+    (row 2's record) and T4's one-row-back record refuse; T4 two rows back places it, at lag 2 -- not left to T5,
+    and not counted as a one-tick-late draw (``lag1``)."""
+    w = World([ring(), ring(5, r0=200, r1=500), ring(6, r0=1500, r1=1900)])
+    cap = w.cast({0: [{"stale": (4, 0, None)}], 1: [{"stale": (4, 1, None)}],
+                  2: [{"gap": PS.SEPARATOR}, {"matrix": M()}, {"packets": w.packets(0, row=2)},
+                      {"stale": (4, 2, None)}]})
+    pl = P.place(cap)
+    (d,) = pl.draws
+    assert (d.row, d.record, d.tier, d.lag, d.slot, len(d.ties)) == (2, 0, "T4", 2, None, 8)
+    assert pl.counts["draws"]["lag1"] == 0 and pl.counts["draws"]["by_tier"] == {"T4": 1}
 
 
 def test_t5_reads_every_record_and_its_prefilter_wants_the_windows_first_polygon_code():
@@ -351,6 +410,23 @@ def test_the_vertex_prefilter_runs_in_t5_only():
     fam = pl.families[0]
     assert not P.prefilter(CAMS[1], hs[0], fam, P.record_positions(w.records[0]),
                            P.WindowIndex.read(cap, hs[0].window))
+
+
+def test_the_prefilter_passes_at_exactly_its_share():
+    """PREFILTER_SHARE is a floor: four quads (16 vertices, every one a sample), two of them drawn -- exactly 8 of
+    the 16 samples land on a packet corner, and the candidate is scored; one quad drawn (4 of 16) is refused."""
+    verts = [p for x in (-1500, -500, 500, 1500) for p in _quad(x, 0)]
+    faces = [("FT4", tuple(range(4 * k, 4 * k + 4)), True) for k in range(4)]
+    w = World([(verts, faces)])
+    assert P._samples(len(verts)) == list(range(16)) and P.PREFILTER_SAMPLES == 16
+
+    def passes(shown):
+        cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M()}, {"packets": w.packets(0, only=shown)}]})
+        joins = P.join_records(cap)
+        (h,) = P.heads(cap, 1, joins, None)
+        fam = P.families(cap.container, joins)[0]
+        return P.prefilter(CAMS[1], h, fam, P.record_positions(w.records[0]), P.WindowIndex.read(cap, h.window))
+    assert passes([0, 2]) and not passes([1])
 
 
 # ================================================================ CI 5: multi-bone draws
@@ -458,6 +534,39 @@ def test_a_lone_slots_late_record_accepted_at_the_early_front_share_is_taken_out
     assert (d.record, d.lag, len(d.ties), d.front) == (1, 1, 9, 0.9)
 
 
+def _late_copy(w, snaps, t):
+    """Row 2 SHOWS snapshot 1 (record 1, the one its slot named on row 1), at ``t``."""
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    return {"packets": PS.draw_packets(CAMS[2], [(IDENT, t)], snaps[0], faces)}
+
+
+def test_an_exploded_copy_before_its_link_is_drawn_one_tick_late_through_t2():
+    """Two copies on row 2, the slot linked at the last (naming snapshot 2): the earlier copy is found through
+    T2 -- and T2 offers the slot's one-tick-late record first, as T1 does, so it places the snapshot the row
+    SHOWS (record 1, lag 1), not T3's."""
+    w, recs, snaps = _exploded_world()
+    a, b = (-1500, 0, 0), (1500, 0, 0)
+    cap = PS.arena_cast(w.blob, recs, {
+        1: [{"stale": (4, 1, None)}],
+        2: [{"gap": PS.SEPARATOR}, {"matrix": M(a)}, _late_copy(w, snaps, a),
+            {"gap": PS.SEPARATOR}, {"matrix": M(b), "slots": [(4, 2)]}, _late_copy(w, snaps, b)]})
+    pl = P.place(cap)
+    assert [(d.tier, d.record, d.lag, d.slot, len(d.ties)) for d in pl.draws] == [
+        ("T2", 1, 1, None, 10), ("T1", 1, 1, 4, 10)]
+
+
+def test_an_unlinked_exploded_draw_is_drawn_one_tick_late_through_t3():
+    """No head is linked on row 2 (the slot's pointer is elsewhere): the draw is found through T3, the tick's
+    active slots -- and T3 offers each slot's one-tick-late record first too (record 1, lag 1), before T4 would
+    find it one row back."""
+    w, recs, snaps = _exploded_world()
+    cap = PS.arena_cast(w.blob, recs, {
+        1: [{"stale": (4, 1, None)}],
+        2: [{"gap": PS.SEPARATOR}, {"matrix": M()}, _late_copy(w, snaps, (0, 0, 0)), {"stale": (4, 2, None)}]})
+    (d,) = P.place(cap).draws
+    assert (d.tier, d.record, d.lag, d.slot, len(d.ties)) == ("T3", 1, 1, None, 10)
+
+
 # ================================================================ misses
 def test_each_unidentified_head_is_classed_with_its_best_candidate():
     """A link whose GEOM matches nothing there (stale_link_only), a scan head whose packets the tick's active
@@ -480,6 +589,56 @@ def test_each_unidentified_head_is_classed_with_its_best_candidate():
     assert pl.counts["unidentified"]["by_class"] == {"no_packets": 1, "clamp_only": 1, "stale_link_only": 1,
                                                      "unmatched": 1}
     assert pl.counts["unidentified"]["by_geom"] == {"%#x" % a: 2, "none": 1}
+
+
+def test_a_misses_best_candidate_is_the_one_with_the_most_evidence():
+    """A miss names the candidate with the most EVIDENCE (then front share, then claims), not the most claims: A
+    matched two of its ring faces (evidence 2, 2 claims); B -- A's first face plus six collapsed faces -- one
+    informative face and its six collapsed ones (evidence 1, 7 claims). Neither is accepted; A is the best."""
+    v4, f4 = ring(4)
+    pts = [(-2000 + 400 * k, 1800, 0) for k in range(6)]
+    vb = v4[:4] + [p for p in pts for _ in range(4)]
+    fb = [f4[0]] + [("FT4", tuple(4 + 4 * k + j for j in range(4)), True) for k in range(6)]
+    w = World([(v4, f4), (vb, fb)])
+    window = w.packets(0, only=[0, 1]) + w.packets(1, only=range(1, 7))
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M()}, {"packets": window},
+                      {"stale": (4, 1, None)}, {"stale": (5, 0, None)}]})    # T3 scores B first, then A
+    pl = P.place(cap)
+    assert pl.draws == []
+    (m,) = pl.misses
+    assert (m["class"], m["geom"], m["evidence"], m["front"], m["claims"]) == ("unmatched", w.bases[0], 2, 0.5, 2)
+    (h,) = P.heads(cap, 1, pl.joins, None)
+    b = P.score(CAMS[1], h, pl.families[1], P.record_positions(w.records[1]), P.WindowIndex.read(cap, h.window))
+    assert (b.evidence, b.claims) == (1, 7)
+
+
+def test_place_counts_heads_with_packets_with_polygons_and_every_miss_class():
+    """One linked draw and a head of every miss class -- two of them ``no_packets``: one whose window holds a
+    returned NON-polygon packet only, one with nothing after it. ``with_packets`` counts the heads with any
+    packet, ``with_polys`` (the identified share's denominator) the draws and the misses with a polygon."""
+    w = World([ring(), ring(5, r0=200, r1=500)])
+    a = w.bases[0]
+    clamped = PS.packet(0x2C, [(1023, -1024)] * 4)
+    e1 = PS.E1_TAIL[4:]                                   # a returned packet body: a GP0 E1 texpage word
+    lay = [{"gap": PS.SEPARATOR}, {"matrix": M((-1500, 0, 0)), "slots": [(7, 0)]},
+           {"packets": w.packets(0, (-1500, 0, 0))},
+           {"gap": PS.SEPARATOR}, {"matrix": M((0, 900, 0))}, {"packets": w.packets(0, (0, 900, 0), only=[3, 4])},
+           {"gap": PS.SEPARATOR}, {"matrix": M((9, 9, 9))}, {"packets": [clamped, clamped]},
+           {"gap": PS.SEPARATOR}, {"matrix": M((5, 5, 5))}, {"packets": [e1]},
+           {"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 1)]}, {"packets": w.packets(0, only=[0, 1, 2])},
+           {"gap": PS.SEPARATOR}, {"matrix": M((7, 7, 7))}]
+    pl = P.place(w.cast({1: lay}))
+    assert [(m["kind"], m["class"], m["packets"], m["polys"]) for m in pl.misses] == [
+        ("scan", "unmatched", 2, 2), ("scan", "clamp_only", 2, 2), ("scan", "no_packets", 1, 0),
+        ("link", "stale_link_only", 3, 3), ("scan", "no_packets", 0, 0)]
+    assert pl.counts["draws"] == {"heads": 6, "with_packets": 5, "with_polys": 4, "identified": 1,
+                                  "by_tier": {"T1": 1}, "linked": 1, "link_overruled": 0, "lag1": 0,
+                                  "stacked": 0, "twin_unresolved": 0}
+    assert pl.counts["unidentified"] == {
+        "heads": 5, "window_prims": 7,
+        "by_class": {"no_packets": 2, "clamp_only": 1, "stale_link_only": 1, "unmatched": 1},
+        "by_geom": {"%#x" % a: 2, "none": 1}}
+    assert pl.counts["claims"] == {"props": 8, "creature_window": 0, "window_unclaimed": 8, "pre": 0}
 
 
 # ================================================================ the placement
@@ -509,6 +668,117 @@ def test_place_counts_and_its_windows_partition_with_the_creature_and_pre():
     hs = P.heads(cap, 1, pl.joins, 3)
     draws, misses = P.identify(cap, 1, hs, pl.joins, pl.families)
     assert draws == [d for d in pl.draws if d.row == 1] and misses == []
+
+
+def test_a_draw_of_a_record_whose_twins_nothing_parted_is_counted():
+    """Two identical GEOM blocks and no delta to part them: the record joins the lower base, flagged
+    (``twin_unresolved``); its draw is placed, and counted so (the manifest's ``twin_unresolved``)."""
+    blk = PS.geom_block([ring()])
+    blob, (a, b) = PS.container([(2, [blk, blk])])
+    rec = PS.record(blob, b, enc=PS.enc_of(blob, b))
+    faces = PS.geom_faces(blob, b)
+    pk = PS.draw_packets(CAMS[1], [(IDENT, (0, 0, 0))], PS.container_positions(blob, b), faces)
+    pl = P.place(PS.arena_cast(blob, [rec], {1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
+                                                 {"packets": pk}]}))
+    assert pl.joins == [P.Join(a, (b,), "lowest", False)]
+    (d,) = pl.draws
+    assert (pl.families[d.family].geom, len(d.ties)) == (a, 8)
+    assert pl.counts["draws"]["twin_unresolved"] == 1
+
+
+def test_the_tick_wide_control_reads_the_whole_row_creature_window_and_pre_included():
+    """G5e-x's control is claims WITHOUT THE SPLIT: every head's window is the whole row -- the creature's window
+    and ``pre`` too. A draw whose faces were also drawn before every head (faces 0-3) and in the creature's
+    window (faces 4-7) ties, tick-wide, to those earlier packets (THE TIE ORDER: lowest offset among the
+    exact), and G5e-x counts them; split, it ties to its own window only."""
+    w = World([ring()])
+    lay = [{"packets": w.packets(0, only=range(4))}, {"gap": PS.SEPARATOR}, {"creature": True},
+           {"packets": w.packets(0, only=range(4, 8))},
+           {"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": w.packets(0)}]
+    cap = w.cast({1: lay}, nb=3)
+    pl, audit = _place(cap)
+    (d,) = pl.draws
+    assert set(d.ties.values()) == set(pl.windows[(1, d.off)]) and len(d.ties) == 8
+    assert (audit["creature"], audit["pre"]) == (0, 0) and len(pl.pre[1]) == 4 and len(pl.creature_window[1]) == 4
+    wide, waudit = _place(cap, tick_wide=True)
+    (dw,) = wide.draws
+    assert set(dw.ties.values()) == set(pl.pre[1]) | set(pl.creature_window[1])
+    assert waudit == {"ties": 8, "packets": 8, "double": 0, "outside": 0, "creature": 4, "pre": 4}
+
+
+# ================================================================ THE TIE ORDER
+def _face(*corners, no_cull=True):
+    """One quad (or triangle) family whose vertices sit at the screen points ``corners`` (view z 500), and
+    those points."""
+    scr = [(x, y, 500) for x, y in corners]
+    fam = P.Family(0, False, 1, ({"no_cull": no_cull},), (tuple(range(len(corners))),), (0,) * len(corners))
+    return fam, scr
+
+
+def _moved(pts, *by):
+    """``pts`` with corner j moved by ``by[j]`` (missing: not moved)."""
+    return tuple((x + (by[j][0] if j < len(by) else 0), y + (by[j][1] if j < len(by) else 0))
+                 for j, (x, y) in enumerate(pts))
+
+
+QUAD = ((100, 100), (180, 100), (100, 180), (180, 180))
+
+
+@pytest.mark.parametrize("window, want", [
+    # the first corner exact but the other three 1 px off (3) against the first corner 1 px right (1)
+    ([(5, _moved(QUAD, (0, 0), (1, 0), (1, 0), (1, 0))), (6, _moved(QUAD, (1, 0)))], 6),
+    # 1 px left (the S4 order's first key) before the exact packet: the exact one
+    ([(5, _moved(QUAD, (-1, 0))), (6, QUAD)], 6),
+    # 1 px up-left on every corner (8) against 1 px off on one inner corner (1)
+    ([(5, _moved(QUAD, (-1, -1), (-1, -1), (-1, -1), (-1, -1))), (6, _moved(QUAD, (0, 0), (0, 0), (0, 1)))], 6),
+    # two corners 1 px off (2) and one corner 1 px off diagonally (2): equally near, so the arena's first
+    ([(5, _moved(QUAD, (0, 0), (1, 0), (0, 1))), (6, _moved(QUAD, (0, 0), (1, 1)))], 5),
+])
+def test_a_face_takes_the_nearest_packet_summed_over_its_corners(window, want):
+    """THE TIE ORDER, second key: of the packets within TOL of every corner, a face takes the one whose corners
+    lie nearest, |dx| + |dy| summed over ALL its corners (at TOL 1, the summed squared distance) -- not the
+    first in the key's -1..+1 order, and not the nearest first corner."""
+    fam, scr = _face(*QUAD)
+    ties, ev, _fh, _fn = P._match(scr, fam, P.WindowIndex(window))
+    assert ties == {0: want} and ev == 1
+
+
+def test_a_face_takes_the_lowest_offset_among_equally_near_packets():
+    """THE TIE ORDER, last key: equally near packets go by ARENA order (the window's order), not by ``cap.prims``
+    index -- here 1 px right on the first corner (first in the arena, prims index 9) against 1 px down on it
+    (prims index 4, which the S4 order read first)."""
+    fam, scr = _face(*QUAD)
+    right, down = _moved(QUAD, (1, 0)), _moved(QUAD, (0, 1))
+    assert P._match(scr, fam, P.WindowIndex([(9, right), (4, down)]))[0] == {0: 9}
+    assert P._match(scr, fam, P.WindowIndex([(4, down), (9, right)]))[0] == {0: 4}
+    assert P._match(scr, fam, P.WindowIndex([(9, QUAD), (4, QUAD)]))[0] == {0: 9}
+
+
+def test_a_claimed_packet_is_never_taken_again_however_near():
+    """THE TIE ORDER, first key: a packet an earlier face claimed is out, however near -- three coincident faces
+    against an exact packet and a 1 px one: the first face takes the exact packet, the second the other, the
+    third none (no packet is tied twice)."""
+    scr = [(x, y, 500) for x, y in QUAD]
+    fam = P.Family(0, False, 1, ({"no_cull": True},) * 3, ((0, 1, 2, 3),) * 3, (0,) * 4)
+    near = _moved(QUAD, (0, 0), (1, 0))
+    for window in ([(5, QUAD), (6, near)], [(6, near), (5, QUAD)]):
+        ties, ev, _fh, fn = P._match(scr, fam, P.WindowIndex(window))
+        assert ties == {0: 5, 1: 6} and (ev, fn) == (2, 3), window
+
+
+def test_a_draws_ties_are_its_own_exact_packets_not_a_shadow_a_pixel_off():
+    """R5c binds each face to its tied packet: a draw whose window holds, before its own packets, a shadow of
+    every face 1 px to the left (the S4 order read those first) ties every face to its own exact packet."""
+    w = World([ring(6)])
+    shadow = PS.draw_packets(CAMS[1], [(IDENT, (0, 0, 0))], P.record_positions(w.records[0]), w.faces(0),
+                             nudge=((-1, 0),))
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
+                      {"packets": shadow + w.packets(0)}]})
+    pl = P.place(cap)
+    (d,) = pl.draws
+    window = pl.windows[(1, d.off)]
+    assert sorted(d.ties.values()) == list(window[6:]) and d.evidence == 6
+    assert pl.counts["claims"]["window_unclaimed"] == 6
 
 
 def test_claim_audit_counts_every_breach():

@@ -128,13 +128,14 @@ T2  those of the nearest linked head after it, then before it -- a GEOM drawn se
     linked at its LAST copy, its earlier copies before it (identification-first: 875 of ef227's 878
     unlinked draws, 169 of 169 on ef211);
 T3  every active slot's record this row;
-T4  each active slot's records one and two rows back (the draw's ``lag``);
+T4  each active slot's records one and two rows back (the draw's ``lag``; no draw on the nine: CI-pinned);
 T5  every joined record, through THE PREFILTER.
 
 THE EXPLODED LAW's lag: a slot naming an EXPLODED record offers first the record of that family it named a
 row before (lag 1), then its own (T1-T3) -- an exploded record is drawn one tick late. Measured: Shiva's 214
 exploded draws all place through T1; the 207 after a slot's first exploded tick place the record it named a
-row before, the 7 first ticks the record they name (each the container's corner expansion).
+row before, the 7 first ticks the record they name (each the container's corner expansion). T2 and T3 offer
+the late record too, though no draw on the nine needs it there (CI-pinned).
 
 SCORE (:func:`score`): the record's pool through the kit's integer GTE (:func:`project`, bit for bit
 :mod:`gte`: ``compose(view, block[bone])`` then ``rtps``, each vertex on its own bone's matrix; every block
@@ -143,40 +144,57 @@ matched (:func:`_match`) CORNER-ORDERED within ``TOL`` against the window's pack
 (``PACKET_XY``), each packet once (a doubled face takes a doubled packet). EVIDENCE: the INFORMATIVE faces
 matched -- no corner on the +-1024 clamp, ``|cross| >= INFORMATIVE_CROSS`` (clamped and collapsed faces match
 anything). FRONT share: matched / in-view informative faces of the front class (y-down cross > 0, or
-flagged no-cull). ACCEPTED: evidence >= ``E_MIN`` AND front share >= ``FRONT_MIN``. RANK within a tier:
+flagged no-cull). ACCEPTED: evidence >= ``E_MIN`` AND front share >= ``FRONT_MIN`` -- both floors, met at
+equality (on the nine, 325 placed draws sit at evidence 3 and 73 at front share 0.5). RANK within a tier:
 claims (every face matched), then evidence -- a sibling GEOM out-ranks the truth on evidence alone
 (identification-first: 613 of 1,876 verified draws' alternatives, 192 on claims first); measured here,
-evidence first would change the record of 8 draws on ef251 and 33 on Ark, none elsewhere. A lone slot's T1
+evidence first would change the record of 9 draws on ef251 and 33 on Ark, none elsewhere. A lone slot's T1
 record accepted at front share ``EARLY_FRONT`` or more is taken outright, before the slot's other record
 (result-neutral on the nine).
+
+THE TIE ORDER (:func:`_match`): of the packets within ``TOL`` of every corner, a face takes one no earlier
+face claimed -- a claimed packet is never taken, however near (a packet tied twice fails G5e-x; windows
+partition each row, so the only claims a window holds are the match's own) -- then the NEAREST, |dx| + |dy|
+summed over its corners (at TOL 1 the summed squared distance), then the lowest arena offset. The ties are
+R5c's binding truth, so a face takes the packet its corners name best -- S4 took the first key of a -1..+1
+iteration: a packet 1 px left or up before an exact one. Measured against that order on the nine: the ties of
+1,818 draws change (ef211 1, ef227 7, ef186 34, ef179 28, ef038 52, ef251 783, Ark 913) and the props claim
+2,327 packets more; the record of 17 ef251 and 15 Ark draws changes; identified holds on seven, ef251 gains
+1 and Ark 2 -- 6 gained and 4 lost, every one marginal (evidence 3-8 where placed, 7 of the 10 at evidence 3
+or front share 0.5 exactly), the 4 lost the prototype's (its matcher read the S4 order). Read ACROSS draws
+instead -- a packet another draw claimed taken last -- the rule changes nothing split (draws and ties
+identical on ef038, ef186, ef211, ef227) and un-does the control below: ef038's tick-wide double claims fall
+from 6,795 to 1,801.
 
 The winner CLAIMS its matched packets, uninformative ones too: its ``ties`` (face -> packet) are R5c's
 binding truth. Windows partition a row's packets, so no packet is claimed twice -- G5e-x
 (:func:`claim_audit`), on the nine: 0 double claims, 0 ties outside their own window, 0 in a creature window
-or ``pre``. Its control, ``tick_wide`` (every window the whole row), double-claims: ef038 6,793, ef186 179,
-Ark 28,258 packets. A STALE link -- a slot pointer that never moved, on another draw's block -- is
-overruled by content: its record is refused there and a later tier's accepted (ef251 40, Ark 98, ef227 2).
+or ``pre``. Its control, ``tick_wide`` -- claims WITHOUT THE SPLIT: every window the whole row, the creature's
+window and ``pre`` included -- double-claims: ef038 6,795, ef186 150, Ark 28,012 packets. A STALE link -- a
+slot pointer that never moved, on another draw's block -- is overruled by content: its record is refused
+there and a later tier's accepted (ef251 42, Ark 96, ef227 2).
 
 A MISS is an unidentified head, classed (``MISS_CLASSES``): ``no_packets`` -- no polygon in its window (no
 coverage lost); ``clamp_only`` -- none of its polygon packets informative (the window is still scored: a
-face's own corners decide, and 55 draws are identified in such windows, Ark 53); ``stale_link_only`` -- a link head,
-nothing accepted; ``unmatched`` -- a scan head, nothing accepted. Each carries its best candidate that matched
-anything (GEOM, tier, evidence, front share, claims).
+face's own corners decide, and 57 draws are identified in such windows, Ark 55); ``stale_link_only`` -- a link
+head, nothing accepted; ``unmatched`` -- a scan head, nothing accepted. Each carries its best candidate that
+matched anything, by evidence, then front share, then claims (GEOM, tier, evidence, front share, claims).
 
 THE PREFILTER (``PREFILTER_TIERS``: T5 only): the window's first polygon code is one of the candidate's face
-codes, and at least ``PREFILTER_SHARE`` of ``PREFILTER_SAMPLES`` evenly spaced vertices land within ``TOL``
-of a window corner (so the bounding boxes meet). Run in T2-T5 too, as the design wrote it, the samples
-refuse 74 draws identification-first's prototype identified (Ark 64 through T2 and 9 through T3, ef227 1:
-copies mostly past the screen, few of their faces drawn); in T5 they refuse 7 Ark draws the prototype took --
-evidence 3-13 at front 0.50-0.75, every one in a window without an informative packet, 5 of them one record
-at link heads whose own GEOM matched nothing -- and take Ark from 48 s to about 30.
+codes, and at least ``PREFILTER_SHARE`` of ``PREFILTER_SAMPLES`` evenly spaced vertices (a floor, met at
+equality) land within ``TOL`` of a window corner (so the bounding boxes meet). Run in T2-T5 too, as the design
+wrote it, the samples refuse 74 draws identification-first's prototype identified (Ark 64 through T2 and 9
+through T3, ef227 1: copies mostly past the screen, few of their faces drawn); in T5 they refuse 9 Ark draws,
+7 of them the prototype's -- evidence 3-13 at front 0.50-0.75, every one in a window without an informative
+packet, 8 at link heads -- and save about a third of Ark's time (60 s against 39 in one run).
 
 Measured on the nine minor-2 captures (identified / non-creature heads with a polygon packet): ef211 514/518,
-ef227 1638/1672, ef429 58/58, ef186 344/385, ef179 501/628, ef038 787/823, ef251 5638/5736, ef261 151/203,
-Ark 10153/11120 -- each within 1 point of the prototype's rate on its own head count (Ark +0.9). Every draw
-the prototype identified is identified here, at its head, but those 7 on Ark; the kit adds 119, 116 of them at
-heads its forward scan misread (THE SPLIT LAW 3: ef227 5, ef179 1, ef251 4, Ark 106). Ark places in 30-33 s
-(stdlib), the eight others in at most 10 s.
+ef227 1638/1672, ef429 58/58, ef186 344/385, ef179 501/628, ef038 787/823, ef251 5639/5736, ef261 151/203,
+Ark 10155/11120 -- each within 1 point of the prototype's rate on its own head count (Ark +0.9). Every draw
+the prototype identified is identified here, at its head, but 11 on Ark (the 7 above, and the 4 THE TIE ORDER
+re-tied below the bar); the kit adds 126, 116 of them at heads its forward scan misread (THE SPLIT LAW 3:
+ef227 5, ef179 1, ef251 4, Ark 106). Ark places in 34-39 s (stdlib; 3-7% over the S4 order in the same
+runs, more under load), the eight others in at most 11 s.
 
 Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
 """
@@ -595,9 +613,9 @@ class WindowIndex:
     """A window's polygon packets, read once for matching: ``polys`` -- ``(cap.prims index, corners)`` of every
     packet the coordinate table holds (:data:`PACKET_XY`), in arena order; ``first_code`` -- the first one's
     polygon code; ``n_informative`` -- how many of them are :func:`informative`; and ``index`` -- each packet
-    filed under every key ``(x, y, corner count)`` its first corner lies within ``tol`` of, ordered as a face
-    whose first corner is ``(x, y)`` reads them (x offset, then y offset, ascending; arena order within one),
-    so a face's whole candidate list is ONE lookup."""
+    filed under every key ``(x, y, corner count)`` its first corner lies within ``tol`` of, as ``(cap.prims
+    index, corners, |dx| + |dy| of that first corner from the key)``, IN ARENA ORDER (THE TIE ORDER's last key,
+    :func:`_match`), so a face's whole candidate list is ONE lookup."""
     __slots__ = ("polys", "tol", "first_code", "n_informative", "_index", "_corners")
 
     def __init__(self, polys: Sequence[Tuple[int, Tuple[Tuple[int, int], ...]]], *,
@@ -626,11 +644,12 @@ class WindowIndex:
     def index(self) -> Dict[Tuple[int, int, int], list]:
         if self._index is None:
             idx: Dict[Tuple[int, int, int], list] = defaultdict(list)
-            t = self.tol
-            for ex in range(-t, t + 1):
-                for ey in range(-t, t + 1):
-                    for pi, c in self.polys:
-                        idx[(c[0][0] - ex, c[0][1] - ey, len(c))].append((pi, c))
+            span = range(-self.tol, self.tol + 1)
+            for pi, c in self.polys:                    # arena order outermost: each key's list keeps it
+                x, y, n = c[0][0], c[0][1], len(c)
+                for ex in span:
+                    for ey in span:                     # the first corner's distance from the key, carried
+                        idx[(x - ex, y - ey, n)].append((pi, c, abs(ex) + abs(ey)))
             self._index = dict(idx)
         return self._index
 
@@ -650,12 +669,12 @@ class WindowIndex:
 def _match(scr: Sequence[Tuple[int, int, int]], fam: Family,
            window: WindowIndex) -> Tuple[Dict[int, int], int, int, int]:
     """The family's faces at the screen points ``scr`` against the window's packets: each face that has a corner
-    in front of the camera is matched CORNER-ORDERED, every corner within ``window.tol``, against an
-    unclaimed packet of its corner count -- each packet claimed once, so coincident faces take coincident
-    packets -- -> ``(ties, evidence, front matched, front faces)``: ``ties`` face index -> ``cap.prims`` index
-    for every face matched (uninformative ones too: they are the draw's packets), ``evidence`` the
-    INFORMATIVE faces matched, and the front-class informative faces (y-down cross > 0, or flagged no-cull)
-    matched and in all."""
+    in front of the camera is matched CORNER-ORDERED, every corner within ``window.tol``, against a packet of
+    its corner count no earlier face claimed -- each packet claimed once, so coincident faces take coincident
+    packets -- chosen by THE TIE ORDER (module docstring: the nearest, then the lowest arena offset) -> ``(ties,
+    evidence, front matched, front faces)``: ``ties`` face index -> ``cap.prims`` index for every face matched
+    (uninformative ones too: they are the draw's packets), ``evidence`` the INFORMATIVE faces matched, and the
+    front-class informative faces (y-down cross > 0, or flagged no-cull) matched and in all."""
     index, tol = window.index, window.tol
     claimed: Set[int] = set()
     ties: Dict[int, int] = {}
@@ -670,16 +689,23 @@ def _match(scr: Sequence[Tuple[int, int, int]], fam: Family,
         if front:
             front_n += 1
         n = len(pts)
-        hit = None
-        for pi, xy in index.get((pts[0][0], pts[0][1], n), ()):
+        hit, near = None, 0
+        # THE TIE ORDER: an unclaimed packet, the nearest (summed |dx| + |dy| over the corners), then the lowest
+        # arena offset -- the index lists a key's packets in arena order, so a strictly nearer one replaces
+        for pi, xy, d in index.get((pts[0][0], pts[0][1], n), ()):
             if pi in claimed:
                 continue
             for j in range(1, n):
-                if abs(xy[j][0] - pts[j][0]) > tol or abs(xy[j][1] - pts[j][1]) > tol:
+                dx = abs(xy[j][0] - pts[j][0])
+                dy = abs(xy[j][1] - pts[j][1])
+                if dx > tol or dy > tol:
                     break
+                d += dx + dy
             else:
-                hit = pi
-                break
+                if hit is None or d < near:
+                    hit, near = pi, d
+                    if not d:
+                        break                           # exact on every corner: nothing nearer follows
         if hit is not None:
             claimed.add(hit)
             ties[fi] = hit
