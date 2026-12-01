@@ -362,6 +362,123 @@ def g2(efs, blender: bool) -> int:
     return 0 if ok else 1
 
 
+# ================================================================ G3 (R3): the creature (gate_creature.py)
+G3_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\g3")
+
+
+def g3(efs, blender: bool) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gate_creature as GC
+    if not GAME.is_dir():
+        print("G3: no FF9 install at %s -- MISSING" % GAME)
+        return 2
+    cache = G2_OUT / "plugin-cache"
+    ok = True
+    rows = []
+
+    def says(passed):
+        return "fails (good)" if passed else "PASSES (bad)"
+    for ef in efs:
+        r = GC.one(ef, GAME, G3_OUT, cache)
+        rows.append(r)
+        vm, a, s6 = r["vmap"], r["g3a"], r["g3a_ctl_shift6"]
+        bc, b6, lg, rv = r["g3bc"], r["g3b_ctl_shift6"], r["g3b_ctl_legacy"], r["g3c_sens_reversed"]
+        d, st = r["g3d"], r["g3d_stale"]
+        gv = vm["ok"]
+        ga = a["keys"] > 0 and a["rest"] <= GC.G3A_REST and s6["rest"] > GC.G3A_REST
+        if "g3a_ctl_chain" in r:
+            ga &= r["g3a_ctl_chain"]["rest"] > GC.G3A_REST
+        flat_ratio = r["g3a_ctl_flat"]["rest"] / max(a["rest"], 1e-12)
+        if ef == 179:
+            ga &= flat_ratio >= GC.G3A_FLAT_RATIO
+        gb = bc["cand"] > 0 and bc["rate"] >= GC.G3B_MIN.get(ef, 0.0) and bc["rate2"] >= GC.G3B_MIN_2PX \
+            and b6["rate"] < bc["rate"] / 2 and lg["rate"] < bc["rate"] / 2
+        gc_ = (bc["tris"] > 0 and bc["agree"] >= GC.G3C_AGREE
+               and abs(bc["front_written"] - bc["front_native"]) <= GC.G3C_TOL
+               and rv["agree"] is not None and rv["agree"] < 1.0 - GC.G3C_AGREE)
+        gs = not r["show_hide"] and not r["hide_track"]
+        gd = d["scorable"] > 0 and d["agree"] / d["scorable"] >= GC.G3D_MIN
+        if "g3d_ctl_fresh" in r:
+            fr = r["g3d_ctl_fresh"]
+            gd &= fr["agree"] / max(fr["scorable"], 1) < GC.G3D_MIN
+        gd &= st["n_fails"] == 0 and not st["insane_drawn"] and (ef != 227 or st["stale"] > 0)
+        good = gv and ga and gb and gc_ and gs and gd
+        ok &= good
+        print("G3 ef%03d  %s  (%d keys%s)" % (ef, "PASS" if good else "FAIL", r["keys"],
+                                             ", capture reused" if r["reused"] else ""))
+        print("   vertex map: %d written vertices -> container vertices, %d unmatched, %d on another bone, "
+              "%d face corners uncovered; %d written triangles join the container's, %d missing, %d extra -> %s"
+              % (vm["written"], vm["unmatched"], vm["wrong_joint"], vm["uncovered"], vm["tris"],
+                 vm["tri_native_only"], vm["tri_written_only"], "ok" if gv else "FAIL"))
+        print("   G3a written skin vs plugin bone x container vertex: max %.4f%% of the rest span (posed %.4f%%) "
+              "on %d drawn keys -> %s" % (100 * a["rest"], 100 * a["posed"], a["keys"], "ok" if ga else "FAIL"))
+        print("       control, the pose 6 keys earlier: %.3f%% %s" % (100 * s6["rest"], says(s6["rest"] > GC.G3A_REST)))
+        if "g3a_ctl_chain" in r:
+            c = r["g3a_ctl_chain"]["rest"]
+            print("       control, the chain layout: %.3f%% %s" % (100 * c, says(c > GC.G3A_REST)))
+        print("       %s the flat layout: %.4f%% of the rest span = %.2fx the cast's%s"
+              % ("control," if ef == 179 else "(for the record)", 100 * r["g3a_ctl_flat"]["rest"], flat_ratio,
+                 (" (need >= %.1fx) %s" % (GC.G3A_FLAT_RATIO, says(flat_ratio >= GC.G3A_FLAT_RATIO))) if ef == 179 else ""))
+        print("   G3b the plugin's drawn faces through the written camera: within 1 px %d/%d = %.4f (need >= %.2f), "
+              "within 2 px %.4f (need >= %.2f) -> %s"
+              % (bc["hit"], bc["cand"], bc["rate"], GC.G3B_MIN.get(ef, 0.0), bc["rate2"], GC.G3B_MIN_2PX,
+                 "ok" if gb else "FAIL"))
+        print("       controls: pose 6 keys earlier %.4f, the legacy mirror %.4f" % (b6["rate"], lg["rate"]))
+        print("   G3c winding of the written index triangles: %.4f agree with the native class (need >= %.2f); "
+              "front share written %.4f vs native %.4f (+-%.2f) over %d triangles -> %s"
+              % (bc["agree"] or -1, GC.G3C_AGREE, bc["front_written"] or -1, bc["front_native"] or -1, GC.G3C_TOL,
+                 bc["tris"], "ok" if gc_ else "FAIL"))
+        print("       sensitivity, the index buffer reversed: %.4f agree" % (rv["agree"] or -1))
+        print("   show/hide: the written flight shows the creature exactly where the plugin drew it, and the "
+              "per-mesh track hides what the mask hid -> %s%s"
+              % ("ok" if gs else "FAIL", "" if gs else " (flight differs on %s; mesh track on %s)"
+                 % (r["show_hide"][:12], r["hide_track"][:12])))
+        print("   G3d drawn gate vs projection: %d/%d scorable ticks -> %s %s"
+              % (d["agree"], d["scorable"], "ok" if gd else "FAIL", d["bad"][:4]))
+        if "g3d_ctl_fresh" in r:
+            fr = r["g3d_ctl_fresh"]
+            print("       control, the retired fresh() rule: %d/%d %s"
+                  % (fr["agree"], fr["scorable"], says(fr["agree"] / max(fr["scorable"], 1) < GC.G3D_MIN)))
+        print("       control, the in-arena test alone: %d tick(s) it would admit, %d of them drawing on a "
+              "primitive with a sane block%s; drawn blocks insane: %s"
+              % (st["stale"], st["n_fails"], " %s" % st["fails"] if st["fails"] else "", st["insane_drawn"] or "none"))
+        for n in r["notes"]:
+            print("   note: " + n)
+    if blender:
+        if not BLENDER.is_file():
+            print("G3 Blender: no Blender at %s -- MISSING" % BLENDER)
+            return 2
+        for r in rows:
+            # Bahamut (mirror, zero scale), Ramuh (hide mask), Madeen (bones hung from the flight), Leviathan
+            # (chained non-uniform scale: Blender must compose the sheared children as glTF does)
+            if r["ef"] not in (227, 186, 251, 179):
+                continue
+            b = GC.run_blender(r, BLENDER, Path(__file__).with_name("blender_cast_check.py"),
+                               _REPO / "ff9mapkit" / "blender", G3_OUT / ("ef%03d_blender" % r["ef"]))
+            if "error" in b:
+                print("G3 Blender ef%03d: FAILED to run: %s" % (r["ef"], b["error"]))
+                ok = False
+                continue
+            c = b["creature"]
+            span = r["span"]
+            hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
+            good = (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
+                    and all(isinstance(m, dict) and m["skipped_hidden"] < m["frames"] for m in c["meshes"].values())
+                    and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
+                    and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
+                    and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
+            ok &= good
+            skipped = sum(m["skipped_hidden"] for m in c["meshes"].values() if isinstance(m, dict))
+            print("G3 Blender ef%03d: armature %s; %d vertices (%d unmatched), worst %.4f%% of the rest span "
+                  "(%d mesh-frames keyed hidden, not evaluated); mirrored det %s; flight scale where not drawn %s, "
+                  "where drawn %s; hide keys %s -> %s"
+                  % (r["ef"], c["armature"], c["vertices"], c["unmatched"], 100 * c["worst"] / span, skipped,
+                     c.get("mirrored_det"), c.get("hidden_scale"), c.get("shown_scale"),
+                     "ok" if hide_ok else c["hide"], "PASS" if good else "FAIL"))
+    print("G3", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="gate", required=True)
@@ -370,11 +487,16 @@ def main(argv=None) -> int:
     p2 = sub.add_parser("g2", help="R2: the cast camera (capture, export, read back) + Blender import")
     p2.add_argument("--ef", default=",".join(str(e) for e in G2_DEFAULT))
     p2.add_argument("--no-blender", action="store_true")
+    p3 = sub.add_parser("g3", help="R3: the creature (G3a-d on the written cast) + Blender, end to end")
+    p3.add_argument("--ef", default="227,186,179,38,251,381")
+    p3.add_argument("--no-blender", action="store_true")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
     if a.gate == "g2":
         return g2([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
+    if a.gate == "g3":
+        return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     return 2
 
 

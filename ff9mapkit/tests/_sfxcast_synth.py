@@ -41,6 +41,46 @@ def orbit_rows(n: int = 40, *, h0: int = 256, radius: float = 4000.0, turn: floa
     return rows
 
 
+def words(m, t):
+    """A float 3x3 (row-major) + translation -> the plugin's MATRIX: rounded fp12 words, integer translation."""
+    return [round(m[i][j] * ONE) for i in range(3) for j in range(3)], [round(x) for x in t]
+
+
+def creature(rows, ticks):
+    """Attach the creature columns (``stepper.play(bone_count=...)``'s ``row["summon"]``) to ``rows``.
+
+    ``ticks`` maps a row index to ``{"anchor": (r9, t3), "bones": [(r9, t3), ...], "hide": int,
+    "in_arena": bool, "moved": bool, "drew": bool}`` (missing keys: drawn, nothing hidden; ``drew`` -- whether
+    the motion-frame counter advanced on this draw; the plugin's often does, not always -- defaults to
+    ``moved``). Rows not in
+    ``ticks`` hold an active slot whose bone pointer did not move (the creature is not drawn), the first row
+    an empty slot."""
+    last, counter = None, 0
+    for i, r in enumerate(rows):
+        spec = ticks.get(i)
+        if spec is None:
+            r["summon"] = {"active": 0 if i == 0 else 1, "counter": counter, "data": i > 0, "hide": 0,
+                           "anchor": None if last is None else last["anchor"], "bones_ptr": last is not None,
+                           "in_arena": False if last is not None else None, "moved": False, "arena_off": None,
+                           "bones": None if last is None else last["bones"]}
+            continue
+        last = {"anchor": spec["anchor"], "bones": spec["bones"]}
+        counter += 1 if spec.get("drew", spec.get("moved", True)) else 0
+        r["summon"] = {"active": 1, "counter": counter, "data": True, "hide": spec.get("hide", 0),
+                       "anchor": spec["anchor"], "bones_ptr": True, "in_arena": spec.get("in_arena", True),
+                       "moved": spec.get("moved", True), "arena_off": 0x40 * i, "bones": spec["bones"]}
+    return rows
+
+
+def prims(rows, per_row):
+    """Attach ``row["prim_records"]`` (``stepper.play(keep_prims=True)``): ``per_row`` maps a row index to a
+    list of ``(otz, body)``; other rows emitted nothing."""
+    import struct
+    for i, r in enumerate(rows):
+        r["prim_records"] = b"".join(struct.pack("<iH", otz, len(body)) + body for otz, body in per_row.get(i, []))
+    return rows
+
+
 def result(rows, *, effect: int = 227, outcome: str = "ok"):
     """A ``child.run`` result around ``rows``."""
     return {"effect": effect, "outcome": outcome, "rows": rows, "frames": len(rows), "ended_at": len(rows) - 1,

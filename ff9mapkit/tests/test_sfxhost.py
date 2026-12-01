@@ -265,8 +265,8 @@ class LogMem(M.BufferMemory):
 
 
 def fake_image(pin=X64, *, stamp=None, machine=None, size_of_image=None, magic=0x20B, e_lfanew=E_LFANEW,
-               log=None):
-    m = LogMem(BASE, SIZE, log=log)
+               log=None, size=SIZE):
+    m = LogMem(BASE, size, log=log)
     m.buf[0:2] = b"MZ"
     struct.pack_into("<I", m.buf, 0x3C, e_lfanew)
     if e_lfanew + 0x80 < SIZE:
@@ -370,6 +370,89 @@ def test_a_header_past_the_mapping_is_a_pin_error_not_a_crash():
     m.buf = m.buf[:0x90]                                            # the image ends inside the header
     with pytest.raises(M.PinError):
         M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+
+
+# =========================================================== the creature reads (viewing plan R3)
+BIG = 0x630000                                    # past the decoder's pins (kseg0 0x5789D8)
+HOST = X64["host"]
+RAM = 0x400000                                    # where the fake's KSEG0 RAM maps (RVA)
+HALF = (0x410000, 0x418000)                       # the two packet-arena halves' sources (RVAs)
+CTX = 0x420000
+
+
+def _psx(rva):
+    """The KSEG0-encoded PSX address of a fake RAM RVA."""
+    return 0x80000000 + (rva - RAM)
+
+
+def arm_creature(m, *, half=0, bones_at=0x100, cursor=0x800, counter=77, hide=5,
+                 anchor=((2048, 0, 0, 0, 2048, 0, 0, 0, 2048), (5, 6, 7)), blocks=3):
+    """A live summon whose bone block sits ``bones_at`` into arena half ``half`` (cursor ``cursor`` in)."""
+    arm_summon(m)
+    struct.pack_into("<I", m.buf, HOST["kseg0_sub"], 0x80000000)
+    struct.pack_into("<Q", m.buf, HOST["kseg0_add"], BASE + RAM)
+    start = HALF[half] + HOST["arena_rebase"]
+    struct.pack_into("<Q", m.buf, HOST["arena_src"], BASE + HALF[half])
+    struct.pack_into("<Q", m.buf, HOST["psxctx"], BASE + CTX)
+    struct.pack_into("<I", m.buf, CTX + HOST["psxctx_cursor"], _psx(start + cursor))
+    struct.pack_into("<H", m.buf, X64["summon_rec"] + HOST["rec_counter"], counter)
+    struct.pack_into("<I", m.buf, SDATA + X64["data_hide_mask"], hide)
+    struct.pack_into("<9h", m.buf, SDATA + HOST["data_anchor"], *anchor[0])
+    struct.pack_into("<3i", m.buf, SDATA + HOST["data_anchor"] + 0x14, *anchor[1])
+    struct.pack_into("<Q", m.buf, SDATA + X64["data_bones"], BASE + start + bones_at)
+    for k in range(blocks):
+        struct.pack_into("<9h", m.buf, start + bones_at + 32 * k, *[k + 1] * 9)
+        struct.pack_into("<3i", m.buf, start + bones_at + 32 * k + 0x14, k, -k, 100 * k)
+    return BASE + start
+
+
+def test_the_creature_reads_its_record_its_bones_and_whether_this_tick_drew_them():
+    m = fake_image(size=BIG)
+    start = arm_creature(m)
+    img = M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+    assert img.creature_pins
+    assert img.arena_start() == start and img.arena_cursor() == start + 0x800
+    s = img.sample_creature(3, img.arena_start())
+    assert (s["active"], s["counter"], s["hide"], s["data"], s["bones_ptr"]) == (1, 77, 5, True, True)
+    assert s["anchor"] == ((2048, 0, 0, 0, 2048, 0, 0, 0, 2048), (5, 6, 7))
+    assert s["in_arena"] is True and s["ptr"] == start + 0x100
+    assert s["bones"] == [((k + 1,) * 9, (k, -k, 100 * k)) for k in range(3)]
+    # a block in the OTHER half (composed on another tick) is not in this tick's arena
+    assert img.sample_creature(3, start + 0x200)["in_arena"] is False
+    # no arena start (unread) -> unknown, never a guess
+    assert img.sample_creature(3, None)["in_arena"] is None
+    # a stale pointer into unmapped memory is a None block, not a fault
+    struct.pack_into("<Q", m.buf, SDATA + X64["data_bones"], 0x10)
+    s = img.sample_creature(3, start)
+    assert s["bones"] is None and s["bones_ptr"] is True
+    # ...and the study host's own columns, read first every tick, follow the same pointer without faulting
+    row = img.sample_row()
+    assert row["bones"] is True and row["t0"] is None
+    # an inactive slot: nothing behind it is followed
+    m.buf[X64["summon_rec"] + X64["summon_active"]] = 0
+    s = img.sample_creature(3, start)
+    assert (s["active"], s["data"], s["anchor"], s["bones"]) == (0, False, None, None) and "ptr" not in s
+
+
+def test_the_decoder_follows_kseg0_a_region_bank_and_the_scratchpad():
+    m = fake_image(size=BIG)
+    arm_creature(m)
+    struct.pack_into("<Q", m.buf, HOST["region_ctx"] + 0x1F * 0x20 + 8, BASE + 0x500000)
+    img = M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+    assert img.decode(_psx(RAM + 0x1234)) == BASE + RAM + 0x1234                 # KSEG0 RAM
+    assert img.decode(0x1FC00010) == BASE + 0x500000 + 0x000010                   # region bank 0x1F
+    assert img.decode(0x1F800010) == BASE + HOST["scratchpad"] + 0x10            # the scratchpad copy
+    assert img.decode(0x1F000010) is None and img.decode(0) is None              # decodes to nothing
+    assert img.decode(0x2EC00000) is None                                         # an unmapped bank
+
+
+def test_a_build_without_the_creature_pins_cannot_read_the_creature(monkeypatch):
+    sha = "f" * 64
+    monkeypatch.setitem(sfxplugin.PINNED_BUILDS, sha, dict(X64, host={"seed": X64["host"]["seed"]}))
+    img = M.PinnedImage(fake_image(), BASE, sha, arch="x64")
+    assert img.creature_pins is False
+    with pytest.raises(ValueError, match="creature pins"):
+        S.play(FakePlugin(fake_image(), frames=1), b"x", 1, image=img, bone_count=3)
 
 
 # =========================================================== the frame loop on a fake plugin
@@ -516,6 +599,93 @@ def test_play_walks_the_frames_in_the_study_hosts_order_and_summarises():
     assert dll.SFX_UpdateCamera.restype is C.c_void_p and dll.SFX_UpdateCamera.argtypes == [C.c_int32]
     assert res["roll"] == 0 and res["seed_word"] is None
     assert not any(isinstance(e, tuple) and e[0] == "write" for e in log)    # roll 0 writes nothing
+
+
+class CreaturePlugin(FakePlugin):
+    """The fake plugin with a creature: the packet arena alternates halves every tick (its source for the
+    NEXT tick is set when a tick ends, as SFX_Update re-bases onto it), and the creature is composed into
+    the tick's half on frames 2 and 3 only. Frames 4-5 draw nothing, so the record keeps frame 3's block:
+    outside frame 4's half, but INSIDE frame 5's (the halves line up again) -- the stale case the moved
+    test exists for."""
+
+    def _SFX_Play(self, *a):
+        super()._SFX_Play(*a)
+        struct.pack_into("<Q", self.mem.buf, HOST["arena_src"], BASE + HALF[1])        # tick 1's half
+
+    def _SFX_BeginRender(self):
+        r = super()._SFX_BeginRender()
+        half = self.n % 2
+        if self.n in (2, 3):
+            self.last = arm_creature(self.mem, half=half, bones_at=0x100 * self.n, counter=self.n) + 0x100 * self.n
+        elif self.n >= 4:
+            arm_creature(self.mem, half=half, counter=self.n)
+            struct.pack_into("<Q", self.mem.buf, SDATA + X64["data_bones"], self.last)   # frame 3's block
+        return r
+
+    def _SFX_UpdateCamera(self, _):
+        struct.pack_into("<Q", self.mem.buf, HOST["arena_src"], BASE + HALF[(self.n + 1) % 2])
+        return super()._SFX_UpdateCamera(_)
+
+
+def test_the_frame_loop_reads_the_creature_and_catches_a_stale_block():
+    m = fake_image(size=BIG)
+    img = M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+    dll = CreaturePlugin(m, frames=5)
+    res = S.play(dll, b"x", 227, image=img, bone_count=3, keep_prims=True)
+    s = [r["summon"] for r in res["rows"]]
+    assert [x["in_arena"] for x in s] == [None, True, True, False, True]  # frame 5: frame 3's block, its half
+    assert [x["moved"] for x in s] == [False, True, True, False, False]   # ...but NOT composed again
+    assert [x["arena_off"] for x in s] == [None, 0x200, 0x300, None, 0x300]
+    assert s[1]["bones"] == [((k + 1,) * 9, (k, -k, 100 * k)) for k in range(3)]
+    assert all("ptr" not in x for x in s)                                 # an address never leaves the loop
+    # the kept primitives are the walk's own records
+    first = res["rows"][0]["prim_records"]
+    otz, n = struct.unpack_from("<iH", first, 0)
+    assert (otz, n) == (16, 28) and len(first) == 2 * (6 + 28)
+    assert sum(len(r["prim_records"]) > 0 for r in res["rows"]) == 5
+    # a default run (the study's) carries neither
+    res = S.play(CreaturePlugin(fake_image(size=BIG), frames=2), b"x", 1, image=img)
+    assert all("summon" not in r and "prim_records" not in r for r in res["rows"])
+
+
+class RedrawPlugin(CreaturePlugin):
+    """Draws on frames 2 and 4 at the SAME arena offset of the same half (frame 3 draws nothing): frame 4's
+    block sits at frame 2's address, so only the motion counter says it is new (Ark f786)."""
+
+    def _SFX_BeginRender(self):
+        r = FakePlugin._SFX_BeginRender(self)
+        half = self.n % 2
+        if self.n in (2, 4):
+            self.count = self.n
+            self.last = arm_creature(self.mem, half=half, bones_at=0x100, counter=self.count) + 0x100
+        elif self.n >= 3:
+            arm_creature(self.mem, half=half, counter=self.count)                 # not redrawn: counter held
+            struct.pack_into("<Q", self.mem.buf, SDATA + X64["data_bones"], self.last)
+        return r
+
+
+def test_a_redraw_at_the_same_address_is_told_apart_by_the_motion_counter():
+    from ff9mapkit.summons.view import creature as CR
+    m = fake_image(size=BIG)
+    res = S.play(RedrawPlugin(m, frames=5), b"x", 227, image=M.PinnedImage(m, BASE, X64_SHA, arch="x64"),
+                 bone_count=3)
+    # as the capture records them: the row's block index stands for "a block was read"
+    s = [dict(r["summon"], bones_row=0 if r["summon"]["bones"] else -1) for r in res["rows"]]
+    assert [x["moved"] for x in s] == [False, True, False, False, False]      # frame 4: same address
+    assert [x["counter"] for x in s][1:] == [2, 2, 4, 4]
+    assert [x["in_arena"] for x in s] == [None, True, False, True, False]
+    assert [CR.drawn(x, s[i - 1] if i else None) for i, x in enumerate(s)] == [False, True, False, True, False]
+
+
+def test_the_child_ships_kept_primitives_as_base64_and_back():
+    from ff9mapkit.sfxhost import child
+    res = {"rows": [{"prim_records": b"\x01\x02\xff"}, {"prim_records": b""}, {"n": 1}]}
+    child._encode_prims(res)
+    assert res["rows"][0]["prim_records"] == "AQL/" and json.dumps(res)
+    child._decode_prims(res)
+    assert res["rows"][0]["prim_records"] == b"\x01\x02\xff" and res["rows"][1]["prim_records"] == b""
+    with pytest.raises(ValueError):
+        child._decode_prims({"rows": [{"prim_records": "not base64!"}]})
 
 
 def test_a_roll_writes_the_seed_between_init_battle_and_play():

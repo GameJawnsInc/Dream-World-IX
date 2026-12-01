@@ -246,7 +246,7 @@ for field and battle models but mirrors a summon. Measured, not yet confirmed wi
 - These two commands and `summon-import` keep the frame as it is, so a rig reference and the import that
   reads it back agree with each other. Whether a mesh skinned in Blender against the rig reference shows
   mirrored in game has not been checked in game.
-- The coming cast viewer (`summon-view`, planned) writes a correctly handed frame instead and marks its
+- The cast viewer (`summon-view`, below) writes a correctly handed frame instead and marks its
   files view-only in places a Blender re-export keeps; the kit's importers refuse a marked file. Skin your
   own creature against `summon-rig-ref`, never a view file: a new mesh exported alone from a view file's
   armature, with Custom Properties off, carries no mark.
@@ -256,9 +256,10 @@ for field and battle models but mirrors a summon. Measured, not yet confirmed wi
 ## View a stock summon's cast in Blender — `summon-view` (view only)
 
 `summon-view` plays a stock summon through **your own** effect plugin, outside the game, and writes a
-`.glb` that Blender plays as the cast. Today the `.glb` carries the **camera**: the game's own camera, frame
-by frame, with its zoom. The creature's flight, the set, the particles and the moving textures are the next
-rungs of `studies/summon-viewing-export/PLAN.md`.
+`.glb` that Blender plays as the cast. The `.glb` carries the **camera** (the game's own camera, frame by
+frame, with its zoom) and the **creature**: textured, skinned, and on every frame exactly where the plugin
+drew it. The set (props), the particles and the moving textures are the next rungs of
+`studies/summon-viewing-export/PLAN.md`.
 
 ```
 ff9mapkit summon-view make --ef 227          # Bahamut: capture, then export
@@ -280,8 +281,21 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
 - **How exact:** the camera is within 0.2 px of the plugin's own projection; against the integer pixels
   the game draws, about 1 px (the integer arithmetic's rounding). It is the camera of one run: the
   effect's random shake can differ from a given cast in the game.
+- **The creature** is the plugin's own bone matrices, frame by frame (not its motion clips replayed): its
+  vertices sit within 0.12% of its size of where the plugin put them, on Bahamut, Leviathan, Ramuh, Shiva,
+  Madeen and Ark. It is shown only on the frames the plugin drew it. In Blender the armature object is the
+  creature's *flight* (where the summon places it); its scale goes to 0 while the creature is not drawn,
+  and negative on the frames the plugin draws it mirrored (Bahamut 153-177). Parts the summon hides on
+  some frames (Ramuh hides pieces of himself) are keyed hidden by Import Cast. Faces are single-sided,
+  as the plugin draws them; the cast's `.view.json` lists anything unusual about the run as notes.
+- **Not in the cast (yet):** the effect props, particles, the battle background and the party; widescreen.
+  Fenrir's second copy is not the summoned creature's draw and is missing. The colours are the
+  creature's decoded texture pages; they have not been compared with the game by eye yet. Close to the
+  camera the game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.
 - **View only:** the file is in a different, correctly handed coordinate frame from `summon-export`'s, and
   every kit importer refuses it. To make your own creature, skin against `summon-rig-ref`.
+- **Handedness** is measured, not yet confirmed against the game by eye: an owner check (five Bahamut
+  frames, each beside its mirror, ? for cannot tell) is the last step before it is called right.
 
 ## Design-risk flag — read before you invest in skinning
 

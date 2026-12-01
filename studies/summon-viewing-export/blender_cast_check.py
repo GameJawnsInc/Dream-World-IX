@@ -1,10 +1,13 @@
 r"""Run INSIDE Blender (``view_gates.py g2`` launches it): import a cast through the add-on's Import Cast and
 report what Blender made of it, plus the CONTROL -- the same .glb through a plain glTF import.
 
-    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir>
+    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir> [<creature json>]
 
 <capture json> lists, per sampled plugin frame, world points (PSX units) and where the plugin's exact float
 projection puts them; the report says where Blender's camera puts them (``world_to_camera_view``).
+<creature json> (R3, ``gate_creature.blender_payload``): per mesh node, every vertex's bind position and
+bone and its native position on sampled frames (Blender coordinates); the report gives the worst distance
+of Blender's evaluated (armature-deformed) vertices from them, and reads the hide-mask keys back.
 """
 import json
 import sys
@@ -80,6 +83,77 @@ errs.sort()
 n = len(errs)
 out["projection"] = {"points": n, "median": errs[n // 2] if n else None,
                      "p99": errs[int(n * 0.99)] if n else None, "max": errs[-1] if n else None}
+
+# ---- 2b. (R3) the creature: Blender's own armature-deformed vertices vs the plugin's, on sampled frames
+args = sys.argv[sys.argv.index("--") + 1:]
+if len(args) > 4:
+    from ff9mapkit_blender import castplan
+    cj = json.load(open(args[4]))
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    names = [o.name for o in meshes]
+    cre = {"meshes": {}, "worst": 0.0, "unmatched": 0, "vertices": 0}
+    for node, info in cj["meshes"].items():
+        name = castplan.find_named(names, node)
+        if name is None:
+            cre["meshes"][node] = "missing"
+            continue
+        obj = bpy.data.objects[name]
+        gname = {g.index: g.name for g in obj.vertex_groups}
+        key = {}
+        for i, (p, bone) in enumerate(zip(info["rest"], info["bone"])):
+            key.setdefault((round(p[0], 4), round(p[1], 4), round(p[2], 4), bone), i)
+        mapping = []
+        for v in obj.data.vertices:                            # Blender may reorder: match by bind pose + bone
+            gi = max(v.groups, key=lambda e: e.weight).group if len(v.groups) else None
+            idx = key.get((round(v.co.x, 4), round(v.co.y, 4), round(v.co.z, 4), gname.get(gi)))
+            if idx is None:
+                cre["unmatched"] += 1
+            else:
+                mapping.append((v.index, idx))
+        worst, skipped = 0.0, 0
+        for f in cj["frames"]:
+            scene.frame_set(f)
+            if obj.hide_viewport:                              # keyed hidden: Blender does not evaluate it
+                skipped += 1
+                continue
+            dg = bpy.context.evaluated_depsgraph_get()
+            ev = obj.evaluated_get(dg)
+            me = ev.to_mesh()
+            mw = ev.matrix_world.copy()
+            exp = info["expect"][str(f)]
+            for vi, idx in mapping:
+                if exp[idx] is None:                           # no container vertex: the gate fails it apart
+                    cre["unmatched"] += 1
+                    continue
+                worst = max(worst, (mw @ me.vertices[vi].co - Vector(exp[idx])).length)
+            ev.to_mesh_clear()
+        cre["meshes"][node] = {"object": name, "matched": len(mapping), "worst": worst, "skipped_hidden": skipped,
+                               "frames": len(cj["frames"])}
+        cre["worst"] = max(cre["worst"], worst)
+        cre["vertices"] += len(mapping)
+    # the hide mask, keyed by the add-on from the sidecar
+    hide = {}
+    for node, checks in cj.get("hide_checks", {}).items():
+        name = castplan.find_named(names, node)
+        got = []
+        for f, hidden in checks:
+            scene.frame_set(f)
+            o = bpy.data.objects[name] if name else None
+            got.append([f, hidden, None if o is None else bool(o.hide_viewport), None if o is None else bool(o.hide_render)])
+        hide[node] = got
+    cre["hide"] = hide
+    arma = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    cre["armature"] = arma[0].name if arma else None
+    if arma and cj.get("mirrored_frame") is not None:
+        scene.frame_set(cj["mirrored_frame"])
+        cre["mirrored_det"] = arma[0].matrix_world.to_3x3().determinant()
+    if arma and cj.get("hidden_frame") is not None:
+        scene.frame_set(cj["hidden_frame"])
+        cre["hidden_scale"] = list(arma[0].matrix_world.to_scale())
+    if arma and cj.get("shown_frame") is not None:
+        scene.frame_set(cj["shown_frame"])
+        cre["shown_scale"] = list(arma[0].matrix_world.to_scale())
+    out["creature"] = cre
 
 # ---- 3. CONTROL: the same file through a plain glTF import into a default scene (24 fps, 1-250)
 bpy.ops.wm.read_factory_settings(use_empty=True)

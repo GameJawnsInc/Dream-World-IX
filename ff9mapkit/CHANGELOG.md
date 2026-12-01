@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-view`: the summoned creature joins the cast
+- The cast `.glb` now carries the **creature**: textured, skinned, and on every frame where the plugin
+  drew it — its own bone matrices, not its motion clips replayed. Its vertices sit within 0.12% of its
+  size of the plugin's, on Bahamut, Leviathan, Ramuh, Shiva, Madeen and Ark; the faces the plugin drew
+  land on its pixels within 2 px on 98% or more of them (within 1 px on 99% for Bahamut and Ark; near
+  the camera the game's integer arithmetic rounds by 2-3 px) (`studies/summon-viewing-export/view_gates.py g3`).
+- It shows only on the frames the plugin drew it. The armature object is the creature's flight: scale 0
+  while it is not drawn, negative where the plugin draws it mirrored (Bahamut 153-177). Faces are
+  single-sided, as drawn.
+- Parts a summon hides on some frames (Ramuh) are listed in the `.view.json` on the frames the game hides
+  them (the plugin applies a hide one tick after it is set), and Blender add-on **0.9.34**'s *Import
+  Cast* keys them hidden.
+- Captures carry the creature and the container they played, so an export needs nothing else;
+  captures made before this re-capture on the next `summon-view make`. Export a camera-only capture and
+  the `.view.json` says so.
+- Not yet: the effect props, particles, the battle background and the party. The colours and the
+  handedness wait on an owner check against the game.
+
 ### Added — `summon-view`: watch a stock summon's cast in Blender through the game's own camera
 - `ff9mapkit summon-view make --ef 227` plays the summon through **your own** effect plugin (Windows
   x64, the install), saves what it emitted as a local `.ff9cast` capture, and writes `_cast.glb` +

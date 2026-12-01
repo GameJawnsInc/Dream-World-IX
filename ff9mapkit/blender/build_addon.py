@@ -27,7 +27,7 @@ VENDORED = ("cam.py", "bgi.py", "bgx.py", "guide.py", "placeholder.py", "paint.p
 VENDORED_EXTRA = ((KIT / "battle" / "fbx.py", "battle_fbx.py"),   # battle-map FBX emit/parse (pure)
                   # the summon cast's .view.json schema (the kit writes it, Import Cast reads it)
                   (KIT / "summons" / "view" / "manifest.py", "summon_view_manifest.py"))
-VERSION = "0.9.33"
+VERSION = "0.9.34"
 EXCLUDE_DIRS = {"__pycache__"}
 
 

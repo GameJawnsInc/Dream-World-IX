@@ -161,8 +161,8 @@ in that README, is **staging/choreography only**:
 
 ## What about the headless effect host (running your own effect plugin)?
 
-The kit's headless effect host (`ff9mapkit/sfxhost/`, the player behind the planned `summon-view`
-cast export, [`studies/summon-viewing-export/PLAN.md`](../../studies/summon-viewing-export/PLAN.md)) runs
+The kit's headless effect host (`ff9mapkit/sfxhost/`, the player behind the `summon-view` cast export,
+[`studies/summon-viewing-export/PLAN.md`](../../studies/summon-viewing-export/PLAN.md)) runs
 **your own** `FF9SpecialEffectPlugin.dll` outside the game, so a stock summon's effect can be played
 and recorded without launching FF9. It is opt-in, Windows x64 only, and has three rules:
 
@@ -182,11 +182,13 @@ and recorded without launching FF9. It is opt-in, Windows x64 only, and has thre
 - **What it reads, and where that goes.** Per frame: the primitives the plugin emits, the GTE camera
   (view matrix, focal distance, screen offsets), and the summon slot. The viewing export goes one
   step past the engine probes above: it reads the creature's **per-bone** world matrices (not just its
-  root), because a view of the cast needs the pose the plugin drew. That is the same class of data
-  `summon-export` already decodes from the container (the creature's clips), and it has the same
+  root), its anchor, and where this tick's packet buffer begins and ends (to tell a bone block drawn now
+  from a stale one), because a view of the cast needs the pose the plugin drew. That is the same class
+  of data `summon-export` already decodes from the container (the creature's clips), and it has the same
   destination: files on your machine only, written through `summons.export.assert_local_only` (never
-  the repo, a mod folder or the install). Captures (`.ff9cast`) and staged DLLs are tripwire classes in
-  `tests/test_provenance_tripwire.py`.
+  the repo, a mod folder or the install). A capture also embeds the container it played (a stock one is
+  your game's data), so an export needs nothing else; it stays on your machine with the rest. Captures
+  (`.ff9cast`) and staged DLLs are tripwire classes in `tests/test_provenance_tripwire.py`.
 
 ## What about the co-op guest-traversal table?
 

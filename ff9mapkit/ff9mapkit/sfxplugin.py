@@ -40,6 +40,17 @@ PINNED_BUILDS = {
         # never exercised in game
         "host": {
             "seed": 0x3231DC,        # u32 rand() LCG state the effect programs share (seed_probe.py calibrate)
+            # the creature's drawn test and flight (viewing plan R3; placement-flight probes)
+            "rec_counter": 0x54,     # u16 in the summon record: the motion frame counter
+            "data_anchor": 0x40,     # SummonData -> the anchor MATRIX (the flight: where the creature is)
+            "arena_src": 0x66C60,    # qword; SFX_Update re-bases the packet cursor to [this]+arena_rebase
+            "arena_rebase": 0x4074,  # (read BEFORE SFX_Update: the arena half this tick draws into)
+            "psxctx": 0x66C68,       # qword -> the PSX context; +psxctx_cursor = the encoded packet cursor
+            "psxctx_cursor": 0x24,
+            "kseg0_sub": 0x5789D8,   # the PSX-address decoder: u32 KSEG0 base, qword host base,
+            "kseg0_add": 0x5789E0,
+            "region_ctx": 0x576A10,  # region table (qword at +idx*0x20+8), and the scratchpad copy
+            "scratchpad": 0x5789E8,
         },
     },
     "8635255d78cde4c839cc26c11d114f1e64b96553f08828f4fd4bd1900780a87e": {

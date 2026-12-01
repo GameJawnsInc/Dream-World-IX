@@ -2880,6 +2880,11 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
     print("exported ef%03d's cast -> %s" % (res["effect"], res["glb"]))
     print("  camera on frames %d-%d (%d keys, 15 per second); Blender setup in %s"
           % (res["frames"][0], res["frames"][1], res["keys"], res["view"].name))
+    cre = res.get("creature")
+    if cre:
+        print("  creature: %d bones, %d meshes, drawn on %d frames%s"
+              % (cre["bones"], cre["meshes"], cre["drawn_frames"],
+                 "; %d mesh(es) hidden on some frames" % len(res["mesh_visibility"]) if res["mesh_visibility"] else ""))
     for n in res["notes"]:
         print("  ! " + n)
     print("VIEW ONLY: the kit's importers refuse this file. LOCAL-ONLY: it is derived from a stock summon.")
@@ -10237,8 +10242,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sv = sub.add_parser("summon-view",
                         help="view a stock summon CAST in Blender: play it through YOUR OWN effect plugin "
-                             "(Windows x64), capture what it emits, export a .glb with the game's camera. "
-                             "View only, local only")
+                             "(Windows x64), capture what it emits, export a .glb with the game's camera and "
+                             "the summoned creature where it was drawn. View only, local only")
     sv.add_argument("action", choices=["make", "capture", "export"],
                     help="make = capture + export; capture = play the effect and save a .ff9cast (needs "
                          "Windows x64 and the install); export = write the cast .glb from a capture (any OS)")
