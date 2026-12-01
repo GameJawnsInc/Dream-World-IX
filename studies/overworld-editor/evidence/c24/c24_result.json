@@ -1,0 +1,71 @@
+{
+ "prep_t": "2026-12-01 08:16:45",
+ "t": "2026-12-01 08:17:22",
+ "dry": {
+  "rc": 0,
+  "seconds": 3.78,
+  "out": "would promote 36 file(s) at block(s) (1,1), (1,2), (2,1), (2,2) in FF9CustomMap-world. The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 6.92,
+  "out": "ap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r2\\Block[2][2] Terrain.ff9mesh\nmirrored 36 file(s), pinned 0 free-ride part(s), skipped 0 cell(s) -> Disc4\npromoted 36 file(s) at block(s) (1,1), (1,2), (2,1), (2,2) in FF9CustomMap-world (72 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "read_back": [
+  {
+   "key": "W",
+   "live_y": 3.200000047683716,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "N",
+   "live_y": 3.200000047683716,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "E",
+   "live_y": 3.200000047683716,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "TW",
+   "live_y": 3.200000047683716,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "TE",
+   "live_y": 3.200000047683716,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "B",
+   "live_y": 0.0,
+   "part": "Sea4",
+   "ok": true
+  },
+  {
+   "key": "S",
+   "live_y": 0.0,
+   "part": "Sea4",
+   "ok": true
+  }
+ ],
+ "disc4": {
+  "1,2": true,
+  "2,1": true,
+  "2,2": true
+ },
+ "same_on_disc4": {
+  "1,2": true,
+  "2,1": true,
+  "2,2": true
+ },
+ "drift": "drift: 0 of 882 deployed file(s) whose bytes their last ledger row does not name"
+}

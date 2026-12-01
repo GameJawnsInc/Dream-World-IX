@@ -1,0 +1,313 @@
+{
+ "t": "2026-12-01 08:16:45",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c24_lab\\drafts\\FF9CustomMap-world.draft",
+ "sketch": "154.5,-165.5 173.5,-136 165.5,-101.5 136,-82.5 101.5,-90.5 82.5,-120 90.5,-154.5 105,-168 117.5,-144 109,-128 128,-109 147,-128 140,-142.5",
+ "seed": 7,
+ "tool": {
+  "argvs": [
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-island",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c24_lab\\drafts\\FF9CustomMap-world.draft",
+    "--sketch",
+    "154.5,-165.5 173.5,-136 165.5,-101.5 136,-82.5 101.5,-90.5 82.5,-120 90.5,-154.5 105,-168 117.5,-144 109,-128 128,-109 147,-128 140,-142.5",
+    "--seed",
+    "7",
+    "--dry-run",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_island_5a9mbjpy\\verdict.json"
+   ],
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-island",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c24_lab\\drafts\\FF9CustomMap-world.draft",
+    "--sketch",
+    "154.5,-165.5 173.5,-136 165.5,-101.5 136,-82.5 101.5,-90.5 82.5,-120 90.5,-154.5 105,-168 117.5,-144 109,-128 128,-109 147,-128 140,-142.5",
+    "--seed",
+    "7",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_island_p2yq4ka2\\verdict.json"
+   ]
+  ],
+  "corners": [
+   [
+    154.5,
+    -165.5
+   ],
+   [
+    173.5,
+    -136.0
+   ],
+   [
+    165.5,
+    -101.5
+   ],
+   [
+    136.0,
+    -82.5
+   ],
+   [
+    101.5,
+    -90.5
+   ],
+   [
+    82.5,
+    -120.0
+   ],
+   [
+    90.5,
+    -154.5
+   ],
+   [
+    105.0,
+    -168.0
+   ],
+   [
+    117.5,
+    -144.0
+   ],
+   [
+    109.0,
+    -128.0
+   ],
+   [
+    128.0,
+    -109.0
+   ],
+   [
+    147.0,
+    -128.0
+   ],
+   [
+    140.0,
+    -142.5
+   ]
+  ],
+  "centre": [
+   109.0,
+   -103.0
+  ],
+  "said_while_laying": [
+   "1 corner laid: 2 more draw the coast. Click on round the island.",
+   "2 corners laid: 1 more draws the coast. Click on round the island.",
+   "Footprint lawful at x 164, z -134. Checking every gate when you let go\u2026"
+  ],
+  "preview": {
+   "ok": true,
+   "why": "",
+   "blocks": [
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ]
+   ]
+  },
+  "check": "Passes every gate: a drawn island of 13 corners at x 109, z -103, seed 7, over 4 blocks of open ocean. Accept mints it into the draft.",
+  "accepted": "In the draft: 4 blocks written. The view now draws the draft in place of FF9CustomMap-world. Click to place another island.",
+  "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c24_lab\\drafts\\FF9CustomMap-world.draft",
+  "check_s": 11.6,
+  "accept_s": 14.7
+ },
+ "hand_argv": [
+  "--game",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "world-island",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c24_lab\\hand\\FF9CustomMap-world.draft",
+  "--sketch",
+  "154.5,-165.5 173.5,-136 165.5,-101.5 136,-82.5 101.5,-90.5 82.5,-120 90.5,-154.5 105,-168 117.5,-144 109,-128 128,-109 147,-128 140,-142.5",
+  "--seed",
+  "7"
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Donor.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Donor.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[2][1] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Donor.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Donor.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r2/Block[2][2] Terrain.ff9mesh"
+ ],
+ "I1": {
+  "identical": true,
+  "files": 846
+ },
+ "I2": {
+  "identical": true
+ },
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "tolerance": 0.15,
+ "targets": [
+  {
+   "key": "W",
+   "x": 96.37,
+   "z": -128.29,
+   "land": true,
+   "predict_y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    1,
+    2
+   ]
+  },
+  {
+   "key": "N",
+   "x": 128.37,
+   "z": -96.29,
+   "land": true,
+   "predict_y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    2,
+    1
+   ]
+  },
+  {
+   "key": "E",
+   "x": 160.37,
+   "z": -128.29,
+   "land": true,
+   "predict_y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    2,
+    2
+   ]
+  },
+  {
+   "key": "TW",
+   "x": 109.92,
+   "z": -155.65,
+   "land": true,
+   "predict_y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    1,
+    2
+   ]
+  },
+  {
+   "key": "TE",
+   "x": 147.77,
+   "z": -154.99,
+   "land": true,
+   "predict_y": 3.2000000476837163,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    2,
+    2
+   ]
+  },
+  {
+   "key": "B",
+   "x": 128.37,
+   "z": -128.29,
+   "land": false,
+   "predict_y": 0.0,
+   "part": "Sea4",
+   "topograph": 53,
+   "walkable": false,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    2,
+    2
+   ]
+  },
+  {
+   "key": "S",
+   "x": 128.37,
+   "z": -188.29,
+   "land": false,
+   "predict_y": 0.0,
+   "part": "Sea4",
+   "topograph": 57,
+   "walkable": false,
+   "live_y": 0.0,
+   "live_part": "Sea4",
+   "block": [
+    2,
+    2
+   ]
+  }
+ ]
+}
