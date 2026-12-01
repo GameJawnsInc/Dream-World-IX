@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — the kit works on Memoria v2026.11.09
+Memoria's November 2026 release changed the shape of ten of the data tables it installs, and the meaning of seven
+`BattlePatch.txt` fields. On that release the kit read the tables wrongly and wrote values the game read as
+something else. Both are fixed; an install on an older Memoria, or on the Dream World IX engine bundle, behaves
+exactly as before.
+
+- **Enemy elements and categories in `BattlePatch.txt`.** `weak` / `absorb` / `half` / `null` / `bonus_element` on an
+  enemy, `element` on an attack and an enemy's `category` are now written the way the installed engine parses them.
+  The newer engine reads these as a list of names, and read the kit's old number as something else: `weak =
+  ["Fire", "Ice"]` made an enemy weak to Earth. The kit asks the install's own engine which form it wants; set
+  `FF9MAPKIT_BATTLEPATCH=mask` or `=list` to choose yourself, for example when you build for someone else's game.
+- **One thing the newer engine cannot be told.** It has no way to write "no elements at all" in `BattlePatch.txt`,
+  so `weak = []` is now a build error there instead of silently becoming a Fire weakness. Leave the field out, or
+  fork the scene and clear it in the `[scene]` tuner.
+- **Items, equipment, weapons, abilities and characters.** `[[item]]`, `[[weapon]]`, equipment bonuses, item
+  effects, `[[battle_action]]` and `[[character]]` read the renamed columns again and write element and status
+  cells in the form the installed table uses. Before, most of these either stopped with "this install's CSV has no
+  ... column" or skipped the field with a warning.
+- **The item catalog.** The Info Hub and `items-inspect` showed the wrong characters as able to equip almost every
+  item on the newer release, because one new column name has no data behind it. Fixed.
 ### Fixed — Workspace: a job whose program cannot start no longer leaves every tab busy
 - When a job's program could not even start (missing, not executable, or an interpreter that vanished
   under a running Workspace), the job never ended. *Working…*, the Stop button and every tab's busy

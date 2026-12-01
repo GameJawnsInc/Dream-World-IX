@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import re
 
+from .. import csvlegend as _legend
+
 _U16 = 0xFFFF
 _U32 = 0xFFFFFFFF
 _I32 = 2 ** 31 - 1
@@ -156,7 +158,8 @@ def _read_csv(path) -> tuple:
         if s.startswith("#"):
             header.append(raw)                              # keep comments/#!/legend/types verbatim
             if legend is None and not s.startswith("#!"):
-                fields = [f.strip().split("(")[0].strip().lower() for f in s.lstrip("#").strip().split(";")]
+                # legend names differ by Memoria release: csvlegend gives the kit's names for either
+                fields = [f.split("(")[0].strip().lower() for f in _legend.fields(path.name, s)]
                 if "id" in fields and len(fields) > 1:
                     legend = {name: i for i, name in enumerate(fields)}
             continue
