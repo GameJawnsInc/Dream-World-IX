@@ -298,6 +298,84 @@ def test_textured_adapt_falls_back_for_a_part_with_no_page():
     assert unbound["material_idx"] == 0 and len(unbound["tris"]) == 1
 
 
+# A 2-bone / 1-mesh geom with ONE FT4 face -- a flat textured quad. FT4 corners are Z-ORDERED (v0 v1 over
+# v2 v3, the PSX strip order), so the only consistent split is (0,1,2)+(1,3,2). The textured path split
+# (0,2,3) until R0 of studies/summon-viewing-export: a bowtie (opposite winding per triangle, one half
+# double-covered, a wedge uncovered) on every textured quad of every creature export.
+_Q_VPB, _Q_POS, _Q_PRIM, _Q_UV, _Q_COL = 0x44, 0x48, 0x68, 0x80, 0x88
+_Q_CORNERS = ((0, 0, 0), (10, 0, 0), (0, 10, 0), (10, 10, 0))          # Z order: v0 v1 / v2 v3
+_Q_UVS = ((0, 0), (32, 0), (0, 32), (32, 32))
+
+
+def _one_quad_geom():
+    header = struct.pack("<BBBB", 0, 0, 2, 1) + struct.pack("<II", 0, 0)
+    header += struct.pack("<III", 0x14, _P_MESH2, 0)
+    bonelink = struct.pack("<HBB", 100, 0, 0)
+    counts = [1, 0, 0, 0, 0, 0, 0, 0]                               # one FT4 (bucket 0)
+    meshdesc = struct.pack("<H", 0) + b"".join(struct.pack("<H", c) for c in counts)
+    meshdesc += struct.pack("<Bb", 0, 0)
+    meshdesc += struct.pack("<IIIII", _Q_VPB, _Q_POS, _Q_PRIM, _Q_UV, _Q_COL)
+    vpb = struct.pack("<HH", 4, 0)                                  # bone0 owns all four corners
+    positions = b"".join(struct.pack("<4h", *p, 1) for p in _Q_CORNERS)
+    ft4 = bytearray(0x18)                                           # container.PRIM_FIELDS["FT4"]
+    struct.pack_into("<4H", ft4, 0x00, 0, 1, 2, 3)                  # v @+0x00
+    struct.pack_into("<4H", ft4, 0x08, 0, 1, 2, 3)                  # uv @+0x08
+    ft4[0x10:0x13] = bytes((128, 128, 128))                         # rgb @+0x10
+    ft4[0x13] = 0                                                   # part @+0x13
+    uvpool = b"".join(struct.pack("<H", u | (v << 8)) for u, v in _Q_UVS)
+    blob = bytearray(_Q_COL)
+    blob[0:len(header)] = header
+    blob[0x18:0x18 + len(bonelink)] = bonelink
+    blob[_P_MESH2:_P_MESH2 + len(meshdesc)] = meshdesc
+    blob[_Q_VPB:_Q_VPB + len(vpb)] = vpb
+    blob[_Q_POS:_Q_POS + len(positions)] = positions
+    blob[_Q_PRIM:_Q_PRIM + len(ft4)] = ft4
+    blob[_Q_UV:_Q_UV + len(uvpool)] = uvpool
+    blob = bytes(blob)
+    g = C.parse_geom(blob, base=0, block_end=_Q_COL)
+    chk = C.geom_checks(blob, g, limit=_Q_COL)
+    assert all(chk[k] for k in ("pMeshTable_law", "chain_vertsPerBone_to_positions",
+                                "chain_positions_to_primitives", "chain_primitives_to_uv",
+                                "chain_uv_to_colors")), chk
+    return blob, g
+
+
+def _signed_area(a, b, c):
+    return ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0
+
+
+def _inside(p, a, b, c):
+    """Strictly inside triangle abc (either winding)."""
+    d = [_signed_area(p, a, b), _signed_area(p, b, c), _signed_area(p, c, a)]
+    return all(x > 0 for x in d) or all(x < 0 for x in d)
+
+
+def test_textured_quad_is_split_on_its_z_order_diagonal():
+    blob, g = _one_quad_geom()
+    model = B.adapt_model(blob, g, geo="TQ", part_images={0: _fake_image(5)}, v_offsets=[0])
+    me = model["meshes"][0]
+    assert len(me["submeshes"]) == 1
+    tris = me["submeshes"][0]["tris"]
+    assert tris == [[0, 1, 2], [1, 3, 2]]
+    uv = me["uvs"]
+    a0, a1 = (_signed_area(*(uv[i] for i in t)) for t in tris)
+    assert a0 * a1 > 0, "the quad's two triangles wind opposite ways in UV space (a bowtie)"
+    side = 32 / T.PAGE_W
+    assert abs(abs(a0) + abs(a1) - side * side) < 1e-12
+    # every interior sample point is covered by EXACTLY one triangle: no double cover, no hole
+    lo, hi = min(u for u, _ in uv), max(u for u, _ in uv)
+    vlo, vhi = min(v for _, v in uv), max(v for _, v in uv)
+    for i in range(1, 16):
+        for j in range(1, 16):
+            if i == j or i + j == 16:                            # skip the two diagonals themselves
+                continue
+            p = (lo + (hi - lo) * i / 16, vlo + (vhi - vlo) * j / 16)
+            hits = sum(_inside(p, *(uv[k] for k in t)) for t in tris)
+            assert hits == 1, (p, hits)
+    # both build paths obey one law
+    assert B._mesh_tris(blob, g, g.meshes[0]) == [[0, 1, 2], [1, 3, 2]]
+
+
 def test_resolve_textures_honours_the_off_knob_and_reports_a_refusal():
     mp = _mp()
     blob = _synthetic_texture_blob(mp, lambda i: bytes([i]) * T.PAGE_BYTES,

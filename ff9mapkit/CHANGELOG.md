@@ -5,6 +5,34 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `summon-export`: textured summon creatures split every quad the wrong way
+- The default (textured) export triangulated each four-cornered face as `(0,1,2) + (0,2,3)`. Summon
+  quads are Z-ordered (v0 v1 over v2 v3), so that split is a bowtie: one half of the face drawn twice,
+  a wedge left out, the two halves facing opposite ways. Every textured quad of every exported
+  creature was affected (Bahamut 83 of 83, Ramuh 578 of 578). The untextured path was fixed in July;
+  the textured one was missed. Both now share one helper (`summons.build._quad_fan`), and re-exported
+  creatures have whole faces. Measured on six real creatures (`studies/summon-viewing-export/view_gates.py
+  g0`): every quad's two triangles now wind the same way in texture space (the 3 of 1,646 quads whose
+  texture corners are flat have no winding to score), and the old split fails the same check on every
+  quad. Re-export anything you exported before to get the fixed mesh.
+- Untextured exports and `summon-rig-ref` are byte-for-byte unchanged (pinned by tests), so a rig you
+  skinned against stays valid.
+
+### Changed — groundwork for viewing a whole summon cast in Blender (no new command yet)
+- **Found: a `summon-export` creature is a left-right mirror of the game** (measured offline against the
+  effect engine's own output; not yet confirmed with an in-game screenshot). The effect engine's world is
+  right-handed; the kit's glTF conversion negates one axis, which Memoria's source shows is right for
+  field and battle models but mirrors a summon. `summon-export`, `summon-rig-ref` and `summon-import`
+  keep that frame (the transplant round trip depends on it). The coming viewing export writes a
+  correctly handed frame instead (`summons/view/frame.py`: `(x,y,z) -> (x,-y,-z)`, which also turns the
+  creature's faces outward) and marks its files view-only in places a Blender re-export keeps (node and
+  scene extras, mesh names). The kit's glTF importers refuse a marked file, including one re-exported
+  from Blender with either setting of "Custom Properties".
+- `models.gltf.build_model_gltf`: the glTF builder without the write, split out of `emit_model_gltf`
+  (whose output is byte-identical). `summons/view/gte.py`: the effect engine's integer projection, the
+  reference the viewing export's checks score against.
+- Plan: `studies/summon-viewing-export/PLAN.md` (rung R0 of R0-R9).
+
 ### Added — `summon-retime`: make one phase of a stock summon's cinematic longer or shorter
 The lever the author's pass could not find (`studies/custom-summons/tier-w/AUTHOR-PASS.md`, finding 1).
 - **A third in-place verb, on the same ladder as `summon-reskin` and `summon-rescore`:** `clocks`
@@ -5761,7 +5789,8 @@ on the previous engine first.
   wedges had been reading as holes. What does NOT move: every W6b census pin (no cell gains or loses
   a reader — the fix changes cover density, never attribution), the u-spill column census, and the
   fire-field cell's 8,128. `summon-export` meshes now emit the Z fan too, so exported quads no
-  longer carry a self-crossing triangle pair.
+  longer carry a self-crossing triangle pair. (Correction: only its UNTEXTURED path did; the default
+  textured path kept the bowtie until the later "textured summon creatures split every quad" fix.)
 
 ### Added — behavior CLASSES: `npcs = [...]` shares ONE brain across same-tree units
 - With `[behavior] brains = true`, a `[[behavior.unit]]` row may bind a LIST of NPCs

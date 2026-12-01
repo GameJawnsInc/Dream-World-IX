@@ -7,6 +7,17 @@ Reuses ``extract.read_model`` for geometry (verts are already bind-corrected -- 
 the vertices, so the glTF skin's inverseBindMatrices are purely rest-derived and one-per-joint) and
 ``_gltf_io`` for the coordinate-independent binary/animation machinery. The only convention this file owns is
 the FF9 (left-handed, Y-DOWN) -> glTF (right-handed, Y-up) change, which is a single-axis mirror: **negate Y**.
+
+SCOPE OF THAT CONVENTION: it is right for UNITY-SIDE model data (field + battle models read through
+``extract.read_model``), whose displayed world is itself a reflected image of the raw mesh (Memoria draws it
+through a negate-Y / ``localScale (-1,-1,1)`` world). It is NOT a faithful frame for the special-effect
+plugin's PSX-native data (a stock summon's creature, props and camera): that world is RIGHT-handed (y down,
+z forward, ``det M.R = +0.997`` on every frame with a camera measured), so negate-Y alone shows it as a
+LEFT-RIGHT MIRROR.
+``summon-export`` / ``summon-rig-ref`` / both summon-import routes keep this file's frame anyway (the
+transplant round trip depends on it); the viewing export pre-conditions its model into a proper frame
+(``ff9mapkit.summons.view.frame``) and marks the file VIEW-ONLY in ways that survive a Blender re-export,
+which :func:`import_gltf` and ``anim.parse_gltf_animations`` refuse (:func:`refuse_view_only`).
 """
 from __future__ import annotations
 
@@ -44,6 +55,60 @@ def _cquat(q):
     """Rotation quaternion (x,y,z,w) under a negate-Y coordinate mirror -> (-x,y,-z,w) (keep the flipped
     axis' component (y) + w, negate the two perpendicular components (x,z)). The load-bearing remap."""
     return [-q[0], q[1], -q[2], q[3]]
+
+
+# ---------------------------------------------------------------- the VIEW-ONLY stamp
+# A viewing export (``summons.view.frame.stamp_view_only``) is written in a DIFFERENT frame from this module's
+# negate-Y one, so reading it back through the round-trip importers would deploy a reflected, inside-out
+# model: they refuse it instead. The mark has to survive the one thing a view file is for -- being opened in
+# Blender -- and Blender's glTF exporter ALWAYS drops ``asset.extras``, keeps node/scene extras only with
+# "Custom Properties" on, and keeps node and mesh NAMES always. So the mark is written in all three places
+# and found in any of them.
+VIEW_ONLY_KEY = "view_only"
+VIEW_FRAME_KEY = "ff9_frame"
+#: the token a view file's mesh nodes and meshes carry in their NAME (Blender may append ``.001``)
+VIEW_NAME_MARK = "__ff9_view_only"
+
+
+def _extras(obj) -> dict:
+    """``obj.extras`` as a dict -- glTF lets ``extras`` be any JSON value, so a non-object reads as empty."""
+    ex = obj.get("extras") if isinstance(obj, dict) else None
+    return ex if isinstance(ex, dict) else {}
+
+
+def view_only_mark(gltf: dict):
+    """Where a viewing export's mark is, as ``(frame_tag, where)``, or None for an ordinary file."""
+    ex = _extras(gltf.get("asset"))
+    if ex.get(VIEW_ONLY_KEY):
+        return ex.get(VIEW_FRAME_KEY, "?"), "asset.extras"
+    for key in ("scenes", "nodes"):
+        for i, obj in enumerate(gltf.get(key) or []):
+            ex = _extras(obj)
+            if ex.get(VIEW_ONLY_KEY):
+                return ex.get(VIEW_FRAME_KEY, "?"), f"{key}[{i}].extras"
+    for key in ("nodes", "meshes"):
+        for obj in gltf.get(key) or []:
+            name = obj.get("name") if isinstance(obj, dict) else None
+            if isinstance(name, str) and VIEW_NAME_MARK in name:
+                return "?", f"the name {name!r}"
+    return None
+
+
+def is_view_only(gltf: dict) -> bool:
+    """True if ``gltf`` carries a viewing export's mark (asset/scene/node extras, or a marked name)."""
+    return view_only_mark(gltf) is not None
+
+
+def refuse_view_only(gltf: dict, what: str) -> None:
+    """Raise ``ValueError`` if ``gltf`` is a viewing export -- the round-trip importers' one guard."""
+    mark = view_only_mark(gltf)
+    if mark is not None:
+        frame, where = mark
+        raise ValueError(
+            f"{what}: this glTF is a VIEW-ONLY export (frame {frame!r}, marked in {where}; written by "
+            f"`summon-view`) -- it is in a different coordinate frame from the kit's import path, so importing it "
+            f"would deploy a mirrored, inside-out model. Import a file from `model-gltf` / `summon-export` / "
+            f"`summon-rig-ref` instead.")
 
 
 def _mat4_colmajor(m):
@@ -157,13 +222,13 @@ def _select_anim_keys(geo, geo_id, anims, p0d5_env):
 
 # ---------------------------------------------------------------- exporter
 
-def emit_model_gltf(model: dict, clips, buf, out, *, scale: float = DEFAULT_SCALE,
-                    label_overrides=None, bone_labels: bool = True) -> dict:
-    """Emit a ``.glb`` for an ALREADY-READ model struct + PRE-DECODED animation clips -- the p0data-free core
-    of :func:`export_gltf`. Factored out so a non-p0data source (e.g. a custom summon built from local ef###
-    bytes) can reuse the kit's proven glTF writer without touching ``extract.read_model`` /
-    ``_select_anim_keys`` / ``_gltf_io.read_clip``. Writes ``out`` and returns the manifest
-    :func:`export_gltf` returns.
+def build_model_gltf(model: dict, clips, buf, *, scale: float = DEFAULT_SCALE,
+                     label_overrides=None, bone_labels: bool = True) -> tuple:
+    """Build -- but do not write -- the glTF for an ALREADY-READ model struct + PRE-DECODED animation clips:
+    ``(gltf_dict, info)``, where ``buf`` now holds the binary chunk and ``info`` is :func:`emit_model_gltf`'s
+    manifest without its ``path``. Split out of :func:`emit_model_gltf` (which is this plus the write, byte
+    for byte the same file as before the split) so a caller can add to the document before it is written --
+    the viewing export stamps it and appends its cast animation.
 
     ``clips`` is a list of ``(action_label, anim_key, folder_id, clip)`` tuples where ``clip`` is a decoded
     :func:`ff9mapkit.models._gltf_io.read_clip` struct (or None -- skipped, exactly as an unresolved clip was
@@ -305,7 +370,7 @@ def emit_model_gltf(model: dict, clips, buf, out, *, scale: float = DEFAULT_SCAL
         for sub in me["submeshes"]:
             idx = []
             for a, b2, c in sub["tris"]:
-                idx += [a, c, b2]                              # reverse winding (negate-X flips handedness)
+                idx += [a, c, b2]                              # reverse winding (negate-Y flips handedness)
             idx_acc = buf.add(idx, UNSIGNED_INT, "SCALAR", target=ELEMENT_ARRAY_BUFFER)
             prim = {"attributes": attrs, "indices": idx_acc, "mode": 4}
             if sub["material_idx"] < len(gltf_materials):
@@ -399,10 +464,8 @@ def emit_model_gltf(model: dict, clips, buf, out, *, scale: float = DEFAULT_SCAL
     if gltf_anims:
         gltf["animations"] = gltf_anims
 
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    _gltf_io.write_glb(gltf, buf.blob, out)
-    return {"geo": model["geo"], "geo_id": model["geo_id"], "path": str(out),
+    return gltf, {
+            "geo": model["geo"], "geo_id": model["geo_id"],
             "bone_labels": len(labels),
             "bones": len(bones), "meshes": len(meshes),
             "primitives": sum(len(gm["primitives"]) for gm in gltf_meshes),
@@ -412,6 +475,23 @@ def emit_model_gltf(model: dict, clips, buf, out, *, scale: float = DEFAULT_SCAL
             # keyed by folder, with the folder-owning GEO name for the CLI's provenance note)
             "donor_anims": [{"folder": f, "model": (catalog.model(f).name if catalog.model(f) else None),
                              "labels": labels} for f, labels in sorted(donor_anims.items())]}
+
+
+def emit_model_gltf(model: dict, clips, buf, out, *, scale: float = DEFAULT_SCALE,
+                    label_overrides=None, bone_labels: bool = True) -> dict:
+    """Emit a ``.glb`` for an ALREADY-READ model struct + PRE-DECODED animation clips -- the p0data-free core
+    of :func:`export_gltf`. Factored out so a non-p0data source (e.g. a custom summon built from local ef###
+    bytes) can reuse the kit's proven glTF writer without touching ``extract.read_model`` /
+    ``_select_anim_keys`` / ``_gltf_io.read_clip``. :func:`build_model_gltf` + the write: writes ``out`` and
+    returns the manifest :func:`export_gltf` returns. Arguments as in :func:`build_model_gltf`."""
+    gltf, info = build_model_gltf(model, clips, buf, scale=scale, label_overrides=label_overrides,
+                                  bone_labels=bone_labels)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _gltf_io.write_glb(gltf, buf.blob, out)
+    man = {"geo": info["geo"], "geo_id": info["geo_id"], "path": str(out)}
+    man.update((k, v) for k, v in info.items() if k not in man)
+    return man
 
 
 def export_gltf(token: str, out_path, *, anims="auto", scale: float = DEFAULT_SCALE, game=None,
@@ -555,6 +635,7 @@ def import_gltf(path, *, scale: float = DEFAULT_SCALE) -> dict:
     s = float(scale)
     from . import bone_labels as _bl
     gltf, blob = _gltf_io.read_glb(path)
+    refuse_view_only(gltf, f"cannot import {path}")
     nodes = gltf.get("nodes", [])
     skins = gltf.get("skins", [])
     if not skins:

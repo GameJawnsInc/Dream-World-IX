@@ -44,6 +44,30 @@ def _bone_names(gltf) -> list:
     return [n["name"] for n in gltf["nodes"] if re.fullmatch(r"bone\d{3}", str(n.get("name", "")))]
 
 
+# ------------------------------------------------------------------ OFFLINE: byte pins of the legacy frame
+# sha256 of the UNTEXTURED summon export and the rig reference of the synthetic container
+# tests.test_summon_compose.build_both_container(), PINNED BEFORE studies/summon-viewing-export R0 split the
+# glTF writer and fixed the textured quad fan. Neither path is the textured one, so R0 must not move a byte of
+# either: the transplant reference (summon-rig-ref) and summon-import depend on this frame staying put. The
+# TEXTURED export is deliberately not pinned -- R0 changed it on purpose (the (0,2,3) bowtie fix).
+_PIN_UNTEXTURED = "7f8f7557ed21fb66c64a53ae07fd273a12e1d7c06015bf3a721b60b128787b8e"
+_PIN_RIG_REF = "ab40cbc3a99a526d1d5b82ef812fde12f4cb0ca158209cbcdcaf8b2a0a626972"
+
+
+def test_legacy_frame_exports_are_byte_pinned(tmp_path):
+    import hashlib
+
+    from tests import test_summon_compose as TC
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(TC.build_both_container())
+    X.export_summon_glb(ef, tmp_path / "untex.glb", anims="none", textures=False)
+    X.export_rig_ref(ef, tmp_path / "rig.glb")
+    assert hashlib.sha256((tmp_path / "untex.glb").read_bytes()).hexdigest() == _PIN_UNTEXTURED
+    assert hashlib.sha256((tmp_path / "rig.glb").read_bytes()).hexdigest() == _PIN_RIG_REF
+    # and neither carries the viewing export's stamp
+    assert "view_only" not in _read_glb_json(tmp_path / "untex.glb")["asset"].get("extras", {})
+
+
 # ------------------------------------------------------------------ OFFLINE: the write guard (always runs)
 def test_guard_refuses_inside_the_repo():
     # A path derived from the installed package location is inside the git checkout -> refused (any ancestor

@@ -38,7 +38,7 @@ from pathlib import Path
 
 from .. import catalog, config, fsutil
 from . import extract, _gltf_io
-from .gltf import _icpos, _icquat, _sign_continuous, DEFAULT_SCALE
+from .gltf import _icpos, _icquat, _sign_continuous, DEFAULT_SCALE, refuse_view_only
 
 
 # ---------------------------------------------------------------- paths / disc helpers
@@ -144,7 +144,9 @@ def parse_gltf_animations(gltf: dict, blob: bytes, *, scale: float = DEFAULT_SCA
     """glTF ``animations`` -> [{"key": int|None, "label": str, "bones": {boneNum: {"rot":[(t,(x,y,z,w))],
     "pos":[(t,(x,y,z))], "scale":[(t,(x,y,z))]}}}], inverting the FF9->glTF conversion (negate-Y is an
     involution, so rotation reuses ``_icquat`` + position ``_icpos``; scale is mirror-invariant). ``key`` is
-    the routing anim key from the animation's ``extras.ff9_anim_key`` stamp (or a purely-numeric name)."""
+    the routing anim key from the animation's ``extras.ff9_anim_key`` stamp (or a purely-numeric name).
+    A VIEW-ONLY export (another coordinate frame) is refused (``gltf.refuse_view_only``)."""
+    refuse_view_only(gltf, "cannot import animations")
     nodes = gltf.get("nodes", []) or []
     s = float(scale)
     out = []

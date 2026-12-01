@@ -31,14 +31,13 @@ bind-pose verts = ``W[b] * pool_vertex`` where ``W[b]`` is bone b's WORLD transf
 pose. Skinning is rigid + run-length (``container.bone_of_vertex``) -> exactly one ``(bone, 1.0)`` weight per
 vertex, no weight solve.
 
-Coordinate convention (a documented ASSUMPTION, not itself M0-measured -- open question, not a claim): the
-PSX creature's raw (x, y, z) are used VERBATIM as FF9-model-space (x, y, z), the same convention
-``models/extract.py`` reads real models in (both Y-DOWN per ``models/gltf.py``'s own negate-Y FF9->glTF
-comment). This rests on ``m0/CALIBRATION.md``'s ``PsxToUnityPos(tx,ty,tz)=(tx,-ty,tz)`` scale-1 map (negate-Y,
-scale 1) lining up with that same negate-Y convention -- PLAUSIBLE, since that calibration was measured for
-the live world-point hybrid (a different data path), not this offline bone-local geometry. No extra
-transform is applied here; ``models/gltf.py`` applies its one uniform Y-negate + ``DEFAULT_SCALE`` bake at
-emit time, exactly as it does for every real FF9 model.
+Coordinate convention: the PSX creature's raw (x, y, z) are used VERBATIM as FF9-model-space (x, y, z), and
+``models/gltf.py`` applies its one uniform Y-negate + ``DEFAULT_SCALE`` bake at emit time, exactly as it does
+for every real FF9 model. MEASURED since (studies/summon-viewing-export/PLAN.md): for this PSX-native data
+that frame is a LEFT-RIGHT MIRROR of the game -- the plugin's world is right-handed (``det M.R = +0.997`` on
+every frame with a camera), and a single-axis negate is a reflection. The round trip (``summon-export`` /
+``summon-rig-ref`` -> skin -> ``summon-import``) keeps it on purpose, since both directions agree; a faithful
+VIEW uses ``summons.view.frame``, which pre-conditions this module's output into ``(x, -y, -z)``.
 
 Textures: :func:`adapt_model` has TWO modes.
 
@@ -158,20 +157,25 @@ def _mesh_uvs(blob: bytes, g: "container.Geom", mesh: "container.Mesh") -> List[
     return [u if u is not None else [0.0, 0.0] for u in uv]
 
 
+def _quad_fan(c: Sequence[int]) -> List[List[int]]:
+    """One face's corners -> its triangles. A quad's corners are Z-ORDERED (the PSX strip order, v0 v1
+    over v2 v3), NOT a perimeter walk, so the second triangle is ``(1, 3, 2)`` -- the winding-consistent
+    half of the GPU's own ``(1, 2, 3)``. Measured corpus-wide: creature FT4s are Z-fan winding-consistent
+    5,469:0 in UV space and 5,496:0 in 3D; ``(0, 2, 3)`` bowties every quad (opposite winding per
+    triangle, one half double-covered, a wedge uncovered). THE ONE LAW for both build paths below -- the
+    textured path split ``(0, 2, 3)`` until the viewing plan's R0 (studies/summon-viewing-export) because
+    6ed661336 fixed only this function's untextured sibling. Same fan as ``summons.repaint._face_polys``."""
+    if len(c) == 4:
+        return [[c[0], c[1], c[2]], [c[1], c[3], c[2]]]
+    return [[c[0], c[1], c[2]]]
+
+
 def _mesh_tris(blob: bytes, g: "container.Geom", mesh: "container.Mesh") -> List[List[int]]:
     """Fan-triangulate every primitive's vertex-index list (``FT4`` = 2 tris, ``FT3`` = 1 -- FORMAT.md
-    section 2.3: creatures use only these two). A quad's corners are Z-ORDERED (the PSX strip order,
-    v0 v1 over v2 v3), NOT a perimeter walk, so the second triangle is ``(1, 3, 2)`` -- the winding-
-    consistent half of the GPU's own ``(1, 2, 3)``. Measured corpus-wide: creature FT4s are Z-fan
-    winding-consistent 5,469:0 in UV space and 5,496:0 in 3D; ``(0, 2, 3)`` bowties every quad
-    (opposite winding per triangle, one half double-covered, a wedge uncovered). Same fan as
-    ``summons.repaint._face_polys``."""
+    section 2.3: creatures use only these two) through :func:`_quad_fan`."""
     tris: List[List[int]] = []
     for prim in container.iter_primitives(blob, g, mesh):
-        v = prim["v"]
-        tris.append([v[0], v[1], v[2]])
-        if len(v) == 4:
-            tris.append([v[1], v[3], v[2]])
+        tris.extend(_quad_fan(prim["v"]))
     return tris
 
 
@@ -251,10 +255,7 @@ def _adapt_meshes_textured(blob: bytes, g: "container.Geom", R_world, t_world, g
                     uvs.append([0.0, 0.0] if uv is None else [uv[0], 1.0 - uv[1]])
                     weights.append([(b, 1.0)])
                 corner.append(j)
-            tris = tris_by_part.setdefault(part, [])
-            tris.append([corner[0], corner[1], corner[2]])
-            if len(corner) == 4:
-                tris.append([corner[0], corner[2], corner[3]])
+            tris_by_part.setdefault(part, []).extend(_quad_fan(corner))
         meshes.append({
             "name": f"mesh{mi}", "verts": verts, "normals": None, "uvs": uvs,
             "submeshes": [{"material_idx": mat_of[p], "tris": tris_by_part[p]}

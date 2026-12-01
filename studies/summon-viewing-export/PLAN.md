@@ -1,6 +1,6 @@
 # Viewing a stock summon cast in Blender
 
-**Status:** PLANNED. The owner was asked whether to bring the headless host into the kit for a full-cast viewing export, and answered "Yes, plan it".
+**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1-R9 PLANNED. The owner was asked whether to bring the headless host into the kit for a full-cast viewing export, and answered "Yes, plan it", then "Yes, start R0". Decisions 1-3 and 6-11 below are still open; R0 took 4 and 5 as recommended.
 **Arc home:** `studies/summon-viewing-export/`.
 **Viewing only:** nothing here goes back into the game.
 **Evidence:** the survey's prototypes, renders and numbers are LOCAL ONLY (decoded stock art), under
@@ -22,8 +22,8 @@ The viewing survey ran 13 agents, with an adversarial verifier on every lane. It
 The survey also found three bugs in what already ships:
 
 1. **Mirror.** The summon glb is a left-right MIRROR of the game. det M.R = +0.997, and the kit negates Y only.
-2. **Bowtie.** `summons/build.py:257` splits textured quads as (0,2,3), which bowties them: 83/83 quads on ef227 and 577/577 on ef186.
-3. **Inside-out.** Creature glbs are inside-out (ef038 signed volume -2.43 and -1.72). The cause is the PSX inward front-face convention (drawn class 0.986), not the mirror. The survey's "2470/2470 disagree with NORMAL" is an artifact: these glbs carry no NORMAL (`build.py:259`).
+2. **Bowtie.** `summons/build.py:257` splits textured quads as (0,2,3), which bowties them: 83/83 quads on ef227 and 578/578 on ef186. (Fixed in R0.)
+3. **Inside-out.** Creature glbs are inside-out (ef038 signed volume -2.43 and -1.72). The cause is the PSX inward front-face convention (on ef227, 0.986 of on-screen right-hand-inward faces match a drawn primitive, against 0.082 of the others), not the mirror. The survey's "2470/2470 disagree with NORMAL" is an artifact: these glbs carry no NORMAL (`build.py:259`).
 
 Today the kit holds only the pin table (`sfxplugin.py:26-46`). The host is study code:
 - `studies/custom-summons/headless/sfx_host.py`: 1,053 lines, stdlib only;
@@ -320,7 +320,7 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
 - **G3b:** faces seen through the written camera match captured prims within 1 px: ≥98% on ef227, ≥95% on ef186. Controls:
   - the pose 6 ticks earlier scores ≤11%;
   - the legacy diag(1,-1,1) frame scores IoU ≤0.7.
-- **G3c:** ≥95% of matched faces are CCW-front. Control: the legacy frame with a mirror camera scores ≤10%.
+- **G3c:** matched faces are CCW-front at the NATIVE front-class share, not a round number. Re-derive the threshold at R3: of ef227's drawn (matched) faces only 0.753 are front-class (0.921 without screen-degenerate faces), so "≥95%" would fail correct output (R0 review). Control: the legacy frame with a mirror camera must sit far below it.
 - **G3d:** the drawn gate agrees with projection on ≥98% of ticks (Leviathan has ~244). Control: fresh() gives 35/244 and FAILS.
 
 **OWNER, BLIND CHIRALITY:**

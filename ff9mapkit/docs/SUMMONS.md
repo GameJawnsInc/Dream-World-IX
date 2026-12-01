@@ -236,6 +236,23 @@ pinned there. On such an install, use `lane = "overlay"`.
   spliced line). It is fetched fresh from *your* install at deploy time, drift-guarded against a
   known hash, and never written back into the repo.
 
+## Orientation: an exported creature is a mirror image of the game
+
+`summon-export` and `summon-rig-ref` write the creature left-right mirrored relative to what the game
+shows. The effect engine's world is right-handed; the kit's glTF conversion flips one axis, which is right
+for field and battle models but mirrors a summon. Measured, not yet confirmed with an in-game screenshot
+(`studies/summon-viewing-export/PLAN.md`).
+
+- These two commands and `summon-import` keep the frame as it is, so a rig reference and the import that
+  reads it back agree with each other. Whether a mesh skinned in Blender against the rig reference shows
+  mirrored in game has not been checked in game.
+- The coming cast viewer (`summon-view`, planned) writes a correctly handed frame instead and marks its
+  files view-only in places a Blender re-export keeps; the kit's importers refuse a marked file. Skin your
+  own creature against `summon-rig-ref`, never a view file: a new mesh exported alone from a view file's
+  armature, with Custom Properties off, carries no mark.
+- Textured exports made before the "textured summon creatures split every quad" fix carry broken quads;
+  re-export them.
+
 ## Design-risk flag — read before you invest in skinning
 
 A humanoid or vehicle mesh riding a **93-node, long-necked flyer's** skeleton poses *correctly*

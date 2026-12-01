@@ -500,6 +500,38 @@ def test_emit_model_gltf_label_overrides_and_donor_folder(tmp_path):
     assert g["animations"][0]["extras"]["ff9_anim_label"] == "23_attack"
 
 
+# sha256 of emit_model_gltf's .glb for the trig-free synthetic model below, PINNED BEFORE build_model_gltf was
+# split out of it (studies/summon-viewing-export R0). The split must not move a byte. If this fires after a
+# deliberate writer change, re-pin it in the same commit and say so; if it fires after an unrelated edit to
+# tests.test_summons_build's synthetic geom, re-pin it too.
+_EMIT_PIN = "621541ea7b85ceda7ac16c6b0018dc21aa9f707c7584c15cf2991ba2fca6a87a"
+
+
+def test_emit_model_gltf_bytes_are_pinned_across_the_build_split(tmp_path):
+    import hashlib
+
+    from ff9mapkit.summons import build as B
+    from tests import test_summons_build as TB
+    blob, g = TB._synthetic_geom()
+    model = B.adapt_model(blob, g, geo="PIN", geo_id=7)
+    clip = {"name": "c0", "sample_rate": 15.0, "length": 0.2,
+            "bones": {"bone000": {"rot": [(0.0, (0.0, 0.0, 0.0, 1.0)), (0.1, (0.0, 0.6, 0.0, 0.8)),
+                                           (0.2, (0.0, 0.0, 0.6, 0.8))],
+                                  "pos": [(0.0, (0.0, 0.0, 0.0)), (0.1, (10.0, 20.0, 30.0)),
+                                          (0.2, (5.0, -5.0, 0.0))]}}}
+    out = tmp_path / "emit.glb"
+    man = gltf.emit_model_gltf(model, [("c0", 0, 7, clip)], _gltf_io.GltfBuffer(), out)
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == _EMIT_PIN
+    assert list(man)[:3] == ["geo", "geo_id", "path"] and man["path"] == str(out)
+    # build_model_gltf is the same document, unwritten
+    buf = _gltf_io.GltfBuffer()
+    doc, info = gltf.build_model_gltf(model, [("c0", 0, 7, clip)], buf)
+    again = tmp_path / "again.glb"
+    _gltf_io.write_glb(doc, buf.blob, again)
+    assert again.read_bytes() == out.read_bytes()
+    assert "path" not in info and {k: v for k, v in man.items() if k != "path"} == info
+
+
 def test_export_gltf_equals_emit_from_predecoded_clips(tmp_path):
     """THE seam (game-gated): the public export_gltf(token) must be BYTE-IDENTICAL to emit_model_gltf(model,
     clips, buf) fed clips resolved the exact way the wrapper resolves them (read_model + p0data5
