@@ -3,7 +3,8 @@
 **Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
 there with zero errors, native projects included, no shim. **It RUNS on a separate game copy**: the core harness suite passes 15 of
 15 there, eleven deployed forks behave exactly as on the current engine, and the world map loads, walks and hands
-back to a field the same way. No human has played it, and co-op has not run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+back to a field the same way, and two copies of it pair in co-op. No human has played it, and only the co-op pairing
+smoke has run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -44,6 +45,7 @@ Memoria features. The new base is `c716e1fa`.
 | Fork probe, 11 Dali forks, rebased vs current | 0 differences (after a repeat on each side) |
 | Install files changed by all the bench runs | 0 of 16,660 |
 | World probe, rebased vs current | world loads, 207 of 208 heights equal, walks at 4 spots, return to a field |
+| Two-game co-op smoke | 13 of 13 on both engines, twice each |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -144,7 +146,14 @@ result mean anything; two things would have been misread without it.
   world reset; a walker there cannot move. The probe teleports to land. Anything else that walks out of 6603 needs
   the same, or a new arrival point.
 
-Also not run: the story-trace sessions, anything co-op, the summon and Fort Condor benches, and a human at the
+- **Two-game co-op smoke** (`tools/harness/duo.py --smoke`; on the rebased engine `engine_root.py duo --mods -- --smoke`,
+  host from `C:/gd/ff9-inst/rebased`, guest from `rebased-guest`). 13 of 13 on both engines, twice each: private
+  relay and bridges up, each game takes its role from its own ini, both connect, the guest pairs on field 250, each
+  side spawns the other's ghost, the state mirror arms, and the guest reads the host's story byte. Zero exceptions.
+  One log line changed order between the first pair of runs (the guest's pairing autosave: declined once then
+  written, versus written at once); the repeat showed the rebased engine doing both, so it is timing.
+
+Also not run: the story-trace sessions, every co-op bench past the pairing smoke, the summon and Fort Condor benches, and a human at the
 controls.
 
 ## Known gaps
@@ -187,9 +196,9 @@ controls.
 3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
    different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
    OUR rebased engine, and its mods were built for the old one).
-4. ~~The core suite, a fork A/B and a world-map A/B there~~ done, all equal to the current engine bar one height
-   that is upstream's own change. Still owed before the pin moves: a story-trace segment (fork vs stock, key for key), the duo
-   co-op smoke (`tools/harness/duo.py` needs to take an `EngineRoot` for both roles), then owner playtests and the
-   two-PC proofs.
+4. ~~The core suite, a fork A/B, a world-map A/B and the two-game co-op pairing smoke there~~ done, all equal to the
+   current engine bar one height that is upstream's own change. Still owed before the pin moves: the co-op benches
+   past pairing (dialogue, battle, world follow), a story-trace segment (fork vs stock, key for key), then owner
+   playtests and the two-PC proofs.
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.

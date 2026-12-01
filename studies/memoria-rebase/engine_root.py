@@ -4,6 +4,7 @@
     py engine_root.py verify   [--root R] [--output O] [--mods]
     py engine_root.py boot     [--root R] [--output O] [--mods] [--field N]   # harness smoke test on that engine
     py engine_root.py play     [--root R] [--output O] [--mods] -- <play.py arguments>   # a scenario or --suite on it
+    py engine_root.py duo      [--root R] [--output O] [--mods] -- <duo.py arguments>    # two paired games on it
     py engine_root.py teardown [--root R]
 
 An ordinary instance root (tools/harness/instance.py) JUNCTIONS StreamingAssets, the root FF9_Data and x64's Managed and
@@ -137,9 +138,26 @@ def play(root, output, mods: bool, rest) -> int:
     return play_py.main([*rest, "--instance", str(root)])
 
 
+def duo(root, output, mods: bool, rest) -> int:
+    """tools/harness/duo.py (two paired games) with BOTH roles on this engine: the host from ``root``, the guest from
+    ``<root>-guest`` (built the same way on first use). Every other argument is passed through."""
+    import harness.duo as duo_py
+    import harness.instance as hi
+
+    class Bound(EngineRoot):
+        def __init__(self, r, **kw):
+            super().__init__(r, output, mods=mods, **kw)
+
+    hi.Instance = duo_py.Instance = Bound
+    guest = Path(str(root) + "-guest")
+    for r in (root, guest):
+        Bound(r).ensure()
+    return duo_py.main([*rest, "--host", str(root), "--guest", str(guest)])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("verb", choices=("ensure", "verify", "boot", "play", "teardown", "plan"))
+    ap.add_argument("verb", choices=("ensure", "verify", "boot", "play", "duo", "teardown", "plan"))
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--output", default=str(OUTPUT))
     ap.add_argument("--mods", action="store_true")
@@ -147,6 +165,8 @@ def main(argv=None) -> int:
     a, rest = ap.parse_known_args(argv)
     if a.verb == "play":
         return play(a.root, a.output, a.mods, [x for x in rest if x != "--"])
+    if a.verb == "duo":
+        return duo(a.root, a.output, a.mods, [x for x in rest if x != "--"])
     if rest:
         ap.error(f"unrecognised arguments: {rest}")
     er = EngineRoot(a.root, a.output, mods=a.mods)
