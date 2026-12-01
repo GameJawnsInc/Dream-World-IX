@@ -246,6 +246,37 @@ def test_capture_reuses_a_matching_capture_and_recaptures_otherwise(tmp_path, mo
     assert len(calls) == 3
 
 
+def test_capture_with_props_records_them_and_reuses_only_a_props_capture(tmp_path, monkeypatch):
+    from ff9mapkit.sfxhost import child
+    monkeypatch.setattr(ST, "stage", lambda game, cache=None: _Staged())
+    calls = []
+
+    def run(blob, effnum, staged, **kw):
+        calls.append((kw.get("props"), kw.get("keep_prims")))
+        rows = SY.orbit_rows(6)
+        SY.prims(rows, {i: [(1, b"\x00\x00\x00\x24" + bytes(24))] for i in range(len(rows))})
+        res = dict(SY.result(rows, effect=effnum), plugin_sha256=staged.sha256)
+        if kw.get("props"):
+            res.update(SY.props(rows, container=blob))
+        return res
+    monkeypatch.setattr(child, "run", run)
+    game = tmp_path / "game"
+    game.mkdir()
+    kw = dict(game=game, out=tmp_path / "o", container=b"stock bytes" * 4, container_source="test")
+    _p, plain, _r = CAST.capture_effect(227, **kw)
+    assert plain.arena is None and calls[-1] == (False, False)
+    _p, cap, reused = CAST.capture_effect(227, props=True, **kw)
+    assert not reused and calls[-1][0] is True, "a capture without props is not reused for props"
+    assert all(getattr(cap, t) is not None for t in CAP.PROP_TABLES)
+    _p, again, reused = CAST.capture_effect(227, props=True, **kw)
+    assert reused and len(calls) == 2 and again.vram_sha == cap.vram_sha
+    # a build without the prop pins captures without them, and says so
+    said = []
+    monkeypatch.setattr(CAST, "props_pinned", lambda sha: False)
+    CAST.capture_effect(227, props=True, reuse=False, progress=said.append, **kw)
+    assert calls[-1][0] is False and any("no measured prop offsets" in s for s in said)
+
+
 def test_capture_refuses_a_run_whose_camera_fails_its_self_check(tmp_path, monkeypatch):
     rows = SY.orbit_rows(10)
     for r in rows:

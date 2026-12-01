@@ -3,6 +3,7 @@ files, reuse, and the camera self-check, on synthetic runs (``tests/_sfxcast_syn
 from __future__ import annotations
 
 import json
+import struct
 import zipfile
 
 import pytest
@@ -275,3 +276,261 @@ def test_a_creature_capture_is_reused_only_for_what_it_holds():
     assert "host" in cap.manifest["pin"] and "data_anchor" in cap.manifest["pin"]["host"]
     assert not CAP.matches(CAP.Capture(dict(cap.manifest, pin=dict(cap.manifest["pin"], host={})), cap.camera,
                                        cap.summon, cap.bones, None, _CONTAINER), **kw)
+
+
+# =========================================================== the prop tables (minor 2)
+_PCONTAINER = bytes(range(256)) * 4
+_PCSHA = __import__("hashlib").sha256(_PCONTAINER).hexdigest()
+
+
+def _prop_result(n=6):
+    rows = SY.orbit_rows(n)
+    SY.prims(rows, {i: [(10 + i, b"\x00\x00\x00\x24" + bytes(24)), (3, b"\x00\x00\x00\x2c" + bytes(28))]
+                    for i in range(len(rows))})
+    res = SY.result(rows)
+    res.update(SY.props(rows, container=_PCONTAINER))
+    return res
+
+
+def _prop_cap(res=None, **kw):
+    return CAP.build(res or _prop_result(), container_sha256=_PCSHA, container_source="synthetic",
+                     kit_version="test", container=_PCONTAINER, **kw)
+
+
+def test_the_prop_tables_round_trip_byte_for_byte(tmp_path):
+    cap = _prop_cap()
+    assert cap.manifest["minor"] == 2 and all(t in cap.manifest["tables"] for t in CAP.PROP_TABLES)
+    p = CAP.write(cap, tmp_path / "x.ff9cast")
+    back = CAP.read(p)
+    for name in ("arena", "prim_off", "gaps", "effslots", "geoms", "vram_ops", "uploads", "vram_sha"):
+        assert getattr(back, name) == getattr(cap, name), name
+    assert CAP.write(back, tmp_path / "y.ff9cast").read_bytes() == p.read_bytes()
+    # what the run recorded, as the tables hold it
+    assert back.arena[0] == {"start": SY.HALVES[0], "cursor": 40 + 64 + 16, "view_pre": 0x80123456,
+                             "view": 0x80123456}
+    assert back.prim_off[:2] == [40, 72] and len(back.prim_off) == len(back.prims)
+    assert (0, 8, SY.PROP_MATRIX) in back.gaps
+    stale = [s for s in back.effslots if s["slot"] == 7][0]
+    live = [s for s in back.effslots if s["slot"] == 3][0]
+    assert (live["m_off"], live["m"], live["geom"]) == (8, None, 0)
+    assert (stale["m_off"], stale["m"], stale["anchor"]) == (-1, ([2048] * 9, [1, 2, 3]), None)
+    assert back.geoms == [{"enc": SY.GEOM_ENC, "head": SY.GEOM_HEAD, "pool": SY.GEOM_POOL, "nv": [3]}]
+
+
+def test_a_load_from_the_container_keeps_its_offset_and_any_other_one_copy_of_its_bytes():
+    cap = _prop_cap()
+    loads = [op for op in cap.vram_ops if op[3] == "load"]
+    assert [(op[5], op[6]) for op in loads] == [(16, -1), (-1, 0), (-1, 0)], "sliced / upload / the same upload"
+    assert cap.uploads == [SY.UPLOAD]
+    assert [op[2] for op in cap.vram_ops] == ["play", "play", "update", "walk", "walk", "update", "camera"]
+    # no container embedded: every load is an upload
+    nocont = CAP.build(_prop_result(), container_sha256=_PCSHA, container_source="s", kit_version="t")
+    assert all(op[5] == -1 for op in nocont.vram_ops) and len(nocont.uploads) == 2
+
+
+@pytest.mark.parametrize("damage, needle", [
+    ("prim_off short", "arena offsets for"), ("effslot geom", "names camera row"),
+    ("vram op past the container", "past the embedded container"), ("gaps torn", "broken gap record"),
+    ("vram_sha short", "32 bytes per camera row"), ("geom pool", "disagree"), ("missing table", "but not all"),
+])
+def test_a_damaged_prop_table_is_refused(tmp_path, damage, needle):
+    import struct
+    cap = _prop_cap()
+    p = CAP.write(cap, tmp_path / "x.ff9cast")
+    if damage == "prim_off short":
+        _rewrite_entry(p, "prim_off.bin", struct.pack("<%di" % (len(cap.prim_off) - 1), *cap.prim_off[:-1]))
+        man = CAP.read.__globals__["json"].loads(zipfile.ZipFile(p).read("manifest.json"))
+        man["tables"]["prim_off"]["rows"] -= 1
+        _rewrite_entry(p, "manifest.json", json.dumps(man).encode())
+    elif damage == "effslot geom":
+        bad = [dict(s, geom=5) for s in cap.effslots]
+        _rewrite_entry(p, "effslots.bin", CAP._pack_effslots(bad))
+    elif damage == "vram op past the container":
+        ops = [op if op[5] < 0 else op[:5] + (len(_PCONTAINER) - 4,) + op[6:] for op in cap.vram_ops]
+        _rewrite_entry(p, "vram_ops.bin", CAP._pack_vram_ops(ops))
+    elif damage == "gaps torn":
+        data = zipfile.ZipFile(p).read("gaps.bin")
+        _rewrite_entry(p, "gaps.bin", data[:-3])
+    elif damage == "vram_sha short":
+        _rewrite_entry(p, "vram_sha.bin", b"".join(cap.vram_sha)[:-1])
+    elif damage == "geom pool":
+        _rewrite_entry(p, "geoms.bin", CAP._pack_geoms([dict(cap.geoms[0], pool=cap.geoms[0]["pool"] + bytes(8))]))
+    else:
+        with zipfile.ZipFile(p) as zf:
+            entries = {n: zf.read(n) for n in zf.namelist()}
+        man = json.loads(entries["manifest.json"])
+        del man["tables"]["uploads"]
+        entries["manifest.json"] = json.dumps(man).encode()
+        with zipfile.ZipFile(p, "w") as zf:
+            for n, d in entries.items():
+                zf.writestr(n, d)
+    with pytest.raises(CAP.CaptureError, match=needle):
+        CAP.read(p)
+
+
+def test_a_prop_run_must_be_whole():
+    res = _prop_result()
+    del res["rows"][3]["arena"]
+    with pytest.raises(CAP.CaptureError, match="prop columns are missing"):
+        _prop_cap(res)
+    res = _prop_result()
+    res["rows"][2]["prim_offs"] = res["rows"][2]["prim_offs"][:-4]
+    with pytest.raises(CAP.CaptureError, match="arena offsets for"):
+        _prop_cap(res)
+    res = _prop_result()
+    del res["vram_log"]
+    with pytest.raises(CAP.CaptureError, match="VRAM log"):
+        _prop_cap(res)
+    res = _prop_result()
+    res["rows"][4]["effslots"][0]["geom"] = 3
+    with pytest.raises(CAP.CaptureError, match="GEOM the run did not return"):
+        _prop_cap(res)
+
+
+def test_a_prop_capture_is_reused_only_with_its_props_and_its_vram_fill():
+    cap = _prop_cap()
+    kw = dict(container_sha256=_PCSHA, plugin_sha256=cap.manifest["plugin_sha256"], roll=0, caster="player",
+              creature=False)
+    assert CAP.matches(cap, **dict(kw, props=True)) and CAP.matches(cap, **dict(kw, prims=True))
+    assert not CAP.matches(_cap(), **dict(kw, container_sha256="ab" * 32, props=True)), "no prop tables"
+    assert not CAP.matches(cap, **dict(kw, props=True, vram_fill=0x00FF)), "another starting VRAM"
+    # the prop pins are part of the identity: a corrected eff-slot offset re-captures
+    assert "effarr" in cap.manifest["pin"]["host"]
+
+
+def test_unread_arena_values_and_distinct_slot_fields_round_trip(tmp_path):
+    res = _prop_result()
+    r1 = res["rows"][1]
+    r1["arena"] = {"start": None, "cursor": None, "view_pre": 0x80000001, "view": 0x80000002}
+    r1["gaps"] = b""                                              # with no cursor a tick holds no gap...
+    for s in r1["effslots"]:
+        s["m_off"] = None                                         # ...and places no slot matrix
+    r1["effslots"][0].update(shade=2, drawoff=7, slice=9, parent_bone=255)
+    res["rows"][2]["arena"]["view"] = None
+    back = CAP.read(CAP.write(_prop_cap(res), tmp_path / "x.ff9cast"))
+    assert back.arena[1] == {"start": None, "cursor": None, "view_pre": 0x80000001, "view": 0x80000002}
+    assert (back.arena[2]["view_pre"], back.arena[2]["view"]) == (0x80123456, None)
+    s = [x for x in back.effslots if (x["row"], x["slot"]) == (1, 3)][0]
+    assert (s["shade"], s["drawoff"], s["slice"], s["parent_bone"], s["m_off"]) == (2, 7, 9, 255, -1)
+
+
+def _edit_manifest(p, f):
+    man = json.loads(zipfile.ZipFile(p).read("manifest.json"))
+    f(man)
+    _rewrite_entry(p, "manifest.json", json.dumps(man).encode())
+
+
+def _ops_raw(cap, k, **change):
+    """The vram_ops table with op ``k``'s raw fields changed -- bypassing the packer, as a damaged file would."""
+    out = bytearray()
+    for i, (seq, row, ph, kind, args, src, up) in enumerate(cap.vram_ops):
+        v = {"seq": seq, "row": row, "phase": CAP.PHASES.index(ph), "kind": CAP.KINDS.index(kind), "args": args,
+             "src": src, "up": up}
+        if i == k:
+            v.update(change)
+        out += struct.pack(CAP.VRAM_OP_FMT, v["seq"], v["row"], v["phase"], v["kind"], *v["args"], v["src"], v["up"])
+    return bytes(out)
+
+
+def _move_at(cap):
+    return next(i for i, op in enumerate(cap.vram_ops) if op[3] == "move")
+
+
+def _first_live(cap):
+    return next(i for i, s in enumerate(cap.effslots) if s["m_off"] >= 0)
+
+
+def _set_gaps(p, gaps):
+    _rewrite_entry(p, "gaps.bin", CAP._pack_gaps(gaps))
+    _edit_manifest(p, lambda m: m["tables"]["gaps"].update(rows=len(gaps)))
+
+
+_PROP_DAMAGE = {
+    "gap past the cursor": (lambda p, c: _set_gaps(p, [(0, c.arena[0]["cursor"] - 4, bytes(8))]),
+                            "past its tick's arena cursor"),
+    "gap at an unread cursor": (lambda p, c: _rewrite_entry(
+        p, "arena.bin", CAP._pack_arena([dict(c.arena[0], cursor=None)] + c.arena[1:])),
+        "past its tick's arena cursor"),
+    "gap row": (lambda p, c: _set_gaps(p, [(len(c.camera), 0, bytes(1))]), "broken gap record"),
+    "effslot row": (lambda p, c: _rewrite_entry(
+        p, "effslots.bin", CAP._pack_effslots([dict(s, row=len(c.camera)) for s in c.effslots])), "names camera row"),
+    "effslot matrix past the cursor": (lambda p, c: _rewrite_entry(p, "effslots.bin", CAP._pack_effslots(
+        [dict(s, m_off=c.arena[s["row"]]["cursor"] - 16) if i == _first_live(c) else s
+         for i, s in enumerate(c.effslots)])), "outside its tick's arena"),
+    "effslot matrix offset below -1": (lambda p, c: _rewrite_entry(p, "effslots.bin", CAP._pack_effslots(
+        [dict(s, m_off=-2) for s in c.effslots])), "outside its tick's arena"),
+    "vram op row": (lambda p, c: _rewrite_entry(p, "vram_ops.bin", _ops_raw(c, 0, row=len(c.camera))),
+                    "broken VRAM op record"),
+    "vram op row below -1": (lambda p, c: _rewrite_entry(p, "vram_ops.bin", _ops_raw(c, 0, row=-2)),
+                             "broken VRAM op record"),
+    "vram op upload": (lambda p, c: _rewrite_entry(p, "vram_ops.bin", _ops_raw(c, 1, up=len(c.uploads))),
+                       "broken VRAM op record"),
+    "vram op phase byte": (lambda p, c: _rewrite_entry(p, "vram_ops.bin", _ops_raw(c, 0, phase=len(CAP.PHASES))),
+                           "broken VRAM op record"),
+    "vram op kind byte": (lambda p, c: _rewrite_entry(p, "vram_ops.bin", _ops_raw(c, 0, kind=len(CAP.KINDS))),
+                          "broken VRAM op record"),
+    "hostile move dims": (lambda p, c: _rewrite_entry(
+        p, "vram_ops.bin", _ops_raw(c, _move_at(c), args=(0, 0, -2048, 1024, 0, 0))), "more than VRAM holds"),
+    "arena rows short": (lambda p, c: (
+        _rewrite_entry(p, "arena.bin", CAP._pack_arena(c.arena[:-1])),
+        _edit_manifest(p, lambda m: m["tables"]["arena"].update(rows=len(c.arena) - 1))), "arena table has"),
+    "arena cursor implausible": (lambda p, c: _rewrite_entry(
+        p, "arena.bin", CAP._pack_arena([dict(c.arena[0], cursor=(4 << 20) + 1)] + c.arena[1:])), "implausible"),
+    "upload torn": (lambda p, c: _rewrite_entry(p, "uploads.bin", CAP._pack_uploads(c.uploads)[:-1]), "torn upload"),
+    "vram fill a string": (lambda p, c: _edit_manifest(p, lambda m: m.update(vram_fill="0")), "not a halfword"),
+    "vram fill a float": (lambda p, c: _edit_manifest(p, lambda m: m.update(vram_fill=1.5)), "not a halfword"),
+    "vram fill a bool": (lambda p, c: _edit_manifest(p, lambda m: m.update(vram_fill=True)), "not a halfword"),
+    "vram fill too wide": (lambda p, c: _edit_manifest(p, lambda m: m.update(vram_fill=0x10000)), "not a halfword"),
+}
+
+
+@pytest.mark.parametrize("damage", sorted(_PROP_DAMAGE))
+def test_every_prop_bound_read_checks_refuses_a_damaged_file(tmp_path, damage):
+    cap = _prop_cap()
+    p = CAP.write(cap, tmp_path / "x.ff9cast")
+    CAP.read(p)                                                   # the undamaged file reads
+    edit, needle = _PROP_DAMAGE[damage]
+    edit(p, cap)
+    with pytest.raises(CAP.CaptureError, match=needle):
+        CAP.read(p)
+
+
+def _build_refuses(edit, needle):
+    res = _prop_result()
+    edit(res)
+    with pytest.raises(CAP.CaptureError, match=needle):
+        _prop_cap(res)
+
+
+def test_build_refuses_what_read_would_refuse():
+    cur = _prop_result()["rows"][1]["arena"]["cursor"]
+    _build_refuses(lambda r: r["geoms"][0].update(nv=[4]), "disagree")
+    _build_refuses(lambda r: r["rows"][1].update(gaps=struct.pack("<iI", cur - 4, 8) + bytes(8)),
+                   "past its tick's arena cursor")
+    _build_refuses(lambda r: r["rows"][1].update(gaps=struct.pack("<iI", -1, 1) + bytes(1)),
+                   "past its tick's arena cursor")
+    _build_refuses(lambda r: r["rows"][1]["effslots"][0].update(m_off=cur - 16), "outside its tick's arena")
+    _build_refuses(lambda r: r["rows"][1]["arena"].update(cursor=None), "past its tick's arena cursor")
+    for field, v in (("shade", 1 << 16), ("drawoff", -1), ("slice", 1 << 16), ("parent_bone", 256), ("slot", 256)):
+        _build_refuses(lambda r, f=field, v=v: r["rows"][1]["effslots"][0].update({f: v}), "outside what a capture")
+    _build_refuses(lambda r: r["vram_log"].append((7, 2, "update", "move", (0, 0, 2048, 1024, 0, 0), None)),
+                   "more than VRAM holds")
+    _build_refuses(lambda r: r["vram_log"].append((7, len(r["rows"]), "update", "store", (0, 0, 1, 1, 0, 0), None)),
+                   "does not know")
+    _build_refuses(lambda r: r["vram_log"].append((7, 2, "update", "store", (1 << 31, 0, 1, 1, 0, 0), None)),
+                   "outside what a capture")
+    _build_refuses(lambda r: r["rows"][3].update(vram_sha="zz" * 32), "not hex")
+
+
+def test_the_prop_pins_are_the_capture_identity(monkeypatch):
+    from ff9mapkit import sfxplugin
+    from ff9mapkit.sfxhost.memory import PROP_KEYS
+    cap = _prop_cap()
+    sha = cap.manifest["plugin_sha256"]
+    assert set(cap.manifest["pin"]["host"]) == set(PROP_KEYS) | {"seed"}
+    kw = dict(container_sha256=_PCSHA, plugin_sha256=sha, roll=0, caster="player", creature=False, props=True)
+    assert CAP.matches(cap, **kw)
+    pin = sfxplugin.PINNED_BUILDS[sha]
+    monkeypatch.setitem(sfxplugin.PINNED_BUILDS, sha,
+                        dict(pin, host=dict(pin["host"], data_geom=pin["host"]["data_geom"] + 4)))
+    assert not CAP.matches(cap, **kw), "a corrected GEOM offset re-captures"

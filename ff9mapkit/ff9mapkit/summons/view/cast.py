@@ -51,6 +51,14 @@ def creature_pinned(plugin_sha256: str) -> bool:
     return all(k in host for k in CREATURE_KEYS)
 
 
+def props_pinned(plugin_sha256: str) -> bool:
+    """Whether the pinned plugin build has the prop offsets measured (``sfxhost.memory.PROP_KEYS``)."""
+    from ... import sfxplugin
+    from ...sfxhost.memory import PROP_KEYS
+    host = (sfxplugin.PINNED_BUILDS.get(plugin_sha256) or {}).get("host") or {}
+    return all(k in host for k in PROP_KEYS)
+
+
 def remake_command(cap) -> str:
     """The ``summon-view make`` that captures this run again: its effect, roll, caster and -- for an edited
     container -- its ``--from`` file (a stock one is re-read from the install)."""
@@ -96,11 +104,13 @@ def creature_bone_count(container: bytes) -> Optional[int]:
 def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = None,
                    container_source: Optional[str] = None, roll: int = 0, caster: str = "player",
                    timeout: float = 300.0, cache=None, reuse: bool = True, prims: bool = False,
+                   props: bool = False,
                    progress: Optional[Callable[[str], None]] = None) -> Tuple[Path, "CAP.Capture", bool]:
     """Capture ``effect`` -> ``(capture path, capture, reused)``. The capture holds the camera, the
     creature (when the container has one) and the container itself; ``prims`` also keeps every primitive
-    (the gates). Raises :class:`CastError` (a refusal or a run that did not finish) or
-    ``sfxhost.stage.HostRefused``."""
+    (the gates); ``props`` also records the effect's props (the arena, the eff slots and their GEOMs, the
+    VRAM log -- ``sfxhost.capture``'s minor-2 tables; it keeps the primitives too). Raises
+    :class:`CastError` (a refusal or a run that did not finish) or ``sfxhost.stage.HostRefused``."""
     from ... import __version__
     from ...sfxhost import child, stage
     say = progress or (lambda msg: None)
@@ -118,18 +128,21 @@ def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = 
     if nb is not None and not creature_pinned(staged.sha256):
         say("this plugin build has no measured creature offsets: capturing the camera only")
         nb = None
+    if props and not props_pinned(staged.sha256):
+        say("this plugin build has no measured prop offsets: capturing without the props")
+        props = False
     if reuse and path.is_file():
         try:
             old = CAP.read(path)
             if CAP.matches(old, container_sha256=sha, plugin_sha256=staged.sha256, roll=roll, caster=caster,
-                           creature=nb if nb is not None else False, prims=prims):
+                           creature=nb if nb is not None else False, prims=prims or props, props=props):
                 say("reusing the capture %s" % path.name)
                 return path, old, True
         except CAP.CaptureError:
             pass                                                # unreadable or older schema: capture again
     say("playing ef%03d through the plugin (roll %d, %s caster)" % (effect, roll, caster))
     res = child.run(container, effect, staged, roll=roll, caster=caster, timeout=timeout,
-                    progress=lambda f: say("  frame %d" % f), bone_count=nb, keep_prims=prims)
+                    progress=lambda f: say("  frame %d" % f), bone_count=nb, keep_prims=prims, props=props)
     if res.get("outcome") != "ok":
         why = res.get("refused") or "; ".join(res.get("stderr_tail") or []) or "no detail"
         raise CastError("the plugin run of ef%03d ended %s: %s" % (effect, res.get("outcome"), why))
