@@ -28,7 +28,8 @@ second folder would either vanish or erase the first folder's entrances, so :fun
 folder of the stack already holds them and names the folder to use.
 
 :func:`place` runs the plan through ``entrance.author_entrance`` -- the one writer; nothing here writes a byte.
-:func:`deployed` reads a folder's landmarks back out of its dispatchers.
+:func:`deployed` reads a folder's landmarks back out of its dispatchers, and :func:`remove` takes one back out:
+the trigger function from every dispatcher and language, the event bits from its tiles, its name from the table.
 """
 from __future__ import annotations
 
@@ -154,9 +155,15 @@ def _owner_conflict(mod_folder: str, game=None) -> list:
     except config.ConfigError:
         return []
     out = []
+    mine = Path(str(mod_folder))
     for folder in stack(game):
         if folder.lower() == str(mod_folder).lower():
             continue
+        try:                                             # the same folder, spelled as a path
+            if mine.is_absolute() and mine.resolve() == (root / folder).resolve():
+                continue
+        except OSError:
+            pass
         has_eb = any((root / folder / _EB_WORLD / "us").glob("*.eb.bytes")) \
             if (root / folder / _EB_WORLD / "us").is_dir() else False
         try:
@@ -323,6 +330,197 @@ def place(at, enters: int, *, mod_folder: str, dry_run: bool = False, skip_mirro
     p = plan(at, enters, mod_folder=mod_folder, **kw)
     info = EN.author_entrance(dry_run=dry_run, skip_mirror=skip_mirror, **p["kwargs"])
     return {"plan": p, "info": info}
+
+
+# ---------------------------------------------------------------- taking one back out
+def _find(mod_folder, *, at=None, name=None, game=None) -> dict:
+    rows = deployed(mod_folder, game=game)
+    if name is not None:
+        want = " ".join(str(name).split())
+        hits = [r for r in rows if r.get("name") == want and r["route"] == "direct"]
+        if not hits:
+            raise LandmarkRefused(f"{mod_folder} holds no landmark named \"{want}\" (world-landmark --list shows "
+                                  "what it holds)")
+    else:
+        cell = cell_for(at)
+        hits = [r for r in rows if r["cell"] == cell]
+        if not hits:
+            raise LandmarkRefused(f"{mod_folder} holds no landmark in cell {cell} (world point {at[0]:g}, "
+                                  f"{at[1]:g}); world-landmark --list shows what it holds")
+    if len(hits) > 1:
+        raise LandmarkRefused(f"{len(hits)} landmarks match ({', '.join(str(r['cell']) for r in hits)}): name the "
+                              "one to remove by --at, a point in its cell")
+    return hits[0]
+
+
+def _free_name(mod_folder, case: int, *, game=None, dry_run: bool = False) -> list:
+    """Give a nameplate case's slot back in every language's name table: the slot reads the '?' placeholder again,
+    trailing placeholders past the stock table are dropped, and a table left exactly as stock ships it is DELETED
+    (an override that says nothing new would only shadow another folder's). Returns the paths changed."""
+    from .. import dialogue
+    from ..fsutil import atomic_write_text
+    from .navimap import EXTEND_PLACEHOLDER, WORLD_TEXT_BLOCK
+    root = config.find_mod_root(config.find_game_path(game), mod_folder)
+    layout = config.ModLayout(root)
+    changed = []
+    for lang in config.LANGS:
+        dest = Path(layout.mes_path(lang, WORLD_TEXT_BLOCK))
+        if not dest.is_file():
+            continue
+        body = dest.read_text(encoding="utf-8")
+        t0 = dialogue.parse_mes(body).get(0)
+        if t0 is None or not t0.text:
+            continue
+        text = t0.text
+        cut = text.find("]") + 1 if text.startswith("[TBLE=") else 0
+        entries = text[cut:].split("\n")
+        if case >= len(entries):
+            continue
+        stock = dialogue.extract_field_mes(9000, lang=lang, game=game, zone_id=WORLD_TEXT_BLOCK)
+        n_stock = 61
+        if stock:
+            s0 = dialogue.parse_mes(stock).get(0)
+            if s0 is not None and s0.text:
+                st = s0.text
+                n_stock = len(st[st.find("]") + 1 if st.startswith("[TBLE=") else 0:].split("\n"))
+        entries[case] = EXTEND_PLACEHOLDER
+        while len(entries) > n_stock and entries[-1].strip() in ("", "?"):
+            entries.pop()
+        new_body = body.replace(text, text[:cut] + "\n".join(entries), 1)
+        if new_body == body:
+            continue
+        changed.append(dest)
+        if dry_run:
+            continue
+        if stock is not None and new_body == stock:
+            dest.unlink()
+        else:
+            atomic_write_text(dest, new_body, newline="\n")
+    return changed
+
+
+def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, dry_run: bool = False,
+           skip_mirror: bool = False, disc: int = 1, game=None) -> dict:
+    """Take a landmark back out of ``mod_folder``: its trigger function from every world dispatcher and language
+    (``eb.edit.remove_function``, the inverse of the add that placed it), the event bits from its trigger tiles,
+    and its name from the name table. Found by ``at`` (a world point in its cell) or by ``name``.
+
+    * A dispatcher file left exactly as stock ships it is DELETED: a stock copy in a mod folder would only shadow
+      another folder's entrances.
+    * Each trigger tile goes back to stock's own IDALL where the tile is still stock's triangle (so its AREA is
+      the one stock gave it), else it keeps its area and loses only the event bits. The ground's shape is never
+      touched; the cleared override is written through the one writer and mirrored to disc 4.
+    * The save's "visited" bit for a named place stays in the save: it is the player's history, not the mod's.
+
+    REFUSED: a landmark placed through ``world-entrance``'s switch surgery (a repointed stock case -- restore the
+    dispatcher backups it printed); and a block that also carries a building, unless ``keep_building`` -- the
+    building's footprint was cut into the ground and stamped impassable, and what stood there before is not on
+    record, so the entrance can go and the building stay as scenery, but the two cannot be told apart to take
+    both. Returns ``{"row", "dispatchers", "deleted", "tiles", "names", "words", "dry_run"}``."""
+    from ..eb import edit as E
+    from ..eb.model import EbScript
+    from . import discmirror as DM
+    from . import entrance as EN
+    from . import extract as W
+    from . import mesh as M
+    if (at is None) == (name is None):
+        raise LandmarkRefused("name the landmark to remove: --at WX,WZ (a point in its cell) or --name")
+    row = _find(mod_folder, at=at, name=name, game=game)
+    cell, event = row["cell"], row["event"]
+    tag = EN.pack_cell_tag(cell[0], cell[1], event)
+    bx, by = row["block"]
+    if row["route"] == "stock" and row.get("enters") is None:
+        raise LandmarkRefused(
+            f"the entrance in cell {cell} rides dispatch case {row.get('case')}, which is no stock place's: it was "
+            "placed through world-entrance's switch surgery, which also rewrote the dispatchers' AREA switch. "
+            "Restore the dispatcher backups that placement printed (backups/world-entrance) to take it out.")
+    root = config.find_game_path(game)
+    has_building = M.deployed_override(mod_folder, bx, by, disc=disc, part="Object", game=game) is not None
+    if has_building and not keep_building:
+        raise LandmarkRefused(
+            f"block ({bx}, {by}) also carries a building in {mod_folder} (an Object override). Its footprint was cut "
+            "into the ground and stamped impassable, and what stood there before is not on record. Pass "
+            "--keep-building to remove the entrance and leave the building standing as scenery, or restore the "
+            "block's files from their backups to take both.")
+    words = [f"the landmark in cell {cell} (block ({bx}, {by}))"
+             + (f", \"{row['name']}\"" if row.get("name") and row["route"] == "direct" else "")
+             + (f", into field {row['enters']}" if row.get("enters") is not None else "")]
+
+    # ---- the trigger function, out of every dispatcher and language ----
+    stock = EN.load_all_dispatchers(game)
+    eb_root = root / mod_folder / _EB_WORLD
+    written, deleted = [], []
+    for lang_dir in sorted(p for p in eb_root.iterdir() if p.is_dir()) if eb_root.is_dir() else ():
+        for path in sorted(lang_dir.glob("*.eb.bytes")):
+            data = path.read_bytes()
+            try:
+                if EbScript.from_bytes(data).entry(0).func_by_tag(tag) is None:
+                    continue
+            except Exception:                            # noqa: BLE001 -- not a dispatcher this verb can read
+                continue
+            out = E.remove_function(data, 0, tag)
+            base = (stock.get(path.name.split(".")[0].lower()) or {}).get(lang_dir.name)
+            if base is not None and out == base:
+                deleted.append(path)
+                if not dry_run:
+                    path.unlink()
+            else:
+                written.append(path)
+                if not dry_run:
+                    path.write_bytes(out)
+    words.append(f"its trigger out of {len(written) + len(deleted)} dispatcher file"
+                 f"{'s' if len(written) + len(deleted) != 1 else ''}"
+                 + (f" ({len(deleted)} left as stock ships them, so deleted)" if deleted else ""))
+    if not dry_run:
+        for lang_dir in (p for p in eb_root.iterdir() if p.is_dir()) if eb_root.is_dir() else ():
+            if not any(lang_dir.iterdir()):
+                lang_dir.rmdir()
+
+    # ---- the trigger tiles ----
+    tiles = 0
+    dep = M.deployed_override(mod_folder, bx, by, disc=disc, part="Terrain", game=game)
+    if dep is not None:
+        ter = M.blockmesh_from_ff9mesh(dep, disc=disc, x=bx, y=by, lod="0_1", part="terrain")
+        try:
+            st = W.read_block(bx, by, disc=disc, part="terrain", game=game)
+            stock_id = {tuple(sorted(tuple(round(c, 4) for c in st.verts[v]) for v in tri)):
+                        float(st.tangents[tri[0]][0]) for tri in st.tris}
+        except (ValueError, FileNotFoundError):
+            stock_id = {}
+        ox, oz = W.block_world_origin(bx, by)
+        x0, z1 = cell[0] * CELL, -cell[1] * CELL
+        for tri in ter.tris:
+            d = W.decode_id(int(round(ter.tangents[tri[0]][0])))
+            if d["event"] != event:
+                continue
+            cx = sum(ter.verts[v][0] for v in tri) / 3.0 + ox
+            cz = sum(ter.verts[v][2] for v in tri) / 3.0 + oz
+            if not (x0 <= cx <= x0 + CELL and z1 - CELL <= cz <= z1):
+                continue                                 # another cell's tiles: another landmark's
+            key = tuple(sorted(tuple(round(c, 4) for c in ter.verts[v]) for v in tri))
+            was = stock_id.get(key)
+            idall = was if was is not None and not W.decode_id(int(round(was)))["event"] else \
+                float(W.encode_id(0, d["area"], d["topograph"], d["flags"]))
+            for v in tri:
+                ter.tangents[v][0] = idall
+            tiles += 1
+        if tiles and not dry_run:
+            dest = M.deploy_override(ter, mod_folder=mod_folder, game=game, part="Terrain", disc=disc)
+            DM.auto_mirror([dest], mod_folder=mod_folder, skip_mirror=skip_mirror)
+    words.append(f"the event bits off {tiles} trigger tile{'s' if tiles != 1 else ''} on block ({bx}, {by})"
+                 + ("" if tiles else " (none found: the ground there was already changed)"))
+
+    # ---- the name ----
+    names = []
+    if row["route"] == "direct" and row.get("case") and row.get("name"):
+        names = _free_name(mod_folder, row["case"], game=game, dry_run=dry_run)
+        words.append(f"its name out of the name table (case {row['case']}, {len(names)} language"
+                     f"{'s' if len(names) != 1 else ''}): the case is free again")
+    if has_building:
+        words.append("the building stays, with its blocked footprint, as scenery (--keep-building)")
+    return {"row": row, "dispatchers": [str(p) for p in written], "deleted": [str(p) for p in deleted],
+            "tiles": tiles, "names": [str(p) for p in names], "words": words, "dry_run": dry_run,
+            "kept_building": has_building}
 
 
 # ---------------------------------------------------------------- what a folder already holds

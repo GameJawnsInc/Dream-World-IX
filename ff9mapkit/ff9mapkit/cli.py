@@ -7062,8 +7062,31 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
                   + (f", nameplate case {r['case']}" if r["route"] == "direct" and r.get("case") else "")
                   + f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''})")
         return 0
+    if args.remove:
+        if args.enters is not None or args.building:
+            print("--remove takes the landmark out: name it by --at WX,WZ or --name, nothing else", file=sys.stderr)
+            return 2
+        try:
+            out = LM.remove(mod_folder=args.mod_folder, at=(tuple(args.at) if args.at else None),
+                            name=None if args.at else args.name, keep_building=args.keep_building,
+                            dry_run=args.dry_run, skip_mirror=args.skip_mirror, disc=args.disc, game=args.game)
+        except (LM.LandmarkRefused, RuntimeError, FileNotFoundError, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            report({"ok": False, "dry_run": bool(args.dry_run), "refused": {"gate": "landmark", "message": str(e),
+                                                                             "detail": "", "where": []}})
+            return 2
+        print("PLAN (dry run -- nothing changed): would remove" if args.dry_run else "removed")
+        for w in out["words"]:
+            print(f"  {w}")
+        report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["row"], "words": out["words"],
+                "dispatchers": out["dispatchers"], "deleted": out["deleted"], "tiles": out["tiles"],
+                "names": out["names"], "refused": None})
+        if not args.dry_run:
+            print("  RELAUNCH the game to apply (world scripts and names are read at launch).")
+        return 0
     if args.at is None or args.enters is None:
-        print("give the place and what it enters: --at WX,WZ --enters FIELD (or --list)", file=sys.stderr)
+        print("give the place and what it enters: --at WX,WZ --enters FIELD (or --list, or --remove)",
+              file=sys.stderr)
         return 2
     try:
         out = LM.place(tuple(args.at), args.enters, mod_folder=args.mod_folder, name=args.name,
@@ -11923,6 +11946,13 @@ def build_parser() -> argparse.ArgumentParser:
                      help="write even though another folder the game loads already ships the world's scripts or "
                           "name table (this folder's would hide them, or be hidden)")
     wlm.add_argument("--list", action="store_true", help="list the landmarks --mod-folder holds, and stop")
+    wlm.add_argument("--remove", action="store_true",
+                     help="take a landmark back out, named by --at (a point in its cell) or --name: its trigger "
+                          "out of every world script, the event bits off its tiles, its name out of the table. "
+                          "--dry-run says what it would undo")
+    wlm.add_argument("--keep-building", action="store_true",
+                     help="with --remove on a block that also carries a building: remove the entrance and leave "
+                          "the building, with its blocked footprint, standing as scenery")
     wlm.add_argument("--disc", type=int, default=1, help="world disc (default 1; disc 4 is mirrored)")
     wlm.add_argument("--dry-run", action="store_true", help="say the whole plan, write nothing")
     wlm.add_argument("--skip-mirror", action="store_true", help="do not mirror the written ground to disc 4")

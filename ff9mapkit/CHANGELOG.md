@@ -20,6 +20,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   `world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink` and `world-prefab`, and `--at` names
   a world point on all of them.
 
+### Added — landmarks: remove them, and place them from the World tab
+- **`world-landmark --remove`** takes an enterable place back out, named by `--at` (a point in its cell) or
+  `--name`: its trigger out of every world script, the event bits off its tiles, its name out of the table, so the
+  nameplate case is free for the next place. `--dry-run` says what it would undo. A block that also carries a
+  building needs `--keep-building`: the entrance goes and the building stays as scenery.
+- **Edit the map → Add a landmark.** Click the ground, pick the field the place enters, name it, and pick a
+  building if you have one. The card shows the plan in one line and **Place it** asks before writing, because a
+  landmark goes into the mod folder itself rather than a draft. Clicking a cell that already holds a landmark offers
+  **Remove it**.
+
 ### Added — reshape the ground from the World tab
 - **Edit the map → Reshape the ground.** Click any land, stock continents included, and raise it, lower it or
   level it under a disc: pick the operation, the radius, the amount and how the edge fades. Level starts at the

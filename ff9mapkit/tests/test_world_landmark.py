@@ -227,7 +227,7 @@ def test_the_command_refuses_in_words_and_reports_it(world, capsys, tmp_path):
     v = json.loads(rep.read_text())
     assert not v["ok"] and v["refused"]["gate"] == "landmark" and "black screen" in v["refused"]["message"]
     assert cli.main(["--game", str(world), "world-landmark", "--mod-folder", "FF9CustomMap-world"]) == 2
-    assert "--at WX,WZ --enters FIELD (or --list)" in capsys.readouterr().err
+    assert "--at WX,WZ --enters FIELD (or --list, or --remove)" in capsys.readouterr().err
 
 
 def test_the_listing_says_what_a_folder_holds(world, monkeypatch, capsys):
@@ -283,3 +283,172 @@ def test_deployed_reads_a_folder_s_landmarks_back_out_of_its_dispatchers(tmp_pat
     assert (b["enters"], b["case"], b["route"], b["name"]) == (4010, None, "direct", None)
     c = rows[(5, 6)]
     assert (c["enters"], c["case"], c["route"]) == (300, 4, "stock")
+
+
+# ---------------------------------------------------------------- taking one back out: the function-table inverse
+def _eb(funcs, n_entries=2) -> bytes:
+    """A small valid .eb: entry 0 holding ``funcs`` = ``[(tag, body), ...]``, then ``n_entries - 1`` one-function
+    entries after it (so a size change must move their table offsets)."""
+    from ff9mapkit.eb import model
+
+    def entry(fs):
+        table, pos, code = b"", 4 * len(fs), b""
+        for tag, body in fs:
+            table += tag.to_bytes(2, "little") + pos.to_bytes(2, "little")
+            pos += len(body)
+            code += body
+        return bytes([0, len(fs)]) + table + code
+    bodies = [entry(funcs)] + [entry([(0, bytes([0x04, k]))]) for k in range(1, n_entries)]
+    off = model.ENTRY_SLOT_SIZE * n_entries
+    slots = b""
+    for body in bodies:
+        slots += off.to_bytes(2, "little") + len(body).to_bytes(2, "little") + bytes(4)
+        off += len(body)
+    header = bytearray(model.ENTRY_TABLE_OFF)
+    header[0:2] = model.MAGIC
+    header[3] = n_entries
+    return bytes(header) + slots + b"".join(bodies)
+
+
+def test_remove_function_is_add_function_s_inverse():
+    from ff9mapkit.eb import edit as E
+    from ff9mapkit.eb.model import EbScript
+    base = _eb([(0, b"\x10\x11\x12\x04"), (1, b"\x20\x04"), (11, b"\x30\x31\x04")], n_entries=3)
+    a = E.add_function(base, 0, 0x8E31, b"\xAA\xBB\xCC\x04")
+    assert E.remove_function(a, 0, 0x8E31) == base
+    ab = E.add_function(a, 0, 0x94F1, b"\xDD\x04")                    # two landmarks, taken out in either order
+    assert E.remove_function(E.remove_function(ab, 0, 0x94F1), 0, 0x8E31) == base
+    assert E.remove_function(E.remove_function(ab, 0, 0x8E31), 0, 0x94F1) == base
+    assert E.remove_function(ab, 0, 0x8E31) == E.add_function(base, 0, 0x94F1, b"\xDD\x04")
+    # a function in the MIDDLE goes too, the ones after it moving back by its slot and its body
+    mid = E.remove_function(base, 0, 1)
+    e0 = EbScript.from_bytes(mid).entry(0)
+    assert [f.tag for f in e0.funcs] == [0, 11]
+    assert mid[e0.funcs[0].abs_start:e0.funcs[0].abs_end] == b"\x10\x11\x12\x04"
+    assert mid[e0.funcs[1].abs_start:e0.funcs[1].abs_end] == b"\x30\x31\x04"
+    assert [EbScript.from_bytes(mid).entry(k).size for k in (1, 2)] == [EbScript.from_bytes(base).entry(k).size
+                                                                       for k in (1, 2)]   # later entries intact
+    with pytest.raises(ValueError, match="0 function\\(s\\) with tag 77"):
+        E.remove_function(base, 0, 77)
+    with pytest.raises(ValueError, match="only function"):
+        E.remove_function(base, 1, 0)
+
+
+def test_remove_function_round_trips_on_every_real_dispatcher():
+    if REAL_GAME is None:
+        warnings.warn("remove_function went unchecked on the real dispatchers: no FF9 install + UnityPy. Re-run in "
+                      "the MAIN repo (C:/gd/Dream-World-IX/ff9mapkit).", UserWarning)
+        pytest.skip("needs the FF9 install + UnityPy")
+    from ff9mapkit.eb import edit as E
+    real = EN.load_all_dispatchers(REAL_GAME)
+    us = {n: L["us"] for n, L in real.items() if "us" in L}
+    body = EN.entrance_func_body_direct(6500, world_state=9009, prompt=True, nameplate=True, nameplate_case=61,
+                                        explored_case=61, dispatchers=us)
+    t1, t2 = EN.pack_cell_tag(12, 14, 1), EN.pack_cell_tag(30, 20, 1)
+    seen = 0
+    for name, langs in real.items():
+        if EN.dispatcher_cases(langs.get("us", b"")) is None:
+            continue
+        for lang, base in langs.items():
+            a = E.add_function(base, 0, t1, body)
+            ab = E.add_function(a, 0, t2, body + b"\x00")
+            assert E.remove_function(a, 0, t1) == base, (name, lang)
+            assert E.remove_function(E.remove_function(ab, 0, t2), 0, t1) == base, (name, lang)
+            assert E.remove_function(ab, 0, t1) == E.add_function(base, 0, t2, body + b"\x00"), (name, lang)
+            seen += 1
+    assert seen == 63                                    # nine free-roam dispatchers, seven languages
+
+
+# ---------------------------------------------------------------- taking one back out: the refusals
+def test_remove_names_what_it_cannot_find_and_what_it_will_not_guess(world, monkeypatch):
+    rows = [{"cell": (12, 14), "event": 1, "at": (400, -464), "block": (6, 7), "worlds": ["world09"],
+             "enters": 6500, "case": 61, "route": "direct", "name": "Waystation"},
+            {"cell": (20, 9), "event": 1, "at": (656, -304), "block": (10, 4), "worlds": ["world09"],
+             "enters": None, "case": 53, "route": "stock", "name": "Lantern Quay"}]
+    monkeypatch.setattr(LM, "deployed", lambda mod, game=None: rows)
+    with pytest.raises(LM.LandmarkRefused, match="--at WX,WZ \\(a point in its cell\\) or --name"):
+        LM.remove(mod_folder="W", game=world)
+    with pytest.raises(LM.LandmarkRefused, match="holds no landmark in cell \\(1, 1\\)"):
+        LM.remove(mod_folder="W", at=(40.0, -40.0), game=world)
+    with pytest.raises(LM.LandmarkRefused, match='holds no landmark named "Nowhere"'):
+        LM.remove(mod_folder="W", name="Nowhere", game=world)
+    with pytest.raises(LM.LandmarkRefused, match="switch surgery"):
+        LM.remove(mod_folder="W", at=(656.0, -304.0), game=world)
+    from ff9mapkit.world import mesh as M
+    monkeypatch.setattr(M, "deployed_override",
+                        lambda mod, x, y, **k: "Object.ff9mesh" if k.get("part") == "Object" else None)
+    with pytest.raises(LM.LandmarkRefused, match="also carries a building") as exc:
+        LM.remove(mod_folder="W", at=(400.0, -464.0), game=world)
+    assert "--keep-building" in str(exc.value)
+
+
+def test_the_remove_command_says_what_it_undid(world, monkeypatch, capsys, tmp_path):
+    seen = {}
+
+    def remove(**kw):
+        seen.update(kw)
+        return {"row": {"cell": (12, 14)}, "dispatchers": [], "deleted": ["a"] * 63, "tiles": 40, "names": ["n"] * 7,
+                "words": ["the landmark in cell (12, 14)", "its trigger out of 63 dispatcher files"],
+                "dry_run": kw["dry_run"], "kept_building": False}
+    monkeypatch.setattr(LM, "remove", remove)
+    rep = tmp_path / "v.json"
+    base = ["--game", str(world), "world-landmark", "--mod-folder", "FF9CustomMap-world", "--remove"]
+    assert cli.main(base + ["--at", "400,-464", "--dry-run", "--report-json", str(rep)]) == 0
+    out = capsys.readouterr().out
+    assert "PLAN (dry run -- nothing changed): would remove" in out and "its trigger out of 63 dispatcher files" in out
+    assert "RELAUNCH" not in out and seen["at"] == (400.0, -464.0) and seen["name"] is None and seen["dry_run"]
+    assert json.loads(rep.read_text())["tiles"] == 40
+    assert cli.main(base + ["--name", "Waystation", "--keep-building"]) == 0
+    assert "RELAUNCH the game to apply" in capsys.readouterr().out
+    assert seen["name"] == "Waystation" and seen["at"] is None and seen["keep_building"] and not seen["dry_run"]
+    assert cli.main(base + ["--at", "400,-464", "--enters", "6500"]) == 2
+    assert "nothing else" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- THE ROUND TRIP, on real bytes
+def test_place_list_and_remove_leave_the_folder_as_it_was(tmp_path, monkeypatch):
+    """A scratch folder OUTSIDE the install (an absolute mod folder, as the editor's drafts are): a named landmark
+    placed for real, read back, placed again (the same case), and removed -- every script and name table gone
+    again, the ground stock's own IDALLs once more."""
+    if REAL_GAME is None:
+        warnings.warn("the landmark round trip went unchecked on real bytes: no FF9 install + UnityPy. Re-run in the "
+                      "MAIN repo (C:/gd/Dream-World-IX/ff9mapkit).", UserWarning)
+        pytest.skip("needs the FF9 install + UnityPy")
+    from ff9mapkit.world import extract as W
+    from ff9mapkit.world import mesh as M
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    mf = str(lab)
+    assert lab.is_relative_to(tmp_path)
+    monkeypatch.setattr(LM, "registered_fields", lambda game=None: {6500: "FF9CustomMap"})
+    monkeypatch.chdir(tmp_path)                          # (a re-placement backs dispatchers up under the cwd)
+    kw = dict(mod_folder=mf, name="Waystation", allow_shadow=True, game=REAL_GAME)
+
+    def files():
+        return sorted(q.relative_to(lab).as_posix() for q in lab.rglob("*") if q.is_file())
+    out = LM.place((400.0, -464.0), 6500, **kw)
+    assert out["plan"]["case"] == 61 and out["info"]["tiles_set"] > 0
+    placed = files()
+    assert sum(f.endswith(".eb.bytes") for f in placed) == 63 and sum(f.endswith(".mes") for f in placed) == 7
+    (row,) = LM.deployed(mf, game=REAL_GAME)
+    assert (row["cell"], row["enters"], row["case"], row["name"], len(row["worlds"])) == \
+        ((12, 14), 6500, 61, "Waystation", 9)
+    again = LM.plan((400.0, -464.0), 6500, **kw)
+    assert again["case"] == 61 and any("the same landmark again" in w for w in again["words"])
+    other = LM.plan((656.0, -304.0), 6500, **{**kw, "name": "Farthing"})
+    assert other["case"] == 62                           # a second name takes the next case
+    dry = LM.remove(mod_folder=mf, at=(401.0, -460.0), dry_run=True, game=REAL_GAME)
+    assert dry["tiles"] == out["info"]["tiles_set"] and len(dry["deleted"]) == 63 and files() == placed
+    rm = LM.remove(mod_folder=mf, name="Waystation", game=REAL_GAME)
+    assert len(rm["deleted"]) == 63 and not rm["dispatchers"] and len(rm["names"]) == 7
+    left = files()
+    assert not [f for f in left if f.endswith(".eb.bytes") or f.endswith(".mes")]   # scripts and names: gone
+    assert LM.deployed(mf, game=REAL_GAME) == []
+    ter = M.blockmesh_from_ff9mesh(M.deployed_override(mf, 6, 7, disc=1, part="Terrain", game=REAL_GAME), disc=1,
+                                   x=6, y=7, part="terrain")
+    stock = W.read_block(6, 7, disc=1, part="terrain", game=REAL_GAME)
+    assert [t[0] for t in ter.tangents] == [t[0] for t in stock.tangents]           # every tile stock's again
+    assert len(ter.verts) == len(stock.verts)
+    with pytest.raises(LM.LandmarkRefused, match="holds no landmark in cell"):
+        LM.remove(mod_folder=mf, at=(400.0, -464.0), game=REAL_GAME)
+    assert LM.plan((400.0, -464.0), 6500, **{**kw, "name": "Farthing"})["case"] == 61   # the case is free again

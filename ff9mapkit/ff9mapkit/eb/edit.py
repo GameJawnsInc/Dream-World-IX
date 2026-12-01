@@ -274,6 +274,59 @@ def add_function(data, entry_index: int, tag: int, body: bytes) -> bytes:
     return bytes(out)
 
 
+def remove_function(data, entry_index: int, tag: int) -> bytes:
+    """Remove the function ``tag`` from an entry: its 4-byte table slot and its body. :func:`add_function`'s exact
+    inverse -- ``remove_function(add_function(d, e, t, body), e, t) == d`` -- so an edit that added a function
+    (an overworld entrance's trigger) can be taken back out byte for byte.
+
+    The body runs from the function's start to the next body in address order (or the entry's end). Every other
+    function's ``fpos`` moves back by the slot, and by the body too when it lay after it; a function parked AT or
+    PAST the entry's end (the blank template's Main_Loop) stays past it by the same margin, as ``add_function``
+    keeps it. A function that SHARES the removed one's start keeps the body: only the slot goes. Raises if the tag
+    is absent or not unique, or if it is the entry's only function."""
+    b = bytearray(_as_bytes(data))
+    slot = ENTRY_TABLE_OFF + entry_index * ENTRY_SLOT_SIZE
+    off, sz = u16(b, slot), u16(b, slot + 2)
+    if sz == 0:
+        raise ValueError(f"entry {entry_index} is empty")
+    es = ENTRY_TABLE_OFF + off
+    etype, fc = b[es], b[es + 1]
+    fbase = es + 2
+    funcs = [(u16(b, fbase + i * 4), u16(b, fbase + i * 4 + 2)) for i in range(fc)]
+    hits = [i for i, (t, _fp) in enumerate(funcs) if t == tag]
+    if len(hits) != 1:
+        raise ValueError(f"entry {entry_index} has {len(hits)} function(s) with tag {tag}, not one")
+    if fc == 1:
+        raise ValueError(f"entry {entry_index}'s only function cannot be removed")
+    k = hits[0]
+    end = sz - 2                                         # the entry's end, fbase-relative (fpos units)
+    fp_k = funcs[k][1]
+    shared = any(i != k and fp == fp_k for i, (_t, fp) in enumerate(funcs))
+    if fp_k >= end or shared:
+        body_len = 0                                     # no body of its own to take
+    else:
+        body_len = min([fp for i, (_t, fp) in enumerate(funcs) if i != k and fp_k < fp < end] + [end]) - fp_k
+    code = bytes(b[fbase + fc * 4: es + sz])
+    cut = fp_k - fc * 4                                  # the body's start within the code
+    new_code = code[:cut] + code[cut + body_len:] if body_len else code
+    new_entry = bytearray([etype, fc - 1])
+    for i, (t, fp) in enumerate(funcs):
+        if i == k:
+            continue
+        new_entry += struct.pack("<HH", t, fp - 4 - (body_len if fp > fp_k or fp >= end else 0))
+    new_entry += new_code
+    shrink = sz - len(new_entry)
+    out = bytearray(bytes(b[:es]) + bytes(new_entry) + bytes(b[es + sz:]))
+    set_u16(out, slot + 2, len(new_entry))
+    for i in range(b[3]):
+        if i == entry_index:
+            continue
+        s2 = ENTRY_TABLE_OFF + i * ENTRY_SLOT_SIZE
+        if u16(out, s2 + 2) > 0 and u16(out, s2) > off:
+            set_u16(out, s2, u16(out, s2) - shrink)
+    return bytes(out)
+
+
 def replace_function_body(data, entry_index: int, func_tag: int, new_body: bytes, *,
                           func_index: int | None = None) -> bytes:
     """Replace function ``func_tag``'s body in ``entry_index`` with ``new_body`` (any length).
