@@ -512,12 +512,46 @@ def stamp_fwd(placement, xs: float, zs: float):
     return 4.0 * oi + X_, 4.0 * oj + Z_
 
 
+def stamp_tiles_box(stamp, *, tol: float = 1e-2) -> bool:
+    """Does the stamp's own geometry cover its whole cell box, and nothing outside it?
+
+    THE RAGGED STAMP (found 2026-12-01 by the sketched-island sweep). A stamp is its box's cells, each with the stock
+    triangles whose CENTROID falls in that cell. Stock's meadow triangulation is not cut on the box: a triangle of
+    the row beside the box can dip an apex into it (the box's own triangles then stop short of the border and leave
+    a notch -- block (16, 14)'s 5x3 patch, 3.9 u2), and one of the box's can reach out past it. Placed, the mint
+    skipped the mains under the box and nothing filled the notch: open edges at lawn height, and
+    ``verify_landmass`` refused the island -- 4 of 40 random blob mints (measured), each a "landmass NOT CLEAN"
+    the user could only answer by rolling another seed.
+
+    MEASURED over disc 1's 28 stamps, each placed alone on a flat island under six stamp seeds, all four turns: the
+    5 that tile their box exactly are the only ones that ever mint clean (4 place, 24 of 24 clean); 4 more get past
+    the border-lattice guard and leave open edges every time (24 of 24); the other 19 never place.
+
+    The test is area: every triangle inside the box, and their areas summing to the box's (stock triangles never
+    overlap, so equal area inside the box IS an exact tiling). ``place_stamps`` passes a stamp that fails it over,
+    as it passes one that fails the border-lattice guard. No island that minted clean changes by a byte: a placed
+    ragged stamp always left its open edges, so no clean mint ever held one, and the placement loop draws nothing
+    from its random stream per stamp."""
+    w4, h4 = 4.0 * stamp["w"], 4.0 * stamp["h"]
+    area = 0.0
+    for key, recs in stamp["cells"].items():
+        ci, cj = map(int, key.split(","))
+        for rec in recs:
+            pts = [(4.0 * ci + lx, 4.0 * cj + lz) for lx, lz in rec["poly"]]
+            if any(not (-tol <= x <= w4 + tol and -tol <= z <= h4 + tol) for x, z in pts):
+                return False
+            (ax, az), (bx, bz), (cx, cz) = pts
+            area += abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2.0
+    return abs(area - w4 * h4) <= tol * max(1.0, w4 + h4)
+
+
 def place_stamps(cells, stamps, *, box_ok, seed: int = 0xF92, n_patches: int = 2, gap: int = 1,
                  ordered: bool = False):
     """Greedy stamp placement over grass ``cells``: least-truncated first (trunc asc), then largest core.
     ``box_ok(box)`` is the caller's geometry constraint (flat-lattice / weld-clearance / no-poke). Enforces
-    isolation (``gap`` cells between boxes -- real patches never merge) and the border-lattice guard (a
-    conforming mid-edge stamp vert would micro-crack against a neighbour's straight edge once Y varies).
+    isolation (``gap`` cells between boxes -- real patches never merge), the border-lattice guard (a
+    conforming mid-edge stamp vert would micro-crack against a neighbour's straight edge once Y varies) and
+    THE RAGGED STAMP guard (:func:`stamp_tiles_box`: a stamp whose triangles do not cover its box leaves a hole).
     Returns ``(placements, stamped_cell)``.
 
     ``ordered=True`` is THE PREFAB FRAME (studies/overworld-editor/PREFABS.md): the origin shuffle draws over the
@@ -531,12 +565,15 @@ def place_stamps(cells, stamps, *, box_ok, seed: int = 0xF92, n_patches: int = 2
     uses = collections.Counter()                         # diversity: don't repeat a stamp/rotation while
     rot_uses = collections.Counter()                     # an equally-good alternative exists
     origins = sorted(sorted(cells_set) if ordered else cells_set, key=lambda c: rng.random())
+    whole = [stamp_tiles_box(s) for s in stamps]             # THE RAGGED STAMP guard (once per stamp)
     while len(placed) < n_patches:
         by_pref = sorted(range(len(stamps)),                 # quality first (trunc asc); variety among equals
                          key=lambda si: (stamps[si].get("trunc", 0), uses[si], -stamps[si]["core"]))
         rots = sorted(ORIS, key=lambda r: (rot_uses[r], rng.random()))
         placed_one = False
         for si, rot, oc in ((s, r, o) for s in by_pref for r in rots for o in origins):
+            if not whole[si]:
+                continue
             stamp = stamps[si]
             w_s, h_s = stamp["w"], stamp["h"]
             Wc, Hc = (w_s, h_s) if rot in (0, 180) else (h_s, w_s)

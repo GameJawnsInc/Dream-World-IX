@@ -48,7 +48,7 @@ def test_argparse_carries_exactly_the_table_s_cli_handles(table):
     assert set(acts) == {h.name for h in HD.handles(table, "cli")}
     for h in HD.handles(table, "cli"):
         a = acts[h.name]
-        assert a.option_strings == [h.flag] and a.help == h.help and a.default == h.default, h.name
+        assert a.option_strings == [h.flag, *h.aliases] and a.help == h.help and a.default == h.default, h.name
         assert a.type is h.type and a.metavar == h.metavar, h.name
     (where,) = sp._mutually_exclusive_groups
     assert where.required and {a.dest for a in where._group_actions} == \

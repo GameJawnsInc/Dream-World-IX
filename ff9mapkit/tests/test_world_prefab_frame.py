@@ -107,13 +107,17 @@ def test_the_frame_refuses_what_it_cannot_keep():
 
 def test_the_ordered_decal_shuffle_moves_with_its_cells():
     """``place_stamps(ordered=True)`` over cells moved one block (16 cells) places the same stamp, moved."""
-    stamp = {"w": 2, "h": 2, "core": 4, "trunc": 0, "cells": {"0,0": [{"poly": [(0, 0), (4, 0), (4, 4)]}]}}
+    # (a stamp that covers its box: place_stamps passes a ragged one over -- THE RAGGED STAMP, test_world_sketch)
+    whole = [{"poly": [(0, 4), (4, 4), (4, 0)]}, {"poly": [(0, 4), (4, 0), (0, 0)]}]
+    stamp = {"w": 2, "h": 2, "core": 4, "trunc": 0,
+             "cells": {f"{i},{j}": [dict(r) for r in whole] for i in range(2) for j in range(2)}}
     cells = [(i, j) for i in range(-40, -20) for j in range(200, 230)]
     moved = [(i + 16, j - 32) for i, j in cells]
     got = []
     for cs in (cells, moved):
         pl, _ = G.place_stamps(cs, [stamp, dict(stamp)], box_ok=lambda box: True, n_patches=2, ordered=True)
         got.append(pl)
+    assert len(got[0]) == 2                              # (two placed: an empty list would compare equal too)
     assert [(o[0] + 16, o[1] - 32) + o[2:5] for o in got[0]] == [o[:5] for o in got[1]]
 
 

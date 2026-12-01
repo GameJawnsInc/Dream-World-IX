@@ -39,9 +39,14 @@ def grounds() -> list:
     return [name for name, g in GROUNDS.items() if g.get("cls") == "island" and g.get("wall_coastal")]
 
 
-def outline(center, *, radius: float, seed: float, lobes: int = 1) -> np.ndarray:
-    """The coast ring the mint builds, ``(n, 2)`` world ``(x, z)``: ``build_landmass``' own outline call."""
+def outline(center, *, radius: float = 24.0, seed: float, lobes: int = 1, sketch=None) -> np.ndarray:
+    """The coast ring the mint builds, ``(n, 2)`` world ``(x, z)``: ``build_landmass``' own outline call. A
+    ``sketch`` (corner points) is dressed by ``world.sketch.dress``, the call ``island.landmass`` makes for it; the
+    centre, the radius and the lobes do not apply then."""
     from . import mesh as M
+    if sketch is not None:
+        from . import sketch as SK
+        return np.asarray(SK.dress(sketch, seed=seed), dtype=np.float64)
     cx, cz = float(center[0]), float(center[1])
     if lobes >= 2:
         pts, _r = M.multi_blob_outline(cx, cz, lobes=lobes, base_radius=radius, seed=seed, undulation=0.11)
@@ -49,6 +54,41 @@ def outline(center, *, radius: float, seed: float, lobes: int = 1) -> np.ndarray
         pts, _r = M.blob_outline(cx, cz, base_radius=radius, seed=seed, undulation=0.11,
                                  n=max(96, int(math.ceil(radius * 1.6))), n_corners=3, corner_strength=0.26)
     return np.asarray(pts, dtype=np.float64)
+
+
+def coast_laws(center, *, radius: float = 24.0, seed: float, lobes: int = 1, height: float = 3.2,
+               sketch=None) -> dict:
+    """The gates the mint runs on the COAST ALONE, before any block is read: ``{"ok", "why", "where"}``.
+
+    * a drawn coast: ``sketch.check`` (it crosses itself, a neck too thin, a tip too sharp, the shape gate);
+    * a rolled one: the shape gate (``verify_landmass``' bounds over ``mesh.outline_shape_stats``) and the steep
+      wall (``island.steep_wall_points``: a deep corner dent stands the cliff near vertical, and the mint's walk
+      filter gate refuses it -- about one rolled shape in fifteen).
+
+    Both are the mint's own measurements, so a coast that fails here fails ``world-island`` the same way; the
+    card shows it while you drag, and New shape rolls only seeds that pass."""
+    from . import island as I
+    from . import mesh as M
+    if sketch is not None:
+        from . import sketch as SK
+        try:
+            ck = SK.check(SK.dress(sketch, seed=seed))
+        except SK.SketchRefused as e:
+            return {"ok": False, "why": str(e), "where": list(e.where)}
+        return {"ok": ck["ok"], "why": ck["why"], "where": ck["where"]}
+    cx, cz = float(center[0]), float(center[1])
+    radii = I._blob_radii((cx, cz), radius, seed, lobes)
+    ring = [tuple(p) for p in outline((cx, cz), radius=radius, seed=seed, lobes=lobes)]
+    shape = M.outline_shape_stats(ring)
+    if not (8.0 <= shape["med_turn"] <= 35.0 and shape["acute"] <= 0.12 and shape["max_turn"] < 150.0):
+        why = I.refusal_reasons({"shape": {**shape, "ok": False}})[0]
+        return {"ok": False, "why": why, "where": []}
+    steep = I.steep_wall_points(ring, center=(cx, cz), radii=radii, land_height=height)
+    if steep:
+        return {"ok": False, "why": f"the cliff wall would stand too steep in {len(steep)} "
+                                    f"place{'s' if len(steep) != 1 else ''} (a deep corner of this shape)",
+                "where": steep[:24]}
+    return {"ok": True, "why": "", "where": []}
 
 
 def footprint(ring) -> list:
@@ -113,14 +153,20 @@ def ghost(ring, *, height: float):
 
 
 def command(mod_folder, center, *, seed: float, radius: float = 24.0, lobes: int = 1, height: float = 3.2,
-            ground: str = "grass", dry_run: bool = True, report=None) -> list:
-    """The ``world-island`` argv (after ``python -m ff9mapkit``). The seed is always given; other defaults omitted."""
-    argv = ["world-island", "--mod-folder", str(mod_folder),
-            "--center", f"{fmt_num(center[0], CENTRE_STEP)},{fmt_num(center[1], CENTRE_STEP)}",
-            "--seed", fmt_num(seed, 1.0)]
-    if abs(float(radius) - DEFAULTS["radius"]) > 1e-9:
+            ground: str = "grass", dry_run: bool = True, report=None, sketch=None) -> list:
+    """The ``world-island`` argv (after ``python -m ff9mapkit``). The seed is always given; other defaults omitted.
+    A ``sketch`` (corner points on the editor's grid) places itself: ``--sketch`` in place of ``--center``, and no
+    radius or lobes."""
+    argv = ["world-island", "--mod-folder", str(mod_folder)]
+    if sketch is not None:
+        from . import sketch as SK
+        argv += ["--sketch", SK.fmt(sketch), "--seed", fmt_num(seed, 1.0)]
+    else:
+        argv += ["--center", f"{fmt_num(center[0], CENTRE_STEP)},{fmt_num(center[1], CENTRE_STEP)}",
+                 "--seed", fmt_num(seed, 1.0)]
+    if sketch is None and abs(float(radius) - DEFAULTS["radius"]) > 1e-9:
         argv += ["--radius", fmt_num(radius, 1.0)]
-    if int(lobes) != DEFAULTS["lobes"]:
+    if sketch is None and int(lobes) != DEFAULTS["lobes"]:
         argv += ["--lobes", str(int(lobes))]
     if abs(float(height) - DEFAULTS["height"]) > 1e-9:
         argv += ["--height", fmt_num(height, 0.1)]
