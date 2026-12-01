@@ -47,6 +47,7 @@ Memoria features. The new base is `c716e1fa`.
 | World probe, rebased vs current | world loads, 207 of 208 heights equal, walks at 4 spots, return to a field |
 | Two-game co-op smoke | 13 of 13 on both engines, twice each |
 | Five co-op benches past pairing | 231 of 231 checks on both engines |
+| Story trace, stock 552 vs its fork | 8 of 8 on both; 120 of 120 raw rows identical across engines |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -169,7 +170,15 @@ result mean anything; two things would have been misread without it.
   the control's. It is not the rebase's: the same stack is in 46 archived runs on the current engine, and neither
   upstream's release nor our stack touches that file.
 
-Also not run: the story-trace sessions, the other fifty-odd co-op scenarios, the summon and Fort Condor benches, and a human at the
+- **Story trace, the null pair** (`studies/story-trace/rung2_trace.py`): stock Lindblum 552 against its verbatim fork
+  30830, three runs a side in one launch, every script write joined to its store instruction in the bytes that side
+  ran. 8 of 8 on both engines with the same figures: 39 fork rows all mapped to donor 552, 0 join failures, 11 matched
+  keys, STOCK ONLY and FORK ONLY both empty. Across the engines the raw traces are the SAME 120 rows in the same
+  order once the frame and tick counters are dropped, 78 of them script writes carrying an instruction offset. This
+  is the check on gap 3's neighbour: upstream rewrote how scripts are stored, and our tracer still names the same
+  instruction for every write.
+
+Also not run: the longer story-trace sessions (the Dali tour, the opening), the other fifty-odd co-op scenarios, the summon and Fort Condor benches, and a human at the
 controls.
 
 ## Known gaps
@@ -213,8 +222,8 @@ controls.
    different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
    OUR rebased engine, and its mods were built for the old one).
 4. ~~The core suite, a fork A/B, a world-map A/B, the co-op pairing smoke and five co-op benches there~~ done, all
-   equal to the current engine bar one height that is upstream's own change. Still owed before the pin moves: a
-   story-trace segment (fork vs stock, key for key), the kit's check on STOCK v2026.11.09, then owner playtests and
+   equal to the current engine bar one height that is upstream's own change; the story-trace null pair matches row
+   for row. Still owed before the pin moves: the kit's check on STOCK v2026.11.09, then owner playtests and
    the two-PC proofs (a real second machine and a real network, which no bench here stands in for).
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
