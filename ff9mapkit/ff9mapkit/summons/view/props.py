@@ -1,0 +1,576 @@
+r"""THE PROPS -- every GEOM a cast draws besides the creature (rings, discs, shards, Shiva's ice), placed draw
+by draw. R5b of ``studies/summon-viewing-export/PLAN.md``; the module grows step by step with that build.
+
+WHAT A PROP DRAW IS
+-------------------
+An effect slot draws a GEOM block (:mod:`ff9mapkit.summons.container`: bones, and meshes of POLY_* buckets) by
+writing its bone MATRIX block into the tick's packet arena, then the packets its faces project to. The
+capture (``sfxhost.capture`` minor 2) keeps every packet with its arena offset, the arena bytes no packet
+covers (the GAPS, where the matrices live), each active slot's last-draw matrix, and each distinct GEOM a slot
+drew AS IT SAT IN MEMORY (``cap.geoms``: header, vertex pool, vertices per mesh). Placing a prop is naming,
+draw by draw, which container GEOM it is, with which matrix, and which packets it emitted.
+
+THE JOIN LAW (:func:`join_records`, once per capture)
+-----------------------------------------------------
+Every in-memory record joins exactly ONE container GEOM, by the first tier that decides:
+
+(a) ``pool``   -- the header signature (:func:`geom_signature`: bone and mesh counts, the BoneLink rows, each
+    mesh descriptor's first 0x14 bytes -- never a pointer, which the loader relocates) plus the EXACT vertex
+    pool, matched by one container GEOM.
+(b) ``delta``  -- the address delta ``(enc & 0x3FFFFF) - base``, keyed by ``(enc >> 24, the container resource
+    holding the GEOM)`` and LEARNED ONLY FROM (a) joins. One delta per REGION is not enough: Ark's region 0
+    holds 4 and region 1 holds 2, and a single delta per region leaves 35 of its records unresolved.
+(c) ``faces``  -- each candidate's faces, through the record's own pool and its slots' linked matrices, matched
+    against those draws' packets (:class:`_FaceScore`); the most informative faces matched wins. A lone
+    candidate wins outright. EXPLODED twins always tie here (their corners are their corner count alone, the
+    positions the record's own), so only the delta parts them.
+(d) ``lowest`` -- a tie keeps the lowest base, flagged ``twin_unresolved``.
+
+The CANDIDATES are the record's header class narrowed to the members its bytes fit: the exact-pool members
+when there are any (twins down to the pool: ef211 2, Ark 4, Shiva 14 -- the pool cannot part them, the
+delta does), else every member the record's vertex counts fit, as is or EXPLODED. A delta that names a
+member outside the candidates, or a key that learns two deltas, is a CONFLICT, noted. Measured on the
+nine minor-2 captures: 409 of 409 records join with 0 conflicts -- 175 by the pool, 234 by the delta (ef211 2,
+Shiva 228, Ark 4), none left to (c) or (d); one delta on every one of the 22 keys learned.
+
+THE EXPLODED LAW
+----------------
+Shiva's animated pools (214 of its 242 records match no container pool) are runtime-EXPLODED meshes: the
+record's vertex count EQUALS the GEOM's corner total and DIFFERS from its vertex count (43 -> 216, 91 -> 420).
+The plugin keeps the GEOM's vertices-per-bone and primitive pointers and re-targets only the positions, so
+each face indexes one vertex per corner, corner by corner in ``iter_primitives`` order: face k's corner j is
+``3k + j`` in an all-triangle mesh, ``4k + j`` in an all-quad one, the running corner count in a mixed one.
+Measured: the FIRST record of each of Shiva's 7 exploded addresses equals its container GEOM's corner
+expansion (7 of 7, :func:`family_positions`); the 207 snapshots after them are animated (0% of their
+positions occur in the container); the re-indexed container faces explain 143 of the 145 exploded links. A
+plugin that also rewrote faces would need capture minor 3 (the in-memory primitive arrays).
+
+FAMILIES (:func:`families`)
+---------------------------
+One family per ``(GEOM, exploded)``: its faces, each face's corners in the family's vertex space (the record
+pool's order: meshes concatenated), and each vertex's bone (the run-length rigid skin, carried to the corners
+when exploded). A family's twins are kept for the node extras: the bytes that cannot part them leave the
+texture choice to R5c.
+
+Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
+"""
+from __future__ import annotations
+
+import struct
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+
+from .. import container as EC
+from . import gte
+
+__all__ = [
+    "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "CLAMP", "PACKET_XY", "JOIN_TIERS",
+    "FACE_SCORE_DRAWS",
+    "Join", "Family", "Head", "Draw", "Placement",
+    "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
+    "join_records", "families", "family_index", "family_positions",
+]
+
+# ---------------------------------------------------------------- the constants (the design's, measured there)
+#: a draw is accepted on at least this many INFORMATIVE faces matched (a wrong GEOM scored 0 of 15,232 on
+#: ef227 and 0.05% on ef186 at this bar) ...
+E_MIN = 3
+#: ... and at least this share of its in-view informative front-class (or no-cull) faces matched (ID_MIN 0.8
+#: would drop 629 verified Madeen draws, matched at 0.5-0.9)
+FRONT_MIN = 0.5
+#: a face matches a packet when every corner, in order, is within this many pixels
+TOL = 1
+#: a face carries evidence when its first three corners span at least this cross (px^2, twice the area):
+#: clamped or collapsed faces match anything -- 14-47 chance matches per window for a wrong GEOM without it
+INFORMATIVE_CROSS = 2
+#: a scanned matrix's live columns are orthogonal within this cosine (the placed draws' worst is 0.0111)
+ORTHO = 0.02
+#: a matrix translation at or beyond this is not a draw's (Leviathan's junk 40-byte gaps)
+T_MAX = 1 << 24
+#: the GTE's screen clamp: a corner on it says nothing about where the face was
+CLAMP = (-1024, 1023)
+#: polygon code (``body[3] & 0xFC``) -> the body words holding its screen corners, in corner order (word 0 is
+#: the colour and code): the PSX polygons 0x20-0x3C, plus 0x44, 0x48 and 0x4C (the design's table)
+PACKET_XY: Dict[int, Tuple[int, ...]] = {
+    0x20: (1, 2, 3), 0x24: (1, 3, 5), 0x28: (1, 2, 3, 4), 0x2C: (1, 3, 5, 7),
+    0x30: (1, 3, 5), 0x34: (1, 4, 7), 0x38: (1, 3, 5, 7), 0x3C: (1, 4, 7, 10),
+    0x44: (1, 3, 5, 7), 0x48: (1, 4, 7, 10), 0x4C: (1, 3, 5, 7)}
+#: the join tiers, in the order they decide
+JOIN_TIERS = ("pool", "delta", "faces", "lowest")
+#: the join's face score reads at most this many linked draws per lag, spread evenly over the record's links:
+#: Ark's FIRST 32 links emit nothing on 21 of its 64 linked records (far links); spread, all 64 score >= E_MIN
+FACE_SCORE_DRAWS = 32
+
+_MATRIX = struct.Struct("<9h2x3i")          # one 32-byte MATRIX: 9 fp12 rotation words, pad, 3 translations
+
+Block = Tuple[Tuple[int, ...], ...]          # per bone: 12 words (9 rotation, 3 translation)
+
+
+# ---------------------------------------------------------------- the shapes
+@dataclass(frozen=True)
+class Join:
+    """One in-memory record's container GEOM: its ``base``; the ``twins`` its bytes could also be (the other
+    candidates, lowest first); the tier that decided (``JOIN_TIERS``); and whether the record is EXPLODED."""
+    geom: int
+    twins: Tuple[int, ...]
+    how: str
+    exploded: bool
+
+    @property
+    def twin_unresolved(self) -> bool:
+        """Tier (d): nothing parted the twins; the lowest base was kept."""
+        return self.how == "lowest"
+
+
+@dataclass(frozen=True)
+class Family:
+    """One drawable shape: a container GEOM as is, or EXPLODED. ``faces`` are ``iter_primitives`` dicts (plus
+    ``mesh``, the mesh index); ``corners[i]`` is face i's vertex indices in the family's vertex space (the
+    record pool's order); ``bone_of[v]`` is vertex v's bone; ``twins`` the bases any of its joins could also be."""
+    geom: int
+    exploded: bool
+    bones: int
+    faces: Tuple[dict, ...]
+    corners: Tuple[Tuple[int, ...], ...]
+    bone_of: Tuple[int, ...]
+    twins: Tuple[int, ...] = ()
+
+    @property
+    def key(self) -> Tuple[int, bool]:
+        return self.geom, self.exploded
+
+    @property
+    def n_vert(self) -> int:
+        return len(self.bone_of)
+
+
+@dataclass(frozen=True)
+class Head:
+    """A candidate draw start in one row's arena (the split, a later step): its block ``[off, end)``, its
+    ``kind`` (creature | link | scan), the block's matrices, the ``cap.effslots`` indices linked at it, and its
+    window (the ``cap.prims`` indices from the block's end to the next head)."""
+    row: int
+    off: int
+    end: int
+    kind: str
+    block: Block
+    slots: Tuple[int, ...]
+    window: Tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Draw:
+    """One identified prop draw (identification, a later step): the family and record it drew, the slot
+    behind it (None: found without one), the candidate tier, the record lag (1: an exploded record drawn one
+    tick late), its matrices, and ``ties`` -- face index -> the ``cap.prims`` index it matched: R5c's binding
+    truth."""
+    row: int
+    frame: int
+    off: int
+    family: int
+    record: int
+    slot: Optional[int]
+    tier: str
+    lag: int
+    block: Block
+    ties: Dict[int, int]
+    evidence: int
+    front: float
+
+
+@dataclass
+class Placement:
+    """A capture's props, placed (a later step fills it)."""
+    families: List[Family]
+    joins: List[Optional[Join]]
+    draws: List[Draw] = field(default_factory=list)
+    misses: List[dict] = field(default_factory=list)
+    creature_window: Dict[int, FrozenSet[int]] = field(default_factory=dict)
+    pre: Dict[int, FrozenSet[int]] = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
+    notes: List[str] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------- small readers
+def geom_signature(head: bytes) -> Optional[Tuple[int, int, bytes, bytes]]:
+    """A GEOM header's CLASS key: bone count, mesh count, the BoneLink rows, and each mesh descriptor's first
+    0x14 bytes (the opaque word, the eight bucket counts, the zero byte, the OT bias). Every pointer is left
+    out: the loader relocates them in memory. None for a header too short to hold its own tables."""
+    if len(head) < 4:
+        return None
+    bc, mc = head[2], head[3]
+    if bc == 0 or mc == 0:
+        return None
+    d0 = 0x18 + 4 * (bc - 1)
+    if len(head) < d0 + 0x28 * mc:
+        return None
+    return (bc, mc, bytes(head[0x18:d0]),
+            b"".join(bytes(head[d0 + 0x28 * i:d0 + 0x28 * i + 0x14]) for i in range(mc)))
+
+
+def corner_total(mesh: EC.Mesh) -> int:
+    """How many face corners a mesh has: an EXPLODED copy of it has exactly this many vertices."""
+    return sum(mesh.counts[i] * EC.PRIM_TYPES[i][4] for i in range(8))
+
+
+def packet_corners(body: bytes) -> Optional[Tuple[Tuple[int, int], ...]]:
+    """A returned packet's screen corners, in order (signed 16-bit x, y), or None for a code the table does
+    not hold or a body too short for it."""
+    if len(body) < 4:
+        return None
+    words = PACKET_XY.get(body[3] & 0xFC)
+    if not words or 4 * words[-1] + 4 > len(body):
+        return None
+    out = []
+    for w in words:
+        x, y = struct.unpack_from("<hh", body, 4 * w)
+        out.append((x, y))
+    return tuple(out)
+
+
+def _cross(p: Sequence[Tuple[int, int]]) -> int:
+    """The y-down screen cross of the first three corners (twice the signed area; > 0 is the front class)."""
+    return (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0])
+
+
+def informative(pts: Sequence[Tuple[int, int]]) -> bool:
+    """A face whose screen corners carry evidence: none on the GTE clamp, and a cross of at least
+    ``INFORMATIVE_CROSS`` over its first three corners."""
+    if any(x in CLAMP or y in CLAMP for x, y in pts):
+        return False
+    return abs(_cross(pts)) >= INFORMATIVE_CROSS
+
+
+def record_positions(rec: dict) -> Tuple[Tuple[int, int, int], ...]:
+    """An in-memory record's vertex positions (x, y, z), meshes concatenated; the pool's fourth word is
+    loaded into the GTE but never read."""
+    return tuple(v[:3] for v in struct.iter_unpack("<4h", rec["pool"]))
+
+
+def _pool(blob: bytes, g: EC.Geom) -> bytes:
+    return b"".join(blob[g.base + m.p_positions:g.base + m.p_positions + 8 * m.n_vert] for m in g.meshes)
+
+
+def _fit(rec: dict, g: EC.Geom) -> Optional[bool]:
+    """THE EXPLODED LAW, per record and GEOM: False -- the record's vertex counts are the GEOM's (as is); True
+    -- they are its corner totals and not its vertex counts (exploded); None -- the record is not this GEOM."""
+    nv = [int(n) for n in rec["nv"]]
+    if nv == [m.n_vert for m in g.meshes]:
+        return False
+    if nv == [corner_total(m) for m in g.meshes]:
+        return True
+    return None
+
+
+def _faces_in_range(blob: bytes, g: EC.Geom) -> bool:
+    """Every face indexes its own mesh's vertices (0 container faces past their mesh on the nine)."""
+    return all(max(f["v"]) < m.n_vert for m in g.meshes for f in EC.iter_primitives(blob, g, m))
+
+
+def _resources(blob: bytes) -> List[Tuple[int, int]]:
+    """``[(offset, end)]`` of every resource payload, from the container's own table."""
+    cont = EC.parse_header(blob, strict=False)
+    return [(r.offset, r.offset + r.nbytes) for ch in cont.chunks for r in ch.resources]
+
+
+def _resource_of(spans: List[Tuple[int, int]], base: int) -> Optional[int]:
+    for lo, hi in spans:
+        if lo <= base < hi:
+            return lo
+    return None
+
+
+# ---------------------------------------------------------------- the face score (join tier c)
+class _FaceScore:
+    """The join's tier (c): a candidate's faces through the record's pool and each linked draw's matrix block,
+    matched corner-ordered within ``TOL`` against that draw's packets -- from the block on, up to the row's
+    next linked matrix. A LINK is a slot matrix inside one of its row's gaps (a matrix elsewhere in the arena
+    is not proof of a draw this tick). An exploded record is drawn one tick LATE, so a record's draws are read
+    at lag 0 (the slot names it on the row) and lag 1 (it named it on the row before); its score is the better
+    lag's total of informative faces matched (Shiva's exploded records: lag 1 the better on 200 of 214, equal
+    on 14). Measured as a control on the nine, where no record needs this tier: a record's own family
+    out-scores a different family of the same vertex count on every record it was tried on (Ark 42 of 42,
+    ef227 5 of 5); blinded to its delta, every twin the delta parts ties here -- their faces are identical.
+    Built once per capture, lazily."""
+
+    def __init__(self, cap):
+        self.cap = cap
+        self.gaps: Dict[int, List[Tuple[int, bytes]]] = defaultdict(list)
+        for row, off, data in cap.gaps or ():
+            self.gaps[row].append((off, data))
+        self.packets: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
+        for i, ((row, _otz, _body), off) in enumerate(zip(cap.prims or (), cap.prim_off or ())):
+            if off >= 0:
+                self.packets[row].append((off, i))
+        for v in self.packets.values():
+            v.sort()
+        named: Dict[Tuple[int, int], int] = {}
+        for s in cap.effslots or ():
+            named[(s["row"], s["slot"])] = s["geom"]
+        self.links: Dict[int, List[List[Tuple[int, int]]]] = defaultdict(lambda: [[], []])
+        self.link_offs: Dict[int, List[int]] = defaultdict(list)
+        for s in cap.effslots or ():
+            row, m_off = s["row"], s["m_off"]
+            if m_off < 0 or self._gap_at(row, m_off, 32) is None:
+                continue
+            self.link_offs[row].append(m_off)
+            for lag, rec in ((0, s["geom"]), (1, named.get((row - 1, s["slot"]), -1))):
+                if rec >= 0:
+                    self.links[rec][lag].append((row, m_off))
+        for v in self.link_offs.values():
+            v.sort()
+        self._windows: Dict[Tuple[int, int], Dict[Tuple[int, int], List[Tuple[int, tuple]]]] = {}
+
+    def _gap_at(self, row: int, lo: int, n: int) -> Optional[Tuple[int, bytes]]:
+        for off, data in self.gaps.get(row, ()):
+            if off <= lo and lo + n <= off + len(data):
+                return off, data
+        return None
+
+    def _blocks(self, row: int, m_off: int, bc: int) -> List[Block]:
+        """The draw's bone block, read from the gap: ``bc`` matrices starting at the linked matrix, or ending
+        with it (a multi-bone draw's anchoring is not known here: both are tried)."""
+        out = []
+        for start in sorted({m_off, m_off + 32 - 32 * bc}):
+            gap = self._gap_at(row, start, 32 * bc)
+            if gap is None:
+                continue
+            off, data = gap
+            out.append(tuple(_MATRIX.unpack_from(data, start - off + 32 * b) for b in range(bc)))
+        return out
+
+    def _window(self, row: int, m_off: int) -> Dict[Tuple[int, int], List[Tuple[int, tuple]]]:
+        """The draw's packets by first corner: from the linked block on, up to the row's next linked matrix."""
+        got = self._windows.get((row, m_off))
+        if got is not None:
+            return got
+        offs = self.link_offs[row]
+        nxt = next((o for o in offs if o > m_off), None)
+        idx: Dict[Tuple[int, int], List[Tuple[int, tuple]]] = defaultdict(list)
+        self._windows[(row, m_off)] = idx
+        for off, i in self.packets.get(row, ()):
+            if off < m_off + 32 or (nxt is not None and off >= nxt):
+                continue
+            c = packet_corners(self.cap.prims[i][2])
+            if c:
+                idx[c[0]].append((i, c))
+        return idx
+
+    def score(self, k: int, fam: Family, positions: Sequence[Tuple[int, int, int]]) -> int:
+        """Record ``k`` drawn as ``fam`` with ``positions``: informative faces matched over its linked draws,
+        the better lag's total (each draw's better anchoring)."""
+        best = 0
+        for lag in (0, 1):
+            total = 0
+            for row, m_off in _spread(self.links[k][lag], FACE_SCORE_DRAWS):
+                blocks = self._blocks(row, m_off, fam.bones)
+                if not blocks:
+                    continue
+                window = self._window(row, m_off)
+                total += max(_evidence(self.cap.camera[row], b, fam, positions, window) for b in blocks)
+            best = max(best, total)
+        return best
+
+
+def _spread(items: Sequence, n: int) -> list:
+    """At most ``n`` of ``items``, evenly spaced, first and last included."""
+    if len(items) <= n:
+        return list(items)
+    if n <= 1:
+        return list(items[:n])
+    return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)]
+
+
+def _project(cam: dict, block: Block, fam: Family, positions: Sequence[Tuple[int, int, int]]):
+    """Every family vertex through the plugin's integer GTE: ``(sx, sy, z)``, each on its own bone's matrix."""
+    mr, mt = gte.matrix_from_words(cam["M"])
+    lrt = {}
+    out = []
+    for v, p in enumerate(positions):
+        b = fam.bone_of[v]
+        if b not in lrt:
+            br, bt = gte.matrix_from_words(block[b])
+            lrt[b] = gte.compose(mr, mt, br, bt)
+        lr, lt = lrt[b]
+        out.append(gte.rtps(lr, lt, p, cam["H"], cam["OFX"], cam["OFY"]))
+    return out
+
+
+def _evidence(cam: dict, block: Block, fam: Family, positions, window, *, tol: int = TOL) -> int:
+    """Informative faces matched, each packet claimed once."""
+    if len(positions) != fam.n_vert:
+        return 0
+    scr = _project(cam, block, fam, positions)
+    claimed: Set[int] = set()
+    ev = 0
+    for cs in fam.corners:
+        if max(cs) >= len(scr) or all(scr[c][2] <= 0 for c in cs):
+            continue
+        pts = [(scr[c][0], scr[c][1]) for c in cs]
+        if not informative(pts):
+            continue
+        x0, y0 = pts[0]
+        hit = None
+        for ex in range(-tol, tol + 1):
+            for ey in range(-tol, tol + 1):
+                for pi, xy in window.get((x0 + ex, y0 + ey), ()):
+                    if pi in claimed or len(xy) != len(pts):
+                        continue
+                    if all(abs(xy[j][0] - pts[j][0]) <= tol and abs(xy[j][1] - pts[j][1]) <= tol
+                           for j in range(len(pts))):
+                        hit = pi
+                        break
+                if hit is not None:
+                    break
+            if hit is not None:
+                break
+        if hit is not None:
+            claimed.add(hit)
+            ev += 1
+    return ev
+
+
+# ---------------------------------------------------------------- the join
+def join_records(cap, *, notes: Optional[List[str]] = None) -> List[Optional[Join]]:
+    """THE JOIN LAW (module docstring): each ``cap.geoms`` record -> its container GEOM, or None where its
+    header class is empty or none of its members fits the record (noted). Conflicts are noted in ``notes``
+    (a key that learns two deltas; a delta naming a member outside the candidates)."""
+    if cap.container is None or cap.geoms is None:
+        raise ValueError("a capture without its container and in-memory GEOMs (a props run, minor 2) "
+                         "has no records to join")
+    say = notes.append if notes is not None else (lambda _m: None)
+    blob = cap.container
+    spans = _resources(blob)
+    members: Dict[tuple, List[Tuple[EC.Geom, bytes]]] = defaultdict(list)
+    for g in EC.scan_geom(blob):
+        sig = geom_signature(blob[g.base:g.base + g.p_mesh_table + 0x28 * g.mesh_count])
+        if sig is None:
+            continue
+        if not _faces_in_range(blob, g):         # never a candidate: no draw of it could be placed
+            say("container GEOM %#x has a face past its mesh's vertices: not a join candidate" % g.base)
+            continue
+        members[sig].append((g, _pool(blob, g)))
+    joins: List[Optional[Join]] = [None] * len(cap.geoms)
+    learned: Dict[Tuple[int, Optional[int]], Set[int]] = defaultdict(set)
+    pending = []
+    for k, rec in enumerate(cap.geoms):
+        sig = geom_signature(rec["head"])
+        cls = members.get(sig, []) if sig is not None else []
+        exact = [g for g, pool in cls if pool == rec["pool"] and _fit(rec, g) is False]
+        if len(exact) == 1:
+            g = exact[0]
+            joins[k] = Join(g.base, (), "pool", False)
+            learned[(rec["enc"] >> 24, _resource_of(spans, g.base))].add((rec["enc"] & 0x3FFFFF) - g.base)
+            continue
+        if exact:
+            cands = [(g, False) for g in exact]
+        else:
+            cands = [(g, x) for g, _p in cls for x in [_fit(rec, g)] if x is not None]
+        pending.append((k, cls, cands))
+    for (hi, res), ds in sorted(learned.items(), key=lambda kv: (kv[0][0], kv[0][1] or -1)):
+        if len(ds) > 1:
+            say("join conflict: region %d, resource %s learned %d deltas (%s)"
+                % (hi, "?" if res is None else hex(res), len(ds), ", ".join(hex(d) for d in sorted(ds))))
+    faces: Optional[_FaceScore] = None
+    fams: Dict[Tuple[int, bool], Family] = {}
+    for k, cls, cands in pending:
+        rec = cap.geoms[k]
+        if not cands:
+            say("record %d (enc %#x) fits none of the %d container GEOMs of its header class"
+                % (k, rec["enc"], len(cls)))
+            continue
+        hi, lo = rec["enc"] >> 24, rec["enc"] & 0x3FFFFF
+        named = {g.base for g, _p in cls if lo - g.base in learned.get((hi, _resource_of(spans, g.base)), ())}
+        bases = {g.base for g, _x in cands}
+        if named - bases:
+            say("join conflict: record %d (enc %#x) -- the delta names %s, which its bytes do not fit"
+                % (k, rec["enc"], ", ".join(hex(b) for b in sorted(named - bases))))
+        hits = [(g, x) for g, x in cands if g.base in named]
+        if len(hits) == 1:
+            g, x = hits[0]
+            joins[k] = Join(g.base, tuple(sorted(bases - {g.base})), "delta", x)
+            continue
+        contest = sorted(hits or cands, key=lambda c: c[0].base)
+        if len(contest) == 1:
+            g, x = contest[0]
+            joins[k] = Join(g.base, tuple(sorted(bases - {g.base})), "faces", x)
+            continue
+        if faces is None:
+            faces = _FaceScore(cap)
+        pos = record_positions(rec)
+        scores = []
+        for g, x in contest:
+            fam = fams.get((g.base, x))
+            if fam is None:
+                fam = fams[(g.base, x)] = _family(blob, g, x, ())
+            scores.append(faces.score(k, fam, pos))
+        top = max(scores)
+        tied = [c for c, s in zip(contest, scores) if s == top]
+        g, x = tied[0]
+        how = "faces" if len(tied) == 1 else "lowest"
+        joins[k] = Join(g.base, tuple(sorted(bases - {g.base})), how, x)
+    return joins
+
+
+# ---------------------------------------------------------------- families
+def _family(blob: bytes, g: EC.Geom, exploded: bool, twins: Tuple[int, ...]) -> Family:
+    faces: List[dict] = []
+    corners: List[Tuple[int, ...]] = []
+    bone_of: List[int] = []
+    for mi, m in enumerate(g.meshes):
+        bones = EC.bone_of_vertex(m)
+        at = len(bone_of)                        # this mesh's first vertex in the family's space
+        for f in EC.iter_primitives(blob, g, m):
+            v = f["v"]
+            if max(v) >= m.n_vert:
+                raise EC.ContainerError("GEOM %#x mesh %d: a face indexes vertex %d of %d"
+                                        % (g.base, mi, max(v), m.n_vert))
+            if exploded:                         # THE EXPLODED LAW: one vertex per corner, in emission order
+                n0 = len(bone_of)
+                corners.append(tuple(range(n0, n0 + len(v))))
+                bone_of.extend(bones[i] for i in v)
+            else:
+                corners.append(tuple(at + i for i in v))
+            faces.append(dict(f, mesh=mi))
+        if not exploded:
+            bone_of.extend(bones)
+    return Family(g.base, exploded, g.bone_count, tuple(faces), tuple(corners), tuple(bone_of), tuple(twins))
+
+
+def families(container: bytes, joins: Sequence[Optional[Join]]) -> List[Family]:
+    """One :class:`Family` per ``(GEOM, exploded)`` the joins name, ordered by that key; each carries the
+    union of its joins' twins."""
+    twins: Dict[Tuple[int, bool], Set[int]] = defaultdict(set)
+    for j in joins:
+        if j is not None:
+            twins[(j.geom, j.exploded)].update(j.twins)
+    out = []
+    for base, exploded in sorted(twins):
+        g = EC.parse_geom(container, base)
+        out.append(_family(container, g, exploded, tuple(sorted(twins[(base, exploded)] - {base}))))
+    return out
+
+
+def family_index(fams: Sequence[Family]) -> Dict[Tuple[int, bool], int]:
+    """``(GEOM base, exploded)`` -> the family's index."""
+    return {f.key: i for i, f in enumerate(fams)}
+
+
+def family_positions(container: bytes, fam: Family) -> Tuple[Tuple[int, int, int], ...]:
+    """The family's vertex positions as the CONTAINER holds them: the GEOM's pool as is, or -- exploded -- its
+    corner expansion (each face's corners in emission order), which is what the first record of an exploded
+    address holds (7 of 7 on Shiva)."""
+    g = EC.parse_geom(container, fam.geom)
+    pool: List[Tuple[int, int, int]] = []
+    for m in g.meshes:
+        pool.extend(v[:3] for v in EC.vertices(container, g, m))
+    if not fam.exploded:
+        return tuple(pool)
+    flat: List[Tuple[int, int, int]] = []
+    at = 0
+    for m in g.meshes:
+        for f in EC.iter_primitives(container, g, m):
+            flat.extend(pool[at + i] for i in f["v"])
+        at += m.n_vert
+    return tuple(flat)
