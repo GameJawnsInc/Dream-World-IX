@@ -1,0 +1,80 @@
+{
+ "prep_t": "2026-12-01 14:18:39",
+ "t": "2026-12-01 14:19:35",
+ "game_running": false,
+ "dry": {
+  "rc": 0,
+  "seconds": 0.66,
+  "out": "would promote 4 file(s) at block(s) (17,5), (17,6) in FF9CustomMap-world. The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 2.79,
+  "out": "mMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r5\\Block[17][5] Terrain.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r6\\Block[17][6] Terrain.ff9mesh\n  SKIP (17, 6): real cell differs across discs in ['sea4', 'terrain']\n  !! NOT MIRRORED: [(17, 5)] -- their edit also covers [(17, 6)], which differ(s) on disc 4; copying the rest would leave a step at the shared border. Disc 4 keeps its own ground there; re-run the edit with --disc 4 to edit it on purpose\nmirrored 0 file(s), pinned 0 free-ride part(s), skipped 2 cell(s) -> Disc4\npromoted 4 file(s) at block(s) (17,5), (17,6) in FF9CustomMap-world (4 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "read_back": [
+  {
+   "key": "C",
+   "live_y": 6.615829988718049,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "HN",
+   "live_y": 5.692477645874044,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "ON",
+   "live_y": 3.8132128906250156,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "HE",
+   "live_y": 4.278782002329882,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "OE",
+   "live_y": 2.512968750000014,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "HS",
+   "live_y": 5.11456792354585,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "OS",
+   "live_y": 3.2159472656250054,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "HW",
+   "live_y": 4.731978080272634,
+   "part": "Terrain",
+   "ok": true
+  },
+  {
+   "key": "OW",
+   "live_y": 2.927343749999988,
+   "part": "Terrain",
+   "ok": true
+  }
+ ],
+ "same_as_draft": {
+  "FF9_Data/WorldMap/Disc1/0_1/r5/Block[17][5] Terrain.ff9mesh": true,
+  "FF9_Data/WorldMap/Disc1/0_1/r6/Block[17][6] Terrain.ff9mesh": true,
+  "FF9_Data/WorldMap/Disc4/0_1/r5/Block[17][5] Terrain.ff9mesh": true,
+  "FF9_Data/WorldMap/Disc4/0_1/r6/Block[17][6] Terrain.ff9mesh": true
+ },
+ "drift": "drift: 0 of 886 deployed file(s) whose bytes their last ledger row does not name"
+}

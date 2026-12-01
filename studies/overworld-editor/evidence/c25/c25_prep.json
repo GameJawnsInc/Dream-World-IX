@@ -1,0 +1,325 @@
+{
+ "t": "2026-12-01 14:18:39",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\drafts\\FF9CustomMap-world.draft",
+ "at": [
+  1136.0,
+  -380.0
+ ],
+ "radius": 14.0,
+ "amount": 4.0,
+ "y_click": 2.734375,
+ "tool": {
+  "argvs": [
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-terrain",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\drafts\\FF9CustomMap-world.draft",
+    "--at",
+    "1136,-380",
+    "--radius",
+    "14",
+    "--raise",
+    "4",
+    "--dry-run",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_reshape_86f2pvc0\\verdict.json"
+   ],
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-terrain",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\drafts\\FF9CustomMap-world.draft",
+    "--at",
+    "1136,-380",
+    "--radius",
+    "14",
+    "--raise",
+    "4",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_reshape_3ewrbwqd\\verdict.json"
+   ],
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-terrain",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\drafts\\FF9CustomMap-world.draft",
+    "--at",
+    "1136,-380",
+    "--radius",
+    "14",
+    "--raise",
+    "4",
+    "--disc",
+    "4",
+    "--skip-mirror",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_reshape_3ewrbwqd\\verdict4.json"
+   ]
+  ],
+  "row": {
+   "table": "terrain",
+   "at": [
+    1136.0,
+    -380.0
+   ],
+   "radius": 14.0,
+   "op": "raise",
+   "amount": 4.0
+  },
+  "preview": {
+   "ok": true,
+   "why": "",
+   "blocks": [
+    [
+     17,
+     5
+    ],
+    [
+     17,
+     6
+    ]
+   ]
+  },
+  "check": "Passes every gate at x 1136, z -380: 222 ground corners move over 2 blocks. Accept writes it to the draft.",
+  "report": {
+   "op": "raise",
+   "radius": 14.0,
+   "moved": 222,
+   "pinned": 0,
+   "max_slope_deg": 27.2,
+   "flank_warn": false,
+   "flatten_height": null,
+   "stacked_on": 0,
+   "skipped_sea": 0,
+   "entrances": []
+  },
+  "blocks": [
+   [
+    17,
+    5
+   ],
+   [
+    17,
+    6
+   ]
+  ],
+  "accepted": "In the draft: 2 blocks written. The view now draws the draft in place of FF9CustomMap-world. Click to place another reshape.",
+  "disc4": true,
+  "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\drafts\\FF9CustomMap-world.draft",
+  "check_s": 3.6,
+  "accept_s": 5.2
+ },
+ "hand_argvs": [
+  [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-terrain",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\hand\\FF9CustomMap-world.draft",
+   "--at",
+   "1136,-380",
+   "--radius",
+   "14",
+   "--raise",
+   "4"
+  ],
+  [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-terrain",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-editor\\out\\c25_lab\\hand\\FF9CustomMap-world.draft",
+   "--at",
+   "1136,-380",
+   "--radius",
+   "14",
+   "--raise",
+   "4",
+   "--disc",
+   "4",
+   "--skip-mirror"
+  ]
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r5/Block[17][5] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r6/Block[17][6] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r5/Block[17][5] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r6/Block[17][6] Terrain.ff9mesh"
+ ],
+ "I1": {
+  "identical": true,
+  "files": 886
+ },
+ "I2": {
+  "identical": true
+ },
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "tolerance": 0.15,
+ "targets": [
+  {
+   "key": "C",
+   "x": 1136.37,
+   "z": -380.29,
+   "predict_y": 6.615829988718049,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 2.735468749999998,
+   "live_topograph": 17,
+   "rise": 3.88,
+   "block": [
+    17,
+    5
+   ]
+  },
+  {
+   "key": "HN",
+   "x": 1136.37,
+   "z": -373.29,
+   "predict_y": 5.692477645874044,
+   "part": "Terrain",
+   "topograph": 4,
+   "walkable": true,
+   "live_y": 3.6273242187500028,
+   "live_topograph": 4,
+   "rise": 2.065,
+   "block": [
+    17,
+    5
+   ]
+  },
+  {
+   "key": "ON",
+   "x": 1136.37,
+   "z": -362.29,
+   "predict_y": 3.8132128906250156,
+   "part": "Terrain",
+   "topograph": 4,
+   "walkable": true,
+   "live_y": 3.8132128906250156,
+   "live_topograph": 4,
+   "rise": 0.0,
+   "block": [
+    17,
+    5
+   ]
+  },
+  {
+   "key": "HE",
+   "x": 1143.37,
+   "z": -380.29,
+   "predict_y": 4.278782002329882,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 2.475292968750013,
+   "live_topograph": 17,
+   "rise": 1.803,
+   "block": [
+    17,
+    5
+   ]
+  },
+  {
+   "key": "OE",
+   "x": 1154.37,
+   "z": -380.29,
+   "predict_y": 2.512968750000014,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 2.512968750000014,
+   "live_topograph": 17,
+   "rise": 0.0,
+   "block": [
+    18,
+    5
+   ]
+  },
+  {
+   "key": "HS",
+   "x": 1136.37,
+   "z": -387.29,
+   "predict_y": 5.11456792354585,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 3.3094824218750034,
+   "live_topograph": 17,
+   "rise": 1.805,
+   "block": [
+    17,
+    6
+   ]
+  },
+  {
+   "key": "OS",
+   "x": 1136.37,
+   "z": -398.29,
+   "predict_y": 3.2159472656250054,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 3.2159472656250054,
+   "live_topograph": 17,
+   "rise": 0.0,
+   "block": [
+    17,
+    6
+   ]
+  },
+  {
+   "key": "HW",
+   "x": 1129.37,
+   "z": -380.29,
+   "predict_y": 4.731978080272634,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 2.644736328125007,
+   "live_topograph": 17,
+   "rise": 2.087,
+   "block": [
+    17,
+    5
+   ]
+  },
+  {
+   "key": "OW",
+   "x": 1118.37,
+   "z": -380.29,
+   "predict_y": 2.927343749999988,
+   "part": "Terrain",
+   "topograph": 17,
+   "walkable": true,
+   "live_y": 2.927343749999988,
+   "live_topograph": 17,
+   "rise": 0.0,
+   "block": [
+    17,
+    5
+   ]
+  }
+ ]
+}

@@ -153,6 +153,11 @@ alone.
   live stack read back at seven probes. In game at one point (the owner's session, one teleport): y 3.199 on the west
   arm, predicted 3.200. **OWNER-WALKED: PASS** ("looks good, walks good"). Bench 6603 (the labs' way to the world)
   went with the 2026-11-08 reset, so the lab cannot open the game itself: the teleport attached to the owner's.
+- **C25, A HILL RAISED ON STOCK LAND (2026-12-01)** -> [`C25.md`](C25.md). The Reshape the ground card stamped one
+  raise (by 4, radius 14) on the Earth Shrine's plain, across the seam of blocks (17,5) and (17,6): card = hand =
+  recipe over 886 files, 222 corners moved and none sideways, the seam's 13 corners level in both blocks, disc 4's
+  different ground reshaped by the card's own second call. Promoted live, the live stack read back at nine probes.
+  Awaiting the owner's walk.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
