@@ -3,8 +3,8 @@
 **Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
 there with zero errors, native projects included, no shim. **It RUNS on a separate game copy**: the core harness suite passes 15 of
 15 there, eleven deployed forks behave exactly as on the current engine, and the world map loads, walks and hands
-back to a field the same way, and two copies of it pair in co-op. No human has played it, and only the co-op pairing
-smoke has run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+back to a field the same way, and two copies of it pair in co-op and pass five co-op benches (dialogue, talk, battle and
+diorama, session edges, world follow). No human has played it. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -46,6 +46,7 @@ Memoria features. The new base is `c716e1fa`.
 | Install files changed by all the bench runs | 0 of 16,660 |
 | World probe, rebased vs current | world loads, 207 of 208 heights equal, walks at 4 spots, return to a field |
 | Two-game co-op smoke | 13 of 13 on both engines, twice each |
+| Five co-op benches past pairing | 231 of 231 checks on both engines |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -65,7 +66,8 @@ later patches conflict with the fix.
   `errs.py` counts build errors.
 
 - `engine_root.py ensure|verify|boot|play|teardown` is the game copy that owns its engine (see "Running it");
-  `play` passes a scenario or `--suite` through to `tools/play.py` on that copy. `fork_probe.py` is the fork A/B.
+  `play` passes a scenario or `--suite` through to `tools/play.py` on that copy, `duo` does the same for
+  `tools/harness/duo.py` with both roles on it, and `coop_batch.py` runs the co-op bench list on either engine. `fork_probe.py` is the fork A/B.
 
 ## Building on this base
 
@@ -153,7 +155,21 @@ result mean anything; two things would have been misread without it.
   One log line changed order between the first pair of runs (the guest's pairing autosave: declined once then
   written, versus written at once); the repeat showed the rebased engine doing both, so it is timing.
 
-Also not run: the story-trace sessions, every co-op bench past the pairing smoke, the summon and Fort Condor benches, and a human at the
+- **Five co-op benches past pairing** (`coop_batch.py control|rebased`), the same check counts on both engines:
+
+  | Bench | Games | Checks, current | Checks, rebased |
+  |---|---|---|---|
+  | dialogue authority (`coop_dialogue_authority.py`, 30801) | 1 | 147 of 147 | 147 of 147 |
+  | talk relay (`coop_talk_relay.py`, 30801) | 1 | 28 of 28 | 28 of 28 |
+  | battle + diorama, probe P4 (`multi-instance/duo_p4.py`) | 2 | 17 of 17 | 17 of 17 |
+  | session edges (`coop_session_edges_duo.py`) | 2 | 20 of 20 | 20 of 20 |
+  | world follow (`coop_world_follow.py`) | 2 | 19 of 19 | 19 of 19 |
+
+  One `NullReferenceException` in `SmoothFrameUpdater_Battle.Apply` showed in a rebased guest's Unity log and not in
+  the control's. It is not the rebase's: the same stack is in 46 archived runs on the current engine, and neither
+  upstream's release nor our stack touches that file.
+
+Also not run: the story-trace sessions, the other fifty-odd co-op scenarios, the summon and Fort Condor benches, and a human at the
 controls.
 
 ## Known gaps
@@ -196,9 +212,9 @@ controls.
 3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
    different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
    OUR rebased engine, and its mods were built for the old one).
-4. ~~The core suite, a fork A/B, a world-map A/B and the two-game co-op pairing smoke there~~ done, all equal to the
-   current engine bar one height that is upstream's own change. Still owed before the pin moves: the co-op benches
-   past pairing (dialogue, battle, world follow), a story-trace segment (fork vs stock, key for key), then owner
-   playtests and the two-PC proofs.
+4. ~~The core suite, a fork A/B, a world-map A/B, the co-op pairing smoke and five co-op benches there~~ done, all
+   equal to the current engine bar one height that is upstream's own change. Still owed before the pin moves: a
+   story-trace segment (fork vs stock, key for key), the kit's check on STOCK v2026.11.09, then owner playtests and
+   the two-PC proofs (a real second machine and a real network, which no bench here stands in for).
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
