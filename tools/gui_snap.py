@@ -810,8 +810,10 @@ def _snap_world_island(ctx: _Ctx, win) -> None:
 
     class Scripted:
         def start(self, argv, cwd, done):
-            c = [float(v) for v in argv[argv.index("--center") + 1].split(",")]
-            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": c, "seed": 5.0, "blocks": [[21, 18]],
+            c = ([float(v) for v in argv[argv.index("--center") + 1].split(",")] if "--center" in argv
+                 else [1418.0, -1180.0])                 # a drawn coast places itself
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": c, "seed": 5.0,
+                 "blocks": [[21, 18]] if "--center" in argv else [[21, 17], [21, 18], [22, 17], [22, 18]],
                  "written": [], "report": {"clean": True}, "refused": None}
             Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
             done(0, "")
@@ -843,6 +845,24 @@ def _snap_world_island(ctx: _Ctx, win) -> None:
             if view is not None:
                 view.focus(1330.0, -1184.0, dist=260.0, y=0.0)
                 view.camera.yaw, view.camera.pitch = 20.0, 45.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-island{name}", win)
+        # DRAW THE COAST: a crescent laid corner by corner (the shape picker's second entry), then a bow tie the
+        # sketch's own laws refuse where it crosses
+        it.shape_box.setCurrentIndex(it.shape_box.findData("drawn"))
+        crescent = [(0, -50), (30, -30), (40, 0), (30, 30), (0, 50), (12, 26), (18, 0), (12, -26)]
+        bow = [(-30, -24), (30, -24), (-30, 24), (30, 24)]
+        for name, pts in (("-drawn", crescent), ("-drawn-refused", bow)):
+            it.clear_corners_btn.click()
+            for dx, dz in pts:
+                it.place(1410.0 + dx, -1180.0 + dz, 0.0)
+            it._timer.stop()
+            it._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(1400.0, -1180.0, dist=260.0, y=0.0)
+                view.camera.yaw, view.camera.pitch = 20.0, 50.0
                 view.update()
             _settle(12)
             _grab(ctx, f"world-3d-island{name}", win)

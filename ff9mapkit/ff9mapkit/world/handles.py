@@ -46,6 +46,8 @@ class Handle:
     ceiling: str | None = None    # the interior constant that is the handle's top (read when asked, never copied)
     wraps: bool = False           # an angle: hi is lo again
     catalogue: str | None = None  # the donors.toml class the picker lists (its qualified rows)
+    aliases: tuple = ()           # more CLI flags for the same handle (--at for --center)
+    point: bool = False           # a world point: read as "X,Z" or "X Z" (world/args.PairArg), stored "X,Z"
     surfaces: str = "cli row"
     help: str = ""
 
@@ -68,9 +70,10 @@ H = Handle
 
 HANDLES = {
     "forest": (
-        H("center", "--center", metavar="WX,WZ", group="where", surfaces="cli row gui",
+        H("center", "--center", aliases=("--at",), point=True, metavar="WX,WZ", group="where",
+          surfaces="cli row gui",
           help="EXACT blob centre in world coords (gated, no scan)"),
-        H("near", "--near", metavar="WX,WZ", group="where", surfaces="cli row",
+        H("near", "--near", point=True, metavar="WX,WZ", group="where", surfaces="cli row",
           help="scan a ~80u window around this point for the best lawful plain-grass placement"),
         H("donor", "--donor", default="15,15", metavar="BX,BY", catalogue="canopy", surfaces="cli row gui",
           help="real block whose canopy to carry: the largest topo-37 blob touching it whose rim meets only grass,"
@@ -91,9 +94,10 @@ HANDLES = {
           help="deployed-block load window around the point in units (default 96)"),
     ),
     "mountain": (
-        H("center", "--center", metavar="WX,WZ", group="where", surfaces="cli row gui",
+        H("center", "--center", aliases=("--at",), point=True, metavar="WX,WZ", group="where",
+          surfaces="cli row gui",
           help="EXACT massif centre in world coords, rotation 0 (gated, no scan)"),
-        H("near", "--near", metavar="WX,WZ", group="where", surfaces="cli row",
+        H("near", "--near", point=True, metavar="WX,WZ", group="where", surfaces="cli row",
           help="scan a ~20u window around this point for the best lawful plain-grass placement (exact 90-deg "
                "rotations as fallbacks)"),
         H("donor", "--donor", default="0,0", metavar="BX[,-BX1],BY[-BY1]", catalogue="massif",
@@ -152,9 +156,10 @@ HANDLES = {
                "island's world-island --ground)"),
     ),
     "hill": (
-        H("center", "--center", metavar="WX,WZ", group="where", surfaces="cli row gui",
+        H("center", "--center", aliases=("--at",), point=True, metavar="WX,WZ", group="where",
+          surfaces="cli row gui",
           help="EXACT hill centre in world coords (gated, no scan)"),
-        H("near", "--near", metavar="WX,WZ", group="where", surfaces="cli row",
+        H("near", "--near", point=True, metavar="WX,WZ", group="where", surfaces="cli row",
           help="scan a ~112u window around this point for the best lawful pure-mains placement"),
         # the editor's stops, wider than the language both ways: the flank and peak gates judge each pair
         H("height", "--height", type=float, default=4.2, lo=2.0, hi=6.0, surfaces="cli row gui",
@@ -193,6 +198,9 @@ def add_arguments(parser, table: str) -> None:
                 groups[h.group] = parser.add_mutually_exclusive_group(required=True)
             target = groups[h.group]
         kw = {"help": h.help}
+        if h.point:
+            from .args import PairArg
+            kw["action"] = PairArg
         if h.action:
             kw["action"] = h.action
         if h.type is not None:
@@ -203,4 +211,4 @@ def add_arguments(parser, table: str) -> None:
             kw["metavar"] = h.metavar
         if h.choices is not None:
             kw["choices"] = h.choices() if callable(h.choices) else h.choices
-        target.add_argument(h.flag, **kw)
+        target.add_argument(h.flag, *h.aliases, **kw)

@@ -40,14 +40,23 @@ def row_for(argv) -> dict:
             row["turn"] = int(a.turn)                     # left out at 0, as the command leaves it
         return row
     if verb == "world-island":
-        if a.center is None:
-            raise ValueError("an [[island]] row is placed by --center")
+        sketched = getattr(a, "sketch", None)
+        if a.center is None and not sketched:
+            raise ValueError("an [[island]] row is placed by --center, or drawn by --sketch")
         if a.seed is None:
             raise ValueError("an [[island]] row names its --seed (the mint derives one from the centre otherwise)")
         if (a.disc != 1 or a.target_disc is not None or a.skip_mirror or a.beach or a.relief or a.flat
                 or a.skip_coastnav or a.area is not None or a.allow_overwrite or a.all_sea_target):
             raise ValueError("an [[island]] row is the plain disc-1 mint the World tab makes")
-        row = {"table": "island", "center": [float(v) for v in a.center.split(",")], "seed": float(a.seed)}
+        if sketched:
+            from . import sketch as SK
+            if sketched.startswith("@"):
+                raise ValueError("an [[island]] row holds its sketch's corners (not a file of them)")
+            if a.radius != 24.0 or a.lobes != 1:
+                raise ValueError("a sketched [[island]] row has no radius or lobes: its corners are its shape")
+            row = {"table": "island", "sketch": [[x, z] for x, z in SK.parse(sketched)], "seed": float(a.seed)}
+        else:
+            row = {"table": "island", "center": [float(v) for v in a.center.split(",")], "seed": float(a.seed)}
         for key, val, dflt in (("radius", a.radius, 24.0), ("lobes", a.lobes, 1), ("height", a.height, 3.2),
                                ("ground", a.ground, "grass")):
             if val != dflt:
@@ -184,6 +193,10 @@ def label(row: dict) -> str:
         d, c = row.get("donor") or (0, 0), row.get("cell") or (0, 0)
         what = f"block ({d[0]}, {d[1]})" if not row.get("size") else             f"blocks ({d[0]}, {d[1]}) {row['size'][0]}x{row['size'][1]}"
         return f"carry {what} to ({c[0]}, {c[1]})" + (f", turned {row['rot']}" if row.get("rot") else "")
+    if table == "island" and row.get("sketch"):
+        c = anchor(row) or (0, 0)
+        return (f"island drawn with {len(row['sketch'])} corners, seed {_num(row.get('seed', 0))} at {_num(c[0])}, "
+                f"{_num(c[1])}")
     if table == "island":
         c = row.get("center") or (0, 0)
         return f"island r{_num(row.get('radius', 24))} seed {_num(row.get('seed', 0))} at {_num(c[0])}, {_num(c[1])}"
@@ -327,6 +340,13 @@ def anchor(row: dict):
             return 64.0 * c[0] + 32.0, -(64.0 * c[1] + 32.0)
     if table == "river":
         return None                    # its ``at`` is the carry's translation, not a place on the map: any block of it
+    if table == "island" and row.get("sketch"):
+        from . import sketch as SK     # a drawn island's place is the centre its mint grounds on
+        try:
+            return SK.centre(SK.dress(row["sketch"], seed=float(row.get("seed", 0.0))))
+        except ValueError:
+            pts = row["sketch"]
+            return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
     pt = row.get("center") or row.get("at") or row.get("near")
     return (float(pt[0]), float(pt[1])) if pt else None
 
@@ -390,10 +410,10 @@ def replay_window(step: dict) -> set:
             return set(all_cells()) | cells
     if table in ("forest", "mountain", "hill"):
         return set(row_cells(row)) | cells
-    if table == "island" and row.get("center"):
+    if table == "island" and (row.get("center") or row.get("sketch")):
         from . import islandedit as IE
-        ring = IE.outline(tuple(row["center"]), radius=float(row.get("radius", 24.0)), seed=float(row["seed"]),
-                          lobes=int(row.get("lobes", 1)))
+        ring = IE.outline(tuple(row.get("center") or (0.0, 0.0)), radius=float(row.get("radius", 24.0)),
+                          seed=float(row["seed"]), lobes=int(row.get("lobes", 1)), sketch=row.get("sketch"))
         return _ring({(bx % 24, by) for bx, by in IE.footprint(ring)} | cells)
     if table == "transplant" and row.get("cell"):
         from .transplantedit import cells as rect

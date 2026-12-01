@@ -512,6 +512,10 @@ class CarryTool(QWidget):
         """Where Show in game puts the party after this accepted verdict (the shape's centre)."""
         return tuple(v["center"]) if v.get("center") else None
 
+    def _extra_overlays(self, ground_y) -> list:
+        """More overlays drawn with the ghost (the island card's sketch corners): ``set_overlays`` tuples."""
+        return []
+
     def _outline_loaded(self, donor, ol):
         """A donor's outline arrived (a subclass may set a handle from it)."""
 
@@ -923,6 +927,7 @@ class CarryTool(QWidget):
         for x, z in where[:24]:
             y = self._ix.ground_y(x, z)
             overlays.append((pin_tris((x, gy if y is None else y, z), MARK_H, w_frac=0.18), mark, 1.0, False))
+        overlays += self._extra_overlays(gy)
         self.panel.set_overlays(overlays)
         self.panel.set_ghost({"center": self.fcenter(), "y": gy, "poly": rim[:, [0, 2]]})
         self._explain()

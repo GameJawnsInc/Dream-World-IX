@@ -414,18 +414,22 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
     # ---- the per-table runners (each calls the verb's shipped entry point) --------------
     def _island_runner(row):
         from . import island as I
-        _strict_keys("island", row, {"center", "cell", "radius", "height", "patches",
+        _strict_keys("island", row, {"center", "cell", "sketch", "radius", "height", "patches",
                                      "seed", "lobes", "rim_run", "flat", "ground",
                                      "relief_amp", "relief_seed", "coastnav",
                                      "coastnav_policy", "prefab_frame"})
         ren = {"radius": "base_radius", "height": "land_height", "patches": "n_patches"}
-        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell")}
-        if "center" in row:
+        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch")}
+        if "sketch" in row:                                  # a drawn island: world-island --sketch's own call
+            if "center" in row or "cell" in row:
+                raise ValueError("[[island]] sketch = [[wx,wz], ...] places itself: no center or cell beside it")
+            kw["sketch"] = [(float(p[0]), float(p[1])) for p in row["sketch"]]
+        elif "center" in row:
             kw["center"] = tuple(float(v) for v in row["center"])
         elif "cell" in row:
             kw["cell"] = tuple(int(v) for v in row["cell"])
         else:
-            raise ValueError("[[island]] needs center=[wx,wz] or cell=[bx,by]")
+            raise ValueError("[[island]] needs center=[wx,wz], cell=[bx,by] or sketch=[[wx,wz], ...]")
         # allow_overwrite must reach the mint too: compose's own existing-overrides check
         # (:func:`_existing_overrides`, called from `fuse_layout`) covers the TRANSPLANT tier
         # only, so without this an [[island]] row bypassed the occupancy gate entirely.

@@ -5,6 +5,33 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — draw your own island, and a front door for enterable places
+- **Draw an island's coast.** `world-island --sketch "X,Z X,Z ..."` mints the shape you lay down (a crescent, a
+  bar, an L) instead of a rolled blob. The corners are only the massing: the coast between them gets the same
+  undulation and ripple a rolled island has, and every gate judges it the same way. In the World tab, **Edit the
+  map → Add an island** has a shape picker: choose **Draw the coast** and click the corners on the map; the ghost
+  is the coast the island will have. A drawn island is a recipe row like any other step.
+- **`world-landmark`: one command for an enterable place.** `--at WX,WZ --enters FIELD --name "Waystation"` places
+  a town, tower or cave mouth. A custom field gets the game's own nameplate on the next free case; a stock place
+  rides the game's own entrance; a field no loaded folder registers is refused before anything is written.
+  `--building tower.obj` seats a model and blocks its footprint. `--list` shows what a folder holds.
+  `world-entrance` stays for everything else.
+- **Placement flags read either spelling.** `--center 96,-160` and `--center 96 -160` both work on `world-island`,
+  `world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink` and `world-prefab`, and `--at` names
+  a world point on all of them.
+
+### Fixed — new islands are refused far less often
+- **Three causes of "landmass NOT CLEAN" are gone.** A stock meadow patch that does not fill its own outline left a
+  hole in the grass wherever it landed; a patch laid against the cliff lip could leave a hairline gap; and islands
+  of radius 45 to 60 could fail on a check that only planned the layout. Over 150 random islands the refusals fell
+  from 23 to about 10, and every island that built before builds the same bytes now. Minting is also about five
+  times faster.
+- **A refused island says why.** "The cliff wall stands too steep in 1 place. Roll another --seed" replaces a
+  printed report dictionary. The island card shows the reason as soon as you place the shape, marks the spot, and
+  **New shape** only rolls shapes that pass.
+- **`--help` no longer crashes on a console that is not UTF-8** (`world-entrance --help` printed a traceback when
+  piped on Windows).
+
 ### Added — Workspace: view a stock summon's cast in Blender from the Summons tab
 - Pick an effect on the **Summons** tab and its new **View in Blender** card runs
   `ff9mapkit summon-view make --ef N` for you. The CLI's own report streams into the Output panel, and it
