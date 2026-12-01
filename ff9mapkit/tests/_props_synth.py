@@ -338,6 +338,13 @@ def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]],
                      kit_version="test", container=blob)
 
 
+def cams(n: int = 4, *, turn: float = 0.3) -> List[dict]:
+    """The camera of each row :func:`arena_cast` (and :func:`cast`) builds with the same ``n`` and ``turn``: what
+    a test projects its packets through (:func:`draw_packets`)."""
+    return [{"M": r["M"], "H": r["H"], "OFX": r["OFX"], "OFY": r["OFY"], "frame": r["frame"]}
+            for r in SY.orbit_rows(n, turn=turn, last_repeats=False)]
+
+
 #: the 8 bytes the plugin leaves between draws: a separator ...
 SEPARATOR = bytes(8)
 #: ... or an unreturned draw-mode packet (its tag word, then a GP0 E1 texpage command, an invented page)

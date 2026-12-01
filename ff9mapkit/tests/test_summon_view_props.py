@@ -453,7 +453,7 @@ def test_a_face_counts_unless_every_corner_is_behind_the_camera():
     def evidence(positions):
         pts = tuple(gte.project(m, 256, p, bone_words=m, ofx=160, ofy=120)[:2] for p in positions)
         assert P.informative(pts), pts
-        return P._evidence(cam, block, fam, positions, {pts[0]: [(0, pts)]})
+        return P._evidence(cam, block, fam, positions, P.WindowIndex([(0, pts)]))
     assert evidence([(0, 0, -10), (100, 0, 500), (0, 100, 500)]) == 1      # one corner behind: counted
     assert evidence([(0, 0, -10), (10, 0, -10), (0, 10, -10)]) == 0        # all behind: skipped
 

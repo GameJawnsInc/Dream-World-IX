@@ -82,10 +82,11 @@ block lies. A HEAD is a draw start: a block in a gap. The heads, in this order, 
    The translation test is the stale pointer's: 51 in-gap links on the nine (ef211 10, ef227 16, ef179 11,
    ef038 4, ef261 4, ef381 3, ef251 2, ef186 1) read UNRETURNED PACKET words there (``E1000220`` draw modes,
    ``3E`` polygon heads), and the packets after them are not the draw before's either (it matches 0 of the
-   647 such polygons on ef227, 2 of 144 on ef186) -- they split nothing. Several slots on one offset are ONE head: at most one
-   of them is real (a second-GEOM pass over the others found 0 extra draws in 365 tries). A link overlapping
-   a block already taken is no head -- OPEN: Madeen's slots 8-10 point exactly at the creature's bone 20 and
-   bone 0 matrices on 54 rows each, so whatever they draw lies in the creature's window.
+   647 such polygons on ef227, 2 of 144 on ef186) -- they split nothing. Several slots on one offset are ONE
+   head: at most one of them is real (a second-GEOM pass over the others found 0 extra draws in 365 tries). A
+   link overlapping a block already taken is no head -- OPEN: Madeen's slots 8-10 point exactly at the
+   creature's bone 20 and bone 0 matrices on 54 rows each, so whatever they draw lies in the creature's
+   window.
 3. SCAN heads: every 4-aligned 32-byte window inside a gap that is STRICTLY a draw matrix (:func:`strict`:
    translation under ``T_MAX``, largest column norm in ``[NORM_MIN, NORM_MAX]``, at least two live columns,
    live columns orthogonal within ``ORTHO`` -- identification-first's 19,672 identified draws, every one a
@@ -100,10 +101,12 @@ block lies. A HEAD is a draw start: a block in a gap. The heads, in this order, 
 4. MULTI-BONE candidates (``alts``): a ``bc``-bone draw's block is the ``bc`` matrices ENDING at its head's
    matrix (a scan head finds a block's last matrix: the one its packets follow; a block whose LAST bone fails
    the strict test is found only through a link), each only RELAXED-valid (:func:`relaxed`: a sheared or
-   junk-scaled bone is still a bone). Its inner scan heads are swallowed -- a block lies in one gap, so their
-   windows are empty. A linked multi-bone draw tries both anchorings: the slot's offset may name the block's
-   first matrix or its last. ``bc`` comes from the joined records (a link: its slots' records; a scan head:
-   every joined record of more than one bone). None on the nine: this rule is CI-proven only.
+   junk-scaled bone is still a bone). Every scan head on its bytes is swallowed -- inside it, or straddling its
+   first matrix (after a non-strict bone the backward scan can fall 4 bytes out of step) -- a block lies in
+   one gap, so their windows are empty. A linked multi-bone draw tries both anchorings: the slot's offset may
+   name the block's first matrix or its last. ``bc`` comes from the joined records (a link: its slots'
+   records; a scan head: every joined record of more than one bone). None on the nine: this rule is CI-proven
+   only.
 
 A head's WINDOW is the returned packets from its block's end to the next head, crossing every gap between:
 a window cut at the next GAP shatters a draw whose semi-transparent faces each follow an unreturned 8-byte
@@ -112,14 +115,75 @@ first head are ``pre`` (matrix-free runs, left to R7: 40,846 polygons on ef211, 
 Ark). The windows and ``pre`` partition each row's returned packets. Measured on the nine against
 identification-first's split, every difference is a rule above: the 51 stale links, Ark's one creature
 row, and one ef251 scan head a stale link had covered. Each of its 19,672 identified draws is a head here,
-with the same window but for 13 that grew past a stale link that no longer splits them. On Ark (1,747 rows) the :class:`Arena` index takes
-0.9 s and every row's heads 0.7 s.
+with the same window but for 13 that grew past a stale link that no longer splits them. On Ark (1,747 rows)
+the :class:`Arena` index takes 0.9 s and every row's heads 0.7 s.
+
+THE IDENTIFICATION LAW (:func:`identify`, per non-creature head; :func:`place` runs every row)
+------------------------------------------------------------------------------------------
+A head's window is matched against CANDIDATE records, tier by tier (``TIERS``); the FIRST tier holding an
+accepted candidate decides, its best by rank winning:
+
+T1  the records of the slots linked at the head;
+T2  those of the nearest linked head after it, then before it -- a GEOM drawn several times in a tick is
+    linked at its LAST copy, its earlier copies before it (identification-first: 875 of ef227's 878
+    unlinked draws, 169 of 169 on ef211);
+T3  every active slot's record this row;
+T4  each active slot's records one and two rows back (the draw's ``lag``);
+T5  every joined record, through THE PREFILTER.
+
+THE EXPLODED LAW's lag: a slot naming an EXPLODED record offers first the record of that family it named a
+row before (lag 1), then its own (T1-T3) -- an exploded record is drawn one tick late. Measured: Shiva's 214
+exploded draws all place through T1; the 207 after a slot's first exploded tick place the record it named a
+row before, the 7 first ticks the record they name (each the container's corner expansion).
+
+SCORE (:func:`score`): the record's pool through the kit's integer GTE (:func:`project`, bit for bit
+:mod:`gte`: ``compose(view, block[bone])`` then ``rtps``, each vertex on its own bone's matrix; every block
+the head offers for the candidate's bone count -- a linked multi-bone draw at both anchorings), its faces
+matched (:func:`_match`) CORNER-ORDERED within ``TOL`` against the window's packets of their corner count
+(``PACKET_XY``), each packet once (a doubled face takes a doubled packet). EVIDENCE: the INFORMATIVE faces
+matched -- no corner on the +-1024 clamp, ``|cross| >= INFORMATIVE_CROSS`` (clamped and collapsed faces match
+anything). FRONT share: matched / in-view informative faces of the front class (y-down cross > 0, or
+flagged no-cull). ACCEPTED: evidence >= ``E_MIN`` AND front share >= ``FRONT_MIN``. RANK within a tier:
+claims (every face matched), then evidence -- a sibling GEOM out-ranks the truth on evidence alone
+(identification-first: 613 of 1,876 verified draws' alternatives, 192 on claims first); measured here,
+evidence first would change the record of 8 draws on ef251 and 33 on Ark, none elsewhere. A lone slot's T1
+record accepted at front share ``EARLY_FRONT`` or more is taken outright, before the slot's other record
+(result-neutral on the nine).
+
+The winner CLAIMS its matched packets, uninformative ones too: its ``ties`` (face -> packet) are R5c's
+binding truth. Windows partition a row's packets, so no packet is claimed twice -- G5e-x
+(:func:`claim_audit`), on the nine: 0 double claims, 0 ties outside their own window, 0 in a creature window
+or ``pre``. Its control, ``tick_wide`` (every window the whole row), double-claims: ef038 6,793, ef186 179,
+Ark 28,258 packets. A STALE link -- a slot pointer that never moved, on another draw's block -- is
+overruled by content: its record is refused there and a later tier's accepted (ef251 40, Ark 98, ef227 2).
+
+A MISS is an unidentified head, classed (``MISS_CLASSES``): ``no_packets`` -- no polygon in its window (no
+coverage lost); ``clamp_only`` -- none of its polygon packets informative (the window is still scored: a
+face's own corners decide, and 55 draws are identified in such windows, Ark 53); ``stale_link_only`` -- a link head,
+nothing accepted; ``unmatched`` -- a scan head, nothing accepted. Each carries its best candidate that matched
+anything (GEOM, tier, evidence, front share, claims).
+
+THE PREFILTER (``PREFILTER_TIERS``: T5 only): the window's first polygon code is one of the candidate's face
+codes, and at least ``PREFILTER_SHARE`` of ``PREFILTER_SAMPLES`` evenly spaced vertices land within ``TOL``
+of a window corner (so the bounding boxes meet). Run in T2-T5 too, as the design wrote it, the samples
+refuse 74 draws identification-first's prototype identified (Ark 64 through T2 and 9 through T3, ef227 1:
+copies mostly past the screen, few of their faces drawn); in T5 they refuse 7 Ark draws the prototype took --
+evidence 3-13 at front 0.50-0.75, every one in a window without an informative packet, 5 of them one record
+at link heads whose own GEOM matched nothing -- and take Ark from 48 s to about 30.
+
+Measured on the nine minor-2 captures (identified / non-creature heads with a polygon packet): ef211 514/518,
+ef227 1638/1672, ef429 58/58, ef186 344/385, ef179 501/628, ef038 787/823, ef251 5638/5736, ef261 151/203,
+Ark 10153/11120 -- each within 1 point of the prototype's rate on its own head count (Ark +0.9). Every draw
+the prototype identified is identified here, at its head, but those 7 on Ark; the kit adds 119, 116 of them at
+heads its forward scan misread (THE SPLIT LAW 3: ef227 5, ef179 1, ef251 4, Ark 106). Ark places in 30-33 s
+(stdlib), the eight others in at most 10 s.
 
 Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
 """
 from __future__ import annotations
 
 import bisect
+import dataclasses
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -130,11 +194,13 @@ from . import gte
 
 __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
-    "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS",
-    "Join", "Family", "Head", "Draw", "Placement", "Arena",
+    "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
+    "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE",
+    "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
     "join_records", "families", "family_index", "family_positions",
     "relaxed", "strict", "heads", "pre_packets",
+    "project", "score", "prefilter", "identify", "place", "claim_audit",
 ]
 
 # ---------------------------------------------------------------- the constants (the design's, measured there)
@@ -171,6 +237,20 @@ JOIN_TIERS = ("pool", "delta", "faces", "lowest")
 #: the join's face score reads at most this many linked draws per lag, spread evenly over the record's links:
 #: Ark's FIRST 32 links emit nothing on 21 of its 64 linked records (far links); spread, all 64 score >= E_MIN
 FACE_SCORE_DRAWS = 32
+#: the identification's candidate tiers, in the order tried: the first with an accepted candidate wins
+TIERS = ("T1", "T2", "T3", "T4", "T5")
+#: an unidentified head's classes, in the order decided
+MISS_CLASSES = ("no_packets", "clamp_only", "stale_link_only", "unmatched")
+#: a lone slot's T1 record accepted at this front share or more is taken without reading the slot's other
+#: record (an exploded slot's: THE EXPLODED LAW tries the one-tick-late record first)
+EARLY_FRONT = 0.9
+#: the tiers THE PREFILTER runs in (the window's first polygon code among the candidate's face codes, then the
+#: vertex samples) ...
+PREFILTER_TIERS = ("T5",)
+#: ... projecting this many evenly spaced vertices ...
+PREFILTER_SAMPLES = 16
+#: ... and scores the candidate only when at least this share of them land within TOL of a window corner
+PREFILTER_SHARE = 0.5
 
 _MATRIX = struct.Struct("<9h2x3i")          # one 32-byte MATRIX: 9 fp12 rotation words, pad, 3 translations
 
@@ -240,10 +320,11 @@ class Head:
 
 @dataclass(frozen=True)
 class Draw:
-    """One identified prop draw (identification, a later step): the family and record it drew, the slot
-    behind it (None: found without one), the candidate tier, the record lag (1: an exploded record drawn one
-    tick late), its matrices, and ``ties`` -- face index -> the ``cap.prims`` index it matched: R5c's binding
-    truth."""
+    """One identified prop draw (:func:`identify`): its row, frame and head offset; the family (index) and
+    record it drew; the slot linked at it (``cap.effslots`` slot number; None: found through a tier past T1);
+    the candidate tier; the record lag (1: the slot's record of the row before -- an exploded record drawn
+    one tick late -- or, in T4, how many rows back); the block it was read through; ``ties`` -- face index ->
+    the ``cap.prims`` index it matched: R5c's binding truth; and its evidence and front share."""
     row: int
     frame: int
     off: int
@@ -260,7 +341,9 @@ class Draw:
 
 @dataclass
 class Placement:
-    """A capture's props, placed (a later step fills it)."""
+    """A capture's props, placed (:func:`place`): its families and joins, the identified draws, the misses (one
+    dict per unidentified non-creature head), per row the creature's window and ``pre`` (``cap.prims``
+    indices), each non-creature head's window by ``(row, head offset)``, the counts, and notes."""
     families: List[Family]
     joins: List[Optional[Join]]
     draws: List[Draw] = field(default_factory=list)
@@ -269,6 +352,7 @@ class Placement:
     pre: Dict[int, FrozenSet[int]] = field(default_factory=dict)
     counts: dict = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
+    windows: Dict[Tuple[int, int], Tuple[int, ...]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- small readers
@@ -308,17 +392,25 @@ def packet_corners(body: bytes) -> Optional[Tuple[Tuple[int, int], ...]]:
     return tuple(out)
 
 
-def _cross(p: Sequence[Tuple[int, int]]) -> int:
+def _cross(p: Sequence[Sequence[int]]) -> int:
     """The y-down screen cross of the first three corners (twice the signed area; > 0 is the front class)."""
     return (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0])
 
 
-def informative(pts: Sequence[Tuple[int, int]]) -> bool:
+def _informative_cross(pts: Sequence[Sequence[int]]) -> Optional[int]:
+    """The cross of a face whose screen corners (``(x, y, ...)``) carry evidence, or None: a corner on the
+    GTE clamp, or a cross under ``INFORMATIVE_CROSS``."""
+    for p in pts:
+        if p[0] in CLAMP or p[1] in CLAMP:
+            return None
+    c = _cross(pts)
+    return c if abs(c) >= INFORMATIVE_CROSS else None
+
+
+def informative(pts: Sequence[Sequence[int]]) -> bool:
     """A face whose screen corners carry evidence: none on the GTE clamp, and a cross of at least
     ``INFORMATIVE_CROSS`` over its first three corners."""
-    if any(x in CLAMP or y in CLAMP for x, y in pts):
-        return False
-    return abs(_cross(pts)) >= INFORMATIVE_CROSS
+    return _informative_cross(pts) is not None
 
 
 def record_positions(rec: dict) -> Tuple[Tuple[int, int, int], ...]:
@@ -401,7 +493,7 @@ class _FaceScore:
                     self.links[rec][lag].append((row, m_off))
         for v in self.link_offs.values():
             v.sort()
-        self._windows: Dict[Tuple[int, int], Dict[Tuple[int, int], List[Tuple[int, tuple]]]] = {}
+        self._windows: Dict[Tuple[int, int], WindowIndex] = {}
 
     def _gap_at(self, row: int, lo: int, n: int) -> Optional[Tuple[int, bytes]]:
         for off, data in self.gaps.get(row, ()):
@@ -421,22 +513,15 @@ class _FaceScore:
             out.append(tuple(_MATRIX.unpack_from(data, start - off + 32 * b) for b in range(bc)))
         return out
 
-    def _window(self, row: int, m_off: int) -> Dict[Tuple[int, int], List[Tuple[int, tuple]]]:
-        """The draw's packets by first corner: from the linked block on, up to the row's next linked matrix."""
+    def _window(self, row: int, m_off: int) -> WindowIndex:
+        """The draw's packets: from the linked block on, up to the row's next linked matrix."""
         got = self._windows.get((row, m_off))
-        if got is not None:
-            return got
-        offs = self.link_offs[row]
-        nxt = next((o for o in offs if o > m_off), None)
-        idx: Dict[Tuple[int, int], List[Tuple[int, tuple]]] = defaultdict(list)
-        self._windows[(row, m_off)] = idx
-        for off, i in self.packets.get(row, ()):
-            if off < m_off + 32 or (nxt is not None and off >= nxt):
-                continue
-            c = packet_corners(self.cap.prims[i][2])
-            if c:
-                idx[c[0]].append((i, c))
-        return idx
+        if got is None:
+            nxt = next((o for o in self.link_offs[row] if o > m_off), None)
+            got = self._windows[(row, m_off)] = WindowIndex.read(
+                self.cap, [i for off, i in self.packets.get(row, ())
+                           if off >= m_off + 32 and (nxt is None or off < nxt)])
+        return got
 
     def score(self, k: int, fam: Family, positions: Sequence[Tuple[int, int, int]]) -> int:
         """Record ``k`` drawn as ``fam`` with ``positions``: informative faces matched over its linked draws,
@@ -463,53 +548,153 @@ def _spread(items: Sequence, n: int) -> list:
     return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)]
 
 
-def _project(cam: dict, block: Block, fam: Family, positions: Sequence[Tuple[int, int, int]]):
-    """Every family vertex through the plugin's integer GTE: ``(sx, sy, z)``, each on its own bone's matrix."""
+# ---------------------------------------------------------------- the face matcher (join tier c, identification)
+def project(cam: dict, block: Block, bone_of: Sequence[int], positions: Sequence[Tuple[int, int, int]],
+            which: Optional[Sequence[int]] = None) -> List[Tuple[int, int, int]]:
+    """Vertices through the plugin's integer GTE (:mod:`gte`, bit for bit: ``compose(view, block[bone])``,
+    then ``rtps``), each on its own bone's matrix (``bone_of[v]``): ``(sx, sy, view z)`` per vertex -- every
+    one, or the indices ``which``. Inlined: identification projects millions of vertices."""
     mr, mt = gte.matrix_from_words(cam["M"])
-    lrt = {}
+    h16 = int(cam["H"]) << 16
+    ofx, ofy = int(cam["OFX"]), int(cam["OFY"])
+    comp = []
+    for words in block:
+        br, bt = gte.matrix_from_words(words)
+        lr, lt = gte.compose(mr, mt, br, bt)
+        comp.append((*lr[0], *lr[1], *lr[2], lt[0] << 12, lt[1] << 12, lt[2] << 12))
+    one = comp[0] if len(comp) == 1 else None
     out = []
-    for v, p in enumerate(positions):
-        b = fam.bone_of[v]
-        if b not in lrt:
-            br, bt = gte.matrix_from_words(block[b])
-            lrt[b] = gte.compose(mr, mt, br, bt)
-        lr, lt = lrt[b]
-        out.append(gte.rtps(lr, lt, p, cam["H"], cam["OFX"], cam["OFY"]))
+    for v in (range(len(positions)) if which is None else which):
+        x, y, z = positions[v]
+        a, b, c, d, e, f, g, h, i, t0, t1, t2 = one or comp[bone_of[v]]
+        m0 = (a * x + b * y + c * z + t0) >> 12
+        m1 = (d * x + e * y + f * z + t1) >> 12
+        m2 = (g * x + h * y + i * z + t2) >> 12
+        if m0 < -0x8000:
+            m0 = -0x8000
+        elif m0 > 0x7FFF:
+            m0 = 0x7FFF
+        if m1 < -0x8000:
+            m1 = -0x8000
+        elif m1 > 0x7FFF:
+            m1 = 0x7FFF
+        if m2 <= 0:
+            q = 0x1FFFF
+        else:
+            q = h16 // (m2 if m2 < 0xFFFF else 0xFFFF)
+            if q > 0x1FFFF:
+                q = 0x1FFFF
+        sx = ((m0 * q) >> 16) + ofx
+        sy = ((m1 * q) >> 16) + ofy
+        out.append((-1024 if sx < -1024 else 1023 if sx > 1023 else sx,
+                    -1024 if sy < -1024 else 1023 if sy > 1023 else sy, m2))
     return out
 
 
-def _evidence(cam: dict, block: Block, fam: Family, positions, window, *, tol: int = TOL) -> int:
-    """Informative faces matched, each packet claimed once."""
-    if len(positions) != fam.n_vert:
-        return 0
-    scr = _project(cam, block, fam, positions)
+class WindowIndex:
+    """A window's polygon packets, read once for matching: ``polys`` -- ``(cap.prims index, corners)`` of every
+    packet the coordinate table holds (:data:`PACKET_XY`), in arena order; ``first_code`` -- the first one's
+    polygon code; ``n_informative`` -- how many of them are :func:`informative`; and ``index`` -- each packet
+    filed under every key ``(x, y, corner count)`` its first corner lies within ``tol`` of, ordered as a face
+    whose first corner is ``(x, y)`` reads them (x offset, then y offset, ascending; arena order within one),
+    so a face's whole candidate list is ONE lookup."""
+    __slots__ = ("polys", "tol", "first_code", "n_informative", "_index", "_corners")
+
+    def __init__(self, polys: Sequence[Tuple[int, Tuple[Tuple[int, int], ...]]], *,
+                 first_code: Optional[int] = None, tol: int = TOL):
+        self.polys = list(polys)
+        self.tol = tol
+        self.first_code = first_code
+        self.n_informative = sum(1 for _i, c in self.polys if informative(c))
+        self._index: Optional[Dict[Tuple[int, int, int], list]] = None
+        self._corners: Optional[Set[Tuple[int, int]]] = None
+
+    @classmethod
+    def read(cls, cap, window: Sequence[int], *, tol: int = TOL) -> "WindowIndex":
+        """The polygon packets of ``window`` (``cap.prims`` indices, arena order)."""
+        polys, first = [], None
+        for i in window:
+            body = cap.prims[i][2]
+            c = packet_corners(body)
+            if c is not None:
+                if first is None:
+                    first = body[3] & 0xFC
+                polys.append((i, c))
+        return cls(polys, first_code=first, tol=tol)
+
+    @property
+    def index(self) -> Dict[Tuple[int, int, int], list]:
+        if self._index is None:
+            idx: Dict[Tuple[int, int, int], list] = defaultdict(list)
+            t = self.tol
+            for ex in range(-t, t + 1):
+                for ey in range(-t, t + 1):
+                    for pi, c in self.polys:
+                        idx[(c[0][0] - ex, c[0][1] - ey, len(c))].append((pi, c))
+            self._index = dict(idx)
+        return self._index
+
+    @property
+    def corners(self) -> Set[Tuple[int, int]]:
+        """Every corner of every polygon packet (the prefilter's targets)."""
+        if self._corners is None:
+            self._corners = {xy for _i, c in self.polys for xy in c}
+        return self._corners
+
+    def lands(self, x: int, y: int) -> bool:
+        """Whether ``(x, y)`` lies within ``tol`` of a corner."""
+        cs, t = self.corners, self.tol
+        return any((x + ex, y + ey) in cs for ex in range(-t, t + 1) for ey in range(-t, t + 1))
+
+
+def _match(scr: Sequence[Tuple[int, int, int]], fam: Family,
+           window: WindowIndex) -> Tuple[Dict[int, int], int, int, int]:
+    """The family's faces at the screen points ``scr`` against the window's packets: each face that has a corner
+    in front of the camera is matched CORNER-ORDERED, every corner within ``window.tol``, against an
+    unclaimed packet of its corner count -- each packet claimed once, so coincident faces take coincident
+    packets -- -> ``(ties, evidence, front matched, front faces)``: ``ties`` face index -> ``cap.prims`` index
+    for every face matched (uninformative ones too: they are the draw's packets), ``evidence`` the
+    INFORMATIVE faces matched, and the front-class informative faces (y-down cross > 0, or flagged no-cull)
+    matched and in all."""
+    index, tol = window.index, window.tol
     claimed: Set[int] = set()
-    ev = 0
-    for cs in fam.corners:
-        if max(cs) >= len(scr) or all(scr[c][2] <= 0 for c in cs):
+    ties: Dict[int, int] = {}
+    ev = front_hit = front_n = 0
+    faces = fam.faces
+    for fi, cs in enumerate(fam.corners):
+        pts = [scr[c] for c in cs]
+        if all(p[2] <= 0 for p in pts):
             continue
-        pts = [(scr[c][0], scr[c][1]) for c in cs]
-        if not informative(pts):
-            continue
-        x0, y0 = pts[0]
+        cross = _informative_cross(pts)
+        front = cross is not None and (cross > 0 or bool(faces[fi].get("no_cull")))
+        if front:
+            front_n += 1
+        n = len(pts)
         hit = None
-        for ex in range(-tol, tol + 1):
-            for ey in range(-tol, tol + 1):
-                for pi, xy in window.get((x0 + ex, y0 + ey), ()):
-                    if pi in claimed or len(xy) != len(pts):
-                        continue
-                    if all(abs(xy[j][0] - pts[j][0]) <= tol and abs(xy[j][1] - pts[j][1]) <= tol
-                           for j in range(len(pts))):
-                        hit = pi
-                        break
-                if hit is not None:
+        for pi, xy in index.get((pts[0][0], pts[0][1], n), ()):
+            if pi in claimed:
+                continue
+            for j in range(1, n):
+                if abs(xy[j][0] - pts[j][0]) > tol or abs(xy[j][1] - pts[j][1]) > tol:
                     break
-            if hit is not None:
+            else:
+                hit = pi
                 break
         if hit is not None:
             claimed.add(hit)
-            ev += 1
-    return ev
+            ties[fi] = hit
+            if cross is not None:
+                ev += 1
+                if front:
+                    front_hit += 1
+    return ties, ev, front_hit, front_n
+
+
+def _evidence(cam: dict, block: Block, fam: Family, positions, window: WindowIndex) -> int:
+    """The join's face score of one draw: informative faces matched (:func:`_match`)."""
+    if len(positions) != fam.n_vert:
+        return 0
+    return _match(project(cam, block, fam.bone_of, positions), fam, window)[1]
 
 
 # ---------------------------------------------------------------- the join
@@ -845,7 +1030,7 @@ def heads(cap, row: int, joins: Sequence[Optional[Join]], nb: Optional[int], *,
                 blk = _block(gap, lo, bc)
                 if all(relaxed(b) for b in blk):
                     alts.append(blk)
-                    gone.update(s[0] for s in scans if lo <= s[0] < h[0])
+                    gone.update(s[0] for s in scans if lo - 32 < s[0] < h[0])    # every window on its bytes
             h[5] = tuple(alts)
         scans = [h for h in scans if h[0] not in gone]
 
@@ -864,3 +1049,337 @@ def pre_packets(cap, row: int, hs: Sequence[Head], *, arena: Optional[Arena] = N
     block precedes them (every packet of a row with no head)."""
     ar = arena if arena is not None else Arena(cap)
     return ar.window(row, -1, hs[0].off if hs else None)
+
+
+# ---------------------------------------------------------------- identification (THE IDENTIFICATION LAW)
+@dataclass(frozen=True)
+class Score:
+    """One candidate family drawn at a head: the block it was read through; its ``ties`` (face index ->
+    ``cap.prims`` index, every face matched, informative or not); its EVIDENCE (informative faces matched);
+    its FRONT share (matched / in-view informative faces of the front class -- y-down cross > 0, or flagged
+    no-cull -- 0 with none) and that denominator."""
+    block: Block
+    ties: Dict[int, int]
+    evidence: int
+    front: float
+    front_faces: int
+
+    @property
+    def claims(self) -> int:
+        return len(self.ties)
+
+    @property
+    def rank(self) -> Tuple[int, int]:
+        """The order within a tier: claims, then evidence."""
+        return len(self.ties), self.evidence
+
+    def accepted(self, e_min: int, front_min: float) -> bool:
+        return self.evidence >= e_min and self.front >= front_min
+
+
+def _memo_project(cam_row: dict, block: Block, fam: Family, positions, memo: Optional[dict], key):
+    if memo is None or key is None:
+        return project(cam_row, block, fam.bone_of, positions)
+    mk = (key, fam.key, block)
+    scr = memo.get(mk)
+    if scr is None:
+        scr = memo[mk] = project(cam_row, block, fam.bone_of, positions)
+    return scr
+
+
+def score(cam_row: dict, head: Head, fam: Family, positions, packets: WindowIndex, *,
+          memo: Optional[dict] = None, key=None) -> Optional[Score]:
+    """``fam`` drawn at ``head`` with ``positions`` (its record's pool), against ``packets`` (the head's window,
+    its own tolerance): every block the head offers for the family's bone count (:meth:`Head.blocks` -- a
+    linked multi-bone draw's two anchorings) projected (:func:`project`) and matched (:func:`_match`); the
+    best by (claims, evidence, front). None when the head offers no such block or the positions do not fit
+    the family. ``memo`` (one dict per camera row) keeps each projection under ``(key, family, block)`` --
+    ``key`` names the positions (identification passes the record's pool bytes)."""
+    if len(positions) != fam.n_vert:
+        return None
+    best: Optional[Score] = None
+    for block in head.blocks(fam.bones):
+        ties, ev, fh, fn = _match(_memo_project(cam_row, block, fam, positions, memo, key), fam, packets)
+        s = Score(block, ties, ev, fh / fn if fn else 0.0, fn)
+        if best is None or (s.claims, s.evidence, s.front) > (best.claims, best.evidence, best.front):
+            best = s
+    return best
+
+
+def _samples(n: int) -> List[int]:
+    """``PREFILTER_SAMPLES`` evenly spaced vertex indices of ``n`` (every one when fewer), first and last."""
+    k = min(PREFILTER_SAMPLES, n)
+    if k <= 1:
+        return list(range(k))
+    return sorted({round(i * (n - 1) / (k - 1)) for i in range(k)})
+
+
+def prefilter(cam_row: dict, head: Head, fam: Family, positions, packets: WindowIndex, *,
+              memo: Optional[dict] = None, key=None) -> bool:
+    """THE PREFILTER: whether ``fam`` is worth scoring at ``head`` -- through one of the blocks the head offers,
+    at least ``PREFILTER_SHARE`` of ``PREFILTER_SAMPLES`` evenly spaced vertices land within the window's
+    tolerance of one of its packet corners (a projection already kept in ``memo`` is read, not redone)."""
+    which = _samples(fam.n_vert)
+    if not which or len(positions) != fam.n_vert:
+        return False
+    need = PREFILTER_SHARE * len(which)
+    for block in head.blocks(fam.bones):
+        full = memo.get((key, fam.key, block)) if memo is not None and key is not None else None
+        pts = [full[v] for v in which] if full is not None else project(cam_row, block, fam.bone_of, positions,
+                                                                        which)
+        if sum(1 for x, y, _z in pts if packets.lands(x, y)) >= need:
+            return True
+    return False
+
+
+class Cache:
+    """:func:`identify`'s state for one capture, built once (:func:`place` builds it): each record's family
+    index (None: unjoined) and positions, each slot's record per row, each family's polygon codes, the
+    :class:`Arena` -- and, per camera row (reset when the row changes), the projected-vertex memo keyed by
+    (record pool, family, block) and each window's :class:`WindowIndex`."""
+
+    def __init__(self, cap, joins: Sequence[Optional[Join]], fams: Sequence[Family], *,
+                 arena: Optional[Arena] = None):
+        self.cap = cap
+        self.arena = arena if arena is not None else Arena(cap)
+        fi = family_index(fams)
+        self.fam_of: List[Optional[int]] = [None if j is None else fi.get((j.geom, j.exploded)) for j in joins]
+        self.codes: List[FrozenSet[int]] = [frozenset(f["code"] & 0xFC for f in fam.faces) for fam in fams]
+        self.slot_rec: Dict[int, Dict[int, int]] = defaultdict(dict)
+        for s in cap.effslots or ():
+            self.slot_rec[s["slot"]][s["row"]] = s["geom"]
+        self._pos: Dict[int, Tuple[Tuple[int, int, int], ...]] = {}
+        self.row: Optional[int] = None
+        self.memo: dict = {}
+        self._windows: Dict[Tuple[int, ...], WindowIndex] = {}
+
+    def at(self, row: int) -> None:
+        if row != self.row:
+            self.row, self.memo, self._windows = row, {}, {}
+
+    def positions(self, k: int) -> Tuple[Tuple[int, int, int], ...]:
+        p = self._pos.get(k)
+        if p is None:
+            p = self._pos[k] = record_positions(self.cap.geoms[k])
+        return p
+
+    def window(self, window: Tuple[int, ...]) -> WindowIndex:
+        w = self._windows.get(window)
+        if w is None:
+            w = self._windows[window] = WindowIndex.read(self.cap, window)
+        return w
+
+
+def _miss(h: Head, frame: int, cls: str, w: WindowIndex, best, linked: List[int], fams) -> dict:
+    out = {"row": h.row, "frame": frame, "off": h.off, "kind": h.kind, "class": cls, "packets": len(h.window),
+           "polys": len(w.polys), "linked": linked, "geom": None, "exploded": False, "tier": None,
+           "evidence": 0, "front": 0.0, "claims": 0}
+    if best is not None and best[2].claims:             # a best candidate is one that matched something
+        tier, fi, s = best
+        out.update(geom=fams[fi].geom, exploded=fams[fi].exploded, tier=tier, evidence=s.evidence,
+                   front=s.front, claims=s.claims)
+    return out
+
+
+def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]], fams: Sequence[Family], *,
+             e_min: int = E_MIN, front_min: float = FRONT_MIN,
+             cache: Optional[Cache] = None) -> Tuple[List[Draw], List[dict]]:
+    """THE IDENTIFICATION LAW for capture row ``row`` (module docstring): each non-creature head of ``hs``
+    (:func:`heads`) -> a :class:`Draw` of the first tier's best accepted candidate, or a miss (a dict: the
+    head, its class in ``MISS_CLASSES``, its window's packets and polygons, the GEOMs its links name, and the
+    best candidate scored -- its GEOM, tier, evidence, front share and claims). ``cache``: the capture's
+    :class:`Cache`, built once by a caller that identifies many rows."""
+    c = cache if cache is not None else Cache(cap, joins, fams)
+    c.at(row)
+    cam = cap.camera[row]
+    frame = cam["frame"]
+    eff = cap.effslots
+    row_slots = [k for k in c.arena.slots.get(row, ()) if eff[k]["geom"] >= 0]
+
+    def lagged(e: int) -> List[Tuple[int, Optional[int], int]]:
+        """An effslot's candidates: its record -- after the record it named a row BEFORE when both are one
+        EXPLODED family (THE EXPLODED LAW: drawn one tick late)."""
+        s = eff[e]
+        k0 = s["geom"]
+        if k0 < 0:
+            return []
+        k1 = c.slot_rec[s["slot"]].get(row - 1)
+        f0 = c.fam_of[k0]
+        if k1 is not None and k1 >= 0 and f0 is not None and c.fam_of[k1] == f0 and fams[f0].exploded:
+            return [(k1, s["slot"], 1), (k0, s["slot"], 0)]
+        return [(k0, s["slot"], 0)]
+
+    nxt: List[Tuple[int, ...]] = [()] * len(hs)
+    prv: List[Tuple[int, ...]] = [()] * len(hs)
+    last: Tuple[int, ...] = ()
+    for i in range(len(hs) - 1, -1, -1):
+        nxt[i] = last
+        if hs[i].kind == "link":
+            last = hs[i].slots
+    last = ()
+    for i in range(len(hs)):
+        prv[i] = last
+        if hs[i].kind == "link":
+            last = hs[i].slots
+    t3 = [x for e in row_slots for x in lagged(e)]
+    t4 = [(k, eff[e]["slot"], d) for d in (1, 2) for e in row_slots
+          for k in [c.slot_rec[eff[e]["slot"]].get(row - d)] if k is not None and k >= 0]
+    t5 = [(k, None, 0) for k in range(len(cap.geoms)) if c.fam_of[k] is not None]
+
+    draws: List[Draw] = []
+    misses: List[dict] = []
+    for i, h in enumerate(hs):
+        if h.kind == "creature":
+            continue
+        w = c.window(h.window)
+        linked = [fams[c.fam_of[eff[e]["geom"]]].geom for e in h.slots
+                  if eff[e]["geom"] >= 0 and c.fam_of[eff[e]["geom"]] is not None]
+        if not w.polys:
+            misses.append(_miss(h, frame, "no_packets", w, None, linked, fams))
+            continue
+        tiers = (("T1", [x for e in h.slots for x in lagged(e)]),
+                 ("T2", [x for e in nxt[i] + prv[i] for x in lagged(e)]),
+                 ("T3", t3), ("T4", t4), ("T5", t5))
+        lone = len(h.slots) == 1
+        seen: Set[Tuple[int, bytes]] = set()
+        best = None
+        won = None
+        for tier, cands in tiers:
+            acc = []
+            for k, slot, lag in cands:
+                fi = c.fam_of[k]
+                if fi is None:
+                    continue
+                pool = cap.geoms[k]["pool"]
+                if (fi, pool) in seen:
+                    continue
+                seen.add((fi, pool))
+                fam = fams[fi]
+                pos = c.positions(k)
+                if tier in PREFILTER_TIERS and (w.first_code not in c.codes[fi]
+                                                or not prefilter(cam, h, fam, pos, w, memo=c.memo, key=pool)):
+                    continue
+                s = score(cam, h, fam, pos, w, memo=c.memo, key=pool)
+                if s is None:
+                    continue
+                if best is None or (s.evidence, s.front, s.claims) > (best[2].evidence, best[2].front,
+                                                                      best[2].claims):
+                    best = (tier, fi, s)
+                if s.accepted(e_min, front_min):
+                    acc.append((s, k, slot, lag))
+                    if tier == "T1" and lone and s.front >= EARLY_FRONT:
+                        break                       # a lone slot's record, accepted outright
+            if acc:
+                s, k, slot, lag = max(acc, key=lambda a: a[0].rank)
+                won = (tier, s, k, slot, lag)
+                break
+        if won is None:
+            cls = "clamp_only" if not w.n_informative else "stale_link_only" if h.kind == "link" else "unmatched"
+            misses.append(_miss(h, frame, cls, w, best, linked, fams))
+            continue
+        tier, s, k, slot, lag = won
+        draws.append(Draw(row, frame, h.off, c.fam_of[k], k, slot if tier == "T1" else None, tier, lag, s.block,
+                          s.ties, s.evidence, s.front))
+    return draws, misses
+
+
+def place(cap, *, e_min: int = E_MIN, front_min: float = FRONT_MIN, tick_wide: bool = False,
+          progress=None) -> Placement:
+    """Every prop draw of a capture (minor 2, props run): THE JOIN LAW, then per camera row THE SPLIT LAW and
+    THE IDENTIFICATION LAW -> a :class:`Placement`: the families and joins, the draws and misses, each row's
+    creature window and ``pre``, each head's window (``windows``), ``counts`` and the join's ``notes``.
+
+    ``tick_wide`` is G5e's CONTROL only: every head's window becomes its whole row (claims without the split),
+    so copies drawn alike claim each other's packets. ``progress(done, total)`` is called once per row."""
+    notes: List[str] = []
+    joins = join_records(cap, notes=notes)
+    fams = families(cap.container, joins)
+    ar = Arena(cap)
+    cache = Cache(cap, joins, fams, arena=ar)
+    nb = cap.bone_count or None
+    pl = Placement(fams, joins, notes=notes)
+    c: Dict[str, int] = defaultdict(int)
+    by_tier: Dict[str, int] = defaultdict(int)
+    unclaimed = 0
+    n = len(cap.camera)
+    for row in range(n):
+        hs = heads(cap, row, joins, nb, arena=ar)
+        pre = pre_packets(cap, row, hs, arena=ar)
+        if pre:
+            pl.pre[row] = frozenset(pre)
+        cw = frozenset(i for h in hs if h.kind == "creature" for i in h.window)
+        if cw:
+            pl.creature_window[row] = cw
+        if tick_wide:
+            whole = ar.window(row, -1, None)
+            hs = [h if h.kind == "creature" else dataclasses.replace(h, window=whole) for h in hs]
+        kind = {}
+        wins: Set[int] = set()
+        for h in hs:
+            if h.kind == "creature":
+                continue
+            pl.windows[(row, h.off)] = h.window
+            kind[h.off] = h.kind
+            wins.update(h.window)
+            c["heads"] += 1
+            c["with_packets"] += bool(h.window)
+        draws, misses = identify(cap, row, hs, joins, fams, e_min=e_min, front_min=front_min, cache=cache)
+        claimed: Set[int] = set()
+        seen: Dict[Tuple[int, Block], int] = defaultdict(int)
+        for d in draws:
+            by_tier[d.tier] += 1
+            c["link_overruled"] += kind[d.off] == "link" and d.tier != "T1"
+            c["lag1"] += d.lag == 1
+            c["twin_unresolved"] += joins[d.record].twin_unresolved
+            c["stacked"] += seen[(d.family, d.block)] > 0
+            seen[(d.family, d.block)] += 1
+            claimed.update(d.ties.values())
+            c["claims"] += len(d.ties)
+        unclaimed += len(wins - claimed)
+        c["with_polys"] += len(draws) + sum(1 for m in misses if m["class"] != "no_packets")
+        pl.draws.extend(draws)
+        pl.misses.extend(misses)
+        if progress is not None:
+            progress(row + 1, n)
+    by_class: Dict[str, int] = defaultdict(int)
+    by_geom: Dict[str, int] = defaultdict(int)
+    for m in pl.misses:
+        by_class[m["class"]] += 1
+        if m["class"] != "no_packets":
+            g = m["geom"] if m["geom"] is not None else (m["linked"][0] if m["linked"] else None)
+            by_geom["none" if g is None else "%#x" % g] += 1
+    pl.counts = {
+        "draws": {"heads": c["heads"], "with_packets": c["with_packets"], "with_polys": c["with_polys"],
+                  "identified": len(pl.draws), "by_tier": {t: by_tier[t] for t in TIERS if by_tier[t]},
+                  "linked": by_tier["T1"], "link_overruled": c["link_overruled"], "lag1": c["lag1"],
+                  "stacked": c["stacked"], "twin_unresolved": c["twin_unresolved"]},
+        "unidentified": {"heads": len(pl.misses), "window_prims": sum(m["polys"] for m in pl.misses),
+                         "by_class": {k: by_class[k] for k in MISS_CLASSES if by_class[k]},
+                         "by_geom": dict(sorted(by_geom.items()))},
+        "claims": {"props": c["claims"], "creature_window": sum(len(v) for v in pl.creature_window.values()),
+                   "window_unclaimed": unclaimed, "pre": sum(len(v) for v in pl.pre.values())},
+        "tick_wide": tick_wide}
+    return pl
+
+
+def claim_audit(pl: Placement) -> Dict[str, int]:
+    """G5e-x, the construction check, on a :class:`Placement`: how many ties there are, on how many packets;
+    ``double`` -- packets tied by more than one draw; ``outside`` -- ties outside their own head's window;
+    ``creature`` / ``pre`` -- ties in a creature window or ``pre``. A placement passes with the last four 0."""
+    count: Dict[int, int] = defaultdict(int)
+    outside = creature = pre = 0
+    sets: Dict[int, FrozenSet[int]] = {}
+    for d in pl.draws:
+        win = pl.windows.get((d.row, d.off), ())
+        ws = sets.get(id(win))
+        if ws is None:
+            ws = sets[id(win)] = frozenset(win)
+        cw = pl.creature_window.get(d.row, frozenset())
+        pr = pl.pre.get(d.row, frozenset())
+        for p in d.ties.values():
+            count[p] += 1
+            outside += p not in ws
+            creature += p in cw
+            pre += p in pr
+    return {"ties": sum(count.values()), "packets": len(count), "double": sum(1 for v in count.values() if v > 1),
+            "outside": outside, "creature": creature, "pre": pre}
