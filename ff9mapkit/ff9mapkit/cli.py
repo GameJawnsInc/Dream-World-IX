@@ -5069,8 +5069,47 @@ def _cmd_world_terrain(args: argparse.Namespace) -> int:
                             allow_entrances=args.allow_entrances, form=args.form)
     except (ValueError, ConfigError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)
+        _terrain_report_json(args, at, refused=e)
         return 2
-    return _report_reshape(summary, dry_run=args.dry_run)
+    code = _report_reshape(summary, dry_run=args.dry_run)
+    _terrain_report_json(args, at, summary=summary, nothing=code != 0)
+    return code
+
+
+def _terrain_report_json(args, at, *, summary=None, refused=None, nothing=False) -> None:
+    """``world-terrain --report-json``: the reshape's verdict as data, beside the unchanged printed text (the World
+    tab's Reshape card reads it). A refusal carries its gate and, where the gate knows one, the place."""
+    path = getattr(args, "report_json", None)
+    if not path:
+        return
+    import json
+    from pathlib import Path
+    out = {"ok": refused is None and not nothing, "dry_run": bool(args.dry_run),
+           "center": list(at) if at else None, "blocks": [], "written": [], "report": None, "refused": None}
+    if summary is not None:
+        walk = summary.get("walkability") or {}
+        steep = max((w["max_slope_deg"] for w in walk.values()), default=0.0)
+        out.update(blocks=[b["block"] for b in summary["blocks"]],
+                   report={"op": summary["op"], "radius": summary["radius"],
+                           "moved": sum(b["moved"] for b in summary["blocks"]),
+                           "pinned": summary.get("pinned", 0), "max_slope_deg": steep,
+                           "flank_warn": any(w["flank_warn"] for w in walk.values()),
+                           "flatten_height": summary.get("flatten_height"),
+                           "stacked_on": len(summary.get("stacked_on") or ()),
+                           "skipped_sea": len(summary.get("skipped_sea") or ()),
+                           "entrances": summary.get("entrances")})
+        if nothing:
+            out["refused"] = {"gate": "ground", "detail": "", "where": [],
+                              "message": "nothing moved: the disc holds no corner of the ground (a reshape moves "
+                                         "the land's own corners, and open sea has none). Widen the radius or move "
+                                         "the centre onto land"}
+    if refused is not None:
+        # the card's banner says it plainly; the verb's full text is what was printed (and is kept as "text")
+        plain = refused.plain() if hasattr(refused, "plain") else str(refused)
+        out["refused"] = {"gate": getattr(refused, "gate", "error"), "message": plain.rstrip("."), "detail": "",
+                          "text": str(refused), "where": [list(w) for w in getattr(refused, "where", ())][:24]}
+    Path(path).write_text(json.dumps(out, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)),
+                          encoding="utf-8")
 
 
 def _report_reshape(summary: dict, *, dry_run: bool) -> int:
@@ -5874,10 +5913,18 @@ def _island_report_json(args, *, summary=None, refused=None) -> None:
         out.update(center=summary["center"], seed=summary["seed"], blocks=[b["block"] for b in summary["blocks"]],
                    written=[str(p) for p in summary.get("written", ())],
                    report={k: v for k, v in summary["report"].items() if k not in ("placement", "texgates")})
+        if summary.get("sketch"):
+            out["sketch"] = summary["sketch"]
     if refused is not None:
         cells = {(int(a), int(b)) for a, b in re.findall(r"\((-?\d+), (-?\d+)\)", str(refused))}
-        out["refused"] = {"gate": getattr(refused, "gate", "error"), "message": str(refused), "detail": "",
-                          "where": [[64.0 * a + 32.0, -(64.0 * b + 32.0)] for a, b in sorted(cells)][:12]}
+        where = [[64.0 * a + 32.0, -(64.0 * b + 32.0)] for a, b in sorted(cells)][:12]
+        if getattr(refused, "where", None) is not None and getattr(refused, "gate", None) in ("sketch", "mint"):
+            where = [list(w) for w in refused.where][:24]   # a sketch's or a mint gate's own marks (the report's
+        #                                                     numbers are not block labels)
+        # the card's banner says the reasons; the full report stays in the printed text (and in the log)
+        message = str(refused).split(" Full report: ")[0].removeprefix("landmass NOT CLEAN -- refusing to deploy: ")
+        out["refused"] = {"gate": getattr(refused, "gate", "error"), "message": message.rstrip("."), "detail": "",
+                          "where": where}
     Path(path).write_text(json.dumps(out, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)),
                           encoding="utf-8")
 
@@ -5924,7 +5971,14 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
                   all_sea_target=args.all_sea_target,
                   coastnav=not args.skip_coastnav, coastnav_policy=args.coastnav_policy,
                   allow_overwrite=args.allow_overwrite, area=args.area, prefab_frame=args.prefab_frame)
-        if args.center:
+        if getattr(args, "sketch", None):
+            from .world import sketch as SK
+            text = args.sketch
+            if text.startswith("@"):
+                from pathlib import Path
+                text = Path(text[1:]).read_text(encoding="utf-8")
+            summary = I.landmass(args.mod_folder, sketch=SK.parse(text), **kw)
+        elif args.center:
             wx, wz = (float(v) for v in args.center.split(","))
             summary = I.landmass(args.mod_folder, center=(wx, wz), **kw)
         else:
@@ -5941,7 +5995,9 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
     if relief_amp > 0.0:
         p99 = summary["report"].get("main_slope_p99", 0.0)
         relief_note = f", rolling relief amp {relief_amp} (ground slope p99 {p99} deg)"
-    print(f"{verb} a synthetic landmass at world ({cx:.0f}, {cz:.0f}) (radius {summary['radius']}, "
+    shape_note = (f"sketched, {len(summary['sketch'])} corners" if summary.get("sketch")
+                  else f"radius {summary['radius']}")
+    print(f"{verb} a synthetic landmass at world ({cx:.0f}, {cz:.0f}) ({shape_note}, "
           f"seed {summary['seed']}{relief_note}) across {len(summary['blocks'])} block(s):")
     for b in summary["blocks"]:
         blk = tuple(b["block"])
@@ -6974,6 +7030,102 @@ def _cmd_world_entrance(args: argparse.Namespace) -> int:
                           extra="reach the disc-%d overworld and %s. (The dispatcher .eb re-read via the "
                                 "reload is UNTESTED -- RELAUNCH if the trigger does not fire.)"
                                 % (info.get("disc", args.disc), _enter))
+    return 0
+
+
+def _cmd_world_landmark(args: argparse.Namespace) -> int:
+    """The front door for an enterable place on the world map (world/landmark.py): a world point, the field it
+    enters and its name -- the lanes, the nameplate case and the building's collision law chosen for you, every
+    choice printed in words. ``world-entrance`` stays the workshop behind it."""
+    import json
+    from pathlib import Path
+    from .world import landmark as LM
+
+    def report(out):
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    if args.list:
+        rows = LM.deployed(args.mod_folder, game=args.game)
+        report({"ok": True, "landmarks": rows})
+        if not rows:
+            print(f"{args.mod_folder} holds no landmarks (no entrance of its own in its world dispatchers).")
+            return 0
+        print(f"{len(rows)} landmark{'s' if len(rows) != 1 else ''} in {args.mod_folder}:")
+        for r in rows:
+            x, z = r["at"]
+            what = f'"{r["name"]}"' if r.get("name") and r["route"] == "direct" else \
+                (r.get("name") or "(no nameplate)")
+            dest = f"field {r['enters']}" if r.get("enters") is not None else f"case {r.get('case')}"
+            how = "custom" if r["route"] == "direct" else "the game's own entrance"
+            print(f"  cell {r['cell']} about world ({x:g}, {z:g}), block {r['block']}: {what} -> {dest} ({how}"
+                  + (f", nameplate case {r['case']}" if r["route"] == "direct" and r.get("case") else "")
+                  + f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''})")
+        return 0
+    if args.remove:
+        if args.enters is not None or args.building:
+            print("--remove takes the landmark out: name it by --at WX,WZ or --name, nothing else", file=sys.stderr)
+            return 2
+        try:
+            out = LM.remove(mod_folder=args.mod_folder, at=(tuple(args.at) if args.at else None),
+                            name=None if args.at else args.name, keep_building=args.keep_building,
+                            dry_run=args.dry_run, skip_mirror=args.skip_mirror, disc=args.disc, game=args.game)
+        except (LM.LandmarkRefused, RuntimeError, FileNotFoundError, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            report({"ok": False, "dry_run": bool(args.dry_run), "refused": {"gate": "landmark", "message": str(e),
+                                                                             "detail": "", "where": []}})
+            return 2
+        print("PLAN (dry run -- nothing changed): would remove" if args.dry_run else "removed")
+        for w in out["words"]:
+            print(f"  {w}")
+        report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["row"], "words": out["words"],
+                "dispatchers": out["dispatchers"], "deleted": out["deleted"], "tiles": out["tiles"],
+                "names": out["names"], "refused": None})
+        if not args.dry_run:
+            print("  RELAUNCH the game to apply (world scripts and names are read at launch).")
+        return 0
+    if args.at is None or args.enters is None:
+        print("give the place and what it enters: --at WX,WZ --enters FIELD (or --list, or --remove)",
+              file=sys.stderr)
+        return 2
+    try:
+        out = LM.place(tuple(args.at), args.enters, mod_folder=args.mod_folder, name=args.name,
+                       building=args.building, building_at=(tuple(args.building_at) if args.building_at else None),
+                       walk_on=args.walk_on, route=args.route, case=args.case, allow_shadow=args.allow_shadow,
+                       disc=args.disc, game=args.game, dry_run=args.dry_run, skip_mirror=args.skip_mirror)
+    except (LM.LandmarkRefused, RuntimeError, FileNotFoundError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        report({"ok": False, "dry_run": bool(args.dry_run), "refused": {"gate": "landmark", "message": str(e),
+                                                                         "detail": "", "where": []}})
+        return 2
+    p, info = out["plan"], out["info"]
+    title = f'"{p["name"]}"' if p.get("name") else f"into field {p['enters']}"
+    print(("PLAN (dry run -- nothing written): a landmark " if args.dry_run else "placed a landmark ") + title)
+    for w in p["words"]:
+        print(f"  {w}")
+    wrote, langs = info.get("dispatchers_written") or [], info.get("langs") or []
+    if wrote:
+        print(f"  {'would write' if args.dry_run else 'wrote'} its trigger into {len(wrote)} world state"
+              f"{'s' if len(wrote) != 1 else ''} x {len(langs)} languages")
+    if info.get("dispatchers_skipped"):
+        print(f"  already in place in {len(info['dispatchers_skipped'])} world state(s): unchanged")
+    print(f"  {info.get('tiles_set', 0)} ground triangle{'s' if info.get('tiles_set', 0) != 1 else ''} "
+          f"{'would become' if args.dry_run else 'are now'} its trigger tiles on block {tuple(info['block'])}")
+    b = info.get("building")
+    if b and not b.get("planned"):
+        print(f"  building written: {b['verts']} vertices, {b['tris']} triangles")
+    warnings = list(p["warnings"]) + [info[k] for k in ("warning", "tile_area_warning", "fresh_warning")
+                                      if info.get(k)] + list(info.get("notes") or [])
+    for w in warnings:
+        print(f"  !! {w}")
+    report({"ok": True, "dry_run": bool(args.dry_run), "at": list(p["at"]), "cell": list(p["cell"]),
+            "block": list(info["block"]), "blocks": [list(info["block"])], "enters": p["enters"],
+            "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"],
+            "warnings": warnings, "tiles": info.get("tiles_set", 0), "center": list(p["at"]), "refused": None,
+            "written": [info["terrain_override"]] if info.get("terrain_override") else []})
+    if not args.dry_run:
+        print("  RELAUNCH the game to apply (a world script or a new name is read at launch), then walk to "
+              f"({p['at'][0]:g}, {p['at'][1]:g})" + (" and press Confirm on its tiles." if not args.walk_on else "."))
     return 0
 
 
@@ -9460,6 +9612,7 @@ def _not_yet(phase: str):
 
 def build_parser() -> argparse.ArgumentParser:
     from .world import handles as handles_table
+    from .world.args import PairArg as _PairArg         # a placement flag reads "X,Z" or "X Z" (world/args.py)
     p = argparse.ArgumentParser(prog="ff9mapkit", description="Author custom FF9 field maps.")
     p.add_argument("--version", action="version", version=f"ff9mapkit {__version__}")
     p.add_argument("--game", default=None, help="path to the FF9 install (overrides $FF9_GAME_PATH and config)")
@@ -10895,7 +11048,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtr.add_argument("--mod-folder", required=True, help="the FolderNames mod folder to deploy into")
     wtr.add_argument("--radius", type=float, required=True, help="reshape radius (world units)")
     _shape = wtr.add_mutually_exclusive_group(required=True)
-    _shape.add_argument("--at", type=float, nargs=2, metavar=("X", "Z"), help="a radial hill/crater centre (world XZ)")
+    _shape.add_argument("--at", "--center", metavar="X,Z", action=_PairArg, pair=float,
+                        help="a radial hill/crater centre (world XZ)")
     _shape.add_argument("--ridge", type=float, nargs=4, metavar=("X0", "Z0", "X1", "Z1"),
                         help="a ridge/valley along the world-XZ segment (X0,Z0)->(X1,Z1)")
     _op = wtr.add_mutually_exclusive_group(required=True)
@@ -10907,6 +11061,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtr.add_argument("--falloff", default="smooth", help="edge falloff (default smooth)")
     wtr.add_argument("--disc", type=int, default=1, help="world disc (default 1)")
     wtr.add_argument("--dry-run", action="store_true", help="report the blocks it would reshape, write nothing")
+    wtr.add_argument("--report-json", default=None, metavar="PATH",
+                     help="also write the verdict as JSON (what it moved, or which gate refused and where)")
     wtr.add_argument("--allow-steep", action="store_true", dest="allow_steep",
                      help="permit ONE-WAY WALLS: an edge the edit makes unclimbable on ground the walker "
                           "can enter (he climbs at most 2.34375u per 0.4375u step -- ~79.4 deg on a longer "
@@ -11321,7 +11477,7 @@ def build_parser() -> argparse.ArgumentParser:
                               "water; its entrance needs --allow-entrances. No beach water shared with another coast, "
                               "within 9 blocks. Replayed on disc 4. --list finds them.")
     wsk.add_argument("--mod-folder", default=None, help="the mod folder to deploy into")
-    wsk.add_argument("--at", type=float, nargs=2, metavar=("WX", "WZ"), default=None,
+    wsk.add_argument("--at", metavar="WX,WZ", action=_PairArg, pair=float, default=None,
                      help="a point on the island's land (world x z)")
     wsk.add_argument("--list", action="store_true",
                      help="scan the map and list every island a sink takes, with its ready-to-run line, and why the "
@@ -11388,10 +11544,19 @@ def build_parser() -> argparse.ArgumentParser:
                           "which probes the unrelated real disc. Do NOT pass this for an s75 CLONE target -- a "
                           "clone carries the stock IsSea pattern, so the law is correct there and must keep running.")
     _wtgt = wis.add_mutually_exclusive_group(required=True)
-    _wtgt.add_argument("--cell", metavar="BX,BY", help="centre the island on ocean block BX,BY (grid 24x20)")
-    _wtgt.add_argument("--center", metavar="WX,WZ",
+    _wtgt.add_argument("--cell", metavar="BX,BY", action=_PairArg, check=int,
+                       help="centre the island on ocean block BX,BY (grid 24x20)")
+    _wtgt.add_argument("--center", "--at", metavar="WX,WZ", action=_PairArg,
                        help="centre at WORLD coords (x 0..1535, z 0..-1279); a large radius spans blocks and "
                             "splits per-block automatically (a multi-cell landmass)")
+    _wtgt.add_argument("--sketch", metavar='"X,Z X,Z ..."|@FILE',
+                       help="mint the shape YOU draw instead of a seeded blob: 3 to 48 corner points in WORLD "
+                            "coords, in order round the coast (either way), e.g. --sketch \"600,-560 700,-570 "
+                            "690,-640 610,-650\"; @FILE reads them from a text file. The corners are only the "
+                            "massing -- a crescent, a bar, an L: the coast between them is rounded and dressed in "
+                            "the same undulation and ripple the blob mints draw with (--seed picks the wobble), and "
+                            "every gate judges the island as it judges a blob. Places itself (no --cell/--center); "
+                            "--radius and --lobes do not apply")
     wis.add_argument("--radius", type=float, default=24.0,
                      help="base coastline radius in units (default 24 ~ one block; bigger spans blocks)")
     wis.add_argument("--seed", type=float, default=None,
@@ -11631,7 +11796,8 @@ def build_parser() -> argparse.ArgumentParser:
                               "(studies/overworld-editor/PREFABS.md). --list shows the catalog.")
     wpf.add_argument("name", nargs="?", help="the prefab's catalog name")
     wpf.add_argument("--list", action="store_true", help="list the catalog (name, status, blocks, rows)")
-    wpf.add_argument("--cell", metavar="BX,BY", help="the anchor block: the prefab's frame origin is its corner")
+    wpf.add_argument("--cell", metavar="BX,BY", action=_PairArg, check=int,
+                     help="the anchor block: the prefab's frame origin is its corner")
     wpf.add_argument("--mod-folder", help="the FolderNames mod folder to place into (the World tab's draft, or a "
                                           "live folder)")
     wpf.add_argument("--turn", type=int, default=0, choices=(0, 90, 180, 270),
@@ -11742,6 +11908,56 @@ def build_parser() -> argparse.ArgumentParser:
     wmt.add_argument("--up-threshold", type=float, default=0.5,
                      help="min upward normal component (0-1) for a face to count as floor (default 0.5)")
     wmt.set_defaults(func=_cmd_world_mesh_trim)
+
+    wlm = sub.add_parser("world-landmark",
+                         help="THE FRONT DOOR for an enterable place on the world map -- a town, a tower, a cave "
+                              "mouth: a world point, the field it enters, its name, and (if you have one) its "
+                              "building, in one plain command. It picks the lanes for you and says each choice in "
+                              "words: a stock place rides the game's own entrance; a custom field gets the native "
+                              "nameplate (\"Enter with [X]\") on the next free case; an unregistered field is "
+                              "refused before anything is written; a building is seated, its footprint blocked "
+                              "and the model kept render-only where the block needs it. --list shows what a "
+                              "folder holds. (world-entrance is the workshop behind it, every flag exposed.)")
+    wlm.add_argument("--mod-folder", required=True, help="the mod folder that owns the world's scripts (usually "
+                                                         "FF9CustomMap-world)")
+    wlm.add_argument("--at", metavar="WX,WZ", action=_PairArg, pair=float, default=None,
+                     help="where it stands, in world coords (the debug menu's Position, a click in the World "
+                          "tab's 3D view)")
+    wlm.add_argument("--enters", type=int, default=None, metavar="FIELD",
+                     help="the field id it enters: a stock place (300 = Ice Cavern; world-locate lists them) or a "
+                          "custom field you deployed")
+    wlm.add_argument("--name", default=None,
+                     help="a custom place's name on the approach nameplate. It reads \"?\" until the first "
+                          "visit, as a stock town does. Without it the place waits for Confirm under a \"!\"")
+    wlm.add_argument("--building", default=None, metavar="OBJ",
+                     help="an OBJ (modelled in Blender) to stand there: seated on the ground, its footprint blocked")
+    wlm.add_argument("--building-at", metavar="WX,WZ", action=_PairArg, pair=float, default=None,
+                     help="where the building's centre stands (default: --at)")
+    wlm.add_argument("--walk-on", action="store_true",
+                     help="a custom field entered the moment the party steps on it (a scripted threshold), not on "
+                          "Confirm. Not for co-op worlds: a guest who steps on it enters alone")
+    wlm.add_argument("--route", choices=("auto", "stock", "direct"), default="auto",
+                     help="auto (default): a field the stock map enters rides the game's own entrance, any other "
+                          "is warped to directly. direct forces the custom route for a field id both could mean")
+    wlm.add_argument("--case", type=int, default=None, metavar="N",
+                     help="the nameplate case to give a named custom place (61-155 without 91-93). Default: the "
+                          "one its name already holds, else the lowest free one")
+    wlm.add_argument("--allow-shadow", action="store_true",
+                     help="write even though another folder the game loads already ships the world's scripts or "
+                          "name table (this folder's would hide them, or be hidden)")
+    wlm.add_argument("--list", action="store_true", help="list the landmarks --mod-folder holds, and stop")
+    wlm.add_argument("--remove", action="store_true",
+                     help="take a landmark back out, named by --at (a point in its cell) or --name: its trigger "
+                          "out of every world script, the event bits off its tiles, its name out of the table. "
+                          "--dry-run says what it would undo")
+    wlm.add_argument("--keep-building", action="store_true",
+                     help="with --remove on a block that also carries a building: remove the entrance and leave "
+                          "the building, with its blocked footprint, standing as scenery")
+    wlm.add_argument("--disc", type=int, default=1, help="world disc (default 1; disc 4 is mirrored)")
+    wlm.add_argument("--dry-run", action="store_true", help="say the whole plan, write nothing")
+    wlm.add_argument("--skip-mirror", action="store_true", help="do not mirror the written ground to disc 4")
+    wlm.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or the refusal as JSON")
+    wlm.set_defaults(func=_cmd_world_landmark)
 
     wen = sub.add_parser("world-entrance",
                          help="author a WHOLE custom overworld entrance in one shot: the trigger function (into "
@@ -12607,6 +12823,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Before the parser prints anything: a verb's --help (world-entrance's holds a warning sign) raised
+    # UnicodeEncodeError on a cp1252 console or pipe, a traceback where the help should be. Substitute, never raise.
+    _safe_console()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

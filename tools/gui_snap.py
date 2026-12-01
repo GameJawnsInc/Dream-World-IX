@@ -276,7 +276,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-landmark")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -810,8 +810,10 @@ def _snap_world_island(ctx: _Ctx, win) -> None:
 
     class Scripted:
         def start(self, argv, cwd, done):
-            c = [float(v) for v in argv[argv.index("--center") + 1].split(",")]
-            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": c, "seed": 5.0, "blocks": [[21, 18]],
+            c = ([float(v) for v in argv[argv.index("--center") + 1].split(",")] if "--center" in argv
+                 else [1418.0, -1180.0])                 # a drawn coast places itself
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": c, "seed": 5.0,
+                 "blocks": [[21, 18]] if "--center" in argv else [[21, 17], [21, 18], [22, 17], [22, 18]],
                  "written": [], "report": {"clean": True}, "refused": None}
             Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
             done(0, "")
@@ -843,6 +845,24 @@ def _snap_world_island(ctx: _Ctx, win) -> None:
             if view is not None:
                 view.focus(1330.0, -1184.0, dist=260.0, y=0.0)
                 view.camera.yaw, view.camera.pitch = 20.0, 45.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-island{name}", win)
+        # DRAW THE COAST: a crescent laid corner by corner (the shape picker's second entry), then a bow tie the
+        # sketch's own laws refuse where it crosses
+        it.shape_box.setCurrentIndex(it.shape_box.findData("drawn"))
+        crescent = [(0, -50), (30, -30), (40, 0), (30, 30), (0, 50), (12, 26), (18, 0), (12, -26)]
+        bow = [(-30, -24), (30, -24), (-30, 24), (30, 24)]
+        for name, pts in (("-drawn", crescent), ("-drawn-refused", bow)):
+            it.clear_corners_btn.click()
+            for dx, dz in pts:
+                it.place(1410.0 + dx, -1180.0 + dz, 0.0)
+            it._timer.stop()
+            it._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(1400.0, -1180.0, dist=260.0, y=0.0)
+                view.camera.yaw, view.camera.pitch = 20.0, 50.0
                 view.update()
             _settle(12)
             _grab(ctx, f"world-3d-island{name}", win)
@@ -1134,6 +1154,126 @@ def _snap_world_hill(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_terrain(ctx: _Ctx, win) -> None:
+    """The Reshape card on the pinned 3D page: a raise stamped on the synthetic island, passing with its held seams
+    said; ``-level``, the same disc levelling to the clicked ground's height; ``-refused``, the one-way wall gate's
+    refusal marked where the wall would stand."""
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    cx, cz, y0 = 1215.0, -1184.0, 3.0
+
+    class Scripted:
+        refuse = False
+
+        def start(self, argv, cwd, done):
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [cx, cz], "blocks": [[18, 18], [19, 18]],
+                 "written": [], "refused": None,
+                 "report": {"op": "raise", "radius": 16.0, "moved": 212, "pinned": 14, "max_slope_deg": 19.5,
+                            "flank_warn": False, "flatten_height": None, "stacked_on": 0, "skipped_sea": 0,
+                            "entrances": []}}
+            if self.refuse:
+                v.update(ok=False, report=None, refused={
+                    "gate": "walk", "detail": "", "where": [[cx + 9.0, cz - 4.0]],
+                    "message": "it would leave a wall the party cannot climb back up: one edge would rise 6.1u "
+                               "over 2u of ground, and the party climbs about 2.3u a step. Use a smaller amount, a "
+                               "wider radius or a softer edge"})
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    run = Scripted()
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._terrain_runner = drafts, run
+    doc._terrain_seams = {"soup_fn": seams["soup_fn"], "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        tt = doc.open_terrain(sync=True)
+        for name, op, amount in (("", "raise", 2.0), ("-level", "flatten", 2.0), ("-refused", "raise", 7.5)):
+            run.refuse = name == "-refused"
+            tt.op_box.setCurrentIndex(tt.op_box.findData(op))
+            tt.amount.setValue(amount)
+            tt.radius.setValue(16.0)
+            tt.place(cx, cz, y0)
+            tt._timer.stop()
+            tt._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(cx, cz, dist=120.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 34.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-terrain{name}", win)
+    finally:
+        V.load_scene = orig
+
+
+def _snap_world_landmark(ctx: _Ctx, win) -> None:
+    """The landmark card on the pinned 3D page: a named custom place planned on the synthetic island (the cell's
+    square, the trigger disc, the plan in words, Place it); then ``-held``, a click on a cell that already holds a
+    landmark, with Remove it offered in Place's stead."""
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    at, y0 = (1232.0, -1200.0), 3.0
+    placed = {"cell": (36, 37), "event": 1, "at": (1168, -1200), "block": (18, 18), "worlds": ["world09"] * 9,
+              "enters": 4010, "case": 61, "route": "direct", "name": "Lamplight"}
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "at": list(at), "center": list(at), "cell": [38, 37],
+                 "block": [19, 18], "blocks": [[19, 18]], "enters": 6500, "route": "direct", "case": 62,
+                 "name": "Waystation", "tiles": 38, "refused": None, "written": [], "warnings": [],
+                 "words": ["at world (1232, -1200): cell (38, 37), block (19, 18)",
+                           "enters custom field 6500 (registered by FF9CustomMap) under the nameplate "
+                           "\"Waystation\": case 62, the lowest free one; shows \"?\" until the first visit, then "
+                           "the name; Confirm to enter",
+                           "trigger tiles within 14u of (1232, -1200)"]}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._landmark_runner = drafts, Scripted()
+    doc._landmark_seams = {"soup_fn": seams["soup_fn"], "sync": True, "ask": lambda title, text: True,
+                           "outline_fn": lambda _key: {"fields": {6500: "FF9CustomMap", 4010: "FF9CustomMap"},
+                                                       "placed": [placed]}}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        lt = doc.open_landmark(sync=True)
+        lt.enters_box.setCurrentIndex(1)
+        lt.name_edit.setText("Waystation")
+        for name, pt in (("", at), ("-held", (1170.0, -1196.0))):
+            lt.place(pt[0], pt[1], y0)
+            lt._timer.stop()
+            lt._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(1215.0, -1195.0, dist=150.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 42.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-landmark{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_forest_states(ctx: _Ctx, win, doc) -> None:
     ft, view = doc._forest, doc._view3d.view
     ft._on_reload = lambda x, z: None                    # the dev checkout's Show in game, offered
@@ -1292,6 +1432,14 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-hill":
             _snap_world_hill(ctx, win)
+            _close(win)
+            return
+        if state == "3d-terrain":
+            _snap_world_terrain(ctx, win)
+            _close(win)
+            return
+        if state == "3d-landmark":
+            _snap_world_landmark(ctx, win)
             _close(win)
             return
         _settle()

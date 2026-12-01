@@ -453,7 +453,8 @@ class WorldDoc(QWidget):
                  sink_runner=None, sink_seams=None, coast_runner=None, coast_seams=None, island_runner=None,
                  island_seams=None, transplant_runner=None, transplant_seams=None, river_runner=None,
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
-                 prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None):
+                 prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
+                 terrain_seams=None, landmark_runner=None, landmark_seams=None):
         super().__init__()
         self.pal = pal
         self.on_setup = on_setup
@@ -494,6 +495,12 @@ class WorldDoc(QWidget):
         self._hill = None                          # the hill tool (rung 6): built on the first Add-a-hill click
         self._hill_runner = hill_runner
         self._hill_seams = hill_seams or {}
+        self._terrain = None                       # the reshape tool: built on the first Reshape-the-ground click
+        self._terrain_runner = terrain_runner
+        self._terrain_seams = terrain_seams or {}
+        self._landmark = None                      # the landmark tool: built on the first Add-a-landmark click
+        self._landmark_runner = landmark_runner
+        self._landmark_seams = landmark_seams or {}
         self._prefab = None                        # the prefab tool (rung P3): built on the first Add-a-prefab click
         self._prefab_runner = prefab_runner
         self._prefab_seams = prefab_seams or {}
@@ -607,8 +614,9 @@ class WorldDoc(QWidget):
         from PySide6.QtWidgets import QMenu
         self.tools_btn = QPushButton("Edit the map")
         self.tools_btn.setProperty("role", "quiet")
-        self.tools_btn.setToolTip("Add a whole prefab landmass, a forest, a mountain, a hill or an island, shape or "
-                                  "carry a coast, move the river or sink an island: each tool's "
+        self.tools_btn.setToolTip("Add a whole prefab landmass, a forest, a mountain, a hill or an island, reshape "
+                                  "the ground, add an enterable landmark, shape or carry a coast, move the river or "
+                                  "sink an island: each tool's "
                                   "card shows where it is lawful, its own world verb judges it, and Accept writes it to "
                                   "a draft the game does not load.")
         menu = QMenu(self.tools_btn)
@@ -625,6 +633,13 @@ class WorldDoc(QWidget):
                  "its height and radius; the flank and peak laws show live, and world-hill judges it."),
                 ("island", "Add an island", "Mint a new island on open ocean: click where it goes, drag it, set its "
                  "radius, lobes, height, ground and shape; world-island judges it."),
+                ("terrain", "Reshape the ground", "Raise, lower or level the ground under a disc, on any land, stock "
+                 "continents included: click the land, set the radius and how much; world-terrain holds every seam "
+                 "and judges it."),
+                ("landmark", "Add a landmark", "An enterable place where you click -- a town, a tower, a cave mouth: "
+                 "the field it enters, its name on the approach nameplate, a building if you have one. "
+                 "world-landmark plans it and says each choice; it is written into the folder itself (not a draft), "
+                 "and clicking its cell again offers to remove it."),
                 ("coast", "Shape a coast", "Morph a real island's coast in place: click a cliff or a beach; only the "
                  "lawful windows and depths are offered, and world-transplant judges it."),
                 ("transplant", "Carry a coast", "Carry a real coastal block, whole, onto an open-ocean cell: pick "
@@ -963,7 +978,8 @@ class WorldDoc(QWidget):
 
     def _carry_tools(self):
         return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._island,
-                            self._transplant, self._river, self._prefab) if t is not None]
+                            self._transplant, self._river, self._prefab, self._terrain, self._landmark)
+                if t is not None]
 
     def _open_carry(self, which, *, sync=False, edit=False):
         """The 3D view first (the tools work on it), then that tool's card under it; one card at a time, and the
@@ -993,6 +1009,10 @@ class WorldDoc(QWidget):
                 from .worldhill import HillTool as Tool
             elif which == "prefab":
                 from .worldprefab import PrefabTool as Tool
+            elif which == "terrain":
+                from .worldterrain import TerrainTool as Tool
+            elif which == "landmark":
+                from .worldlandmark import LandmarkTool as Tool
             else:
                 from .worldmountain import MountainTool as Tool
             tool = Tool(self.pal, self._view3d, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
@@ -1054,6 +1074,14 @@ class WorldDoc(QWidget):
     def open_prefab(self, *, sync=False):
         """The Add-a-prefab menu entry."""
         return self._open_carry("prefab", sync=sync)
+
+    def open_terrain(self, *, sync=False):
+        """The Reshape-the-ground menu entry."""
+        return self._open_carry("terrain", sync=sync)
+
+    def open_landmark(self, *, sync=False):
+        """The Add-a-landmark menu entry."""
+        return self._open_carry("landmark", sync=sync)
 
     def open_river(self, *, sync=False):
         """The Move-the-river menu entry."""
@@ -1140,7 +1168,7 @@ class WorldDoc(QWidget):
     # -- a placed step (rung C9) --
     EDIT_CARDS = {"forest": "forest", "mountain": "mountain", "hill": "hill", "island": "island",
                   "transplant": "transplant", "sink": "sink", "morph": "coast",
-                  "river": "river", "prefab": "prefab"}   # a table -> the card that opens on its rows
+                  "river": "river", "prefab": "prefab", "terrain": "terrain"}   # a table -> the card on its rows
 
     def _mark_step(self, step):
         """Mark the picked step's place on the view (a pin at its anchor), or clear the mark; a card's own drawing

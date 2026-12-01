@@ -113,6 +113,78 @@ deploy, `--allow-overwrite` or not. To re-run a recipe, take its river out first
 `world-river --remove --at DX,DZ`: the ledger records that the rows came from
 `world-river`'s pipeline, so the removal owns them although `world-fuse` wrote them.
 
+## An island of your own shape
+
+`world-island` rolls a seeded shape of a radius. To choose the shape yourself, draw it: give the corners of the
+island you want, in order round its coast, in world coordinates.
+
+```bash
+py -m ff9mapkit world-island --mod-folder FF9CustomMap-world --sketch "672,-658 702,-638 712,-608 702,-578 672,-558 684,-582 690,-608 684,-634" --seed 7 --dry-run
+```
+
+That is a crescent. The corners are only the massing: the coast between them is rounded, then given the same
+undulation and ripple the rolled islands have, and `--seed` picks the wobble. Three to 48 corners; `--sketch @file.txt`
+reads them from a file. Everything else is the ordinary island: the same cliff wall, the same grass, every gate. A
+sketch is refused, with the reason, when its coast crosses itself, when a neck is too thin to hold ground, or when it
+is too straight or too crumpled to read as a stock coastline. `--radius` and `--lobes` do not apply to a sketch.
+
+In the Workspace, the World tab's **Edit the map → Add an island** card has the same choice: set its shape to
+**Draw the coast** and click the corners on the map. From the third click the ghost is the coast the island will
+have; drag it to move the whole sketch, and **Undo corner** takes the last click back.
+
+A rolled shape can be refused too, most often because a deep corner stands the cliff wall near vertical. The card
+says so as soon as you place it, and **New shape** only rolls shapes that pass.
+
+## An enterable place: a town, a tower, a cave mouth
+
+`world-landmark` places an entrance from three plain facts: where it stands, the field it enters, and its name.
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --at 400,-464 --enters 6500 --name "Waystation" --dry-run
+```
+
+The dry run prints the whole plan in words. Run it again without `--dry-run` to place it, then relaunch the game:
+world scripts and names are read at launch.
+
+- **A custom field** (one you deployed) gets the game's own approach nameplate, "Waystation" and "Enter with [X]",
+  on the next free nameplate case. The name reads "?" until the first visit, as a stock town's does. Leave `--name`
+  out and the place waits for Confirm under a "!" instead.
+- **A stock place** (`--enters 300` is the Ice Cavern; `world-locate` lists them) rides the game's own entrance,
+  with its own name.
+- **A field no loaded mod folder registers is refused.** A warp to it would be a black screen; deploy the field
+  first.
+- **`--building tower.obj`** stands a model there: seated on the ground, its footprint blocked so the party stops at
+  its wall. Where the block already has an object of its own, the model is kept out of the walkmesh for you.
+
+`--at` picks the 32-unit cell that holds the point. The trigger tiles are a cluster round the point, kept inside that
+cell, so a point near a cell's edge gets a smaller cluster pulled a little inward; the plan says so. One mod folder
+owns the world's scripts: if another folder the game loads already ships them, the verb names that folder and
+refuses, because a second copy would hide the first.
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --list
+```
+
+lists the landmarks a folder holds, and
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --remove --name "Waystation" --dry-run
+```
+
+says what taking one back out would undo (drop `--dry-run` to do it; `--at WX,WZ` names it by a point in its cell
+instead). Removal takes the trigger out of every world script, clears the event bits from its tiles and frees its
+name, so the nameplate case can be given to the next place. A script or name table left exactly as the game ships
+it is deleted from the folder. If the block also carries a building, add `--keep-building`: the entrance goes and the
+building stays as scenery, because what the ground under it looked like before is not on record.
+
+In the Workspace this is **Edit the map → Add a landmark**. Click the ground, pick the field it enters (the list
+holds the custom fields your mod folders register), type a name, and pick a building if you have one. The card shows
+the plan; **Place it** asks first, because a landmark is written into the folder itself and not into a draft (a draft
+carries the map's shape, not the world's scripts). Click a cell that already holds a landmark and the card offers
+**Remove it**.
+
+`world-entrance` remains for the cases this verb does not cover, with every option exposed.
+
 ## Interior relief on a deployed island
 
 ```bash
@@ -169,7 +241,24 @@ py -m ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396 -478 --ra
 ```
 
 RESHAPE, never OVERLAY — displacing existing verts keeps a single walkable
-surface. On a synthetic world add `--target-disc 9` (keep `--disc` at its
+surface. A point can be written `396 -478` or `396,-478` on every world verb that
+takes one, and `--at` names a world point on all of them (`world-island`,
+`world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink`).
+
+`--raise H` and `--lower H` move the centre by H and fade to nothing at the rim;
+`--flatten --height Y` levels the ground toward Y. The verb holds every vertex the
+land shares with water, a beach, a river or a building, so the land bends to its
+seams. It refuses an edit that would leave a wall the party cannot climb back up
+(`--allow-steep` for terrain meant to be impassable), and it moves only the
+ground's own corners: where stock ground is coarse, a small disc holds none and
+the verb says nothing moved. `--dry-run` reports what would move.
+
+In the Workspace this is **Edit the map → Reshape the ground**: click the land,
+pick Raise, Lower or Level, set the radius and the amount. Level starts at the
+height of the ground you clicked. The check says how many corners move and how
+many are held at seams, a refusal marks the spot, and Accept writes the edit into
+the draft as one recipe step you can undo or reopen. It works on any land, stock
+continents included. On a synthetic world add `--target-disc 9` (keep `--disc` at its
 default: the read moves to the deployed override only when the discs differ).
 
 ## See what you deployed without launching the game

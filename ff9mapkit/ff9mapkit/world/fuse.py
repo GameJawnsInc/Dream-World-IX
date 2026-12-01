@@ -234,7 +234,7 @@ def fuse_layout(mod_folder: str, placements, *, disc: int = 1, lod: str = "0_1",
 #: relief (reads the DEPLOYED bytes the base tier wrote) -> navigation stamps (reclassify the
 #: deployed water). Within a tier, rows run in document order.
 COMPOSE_TIERS = (("placement", "island", "river", "sink", "morph", "transplant", "prefab"),
-                 ("mountain", "forest", "hill"),
+                 ("mountain", "forest", "hill", "terrain"),
                  ("coastnav", "rim_retile"))
 COMPOSE_TABLES = tuple(t for tier in COMPOSE_TIERS for t in tier)
 
@@ -414,18 +414,22 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
     # ---- the per-table runners (each calls the verb's shipped entry point) --------------
     def _island_runner(row):
         from . import island as I
-        _strict_keys("island", row, {"center", "cell", "radius", "height", "patches",
+        _strict_keys("island", row, {"center", "cell", "sketch", "radius", "height", "patches",
                                      "seed", "lobes", "rim_run", "flat", "ground",
                                      "relief_amp", "relief_seed", "coastnav",
                                      "coastnav_policy", "prefab_frame"})
         ren = {"radius": "base_radius", "height": "land_height", "patches": "n_patches"}
-        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell")}
-        if "center" in row:
+        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch")}
+        if "sketch" in row:                                  # a drawn island: world-island --sketch's own call
+            if "center" in row or "cell" in row:
+                raise ValueError("[[island]] sketch = [[wx,wz], ...] places itself: no center or cell beside it")
+            kw["sketch"] = [(float(p[0]), float(p[1])) for p in row["sketch"]]
+        elif "center" in row:
             kw["center"] = tuple(float(v) for v in row["center"])
         elif "cell" in row:
             kw["cell"] = tuple(int(v) for v in row["cell"])
         else:
-            raise ValueError("[[island]] needs center=[wx,wz] or cell=[bx,by]")
+            raise ValueError("[[island]] needs center=[wx,wz], cell=[bx,by] or sketch=[[wx,wz], ...]")
         # allow_overwrite must reach the mint too: compose's own existing-overrides check
         # (:func:`_existing_overrides`, called from `fuse_layout`) covers the TRANSPLANT tier
         # only, so without this an [[island]] row bypassed the occupancy gate entirely.
@@ -656,8 +660,43 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
             raise ValueError(f"fuse layout refused: {', '.join(bad)}")
         return out
 
+    def _terrain_runner(row):
+        # world-terrain's own call (terrain.reshape), so a [[terrain]] row writes the bytes the verb writes; on a
+        # real folder its mirror copies or replays disc 4 as the CLI's does
+        from . import terrain as T
+        _strict_keys("terrain", row, {"at", "radius", "op", "amount", "height", "falloff"})
+        if "at" not in row or "radius" not in row:
+            raise ValueError("[[terrain]] needs at = [wx, wz] and radius")
+        op = row.get("op", "raise")
+        if op not in ("raise", "lower", "flatten"):
+            raise ValueError(f"[[terrain]] op is raise, lower or flatten, not {op!r}")
+        if op == "flatten" and "height" not in row:
+            raise ValueError("[[terrain]] op = \"flatten\" needs height (the level it flattens to)")
+        if op != "flatten" and "amount" not in row:
+            raise ValueError(f"[[terrain]] op = \"{op}\" needs amount")
+        kw = dict(at=tuple(float(v) for v in row["at"]), radius=float(row["radius"]),
+                  amount=None if op == "flatten" else (1.0 if op == "raise" else -1.0) * abs(float(row["amount"])),
+                  flatten=op == "flatten", height=float(row["height"]) if op == "flatten" else None,
+                  falloff=str(row.get("falloff", "smooth")), game=game, dry_run=dry_run,
+                  allow_overwrite=allow_overwrite)
+        s = T.reshape(mod_folder, disc=disc, skip_mirror=skip_mirror, target_disc=target_disc, **kw)
+        if not s["blocks"]:
+            raise ValueError(f"world-terrain moved nothing at ({kw['at'][0]:g}, {kw['at'][1]:g}): no land under "
+                             "the disc")
+        from .sinkedit import is_draft
+        if not dry_run and not skip_mirror and target_disc is None and is_draft(mod_folder, game):
+            # A DRAFT CANNOT MIRROR (no bundles): its disc-4 half is the replay's own call, as the World tab's
+            # Accept makes it (world.terrainedit), so a recipe opened into a draft writes the draft the tab wrote
+            try:
+                ok4 = bool(T.reshape(mod_folder, disc=4, skip_mirror=True, **kw)["blocks"])
+            except (ValueError, FileNotFoundError):
+                ok4 = False
+            print(f"[[terrain]] disc 4 (the draft's own step): "
+                  f"{'reshaped' if ok4 else 'refused or no land, disc 4 keeps its ground'}")
+        return s
+
     runners = {"island": _island_runner, "river": _river_runner, "sink": _sink_runner, "morph": _morph_runner,
-               "transplant": _transplant_runner, "prefab": _prefab_runner,
+               "transplant": _transplant_runner, "prefab": _prefab_runner, "terrain": _terrain_runner,
                "coastnav": _coastnav_runner, "rim_retile": _rim_runner}
 
     steps = []                                               # (label, table, spec, runner)

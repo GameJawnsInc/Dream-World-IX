@@ -11,6 +11,54 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   state stayed up until a restart. It now ends like any failed job: the reason (*Could not start …*)
   in the Output panel and on the verdict, and the next job free to run.
 
+### Added — draw your own island, and a front door for enterable places
+- **Draw an island's coast.** `world-island --sketch "X,Z X,Z ..."` mints the shape you lay down (a crescent, a
+  bar, an L) instead of a rolled blob. The corners are only the massing: the coast between them gets the same
+  undulation and ripple a rolled island has, and every gate judges it the same way. In the World tab, **Edit the
+  map → Add an island** has a shape picker: choose **Draw the coast** and click the corners on the map; the ghost
+  is the coast the island will have. A drawn island is a recipe row like any other step.
+- **`world-landmark`: one command for an enterable place.** `--at WX,WZ --enters FIELD --name "Waystation"` places
+  a town, tower or cave mouth. A custom field gets the game's own nameplate on the next free case; a stock place
+  rides the game's own entrance; a field no loaded folder registers is refused before anything is written.
+  `--building tower.obj` seats a model and blocks its footprint. `--list` shows what a folder holds.
+  `world-entrance` stays for everything else.
+- **Placement flags read either spelling.** `--center 96,-160` and `--center 96 -160` both work on `world-island`,
+  `world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink` and `world-prefab`, and `--at` names
+  a world point on all of them.
+
+### Added — landmarks: remove them, and place them from the World tab
+- **`world-landmark --remove`** takes an enterable place back out, named by `--at` (a point in its cell) or
+  `--name`: its trigger out of every world script, the event bits off its tiles, its name out of the table, so the
+  nameplate case is free for the next place. `--dry-run` says what it would undo. A block that also carries a
+  building needs `--keep-building`: the entrance goes and the building stays as scenery.
+- **Edit the map → Add a landmark.** Click the ground, pick the field the place enters, name it, and pick a
+  building if you have one. The card shows the plan in one line and **Place it** asks before writing, because a
+  landmark goes into the mod folder itself rather than a draft. Clicking a cell that already holds a landmark offers
+  **Remove it**.
+
+### Added — reshape the ground from the World tab
+- **Edit the map → Reshape the ground.** Click any land, stock continents included, and raise it, lower it or
+  level it under a disc: pick the operation, the radius, the amount and how the edge fades. Level starts at the
+  height of the ground you clicked. The check says how many of the ground's corners move and how many are held where
+  the land meets water, a beach, a river or a building; a refused edit says why in plain words ("it would leave a
+  wall the party cannot climb back up") and marks the spot. Accept writes it into the draft, on both discs, as one
+  recipe step that undoes, replays and reopens like any other.
+- **`world-terrain --report-json`** writes the reshape's verdict as data, and a `[[terrain]]` row in a `world-fuse`
+  recipe runs the same reshape.
+
+### Fixed — new islands are refused far less often
+- **Four causes of "landmass NOT CLEAN" are gone.** A stock meadow patch that does not fill its own outline left a
+  hole in the grass wherever it landed; a patch laid against the cliff lip could leave a hairline gap; two grass
+  triangles meeting along a grid line at a crowded tip could leave another; and islands of radius 45 to 60 could
+  fail on a check that only planned the layout. Over 150 random islands the refusals fell
+  from 23 to about 10, and every island that built before builds the same bytes now. Minting is also about five
+  times faster.
+- **A refused island says why.** "The cliff wall stands too steep in 1 place. Roll another --seed" replaces a
+  printed report dictionary. The island card shows the reason as soon as you place the shape, marks the spot, and
+  **New shape** only rolls shapes that pass.
+- **`--help` no longer crashes on a console that is not UTF-8** (`world-entrance --help` printed a traceback when
+  piped on Windows).
+
 ### Added — Workspace: view a stock summon's cast in Blender from the Summons tab
 - Pick an effect on the **Summons** tab and its new **View in Blender** card runs
   `ff9mapkit summon-view make --ef N` for you. The CLI's own report streams into the Output panel, and it

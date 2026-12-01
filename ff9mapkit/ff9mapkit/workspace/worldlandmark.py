@@ -1,0 +1,318 @@
+"""The World tab's landmark tool: an enterable place where you click -- a town, a tower, a cave mouth.
+
+The carry cards' frame (:class:`worldforest.CarryTool`) with ``world-landmark``'s parts. Click the ground; say which
+field the place enters (the list holds the custom fields the game's folders register; any id can be typed), give it a
+name for the approach nameplate, and pick a building if you have one. The ghost is the cell the point falls in and
+the disc of trigger tiles inside it. Check runs ``world-landmark --dry-run`` and shows its plan in words.
+
+THIS CARD DOES NOT WRITE A DRAFT (``world.landmarkedit``): a landmark is world scripts, a line of the name table and
+the ground's trigger tiles, and only the last is something a draft can carry. **Place it** writes the folder itself,
+after a confirmation that says so, and **Remove it** -- offered when the cell you clicked already holds a landmark --
+takes back exactly what was written. Both need a relaunch: the game reads world scripts and names at launch.
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QPushButton
+
+from . import widgets
+from .worldforest import GATE_WORDS, CarryTool, kit_cwd
+
+LANDMARK_GATES = {**GATE_WORDS, "landmark": "the landmark's laws", "error": "the landmark"}
+
+
+class LandmarkTool(CarryTool):
+    """The landmark card."""
+
+    TITLE, NOUN, PART, VERB = "Landmark", "landmark", "folder's landmarks", "world-landmark"
+    GATES = LANDMARK_GATES
+    CHECK_TIME = "a few seconds"
+
+    def __init__(self, pal, panel, *, game_fn, source_fn, outline_fn=None, pick_file=None, **kw):
+        self._building = None                            # the building's OBJ path, or None
+        self._pick_file = pick_file or self._file_dialog
+        super().__init__(pal, panel, game_fn=game_fn, source_fn=source_fn,
+                         outline_fn=outline_fn or (lambda _key: self.FE.facts(source_fn(), game_fn())), **kw)
+        self.accept_btn.setText("Place it")
+        self.accept_btn.setToolTip("Write this landmark into the folder itself: the world's scripts, the name table "
+                                   "and the ground's trigger tiles (world-landmark). It asks first; Remove it takes "
+                                   "it back out.")
+        self.remove_btn = QPushButton("Remove it")
+        self.remove_btn.setProperty("role", "quiet")
+        self.remove_btn.setToolTip("Take the landmark in this cell back out of the folder (world-landmark --remove).")
+        self.remove_btn.clicked.connect(self._remove)
+        self.accept_row.insertWidget(1, self.remove_btn)
+        self._say("Click the ground where the place stands.", "")
+        self._sync_buttons()
+
+    def _edit_module(self):
+        from ..world import landmarkedit
+        return landmarkedit
+
+    def _build_handles(self, row):
+        row.addWidget(widgets.role_label("Enters", "caption"))
+        self.enters_box = QComboBox()
+        self.enters_box.setEditable(True)
+        self.enters_box.setMinimumContentsLength(22)     # "6500  (FF9CustomMap)" whole: a shorter box scrolled
+        self.enters_box.activated.connect(lambda _ix: self.enters_box.lineEdit().home(False))   # its id out of view
+        self.enters_box.setAccessibleName("Field the landmark enters")
+        self.enters_box.setToolTip("The field this place enters (world-landmark --enters). The list holds the custom "
+                                   "fields the game's mod folders register; type any id -- 300 is the Ice Cavern, "
+                                   "and a stock place keeps the game's own entrance and name.")
+        self.enters_box.editTextChanged.connect(lambda _t: self._handles_changed())
+        row.addWidget(self.enters_box)
+        row2 = QHBoxLayout()                             # the name and the building on a row of their own: beside
+        row2.setSpacing(8)                               # the field picker the name was squeezed to a few letters
+        self._extra_rows = (row2,)
+        row2.addWidget(widgets.role_label("Name", "caption"))
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("on its nameplate (optional)")
+        self.name_edit.setMaxLength(40)
+        self.name_edit.setAccessibleName("Landmark name")
+        self.name_edit.setToolTip("A custom place's name on the approach nameplate, with \"Enter with [X]\" under it "
+                                  "(world-landmark --name). It reads \"?\" until the first visit, as a stock town's "
+                                  "does. Left empty, the place waits for Confirm under a \"!\".")
+        self.name_edit.textChanged.connect(lambda _t: self._handles_changed())
+        self.name_edit.setMinimumWidth(self.name_edit.fontMetrics().horizontalAdvance("M" * 14))   # (text units)
+        row2.addWidget(self.name_edit, 1)
+        self.building_btn = QPushButton("Building…")
+        self.building_btn.setProperty("role", "quiet")
+        self.building_btn.setToolTip("Pick an OBJ (modelled in Blender) to stand there (world-landmark --building): "
+                                     "seated on the ground, its footprint blocked so the party stops at its wall.")
+        self.building_btn.clicked.connect(self._choose_building)
+        row2.addWidget(self.building_btn)
+        self.building_lbl = widgets.role_label("No building", "caption")
+        row2.addWidget(self.building_lbl)
+        self.no_building_btn = QPushButton("No building")
+        self.no_building_btn.setProperty("role", "quiet")
+        self.no_building_btn.setToolTip("Place the entrance without a building.")
+        self.no_building_btn.clicked.connect(lambda: self.set_building(None))
+        self.no_building_btn.hide()
+        row2.addWidget(self.no_building_btn)
+
+    def donor(self):
+        return self.FE.DONOR
+
+    # -- the handles --
+    def enters(self):
+        """The field id typed or picked, or None while it is not a number."""
+        text = self.enters_box.currentText().strip().split()
+        try:
+            return int(text[0]) if text else None
+        except ValueError:
+            return None
+
+    def set_building(self, path):
+        self._building = str(path) if path else None
+        self.building_lbl.setText(Path(self._building).name if self._building else "No building")
+        self.no_building_btn.setVisible(bool(self._building))
+        self._handles_changed()
+
+    def _file_dialog(self):
+        path, _f = QFileDialog.getOpenFileName(self, "The landmark's building", "", "Wavefront OBJ (*.obj)")
+        return path or None
+
+    def _choose_building(self):
+        path = self._pick_file()
+        if path:
+            self.set_building(path)
+
+    def _outline_loaded(self, _donor, facts):
+        """The folder's facts arrived: fill the field list once (keeping what was typed)."""
+        if self.enters_box.count():
+            return
+        typed = self.enters_box.currentText()
+        self.enters_box.blockSignals(True)
+        for fid, folder in sorted((facts or {}).get("fields", {}).items()):
+            self.enters_box.addItem(f"{fid}  ({folder})", fid)
+        self.enters_box.setEditText(typed)
+        self.enters_box.blockSignals(False)
+
+    def _facts(self) -> dict:
+        return self._outlines.get(self.donor()) or {}
+
+    def _here(self):
+        return self.FE.here(self._facts().get("placed"), self.center) if self.center is not None else None
+
+    def _folder(self) -> str:
+        return self.FE.folder_arg(self.source(), self._game_fn())
+
+    # -- the folders: no draft --
+    def target(self) -> Path:
+        return self.source()
+
+    def _refresh_draft_label(self):
+        self.draft_lbl.setText(f"Written into {self.source().name} itself, not a draft: world scripts, the name "
+                               "table, trigger tiles. The game reads it at its next launch.")
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        super()._sync_buttons()
+        for b in (self.discard_btn, self.promote_btn, self.revert_btn, self.show_btn):
+            b.setVisible(False)                          # the draft's buttons: this card has no draft
+        if hasattr(self, "remove_btn"):
+            here = self._here()
+            self.remove_btn.setVisible(here is not None)
+            self.remove_btn.setEnabled(self._job is None)
+            if here is not None:
+                self.accept_btn.setEnabled(False)        # a cell holds one landmark: remove it first
+
+    def handles(self):
+        if self.center is None or self.enters() is None:
+            return None
+        return tuple(self._cmd("-", dry_run=False))
+
+    # -- the shape and the laws --
+    def _cmd(self, target, *, dry_run, report=None):
+        return self.FE.command(target, self.center, self.enters() or 0, name=self.name_edit.text(),
+                               building=self._building, dry_run=dry_run, report=report)
+
+    def _shape(self, _facts, ground_y):
+        return self.FE.ghost(self.fcenter(), ground_y)
+
+    def _preview_at(self, facts, _rim):
+        here = self.FE.here((facts or {}).get("placed"), self.center)
+        if here is not None:
+            what = f"\"{here['name']}\"" if here.get("name") else "a landmark"
+            dest = f" into field {here['enters']}" if here.get("enters") is not None else ""
+            return {"ok": False, "where": [], "why": f"this cell already holds {what}{dest}. Remove it to place "
+                                                     "another here, or click another cell", "held": True}
+        if self.enters() is None:
+            return {"ok": False, "where": [], "why": "say which field it enters (pick one, or type its id)",
+                    "wait": True}
+        return {"ok": True, "where": [], "why": ""}
+
+    # -- the jobs: against the folder itself --
+    def _start(self, kind):
+        self._run_live(kind)
+
+    def _blocked_by_draft(self):
+        from ..world import draft as D
+        d = self.draft()
+        return d is not None and bool(D.edited_blocks(d))
+
+    def _run_live(self, kind, argv=None):
+        key = self.handles() if kind != "remove" else ("remove", self.center)
+        if key is None:
+            self._job = None
+            return
+        report = Path(tempfile.mkdtemp(prefix="ff9_landmark_")) / "verdict.json"
+        if argv is None:
+            argv = self._cmd(self._folder(), dry_run=kind == "check", report=report)
+        else:
+            argv = argv + ["--report-json", str(report)]
+        self._job = (kind, key)
+        self._say({"check": f"Checking the plan ({self.CHECK_TIME})…",
+                   "accept": f"Placing the landmark in {self.source().name}…",
+                   "remove": f"Removing the landmark from {self.source().name}…"}[kind], "")
+        self._sync_buttons()
+        pre = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn())]
+        self._runner.start(pre + [str(a) for a in argv], kit_cwd(),
+                           lambda code, text: self._live_done(kind, key, report, code, text))
+
+    def _live_done(self, kind, key, report, code, text):
+        if self._job != (kind, key):
+            return                                       # superseded (a handle moved, or the card closed)
+        self._job = None
+        v = self.FE.read_verdict(report)
+        if v is None:
+            last = [ln for ln in text.splitlines() if ln.strip()][-1:] or [f"exit code {code}"]
+            v = {"ok": False, "dry_run": kind == "check",
+                 "refused": {"gate": "error", "message": f"the job ended without a verdict: {last[0]}", "where": []}}
+        if kind == "check":
+            self._verdict = (key, v)
+            self._redraw()
+            return
+        if not v.get("ok"):
+            msg = (v.get("refused") or {}).get("message", "it was refused")
+            self._verdict = None
+            self._say(f"Not {'placed' if kind == 'accept' else 'removed'}: {msg}", "error")
+            self._sync_buttons()
+            return
+        src = self.source().name
+        pt = self.center
+        self.center = self._ghost = self._verdict = None
+        self._last_center = pt
+        self.panel.set_overlays([])
+        self.panel.set_ghost(None)
+        self._outlines = {}                              # the folder's landmarks changed: read them again
+        self._load_outline(self.donor())
+        if kind == "accept":
+            title = f"\"{v['name']}\"" if v.get("name") else f"into field {v.get('enters')}"
+            self._say(f"Placed {title} in {src}: {v.get('tiles', 0)} trigger tiles. Relaunch the game to see it "
+                      "(world scripts and names are read at launch). Click its cell again to remove it.", "ok")
+        else:
+            self._say(f"Removed from {src}: " + "; ".join((v.get("words") or [])[1:]) + ". Relaunch the game to "
+                      "apply.", "ok")
+        self._sync_buttons()
+        if self._on_changed is not None:
+            self._on_changed(None)                       # the folder itself moved: the view reads it again
+
+    def _accept(self):
+        v = self._current_verdict()
+        if v is None or not v["ok"]:
+            return
+        src = self.source().name
+        if self._blocked_by_draft():
+            self._say(f"Promote or discard the draft of {src} first: a landmark is written into {src} itself, and "
+                      "promoting the draft afterwards could write its older ground over the trigger tiles.", "warn")
+            return
+        if not self._ask("Place the landmark?",
+                         f"This writes {src} in the game folder, not a draft: the world's scripts in every "
+                         "language, the name table, and the trigger tiles on the ground. Remove it takes it back "
+                         "out. The game shows it after a relaunch."):
+            return
+        self._run_live("accept")
+
+    def _remove(self):
+        here = self._here()
+        if here is None or self._job is not None:
+            return
+        what = f"\"{here['name']}\"" if here.get("name") else "the landmark in this cell"
+        if not self._ask("Remove the landmark?",
+                         f"Take {what} back out of {self.source().name}: its trigger out of the world's scripts, "
+                         "the event bits off its tiles, its name out of the table. The game follows after a "
+                         "relaunch."):
+            return
+        self._run_live("remove", self.FE.remove_command(self._folder(), self.center))
+
+    def _copy_command(self):
+        if self.center is None or self.enters() is None:
+            return
+        import subprocess
+        argv = ["ff9mapkit"] + self._cmd(self._folder(), dry_run=False)
+        QGuiApplication.clipboard().setText(subprocess.list2cmdline(argv))
+
+    # -- the words --
+    def _pass_text(self, v, where):
+        """The plan in one line (the verb's full words are the banner's tooltip): what it is called, what it
+        enters and how, and how many tiles trigger it."""
+        tiles = f"{v.get('tiles', 0)} trigger tile{'s' if v.get('tiles', 0) != 1 else ''}"
+        if v.get("route") == "stock":
+            text = f"Ready: the game's own entrance into field {v.get('enters')} (its own name), {tiles}."
+        elif v.get("name"):
+            text = (f"Ready: \"{v['name']}\" enters field {v.get('enters')} on nameplate case {v.get('case')}, "
+                    f"{tiles}; Confirm to enter.")
+        else:
+            text = f"Ready: enters field {v.get('enters')} under a \"!\" (no nameplate), {tiles}; Confirm to enter."
+        if self._building:
+            text += " Its building is seated and its footprint blocked."
+        warn = v.get("warnings") or []
+        if warn:
+            text += " Note: " + " ".join(str(w) for w in warn)
+        self.verdict_lbl.setToolTip("\n".join(str(w).strip() for w in v.get("words") or []))
+        return text, "warn" if warn else "ok"
+
+    def _preview_text(self, pv):
+        if pv.get("wait"):
+            return f"Standing {self._where()}: {pv['why']}.", ""
+        return f"Not here: {pv['why']}.", "warn"
+
+    def _where(self):
+        from ..world import landmark as LM
+        cell = LM.cell_for(self.center)
+        return f"at x {self.center[0]:g}, z {self.center[1]:g} (cell {cell[0]}, {cell[1]})"

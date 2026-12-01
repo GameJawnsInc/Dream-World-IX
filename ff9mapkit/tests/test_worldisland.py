@@ -183,6 +183,190 @@ def test_the_card_refuses_real_land_and_a_block_already_edited(app, tmp_path):
     assert "already holds an edit in Other" in tool2.verdict_lbl.text()
 
 
+# ---------------------------------------------------------------- the card: draw the coast
+CORNERS = [(66.0, -180.0), (130.0, -174.0), (96.0, -124.0)]
+
+
+def _drawing(app, tmp_path, run, **kw):
+    tool, panel = _card(app, tmp_path, run, **kw)
+    tool.shape_box.setCurrentIndex(tool.shape_box.findData("drawn"))
+    tool.seed.setValue(5)
+    return tool, panel
+
+
+def test_the_card_draws_a_coast_through_the_corners_you_lay(app, tmp_path):
+    from ff9mapkit.world import sketch as SK
+    from .test_worldforest import Scripted
+
+    def answer(kind, argv):
+        return {"ok": True, "dry_run": kind == "check", "center": [97.0, -159.5], "seed": 5.0, "blocks": [[1, 2]],
+                "sketch": [list(c) for c in CORNERS], "written": [], "report": {"clean": True}, "refused": None}
+    run = Scripted(answer)
+    tool, panel = _drawing(app, tmp_path, run)
+    assert tool.drawn() and tool.radius.isHidden() and tool.lobes.isHidden() and tool.radius_lbl.isHidden()
+    assert not tool.undo_corner_btn.isHidden() and "lay the corners" in tool.verdict_lbl.text()
+    tool.place(*CORNERS[0], 0.0)
+    tool.place(*CORNERS[1], 0.0)
+    assert tool.center is None and panel._ghost is None and len(panel._overlays) == 2   # two corner pins, no coast
+    assert "2 corners laid: 1 more draws the coast" in tool.verdict_lbl.text()
+    assert not tool.accept_btn.isEnabled() and not run.argvs
+    tool.place(*CORNERS[2], 0.0)
+    ring = IE.outline(None, seed=5.0, sketch=CORNERS)
+    assert np.allclose(panel._ghost["poly"], ring)       # the coast the mint will build through them
+    assert tool.sketch() == CORNERS and tool.center is not None
+    fill = panel._overlays[0][0]
+    assert np.allclose(fill[:, 1], 3.2)                  # the land at its height...
+    tri = fill.reshape(-1, 3, 3)
+    e1, e2 = tri[:, 1, [0, 2]] - tri[:, 0, [0, 2]], tri[:, 2, [0, 2]] - tri[:, 0, [0, 2]]
+    area = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum() / 2
+    assert abs(area - abs(SK.area2([tuple(q) for q in ring])) / 2) < 1e-6   # ...filling the coast exactly
+    assert len(panel._overlays) == 2 + len(CORNERS)      # the fill, the rim, and a pin on each corner
+    tool._timer.stop()
+    tool._check()
+    (argv,) = run.argvs
+    assert argv[5:] == IE.command(tool.draft(), None, seed=5, sketch=CORNERS, dry_run=True, report=argv[-1])
+    assert "a drawn island of 3 corners" in tool.verdict_lbl.text()
+    tool.accept_btn.click()
+    assert D.recipe_rows(tool.draft()) == [{"table": "island", "sketch": [list(c) for c in CORNERS], "seed": 5.0}]
+    assert tool._last_center == (97.0, -159.5)
+    assert tool.sketch() == [] and tool.center is None   # the next click starts another coast
+
+
+def test_undo_clear_and_a_drag_move_the_corners(app, tmp_path):
+    from .test_worldforest import Scripted
+    tool, panel = _drawing(app, tmp_path, Scripted())
+    for c in CORNERS:
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    cx, cz = tool.fcenter()
+    tool.drag_to(cx + 20.0, cz - 8.0)                    # the ghost dragged: the whole sketch goes with it
+    assert tool.sketch() == [(x + 20.0, z - 8.0) for x, z in CORNERS]
+    assert np.allclose(panel._ghost["poly"], IE.outline(None, seed=5.0, sketch=tool.sketch()))
+    tool.undo_corner_btn.click()
+    assert len(tool.sketch()) == 2 and panel._ghost is None and tool.center is None
+    tool.place(100.4, -120.2, 0.0)                       # a corner lands on the half-unit grid
+    assert tool.sketch()[-1] == (100.5, -120.0)
+    tool.place(100.6, -120.1, 0.0)                       # a double click lays one corner
+    assert len(tool.sketch()) == 3
+    tool.clear_corners_btn.click()
+    assert tool.sketch() == [] and panel._overlays == [] and "lay the corners" in tool.verdict_lbl.text()
+    tool.shape_box.setCurrentIndex(tool.shape_box.findData("rolled"))
+    assert not tool.radius.isHidden() and not tool.lobes_lbl.isHidden() and tool.undo_corner_btn.isHidden()
+    tool.place(96.0, -160.0)                             # a rolled shape again: one click places it
+    assert tool.center == (96.0, -160.0) and tool.sketch() == []
+
+
+def test_a_coast_that_crosses_itself_is_refused_while_it_is_drawn(app, tmp_path):
+    from .test_worldforest import Scripted
+    run = Scripted()
+    tool, panel = _drawing(app, tmp_path, run)
+    for c in ((66.0, -180.0), (126.0, -180.0), (66.0, -140.0), (126.0, -140.0)):     # a bow tie
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    tool._check()
+    assert not run.argvs                                 # refused by the cheap laws: no job runs
+    assert "Not an island yet" in tool.verdict_lbl.text() and "crosses itself" in tool.verdict_lbl.text()
+    assert len(panel._overlays) > 2 + 4                  # ...and marked where it crosses
+
+
+def test_the_card_opens_a_drawn_step_again(app, tmp_path):
+    from .test_worldforest import Scripted
+    tool, panel = _card(app, tmp_path, Scripted())
+    row = {"table": "island", "sketch": [list(c) for c in CORNERS], "seed": 9.0, "height": 3.6}
+    tool.edit_row(row, label="island", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+    assert tool.drawn() and tool.sketch() == CORNERS and tool.seed.value() == 9
+    assert RC.canon(tool.row()) == RC.canon(row)
+    assert np.allclose(panel._ghost["poly"], IE.outline(None, seed=9.0, sketch=CORNERS))
+    tool2, _p = _card(app, tmp_path / "b", Scripted())
+    tool2.edit_row({"table": "island", "center": [96.0, -160.0], "seed": 5.0}, label="island",
+                   on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+    assert not tool2.drawn() and tool2.center == (96.0, -160.0)
+
+
+# ---------------------------------------------------------------- a rolled shape's coast-only gates
+STEEP = dict(center=(1214.2, -308.5), radius=31.4, seed=216.0)     # a blob whose corner dent stands the wall up
+
+
+def test_the_coast_laws_are_the_mint_s_own_and_cost_no_job():
+    """A deep corner dent stands a blob's wall near vertical: the mint's walk-filter gate refuses it, and the card's
+    coast laws say so from the outline alone, marking the spot."""
+    built = I.build_landmass(center=STEEP["center"], base_radius=STEEP["radius"], seed=STEEP["seed"], stamps=None)
+    rep = I.verify_landmass(built)
+    assert rep["walk_filter_fails"] > 0 and not rep["clean"]
+    cl = IE.coast_laws(STEEP["center"], radius=STEEP["radius"], seed=STEEP["seed"])
+    assert not cl["ok"] and "too steep" in cl["why"] and cl["where"]
+    ring = IE.outline(STEEP["center"], radius=STEEP["radius"], seed=STEEP["seed"])
+    assert all(np.hypot(ring[:, 0] - x, ring[:, 1] - z).min() < 4.0 for x, z in cl["where"])   # marks on the coast
+    assert "the cliff wall stands too steep" in I.refusal_reasons(rep)[0]
+    assert IE.coast_laws((96.0, -160.0), radius=24.0, seed=5.0) == {"ok": True, "why": "", "where": []}
+
+
+@pytest.mark.parametrize("k", range(4))
+def test_the_steep_wall_count_is_the_mint_s_walk_filter_count(k):
+    """THE FENCE: ``steep_wall_points`` re-walks the mint's wall from the outline; held to ``verify_landmass`` over
+    seeded blobs of every lobe count (a mint that changes its wall must change this with it)."""
+    import random
+    rng = random.Random(1200 + k)
+    seen = 0
+    for _ in range(10):
+        c = (round(100 + 1300 * rng.random(), 1), round(-100 - 1000 * rng.random(), 1))
+        r, s, lobes = round(rng.uniform(16, 60), 1), float(rng.randint(0, 996)), rng.choice((1, 1, 2, 3))
+        try:
+            built = I.build_landmass(center=c, base_radius=r, seed=s, lobes=lobes, stamps=None)
+        except ValueError:
+            continue
+        rep = I.verify_landmass(built)
+        pts = I.steep_wall_points(built["outline"], center=c, radii=I._blob_radii(c, r, s, lobes))
+        assert (len(pts) > 0) == (rep["walk_filter_fails"] > 0), (c, r, s, lobes)
+        ok = rep["walk_filter_fails"] == 0 and rep["shape"]["ok"]
+        assert IE.coast_laws(c, radius=r, seed=s, lobes=lobes)["ok"] == ok, (c, r, s, lobes)
+        seen += 1
+    assert seen >= 8
+
+
+def test_the_card_refuses_a_steep_shape_at_once_and_new_shape_rolls_past_it(app, tmp_path):
+    from .test_worldforest import Scripted
+    run = Scripted()
+    tool, panel = _card(app, tmp_path, run)
+    tool.radius.setValue(31.0)                           # (the spin is whole units: a steep seed at r31)
+    steep = next(s for s in range(997)
+                 if not IE.coast_laws((1214.0, -308.5), radius=31.0, seed=float(s))["ok"])
+    tool.seed.setValue(steep)
+    tool.place(1214.0, -308.5)
+    tool._timer.stop()
+    tool._check()
+    assert not run.argvs and "Not this shape" in tool.verdict_lbl.text()
+    assert "New shape rolls one that passes" in tool.verdict_lbl.text()
+    for _ in range(12):                                  # New shape: only seeds whose coast passes
+        tool.reroll_btn.click()
+        assert IE.coast_laws(tool.center, radius=31.0, seed=float(tool.seed.value()))["ok"]
+
+
+def test_a_refused_mint_says_why_in_words(monkeypatch, tmp_path):
+    """The mint's refusal leads with its reasons and advice; the verdict the card reads carries only those (the
+    full report stays in the printed text), with the steep wall's marks."""
+    from ff9mapkit.world import mesh as M
+    monkeypatch.setattr(I, "_real_block_parts", lambda blk, **k: {})
+    monkeypatch.setattr(M, "mod_overwrite_gate", lambda *a, **k: None)
+    monkeypatch.setattr(I, "_sea_plane", lambda disc, game: None)
+    with pytest.raises(I.LandmassRefused, match="the cliff wall stands too steep in 1 place") as exc:
+        I.landmass("modx", center=STEEP["center"], base_radius=STEEP["radius"], seed=STEEP["seed"], flat=True,
+                   game=tmp_path, dry_run=True)
+    e = exc.value
+    assert str(e).startswith("landmass NOT CLEAN -- refusing to deploy: the cliff wall stands too steep")
+    assert "Roll another --seed" in str(e) and "Full report: {" in str(e)
+    assert e.gate == "mint" and e.where and e.reasons
+    game = _game(tmp_path / "g")
+    rep = tmp_path / "v.json"
+    argv = ["--game", str(game), "world-island", "--mod-folder", "M", "--center", "1214.2,-308.5", "--radius", "31.4",
+            "--seed", "216", "--flat", "--dry-run", "--report-json", str(rep)]
+    assert cli.main(argv) == 2
+    v = json.loads(rep.read_text())
+    assert v["refused"]["gate"] == "mint" and "Full report" not in v["refused"]["message"]
+    assert v["refused"]["message"].startswith("the cliff wall stands too steep in 1 place")
+    assert v["refused"]["where"] == [list(w) for w in e.where]
+
+
 # ---------------------------------------------------------------- THE ACCEPTANCE, on real bytes
 def _bytes(root: Path) -> dict:
     return {p.relative_to(root).as_posix(): p.read_bytes()

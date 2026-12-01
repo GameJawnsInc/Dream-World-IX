@@ -68,6 +68,11 @@ JOIN_CUT_DENT = 0.01
 LIP_MAINS_SEED = 0x11F
 #: THE PREFAB FRAME's relief seed is the island seed (x1000) salted with this, never the centre (PREFABS.md)
 PREFAB_RELIEF_SALT = 0xF93
+#: THE LIP T-JUNCTION guard (see ``box_ok`` in :func:`build_landmass`): on always. A name so its test can switch it
+#: off and watch the open edges come back -- a guard nothing can break proves nothing.
+LIP_T_GUARD = True
+#: THE LATTICE-LINE T weld (:func:`_weld_lattice_ts`): on always; a name for the same reason.
+LATTICE_T_WELD = True
 #: per-family beach reference blocks (language pins AND the beach block's divert
 #: donor -- both host Terrain+Sea1/2/4/5+Beach1 transforms, verified 2026-07-15)
 BEACH_PINS = {"grass": (7, 17), "desert": (20, 5)}
@@ -249,6 +254,103 @@ def _wall_lean(tris) -> float:
     return worst
 
 
+WALK_FILTER_NY = 0.1               # the engine's walkmesh filter drops a triangle whose |normal.y| is at or under this
+
+
+def steep_wall_points(outline, *, center=None, radii=None, land_height: float = 3.2, rim_run: float = 1.0) -> list:
+    """Where the mint's cliff wall would stand too steep: the plan ``(x, z)`` middle of every coast segment whose
+    wall triangles the engine's walkmesh filter would drop (``|normal.y| <= WALK_FILTER_NY``) -- the mint's
+    ``walk_filter_fails``, which ``verify_landmass`` refuses, from the outline alone and in a millisecond.
+
+    WHY A BLOB HAS THEM AND A SKETCH DOES NOT. A blob's crest is its coast moved ``rim_run`` toward the CENTRE; on
+    the flank of a deep corner dent the coast itself runs toward the centre, so the crest slides along the coast
+    instead of inland and the wall between them stands near vertical (10 of 150 random blob mints, measured). A
+    custom outline's crest moves along each vertex's inward NORMAL, so its wall always leans.
+
+    This is :func:`build_landmass`' own wall, step for step: the crest (the radial inset for ``radii`` -- a blob's,
+    from ``mesh.blob_outline`` -- else :func:`_inset_ring`), the lattice snap, and the diagonal rule of the
+    cell-clipped lip (the pieces a crest cut makes lie in their triangle's plane, so they lean as it does).
+    ``tests/test_world_sketch.py`` holds it to the mint's count. A beach or join mint is not modelled."""
+    n = len(outline)
+    if radii is None:
+        rim = _inset_ring([(float(x), float(z)) for x, z in outline], rim_run)
+    else:
+        cx, cz = center
+        rim = [(cx + (ox - cx) / r * (r - rim_run), cz + (oz - cz) / r * (r - rim_run))
+               for (ox, oz), r in zip(outline, radii)]
+    rim = [(_lat_snap(x), _lat_snap(z)) for x, z in rim]
+    out = []
+    for i in range(n):
+        j = (i + 1) % n
+        o0, o1 = (outline[i][0], 0.0, outline[i][1]), (outline[j][0], 0.0, outline[j][1])
+        r0, r1 = (rim[i][0], land_height, rim[i][1]), (rim[j][0], land_height, rim[j][1])
+        on_o1 = ((o0, o1, r0), (r0, o1, r1))
+        on_o0 = ((o0, o1, r1), (o0, r0, r1))
+        lean1 = _wall_lean(on_o1)
+        split = on_o1 if (lean1 >= WALL_LEAN_FLOOR or lean1 >= _wall_lean(on_o0)) else on_o0
+        if _wall_lean(split) <= WALK_FILTER_NY:
+            out.append(((o0[0] + o1[0]) / 2.0, (o0[2] + o1[2]) / 2.0))
+    return out
+
+
+class LandmassRefused(ValueError):
+    """The mint built the island and its gates refused it. ``gate`` names the lane for the editor (``"mint"``),
+    ``where`` the plan points to mark, ``reasons`` the refusal in plain words (one per failing gate)."""
+
+    gate = "mint"
+
+    def __init__(self, msg, *, reasons=(), where=()):
+        super().__init__(msg)
+        self.reasons = list(reasons)
+        self.where = [tuple(map(float, w)) for w in where]
+
+
+def refusal_reasons(report: dict) -> list:
+    """A ``verify_landmass`` report's failing gates in plain words, the worst first."""
+    out = []
+    n = report.get("open_edges", 0)
+    if n or report.get("missing_faces", 0) or report.get("holes", 0):
+        out.append(f"the grass has a hole in it ({n} open edge{'s' if n != 1 else ''} at lawn height)")
+    n = report.get("walk_filter_fails", 0)
+    if n:
+        out.append(f"the cliff wall stands too steep in {n} place{'s' if n != 1 else ''} (the engine drops a "
+                   "near-vertical triangle from the walkmesh)")
+    if report.get("down_facing", 0):
+        out.append(f"{report['down_facing']} triangle{'s' if report['down_facing'] != 1 else ''} face down")
+    if report.get("cracks", 0):
+        out.append(f"{report['cracks']} weld{'s' if report['cracks'] != 1 else ''} cracked")
+    if report.get("grass_over_8u", 0):
+        out.append(f"{report['grass_over_8u']} grass triangle{'s' if report['grass_over_8u'] != 1 else ''} run past "
+                   "the 8u grain")
+    if report.get("uv_out_of_region", 0):
+        out.append(f"{report['uv_out_of_region']} texture corners leave their atlas region")
+    shape = report.get("shape") or {}
+    if shape and not shape.get("ok", True):
+        med, mx, ac = shape.get("med_turn", 0.0), shape.get("max_turn", 0.0), shape.get("acute", 0.0)
+        bits = []
+        if med < 8.0:
+            bits.append(f"too straight (a median turn of {med:.1f} degrees per 8u; stock runs 8 to 35)")
+        elif med > 35.0:
+            bits.append(f"too crumpled (a median turn of {med:.1f} degrees per 8u; stock runs 8 to 35)")
+        if mx >= 150.0:
+            bits.append(f"one corner turns {mx:.0f} degrees (stock stays under 150)")
+        if ac > 0.12:
+            bits.append(f"{ac * 100:.0f}% of it turns 80 degrees or more (stock keeps that under 12%)")
+        out.append("the coastline is off stock's shape language: " + ", ".join(bits or ["see the report"]))
+    if report.get("main_slope_p99", 0.0) > MAX_FLANK + 1e-6:
+        out.append(f"the rolling relief is too steep (ground slope p99 {report['main_slope_p99']} degrees; the "
+                   f"walk envelope is {MAX_FLANK})")
+    bad = [g.get("gate", "?") for g in report.get("texgates") or () if not g.get("ok", True)]
+    if bad:
+        out.append("the texture and sea gates refuse it (" + ", ".join(bad) + ")")
+    bad_place = [blk for blk, e in (report.get("placement") or {}).items()
+                 if e.get("miss") or e.get("stacked", 0) or not e.get("centre_ok", True)]
+    if bad_place:
+        out.append("the engine's ground query fails on block" + ("s " if len(bad_place) > 1 else " ")
+                   + ", ".join(f"({a}, {b})" for a, b in sorted(bad_place)))
+    return out
+
+
 def _plane_y(tri, x: float, z: float) -> float:
     """The height of the plane through ``tri`` at plan point ``(x, z)``."""
     (ax, ay, az), (bx, by, bz), (qx, qy, qz) = tri
@@ -328,6 +430,64 @@ def _clip_poly(poly, axis, val, keep_ge):
         if (da >= 0) != (db >= 0):
             t = da / (da - db)
             out.append(tuple(a[k] + t * (b[k] - a[k]) for k in range(5)))
+    return out
+
+
+def _weld_lattice_ts(pieces):
+    """THE LATTICE-LINE T (2026-12-01, found on a sketched crescent's tip). The cell-clipped lip cuts each grass tri
+    at the lattice lines it crosses, and two tris that meet ALONG a lattice line are each cut by the lines crossing
+    it at their own places -- so one side can hold a vertex part way along an edge the other side kept whole: a T,
+    three open edges at lawn height, and ``verify_landmass`` refused the island ("the grass has a hole in it"). It
+    wants a crowded lip: a narrow tip, a tight corner.
+
+    Every piece edge that runs along a lattice line is split at each other piece's vertex standing strictly inside
+    it (a fan from the piece's third corner, in its own cell, so its mains map is unchanged). The inside test is the
+    gate's own key (3 decimals): a vertex the gate reads as the edge's end is left alone. NO MINT THAT BUILT CLEAN
+    CHANGES -- such a vertex always left its open edges, so a clean mint has none and every piece comes back as it
+    went in."""
+    def k3(p):
+        return (round(p[0], 3), round(p[2], 3))
+
+    def line_of(v):
+        g = round(v / GRID)
+        return g if abs(v - GRID * g) < 1e-9 else None
+    on_line = collections.defaultdict(dict)              # (axis, lattice line) -> {gate key: the vertex}
+    for _cell, tri in pieces:
+        for p in tri:
+            for axis in (0, 2):
+                g = line_of(p[axis])
+                if g is not None:
+                    on_line[(axis, g)].setdefault(k3(p), p)
+
+    def split(tri):
+        for e in range(3):
+            a, b, c = tri[e], tri[(e + 1) % 3], tri[(e + 2) % 3]
+            for axis in (0, 2):
+                g = line_of(a[axis])
+                if g is None or line_of(b[axis]) != g:
+                    continue
+                other = 2 - axis
+                lo, hi = sorted((a[other], b[other]))
+                ends = {k3(a), k3(b)}
+                mids = [p for key, p in on_line[(axis, g)].items()
+                        if key not in ends and lo < p[other] < hi]
+                if not mids:
+                    continue
+                mids.sort(key=lambda p: abs(p[other] - a[other]))
+                chain = [a] + mids + [b]
+                out = []
+                for m in range(len(chain) - 1):
+                    out.extend(split((chain[m], chain[m + 1], c)))
+                return out
+        return [tri]
+
+    out = []
+    for cell, tri in pieces:
+        parts = split(tri)
+        if len(parts) == 1:
+            out.append((cell, tri))                      # untouched: the very tuple that came in
+        else:
+            out.extend((cell, part) for part in parts)
     return out
 
 
@@ -559,9 +719,13 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         ring.append(top[i])
         ring.extend(p for _t, p, _s in crest_cuts.get(i, ()))
 
-    def grass_fill(ring_pts):
+    def grass_fill(ring_pts, layout=False):
         """The grass over a crest chain: a lattice interior inside it, the Delaunay with the chain's edges
-        recovered, the land kept, the big-mint refinement. -> ``(fill, ring_flips, was_land)``."""
+        recovered, the land kept, the big-mint refinement. -> ``(fill, ring_flips, was_land)``.
+
+        ``layout``: this fill is only the LAYOUT the mains and the stamps are drawn over (the uncut crest's, in a
+        cell-lip mint), not the grass the mint writes -- so a crest edge over 8u is left as it is (see the
+        refinement)."""
         poly = [(p[0], p[2]) for p in ring_pts]
 
         def was_land(px, pz):
@@ -615,14 +779,25 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         # owning tris (identical midpoint floats -> the weld holds) until none remain.
         # STRICTLY a no-op on any mint that never trips it -- every frozen identity baseline
         # (island E, the r31/r50/r52 benches) rebuilds bit-identically.
+        #
+        # THE LAYOUT'S LONG CREST EDGE (2026-12-01). An over-8u edge with ONE owner is a crest edge (a blob's
+        # corner dent stretches a ring segment past 8u from about r45, where the ring still has its 96 points).
+        # The grass the mint WRITES never has one in a cell-lip mint: its crest is cut at every lattice line, so
+        # no piece of it runs past 5.7u. But the cell-lip mint also fills the UNCUT crest, only to lay the mains
+        # and the stamps out as the pre-fix mint did, and that fill raised here -- refusing an island whose real
+        # grass was fine (8 of 150 random blob mints, every one r45 to r60). In the layout fill such an edge is
+        # left alone: only the cell each of its triangles falls in is read from it. No mint that built changes.
         _kkm = lambda p: (round(p[0], 3), round(p[2], 3))  # noqa: E731
+        crest_long = set()
         for _pass in range(64):
             worst = None
             for tri in fill:
                 for a, b in ((0, 1), (1, 2), (2, 0)):
                     d = math.hypot(tri[a][0] - tri[b][0], tri[a][2] - tri[b][2])
                     if d > 8.0 and (worst is None or d > worst[0]):
-                        worst = (d, tuple(sorted((_kkm(tri[a]), _kkm(tri[b])))))
+                        key = tuple(sorted((_kkm(tri[a]), _kkm(tri[b]))))
+                        if key not in crest_long:
+                            worst = (d, key)
             if worst is None:
                 break
             owners = []
@@ -631,6 +806,9 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
                     if tuple(sorted((_kkm(tri[a]), _kkm(tri[b])))) == worst[1]:
                         owners.append((fi, a, b))
                         break
+            if layout and len(owners) == 1:
+                crest_long.add(worst[1])
+                continue
             if len(owners) != 2:
                 raise ValueError(f"an over-8u grass edge has {len(owners)} owner(s) -- "
                                  f"change --seed/--radius")
@@ -652,7 +830,7 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     # over the uncut crest), so a cell-lip mint's interior is the pre-fix mint's byte for byte -- the same quadrants,
     # the same stamps, every world-forest / world-hill / world-mountain site still lawful -- and only the lip's new
     # cells draw (from their own seeded stream, against the interior's picks).
-    fill0, _flips0, was_land0 = grass_fill(top0) if cell_lip else (fill, ring_flips, was_land)
+    fill0, _flips0, was_land0 = grass_fill(top0, layout=True) if cell_lip else (fill, ring_flips, was_land)
 
     # OPT-IN rolling relief (world-XZ value noise; default relief_amp=0 => flat => byte-identity).
     r_amp = relief_amp * gspec.get("relief_scale", 1.0)
@@ -693,6 +871,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         else:
             pieces.append(((math.floor(sum(p[0] for p in tri) / 3.0 / GRID),
                             math.floor(sum(p[2] for p in tri) / 3.0 / GRID)), tri))
+    if cell_lip and LATTICE_T_WELD:
+        pieces = _weld_lattice_ts(pieces)
     cells_used = sorted({(math.floor((a[0]+b[0]+c[0])/3 / 4), math.floor((a[2]+b[2]+c[2])/3 / 4))
                          for (a, b, c) in fill0}
                         | (set(bch["berm_cells"]) if bch is not None else set()))
@@ -708,6 +888,23 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     if stamps == "auto":
         stamps = G.extract_stamps(disc, game=game)
 
+    # THE LIP T-JUNCTION guard (2026-12-01, the sketched-island sweep). The cell-clipped lip cuts a lip tri where it
+    # crosses a lattice line, so a lip piece can put a vertex PART WAY along a 4u cell edge. A stamp's border edge is
+    # that edge whole (its border verts are lattice corners: the border-lattice guard), so a stamp box laid against
+    # such a piece met it in a T: three open edges at lawn height, and verify_landmass refused the island (3 of 37
+    # sketched mints; a blob's rounder lip seldom reaches a box). A box with such a vertex on its border is passed
+    # over. No clean mint changes: a T on a placed box always left its open edges, so no clean mint ever held one.
+    lip_ts = []
+    if cell_lip and LIP_T_GUARD:
+        seen_t = set()
+        for _cell, ptri in pieces:
+            for (px, _py, pz) in ptri:
+                on_x = abs(px / GRID - round(px / GRID)) < 1e-6
+                on_z = abs(pz / GRID - round(pz / GRID)) < 1e-6
+                if on_x != on_z and (px, pz) not in seen_t:   # on one lattice line, not at a lattice corner
+                    seen_t.add((px, pz))
+                    lip_ts.append((px, pz))
+
     def box_ok(box):
         for (i, j) in box:
             for (qx, qz) in ((4*i, 4*j), (4*i + 4, 4*j), (4*i, 4*j + 4), (4*i + 4, 4*j + 4)):
@@ -720,6 +917,10 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         max_x = max(c[0] for c in box) * 4 + 4
         min_z = min(c[1] for c in box) * 4
         max_z = max(c[1] for c in box) * 4 + 4
+        for (px, pz) in lip_ts:
+            if min_x - 1e-6 <= px <= max_x + 1e-6 and min_z - 1e-6 <= pz <= max_z + 1e-6 and (
+                    min(abs(px - min_x), abs(px - max_x)) < 1e-6 or min(abs(pz - min_z), abs(pz - max_z)) < 1e-6):
+                return False
         for (a, b, c) in fill0:
             inside_c = (math.floor((a[0]+b[0]+c[0])/3 / 4), math.floor((a[2]+b[2]+c[2])/3 / 4)) in cs
             for p in (a, b, c):
@@ -1423,7 +1624,18 @@ def _real_block_parts(blk, *, disc: int = 1, lod: str = "0_1", game=None) -> dic
     return occ
 
 
-def landmass(mod_folder: str, *, center=None, cell=None, base_radius: float = 24.0, seed=None, lobes: int = 1,
+def _blob_radii(center, base_radius, seed, lobes):
+    """A blob mint's per-angle radii (``build_landmass``' own outline call)."""
+    from . import mesh as M
+    if lobes >= 2:
+        return M.multi_blob_outline(center[0], center[1], lobes=lobes, base_radius=base_radius, seed=seed,
+                                    undulation=0.11)[1]
+    return M.blob_outline(center[0], center[1], base_radius=base_radius, seed=seed, undulation=0.11,
+                          n=max(96, int(math.ceil(base_radius * 1.6))), n_corners=3, corner_strength=0.26)[1]
+
+
+def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radius: float = 24.0, seed=None,
+             lobes: int = 1,
              land_height: float = 3.2, rim_run: float = 1.0, n_patches: int = 2, flat: bool = False,
              ground: str = "grass", relief_amp: float = 0.0, relief_seed=None,
              beach=None, donor=DEFAULT_DONOR, disc: int = 1, lod: str = "0_1",
@@ -1433,6 +1645,11 @@ def landmass(mod_folder: str, *, center=None, cell=None, base_radius: float = 24
              allow_overwrite: bool = False, area: int | None = None, prefab_frame: bool = False) -> dict:
     """Build, GATE, and deploy a synthetic landmass. ``cell=(bx, by)`` centres it on that block;
     ``center=(wx, wz)`` places it anywhere (a multi-block landmass splits per block automatically).
+    ``sketch=[(wx, wz), ...]`` mints the shape YOU drew instead of a seeded blob: its corners, in world units, are
+    rounded and dressed into the kit's coast language by :func:`ff9mapkit.world.sketch.dress` (``seed`` picks the
+    coast's wobble) and minted through the custom outline (``build_landmass(outline=)``, the river carry's mint);
+    every gate below judges it as it judges a blob. A sketch places itself (no ``center`` / ``cell``), takes no
+    ``lobes`` / ``beach`` / ``prefab_frame``, and ``base_radius`` does not apply.
     Raises ``ValueError`` with the report if any gate fails. Deploys per touched block: the ``Terrain``
     override + a hole-patched full-cell deep ``Sea4`` + blanked ``Object``/``Sea1/2/3/5`` + a ``Donor.txt``
     naming ``donor`` (must carry a Terrain transform for the s34 divert), then auto-mirrors the written
@@ -1457,9 +1674,33 @@ def landmass(mod_folder: str, *, center=None, cell=None, base_radius: float = 24
     from . import discmirror as DM
     from .terrain import minted_area
     stamp = minted_area(area)
-    if center is None:
+    outline = None
+    if sketch is not None:
+        from . import sketch as SK
+        if center is not None or cell is not None:
+            raise ValueError("a sketch places itself: give sketch=, or center=/cell=, not both")
+        if lobes != 1 or beach is not None or prefab_frame:
+            raise ValueError("a sketched island takes no lobes, beach or prefab frame: its corners are its shape")
+        if abs(float(rim_run) - SK.RIM_RUN) > 1e-9:
+            raise ValueError(f"a sketched island keeps the default cliff run ({SK.RIM_RUN:g}): its tips are rounded "
+                             "for that wall")
+        sketch = [(float(x), float(z)) for x, z in sketch]
+        if seed is None:
+            seed = SK.default_seed(sketch)
+        # ONE CANONICAL FRAME, as for a blob's centre below: the sketch whole, moved by the world's width until
+        # its centre stands in [0, 1536)
+        outline, center = SK.dress(sketch, seed=seed), None
+        fold = SK.centre(outline)[0] // (BLOCK * M.GRID_COLS) * (BLOCK * M.GRID_COLS)
+        if fold:
+            sketch = SK.moved(sketch, -fold, 0.0)
+            outline = SK.dress(sketch, seed=seed)
+        ck = SK.check(outline)
+        if not ck["ok"]:
+            raise SK.SketchRefused(f"the sketch is not an island the mint can build: {ck['why']}", ck["where"])
+        center = SK.centre(outline)
+    elif center is None:
         if cell is None:
-            raise ValueError("give center=(wx, wz) or cell=(bx, by)")
+            raise ValueError("give center=(wx, wz), cell=(bx, by) or sketch=[(wx, wz), ...]")
         center = (BLOCK * cell[0] + BLOCK / 2, -BLOCK * cell[1] - BLOCK / 2)
     # canonicalize the centre into [0,1536): cx and cx+1536 name the SAME physical site, but the
     # relief noise field and the mains RNG run over UNWRAPPED coords, so they would mint
@@ -1470,7 +1711,7 @@ def landmass(mod_folder: str, *, center=None, cell=None, base_radius: float = 24
                            land_height=land_height, rim_run=rim_run, n_patches=n_patches,
                            stamps=None if flat else "auto",
                            ground=ground, relief_amp=relief_amp, relief_seed=relief_seed,
-                           beach=beach, disc=disc, game=game, prefab_frame=prefab_frame)
+                           beach=beach, disc=disc, game=game, prefab_frame=prefab_frame, outline=outline)
     # THE OPEN-OCEAN TARGET LAW (the world-transplant gate, ported here 2026-07-12): every
     # footprint block must be TRUE open ocean. No escape hatch -- on a sea-only real block the
     # Terrain override has no transform to bind to (the fragment silently never renders), and
@@ -1518,10 +1759,23 @@ def landmass(mod_folder: str, *, center=None, cell=None, base_radius: float = 24
         bad_place = {blk: {k: e[k] for k in ("miss", "stacked", "centre", "centre_ok") if k in e}
                      for blk, e in (report.get("placement") or {}).items()
                      if e["miss"] or e.get("stacked", 0) or not e.get("centre_ok", True)}
-        raise ValueError(f"landmass NOT CLEAN -- refusing to deploy: { {k: v for k, v in report.items() if k != 'placement'} }"
-                         + (f"; failing placement probes: {bad_place}" if bad_place else ""))
+        reasons = refusal_reasons(report)
+        advice = ("Move a corner or roll another --seed." if sketch is not None
+                  else "Roll another --seed, or nudge --radius or the centre.")
+        where = []
+        if report.get("walk_filter_fails") and beach is None:
+            where = steep_wall_points(built["outline"], center=built["center"],
+                                      radii=None if outline is not None else _blob_radii(
+                                          built["center"], base_radius, built["seed"], lobes),
+                                      land_height=land_height, rim_run=rim_run)
+        raise LandmassRefused(
+            "landmass NOT CLEAN -- refusing to deploy: " + ("; ".join(reasons) or "a gate failed") + f". {advice} "
+            f"Full report: { {k: v for k, v in report.items() if k != 'placement'} }"
+            + (f"; failing placement probes: {bad_place}" if bad_place else ""), reasons=reasons, where=where)
     summary = {"op": "landmass", "center": list(built["center"]), "seed": built["seed"],
                "radius": base_radius, "blocks": [], "report": report, "area": stamp}
+    if sketch is not None:
+        summary.update(radius=None, sketch=[list(p) for p in sketch])
     if prefab_frame:
         summary["prefab_frame"] = list(built["prefab_frame"])
     # THE READ/WRITE DISC SPLIT. `disc` stays the READ disc -- which stock tree the meshes, sea plane, stamps

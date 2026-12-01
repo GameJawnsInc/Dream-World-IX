@@ -16,10 +16,12 @@ import math
 import tomllib
 
 #: The tables the editor writes (the rest of a recipe it composes and lists, but does not edit).
-EDITOR_TABLES = ("forest", "mountain", "hill", "sink", "morph", "island", "transplant", "river", "prefab")
+EDITOR_TABLES = ("forest", "mountain", "hill", "sink", "morph", "island", "transplant", "river", "prefab",
+                 "terrain")
 #: The tables whose placed steps a card can open again, on the row's own handles (rungs C9, C12: every table the
 #: editor writes); any step can be deleted.
-EDITABLE_TABLES = ("forest", "mountain", "hill", "island", "transplant", "sink", "morph", "river", "prefab")
+EDITABLE_TABLES = ("forest", "mountain", "hill", "island", "transplant", "sink", "morph", "river", "prefab",
+                   "terrain")
 
 HEADER = ("# Dream World IX overworld recipe, written by the World tab.\n"
           "# Compose it onto a mod folder with:  ff9mapkit world-fuse <this file> --mod-folder <folder>\n")
@@ -40,14 +42,23 @@ def row_for(argv) -> dict:
             row["turn"] = int(a.turn)                     # left out at 0, as the command leaves it
         return row
     if verb == "world-island":
-        if a.center is None:
-            raise ValueError("an [[island]] row is placed by --center")
+        sketched = getattr(a, "sketch", None)
+        if a.center is None and not sketched:
+            raise ValueError("an [[island]] row is placed by --center, or drawn by --sketch")
         if a.seed is None:
             raise ValueError("an [[island]] row names its --seed (the mint derives one from the centre otherwise)")
         if (a.disc != 1 or a.target_disc is not None or a.skip_mirror or a.beach or a.relief or a.flat
                 or a.skip_coastnav or a.area is not None or a.allow_overwrite or a.all_sea_target):
             raise ValueError("an [[island]] row is the plain disc-1 mint the World tab makes")
-        row = {"table": "island", "center": [float(v) for v in a.center.split(",")], "seed": float(a.seed)}
+        if sketched:
+            from . import sketch as SK
+            if sketched.startswith("@"):
+                raise ValueError("an [[island]] row holds its sketch's corners (not a file of them)")
+            if a.radius != 24.0 or a.lobes != 1:
+                raise ValueError("a sketched [[island]] row has no radius or lobes: its corners are its shape")
+            row = {"table": "island", "sketch": [[x, z] for x, z in SK.parse(sketched)], "seed": float(a.seed)}
+        else:
+            row = {"table": "island", "center": [float(v) for v in a.center.split(",")], "seed": float(a.seed)}
         for key, val, dflt in (("radius", a.radius, 24.0), ("lobes", a.lobes, 1), ("height", a.height, 3.2),
                                ("ground", a.ground, "grass")):
             if val != dflt:
@@ -107,6 +118,26 @@ def row_for(argv) -> dict:
         if getattr(a, "allow_entrances", False):
             row["allow_entrances"] = True
         return row
+    if verb == "world-terrain":
+        if a.at is None or a.ridge:
+            raise ValueError("a [[terrain]] row is one disc at a point (--at), not a ridge")
+        if (a.disc != 1 or a.target_disc is not None or a.skip_mirror or a.fresh or a.allow_overwrite
+                or a.allow_steep or a.allow_entrances or a.form != 1 or a.seam_taper is not None):
+            raise ValueError("a [[terrain]] row is the plain disc-1 reshape with its own disc-4 step (no --disc, "
+                             "--target-disc, --skip-mirror, --fresh, --allow-*, --form 2, --seam-taper)")
+        row = {"table": "terrain", "at": [float(v) for v in a.at], "radius": float(a.radius)}
+        if a.flatten:
+            if a.height is None:
+                raise ValueError("a [[terrain]] flatten row names its --height (left out, the verb takes the mean "
+                                 "under the disc, which a replay on changed ground would move)")
+            row.update(op="flatten", height=float(a.height))
+        elif a.raise_h is not None:
+            row.update(op="raise", amount=abs(float(a.raise_h)))
+        else:
+            row.update(op="lower", amount=abs(float(a.lower)))
+        if a.falloff != "smooth":
+            row["falloff"] = str(a.falloff)
+        return row
     if verb == "world-hill":
         if a.near is not None or a.center is None:
             raise ValueError("a recipe row is an exact placement (--center)")
@@ -152,7 +183,8 @@ _ROW_DEFAULTS = {"forest": {"spread": 1.0, "reach": 96.0, "rot": 0.0},
                  "sink": {"cluster": False, "allow_entrances": False},
                  "morph": {"allow_entrances": False},
                  "transplant": {"rot": 0, "size": [1, 1]},
-                 "prefab": {"turn": 0}}
+                 "prefab": {"turn": 0},
+                 "terrain": {"falloff": "smooth"}}
 _ANGLE_KEY = {"forest": "rot", "mountain": "rot", "transplant": "rot"}
 
 
@@ -184,6 +216,10 @@ def label(row: dict) -> str:
         d, c = row.get("donor") or (0, 0), row.get("cell") or (0, 0)
         what = f"block ({d[0]}, {d[1]})" if not row.get("size") else             f"blocks ({d[0]}, {d[1]}) {row['size'][0]}x{row['size'][1]}"
         return f"carry {what} to ({c[0]}, {c[1]})" + (f", turned {row['rot']}" if row.get("rot") else "")
+    if table == "island" and row.get("sketch"):
+        c = anchor(row) or (0, 0)
+        return (f"island drawn with {len(row['sketch'])} corners, seed {_num(row.get('seed', 0))} at {_num(c[0])}, "
+                f"{_num(c[1])}")
     if table == "island":
         c = row.get("center") or (0, 0)
         return f"island r{_num(row.get('radius', 24))} seed {_num(row.get('seed', 0))} at {_num(c[0])}, {_num(c[1])}"
@@ -198,6 +234,12 @@ def label(row: dict) -> str:
         c = row.get("center") or (0, 0)
         return (f"hill h{_num(row.get('height', 4.2))} r{_num(row.get('radius', 18))} at {_num(c[0])}, "
                 f"{_num(c[1])}")
+    if table == "terrain":
+        c = row.get("at") or (0, 0)
+        op = row.get("op", "raise")
+        what = f"level to y {_num(row.get('height', 0))}" if op == "flatten" else \
+            f"{op} {_num(row.get('amount', 0))}"
+        return f"{what} over r{_num(row.get('radius', 12))} at {_num(c[0])}, {_num(c[1])}"
     if table == "river":
         at = row.get("at") or (0, 0)
         if row.get("move_from"):
@@ -291,6 +333,10 @@ def row_cells(row: dict) -> list:
                     or all_cells())
         except (KeyError, ValueError):
             return all_cells()
+    if table == "terrain" and row.get("at"):              # the disc's own block rect (the verb's read and write)
+        from .terrainedit import blocks as _disc_blocks
+        return [(bx % 24, by) for bx, by in _disc_blocks(row["at"], float(row.get("radius", 12.0)))
+                if 0 <= by < 20] or all_cells()
     pt = row.get("center") or row.get("near")
     if table in ("forest", "mountain", "hill") and pt:
         if table == "hill":
@@ -327,6 +373,13 @@ def anchor(row: dict):
             return 64.0 * c[0] + 32.0, -(64.0 * c[1] + 32.0)
     if table == "river":
         return None                    # its ``at`` is the carry's translation, not a place on the map: any block of it
+    if table == "island" and row.get("sketch"):
+        from . import sketch as SK     # a drawn island's place is the centre its mint grounds on
+        try:
+            return SK.centre(SK.dress(row["sketch"], seed=float(row.get("seed", 0.0))))
+        except ValueError:
+            pts = row["sketch"]
+            return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
     pt = row.get("center") or row.get("at") or row.get("near")
     return (float(pt[0]), float(pt[1])) if pt else None
 
@@ -390,10 +443,14 @@ def replay_window(step: dict) -> set:
             return set(all_cells()) | cells
     if table in ("forest", "mountain", "hill"):
         return set(row_cells(row)) | cells
-    if table == "island" and row.get("center"):
+    if table == "terrain":
+        # the disc's block rect is everything reshape reads (its stitch partners lie in the same rect: a vertex the
+        # field moves is within the radius, so its partner's block is too); the ring is margin, not measurement
+        return _ring(set(row_cells(row)) | cells)
+    if table == "island" and (row.get("center") or row.get("sketch")):
         from . import islandedit as IE
-        ring = IE.outline(tuple(row["center"]), radius=float(row.get("radius", 24.0)), seed=float(row["seed"]),
-                          lobes=int(row.get("lobes", 1)))
+        ring = IE.outline(tuple(row.get("center") or (0.0, 0.0)), radius=float(row.get("radius", 24.0)),
+                          seed=float(row["seed"]), lobes=int(row.get("lobes", 1)), sketch=row.get("sketch"))
         return _ring({(bx % 24, by) for bx, by in IE.footprint(ring)} | cells)
     if table == "transplant" and row.get("cell"):
         from .transplantedit import cells as rect
