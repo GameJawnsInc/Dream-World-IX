@@ -217,7 +217,9 @@ draws, the pairing differs from arena order's on 56 of ef227's 179 transitions (
 draws), 102 of 309 on ef251, 124 of 791 on Ark, 30 of 34 on Shiva; the p95 jump between a node's keys is 963
 against 1,119 units on ef227, 511 against 1,408 on ef251, 239 against 412 on Ark. Tracks written: ef211 13,
 ef227 37, ef429 1, ef186 8, ef179 19, ef038 48, ef251 106, ef261 7, Ark 164 -- at most 20 per family (Ark
-0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%).
+0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%). Rule 3 opens a track only when every track
+is busy on that key, so a family writes exactly its FLOOR (its most draws on any one key) BY CONSTRUCTION: the
+count measures the draw set, never the pairing -- which only the pairing figures above (and CI 8) speak to.
 
 THE PROP NODES (:func:`attach`, :func:`manifest_block`)
 -----------------------------------------------------
@@ -244,9 +246,18 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   change, plus the first and the last key frame -- Ark writes 7,756 prop keys where dense would be 286,344
   (1,746 keys x 164 tracks). Names are read from the document AFTER ``frame.stamp_view_only`` -- the sidecar
   names what Blender shows.
+* OPEN -- a MIRRORED draw's single-sided faces. glTF winds a node's front faces CLOCKWISE where its world
+  determinant is negative (Blender honours it), while the plugin culls on the screen winding alone: on a
+  mirrored key a viewer that culls back faces HIDES the culled-class faces the game drew and shows the ones it
+  culled. Measured on the written casts: of the 119 culled-class faces ef186's 2 mirrored draws tie, 115 face
+  the written camera as written and 4 are glTF-front; Ark's 13 tie 289, 289 and 0 (unmirrored draws: the two
+  agree, ef186 32,220 of 32,688). Every track holding a mirrored draw holds unmirrored ones too (ef186 1 of 1,
+  Ark 3 of 3), so no flipped mesh PER TRACK covers it. Disclosed per cast; the treatment -- mirrored keys on a
+  node of their own with a flipped-winding mesh, or double-sided -- is S7's, and S6's G5c-o must model the
+  rule to see it.
 
 Measured, the nine exported (``cast.export_cast``): Ark's cast is 4.61 MB, its prop part 0.52 MB (meshes
-181 KB, keys 341 KB), in 37.5 s; Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
+181 KB, keys 341 KB), in 37.5-45 s (two runs); Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
 held STEP on its own input at every key frame -- every node is shown on exactly its track's draw keys and
 nowhere else (0 mismatches over 19,787 draws), its T, R and S :func:`pose`'s within 1.5e-5 (float32).
 
@@ -1757,7 +1768,7 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
     ``ff9_cast_props`` in scene 0 AFTER every node already there (the creature's node, mesh and skin indices
     hold), one mesh per family, one node per track (:func:`tracks`, made on ``key_frames``). Each track keys
     STEP on its OWN time input -- the keys where its translation, rotation, scale or morph weights change, plus
-    the first and the last key frame; hidden = scale 0 with T and R held; the node's static scale is 0. The
+    the first and the last key frame; hidden = scale 0 with T, R and weights held; the node's static scale is 0. The
     channels come back through :meth:`PropsPart.channels` for the cast's ONE animation; ``glb.cast_document``
     stamps the document view-only afterwards, so read the names after it (:func:`manifest_block`)."""
     look = look if look is not None else Look()
@@ -1877,8 +1888,8 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
     """The ``.view.json`` ``props`` block (``manifest.validate`` checks it): per written node -- named as the
     document names it AFTER ``frame.stamp_view_only`` (what Blender shows) -- its GEOM, twins, bones, whether it
     is exploded, its morph targets, its draws and linked slots; the placement's counts (``draws`` adds how many
-    are ``written`` and how many lie ``off_keys``, on a repeated last row); the view word; and the disclosures,
-    each a count this cast has."""
+    are ``written`` and how many lie ``off_keys``, on a row that is no key: the plugin's repeated last row, or a
+    row the camera skipped); the view word; and the disclosures, each a count this cast has."""
     by_base: Dict[str, Tuple[str, dict]] = {}
     for nd in gltf.get("nodes") or ():
         nm = str(nd.get("name") or "")
@@ -1920,7 +1931,9 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
         say.append("%d packet(s) before a tick's first draw and %d unclaimed in identified draws' windows are not "
                    "placed (particles and the like)" % (cl["pre"], cl["window_unclaimed"]))
     if mirrored:
-        say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale)" % mirrored)
+        say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale): glTF turns a mirrored "
+                   "node's front faces round, so a viewer that culls back faces hides the single-sided faces the "
+                   "game shows on them and shows the ones it culls" % mirrored)
     if flat:
         say.append("%d draw(s) are flattened on an axis, as the plugin draws them (a zero scale)" % flat)
     if draws["stacked"]:
@@ -1938,7 +1951,8 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
         say.append("%d draw(s) are of a GEOM whose twins nothing parted: the lowest was kept"
                    % draws["twin_unresolved"])
     if draws["off_keys"]:
-        say.append("%d draw(s) on a repeated last frame are not written" % draws["off_keys"])
+        say.append("%d draw(s) on a row that is no key frame (the plugin's repeated last row, or a row the camera "
+                   "skipped) are not written" % draws["off_keys"])
     rough = [w for w in worst if w > ROUGH_LIMIT]
     if rough:
         say.append("%d node(s) hold a draw whose matrix is not a rotation and axis scale (off by up to %.3f of its "

@@ -12,6 +12,7 @@ from __future__ import annotations
 import bisect
 import functools
 import json
+import math
 
 import pytest
 
@@ -31,6 +32,17 @@ from tests import test_summon_view_props_identify as TI
 ONE = 4096
 IDENT = PS.IDENT
 S = F.SCALE
+
+
+@pytest.fixture(autouse=True)
+def _no_real_install(monkeypatch):
+    """NEVER THE REAL INSTALL: ``export_cast`` guards its output through ``summons.export.assert_local_only``,
+    which resolves the game folder -- with this, from nothing (no user config, no registry, no Steam library)."""
+    from ff9mapkit import config
+    monkeypatch.delenv("FF9_GAME_PATH", raising=False)
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, name, lambda: [])
 
 
 def M(t=(0, 0, 0), r9=IDENT):
@@ -136,6 +148,10 @@ def _xs(t):
     return [None if d is None else d.block[0][9] for d in t.draws]
 
 
+def _ts(t):
+    return [None if d is None else tuple(d.block[0][9:12]) for d in t.draws]
+
+
 # ================================================================ CI 8: THE CONTINUITY LAW
 def test_copies_that_swap_places_in_the_arena_keep_their_nodes_by_nearest_translation():
     """Two unlinked copies of a GEOM (found through T2, by the linked copy after them) swap places in the arena
@@ -157,6 +173,20 @@ def test_copies_that_swap_places_in_the_arena_keep_their_nodes_by_nearest_transl
     assert [t.slots for t in trs] == [(), (), (4,)]
 
 
+def test_three_unlinked_copies_apart_in_y_and_z_keep_their_nodes_by_nearest_translation_in_3d():
+    """THE CONTINUITY LAW's greedy pairing past two copies, in three dimensions: three unlinked copies at one x,
+    apart only in y and z, listed in a new arena order on each key. Every copy is paired by distance (none left
+    to the lowest free node by elimination) and the distance is over x, y AND z -- on x alone every pair ties
+    and arena order would decide; on x and y the copies at y 10 would tie."""
+    a, b, c = (0, 0, 0), (0, 1000, 0), (0, 0, 1000)
+    step = {1: ((0, 1010, 10), (0, 10, 1010), (0, 10, 10)),        # arena order: b's copy, c's, a's
+            2: ((0, 20, 1020), (0, 20, 20), (0, 1020, 20))}        # arena order: c's, a's, b's
+    draws = [_draw(0, t) for t in (a, b, c)] + [_draw(r, t) for r, ts in step.items() for t in ts]
+    trs = P.tracks(_placement(3, draws), [1, 2, 3])
+    assert [_ts(t) for t in trs] == [[a, (0, 10, 10), (0, 20, 20)], [b, (0, 1010, 10), (0, 1020, 20)],
+                                     [c, (0, 10, 1010), (0, 20, 1020)]]
+
+
 def test_a_linked_draw_keeps_its_slots_node_even_where_another_is_nearer():
     """The slot linked at a draw names it across ticks: its draw continues the node its slot's draw held on the
     previous key, however far it moved; the unlinked draw takes the node left."""
@@ -164,6 +194,15 @@ def test_a_linked_draw_keeps_its_slots_node_even_where_another_is_nearer():
                         _draw(1, (1000, 0, 0), slot=4), _draw(1, (0, 0, 0))])
     a, b = P.tracks(pl, [1, 2, 3])
     assert (_xs(a), _xs(b)) == ([0, 1000, None], [1000, 0, None])
+
+
+def test_no_draw_on_a_key_is_dropped_even_two_naming_one_slot():
+    """Every draw on a key is in exactly one node: two draws of one key linked at ONE slot (which ``place`` never
+    gives -- a slot links one matrix a tick) are two nodes, the first continuing the slot's node, never one
+    overwriting the other."""
+    pl = _placement(2, [_draw(0, (0, 0, 0), slot=4), _draw(1, (10, 0, 0), slot=4), _draw(1, (900, 0, 0), slot=4)])
+    trs = P.tracks(pl, [1, 2])
+    assert [_xs(t) for t in trs] == [[0, 10], [None, 900]]
 
 
 def test_leftovers_take_the_lowest_free_node_then_a_new_one_and_stacked_draws_a_node_each():
@@ -368,6 +407,83 @@ def test_double_sided_follows_the_cull_class_and_the_winding_is_reversed():
     assert _close(pos, [F.view_point(v) for v in pl.bases[t.family]], 1e-6)
 
 
+def _two_families():
+    """GEOM A (a ring of eight) drawn twice a row -- an unlinked copy, found through T2 by the linked one after
+    it -- and GEOM B (a ring of five, smaller) once, linked, on rows 1 and 2."""
+    w = TI.World([TI.ring(), TI.ring(5, r0=300, r1=600)])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M((-1500, 0, 0))},
+                 {"packets": w.packets(0, (-1500, 0, 0), row=row)},
+                 {"gap": PS.SEPARATOR}, {"matrix": M((1500, 0, 0)), "slots": [(4, 0)]},
+                 {"packets": w.packets(0, (1500, 0, 0), row=row)},
+                 {"gap": PS.SEPARATOR}, {"matrix": M((0, 1500, 0)), "slots": [(5, 1)]},
+                 {"packets": w.packets(1, (0, 1500, 0), row=row)}]
+           for row in (1, 2)}
+    return w, w.cast(lay)
+
+
+def test_one_mesh_per_family_and_each_node_wears_its_own_familys():
+    """Two families, three nodes: ONE mesh per family (A's two copies share theirs), each node wearing its OWN
+    family's -- the mesh names its GEOM and holds that family's base positions."""
+    w, cap = _two_families()
+    pl, trs, _keys, gltf, blob = _document(cap)
+    assert sorted((t.geom, t.shown) for t in trs) == [(w.bases[0], 2), (w.bases[0], 2), (w.bases[1], 2)]
+    doc = Doc(gltf, blob)
+    worn = {}
+    for t in trs:
+        mi = gltf["nodes"][doc.node(t.name)]["mesh"]
+        worn.setdefault(t.family, set()).add(mi)
+        mesh = gltf["meshes"][mi]
+        assert mesh["extras"]["ff9_geom"] == "%#x" % t.geom
+        pos = doc.dec(mesh["primitives"][0]["attributes"]["POSITION"])
+        assert _close(pos, [F.view_point(v) for v in pl.bases[t.family]], 1e-6)
+    assert sorted(len(s) for s in worn.values()) == [1, 1] and len(set.union(*worn.values())) == 2
+    assert sum(1 for m in gltf["meshes"] if m["name"].startswith("ff9_prop_")) == 2
+
+
+def _mixed_exploded_world():
+    """U (a triangle: the delta's teacher) and X: a fan of six CULLED triangles round a shared centre plus a
+    NO-CULL quad on two rim vertices -- exploded, its 22 corners are not its 9 vertices. X's records: its corner
+    expansion, then two snapshots 200 units further along x each."""
+    tri = ([(0, 0, 0), (900, 0, 0), (0, 900, 0)], [("FT3", (0, 1, 2), True)])
+    rim = [(round(1100 * math.cos(math.pi * k / 3)), round(1100 * math.sin(math.pi * k / 3)), 0) for k in range(6)]
+    out = [(round(1600 * math.cos(math.pi * k / 3)), round(1600 * math.sin(math.pi * k / 3)), 0) for k in (0, 1)]
+    faces = [("FT3", (0, 1 + k, 1 + (k + 1) % 6), False) for k in range(6)] + [("FT4", (1, 2, 7, 8), True)]
+    w = TI.World([tri, ([(0, 0, 0)] + rim + out, faces)])
+    x = w.bases[1]
+    first = PS.container_positions(w.blob, x, exploded=True)
+    snaps = [[(a + 200 * s, b, c) for a, b, c in first] for s in range(3)]
+    recs = [w.records[0]] + [PS.record(w.blob, x, enc=PS.enc_of(w.blob, x), positions=p, exploded=True)
+                             for p in snaps]
+    return w, recs, snaps
+
+
+def test_an_exploded_family_of_both_cull_classes_carries_its_morph_targets_on_both_primitives():
+    """The morph targets are the MESH's: an exploded family whose faces split into a culled and a no-cull
+    primitive carries every target on both (the same deltas), so either half of a drawn snapshot moves."""
+    w, recs, snaps = _mixed_exploded_world()
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    cams = PS.cams(5)
+    named = {1: 1, 2: 2, 3: 3, 4: 3}                             # row -> the record its slot names
+    shows = {1: 0, 2: 0, 3: 1, 4: 2}                             # row -> the snapshot it draws (a row late)
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, named[row])]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], snaps[shows[row]], faces)}]
+           for row in named}
+    pl, (t,), keys, gltf, blob = _document(PS.arena_cast(w.blob, recs, lay, n=5))
+    assert [(d.row, d.record) for d in pl.draws] == [(1, 1), (2, 1), (3, 2), (4, 3)]
+    assert pl.families[t.family].exploded
+    doc = Doc(gltf, blob)
+    prims = doc.prims(doc.node(t.name))
+    assert [gltf["materials"][p["material"]]["name"] for p in prims] == ["ff9_prop_cull", "ff9_prop_nocull"]
+    base = doc.dec(prims[0]["attributes"]["POSITION"])
+    for p in prims:
+        assert len(p.get("targets") or ()) == 2
+        for ti, snap in enumerate((snaps[1], snaps[2])):
+            got = [[b[i] + d[i] for i in range(3)] for b, d in zip(base, doc.dec(p["targets"][ti]["POSITION"]))]
+            assert _close(got, [F.view_point(q) for q in snap], 1e-5)
+    assert [doc.value(doc.node(t.name), "weights", k.frame) for k in keys] == [[0, 0], [0, 0], [0, 0], [1, 0],
+                                                                                 [0, 1]]
+
+
 def test_the_view_only_stamp_marks_the_prop_nodes_and_the_sidecar_reads_the_stamped_names():
     """``cast_document`` stamps the props view-only like the rest (their node and mesh names carry the mark); the
     sidecar block names each node as the document does AFTER the stamp, and refuses names read before it."""
@@ -387,6 +503,29 @@ def test_the_view_only_stamp_marks_the_prop_nodes_and_the_sidecar_reads_the_stam
         n["name"] = n.get("name", "").replace(G.VIEW_NAME_MARK, "")
     with pytest.raises(ValueError, match="after the stamp"):
         P.manifest_block(pl, trs, raw)
+
+
+def test_the_node_extras_and_the_sidecar_give_each_nodes_draws_slots_and_twins():
+    """A node's extras and its sidecar entry say what it holds: its GEOM and that GEOM's TWINS (an identical
+    block nothing parted), the keys it is SHOWN on (2 of 4: not its key count), and the slot linked at its
+    draws."""
+    blk = PS.geom_block([TI.ring()])
+    blob, (a, b) = PS.container([(2, [blk, blk])])
+    rec = PS.record(blob, b, enc=PS.enc_of(blob, b))
+    cams = PS.cams(4)
+    pk = {row: PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], PS.container_positions(blob, b),
+                               PS.geom_faces(blob, b)) for row in (1, 3)}
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": pk[row]}] for row in (1, 3)}
+    pl, trs, keys, gltf, _blob = _document(PS.arena_cast(blob, [rec], lay))
+    (t,) = trs
+    assert (len(keys), t.shown, pl.families[t.family].twins) == (4, 2, (b,))
+    stamped = t.name + G.VIEW_NAME_MARK
+    node = next(n for n in gltf["nodes"] if n.get("name") == stamped)
+    assert {k: node["extras"][k] for k in ("ff9_geom", "ff9_twins", "ff9_exploded", "ff9_slots", "ff9_draws")} == {
+        "ff9_geom": "%#x" % a, "ff9_twins": ["%#x" % b], "ff9_exploded": False, "ff9_slots": [4], "ff9_draws": 2}
+    block = P.manifest_block(pl, trs, gltf)
+    assert block["nodes"] == {stamped: {"geom": "%#x" % a, "twins": ["%#x" % b], "bones": 1, "exploded": False,
+                                        "targets": 0, "draws": 2, "slots": [4]}}
 
 
 def test_an_exploded_family_writes_a_morph_target_per_snapshot_and_one_hot_step_weights():
@@ -454,20 +593,26 @@ def test_a_draw_on_the_repeated_last_row_is_counted_off_the_keys_and_disclosed()
     assert len(keys) == 3 and len(pl.draws) == 3
     block = P.manifest_block(pl, trs, gltf)
     assert (block["draws"]["written"], block["draws"]["off_keys"]) == (2, 1)
-    assert any("on a repeated last frame are not written" in s for s in block["disclosures"])
+    assert any(s.startswith("1 draw(s) on a row that is no key frame") for s in block["disclosures"])
     assert not any("flattened" in s for s in block["disclosures"])      # the flattened draw was the one dropped
+
+
+def _two_bone_world():
+    """A two-bone GEOM (four quads, eight vertices a bone), its bone block and each vertex's bone."""
+    verts = [p for b in range(2) for p in TI._quad(0, 0, 100) + TI._quad(150, -60, 100)]
+    faces = [("FT4", tuple(range(4 * f, 4 * f + 4)), True) for f in range(4)]
+    w = TI.World([(verts, faces, [8, 8])], bones={0: 2})
+    block = [(_r9(2560), (-400, 0, 0)), (IDENT, (500, 120, 0))]          # exactly orthogonal words: exact poses
+    return w, verts, block, [0] * 8 + [1] * 8
 
 
 def test_a_multi_bone_family_is_a_skin_of_flat_joints_under_its_track_node():
     """A two-bone GEOM linked at its block's first matrix: the track node holds the mesh and a skin whose joints
     are its flat children (one per bone, each keyed with its bone's matrix), identity inverse binds,
     bone-local positions, each vertex on its run's bone -- so each written vertex lands where the plugin drew
-    it: ``view_point(R_b p + t_b)``. Hidden, the track node's scale is 0."""
-    verts = [p for b in range(2) for p in TI._quad(0, 0, 100) + TI._quad(150, -60, 100)]
-    faces = [("FT4", tuple(range(4 * f, 4 * f + 4)), True) for f in range(4)]
-    w = TI.World([(verts, faces, [8, 8])], bones={0: 2})
-    block = [(_r9(2560), (-400, 0, 0)), (IDENT, (500, 120, 0))]          # exactly orthogonal words: exact poses
-    bones = [0] * 8 + [1] * 8
+    it: ``view_point(R_b p + t_b)``. Hidden, the track node's scale is 0 -- and its joints hold their pose
+    (the track node's scale alone hides them)."""
+    w, verts, block, bones = _two_bone_world()
     cap = w.cast({2: [{"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(4, 0)]},
                       {"packets": w.packets(0, row=2, block=block, bones=bones)}]})
     pl, (t,), keys, gltf, blob = _document(cap)
@@ -490,6 +635,30 @@ def test_a_multi_bone_family_is_a_skin_of_flat_joints_under_its_track_node():
         nat = [sum(r9[3 * a + c] / ONE * v[c] for c in range(3)) + tb[a] for a in range(3)]
         assert _apply(doc.world(skin["joints"][j], f), p) == pytest.approx(F.view_point(nat), abs=1e-5)
     assert doc.value(node, "scale", keys[1].frame) == [0.0, 0.0, 0.0] and doc.value(node, "scale", f) == [1, 1, 1]
+    for j in skin["joints"]:
+        for path in ("translation", "rotation", "scale"):
+            assert doc.value(j, path, keys[1].frame) == pytest.approx(doc.value(j, path, f))
+
+
+def test_a_multi_bone_prop_beside_the_creature_appends_its_skin_after_the_creatures():
+    """With the creature, a multi-bone prop's skin comes AFTER the creature's: ``skins[0]`` (and every skin and
+    node before the props) is the creature's still, the prop's track node naming the appended skin."""
+    from tests import test_summon_view_creature as TCR
+    w, _verts, block, bones = _two_bone_world()
+    cap = w.cast({2: [{"gap": PS.SEPARATOR}, {"creature": True}, {"gap": PS.SEPARATOR},
+                      {"block": block, "at": 0, "slots": [(4, 0)]},
+                      {"packets": w.packets(0, row=2, block=block, bones=bones)}]}, nb=3)
+    mdl, _owner = TCR.model()
+    keys = CAM.camera_track(cap.camera)[0]
+    track = CR.bake(cap, [k.frame for k in keys], mdl)
+    bare, _b = GLB.cast_document(keys, effect=999, creature=CR.attach(mdl, track))
+    pl, (t,), _k, gltf, _blob = _document(cap, creature=CR.attach(mdl, track))
+    assert [len(d.block) for d in pl.draws] == [2]
+    n_skins = len(bare["skins"])
+    assert gltf["skins"][:n_skins] == bare["skins"] and len(gltf["skins"]) == n_skins + 1
+    assert gltf["nodes"][:len(bare["nodes"])] == bare["nodes"]
+    node = next(n for n in gltf["nodes"] if n.get("name") == t.name + G.VIEW_NAME_MARK)
+    assert node["skin"] == n_skins and gltf["skins"][n_skins]["skeleton"] == gltf["nodes"].index(node)
 
 
 def test_props_follow_the_creature_whose_node_mesh_and_skin_indices_hold():
@@ -566,6 +735,33 @@ def test_a_placement_that_fails_is_a_cast_error_that_names_the_way_out(tmp_path,
     monkeypatch.setattr(P, "place", broken)
     with pytest.raises(CAST.CastError, match="a broken table -- export without props"):
         CAST.export_cast(path)
+
+
+def test_props_that_cannot_be_written_are_a_cast_error_that_names_the_way_out(tmp_path, monkeypatch):
+    """Placed but refused by ``attach`` (inside ``glb.cast_document``): a CastError too, not a raw ValueError."""
+    _w, cap = _poses_world()
+    path = CAP.write(cap, tmp_path / "ef999_r0_player.ff9cast")
+
+    def broken(*_a, **_kw):
+        raise ValueError("a broken mesh")
+    monkeypatch.setattr(P, "attach", broken)
+    with pytest.raises(CAST.CastError, match="could not be written: a broken mesh -- export without props"):
+        CAST.export_cast(path)
+
+
+def test_the_placements_notes_join_the_casts_notes(tmp_path):
+    """What the join noted (here: a record that fits no container GEOM) reaches the export's notes and the
+    sidecar's, beside the camera's."""
+    w = TI.World([TI.ring()])
+    good = w.records[0]
+    bad = dict(good, pool=good["pool"] + good["pool"][:24], nv=[good["nv"][0] + 3])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]}, {"packets": w.packets(0, row=row)}]
+           for row in (1, 2)}
+    res = CAST.export_cast(CAP.write(PS.arena_cast(w.blob, [good, bad], lay), tmp_path / "ef999_r0_player.ff9cast"))
+    noted = [n for n in res["notes"] if "fits none" in n]
+    assert len(noted) == 1 and noted[0].startswith("record 1 ")
+    assert res["props"]["written"] == 2
+    assert noted[0] in MAN.loads(res["view"].read_text(encoding="utf-8"))["notes"]
 
 
 def test_the_props_must_be_placed_on_the_cameras_frames():

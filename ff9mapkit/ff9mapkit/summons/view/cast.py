@@ -175,6 +175,15 @@ def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = 
     return path, cap, False
 
 
+def _attach_props(gltf: dict, buf, *, pl, trs, key_frames) -> "P.PropsPart":
+    """``props.attach`` for ``glb.cast_document``, its refusals a :class:`CastError` like placing's."""
+    try:
+        return P.attach(gltf, buf, pl, trs, key_frames)
+    except (ValueError, IndexError, KeyError, struct.error) as e:
+        raise CastError("the capture's props could not be written: %s -- export without props to write the "
+                        "rest" % e) from e
+
+
 def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dict:
     """Write the cast ``.glb`` and its ``.view.json`` from a capture. Returns what was written. ``game`` is
     an install the output must also stay out of (the one a command was pointed at). ``props``: place the
@@ -217,7 +226,7 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
         except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:
             raise CastError("the capture's props could not be placed: %s -- export without props to write the "
                             "rest" % e) from e
-        attach = functools.partial(P.attach, pl=pl, trs=trs, key_frames=frames)
+        attach = functools.partial(_attach_props, pl=pl, trs=trs, key_frames=frames)
         notes = notes + pl.notes
     elif props:
         notes = notes + [props_note(cap)]
