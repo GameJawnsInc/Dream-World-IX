@@ -20,8 +20,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - Captures carry the creature and the container they played, so an export needs nothing else;
   captures made before this re-capture on the next `summon-view make`. Export a camera-only capture and
   the `.view.json` says so.
-- Not yet: the effect props, particles, the battle background and the party. The colours and the
-  handedness wait on an owner check against the game.
+- The cast's left-right handedness is confirmed against the game. The owner picked each export render
+  out from its mirror, blind, against in-game stills of the same moments. A blind agent panel with
+  mirrored-control rows agreed unanimously.
+- Not yet: the effect props, particles, the battle background and the party. The colours still wait on
+  an owner check against the game.
 
 ### Added — `summon-view`: watch a stock summon's cast in Blender through the game's own camera
 - `ff9mapkit summon-view make --ef 227` plays the summon through **your own** effect plugin (Windows

@@ -307,7 +307,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - Tetra Master — feasibility done, near-fully data-moddable → [[project-ff9-tetra-master]] (the study dir
   lives on an unmerged branch)
 - Summons TIER W ★: W2-W7+W6q cast-proven; U1-U2 ★★★ ADOPTED; channel D + draw census cast-confirmed; kit retime built (`summon-retime`) → `studies/custom-summons/tier-w/PLAN.md`
-- Summon cast viewing export (host into the kit, `summon-view`) — R0-R3 BUILT: the game camera + the textured creature in Blender; owner handedness check next → `studies/summon-viewing-export/PLAN.md`
+- Summon cast viewing export (`summon-view`) — R0-R3 BUILT: game camera + textured creature in Blender; handedness owner-confirmed; next R4 → `studies/summon-viewing-export/PLAN.md`
 - The scene ladder — ★ rungs 0-3c ALL owner-confirmed: rig cinema + THE FERRY VOYAGE, symmetric origin-port departures + the s69 minimap bracket → `studies/overworld-topography/scene-ladder/`
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
