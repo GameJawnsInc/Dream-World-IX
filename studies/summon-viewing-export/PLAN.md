@@ -1,6 +1,6 @@
 # Viewing a stock summon cast in Blender
 
-**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2 BUILT (`summon-view make|capture|export`, the `.ff9cast` capture with its f13 self-check, the cast camera, the add-on's Import Cast 0.9.33; gate `view_gates.py g2` PASS on ef227/186/179/038/381 + Blender 5.1, every control FAILS). R3 BUILT (the creature in the cast: capture minor 1 -- summon/bones/prims tables + the container; the drawn gate, in-arena AND new by address or motion counter; the chained bake with a measured per-bone flight fallback; the one-tick-late hide mask keyed by Import Cast 0.9.34; gate `view_gates.py g3` on six creatures + Blender on four, every control and sensitivity check FAILS; adversarially reviewed: 16 findings fixed, then a verification round's 11 more). HANDEDNESS CONFIRMED: the owner's blind picks against in-game stills, 3 of 3 (frames 220/260/300); a five-agent blind panel with mirrored controls, unanimous; see "The handedness verdict" under R3. R4 BUILT (the Summons tab's View in Blender card: Export cast / Open folder / Choose + Default folder through the shell's job runner; the Stop path proven on Windows; docs current; see "As built (R4)"); the owner's click-through on Bahamut is next. R5-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1", "Yes, start R2", "Yes, start R3" (recommended defaults). Decisions 4-7 are taken (7: the per-user default folder); 1 (the raster carry's provenance ruling, before R6) and 8-11 are still open.
+**Status:** R0 BUILT (the quad fix, the view frame, the integer GTE, the view-only fence; gate `view_gates.py g0` PASS on 6 creatures, its control FAILS). R1 BUILT (`ff9mapkit/sfxhost/`: the study host carried in, `kit_host_parity.py` KP1 372/372 equal, KP2 rolls 1-3 9/9 vs `raster.run`, KP3 controls differ, study `hx_gates` 9/9 and `rx_gates` 19/19 untouched; fill census: only ef390 changes under 0x00FF). R2 BUILT (`summon-view make|capture|export`, the `.ff9cast` capture with its f13 self-check, the cast camera, the add-on's Import Cast 0.9.33; gate `view_gates.py g2` PASS on ef227/186/179/038/381 + Blender 5.1, every control FAILS). R3 BUILT (the creature in the cast: capture minor 1 -- summon/bones/prims tables + the container; the drawn gate, in-arena AND new by address or motion counter; the chained bake with a measured per-bone flight fallback; the one-tick-late hide mask keyed by Import Cast 0.9.34; gate `view_gates.py g3` on six creatures + Blender on four, every control and sensitivity check FAILS; adversarially reviewed: 16 findings fixed, then a verification round's 11 more). HANDEDNESS CONFIRMED: the owner's blind picks against in-game stills, 3 of 3 (frames 220/260/300); a five-agent blind panel with mirrored controls, unanimous; see "The handedness verdict" under R3. R4 BUILT (the Summons tab's View in Blender card: Export cast / Open folder / Choose + Default folder through the shell's job runner; the Stop path proven on Windows; docs current; see "As built (R4)"); the owner's click-through on Bahamut is next. R5 IN PROGRESS, in three gated steps: R5a BUILT (capture minor 2: the arena, the eff slots and their in-memory GEOMs, the whole VRAM log and its DLL-free replay; gate `view_gates.py g5` PASS on nine effects, every control fails or is n/a; see "As built (R5a)"); R5b (placement) is next, then R5c (the look). R6-R9 PLANNED. The owner answered "Yes, plan it", "Yes, start R0", "Yes, start R1", "Yes, start R2", "Yes, start R3" (recommended defaults), "go R4" and "go R5". Decisions 4-7 are taken (7: the per-user default folder); 1 (the raster carry's provenance ruling, before R6) and 8-11 are still open.
 
 **R1 deviations from the text below, measured:** (a) the pin table's `host` sub-dict holds only the seed RVA -- each later rung adds the RVAs it spends, measured and fenced then, rather than R1 pinning prototype numbers nothing reads; (b) KP3's caster control runs on ef179, because ef227 plays the same stream for either caster; (c) the host has a `refused` verdict (exit 64 + a tagged stderr line) so a host-side refusal is never reported as a plugin crash.
 **Arc home:** `studies/summon-viewing-export/`.
@@ -471,6 +471,47 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
 - the 4/8/15bpp decode.
 
 **Files:** `sfxhost/{capture,memory}.py`, `summons/view/{props,glb,manifest}.py`, the add-on, the tests, `view_gates.py`.
+
+**R5 is built in three steps, each one gated:**
+- **R5a, the capture:** everything the run must record for the props, recorded and proven whole. No export change.
+- **R5b, the placement:** props.py splits the arena into draws, names each draw's GEOM, claims its packets, and puts the props in the glb (G5c, G5e).
+- **R5c, the look:** bindings, texels from the replayed VRAM, the blend classes, the add-on's materials, and the coverage report (G5d, G5f, the owner check).
+
+**As built (R5a), and where the survey and review moved the plan:**
+- **Capture schema minor 2,** written only by a props run (`stepper.play(props=True)`, `cast.capture_effect(props=True)`). It adds eight tables, all or none:
+  - `arena`: per row, the tick's arena start as an RVA, the cursor as an offset from it, and the view word before the update and after the walk. Each is None where unread.
+  - `prim_off`: every kept primitive's offset in its tick's arena.
+  - `gaps`: the arena bytes no returned packet covers. The draws' matrix blocks live here.
+  - `effslots`: every active slot, every row. It holds shade / drawoff / slice, the parent bone, the GEOM address and its index into `geoms`, the anchor, and the last-draw matrix (`m`, always read where it points; `m_off`, its arena offset when it lies there).
+  - `geoms`: each distinct in-memory GEOM: header, vertex pool, vertices per mesh.
+  - `vram_ops` + `uploads`: every VRAM write with its order, row and phase. A load that is a slice of the container keeps only its offset; any other load's bytes go to `uploads` once.
+  - `vram_sha`: the host's VRAM sha256 at each tick's end.
+  - A minor-1 capture still reads, but is not reused: the next export makes the capture again, once.
+- **`geom_sigs` became in-memory GEOM records.** A header signature cannot tell twins apart, and Shiva ANIMATES its prop pools, so the record keeps the pool itself. R5b must place the pool the slot drew, not the container's.
+- **The vertices-per-bone pointer is relocated in memory too** (818 live pointers, none relative). `memory._rel` follows both of the loader's forms; a 0 pointer is no pointer.
+- **A last-draw matrix inside this tick's arena is NOT proof of a draw this tick.** The halves alternate, so a block from two ticks back lands there too: 8-71% of the in-arena matrices overlapped a packet this tick returned. Both values are kept; R5b accepts a matrix as this tick's only inside one of this tick's gaps.
+- **The VRAM log** (`sfxhost/vramlog.py`) is a `core.Host` subclass: the carried host does the write first, then the log notes it. A load's bytes are copied inside the callback, the one moment the plugin's buffer is valid. `screenshot` is a DR_MOVE from the screen area, which the loop skips and so does the replay. The row is the stepper's tick, never the plugin's frameIndex (the last row repeats it).
+- **`summons/view/vram.replay`** rebuilds the VRAM tick by tick from the fill and the log, with no DLL. It follows the host's own rules: a write with no width or height writes nothing, and a store writes nothing.
+- **Bounds:**
+  - The arena start is used only inside the plugin image, and the cursor only within `ARENA_MAX` (4 MiB; Leviathan's measured maximum is 118,332 bytes).
+  - A GEOM is followed only within 128 bones, 64 meshes, 65,535 vertices per mesh and 1 MiB of pool; Odin's 97-bone creature is the largest bone count seen.
+  - What `read` refuses, `build` refuses too: a gap or a slot matrix past its tick's cursor, a slot field wider than its column, a VRAM write larger than VRAM, a log row past the run.
+  - No address leaves the child: a host error's address is blanked.
+- **Proof:**
+  - **G5 PASS on nine effects** (`view_gates.py g5 --recapture`, ef211/227/429/186/179/038/251/261/381):
+    - **G5a:** 5,536,277 of 5,536,277 packets lie whole (head and body) inside their own tick's arena, with no tick unread. Control: placed in the other half, 0 of them land inside.
+    - **G5b:** the replay equals the run's VRAM on 5,392 of 5,392 frames. Control: dropping the moves diverges on every effect that moves; Odin (ef261) moves nothing, so its control is n/a, never a pass.
+    - **The GEOM reads:** every effect has slots drawing a GEOM, and every one of the 409 in-memory GEOMs joins a container GEOM's header.
+  - **KP1** (`kit_host_parity.py kp1 --only 211,227,429,186,179,38`): 6/6 equal. A default run is still the study's.
+  - **The gate caught a review fix's regression.** Bounding the cursor as `0 < cursor - start` turned every tick that drew nothing (cursor AT the start) into an unread one: Bahamut's first ten and last fifty, 74 of Carbuncle's 144. An empty arena is offset 0, not None; a test now pins it.
+  - **Tests:** 209 in the five summon-view files. An 18-mutation sweep over the new reads, the stepper, the log, the capture bounds, the replay and the child's scrub is caught 18/18.
+  - **Review:** four lenses (format, memory reads, prior art, can-the-tests-fail) found 14 defects and a list of test gaps; every one is fixed.
+- **Measured for R5b:**
+  - **Twins down to the pool:** ef211 has 2 GEOMs whose pool matches more than one container GEOM, Ark (ef381) 4, Shiva (ef038) 14. The bytes cannot tell those apart; the slot must.
+  - **Animated pools:** 214 of Shiva's 242 in-memory GEOMs match NO container pool. R5b places the pool the slot drew.
+  - Every live prop GEOM is 1 bone / 1 mesh, with at most 420 vertices.
+  - The view word holds one value per cast, and never moves inside a tick.
+  - Ark, the longest cast, captures with props in 23-25 s (32.6 MB).
 
 ### R6: the raster carry, with replay proven equal to the live run [L], after decision 1's ruling
 

@@ -425,6 +425,16 @@ def test_plugin_pins_match_the_engine_patches():
     for name, key in (("CamMatrixRva", "view_matrix"), ("OfxRva", "gte_ofx"), ("OfyRva", "gte_ofy"),
                       ("HRva", "gte_h")):
         assert const64(name) == x64[key], ("s53", name)
+    # the headless host's prop reads (viewing plan R5) walk the same eff-slot array the in-game census does
+    host = x64["host"]
+    for name, key in (("EffArrRva", "effarr"), ("EffStride", "eff_stride"), ("EffActiveOff", "eff_active"),
+                      ("EffShadeOff", "eff_shade"), ("EffDrawOffOff", "eff_drawoff"),
+                      ("EffSliceOff", "eff_slice")):
+        assert split(s53, name, "x64") == host[key], ("s53", name)
+    assert host["effarr"] + host["eff_count"] * host["eff_stride"] == x64["summon_rec"], \
+        "the eff-slot array ends where the summon record starts"
+    m = re.search(r"^\+.*\bPsxCtxPtrRva = (0x[0-9A-Fa-f]+)L;.*PsxCtx\[\+0x14\]", s53, re.M)
+    assert m and int(m.group(1), 16) == host["psxctx"] and host["psxctx_view"] == 0x14
 
 
 def test_hybrid_deploy_revert_restores_the_armed_ini(tmp_path, monkeypatch):

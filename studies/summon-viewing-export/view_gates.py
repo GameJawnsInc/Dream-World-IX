@@ -479,6 +479,53 @@ def g3(efs, blender: bool) -> int:
     return 0 if ok else 1
 
 
+# ================================================================ G5 (R5): the props (gate_props.py)
+def g5(efs, recapture: bool = False) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gate_props as GP
+    if not GAME.is_dir():
+        print("G5: no FF9 install at %s -- MISSING" % GAME)
+        return 2
+    cache = G2_OUT / "plugin-cache"
+    ok = True
+    for ef in efs:
+        r = GP.one(ef, GAME, cache, recapture)
+        a, b, j, m = r["g5a"], r["g5b"], r["geom_join"], r["measure"]
+        ctl_share = a["ctl_in"] / max(a["ctl_n"], 1)
+        ga = a["n"] > 0 and a["inside"] == a["n"] and a["unknown"] == 0 and a["no_start_rows"] == 0 \
+            and a["halves"] == 2 and ctl_share <= GP.G5A_CTL_MAX
+        gb = b["rows"] > 0 and b["equal"] == b["rows"] and (b["moves"] == 0 or b["ctl_differs"] > 0)
+        # the slot reads are real: some slot drew a GEOM, and every GEOM read joins a container GEOM's header
+        gr = m["slots_with_geom"] > 0 and j.get("records", 0) > 0 and j.get("sig_none", 0) == 0
+        good = ga and gb and gr
+        ok &= good
+        print("G5 ef%03d  %s  (%s)" % (ef, "PASS" if good else "FAIL", "capture reused" if r["reused"] else
+                                       "captured in %ss, %.1f MB" % (m["seconds"], m["bytes"] / 1e6)))
+        print("   G5a  %d/%d packets inside their tick's arena (%d unknown, %d rows with no arena, %d halves)  %s"
+              % (a["inside"], a["n"], a["unknown"], a["no_start_rows"], a["halves"], "PASS" if ga else "FAIL"))
+        print("        control, the other half: %d/%d inside (%.2f%%)  %s"
+              % (a["ctl_in"], a["ctl_n"], 100 * ctl_share, "fails (good)" if ctl_share <= GP.G5A_CTL_MAX
+                 else "PASSES (bad)"))
+        print("   G5b  replay = run on %d/%d frames  %s" % (b["equal"], b["rows"], "PASS" if gb else "FAIL"))
+        if b["moves"]:
+            print("        control, moves dropped (%d moves, first on row %s): differs on %d frames  %s"
+                  % (b["moves"], b["first_move_row"], b["ctl_differs"],
+                     "fails (good)" if b["ctl_differs"] else "PASSES (bad)"))
+        else:
+            print("        control: this effect moves nothing -- the control cannot fail here (n/a)")
+        print("   GEOMs  %d in memory: header joins %s; vertex pool joins %s  %s"
+              % (j.get("records", 0), {k: v for k, v in j.items() if k.startswith("sig")},
+                 {k: v for k, v in j.items() if k.startswith("pool")},
+                 "PASS" if gr else "FAIL (no slot drew a GEOM, or a GEOM read joins no container header)"))
+        print("   size   %d rows, %d prims, %d gap bytes, %d slot rows (max %d active, %d with a GEOM, %d with "
+              "the last draw in the arena), %d uploads (%d bytes), view words %d (moved inside a tick: %d)"
+              % (m["rows"], m["prims"], m["gap_bytes"], m["effslot_rows"], m["max_active"], m["slots_with_geom"],
+                 m["m_in_arena"], m["uploads"], m["upload_bytes"], m["views"], m["view_moved_in_tick"]))
+        print("   VRAM   %s" % m["vram_ops"])
+    print("G5", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="gate", required=True)
@@ -490,6 +537,9 @@ def main(argv=None) -> int:
     p3 = sub.add_parser("g3", help="R3: the creature (G3a-d on the written cast) + Blender, end to end")
     p3.add_argument("--ef", default="227,186,179,38,251,381")
     p3.add_argument("--no-blender", action="store_true")
+    p5 = sub.add_parser("g5", help="R5: the props (R5a: G5a the arena, G5b the VRAM replay, the GEOM reads)")
+    p5.add_argument("--ef", default="211,227,429,186,179")
+    p5.add_argument("--recapture", action="store_true")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -497,6 +547,8 @@ def main(argv=None) -> int:
         return g2([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     if a.gate == "g3":
         return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
+    if a.gate == "g5":
+        return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture)
     return 2
 
 
