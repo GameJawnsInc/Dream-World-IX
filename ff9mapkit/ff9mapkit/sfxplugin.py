@@ -51,6 +51,18 @@ PINNED_BUILDS = {
             "kseg0_add": 0x5789E0,
             "region_ctx": 0x576A10,  # region table (qword at +idx*0x20+8), and the scratchpad copy
             "scratchpad": 0x5789E8,
+            # the effect's props (viewing plan R5; placement-flight probe_native.py:35-42 + :255-276, and the
+            # engine's own s53 model census -- memoria-patches/s53-sfx-model-census.patch EffArr*)
+            "effarr": 0x220230,      # the eff-slot array: eff_count slots of eff_stride bytes (ends at summon_rec)
+            "eff_count": 32,
+            "eff_stride": 0x30,
+            "eff_active": 0x20,      # u8 in a slot
+            "eff_shade": 0x24,       # u16 shadeMode
+            "eff_drawoff": 0x26,     # u16 drawOffset
+            "eff_slice": 0x28,       # u16 sliceValue
+            "data_parent_bone": 0x04,  # u8 in a slot's DATA block (the summon's too)
+            "data_geom": 0x08,       # u32 in DATA: the PSX-encoded address of the GEOM it draws
+            "psxctx_view": 0x14,     # u32 in the PSX context: the view word (constant = M is the one in use)
         },
     },
     "8635255d78cde4c839cc26c11d114f1e64b96553f08828f4fd4bd1900780a87e": {

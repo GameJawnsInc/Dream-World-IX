@@ -35,7 +35,8 @@ from .. import sfxplugin
 from . import core
 
 __all__ = ["Memory", "ProcessMemory", "BufferMemory", "PinError", "PinnedImage", "pe_identity",
-           "psx_matrix", "CREATURE_KEYS"]
+           "psx_matrix", "CREATURE_KEYS", "PROP_KEYS", "ARENA_MAX", "GEOM_MAX_BONES", "GEOM_MAX_MESHES",
+           "GEOM_MAX_VERTS"]
 
 
 class Memory:
@@ -130,6 +131,17 @@ _PE_MAGIC = {"x86": 0x10B, "x64": 0x20B}
 #: the ``host`` pins the creature reads need (``sfxplugin.PINNED_BUILDS[...]["host"]``)
 CREATURE_KEYS = ("rec_counter", "data_anchor", "arena_src", "arena_rebase", "psxctx", "psxctx_cursor",
                  "kseg0_sub", "kseg0_add", "region_ctx", "scratchpad")
+#: the ``host`` pins the prop reads need on top of the creature's (the arena and the decoder)
+PROP_KEYS = CREATURE_KEYS + ("effarr", "eff_count", "eff_stride", "eff_active", "eff_shade", "eff_drawoff",
+                             "eff_slice", "data_parent_bone", "data_geom", "psxctx_view")
+#: one tick's packet arena is never read past this many bytes (the measured maximum is 118,332, Leviathan)
+ARENA_MAX = 4 << 20
+#: an in-memory GEOM outside these bounds is not followed -- a stale slot can point anywhere. Measured: the
+#: containers' GEOMs have up to 97 bones (Odin's creature) and a few meshes; the props the slots drew in the
+#: nine G5 captures were all 1 bone / 1 mesh, at most 420 vertices
+GEOM_MAX_BONES, GEOM_MAX_MESHES, GEOM_MAX_VERTS = 128, 64, 65535
+#: ...and never more than this many vertex-pool bytes in one GEOM
+GEOM_MAX_POOL = 1 << 20
 
 Matrix = Tuple[Tuple[int, ...], Tuple[int, int, int]]
 
@@ -184,6 +196,8 @@ class PinnedImage:
         self.pin = pin
         #: whether this build's creature offsets (the drawn test, the anchor) are measured
         self.creature_pins = all(k in (pin.get("host") or {}) for k in CREATURE_KEYS)
+        #: ...and its prop offsets (the eff slots, the GEOM address in a DATA block, the view word)
+        self.prop_pins = all(k in (pin.get("host") or {}) for k in PROP_KEYS)
         self.check()
 
     def check(self) -> None:
@@ -292,6 +306,107 @@ class PinnedImage:
         if bone_count > 0:
             raw = self.mem.try_read(bp, 32 * bone_count)
             out["bones"] = [psx_matrix(raw, 32 * k) for k in range(bone_count)] if raw else None
+        return out
+
+    # ---- the props (viewing plan R5): this tick's packet arena, the eff slots, the GEOMs they draw
+    def view_word(self) -> Optional[int]:
+        """The u32 at ``[PsxCtx] + 0x14`` -- the view word s53 logs as its tamper check (one value across a
+        cast means the M the host reads is the one the plugin projects with). Raw: never decoded."""
+        h = self.pin["host"]
+        ctx = self._try_ptr(self.base + h["psxctx"])
+        return self._try_u(ctx + h["psxctx_view"], "<I") if ctx else None
+
+    def arena_bytes(self, start: Optional[int], cursor: Optional[int]) -> Optional[bytes]:
+        """This tick's packet arena ``[start, cursor)`` as bytes -- empty when the tick wrote nothing -- or
+        None (bounds unknown, implausible, or unreadable)."""
+        if not start or not cursor or not 0 <= cursor - start <= ARENA_MAX:
+            return None
+        return self.mem.try_read(start, cursor - start) if cursor > start else b""
+
+    def _rel(self, geom: int, val: int) -> Optional[int]:
+        """A GEOM's in-memory sub-block pointer: GEOM-relative below 1 MiB (as on disk), otherwise a PSX
+        address the loader relocated it to; 0 is no pointer. The survey followed only the positions pointer
+        this way (placement-flight mem_geom_probe.py:48-49); the nine G5 captures showed the
+        vertices-per-bone pointer relocated the same way, on every live GEOM (818 pointers, none relative --
+        the relative form is the on-disk one, kept for safety)."""
+        if not val:
+            return None
+        return geom + val if val < 0x100000 else self.decode(val)
+
+    def geom_record(self, enc: int) -> Optional[dict]:
+        """The GEOM a slot draws, as it sits in memory: ``head`` (the 0x18-byte header, the bone table and
+        the mesh descriptors -- pointer fields relocated, so a join to the container masks them), ``pool``
+        (every mesh's vertex positions, 8 bytes each, in mesh order) and ``nv`` (vertices per mesh). The pool
+        is what tells two GEOMs with the same header apart (twins), and what a rewrite would change. None
+        when the address decodes to nothing or the header is implausible."""
+        g = self.decode(enc)
+        top = self.mem.try_read(g, 4) if g else None
+        if not top:
+            return None
+        bc, mc = top[2], top[3]
+        if not (1 <= bc <= GEOM_MAX_BONES and 1 <= mc <= GEOM_MAX_MESHES):
+            return None
+        desc0 = 0x18 + 4 * (bc - 1)
+        head = self.mem.try_read(g, desc0 + 0x28 * mc)
+        if head is None:
+            return None
+        pools, nv, total = [], [], 0
+        for i in range(mc):
+            d = desc0 + 0x28 * i
+            vpb_p, pos_p = struct.unpack_from("<II", head, d + 0x14)
+            va, pa = self._rel(g, vpb_p), self._rel(g, pos_p)
+            vpb = self.mem.try_read(va, 2 * bc) if va else None
+            if vpb is None:
+                return None
+            n = sum(struct.unpack("<%dH" % bc, vpb))
+            total += 8 * n
+            if n > GEOM_MAX_VERTS or total > GEOM_MAX_POOL:
+                return None
+            # a mesh with vertices but no readable pool is no GEOM record: never a pool shorter than its count
+            pool = self.mem.try_read(pa, 8 * n) if n else b""
+            if pool is None:
+                return None
+            pools.append(pool)
+            nv.append(n)
+        return {"enc": enc, "head": head, "pool": b"".join(pools), "nv": nv}
+
+    def sample_effslots(self, arena_start: Optional[int], arena_cursor: Optional[int]) -> list:
+        """Every ACTIVE eff slot on this tick, read where :meth:`sample_row` is (after the walk): its index,
+        ``shade`` / ``drawoff`` / ``slice``, and from its DATA block the parent bone, the GEOM's encoded
+        address ``enc``, the ``anchor`` MATRIX and the slot's last-draw matrix: ``m``, the 32 bytes where it
+        points (None: unreadable), and ``m_off``, its offset in this tick's arena when it lies there.
+
+        A block inside this tick's arena is NOT proof of a draw this tick: the two arena halves alternate, so
+        a block composed two ticks ago lies in the same half (measured on the nine G5 captures: 8-71% of the
+        in-arena last-draw matrices overlap a packet this tick returned -- stale). Both values are kept; the
+        export accepts a block as this tick's only where it lies inside one of this tick's gaps. ``geom`` is
+        :meth:`geom_record` of ``enc`` (None: unreadable). No address leaves this method."""
+        h, b = self.pin["host"], self.base
+        out = []
+        for i in range(h["eff_count"]):
+            slot = b + h["effarr"] + i * h["eff_stride"]
+            if not self._u8(slot + h["eff_active"]):
+                continue
+            row = {"slot": i, "shade": self._try_u(slot + h["eff_shade"], "<H") or 0,
+                   "drawoff": self._try_u(slot + h["eff_drawoff"], "<H") or 0,
+                   "slice": self._try_u(slot + h["eff_slice"], "<H") or 0,
+                   "data": False, "parent_bone": 0, "enc": 0, "anchor": None, "m_off": None, "m": None,
+                   "geom": None}
+            data = self._try_ptr(slot)
+            if data:
+                row["data"] = True
+                row["parent_bone"] = self._try_u(data + h["data_parent_bone"], "<B") or 0
+                row["enc"] = self._try_u(data + h["data_geom"], "<I") or 0
+                raw = self.mem.try_read(data + h["data_anchor"], 32)
+                row["anchor"] = psx_matrix(raw) if raw else None
+                mp = self._try_ptr(data + self.pin["data_bones"])
+                if mp:
+                    raw = self.mem.try_read(mp, 32)
+                    row["m"] = psx_matrix(raw) if raw else None
+                    if arena_start and arena_cursor and arena_start <= mp and mp + 32 <= arena_cursor:
+                        row["m_off"] = mp - arena_start
+                row["geom"] = self.geom_record(row["enc"]) if row["enc"] else None
+            out.append(row)
         return out
 
     # ---- the two writes

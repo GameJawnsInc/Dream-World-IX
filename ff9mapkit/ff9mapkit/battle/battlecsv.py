@@ -21,6 +21,7 @@ from dataclasses import dataclass, field as _dcfield
 
 # Reuse the single committed element/status name tables (identical bitmask space, EffectElement /
 # BattleStatus). encode_* (name -> bit) are added here for the Phase-1 raw16 authoring side.
+from .. import csvlegend as _legend
 from ..itemstats import ELEMENTS, STATUSES, decode_elements, decode_status
 
 # ---- scriptId formula catalog (COMMITTED: names/ids from Memoria.Scripts/Sources/Battle/00NN_*.cs) ----
@@ -179,18 +180,21 @@ def _read_csv(path) -> tuple:
     data = path.read_bytes()
     if data.startswith(b"\xef\xbb\xbf"):
         data = data[3:]
-    for raw in data.decode("cp1252", errors="replace").splitlines():
+    lines = data.decode("cp1252", errors="replace").splitlines()
+    # legend names + the element-cell form differ by Memoria release: csvlegend gives the kit's names for either
+    opts = _legend.options_of(l for l in lines if l.strip().startswith("#!"))
+    for raw in lines:
         s = raw.strip()
         if not s:
             continue
         if s.startswith("#"):
             if cols is None and not s.startswith("#!"):
-                fields = [f.strip().split("(")[0].strip().lower() for f in s.lstrip("#").strip().split(";")]
+                fields = [f.split("(")[0].strip().lower() for f in _legend.fields(path.name, s, opts)]
                 if "id" in fields and len(fields) > 1:
-                    cols = {name: i for i, name in enumerate(fields)}
+                    cols = _legend.Cols({name: i for i, name in enumerate(fields)}, opts)
             continue
         rows.append([c.strip() for c in raw.split(";")])
-    return (cols or {}), rows
+    return (cols if cols is not None else _legend.Cols((), opts)), rows
 
 
 def _cell(row, cols, name, default=None):
@@ -320,7 +324,7 @@ def _load(game=None):
             id=aid, name=_name_cell(r),
             script_id=_int(r, acols, "scriptid", 0) or 0,
             power=_int(r, acols, "power", 0) or 0,
-            elements=decode_elements(_int(r, acols, "elements", 0) or 0),
+            elements=decode_elements(_legend.decode_elements(_cell(r, acols, "elements"), acols)),
             rate=_int(r, acols, "rate", 0) or 0,
             category=_int(r, acols, "category", 0) or 0,
             status_index=_int(r, acols, "statusindex", 0) or 0,

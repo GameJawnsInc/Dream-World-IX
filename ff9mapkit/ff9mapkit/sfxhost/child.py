@@ -26,6 +26,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -62,18 +63,59 @@ _BOOTSTRAP = (
 )
 
 
-def _encode_prims(res: dict) -> None:
-    """The child's side: a row's packed primitive records travel over stdout as base64."""
-    for r in res.get("rows") or ():
-        if isinstance(r.get("prim_records"), (bytes, bytearray)):
-            r["prim_records"] = base64.b64encode(r["prim_records"]).decode("ascii")
+#: a row's byte fields: the kept primitives, and (props) their arena offsets and the arena's gap bytes
+_ROW_BYTES = ("prim_records", "prim_offs", "gaps")
 
 
-def _decode_prims(res: dict) -> None:
-    """The parent's side of :func:`_encode_prims` (a malformed field is a ValueError: no result)."""
+def _b64(b: bytes) -> str:
+    return base64.b64encode(b).decode("ascii")
+
+
+def _unb64(s: str) -> bytes:
+    return base64.b64decode(s.encode("ascii"), validate=True)
+
+
+def _encode_bytes(res: dict) -> None:
+    """The child's side: every byte field travels over stdout as base64 -- a row's ``_ROW_BYTES``, each
+    in-memory GEOM's ``head`` / ``pool``, each VRAM-log load's ``data``."""
     for r in res.get("rows") or ():
-        if isinstance(r.get("prim_records"), str):
-            r["prim_records"] = base64.b64decode(r["prim_records"].encode("ascii"), validate=True)
+        for k in _ROW_BYTES:
+            if isinstance(r.get(k), (bytes, bytearray)):
+                r[k] = _b64(r[k])
+    for g in res.get("geoms") or ():
+        for k in ("head", "pool"):
+            if isinstance(g.get(k), (bytes, bytearray)):
+                g[k] = _b64(g[k])
+    if res.get("vram_log") is not None:
+        res["vram_log"] = [[s, row, ph, kind, list(args), None if d is None else _b64(d)]
+                           for s, row, ph, kind, args, d in res["vram_log"]]
+
+
+def _decode_bytes(res: dict) -> None:
+    """The parent's side of :func:`_encode_bytes` (a malformed field is a ValueError: no result)."""
+    for r in res.get("rows") or ():
+        for k in _ROW_BYTES:
+            if isinstance(r.get(k), str):
+                r[k] = _unb64(r[k])
+    for g in res.get("geoms") or ():
+        for k in ("head", "pool"):
+            if isinstance(g.get(k), str):
+                g[k] = _unb64(g[k])
+    if res.get("vram_log") is not None:
+        res["vram_log"] = [(int(s), int(row), ph, kind, tuple(int(v) for v in args),
+                            None if d is None else _unb64(d)) for s, row, ph, kind, args, d in res["vram_log"]]
+
+
+#: the names R3 shipped (the kept primitives were the only byte field then)
+_encode_prims, _decode_prims = _encode_bytes, _decode_bytes
+
+_ADDRESS = re.compile(r"0x[0-9a-fA-F]{8,}")
+
+
+def _scrub(res: dict) -> None:
+    """No address leaves the child: a fault the host caught (``core.Host.callback`` keeps its repr, and a
+    Windows access violation names the address) is reported with the address blanked."""
+    res["host_errors"] = [_ADDRESS.sub("0x?", str(e)) for e in res.get("host_errors") or ()]
 
 
 def _refused(err: str) -> Optional[str]:
@@ -135,11 +177,12 @@ def _close_job(job: Optional[int]) -> None:
 def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caster: str = "player",
         roll: int = 0, vram_fill: int = 0, motion_frames: int = 1, max_frames: int = 8000,
         timeout: float = 120.0, progress: Optional[Callable[[int], None]] = None,
-        python: Optional[str] = None, bone_count: Optional[int] = None, keep_prims: bool = False) -> dict:
+        python: Optional[str] = None, bone_count: Optional[int] = None, keep_prims: bool = False,
+        props: bool = False) -> dict:
     """Play ``blob`` as effect ``effnum`` in a child process on the ``staged`` plugin. Returns the study
     host's summary (plus ``rows``, the per-frame table) with ``outcome`` / ``returncode`` / ``seconds`` /
     ``plugin_sha256`` / ``stderr_tail``. ``progress(frame_index)`` is called as the child reports.
-    ``bone_count`` / ``keep_prims`` are ``stepper.play``'s creature and primitive opt-ins."""
+    ``bone_count`` / ``keep_prims`` / ``props`` are ``stepper.play``'s creature, primitive and prop opt-ins."""
     if caster not in core.CASTERS:
         raise ValueError("caster must be one of %s, not %r" % (sorted(core.CASTERS), caster))
     if mode not in ("rework", "legacy"):
@@ -149,7 +192,8 @@ def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caste
     args = {"root": str(pkg.parent), "pkg": str(pkg), "bin": str(staged.dir), "sha": staged.sha256,
             "effnum": int(effnum), "mode": mode, "caster": caster, "roll": int(roll),
             "vram_fill": int(vram_fill), "motion_frames": int(motion_frames), "max_frames": int(max_frames),
-            "bone_count": None if bone_count is None else int(bone_count), "keep_prims": bool(keep_prims)}
+            "bone_count": None if bone_count is None else int(bone_count), "keep_prims": bool(keep_prims),
+            "props": bool(props)}
     rc, out_lines, err, timed_out, seconds = _launch(args, blob, timeout=timeout, progress=progress,
                                                      python=python)
     result = None
@@ -157,7 +201,7 @@ def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caste
         if line.startswith(RESULT_TAG):
             try:
                 result = json.loads(line[len(RESULT_TAG):])
-                _decode_prims(result)
+                _decode_bytes(result)
             except (ValueError, TypeError, AttributeError):    # cut off by a kill mid-write: no result
                 result = None
     res = result or {"effect": effnum, "container_sha256": hashlib.sha256(blob).hexdigest()}
@@ -267,10 +311,13 @@ def child_main(a: dict) -> int:
 
     if a.get("bone_count") is not None and not image.creature_pins:
         return _refuse("the pinned build has no measured creature offsets (sfxplugin host pins)")
+    if a.get("props") and not image.prop_pins:
+        return _refuse("the pinned build has no measured prop offsets (sfxplugin host pins)")
     res = stepper.play(dll, blob, a["effnum"], image=image, mode=a["mode"], caster=a["caster"],
                        motion_frames=a["motion_frames"], max_frames=a["max_frames"], roll=a["roll"],
                        vram_fill=a["vram_fill"], progress=_progress, bone_count=a.get("bone_count"),
-                       keep_prims=bool(a.get("keep_prims")))
-    _encode_prims(res)
+                       keep_prims=bool(a.get("keep_prims")), props=bool(a.get("props")))
+    _scrub(res)
+    _encode_bytes(res)
     print(RESULT_TAG + json.dumps(res, default=list), flush=True)
     return 0

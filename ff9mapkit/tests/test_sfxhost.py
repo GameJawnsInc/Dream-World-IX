@@ -677,6 +677,450 @@ def test_a_redraw_at_the_same_address_is_told_apart_by_the_motion_counter():
     assert [CR.drawn(x, s[i - 1] if i else None) for i, x in enumerate(s)] == [False, True, False, True, False]
 
 
+# =========================================================== the props (viewing plan R5)
+GEO, DATA3, DATA9, STALE = 0x440000, 0x450000, 0x451000, 0x452000     # fake RAM RVAs
+SLOT = lambda i: HOST["effarr"] + i * HOST["eff_stride"]               # noqa: E731
+
+
+def arm_props(m, base=BASE):
+    """The decoder, the PSX context (with its view word), one GEOM in KSEG0 RAM (1 bone, 1 mesh, 3 vertices;
+    its vertices-per-bone pointer GEOM-relative, its positions pointer a PSX address -- both of the loader's
+    forms) and three eff slots: 3 active drawing the GEOM, 9 active with a GEOM address that decodes to
+    nothing and a stale last-draw matrix, 5 holding data but inactive."""
+    struct.pack_into("<I", m.buf, HOST["kseg0_sub"], 0x80000000)
+    struct.pack_into("<Q", m.buf, HOST["kseg0_add"], base + RAM)
+    struct.pack_into("<Q", m.buf, HOST["psxctx"], base + CTX)
+    struct.pack_into("<I", m.buf, CTX + HOST["psxctx_view"], 0x801C1DC8)
+    m.buf[GEO:GEO + 4] = bytes([0, 0, 1, 1])
+    struct.pack_into("<II", m.buf, GEO + 0x18 + 0x14, 0x40, _psx(GEO + 0x60))   # vpb (relative), positions (PSX)
+    struct.pack_into("<H", m.buf, GEO + 0x40, 3)
+    struct.pack_into("<12h", m.buf, GEO + 0x60, 100, 0, 0, 0, 0, 50, 0, 0, 0, 0, 25, 0)
+    for slot, data, active in ((3, DATA3, 1), (9, DATA9, 1), (5, DATA9, 0)):
+        struct.pack_into("<Q", m.buf, SLOT(slot), base + data)
+        m.buf[SLOT(slot) + HOST["eff_active"]] = active
+        struct.pack_into("<HHH", m.buf, SLOT(slot) + HOST["eff_shade"], 2, 0, 0)
+    m.buf[DATA3 + HOST["data_parent_bone"]] = 4
+    struct.pack_into("<I", m.buf, DATA3 + HOST["data_geom"], _psx(GEO))
+    struct.pack_into("<9h", m.buf, DATA3 + HOST["data_anchor"], *[4096, 0, 0, 0, 4096, 0, 0, 0, 4096])
+    struct.pack_into("<I", m.buf, DATA9 + HOST["data_geom"], 0x1F000010)
+    struct.pack_into("<Q", m.buf, DATA9 + X64["data_bones"], base + STALE)
+    struct.pack_into("<9h2x3i", m.buf, STALE, *[2048] * 9, 1, 2, 3)
+
+
+def test_the_prop_reads_follow_the_slots_their_geoms_and_the_view_word(monkeypatch):
+    m = fake_image(size=BIG)
+    start = arm_creature(m)
+    arm_props(m)
+    struct.pack_into("<Q", m.buf, DATA3 + X64["data_bones"], start + 0x40)     # slot 3 drew into this arena
+    struct.pack_into("<9h2x3i", m.buf, start - BASE + 0x40, *range(1, 10), 11, -12, 13)
+    # slot 3's three halfwords differ (a swapped pin reads another's value); the parent bone is ONE byte
+    for key, v in (("eff_shade", 2), ("eff_drawoff", 7), ("eff_slice", 9)):
+        struct.pack_into("<H", m.buf, SLOT(3) + HOST[key], v)
+    m.buf[DATA3 + HOST["data_parent_bone"] + 1] = 0xFF
+    img = M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+    assert img.prop_pins and img.view_word() == 0x801C1DC8
+    g = img.geom_record(_psx(GEO))
+    assert g["nv"] == [3] and len(g["head"]) == 0x18 + 0x28 and g["head"][2:4] == b"\x01\x01"
+    assert g["pool"] == struct.pack("<12h", 100, 0, 0, 0, 0, 50, 0, 0, 0, 0, 25, 0)
+    assert img.geom_record(0x1F000010) is None                     # decodes to nothing
+    m.buf[GEO + 2] = 0
+    assert img.geom_record(_psx(GEO)) is None                      # an implausible header is not followed
+    m.buf[GEO + 2] = 1
+    slots = img.sample_effslots(start, start + 0x800)
+    assert [s["slot"] for s in slots] == [3, 9], "only the ACTIVE slots, in slot order"
+    s3, s9 = slots
+    assert (s3["parent_bone"], s3["enc"], s3["m_off"], s3["shade"], s3["drawoff"], s3["slice"]) == \
+        (4, _psx(GEO), 0x40, 2, 7, 9)
+    # the matrix is read where it points even inside the arena: the export decides whether it is this tick's
+    assert s3["m"] == (tuple(range(1, 10)), (11, -12, 13))
+    assert s3["anchor"] == ((4096, 0, 0, 0, 4096, 0, 0, 0, 4096), (0, 0, 0)) and s3["geom"]["nv"] == [3]
+    assert s9["m_off"] is None and s9["m"] == ((2048,) * 9, (1, 2, 3)) and s9["geom"] is None
+    # no arena bounds: the last-draw matrix is read where it points, never placed in an arena
+    assert img.sample_effslots(None, None)[0]["m_off"] is None
+    # the arena's bytes: only within plausible bounds
+    assert len(img.arena_bytes(start, start + 0x800)) == 0x800
+    assert img.arena_bytes(start, None) is None and img.arena_bytes(start, start - 4) is None
+    assert img.arena_bytes(start, start) == b"", "a tick that wrote nothing has an empty arena, not an unread one"
+    assert img.arena_bytes(start, start + M.ARENA_MAX + 4) is None
+    monkeypatch.setattr(M, "ARENA_MAX", 0x800)                     # the bound itself is read, one past it not
+    assert len(img.arena_bytes(start, start + 0x800)) == 0x800 and img.arena_bytes(start, start + 0x801) is None
+
+
+POOL = 0x500000                                                       # a big readable vertex pool (RVA)
+
+
+def arm_geom(m, bc, vpbs, pos=None, vpb_ptr=None):
+    """A GEOM at ``GEO`` with ``bc`` bones and one mesh per ``vpbs`` entry (its vertices-per-bone list):
+    mesh i's vertices-per-bone sit at GEO+0x2000+0x100*i (a GEOM-relative pointer, past any header), its
+    positions at POOL+0x1000*i (a PSX pointer). ``pos`` / ``vpb_ptr`` override the pointers (every mesh)."""
+    m.buf[GEO:GEO + 4] = bytes([0, 0, bc, len(vpbs)])
+    desc0 = 0x18 + 4 * (bc - 1)
+    for i, vpb in enumerate(vpbs):
+        struct.pack_into("<%dH" % bc, m.buf, GEO + 0x2000 + 0x100 * i, *vpb)
+        struct.pack_into("<II", m.buf, GEO + desc0 + 0x28 * i + 0x14,
+                         0x2000 + 0x100 * i if vpb_ptr is None else vpb_ptr,
+                         _psx(POOL + 0x1000 * i) if pos is None else pos)
+
+
+def test_a_geom_record_holds_every_mesh_and_refuses_what_no_geom_is():
+    m = fake_image(size=BIG)
+    arm_creature(m)
+    arm_props(m)
+    m.buf[POOL:POOL + 0x10000] = bytes(range(256)) * 256
+    img = M.PinnedImage(m, BASE, X64_SHA, arch="x64")
+    arm_geom(m, 3, [(1, 0, 2), (0, 2, 0)])
+    g = img.geom_record(_psx(GEO))
+    assert g["nv"] == [3, 2] and len(g["head"]) == 0x18 + 4 * 2 + 0x28 * 2
+    assert g["pool"] == m.buf[POOL:POOL + 24] + m.buf[POOL + 0x1000:POOL + 0x1000 + 16], \
+        "each mesh's own count from its own pointer, in mesh order"
+    # a mesh with no vertices needs no pool: its positions pointer is never followed
+    arm_geom(m, 3, [(0, 0, 0)], pos=0x1F000010)
+    assert img.geom_record(_psx(GEO)) == {"enc": _psx(GEO), "head": bytes(m.buf[GEO:GEO + 0x18 + 8 + 0x28]),
+                                          "pool": b"", "nv": [0]}
+    # ...but one with vertices and an undecodable pool, or an undecodable vertices-per-bone, is no record
+    arm_geom(m, 3, [(1, 0, 0)], pos=0x1F000010)
+    assert img.geom_record(_psx(GEO)) is None
+    arm_geom(m, 3, [(1, 0, 0)], vpb_ptr=0x1F000010)
+    assert img.geom_record(_psx(GEO)) is None
+    # the bounds, each against the value just inside it (no meshes / no bones: no GEOM either)
+    for bc, vpbs, ok in ((1, [], False), (0, [()], False),
+                         (1, [(1,)] * M.GEOM_MAX_MESHES, True), (1, [(1,)] * (M.GEOM_MAX_MESHES + 1), False),
+                         (M.GEOM_MAX_BONES, [(1,) + (0,) * (M.GEOM_MAX_BONES - 1)], True),
+                         (M.GEOM_MAX_BONES + 1, [(1,) + (0,) * M.GEOM_MAX_BONES], False),
+                         (3, [(M.GEOM_MAX_VERTS, 0, 0)], True), (3, [(M.GEOM_MAX_VERTS, 1, 0)], False),
+                         (1, [(50000,)] * 2, True), (1, [(50000,)] * 3, False)):     # the pool cap: 1 MiB
+        arm_geom(m, bc, vpbs)
+        assert (img.geom_record(_psx(GEO)) is not None) is ok, (bc, len(vpbs), vpbs[:1])
+
+
+def test_arena_gaps_are_every_byte_no_returned_packet_covers():
+    raw = bytes(range(64))
+    got = S.arena_gaps(raw, [(8, 8), (16, 16), (40, 4), (100, 8), (-4, 8)])   # the last two lie outside
+    recs, k = [], 0
+    while k < len(got):
+        off, n = struct.unpack_from("<iI", got, k)
+        recs.append((off, got[k + 8:k + 8 + n]))
+        k += 8 + n
+    assert recs == [(0, raw[0:8]), (32, raw[32:40]), (44, raw[44:64])]
+    assert S.arena_gaps(raw, []) == struct.pack("<iI", 0, 64) + raw         # nothing returned: one gap
+    assert S.arena_gaps(raw, [(0, 64)]) == b"" and S.arena_gaps(None, [(0, 8)]) == b""
+    # a packet crossing the arena's end covers to the end: its bytes are never a gap's
+    assert S.arena_gaps(raw, [(60, 8)]) == struct.pack("<iI", 0, 60) + raw[:60]
+    # a packet inside another (or overlapping it) never re-opens a gap the outer one covers
+    assert S.arena_gaps(raw, [(8, 32), (12, 4)]) == struct.pack("<iI", 0, 8) + raw[:8] + \
+        struct.pack("<iI", 40, 24) + raw[40:]
+    assert S.arena_gaps(raw, [(8, 16), (20, 8)]) == struct.pack("<iI", 0, 8) + raw[:8] + \
+        struct.pack("<iI", 28, 36) + raw[28:]
+
+
+class RealMem(M.BufferMemory):
+    """A buffer whose fake addresses ARE its real ones: the frame loop reads the packets the fake plugin
+    returns through ``ctypes`` (real memory), the pinned image through this seam -- so a packet written into
+    the arena half here is the same bytes for both."""
+
+    def __init__(self, size):
+        self.buf = bytearray(size)
+        self._arr = (C.c_ubyte * size).from_buffer(self.buf)
+        self.base = C.addressof(self._arr)
+
+
+def real_image(size=BIG):
+    m = RealMem(size)
+    m.buf[0:2] = b"MZ"
+    struct.pack_into("<I", m.buf, 0x3C, E_LFANEW)
+    m.buf[E_LFANEW:E_LFANEW + 4] = b"PE\0\0"
+    struct.pack_into("<H", m.buf, E_LFANEW + 4, X64["machine"])
+    struct.pack_into("<I", m.buf, E_LFANEW + 8, X64["stamp"])
+    struct.pack_into("<H", m.buf, E_LFANEW + 24, 0x20B)
+    struct.pack_into("<I", m.buf, E_LFANEW + 24 + 56, X64["size_of_image"])
+    return m
+
+
+class PropPlugin(FakePlugin):
+    """The fake plugin, its packets written INTO this tick's arena half the way the plugin's bump allocator
+    lays them out: an 8-byte head, a draw's 32-byte matrix block, the packets, a 16-byte tail. Slot 3's
+    last-draw matrix is this tick's block. The halves alternate (``SFX_Update`` re-bases onto
+    ``[arena_src]``)."""
+
+    def __init__(self, mem, frames=4, log=None):
+        super().__init__(mem, frames, log)
+        arm_props(mem, base=mem.base)
+        self.ticks = []                                  # (start, end) of each tick's arena, buffer offsets
+
+    def _src(self, half):
+        """``[arena_src]`` for the tick that will use ``half``."""
+        return self.mem.base + HALF[half]
+
+    def _SFX_Play(self, *a):
+        super()._SFX_Play(*a)
+        struct.pack_into("<Q", self.mem.buf, HOST["arena_src"], self._src(1))
+
+    def _SFX_BeginRender(self):
+        r = super()._SFX_BeginRender()
+        start = HALF[self.n % 2] + HOST["arena_rebase"]
+        b = self.mem.buf
+        b[start:start + 8] = b"\xaa" * 8
+        struct.pack_into("<9h2x3i", b, start + 8, 4096, 0, 0, 0, 4096, 0, 0, 0, 4096, self.n, -self.n, 7)
+        at, self._prims = start + 40, []
+        for c, body, otz in self.emitted:
+            b[at:at + 4] = bytes([0, 0, 0, len(body) // 4])
+            b[at + 4:at + 4 + len(body)] = body
+            b[at + 7] = c
+            self._prims.append((self.mem.base + at, otz))
+            at += 4 + len(body)
+        b[at:at + 16] = b"\xee" * 16
+        struct.pack_into("<I", b, CTX + HOST["psxctx_cursor"], _psx(at + 16))
+        struct.pack_into("<Q", b, DATA3 + X64["data_bones"], self.mem.base + start + 8)
+        self.ticks.append((start, at + 16))
+        return r
+
+    def _SFX_UpdateCamera(self, _):
+        struct.pack_into("<Q", self.mem.buf, HOST["arena_src"], self._src((self.n + 1) % 2))
+        return super()._SFX_UpdateCamera(_)
+
+
+def _gap_recs(got):
+    recs, k = [], 0
+    while k < len(got):
+        off, n = struct.unpack_from("<iI", got, k)
+        recs.append((off, got[k + 8:k + 8 + n]))
+        k += 8 + n
+    return recs
+
+
+def _tick_matrix(n):
+    return struct.pack("<9h2x3i", 4096, 0, 0, 0, 4096, 0, 0, 0, 4096, n, -n, 7)
+
+
+class OpsPlugin(PropPlugin):
+    """PropPlugin with a VRAM write in each phase the walk does not cover -- InitBattle, SFX_Update (a
+    MOVE_IMAGE, and a load with no height), SFX_LateUpdate, SFX_UpdateCamera -- and a view word the walk
+    changes every tick."""
+
+    def _load(self, x, y, w, h, fill):
+        src, sp = buf(max(1, 2 * w * h), fill)
+        self._keep.append(src)
+        self.cb(code(100), x, y, w, h, sp)
+
+    def _SFX_InitBattle(self, p):
+        self._load(900, 300, 2, 1, 0x33)
+        return 0
+
+    def _SFX_Update(self, frame_ref):
+        r = super()._SFX_Update(frame_ref)
+        if self.n == 1:                                   # Play's 0x11 bytes at (704,256) -> (960,0)
+            rect = (C.c_int16 * 4)(704, 256, 2, 1)
+            self._keep.append(rect)
+            self.cb(code(102), 960, 0, 0, 0, C.addressof(rect))
+        if self.n == 2:
+            self._load(0, 0, 2, 0, 0x99)                  # no height: logged, writes nothing
+        return r
+
+    def _SFX_LateUpdate(self):
+        if self.n == 2:
+            self._load(100, 400, 2, 1, 0x44)
+        return 0
+
+    def _SFX_BeginRender(self):
+        r = super()._SFX_BeginRender()
+        struct.pack_into("<I", self.mem.buf, CTX + HOST["psxctx_view"], 0x80100000 + self.n)
+        return r
+
+    def _SFX_UpdateCamera(self, _):
+        if self.n == 3:
+            self._load(200, 400, 2, 1, 0x55)
+        return super()._SFX_UpdateCamera(_)
+
+
+def _cap_of(res):
+    from ff9mapkit.sfxhost import capture as CAP
+    res.update(outcome="ok", plugin_sha256=X64_SHA)
+    return CAP.build(res, container_sha256=hashlib.sha256(b"x").hexdigest(), container_source="t",
+                     kit_version="t", container=b"x")
+
+
+def test_every_phase_s_vram_write_is_logged_where_it_happened_and_replays():
+    from ff9mapkit.summons.view import vram as V
+    m = real_image()
+    dll = OpsPlugin(m, frames=4)
+    res = S.play(dll, b"x", 227, image=M.PinnedImage(m, m.base, X64_SHA, arch="x64"), props=True)
+    rows = res["rows"]
+    assert [(row, ph, kind) for _s, row, ph, kind, _a, _d in res["vram_log"]] == [
+        (-1, "init", "load"), (-1, "play", "load"), (-1, "play", "load"),
+        (0, "update", "move"),
+        (1, "update", "load"), (1, "late", "load"), (1, "walk", "dr_move"), (1, "walk", "screenshot"),
+        (2, "walk", "store"), (2, "walk", "store"), (2, "camera", "load")]
+    log = res["vram_log"]
+    assert log[3][4] == (704, 256, 2, 1, 960, 0) and log[3][5] is None
+    assert log[4][4] == (0, 0, 2, 0, 0, 0) and log[4][5] is None, "a load with no height carries no bytes"
+    assert log[10][5] == b"\x55" * 4 and [e[0] for e in log] == list(range(len(log)))
+    # the view word before the update is the one the last walk left; after this walk, this tick's
+    assert [(r["arena"]["view_pre"], r["arena"]["view"]) for r in rows] == \
+        [(0x801C1DC8, 0x80100001)] + [(0x80100000 + k, 0x80100001 + k) for k in range(1, 4)]
+    # the cursor is exactly where the tick's arena ends, and the gaps are exactly the head + the draw's
+    # matrix block and the tail -- on every row
+    for k, (r, (s, e)) in enumerate(zip(rows, dll.ticks)):
+        assert r["arena"]["cursor"] == e - s
+        assert _gap_recs(r["gaps"]) == [(0, b"\xaa" * 8 + _tick_matrix(k + 1)), (e - s - 16, b"\xee" * 16)]
+    cap = _cap_of(res)
+    assert V.replay(cap) == [bytes.fromhex(r["vram_sha"]) for r in rows]
+    assert V.replay(cap, drop=("move",))[0] != cap.vram_sha[0], "the update's MOVE_IMAGE is in the log"
+
+
+class NoArenaPlugin(PropPlugin):
+    """PropPlugin whose ``[arena_src]`` is ``src``: 0 (unread) or an address outside the plugin image."""
+    src = 0
+
+    def _src(self, half):
+        return self.src
+
+
+@pytest.mark.parametrize("src", [0, "past the image", 0x10])
+def test_an_arena_start_outside_the_plugin_image_is_an_unread_one(src):
+    m = real_image()
+    dll = NoArenaPlugin(m, frames=3)
+    dll.src = m.base + X64["size_of_image"] if src == "past the image" else src
+    res = S.play(dll, b"x", 227, image=M.PinnedImage(m, m.base, X64_SHA, arch="x64"), props=True)
+    for k, r in enumerate(res["rows"]):
+        assert r["arena"] == {"start": None, "cursor": None, "view_pre": 0x801C1DC8, "view": 0x801C1DC8}
+        assert set(struct.unpack("<%di" % (len(r["prim_offs"]) // 4), r["prim_offs"])) == {-1}
+        assert r["gaps"] == b""
+        s3 = r["effslots"][0]
+        assert s3["slot"] == 3 and s3["m_off"] is None and s3["m"] == ((4096, 0, 0, 0, 4096, 0, 0, 0, 4096),
+                                                                         (k + 1, -k - 1, 7))
+    back = _cap_of(res)                                    # and it is still a capture
+    assert all(a["start"] is None for a in back.arena) and set(back.prim_off) == {-1}
+
+
+class EmptyTickPlugin(PropPlugin):
+    """PropPlugin whose tick 2 writes NOTHING to its arena: no packet, no block, the cursor left at the start
+    (measured: the first ten ticks of Bahamut and the last fifty, 74 of Carbuncle's 144)."""
+
+    def _SFX_BeginRender(self):
+        r = super()._SFX_BeginRender()
+        if self.n == 2:
+            start = self.ticks[-1][0]
+            self._prims = []
+            struct.pack_into("<I", self.mem.buf, CTX + HOST["psxctx_cursor"], _psx(start))
+            self.ticks[-1] = (start, start)
+        return r
+
+
+def test_a_tick_that_wrote_nothing_has_an_empty_arena_not_an_unread_one(tmp_path):
+    from ff9mapkit.sfxhost import capture as CAP
+    m = real_image()
+    dll = EmptyTickPlugin(m, frames=3)
+    res = S.play(dll, b"x", 227, image=M.PinnedImage(m, m.base, X64_SHA, arch="x64"), props=True)
+    empty = res["rows"][1]
+    assert empty["arena"]["start"] == dll.ticks[1][0] and empty["arena"]["cursor"] == 0
+    assert (empty["prims"], empty["prim_offs"], empty["gaps"]) == (0, b"", b"")
+    assert empty["effslots"][0]["m_off"] is None, "a block past an empty arena's cursor is not this tick's"
+    assert res["rows"][2]["arena"]["cursor"] == dll.ticks[2][1] - dll.ticks[2][0] > 0
+    back = CAP.read(CAP.write(_cap_of(res), tmp_path / "x.ff9cast"))
+    assert back.arena[1]["cursor"] == 0 and back.arena[1]["start"] is not None
+
+
+class RewritePlugin(PropPlugin):
+    """PropPlugin whose GEOM's first vertex moves on tick 3 only (a prop that animates its pool)."""
+
+    def _SFX_BeginRender(self):
+        r = super()._SFX_BeginRender()
+        struct.pack_into("<h", self.mem.buf, GEO + 0x60, 101 if self.n == 3 else 100)
+        return r
+
+
+def test_a_geom_whose_pool_changes_is_a_second_geom_and_its_return_the_first():
+    m = real_image()
+    res = S.play(RewritePlugin(m, frames=4), b"x", 227, image=M.PinnedImage(m, m.base, X64_SHA, arch="x64"),
+                 props=True)
+    assert [r["effslots"][0]["geom"] for r in res["rows"]] == [0, 0, 1, 0]
+    a, b = res["geoms"]
+    assert a["head"] == b["head"] and a["enc"] == b["enc"] and a["nv"] == b["nv"] == [3]
+    assert (a["pool"][:2], b["pool"][:2]) == (struct.pack("<h", 100), struct.pack("<h", 101))
+    assert a["pool"][2:] == b["pool"][2:]
+
+
+def test_a_props_run_records_the_arena_the_slots_and_every_vram_write():
+    from ff9mapkit.sfxhost import capture as CAP
+    from ff9mapkit.summons.view import vram as V
+    m = real_image()
+    img = M.PinnedImage(m, m.base, X64_SHA, arch="x64")
+    dll = PropPlugin(m, frames=4)
+    res = S.play(dll, b"x", 227, image=img, props=True)
+    rows = res["rows"]
+    # the arena: the tick's half (as an RVA), the cursor, the view word before the update and after the walk
+    assert [r["arena"]["start"] for r in rows] == [HALF[1 - k % 2] + HOST["arena_rebase"] for k in range(4)]
+    assert all(r["arena"]["view_pre"] == r["arena"]["view"] == 0x801C1DC8 for r in rows)
+    # every packet's offset in its arena, in walk order: right after the head and the matrix block
+    offs = [struct.unpack("<%di" % (len(r["prim_offs"]) // 4), r["prim_offs"]) for r in rows]
+    assert offs[0] == (40, 40 + 32) and len(offs[1]) == 4                  # frame 2 also emits two DR_MOVEs
+    assert all(o < r["arena"]["cursor"] for r, os_ in zip(rows, offs) for o in os_)
+    # the gaps: the head, the matrix block (the draw's own transform), the tail -- and nothing a packet holds
+    first = rows[0]["gaps"]
+    assert struct.unpack_from("<iI", first, 0) == (0, 40) and first[8:16] == b"\xaa" * 8
+    assert struct.unpack_from("<9h2x3i", first, 16) == (4096, 0, 0, 0, 4096, 0, 0, 0, 4096, 1, -1, 7)
+    assert first.endswith(b"\xee" * 16)
+    # the slots: 3 drew into this tick's arena, 9 points at a stale block; the GEOM is returned once
+    s3 = rows[1]["effslots"][0]
+    assert (s3["slot"], s3["m_off"], s3["geom"]) == (3, 8, 0) and len(res["geoms"]) == 1
+    assert all("geom" in s and not isinstance(s["geom"], dict) for r in rows for s in r["effslots"])
+    # the VRAM log: Play's two loads, frame 2's executed DR_MOVE and skipped screenshot (the walk), frame 3's
+    # two stores (issued in BeginRender: the walk), each with its frame ROW and phase
+    log = [(row, ph, kind) for _s, row, ph, kind, _a, _d in res["vram_log"]]
+    assert log == [(-1, "play", "load"), (-1, "play", "load"), (1, "walk", "dr_move"), (1, "walk", "screenshot"),
+                   (2, "walk", "store"), (2, "walk", "store")]
+    assert res["vram_log"][0][5] == b"\x11" * 4 and [e[0] for e in res["vram_log"]] == list(range(6))
+    # THE END-TO-END CHECK: a capture of this run replays to the host's own VRAM on every frame
+    res.update(outcome="ok", plugin_sha256=X64_SHA)
+    cap = CAP.build(res, container_sha256=hashlib.sha256(b"x").hexdigest(), container_source="t",
+                    kit_version="t", container=b"x")
+    assert V.replay(cap) == [bytes.fromhex(r["vram_sha"]) for r in rows]
+    assert V.replay(cap, drop=("dr_move",))[1:] != cap.vram_sha[1:], "the walk's DR_MOVE is in the log"
+    # a default run is the study's: none of it
+    m2 = real_image()
+    plain = S.play(PropPlugin(m2, frames=2), b"x", 1, image=M.PinnedImage(m2, m2.base, X64_SHA, arch="x64"))
+    assert "geoms" not in plain and "vram_log" not in plain
+    assert all(k not in r for r in plain["rows"] for k in ("arena", "prim_offs", "gaps", "effslots", "vram_sha"))
+
+
+def test_a_build_without_the_prop_pins_cannot_read_the_props(monkeypatch):
+    sha = "e" * 64
+    host = {k: v for k, v in HOST.items() if k != "effarr"}
+    monkeypatch.setitem(sfxplugin.PINNED_BUILDS, sha, dict(X64, host=host))
+    img = M.PinnedImage(fake_image(), BASE, sha, arch="x64")
+    assert img.creature_pins and not img.prop_pins
+    with pytest.raises(ValueError, match="prop pins"):
+        S.play(FakePlugin(fake_image(), frames=1), b"x", 1, image=img, props=True)
+
+
+def test_the_child_ships_every_byte_field_as_base64_and_back():
+    from ff9mapkit.sfxhost import child
+    import copy
+    res = {"rows": [{"prim_records": b"\x01", "prim_offs": b"\x02\x00\x00\x00\xff\xff\xff\xff",
+                     "gaps": b"\x00" * 9, "n": 0}, {"prim_records": b"", "prim_offs": b"", "gaps": b"", "n": 1}],
+           "geoms": [{"enc": 5, "head": b"\x00\x00\x01\x01", "pool": b"\xff" * 8, "nv": [1]}],
+           "vram_log": [(0, -1, "play", "load", (1, 2, 3, 4, 0, 0), b"\x07\x08"),
+                        (1, 0, "walk", "dr_move", (1, 2, 3, 4, 5, 6), None)]}
+    want = copy.deepcopy(res)
+    child._encode_bytes(res)
+    wire = json.loads(json.dumps(res))                                    # it survives the JSON line
+    child._decode_bytes(wire)
+    assert wire == want, "every field comes back as it was sent, bytes as bytes and the log as tuples"
+    with pytest.raises(ValueError):
+        child._decode_bytes({"geoms": [{"head": "not base64!"}]})
+    with pytest.raises(ValueError):
+        child._decode_bytes({"rows": [{"prim_offs": "####"}]})
+
+
+def test_no_address_leaves_the_child_in_a_host_error():
+    from ff9mapkit.sfxhost import child
+    res = {"host_errors": ["OSError('exception: access violation reading 0x00007FF6DEADBEEF')",
+                           "code 0x1234 at 0xDEADBEEF", ValueError("bad 0x7ff6aaaabbbb")]}
+    child._scrub(res)
+    assert res["host_errors"] == ["OSError('exception: access violation reading 0x?')", "code 0x1234 at 0x?",
+                                  "bad 0x?"], "an address (8+ hex digits) is blanked; a small code is kept"
+
+
 def test_the_child_ships_kept_primitives_as_base64_and_back():
     from ff9mapkit.sfxhost import child
     res = {"rows": [{"prim_records": b"\x01\x02\xff"}, {"prim_records": b""}, {"n": 1}]}

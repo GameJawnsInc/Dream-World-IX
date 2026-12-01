@@ -6,6 +6,8 @@ through and covers ``blender/tests/`` too. What lives here: ``qt_drain``, whose 
 keep-alive) are all in this tree, and the ``slow_leg`` marker (its registry: ``_slow_leg.py``).
 """
 
+import os
+
 import pytest
 
 from ._slow_leg import MARKER_HELP, is_slow_leg
@@ -13,6 +15,10 @@ from ._slow_leg import MARKER_HELP, is_slow_leg
 
 def pytest_configure(config):
     config.addinivalue_line("markers", MARKER_HELP)
+    # BattlePatch.txt is spelled for the engine that reads it, and by default the emitter asks the REAL install's
+    # engine DLL which that is. A test must not change answer with the Memoria release on the machine running it:
+    # pin the older spelling (the bytes every golden was cut from). test_battlepatch_dialect.py covers the rest.
+    os.environ.setdefault("FF9MAPKIT_BATTLEPATCH", "mask")
 
 
 @pytest.hookimpl(tryfirst=True)

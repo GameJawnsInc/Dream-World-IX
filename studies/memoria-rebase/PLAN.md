@@ -1,0 +1,144 @@
+# Rebasing the engine patch stack onto Memoria v2026.11.09
+
+**Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
+there with zero errors, native projects included, no shim. **It has BOOTED on a separate game copy** (a walk-and-render
+smoke test, bare and with every mod folder); nothing beyond that is played. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+`C:\gd\FFIX\Memoria` and the game install are all untouched.
+
+## Why
+
+Upstream tagged `v2026.11.09`, 120 commits past our pin `6b8bb2d5`, plus one hotfix (`c716e1fa`, the release notes'
+"Patch 1"). The owner's reason to move: staying on a July 2025 base would lose compatibility with other mods that use new
+Memoria features. The new base is `c716e1fa`.
+
+## Where it lives
+
+`C:\gd\FFIX\Memoria-spike` (a clone, not a worktree of the shared one):
+
+| Branch | What it is |
+|---|---|
+| `dwix-stack` | the 125 live patches as one commit each on the OLD base; matches the live clone on 128 of 128 files |
+| `spike` | `dwix-stack` merged with the release in one merge (the first measurement) |
+| `rebased` | **the result**: 125 patches cherry-picked in order onto `c716e1fa`, then one port commit |
+| `rebased-build` | `rebased` plus a compile-only shim (never part of the stack) |
+
+## Numbers
+
+| Measure | Value |
+|---|---|
+| Patches that re-seat with no conflict | 99 of 125 |
+| Patches needing a resolution | 26 (51 conflict regions, every one resolved by a named rule in `recut.py`) |
+| Patches that are EMPTY on the new base | 1: `s91` (upstream removed the per-project deploy it gated) |
+| Hunks dropped | 1: `s32`'s edit to `FieldMapSPSExtraOffset.cs` (upstream deleted the file) |
+| Compile errors after re-seating | 36 in 8 files, all fixed in one final commit (`fix1.py`, 37 edits) |
+| Compile errors on `rebased` | 0 |
+| Patch-file round trip (`emit_check.py`) | 126 files apply in order to the base and reproduce `rebased` exactly |
+| Full solution build (`full_build.py`) | 0 errors, 27 warnings; every project in `Memoria.sln`, both C++ projects and the NativeAOT plugin |
+| Install files changed by that build | 0 of 16,660 fingerprinted |
+| First boot, bare game (`engine_root.py boot`) | title, New Game, clean quit; 0 exceptions in either log |
+| First boot, all 7 mod folders, bench 30801 | warp, 1014 u walked, lit frame with NPCs; 0 exceptions |
+| Install + mod-folder files changed by the two boots | 0 of 16,660 and 0 of 6,831 |
+
+The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
+later patches conflict with the fix.
+
+## The scripts (run from this folder)
+
+- `rebase_probe.py` measures a merge against any upstream ref and names the patches inside each conflict.
+- `vanished_ids.py` lists upstream identifiers our code uses that no longer exist (a compile-break proxy).
+- `spike_setup.py` builds `dwix-stack` from `memoria-patches/` and calibrates it against the live clone.
+- `recut.py <new-base>` is the rebase: cherry-pick, rule-based resolution, then the port commit. It stops at the first
+  region no rule accepts. Re-run it whenever the live stack gains a patch.
+- `emit_check.py` proves the result survives as patch files.
+- `csv_census.py <old> <new>` lists what changed in every stock data table; `table_oracle.py <old> <new> <dir>` reads
+  both sets through the kit's readers and requires the same facts (`--break` proves it can fail).
+- `full_build.py` builds the whole solution with the deploy switched off and proves the install did not move (see
+  "Building on this base"). `build_shim.py` is the older C#-only route (it drops the two native project references);
+  `errs.py` counts build errors.
+
+- `engine_root.py ensure|verify|boot|teardown` is the game copy that owns its engine (see "Running it").
+
+## Building on this base
+
+**A plain build of `Memoria.sln` copies the whole `Output` tree over the live game install**: `StreamingAssets`,
+`FF9_Data`, the Managed DLLs of both arches, the launcher, the audio plugins. Two targets do it (`Memoria.Launcher`'s
+`AfterBuild`, `Memoria.Patcher`'s `MemoriaPatcherDeployOutput`) and the build property `CI=true` is the only off switch.
+`full_build.py` always passes it, fingerprints the install before and after, and exits 4 on any difference.
+
+What this machine needed, all from Microsoft (winget and the Visual Studio Installer):
+
+| Piece | Why |
+|---|---|
+| .NET SDK 10 (`Microsoft.DotNet.SDK.10`) | the SFX plugin targets `net10.0`; the patcher and its tests are SDK-style |
+| MSVC v143, `Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64` | `SaXAudio.vcxproj` and `Memoria.Injection.vcxproj` pin that toolset |
+| `Microsoft.Net.Component.4.8.TargetingPack` + `.4.8.SDK` | the launcher, the Steam fix tool and the build tasks target .NET Framework 4.8 |
+| `Microsoft.NetCore.Component.SDK` | gives Build Tools' MSBuild the .NET SDK resolver; a winget SDK alone is not found |
+
+Three traps met on the way, each now guarded in `full_build.py`:
+
+- **No SDK resolver looks like a hang, not an error.** Restore loads an SDK-style project with its SDK imports missing,
+  `ProjectDir` comes out empty, and the patcher's glob under `$(ProjectDir)` walks the whole drive (minutes, 1.7 GB, no
+  output). Pointing `MSBuildSDKsPath` at the SDK by hand is not a way round: it fails inside the SDK's own tasks.
+- **Idle MSBuild and compiler workers block the Visual Studio Installer** (exit 8006). The wrapper leaves none.
+- **The NativeAOT link step runs a bare `vswhere.exe`**, so the Visual Studio Installer folder must be on `PATH`.
+
+## Running it
+
+An ordinary instance root junctions the engine's folders to the install, so it cannot hold a second engine version.
+`engine_root.py` builds one that can, at `C:/gd/ff9-inst/rebased`: 5.7 GB of real copies (the game's archives, and
+everything upstream's deploy list installs, taken from the build alone) plus junctions for the big shared folders. It
+keeps the instance tool's claim, armed launch, parked `[Netsync]` and teardown. `--mods` links the install's mod
+folders and keeps its `FolderNames`; without it the root runs the bare game. Drive it only through `boot` (a plain
+`play.py --instance` refuses the root, by design). Tear it down ONLY with `engine_root.py teardown`.
+
+What the two boots showed, and no more than this: the harness agent answers on protocol 5, saves are sandboxed, the
+title and New Game work, the debug warp reaches a custom field through the rewritten `.eb` loader, the player walks
+the same 1014 u the old engine walks there, the room renders lit with its NPCs, our `ForkDonorPatch` reader runs, the
+v143 `SaXAudio` initialises, and the mod's Scripts DLL loads. **Not exercised:** any fork, any battle, the world map,
+dialogue, the party/UID mapping, co-op, and whether the mod's Scripts DLL (compiled against the OLD engine) still
+BINDS when a battle calls it.
+
+## Known gaps
+
+1. **Barely played** (one smoke test; see "Running it"). Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
+   party/UID mapping (`player_link`, `SetupPartyUID`, sysvar 5). Forks, co-op dress and the 13th character sit on both.
+2. **Silent breaks exist that a compiler cannot see.** Two were found by reading and are fixed in the port commit: the
+   lighting rows became classes (`default(DMSMapChar)` is null), and light colours are pre-shifted at read (our ghost tint
+   would have shifted twice). Expect more of this class.
+3. **One port is a guess.** The world fingerprint hashed the merged script bytes (`map.evtPtr`, now gone); it hashes the
+   entries end to end instead. Two peers stay comparable only if both run this engine.
+4. **`s32`'s SPS offset hunk is dropped**, not ported: check whether a fork still needs its donor's SPS offsets.
+5. **New hardcoded field gates are unwrapped**: Cleyra 1060 (four sites), `MainMenuUI` 2207, and two helpers that hide a
+   field-id check (`IsBlankInField3009`, `IsActuallyTalkable`).
+6. ~~Toolchain~~ installed; see "Building on this base". The launcher tests upstream's workflow runs were NOT run.
+7. **`tools/build_memoria.py` assumes the old deploy.** Upstream moved the deploy out of the three projects it guards and
+   into two solution-level targets that copy far more (the whole `Output` tree), so the backup gate, the no-deploy
+   tripwire and the post-deploy hash check need a redesign around `CI=true`. `s45`'s deploy gate goes too.
+   `full_build.py` is the working model for the no-deploy half.
+8. **Kit-side breaks on stock v2026.11.09, independent of this rebase: FIXED in the kit, not yet seen in a game.**
+   - Ten of the 42 stock tables were reshaped (`csv_census.py`): renamed legend columns, grouped legends, one legend
+     name with no cell behind it (`UseCondition`), and element / status cells turned from bitmasks into index lists.
+     `ff9mapkit/csvlegend.py` reads either shape; the five readers go through it. `table_oracle.py` reads the real old
+     and new tables through the kit: all 255 items and all 192 actions decode identically. Run with `--break` it shows
+     what the kit did before: 246 of 255 items wrong, every action missing five columns.
+   - Seven `BattlePatch.txt` fields changed from a bitmask to a set (the five enemy element fields, the enemy
+     `Category`, an attack's `Elements`). `battlepatch.py` now has two dialects and `memoria.battlepatch_dialect`
+     picks one from the install's engine DLL. The newer engine cannot be told an EMPTY set, so that is a build error.
+   - **Still open:** an in-game check on a stock v2026.11.09 install. Not looked at: the other consumers the release
+     notes name (`.seq` `ShiftWorld` in degrees, `[TXID=n]` in `.mes`, the custom-texture cache and hot reload).
+
+9. **The Steam fix tool builds to `Output/Launcher/net48/`**, but the deploy list expects it in `Output/Launcher/`. Not
+   checked: whether upstream's own release build has the same gap, or packs it another way.
+
+## Next, in order
+
+1. ~~Kit-side compatibility fixes (gap 8)~~ done in code; the in-game check on a stock v2026.11.09 install rides
+   with step 3.
+2. ~~Install the toolchain; build the full solution, native projects included, without the shim~~ done.
+3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
+   different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
+   OUR rebased engine, and its mods were built for the old one).
+4. Re-run the harness-proven benches there (the harness suite first, then forks, battles, the world map); then owner
+   playtests and the two-PC co-op proofs. `play.py --suite` needs a way to take an `EngineRoot` first.
+5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
+   commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
