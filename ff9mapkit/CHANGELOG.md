@@ -5,6 +5,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — World tab: Promote no longer says disc 4 was left out of a reshape
+- Promoting a reshape, a sink or a coast change over ground that differs between the discs printed
+  *NOT MIRRORED … re-run the edit with --disc 4*, though disc 4 had the edit: the draft held disc 4's own
+  files and Promote wrote them. Promote now leaves such a step's disc 4 to the draft and says so. No file
+  it wrote was wrong.
+
 ### Fixed — Workspace: a job whose program cannot start no longer leaves every tab busy
 - When a job's program could not even start (missing, not executable, or an interpreter that vanished
   under a running Workspace), the job never ended. *Working…*, the Stop button and every tab's busy
