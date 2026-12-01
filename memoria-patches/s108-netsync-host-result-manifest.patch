@@ -1,32 +1,3 @@
-diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-index f0cffb8..df3b912 100644
---- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-+++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-@@ -369,6 +369,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-             this.currentState = BattleResultUI.ResultState.Start;
-         else
-             this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
-+        this.NetHostCaptureManifest();   // [ff9mapkit netsync B5] stage 9: the host's result manifest (host-only; BattleResultUI.Net.cs)
-     }
- 
-     private void InitialEvent()
-@@ -638,6 +639,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-             FF9Sfx.FF9SFX_Play(1043);
-         this.isAbilityLearnSoundPlayed = true;
-         this.abilityLearned[id].Add(abilId);
-+        this.NetHostNoteLearned(id, abilId);   // [ff9mapkit netsync B5] stage 9: the harness's learn receipt (host-only)
-         BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
-     }
- 
-@@ -722,6 +724,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-             QuadMistDatabase.MiniGame_SetCard(this.defaultCard);
-         if (gainedItem && (this.itemList.Count != 0 || this.defaultCard != TetraMasterCardId.NONE))
-             FF9Sfx.FF9SFX_Play(108);
-+        if (gainedItem)
-+            this.NetHostNoteOverflow();   // [ff9mapkit netsync B5] stage 9: the sticky end-block overflow bit b2 (host-only)
-         return !gainedItem;
-     }
- 
 diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs
 index 8234585..3771beb 100644
 --- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs
@@ -312,8 +283,37 @@ index 8234585..3771beb 100644
 +        return v;
 +    }
  }
+diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+index 9848000..a1ada82 100644
+--- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
++++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+@@ -371,6 +371,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+             this.currentState = BattleResultUI.ResultState.Start;
+         else
+             this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
++        this.NetHostCaptureManifest();   // [ff9mapkit netsync B5] stage 9: the host's result manifest (host-only; BattleResultUI.Net.cs)
+     }
+ 
+     private void InitialEvent()
+@@ -636,6 +637,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+             FF9Sfx.FF9SFX_Play(1043);
+         this.isAbilityLearnSoundPlayed = true;
+         this.abilityLearned[id].Add(abilId);
++        this.NetHostNoteLearned(id, abilId);   // [ff9mapkit netsync B5] stage 9: the harness's learn receipt (host-only)
+         BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
+     }
+ 
+@@ -720,6 +722,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+             QuadMistDatabase.MiniGame_SetCard(this.defaultCard);
+         if (gainedItem && (this.itemList.Count != 0 || this.defaultCard != TetraMasterCardId.NONE))
+             FF9Sfx.FF9SFX_Play(108);
++        if (gainedItem)
++            this.NetHostNoteOverflow();   // [ff9mapkit netsync B5] stage 9: the sticky end-block overflow bit b2 (host-only)
+         return !gainedItem;
+     }
+ 
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index cb0437a..dff3957 100644
+index 222750b..8a9dc26 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -109,6 +109,14 @@ namespace Memoria.Harness

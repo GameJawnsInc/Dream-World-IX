@@ -1,16 +1,16 @@
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 0872cfce..fc23cc6e 100644
+index cddf52d..de43302 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 @@ -22,6 +22,7 @@ public partial class EventEngine
-         PosObj po = (PosObj)null;
-         FieldMapActorController fmac = (FieldMapActorController)null;
+         PosObj po = null;
+         FieldMapActorController fmac = null;
          Int16 mapNo = FF9StateSystem.Common.FF9.fldMapNo;
 +        Int32 effMapNo = Memoria.DataPatchers.EffectiveFieldId(mapNo); // [ff9mapkit] fork-fidelity: per-field event gates fire for a fork's DONOR id
          Int32 scCounter = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR);
          Int32 mapIndex = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.MAP_INDEX_SVR);
          if (this.gCur.cid == 4)
-@@ -146,7 +147,7 @@ public partial class EventEngine
+@@ -153,7 +154,7 @@ public partial class EventEngine
                  Obj obj1 = this.GetObj1(); // arg2: entry of the function
                  Int32 tagNumber = this.geti(); // arg3: function
                  this.Request(obj1, scriptLevel, tagNumber, false);
@@ -19,7 +19,7 @@ index 0872cfce..fc23cc6e 100644
                      this.fieldmap.walkMesh.BGI_triSetActive(62U, 1U); // Treno/Pub, function "Steiner_11"
                  return 0;
              }
-@@ -155,7 +156,7 @@ public partial class EventEngine
+@@ -162,7 +163,7 @@ public partial class EventEngine
                  Int32 scriptLevel = this.getv1(); // arg1: script level
                  Obj obj1 = this.GetObj1(); // arg2: entry of the function
                  Int32 tagNumber = this.geti(); // arg3: function
@@ -28,16 +28,16 @@ index 0872cfce..fc23cc6e 100644
                  {
                      // Daguerreo/2nd Floor, LibrarianB, moving after Zidane says where is the book he searches
                      this.fieldmap.walkMesh.BGI_triSetActive(105U, 1U);
-@@ -164,7 +165,7 @@ public partial class EventEngine
+@@ -171,7 +172,7 @@ public partial class EventEngine
                  if (this.requestAcceptable(obj1, scriptLevel))
                  {
                      this.Request(obj1, scriptLevel, tagNumber, false);
 -                    if (mapNo == 262) // Evil Forest/Exit
 +                    if (effMapNo == 262) // Evil Forest/Exit
                      {
-                         this._geoTexAnim = this.GetObjUID(12).go.GetComponent<GeoTexAnim>();
+                         this._geoTexAnim = this.GetObjByUID(12).go.GetComponent<GeoTexAnim>();
                          if (obj1.sid == 10 && tagNumber == 12) // Zidane, yawning in front of tent
-@@ -206,7 +207,7 @@ public partial class EventEngine
+@@ -213,7 +214,7 @@ public partial class EventEngine
                      this.Request(obj1, scriptLevel, tagNumber, true);
                  else
                      this.stay();
@@ -46,7 +46,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      Int32 oeilvertPartyCount = 0;
                      Queue<Int32> missingMemberVar = new Queue<Int32>();
-@@ -279,21 +280,21 @@ public partial class EventEngine
+@@ -285,21 +286,21 @@ public partial class EventEngine
                  
                  if (isValid && po != null)
                  {
@@ -74,7 +74,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          if (posX == 1510 && (posZ == -2331 || posZ == -2231))
                          {
-@@ -308,80 +309,80 @@ public partial class EventEngine
+@@ -314,80 +315,80 @@ public partial class EventEngine
                              this.fieldmap.walkMesh.BGI_triSetActive(110U, 1U);
                          }
                      }
@@ -173,7 +173,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      FieldMapActorController actorController = po.go.GetComponent<FieldMapActorController>();
                      if (actorController != null && actorController.walkMesh != null)
-@@ -400,7 +401,7 @@ public partial class EventEngine
+@@ -406,7 +407,7 @@ public partial class EventEngine
                  Int16 minY = (Int16)this.getv2();
                  Int16 maxY = (Int16)this.getv2();
  
@@ -182,7 +182,7 @@ index 0872cfce..fc23cc6e 100644
                      minX = 544;
  
                  this.fieldmap.EBG_cameraSetViewport(camId, minX, maxX, minY, maxY);
-@@ -412,12 +413,12 @@ public partial class EventEngine
+@@ -418,12 +419,12 @@ public partial class EventEngine
                  Int32 uiFlags = this.getv1(); // arg2: UI flag list. 3: disable bubble tail 4: mognet format 5: hide window 7: ATE window 8: dialog window
                  this.SetFollow(this.gCur, this.gCur.winnum, uiFlags);
                  Int32 textID = this.getv2(); // arg3: text to display
@@ -190,23 +190,23 @@ index 0872cfce..fc23cc6e 100644
 +                if (effMapNo == 1757 && scCounter == 6740 && mapIndex == 30) // Iifa Tree/Outer Seal
                  {
                      this.stay();
-                     return 1;
+                     return EventEngine.FLOW_STATE_WAIT;
                  }
 -                if (mapNo == 1060) // Cleyra/Cathedral
 +                if (effMapNo == 1060) // Cleyra/Cathedral
                  {
-                     String lang = Localization.CurrentSymbol;
-                     if (lang == "JP")
-@@ -447,7 +448,7 @@ public partial class EventEngine
-                     if (remapDictionary != null && remapDictionary.ContainsKey(textID))
-                         textID = remapDictionary[textID];
+                     String symbol = Localization.CurrentSymbol;
+                     Int32 startDanceID = 262;
+@@ -441,7 +442,7 @@ public partial class EventEngine
+                     else if (textID == endDanceID) // End of the dancing scene
+                         HonoBehaviorSystem.FrameSkipEnabled = false;
                  }
 -                if (mapNo == 2172 && scCounter < 9100 && Localization.CurrentSymbol == "JP" && textID == 91 && this.gCur.sid == 1 && this.gCur.ip == 145 && EIcon.AIconMode == 0)
 +                if (effMapNo == 2172 && scCounter < 9100 && Localization.CurrentSymbol == "JP" && textID == 91 && this.gCur.sid == 1 && this.gCur.ip == 145 && EIcon.AIconMode == 0)
                  {
                      // L. Castle/Telescope
                      DialogManager.SelectChoice = 15;
-@@ -463,7 +464,7 @@ public partial class EventEngine
+@@ -457,7 +458,7 @@ public partial class EventEngine
                  Int32 uiFlags = this.getv1(); // arg2: UI flag list: 3: disable bubble tail 4: mognet format 5: hide window 7: ATE window 8: dialog window
                  this.SetFollow(this.gCur, this.gCur.winnum, uiFlags);
                  Int32 textID = this.getv2(); // arg3: text to display
@@ -214,17 +214,17 @@ index 0872cfce..fc23cc6e 100644
 +                if (effMapNo == 1060) // Cleyra/Cathedral
                  {
                      String symbol = Localization.CurrentSymbol;
-                     if (symbol == "JP")
-@@ -493,7 +494,7 @@ public partial class EventEngine
-                     if (remapDictionary != null && remapDictionary.ContainsKey(textID))
-                         textID = remapDictionary[textID];
+                     Int32 startDanceID = 262;
+@@ -475,7 +476,7 @@ public partial class EventEngine
+                     else if (textID == endDanceID) // End of the dancing scene
+                         HonoBehaviorSystem.FrameSkipEnabled = false;
                  }
 -                if (mapNo == 1757 && scCounter == 6740 && mapIndex == 30) // Iifa Tree/Outer Seal
 +                if (effMapNo == 1757 && scCounter == 6740 && mapIndex == 30) // Iifa Tree/Outer Seal
                  {
                      this.stay();
-                     return 1;
-@@ -567,7 +568,7 @@ public partial class EventEngine
+                     return EventEngine.FLOW_STATE_WAIT;
+@@ -549,7 +550,7 @@ public partial class EventEngine
              }
              case EBin.event_code_binary.WAITMES: // 0x54, "WaitWindow", "Wait until the window is closed"
              {
@@ -233,7 +233,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      // Iifa Tree/Outer Seal, Zidane, binary position of a line, maybe the one before Zidane's dialog "Alright. Let’s go!"
                      this.getv1();
-@@ -636,7 +637,7 @@ public partial class EventEngine
+@@ -618,7 +619,7 @@ public partial class EventEngine
                  Int32 cyan = this.getv1(); // 4 Cyan
                  Int32 magenta = this.getv1(); // 5 Magenta
                  Int32 yellow = this.getv1(); // 6 Yellow
@@ -242,7 +242,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      cyan = 81; magenta = 110; yellow = 121;
                  }
-@@ -657,49 +658,49 @@ public partial class EventEngine
+@@ -638,49 +639,49 @@ public partial class EventEngine
                  Int32 destX = this.getv2(); // arg1: destination X
                  Int32 destZ = this.getv2(); // arg2: destination Z
                  Boolean flag = false;
@@ -302,7 +302,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      if (po.sid == 3)
                      {
-@@ -713,7 +714,7 @@ public partial class EventEngine
+@@ -694,7 +695,7 @@ public partial class EventEngine
                      }
                      else if (po.sid == 4)
                      {
@@ -311,7 +311,7 @@ index 0872cfce..fc23cc6e 100644
                          {
                              if ((Double)(new Vector2(po.pos[0], po.pos[2]) - new Vector2((Single)destX, (Single)destZ)).sqrMagnitude > 100.0)
                                  flag = true;
-@@ -727,62 +728,62 @@ public partial class EventEngine
+@@ -708,62 +709,62 @@ public partial class EventEngine
                              flag = true;
                      }
                  }
@@ -386,16 +386,16 @@ index 0872cfce..fc23cc6e 100644
                  {
                      SettingUtils.FieldMapSettings fieldMapSettings = SettingUtils.fieldMapSettings;
                      destX = -3750;
-@@ -849,7 +850,7 @@ public partial class EventEngine
-                 Single y = -(Single)(this.getv2());
-                 Single z = (Single)this.getv2();
+@@ -830,7 +831,7 @@ public partial class EventEngine
+                 Single y = -this.getv2();
+                 Single z = this.getv2();
  
 -                if (mapNo == 1550 && ((po.sid == 18 && x == 1798f) || (po.sid == 2 && x == 1797f))) // Fix widescreen - Quina runs to eat Mog
 +                if (effMapNo == 1550 && ((po.sid == 18 && x == 1798f) || (po.sid == 2 && x == 1797f))) // Fix widescreen - Quina runs to eat Mog
                      x = 2800f;
  
-                 if (this.MoveToward_mixed(x, y, z, 2, (PosObj)null)) // arg1: destination in (X, Z, Y)
-@@ -878,7 +879,7 @@ public partial class EventEngine
+                 if (this.MoveToward_mixed(x, y, z, 2, null)) // arg1: destination in (X, Z, Y)
+@@ -859,7 +860,7 @@ public partial class EventEngine
              {
                  Int32 destX = this.getv2(); // 1st and arg2s: destination in (X, Z) format.
                  Int32 destZ = this.getv2();
@@ -404,7 +404,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      // Prima Vista/Interior, Marcus attacking King Leo as Cornelia (Garnet) moves to protect him
                      destX = -160;
-@@ -903,7 +904,7 @@ public partial class EventEngine
+@@ -884,7 +885,7 @@ public partial class EventEngine
              case EBin.event_code_binary.MSPEED: // 0x26, "SetWalkSpeed", "Change the walk speed"
              {
                  Byte walkSpeed = (Byte)this.getv1(); // arg1: speed (surely in unit/frame)
@@ -413,7 +413,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      String symbol = Localization.CurrentSymbol;
                      if (symbol == "US" || symbol == "JP")
-@@ -924,7 +925,7 @@ public partial class EventEngine
+@@ -905,7 +906,7 @@ public partial class EventEngine
                          }
                      }
                  }
@@ -422,7 +422,7 @@ index 0872cfce..fc23cc6e 100644
                      walkSpeed = 25;
                  actor.speed = walkSpeed;
                  return 0;
-@@ -944,7 +945,7 @@ public partial class EventEngine
+@@ -925,7 +926,7 @@ public partial class EventEngine
                      QuadPos quadPos = ((Quad)this.gCur).q[i];
                      quadPos.X = (Int16)this.getv2();
                      quadPos.Z = (Int16)this.getv2();
@@ -431,7 +431,7 @@ index 0872cfce..fc23cc6e 100644
                          quadPos.Z = (short)(-157);
                      polyNum--;
                      i++;
-@@ -999,7 +1000,7 @@ public partial class EventEngine
+@@ -980,7 +981,7 @@ public partial class EventEngine
              case EBin.event_code_binary.CC: // 0x2C, "DefinePlayerCharacter", "Apply the player's control over the entry's object"
              {
                  Actor activeActorByUid = this.getActiveActorByUID(this._context.controlUID);
@@ -440,7 +440,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      activeActorByUid.fieldMapActorController.isPlayer = false;
                      activeActorByUid.fieldMapActorController.gameObject.name = "obj" + activeActorByUid.uid;
-@@ -1100,36 +1101,36 @@ public partial class EventEngine
+@@ -1081,36 +1082,36 @@ public partial class EventEngine
              case EBin.event_code_binary.AIDLE: // 0x33, "SetStandAnimation", "Change the standing animation"
              {
                  actor.idle = (UInt16)this.getv2(); // arg1: animation ID
@@ -483,7 +483,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      this._geoTexAnim = actor.go.GetComponent<GeoTexAnim>();
                      if (actor.idle == 1044)
-@@ -1166,12 +1167,12 @@ public partial class EventEngine
+@@ -1147,12 +1148,12 @@ public partial class EventEngine
  
                  if (this.gMode == 1)
                  {
@@ -500,7 +500,7 @@ index 0872cfce..fc23cc6e 100644
                          angle = 1;
                      Vector3 eulerAngles2 = po.go.transform.localRotation.eulerAngles;
                      eulerAngles2.y = EventEngineUtils.ConvertFixedPointAngleToDegree((Int16)(angle << 4));
-@@ -1262,7 +1263,7 @@ public partial class EventEngine
+@@ -1243,7 +1244,7 @@ public partial class EventEngine
              }
              case EBin.event_code_binary.ASPEED: // 0x3E, "SetAnimationSpeed", "Set the current object's animation speed."
              {
@@ -509,7 +509,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      this.getv1();
                      return 0;
-@@ -1284,14 +1285,14 @@ public partial class EventEngine
+@@ -1275,14 +1276,14 @@ public partial class EventEngine
                      actor = (Actor)this.GetObj1(); // arg1: object's entry
                  Int32 anim = (UInt16)this.getv2(); // arg1/2: animation ID
  
@@ -526,7 +526,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      if (anim == 973 && actor.uid == 3)
                          anim = 975;
-@@ -1301,22 +1302,22 @@ public partial class EventEngine
+@@ -1292,22 +1293,22 @@ public partial class EventEngine
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue(anim));
                  if (this.gMode == 1)
                  {
@@ -553,7 +553,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          if (actor.uid == 19 && anim == 752) // Garnet shadow off when sitting
                          {
-@@ -1329,13 +1330,13 @@ public partial class EventEngine
+@@ -1320,13 +1321,13 @@ public partial class EventEngine
                              po.isShadowOff = true;
                          }
                      }
@@ -569,7 +569,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          FF9StateSystem.Settings.CallBoosterButtonFuntion(BoosterType.BattleAssistance, false);
                          FF9StateSystem.Settings.CallBoosterButtonFuntion(BoosterType.HighSpeedMode, false);
-@@ -1370,7 +1371,7 @@ public partial class EventEngine
+@@ -1361,7 +1362,7 @@ public partial class EventEngine
              case EBin.event_code_binary.ENDANIM: // 0x42, "StopAnimation", "Stop the character's animation."
              {
                  this.AnimStop(actor);
@@ -578,16 +578,16 @@ index 0872cfce..fc23cc6e 100644
                  {
                      ff9shadow.FF9ShadowOnField(po.uid);
                      po.isShadowOff = false;
-@@ -1385,7 +1386,7 @@ public partial class EventEngine
+@@ -1376,7 +1377,7 @@ public partial class EventEngine
                      this.DisposeObj(objByUid);
                  Int32 entry = this.getv1(); // arg1: entry (should be a one-function entry)
                  Seq seq = new Seq(entry, uid);
--                if (mapNo == 1610)
-+                if (effMapNo == 1610)
+-                if (mapNo == 1610) // Mdn. Sari/Cove
++                if (effMapNo == 1610) // Mdn. Sari/Cove
                  {
-                     po = (PosObj)this.GetObjUID(21);
+                     po = (PosObj)this.GetObjByUID(21);
                      if (po != null)
-@@ -1466,25 +1467,25 @@ public partial class EventEngine
+@@ -1456,25 +1457,25 @@ public partial class EventEngine
                  Int32 size = this.getv1(); // arg1: size for pathing
                  Int32 collRad = (Int32)(Byte)this.getv1(); // arg2: collision radius
                  Int32 talkRad = (Int32)(Byte)this.getv1(); // arg3: talk distance
@@ -621,25 +621,25 @@ index 0872cfce..fc23cc6e 100644
                      size = 25;
                  po.collRad = (Byte)collRad;
                  po.talkRad = (Byte)talkRad;
-@@ -1507,7 +1508,7 @@ public partial class EventEngine
+@@ -1497,7 +1498,7 @@ public partial class EventEngine
                  Int32 carryingUid = this.getv1(); // arg2: carrying object
                  Int32 bone_index = this.getv1(); // arg3: attachment point
  
 -                if (this.gMode == 1 && mapNo == 112 && po.model == 223 && po.uid == 3) // [DV] Fix the glasses in Alexandria's pub at the begin of the game // snouz: placed red mage's glass to DisableShadow (this code is never called for glass 6)
 +                if (this.gMode == 1 && effMapNo == 112 && po.model == 223 && po.uid == 3) // [DV] Fix the glasses in Alexandria's pub at the begin of the game // snouz: placed red mage's glass to DisableShadow (this code is never called for glass 6)
-                     geo.geoAttach(this.GetObjUID(3).go, this.GetObjUID(2).go, 13);
+                     geo.geoAttach(this.GetObjByUID(3).go, this.GetObjByUID(2).go, 13);
  
                  if (this.gMode == 1 || this.gMode == 3)
-@@ -1520,7 +1521,7 @@ public partial class EventEngine
+@@ -1510,7 +1511,7 @@ public partial class EventEngine
                      {
                          if (this.gMode == 1)
                          {
--                            if (this.gCur.sid == 8 && mapNo == 62 || this.gCur.sid == 2 && mapNo == 3010)
-+                            if (this.gCur.sid == 8 && effMapNo == 62 || this.gCur.sid == 2 && effMapNo == 3010)
+-                            if (this.gCur.sid == 8 && mapNo == 62 || this.gCur.sid == 2 && mapNo == 3010) // Theater, King Leo's sword attached to bone 19 instead of 14
++                            if (this.gCur.sid == 8 && effMapNo == 62 || this.gCur.sid == 2 && effMapNo == 3010) // Theater, King Leo's sword attached to bone 19 instead of 14
                                  bone_index = 19;
                              geo.geoAttach(attachedGo, carryingGo, bone_index);
                          }
-@@ -1560,7 +1561,7 @@ public partial class EventEngine
+@@ -1550,7 +1551,7 @@ public partial class EventEngine
                      if (attachedObj != null)
                      {
                          if (this.gMode == 1)
@@ -648,7 +648,7 @@ index 0872cfce..fc23cc6e 100644
                          else
                              geo.geoDetachInWorld(attachedObj);
                      }
-@@ -1647,7 +1648,7 @@ public partial class EventEngine
+@@ -1637,7 +1638,7 @@ public partial class EventEngine
                      actor = (Actor)this.GetObj1(); // arg1: object's entry
                  Int32 angle = this.getv1() << 4; // arg1/2: angle.0 faces south, 64 faces west, 128 faces north and 192 faces east
                  Int32 turnSpeed = this.getv1(); // arg2/3: turn speed (1 is slowest)
@@ -657,7 +657,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      Int32 num3 = 0;
                  }*/
-@@ -1677,7 +1678,7 @@ public partial class EventEngine
+@@ -1667,7 +1668,7 @@ public partial class EventEngine
                  Single dx = (Single)this.getv2(); // arg2: x movement
                  Single dy = (Single)this.getv2(); // arg3: y movement
                  Int16 dz = (Int16)this.getv2(); // arg4: depth, with higher value being further away from camera
@@ -666,7 +666,7 @@ index 0872cfce..fc23cc6e 100644
                      SmoothFrameUpdater_Field.Skip = 1;
                  this.fieldmap.EBG_overlayMove(overlayNdx, dx, dy, dz);
                  return 0;
-@@ -1697,7 +1698,7 @@ public partial class EventEngine
+@@ -1687,7 +1688,7 @@ public partial class EventEngine
                  Int32 overlayNdx = (Int32)this.getv1(); // arg1: background tile block
                  Boolean isActive = (Int32)this.getv1() != 0; // arg2: boolean show/ hide
  
@@ -674,8 +674,8 @@ index 0872cfce..fc23cc6e 100644
 +                if (effMapNo == 352 && scCounter == 2540 && overlayNdx == 0) // fix for anim and chest visible
                  {
                      this.fieldmap.EBG_animSetActive(0, isActive); // anim on -> becomes visible in Ultrawide
-                     Obj chest = this.GetObjUID(16); // chest obj 15 is ok, but 16 was forgotten
-@@ -1754,7 +1755,7 @@ public partial class EventEngine
+                     Obj chest = this.GetObjByUID(16); // chest obj 15 is ok, but 16 was forgotten
+@@ -1744,7 +1745,7 @@ public partial class EventEngine
              {
                  Int32 animID = this.getv1(); // arg1: background animation
                  Int32 startFrame = this.getv1(); // arg2: starting frame
@@ -684,7 +684,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      this.fieldmap.EBG_animAnimate(1, 0);
                      this.fieldmap.EBG_animSetFlags(1, 16);
-@@ -1774,7 +1775,7 @@ public partial class EventEngine
+@@ -1764,7 +1765,7 @@ public partial class EventEngine
              {
                  Int32 animNdx = this.getv1(); // arg1: background animation
                  Int32 frameRate = this.getv2(); // arg2: speed (256 = 1 tile/frame)
@@ -693,7 +693,7 @@ index 0872cfce..fc23cc6e 100644
                      frameRate = 320; // Prima Vista/Interior
                  this.fieldmap.EBG_animSetFrameRate(animNdx, frameRate);
                  return 0;
-@@ -1820,7 +1821,7 @@ public partial class EventEngine
+@@ -1810,7 +1811,7 @@ public partial class EventEngine
              case EBin.event_code_binary.FICON: // 0x68, "Bubble", "Display a speech bubble with a symbol inside over the head of player's character"
              {
                  BubbleUI.IconType bubbleType = (BubbleUI.IconType)this.getv1(); // arg1: bubble symbol
@@ -702,7 +702,7 @@ index 0872cfce..fc23cc6e 100644
                  {
                      if (this.gCur.uid == 24)
                          EIcon.PollFIcon(BubbleUI.IconType.ExclamationAndDuel);
-@@ -1844,7 +1845,7 @@ public partial class EventEngine
+@@ -1834,7 +1835,7 @@ public partial class EventEngine
                  UInt16 duration = (UInt16)this.getv1(); // arg3: movement duration
                  UInt32 sinusOrLinear = (UInt32)this.getv1(); // arg4: scrolling type (8 for sinusoidal, other values for linear interpolation).
                  this.fieldmap.EBG_scene2DScroll(destX, destY, duration, sinusOrLinear);
@@ -711,10 +711,10 @@ index 0872cfce..fc23cc6e 100644
                      SmoothFrameUpdater_Field.Skip = 1;
                  return 0;
              }
-@@ -1937,16 +1938,16 @@ public partial class EventEngine
+@@ -1927,16 +1928,16 @@ public partial class EventEngine
              {
                  Int32 newCamIdx = this.getv1(); // arg1: camera ID
-                 Obj player = this.GetObjUID(250);
+                 Obj player = this.GetObjByUID(250, GetObjectModIndex(this.gExec));
 -                if (player != null && player.cid == 4 && (mapNo == 153 || mapNo == 1214 || mapNo == 1806) && newCamIdx == 0) // Fix #493 - flapping camera
 +                if (player != null && player.cid == 4 && (effMapNo == 153 || effMapNo == 1214 || effMapNo == 1806) && newCamIdx == 0) // Fix #493 - flapping camera
                  {
@@ -723,15 +723,15 @@ index 0872cfce..fc23cc6e 100644
                          return 0;
                  }
                  this.fieldmap.SetCurrentCameraIndex(newCamIdx);
--                if (mapNo == 1205 && this.eBin.getVarManually(EBin.SC_COUNTER_SVR) == 4800 && this.eBin.getVarManually(6357) == 3)
-+                if (effMapNo == 1205 && this.eBin.getVarManually(EBin.SC_COUNTER_SVR) == 4800 && this.eBin.getVarManually(6357) == 3)
-                     this.SetActorPosition(this._fixThornPosObj, (Single)this._fixThornPosA, (Single)this._fixThornPosB, (Single)this._fixThornPosC);
--                if (mapNo == 3009 && this.gCur.uid == 17 && newCamIdx == 0)
-+                if (effMapNo == 3009 && this.gCur.uid == 17 && newCamIdx == 0)
-                 {
+-                if (mapNo == 1205 && this.eBin.getVarManually(EBin.SC_COUNTER_SVR) == 4800 && this.eBin.getVarManually(6357) == 3) // A. Castle/Chapel
++                if (effMapNo == 1205 && this.eBin.getVarManually(EBin.SC_COUNTER_SVR) == 4800 && this.eBin.getVarManually(6357) == 3) // A. Castle/Chapel
+                     this.SetActorPosition(this._fixThornPosObj, this._fixThornPosA, this._fixThornPosB, this._fixThornPosC);
+-                if (mapNo == 3009 && newCamIdx == 0 && EventEngineUtils.IsBlankInField3009(this, this.gCur)) // Ending/TH
++                if (effMapNo == 3009 && newCamIdx == 0 && EventEngineUtils.IsBlankInField3009(this, this.gCur)) // Ending/TH
                      EventEngine.resyncBGMSignal = 1;
-                     //Debug.Log((object)("SET resyncBGMSignal = " + (object)EventEngine.resyncBGMSignal));
-@@ -2039,9 +2040,9 @@ public partial class EventEngine
+                 return 0;
+             }
+@@ -2026,9 +2027,9 @@ public partial class EventEngine
                  // arg1: object flags. 1: show model 2: collision with player character 4: collision with NPC 8: disable talk 16: can't walk through by insisting 32: don't hide all 64: unknown/unused (can't change with this) 128: is turning (can't change with this)
                  Int32 cflag = (Int32)(Byte)this.getv1();
  
@@ -743,16 +743,16 @@ index 0872cfce..fc23cc6e 100644
                  {
                      this.StartCoroutine(this.DelayedCFLAG(this.gCur, cflag));
                      return 0;
-@@ -2134,7 +2135,7 @@ public partial class EventEngine
-                 if ((UnityEngine.Object)po.go != (UnityEngine.Object)null)
+@@ -2121,7 +2122,7 @@ public partial class EventEngine
+                 if (po.go != null)
                      geo.geoScaleSetXYZ(po.go, ratioX << 24 >> 18, ratioZ << 24 >> 18, ratioY << 24 >> 18);
                  po.scaley = (Byte)ratioZ;
--                if (mapNo == 576 && ((Int32)po.uid == 4 || (Int32)po.uid == 8 || ((Int32)po.uid == 9 || (Int32)po.uid == 10) || (Int32)po.uid == 11))
-+                if (effMapNo == 576 && ((Int32)po.uid == 4 || (Int32)po.uid == 8 || ((Int32)po.uid == 9 || (Int32)po.uid == 10) || (Int32)po.uid == 11))
+-                if (mapNo == 576 && (po.uid == 4 || po.uid == 8 || po.uid == 9 || po.uid == 10 || po.uid == 11)) // Lindblum/Festival, mini-models
++                if (effMapNo == 576 && (po.uid == 4 || po.uid == 8 || po.uid == 9 || po.uid == 10 || po.uid == 11)) // Lindblum/Festival, mini-models
                  {
                      this._geoTexAnim = po.go.GetComponent<GeoTexAnim>();
                      this._geoTexAnim.geoTexAnimStop(2);
-@@ -2152,15 +2153,15 @@ public partial class EventEngine
+@@ -2139,15 +2140,15 @@ public partial class EventEngine
                  Int32 destY = this.getv2();
                  if (this.gMode == 1 && po?.model != UInt16.MaxValue && po != null)
                  {
@@ -772,7 +772,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          // A. Castle/Chapel, Thorn's initial position (fix in some languages)
                          this._fixThornPosA = destX;
-@@ -2170,11 +2171,11 @@ public partial class EventEngine
+@@ -2157,11 +2158,11 @@ public partial class EventEngine
                          destX = 600;
                          destY = 9999;
                      }
@@ -787,7 +787,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          // Mdn. Sari/Kitchen, Cooked Fish and Stew Plate appearing on the foreground
                          Int32 counter = this.eBin.getVarManually(EBin.SC_COUNTER_SVR);
-@@ -2182,7 +2183,7 @@ public partial class EventEngine
+@@ -2169,7 +2170,7 @@ public partial class EventEngine
                          if ((po.model == 236 || po.model == 237) && counter >= 6640 && counter < 6690 && var9169 == 0)
                              destZ += 50000;
                      }
@@ -796,7 +796,7 @@ index 0872cfce..fc23cc6e 100644
                      {
                          if (po.uid == 9 && destX == -171 && destZ == 641 && destY == 1042
                          || po.uid == 128 && destX == -574 && destZ == 624 && destY == 903
-@@ -2192,17 +2193,17 @@ public partial class EventEngine
+@@ -2179,17 +2180,17 @@ public partial class EventEngine
                          || po.uid == 132 && destX == -689 && destZ == 621 && destY == 859)
                              gameObject.GetComponent<FieldMapActor>().SetRenderQueue(2000);
                      }
@@ -818,16 +818,16 @@ index 0872cfce..fc23cc6e 100644
                          geo.geoScaleSetXYZ(po.go, 66 << 24 >> 18, 66 << 24 >> 18, 66 << 24 >> 18);
                  }
                  this.SetActorPosition(po, destX, destZ, destY);
-@@ -2230,7 +2231,7 @@ public partial class EventEngine
+@@ -2218,7 +2219,7 @@ public partial class EventEngine
                      }
-                     this.sMapJumpX = (val * posX >> 8) + (Int32)quadPos4.X;
-                     this.sMapJumpZ = (val * posZ >> 8) + (Int32)quadPos4.Z;
--                    if (mapNo == 552 && (Int32)quadPos4.X == 1231 && ((Int32)quadPos4.Z == 1556 && (Int32)quadPos5.X == 1291) && (Int32)quadPos5.Z == 1376)
-+                    if (effMapNo == 552 && (Int32)quadPos4.X == 1231 && ((Int32)quadPos4.Z == 1556 && (Int32)quadPos5.X == 1291) && (Int32)quadPos5.Z == 1376)
+                     this.sMapJumpX = (val * dX >> 8) + vert1.X;
+                     this.sMapJumpZ = (val * dZ >> 8) + vert1.Z;
+-                    if (mapNo == 552 && vert1.X == 1231 && vert1.Z == 1556 && vert2.X == 1291 && vert2.Z == 1376)
++                    if (effMapNo == 552 && vert1.X == 1231 && vert1.Z == 1556 && vert2.X == 1291 && vert2.Z == 1376)
                      {
+                         // Lindblum/Main Street, Region22 (gate to Lindblum/B.D. Station)
                          this.sMapJumpX = 1226;
-                         this.sMapJumpZ = 1430;
-@@ -2266,7 +2267,7 @@ public partial class EventEngine
+@@ -2251,7 +2252,7 @@ public partial class EventEngine
              }
              case EBin.event_code_binary.MENUON: // 0xAA, "EnableMenu", "Enable menu access by the player."
              {
@@ -836,7 +836,7 @@ index 0872cfce..fc23cc6e 100644
                      return 0; // L. Castle/Telescope
                  EventInput.PSXCntlClearPadMask(0, EventInput.MenuControl);
                  PersistenSingleton<UIManager>.Instance.SetMenuControlEnable(true);
-@@ -2274,7 +2275,7 @@ public partial class EventEngine
+@@ -2259,7 +2260,7 @@ public partial class EventEngine
              }
              case EBin.event_code_binary.MENUOFF: // 0xAB, "DisableMenu", "Disable menu access by the player."
              {
@@ -845,7 +845,7 @@ index 0872cfce..fc23cc6e 100644
                      return 0; // L. Castle/Telescope
                  EventInput.PSXCntlSetPadMask(0, EventInput.MenuControl);
                  PersistenSingleton<UIManager>.Instance.SetMenuControlEnable(false);
-@@ -2459,13 +2460,13 @@ public partial class EventEngine
+@@ -2442,13 +2443,13 @@ public partial class EventEngine
                  po = (PosObj)this.GetObj1(); // arg1: model's entry
                  this._geoTexAnim = po.go.GetComponent<GeoTexAnim>();
                  Int32 textureAnim = this.getv1(); // arg2: texture animation ID
@@ -866,16 +866,16 @@ index 0872cfce..fc23cc6e 100644
                  {
                      if (textureAnim == 0)
                          textureAnim = 2;
-@@ -2506,7 +2507,7 @@ public partial class EventEngine
-                     arg3 = this.getv1();
+@@ -2498,7 +2499,7 @@ public partial class EventEngine
+                 }
  
                  FF9Snd.FF9Sound(soundCode, soundID, arg1, arg2, arg3);
--                if (mapNo == 2928)
-+                if (effMapNo == 2928)
+-                if (mapNo == 2928) // Hill of Despair
++                if (effMapNo == 2928) // Hill of Despair
                  {
                      if (soundID == 2786)
                      {
-@@ -2563,9 +2564,9 @@ public partial class EventEngine
+@@ -2555,9 +2556,9 @@ public partial class EventEngine
              {
                  Int32 triangleID = this.getv2(); // arg1: triangle ID
                  Int32 isActive = this.getv1(); // arg2: boolean enable/disable
@@ -887,7 +887,7 @@ index 0872cfce..fc23cc6e 100644
                      isActive = 1;
                  this.fieldmap.walkMesh.BGI_triSetActive((UInt32)triangleID, (UInt32)isActive);
                  return 0;
-@@ -2573,7 +2574,7 @@ public partial class EventEngine
+@@ -2565,7 +2566,7 @@ public partial class EventEngine
              case EBin.event_code_binary.BGI: // 0xA8, "SetPathing", "Change the pathing of the character"
              {
                  Int32 isPathingActive = this.getv1(); // arg1: boolean pathing on/off
@@ -896,12 +896,12 @@ index 0872cfce..fc23cc6e 100644
                      isPathingActive = 0;
                  if ((Int32)po.model != (Int32)UInt16.MaxValue)
                  {
-@@ -3203,7 +3204,7 @@ public partial class EventEngine
-                     ff9shadow.FF9ShadowOffField((Int32)po.uid);
+@@ -3247,7 +3248,7 @@ public partial class EventEngine
+                     ff9shadow.FF9ShadowOffField(po.uid);
                      po.isShadowOff = true;
  
 -                    if (mapNo == 112 && po.model == 223 && po.uid == 6) // intercept to force attach glass in alex pub
 +                    if (effMapNo == 112 && po.model == 223 && po.uid == 6) // intercept to force attach glass in alex pub
                      {
-                         GameObject attachedObjUnity = this.GetObjUID(6).go;
-                         GameObject targetObject = this.GetObjUID(4).go;
+                         GameObject attachedObjUnity = this.GetObjByUID(6).go;
+                         GameObject targetObject = this.GetObjByUID(4).go;

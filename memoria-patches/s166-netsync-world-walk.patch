@@ -1,5 +1,18 @@
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index 15bb699..163a912 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1421,6 +1421,8 @@
+     <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
+     <Compile Include="Memoria\Netsync\NetSyncWorldFollow.cs" /> <!-- [ff9mapkit netsync s165] E1: the world-map guest follow's pure core: the host pose read, the world id, the start gate, the live debounce, the landing frame and fix-ups, R3, R4, the dot rule and seam clamp, its proof -->
+     <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
++    <Compile Include="Memoria\Netsync\NetSyncWorldWalk.cs" /> <!-- [ff9mapkit netsync s166] world-map co-op rung 2's pure core: A0 the control-off kit-cell close over the stock-last-entry table; A1 the world trailer codec, the place byte, the lane, the host lines and the ghost's rules; A2 wire v15's books; A3 the sender, the receiver cache, the lane's end length, the world line and the bench host; A4 the ghost's call-site rules and the dot's source; W3b the pull's landing, the ghost's body model and mint world; its proof -->
++    <Compile Include="Memoria\Netsync\NetSyncWorldGhost.cs" /> <!-- [ff9mapkit netsync s166] A4: the world ghost (both roles): the lazy mint behind the strict gate and the walk set (W3b), the body my walker's model unless the peer's valid sample stands on my world, on foot, a world walker, the canonical ease and render map in its driver's LateUpdate, the ground probe, the shadow, the frame-follow clip, the backstops, its harness -->
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index fc5a8bc..b468944 100644
+index 2961a05..6f9358b 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -799,6 +799,14 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -17,8 +30,21 @@ index fc5a8bc..b468944 100644
      // [ff9mapkit s83 rev5] The F3 dialog bench's window pick, for the harness `netsync advance|choice`
      // verbs -- the same "frontmost open window" the menu buttons resolve, so a harness injection
      // targets exactly the window a human's click would.
+diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+index 168d483..53bc743 100644
+--- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
++++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+@@ -71,6 +71,8 @@ public class WMScriptDirector : HonoBehavior
+         Memoria.Netsync.NetSyncClient.Ensure();
+         Memoria.Netsync.NetSyncField.OnWorldLoadWorldFreeze();   // [ff9mapkit netsync s144] the freeze edge re-arms [ff9mapkit netsync s145] (a ~ menu release survives a world load: the next field load or the title ends it)
+         Memoria.Netsync.NetSyncWorldDot.HideNow();   // [ff9mapkit netsync s165] the partner dot's world-load backstop: WorldHUD outlives every world, so its panel must never re-show the last world's dot before the first DisplayMinimap (never throws)
++        Memoria.Netsync.NetSyncWorldGhost.HideNow(); // [ff9mapkit netsync s166] A4: the world ghost's world-load backstop beside the dot's (cached objects only, never the WMWorld singleton; the next show snaps; never throws)
++        Memoria.Netsync.NetSyncField.OnWorldLoadKitCell();   // [ff9mapkit netsync s166] A0: the kit-cell close's line re-arms per world load (never throws)
+         FPSManager.DelayMainLoop(Time.realtimeSinceStartup - loadStartTime);
+     }
+ 
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index e001134..08aecb9 100644
+index 86a946a..0d893a8 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -427,6 +427,51 @@ namespace Memoria.Harness
@@ -519,6 +545,18 @@ index e001134..08aecb9 100644
              sb.Append("}}");
          }
  
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index 6476247..bc4d661 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -6840,6 +6840,7 @@ namespace Memoria.Netsync
+             NetSyncSpeed.HarnessRelease();              // [ff9mapkit netsync s163] the speed mirror lever back to act, the bench host forgotten
+             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
+             NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
++            NetSyncClient.HarnessReleaseWorldWalk();    // [ff9mapkit netsync s166] the worldwalk levers back (A0: the kit-cell close acts)
+         }
+ 
+         // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index a0a0e96..abe9370 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -2130,6 +2168,172 @@ index a0a0e96..abe9370 100644
          {
              _gfOn = false;
              _gfWhy = why;
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
+index 430e2d5..63c8d62 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
+@@ -989,6 +989,15 @@ namespace Memoria.Netsync
+                     return ControlOnScriptKeys(keys, false)                     // [ff9mapkit netsync s144] the same mask, shared with the selftest
+                            | (NetSyncAteArmed.On ? NetSyncAte.TakeServe(reader, readMask, ee.gMode) : 0u);
+                 }
++                // [ff9mapkit netsync s166] A0 THE CONTROL-OFF KIT-CELL CLOSE (studies/world-coop/S166-DESIGN.md decision 19): on the world map,
++                // under the freeze, a control-off read by entry 0 (the kit's entrance cells) or by an entry beyond its stock dispatcher's last
++                // (kit 9011's boat and ferryman) loses every host-owned key -- s144's control-on world mask, the same set. Those reads carry no
++                // usercontrol term and run Field() or a scene themselves, so the pass below took a frozen guest in ALONE (s42's no-recovery
++                // class). Asked BEFORE the lock's branch: a closed reader takes neither the guest's own press nor the host's relayed one (the
++                // host's entrance reaches a world guest through the rejoin, never through its own copy's Field()). A field (one compare), a
++                // released guest, a stock reader, `worldwalk kitcell old` and any fault fall through to the branches below, unchanged.
++                if (ee.gMode == 3 && KitCellCloseHere(ee, keys, readMask, reader))
++                    return ControlOnScriptKeys(keys, true);
+                 if (NetSyncClient.ScriptKeyLockActive)
+                 {
+                     // [ff9mapkit netsync F3.3] R5: the host drives this poll. One line per reader per field when the
+@@ -1042,6 +1051,91 @@ namespace Memoria.Netsync
+             catch { }
+         }
+ 
++        // [ff9mapkit netsync s166] A0 THE CONTROL-OFF KIT-CELL CLOSE's live read (studies/world-coop/S166-DESIGN.md decision 19; the rule, its
++        // table and its proof: NetSyncWorldWalk.KitCellCloseRule). FilterScriptButtons' control-off branch asks it on the world map only (gMode 3),
++        // before the script-key lock's branch. true = mask the read with ControlOnScriptKeys(keys, true). It never throws: a fault passes the
++        // read exactly as s165 (false) and logs ONE line per process.
++        // THE WITNESS (`netsync.world.kitcell`, HarnessAgent.AppendWorldKitCell): `closed` counts the closed reads a host-owned key of the guest's
++        // would have satisfied (the read's own mask) -- the reads the close actually CHANGED; a closed read with no such key returns the bits it
++        // always did and counts nothing -- with that read's `last_sid` / `last_world`. Monotonic per process: read DELTAS. Under `kitcell old`
++        // nothing is closed, so nothing counts.
++        // THE LINE: once per world load and reader entry -- the latch re-arms at every world load (WMScriptDirector.HonoAwake ->
++        // OnWorldLoadKitCell; s144's world line, by contrast, never re-arms) and on any change of world id -- and the latch is tested BEFORE
++        // any string is built (a held Confirm reaches a KEY read every key tick). A world battle's return (s145's warm return) is a world load
++        // too, so the line may speak once more inside one visit: deliberate -- a prevMode gate (3 = back from a battle) would go SILENT on a
++        // save's own visit (JsonParser restores prevMode from the save), and an instrument errs loud. Decision 20's visit rule (s167, B3)
++        // is where a visit gets one definition for both books; `closed` counts every masked read either way.
++        internal static Boolean KitCellOld;                  // `worldwalk kitcell old`: CALIBRATION -- s165 exactly, no close (released with the harness)
++        public static Int32 HarnessKitCellClosed = 0;
++        public static Int32 HarnessKitCellLastSid = -1;      // -1 = none yet
++        public static Int32 HarnessKitCellLastWorld = -1;    // -1 = none yet
++        private static readonly UInt64[] _kitCellLogged = new UInt64[4];   // the line's latch: one bit per reader entry (Obj.sid is a Byte)
++        private static Int32 _kitCellLogWorld = -1;          // the world id the latch belongs to (-1 = re-armed)
++        private static Boolean _kitCellErrLogged;
++
++        internal static String HarnessKitCellLever { get { return KitCellOld ? "old" : "act"; } }
++
++        private static Boolean KitCellCloseHere(EventEngine ee, UInt32 keys, UInt32 readMask, Obj reader)
++        {
++            try
++            {
++                Int32 sid = reader != null ? reader.sid : -1;
++                Int32 world = FF9StateSystem.Common.FF9.wldMapNo;
++                // control: false -- the caller asks only after it found the control off (a control-on read is s144's mask's)
++                if (!NetSyncWorldWalk.KitCellCloseRule(ee.gMode, WorldFreezeNow, false, world, sid, KitCellOld))
++                    return false;
++                if ((keys & readMask & HostOwnedKeys) != 0)
++                {
++                    HarnessKitCellClosed++;
++                    HarnessKitCellLastSid = sid;
++                    HarnessKitCellLastWorld = world;
++                    LogKitCellCloseOnce(sid, world);
++                }
++                return true;
++            }
++            catch (Exception ex)
++            {
++                if (!_kitCellErrLogged)
++                {
++                    _kitCellErrLogged = true;    // once per process: never per-read error spam
++                    Log.Error("[NetSync] world kit-cell close faulted (the read passes as on s165): " + ex);
++                }
++                return false;
++            }
++        }
++
++        private static void LogKitCellCloseOnce(Int32 sid, Int32 world)
++        {
++            try
++            {
++                if (world != _kitCellLogWorld)
++                {
++                    _kitCellLogWorld = world;
++                    _kitCellLogged[0] = _kitCellLogged[1] = _kitCellLogged[2] = _kitCellLogged[3] = 0;
++                }
++                Int32 u = sid & 0xFF;          // no reader (-1) never reaches here: the rule never closes it
++                UInt64 bit = 1UL << (u & 63);
++                if ((_kitCellLogged[u >> 6] & bit) != 0)
++                    return;
++                _kitCellLogged[u >> 6] |= bit;
++                Log.Message("[NetSync] world kit-cell close: entry " + sid + " on world map " + world + " ("
++                            + (sid == 0 ? "entry 0: the kit's entrance cells" : "beyond the stock dispatcher's last entry " + NetSyncWorldWalk.StockLastEntry(world) + ": a kit object")
++                            + ") -- a control-off read of a host-owned key masked (following guest): the host drives; the guest rejoins at their next stop");
++            }
++            catch { }
++        }
++
++        // [ff9mapkit netsync s166] WMScriptDirector.HonoAwake (every world load, beside s165's dot backstop): the kit-cell line re-arms. Never throws.
++        public static void OnWorldLoadKitCell()
++        {
++            try
++            {
++                _kitCellLogWorld = -1;
++                _kitCellLogged[0] = _kitCellLogged[1] = _kitCellLogged[2] = _kitCellLogged[3] = 0;
++            }
++            catch { }
++        }
++
+         // THE HOST-OWNED KEYS (EventInput.cs physical + logical decision buttons): a locked guest's control-off script
+         // polls take these from the host only. Directions, the shoulders/triggers and Start stay the guest's own.
+         public const UInt32 HostOwnedKeys = EventInput.Select | EventInput.Triangle | EventInput.Circle | EventInput.Cross
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
+index 0c29d51..8983708 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
+@@ -79,8 +79,11 @@ namespace Memoria.Netsync
+             _path = "/sess/" + code + "?role=" + role;
+             // keepalive sentinel so the peer always receives traffic (field 65535 -> filtered as "not here"),
+             // which keeps the ReceiveTimeout dead-peer detection honest even before we first enter the field.
++            // [ff9mapkit netsync s166] A2: built WITH decision 4's trailer (every v15 frame carries one): tfmt 1, my caps, place 0, the world
++            // block zeroed (NetSyncWire.KeepaliveTrailer, through A1's codec) -- its s157 record byte for byte as before
+             _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
+-                           NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0)));   // [ff9mapkit netsync s157] frameN 0: no frame
++                           NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0,   // [ff9mapkit netsync s157] frameN 0: no frame
++                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps()))));   // [ff9mapkit netsync s166] A2
+         }
+ 
+         public void Start()
+@@ -103,6 +106,14 @@ namespace Memoria.Netsync
+                            NetSyncWire.BuildPosPayload(field, anim, model, meshVis, loco, pos, rot, animFrame, frameN)));
+         }
+ 
++        // [ff9mapkit netsync s166] A2: + decision 4's trailer after the s157 record (NetSyncWire.BuildPosPayload's 10-arg build; null = none)
++        public void SetLocal(Int32 field, UInt16 anim, UInt16 model, UInt16 meshVis, Byte loco, Vector3 pos, Quaternion rot,
++                             Byte animFrame, Byte frameN, Byte[] trailer)
++        {
++            _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
++                           NetSyncWire.BuildPosPayload(field, anim, model, meshVis, loco, pos, rot, animFrame, frameN, trailer)));
++        }
++
+         public void SetLocalBattle(Byte[] payload)
+         {
+             _frames.SetBattle(payload != null ? NetSyncWire.BuildFrame(NetSyncWire.TypeBattle, payload) : null);
+@@ -359,6 +370,9 @@ namespace Memoria.Netsync
+                     // NetSyncSocket's read loop (explicit log + disconnect on a version mismatch), this
+                     // transport gives no signal -- a v-mismatch over the relay looks like a session that
+                     // never pairs. Check both machines' DLL versions before debugging "no sync" here.
++                    // [ff9mapkit netsync s166] A2: no longer silent -- a frame of another wire (the right magic, another version) is BOOKED
++                    // (NetSyncWirePeer: counted, decision 3's line once per process and version, the words' state); the frame is still dropped
++                    // and the link stays up. Anything else that fails here is ignored as before.
+                     Byte type;
+                     Int32 flen;
+                     if (NetSyncWire.TryParseHeader(payload, out type, out flen) &&
+@@ -367,8 +381,11 @@ namespace Memoria.Netsync
+                         Byte[] body = new Byte[flen];
+                         if (flen > 0)
+                             Array.Copy(payload, NetSyncWire.HeaderSize, body, 0, flen);
++                        NetSyncWirePeer.NoteMine();          // [ff9mapkit netsync s166] A2: a frame of my own wire (the words' state clears)
+                         _frames.Accept(type, body);
+                     }
++                    else
++                        NetSyncWirePeer.NoteRefused(payload);   // [ff9mapkit netsync s166] A2: counts only another wire (WireOther)
+                 }
+                 // (fragmented frames ignored -- our own sends are always single unfragmented frames)
+             }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
 index 6797055..a282956 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
@@ -2546,210 +2750,84 @@ index 6797055..a282956 100644
                      Byte[] payload = new Byte[len];
                      if (len > 0 && !ReadFull(stream, payload, len))
                          break;
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-index 0c29d51..8983708 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-@@ -79,8 +79,11 @@ namespace Memoria.Netsync
-             _path = "/sess/" + code + "?role=" + role;
-             // keepalive sentinel so the peer always receives traffic (field 65535 -> filtered as "not here"),
-             // which keeps the ReceiveTimeout dead-peer detection honest even before we first enter the field.
-+            // [ff9mapkit netsync s166] A2: built WITH decision 4's trailer (every v15 frame carries one): tfmt 1, my caps, place 0, the world
-+            // block zeroed (NetSyncWire.KeepaliveTrailer, through A1's codec) -- its s157 record byte for byte as before
-             _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
--                           NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0)));   // [ff9mapkit netsync s157] frameN 0: no frame
-+                           NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0,   // [ff9mapkit netsync s157] frameN 0: no frame
-+                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps()))));   // [ff9mapkit netsync s166] A2
-         }
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
+index e84a8e1..295891a 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
+@@ -33,6 +33,12 @@ namespace Memoria.Netsync
+     //                 world line back byte for byte (the s144 regression legs judge it on a New Game, minimap off).
+     //   THE PROOF     SelfTest: "world dot selftest: OK (N rows, M mutants)" -- this file's own call-site rules (who, the depth slot, the alpha,
+     //                 the scale, the hint, the census colour). DotRule and the clamp are E1's, proven in "world follow selftest".
++    //   THE SOURCE    [ff9mapkit netsync s166] A4 (S166-DESIGN.md decision 12, the owner 2026-11-02): the dot's position and facing come from the
++    //                 host's TRAILER (decision 4: 53-80, x / z and the rotation's yaw) whenever its caps carry b0 and its world block is valid
++    //                 (NetSyncWorldWalk.DotSourceRule over NetSyncClient.WorldPeerLatest) -- section 0's anchor stops while the host rides, so the
++    //                 s165 dot stood still -- and from section 0 exactly as s165 otherwise (an s165 host, a capless v15 peer, a host in a diorama
++    //                 or a load). DotRule's order and terms, the look and the edge are s165's; `worldwalk dot section0` = s165's source exactly.
++    //                 The source and the pose drawn are the harness's (`netsync.world.dot.src`); the rules' rows ride "world walk selftest".
+     // Main thread only. Nothing here throws into the frame: every entry catches, counts the fault and logs ONE line per process.
+     internal static class NetSyncWorldDot
+     {
+@@ -51,6 +57,7 @@ namespace Memoria.Netsync
  
-         public void Start()
-@@ -103,6 +106,14 @@ namespace Memoria.Netsync
-                            NetSyncWire.BuildPosPayload(field, anim, model, meshVis, loco, pos, rot, animFrame, frameN)));
-         }
+         // ================================================================ the levers and the live object
+         internal static Boolean LeverOff;               // `worldfollow dot off`: CALIBRATION -- a WANTED dot hidden (its position rows stay)
++        internal static Boolean SourceSection0;         // [ff9mapkit netsync s166] A4 `worldwalk dot section0`: CALIBRATION -- s165's source exactly (decision 12)
+         private static GameObject _go;                  // the minted dot (Unity's null: never minted, or destroyed under us -- then re-minted)
+         private static UISprite _sprite;                // ...its sprite
+         private static Boolean _overDonor;              // ...drawn ABOVE the arrow: DepthSlotRule found no free slot under it
+@@ -66,6 +73,8 @@ namespace Memoria.Netsync
+         private static Int32 _placeFrame;
+         private static Single _rawSx, _rawSy, _px, _py, _rot, _ownPx, _ownPy, _screenX, _screenY;
+         private static Boolean _edge;
++        private static Boolean _srcTrailer;             // [ff9mapkit netsync s166] A4 decision 12: the last placement read the host's trailer (else section 0)
++        private static Single _srcX, _srcZ, _srcFace;   // [ff9mapkit netsync s166] ...and the pose it drew (canonical x / z, the facing in degrees)
  
-+        // [ff9mapkit netsync s166] A2: + decision 4's trailer after the s157 record (NetSyncWire.BuildPosPayload's 10-arg build; null = none)
-+        public void SetLocal(Int32 field, UInt16 anim, UInt16 model, UInt16 meshVis, Byte loco, Vector3 pos, Quaternion rot,
-+                             Byte animFrame, Byte frameN, Byte[] trailer)
-+        {
-+            _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
-+                           NetSyncWire.BuildPosPayload(field, anim, model, meshVis, loco, pos, rot, animFrame, frameN, trailer)));
-+        }
-+
-         public void SetLocalBattle(Byte[] payload)
-         {
-             _frames.SetBattle(payload != null ? NetSyncWire.BuildFrame(NetSyncWire.TypeBattle, payload) : null);
-@@ -359,6 +370,9 @@ namespace Memoria.Netsync
-                     // NetSyncSocket's read loop (explicit log + disconnect on a version mismatch), this
-                     // transport gives no signal -- a v-mismatch over the relay looks like a session that
-                     // never pairs. Check both machines' DLL versions before debugging "no sync" here.
-+                    // [ff9mapkit netsync s166] A2: no longer silent -- a frame of another wire (the right magic, another version) is BOOKED
-+                    // (NetSyncWirePeer: counted, decision 3's line once per process and version, the words' state); the frame is still dropped
-+                    // and the link stays up. Anything else that fails here is ignored as before.
-                     Byte type;
-                     Int32 flen;
-                     if (NetSyncWire.TryParseHeader(payload, out type, out flen) &&
-@@ -367,8 +381,11 @@ namespace Memoria.Netsync
-                         Byte[] body = new Byte[flen];
-                         if (flen > 0)
-                             Array.Copy(payload, NetSyncWire.HeaderSize, body, 0, flen);
-+                        NetSyncWirePeer.NoteMine();          // [ff9mapkit netsync s166] A2: a frame of my own wire (the words' state clears)
-                         _frames.Accept(type, body);
-                     }
-+                    else
-+                        NetSyncWirePeer.NoteRefused(payload);   // [ff9mapkit netsync s166] A2: counts only another wire (WireOther)
+         // the donor's census (the mint's; `census` null until then)
+         private static Boolean _census;
+@@ -192,16 +201,26 @@ namespace Memoria.Netsync
+                         Hide();
+                     return;
                  }
-                 // (fragmented frames ignored -- our own sends are always single unfragmented frames)
-             }
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-index 430e2d5..63c8d62 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-@@ -989,6 +989,15 @@ namespace Memoria.Netsync
-                     return ControlOnScriptKeys(keys, false)                     // [ff9mapkit netsync s144] the same mask, shared with the selftest
-                            | (NetSyncAteArmed.On ? NetSyncAte.TakeServe(reader, readMask, ee.gMode) : 0u);
-                 }
-+                // [ff9mapkit netsync s166] A0 THE CONTROL-OFF KIT-CELL CLOSE (studies/world-coop/S166-DESIGN.md decision 19): on the world map,
-+                // under the freeze, a control-off read by entry 0 (the kit's entrance cells) or by an entry beyond its stock dispatcher's last
-+                // (kit 9011's boat and ferryman) loses every host-owned key -- s144's control-on world mask, the same set. Those reads carry no
-+                // usercontrol term and run Field() or a scene themselves, so the pass below took a frozen guest in ALONE (s42's no-recovery
-+                // class). Asked BEFORE the lock's branch: a closed reader takes neither the guest's own press nor the host's relayed one (the
-+                // host's entrance reaches a world guest through the rejoin, never through its own copy's Field()). A field (one compare), a
-+                // released guest, a stock reader, `worldwalk kitcell old` and any fault fall through to the branches below, unchanged.
-+                if (ee.gMode == 3 && KitCellCloseHere(ee, keys, readMask, reader))
-+                    return ControlOnScriptKeys(keys, true);
-                 if (NetSyncClient.ScriptKeyLockActive)
-                 {
-                     // [ff9mapkit netsync F3.3] R5: the host drives this poll. One line per reader per field when the
-@@ -1042,6 +1051,91 @@ namespace Memoria.Netsync
-             catch { }
-         }
++                // [ff9mapkit netsync s166] A4 decision 12: the pose drawn -- the host's live trailer pose while its caps carry b0 and its block is
++                // valid, else section 0's, exactly as s165 drew it (DotRule above judged section 0 and is untouched)
++                NetSyncWorldWalk.WorldTrailer live = NetSyncClient.WorldPeerLatest;
++                Boolean fromTrailer = NetSyncWorldWalk.DotSourceRule(SourceSection0, live);   // [ff9mapkit netsync s166] A4
++                Single hx = fromTrailer ? live.X : host.X, hz = fromTrailer ? live.Z : host.Z;   // [ff9mapkit netsync s166] A4
++                Single face = fromTrailer ? NetSyncWorldWalk.YawOfRotation(live.Rot) : host.Yaw;   // [ff9mapkit netsync s166] A4: degrees, for the harness
+                 // the placement, on the guest's OWN map image (ff9.w_naviGetPos branches on my w_naviMapno; its mode argument is unread)
+                 Single rx, ry, wx = 0f, wy = 0f;
+-                ff9.w_naviGetPos(host.X, host.Z, out rx, out ry, 1);
+-                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, host.X);
++                ff9.w_naviGetPos(hx, hz, out rx, out ry, 1);   // [ff9mapkit netsync s166] A4: the source's pose (s165: host.X, host.Z)
++                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, hx);   // [ff9mapkit netsync s166] A4
+                 if (tried)
+-                    ff9.w_naviGetPos(host.X + NetSyncWorldFollow.WorldWidth, host.Z, out wx, out wy, 1);
++                    ff9.w_naviGetPos(hx + NetSyncWorldFollow.WorldWidth, hz, out wx, out wy, 1);   // [ff9mapkit netsync s166] A4
+                 Single sx, sy;
+                 Boolean edge = NetSyncWorldFollow.MapPointRule(tried, rx, ry, wx, wy, out sx, out sy);
+                 Vector3 local = new Vector3((Single)image.width * sx, (Single)image.height * sy, 0f);
+-                Single rot = NetSyncWorldFollow.DotRotationDeg(host.YawByte);
++                Single rot = fromTrailer ? NetSyncWorldWalk.DotRotationOfYaw(face) : NetSyncWorldFollow.DotRotationDeg(host.YawByte);   // [ff9mapkit netsync s166] A4 (s165: section 0's byte)
++                _srcTrailer = fromTrailer;               // [ff9mapkit netsync s166] A4
++                _srcX = hx;                              // [ff9mapkit netsync s166] A4
++                _srcZ = hz;                              // [ff9mapkit netsync s166] A4
++                _srcFace = face;                         // [ff9mapkit netsync s166] A4
+                 Vector3 own = pointer.transform.localPosition;      // the stock arrow as last laid out (the previous frame's: this hook runs first)
+                 _rawSx = rx;
+                 _rawSy = ry;
+@@ -478,6 +497,12 @@ namespace Memoria.Netsync
+         internal static Single HarnessOwnPy { get { return _ownPy; } }
+         internal static Single HarnessScreenX { get { return _screenX; } }
+         internal static Single HarnessScreenY { get { return _screenY; } }
++        // [ff9mapkit netsync s166] A4 decision 12: the last placement's source ("trailer" | "section0") and the pose it drew; the lever as set
++        internal static String HarnessSrc { get { return _srcTrailer ? "trailer" : "section0"; } }
++        internal static String HarnessSrcLever { get { return SourceSection0 ? "section0" : "trailer"; } }
++        internal static Single HarnessSrcX { get { return _srcX; } }
++        internal static Single HarnessSrcZ { get { return _srcZ; } }
++        internal static Single HarnessSrcFace { get { return _srcFace; } }
  
-+        // [ff9mapkit netsync s166] A0 THE CONTROL-OFF KIT-CELL CLOSE's live read (studies/world-coop/S166-DESIGN.md decision 19; the rule, its
-+        // table and its proof: NetSyncWorldWalk.KitCellCloseRule). FilterScriptButtons' control-off branch asks it on the world map only (gMode 3),
-+        // before the script-key lock's branch. true = mask the read with ControlOnScriptKeys(keys, true). It never throws: a fault passes the
-+        // read exactly as s165 (false) and logs ONE line per process.
-+        // THE WITNESS (`netsync.world.kitcell`, HarnessAgent.AppendWorldKitCell): `closed` counts the closed reads a host-owned key of the guest's
-+        // would have satisfied (the read's own mask) -- the reads the close actually CHANGED; a closed read with no such key returns the bits it
-+        // always did and counts nothing -- with that read's `last_sid` / `last_world`. Monotonic per process: read DELTAS. Under `kitcell old`
-+        // nothing is closed, so nothing counts.
-+        // THE LINE: once per world load and reader entry -- the latch re-arms at every world load (WMScriptDirector.HonoAwake ->
-+        // OnWorldLoadKitCell; s144's world line, by contrast, never re-arms) and on any change of world id -- and the latch is tested BEFORE
-+        // any string is built (a held Confirm reaches a KEY read every key tick). A world battle's return (s145's warm return) is a world load
-+        // too, so the line may speak once more inside one visit: deliberate -- a prevMode gate (3 = back from a battle) would go SILENT on a
-+        // save's own visit (JsonParser restores prevMode from the save), and an instrument errs loud. Decision 20's visit rule (s167, B3)
-+        // is where a visit gets one definition for both books; `closed` counts every masked read either way.
-+        internal static Boolean KitCellOld;                  // `worldwalk kitcell old`: CALIBRATION -- s165 exactly, no close (released with the harness)
-+        public static Int32 HarnessKitCellClosed = 0;
-+        public static Int32 HarnessKitCellLastSid = -1;      // -1 = none yet
-+        public static Int32 HarnessKitCellLastWorld = -1;    // -1 = none yet
-+        private static readonly UInt64[] _kitCellLogged = new UInt64[4];   // the line's latch: one bit per reader entry (Obj.sid is a Byte)
-+        private static Int32 _kitCellLogWorld = -1;          // the world id the latch belongs to (-1 = re-armed)
-+        private static Boolean _kitCellErrLogged;
-+
-+        internal static String HarnessKitCellLever { get { return KitCellOld ? "old" : "act"; } }
-+
-+        private static Boolean KitCellCloseHere(EventEngine ee, UInt32 keys, UInt32 readMask, Obj reader)
-+        {
-+            try
-+            {
-+                Int32 sid = reader != null ? reader.sid : -1;
-+                Int32 world = FF9StateSystem.Common.FF9.wldMapNo;
-+                // control: false -- the caller asks only after it found the control off (a control-on read is s144's mask's)
-+                if (!NetSyncWorldWalk.KitCellCloseRule(ee.gMode, WorldFreezeNow, false, world, sid, KitCellOld))
-+                    return false;
-+                if ((keys & readMask & HostOwnedKeys) != 0)
-+                {
-+                    HarnessKitCellClosed++;
-+                    HarnessKitCellLastSid = sid;
-+                    HarnessKitCellLastWorld = world;
-+                    LogKitCellCloseOnce(sid, world);
-+                }
-+                return true;
-+            }
-+            catch (Exception ex)
-+            {
-+                if (!_kitCellErrLogged)
-+                {
-+                    _kitCellErrLogged = true;    // once per process: never per-read error spam
-+                    Log.Error("[NetSync] world kit-cell close faulted (the read passes as on s165): " + ex);
-+                }
-+                return false;
-+            }
-+        }
-+
-+        private static void LogKitCellCloseOnce(Int32 sid, Int32 world)
-+        {
-+            try
-+            {
-+                if (world != _kitCellLogWorld)
-+                {
-+                    _kitCellLogWorld = world;
-+                    _kitCellLogged[0] = _kitCellLogged[1] = _kitCellLogged[2] = _kitCellLogged[3] = 0;
-+                }
-+                Int32 u = sid & 0xFF;          // no reader (-1) never reaches here: the rule never closes it
-+                UInt64 bit = 1UL << (u & 63);
-+                if ((_kitCellLogged[u >> 6] & bit) != 0)
-+                    return;
-+                _kitCellLogged[u >> 6] |= bit;
-+                Log.Message("[NetSync] world kit-cell close: entry " + sid + " on world map " + world + " ("
-+                            + (sid == 0 ? "entry 0: the kit's entrance cells" : "beyond the stock dispatcher's last entry " + NetSyncWorldWalk.StockLastEntry(world) + ": a kit object")
-+                            + ") -- a control-off read of a host-owned key masked (following guest): the host drives; the guest rejoins at their next stop");
-+            }
-+            catch { }
-+        }
-+
-+        // [ff9mapkit netsync s166] WMScriptDirector.HonoAwake (every world load, beside s165's dot backstop): the kit-cell line re-arms. Never throws.
-+        public static void OnWorldLoadKitCell()
-+        {
-+            try
-+            {
-+                _kitCellLogWorld = -1;
-+                _kitCellLogged[0] = _kitCellLogged[1] = _kitCellLogged[2] = _kitCellLogged[3] = 0;
-+            }
-+            catch { }
-+        }
-+
-         // THE HOST-OWNED KEYS (EventInput.cs physical + logical decision buttons): a locked guest's control-off script
-         // polls take these from the host only. Directions, the shoulders/triggers and Start stay the guest's own.
-         public const UInt32 HostOwnedKeys = EventInput.Select | EventInput.Triangle | EventInput.Circle | EventInput.Cross
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index 6476247..bc4d661 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -6840,6 +6840,7 @@ namespace Memoria.Netsync
-             NetSyncSpeed.HarnessRelease();              // [ff9mapkit netsync s163] the speed mirror lever back to act, the bench host forgotten
-             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
-             NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
-+            NetSyncClient.HarnessReleaseWorldWalk();    // [ff9mapkit netsync s166] the worldwalk levers back (A0: the kit-cell close acts)
-         }
- 
-         // ============================================================================ harness surface (s143)
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 25b2319..afbc61c 100644
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1412,6 +1412,8 @@
-     <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
-     <Compile Include="Memoria\Netsync\NetSyncWorldFollow.cs" /> <!-- [ff9mapkit netsync s165] E1: the world-map guest follow's pure core: the host pose read, the world id, the start gate, the live debounce, the landing frame and fix-ups, R3, R4, the dot rule and seam clamp, its proof -->
-     <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
-+    <Compile Include="Memoria\Netsync\NetSyncWorldWalk.cs" /> <!-- [ff9mapkit netsync s166] world-map co-op rung 2's pure core: A0 the control-off kit-cell close over the stock-last-entry table; A1 the world trailer codec, the place byte, the lane, the host lines and the ghost's rules; A2 wire v15's books; A3 the sender, the receiver cache, the lane's end length, the world line and the bench host; A4 the ghost's call-site rules and the dot's source; W3b the pull's landing, the ghost's body model and mint world; its proof -->
-+    <Compile Include="Memoria\Netsync\NetSyncWorldGhost.cs" /> <!-- [ff9mapkit netsync s166] A4: the world ghost (both roles): the lazy mint behind the strict gate and the walk set (W3b), the body my walker's model unless the peer's valid sample stands on my world, on foot, a world walker, the canonical ease and render map in its driver's LateUpdate, the ground probe, the shadow, the frame-follow clip, the backstops, its harness -->
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
-diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 2d258bd..5b6caa8 100644
---- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-+++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-@@ -71,6 +71,8 @@ public class WMScriptDirector : HonoBehavior
-         Memoria.Netsync.NetSyncClient.Ensure();
-         Memoria.Netsync.NetSyncField.OnWorldLoadWorldFreeze();   // [ff9mapkit netsync s144] the freeze edge re-arms [ff9mapkit netsync s145] (a ~ menu release survives a world load: the next field load or the title ends it)
-         Memoria.Netsync.NetSyncWorldDot.HideNow();   // [ff9mapkit netsync s165] the partner dot's world-load backstop: WorldHUD outlives every world, so its panel must never re-show the last world's dot before the first DisplayMinimap (never throws)
-+        Memoria.Netsync.NetSyncWorldGhost.HideNow(); // [ff9mapkit netsync s166] A4: the world ghost's world-load backstop beside the dot's (cached objects only, never the WMWorld singleton; the next show snaps; never throws)
-+        Memoria.Netsync.NetSyncField.OnWorldLoadKitCell();   // [ff9mapkit netsync s166] A0: the kit-cell close's line re-arms per world load (never throws)
-         FPSManager.DelayMainLoop(Time.realtimeSinceStartup - loadStartTime);
-     }
- 
+         internal static Int32 HarnessFrames { get { return _frames; } }
+         internal static Int32 HarnessShows { get { return _shows; } }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldFollow.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldFollow.cs
 index befd4cb..f2c90a7 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldFollow.cs
@@ -2951,84 +3029,844 @@ index befd4cb..f2c90a7 100644
                      caught++;
                  }
                  detail = rows + " rows, " + caught + " mutants";
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
-index e84a8e1..295891a 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
-@@ -33,6 +33,12 @@ namespace Memoria.Netsync
-     //                 world line back byte for byte (the s144 regression legs judge it on a New Game, minimap off).
-     //   THE PROOF     SelfTest: "world dot selftest: OK (N rows, M mutants)" -- this file's own call-site rules (who, the depth slot, the alpha,
-     //                 the scale, the hint, the census colour). DotRule and the clamp are E1's, proven in "world follow selftest".
-+    //   THE SOURCE    [ff9mapkit netsync s166] A4 (S166-DESIGN.md decision 12, the owner 2026-11-02): the dot's position and facing come from the
-+    //                 host's TRAILER (decision 4: 53-80, x / z and the rotation's yaw) whenever its caps carry b0 and its world block is valid
-+    //                 (NetSyncWorldWalk.DotSourceRule over NetSyncClient.WorldPeerLatest) -- section 0's anchor stops while the host rides, so the
-+    //                 s165 dot stood still -- and from section 0 exactly as s165 otherwise (an s165 host, a capless v15 peer, a host in a diorama
-+    //                 or a load). DotRule's order and terms, the look and the edge are s165's; `worldwalk dot section0` = s165's source exactly.
-+    //                 The source and the pose drawn are the harness's (`netsync.world.dot.src`); the rules' rows ride "world walk selftest".
-     // Main thread only. Nothing here throws into the frame: every entry catches, counts the fault and logs ONE line per process.
-     internal static class NetSyncWorldDot
-     {
-@@ -51,6 +57,7 @@ namespace Memoria.Netsync
- 
-         // ================================================================ the levers and the live object
-         internal static Boolean LeverOff;               // `worldfollow dot off`: CALIBRATION -- a WANTED dot hidden (its position rows stay)
-+        internal static Boolean SourceSection0;         // [ff9mapkit netsync s166] A4 `worldwalk dot section0`: CALIBRATION -- s165's source exactly (decision 12)
-         private static GameObject _go;                  // the minted dot (Unity's null: never minted, or destroyed under us -- then re-minted)
-         private static UISprite _sprite;                // ...its sprite
-         private static Boolean _overDonor;              // ...drawn ABOVE the arrow: DepthSlotRule found no free slot under it
-@@ -66,6 +73,8 @@ namespace Memoria.Netsync
-         private static Int32 _placeFrame;
-         private static Single _rawSx, _rawSy, _px, _py, _rot, _ownPx, _ownPy, _screenX, _screenY;
-         private static Boolean _edge;
-+        private static Boolean _srcTrailer;             // [ff9mapkit netsync s166] A4 decision 12: the last placement read the host's trailer (else section 0)
-+        private static Single _srcX, _srcZ, _srcFace;   // [ff9mapkit netsync s166] ...and the pose it drew (canonical x / z, the facing in degrees)
- 
-         // the donor's census (the mint's; `census` null until then)
-         private static Boolean _census;
-@@ -192,16 +201,26 @@ namespace Memoria.Netsync
-                         Hide();
-                     return;
-                 }
-+                // [ff9mapkit netsync s166] A4 decision 12: the pose drawn -- the host's live trailer pose while its caps carry b0 and its block is
-+                // valid, else section 0's, exactly as s165 drew it (DotRule above judged section 0 and is untouched)
-+                NetSyncWorldWalk.WorldTrailer live = NetSyncClient.WorldPeerLatest;
-+                Boolean fromTrailer = NetSyncWorldWalk.DotSourceRule(SourceSection0, live);   // [ff9mapkit netsync s166] A4
-+                Single hx = fromTrailer ? live.X : host.X, hz = fromTrailer ? live.Z : host.Z;   // [ff9mapkit netsync s166] A4
-+                Single face = fromTrailer ? NetSyncWorldWalk.YawOfRotation(live.Rot) : host.Yaw;   // [ff9mapkit netsync s166] A4: degrees, for the harness
-                 // the placement, on the guest's OWN map image (ff9.w_naviGetPos branches on my w_naviMapno; its mode argument is unread)
-                 Single rx, ry, wx = 0f, wy = 0f;
--                ff9.w_naviGetPos(host.X, host.Z, out rx, out ry, 1);
--                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, host.X);
-+                ff9.w_naviGetPos(hx, hz, out rx, out ry, 1);   // [ff9mapkit netsync s166] A4: the source's pose (s165: host.X, host.Z)
-+                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, hx);   // [ff9mapkit netsync s166] A4
-                 if (tried)
--                    ff9.w_naviGetPos(host.X + NetSyncWorldFollow.WorldWidth, host.Z, out wx, out wy, 1);
-+                    ff9.w_naviGetPos(hx + NetSyncWorldFollow.WorldWidth, hz, out wx, out wy, 1);   // [ff9mapkit netsync s166] A4
-                 Single sx, sy;
-                 Boolean edge = NetSyncWorldFollow.MapPointRule(tried, rx, ry, wx, wy, out sx, out sy);
-                 Vector3 local = new Vector3((Single)image.width * sx, (Single)image.height * sy, 0f);
--                Single rot = NetSyncWorldFollow.DotRotationDeg(host.YawByte);
-+                Single rot = fromTrailer ? NetSyncWorldWalk.DotRotationOfYaw(face) : NetSyncWorldFollow.DotRotationDeg(host.YawByte);   // [ff9mapkit netsync s166] A4 (s165: section 0's byte)
-+                _srcTrailer = fromTrailer;               // [ff9mapkit netsync s166] A4
-+                _srcX = hx;                              // [ff9mapkit netsync s166] A4
-+                _srcZ = hz;                              // [ff9mapkit netsync s166] A4
-+                _srcFace = face;                         // [ff9mapkit netsync s166] A4
-                 Vector3 own = pointer.transform.localPosition;      // the stock arrow as last laid out (the previous frame's: this hook runs first)
-                 _rawSx = rx;
-                 _rawSy = ry;
-@@ -478,6 +497,12 @@ namespace Memoria.Netsync
-         internal static Single HarnessOwnPy { get { return _ownPy; } }
-         internal static Single HarnessScreenX { get { return _screenX; } }
-         internal static Single HarnessScreenY { get { return _screenY; } }
-+        // [ff9mapkit netsync s166] A4 decision 12: the last placement's source ("trailer" | "section0") and the pose it drew; the lever as set
-+        internal static String HarnessSrc { get { return _srcTrailer ? "trailer" : "section0"; } }
-+        internal static String HarnessSrcLever { get { return SourceSection0 ? "section0" : "trailer"; } }
-+        internal static Single HarnessSrcX { get { return _srcX; } }
-+        internal static Single HarnessSrcZ { get { return _srcZ; } }
-+        internal static Single HarnessSrcFace { get { return _srcFace; } }
- 
-         internal static Int32 HarnessFrames { get { return _frames; } }
-         internal static Int32 HarnessShows { get { return _shows; } }
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
+new file mode 100644
+index e69de29..8e742bf 100644
+--- /dev/null
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
+@@ -0,0 +1,832 @@
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.Globalization;
++using Memoria.Prime;
++using UnityEngine;
++
++namespace Memoria.Netsync
++{
++    // [ff9mapkit netsync s166] A4 THE WORLD GHOST (studies/world-coop/S166-DESIGN.md decisions 8-11, round A of world-map co-op rung 2): each
++    // player sees the other on the world map as a second body -- both roles, the same code. The peer's side is A3's receiver cache
++    // (NetSyncClient.WorldPeer*, WorldGhostFactsOn): never a socket read here. Its pure halves are NetSyncWorldWalk's (A1's GhostRule,
++    // GhostStallRule, GhostPlaceStep, WorldBodyRule; A4's WorldAnimRule, GroundOf, ShadowRule, PlaceRenderLeverStep), proven in "world walk
++    // selftest".
++    //   THE BODY      ModelFactory.CreateModel(GEO, false, true, WorldSmoothTexture) -- EventEngine's SetModel world call, so the ghost wears the
++    //                 walker's shader and every _W0_ clip -- under a root "ff9mk coop world ghost" parented to WMWorld.WorldMapRoot (it dies
++    //                 with every world scene), localRotation Euler(0, 0, 180), the uniform (ratio / 64) / 256 of geoScaleSetXYZ on gMode 3
++    //                 (ratio 67 the walkers, 76 the Mog), _FogEnabled 1 at the mint. NO WMActor, NO Actor and NO WMWorld.Shadows entry:
++    //                 SmoothFrameUpdater_World lerps those against our writes. Undressed (decision 11): the SENDER's own world model from the
++    //                 trailer (309 Dagger on 9002, 310 Zidane on 9010 / 9011) -- the model my own world already loaded.
++    //   THE MINT      lazily, hidden, once IsOnWorldNow and w_blockReady both hold, GhostRule's first term (who) does and -- W3b [ff9mapkit netsync s166]
++    //                 W3A-RT-2 -- its two permanent terms do (GhostMintWorldRule: not an event world, my wldMapNo in the walk set) (Tick, from
++    //                 NetSyncClient.Update): the root, its driver, the shadow and the body, while the world still settles. The body is MY
++    //                 walker's model unless the cache's last valid world sample stands on MY world, on foot, a world walker (GhostBodyModelRule,
++    //                 W3A-RT-1: that sample outlives a world change). A body whose model the peer changes is re-minted hidden (A-BODY's
++    //                 off-diagonal row); a peer model outside the walker set never mints (my walker's instead: W3A-RT-4). `who` first turning
++    //                 true mid-visit (a guest that starts following while the host walks) mints at once: a one-time hitch, documented. A failed
++    //                 mint latches with ONE line (the root per process, a body per model).
++    //   THE STRICT GATE  the mint, the LateUpdate placement, the w_nwpHit probe and the shadow all run behind IsOnWorldNow AND w_blockReady
++    //                 (w_blockReady reads stale-true on every field after a world visit; off the world map ff9.world and WorldMapRoot make a
++    //                 stray WMWorld or throw). The backstops (HideNow) touch only cached objects through Unity's null test -- never ff9.world or
++    //                 Singleton<WMWorld>.Instance.
++    //   THE PLACE     every RENDER frame in the driver's LateUpdate (after that frame's ticks and wraps: the world tick runs inside
++    //                 HonoBehaviorSystem.Update in no order against NetSyncClient.Update): GhostRule over the live facts, then GhostPlaceStep --
++    //                 the pose eased in CANONICAL space (the torus' short way, LerpRate 12, a rotation Slerp; a snap on the first show, a jump
++    //                 over 64 u, a world change) and mapped to the render frame in O(1) through InitialBlocks[cx, cz].CurrentX / Y. The wrap moves
++    //                 only ActorList actors, so a bare GameObject kept in render coordinates would jump 64 u against the terrain at every wrap
++    //                 (`worldwalk place render` does exactly that: the WRAP mutant as a CALIBRATION lever). The inverse --
++    //                 WMWorld.GetAbsolutePositionOf(the root), the engine's own RealPosition path -- and SetAbsolutePositionOf's O(480) oracle
++    //                 are computed in the same LateUpdate (A-WRAP's witnesses).
++    //   THE GROUND    the body takes the WIRE's y; one w_nwpHit per NEW sample (stock's non-controlled flags set and restored, the sky retry,
++    //                 the 0xFEE / 0x1BEE / 0x2CEE remaps keeping the body's own height) gives the shadow's height; a mismatch beyond tolerance
++    //                 outside water logs once per world visit and is published -- the body is never dropped.
++    //   THE SHADOW    its own instance of stock's WMShadow prefab under WorldMapEffectRoot, scaled and faded by stock's 6 / 36 walker row with
++    //                 the live fogAMP; hidden in water and with no ground.
++    //   THE CLIP      the sender's anim id and frame through s157's frame-follow core (NetSyncClient.GhostFrameFollowCore / GhostFrameFreeCore,
++    //                 the field ghost's own, lifted): never LocoAnim, GhostMissFallback or GhostAnimRule. The stall (decision 10) keys on the
++    //                 sender's SEQ: ~300 ms with no new seq plays the body's _STAND clip, 5 s hides it (GhostRule's stale) and A3's world line
++    //                 says "Lost contact ...". Easing and stall timers run on unscaled real time.
++    //   THE BACKSTOPS HideNow (hidden, the motion and the frame state reset: the next show snaps) at WMScriptDirector.HonoAwake (beside s165's
++    //                 dot), at every field load, at the title and at the harness release; Tick hides it the frame Update leaves the world map.
++    //   THE LEVERS    `worldwalk ghost off|on|sticky` (off: want readable, shown false; sticky: the peer's place 2 ignored, the D-REJOIN mutant)
++    //                 and `worldwalk place render|act` -- any role, released with the harness.
++    // Main thread only. Nothing here throws into a frame: every entry catches, counts the fault and logs ONE line per process.
++    internal static class NetSyncWorldGhost
++    {
++        // ================================================================ constants
++        internal const String RootName = "ff9mk coop world ghost";
++        internal const String BodyName = "ff9mk coop world ghost body";
++        internal const String ShadowName = "ff9mk coop world ghost shadow";
++        private const String ShadowPrefab = "EmbeddedAsset/WorldMap_Local/Shadow/WMShadow";   // stock's own (WMWorld.AddShadow)
++        private const Int32 PlaceFreshFrames = 2;       // the last placement is the harness's only while the driver ran this frame or the last
++                                                        // (the harness publish and the LateUpdate run in either order: THE ORDER SKEW)
++        private const Int32 MissClipCap = 16;           // clips probed once per body, never per frame
++        private const Int32 FailedModelLines = 8;       // a failed body mint latches per model; its line is said for the first 8 models
++
++        // ================================================================ the levers (any role; NetSyncClient.HarnessWorldWalk, released with the harness)
++        internal static Boolean LeverOff;               // `worldwalk ghost off`: CALIBRATION -- a WANTED ghost hidden (GhostRule's lever, read LAST)
++        internal static Boolean Sticky;                 // `worldwalk ghost sticky`: the peer's place 2 ignored (GhostSample: the D-REJOIN mutant)
++        internal static Boolean PlaceRender;            // `worldwalk place render`: the WRAP mutant (PlaceRenderLeverStep)
++
++        // ================================================================ the live objects (Unity's null: never minted, or died with the world scene)
++        private static GameObject _root;                // the root (the driver on it), under WMWorld.WorldMapRoot
++        private static Boolean _rootMinted;             // a root was minted: its Unity null afterwards means the scene died under it
++        private static Boolean _rootFailed;             // the root's mint failed: latched for the process (one line)
++        private static GameObject _body;                // the model (CreateModel), the root's child; hidden = inactive
++        private static Animation _anim;                 // ...its Animation
++        private static Int32 _bodyModel = -1;           // the model it was minted from (-1 = none)
++        private static String _bodyGeo, _standClip;     // ...its GEO name and _STAND clip (null = none)
++        private static Boolean _standOn;                // ...the _STAND clip is on the body
++        private static Int32 _bodyRenderers = -1, _bodyClips = -1, _bodyHono;
++        private static readonly HashSet<Int32> _failedModels = new HashSet<Int32>();   // latched models (u16 ids: bounded)
++        private static GameObject _shadow;              // the shadow (stock's prefab, our own instance), under WorldMapEffectRoot
++        private static Material _shadowMat;             // ...its material (the _Amp write)
++        private static Boolean _shown;                  // the body was shown (kept by hand: a body that died with its scene cannot be asked)
++
++        // ================================================================ the motion, the clip, the ground
++        private static NetSyncWorldWalk.GhostMotion _m; // the eased canonical pose and its render placement (new = the next show snaps)
++        private static readonly NetSyncWorldWalk.BlockSlotFn Slots = SlotOf;   // ONE delegate (no allocation per frame)
++        private static WMWorld _slotsWorld;             // the world SlotOf reads, set behind THE STRICT GATE for the call that needs it
++        private static String _clip;                    // the clip playing on the body (null = none chosen yet)
++        private static readonly HashSet<String> _missClips = new HashSet<String>(StringComparer.Ordinal);
++        // s157's frame-follow state, the world ghost's own copy (NetSyncClient.GhostFrameFollowCore takes it by ref)
++        private static Boolean _gfOn;
++        private static Int32 _gfWhy = -1, _gfN, _gfLastWire = -1;
++        private static String _gfClip;
++        private static Single _gfTarget, _gfShown;
++        private static Int32 _gfSnaps, _gfSteps, _gfWraps, _gfRestores;   // monotonic per process (read DELTAS)
++        private static Int32 _probedSamples = -1;       // the cache's Samples at the last probe (a new seq = a new sample)
++        private static Single _groundY = Single.NaN, _wireY = Single.NaN;
++        private static Boolean _remapped, _water, _mismatch, _mismatchSaid;
++
++        // ================================================================ the last placement (the harness's) and the counters (monotonic: read DELTAS)
++        private static Boolean _placed;
++        private static Int32 _placeFrame, _why = NetSyncWorldWalk.GhostRole, _stall = -1, _lastStall = -1, _animMode = -1, _seqAge = -1;
++        private static Single _tx, _ty, _tz, _invX, _invZ, _orX, _orZ, _yaw, _shadowScale = Single.NaN, _shadowAmp = Single.NaN;
++        private static Boolean _shadowShown;
++        private static Int32 _snaps, _holds, _hides, _shows, _mints, _mintMs = -1, _probes, _mismatches, _faults;
++        private static String _lastFault;
++        private static Boolean _faultLogged;
++        private static Boolean _tickOnWorld;            // Update's strict onWorld this frame (Tick), reused by the LateUpdate of the SAME frame
++        private static Int32 _tickFrame = -1;           // ...the frame it was read (Application.loadedLevelName builds a string per read)
++
++        // ================================================================ THE TICK (NetSyncClient.Update, every role, once per Update after the world lines)
++
++        /// <summary>[ff9mapkit netsync s166] A4 the lazy mint and the off-world backstop, from NetSyncClient.Update with ITS strict onWorld (read once
++        /// a frame). A root that died with its scene is forgotten; off the world map a cached body is hidden (cached objects only); on it, behind
++        /// THE STRICT GATE and GhostRule's first term, the root, its driver, the shadow and the body are minted, hidden. Vanilla and a host with
++        /// no following guest pay one Unity null test and one Boolean read. Never throws.</summary>
++        internal static void Tick(Boolean onWorld)
++        {
++            try
++            {
++                _tickOnWorld = onWorld;
++                _tickFrame = Time.frameCount;
++                if (_rootMinted && _root == null)
++                    Forget();                            // Unity's null: the world scene died under it (a field, a battle, the title)
++                if (!onWorld)
++                {
++                    if (_root != null)
++                        HideNow();                       // Update left the world map before the scene did: never a stale body on the way out
++                    return;
++                }
++                if (_root != null || _rootFailed)
++                    return;
++                if (!ff9.w_blockReady || !NetSyncClient.WorldGhostWhoNow)
++                    return;                              // THE STRICT GATE (onWorld above, the blocks here), then who: nothing of the world is read before
++                if (!NetSyncWorldWalk.GhostMintWorldRule(ff9.IsEventWorldMap, FF9StateSystem.Common.FF9.wldMapNo))
++                    return;                              // [ff9mapkit netsync s166] W3b W3A-RT-2: GhostRule's permanent refusals -- no mint on an event world or off the walk set
++                MintRoot();
++            }
++            catch (Exception err)
++            {
++                Fault("the tick", err);
++            }
++        }
++
++        // the root, its driver and the shadow (once per world scene), then the body for the model the peer will most likely send: its last valid
++        // world sample's only when that sample stands on MY world, on foot, a world walker -- [ff9mapkit netsync s166] W3b W3A-RT-1 + RT-4: the sample
++        // outlives a world change -- else MY walker's (the same world loads the same walker; GhostBodyModelRule)
++        private static void MintRoot()
++        {
++            try
++            {
++                WMWorld world = Singleton<WMWorld>.Instance;      // behind THE STRICT GATE (the caller's)
++                Transform parent = world.WorldMapRoot;
++                GameObject root = new GameObject(RootName);
++                _root = root;                                     // committed at once: a throw below still reaches it (latched, destroyed)
++                _rootMinted = true;
++                root.transform.parent = parent;                   // world scale 1 kept: stock's own idiom for its _WM nodes
++                root.AddComponent<NetSyncWorldGhostDriver>();
++                GameObject prefab = Resources.Load<GameObject>(ShadowPrefab);
++                if (prefab != null)
++                {
++                    GameObject s = UnityEngine.Object.Instantiate<GameObject>(prefab);
++                    s.name = ShadowName;
++                    s.transform.parent = world.WorldMapEffectRoot;
++                    Renderer rd = s.GetComponent<Renderer>();
++                    _shadowMat = rd != null ? rd.material : null;
++                    s.SetActive(false);
++                    _shadow = s;
++                }
++                Int32 model = NetSyncWorldWalk.GhostBodyModelRule(NetSyncClient.WorldPeerValid, FF9StateSystem.Common.FF9.wldMapNo,
++                                                                  OwnWalkerModel());   // [ff9mapkit netsync s166] W3b W3A-RT-1: never another world's sample
++                Log.Message("[NetSync] world ghost: minted '" + RootName + "' under WorldMapRoot on map " + FF9StateSystem.Common.FF9.wldMapNo + " (the "
++                            + (_shadow != null ? "shadow" : "NO shadow: its prefab is missing") + "; hidden until wanted)" + NetSyncSwap.Stamp());
++                if (model > 0)
++                    MintBody(model);
++            }
++            catch (Exception err)
++            {
++                _rootFailed = true;
++                try
++                {
++                    if (_root != null)
++                        UnityEngine.Object.Destroy(_root);
++                    if (_shadow != null)
++                        UnityEngine.Object.Destroy(_shadow);
++                }
++                catch { }
++                Forget();
++                Fault("the root's mint (latched: no world ghost this process)", err);
++            }
++        }
++
++        // [ff9mapkit netsync s166] W3b MY walker's model (-1 = none: no walker, or the move dummy), behind THE STRICT GATE (the callers')
++        private static Int32 OwnWalkerModel()
++        {
++            WMActor w = ff9.w_moveActorPtr;
++            return w != null && w != ff9.w_moveDummyCharacter && w.originalActor != null ? (Int32)w.originalActor.model : -1;
++        }
++
++        /// <summary>[ff9mapkit netsync s166] A4 THE BODY: EventEngine's SetModel world call (CreateModel with WorldSmoothTexture: the walker's shader
++        /// and every _W0_ clip), under the root at localRotation Euler(0, 0, 180) and the uniform (ratio / 64) / 256, _FogEnabled 1 on every
++        /// material, hidden. Its census (GEO, renderers, clips, the _STAND clip, HonoBehaviours, the mint's ms) is the harness's (A-BODY). A
++        /// model that fails latches: one line, never a retry per frame.</summary>
++        private static Boolean MintBody(Int32 model)
++        {
++            if (_failedModels.Contains(model) || _root == null)
++                return false;
++            DestroyBody();
++            String geo = null;
++            try
++            {
++                if (!FF9BattleDB.GEO.TryGetValue(model, out geo) || String.IsNullOrEmpty(geo))
++                {
++                    BodyFailed(model, "model " + model + " has no GEO name");
++                    return false;
++                }
++                Stopwatch sw = Stopwatch.StartNew();
++                GameObject go = ModelFactory.CreateModel(geo, false, true, Configuration.Graphics.WorldSmoothTexture);
++                sw.Stop();
++                if (go == null)
++                {
++                    BodyFailed(model, "CreateModel(" + geo + ") returned nothing");
++                    return false;
++                }
++                _body = go;                                       // committed at once (a throw below still reaches it)
++                go.name = BodyName;
++                go.transform.parent = _root.transform;
++                go.transform.localPosition = Vector3.zero;
++                go.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
++                Single sc = NetSyncWorldWalk.WorldBodyScale(NetSyncWorldWalk.WorldBodyRatio(model));
++                go.transform.localScale = new Vector3(sc, sc, sc);
++                Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
++                foreach (Renderer r in rends)
++                    foreach (Material mt in r.materials)
++                        if (mt != null)
++                            mt.SetFloat("_FogEnabled", 1f);     // WMActor.SetFogByHeight's value (stock rewrites it per tick; once is enough here)
++                _anim = go.GetComponent<Animation>();
++                _bodyModel = model;
++                _bodyGeo = geo;
++                _bodyRenderers = rends.Length;
++                _bodyClips = _anim != null ? _anim.GetClipCount() : 0;
++                _bodyHono = go.GetComponentsInChildren<HonoBehavior>(true).Length;
++                _standClip = NetSyncWorldWalk.StandClipOf(geo);
++                _standOn = _anim != null && _standClip != null && _anim.GetClip(_standClip) != null;
++                go.SetActive(false);                              // hidden until wanted: the first show is one counted edge
++                _mints++;
++                _mintMs = (Int32)sw.ElapsedMilliseconds;
++                Log.Message("[NetSync] world ghost: body " + geo + " (model " + model + ", ratio " + NetSyncWorldWalk.WorldBodyRatio(model) + ", scale "
++                            + sc.ToString("0.######", CultureInfo.InvariantCulture) + ") -- renderers " + _bodyRenderers + ", clips " + _bodyClips + ", stand "
++                            + (_standOn ? _standClip : "none") + ", HonoBehaviours " + _bodyHono + ", minted in " + _mintMs + " ms (hidden until wanted)"
++                            + NetSyncSwap.Stamp());
++                return true;
++            }
++            catch (Exception err)
++            {
++                DestroyBody();
++                BodyFailed(model, (geo ?? ("model " + model)) + " threw " + err.GetType().Name + ": " + err.Message);
++                return false;
++            }
++        }
++
++        private static void BodyFailed(Int32 model, String why)
++        {
++            _failedModels.Add(model);
++            _faults++;
++            _lastFault = "the body's mint: " + why;
++            if (_failedModels.Count <= FailedModelLines)
++                Log.Message("[NetSync] world ghost: the body for model " + model + " cannot be minted (" + why + ") -- latched: no ghost body of that model this process");
++        }
++
++        // the body destroyed (a re-mint, a failed one): a HonoBehaviour on it (a loose-FBX import) goes the sanctioned way, as DespawnGhost does
++        private static void DestroyBody()
++        {
++            GameObject b = _body;
++            if (_shown && b != null && b.activeSelf)
++                _hides++;
++            _body = null;
++            _anim = null;
++            _bodyModel = -1;
++            _clip = null;
++            _shown = false;
++            _missClips.Clear();
++            ResetFrame();
++            if (b == null)
++                return;
++            Boolean systemOwnsDestroy = false;
++            try
++            {
++                HonoBehavior[] hbs = b.GetComponentsInChildren<HonoBehavior>(true);
++                if (hbs != null && hbs.Length > 0 && hbs[0] != null)
++                {
++                    hbs[0].UnregisterHonoBehavior(dispose: true);
++                    systemOwnsDestroy = true;
++                }
++            }
++            catch { }
++            if (!systemOwnsDestroy)
++                UnityEngine.Object.Destroy(b);
++        }
++
++        // the root died with its scene: every cached object forgotten (each is Unity-null now), the motion and the frame state reset
++        private static void Forget()
++        {
++            if (_shown)
++                _hides++;
++            _root = null;
++            _rootMinted = false;
++            _body = null;
++            _anim = null;
++            _bodyModel = -1;
++            _clip = null;
++            _shadow = null;
++            _shadowMat = null;
++            _shown = false;
++            _missClips.Clear();
++            ResetMotion();
++        }
++
++        private static void ResetFrame()
++        {
++            _gfOn = false;
++            _gfWhy = -1;
++            _gfClip = null;
++            _gfN = 0;
++            _gfLastWire = -1;
++            _gfTarget = 0f;
++            _gfShown = 0f;
++        }
++
++        private static void ResetMotion()
++        {
++            _m = new NetSyncWorldWalk.GhostMotion();
++            ResetFrame();
++            _placed = false;
++            _stall = -1;
++            _lastStall = -1;
++            _animMode = -1;
++            _probedSamples = -1;
++            _groundY = Single.NaN;
++            _wireY = Single.NaN;
++            _remapped = false;
++            _water = false;
++            _mismatch = false;
++            _shadowShown = false;
++        }
++
++        /// <summary>[ff9mapkit netsync s166] A4 THE BACKSTOPS (WMScriptDirector.HonoAwake, every field load, the title, the harness release; Tick
++        /// off the world map): the body and the shadow hidden through Unity's null test on CACHED objects only (never ff9.world or the WMWorld
++        /// singleton), the motion and the frame state reset (the next show is a first show: it snaps), the mismatch line re-armed for the next
++        /// world visit. One null compare while nothing was ever minted (vanilla). Never throws.</summary>
++        internal static void HideNow()
++        {
++            try
++            {
++                HideBody();
++                ResetMotion();
++                _mismatchSaid = false;
++            }
++            catch (Exception err)
++            {
++                Fault("the hide", err);
++            }
++        }
++
++        // the body and the shadow hidden (counted once per edge); the motion is the caller's
++        private static void HideBody()
++        {
++            if (_body != null && _body.activeSelf)
++            {
++                _body.SetActive(false);
++                _hides++;
++            }
++            _shown = false;
++            if (_shadow != null && _shadow.activeSelf)
++                _shadow.SetActive(false);
++            _shadowShown = false;
++        }
++
++        // ================================================================ THE PLACE (the driver's LateUpdate, every render frame)
++
++        /// <summary>[ff9mapkit netsync s166] A4 one render frame of the ghost (NetSyncWorldGhostDriver.LateUpdate, after the frame's ticks and
++        /// wraps). Behind THE STRICT GATE: GhostRule over the live facts (A3's cache, my world, the levers), the body re-minted hidden when the
++        /// peer's model changed, the canonical ease and the O(1) render map, the root written, the inverse and the oracle read back, one ground
++        /// probe per new sample, the stall's clip, the shadow. A refusal hides the body and resets the motion; `ghost off` keeps the placement
++        /// (want readable) with the body hidden. Never throws.</summary>
++        internal static void Place(GameObject driverRoot)
++        {
++            if (!ReferenceEquals(driverRoot, _root))
++                return;                                  // a stray root's driver (never expected): only the cached root's is ours
++            try
++            {
++                _placed = false;
++                Boolean onWorld = _tickFrame == Time.frameCount ? _tickOnWorld   // Update's own read this frame (no second string per frame)
++                                  : NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance);
++                if (!NetSyncWorldWalk.GhostSceneGate(onWorld, ff9.w_blockReady))
++                {
++                    HideBody();                          // THE STRICT GATE: nothing of the world is read
++                    ResetMotion();
++                    _why = NetSyncWorldWalk.GhostNotLive;
++                    return;
++                }
++                NetSyncWorldWalk.GhostFacts f = NetSyncClient.WorldGhostFactsOn(onWorld);
++                Int32 why = NetSyncWorldWalk.GhostRule(f);
++                _why = why;
++                _seqAge = f.SeqAgeMs;
++                if (!NetSyncWorldWalk.GhostWanted(why))
++                {
++                    HideBody();                          // a refusal: hidden, and the next show is a first show (it snaps)
++                    ResetMotion();
++                    _why = why;
++                    return;
++                }
++                NetSyncWorldWalk.WorldTrailer s = NetSyncWorldWalk.GhostSample(f);
++                Int32 model = NetSyncWorldWalk.GhostBodyModelRule(s, FF9StateSystem.Common.FF9.wldMapNo, OwnWalkerModel());   // [ff9mapkit netsync s166] W3b W3A-RT-4: a walker or mine
++                if (_bodyModel >= 0 && _body == null)
++                    _bodyModel = -1;                     // the body was destroyed under a live root (Unity's null): mint it afresh
++                if (model > 0 && model != _bodyModel)
++                {
++                    HideBody();                          // a new body (the peer's model changed): re-minted hidden, its first show snaps
++                    ResetMotion();
++                    if (_failedModels.Contains(model))
++                        return;                          // that model's mint failed (latched): no body, never the old one in its place
++                    MintBody(model);
++                }
++                if (_body == null)
++                    return;                              // no body (a failed mint, latched): nothing drawn
++                WMWorld world = Singleton<WMWorld>.Instance;   // behind THE STRICT GATE
++                _slotsWorld = world;
++                _tx = s.X;
++                _ty = s.Y;
++                _tz = s.Z;
++                Single dt = NetSyncWorldWalk.EaseDtRule(Time.unscaledDeltaTime);
++                Boolean had = _m.Shown && _m.Placed;
++                Single prx = _m.RX, prz = _m.RZ;
++                Boolean snap = NetSyncWorldWalk.GhostPlaceStep(ref _m, s.World, s.X, s.Y, s.Z, s.Rot, dt, Slots);
++                if (snap)
++                    _snaps++;
++                if (PlaceRender)
++                    NetSyncWorldWalk.PlaceRenderLeverStep(ref _m, had, prx, prz, snap, dt);
++                if (!_m.Placed)
++                {
++                    HideBody();                          // no block slot for the pose: never a body at a guessed spot
++                    _slotsWorld = null;
++                    return;
++                }
++                Transform rt = _root.transform;
++                rt.position = new Vector3(_m.RX, _m.RY, _m.RZ);
++                rt.rotation = _m.Rot;
++                Vector3 inv = world.GetAbsolutePositionOf(rt);           // the engine's own RealPosition path (A-WRAP's oracle)
++                Vector3 orc;
++                world.SetAbsolutePositionOf(out orc, new Vector3(_m.X, _m.Y, _m.Z));   // G36's O(480) oracle: where stock would put this point
++                _invX = inv.x;
++                _invZ = inv.z;
++                _orX = orc.x;
++                _orZ = orc.z;
++                _yaw = NetSyncWorldWalk.YawOfRotation(_m.Rot);
++                Int32 samples = NetSyncClient.WorldPeerSamples;
++                if (samples != _probedSamples)
++                {
++                    _probedSamples = samples;
++                    Probe(s);                            // one w_nwpHit per NEW sample (a seq move), never per frame
++                }
++                _slotsWorld = null;
++                Int32 stall = NetSyncWorldWalk.GhostStallRule(f.SeqAgeMs);
++                if (stall == NetSyncWorldWalk.StallStand && _lastStall == NetSyncWorldWalk.StallMove)
++                    _holds++;                            // the hold's edge: no new seq for GhostStandMs (the body stands)
++                _lastStall = stall;
++                _stall = stall;
++                Boolean show = why == NetSyncWorldWalk.GhostShow;
++                if (show)
++                {
++                    if (!_body.activeSelf)
++                    {
++                        _body.SetActive(true);
++                        _shows++;
++                    }
++                    _shown = true;
++                    Animate(s, stall, snap ? 1f : NetSyncWorldWalk.EaseK(dt));
++                }
++                else
++                {
++                    HideBody();                          // `ghost off`: wanted, not drawn (the placement above stays published)
++                    _animMode = -1;
++                }
++                Shadow(show);
++                _placed = true;
++                _placeFrame = Time.frameCount;
++            }
++            catch (Exception err)
++            {
++                _placed = false;
++                _slotsWorld = null;
++                Fault("the placement", err);
++                try
++                {
++                    HideBody();
++                }
++                catch { }
++            }
++        }
++
++        // block (cx, cz)'s render slot: InitialBlocks[cx, cz].CurrentX / CurrentY of the world the caller set (behind THE STRICT GATE); false
++        // with no world, no blocks or a block out of range (WMWorld's own null test: never the singleton)
++        private static Boolean SlotOf(Int32 cx, Int32 cz, out Int32 curX, out Int32 curY)
++        {
++            curX = 0;
++            curY = 0;
++            WMWorld w = _slotsWorld;
++            if (w == null)
++                return false;
++            WMBlock[,] b = w.InitialBlocks;
++            if (b == null || cx < 0 || cz < 0 || cx >= b.GetLength(0) || cz >= b.GetLength(1))
++                return false;
++            WMBlock k = b[cx, cz];
++            if (k == null)
++                return false;
++            curX = k.CurrentX;
++            curY = k.CurrentY;
++            return true;
++        }
++
++        // ONE ground probe at a sample (its canonical x / z mapped to the render frame through the current slots): stock's non-controlled flags
++        // set (UseInfiniteRaycast, CastRayFromSky = a walker's flg_fly 0, IgnoreExceptions) and RESTORED to what they were, the sky retry on a
++        // miss, the remap ids keeping the body's own height (GroundOf), water by the walker's slice for the hit's id, and the mismatch check
++        private static void Probe(NetSyncWorldWalk.WorldTrailer s)
++        {
++            _wireY = s.Y;
++            Single rx, rz;
++            if (!NetSyncWorldWalk.RenderOf(s.X, s.Z, Slots, out rx, out rz))
++            {
++                _groundY = Single.NaN;
++                _remapped = false;
++                _water = false;
++                _mismatch = false;
++                return;
++            }
++            Boolean inf = WMPhysics.UseInfiniteRaycast, sky = WMPhysics.CastRayFromSky, ign = WMPhysics.IgnoreExceptions;
++            Int32 id = 0, pno = NetSyncWorldWalk.GroundMissPno;
++            Single h = 0f;
++            try
++            {
++                WMPhysics.UseInfiniteRaycast = true;
++                WMPhysics.CastRayFromSky = false;
++                WMPhysics.IgnoreExceptions = true;
++                Vector3 p = new Vector3(rx, s.Y, rz);
++                h = ff9.w_nwpHit(ref p, out id, out pno, null);
++                if (pno == NetSyncWorldWalk.GroundMissPno)
++                {
++                    WMPhysics.CastRayFromSky = true;     // stock's retry from the sky on a miss
++                    p = new Vector3(rx, s.Y, rz);
++                    h = ff9.w_nwpHit(ref p, out id, out pno, null);
++                }
++            }
++            finally
++            {
++                WMPhysics.UseInfiniteRaycast = inf;
++                WMPhysics.CastRayFromSky = sky;
++                WMPhysics.IgnoreExceptions = ign;
++            }
++            _probes++;
++            Boolean remapped;
++            Single g = NetSyncWorldWalk.GroundOf(pno, id, h, s.Y, out remapped);
++            Boolean water = false;
++            if (pno != NetSyncWorldWalk.GroundMissPno && !remapped)
++            {
++                Boolean imd = false;
++                water = NetSyncWorldWalk.WaterRule(ff9.w_movementGetSliceHeight(ff9.w_moveCHRStatus[1].slice_type, id, ref imd));
++            }
++            Boolean mm = NetSyncWorldWalk.GroundMismatchRule(s.Y, g, water, remapped);
++            _groundY = g;
++            _remapped = remapped;
++            _water = water;
++            _mismatch = mm;
++            if (!mm)
++                return;
++            _mismatches++;
++            if (_mismatchSaid)
++                return;
++            _mismatchSaid = true;
++            Log.Message("[NetSync] world ghost: ground mismatch -- the partner stands at y " + Units(s.Y) + " where my ground is " + Units(g) + " ("
++                        + Units(s.Y - g) + " u, beyond " + Units(NetSyncWorldWalk.GroundTolU) + ") at (" + Units(s.X) + ", " + Units(s.Z) + ") on map "
++                        + s.World + ", walkmesh id 0x" + id.ToString("X") + " -- the two worlds' content may differ; the body keeps the wire's y (said once per world visit)"
++                        + NetSyncSwap.Stamp());
++        }
++
++        private static String Units(Single v)
++        {
++            return v.ToString("0.###", CultureInfo.InvariantCulture);
++        }
++
++        // the stall's clip and the sender's frame (WorldAnimRule), through s157's core: follow (speed 0, sampled), free-run the sender's clip
++        // (an unusable frame count), the body's _STAND (a stall), or keep what plays (a clip not on the body: never a fallback)
++        private static void Animate(NetSyncWorldWalk.WorldTrailer s, Int32 stall, Single a)
++        {
++            if (_anim == null)
++            {
++                _animMode = -1;
++                return;
++            }
++            String sender = null;
++            Boolean clipOn = false;
++            if (stall == NetSyncWorldWalk.StallMove && FF9DBAll.AnimationDB.TryGetValue(s.Anim, out sender) && !String.IsNullOrEmpty(sender))
++                clipOn = ClipOn(sender, s.Anim);
++            Byte frameN = (Byte)(s.FrameN & 0xFF);
++            Int32 mode = NetSyncWorldWalk.WorldAnimRule(stall, clipOn, frameN, _standOn);
++            _animMode = mode;
++            switch (mode)
++            {
++                case NetSyncWorldWalk.AnimFollow:
++                {
++                    Boolean started = Play(sender);
++                    NetSyncClient.GhostFrameFollowCore(_anim, sender, started, (Byte)(s.AnimFrame & 0xFF), frameN, a, ref _gfOn, ref _gfWhy, ref _gfClip,
++                                                       ref _gfN, ref _gfLastWire, ref _gfTarget, ref _gfShown, ref _gfSnaps, ref _gfSteps, ref _gfWraps);
++                    break;
++                }
++                case NetSyncWorldWalk.AnimFree:
++                    Play(sender);
++                    NetSyncClient.GhostFrameFreeCore(_anim, sender, NetSyncVisitor.GfWhyFrameN, ref _gfOn, ref _gfWhy, ref _gfRestores);
++                    break;
++                case NetSyncWorldWalk.AnimStand:
++                    Play(_standClip);
++                    NetSyncClient.GhostFrameFreeCore(_anim, _standClip, NetSyncVisitor.GfWhyNoFrame, ref _gfOn, ref _gfWhy, ref _gfRestores);
++                    break;
++                default:
++                    NetSyncClient.GhostFrameFreeCore(_anim, _clip, NetSyncVisitor.GfWhyClip, ref _gfOn, ref _gfWhy, ref _gfRestores);
++                    break;
++            }
++        }
++
++        // a clip on the body: the CreateModel attach (every clip of its own W0 GEO); else one AddAnimWithAnimatioName probe per clip per body
++        // (a dressed body's foreign clip), remembered when it misses -- never a probe per frame, never a fallback
++        private static Boolean ClipOn(String clip, Int32 animId)
++        {
++            if (_anim.GetClip(clip) != null)
++                return true;
++            if (_missClips.Contains(clip))
++                return false;
++            try
++            {
++                AnimationFactory.AddAnimWithAnimatioName(_body, clip);
++            }
++            catch { }
++            if (_anim.GetClip(clip) != null)
++                return true;
++            _missClips.Add(clip);                    // [ff9mapkit netsync s166] review: remembered past the cap too (the cap bounds the LINES: never a probe per frame)
++            if (_missClips.Count <= MissClipCap)
++            {
++                Log.Message("[NetSync] world ghost: the partner plays " + clip + " (anim " + animId + "), which is not on " + (_bodyGeo ?? "the body")
++                            + " -- keeping the clip already playing");
++            }
++            return false;
++        }
++
++        // (re)start a clip only on a change (Loop: a world clip runs one cycle then freezes otherwise); true = started (frame-follow snaps)
++        private static Boolean Play(String clip)
++        {
++            if (String.IsNullOrEmpty(clip) || (clip == _clip && _anim.IsPlaying(clip)))   // [ff9mapkit netsync s166] review: a re-shown body (SetActive) re-plays its clip
++                return false;
++            if (_anim.GetClip(clip) == null)
++                return false;
++            if (!_anim.IsPlaying(clip))
++            {
++                AnimationState st = _anim[clip];
++                if (st != null)
++                    st.wrapMode = WrapMode.Loop;
++                _anim.Play(clip);
++            }
++            _clip = clip;
++            return true;
++        }
++
++        // the shadow under the body: stock's walker row and the live fogAMP (ShadowRule), at the probe's ground + 0.1 under the eased render x / z
++        // (the body's eased y offset carried, so it settles with the body); hidden in water, with no ground, or with the body hidden
++        private static void Shadow(Boolean show)
++        {
++            if (_shadow == null)
++                return;
++            if (!show || Single.IsNaN(_groundY) || Single.IsNaN(_wireY) || _water)
++            {
++                if (_shadow.activeSelf)
++                    _shadow.SetActive(false);
++                _shadowShown = false;
++                return;
++            }
++            Single sc, am;
++            NetSyncWorldWalk.ShadowRule(_groundY, _wireY, ff9.w_weatherColor.Color[16].fogAMP, out sc, out am);
++            Transform t = _shadow.transform;
++            t.localScale = new Vector3(sc, sc, sc);
++            if (_shadowMat != null)
++                _shadowMat.SetFloat("_Amp", am);
++            t.position = new Vector3(_m.RX, _groundY + (_m.RY - _wireY) + NetSyncWorldWalk.ShadowLiftU, _m.RZ);
++            if (!_shadow.activeSelf)
++                _shadow.SetActive(true);
++            _shadowShown = true;
++            _shadowScale = sc;
++            _shadowAmp = am;
++        }
++
++        // ================================================================ A3's seam: the bench host's ground (NetSyncClient.WorldBenchGroundY)
++
++        /// <summary>[ff9mapkit netsync s166] A4 the bench host's y at canonical (x, z): behind THE STRICT GATE (off it 0, A3's own off-world value),
++        /// the point mapped through the current slots and probed FROM THE SKY with stock's flags (set and restored); a miss is my walker's y. Called
++        /// from the selftest Update in any scene. Never throws (a fault: 0).</summary>
++        internal static Single BenchGroundY(Single x, Single z)
++        {
++            try
++            {
++                if (!NetSyncWorldWalk.GhostSceneGate(NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance), ff9.w_blockReady))
++                    return 0f;
++                WMActor me = ff9.w_moveActorPtr;
++                Single own = me != null && me != ff9.w_moveDummyCharacter ? me.RealPosition.y : 0f;
++                _slotsWorld = Singleton<WMWorld>.Instance;
++                Single rx, rz;
++                Boolean mapped = NetSyncWorldWalk.RenderOf(x, z, Slots, out rx, out rz);
++                _slotsWorld = null;
++                if (!mapped)
++                    return own;
++                Boolean inf = WMPhysics.UseInfiniteRaycast, sky = WMPhysics.CastRayFromSky, ign = WMPhysics.IgnoreExceptions;
++                Int32 id, pno;
++                Single h;
++                try
++                {
++                    WMPhysics.UseInfiniteRaycast = true;
++                    WMPhysics.CastRayFromSky = true;
++                    WMPhysics.IgnoreExceptions = true;
++                    Vector3 p = new Vector3(rx, 0f, rz);
++                    h = ff9.w_nwpHit(ref p, out id, out pno, null);
++                }
++                finally
++                {
++                    WMPhysics.UseInfiniteRaycast = inf;
++                    WMPhysics.CastRayFromSky = sky;
++                    WMPhysics.IgnoreExceptions = ign;
++                }
++                return pno == NetSyncWorldWalk.GroundMissPno ? own : h;
++            }
++            catch (Exception err)
++            {
++                _slotsWorld = null;
++                Fault("the bench host's ground", err);
++                return 0f;
++            }
++        }
++
++        private static void Fault(String what, Exception err)
++        {
++            _faults++;
++            _lastFault = what + ": " + err.GetType().Name + ": " + err.Message;
++            if (_faultLogged)
++                return;
++            _faultLogged = true;
++            Log.Error(err, "[NetSync] world ghost: " + what + " failed (logged once per process; the ghost hides)");
++        }
++
++        // ================================================================ the harness (`netsync.world.ghost`, HarnessAgent.AppendWorldGhost)
++
++        internal static String HarnessLever { get { return LeverOff ? "off" : Sticky ? "sticky" : "on"; } }
++        internal static String HarnessPlace { get { return PlaceRender ? "render" : "act"; } }
++
++        // the LIVE verdict (GhostRule over the live facts, read now -- the levers included: NetSyncClient.WorldGhostFacts sets them); judge it
++        // with `shown` only when both agree (LIVE VERDICT vs LAST DRAWN)
++        internal static Int32 HarnessWhy { get { return NetSyncWorldWalk.GhostRule(NetSyncClient.WorldGhostFactsNow()); } }
++        internal static Int32 HarnessLastWhy { get { return _why; } }
++        internal static Boolean HarnessShown { get { return _body != null && _body.activeInHierarchy; } }
++
++        // the body (A-BODY): the model and GEO minted, renderers, clips, the _STAND clip (null = not on it), the mints and the last mint's ms
++        internal static Int32 HarnessModel { get { return _body != null ? _bodyModel : -1; } }
++        internal static String HarnessGeo { get { return _body != null ? _bodyGeo : null; } }
++        internal static Int32 HarnessRenderers { get { return _body != null ? _bodyRenderers : -1; } }
++        internal static Int32 HarnessClips { get { return _body != null ? _bodyClips : -1; } }
++        internal static String HarnessStand { get { return _body != null && _standOn ? _standClip : null; } }
++        internal static Int32 HarnessMints { get { return _mints; } }
++        internal static Int32 HarnessMintMs { get { return _mintMs; } }
++
++        // the last placement, the harness's only while the driver ran this frame or the last (a stopped driver is no placement)
++        internal static Boolean HarnessPlaced { get { return _placed && Time.frameCount - _placeFrame <= PlaceFreshFrames; } }
++        internal static Int32 HarnessFrame { get { return _placed ? _placeFrame : -1; } }
++        internal static String HarnessClip { get { return _body != null ? _clip : null; } }
++        internal static String HarnessAnim { get { return NetSyncWorldWalk.AnimName(_animMode); } }
++        internal static Boolean HarnessFollow { get { return _gfOn; } }
++        internal static String HarnessStall { get { return _stall >= 0 ? NetSyncWorldWalk.StallName(_stall) : null; } }
++        internal static Int32 HarnessSeqAgeMs { get { return _seqAge; } }
++        internal static Single HarnessX { get { return _m.X; } }
++        internal static Single HarnessY { get { return _m.Y; } }
++        internal static Single HarnessZ { get { return _m.Z; } }
++        internal static Single HarnessTx { get { return _tx; } }
++        internal static Single HarnessTy { get { return _ty; } }
++        internal static Single HarnessTz { get { return _tz; } }
++        internal static Single HarnessRx { get { return _m.RX; } }
++        internal static Single HarnessRy { get { return _m.RY; } }
++        internal static Single HarnessRz { get { return _m.RZ; } }
++        internal static Single HarnessInvX { get { return _invX; } }
++        internal static Single HarnessInvZ { get { return _invZ; } }
++        internal static Single HarnessOracleX { get { return _orX; } }
++        internal static Single HarnessOracleZ { get { return _orZ; } }
++        internal static Single HarnessYaw { get { return _yaw; } }
++
++        // the ground (the last probe's: a new sample each) and the shadow
++        internal static Single HarnessGroundY { get { return _groundY; } }
++        internal static Single HarnessWireY { get { return _wireY; } }
++        internal static Boolean HarnessRemapped { get { return _remapped; } }
++        internal static Boolean HarnessWater { get { return _water; } }
++        internal static Boolean HarnessMismatch { get { return _mismatch; } }
++        internal static Boolean HarnessShadow { get { return _shadow != null && _shadow.activeInHierarchy && _shadowShown; } }
++        internal static Single HarnessShadowScale { get { return _shadowScale; } }
++        internal static Single HarnessShadowAmp { get { return _shadowAmp; } }
++
++        // the counters (monotonic per process: read DELTAS)
++        internal static Int32 HarnessSnaps { get { return _snaps; } }
++        internal static Int32 HarnessHolds { get { return _holds; } }
++        internal static Int32 HarnessHides { get { return _hides; } }
++        internal static Int32 HarnessShows { get { return _shows; } }
++        internal static Int32 HarnessProbes { get { return _probes; } }
++        internal static Int32 HarnessMismatches { get { return _mismatches; } }
++        internal static Int32 HarnessFrameSnaps { get { return _gfSnaps; } }
++        internal static Int32 HarnessFaults { get { return _faults; } }
++        internal static String HarnessLastFault { get { return _lastFault; } }
++    }
++
++    // [ff9mapkit netsync s166] A4 the world ghost's driver, on its root (it dies with the world scene): its LateUpdate runs after every Update --
++    // HonoBehaviorSystem.Update runs the world's ticks and wraps there -- so the ghost is placed against the frame's final block slots.
++    public sealed class NetSyncWorldGhostDriver : MonoBehaviour
++    {
++        private void LateUpdate()
++        {
++            NetSyncWorldGhost.Place(this.gameObject);
++        }
++    }
++}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
 new file mode 100644
 index e69de29..ee754d7 100644
@@ -6404,844 +7242,6 @@ index e69de29..ee754d7 100644
 +                SelfTestVerdict = "fail: threw";
 +                return false;
 +            }
-+        }
-+    }
-+}
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
-new file mode 100644
-index e69de29..8e742bf 100644
---- /dev/null
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
-@@ -0,0 +1,832 @@
-+using System;
-+using System.Collections.Generic;
-+using System.Diagnostics;
-+using System.Globalization;
-+using Memoria.Prime;
-+using UnityEngine;
-+
-+namespace Memoria.Netsync
-+{
-+    // [ff9mapkit netsync s166] A4 THE WORLD GHOST (studies/world-coop/S166-DESIGN.md decisions 8-11, round A of world-map co-op rung 2): each
-+    // player sees the other on the world map as a second body -- both roles, the same code. The peer's side is A3's receiver cache
-+    // (NetSyncClient.WorldPeer*, WorldGhostFactsOn): never a socket read here. Its pure halves are NetSyncWorldWalk's (A1's GhostRule,
-+    // GhostStallRule, GhostPlaceStep, WorldBodyRule; A4's WorldAnimRule, GroundOf, ShadowRule, PlaceRenderLeverStep), proven in "world walk
-+    // selftest".
-+    //   THE BODY      ModelFactory.CreateModel(GEO, false, true, WorldSmoothTexture) -- EventEngine's SetModel world call, so the ghost wears the
-+    //                 walker's shader and every _W0_ clip -- under a root "ff9mk coop world ghost" parented to WMWorld.WorldMapRoot (it dies
-+    //                 with every world scene), localRotation Euler(0, 0, 180), the uniform (ratio / 64) / 256 of geoScaleSetXYZ on gMode 3
-+    //                 (ratio 67 the walkers, 76 the Mog), _FogEnabled 1 at the mint. NO WMActor, NO Actor and NO WMWorld.Shadows entry:
-+    //                 SmoothFrameUpdater_World lerps those against our writes. Undressed (decision 11): the SENDER's own world model from the
-+    //                 trailer (309 Dagger on 9002, 310 Zidane on 9010 / 9011) -- the model my own world already loaded.
-+    //   THE MINT      lazily, hidden, once IsOnWorldNow and w_blockReady both hold, GhostRule's first term (who) does and -- W3b [ff9mapkit netsync s166]
-+    //                 W3A-RT-2 -- its two permanent terms do (GhostMintWorldRule: not an event world, my wldMapNo in the walk set) (Tick, from
-+    //                 NetSyncClient.Update): the root, its driver, the shadow and the body, while the world still settles. The body is MY
-+    //                 walker's model unless the cache's last valid world sample stands on MY world, on foot, a world walker (GhostBodyModelRule,
-+    //                 W3A-RT-1: that sample outlives a world change). A body whose model the peer changes is re-minted hidden (A-BODY's
-+    //                 off-diagonal row); a peer model outside the walker set never mints (my walker's instead: W3A-RT-4). `who` first turning
-+    //                 true mid-visit (a guest that starts following while the host walks) mints at once: a one-time hitch, documented. A failed
-+    //                 mint latches with ONE line (the root per process, a body per model).
-+    //   THE STRICT GATE  the mint, the LateUpdate placement, the w_nwpHit probe and the shadow all run behind IsOnWorldNow AND w_blockReady
-+    //                 (w_blockReady reads stale-true on every field after a world visit; off the world map ff9.world and WorldMapRoot make a
-+    //                 stray WMWorld or throw). The backstops (HideNow) touch only cached objects through Unity's null test -- never ff9.world or
-+    //                 Singleton<WMWorld>.Instance.
-+    //   THE PLACE     every RENDER frame in the driver's LateUpdate (after that frame's ticks and wraps: the world tick runs inside
-+    //                 HonoBehaviorSystem.Update in no order against NetSyncClient.Update): GhostRule over the live facts, then GhostPlaceStep --
-+    //                 the pose eased in CANONICAL space (the torus' short way, LerpRate 12, a rotation Slerp; a snap on the first show, a jump
-+    //                 over 64 u, a world change) and mapped to the render frame in O(1) through InitialBlocks[cx, cz].CurrentX / Y. The wrap moves
-+    //                 only ActorList actors, so a bare GameObject kept in render coordinates would jump 64 u against the terrain at every wrap
-+    //                 (`worldwalk place render` does exactly that: the WRAP mutant as a CALIBRATION lever). The inverse --
-+    //                 WMWorld.GetAbsolutePositionOf(the root), the engine's own RealPosition path -- and SetAbsolutePositionOf's O(480) oracle
-+    //                 are computed in the same LateUpdate (A-WRAP's witnesses).
-+    //   THE GROUND    the body takes the WIRE's y; one w_nwpHit per NEW sample (stock's non-controlled flags set and restored, the sky retry,
-+    //                 the 0xFEE / 0x1BEE / 0x2CEE remaps keeping the body's own height) gives the shadow's height; a mismatch beyond tolerance
-+    //                 outside water logs once per world visit and is published -- the body is never dropped.
-+    //   THE SHADOW    its own instance of stock's WMShadow prefab under WorldMapEffectRoot, scaled and faded by stock's 6 / 36 walker row with
-+    //                 the live fogAMP; hidden in water and with no ground.
-+    //   THE CLIP      the sender's anim id and frame through s157's frame-follow core (NetSyncClient.GhostFrameFollowCore / GhostFrameFreeCore,
-+    //                 the field ghost's own, lifted): never LocoAnim, GhostMissFallback or GhostAnimRule. The stall (decision 10) keys on the
-+    //                 sender's SEQ: ~300 ms with no new seq plays the body's _STAND clip, 5 s hides it (GhostRule's stale) and A3's world line
-+    //                 says "Lost contact ...". Easing and stall timers run on unscaled real time.
-+    //   THE BACKSTOPS HideNow (hidden, the motion and the frame state reset: the next show snaps) at WMScriptDirector.HonoAwake (beside s165's
-+    //                 dot), at every field load, at the title and at the harness release; Tick hides it the frame Update leaves the world map.
-+    //   THE LEVERS    `worldwalk ghost off|on|sticky` (off: want readable, shown false; sticky: the peer's place 2 ignored, the D-REJOIN mutant)
-+    //                 and `worldwalk place render|act` -- any role, released with the harness.
-+    // Main thread only. Nothing here throws into a frame: every entry catches, counts the fault and logs ONE line per process.
-+    internal static class NetSyncWorldGhost
-+    {
-+        // ================================================================ constants
-+        internal const String RootName = "ff9mk coop world ghost";
-+        internal const String BodyName = "ff9mk coop world ghost body";
-+        internal const String ShadowName = "ff9mk coop world ghost shadow";
-+        private const String ShadowPrefab = "EmbeddedAsset/WorldMap_Local/Shadow/WMShadow";   // stock's own (WMWorld.AddShadow)
-+        private const Int32 PlaceFreshFrames = 2;       // the last placement is the harness's only while the driver ran this frame or the last
-+                                                        // (the harness publish and the LateUpdate run in either order: THE ORDER SKEW)
-+        private const Int32 MissClipCap = 16;           // clips probed once per body, never per frame
-+        private const Int32 FailedModelLines = 8;       // a failed body mint latches per model; its line is said for the first 8 models
-+
-+        // ================================================================ the levers (any role; NetSyncClient.HarnessWorldWalk, released with the harness)
-+        internal static Boolean LeverOff;               // `worldwalk ghost off`: CALIBRATION -- a WANTED ghost hidden (GhostRule's lever, read LAST)
-+        internal static Boolean Sticky;                 // `worldwalk ghost sticky`: the peer's place 2 ignored (GhostSample: the D-REJOIN mutant)
-+        internal static Boolean PlaceRender;            // `worldwalk place render`: the WRAP mutant (PlaceRenderLeverStep)
-+
-+        // ================================================================ the live objects (Unity's null: never minted, or died with the world scene)
-+        private static GameObject _root;                // the root (the driver on it), under WMWorld.WorldMapRoot
-+        private static Boolean _rootMinted;             // a root was minted: its Unity null afterwards means the scene died under it
-+        private static Boolean _rootFailed;             // the root's mint failed: latched for the process (one line)
-+        private static GameObject _body;                // the model (CreateModel), the root's child; hidden = inactive
-+        private static Animation _anim;                 // ...its Animation
-+        private static Int32 _bodyModel = -1;           // the model it was minted from (-1 = none)
-+        private static String _bodyGeo, _standClip;     // ...its GEO name and _STAND clip (null = none)
-+        private static Boolean _standOn;                // ...the _STAND clip is on the body
-+        private static Int32 _bodyRenderers = -1, _bodyClips = -1, _bodyHono;
-+        private static readonly HashSet<Int32> _failedModels = new HashSet<Int32>();   // latched models (u16 ids: bounded)
-+        private static GameObject _shadow;              // the shadow (stock's prefab, our own instance), under WorldMapEffectRoot
-+        private static Material _shadowMat;             // ...its material (the _Amp write)
-+        private static Boolean _shown;                  // the body was shown (kept by hand: a body that died with its scene cannot be asked)
-+
-+        // ================================================================ the motion, the clip, the ground
-+        private static NetSyncWorldWalk.GhostMotion _m; // the eased canonical pose and its render placement (new = the next show snaps)
-+        private static readonly NetSyncWorldWalk.BlockSlotFn Slots = SlotOf;   // ONE delegate (no allocation per frame)
-+        private static WMWorld _slotsWorld;             // the world SlotOf reads, set behind THE STRICT GATE for the call that needs it
-+        private static String _clip;                    // the clip playing on the body (null = none chosen yet)
-+        private static readonly HashSet<String> _missClips = new HashSet<String>(StringComparer.Ordinal);
-+        // s157's frame-follow state, the world ghost's own copy (NetSyncClient.GhostFrameFollowCore takes it by ref)
-+        private static Boolean _gfOn;
-+        private static Int32 _gfWhy = -1, _gfN, _gfLastWire = -1;
-+        private static String _gfClip;
-+        private static Single _gfTarget, _gfShown;
-+        private static Int32 _gfSnaps, _gfSteps, _gfWraps, _gfRestores;   // monotonic per process (read DELTAS)
-+        private static Int32 _probedSamples = -1;       // the cache's Samples at the last probe (a new seq = a new sample)
-+        private static Single _groundY = Single.NaN, _wireY = Single.NaN;
-+        private static Boolean _remapped, _water, _mismatch, _mismatchSaid;
-+
-+        // ================================================================ the last placement (the harness's) and the counters (monotonic: read DELTAS)
-+        private static Boolean _placed;
-+        private static Int32 _placeFrame, _why = NetSyncWorldWalk.GhostRole, _stall = -1, _lastStall = -1, _animMode = -1, _seqAge = -1;
-+        private static Single _tx, _ty, _tz, _invX, _invZ, _orX, _orZ, _yaw, _shadowScale = Single.NaN, _shadowAmp = Single.NaN;
-+        private static Boolean _shadowShown;
-+        private static Int32 _snaps, _holds, _hides, _shows, _mints, _mintMs = -1, _probes, _mismatches, _faults;
-+        private static String _lastFault;
-+        private static Boolean _faultLogged;
-+        private static Boolean _tickOnWorld;            // Update's strict onWorld this frame (Tick), reused by the LateUpdate of the SAME frame
-+        private static Int32 _tickFrame = -1;           // ...the frame it was read (Application.loadedLevelName builds a string per read)
-+
-+        // ================================================================ THE TICK (NetSyncClient.Update, every role, once per Update after the world lines)
-+
-+        /// <summary>[ff9mapkit netsync s166] A4 the lazy mint and the off-world backstop, from NetSyncClient.Update with ITS strict onWorld (read once
-+        /// a frame). A root that died with its scene is forgotten; off the world map a cached body is hidden (cached objects only); on it, behind
-+        /// THE STRICT GATE and GhostRule's first term, the root, its driver, the shadow and the body are minted, hidden. Vanilla and a host with
-+        /// no following guest pay one Unity null test and one Boolean read. Never throws.</summary>
-+        internal static void Tick(Boolean onWorld)
-+        {
-+            try
-+            {
-+                _tickOnWorld = onWorld;
-+                _tickFrame = Time.frameCount;
-+                if (_rootMinted && _root == null)
-+                    Forget();                            // Unity's null: the world scene died under it (a field, a battle, the title)
-+                if (!onWorld)
-+                {
-+                    if (_root != null)
-+                        HideNow();                       // Update left the world map before the scene did: never a stale body on the way out
-+                    return;
-+                }
-+                if (_root != null || _rootFailed)
-+                    return;
-+                if (!ff9.w_blockReady || !NetSyncClient.WorldGhostWhoNow)
-+                    return;                              // THE STRICT GATE (onWorld above, the blocks here), then who: nothing of the world is read before
-+                if (!NetSyncWorldWalk.GhostMintWorldRule(ff9.IsEventWorldMap, FF9StateSystem.Common.FF9.wldMapNo))
-+                    return;                              // [ff9mapkit netsync s166] W3b W3A-RT-2: GhostRule's permanent refusals -- no mint on an event world or off the walk set
-+                MintRoot();
-+            }
-+            catch (Exception err)
-+            {
-+                Fault("the tick", err);
-+            }
-+        }
-+
-+        // the root, its driver and the shadow (once per world scene), then the body for the model the peer will most likely send: its last valid
-+        // world sample's only when that sample stands on MY world, on foot, a world walker -- [ff9mapkit netsync s166] W3b W3A-RT-1 + RT-4: the sample
-+        // outlives a world change -- else MY walker's (the same world loads the same walker; GhostBodyModelRule)
-+        private static void MintRoot()
-+        {
-+            try
-+            {
-+                WMWorld world = Singleton<WMWorld>.Instance;      // behind THE STRICT GATE (the caller's)
-+                Transform parent = world.WorldMapRoot;
-+                GameObject root = new GameObject(RootName);
-+                _root = root;                                     // committed at once: a throw below still reaches it (latched, destroyed)
-+                _rootMinted = true;
-+                root.transform.parent = parent;                   // world scale 1 kept: stock's own idiom for its _WM nodes
-+                root.AddComponent<NetSyncWorldGhostDriver>();
-+                GameObject prefab = Resources.Load<GameObject>(ShadowPrefab);
-+                if (prefab != null)
-+                {
-+                    GameObject s = UnityEngine.Object.Instantiate<GameObject>(prefab);
-+                    s.name = ShadowName;
-+                    s.transform.parent = world.WorldMapEffectRoot;
-+                    Renderer rd = s.GetComponent<Renderer>();
-+                    _shadowMat = rd != null ? rd.material : null;
-+                    s.SetActive(false);
-+                    _shadow = s;
-+                }
-+                Int32 model = NetSyncWorldWalk.GhostBodyModelRule(NetSyncClient.WorldPeerValid, FF9StateSystem.Common.FF9.wldMapNo,
-+                                                                  OwnWalkerModel());   // [ff9mapkit netsync s166] W3b W3A-RT-1: never another world's sample
-+                Log.Message("[NetSync] world ghost: minted '" + RootName + "' under WorldMapRoot on map " + FF9StateSystem.Common.FF9.wldMapNo + " (the "
-+                            + (_shadow != null ? "shadow" : "NO shadow: its prefab is missing") + "; hidden until wanted)" + NetSyncSwap.Stamp());
-+                if (model > 0)
-+                    MintBody(model);
-+            }
-+            catch (Exception err)
-+            {
-+                _rootFailed = true;
-+                try
-+                {
-+                    if (_root != null)
-+                        UnityEngine.Object.Destroy(_root);
-+                    if (_shadow != null)
-+                        UnityEngine.Object.Destroy(_shadow);
-+                }
-+                catch { }
-+                Forget();
-+                Fault("the root's mint (latched: no world ghost this process)", err);
-+            }
-+        }
-+
-+        // [ff9mapkit netsync s166] W3b MY walker's model (-1 = none: no walker, or the move dummy), behind THE STRICT GATE (the callers')
-+        private static Int32 OwnWalkerModel()
-+        {
-+            WMActor w = ff9.w_moveActorPtr;
-+            return w != null && w != ff9.w_moveDummyCharacter && w.originalActor != null ? (Int32)w.originalActor.model : -1;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s166] A4 THE BODY: EventEngine's SetModel world call (CreateModel with WorldSmoothTexture: the walker's shader
-+        /// and every _W0_ clip), under the root at localRotation Euler(0, 0, 180) and the uniform (ratio / 64) / 256, _FogEnabled 1 on every
-+        /// material, hidden. Its census (GEO, renderers, clips, the _STAND clip, HonoBehaviours, the mint's ms) is the harness's (A-BODY). A
-+        /// model that fails latches: one line, never a retry per frame.</summary>
-+        private static Boolean MintBody(Int32 model)
-+        {
-+            if (_failedModels.Contains(model) || _root == null)
-+                return false;
-+            DestroyBody();
-+            String geo = null;
-+            try
-+            {
-+                if (!FF9BattleDB.GEO.TryGetValue(model, out geo) || String.IsNullOrEmpty(geo))
-+                {
-+                    BodyFailed(model, "model " + model + " has no GEO name");
-+                    return false;
-+                }
-+                Stopwatch sw = Stopwatch.StartNew();
-+                GameObject go = ModelFactory.CreateModel(geo, false, true, Configuration.Graphics.WorldSmoothTexture);
-+                sw.Stop();
-+                if (go == null)
-+                {
-+                    BodyFailed(model, "CreateModel(" + geo + ") returned nothing");
-+                    return false;
-+                }
-+                _body = go;                                       // committed at once (a throw below still reaches it)
-+                go.name = BodyName;
-+                go.transform.parent = _root.transform;
-+                go.transform.localPosition = Vector3.zero;
-+                go.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
-+                Single sc = NetSyncWorldWalk.WorldBodyScale(NetSyncWorldWalk.WorldBodyRatio(model));
-+                go.transform.localScale = new Vector3(sc, sc, sc);
-+                Renderer[] rends = go.GetComponentsInChildren<Renderer>(true);
-+                foreach (Renderer r in rends)
-+                    foreach (Material mt in r.materials)
-+                        if (mt != null)
-+                            mt.SetFloat("_FogEnabled", 1f);     // WMActor.SetFogByHeight's value (stock rewrites it per tick; once is enough here)
-+                _anim = go.GetComponent<Animation>();
-+                _bodyModel = model;
-+                _bodyGeo = geo;
-+                _bodyRenderers = rends.Length;
-+                _bodyClips = _anim != null ? _anim.GetClipCount() : 0;
-+                _bodyHono = go.GetComponentsInChildren<HonoBehavior>(true).Length;
-+                _standClip = NetSyncWorldWalk.StandClipOf(geo);
-+                _standOn = _anim != null && _standClip != null && _anim.GetClip(_standClip) != null;
-+                go.SetActive(false);                              // hidden until wanted: the first show is one counted edge
-+                _mints++;
-+                _mintMs = (Int32)sw.ElapsedMilliseconds;
-+                Log.Message("[NetSync] world ghost: body " + geo + " (model " + model + ", ratio " + NetSyncWorldWalk.WorldBodyRatio(model) + ", scale "
-+                            + sc.ToString("0.######", CultureInfo.InvariantCulture) + ") -- renderers " + _bodyRenderers + ", clips " + _bodyClips + ", stand "
-+                            + (_standOn ? _standClip : "none") + ", HonoBehaviours " + _bodyHono + ", minted in " + _mintMs + " ms (hidden until wanted)"
-+                            + NetSyncSwap.Stamp());
-+                return true;
-+            }
-+            catch (Exception err)
-+            {
-+                DestroyBody();
-+                BodyFailed(model, (geo ?? ("model " + model)) + " threw " + err.GetType().Name + ": " + err.Message);
-+                return false;
-+            }
-+        }
-+
-+        private static void BodyFailed(Int32 model, String why)
-+        {
-+            _failedModels.Add(model);
-+            _faults++;
-+            _lastFault = "the body's mint: " + why;
-+            if (_failedModels.Count <= FailedModelLines)
-+                Log.Message("[NetSync] world ghost: the body for model " + model + " cannot be minted (" + why + ") -- latched: no ghost body of that model this process");
-+        }
-+
-+        // the body destroyed (a re-mint, a failed one): a HonoBehaviour on it (a loose-FBX import) goes the sanctioned way, as DespawnGhost does
-+        private static void DestroyBody()
-+        {
-+            GameObject b = _body;
-+            if (_shown && b != null && b.activeSelf)
-+                _hides++;
-+            _body = null;
-+            _anim = null;
-+            _bodyModel = -1;
-+            _clip = null;
-+            _shown = false;
-+            _missClips.Clear();
-+            ResetFrame();
-+            if (b == null)
-+                return;
-+            Boolean systemOwnsDestroy = false;
-+            try
-+            {
-+                HonoBehavior[] hbs = b.GetComponentsInChildren<HonoBehavior>(true);
-+                if (hbs != null && hbs.Length > 0 && hbs[0] != null)
-+                {
-+                    hbs[0].UnregisterHonoBehavior(dispose: true);
-+                    systemOwnsDestroy = true;
-+                }
-+            }
-+            catch { }
-+            if (!systemOwnsDestroy)
-+                UnityEngine.Object.Destroy(b);
-+        }
-+
-+        // the root died with its scene: every cached object forgotten (each is Unity-null now), the motion and the frame state reset
-+        private static void Forget()
-+        {
-+            if (_shown)
-+                _hides++;
-+            _root = null;
-+            _rootMinted = false;
-+            _body = null;
-+            _anim = null;
-+            _bodyModel = -1;
-+            _clip = null;
-+            _shadow = null;
-+            _shadowMat = null;
-+            _shown = false;
-+            _missClips.Clear();
-+            ResetMotion();
-+        }
-+
-+        private static void ResetFrame()
-+        {
-+            _gfOn = false;
-+            _gfWhy = -1;
-+            _gfClip = null;
-+            _gfN = 0;
-+            _gfLastWire = -1;
-+            _gfTarget = 0f;
-+            _gfShown = 0f;
-+        }
-+
-+        private static void ResetMotion()
-+        {
-+            _m = new NetSyncWorldWalk.GhostMotion();
-+            ResetFrame();
-+            _placed = false;
-+            _stall = -1;
-+            _lastStall = -1;
-+            _animMode = -1;
-+            _probedSamples = -1;
-+            _groundY = Single.NaN;
-+            _wireY = Single.NaN;
-+            _remapped = false;
-+            _water = false;
-+            _mismatch = false;
-+            _shadowShown = false;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s166] A4 THE BACKSTOPS (WMScriptDirector.HonoAwake, every field load, the title, the harness release; Tick
-+        /// off the world map): the body and the shadow hidden through Unity's null test on CACHED objects only (never ff9.world or the WMWorld
-+        /// singleton), the motion and the frame state reset (the next show is a first show: it snaps), the mismatch line re-armed for the next
-+        /// world visit. One null compare while nothing was ever minted (vanilla). Never throws.</summary>
-+        internal static void HideNow()
-+        {
-+            try
-+            {
-+                HideBody();
-+                ResetMotion();
-+                _mismatchSaid = false;
-+            }
-+            catch (Exception err)
-+            {
-+                Fault("the hide", err);
-+            }
-+        }
-+
-+        // the body and the shadow hidden (counted once per edge); the motion is the caller's
-+        private static void HideBody()
-+        {
-+            if (_body != null && _body.activeSelf)
-+            {
-+                _body.SetActive(false);
-+                _hides++;
-+            }
-+            _shown = false;
-+            if (_shadow != null && _shadow.activeSelf)
-+                _shadow.SetActive(false);
-+            _shadowShown = false;
-+        }
-+
-+        // ================================================================ THE PLACE (the driver's LateUpdate, every render frame)
-+
-+        /// <summary>[ff9mapkit netsync s166] A4 one render frame of the ghost (NetSyncWorldGhostDriver.LateUpdate, after the frame's ticks and
-+        /// wraps). Behind THE STRICT GATE: GhostRule over the live facts (A3's cache, my world, the levers), the body re-minted hidden when the
-+        /// peer's model changed, the canonical ease and the O(1) render map, the root written, the inverse and the oracle read back, one ground
-+        /// probe per new sample, the stall's clip, the shadow. A refusal hides the body and resets the motion; `ghost off` keeps the placement
-+        /// (want readable) with the body hidden. Never throws.</summary>
-+        internal static void Place(GameObject driverRoot)
-+        {
-+            if (!ReferenceEquals(driverRoot, _root))
-+                return;                                  // a stray root's driver (never expected): only the cached root's is ours
-+            try
-+            {
-+                _placed = false;
-+                Boolean onWorld = _tickFrame == Time.frameCount ? _tickOnWorld   // Update's own read this frame (no second string per frame)
-+                                  : NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance);
-+                if (!NetSyncWorldWalk.GhostSceneGate(onWorld, ff9.w_blockReady))
-+                {
-+                    HideBody();                          // THE STRICT GATE: nothing of the world is read
-+                    ResetMotion();
-+                    _why = NetSyncWorldWalk.GhostNotLive;
-+                    return;
-+                }
-+                NetSyncWorldWalk.GhostFacts f = NetSyncClient.WorldGhostFactsOn(onWorld);
-+                Int32 why = NetSyncWorldWalk.GhostRule(f);
-+                _why = why;
-+                _seqAge = f.SeqAgeMs;
-+                if (!NetSyncWorldWalk.GhostWanted(why))
-+                {
-+                    HideBody();                          // a refusal: hidden, and the next show is a first show (it snaps)
-+                    ResetMotion();
-+                    _why = why;
-+                    return;
-+                }
-+                NetSyncWorldWalk.WorldTrailer s = NetSyncWorldWalk.GhostSample(f);
-+                Int32 model = NetSyncWorldWalk.GhostBodyModelRule(s, FF9StateSystem.Common.FF9.wldMapNo, OwnWalkerModel());   // [ff9mapkit netsync s166] W3b W3A-RT-4: a walker or mine
-+                if (_bodyModel >= 0 && _body == null)
-+                    _bodyModel = -1;                     // the body was destroyed under a live root (Unity's null): mint it afresh
-+                if (model > 0 && model != _bodyModel)
-+                {
-+                    HideBody();                          // a new body (the peer's model changed): re-minted hidden, its first show snaps
-+                    ResetMotion();
-+                    if (_failedModels.Contains(model))
-+                        return;                          // that model's mint failed (latched): no body, never the old one in its place
-+                    MintBody(model);
-+                }
-+                if (_body == null)
-+                    return;                              // no body (a failed mint, latched): nothing drawn
-+                WMWorld world = Singleton<WMWorld>.Instance;   // behind THE STRICT GATE
-+                _slotsWorld = world;
-+                _tx = s.X;
-+                _ty = s.Y;
-+                _tz = s.Z;
-+                Single dt = NetSyncWorldWalk.EaseDtRule(Time.unscaledDeltaTime);
-+                Boolean had = _m.Shown && _m.Placed;
-+                Single prx = _m.RX, prz = _m.RZ;
-+                Boolean snap = NetSyncWorldWalk.GhostPlaceStep(ref _m, s.World, s.X, s.Y, s.Z, s.Rot, dt, Slots);
-+                if (snap)
-+                    _snaps++;
-+                if (PlaceRender)
-+                    NetSyncWorldWalk.PlaceRenderLeverStep(ref _m, had, prx, prz, snap, dt);
-+                if (!_m.Placed)
-+                {
-+                    HideBody();                          // no block slot for the pose: never a body at a guessed spot
-+                    _slotsWorld = null;
-+                    return;
-+                }
-+                Transform rt = _root.transform;
-+                rt.position = new Vector3(_m.RX, _m.RY, _m.RZ);
-+                rt.rotation = _m.Rot;
-+                Vector3 inv = world.GetAbsolutePositionOf(rt);           // the engine's own RealPosition path (A-WRAP's oracle)
-+                Vector3 orc;
-+                world.SetAbsolutePositionOf(out orc, new Vector3(_m.X, _m.Y, _m.Z));   // G36's O(480) oracle: where stock would put this point
-+                _invX = inv.x;
-+                _invZ = inv.z;
-+                _orX = orc.x;
-+                _orZ = orc.z;
-+                _yaw = NetSyncWorldWalk.YawOfRotation(_m.Rot);
-+                Int32 samples = NetSyncClient.WorldPeerSamples;
-+                if (samples != _probedSamples)
-+                {
-+                    _probedSamples = samples;
-+                    Probe(s);                            // one w_nwpHit per NEW sample (a seq move), never per frame
-+                }
-+                _slotsWorld = null;
-+                Int32 stall = NetSyncWorldWalk.GhostStallRule(f.SeqAgeMs);
-+                if (stall == NetSyncWorldWalk.StallStand && _lastStall == NetSyncWorldWalk.StallMove)
-+                    _holds++;                            // the hold's edge: no new seq for GhostStandMs (the body stands)
-+                _lastStall = stall;
-+                _stall = stall;
-+                Boolean show = why == NetSyncWorldWalk.GhostShow;
-+                if (show)
-+                {
-+                    if (!_body.activeSelf)
-+                    {
-+                        _body.SetActive(true);
-+                        _shows++;
-+                    }
-+                    _shown = true;
-+                    Animate(s, stall, snap ? 1f : NetSyncWorldWalk.EaseK(dt));
-+                }
-+                else
-+                {
-+                    HideBody();                          // `ghost off`: wanted, not drawn (the placement above stays published)
-+                    _animMode = -1;
-+                }
-+                Shadow(show);
-+                _placed = true;
-+                _placeFrame = Time.frameCount;
-+            }
-+            catch (Exception err)
-+            {
-+                _placed = false;
-+                _slotsWorld = null;
-+                Fault("the placement", err);
-+                try
-+                {
-+                    HideBody();
-+                }
-+                catch { }
-+            }
-+        }
-+
-+        // block (cx, cz)'s render slot: InitialBlocks[cx, cz].CurrentX / CurrentY of the world the caller set (behind THE STRICT GATE); false
-+        // with no world, no blocks or a block out of range (WMWorld's own null test: never the singleton)
-+        private static Boolean SlotOf(Int32 cx, Int32 cz, out Int32 curX, out Int32 curY)
-+        {
-+            curX = 0;
-+            curY = 0;
-+            WMWorld w = _slotsWorld;
-+            if (w == null)
-+                return false;
-+            WMBlock[,] b = w.InitialBlocks;
-+            if (b == null || cx < 0 || cz < 0 || cx >= b.GetLength(0) || cz >= b.GetLength(1))
-+                return false;
-+            WMBlock k = b[cx, cz];
-+            if (k == null)
-+                return false;
-+            curX = k.CurrentX;
-+            curY = k.CurrentY;
-+            return true;
-+        }
-+
-+        // ONE ground probe at a sample (its canonical x / z mapped to the render frame through the current slots): stock's non-controlled flags
-+        // set (UseInfiniteRaycast, CastRayFromSky = a walker's flg_fly 0, IgnoreExceptions) and RESTORED to what they were, the sky retry on a
-+        // miss, the remap ids keeping the body's own height (GroundOf), water by the walker's slice for the hit's id, and the mismatch check
-+        private static void Probe(NetSyncWorldWalk.WorldTrailer s)
-+        {
-+            _wireY = s.Y;
-+            Single rx, rz;
-+            if (!NetSyncWorldWalk.RenderOf(s.X, s.Z, Slots, out rx, out rz))
-+            {
-+                _groundY = Single.NaN;
-+                _remapped = false;
-+                _water = false;
-+                _mismatch = false;
-+                return;
-+            }
-+            Boolean inf = WMPhysics.UseInfiniteRaycast, sky = WMPhysics.CastRayFromSky, ign = WMPhysics.IgnoreExceptions;
-+            Int32 id = 0, pno = NetSyncWorldWalk.GroundMissPno;
-+            Single h = 0f;
-+            try
-+            {
-+                WMPhysics.UseInfiniteRaycast = true;
-+                WMPhysics.CastRayFromSky = false;
-+                WMPhysics.IgnoreExceptions = true;
-+                Vector3 p = new Vector3(rx, s.Y, rz);
-+                h = ff9.w_nwpHit(ref p, out id, out pno, null);
-+                if (pno == NetSyncWorldWalk.GroundMissPno)
-+                {
-+                    WMPhysics.CastRayFromSky = true;     // stock's retry from the sky on a miss
-+                    p = new Vector3(rx, s.Y, rz);
-+                    h = ff9.w_nwpHit(ref p, out id, out pno, null);
-+                }
-+            }
-+            finally
-+            {
-+                WMPhysics.UseInfiniteRaycast = inf;
-+                WMPhysics.CastRayFromSky = sky;
-+                WMPhysics.IgnoreExceptions = ign;
-+            }
-+            _probes++;
-+            Boolean remapped;
-+            Single g = NetSyncWorldWalk.GroundOf(pno, id, h, s.Y, out remapped);
-+            Boolean water = false;
-+            if (pno != NetSyncWorldWalk.GroundMissPno && !remapped)
-+            {
-+                Boolean imd = false;
-+                water = NetSyncWorldWalk.WaterRule(ff9.w_movementGetSliceHeight(ff9.w_moveCHRStatus[1].slice_type, id, ref imd));
-+            }
-+            Boolean mm = NetSyncWorldWalk.GroundMismatchRule(s.Y, g, water, remapped);
-+            _groundY = g;
-+            _remapped = remapped;
-+            _water = water;
-+            _mismatch = mm;
-+            if (!mm)
-+                return;
-+            _mismatches++;
-+            if (_mismatchSaid)
-+                return;
-+            _mismatchSaid = true;
-+            Log.Message("[NetSync] world ghost: ground mismatch -- the partner stands at y " + Units(s.Y) + " where my ground is " + Units(g) + " ("
-+                        + Units(s.Y - g) + " u, beyond " + Units(NetSyncWorldWalk.GroundTolU) + ") at (" + Units(s.X) + ", " + Units(s.Z) + ") on map "
-+                        + s.World + ", walkmesh id 0x" + id.ToString("X") + " -- the two worlds' content may differ; the body keeps the wire's y (said once per world visit)"
-+                        + NetSyncSwap.Stamp());
-+        }
-+
-+        private static String Units(Single v)
-+        {
-+            return v.ToString("0.###", CultureInfo.InvariantCulture);
-+        }
-+
-+        // the stall's clip and the sender's frame (WorldAnimRule), through s157's core: follow (speed 0, sampled), free-run the sender's clip
-+        // (an unusable frame count), the body's _STAND (a stall), or keep what plays (a clip not on the body: never a fallback)
-+        private static void Animate(NetSyncWorldWalk.WorldTrailer s, Int32 stall, Single a)
-+        {
-+            if (_anim == null)
-+            {
-+                _animMode = -1;
-+                return;
-+            }
-+            String sender = null;
-+            Boolean clipOn = false;
-+            if (stall == NetSyncWorldWalk.StallMove && FF9DBAll.AnimationDB.TryGetValue(s.Anim, out sender) && !String.IsNullOrEmpty(sender))
-+                clipOn = ClipOn(sender, s.Anim);
-+            Byte frameN = (Byte)(s.FrameN & 0xFF);
-+            Int32 mode = NetSyncWorldWalk.WorldAnimRule(stall, clipOn, frameN, _standOn);
-+            _animMode = mode;
-+            switch (mode)
-+            {
-+                case NetSyncWorldWalk.AnimFollow:
-+                {
-+                    Boolean started = Play(sender);
-+                    NetSyncClient.GhostFrameFollowCore(_anim, sender, started, (Byte)(s.AnimFrame & 0xFF), frameN, a, ref _gfOn, ref _gfWhy, ref _gfClip,
-+                                                       ref _gfN, ref _gfLastWire, ref _gfTarget, ref _gfShown, ref _gfSnaps, ref _gfSteps, ref _gfWraps);
-+                    break;
-+                }
-+                case NetSyncWorldWalk.AnimFree:
-+                    Play(sender);
-+                    NetSyncClient.GhostFrameFreeCore(_anim, sender, NetSyncVisitor.GfWhyFrameN, ref _gfOn, ref _gfWhy, ref _gfRestores);
-+                    break;
-+                case NetSyncWorldWalk.AnimStand:
-+                    Play(_standClip);
-+                    NetSyncClient.GhostFrameFreeCore(_anim, _standClip, NetSyncVisitor.GfWhyNoFrame, ref _gfOn, ref _gfWhy, ref _gfRestores);
-+                    break;
-+                default:
-+                    NetSyncClient.GhostFrameFreeCore(_anim, _clip, NetSyncVisitor.GfWhyClip, ref _gfOn, ref _gfWhy, ref _gfRestores);
-+                    break;
-+            }
-+        }
-+
-+        // a clip on the body: the CreateModel attach (every clip of its own W0 GEO); else one AddAnimWithAnimatioName probe per clip per body
-+        // (a dressed body's foreign clip), remembered when it misses -- never a probe per frame, never a fallback
-+        private static Boolean ClipOn(String clip, Int32 animId)
-+        {
-+            if (_anim.GetClip(clip) != null)
-+                return true;
-+            if (_missClips.Contains(clip))
-+                return false;
-+            try
-+            {
-+                AnimationFactory.AddAnimWithAnimatioName(_body, clip);
-+            }
-+            catch { }
-+            if (_anim.GetClip(clip) != null)
-+                return true;
-+            _missClips.Add(clip);                    // [ff9mapkit netsync s166] review: remembered past the cap too (the cap bounds the LINES: never a probe per frame)
-+            if (_missClips.Count <= MissClipCap)
-+            {
-+                Log.Message("[NetSync] world ghost: the partner plays " + clip + " (anim " + animId + "), which is not on " + (_bodyGeo ?? "the body")
-+                            + " -- keeping the clip already playing");
-+            }
-+            return false;
-+        }
-+
-+        // (re)start a clip only on a change (Loop: a world clip runs one cycle then freezes otherwise); true = started (frame-follow snaps)
-+        private static Boolean Play(String clip)
-+        {
-+            if (String.IsNullOrEmpty(clip) || (clip == _clip && _anim.IsPlaying(clip)))   // [ff9mapkit netsync s166] review: a re-shown body (SetActive) re-plays its clip
-+                return false;
-+            if (_anim.GetClip(clip) == null)
-+                return false;
-+            if (!_anim.IsPlaying(clip))
-+            {
-+                AnimationState st = _anim[clip];
-+                if (st != null)
-+                    st.wrapMode = WrapMode.Loop;
-+                _anim.Play(clip);
-+            }
-+            _clip = clip;
-+            return true;
-+        }
-+
-+        // the shadow under the body: stock's walker row and the live fogAMP (ShadowRule), at the probe's ground + 0.1 under the eased render x / z
-+        // (the body's eased y offset carried, so it settles with the body); hidden in water, with no ground, or with the body hidden
-+        private static void Shadow(Boolean show)
-+        {
-+            if (_shadow == null)
-+                return;
-+            if (!show || Single.IsNaN(_groundY) || Single.IsNaN(_wireY) || _water)
-+            {
-+                if (_shadow.activeSelf)
-+                    _shadow.SetActive(false);
-+                _shadowShown = false;
-+                return;
-+            }
-+            Single sc, am;
-+            NetSyncWorldWalk.ShadowRule(_groundY, _wireY, ff9.w_weatherColor.Color[16].fogAMP, out sc, out am);
-+            Transform t = _shadow.transform;
-+            t.localScale = new Vector3(sc, sc, sc);
-+            if (_shadowMat != null)
-+                _shadowMat.SetFloat("_Amp", am);
-+            t.position = new Vector3(_m.RX, _groundY + (_m.RY - _wireY) + NetSyncWorldWalk.ShadowLiftU, _m.RZ);
-+            if (!_shadow.activeSelf)
-+                _shadow.SetActive(true);
-+            _shadowShown = true;
-+            _shadowScale = sc;
-+            _shadowAmp = am;
-+        }
-+
-+        // ================================================================ A3's seam: the bench host's ground (NetSyncClient.WorldBenchGroundY)
-+
-+        /// <summary>[ff9mapkit netsync s166] A4 the bench host's y at canonical (x, z): behind THE STRICT GATE (off it 0, A3's own off-world value),
-+        /// the point mapped through the current slots and probed FROM THE SKY with stock's flags (set and restored); a miss is my walker's y. Called
-+        /// from the selftest Update in any scene. Never throws (a fault: 0).</summary>
-+        internal static Single BenchGroundY(Single x, Single z)
-+        {
-+            try
-+            {
-+                if (!NetSyncWorldWalk.GhostSceneGate(NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance), ff9.w_blockReady))
-+                    return 0f;
-+                WMActor me = ff9.w_moveActorPtr;
-+                Single own = me != null && me != ff9.w_moveDummyCharacter ? me.RealPosition.y : 0f;
-+                _slotsWorld = Singleton<WMWorld>.Instance;
-+                Single rx, rz;
-+                Boolean mapped = NetSyncWorldWalk.RenderOf(x, z, Slots, out rx, out rz);
-+                _slotsWorld = null;
-+                if (!mapped)
-+                    return own;
-+                Boolean inf = WMPhysics.UseInfiniteRaycast, sky = WMPhysics.CastRayFromSky, ign = WMPhysics.IgnoreExceptions;
-+                Int32 id, pno;
-+                Single h;
-+                try
-+                {
-+                    WMPhysics.UseInfiniteRaycast = true;
-+                    WMPhysics.CastRayFromSky = true;
-+                    WMPhysics.IgnoreExceptions = true;
-+                    Vector3 p = new Vector3(rx, 0f, rz);
-+                    h = ff9.w_nwpHit(ref p, out id, out pno, null);
-+                }
-+                finally
-+                {
-+                    WMPhysics.UseInfiniteRaycast = inf;
-+                    WMPhysics.CastRayFromSky = sky;
-+                    WMPhysics.IgnoreExceptions = ign;
-+                }
-+                return pno == NetSyncWorldWalk.GroundMissPno ? own : h;
-+            }
-+            catch (Exception err)
-+            {
-+                _slotsWorld = null;
-+                Fault("the bench host's ground", err);
-+                return 0f;
-+            }
-+        }
-+
-+        private static void Fault(String what, Exception err)
-+        {
-+            _faults++;
-+            _lastFault = what + ": " + err.GetType().Name + ": " + err.Message;
-+            if (_faultLogged)
-+                return;
-+            _faultLogged = true;
-+            Log.Error(err, "[NetSync] world ghost: " + what + " failed (logged once per process; the ghost hides)");
-+        }
-+
-+        // ================================================================ the harness (`netsync.world.ghost`, HarnessAgent.AppendWorldGhost)
-+
-+        internal static String HarnessLever { get { return LeverOff ? "off" : Sticky ? "sticky" : "on"; } }
-+        internal static String HarnessPlace { get { return PlaceRender ? "render" : "act"; } }
-+
-+        // the LIVE verdict (GhostRule over the live facts, read now -- the levers included: NetSyncClient.WorldGhostFacts sets them); judge it
-+        // with `shown` only when both agree (LIVE VERDICT vs LAST DRAWN)
-+        internal static Int32 HarnessWhy { get { return NetSyncWorldWalk.GhostRule(NetSyncClient.WorldGhostFactsNow()); } }
-+        internal static Int32 HarnessLastWhy { get { return _why; } }
-+        internal static Boolean HarnessShown { get { return _body != null && _body.activeInHierarchy; } }
-+
-+        // the body (A-BODY): the model and GEO minted, renderers, clips, the _STAND clip (null = not on it), the mints and the last mint's ms
-+        internal static Int32 HarnessModel { get { return _body != null ? _bodyModel : -1; } }
-+        internal static String HarnessGeo { get { return _body != null ? _bodyGeo : null; } }
-+        internal static Int32 HarnessRenderers { get { return _body != null ? _bodyRenderers : -1; } }
-+        internal static Int32 HarnessClips { get { return _body != null ? _bodyClips : -1; } }
-+        internal static String HarnessStand { get { return _body != null && _standOn ? _standClip : null; } }
-+        internal static Int32 HarnessMints { get { return _mints; } }
-+        internal static Int32 HarnessMintMs { get { return _mintMs; } }
-+
-+        // the last placement, the harness's only while the driver ran this frame or the last (a stopped driver is no placement)
-+        internal static Boolean HarnessPlaced { get { return _placed && Time.frameCount - _placeFrame <= PlaceFreshFrames; } }
-+        internal static Int32 HarnessFrame { get { return _placed ? _placeFrame : -1; } }
-+        internal static String HarnessClip { get { return _body != null ? _clip : null; } }
-+        internal static String HarnessAnim { get { return NetSyncWorldWalk.AnimName(_animMode); } }
-+        internal static Boolean HarnessFollow { get { return _gfOn; } }
-+        internal static String HarnessStall { get { return _stall >= 0 ? NetSyncWorldWalk.StallName(_stall) : null; } }
-+        internal static Int32 HarnessSeqAgeMs { get { return _seqAge; } }
-+        internal static Single HarnessX { get { return _m.X; } }
-+        internal static Single HarnessY { get { return _m.Y; } }
-+        internal static Single HarnessZ { get { return _m.Z; } }
-+        internal static Single HarnessTx { get { return _tx; } }
-+        internal static Single HarnessTy { get { return _ty; } }
-+        internal static Single HarnessTz { get { return _tz; } }
-+        internal static Single HarnessRx { get { return _m.RX; } }
-+        internal static Single HarnessRy { get { return _m.RY; } }
-+        internal static Single HarnessRz { get { return _m.RZ; } }
-+        internal static Single HarnessInvX { get { return _invX; } }
-+        internal static Single HarnessInvZ { get { return _invZ; } }
-+        internal static Single HarnessOracleX { get { return _orX; } }
-+        internal static Single HarnessOracleZ { get { return _orZ; } }
-+        internal static Single HarnessYaw { get { return _yaw; } }
-+
-+        // the ground (the last probe's: a new sample each) and the shadow
-+        internal static Single HarnessGroundY { get { return _groundY; } }
-+        internal static Single HarnessWireY { get { return _wireY; } }
-+        internal static Boolean HarnessRemapped { get { return _remapped; } }
-+        internal static Boolean HarnessWater { get { return _water; } }
-+        internal static Boolean HarnessMismatch { get { return _mismatch; } }
-+        internal static Boolean HarnessShadow { get { return _shadow != null && _shadow.activeInHierarchy && _shadowShown; } }
-+        internal static Single HarnessShadowScale { get { return _shadowScale; } }
-+        internal static Single HarnessShadowAmp { get { return _shadowAmp; } }
-+
-+        // the counters (monotonic per process: read DELTAS)
-+        internal static Int32 HarnessSnaps { get { return _snaps; } }
-+        internal static Int32 HarnessHolds { get { return _holds; } }
-+        internal static Int32 HarnessHides { get { return _hides; } }
-+        internal static Int32 HarnessShows { get { return _shows; } }
-+        internal static Int32 HarnessProbes { get { return _probes; } }
-+        internal static Int32 HarnessMismatches { get { return _mismatches; } }
-+        internal static Int32 HarnessFrameSnaps { get { return _gfSnaps; } }
-+        internal static Int32 HarnessFaults { get { return _faults; } }
-+        internal static String HarnessLastFault { get { return _lastFault; } }
-+    }
-+
-+    // [ff9mapkit netsync s166] A4 the world ghost's driver, on its root (it dies with the world scene): its LateUpdate runs after every Update --
-+    // HonoBehaviorSystem.Update runs the world's ticks and wraps there -- so the ghost is placed against the frame's final block slots.
-+    public sealed class NetSyncWorldGhostDriver : MonoBehaviour
-+    {
-+        private void LateUpdate()
-+        {
-+            NetSyncWorldGhost.Place(this.gameObject);
 +        }
 +    }
 +}

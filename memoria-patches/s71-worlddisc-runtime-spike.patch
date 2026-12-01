@@ -1,5 +1,66 @@
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index aa07c5e..6dd1bfc 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1386,6 +1386,7 @@
+     <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
+     <Compile Include="Memoria\World\WorldConfiguration.cs" />
+     <Compile Include="Memoria\World\WorldMeshOverride.cs" />
++    <Compile Include="Memoria\World\WorldDiscSpike.cs" />
+     <Compile Include="Memoria\World\WorldEffect.cs" />
+     <Compile Include="Memoria\World\WorldPlace.cs" />
+     <Compile Include="Memoria\World\WorldSoundPlayer.cs" />
+diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+index 507ca57..91d2669 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+@@ -1147,6 +1147,20 @@ public class Ff9mkDebugMenu : MonoBehaviour
+         GUILayout.EndHorizontal();
+         GUILayout.Label("Full reload (fades, ~1s) — lands at the state's spawn, not your exact spot. Any id 1-32767 is accepted (s70); ids outside 9000-9012 are EXPERIMENTAL and expected to fail at the EventDB lookup unless a WorldScene line registered them.", _hint);
+ 
++        // [ff9mapkit s71-SPIKE] PATH D rung 1: mint the 24x20 WMBlock grid in C# at runtime and hand it to
++        // WMWorld.WorldDisc instead of the one baked into the WorldMap scene -- the pivotal unknown of the whole
++        // Path D plan (can a third overworld's geometry exist at all without a baked Unity asset?). SESSION-ONLY
++        // and default OFF, copying the _vehicleForceAll idiom: this install is shared by many concurrent agent
++        // worktrees, so a persisted gate could stay silently armed and corrupt somebody else's disc-1/4 play.
++        // Takes effect on the NEXT world load -- arm it, then fire a "Go" above.
++        GUILayout.BeginHorizontal();
++        if (GUILayout.Button((Memoria.World.WorldDiscSpike.Active ? "[x]  " : "[  ]  ") + "Path D: synthetic WorldDisc (next world load)", _toggleBtn, GUILayout.ExpandWidth(false)))
++        {
++            Memoria.World.WorldDiscSpike.Active = !Memoria.World.WorldDiscSpike.Active;
++            Memoria.Prime.Log.Message("[PathD s71] synthetic WorldDisc spike " + (Memoria.World.WorldDiscSpike.Active ? "ARMED" : "disarmed"));
++        }
++        GUILayout.EndHorizontal();
++        GUILayout.Label("Builds 480 all-sea WMBlocks from scratch. Expect an ocean containing ONLY the reclaimed cells that already have loose Terrain.ff9mesh overrides — that is the success picture, not a bug.", _hint);
+ 
+         // [ff9mapkit] Recovery for the overworld 'no controlled actor' BLACK SCREEN (project-ff9-overworld-actor-brick).
+         Section("Recovery");
+diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+index 555ffa1..7593870 100644
+--- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
++++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+@@ -102,6 +102,18 @@ public class WMWorld : Singleton<WMWorld>
+             this.TranslatingObjectsGroup.parent = gameObject2.transform;
+         }
+         this.BlockShift = new Vector3(0f, 0f, 0f);
++        // [ff9mapkit s71-SPIKE] DWIX PATH D rung 1 (THROWAWAY): swap in a block hierarchy minted in C# at runtime
++        // instead of the one baked into the WorldMap scene. Default OFF; armed only from the debug menu, so a
++        // normal disc-1/4 load is byte-for-byte unaffected. MUST land before the BuildBlockArray call below:
++        // InitialBlocks (here) and Blocks (OnInitialize, :449) have to be built from the SAME hierarchy, or
++        // Block31/115/219, ResetBlockForms and ff9.cs's grid lookups silently address the wrong one. The real
++        // WorldDisc is left alone rather than deactivated -- its blocks are never LoadBlock'd so they render
++        // nothing, and disabling a hierarchy WMWorld may itself live under would be fatal.
++        if (Memoria.World.WorldDiscSpike.Active)
++        {
++            this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
++            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");
++        }
+         this.InitialBlocks = WMWorld.BuildBlockArray(this.WorldDisc);
+         this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
+         GameObject original2 = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/MoveFromBundle/kWorldPackEffectSky_Sky", false);
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 new file mode 100644
+index e69de29..0853114 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 @@ -0,0 +1,117 @@
@@ -120,60 +181,3 @@ new file mode 100644
 +        }
 +    }
 +}
-diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
---- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-+++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -102,6 +102,18 @@
-             this.TranslatingObjectsGroup.parent = gameObject2.transform;
-         }
-         this.BlockShift = new Vector3(0f, 0f, 0f);
-+        // [ff9mapkit s71-SPIKE] DWIX PATH D rung 1 (THROWAWAY): swap in a block hierarchy minted in C# at runtime
-+        // instead of the one baked into the WorldMap scene. Default OFF; armed only from the debug menu, so a
-+        // normal disc-1/4 load is byte-for-byte unaffected. MUST land before the BuildBlockArray call below:
-+        // InitialBlocks (here) and Blocks (OnInitialize, :449) have to be built from the SAME hierarchy, or
-+        // Block31/115/219, ResetBlockForms and ff9.cs's grid lookups silently address the wrong one. The real
-+        // WorldDisc is left alone rather than deactivated -- its blocks are never LoadBlock'd so they render
-+        // nothing, and disabling a hierarchy WMWorld may itself live under would be fatal.
-+        if (Memoria.World.WorldDiscSpike.Active)
-+        {
-+            this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
-+            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");
-+        }
-         this.InitialBlocks = WMWorld.BuildBlockArray(this.WorldDisc);
-         this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
-         GameObject original2 = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/MoveFromBundle/kWorldPackEffectSky_Sky", false);
-diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
---- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-+++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -1147,6 +1147,20 @@
-         GUILayout.EndHorizontal();
-         GUILayout.Label("Full reload (fades, ~1s) — lands at the state's spawn, not your exact spot. Any id 1-32767 is accepted (s70); ids outside 9000-9012 are EXPERIMENTAL and expected to fail at the EventDB lookup unless a WorldScene line registered them.", _hint);
- 
-+        // [ff9mapkit s71-SPIKE] PATH D rung 1: mint the 24x20 WMBlock grid in C# at runtime and hand it to
-+        // WMWorld.WorldDisc instead of the one baked into the WorldMap scene -- the pivotal unknown of the whole
-+        // Path D plan (can a third overworld's geometry exist at all without a baked Unity asset?). SESSION-ONLY
-+        // and default OFF, copying the _vehicleForceAll idiom: this install is shared by many concurrent agent
-+        // worktrees, so a persisted gate could stay silently armed and corrupt somebody else's disc-1/4 play.
-+        // Takes effect on the NEXT world load -- arm it, then fire a "Go" above.
-+        GUILayout.BeginHorizontal();
-+        if (GUILayout.Button((Memoria.World.WorldDiscSpike.Active ? "[x]  " : "[  ]  ") + "Path D: synthetic WorldDisc (next world load)", _toggleBtn, GUILayout.ExpandWidth(false)))
-+        {
-+            Memoria.World.WorldDiscSpike.Active = !Memoria.World.WorldDiscSpike.Active;
-+            Memoria.Prime.Log.Message("[PathD s71] synthetic WorldDisc spike " + (Memoria.World.WorldDiscSpike.Active ? "ARMED" : "disarmed"));
-+        }
-+        GUILayout.EndHorizontal();
-+        GUILayout.Label("Builds 480 all-sea WMBlocks from scratch. Expect an ocean containing ONLY the reclaimed cells that already have loose Terrain.ff9mesh overrides — that is the success picture, not a bug.", _hint);
- 
-         // [ff9mapkit] Recovery for the overworld 'no controlled actor' BLACK SCREEN (project-ff9-overworld-actor-brick).
-         Section("Recovery");
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1379,6 +1379,7 @@
-     <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
-     <Compile Include="Memoria\World\WorldConfiguration.cs" />
-     <Compile Include="Memoria\World\WorldMeshOverride.cs" />
-+    <Compile Include="Memoria\World\WorldDiscSpike.cs" />
-     <Compile Include="Memoria\World\WorldEffect.cs" />
-     <Compile Include="Memoria\World\WorldPlace.cs" />
-     <Compile Include="Memoria\Netsync\NetSyncClient.cs" />

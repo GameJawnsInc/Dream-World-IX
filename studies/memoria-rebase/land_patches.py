@@ -7,11 +7,13 @@ kit tree carrying this output cannot build the engine the other sessions run: it
 
 Then it verifies, twice, that the FILES are the stack:
 
-A. blobs only: the files, in the replay tool's own order, applied to the new base's index give ``rebased``'s tree
-   exactly (same tree hash).
-B. the way a clone is really patched: a scratch checkout of the new base with autocrlf on, each file applied with
-   the replay tool's EOL matching (spike_setup.py's calibrated procedure), every touched file compared with
-   ``rebased``'s.
+A. content: the files, in the replay tool's own order, each section brought to its blob's line endings, applied to
+   the new base's index give ``rebased``'s tree exactly (same tree hash).
+B. the forward gate: a Windows checkout of the new base (autocrlf on), each file applied AS STORED with plain
+   ``git apply --binary``, every touched file byte-equal to ``rebased``'s checkout.
+
+The files are written in the folder's HOUSE FORM by the replay tool's own emitter (content lines carry the checkout's
+CRLF; see .gitattributes), not as raw blob diffs.
 """
 import os
 import re
@@ -38,6 +40,31 @@ def git(*a, cwd=SPIKE, check=True, input=None, env=None, crlf=None):
     return r
 
 
+def worktree_bytes(rev, f):
+    """``f`` at ``rev`` as a Windows checkout holds it (autocrlf on, the clone's attributes): what the patch describes."""
+    r = git("cat-file", "--filters", f"--path={f}", f"{rev}:{f}", check=False, crlf="true")
+    return r.stdout if r.returncode == 0 else None
+
+
+def house_patch(sha, scratch) -> bytes:
+    """One commit as a patch in THE HOUSE FORM: the replay tool's own emitter (git diff of the two working-tree
+    copies, canonical a/ b/ headers), so content lines carry the checkout's CRLF and the pre-marker rule holds."""
+    out = b""
+    names = git("diff", "--no-renames", "--name-status", f"{sha}^", sha).stdout.decode().splitlines()
+    for line in names:
+        status, f = line.split("\t", 1)
+        if status == "D":
+            sys.exit(f"REFUSED: {sha[:10]} deletes {f}; the house emitter has no deletion form")
+        old, new = worktree_bytes(f"{sha}^", f), worktree_bytes(sha, f)
+        created = old is None
+        if f in R.WHOLE_FILES and not created:
+            sec = R.whole_section(f, old, new)
+        else:
+            sec = R.emit_section(scratch, scratch / "lhs", scratch / "rhs", f, old or b"", new, created)
+        out += sec
+    return out
+
+
 def regenerate() -> None:
     branch = git("rev-parse", "--abbrev-ref", "HEAD", cwd=KIT).stdout.decode().strip()
     if "landing" not in branch:
@@ -52,8 +79,9 @@ def regenerate() -> None:
     nxt = max(int(re.match(r"s(\d+)", n).group(1)) for n in R.stack()) + 1
     port = f"s{nxt}-{PORT}.patch"
     retired, total = [], 0
+    scratch = Path(tempfile.mkdtemp(prefix="dwix-emit-"))
     for sha, subj in commits:
-        raw = git("diff", "--binary", "--full-index", f"{sha}^", sha, crlf="false").stdout
+        raw = house_patch(sha, scratch)
         dst = R.PATCHES / (port if subj == PORT else subj)
         if not raw:
             retired.append(dst.name)
@@ -74,48 +102,40 @@ def regenerate() -> None:
 def verify() -> int:
     order = [n for n in R.stack() if n not in R.DEAD]
     want = git("rev-parse", f"{TIP}^{{tree}}").stdout.decode().strip()
+    # A. content: every section brought to its blob's own line endings, applied to the base INDEX -> rebased's tree.
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         git("read-tree", BASE, env=env)
         for n in order:
-            git("apply", "--cached", "--binary", "--whitespace=nowarn", "-", input=(R.PATCHES / n).read_bytes(), env=env, crlf="false")
+            out = b""
+            for f, sec in R.sections((R.PATCHES / n).read_bytes()):
+                if not f:
+                    continue
+                blob = git("cat-file", "blob", f":{f}", check=False, env=env, crlf="false")
+                crlf = (b"\r\n" in blob.stdout) if blob.returncode == 0 else False
+                out += R.normalise_eol(sec, crlf)
+            git("apply", "--cached", "--binary", "--whitespace=nowarn", "-", input=out, env=env, crlf="false")
         tree = git("write-tree", env=env).stdout.decode().strip()
     a_ok = tree == want
     print(f"A  {len(order)} files in the replay tool's order -> tree {tree[:12]}; rebased is {want[:12]}: {'EXACT' if a_ok else 'MISMATCH'}")
 
+    # B. the forward gate: a Windows checkout of the base, each file applied AS STORED with plain git apply.
     wt = Path(tempfile.mkdtemp(prefix="dwix-land-")) / "wt"
     git("worktree", "add", "-q", "--detach", str(wt), BASE)
     try:
         files, bad = [], []
         for n in order:
-            out = b""
-            for p, s in R.sections((R.PATCHES / n).read_bytes()):
-                if not p:
-                    continue
-                if p not in files:
-                    files.append(p)
-                tgt = wt / p
-                crlf = (b"\r\n" in tgt.read_bytes()) if tgt.exists() else (b"\r\n" in s)
-                out += R.normalise_eol(s, crlf)
-            r = git("apply", "--binary", "--whitespace=nowarn", "-p1", "-", cwd=wt, check=False, input=out)
+            raw = (R.PATCHES / n).read_bytes()
+            files += [f for f, _ in R.sections(raw) if f and f not in files]
+            r = git("apply", "--binary", "--whitespace=nowarn", "-p1", "-", cwd=wt, check=False, input=raw)
             if r.returncode != 0:
                 bad.append((n, r.stderr.decode("utf-8", "replace").strip()[:200]))
-        diff = []
-        for f in files:
-            tip = git("show", f"{TIP}:{f}", check=False, crlf="false")
-            have = (wt / f).read_bytes() if (wt / f).exists() else None
-            if tip.returncode != 0:                      # the stack deleted it (or never had it): must be gone here too
-                if have is not None:
-                    diff.append(f)
-                continue
-            x, y = (have or b"").replace(b"\r\n", b"\n"), tip.stdout.replace(b"\r\n", b"\n")
-            if x.removeprefix(BOM) != y.removeprefix(BOM):
-                diff.append(f)
+        diff = [f for f in files if ((wt / f).read_bytes() if (wt / f).exists() else None) != worktree_bytes(TIP, f)]
     finally:
         git("worktree", "remove", "--force", str(wt), check=False)
     b_ok = not bad and not diff
-    print(f"B  working-tree replay with EOL matching: {len(order) - len(bad)} of {len(order)} applied; "
-          f"{len(files) - len(diff)} of {len(files)} touched files equal rebased's: {'OK' if b_ok else 'MISMATCH'}")
+    print(f"B  plain git apply on a Windows checkout of the base: {len(order) - len(bad)} of {len(order)} applied; "
+          f"{len(files) - len(diff)} of {len(files)} touched files BYTE-equal to rebased's checkout: {'OK' if b_ok else 'MISMATCH'}")
     for n, e in bad[:6]:
         print(f"     FAIL {n}: {e}")
     for f in diff[:8]:

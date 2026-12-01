@@ -1,11 +1,33 @@
+diff --git a/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs b/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
+index b2a3aa7..26c0a34 100644
+--- a/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
++++ b/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
+@@ -53,6 +53,8 @@ public class FieldMapExtraOffset
+ 
+     public void SetOffset(String name, List<BGOVERLAY_DEF> overlayList)
+     {
++        if (!this.offsetDict.ContainsKey(name)) // [ff9mapkit] a FORK's FBG name isn't in this name-keyed table -> use its donor's
++            name = Memoria.DataPatchers.EffectiveFieldName(name);
+         if (this.offsetDict.ContainsKey(name))
+         {
+             FieldMapExtraOffset.ExtraOffset[] array = this.offsetDict[name];
+@@ -81,6 +83,8 @@ public class FieldMapExtraOffset
+ 
+     public void UpdateOverlayOffset(String name, Int32 overlayIndex, ref Int16 dz)
+     {
++        if (!this.notMoveDict.ContainsKey(name)) // [ff9mapkit] a FORK's FBG name isn't in this name-keyed table -> use its donor's
++            name = Memoria.DataPatchers.EffectiveFieldName(name);
+         if (this.notMoveDict.ContainsKey(name))
+         {
+             for (Int32 i = 0; i < (Int32)this.notMoveDict[name].Length; i++)
 diff --git a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
+index 8ba023a..40573a5 100644
 --- a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
 +++ b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-@@ -48,6 +48,38 @@
-         {
+@@ -50,6 +50,38 @@ namespace Memoria
              return ForkDonorMap.TryGetValue(fldMapNo, out Int32 donor) ? donor : fldMapNo;
          }
-+
+ 
 +        // The donor real field's FBG NAME for a FORK field's FBG name, else `name` unchanged. The name-space
 +        // analogue of EffectiveFieldId, for the NAME-string-keyed gates the id-based wrap can't reach: a fork's
 +        // deployed FBG name differs from the donor's, so a name-keyed dict lookup or a hardcoded mapName == "FBG_"
@@ -37,28 +59,7 @@ diff --git a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs b/Assembly-CS
 +        }
 +        private static Dictionary<String, Int32> FBGNameToId;
 +        private static Int32 FBGNameToIdBuiltForCount = -1;
- 
++
          // True if this id is one of our forked field ids.
          public static Boolean IsForkField(Int32 fieldNo)
-diff --git a/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs b/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
-index ef953608..8f0308ae 100644
---- a/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
-+++ b/Assembly-CSharp/Global/Field/Map/FieldMapExtraOffset.cs
-@@ -53,6 +53,8 @@ public class FieldMapExtraOffset
- 
-     public void SetOffset(String name, List<BGOVERLAY_DEF> overlayList)
-     {
-+        if (!this.offsetDict.ContainsKey(name)) // [ff9mapkit] a FORK's FBG name isn't in this name-keyed table -> use its donor's
-+            name = Memoria.DataPatchers.EffectiveFieldName(name);
-         if (this.offsetDict.ContainsKey(name))
          {
-             FieldMapExtraOffset.ExtraOffset[] array = this.offsetDict[name];
-@@ -81,6 +83,8 @@ public class FieldMapExtraOffset
- 
-     public void UpdateOverlayOffset(String name, Int32 overlayIndex, ref Int16 dz)
-     {
-+        if (!this.notMoveDict.ContainsKey(name)) // [ff9mapkit] a FORK's FBG name isn't in this name-keyed table -> use its donor's
-+            name = Memoria.DataPatchers.EffectiveFieldName(name);
-         if (this.notMoveDict.ContainsKey(name))
-         {
-             for (Int32 i = 0; i < (Int32)this.notMoveDict[name].Length; i++)

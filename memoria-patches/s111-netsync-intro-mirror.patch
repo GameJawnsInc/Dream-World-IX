@@ -1,3 +1,292 @@
+diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
+index 1de5a65..dbec4fe 100644
+--- a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
++++ b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
+@@ -165,7 +165,9 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
+             BattleVoice.InitBattle();
+             SmoothFrameUpdater_Battle.OnBattleMapChange();
+ 
+-            if ((Int64)FF9StateSystem.Settings.cfg.skip_btl_camera == 0L && FF9StateSystem.Battle.isRandomEncounter)
++            // [ff9mapkit netsync R3 s111] the intro test through ONE seam: stock everywhere but a booted co-op diorama, which
++            // plays the HOST's choice (the type-1 header's intro bits) instead of this machine's own setting.
++            if (Memoria.Netsync.NetSyncDiorama.SkipBattleIntro((Int64)FF9StateSystem.Settings.cfg.skip_btl_camera == 0L && FF9StateSystem.Battle.isRandomEncounter))
+                 SFX.SkipCameraAnimation(-1);
+ 
+             if (!FF9StateSystem.Battle.isNoBoosterMap())
+diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+index 8ffad49..1a46672 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+@@ -504,13 +504,16 @@ public class Ff9mkDebugMenu : MonoBehaviour
+     // make `ServiceEvents()` return 3 from outside, so those writes are performed here -- every one
+     // of them a plain assignment to a public member, and `SetBattleScene` itself is reachable as its
+     // public twin `SetNextMap`.
+-    public static Boolean HarnessBattle(Int32 sceneId, Int32 group)
++    // [ff9mapkit netsync R3 s111] `rand` (the harness's `battle <scene> [group] [rand]`) boots the fight as a RANDOM encounter
++    // instead -- what the stock intro test keys on (cfg.skip_btl_camera == 0 && isRandomEncounter), so a bench can make an
++    // own battle skip its intro. The default false keeps ENCOUNT2's scripted-battle write.
++    public static Boolean HarnessBattle(Int32 sceneId, Int32 group, Boolean rand = false)
+     {
+         Ensure();
+-        return _instance.StartBattle(sceneId, group);
++        return _instance.StartBattle(sceneId, group, rand);
+     }
+ 
+-    private Boolean StartBattle(Int32 sceneId, Int32 group)
++    private Boolean StartBattle(Int32 sceneId, Int32 group, Boolean rand = false)
+     {
+         try
+         {
+@@ -533,7 +536,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             EventEngine ee = PersistenSingleton<EventEngine>.Instance;
+             FF9StateSystem.Common.FF9.btlSubMapNo = (SByte)group;   // -1 = let the scene pick its group
+             ee.SetNextMap(sceneId);                                 // == the private SetBattleScene
+-            FF9StateSystem.Battle.isRandomEncounter = false;
++            FF9StateSystem.Battle.isRandomEncounter = rand;         // [ff9mapkit netsync R3 s111] false = ENCOUNT2's write
+             FF9StateSystem.Battle.isDebug = false;                  // it must be able to END
+             FF9StateSystem.Battle.mappingBattleIDWithMapList = false;
+             FF9StateSystem.Field.FF9Field.loc.map.nextMode = 2;     // 1 field / 2 battle / 3 world
+@@ -544,7 +547,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             _open = false;
+             NoteRecent(sceneId);
+             _status = "starting battle " + sceneId
+-                      + (group >= 0 ? " group " + group : " (random group)") + " ...";
++                      + (group >= 0 ? " group " + group : " (random group)") + (rand ? " as a random encounter" : "") + " ...";
+             return true;
+         }
+         catch (Exception err)
+diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
+index 5ca0446..4110a65 100644
+--- a/Assembly-CSharp/Global/battle/battle.cs
++++ b/Assembly-CSharp/Global/battle/battle.cs
+@@ -493,7 +493,9 @@ public static class battle
+     private static void BattleLoadLoop(FF9StateGlobal sys, FF9StateBattleSystem btlsys)
+     {
+         //uint id = sys.id;
+-        Boolean noDelayFade = FF9StateSystem.Settings.cfg.skip_btl_camera == 0 && FF9StateSystem.Battle.isRandomEncounter;
++        // [ff9mapkit netsync R3 s111] the same seam as HonoluluBattleMain.Start: a booted co-op diorama fades its actors in at
++        // the HOST's intro pace; stock everywhere else.
++        Boolean noDelayFade = Memoria.Netsync.NetSyncDiorama.SkipBattleIntro(FF9StateSystem.Settings.cfg.skip_btl_camera == 0 && FF9StateSystem.Battle.isRandomEncounter);
+         btlsys.attr |= ff9btl.ATTR.LOADNPC;
+         btlsys.attr |= ff9btl.ATTR.LOADCHR;
+         if ((noDelayFade || btlsys.btl_cnt > 20) && (btlsys.attr & ff9btl.ATTR.LOADNPC) != 0 && (btlsys.btl_load_status & ff9btl.LOAD_FADENPC) == 0 && (btlsys.btl_load_status & ff9btl.LOAD_INITNPC) != 0)
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 04d79a0..da88996 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -128,6 +128,13 @@ namespace Memoria.Harness
+         // <ms>|hold|end` (the selftest guest STALL) and `bench handback 1|0` (the calibration lever); no new sub-verb. A driver
+         // checks for `netsync.battle.host.handback` -- absent = an engine whose host never hands a captured guest slot back
+         // (and which reads `bench lapse` as `bench 1`).
++        // [ff9mapkit netsync R3 s111] (the battle intro mirror; studies/battle-coop/R3-DESIGN.md 3.1.2), also additive under 5:
++        // `netsync.battle.host` gains `cfg` and `intro` (see AppendHostIntro), `netsync.diorama` gains `intro` (see
++        // AppendDioramaIntro), `battle` takes an optional third argument `rand`, `netsync dioboot` takes trailing tokens
++        // `[wire] [skip|play|own] [rand]` (`wire` = the ~ menu's wire bench), and `netsync bench` gains two named ops --
++        // `bench intro 1|0` (the calibration lever) and `bench cfg skipcam 0|1|restore`; no new sub-verb. A driver checks
++        // for `netsync.diorama.intro` -- absent = an engine
++        // whose diorama plays its own intro (and which reads `bench intro`/`bench cfg` as `bench 1`).
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -763,11 +770,26 @@ namespace Memoria.Harness
+                 // Boot a REAL battle from a field. Deliberately not the diorama: that sets
+                 // isDebug, under which the battle can never END, so every result or reward
+                 // assertion there is green-having-observed-nothing.
++                // [ff9mapkit netsync R3 s111] `battle <scene> [group] [rand]`: an optional third argument `rand` (or 1) boots
++                // it as a RANDOM encounter -- what the stock intro test keys on, so a bench can make an own battle skip its
++                // intro (`netsync bench cfg skipcam 0` first). 0 / absent = the scripted-battle write, as before. An engine
++                // before s111 ignores the third argument (always non-random): probe `netsync.battle.host.intro` first.
+                 case "battle":
+-                    if (!Ff9mkDebugMenu.HarnessBattle(Arg(s, 0, -1), Arg(s, 1, -1)))
++                {
++                    Boolean brand = false;
++                    if (s.Args.Length > 2)
++                    {
++                        String ra = s.Args[2].ToLowerInvariant();
++                        if (s.Args.Length > 3 || (ra != "rand" && ra != "1" && ra != "0"))
++                            throw new ArgumentOutOfRangeException("battle", "expected `battle <scene> [group] [rand|1|0]`, got '"
++                                                                  + String.Join(" ", s.Args) + "'");
++                        brand = ra != "0";
++                    }
++                    if (!Ff9mkDebugMenu.HarnessBattle(Arg(s, 0, -1), Arg(s, 1, -1), brand))
+                         throw new InvalidOperationException(Ff9mkDebugMenu.HarnessStatus ?? "battle refused");
+                     Block(2);
+                     break;
++                }
+ 
+                 // Issue an exact command instead of steering a cursor -- the difference between
+                 // testing a damage formula and testing NGUI navigation. This is the same entry
+@@ -1082,6 +1104,31 @@ namespace Memoria.Harness
+                                         throw new InvalidOperationException(why ?? "netsync bench handback refused");
+                                     break;
+                                 }
++                                // [ff9mapkit netsync R3 s111] two more named ops (the intro mirror):
++                                //   `bench intro 1|0`  the calibration lever on BOTH halves (0 = the host publishes no intro bits and a
++                                //       diorama plays its own setting -- the pre-stage pair);
++                                //   `bench cfg skipcam 0|1|restore`  a process-local cfg.skip_btl_camera (0 = skip the intro camera on
++                                //       a random encounter); restore/release writes the save's value back.
++                                // Read back: `netsync.battle.host.intro`, `netsync.battle.host.cfg`, `netsync.diorama.intro`. Both are
++                                // released on disarm/fault/reset. CAUTION: an engine before s111 parses them as `bench 1` (the
++                                // field-gate bench ON): probe `netsync.diorama.intro` first -- absent = do not send them.
++                                if (bnop == "intro")
++                                {
++                                    Int32 io = Arg(s, 2, -1);
++                                    if (s.Args.Length != 3 || (io != 0 && io != 1))
++                                        throw new ArgumentOutOfRangeException("netsync bench intro", "expected `netsync bench intro 1|0`");
++                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchIntro(io != 0, out why))
++                                        throw new InvalidOperationException(why ?? "netsync bench intro refused");
++                                    break;
++                                }
++                                if (bnop == "cfg")
++                                {
++                                    if (s.Args.Length != 4)
++                                        throw new ArgumentOutOfRangeException("netsync bench cfg", "expected `netsync bench cfg skipcam 0|1|restore`");
++                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchCfg(s.Args[2], s.Args[3], out why))
++                                        throw new InvalidOperationException(why ?? "netsync bench cfg refused");
++                                    break;
++                                }
+                             }
+                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
+                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
+@@ -1191,7 +1238,50 @@ namespace Memoria.Harness
+                             Int32 dioScene = Arg(s, 1, -1);
+                             if (dioScene < 0 || !Try(() => FF9StateSystem.Battle.mapName.ContainsKey(dioScene), false))
+                                 throw new ArgumentOutOfRangeException("netsync dioboot", "needs a battle scene id registered on this install");
+-                            Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
++                            // [ff9mapkit netsync R3 s111] `dioboot <scene> [pattern] [wire] [skip|play|own] [rand]`: the trailing tokens stand
++                            // in for a wire boot's header -- skip/play = a bench host's intro choice (`netsync.diorama.intro.wire` 1/0),
++                            // own = none (the default), rand = boot it as a random encounter (the stock intro test's other input).
++                            // No token = the manual boot, exactly as before. `wire` = the ~ menu's "Wire bench" instead (IMGUI, so
++                            // unreachable by injected input): a fabricated type-1 header through the REAL ParseView -> HostCaps ->
++                            // WireIntro -> BootFromWire chain -- flags 0x01 (the button's bytes: no intro bits, `intro=own`), or
++                            // with `skip`/`play` 0x0D/0x09; its header is always a random encounter, so `rand` is refused there.
++                            // An engine before s111 ignores the tokens: probe `netsync.diorama.intro` first.
++                            Int32 dioTok = s.Args.Length > 2 && Arg(s, 2, Int32.MinValue) == Int32.MinValue ? 2 : 3;
++                            Int32 dioIntro = -1;
++                            Boolean dioRand = false;
++                            Boolean dioWire = false;
++                            for (Int32 k = dioTok; k < s.Args.Length; k++)
++                            {
++                                String dt = s.Args[k].ToLowerInvariant();
++                                if (dt == "skip")
++                                    dioIntro = 1;
++                                else if (dt == "play")
++                                    dioIntro = 0;
++                                else if (dt == "own")
++                                    dioIntro = -1;
++                                else if (dt == "rand")
++                                    dioRand = true;
++                                else if (dt == "wire")
++                                    dioWire = true;
++                                else
++                                    throw new ArgumentOutOfRangeException("netsync dioboot", "expected `netsync dioboot <scene> [pattern] [wire] [skip|play|own] [rand]`, got '"
++                                                                          + s.Args[k] + "'");
++                            }
++                            if (dioWire)
++                            {
++                                if (dioRand)
++                                    throw new ArgumentOutOfRangeException("netsync dioboot", "`wire` boots the wire bench, whose header is always a random encounter: drop `rand`");
++                                Byte dioFlags = (Byte)(0x01 | (dioIntro < 0 ? 0 : Memoria.Netsync.NetSyncBattle.CapIntroMirror
++                                                                                 | (dioIntro == 1 ? Memoria.Netsync.NetSyncBattle.FlagIntroSkipped : 0)));
++                                String dioDetail;
++                                if (!Memoria.Netsync.NetSyncBattle.WireBenchBoot(dioScene, Arg(s, 2, 0), out dioDetail, false, dioFlags))
++                                    throw new InvalidOperationException("netsync dioboot wire: " + dioDetail);
++                                Memoria.Prime.Log.Message("[NetSync] diorama wire bench (harness): " + dioDetail);   // the ~ button's line
++                            }
++                            else if (dioTok < s.Args.Length)
++                                Memoria.Netsync.NetSyncDiorama.HarnessBoot(dioScene, Arg(s, 2, 0), dioIntro, dioRand);
++                            else
++                                Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
+                             if (!Memoria.Netsync.NetSyncDiorama.Booted)
+                                 throw new InvalidOperationException("netsync dioboot: refused (Memoria.log names why: [NetSync] diorama boot REFUSED)");
+                             _dioramaByHarness = true;
+@@ -2958,7 +3048,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -3075,7 +3165,30 @@ namespace Memoria.Harness
+             Num(sb, "returns", Memoria.Netsync.NetSyncDiorama.ReturnCount); sb.Append(",");
+             Str(sb, "last_return", Memoria.Netsync.NetSyncDiorama.LastReturnMode); sb.Append(",");
+             Num(sb, "last_return_field", Memoria.Netsync.NetSyncDiorama.LastReturnField); sb.Append(",");
+-            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming);
++            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming); sb.Append(",");
++            AppendDioramaIntro(sb);                                                                     // [ff9mapkit netsync R3 s111]
++            sb.Append("}");
++        }
++
++        // [ff9mapkit netsync R3 s111] `netsync.diorama.intro` -- the intro mirror's guest half, THIS boot only (every value at its
++        // sentinel between boots): `wire` (the host's choice the boot carries: 1 skip, 0 play, -1 = none -- a manual boot, an F6
++        // wire bench, an s110 host), `applied` / `own` (the last NetSyncDiorama.SkipBattleIntro answer and the stock value it was
++        // handed: "skip" | "play" | null = no call yet), `off` (the lever `netsync bench intro 0`), `calls` (stock-site calls the
++        // HOST's choice decided -- BattleLoadLoop asks every loading frame), `normal_ms` (Boot -> the first steady frame --
++        // PHASE_NORMAL, both load bits, the scene ours -- swirl included; -1 = not yet) and `swirl_frames` (this process's
++        // [Graphics] BattleSwirlFrames; -1 = unreadable). AppendNetsync's catch line carries the same keys at their sentinels.
++        private static void AppendDioramaIntro(StringBuilder sb)
++        {
++            Int32 applied = Memoria.Netsync.NetSyncDiorama.HarnessIntroApplied;
++            Int32 own = Memoria.Netsync.NetSyncDiorama.HarnessIntroOwn;
++            sb.Append("\"intro\":{");
++            Num(sb, "wire", Memoria.Netsync.NetSyncDiorama.HarnessIntroWire); sb.Append(",");
++            Str(sb, "applied", applied == 1 ? "skip" : applied == 0 ? "play" : null); sb.Append(",");
++            Str(sb, "own", own == 1 ? "skip" : own == 0 ? "play" : null); sb.Append(",");
++            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
++            Num(sb, "calls", Memoria.Netsync.NetSyncDiorama.HarnessIntroCalls); sb.Append(",");
++            Num(sb, "normal_ms", Memoria.Netsync.NetSyncDiorama.HarnessNormalMs); sb.Append(",");
++            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames);
+             sb.Append("}");
+         }
+ 
+@@ -3124,6 +3237,27 @@ namespace Memoria.Harness
+             sb.Append("}}");
+         }
+ 
++        // [ff9mapkit netsync R3 s111] `netsync.battle.host.cfg` + `netsync.battle.host.intro` -- the intro mirror's host half.
++        //   cfg   -- `atb` (cfg.atb: 0 Active, 1 Wait), `skip_btl_camera` (0 = skip the intro camera on a random encounter; a
++        //            `bench cfg skipcam` override shows here), `speed` ([Battle] Speed) and `swirl_frames` ([Graphics]
++        //            BattleSwirlFrames); -1 = unreadable. Live reads, in or out of battle.
++        //   intro -- `off` (the lever `netsync bench intro 0`), `published` (the intro the last own-battle sample carried: 1 skip,
++        //            0 play, -1 = no intro bits or no own battle -- `caps & 0x0C` is the same fact) and `own_skip` (the rising
++        //            edge's latch: 1 skipped, 0 played, -1 = none / between battles).
++        private static void AppendHostIntro(StringBuilder sb)
++        {
++            sb.Append("\"cfg\":{");
++            Num(sb, "atb", Memoria.Netsync.NetSyncBattle.HarnessCfgAtb); sb.Append(",");
++            Num(sb, "skip_btl_camera", Memoria.Netsync.NetSyncBattle.HarnessCfgSkipCam); sb.Append(",");
++            Num(sb, "speed", Memoria.Netsync.NetSyncBattle.HarnessCfgSpeed); sb.Append(",");
++            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncBattle.HarnessSwirlFrames);
++            sb.Append("},\"intro\":{");
++            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
++            Num(sb, "published", Memoria.Netsync.NetSyncBattle.HarnessIntroPublished); sb.Append(",");
++            Num(sb, "own_skip", Memoria.Netsync.NetSyncBattle.HarnessOwnIntro);
++            sb.Append("}");
++        }
++
+         // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
+         // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
+         // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
+@@ -3187,6 +3321,7 @@ namespace Memoria.Harness
+         //     shows only on `peer.end.manifest`), `bench_manifest` (the `endbench manifest` preset in the template; 0 =
+         //     none) and `bench_manifest_note` (a marker that preset could not choose; null = every one).
+         // [ff9mapkit netsync B4] stage 11 adds to `host` the guest-slot hand-back (BTL-1): `handback` (see AppendHandback).
++        // [ff9mapkit netsync R3 s111] adds to `host` the intro mirror's host half: `cfg` and `intro` (see AppendHostIntro).
+         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
+         private static void AppendNetsyncBattle(StringBuilder sb)
+         {
+@@ -3229,7 +3364,8 @@ namespace Memoria.Harness
+                 sb.Append("}");
+             }
+             sb.Append("],");
+-            AppendHandback(sb);                                                                      // [ff9mapkit netsync B4] stage 11
++            AppendHandback(sb); sb.Append(",");                                                      // [ff9mapkit netsync B4] stage 11
++            AppendHostIntro(sb);                                                                     // [ff9mapkit netsync R3 s111]
+             sb.Append("},\"peer\":{");
+             Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
+             Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 index 5ddf924..07e1c3b 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
@@ -307,6 +596,55 @@ index 5ddf924..07e1c3b 100644
          }
  
          // ============================================================================ harness surface (B4 stage 2)
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index a0b6c75..96cc42a 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -1136,6 +1136,10 @@ namespace Memoria.Netsync
+                     // here: this branch never reaches Pump or ReconcileTick. An armed `bbench start` feed runs first inside it (it
+                     // stands in for Pump's guest branch). Two field reads outside a booted diorama.
+                     NetSyncBattle.StockMenuTick();
++                    // [ff9mapkit netsync R3 s111] the diorama's boot-to-steady timing. AFTER StockMenuTick on purpose: SelfTestPump
++                    // clears PeerBattleLive outside an own battle and only a bench feed inside StockMenuTick re-publishes it (s114's
++                    // LIVE latch reads it here). One Boolean read outside a booted diorama.
++                    NetSyncDiorama.LiveTick();
+                     // [ff9mapkit netsync F3.2] the dialogue-lock bench runs FIRST, on every selftest tick -- off-field
+                     // too, so a bench lock can never go stale across a battle or a load (the early returns below).
+                     BenchSceneEdge(fld);
+@@ -1375,6 +1379,10 @@ namespace Memoria.Netsync
+                 // B3.4: the reconciler -- the host's battle truth onto the diorama's actors.
+                 NetSyncDiorama.ReconcileTick();
+ 
++                // [ff9mapkit netsync R3 s111] the diorama's boot-to-steady timing (Pump set PeerBattleLive this frame). One Boolean
++                // read outside a booted diorama.
++                NetSyncDiorama.LiveTick();
++
+                 // [ff9mapkit netsync B5] stage 5: the host's END BLOCK onto the diorama (the stock victory / close fade, once
+                 // per boot). AFTER ReconcileTick on purpose: the sample that carries the end lands its final deaths before
+                 // the phase flips and the reconciler quiesces (design 6.3).
+@@ -1503,9 +1511,10 @@ namespace Memoria.Netsync
+                                 + ") -- the watcher won't re-boot this battle");
+                 }
+             }
+-            Int32 mapNo, patNum, startType, nonce, songId;
++            Int32 mapNo, patNum, startType, nonce, songId, hostFlags;
+             Boolean rand;
+-            Boolean live = NetSyncBattle.TryGetPeerBattleOpen(out mapNo, out patNum, out startType, out rand, out nonce, out songId);
++            Boolean live = NetSyncBattle.TryGetPeerBattleOpen(out mapNo, out patNum, out startType, out rand, out nonce, out songId,
++                                                              out hostFlags);   // [ff9mapkit netsync R3 s111] + the header flags
+             if (!live)
+             {
+                 // B3.6: KEEP the skip (and the seen-nonce) -- staleness is NOT a battle boundary. A
+@@ -1695,7 +1704,8 @@ namespace Memoria.Netsync
+                 Log.Message("[NetSync] peer battle undisplayable -- spectate panel only: " + why);
+                 return;
+             }
+-            NetSyncDiorama.BootFromWire(mapNo, patNum, startType, rand, songId);
++            // [ff9mapkit netsync R3 s111] the host's intro choice rides along (-1 from an s110 host: our own setting)
++            NetSyncDiorama.BootFromWire(mapNo, patNum, startType, rand, songId, NetSyncBattle.WireIntro(hostFlags));
+             if (NetSyncDiorama.Booted)
+             {
+                 _dioramaWireNonce = nonce;
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index 78b0715..7b2792c 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
@@ -507,341 +845,3 @@ index 78b0715..7b2792c 100644
              // [ff9mapkit netsync F3.3] DIO-1: the boot field still ALIVE at teardown = the boot never left it
              // (fence 1's dropped-Replace mop-up) -- the primed copy and the MovePC freeze must die with the
              // boot. A destroyed boot field is the normal teardown (OnDestroy runs BEFORE the return's
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index a0b6c75..96cc42a 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-@@ -1136,6 +1136,10 @@ namespace Memoria.Netsync
-                     // here: this branch never reaches Pump or ReconcileTick. An armed `bbench start` feed runs first inside it (it
-                     // stands in for Pump's guest branch). Two field reads outside a booted diorama.
-                     NetSyncBattle.StockMenuTick();
-+                    // [ff9mapkit netsync R3 s111] the diorama's boot-to-steady timing. AFTER StockMenuTick on purpose: SelfTestPump
-+                    // clears PeerBattleLive outside an own battle and only a bench feed inside StockMenuTick re-publishes it (s114's
-+                    // LIVE latch reads it here). One Boolean read outside a booted diorama.
-+                    NetSyncDiorama.LiveTick();
-                     // [ff9mapkit netsync F3.2] the dialogue-lock bench runs FIRST, on every selftest tick -- off-field
-                     // too, so a bench lock can never go stale across a battle or a load (the early returns below).
-                     BenchSceneEdge(fld);
-@@ -1375,6 +1379,10 @@ namespace Memoria.Netsync
-                 // B3.4: the reconciler -- the host's battle truth onto the diorama's actors.
-                 NetSyncDiorama.ReconcileTick();
- 
-+                // [ff9mapkit netsync R3 s111] the diorama's boot-to-steady timing (Pump set PeerBattleLive this frame). One Boolean
-+                // read outside a booted diorama.
-+                NetSyncDiorama.LiveTick();
-+
-                 // [ff9mapkit netsync B5] stage 5: the host's END BLOCK onto the diorama (the stock victory / close fade, once
-                 // per boot). AFTER ReconcileTick on purpose: the sample that carries the end lands its final deaths before
-                 // the phase flips and the reconciler quiesces (design 6.3).
-@@ -1503,9 +1511,10 @@ namespace Memoria.Netsync
-                                 + ") -- the watcher won't re-boot this battle");
-                 }
-             }
--            Int32 mapNo, patNum, startType, nonce, songId;
-+            Int32 mapNo, patNum, startType, nonce, songId, hostFlags;
-             Boolean rand;
--            Boolean live = NetSyncBattle.TryGetPeerBattleOpen(out mapNo, out patNum, out startType, out rand, out nonce, out songId);
-+            Boolean live = NetSyncBattle.TryGetPeerBattleOpen(out mapNo, out patNum, out startType, out rand, out nonce, out songId,
-+                                                              out hostFlags);   // [ff9mapkit netsync R3 s111] + the header flags
-             if (!live)
-             {
-                 // B3.6: KEEP the skip (and the seen-nonce) -- staleness is NOT a battle boundary. A
-@@ -1695,7 +1704,8 @@ namespace Memoria.Netsync
-                 Log.Message("[NetSync] peer battle undisplayable -- spectate panel only: " + why);
-                 return;
-             }
--            NetSyncDiorama.BootFromWire(mapNo, patNum, startType, rand, songId);
-+            // [ff9mapkit netsync R3 s111] the host's intro choice rides along (-1 from an s110 host: our own setting)
-+            NetSyncDiorama.BootFromWire(mapNo, patNum, startType, rand, songId, NetSyncBattle.WireIntro(hostFlags));
-             if (NetSyncDiorama.Booted)
-             {
-                 _dioramaWireNonce = nonce;
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 2d3c7e9..af28c0d 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -128,6 +128,13 @@ namespace Memoria.Harness
-         // <ms>|hold|end` (the selftest guest STALL) and `bench handback 1|0` (the calibration lever); no new sub-verb. A driver
-         // checks for `netsync.battle.host.handback` -- absent = an engine whose host never hands a captured guest slot back
-         // (and which reads `bench lapse` as `bench 1`).
-+        // [ff9mapkit netsync R3 s111] (the battle intro mirror; studies/battle-coop/R3-DESIGN.md 3.1.2), also additive under 5:
-+        // `netsync.battle.host` gains `cfg` and `intro` (see AppendHostIntro), `netsync.diorama` gains `intro` (see
-+        // AppendDioramaIntro), `battle` takes an optional third argument `rand`, `netsync dioboot` takes trailing tokens
-+        // `[wire] [skip|play|own] [rand]` (`wire` = the ~ menu's wire bench), and `netsync bench` gains two named ops --
-+        // `bench intro 1|0` (the calibration lever) and `bench cfg skipcam 0|1|restore`; no new sub-verb. A driver checks
-+        // for `netsync.diorama.intro` -- absent = an engine
-+        // whose diorama plays its own intro (and which reads `bench intro`/`bench cfg` as `bench 1`).
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -763,11 +770,26 @@ namespace Memoria.Harness
-                 // Boot a REAL battle from a field. Deliberately not the diorama: that sets
-                 // isDebug, under which the battle can never END, so every result or reward
-                 // assertion there is green-having-observed-nothing.
-+                // [ff9mapkit netsync R3 s111] `battle <scene> [group] [rand]`: an optional third argument `rand` (or 1) boots
-+                // it as a RANDOM encounter -- what the stock intro test keys on, so a bench can make an own battle skip its
-+                // intro (`netsync bench cfg skipcam 0` first). 0 / absent = the scripted-battle write, as before. An engine
-+                // before s111 ignores the third argument (always non-random): probe `netsync.battle.host.intro` first.
-                 case "battle":
--                    if (!Ff9mkDebugMenu.HarnessBattle(Arg(s, 0, -1), Arg(s, 1, -1)))
-+                {
-+                    Boolean brand = false;
-+                    if (s.Args.Length > 2)
-+                    {
-+                        String ra = s.Args[2].ToLowerInvariant();
-+                        if (s.Args.Length > 3 || (ra != "rand" && ra != "1" && ra != "0"))
-+                            throw new ArgumentOutOfRangeException("battle", "expected `battle <scene> [group] [rand|1|0]`, got '"
-+                                                                  + String.Join(" ", s.Args) + "'");
-+                        brand = ra != "0";
-+                    }
-+                    if (!Ff9mkDebugMenu.HarnessBattle(Arg(s, 0, -1), Arg(s, 1, -1), brand))
-                         throw new InvalidOperationException(Ff9mkDebugMenu.HarnessStatus ?? "battle refused");
-                     Block(2);
-                     break;
-+                }
- 
-                 // Issue an exact command instead of steering a cursor -- the difference between
-                 // testing a damage formula and testing NGUI navigation. This is the same entry
-@@ -1082,6 +1104,31 @@ namespace Memoria.Harness
-                                         throw new InvalidOperationException(why ?? "netsync bench handback refused");
-                                     break;
-                                 }
-+                                // [ff9mapkit netsync R3 s111] two more named ops (the intro mirror):
-+                                //   `bench intro 1|0`  the calibration lever on BOTH halves (0 = the host publishes no intro bits and a
-+                                //       diorama plays its own setting -- the pre-stage pair);
-+                                //   `bench cfg skipcam 0|1|restore`  a process-local cfg.skip_btl_camera (0 = skip the intro camera on
-+                                //       a random encounter); restore/release writes the save's value back.
-+                                // Read back: `netsync.battle.host.intro`, `netsync.battle.host.cfg`, `netsync.diorama.intro`. Both are
-+                                // released on disarm/fault/reset. CAUTION: an engine before s111 parses them as `bench 1` (the
-+                                // field-gate bench ON): probe `netsync.diorama.intro` first -- absent = do not send them.
-+                                if (bnop == "intro")
-+                                {
-+                                    Int32 io = Arg(s, 2, -1);
-+                                    if (s.Args.Length != 3 || (io != 0 && io != 1))
-+                                        throw new ArgumentOutOfRangeException("netsync bench intro", "expected `netsync bench intro 1|0`");
-+                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchIntro(io != 0, out why))
-+                                        throw new InvalidOperationException(why ?? "netsync bench intro refused");
-+                                    break;
-+                                }
-+                                if (bnop == "cfg")
-+                                {
-+                                    if (s.Args.Length != 4)
-+                                        throw new ArgumentOutOfRangeException("netsync bench cfg", "expected `netsync bench cfg skipcam 0|1|restore`");
-+                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchCfg(s.Args[2], s.Args[3], out why))
-+                                        throw new InvalidOperationException(why ?? "netsync bench cfg refused");
-+                                    break;
-+                                }
-                             }
-                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
-                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
-@@ -1191,7 +1238,50 @@ namespace Memoria.Harness
-                             Int32 dioScene = Arg(s, 1, -1);
-                             if (dioScene < 0 || !Try(() => FF9StateSystem.Battle.mapName.ContainsKey(dioScene), false))
-                                 throw new ArgumentOutOfRangeException("netsync dioboot", "needs a battle scene id registered on this install");
--                            Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
-+                            // [ff9mapkit netsync R3 s111] `dioboot <scene> [pattern] [wire] [skip|play|own] [rand]`: the trailing tokens stand
-+                            // in for a wire boot's header -- skip/play = a bench host's intro choice (`netsync.diorama.intro.wire` 1/0),
-+                            // own = none (the default), rand = boot it as a random encounter (the stock intro test's other input).
-+                            // No token = the manual boot, exactly as before. `wire` = the ~ menu's "Wire bench" instead (IMGUI, so
-+                            // unreachable by injected input): a fabricated type-1 header through the REAL ParseView -> HostCaps ->
-+                            // WireIntro -> BootFromWire chain -- flags 0x01 (the button's bytes: no intro bits, `intro=own`), or
-+                            // with `skip`/`play` 0x0D/0x09; its header is always a random encounter, so `rand` is refused there.
-+                            // An engine before s111 ignores the tokens: probe `netsync.diorama.intro` first.
-+                            Int32 dioTok = s.Args.Length > 2 && Arg(s, 2, Int32.MinValue) == Int32.MinValue ? 2 : 3;
-+                            Int32 dioIntro = -1;
-+                            Boolean dioRand = false;
-+                            Boolean dioWire = false;
-+                            for (Int32 k = dioTok; k < s.Args.Length; k++)
-+                            {
-+                                String dt = s.Args[k].ToLowerInvariant();
-+                                if (dt == "skip")
-+                                    dioIntro = 1;
-+                                else if (dt == "play")
-+                                    dioIntro = 0;
-+                                else if (dt == "own")
-+                                    dioIntro = -1;
-+                                else if (dt == "rand")
-+                                    dioRand = true;
-+                                else if (dt == "wire")
-+                                    dioWire = true;
-+                                else
-+                                    throw new ArgumentOutOfRangeException("netsync dioboot", "expected `netsync dioboot <scene> [pattern] [wire] [skip|play|own] [rand]`, got '"
-+                                                                          + s.Args[k] + "'");
-+                            }
-+                            if (dioWire)
-+                            {
-+                                if (dioRand)
-+                                    throw new ArgumentOutOfRangeException("netsync dioboot", "`wire` boots the wire bench, whose header is always a random encounter: drop `rand`");
-+                                Byte dioFlags = (Byte)(0x01 | (dioIntro < 0 ? 0 : Memoria.Netsync.NetSyncBattle.CapIntroMirror
-+                                                                                 | (dioIntro == 1 ? Memoria.Netsync.NetSyncBattle.FlagIntroSkipped : 0)));
-+                                String dioDetail;
-+                                if (!Memoria.Netsync.NetSyncBattle.WireBenchBoot(dioScene, Arg(s, 2, 0), out dioDetail, false, dioFlags))
-+                                    throw new InvalidOperationException("netsync dioboot wire: " + dioDetail);
-+                                Memoria.Prime.Log.Message("[NetSync] diorama wire bench (harness): " + dioDetail);   // the ~ button's line
-+                            }
-+                            else if (dioTok < s.Args.Length)
-+                                Memoria.Netsync.NetSyncDiorama.HarnessBoot(dioScene, Arg(s, 2, 0), dioIntro, dioRand);
-+                            else
-+                                Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
-                             if (!Memoria.Netsync.NetSyncDiorama.Booted)
-                                 throw new InvalidOperationException("netsync dioboot: refused (Memoria.log names why: [NetSync] diorama boot REFUSED)");
-                             _dioramaByHarness = true;
-@@ -2958,7 +3048,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -3075,7 +3165,30 @@ namespace Memoria.Harness
-             Num(sb, "returns", Memoria.Netsync.NetSyncDiorama.ReturnCount); sb.Append(",");
-             Str(sb, "last_return", Memoria.Netsync.NetSyncDiorama.LastReturnMode); sb.Append(",");
-             Num(sb, "last_return_field", Memoria.Netsync.NetSyncDiorama.LastReturnField); sb.Append(",");
--            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming);
-+            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming); sb.Append(",");
-+            AppendDioramaIntro(sb);                                                                     // [ff9mapkit netsync R3 s111]
-+            sb.Append("}");
-+        }
-+
-+        // [ff9mapkit netsync R3 s111] `netsync.diorama.intro` -- the intro mirror's guest half, THIS boot only (every value at its
-+        // sentinel between boots): `wire` (the host's choice the boot carries: 1 skip, 0 play, -1 = none -- a manual boot, an F6
-+        // wire bench, an s110 host), `applied` / `own` (the last NetSyncDiorama.SkipBattleIntro answer and the stock value it was
-+        // handed: "skip" | "play" | null = no call yet), `off` (the lever `netsync bench intro 0`), `calls` (stock-site calls the
-+        // HOST's choice decided -- BattleLoadLoop asks every loading frame), `normal_ms` (Boot -> the first steady frame --
-+        // PHASE_NORMAL, both load bits, the scene ours -- swirl included; -1 = not yet) and `swirl_frames` (this process's
-+        // [Graphics] BattleSwirlFrames; -1 = unreadable). AppendNetsync's catch line carries the same keys at their sentinels.
-+        private static void AppendDioramaIntro(StringBuilder sb)
-+        {
-+            Int32 applied = Memoria.Netsync.NetSyncDiorama.HarnessIntroApplied;
-+            Int32 own = Memoria.Netsync.NetSyncDiorama.HarnessIntroOwn;
-+            sb.Append("\"intro\":{");
-+            Num(sb, "wire", Memoria.Netsync.NetSyncDiorama.HarnessIntroWire); sb.Append(",");
-+            Str(sb, "applied", applied == 1 ? "skip" : applied == 0 ? "play" : null); sb.Append(",");
-+            Str(sb, "own", own == 1 ? "skip" : own == 0 ? "play" : null); sb.Append(",");
-+            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
-+            Num(sb, "calls", Memoria.Netsync.NetSyncDiorama.HarnessIntroCalls); sb.Append(",");
-+            Num(sb, "normal_ms", Memoria.Netsync.NetSyncDiorama.HarnessNormalMs); sb.Append(",");
-+            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames);
-             sb.Append("}");
-         }
- 
-@@ -3124,6 +3237,27 @@ namespace Memoria.Harness
-             sb.Append("}}");
-         }
- 
-+        // [ff9mapkit netsync R3 s111] `netsync.battle.host.cfg` + `netsync.battle.host.intro` -- the intro mirror's host half.
-+        //   cfg   -- `atb` (cfg.atb: 0 Active, 1 Wait), `skip_btl_camera` (0 = skip the intro camera on a random encounter; a
-+        //            `bench cfg skipcam` override shows here), `speed` ([Battle] Speed) and `swirl_frames` ([Graphics]
-+        //            BattleSwirlFrames); -1 = unreadable. Live reads, in or out of battle.
-+        //   intro -- `off` (the lever `netsync bench intro 0`), `published` (the intro the last own-battle sample carried: 1 skip,
-+        //            0 play, -1 = no intro bits or no own battle -- `caps & 0x0C` is the same fact) and `own_skip` (the rising
-+        //            edge's latch: 1 skipped, 0 played, -1 = none / between battles).
-+        private static void AppendHostIntro(StringBuilder sb)
-+        {
-+            sb.Append("\"cfg\":{");
-+            Num(sb, "atb", Memoria.Netsync.NetSyncBattle.HarnessCfgAtb); sb.Append(",");
-+            Num(sb, "skip_btl_camera", Memoria.Netsync.NetSyncBattle.HarnessCfgSkipCam); sb.Append(",");
-+            Num(sb, "speed", Memoria.Netsync.NetSyncBattle.HarnessCfgSpeed); sb.Append(",");
-+            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncBattle.HarnessSwirlFrames);
-+            sb.Append("},\"intro\":{");
-+            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
-+            Num(sb, "published", Memoria.Netsync.NetSyncBattle.HarnessIntroPublished); sb.Append(",");
-+            Num(sb, "own_skip", Memoria.Netsync.NetSyncBattle.HarnessOwnIntro);
-+            sb.Append("}");
-+        }
-+
-         // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
-         // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
-         // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
-@@ -3187,6 +3321,7 @@ namespace Memoria.Harness
-         //     shows only on `peer.end.manifest`), `bench_manifest` (the `endbench manifest` preset in the template; 0 =
-         //     none) and `bench_manifest_note` (a marker that preset could not choose; null = every one).
-         // [ff9mapkit netsync B4] stage 11 adds to `host` the guest-slot hand-back (BTL-1): `handback` (see AppendHandback).
-+        // [ff9mapkit netsync R3 s111] adds to `host` the intro mirror's host half: `cfg` and `intro` (see AppendHostIntro).
-         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
-         private static void AppendNetsyncBattle(StringBuilder sb)
-         {
-@@ -3229,7 +3364,8 @@ namespace Memoria.Harness
-                 sb.Append("}");
-             }
-             sb.Append("],");
--            AppendHandback(sb);                                                                      // [ff9mapkit netsync B4] stage 11
-+            AppendHandback(sb); sb.Append(",");                                                      // [ff9mapkit netsync B4] stage 11
-+            AppendHostIntro(sb);                                                                     // [ff9mapkit netsync R3 s111]
-             sb.Append("},\"peer\":{");
-             Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
-             Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
-diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 65ff818..f9a7940 100644
---- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-+++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -504,13 +504,16 @@ public class Ff9mkDebugMenu : MonoBehaviour
-     // make `ServiceEvents()` return 3 from outside, so those writes are performed here -- every one
-     // of them a plain assignment to a public member, and `SetBattleScene` itself is reachable as its
-     // public twin `SetNextMap`.
--    public static Boolean HarnessBattle(Int32 sceneId, Int32 group)
-+    // [ff9mapkit netsync R3 s111] `rand` (the harness's `battle <scene> [group] [rand]`) boots the fight as a RANDOM encounter
-+    // instead -- what the stock intro test keys on (cfg.skip_btl_camera == 0 && isRandomEncounter), so a bench can make an
-+    // own battle skip its intro. The default false keeps ENCOUNT2's scripted-battle write.
-+    public static Boolean HarnessBattle(Int32 sceneId, Int32 group, Boolean rand = false)
-     {
-         Ensure();
--        return _instance.StartBattle(sceneId, group);
-+        return _instance.StartBattle(sceneId, group, rand);
-     }
- 
--    private Boolean StartBattle(Int32 sceneId, Int32 group)
-+    private Boolean StartBattle(Int32 sceneId, Int32 group, Boolean rand = false)
-     {
-         try
-         {
-@@ -533,7 +536,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
-             EventEngine ee = PersistenSingleton<EventEngine>.Instance;
-             FF9StateSystem.Common.FF9.btlSubMapNo = (SByte)group;   // -1 = let the scene pick its group
-             ee.SetNextMap(sceneId);                                 // == the private SetBattleScene
--            FF9StateSystem.Battle.isRandomEncounter = false;
-+            FF9StateSystem.Battle.isRandomEncounter = rand;         // [ff9mapkit netsync R3 s111] false = ENCOUNT2's write
-             FF9StateSystem.Battle.isDebug = false;                  // it must be able to END
-             FF9StateSystem.Battle.mappingBattleIDWithMapList = false;
-             FF9StateSystem.Field.FF9Field.loc.map.nextMode = 2;     // 1 field / 2 battle / 3 world
-@@ -544,7 +547,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
-             _open = false;
-             NoteRecent(sceneId);
-             _status = "starting battle " + sceneId
--                      + (group >= 0 ? " group " + group : " (random group)") + " ...";
-+                      + (group >= 0 ? " group " + group : " (random group)") + (rand ? " as a random encounter" : "") + " ...";
-             return true;
-         }
-         catch (Exception err)
-diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-index b9dafaa..2caca18 100644
---- a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-+++ b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-@@ -164,7 +164,9 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
-             BattleVoice.InitBattle();
-             SmoothFrameUpdater_Battle.OnBattleMapChange();
- 
--            if ((Int64)FF9StateSystem.Settings.cfg.skip_btl_camera == 0L && FF9StateSystem.Battle.isRandomEncounter)
-+            // [ff9mapkit netsync R3 s111] the intro test through ONE seam: stock everywhere but a booted co-op diorama, which
-+            // plays the HOST's choice (the type-1 header's intro bits) instead of this machine's own setting.
-+            if (Memoria.Netsync.NetSyncDiorama.SkipBattleIntro((Int64)FF9StateSystem.Settings.cfg.skip_btl_camera == 0L && FF9StateSystem.Battle.isRandomEncounter))
-                 SFX.SkipCameraAnimation(-1);
- 
-             if (!FF9StateSystem.Battle.isNoBoosterMap())
-diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
-index 055fb90..c72f811 100644
---- a/Assembly-CSharp/Global/battle/battle.cs
-+++ b/Assembly-CSharp/Global/battle/battle.cs
-@@ -492,7 +492,9 @@ public static class battle
-     private static void BattleLoadLoop(FF9StateGlobal sys, FF9StateBattleSystem btlsys)
-     {
-         //uint id = sys.id;
--        Boolean noDelayFade = FF9StateSystem.Settings.cfg.skip_btl_camera == 0 && FF9StateSystem.Battle.isRandomEncounter;
-+        // [ff9mapkit netsync R3 s111] the same seam as HonoluluBattleMain.Start: a booted co-op diorama fades its actors in at
-+        // the HOST's intro pace; stock everywhere else.
-+        Boolean noDelayFade = Memoria.Netsync.NetSyncDiorama.SkipBattleIntro(FF9StateSystem.Settings.cfg.skip_btl_camera == 0 && FF9StateSystem.Battle.isRandomEncounter);
-         btlsys.attr |= ff9btl.ATTR.LOADNPC;
-         btlsys.attr |= ff9btl.ATTR.LOADCHR;
-         if ((noDelayFade || btlsys.btl_cnt > 20) && (btlsys.attr & ff9btl.ATTR.LOADNPC) != 0 && (btlsys.btl_load_status & ff9btl.LOAD_FADENPC) == 0 && (btlsys.btl_load_status & ff9btl.LOAD_INITNPC) != 0)

@@ -1,6 +1,8 @@
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index d58a8ea..f09a551 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -4632,14 +4632,34 @@
+@@ -4653,14 +4653,34 @@ public static class ff9
              if (ee == null)
                  return false;
  
@@ -37,7 +39,7 @@
              Boolean hasPlayerActor = false;
              for (ObjList pol = ff9.GetActiveObjList(); pol != null; pol = pol.next)
              {
-@@ -4699,13 +4719,13 @@
+@@ -4720,13 +4740,13 @@ public static class ff9
              WMActor healed = ff9.GetControlChar();
              ff9.w_moveActorPtr = healed != (UnityEngine.Object)null ? healed : leader.wmActor;
              Memoria.SmoothFrameUpdater_World.Skip = 2;

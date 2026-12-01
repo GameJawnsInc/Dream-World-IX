@@ -1,5 +1,37 @@
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index acb1542..d09a94b 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1385,6 +1385,7 @@
+     <Compile Include="Memoria\Test\Values\Unity\Vector2Message.cs" />
+     <Compile Include="Memoria\Test\Values\Unity\Vector3Message.cs" />
+     <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
++    <Compile Include="Memoria\Harness\HarnessAgent.cs" />
+     <Compile Include="Memoria\World\WorldConfiguration.cs" />
+     <Compile Include="Memoria\World\WorldMeshOverride.cs" />
+     <Compile Include="Memoria\World\WorldDiscSpike.cs" />
+diff --git a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
+index 1e1f1a1..aa37f47 100644
+--- a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
++++ b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
+@@ -18,9 +18,14 @@ public class BundleSceneSelector : MonoBehaviour
+         WindowManager.AlignWindow();
+         global::Debug.Log("10 BundleSceneSelector.Awake");
+ 
++        // [ff9mapkit s83] An armed test-harness run starts the game process itself and drives it
++        // unattended, so it cannot go through the relaunch-via-Steam handoff: that call quits this
++        // process and asks Steam to start FF9_Launcher.exe, which then waits for a human to click
++        // Play. Gated on the harness arm file, so a normal launch is completely unaffected -- Steam,
++        // the launcher and the overlay all behave exactly as before.
+         try
+         {
+-            if (SteamSdkWrapper.SteamAPIRestartAppIfNecessary(SteamSdkWrapper.ApplicationSteamId))
++            if (!Memoria.Harness.HarnessAgent.ArmFileExists() && SteamSdkWrapper.SteamAPIRestartAppIfNecessary(SteamSdkWrapper.ApplicationSteamId))
+             {
+                 Application.Quit();
+                 return;
 diff --git a/Assembly-CSharp/Global/Hono/HonoInputManager.cs b/Assembly-CSharp/Global/Hono/HonoInputManager.cs
-index 3c99243..51c2567 100644
+index 4c1bacd..cda1ac7 100644
 --- a/Assembly-CSharp/Global/Hono/HonoInputManager.cs
 +++ b/Assembly-CSharp/Global/Hono/HonoInputManager.cs
 @@ -568,6 +568,15 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
@@ -54,7 +86,7 @@ index 3c99243..51c2567 100644
          Int32 indexInt = (Int32)index;
          if (indexInt >= this.KeyName.Length || indexInt < 0)
              return this.GetDirectionKeyUp(index);
-@@ -915,8 +937,22 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
+@@ -915,6 +937,17 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
          return this.isInputUp[indexInt];
      }
  
@@ -69,6 +101,11 @@ index 3c99243..51c2567 100644
 +    // the actor even ROTATED (that block is gated on movingUp, not on the move vector) -- and the
 +    // character never translated. The engine agreed the key was down at every point a diagnostic
 +    // could ask, while the one value that mattered was quietly zeroed.
+     /// <summary>
+     /// [DV] L3 and R3 are working with XInputDotNetPure if Steam Input is activated ! (need to simulate a XBOX controller)
+     /// </summary>
+@@ -933,6 +966,9 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
+ 
      public Vector2 GetAxis()
      {
 +        Vector2 harness;
@@ -78,10 +115,10 @@ index 3c99243..51c2567 100644
      }
  
 diff --git a/Assembly-CSharp/Global/TitleUI.cs b/Assembly-CSharp/Global/TitleUI.cs
-index a8d5031..29f4d15 100644
+index 247440e..2754e2a 100644
 --- a/Assembly-CSharp/Global/TitleUI.cs
 +++ b/Assembly-CSharp/Global/TitleUI.cs
-@@ -954,6 +954,17 @@ public class TitleUI : UIScene
+@@ -957,6 +957,17 @@ public class TitleUI : UIScene
          }
      }
  
@@ -96,81 +133,11 @@ index a8d5031..29f4d15 100644
 +        this.OnNewGameButtonClick();
 +    }
 +
-     private void OnNewGameButtonClick()
+     private void LoadAutosave(Boolean isStartup = false)
      {
-         AutoSplitterPipe.SignalGameStart();
-diff --git a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
-index ed4d9c2..ad78841 100644
---- a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
-+++ b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
-@@ -23,7 +23,12 @@ public class BundleSceneSelector : MonoBehaviour
-             fileInfo.Delete();
-         }
- 
--        if (SteamSdkWrapper.SteamAPIRestartAppIfNecessary())
-+        // [ff9mapkit s83] An armed test-harness run starts the game process itself and drives it
-+        // unattended, so it cannot go through the relaunch-via-Steam handoff: that call quits this
-+        // process and asks Steam to start FF9_Launcher.exe, which then waits for a human to click
-+        // Play. Gated on the harness arm file, so a normal launch is completely unaffected -- Steam,
-+        // the launcher and the overlay all behave exactly as before.
-+        if (!Memoria.Harness.HarnessAgent.ArmFileExists() && SteamSdkWrapper.SteamAPIRestartAppIfNecessary())
-         {
-             Application.Quit();
-             return;
-diff --git a/Assembly-CSharp/UnityXInput/Input.cs b/Assembly-CSharp/UnityXInput/Input.cs
-index 8022649..31152a9 100644
---- a/Assembly-CSharp/UnityXInput/Input.cs
-+++ b/Assembly-CSharp/UnityXInput/Input.cs
-@@ -296,8 +296,20 @@ namespace UnityXInput
-             return (axis == 0f) ? Input.GetXAxis(axisName) : axis;
-         }
- 
-+        // [ff9mapkit s83] THE NGUI NAVIGATION HOOK -- one site, four subsystems.
-+        //
-+        // UICamera.GetDirection reads this for "Horizontal"/"Vertical", and that is the cursor-movement
-+        // path for EVERY NGUI surface: the battle command and target cursors, the field dialogue-choice
-+        // highlight (every Yes/No the game asks), every menu cursor (item/ability/equip/config/shop/
-+        // save/load), and the title menu. None of it goes through HonoInputManager.IsInput, so before
-+        // this hook the harness could OPEN a menu and never move inside it. Found by an adversarial
-+        // audit for the same class of bug as the analog-axis one -- see
-+        // studies/test-harness/INPUT-COVERAGE.md.
-         public static Single GetAxisRaw(String axisName)
-         {
-+            Single harnessAxis;
-+            if (Memoria.Harness.HarnessAgent.TryGetNavigationAxis(axisName, out harnessAxis))
-+                return harnessAxis;
-             Single axisRaw = 0f;
-             if (axisName == "Horizontal")
-             {
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1378,6 +1378,7 @@
-     <Compile Include="Memoria\Test\Values\Unity\Vector2Message.cs" />
-     <Compile Include="Memoria\Test\Values\Unity\Vector3Message.cs" />
-     <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
-+    <Compile Include="Memoria\Harness\HarnessAgent.cs" />
-     <Compile Include="Memoria\World\WorldConfiguration.cs" />
-     <Compile Include="Memoria\World\WorldMeshOverride.cs" />
-     <Compile Include="Memoria\World\WorldDiscSpike.cs" />
-diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 1345bf0..68312c8 100644
---- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-+++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -128,6 +128,11 @@ public class UIKeyTrigger : MonoBehaviour
-     {
-         try
-         {
-+            // [ff9mapkit s83] Bootstrap the test-harness agent. Idempotent (one null compare once it
-+            // exists) and hosted here because this trigger is alive from the title screen onward, so a
-+            // scenario can drive the game from New Game rather than only from an already-loaded field.
-+            // The agent itself stays dormant until a run creates the `ff9harness/arm` file.
-+            Memoria.Harness.HarnessAgent.Ensure();
-             GameLoopManager.RaiseUpdateEvent();
- 
-             if (UnityXInput.Input.GetAxis("Mouse X") < 1.0 / 1000.0 && UnityXInput.Input.GetAxis("Mouse Y") < 1.0 / 1000.0)
+         FF9StateSystem.Serializer.Autoload(null, delegate (DataSerializerErrorCode errNo, Boolean success)
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 29cd607..34cabdb 100644
+index cd7920e..5f19417 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -455,6 +455,120 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -386,9 +353,25 @@ index 29cd607..34cabdb 100644
          }
      }
  
+diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
+index fec483e..eadfdf6 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
+@@ -129,6 +129,11 @@ public class UIKeyTrigger : MonoBehaviour
+     {
+         try
+         {
++            // [ff9mapkit s83] Bootstrap the test-harness agent. Idempotent (one null compare once it
++            // exists) and hosted here because this trigger is alive from the title screen onward, so a
++            // scenario can drive the game from New Game rather than only from an already-loaded field.
++            // The agent itself stays dormant until a run creates the `ff9harness/arm` file.
++            Memoria.Harness.HarnessAgent.Ensure();
+             GameLoopManager.RaiseUpdateEvent();
+ 
+             if (UnityXInput.Input.GetAxis("Mouse X") < 1.0 / 1000.0 && UnityXInput.Input.GetAxis("Mouse Y") < 1.0 / 1000.0)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 new file mode 100644
-index e69de29..01014e4 100644
+index e69de29..2432aa1 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -0,0 +1,1919 @@
@@ -2439,3 +2422,28 @@ index 5dbbe4e..8df67c8 100644
          // ===== F1 TELEPORT-TO-HOST (manual F11/held-L3 + the auto recovery) =========================
          // The manual entry point is a STATIC forwarder because the UIKeyTrigger intercept has no
          // instance -- and it MUST null-guard _instance itself: IsSelfTestRole (unlike
+diff --git a/Assembly-CSharp/UnityXInput/Input.cs b/Assembly-CSharp/UnityXInput/Input.cs
+index 8022649..31152a9 100644
+--- a/Assembly-CSharp/UnityXInput/Input.cs
++++ b/Assembly-CSharp/UnityXInput/Input.cs
+@@ -296,8 +296,20 @@ namespace UnityXInput
+             return (axis == 0f) ? Input.GetXAxis(axisName) : axis;
+         }
+ 
++        // [ff9mapkit s83] THE NGUI NAVIGATION HOOK -- one site, four subsystems.
++        //
++        // UICamera.GetDirection reads this for "Horizontal"/"Vertical", and that is the cursor-movement
++        // path for EVERY NGUI surface: the battle command and target cursors, the field dialogue-choice
++        // highlight (every Yes/No the game asks), every menu cursor (item/ability/equip/config/shop/
++        // save/load), and the title menu. None of it goes through HonoInputManager.IsInput, so before
++        // this hook the harness could OPEN a menu and never move inside it. Found by an adversarial
++        // audit for the same class of bug as the analog-axis one -- see
++        // studies/test-harness/INPUT-COVERAGE.md.
+         public static Single GetAxisRaw(String axisName)
+         {
++            Single harnessAxis;
++            if (Memoria.Harness.HarnessAgent.TryGetNavigationAxis(axisName, out harnessAxis))
++                return harnessAxis;
+             Single axisRaw = 0f;
+             if (axisName == "Horizontal")
+             {

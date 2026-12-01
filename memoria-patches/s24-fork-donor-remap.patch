@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/Dialog/DialogManager.cs b/Assembly-CSharp/Global/Dialog/DialogManager.cs
-index 3a49ba61..d8100b1a 100644
+index 6459d41..1870f71 100644
 --- a/Assembly-CSharp/Global/Dialog/DialogManager.cs
 +++ b/Assembly-CSharp/Global/Dialog/DialogManager.cs
-@@ -211,7 +211,7 @@ public class DialogManager : Singleton<DialogManager>
+@@ -212,7 +212,7 @@ public class DialogManager : Singleton<DialogManager>
                  if (scriptedClose)
                      dialog.IsClosedByScript = true;
                  dialog.ForceClose();
@@ -12,7 +12,7 @@ index 3a49ba61..d8100b1a 100644
                      Int32 varManually = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.getVarOperation(EBin.VariableSource.Map, EBin.VariableType.Byte, 31));
                      if (varManually == 3) // When Puck hits Vivi
 diff --git a/Assembly-CSharp/Global/EMinigame.cs b/Assembly-CSharp/Global/EMinigame.cs
-index cd05721c..9a069722 100644
+index efb3dd0..962f020 100644
 --- a/Assembly-CSharp/Global/EMinigame.cs
 +++ b/Assembly-CSharp/Global/EMinigame.cs
 @@ -9,7 +9,7 @@ public class EMinigame
@@ -25,7 +25,7 @@ index cd05721c..9a069722 100644
              if (s1.sid == 4 && s1.ip == 223)
              {
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
-index 271137b2..a9b494bf 100644
+index 123ff8c..f3eddbb 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 @@ -14,27 +14,30 @@ public partial class EventEngine
@@ -64,10 +64,10 @@ index 271137b2..a9b494bf 100644
                  // Memoria/To the Origin
                  PersistenSingleton<EventEngine>.Instance.eBin.setVarManually(0x28DD, 10); // VAR_GlobUInt16_40
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index e1650b4d..f3d39201 100644
+index 6b89475..f1e8540 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -676,7 +676,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -647,7 +647,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
                  Boolean noSave = false;
                  noSave |= this._ff9.fldMapNo == 70; // Opening-For FMV
                  noSave |= this._ff9.fldMapNo == 2200 && scCounterSvr == 9450 && mapIndexSvr == 9999; // Palace/Dungeon (first time entrance)
@@ -77,7 +77,7 @@ index e1650b4d..f3d39201 100644
                  noSave |= this._ff9.fldMapNo == 1602 && scCounterSvr == 6645 && mapIndexSvr == 16; // Mdn. Sari/Path (night-time Zidane & Vivi cutscene with Eiko eavesdropping)
                  noSave |= this._ff9.fldMapNo == 1757 && scCounterSvr == 6740; // Iifa Tree/Outer Seal (return after defeating Soulcage)
 diff --git a/Assembly-CSharp/Global/Event/EventHUD.cs b/Assembly-CSharp/Global/Event/EventHUD.cs
-index ce07d3fc..4f3855c1 100644
+index 5d573a9..a1e1888 100644
 --- a/Assembly-CSharp/Global/Event/EventHUD.cs
 +++ b/Assembly-CSharp/Global/Event/EventHUD.cs
 @@ -343,7 +343,7 @@ public class EventHUD
@@ -90,7 +90,7 @@ index ce07d3fc..4f3855c1 100644
          {
              if (fldMapNo == 64) // A. Castle/Public Seats
 diff --git a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
-index dd3078ae..427f0795 100644
+index e17f49f..5fe7357 100644
 --- a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
 +++ b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
 @@ -324,11 +324,11 @@ public partial class FieldMapActorController : HonoBehavior
@@ -120,10 +120,10 @@ index dd3078ae..427f0795 100644
              // I. Castle/Small Room, Chest_TerranA (containing a Fork)
              // or Alexandria/Alley, Dante
 diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index d3e0e55f..e07646fc 100644
+index 1b4f345..058cfa3 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 +++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-@@ -663,7 +663,7 @@ public class FieldMap : HonoBehavior
+@@ -662,7 +662,7 @@ public class FieldMap : HonoBehavior
              {
                  CamPositionX = CamPositionX + 1;
              }
@@ -133,7 +133,7 @@ index d3e0e55f..e07646fc 100644
                  if (map == 1652 && this.camIdx == 0) // Iifa Tree/Roots
                      threshmargin += 16;
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-index 805f5ab3..f40f7b6d 100644
+index 3d79d2f..efb85d7 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
 @@ -109,6 +109,9 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
@@ -146,7 +146,7 @@ index 805f5ab3..f40f7b6d 100644
              if (instance.prevMode == 1)
              {
                  FF9StateSystem.Battle.FF9Battle.map.nextMapNo = FF9StateSystem.Common.FF9.fldMapNo;
-@@ -708,7 +711,10 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
+@@ -709,7 +712,10 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
                  if (ff9StateGlobal.btl_result == FF9StateGlobal.BTL_RESULT_VICTORY_NO_POSE)
                      ff9StateGlobal.btl_result = FF9StateGlobal.BTL_RESULT_VICTORY;
                  if (FF9StateSystem.Battle.FF9Battle.map.nextMode == 1 || FF9StateSystem.Battle.FF9Battle.map.nextMode == 5)
@@ -159,10 +159,10 @@ index 805f5ab3..f40f7b6d 100644
                      FF9StateSystem.Common.FF9.wldMapNo = FF9StateSystem.Battle.FF9Battle.map.nextMapNo;
                  UIManager.Battle.GoToBattleResult();
 diff --git a/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs b/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
-index 67e68653..12fe6ac3 100644
+index 3f84427..b585420 100644
 --- a/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
 +++ b/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
-@@ -111,7 +111,9 @@ public class CommonSPSSystem
+@@ -110,7 +110,9 @@ public class CommonSPSSystem
  
      private Vector3 AdjustSpsPrecise(String name, Vector3 pos)
      {
@@ -173,24 +173,11 @@ index 67e68653..12fe6ac3 100644
          //Log.Message("if (MapNo == " + MapNo + " && name == \"" + name + "\" && pos.x == " + pos.x + " && pos.y == " + pos.y + " && pos.z == " + pos.z + ")"); // 3D positions, pos.y calculated from bottom
          if (MapNo == 2215 && name == "SPS_0008" && pos.x == 1330 && pos.y == 1150 && pos.z == 1125) // desert palace flame misaligned
              pos.y = 1025;
-diff --git a/Assembly-CSharp/Global/SPS/SPSEffect.cs b/Assembly-CSharp/Global/SPS/SPSEffect.cs
-index b7f75242..230f9ddf 100644
---- a/Assembly-CSharp/Global/SPS/SPSEffect.cs
-+++ b/Assembly-CSharp/Global/SPS/SPSEffect.cs
-@@ -241,7 +241,7 @@ public class SPSEffect : MonoBehaviour
- 
-             // TODO Check Native: #147
-             // Alexandria Castle/Library (the 3 versions)
--            if ((fldMapNo == 155 || fldMapNo == 1216 || fldMapNo == 1808) && base.name.Equals("SPS_0008"))
-+            if ((Memoria.DataPatchers.EffectiveFieldId(fldMapNo) == 155 || fldMapNo == 1216 || fldMapNo == 1808) && base.name.Equals("SPS_0008")) // [ff9mapkit fork-fidelity]
-                 this.zOffset = 700;
-         }
-     }
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 24d6d401..539faae2 100644
+index 2dc359e..86a4273 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -9158,7 +9158,12 @@ public static class ff9
+@@ -8993,7 +8993,12 @@ public static class ff9
          switch (map.nextMode)
          {
              case 1:
@@ -205,7 +192,7 @@ index 24d6d401..539faae2 100644
                  instance.prevMode = 3;
                  break;
 diff --git a/Assembly-CSharp/Global/fldfmv.cs b/Assembly-CSharp/Global/fldfmv.cs
-index b9c3c85a..3edd1a8f 100644
+index e8a92ed..3bdd172 100644
 --- a/Assembly-CSharp/Global/fldfmv.cs
 +++ b/Assembly-CSharp/Global/fldfmv.cs
 @@ -109,7 +109,7 @@ public class fldfmv : Singleton<fldfmv>
@@ -218,10 +205,10 @@ index b9c3c85a..3edd1a8f 100644
                      Int32 num = 1;
                      if (FF9StateSystem.Common.FF9.id != 0)
 diff --git a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-index cee10cb8..2c06ed07 100644
+index 314f9d0..8ba023a 100644
 --- a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
 +++ b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-@@ -27,9 +27,43 @@ namespace Memoria
+@@ -28,9 +28,43 @@ namespace Memoria
          public const String MemoriaDictionaryPatcherPath = "DictionaryPatch.txt";
          public const String MemoriaBattlePatcherPath = "BattlePatch.txt";
          public const String MemoriaTextPatcherPath = "TextPatch.txt";
@@ -265,7 +252,7 @@ index cee10cb8..2c06ed07 100644
          public static void Initialize(Boolean forceInit = false)
          {
              if (_isInitialized && !forceInit)
-@@ -47,6 +81,8 @@ namespace Memoria
+@@ -49,6 +83,8 @@ namespace Memoria
                          DataPatchers.PatchBattles(File.ReadAllLines(battlePath));
                      if (folder.TryFindAssetInModOnDisc(DataPatchers.MemoriaTextPatcherPath, out String textPath))
                          TextPatcher.PatchTexts(File.ReadAllLines(textPath));
@@ -274,7 +261,7 @@ index cee10cb8..2c06ed07 100644
                  }
                  _isInitialized = true;
                  Log.Message($"[DataPatchers] Initialized");
-@@ -57,6 +93,40 @@ namespace Memoria
+@@ -59,6 +95,40 @@ namespace Memoria
              }
          }
  

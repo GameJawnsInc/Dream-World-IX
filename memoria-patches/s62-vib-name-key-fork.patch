@@ -1,11 +1,11 @@
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-index 4a05c25..8120047 100644
+index 39357e9..3a682c5 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 @@ -90,8 +90,21 @@ public class HonoluluFieldMain : HonoBehavior
          }
          String text = FF9DBAll.EventDB[MapNo];
-         map.evtPtr = EventEngineUtils.loadEventData(text, EventEngineUtils.ebSubFolderField);
+         EventEngineUtils.loadEventData(text, EventEngineUtils.EB_SUBFOLDER_FIELD);
 -        AnimationFactory.LoadAnimationUseInEvent(text);
 -        vib.LoadVibData(text);
 +        // [ff9mapkit s62] the EventAnimation preload list and the VibrationData blob are NAME-KEYED on the
@@ -27,7 +27,7 @@ index 4a05c25..8120047 100644
          GameObject mapRootGo = GameObject.Find("FieldMap Root");
          GameObject mapGo = new GameObject("FieldMap");
 diff --git a/Assembly-CSharp/Global/vib.cs b/Assembly-CSharp/Global/vib.cs
-index f9a6e7cf..0054a0c7 100644
+index 2576b4e..ebf6717 100644
 --- a/Assembly-CSharp/Global/vib.cs
 +++ b/Assembly-CSharp/Global/vib.cs
 @@ -252,6 +252,8 @@ public class vib

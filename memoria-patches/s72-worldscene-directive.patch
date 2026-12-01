@@ -1,7 +1,8 @@
 diff --git a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
+index d3cd737..364f53f 100644
 --- a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
 +++ b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-@@ -527,6 +527,41 @@
+@@ -561,6 +561,41 @@ namespace Memoria
                      //  [Optional] Assets/Resources/CommonAsset/MapConfigData/EVT_{entry[4]}.bytes
                      //  [Optional] Assets/Resources/CommonAsset/VibrationData/EVT_{entry[4]}.bytes
                  }

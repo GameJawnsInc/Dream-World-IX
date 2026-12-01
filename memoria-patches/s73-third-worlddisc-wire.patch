@@ -1,7 +1,24 @@
+diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+index 7593870..5721869 100644
+--- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
++++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+@@ -109,7 +109,10 @@ public class WMWorld : Singleton<WMWorld>
+         // Block31/115/219, ResetBlockForms and ff9.cs's grid lookups silently address the wrong one. The real
+         // WorldDisc is left alone rather than deactivated -- its blocks are never LoadBlock'd so they render
+         // nothing, and disabling a hierarchy WMWorld may itself live under would be fatal.
+-        if (Memoria.World.WorldDiscSpike.Active)
++        // [s73] Latch ONCE per load: a synthetic disc engages automatically for any id in the reserved Path D band
++        // (9013-9099), or manually via the debug toggle for experiments on other ids. Latch() always assigns, so an
++        // engaged load can never leak into the next real disc-1/4 load.
++        if (Memoria.World.WorldDiscSpike.Latch(Memoria.World.WorldDiscSpike.CurrentWorldId()))
+         {
+             this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
+             Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
+index 0853114..7ba2451 100644
 --- a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-@@ -26,12 +26,63 @@
+@@ -26,12 +26,63 @@ namespace Memoria.World
          public const Single BlockSize = 64f;  // one cell edge in world units (OnInitialize: 16384 * 0.00390625f)
  
          /// <summary>
@@ -68,18 +85,3 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/M
          /// <summary>
          /// Build a complete synthetic block grid and return its root. Caller assigns it to WMWorld.WorldDisc.
          /// </summary>
-diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
---- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-+++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -109,7 +109,10 @@
-         // Block31/115/219, ResetBlockForms and ff9.cs's grid lookups silently address the wrong one. The real
-         // WorldDisc is left alone rather than deactivated -- its blocks are never LoadBlock'd so they render
-         // nothing, and disabling a hierarchy WMWorld may itself live under would be fatal.
--        if (Memoria.World.WorldDiscSpike.Active)
-+        // [s73] Latch ONCE per load: a synthetic disc engages automatically for any id in the reserved Path D band
-+        // (9013-9099), or manually via the debug toggle for experiments on other ids. Latch() always assigns, so an
-+        // engaged load can never leak into the next real disc-1/4 load.
-+        if (Memoria.World.WorldDiscSpike.Latch(Memoria.World.WorldDiscSpike.CurrentWorldId()))
-         {
-             this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
-             Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");

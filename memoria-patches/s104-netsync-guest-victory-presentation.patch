@@ -37,7 +37,7 @@ index 4869e44..f2c3f37 100644
              FF9StateBattleSystem ff9Battle = FF9StateSystem.Battle.FF9Battle;
              switch (ff9.btl_result)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 4b40938..65dd79c 100644
+index f30269a..be22e9d 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -87,6 +87,10 @@ namespace Memoria.Harness

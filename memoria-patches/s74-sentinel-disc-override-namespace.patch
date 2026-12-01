@@ -1,7 +1,8 @@
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+index 5721869..5b268f0 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 +++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -166,6 +166,13 @@
+@@ -166,6 +166,13 @@ public class WMWorld : Singleton<WMWorld>
              this.LoadState = WMWorldLoadState.Finished;
              this.LoadState = WMWorldLoadState.Initializing;
          }
@@ -15,7 +16,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          this.LoadEffects();
          this.LoadSPS();
      }
-@@ -515,8 +522,10 @@
+@@ -515,8 +522,10 @@ public class WMWorld : Singleton<WMWorld>
              // REAL COASTAL block if a "Donor.txt" sidecar names one -- carrying its beach/sea/foam -- else the plain
              // inland fallback). RegisterBlockComponent's override (keyed on this block's InitialX/InitialY) swaps our
              // terrain mesh in as the cell's render + walkmesh. Identity when no override exists.
@@ -27,7 +28,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
                  this.LoadBlock(this.ResolveReclaimDonor(disc, initialX, initialY), block);
              else
                  this.LoadBlock(this.SeaBlockPrefab, block);
-@@ -535,7 +544,11 @@
+@@ -535,7 +544,11 @@ public class WMWorld : Singleton<WMWorld>
      // coords) -> the plain inland LandDonorPrefab. Never null when the caller already passed HasLandOverride.
      private GameObject ResolveReclaimDonor(Int32 disc, Int32 x, Int32 y)
      {
@@ -40,7 +41,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          if (String.IsNullOrEmpty(donorPath))
              return this.LandDonorPrefab;
          if (this.CoastalDonorCache == null)
-@@ -581,7 +594,7 @@
+@@ -581,7 +594,7 @@ public class WMWorld : Singleton<WMWorld>
              RegisterBlockComponent(block, prefab.ObjectForm2, false, true);
          if (prefab.TerrainForm2)
              RegisterBlockComponent(block, prefab.TerrainForm2, false, true);
@@ -49,7 +50,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          {
              block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
              GameObject waterShrineGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/WaterShrine", false);
-@@ -678,7 +691,12 @@
+@@ -678,7 +691,12 @@ public class WMWorld : Singleton<WMWorld>
          if (block.Number == 397)
          {
          }
@@ -63,7 +64,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          {
              GameObject block516Go = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/Prefabs/Block[5][16] Object", false);
              if (block516Go)
-@@ -693,7 +711,7 @@
+@@ -693,7 +711,7 @@ public class WMWorld : Singleton<WMWorld>
              }
          }
          block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
@@ -72,7 +73,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          {
              GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
              if (quicksandGo)
-@@ -704,7 +722,7 @@
+@@ -704,7 +722,7 @@ public class WMWorld : Singleton<WMWorld>
                  quicksandCopy.transform.localPosition = new Vector3(8f, 1.66f, -60f);
              }
          }
@@ -81,7 +82,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          {
              GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
              if (quicksandGo)
-@@ -799,8 +817,8 @@
+@@ -799,8 +817,8 @@ public class WMWorld : Singleton<WMWorld>
          // editor-only WMWorldPrefabMaker.LoadMesh never runs). The override drives BOTH the walkmesh below AND the
          // rendered mesh (one object). InitialX/InitialY = the block's grid coords; transform.name = the part ("Terrain").
          Mesh ff9Override = Memoria.World.WorldMeshOverride.TryLoad(String.Format(
@@ -92,7 +93,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          if (ff9Override != (UnityEngine.Object)null)
          {
              mesh = ff9Override;
-@@ -811,7 +829,7 @@
+@@ -811,7 +829,7 @@ public class WMWorld : Singleton<WMWorld>
              // water gradient), render this sub-mesh with a CLONED material using that texture instead of the shared
              // stock material -- a custom ocean becomes a seamless gradient, no discrete tile shades. Cell-scoped.
              Texture2D custTex = Memoria.World.WorldMeshOverride.TryLoadTexture(
@@ -101,7 +102,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
              if (custTex != (UnityEngine.Object)null)
              {
                  MeshRenderer mr = copy.GetComponent<MeshRenderer>();
-@@ -846,8 +864,8 @@
+@@ -846,8 +864,8 @@ public class WMWorld : Singleton<WMWorld>
      private void RegisterBareObjectOverride(WMBlock block, Transform template)
      {
          Mesh ff9Override = Memoria.World.WorldMeshOverride.TryLoad(String.Format(
@@ -112,7 +113,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
          if (ff9Override == (UnityEngine.Object)null)
              return;
          Transform copy = UnityEngine.Object.Instantiate<Transform>(template);
-@@ -1268,7 +1286,7 @@
+@@ -1268,7 +1286,7 @@ public class WMWorld : Singleton<WMWorld>
                          // reclaimed cell renders as land on first load then reverts to ocean after it streams out of
                          // sight and back (this branch re-tests IsSea every re-entry). Both sites must stay identical.
                          if (this.LandDonorPrefab != (UnityEngine.Object)null
@@ -121,7 +122,7 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
                              this.LoadBlock(this.ResolveReclaimDonor(this.currentDisc, wmblock.InitialX, wmblock.InitialY), wmblock);
                          else
                              this.LoadBlock(this.SeaBlockPrefab, wmblock);
-@@ -2104,6 +2122,13 @@
+@@ -2104,6 +2122,13 @@ public class WMWorld : Singleton<WMWorld>
  
      private Int32 currentDisc = -1;
  
@@ -136,12 +137,14 @@ diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Glob
  
      public Single FineOffsetX = 0.78f;
 diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
+index e3f6001..0175288 100644
 --- a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
-@@ -88,10 +88,24 @@
+@@ -87,11 +87,25 @@ namespace Memoria.World
+         // donor's block-prefab Resources path, or null (no sidecar -> the divert falls back to the plain inland donor).
          // Same folder search + base key as Exists(), but File.ReadAllText the ".txt" instead of File.Exists a ".ff9mesh".
          public static String TryReadDonorPath(Int32 disc, Int32 x, Int32 y)
-         {
++        {
 +            return TryReadDonorPath(disc, disc, x, y);
 +        }
 +
@@ -155,7 +158,7 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CShar
 +        // donor, dropping every beach/sea/foam carry with nothing logged. The 3-arg overload above keeps every
 +        // existing caller identical.
 +        public static String TryReadDonorPath(Int32 overrideDisc, Int32 assetDisc, Int32 x, Int32 y)
-+        {
+         {
              if (AssetManager.FolderHighToLow == null)
                  return null;
              String rel = AssetManagerUtil.GetResourcesAssetsPath(true) + "/"
@@ -164,7 +167,7 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CShar
              foreach (AssetManager.AssetFolder folder in AssetManager.FolderHighToLow)
              {
                  if (folder == null || String.IsNullOrEmpty(folder.FolderPath))
-@@ -109,7 +123,7 @@
+@@ -109,7 +123,7 @@ namespace Memoria.World
                      }
                      Int32 dx = Int32.Parse(parts[0].Trim());
                      Int32 dy = Int32.Parse(parts[1].Trim());

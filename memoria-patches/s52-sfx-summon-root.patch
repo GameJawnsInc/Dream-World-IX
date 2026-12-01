@@ -1,6 +1,24 @@
+diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+index 73646c7..b989dd7 100644
+--- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
++++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+@@ -646,6 +646,11 @@ public abstract class SFXDataMesh
+                 // via the same Camera.main-or-"Battle Camera" fallback the old SFXDataCamera.cs
+                 // hook needed but never had -- no second lookup, no repeat of that dead-hook bug.
+                 SfxMeshProbe.LogCamera(camera);
++                // s52 -- the native summon creature's true per-frame ROOT world transform, read here
++                // (after this frame's native Draw has run) so its own row shares this SFX.frameIndex
++                // with the VIEW/PROJ rows above -- the offline reprojection check joins them on frame.
++                // Self-gated on [SfxProbe] CaptureRoot=1 (off by default); no-op on non-summon casts.
++                SfxMeshProbe.LogSummonRoot();
+             }
+             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
+             {
+diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
+index f5cf211..bcf4423 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,7 @@ using System;
  using System.Collections.Generic;
  using System.Globalization;
  using System.IO;
@@ -8,7 +26,7 @@
  using UnityEngine;
  
  namespace Memoria
-@@ -25,6 +26,7 @@
+@@ -25,6 +26,7 @@ namespace Memoria
      //   - SFXDataMesh.cs, Runtime.Render() (co-located with LogFrame, same call) -> LogCamera(Camera). [s48 -- moved from SFXDataCamera.cs, see LogCamera()'s own doc comment for why]
      //   - SFXRender.cs, Add() (every decoded native primitive, BEFORE mesh-batching) -> LogPrim(). [s48]
      //   - SFXDataMesh.cs, Runtime.End() (effect-lifecycle end, flushes a pending PRIMSUM row) -> FlushPrimSummary(). [s48]
@@ -16,7 +34,7 @@
      //
      // ZERO-COST WHEN DISABLED: each call site guards on its own cached bool (a single static
      // field read, set once from Memoria.ini at first touch) before calling in; nothing is
-@@ -37,6 +39,7 @@
+@@ -37,6 +39,7 @@ namespace Memoria
      //   PRIM,<effectId>,<frame>,<index>,<code>,<vertHint>,<otz>,<x>,<y>            [s48, drawable tags]
      //   STATE,<effectId>,<frame>,<index>,<code>,<label>                           [s48, DR_* tags]
      //   PRIMSUM,<effectId>,<frame>,<count>,<minX>,<minY>,<maxX>,<maxY>            [s48, PrimSummary=1 mode]
@@ -24,7 +42,7 @@
      // effectId = (Int32)SFX.currentEffectID (the SpecialEffect enum, cast to its underlying int);
      // frame = SFX.frameIndex (the native plugin's own frame counter -- shared by every row type,
      // so all streams correlate on that column); index (MESH) = the mesh's position in
-@@ -67,6 +70,12 @@
+@@ -67,6 +70,12 @@ namespace Memoria
          // PrimSummary mode, which is already bounded to 1 row/frame). See LogPrim().
          public static readonly Int32 PrimRowCap = LoadPrimRowCap();
  
@@ -37,7 +55,7 @@
          private static StreamWriter _writer;
          private static Boolean _writerInitTried;
  
-@@ -122,6 +131,18 @@
+@@ -122,6 +131,18 @@ namespace Memoria
              }
          }
  
@@ -56,7 +74,7 @@
          private static StreamWriter Writer
          {
              get
-@@ -139,6 +160,7 @@
+@@ -139,6 +160,7 @@ namespace Memoria
                          _writer.WriteLine("# PRIM,effectId,frame,index,code,vertHint,otz,x,y");
                          _writer.WriteLine("# STATE,effectId,frame,index,code,label");
                          _writer.WriteLine("# PRIMSUM,effectId,frame,count,minX,minY,maxX,maxY");
@@ -64,7 +82,7 @@
                          _writer.Flush();
                      }
                      catch
-@@ -243,6 +265,106 @@
+@@ -243,6 +265,106 @@ namespace Memoria
              }
          }
  
@@ -171,17 +189,3 @@
          // s48 -- raw native-primitive capture (Memoria.ini [SfxProbe] CapturePrims=1). Hooked at
          // the TOP of SFXRender.Add() (Global/SFXRender/SFXRender.cs:208) -- the single funnel
          // every decoded PS1 GPU primitive returned by the native SFX_GetPrim loop
---- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-+++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-@@ -646,6 +646,11 @@
-                 // via the same Camera.main-or-"Battle Camera" fallback the old SFXDataCamera.cs
-                 // hook needed but never had -- no second lookup, no repeat of that dead-hook bug.
-                 SfxMeshProbe.LogCamera(camera);
-+                // s52 -- the native summon creature's true per-frame ROOT world transform, read here
-+                // (after this frame's native Draw has run) so its own row shares this SFX.frameIndex
-+                // with the VIEW/PROJ rows above -- the offline reprojection check joins them on frame.
-+                // Self-gated on [SfxProbe] CaptureRoot=1 (off by default); no-op on non-summon casts.
-+                SfxMeshProbe.LogSummonRoot();
-             }
-             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
-             {

@@ -32,7 +32,7 @@ index 13c435f..12d7369 100644
              }
              return _enabled > 0;
 diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
-index 6bbc666..d7989bf 100644
+index 09fdfc2..4351f51 100644
 --- a/Assembly-CSharp/Global/MainMenuUI.cs
 +++ b/Assembly-CSharp/Global/MainMenuUI.cs
 @@ -213,7 +213,7 @@ public class MainMenuUI : UIScene
@@ -44,7 +44,7 @@ index 6bbc666..d7989bf 100644
                                  // Folklore is hidden entirely (owner ratification 2026-08-26);
                                  // [Journal] Enabled=0 restores the s45 Folklore descend.
                                  PersistenSingleton<UIManager>.Instance.ChangeUIState(
-@@ -779,8 +779,8 @@ public class MainMenuUI : UIScene
+@@ -781,8 +781,8 @@ public class MainMenuUI : UIScene
          // Folklore -> Config). Gated on Memoria.ini [Folklore] Enabled; absent = vanilla bytes-for-
          // bytes behavior. The generalized manual layout loop replaces the Party block's hardcoded
          // 8-row walk whenever Folklore is present (the UITable is disabled; there is NO auto-reflow).

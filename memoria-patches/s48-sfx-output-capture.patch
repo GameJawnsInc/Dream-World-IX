@@ -1,8 +1,92 @@
+diff --git a/Assembly-CSharp/Global/SFXRender/SFXRender.cs b/Assembly-CSharp/Global/SFXRender/SFXRender.cs
+index 37cc4b4..23529ae 100644
+--- a/Assembly-CSharp/Global/SFXRender/SFXRender.cs
++++ b/Assembly-CSharp/Global/SFXRender/SFXRender.cs
+@@ -1,4 +1,5 @@
+-﻿using Memoria.Data;
++﻿using Memoria;
++using Memoria.Data;
+ using Memoria.Prime;
+ using System;
+ using System.Collections.Generic;
+@@ -207,6 +208,12 @@ public class SFXRender
+ 
+     public unsafe static void Add(PSX_LIBGPU.P_TAG* tag)
+     {
++        // s48 -- the SFX_GetPrim output-capture probe: every decoded native primitive funnels
++        // through here, one call per SFX_GetPrim() result (SFXRender.Update() above), BEFORE
++        // this method batches it into a keyed SFXMesh. Zero-cost when off (one cached bool
++        // read); see SfxMeshProbe.LogPrim() for the full design + the volume-bounding controls.
++        if (SfxMeshProbe.CapturePrims)
++            SfxMeshProbe.LogPrim(tag, SFXRender.primCount);
+         switch (tag->code & 252)
+         {
+             case 32:
+diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
+index 67b1206..37ea9c4 100644
+--- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
++++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
+@@ -544,8 +544,22 @@ public class SFXDataCamera
+         if (SFXDataCamera.currentCameraEngine == CameraEngine.SFX_PLUGIN)
+         {
+             SFX.UpdateCamera();
+-            if (SfxMeshProbe.Enabled)
+-                SfxMeshProbe.LogCamera();
++            // s48 -- the s47 camera-probe hook used to live here (LogCamera(), reading Camera.main
++            // directly) and is REMOVED, root-caused to TWO compounding defects, not one:
++            //   1) Camera.main is routinely null during native SFX battle playback -- 15+ other call
++            //      sites in this exact subsystem already fall back to the "Battle Camera" GameObject's
++            //      own Camera component for exactly that reason (e.g. SFXRender.Render()
++            //      Global/SFXRender/SFXRender.cs:125, SFXDataMesh.cs Runtime.Render():635).
++            //   2) Even with (1) fixed in place, this method is driven by battle.cs BattleMain()
++            //      (Global/battle/battle.cs:86), which calls UpdateCamera() UNCONDITIONALLY every
++            //      Unity Update() tick -- not gated on the native SFX frame actually advancing (that
++            //      gate is SFX.isUpdated, checked only in SFXDataMesh.cs Runtime.Render()). SFX.frameIndex
++            //      only changes when the native sim ticks, so logging here would emit many duplicate
++            //      CAM rows per SFX.frameIndex value, uncorrelated with the MESH rows' own cadence.
++            // The probe now hooks the co-located, correctly-gated site instead: SFXDataMesh.cs
++            // Runtime.Render(), right where LogFrame() already fires -- same SFX.frameIndex-per-row
++            // cadence as MESH, and it reuses that method's own already-resolved `camera` local (no
++            // second Camera.main-or-fallback lookup needed). See SfxMeshProbe.cs LogCamera(Camera).
+         }
+         else if (SFXDataCamera.currentCameraEngine == CameraEngine.SFX_DATA_CAMERA)
+         {
+diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+index a816bcb..73646c7 100644
+--- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
++++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+@@ -639,7 +639,14 @@ public abstract class SFXDataMesh
+             PSXTextureMgr.CaptureBG();
+             //camera.worldToCameraMatrix = Matrix4x4.identity;
+             if (SfxMeshProbe.Enabled)
++            {
+                 SfxMeshProbe.LogFrame(SFXRender.commandBuffer);
++                // s48 -- co-located with LogFrame on purpose (see SfxMeshProbe.LogCamera()'s own
++                // doc comment): same SFX.frameIndex per row, and `camera` above is already resolved
++                // via the same Camera.main-or-"Battle Camera" fallback the old SFXDataCamera.cs
++                // hook needed but never had -- no second lookup, no repeat of that dead-hook bug.
++                SfxMeshProbe.LogCamera(camera);
++            }
+             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
+             {
+                 if (SFXRender.commandBuffer[i] is SFXMesh)
+@@ -664,6 +671,11 @@ public abstract class SFXDataMesh
+         }
+         public override void End()
+         {
++            // s48 -- flush any pending PRIMSUM row for this effect (AccumulateSummary only
++            // flushes on a frame-boundary transition, so the cast's very last frame otherwise
++            // never reaches the log); no-op unless [SfxProbe] CapturePrims=1 AND PrimSummary=1.
++            if (SfxMeshProbe.CapturePrims)
++                SfxMeshProbe.FlushPrimSummary();
+             if (SFX.isRunning && SFX.currentEffectID == effNum)
+             {
+                 SFXData.BattleCallbackDummyLoadImages = false;
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-index e033a7a..cfaeb5c 100644
+index f8b6d2c..c8a770e 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-@@ -20,27 +20,34 @@
+@@ -20,27 +20,34 @@ namespace Memoria
      // disassembly. See studies/custom-summons/thomas-swap/PROBE.md for the arming + read-out
      // procedure.
      //
@@ -45,7 +129,7 @@ index e033a7a..cfaeb5c 100644
      public static class SfxMeshProbe
      {
          private const String LogPath = "./sfxmeshprobe.log";
-@@ -50,6 +57,16 @@
+@@ -50,6 +57,16 @@ namespace Memoria
          // Memoria.ini is the same rule every other engine-side toggle already follows.
          public static readonly Boolean Enabled = LoadEnabled();
  
@@ -62,7 +146,7 @@ index e033a7a..cfaeb5c 100644
          private static StreamWriter _writer;
          private static Boolean _writerInitTried;
  
-@@ -65,6 +82,46 @@
+@@ -65,6 +82,46 @@ namespace Memoria
              }
          }
  
@@ -109,7 +193,7 @@ index e033a7a..cfaeb5c 100644
          private static StreamWriter Writer
          {
              get
-@@ -76,9 +133,12 @@
+@@ -76,9 +133,12 @@ namespace Memoria
                      {
                          Stream stream = new FileStream(LogPath, FileMode.Create, FileAccess.Write, FileShare.Read);
                          _writer = new StreamWriter(stream);
@@ -123,7 +207,7 @@ index e033a7a..cfaeb5c 100644
                          _writer.Flush();
                      }
                      catch
-@@ -127,18 +187,31 @@
+@@ -127,18 +187,31 @@ namespace Memoria
              }
          }
  
@@ -162,7 +246,7 @@ index e033a7a..cfaeb5c 100644
              try
              {
                  Vector3 p = cam.transform.position;
-@@ -152,5 +225,215 @@
+@@ -152,5 +225,215 @@ namespace Memoria
              {
              }
          }
@@ -378,87 +462,3 @@ index e033a7a..cfaeb5c 100644
 +        }
      }
  }
-diff --git a/Assembly-CSharp/Global/SFXRender/SFXRender.cs b/Assembly-CSharp/Global/SFXRender/SFXRender.cs
-index bd567ac..d7c0c57 100644
---- a/Assembly-CSharp/Global/SFXRender/SFXRender.cs
-+++ b/Assembly-CSharp/Global/SFXRender/SFXRender.cs
-@@ -1,4 +1,5 @@
--﻿using Memoria.Data;
-+﻿using Memoria;
-+using Memoria.Data;
- using Memoria.Prime;
- using System;
- using System.Collections.Generic;
-@@ -207,6 +208,12 @@
- 
-     public unsafe static void Add(PSX_LIBGPU.P_TAG* tag)
-     {
-+        // s48 -- the SFX_GetPrim output-capture probe: every decoded native primitive funnels
-+        // through here, one call per SFX_GetPrim() result (SFXRender.Update() above), BEFORE
-+        // this method batches it into a keyed SFXMesh. Zero-cost when off (one cached bool
-+        // read); see SfxMeshProbe.LogPrim() for the full design + the volume-bounding controls.
-+        if (SfxMeshProbe.CapturePrims)
-+            SfxMeshProbe.LogPrim(tag, SFXRender.primCount);
-         switch (tag->code & 252)
-         {
-             case 32:
-diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-index dbfa4c2..4ee7cf7 100644
---- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-+++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-@@ -639,7 +639,14 @@
-             PSXTextureMgr.CaptureBG();
-             //camera.worldToCameraMatrix = Matrix4x4.identity;
-             if (SfxMeshProbe.Enabled)
-+            {
-                 SfxMeshProbe.LogFrame(SFXRender.commandBuffer);
-+                // s48 -- co-located with LogFrame on purpose (see SfxMeshProbe.LogCamera()'s own
-+                // doc comment): same SFX.frameIndex per row, and `camera` above is already resolved
-+                // via the same Camera.main-or-"Battle Camera" fallback the old SFXDataCamera.cs
-+                // hook needed but never had -- no second lookup, no repeat of that dead-hook bug.
-+                SfxMeshProbe.LogCamera(camera);
-+            }
-             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
-             {
-                 if (SFXRender.commandBuffer[i] is SFXMesh)
-@@ -664,6 +671,11 @@
-         }
-         public override void End()
-         {
-+            // s48 -- flush any pending PRIMSUM row for this effect (AccumulateSummary only
-+            // flushes on a frame-boundary transition, so the cast's very last frame otherwise
-+            // never reaches the log); no-op unless [SfxProbe] CapturePrims=1 AND PrimSummary=1.
-+            if (SfxMeshProbe.CapturePrims)
-+                SfxMeshProbe.FlushPrimSummary();
-             if (SFX.isRunning && SFX.currentEffectID == effNum)
-             {
-                 SFXData.BattleCallbackDummyLoadImages = false;
-diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
-index f032b59..45b6681 100644
---- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
-+++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
-@@ -544,8 +544,22 @@
-         if (SFXDataCamera.currentCameraEngine == CameraEngine.SFX_PLUGIN)
-         {
-             SFX.UpdateCamera();
--            if (SfxMeshProbe.Enabled)
--                SfxMeshProbe.LogCamera();
-+            // s48 -- the s47 camera-probe hook used to live here (LogCamera(), reading Camera.main
-+            // directly) and is REMOVED, root-caused to TWO compounding defects, not one:
-+            //   1) Camera.main is routinely null during native SFX battle playback -- 15+ other call
-+            //      sites in this exact subsystem already fall back to the "Battle Camera" GameObject's
-+            //      own Camera component for exactly that reason (e.g. SFXRender.Render()
-+            //      Global/SFXRender/SFXRender.cs:125, SFXDataMesh.cs Runtime.Render():635).
-+            //   2) Even with (1) fixed in place, this method is driven by battle.cs BattleMain()
-+            //      (Global/battle/battle.cs:86), which calls UpdateCamera() UNCONDITIONALLY every
-+            //      Unity Update() tick -- not gated on the native SFX frame actually advancing (that
-+            //      gate is SFX.isUpdated, checked only in SFXDataMesh.cs Runtime.Render()). SFX.frameIndex
-+            //      only changes when the native sim ticks, so logging here would emit many duplicate
-+            //      CAM rows per SFX.frameIndex value, uncorrelated with the MESH rows' own cadence.
-+            // The probe now hooks the co-located, correctly-gated site instead: SFXDataMesh.cs
-+            // Runtime.Render(), right where LogFrame() already fires -- same SFX.frameIndex-per-row
-+            // cadence as MESH, and it reuses that method's own already-resolved `camera` local (no
-+            // second Camera.main-or-fallback lookup needed). See SfxMeshProbe.cs LogCamera(Camera).
-         }
-         else if (SFXDataCamera.currentCameraEngine == CameraEngine.SFX_DATA_CAMERA)
-         {

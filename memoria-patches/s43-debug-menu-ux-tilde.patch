@@ -1125,10 +1125,10 @@ index f820fc4..8791529 100644
              if (s != null)
                  s.font = f;
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 83f458d..5b87384 100644
+index aad4ffc..1c59f45 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -155,19 +155,19 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -156,19 +156,19 @@ public class UIKeyTrigger : MonoBehaviour
              AccelerateKeyNavigation();
              if (HandleMenuControlKeyPressCustomInput())
                  return;

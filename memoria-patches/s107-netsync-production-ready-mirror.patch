@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index 89b61dd..96cfb0c 100644
+index e7d1239..e0d364b 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-@@ -923,6 +923,7 @@ public partial class BattleHUD : UIScene
+@@ -938,6 +938,7 @@ public partial class BattleHUD : UIScene
          {
              SetIdle();
              _doubleCastCount = 0;   // [ff9mapkit netsync B4] stage 7: a pick closed mid-double-cast never strands its count (SetIdle keeps it)
@@ -10,7 +10,7 @@ index 89b61dd..96cfb0c 100644
              any = true;
          }
          if (NetDropSlot(playerIndex))
-@@ -957,6 +958,14 @@ public partial class BattleHUD : UIScene
+@@ -972,6 +973,14 @@ public partial class BattleHUD : UIScene
                  try { ButtonGroupState.DisableAllGroup(true); }
                  catch (Exception err2) { setIdleFault += "; DisableAllGroup also faulted (" + err2.GetType().Name + ")"; }
              }
@@ -26,7 +26,7 @@ index 89b61dd..96cfb0c 100644
          return drained;
      }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index fc90b38..cb0437a 100644
+index d3ddcef..222750b 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -102,6 +102,13 @@ namespace Memoria.Harness
@@ -190,162 +190,6 @@ index fc90b38..cb0437a 100644
          private static void AppendStockCapture(StringBuilder sb)
          {
              Memoria.Netsync.NetSyncBattle.StockCaptureView c = Memoria.Netsync.NetSyncBattle.HarnessLastCapture();
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index dafcab6..5bb9ce6 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -366,6 +366,8 @@ namespace Memoria.Netsync
-             _actionDropLogged = false;
-             _actionParseLogged = false;
-             NoteOwnBattleEnd();                    // [ff9mapkit netsync B4] stage 1 (the counters + the lever stay)
-+            _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8: the digit panel serves nothing
-+            _assistRoster = null;
-             ResetUi();
-         }
- 
-@@ -662,16 +664,19 @@ namespace Memoria.Netsync
-                 PeerBattleLive = live;
-                 if (live && !inBattle)                     // both in battle at once -> spectate only, no assist
-                 {
--                    Int32 mySlot = FirstReadyGuestSlot(_peerView);
--                    AssistInputActive = mySlot >= 0;
--                    socket.SetLocalControl(BuildControl(mySlot >= 0));
--                    Byte[] command = RunAssistUi(_peerView, _peerRoster, mySlot);
-+                    // [ff9mapkit netsync B4] stage 8: the control frame is UNCHANGED (menu open = any guest slot ready); the digit
-+                    // panel serves only GuestAssistTick's slot (every ready slot unless the stock menu owns them), and the stock
-+                    // menu's captured frames follow its own on the type-2 queue (DrainStockOutbox).
-+                    socket.SetLocalControl(BuildControl(FirstReadyGuestSlot(_peerView) >= 0));
-+                    Byte[] command = GuestAssistTick(_peerView, _peerRoster);
-                     if (command != null)
-                         socket.SendCommand(command);
-+                    DrainStockOutbox(socket);
-                 }
-                 else
-                 {
-                     AssistInputActive = false;
-+                    _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8
-                     socket.SetLocalControl(null);
-                     if (!live)
-                     {
-@@ -709,6 +714,7 @@ namespace Memoria.Netsync
-                     _wasInBattle = false;
-                     PeerBattleLive = false;
-                     AssistInputActive = false;
-+                    _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8 (a bench feed re-publishes after this)
-                     return;
-                 }
-                 if (!_wasInBattle)
-@@ -771,11 +777,11 @@ namespace Memoria.Netsync
-                 PeerBattleLive = live;
-                 if (live)
-                 {
--                    Int32 mySlot = FirstReadyGuestSlot(_peerView);
--                    _loopMenuOpen = mySlot >= 0;
--                    AssistInputActive = _loopMenuOpen;
-+                    _loopMenuOpen = FirstReadyGuestSlot(_peerView) >= 0;
-                     ParseControl(BuildControl(_loopMenuOpen));   // RemoteMenuOpen through the codec too
--                    Byte[] command = RunAssistUi(_peerView, _peerRoster, mySlot);
-+                    // [ff9mapkit netsync B4] stage 8: the shared digit-panel decision -- an own battle is never a diorama, so the
-+                    // stock menu never owns these slots and it serves the first ready slot, exactly as before
-+                    Byte[] command = GuestAssistTick(_peerView, _peerRoster);
-                     if (command != null)
-                         _loopCommands.Enqueue(command);
-                     while (_loopCommands.Count > 0)
-@@ -1668,6 +1674,21 @@ namespace Memoria.Netsync
-             return -1;
-         }
- 
-+        // [ff9mapkit netsync B4] stage 8 -- THE GUEST'S DIGIT-PANEL DECISION, shared by Pump's guest branch, the selftest own-battle
-+        // loopback and the selftest bench feed (each still builds its control frame itself from FirstReadyGuestSlot -- unchanged).
-+        // The digit panel serves only AssistSlot (NetSyncBattle.StockMenu.cs): every ready guest slot, first first, while the stock
-+        // menu does not own them -- byte-for-byte the pre-stage panel -- else only a ready slot the ready mirror marked stranded
-+        // (design 4.6, G7). AssistInputActive (the UIKeyTrigger digit swallow) and DrawGUI's menu half follow it. Returns the digit
-+        // panel's command frame this tick (null = none).
-+        private static Byte[] GuestAssistTick(BattleView view, RosterView roster)
-+        {
-+            Int32 slot = AssistSlot(view);
-+            _assistSlot = slot;
-+            _assistRoster = roster;
-+            AssistInputActive = slot >= 0;
-+            return RunAssistUi(view, roster, slot);
-+        }
-+
-         // ============================================================================ assist input (B1 out)
-         // The digit-menu state machine. All keys are digits (unbound in the field walk layout and
-         // swallowed from the game while the panel is active):
-@@ -2364,6 +2385,15 @@ namespace Memoria.Netsync
-                 }
- 
-                 Int32 mySlot = FirstReadyGuestSlot(view);   // hoisted: AppendMenu draws over the diorama too
-+                RosterView roster = _peerRoster;
-+                // [ff9mapkit netsync B4] stage 8: over a LIVE diorama the menu half is drawn only for the digit panel's own slot
-+                // (GuestAssistTick: every ready slot unless the stock menu owns them, else only a stranded one) and from the roster
-+                // it serves; outside a diorama exactly as before.
-+                if (dioramaLive)
-+                {
-+                    mySlot = _assistSlot;
-+                    roster = _assistRoster;
-+                }
-                 StringBuilder sb = new StringBuilder(768);
-                 if (!dioramaLive)
-                 {
-@@ -2410,7 +2440,7 @@ namespace Memoria.Netsync
-                     sb.Append('\n');
-                 }
-                 }
--                AppendMenu(sb, view, mySlot, dioramaLive);   // ALWAYS: the B1 assist UI must draw over the diorama
-+                AppendMenu(sb, view, mySlot, dioramaLive, roster);   // ALWAYS: the B1 assist UI must draw over the diorama
- 
-                 if (sb.Length == 0)
-                     return;                                  // diorama live + nothing to say (GuestSlots=0 pure
-@@ -2430,7 +2460,9 @@ namespace Memoria.Netsync
-         }
- 
-         // The interactive lower half of the panel: the current menu level for MY ready slot.
--        private static void AppendMenu(StringBuilder sb, BattleView view, Int32 mySlot, Boolean dioramaLive)
-+        // [ff9mapkit netsync B4] stage 8: `roster` = the roster the digit panel serves (DrawGUI passes _peerRoster outside a
-+        // diorama, GuestAssistTick's over one -- the same object on a real guest; the bench roster under the selftest feed).
-+        private static void AppendMenu(StringBuilder sb, BattleView view, Int32 mySlot, Boolean dioramaLive, RosterView roster)
-         {
-             if (mySlot < 0)
-             {
-@@ -2443,7 +2475,7 @@ namespace Memoria.Netsync
-                 sb.Append("command sent...");
-                 return;
-             }
--            List<CmdView> cmds = SlotCommands(_peerRoster, mySlot);
-+            List<CmdView> cmds = SlotCommands(roster, mySlot);
-             switch (_uiMode)
-             {
-                 case UiRoot:
-@@ -2454,7 +2486,7 @@ namespace Memoria.Netsync
-                         sb.Append("   [3] ").Append(CommandLabel(c1));
-                     if (c2 != null)
-                         sb.Append("   [4] ").Append(CommandLabel(c2));
--                    if (_peerRoster != null && _peerRoster.Items.Count > 0)
-+                    if (roster != null && roster.Items.Count > 0)
-                         sb.Append("   [5] Item");
-                     if (cmds == null)
-                         sb.Append("   (menus loading...)");
-@@ -2478,15 +2510,15 @@ namespace Memoria.Netsync
-                 }
-                 case UiItem:
-                 {
--                    Int32 total = _peerRoster != null ? _peerRoster.Items.Count : 0;
-+                    Int32 total = roster != null ? roster.Items.Count : 0;
-                     sb.Append("Item  (page ").Append(_uiPage + 1).Append('/')
-                       .Append(Math.Max(1, 1 + (total - 1) / PageSize)).Append(")\n");
-                     for (Int32 i = 0; i < PageSize; i++)
-                     {
-                         Int32 idx = _uiPage * PageSize + i;
--                        if (_peerRoster == null || idx >= _peerRoster.Items.Count)
-+                        if (roster == null || idx >= roster.Items.Count)
-                             break;
--                        ItemView item = _peerRoster.Items[idx];
-+                        ItemView item = roster.Items[idx];
-                         sb.Append("  [").Append(i + 1).Append("] ").Append(Pad(ItemLabel(item.Id), 14))
-                           .Append('x').Append(item.Count).Append('\n');
-                     }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
 index 7983915..dbecb3a 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
@@ -1536,6 +1380,162 @@ index 7983915..dbecb3a 100644
                          return false;
                  }
              }
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index dafcab6..5bb9ce6 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -366,6 +366,8 @@ namespace Memoria.Netsync
+             _actionDropLogged = false;
+             _actionParseLogged = false;
+             NoteOwnBattleEnd();                    // [ff9mapkit netsync B4] stage 1 (the counters + the lever stay)
++            _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8: the digit panel serves nothing
++            _assistRoster = null;
+             ResetUi();
+         }
+ 
+@@ -662,16 +664,19 @@ namespace Memoria.Netsync
+                 PeerBattleLive = live;
+                 if (live && !inBattle)                     // both in battle at once -> spectate only, no assist
+                 {
+-                    Int32 mySlot = FirstReadyGuestSlot(_peerView);
+-                    AssistInputActive = mySlot >= 0;
+-                    socket.SetLocalControl(BuildControl(mySlot >= 0));
+-                    Byte[] command = RunAssistUi(_peerView, _peerRoster, mySlot);
++                    // [ff9mapkit netsync B4] stage 8: the control frame is UNCHANGED (menu open = any guest slot ready); the digit
++                    // panel serves only GuestAssistTick's slot (every ready slot unless the stock menu owns them), and the stock
++                    // menu's captured frames follow its own on the type-2 queue (DrainStockOutbox).
++                    socket.SetLocalControl(BuildControl(FirstReadyGuestSlot(_peerView) >= 0));
++                    Byte[] command = GuestAssistTick(_peerView, _peerRoster);
+                     if (command != null)
+                         socket.SendCommand(command);
++                    DrainStockOutbox(socket);
+                 }
+                 else
+                 {
+                     AssistInputActive = false;
++                    _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8
+                     socket.SetLocalControl(null);
+                     if (!live)
+                     {
+@@ -709,6 +714,7 @@ namespace Memoria.Netsync
+                     _wasInBattle = false;
+                     PeerBattleLive = false;
+                     AssistInputActive = false;
++                    _assistSlot = -1;                      // [ff9mapkit netsync B4] stage 8 (a bench feed re-publishes after this)
+                     return;
+                 }
+                 if (!_wasInBattle)
+@@ -771,11 +777,11 @@ namespace Memoria.Netsync
+                 PeerBattleLive = live;
+                 if (live)
+                 {
+-                    Int32 mySlot = FirstReadyGuestSlot(_peerView);
+-                    _loopMenuOpen = mySlot >= 0;
+-                    AssistInputActive = _loopMenuOpen;
++                    _loopMenuOpen = FirstReadyGuestSlot(_peerView) >= 0;
+                     ParseControl(BuildControl(_loopMenuOpen));   // RemoteMenuOpen through the codec too
+-                    Byte[] command = RunAssistUi(_peerView, _peerRoster, mySlot);
++                    // [ff9mapkit netsync B4] stage 8: the shared digit-panel decision -- an own battle is never a diorama, so the
++                    // stock menu never owns these slots and it serves the first ready slot, exactly as before
++                    Byte[] command = GuestAssistTick(_peerView, _peerRoster);
+                     if (command != null)
+                         _loopCommands.Enqueue(command);
+                     while (_loopCommands.Count > 0)
+@@ -1668,6 +1674,21 @@ namespace Memoria.Netsync
+             return -1;
+         }
+ 
++        // [ff9mapkit netsync B4] stage 8 -- THE GUEST'S DIGIT-PANEL DECISION, shared by Pump's guest branch, the selftest own-battle
++        // loopback and the selftest bench feed (each still builds its control frame itself from FirstReadyGuestSlot -- unchanged).
++        // The digit panel serves only AssistSlot (NetSyncBattle.StockMenu.cs): every ready guest slot, first first, while the stock
++        // menu does not own them -- byte-for-byte the pre-stage panel -- else only a ready slot the ready mirror marked stranded
++        // (design 4.6, G7). AssistInputActive (the UIKeyTrigger digit swallow) and DrawGUI's menu half follow it. Returns the digit
++        // panel's command frame this tick (null = none).
++        private static Byte[] GuestAssistTick(BattleView view, RosterView roster)
++        {
++            Int32 slot = AssistSlot(view);
++            _assistSlot = slot;
++            _assistRoster = roster;
++            AssistInputActive = slot >= 0;
++            return RunAssistUi(view, roster, slot);
++        }
++
+         // ============================================================================ assist input (B1 out)
+         // The digit-menu state machine. All keys are digits (unbound in the field walk layout and
+         // swallowed from the game while the panel is active):
+@@ -2364,6 +2385,15 @@ namespace Memoria.Netsync
+                 }
+ 
+                 Int32 mySlot = FirstReadyGuestSlot(view);   // hoisted: AppendMenu draws over the diorama too
++                RosterView roster = _peerRoster;
++                // [ff9mapkit netsync B4] stage 8: over a LIVE diorama the menu half is drawn only for the digit panel's own slot
++                // (GuestAssistTick: every ready slot unless the stock menu owns them, else only a stranded one) and from the roster
++                // it serves; outside a diorama exactly as before.
++                if (dioramaLive)
++                {
++                    mySlot = _assistSlot;
++                    roster = _assistRoster;
++                }
+                 StringBuilder sb = new StringBuilder(768);
+                 if (!dioramaLive)
+                 {
+@@ -2410,7 +2440,7 @@ namespace Memoria.Netsync
+                     sb.Append('\n');
+                 }
+                 }
+-                AppendMenu(sb, view, mySlot, dioramaLive);   // ALWAYS: the B1 assist UI must draw over the diorama
++                AppendMenu(sb, view, mySlot, dioramaLive, roster);   // ALWAYS: the B1 assist UI must draw over the diorama
+ 
+                 if (sb.Length == 0)
+                     return;                                  // diorama live + nothing to say (GuestSlots=0 pure
+@@ -2430,7 +2460,9 @@ namespace Memoria.Netsync
+         }
+ 
+         // The interactive lower half of the panel: the current menu level for MY ready slot.
+-        private static void AppendMenu(StringBuilder sb, BattleView view, Int32 mySlot, Boolean dioramaLive)
++        // [ff9mapkit netsync B4] stage 8: `roster` = the roster the digit panel serves (DrawGUI passes _peerRoster outside a
++        // diorama, GuestAssistTick's over one -- the same object on a real guest; the bench roster under the selftest feed).
++        private static void AppendMenu(StringBuilder sb, BattleView view, Int32 mySlot, Boolean dioramaLive, RosterView roster)
+         {
+             if (mySlot < 0)
+             {
+@@ -2443,7 +2475,7 @@ namespace Memoria.Netsync
+                 sb.Append("command sent...");
+                 return;
+             }
+-            List<CmdView> cmds = SlotCommands(_peerRoster, mySlot);
++            List<CmdView> cmds = SlotCommands(roster, mySlot);
+             switch (_uiMode)
+             {
+                 case UiRoot:
+@@ -2454,7 +2486,7 @@ namespace Memoria.Netsync
+                         sb.Append("   [3] ").Append(CommandLabel(c1));
+                     if (c2 != null)
+                         sb.Append("   [4] ").Append(CommandLabel(c2));
+-                    if (_peerRoster != null && _peerRoster.Items.Count > 0)
++                    if (roster != null && roster.Items.Count > 0)
+                         sb.Append("   [5] Item");
+                     if (cmds == null)
+                         sb.Append("   (menus loading...)");
+@@ -2478,15 +2510,15 @@ namespace Memoria.Netsync
+                 }
+                 case UiItem:
+                 {
+-                    Int32 total = _peerRoster != null ? _peerRoster.Items.Count : 0;
++                    Int32 total = roster != null ? roster.Items.Count : 0;
+                     sb.Append("Item  (page ").Append(_uiPage + 1).Append('/')
+                       .Append(Math.Max(1, 1 + (total - 1) / PageSize)).Append(")\n");
+                     for (Int32 i = 0; i < PageSize; i++)
+                     {
+                         Int32 idx = _uiPage * PageSize + i;
+-                        if (_peerRoster == null || idx >= _peerRoster.Items.Count)
++                        if (roster == null || idx >= roster.Items.Count)
+                             break;
+-                        ItemView item = _peerRoster.Items[idx];
++                        ItemView item = roster.Items[idx];
+                         sb.Append("  [").Append(i + 1).Append("] ").Append(Pad(ItemLabel(item.Id), 14))
+                           .Append('x').Append(item.Count).Append('\n');
+                     }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 0839557..b782c22 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs

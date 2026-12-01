@@ -1,5 +1,18 @@
+diff --git a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
+index a458b96..8415f31 100644
+--- a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
++++ b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
+@@ -36,7 +36,7 @@ namespace Assets.Scripts.Common
+             else if (SceneDirector.IsWorldScene())
+             {
+                 FPSManager.SetTargetFPS(Configuration.Graphics.WorldFPS);
+-                FPSManager.SetMainLoopSpeed(Configuration.Graphics.WorldTPS);
++                FPSManager.SetMainLoopSpeed(Memoria.Netsync.NetSyncWorldTpsArmed.Effective(Configuration.Graphics.WorldTPS));   // [ff9mapkit netsync s167] B5: the same accessor as WMScriptDirector.HonoAwake's (whichever writes last, one value); the ini's unless `worldwalk tps apply` holds the host's
+             }
+             else
+             {
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index b468944..81d6be3 100644
+index 6f9358b..8cd7fd8 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -1496,7 +1496,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -17,8 +30,145 @@ index b468944..81d6be3 100644
          }
  
          // [ff9mapkit netsync s145] the co-op diorama bench on the world map too (it renders ONLY inside a co-op session, as on a field).
+diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+index 53bc743..7a5ab1d 100644
+--- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
++++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+@@ -23,6 +23,7 @@ public class WMScriptDirector : HonoBehavior
+     {
+         Single loadStartTime = Time.realtimeSinceStartup;
+         global::Debug.Log("WMScriptDirector.HonoAwake(): This should be called first of all things in WorldMap, than other WM* signletons.");
++        Memoria.Netsync.NetSyncClient.WorldLoadBegin();   // [ff9mapkit netsync s167] B4 / B5: the world fingerprint's recorder arms before the first override read (WMWorld.Initialize's form cells, the all-block load) and `worldwalk tps apply` takes the host's WorldTPS for this visit, before both SetMainLoopSpeed sites read it (never throws)
+         WorldConfiguration.PatchAllWorldConfig();
+         if (!FF9StateSystem.World.IsBeeScene)
+         {
+@@ -36,7 +37,7 @@ public class WMScriptDirector : HonoBehavior
+         Transform transform = GameObject.Find("Bee").transform;
+         UnityEngine.Object.Destroy(transform.gameObject);
+         FPSManager.SetTargetFPS(Configuration.Graphics.WorldFPS);
+-        FPSManager.SetMainLoopSpeed(Configuration.Graphics.WorldTPS);
++        FPSManager.SetMainLoopSpeed(Memoria.Netsync.NetSyncWorldTpsArmed.Effective(Configuration.Graphics.WorldTPS));   // [ff9mapkit netsync s167] B5: [Graphics] WorldTPS unless `worldwalk tps apply` holds the host's for this visit (one field read)
+         Singleton<WMWorld>.Instance.Initialize();
+         this.World = Singleton<WMWorld>.Instance;
+         this.World.ClipDistance = 300000;
+diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
+index 6029385..8f8a2c2 100644
+--- a/Assembly-CSharp/Global/World/WorldHUD.cs
++++ b/Assembly-CSharp/Global/World/WorldHUD.cs
+@@ -234,6 +234,24 @@ public class WorldHUD : UIScene
+                 return false;
+             if (this.isSelectEnable)
+             {
++                // [ff9mapkit netsync s167] B6 decision 27 THE MINIMAP CLOSE: stock Select cycles minimap -> full map -> no minimap -> minimap, and s144's
++                // refusal of the first step stranded a FROZEN guest's minimap open for the whole visit (the s166 two-PC finding 1). Asked straight
++                // (NetSyncField.MinimapSelectCloses over WorldFreezeNow -- never RefuseWorldUi, which buzzes, counts and logs a refusal for a close
++                // that works), such a Select goes straight to no minimap: the state, MiniMapPanel off, w_naviMode 0, the chocograph marker off (and
++                // the mobile map button, as Show's own no-minimap state sets it); then the block's shared byte_gEventGlobal_updateNaviMode writes
++                // [100] = 0 (a guest never publishes its story; the next mirror overwrites it). Never SetMinimapVisible(false) (its
++                // SetMinimapPressable(false) kills Select) and never the full-map close below (it never hides MiniMapPanel, and its control writes
++                // are what a frozen guest must not get). A lawful full-map walker (decision 23) keeps stock's cycle. `worldwalk minimap old` = s166.
++                if (Memoria.Netsync.NetSyncField.MinimapSelectCloses(this.currentState == WorldHUD.State.HUD, this.enableMapButton, FF9StateSystem.Battle.isEncount))
++                {
++                    this.currentState = WorldHUD.State.HUDNoMiniMap;
++                    this.MiniMapPanel.SetActive(false);
++                    ff9.w_naviMode = 0;
++                    this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
++                    this.DisplayChocographLocation(false);
++                    Memoria.Netsync.NetSyncField.NoteMinimapSelectClose(true);   // decision 28's latch, the count, one line per visit
++                }
++                else                                                             // [ff9mapkit netsync s167] ...else stock's cycle, unchanged
+                 if (!FF9StateSystem.Battle.isEncount && this.currentState == WorldHUD.State.HUD && this.enableMapButton
+                     && !Memoria.Netsync.NetSyncField.RefuseWorldUi(Memoria.Netsync.NetSyncField.WorldUiFullMap))   // [ff9mapkit netsync s144] the world freeze: the full map stays shut (the buzz + one line)
+                 {
+@@ -258,15 +276,8 @@ public class WorldHUD : UIScene
+                 }
+                 else if (this.currentState == WorldHUD.State.FullMap)
+                 {
+-                    this.currentState = WorldHUD.State.HUDNoMiniMap;
+-                    PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(true, null);
+-                    ff9.w_naviMode = 0;
+-                    this.SetButtonVisible(true);
+-                    this.FullMapPanel.SetActive(false);
+-                    UIManager.Input.ResetKeyCode();
+-                    this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
+-                    this.FallbackBubbleToEvent();
+-                    this.DisplayChocographLocation(false);
++                    this.CloseFullMapBySelect();                                 // [ff9mapkit netsync s167] B6: stock's close, lifted verbatim (decision 23's co-op close replays it)
++                    Memoria.Netsync.NetSyncField.NoteMinimapSelectClose(false);  // [ff9mapkit netsync s167] decision 28: a deliberate close quiets s165's minimap hint for the visit
+                 }
+                 else if (this.currentState == WorldHUD.State.HUDNoMiniMap && this.enableMapButton)
+                 {
+@@ -537,6 +548,38 @@ public class WorldHUD : UIScene
+         UIManager.Input.ResetKeyCode();
+     }
+ 
++    // [ff9mapkit netsync s167] B6: OnKeySelect's full-map close branch, lifted VERBATIM (its statements, in their order) so decision 23's co-op close
++    // replays exactly what a Select press does -- HUDNoMiniMap, player control back, the panel shut, usercontrol back through FallbackBubbleToEvent
++    // (never ForceCloseFullMap, which leaves usercontrol off: only this undoes SetupBubble's SetUserControl(false)) -- and then the partner dot's
++    // full-map clone hidden (a reopen never flashes its last pose).
++    private void CloseFullMapBySelect()
++    {
++        this.currentState = WorldHUD.State.HUDNoMiniMap;
++        PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(true, null);
++        ff9.w_naviMode = 0;
++        this.SetButtonVisible(true);
++        this.FullMapPanel.SetActive(false);
++        UIManager.Input.ResetKeyCode();
++        this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
++        this.FallbackBubbleToEvent();
++        this.DisplayChocographLocation(false);
++        Memoria.Netsync.NetSyncWorldDot.HideFullMapNow();   // [ff9mapkit netsync s167] B6 the full-map dot hidden at the close (never throws)
++    }
++
++    // [ff9mapkit netsync s167] B6 decision 23 THE CO-OP CLOSE (NetSyncClient.CoopCloseFullMapIfDue: before a rejoin arm, an s145 boot or the exit ramp's
++    // world load): the Select close above plus the block's shared [100] write, as a Select press would end. Closable only in FullMap with no navigate
++    // dialog mid-question (the airship pick's own ShowMapPointer(false)). true = closed.
++    public Boolean FullMapCoopClosable => this.currentState == WorldHUD.State.FullMap && !this.ignorePointerProcess;
++
++    public Boolean CoopCloseFullMap()
++    {
++        if (!this.FullMapCoopClosable)
++            return false;
++        this.CloseFullMapBySelect();
++        ff9.byte_gEventGlobal_updateNaviMode();
++        return true;
++    }
++
+     public void InitialHUD()
+     {
+         if (WMUIData.ActiveMapNo == 1)
+@@ -1177,6 +1220,7 @@ public class WorldHUD : UIScene
+         }
+         else if (this.currentState == WorldHUD.State.FullMap)
+         {
++            Memoria.Netsync.NetSyncWorldDot.PlaceFullMap(this.mapContent, this.mapPlayerPointer, this.mapPlayerVision, this.mapWidget);   // [ff9mapkit netsync s167] B6 decision 23: the partner dot on the full map, FIRST (it never throws; one static read off co-op)
+             if (!this.ignorePointerProcess)
+             {
+                 if (UIManager.Input.GetKey(Control.Cancel))
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index e56527e..e1f72f8 100644
+--- a/Assembly-CSharp/Global/ff9/ff9.cs
++++ b/Assembly-CSharp/Global/ff9/ff9.cs
+@@ -3738,6 +3738,8 @@ public static class ff9
+             {
+                 Boolean loadOnlyInSight = FF9StateSystem.World.LoadingType == WorldState.Loading.SplitAsync;
+                 ff9.world.LoadBlocks(false); // loadOnlyInSight
++                if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
++                    Memoria.Netsync.NetSyncClient.FpAfterBlocksLoaded(); // the world fingerprint's c2 closes with the engine's own override reads: the digest is ready exactly when the walk can first be judged (before w_blockReady) -- one field read unless this load records, never throws [ff9mapkit netsync s167]
+                 ff9.w_movementChrInitSlice();
+                 ff9.w_blockReady = true;
+             }
+@@ -9147,6 +9149,8 @@ public static class ff9
+             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
+             Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
+             Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
++            if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
++                Memoria.Netsync.NetSyncClient.FpAtWorldSeam(MapNo, map.evtPtr); // the world fingerprint's seam (decision 21), every role: the loaded language, this dispatcher's effective bytes, the travel controls / environment / weather files the engine took -- one field read unless this load records (co-op on), never throws [ff9mapkit netsync s167]
+             eventEngine.StartEvents();
+             ETb.InitMessage();
+             eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 08aecb9..8441f08 100644
+index 0d893a8..4ee0088 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -472,6 +472,54 @@ namespace Memoria.Harness
@@ -1846,59 +1996,6 @@ index abe9370..617c0ad 100644
                  default:
                      _ovlText = null;
                      break;
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-index a282956..246c337 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-@@ -297,10 +297,17 @@ namespace Memoria.Netsync
-         // codec: tfmt 1, MY caps (OwnCaps), place 0 (none: no Update has run yet), the world block zeroed (no walker), seq / ms / state / why /
-         // flags 0, and the sender's [Graphics] WorldTPS (`worldTps`: decision 4's "always filled"). A fresh array each call.
-         internal static Byte[] KeepaliveTrailer(Int32 worldTps)
-+        {
-+            return KeepaliveTrailer(worldTps, NetSyncWorldWalk.OwnCaps);   // [ff9mapkit netsync s167] s166's word, as s166 built it (the proof's s166 rows)
-+        }
-+
-+        // [ff9mapkit netsync s167] THE CAPS (W3A-T4): the same trailer with the caller's caps word -- the relay constructor passes my LIVE word
-+        // (NetSyncWorldFpArmed.OwnCapsNow: b1 unless `worldwalk fp off`), so the first frame it sends never reads as an older partner's
-+        internal static Byte[] KeepaliveTrailer(Int32 worldTps, Int32 caps)
-         {
-             NetSyncWorldWalk.WorldTrailer t = new NetSyncWorldWalk.WorldTrailer();
-             t.Fmt = NetSyncWorldWalk.TrailerFmt;
--            t.Caps = NetSyncWorldWalk.OwnCaps;
-+            t.Caps = caps;
-             t.Place = NetSyncWorldWalk.PlaceNone;
-             t.WorldTps = worldTps;
-             Byte[] b = new Byte[NetSyncWorldWalk.TrailerLen];
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-index 8983708..ed105d4 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-@@ -83,7 +83,7 @@ namespace Memoria.Netsync
-             // block zeroed (NetSyncWire.KeepaliveTrailer, through A1's codec) -- its s157 record byte for byte as before
-             _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
-                            NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0,   // [ff9mapkit netsync s157] frameN 0: no frame
--                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps()))));   // [ff9mapkit netsync s166] A2
-+                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps(), NetSyncWorldFpArmed.OwnCapsNow))));   // [ff9mapkit netsync s166] A2 [ff9mapkit netsync s167] my LIVE caps word (b1 unless `worldwalk fp off`; fixed here at the constructor, as the trailer is)
-         }
- 
-         public void Start()
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-index ec61e7c..c60c0dc 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-@@ -50,6 +50,12 @@ namespace Memoria.Netsync
-                                                 //      SpeedFactor : 1, clamped 1-255; never the live factor) and its [Graphics] FieldTPS, on EVERY
-                                                 //      host frame, BEFORE section 7 ([0,1,2,3,(4),5,(6|9),10,7,8]: 8 stays right after 7 and last).
-                                                 //      A following guest's speed mirror reads it (NetSyncSpeed); an older guest skips it by length.
-+        public const Byte SectionFp = 11;       // [ff9mapkit netsync s167] B4 (S166-DESIGN.md decision 21): the host's WORLD FINGERPRINT,
-+                                                //      [fmt u8 = 1][world u16 LE][lang 2 B][n u8][n x (comp u8, crc u32 LE)] (NetSyncWorldWalk.
-+                                                //      WriteFpSection), between 10 and 7 -- the order becomes [0,1,2,3,(4),5,(6|9),10,(11),7,8], so 8
-+                                                //      stays right after 7 and last -- only on the host's live world map with its digest ready and
-+                                                //      only to a guest whose caps carry b1 (FpSectionSendRule: an s166 guest reads s166's bytes). The
-+                                                //      guest names the first differing component from it; an older guest skips it by length.
-         private const Int32 StoryLen = 2048;    // FF9StateSystem.EventState.gEventGlobal is Byte[2048]
-         private const Int32 MaskLo = 2032;      // coop cells 2032-2039 + reserved 2033/2038-2039 + scratch 2040
-         private const Int32 MaskHi = 2041;      // ... never carried; the guest keeps its own
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 index 63c8d62..a313d99 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
@@ -2399,156 +2496,59 @@ index 63c8d62..a313d99 100644
          // THE HOST-OWNED KEYS (EventInput.cs physical + logical decision buttons): a locked guest's control-off script
          // polls take these from the host only. Directions, the shoulders/triggers and Start stay the guest's own.
          public const UInt32 HostOwnedKeys = EventInput.Select | EventInput.Triangle | EventInput.Circle | EventInput.Cross
-diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 1be9215..1b1931e 100644
---- a/Assembly-CSharp/Global/ff9/ff9.cs
-+++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -3701,6 +3701,8 @@ public static class ff9
-             {
-                 Boolean loadOnlyInSight = FF9StateSystem.World.LoadingType == WorldState.Loading.SplitAsync;
-                 ff9.world.LoadBlocks(false); // loadOnlyInSight
-+                if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
-+                    Memoria.Netsync.NetSyncClient.FpAfterBlocksLoaded(); // the world fingerprint's c2 closes with the engine's own override reads: the digest is ready exactly when the walk can first be judged (before w_blockReady) -- one field read unless this load records, never throws [ff9mapkit netsync s167]
-                 ff9.w_movementChrInitSlice();
-                 ff9.w_blockReady = true;
-             }
-@@ -9316,6 +9318,8 @@ public static class ff9
-             map.evtPtr = EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.ebSubFolderWorld);
-             Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
-             Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
-+            if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
-+                Memoria.Netsync.NetSyncClient.FpAtWorldSeam(MapNo, map.evtPtr); // the world fingerprint's seam (decision 21), every role: the loaded language, this dispatcher's effective bytes, the travel controls / environment / weather files the engine took -- one field read unless this load records (co-op on), never throws [ff9mapkit netsync s167]
-             eventEngine.StartEvents(map.evtPtr);
-             ETb.InitMessage();
-             eventEngine.updateModelsToBeAdded();
-diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
-index 6029385..8f8a2c2 100644
---- a/Assembly-CSharp/Global/World/WorldHUD.cs
-+++ b/Assembly-CSharp/Global/World/WorldHUD.cs
-@@ -234,6 +234,24 @@ public class WorldHUD : UIScene
-                 return false;
-             if (this.isSelectEnable)
-             {
-+                // [ff9mapkit netsync s167] B6 decision 27 THE MINIMAP CLOSE: stock Select cycles minimap -> full map -> no minimap -> minimap, and s144's
-+                // refusal of the first step stranded a FROZEN guest's minimap open for the whole visit (the s166 two-PC finding 1). Asked straight
-+                // (NetSyncField.MinimapSelectCloses over WorldFreezeNow -- never RefuseWorldUi, which buzzes, counts and logs a refusal for a close
-+                // that works), such a Select goes straight to no minimap: the state, MiniMapPanel off, w_naviMode 0, the chocograph marker off (and
-+                // the mobile map button, as Show's own no-minimap state sets it); then the block's shared byte_gEventGlobal_updateNaviMode writes
-+                // [100] = 0 (a guest never publishes its story; the next mirror overwrites it). Never SetMinimapVisible(false) (its
-+                // SetMinimapPressable(false) kills Select) and never the full-map close below (it never hides MiniMapPanel, and its control writes
-+                // are what a frozen guest must not get). A lawful full-map walker (decision 23) keeps stock's cycle. `worldwalk minimap old` = s166.
-+                if (Memoria.Netsync.NetSyncField.MinimapSelectCloses(this.currentState == WorldHUD.State.HUD, this.enableMapButton, FF9StateSystem.Battle.isEncount))
-+                {
-+                    this.currentState = WorldHUD.State.HUDNoMiniMap;
-+                    this.MiniMapPanel.SetActive(false);
-+                    ff9.w_naviMode = 0;
-+                    this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
-+                    this.DisplayChocographLocation(false);
-+                    Memoria.Netsync.NetSyncField.NoteMinimapSelectClose(true);   // decision 28's latch, the count, one line per visit
-+                }
-+                else                                                             // [ff9mapkit netsync s167] ...else stock's cycle, unchanged
-                 if (!FF9StateSystem.Battle.isEncount && this.currentState == WorldHUD.State.HUD && this.enableMapButton
-                     && !Memoria.Netsync.NetSyncField.RefuseWorldUi(Memoria.Netsync.NetSyncField.WorldUiFullMap))   // [ff9mapkit netsync s144] the world freeze: the full map stays shut (the buzz + one line)
-                 {
-@@ -258,15 +276,8 @@ public class WorldHUD : UIScene
-                 }
-                 else if (this.currentState == WorldHUD.State.FullMap)
-                 {
--                    this.currentState = WorldHUD.State.HUDNoMiniMap;
--                    PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(true, null);
--                    ff9.w_naviMode = 0;
--                    this.SetButtonVisible(true);
--                    this.FullMapPanel.SetActive(false);
--                    UIManager.Input.ResetKeyCode();
--                    this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
--                    this.FallbackBubbleToEvent();
--                    this.DisplayChocographLocation(false);
-+                    this.CloseFullMapBySelect();                                 // [ff9mapkit netsync s167] B6: stock's close, lifted verbatim (decision 23's co-op close replays it)
-+                    Memoria.Netsync.NetSyncField.NoteMinimapSelectClose(false);  // [ff9mapkit netsync s167] decision 28: a deliberate close quiets s165's minimap hint for the visit
-                 }
-                 else if (this.currentState == WorldHUD.State.HUDNoMiniMap && this.enableMapButton)
-                 {
-@@ -537,6 +548,38 @@ public class WorldHUD : UIScene
-         UIManager.Input.ResetKeyCode();
-     }
- 
-+    // [ff9mapkit netsync s167] B6: OnKeySelect's full-map close branch, lifted VERBATIM (its statements, in their order) so decision 23's co-op close
-+    // replays exactly what a Select press does -- HUDNoMiniMap, player control back, the panel shut, usercontrol back through FallbackBubbleToEvent
-+    // (never ForceCloseFullMap, which leaves usercontrol off: only this undoes SetupBubble's SetUserControl(false)) -- and then the partner dot's
-+    // full-map clone hidden (a reopen never flashes its last pose).
-+    private void CloseFullMapBySelect()
-+    {
-+        this.currentState = WorldHUD.State.HUDNoMiniMap;
-+        PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(true, null);
-+        ff9.w_naviMode = 0;
-+        this.SetButtonVisible(true);
-+        this.FullMapPanel.SetActive(false);
-+        UIManager.Input.ResetKeyCode();
-+        this.MapButtonGameObject.SetActive(FF9StateSystem.MobilePlatform);
-+        this.FallbackBubbleToEvent();
-+        this.DisplayChocographLocation(false);
-+        Memoria.Netsync.NetSyncWorldDot.HideFullMapNow();   // [ff9mapkit netsync s167] B6 the full-map dot hidden at the close (never throws)
-+    }
-+
-+    // [ff9mapkit netsync s167] B6 decision 23 THE CO-OP CLOSE (NetSyncClient.CoopCloseFullMapIfDue: before a rejoin arm, an s145 boot or the exit ramp's
-+    // world load): the Select close above plus the block's shared [100] write, as a Select press would end. Closable only in FullMap with no navigate
-+    // dialog mid-question (the airship pick's own ShowMapPointer(false)). true = closed.
-+    public Boolean FullMapCoopClosable => this.currentState == WorldHUD.State.FullMap && !this.ignorePointerProcess;
-+
-+    public Boolean CoopCloseFullMap()
-+    {
-+        if (!this.FullMapCoopClosable)
-+            return false;
-+        this.CloseFullMapBySelect();
-+        ff9.byte_gEventGlobal_updateNaviMode();
-+        return true;
-+    }
-+
-     public void InitialHUD()
-     {
-         if (WMUIData.ActiveMapNo == 1)
-@@ -1177,6 +1220,7 @@ public class WorldHUD : UIScene
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
+index 8983708..ed105d4 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
+@@ -83,7 +83,7 @@ namespace Memoria.Netsync
+             // block zeroed (NetSyncWire.KeepaliveTrailer, through A1's codec) -- its s157 record byte for byte as before
+             _frames.SetPos(NetSyncWire.BuildFrame(NetSyncWire.TypePos,
+                            NetSyncWire.BuildPosPayload(65535, 0, 0, 0, 0, Vector3.zero, Quaternion.identity, 0, 0,   // [ff9mapkit netsync s157] frameN 0: no frame
+-                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps()))));   // [ff9mapkit netsync s166] A2
++                                                       NetSyncWire.KeepaliveTrailer(NetSyncWirePeer.OwnWorldTps(), NetSyncWorldFpArmed.OwnCapsNow))));   // [ff9mapkit netsync s166] A2 [ff9mapkit netsync s167] my LIVE caps word (b1 unless `worldwalk fp off`; fixed here at the constructor, as the trailer is)
          }
-         else if (this.currentState == WorldHUD.State.FullMap)
+ 
+         public void Start()
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
+index a282956..246c337 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
+@@ -297,10 +297,17 @@ namespace Memoria.Netsync
+         // codec: tfmt 1, MY caps (OwnCaps), place 0 (none: no Update has run yet), the world block zeroed (no walker), seq / ms / state / why /
+         // flags 0, and the sender's [Graphics] WorldTPS (`worldTps`: decision 4's "always filled"). A fresh array each call.
+         internal static Byte[] KeepaliveTrailer(Int32 worldTps)
++        {
++            return KeepaliveTrailer(worldTps, NetSyncWorldWalk.OwnCaps);   // [ff9mapkit netsync s167] s166's word, as s166 built it (the proof's s166 rows)
++        }
++
++        // [ff9mapkit netsync s167] THE CAPS (W3A-T4): the same trailer with the caller's caps word -- the relay constructor passes my LIVE word
++        // (NetSyncWorldFpArmed.OwnCapsNow: b1 unless `worldwalk fp off`), so the first frame it sends never reads as an older partner's
++        internal static Byte[] KeepaliveTrailer(Int32 worldTps, Int32 caps)
          {
-+            Memoria.Netsync.NetSyncWorldDot.PlaceFullMap(this.mapContent, this.mapPlayerPointer, this.mapPlayerVision, this.mapWidget);   // [ff9mapkit netsync s167] B6 decision 23: the partner dot on the full map, FIRST (it never throws; one static read off co-op)
-             if (!this.ignorePointerProcess)
-             {
-                 if (UIManager.Input.GetKey(Control.Cancel))
-diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 5b6caa8..c06e7ae 100644
---- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-+++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-@@ -23,6 +23,7 @@ public class WMScriptDirector : HonoBehavior
-     {
-         Single loadStartTime = Time.realtimeSinceStartup;
-         global::Debug.Log("WMScriptDirector.HonoAwake(): This should be called first of all things in WorldMap, than other WM* signletons.");
-+        Memoria.Netsync.NetSyncClient.WorldLoadBegin();   // [ff9mapkit netsync s167] B4 / B5: the world fingerprint's recorder arms before the first override read (WMWorld.Initialize's form cells, the all-block load) and `worldwalk tps apply` takes the host's WorldTPS for this visit, before both SetMainLoopSpeed sites read it (never throws)
-         WorldConfiguration.PatchAllWorldConfig();
-         if (!FF9StateSystem.World.IsBeeScene)
-         {
-@@ -36,7 +37,7 @@ public class WMScriptDirector : HonoBehavior
-         Transform transform = GameObject.Find("Bee").transform;
-         UnityEngine.Object.Destroy(transform.gameObject);
-         FPSManager.SetTargetFPS(Configuration.Graphics.WorldFPS);
--        FPSManager.SetMainLoopSpeed(Configuration.Graphics.WorldTPS);
-+        FPSManager.SetMainLoopSpeed(Memoria.Netsync.NetSyncWorldTpsArmed.Effective(Configuration.Graphics.WorldTPS));   // [ff9mapkit netsync s167] B5: [Graphics] WorldTPS unless `worldwalk tps apply` holds the host's for this visit (one field read)
-         Singleton<WMWorld>.Instance.Initialize();
-         this.World = Singleton<WMWorld>.Instance;
-         this.World.ClipDistance = 300000;
-diff --git a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-index a458b96..8415f31 100644
---- a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-+++ b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-@@ -36,7 +36,7 @@ namespace Assets.Scripts.Common
-             else if (SceneDirector.IsWorldScene())
-             {
-                 FPSManager.SetTargetFPS(Configuration.Graphics.WorldFPS);
--                FPSManager.SetMainLoopSpeed(Configuration.Graphics.WorldTPS);
-+                FPSManager.SetMainLoopSpeed(Memoria.Netsync.NetSyncWorldTpsArmed.Effective(Configuration.Graphics.WorldTPS));   // [ff9mapkit netsync s167] B5: the same accessor as WMScriptDirector.HonoAwake's (whichever writes last, one value); the ini's unless `worldwalk tps apply` holds the host's
-             }
-             else
-             {
+             NetSyncWorldWalk.WorldTrailer t = new NetSyncWorldWalk.WorldTrailer();
+             t.Fmt = NetSyncWorldWalk.TrailerFmt;
+-            t.Caps = NetSyncWorldWalk.OwnCaps;
++            t.Caps = caps;
+             t.Place = NetSyncWorldWalk.PlaceNone;
+             t.WorldTps = worldTps;
+             Byte[] b = new Byte[NetSyncWorldWalk.TrailerLen];
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+index ec61e7c..c60c0dc 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+@@ -50,6 +50,12 @@ namespace Memoria.Netsync
+                                                 //      SpeedFactor : 1, clamped 1-255; never the live factor) and its [Graphics] FieldTPS, on EVERY
+                                                 //      host frame, BEFORE section 7 ([0,1,2,3,(4),5,(6|9),10,7,8]: 8 stays right after 7 and last).
+                                                 //      A following guest's speed mirror reads it (NetSyncSpeed); an older guest skips it by length.
++        public const Byte SectionFp = 11;       // [ff9mapkit netsync s167] B4 (S166-DESIGN.md decision 21): the host's WORLD FINGERPRINT,
++                                                //      [fmt u8 = 1][world u16 LE][lang 2 B][n u8][n x (comp u8, crc u32 LE)] (NetSyncWorldWalk.
++                                                //      WriteFpSection), between 10 and 7 -- the order becomes [0,1,2,3,(4),5,(6|9),10,(11),7,8], so 8
++                                                //      stays right after 7 and last -- only on the host's live world map with its digest ready and
++                                                //      only to a guest whose caps carry b1 (FpSectionSendRule: an s166 guest reads s166's bytes). The
++                                                //      guest names the first differing component from it; an older guest skips it by length.
+         private const Int32 StoryLen = 2048;    // FF9StateSystem.EventState.gEventGlobal is Byte[2048]
+         private const Int32 MaskLo = 2032;      // coop cells 2032-2039 + reserved 2033/2038-2039 + scratch 2040
+         private const Int32 MaskHi = 2041;      // ... never carried; the guest keeps its own
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
 index 295891a..76dc792 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
@@ -5231,6 +5231,22 @@ index ee754d7..50db71c 100644
 +        }
 +    }
  }
+diff --git a/Assembly-CSharp/Memoria/World/CustomFormCells.cs b/Assembly-CSharp/Memoria/World/CustomFormCells.cs
+index c950949..02e8415 100644
+--- a/Assembly-CSharp/Memoria/World/CustomFormCells.cs
++++ b/Assembly-CSharp/Memoria/World/CustomFormCells.cs
+@@ -112,7 +112,10 @@ namespace Memoria.World
+                     continue;
+                 try
+                 {
+-                    foreach (String line in File.ReadAllLines(full))
++                    String[] lines = File.ReadAllLines(full);
++                    if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)   // [ff9mapkit netsync s167] B4: the fingerprint's c2 records what the engine read (never throws)
++                        Memoria.Netsync.NetSyncWorldFpArmed.NoteText(rel, Memoria.Netsync.NetSyncWorldWalk.FpReadForm, String.Join("\n", lines));
++                    foreach (String line in lines)
+                     {
+                         String s = line.Trim();
+                         if (s.Length > 0 && !s.StartsWith("#") && !s.StartsWith("//"))
 diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
 index 0175288..57f1096 100644
 --- a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
@@ -5286,19 +5302,3 @@ index 0175288..57f1096 100644
              {
                  Byte[] magic = r.ReadBytes(4);
                  if (magic.Length != 4 || magic[0] != (Byte)'F' || magic[1] != (Byte)'9'
-diff --git a/Assembly-CSharp/Memoria/World/CustomFormCells.cs b/Assembly-CSharp/Memoria/World/CustomFormCells.cs
-index c950949..02e8415 100644
---- a/Assembly-CSharp/Memoria/World/CustomFormCells.cs
-+++ b/Assembly-CSharp/Memoria/World/CustomFormCells.cs
-@@ -112,7 +112,10 @@ namespace Memoria.World
-                     continue;
-                 try
-                 {
--                    foreach (String line in File.ReadAllLines(full))
-+                    String[] lines = File.ReadAllLines(full);
-+                    if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)   // [ff9mapkit netsync s167] B4: the fingerprint's c2 records what the engine read (never throws)
-+                        Memoria.Netsync.NetSyncWorldFpArmed.NoteText(rel, Memoria.Netsync.NetSyncWorldWalk.FpReadForm, String.Join("\n", lines));
-+                    foreach (String line in lines)
-                     {
-                         String s = line.Trim();
-                         if (s.Length > 0 && !s.StartsWith("#") && !s.StartsWith("//"))

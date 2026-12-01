@@ -1,7 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index 4c8657b..d75e419 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -510,6 +510,7 @@
+@@ -518,6 +518,7 @@
      <Compile Include="Memoria\Battle\SFX\SFXDataMeshConverter.cs" />
      <Compile Include="Memoria\Battle\SFX\SfxHybridDrive.cs" />
      <Compile Include="Memoria\Battle\SFX\SfxMeshProbe.cs" />
@@ -10,6 +11,7 @@ diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-C
      <Compile Include="Memoria\Configuration\Access\Mod.cs" />
      <Compile Include="Memoria\Configuration\Access\Cheats.cs" />
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs
+index d13fdb3..a93c740 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs
 @@ -158,6 +158,9 @@ namespace Memoria
@@ -71,6 +73,7 @@ diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs b/Assembly-CSh
                  Byte active = Marshal.ReadByte(rec, SummonActiveOff);
                  if (active == 0)
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
+index 4072a77..2914e7a 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 @@ -397,28 +397,28 @@ namespace Memoria
@@ -130,6 +133,7 @@ diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CShar
  
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxPluginIdentity.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxPluginIdentity.cs
 new file mode 100644
+index e69de29..063bc17 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxPluginIdentity.cs
 @@ -0,0 +1,155 @@

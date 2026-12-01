@@ -1,3 +1,170 @@
+diff --git a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
+index 59ad0c3..9e9f14d 100644
+--- a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
++++ b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
+@@ -73,6 +73,12 @@ namespace Assets.SiliconSocial
+         {
+             if (key == AcheivementKey.AllAbility || key == AcheivementKey.CardWinAll)
+                 return;
++            // [ff9mapkit netsync s153] the co-op hold moves up to the report's door (studies/coop-review/REVIEW.md §1.4): the
++            // SetAchievementStatus(ReadyToUnlock) below writes a SYSTEM achievement's status (CompleteGame, Blackjack) straight into the save
++            // metadata on disk, which a later title / launch resync reports once the mirror is gone -- so the gate in
++            // ProcessAchievementReport alone held the report but not the write that re-sends it. Same two terms, one read each.
++            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
++                return;
+             AchievementStatusesEnum achievementStatus = AchievementManager.GetAchievementStatus(key);
+             if (FF9StateSystem.Settings.IsFastTrophyMode)
+                 totalProgress = AchievementManager.GetFastTrophyModeProgess(key, totalProgress);
+diff --git a/Assembly-CSharp/Global/Ending/EndingMain.cs b/Assembly-CSharp/Global/Ending/EndingMain.cs
+index 91060b4..6ebe5fa 100644
+--- a/Assembly-CSharp/Global/Ending/EndingMain.cs
++++ b/Assembly-CSharp/Global/Ending/EndingMain.cs
+@@ -82,12 +82,18 @@ public class EndingMain : HonoBehavior
+                     PersistenSingleton<UIManager>.Instance.EndingScene.ReadyToBlackjack();
+                     FF9Snd.ff9endsnd_song_play(156);
+                     FF9Snd.ff9endsnd_song_vol_fade(156, 90, 0, 127);
+-                    FF9StateSystem.Serializer.SetGameFinishFlagWithTrue(delegate (DataSerializerErrorCode errNo, Boolean isSuccess)
++                    // [ff9mapkit netsync s153] a co-op guest watching the HOST's ending has not finished its own game: the finish flag
++                    // (save metadata on disk -- it unlocks the title's extras) is not written while it mirrors; the achievement report
++                    // holds itself (AchievementManager.ReportAchievement)
++                    if (!Memoria.Netsync.NetSyncClient.IsMirroringStory)
+                     {
+-                        if (errNo != DataSerializerErrorCode.Success || !isSuccess)
++                        FF9StateSystem.Serializer.SetGameFinishFlagWithTrue(delegate (DataSerializerErrorCode errNo, Boolean isSuccess)
+                         {
+-                        }
+-                    });
++                            if (errNo != DataSerializerErrorCode.Success || !isSuccess)
++                            {
++                            }
++                        });
++                    }
+                     AchievementManager.ReportAchievement(AcheivementKey.CompleteGame, 1);
+                 });
+                 this.ff9endingState = EndingMain.FF9EndingState.WAITENDINGSTATEIMAGE;
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
+index c885eab..1cfae8a 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
+@@ -171,6 +171,8 @@ namespace Memoria.Netsync
+                 return "Mix (" + cmd + ") is outside the v1 command scope (B4.2)";
+             if (menu == (Int32)BattleCommandMenu.Attack)
+             {
++                if (!IntakeAllowsCommand(cmd))   // [ff9mapkit netsync s153] the host intake's rule: grey what the host would drop
++                    return cmd + " (a " + IntakeTypeName(cmd) + " command in Attack) is outside the v1 command scope";
+                 action = ActAttack;
+                 return null;
+             }
+@@ -653,6 +655,8 @@ namespace Memoria.Netsync
+                 return null;                                 // stock: the capture refuses it if it is ever picked
+             if (BattleHUD.MixCommandSet.ContainsKey(cmd))
+                 return "Mix is outside the v1 command scope (B4.2)";
++            if (menu == (Int32)BattleCommandMenu.Attack && !IntakeAllowsCommand(cmd))   // [ff9mapkit netsync s153] keep in step with V1Action
++                return cmd + " (a " + IntakeTypeName(cmd) + " command in Attack) is outside the v1 command scope";
+             if (menu == (Int32)BattleCommandMenu.Attack || cmd == BattleCommandId.Defend)
+                 return null;
+             if (cmd == BattleCommandId.Change || menu == (Int32)BattleCommandMenu.Change)
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index 02eaf23..0febeeb 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -1539,6 +1539,26 @@ namespace Memoria.Netsync
+             CountDrop(why);
+         }
+ 
++        // [ff9mapkit netsync s153] the command types a guest pick (ActAttack / ActInstant / ActAbility) may carry -- the host intake's rule,
++        // the digit panel's and the stock menu's Attack branch, one table: Throw and Item-type commands go through their own menus (the
++        // stock menu greys Throw in v1), and a Mix command is outside v1 however it is reached (V1Action / V1Scope's own rule).
++        internal static Boolean IntakeAllowsCommandType(CharacterCommandType type)
++        {
++            return type == CharacterCommandType.Normal || type == CharacterCommandType.Ability || type == CharacterCommandType.Instant;
++        }
++
++        // The id form the call sites use: the ENGINE's classification (GetCommandTypeSafe reads Item / AutoPotion / Throw by id before the
++        // table, which is how btl_cmd itself treats sub_no), and never a Mix command.
++        internal static Boolean IntakeAllowsCommand(BattleCommandId cmdId)
++        {
++            return !BattleHUD.MixCommandSet.ContainsKey(cmdId) && IntakeAllowsCommandType(global::FF9.btl_util.GetCommandTypeSafe(cmdId));
++        }
++
++        internal static String IntakeTypeName(BattleCommandId cmdId)
++        {
++            return BattleHUD.MixCommandSet.ContainsKey(cmdId) ? "Mix" : global::FF9.btl_util.GetCommandTypeSafe(cmdId).ToString();
++        }
++
+         private static void CountDrop(String why)
+         {
+             _cmdDropped++;
+@@ -4662,6 +4682,8 @@ namespace Memoria.Netsync
+                     if (d == 1)   // Attack (works with or without a roster; targeting from its AA when known)
+                     {
+                         CmdView atk = FindMenu(cmds, 0 /* BattleCommandMenu.Attack */);
++                        if (atk != null && !DigitOffers(atk))   // [ff9mapkit netsync s153] a modded Attack slot the intake would drop
++                            break;
+                         BeginTarget(ActAttack, atk != null ? atk.Menu : 0, 0,
+                                     atk != null ? atk.Target : 0 /* SingleAny */, atk != null && atk.ForDead, UiRoot);
+                     }
+@@ -4672,7 +4694,7 @@ namespace Memoria.Netsync
+                     else if ((d == 3 || d == 4) && cmds != null)
+                     {
+                         CmdView cmd = FindMenu(cmds, d == 3 ? 2 : 3 /* Ability1 / Ability2 */);
+-                        if (cmd == null)
++                        if (cmd == null || !DigitOffers(cmd))   // [ff9mapkit netsync s153] Throw / Item-type: not offered (the intake refuses them)
+                             break;
+                         if (cmd.Type == 4 /* CharacterCommandType.Instant */ || cmd.Abilities.Count == 0)
+                         {
+@@ -4766,6 +4788,12 @@ namespace Memoria.Netsync
+             return roster.Slots.TryGetValue(slot, out cmds) ? cmds : null;
+         }
+ 
++        // [ff9mapkit netsync s153] the digit panel offers a roster command only when the host intake would take it (IntakeAllowsCommandType)
++        private static Boolean DigitOffers(CmdView cmd)
++        {
++            return cmd != null && IntakeAllowsCommandType((CharacterCommandType)cmd.Type) && IntakeAllowsCommand((BattleCommandId)cmd.CmdId);
++        }
++
+         private static CmdView FindMenu(List<CmdView> cmds, Int32 menu)
+         {
+             if (cmds == null)
+@@ -5968,6 +5996,15 @@ namespace Memoria.Netsync
+                         Drop("slot " + slot + " " + ActionName(action) + ": no command in menu " + (action == ActAttack ? 0 : menu));
+                         return;
+                     }
++                    // [ff9mapkit netsync s153] THE v1 SCOPE ENFORCED AT THE INTAKE (REVIEW.md §1.6): a single-shot pick is a Normal, Ability or
++                    // Instant command, never Throw or an Item-type one. Amarant's Throw arrived here as an Instant pick (its roster entry has no
++                    // list), took sub_no = Throw's own MainEntry 190, which the engine reads as the thrown ITEM -- Maximillian -- and threw a
++                    // spare one out of the host's bag. "The engine re-validates, so the worst case is a no-op" was a comment, not a guard.
++                    if (!IntakeAllowsCommand(cmdId))
++                    {
++                        Drop("slot " + slot + " " + cmdId + ": a " + IntakeTypeName(cmdId) + "-type command is not a single-shot pick");
++                        return;
++                    }
+                     // A single-shot cast routed through an ABILITY-type command (the guest saw an empty
+                     // list) must pass the SAME learned/usable validation as a listed pick -- otherwise an
+                     // unlearned ability could be cast through the fallback (playtest finding: Swd Art with
+@@ -6022,6 +6059,11 @@ namespace Memoria.Netsync
+                         Drop("slot " + slot + " Ability: no command in menu " + menu);
+                         return;
+                     }
++                    if (!IntakeAllowsCommand(cmdId))     // [ff9mapkit netsync s153] the same rule: a Throw / Item / Mix command never rides ActAbility
++                    {
++                        Drop("slot " + slot + " " + cmdId + ": a " + IntakeTypeName(cmdId) + "-type command is not an ability pick");
++                        return;
++                    }
+                     Int32 subNo;
+                     if (!hud.NetAbilityUsable(slot, cmdId, id, out subNo))
+                     {
+@@ -7347,6 +7389,10 @@ namespace Memoria.Netsync
+                 {
+                     sb.Append("[1] Attack   [2] Defend");
+                     CmdView c1 = FindMenu(cmds, 2), c2 = FindMenu(cmds, 3);
++                    if (c1 != null && !DigitOffers(c1))   // [ff9mapkit netsync s153] Throw / Item-type commands are not listed
++                        c1 = null;
++                    if (c2 != null && !DigitOffers(c2))   // [ff9mapkit netsync s153]
++                        c2 = null;
+                     if (c1 != null)
+                         sb.Append("   [3] ").Append(CommandLabel(c1));
+                     if (c2 != null)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 0a4b540..47df3f0 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -294,118 +461,6 @@ index 0a4b540..47df3f0 100644
              if (String.IsNullOrEmpty(clip) || clip == _ghostClip)
                  return;   // same clip already playing -- don't restart it every frame
              if (!_ghostAnim.IsPlaying(clip))
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-index fd5a6ba..bb359cd 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-@@ -514,6 +514,8 @@ namespace Memoria.Netsync
-         private volatile Boolean _connected;
-         private Socket _conn;
-         private Thread _acceptThread;
-+        private TcpListener _listener;            // [ff9mapkit netsync s153] the host's, so Stop() can close it (it used to be HostLoop's local)
-+        private readonly System.Object _listenerLock = new System.Object();   // [ff9mapkit netsync s153] Stop() vs the publish: one lock, no Dekker race
- 
-         public Boolean IsConnected { get { return _connected; } }
- 
-@@ -544,6 +546,13 @@ namespace Memoria.Netsync
-         public void Stop()
-         {
-             _running = false;
-+            // [ff9mapkit netsync s153] close the LISTENER too (REVIEW.md §1.9): with no guest connected nothing woke HostLoop's blocked
-+            // AcceptSocket, so the old thread kept the port bound -- a live co-op restart's new host could not bind, and the zombie then
-+            // accepted the first guest dial, saw _running false, closed it and left nothing listening until a relaunch
-+            TcpListener l;
-+            lock (_listenerLock)
-+                l = _listener;                    // _running is already false: a listener published after this is closed by HostLoop itself
-+            try { if (l != null) l.Stop(); } catch { }
-             try { if (_conn != null) _conn.Close(); } catch { }
-         }
- 
-@@ -606,20 +615,76 @@ namespace Memoria.Netsync
-             TcpListener listener = null;
-             try
-             {
--                listener = new TcpListener(IPAddress.Any, _port);
--                listener.Start();
-+                // [ff9mapkit netsync s153] the bind RETRIES (a port another program -- or a pre-s153 zombie -- still holds is said once, then
-+                // tried every 2 s) and every accept + connection has its OWN catch, as ClientLoop always had: one accept-path exception
-+                // (a reset during accept, a NoDelay failure) used to end hosting for the rest of the process
-+                Boolean bindLogged = false;
-+                while (_running && listener == null)
-+                {
-+                    try
-+                    {
-+                        TcpListener l = new TcpListener(IPAddress.Any, _port);
-+                        l.Start();
-+                        listener = l;
-+                    }
-+                    catch (SocketException err)
-+                    {
-+                        if (!bindLogged)
-+                        {
-+                            bindLogged = true;
-+                            Log.Message("[NetSync] host cannot listen on port " + _port + " (" + err.Message + ") -- retrying every 2s");
-+                        }
-+                        if (_running) Thread.Sleep(2000);
-+                    }
-+                }
-+                if (listener == null)
-+                    return;
-+                lock (_listenerLock)
-+                {
-+                    if (!_running)
-+                        return;                   // Stop() raced the bind: the finally closes it
-+                    _listener = listener;         // published under the lock Stop() reads it with: Stop either sees it or we saw _running false
-+                }
-                 Log.Message("[NetSync] host listening on port " + _port);
-                 while (_running)
-                 {
--                    Socket s = listener.AcceptSocket();   // blocks until a client connects
--                    Log.Message("[NetSync] peer connected: " + s.RemoteEndPoint);
--                    HandleConnection(s);
--                    Log.Message("[NetSync] peer disconnected; awaiting reconnect"
--                                + (_breakReason != null ? " (" + _breakReason + ")" : " (link closed)"));
-+                    Socket s;
-+                    try { s = listener.AcceptSocket(); }   // blocks until a client connects (Stop() closes the listener to end it)
-+                    catch (Exception err)
-+                    {
-+                        if (!_running)
-+                            break;                // Stop(): the orderly exit
-+                        Log.Message("[NetSync] host accept failed (" + err.Message + ") -- still listening");
-+                        Thread.Sleep(500);
-+                        continue;
-+                    }
-+                    if (!_running)
-+                    {
-+                        try { s.Close(); } catch { }
-+                        break;
-+                    }
-+                    try
-+                    {
-+                        Log.Message("[NetSync] peer connected: " + s.RemoteEndPoint);
-+                        HandleConnection(s);
-+                        Log.Message("[NetSync] peer disconnected; awaiting reconnect"
-+                                    + (_breakReason != null ? " (" + _breakReason + ")" : " (link closed)"));
-+                    }
-+                    catch (Exception err)
-+                    {
-+                        try { s.Close(); } catch { }
-+                        if (_running)
-+                            Log.Error(err, "[NetSync] host connection failed -- still listening");
-+                    }
-                 }
-             }
-             catch (Exception err) { Log.Error(err, "[NetSync] host loop failed"); }
--            finally { try { if (listener != null) listener.Stop(); } catch { } }
-+            finally
-+            {
-+                lock (_listenerLock)
-+                    _listener = null;
-+                try { if (listener != null) listener.Stop(); } catch { }
-+            }
-         }
- 
-         private void ClientLoop()
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs
 index 4f90dbb..055c5cf 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs
@@ -639,170 +694,115 @@ index 4f90dbb..055c5cf 100644
              return null;
          }
  
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index 02eaf23..0febeeb 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -1539,6 +1539,26 @@ namespace Memoria.Netsync
-             CountDrop(why);
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
+index fd5a6ba..bb359cd 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
+@@ -514,6 +514,8 @@ namespace Memoria.Netsync
+         private volatile Boolean _connected;
+         private Socket _conn;
+         private Thread _acceptThread;
++        private TcpListener _listener;            // [ff9mapkit netsync s153] the host's, so Stop() can close it (it used to be HostLoop's local)
++        private readonly System.Object _listenerLock = new System.Object();   // [ff9mapkit netsync s153] Stop() vs the publish: one lock, no Dekker race
+ 
+         public Boolean IsConnected { get { return _connected; } }
+ 
+@@ -544,6 +546,13 @@ namespace Memoria.Netsync
+         public void Stop()
+         {
+             _running = false;
++            // [ff9mapkit netsync s153] close the LISTENER too (REVIEW.md §1.9): with no guest connected nothing woke HostLoop's blocked
++            // AcceptSocket, so the old thread kept the port bound -- a live co-op restart's new host could not bind, and the zombie then
++            // accepted the first guest dial, saw _running false, closed it and left nothing listening until a relaunch
++            TcpListener l;
++            lock (_listenerLock)
++                l = _listener;                    // _running is already false: a listener published after this is closed by HostLoop itself
++            try { if (l != null) l.Stop(); } catch { }
+             try { if (_conn != null) _conn.Close(); } catch { }
          }
  
-+        // [ff9mapkit netsync s153] the command types a guest pick (ActAttack / ActInstant / ActAbility) may carry -- the host intake's rule,
-+        // the digit panel's and the stock menu's Attack branch, one table: Throw and Item-type commands go through their own menus (the
-+        // stock menu greys Throw in v1), and a Mix command is outside v1 however it is reached (V1Action / V1Scope's own rule).
-+        internal static Boolean IntakeAllowsCommandType(CharacterCommandType type)
-+        {
-+            return type == CharacterCommandType.Normal || type == CharacterCommandType.Ability || type == CharacterCommandType.Instant;
-+        }
-+
-+        // The id form the call sites use: the ENGINE's classification (GetCommandTypeSafe reads Item / AutoPotion / Throw by id before the
-+        // table, which is how btl_cmd itself treats sub_no), and never a Mix command.
-+        internal static Boolean IntakeAllowsCommand(BattleCommandId cmdId)
-+        {
-+            return !BattleHUD.MixCommandSet.ContainsKey(cmdId) && IntakeAllowsCommandType(global::FF9.btl_util.GetCommandTypeSafe(cmdId));
-+        }
-+
-+        internal static String IntakeTypeName(BattleCommandId cmdId)
-+        {
-+            return BattleHUD.MixCommandSet.ContainsKey(cmdId) ? "Mix" : global::FF9.btl_util.GetCommandTypeSafe(cmdId).ToString();
-+        }
-+
-         private static void CountDrop(String why)
-         {
-             _cmdDropped++;
-@@ -4662,6 +4682,8 @@ namespace Memoria.Netsync
-                     if (d == 1)   // Attack (works with or without a roster; targeting from its AA when known)
-                     {
-                         CmdView atk = FindMenu(cmds, 0 /* BattleCommandMenu.Attack */);
-+                        if (atk != null && !DigitOffers(atk))   // [ff9mapkit netsync s153] a modded Attack slot the intake would drop
-+                            break;
-                         BeginTarget(ActAttack, atk != null ? atk.Menu : 0, 0,
-                                     atk != null ? atk.Target : 0 /* SingleAny */, atk != null && atk.ForDead, UiRoot);
-                     }
-@@ -4672,7 +4694,7 @@ namespace Memoria.Netsync
-                     else if ((d == 3 || d == 4) && cmds != null)
-                     {
-                         CmdView cmd = FindMenu(cmds, d == 3 ? 2 : 3 /* Ability1 / Ability2 */);
--                        if (cmd == null)
-+                        if (cmd == null || !DigitOffers(cmd))   // [ff9mapkit netsync s153] Throw / Item-type: not offered (the intake refuses them)
-                             break;
-                         if (cmd.Type == 4 /* CharacterCommandType.Instant */ || cmd.Abilities.Count == 0)
-                         {
-@@ -4766,6 +4788,12 @@ namespace Memoria.Netsync
-             return roster.Slots.TryGetValue(slot, out cmds) ? cmds : null;
-         }
- 
-+        // [ff9mapkit netsync s153] the digit panel offers a roster command only when the host intake would take it (IntakeAllowsCommandType)
-+        private static Boolean DigitOffers(CmdView cmd)
-+        {
-+            return cmd != null && IntakeAllowsCommandType((CharacterCommandType)cmd.Type) && IntakeAllowsCommand((BattleCommandId)cmd.CmdId);
-+        }
-+
-         private static CmdView FindMenu(List<CmdView> cmds, Int32 menu)
-         {
-             if (cmds == null)
-@@ -5968,6 +5996,15 @@ namespace Memoria.Netsync
-                         Drop("slot " + slot + " " + ActionName(action) + ": no command in menu " + (action == ActAttack ? 0 : menu));
-                         return;
-                     }
-+                    // [ff9mapkit netsync s153] THE v1 SCOPE ENFORCED AT THE INTAKE (REVIEW.md §1.6): a single-shot pick is a Normal, Ability or
-+                    // Instant command, never Throw or an Item-type one. Amarant's Throw arrived here as an Instant pick (its roster entry has no
-+                    // list), took sub_no = Throw's own MainEntry 190, which the engine reads as the thrown ITEM -- Maximillian -- and threw a
-+                    // spare one out of the host's bag. "The engine re-validates, so the worst case is a no-op" was a comment, not a guard.
-+                    if (!IntakeAllowsCommand(cmdId))
-+                    {
-+                        Drop("slot " + slot + " " + cmdId + ": a " + IntakeTypeName(cmdId) + "-type command is not a single-shot pick");
-+                        return;
-+                    }
-                     // A single-shot cast routed through an ABILITY-type command (the guest saw an empty
-                     // list) must pass the SAME learned/usable validation as a listed pick -- otherwise an
-                     // unlearned ability could be cast through the fallback (playtest finding: Swd Art with
-@@ -6022,6 +6059,11 @@ namespace Memoria.Netsync
-                         Drop("slot " + slot + " Ability: no command in menu " + menu);
-                         return;
-                     }
-+                    if (!IntakeAllowsCommand(cmdId))     // [ff9mapkit netsync s153] the same rule: a Throw / Item / Mix command never rides ActAbility
-+                    {
-+                        Drop("slot " + slot + " " + cmdId + ": a " + IntakeTypeName(cmdId) + "-type command is not an ability pick");
-+                        return;
-+                    }
-                     Int32 subNo;
-                     if (!hud.NetAbilityUsable(slot, cmdId, id, out subNo))
-                     {
-@@ -7347,6 +7389,10 @@ namespace Memoria.Netsync
-                 {
-                     sb.Append("[1] Attack   [2] Defend");
-                     CmdView c1 = FindMenu(cmds, 2), c2 = FindMenu(cmds, 3);
-+                    if (c1 != null && !DigitOffers(c1))   // [ff9mapkit netsync s153] Throw / Item-type commands are not listed
-+                        c1 = null;
-+                    if (c2 != null && !DigitOffers(c2))   // [ff9mapkit netsync s153]
-+                        c2 = null;
-                     if (c1 != null)
-                         sb.Append("   [3] ").Append(CommandLabel(c1));
-                     if (c2 != null)
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
-index c885eab..1cfae8a 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
-@@ -171,6 +171,8 @@ namespace Memoria.Netsync
-                 return "Mix (" + cmd + ") is outside the v1 command scope (B4.2)";
-             if (menu == (Int32)BattleCommandMenu.Attack)
+@@ -606,20 +615,76 @@ namespace Memoria.Netsync
+             TcpListener listener = null;
+             try
              {
-+                if (!IntakeAllowsCommand(cmd))   // [ff9mapkit netsync s153] the host intake's rule: grey what the host would drop
-+                    return cmd + " (a " + IntakeTypeName(cmd) + " command in Attack) is outside the v1 command scope";
-                 action = ActAttack;
-                 return null;
-             }
-@@ -653,6 +655,8 @@ namespace Memoria.Netsync
-                 return null;                                 // stock: the capture refuses it if it is ever picked
-             if (BattleHUD.MixCommandSet.ContainsKey(cmd))
-                 return "Mix is outside the v1 command scope (B4.2)";
-+            if (menu == (Int32)BattleCommandMenu.Attack && !IntakeAllowsCommand(cmd))   // [ff9mapkit netsync s153] keep in step with V1Action
-+                return cmd + " (a " + IntakeTypeName(cmd) + " command in Attack) is outside the v1 command scope";
-             if (menu == (Int32)BattleCommandMenu.Attack || cmd == BattleCommandId.Defend)
-                 return null;
-             if (cmd == BattleCommandId.Change || menu == (Int32)BattleCommandMenu.Change)
-diff --git a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-index 59ad0c3..9e9f14d 100644
---- a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-+++ b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-@@ -73,6 +73,12 @@ namespace Assets.SiliconSocial
-         {
-             if (key == AcheivementKey.AllAbility || key == AcheivementKey.CardWinAll)
-                 return;
-+            // [ff9mapkit netsync s153] the co-op hold moves up to the report's door (studies/coop-review/REVIEW.md §1.4): the
-+            // SetAchievementStatus(ReadyToUnlock) below writes a SYSTEM achievement's status (CompleteGame, Blackjack) straight into the save
-+            // metadata on disk, which a later title / launch resync reports once the mirror is gone -- so the gate in
-+            // ProcessAchievementReport alone held the report but not the write that re-sends it. Same two terms, one read each.
-+            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
-+                return;
-             AchievementStatusesEnum achievementStatus = AchievementManager.GetAchievementStatus(key);
-             if (FF9StateSystem.Settings.IsFastTrophyMode)
-                 totalProgress = AchievementManager.GetFastTrophyModeProgess(key, totalProgress);
-diff --git a/Assembly-CSharp/Global/Ending/EndingMain.cs b/Assembly-CSharp/Global/Ending/EndingMain.cs
-index 91060b4..6ebe5fa 100644
---- a/Assembly-CSharp/Global/Ending/EndingMain.cs
-+++ b/Assembly-CSharp/Global/Ending/EndingMain.cs
-@@ -82,12 +82,18 @@ public class EndingMain : HonoBehavior
-                     PersistenSingleton<UIManager>.Instance.EndingScene.ReadyToBlackjack();
-                     FF9Snd.ff9endsnd_song_play(156);
-                     FF9Snd.ff9endsnd_song_vol_fade(156, 90, 0, 127);
--                    FF9StateSystem.Serializer.SetGameFinishFlagWithTrue(delegate (DataSerializerErrorCode errNo, Boolean isSuccess)
-+                    // [ff9mapkit netsync s153] a co-op guest watching the HOST's ending has not finished its own game: the finish flag
-+                    // (save metadata on disk -- it unlocks the title's extras) is not written while it mirrors; the achievement report
-+                    // holds itself (AchievementManager.ReportAchievement)
-+                    if (!Memoria.Netsync.NetSyncClient.IsMirroringStory)
-                     {
--                        if (errNo != DataSerializerErrorCode.Success || !isSuccess)
-+                        FF9StateSystem.Serializer.SetGameFinishFlagWithTrue(delegate (DataSerializerErrorCode errNo, Boolean isSuccess)
-                         {
--                        }
--                    });
-+                            if (errNo != DataSerializerErrorCode.Success || !isSuccess)
-+                            {
-+                            }
-+                        });
+-                listener = new TcpListener(IPAddress.Any, _port);
+-                listener.Start();
++                // [ff9mapkit netsync s153] the bind RETRIES (a port another program -- or a pre-s153 zombie -- still holds is said once, then
++                // tried every 2 s) and every accept + connection has its OWN catch, as ClientLoop always had: one accept-path exception
++                // (a reset during accept, a NoDelay failure) used to end hosting for the rest of the process
++                Boolean bindLogged = false;
++                while (_running && listener == null)
++                {
++                    try
++                    {
++                        TcpListener l = new TcpListener(IPAddress.Any, _port);
++                        l.Start();
++                        listener = l;
 +                    }
-                     AchievementManager.ReportAchievement(AcheivementKey.CompleteGame, 1);
-                 });
-                 this.ff9endingState = EndingMain.FF9EndingState.WAITENDINGSTATEIMAGE;
++                    catch (SocketException err)
++                    {
++                        if (!bindLogged)
++                        {
++                            bindLogged = true;
++                            Log.Message("[NetSync] host cannot listen on port " + _port + " (" + err.Message + ") -- retrying every 2s");
++                        }
++                        if (_running) Thread.Sleep(2000);
++                    }
++                }
++                if (listener == null)
++                    return;
++                lock (_listenerLock)
++                {
++                    if (!_running)
++                        return;                   // Stop() raced the bind: the finally closes it
++                    _listener = listener;         // published under the lock Stop() reads it with: Stop either sees it or we saw _running false
++                }
+                 Log.Message("[NetSync] host listening on port " + _port);
+                 while (_running)
+                 {
+-                    Socket s = listener.AcceptSocket();   // blocks until a client connects
+-                    Log.Message("[NetSync] peer connected: " + s.RemoteEndPoint);
+-                    HandleConnection(s);
+-                    Log.Message("[NetSync] peer disconnected; awaiting reconnect"
+-                                + (_breakReason != null ? " (" + _breakReason + ")" : " (link closed)"));
++                    Socket s;
++                    try { s = listener.AcceptSocket(); }   // blocks until a client connects (Stop() closes the listener to end it)
++                    catch (Exception err)
++                    {
++                        if (!_running)
++                            break;                // Stop(): the orderly exit
++                        Log.Message("[NetSync] host accept failed (" + err.Message + ") -- still listening");
++                        Thread.Sleep(500);
++                        continue;
++                    }
++                    if (!_running)
++                    {
++                        try { s.Close(); } catch { }
++                        break;
++                    }
++                    try
++                    {
++                        Log.Message("[NetSync] peer connected: " + s.RemoteEndPoint);
++                        HandleConnection(s);
++                        Log.Message("[NetSync] peer disconnected; awaiting reconnect"
++                                    + (_breakReason != null ? " (" + _breakReason + ")" : " (link closed)"));
++                    }
++                    catch (Exception err)
++                    {
++                        try { s.Close(); } catch { }
++                        if (_running)
++                            Log.Error(err, "[NetSync] host connection failed -- still listening");
++                    }
+                 }
+             }
+             catch (Exception err) { Log.Error(err, "[NetSync] host loop failed"); }
+-            finally { try { if (listener != null) listener.Stop(); } catch { } }
++            finally
++            {
++                lock (_listenerLock)
++                    _listener = null;
++                try { if (listener != null) listener.Stop(); } catch { }
++            }
+         }
+ 
+         private void ClientLoop()

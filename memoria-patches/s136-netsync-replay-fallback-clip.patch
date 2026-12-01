@@ -1,73 +1,149 @@
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
-index 3a4737b..096628d 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
-@@ -2224,6 +2224,8 @@ namespace Memoria.Netsync
-         // [ff9mapkit netsync s135] + THE REPLAY HIT HOLD: after the resolve, ActHoldIntake may keep the frame (a paired impact waits
-         // for its replay's hit; a frame for a slot with an older held life change queues behind it); steps c-h are
-         // ApplyActionFrameNow, shared with the hold's legacy releases.
-+        // [ff9mapkit netsync s136] + FALLBACK A: the record goes on to ApplyActionFrameNow, whose motion step plays one stock clip for
-+        // an impact no replay covers (NetSyncDiorama.Replay.cs ActFallbackAtImpact) where the s110 player-only swing played.
-         private static void ApplyActionFrame(FF9StateBattleSystem b, ref NetSyncBattle.PeerAction a, ActRec paired, Boolean backlog)
-         {
-             // (b) RESOLVE -- the reconciler's exact resolution; an unresolvable unit is skipped, the
-@@ -2261,7 +2263,7 @@ namespace Memoria.Netsync
-             // never runs, the `hold off` lever -- applies now, exactly as before.
-             if (ActHoldIntake(b, ref a, dT, dC, selfCast, paired, backlog))
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index f9464d4..57b3bb0 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -238,6 +238,13 @@ namespace Memoria.Harness
+         // dead|alive|trance0|trance1` (one post-horizon type-1 record for that wire slot through the reconciler's own ApplyUnit). A
+         // driver checks for `netsync.battle.act.guest.hold` -- absent = an engine whose guest shows numbers, the flinch and deaths
+         // when the host's impact arrives (an s134 engine answers those ops with "unknown op" / "expected ...").
++        // [ff9mapkit netsync s136] (fallback A, one stock clip per uncovered action; studies/battle-coop/R3-DESIGN.md 3.3.5 as amended by
++        // R3-ACTION-REPLAY-AUDIT.md 2.4), also additive under 5: `netsync.battle.act.guest` gains `fallback` as its last key (after
++        // `hold`; see AppendActGuestFallback), the selftest proof block gains one line, "action fallback selftest: OK (N rows)"
++        // (NetSyncDiorama.ActFallbackSelfTest), and `actbench` gains one guest op (selftest role only): `fallback on|off` (the
++        // calibration lever: off = the pre-s136 guest, the s110 player-only MP_ATTACK swing for an impact no replay covers). A driver
++        // checks for `netsync.battle.act.guest.fallback` -- absent = an engine whose guest swings only player casters' MP_ATTACK for an
++        // uncovered impact (an s135 engine answers `actbench fallback` with "unknown op").
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1810,6 +1817,9 @@ namespace Memoria.Harness
+                             // impact's arrival), `lifeskip on|off` (off = the reconciler ignores the life mask), `unit <slot 0-7>
+                             // dead|alive|trance0|trance1` (one post-horizon type-1 record through the reconciler's ApplyUnit). Read back:
+                             // `netsync.battle.act.guest.hold`. The levers are released on disarm/fault/reset.
++                            // [ff9mapkit netsync s136] -- and fallback A's (NetSyncDiorama.HarnessActFallbackBench, routed through the guest
++                            // bench), selftest role only: `fallback on|off` (off = the pre-s136 guest: the s110 player-only MP_ATTACK swing
++                            // for an impact no replay covers). Read back: `netsync.battle.act.guest.fallback`. Released on disarm/fault/reset.
+                             String aop = s.Args.Length > 1 ? s.Args[1].ToLowerInvariant() : "";
+                             String aval = s.Args.Length > 2 ? s.Args[2].ToLowerInvariant() : "";
+                             if (Memoria.Netsync.NetSyncDiorama.IsActGuestBenchOp(aop, aval))
+@@ -1829,7 +1839,7 @@ namespace Memoria.Harness
+                             }
+                             else if (s.Args.Length != 3)
+                             {
+-                                throw new ArgumentOutOfRangeException("netsync actbench", "expected `actbench hoststarts on|off`, `actbench tape rec|stop|clear|info|play [pct]`, `actbench tape dump <from> <count>`, `actbench feed <hex>`, `actbench feedat <ms> <hex>`, `actbench replay|rework|shortcircuit on|off`, `actbench knob 0|1|ini`, `actbench clear`, `actbench teardown`, `actbench hold|lifeskip on|off` or `actbench unit <slot> dead|alive|trance0|trance1`");
++                                throw new ArgumentOutOfRangeException("netsync actbench", "expected `actbench hoststarts on|off`, `actbench tape rec|stop|clear|info|play [pct]`, `actbench tape dump <from> <count>`, `actbench feed <hex>`, `actbench feedat <ms> <hex>`, `actbench replay|rework|shortcircuit on|off`, `actbench knob 0|1|ini`, `actbench clear`, `actbench teardown`, `actbench hold|lifeskip on|off`, `actbench unit <slot> dead|alive|trance0|trance1` or `actbench fallback on|off`");
+                             }
+                             if (!Memoria.Netsync.NetSyncBattle.HarnessActBench(aop, aval, afrom, acount, out why))
+                                 throw new InvalidOperationException(why ?? "netsync actbench refused");
+@@ -3334,7 +3344,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}},\"live\":{\"latched\":false,\"ms\":-1,\"nonce\":-1},\"hold\":{\"state\":null,\"since_ms\":-1,\"cap_ms\":-1,\"settle_ms\":-1,\"holds\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"host_field\":-1,\"terminal\":false,\"why\":null}},\"session\":{\"grace_ms\":-1,\"state\":null,\"left_ms\":-1,\"out_ms\":-1,\"outages\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"seen_live\":false,\"mirroring\":false,\"ramp_pending\":false,\"ramp_cause\":null,\"overlay\":null,\"overlay_detail\":-1,\"ghost\":false,\"ghost_held\":false},\"menu_refusal\":{\"now\":null,\"count\":0,\"lines\":0,\"silent\":0,\"last_state\":null,\"last_field\":-1,\"age_ms\":-1,\"muted\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1,\"reserve\":false},\"refused_report\":0,\"refused_now\":false,\"diorama_seen\":false},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1},\"wait\":{\"parity_off\":false,\"menu\":-1,\"open\":false,\"deep\":false,\"legacy_seen\":false},\"start_hold\":{\"off\":false,\"cap_ms\":-1,\"state\":null,\"nonce\":-1,\"why\":null,\"release\":null,\"held_ms\":-1,\"late_ms\":-1,\"count\":0,\"released\":{\"live\":0,\"declined\":0,\"link\":0,\"oldguest\":0,\"cap\":0,\"ended\":0},\"guest\":{\"r3\":false,\"lane_ms\":-1,\"fmt\":-1,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"flee_gil\":-1},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null,\"expired\":{\"seq\":-1,\"nonce\":-1,\"count\":0,\"refused\":0,\"frames\":0,\"ms\":-1}},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null,\"ctl\":{\"menu\":-1,\"hex\":null,\"src\":null,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false,\"reverted\":-1},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null},\"flee\":{\"r9b\":0,\"bypassed\":0,\"overload\":false,\"ability_flag\":false,\"gil_now\":-1,\"penalty\":-1,\"msg_gil\":-1},\"follow_msg\":null},\"act\":{\"host\":{\"on\":false,\"lever_off\":false,\"nonce\":-1,\"starts\":0,\"ends\":0,\"ext_impacts\":0,\"noid_impacts\":0,\"scripted\":0,\"open\":0,\"dropped\":0,\"wire_dropped\":0,\"unresolved\":0,\"scripted_takeover\":0,\"scripted_reentry\":0,\"restarted\":0,\"no_end\":0,\"cut\":0,\"edge_declined\":0,\"kinds\":{\"none\":0,\"seq\":0,\"enemy\":0,\"special\":0,\"common\":0,\"unknown\":0},\"vfx\":{\"checked\":0,\"drift\":0,\"unchecked\":0,\"why\":null},\"last\":null,\"loop\":{\"starts\":0,\"ends\":0,\"impacts\":0,\"impacts_ext\":0,\"stat\":0,\"ext_bad\":0,\"paired\":0,\"orphans\":0,\"caster_mismatch\":0,\"no_end\":0,\"cut\":0},\"tape\":{\"state\":null,\"frames\":0,\"starts\":0,\"ms\":-1,\"overflow\":0,\"page\":null}},\"guest\":{\"on\":false,\"why\":null,\"rework\":false,\"knob\":-1,\"host_caps\":-1,\"bit5\":false,\"levers\":{\"replay_off\":false,\"rework_off\":false,\"shortcircuit_off\":false,\"knob\":-1},\"inbox\":0,\"starts_rx\":0,\"ends_rx\":0,\"started\":0,\"queued\":0,\"waiting\":0,\"running\":0,\"declined\":0,\"declined_why\":null,\"stale\":0,\"backlog\":0,\"superseded\":0,\"noop\":0,\"dropped\":0,\"aborted\":0,\"abort_why\":null,\"aborts\":{\"pending\":0,\"host_end\":0,\"cap\":0,\"actor\":0,\"fault\":0,\"leave\":0,\"w3\":0,\"r8\":0,\"clear\":0},\"discarded\":{\"pending\":0,\"running\":0},\"ended\":0,\"faulted\":0,\"hits\":0,\"credits\":0,\"paired\":0,\"swing_skipped\":0,\"calc_while_booted\":0,\"var_refused\":0,\"old_host\":false,\"grace\":{\"armed\":0,\"mask\":0},\"hold_through\":0,\"end_held\":0,\"rx_dropped\":-1,\"battle_ms\":-1,\"paused_ms\":0,\"window\":{\"open\":false,\"restores\":0,\"limited\":0},\"last\":null,\"hold\":{\"on\":false,\"lifeskip\":false,\"held_now\":0,\"held\":0,\"queued_now\":0,\"queued\":0,\"rel_hit\":0,\"rel_late\":0,\"rel_end\":0,\"rel_hostdone\":0,\"rel_timeout\":0,\"rel_abort\":0,\"rel_replaced\":0,\"rel_declined\":0,\"rel_end_inject\":0,\"rel_queued\":0,\"superseded\":0,\"discarded\":0,\"life_mask\":0,\"mask_skips\":0,\"lag\":{\"n\":0,\"min\":-1,\"p50\":-1,\"max\":-1},\"figs\":[]}}}}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}},\"live\":{\"latched\":false,\"ms\":-1,\"nonce\":-1},\"hold\":{\"state\":null,\"since_ms\":-1,\"cap_ms\":-1,\"settle_ms\":-1,\"holds\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"host_field\":-1,\"terminal\":false,\"why\":null}},\"session\":{\"grace_ms\":-1,\"state\":null,\"left_ms\":-1,\"out_ms\":-1,\"outages\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"seen_live\":false,\"mirroring\":false,\"ramp_pending\":false,\"ramp_cause\":null,\"overlay\":null,\"overlay_detail\":-1,\"ghost\":false,\"ghost_held\":false},\"menu_refusal\":{\"now\":null,\"count\":0,\"lines\":0,\"silent\":0,\"last_state\":null,\"last_field\":-1,\"age_ms\":-1,\"muted\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1,\"reserve\":false},\"refused_report\":0,\"refused_now\":false,\"diorama_seen\":false},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1},\"wait\":{\"parity_off\":false,\"menu\":-1,\"open\":false,\"deep\":false,\"legacy_seen\":false},\"start_hold\":{\"off\":false,\"cap_ms\":-1,\"state\":null,\"nonce\":-1,\"why\":null,\"release\":null,\"held_ms\":-1,\"late_ms\":-1,\"count\":0,\"released\":{\"live\":0,\"declined\":0,\"link\":0,\"oldguest\":0,\"cap\":0,\"ended\":0},\"guest\":{\"r3\":false,\"lane_ms\":-1,\"fmt\":-1,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"flee_gil\":-1},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null,\"expired\":{\"seq\":-1,\"nonce\":-1,\"count\":0,\"refused\":0,\"frames\":0,\"ms\":-1}},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null,\"ctl\":{\"menu\":-1,\"hex\":null,\"src\":null,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false,\"reverted\":-1},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null},\"flee\":{\"r9b\":0,\"bypassed\":0,\"overload\":false,\"ability_flag\":false,\"gil_now\":-1,\"penalty\":-1,\"msg_gil\":-1},\"follow_msg\":null},\"act\":{\"host\":{\"on\":false,\"lever_off\":false,\"nonce\":-1,\"starts\":0,\"ends\":0,\"ext_impacts\":0,\"noid_impacts\":0,\"scripted\":0,\"open\":0,\"dropped\":0,\"wire_dropped\":0,\"unresolved\":0,\"scripted_takeover\":0,\"scripted_reentry\":0,\"restarted\":0,\"no_end\":0,\"cut\":0,\"edge_declined\":0,\"kinds\":{\"none\":0,\"seq\":0,\"enemy\":0,\"special\":0,\"common\":0,\"unknown\":0},\"vfx\":{\"checked\":0,\"drift\":0,\"unchecked\":0,\"why\":null},\"last\":null,\"loop\":{\"starts\":0,\"ends\":0,\"impacts\":0,\"impacts_ext\":0,\"stat\":0,\"ext_bad\":0,\"paired\":0,\"orphans\":0,\"caster_mismatch\":0,\"no_end\":0,\"cut\":0},\"tape\":{\"state\":null,\"frames\":0,\"starts\":0,\"ms\":-1,\"overflow\":0,\"page\":null}},\"guest\":{\"on\":false,\"why\":null,\"rework\":false,\"knob\":-1,\"host_caps\":-1,\"bit5\":false,\"levers\":{\"replay_off\":false,\"rework_off\":false,\"shortcircuit_off\":false,\"knob\":-1},\"inbox\":0,\"starts_rx\":0,\"ends_rx\":0,\"started\":0,\"queued\":0,\"waiting\":0,\"running\":0,\"declined\":0,\"declined_why\":null,\"stale\":0,\"backlog\":0,\"superseded\":0,\"noop\":0,\"dropped\":0,\"aborted\":0,\"abort_why\":null,\"aborts\":{\"pending\":0,\"host_end\":0,\"cap\":0,\"actor\":0,\"fault\":0,\"leave\":0,\"w3\":0,\"r8\":0,\"clear\":0},\"discarded\":{\"pending\":0,\"running\":0},\"ended\":0,\"faulted\":0,\"hits\":0,\"credits\":0,\"paired\":0,\"swing_skipped\":0,\"calc_while_booted\":0,\"var_refused\":0,\"old_host\":false,\"grace\":{\"armed\":0,\"mask\":0},\"hold_through\":0,\"end_held\":0,\"rx_dropped\":-1,\"battle_ms\":-1,\"paused_ms\":0,\"window\":{\"open\":false,\"restores\":0,\"limited\":0},\"last\":null,\"hold\":{\"on\":false,\"lifeskip\":false,\"held_now\":0,\"held\":0,\"queued_now\":0,\"queued\":0,\"rel_hit\":0,\"rel_late\":0,\"rel_end\":0,\"rel_hostdone\":0,\"rel_timeout\":0,\"rel_abort\":0,\"rel_replaced\":0,\"rel_declined\":0,\"rel_end_inject\":0,\"rel_queued\":0,\"superseded\":0,\"discarded\":0,\"life_mask\":0,\"mask_skips\":0,\"lag\":{\"n\":0,\"min\":-1,\"p50\":-1,\"max\":-1},\"figs\":[]},\"fallback\":{\"on\":false,\"clips\":0,\"deduped\":0,\"covered\":0,\"none\":0,\"guarded\":0,\"backlog\":0,\"collapsed\":0,\"parse_failed\":0,\"last\":null}}}}}");
                  return;
--            ApplyActionFrameNow(b, ref a, dT, dC, selfCast, covered, backlog, ActViaArrival, _actNowMs, false, 0);
-+            ApplyActionFrameNow(b, ref a, dT, dC, selfCast, covered, backlog, ActViaArrival, _actNowMs, false, 0, paired);   // [ff9mapkit netsync s136] + paired
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -4109,6 +4119,7 @@ namespace Memoria.Harness
+         //   "noop"), `why`, `arrive_ms`, `launch_ms`, `first_hit_ms`, `end_ms` (battle ms; -1 = not yet), `hits`; null = none). Sentinels
+         //   in AppendNetsync's catch line, inside its SECOND literal.
+         // [ff9mapkit netsync s135] + `hold` after `last` (the replay hit hold; see AppendActGuestHold).
++        // [ff9mapkit netsync s136] + `fallback` after `hold` (fallback A; see AppendActGuestFallback).
+         private static void AppendActGuest(StringBuilder sb)
+         {
+             sb.Append("\"guest\":{");
+@@ -4205,6 +4216,8 @@ namespace Memoria.Harness
+             }
+             sb.Append(",");                                                                             // [ff9mapkit netsync s135]
+             AppendActGuestHold(sb);                                                                     // [ff9mapkit netsync s135]
++            sb.Append(",");                                                                             // [ff9mapkit netsync s136]
++            AppendActGuestFallback(sb);                                                                 // [ff9mapkit netsync s136]
+             sb.Append("}");
          }
  
-         // [ff9mapkit netsync s135] Steps c-h of the arrival path, split out of ApplyActionFrame unchanged for an arrival -- and the hold's
-@@ -2273,8 +2275,12 @@ namespace Memoria.Netsync
-         // the arrival and late paths): a deferred lane applies through ActDeferredApplies -- the superseded guard, which the
-         // reconciler's samples now stamp too, and NO revive through a lane that was not a life lane at queue time (a unit Doom,
-         // a script or a lost lethal impact killed while the frame waited stays dead: no corpse stand-up, no second death).
-+        // [ff9mapkit netsync s136] + rec: the action replay record the frame's id names (null = none), read by FALLBACK A's covered rule
-+        // at THIS step -- the arrival, a late release, a queued frame's release (its record's state now, so a queued sibling of a
-+        // replayed action never plays a clip, and the 500 ms window compares its own arrival: it never doubles one).
-         private static void ApplyActionFrameNow(FF9StateBattleSystem b, ref NetSyncBattle.PeerAction a, BTL_DATA dT, BTL_DATA dC, Boolean selfCast,
--                                                Boolean covered, Boolean backlog, String via, Int32 arriveMs, Boolean deferred, Int32 lifeSlots)
-+                                                Boolean covered, Boolean backlog, String via, Int32 arriveMs, Boolean deferred, Int32 lifeSlots,
-+                                                ActRec rec)
-         {
-             // (c) DERIVE from RAW wire hp only -- never from wire status bits.
-             // [ff9mapkit netsync s135] (a deferred frame derives here too, at its release: a revive is decided NOW -- amendment 11)
-@@ -2354,19 +2360,27 @@ namespace Memoria.Netsync
-             // would index out of range; enemy attack anims exist only as per-scene SEQ data.
-             // [ff9mapkit netsync s134] ...skipped (counted) when a replay covers this impact: the replay plays the real clip.
-             // [ff9mapkit netsync s135] (`covered` and the paired count are decided on arrival, in ApplyActionFrame)
--            if (dC != null && !selfCast && a.CasterIsPlayer && !lethalC && !reviveC && !hiddenC && CanPlayCosmeticMotion(dC))
-+            // [ff9mapkit netsync s136] FALLBACK A replaces the swing (NetSyncDiorama.Replay.cs ActFallbackAtImpact): one stock clip per
-+            // action no replay covers -- MP_ITEM1 / MP_MAGIC / MP_ATTACK / none for a player, its sequence's first non-Idle clip for an
-+            // enemy -- at most once per action, behind THIS call site's own guards (amendment 6: lethal, revive, hidden, self-cast with a
-+            // DmgMot) and CanPlayCosmeticMotion; swing_skipped counts exactly as before. `actbench fallback off` (the calibration lever)
-+            // is the pre-s136 guest: the swing below, verbatim.
-+            Boolean s110Swing = dC != null && !selfCast && a.CasterIsPlayer && !lethalC && !reviveC && !hiddenC && CanPlayCosmeticMotion(dC);
-+            if (s110Swing && covered)
-             {
--                if (covered)
--                {
--                    _actSwingSkipped++;
--                }
--                else
-+                _actSwingSkipped++;
-+            }
-+            else if (!ActFallbackOn)
-+            {
-+                if (s110Swing)
-                 {
-                     btl_mot.setMotion(dC, BattlePlayerCharacter.PlayerMotionIndex.MP_ATTACK);
-                     dC.evt.animFrame = 0;   // MANDATORY after setMotion: a stale frame counter can end the
-                                             // clip on the first DispCharacter and skip the visible swing
-                 }
-             }
-+            if (ActFallbackOn)
-+                ActFallbackAtImpact(ref a, dC, selfCast, lethalC, reviveC, hiddenC, rec, backlog, via, arriveMs);
+@@ -4278,6 +4291,67 @@ namespace Memoria.Harness
+             sb.Append("]}");
+         }
  
-             // [ff9mapkit netsync s134] the death-attack grace, BEFORE the kill below (DeathStatusScript decides die_seq inside it):
-             // a lethal impact from a PLAYER caster on an AttackOnDeath enemy (audit amendment 8) -- never in a backlog drain
++        // [ff9mapkit netsync s136] `netsync.battle.act.guest.fallback` -- FALLBACK A, one stock clip per action no replay covers
++        // (NetSyncDiorama.Replay.cs; studies/battle-coop/R3-DESIGN.md 3.3.5 and 5.1 as amended by R3-ACTION-REPLAY-AUDIT.md 2.4), the LAST
++        // key of `act.guest`, in EVERY role. Per diorama boot (reset by each boot, kept after the teardown until the next) unless noted.
++        // Every impact that reaches the motion step with a resolved caster counts exactly one of the first seven counters after `on`
++        // (none, clips and collapsed once per action):
++        //   `on` (fallback A is in force: false = the selftest lever `actbench fallback off`, the pre-s136 s110 player-only MP_ATTACK
++        //   swing -- not per boot), `clips` (clips WRITTEN -- one per actor per frame), `deduped` (impacts of an action that already had
++        //   its decision: keyed (nonce, actId), or for an old host / id 0 by (caster, cmd, sub) within 500 ms of battle time between
++        //   arrivals), `covered` (impacts a replay covers: it launched, may still launch, a NOOP, a replaced or abort-all-dropped START
++        //   -- no clip; [fix pass 2: rcover-2] an impact covered only by a still-PENDING START waits for its decision and is counted
++        //   then -- here on a launch, a NOOP or a covered decline, or still pending after 4 s, the cap or the teardown; an uncovered
++        //   decline decides its clip, "declined"), `none` (actions that chose no clip: Defend / Change, an Idle-only or unparsable
++        //   enemy sequence, a non-sequence enemy command, a monster-transformed caster, a clip the unit lacks after stock's attach),
++        //   `guarded` (impacts the call-site guards refused: lethal, revive, hidden, self-cast with a DmgMot, a unit not free to
++        //   move -- frozen, a slave part,
++        //   bi.disappear --, a caster acting in a replay, the end, the run-away hold, an abort-all or a Leave -- nothing spent; an
++        //   id-keyed impact refused only for its caster's replay is DEFERRED until that replay ends and counted when it decides, or
++        //   here when it is dropped: a newer replay's turn, stale, the teardown),
++        //   `backlog` (impacts drained in a backlog Update: no clip, the key spent), `collapsed` (clips overwritten by a later one on the
++        //   same actor in the same frame -- not in `clips`), `parse_failed` (enemy sequences that could not be parsed, played as
++        //   nothing) and `last` (the last clip written: `actor` (the caster's wire slot), `clip` (the clip name), `cmd`, `sub`,
++        //   `keyed_by` ("id" | "caster"), `kind` ("attack" | "magic" | "item" | "enemy"), `id` (the action id; 0 = keyed by caster),
++        //   `via` (the step: "arrival" | "late" | "queued" | "timeout" | a held release's reason, "declined" being the one that plays |
++        //   "deferred": a deferred impact once its caster's replay ended),
++        //   `ms` (battle ms of the write); null = none). Sentinels in AppendNetsync's catch line, inside its SECOND literal.
++        private static void AppendActGuestFallback(StringBuilder sb)
++        {
++            sb.Append("\"fallback\":{");
++            Bool(sb, "on", Memoria.Netsync.NetSyncDiorama.HarnessFallbackOn); sb.Append(",");
++            Num(sb, "clips", Memoria.Netsync.NetSyncDiorama.HarnessFallbackClips); sb.Append(",");
++            Num(sb, "deduped", Memoria.Netsync.NetSyncDiorama.HarnessFallbackDeduped); sb.Append(",");
++            Num(sb, "covered", Memoria.Netsync.NetSyncDiorama.HarnessFallbackCovered); sb.Append(",");
++            Num(sb, "none", Memoria.Netsync.NetSyncDiorama.HarnessFallbackNone); sb.Append(",");
++            Num(sb, "guarded", Memoria.Netsync.NetSyncDiorama.HarnessFallbackGuarded); sb.Append(",");
++            Num(sb, "backlog", Memoria.Netsync.NetSyncDiorama.HarnessFallbackBacklog); sb.Append(",");
++            Num(sb, "collapsed", Memoria.Netsync.NetSyncDiorama.HarnessFallbackCollapsed); sb.Append(",");
++            Num(sb, "parse_failed", Memoria.Netsync.NetSyncDiorama.HarnessFallbackParseFailed); sb.Append(",");
++            Int32 factor, fcmd, fsub, fid, fms;
++            String fclip, fkeyed, fkind, fvia;
++            if (!Memoria.Netsync.NetSyncDiorama.HarnessFallbackLast(out factor, out fclip, out fcmd, out fsub, out fkeyed, out fkind, out fid,
++                                                                   out fvia, out fms))
++            {
++                sb.Append("\"last\":null");
++            }
++            else
++            {
++                sb.Append("\"last\":{");
++                Num(sb, "actor", factor); sb.Append(",");
++                Str(sb, "clip", fclip); sb.Append(",");
++                Num(sb, "cmd", fcmd); sb.Append(",");
++                Num(sb, "sub", fsub); sb.Append(",");
++                Str(sb, "keyed_by", fkeyed); sb.Append(",");
++                Str(sb, "kind", fkind); sb.Append(",");
++                Num(sb, "id", fid); sb.Append(",");
++                Str(sb, "via", fvia); sb.Append(",");
++                Num(sb, "ms", fms);
++                sb.Append("}");
++            }
++            sb.Append("}");
++        }
++
+         // [ff9mapkit netsync B5] stage 5: `netsync.battle.end` -- the GUEST'S end presentation on its battle diorama
+         // (NetSyncDiorama.EndTick / InjectEnd, R8, the watchdogs; studies/battle-coop/B4-B5-DESIGN.md 5.3). Per diorama boot:
+         // reset by each boot, kept after the teardown until the next one.
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index 3f0acb5..daec5d9 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -1411,6 +1411,10 @@ namespace Memoria.Netsync
+                         Boolean holdOk = NetSyncDiorama.ActHoldSelfTest(out holdDetail);
+                         Log.Message("[NetSync] action hold selftest: "
+                                     + (holdOk ? "OK (" + holdDetail + ")" : "FAIL (" + holdDetail + ")"));
++                        String fallbackDetail;           // [ff9mapkit netsync s136] fallback A's pure rules (clip choice, the keys, covered)
++                        Boolean fallbackOk = NetSyncDiorama.ActFallbackSelfTest(out fallbackDetail);
++                        Log.Message("[NetSync] action fallback selftest: "
++                                    + (fallbackOk ? "OK (" + fallbackDetail + ")" : "FAIL (" + fallbackDetail + ")"));
+                     }
+                     // selftest proves visitor-mode dressing solo: with GhostAs set, the mirror wears the
+                     // dressed model and plays ITS rig's clips via the loco translation (walk beside it).
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.Replay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.Replay.cs
 index 28ac02e..f515591 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.Replay.cs
@@ -1550,149 +1626,73 @@ index 28ac02e..f515591 100644
 +        }
      }
  }
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index 3f0acb5..daec5d9 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-@@ -1411,6 +1411,10 @@ namespace Memoria.Netsync
-                         Boolean holdOk = NetSyncDiorama.ActHoldSelfTest(out holdDetail);
-                         Log.Message("[NetSync] action hold selftest: "
-                                     + (holdOk ? "OK (" + holdDetail + ")" : "FAIL (" + holdDetail + ")"));
-+                        String fallbackDetail;           // [ff9mapkit netsync s136] fallback A's pure rules (clip choice, the keys, covered)
-+                        Boolean fallbackOk = NetSyncDiorama.ActFallbackSelfTest(out fallbackDetail);
-+                        Log.Message("[NetSync] action fallback selftest: "
-+                                    + (fallbackOk ? "OK (" + fallbackDetail + ")" : "FAIL (" + fallbackDetail + ")"));
-                     }
-                     // selftest proves visitor-mode dressing solo: with GhostAs set, the mirror wears the
-                     // dressed model and plays ITS rig's clips via the loco translation (walk beside it).
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 16eefb0..6bdd3b4 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -238,6 +238,13 @@ namespace Memoria.Harness
-         // dead|alive|trance0|trance1` (one post-horizon type-1 record for that wire slot through the reconciler's own ApplyUnit). A
-         // driver checks for `netsync.battle.act.guest.hold` -- absent = an engine whose guest shows numbers, the flinch and deaths
-         // when the host's impact arrives (an s134 engine answers those ops with "unknown op" / "expected ...").
-+        // [ff9mapkit netsync s136] (fallback A, one stock clip per uncovered action; studies/battle-coop/R3-DESIGN.md 3.3.5 as amended by
-+        // R3-ACTION-REPLAY-AUDIT.md 2.4), also additive under 5: `netsync.battle.act.guest` gains `fallback` as its last key (after
-+        // `hold`; see AppendActGuestFallback), the selftest proof block gains one line, "action fallback selftest: OK (N rows)"
-+        // (NetSyncDiorama.ActFallbackSelfTest), and `actbench` gains one guest op (selftest role only): `fallback on|off` (the
-+        // calibration lever: off = the pre-s136 guest, the s110 player-only MP_ATTACK swing for an impact no replay covers). A driver
-+        // checks for `netsync.battle.act.guest.fallback` -- absent = an engine whose guest swings only player casters' MP_ATTACK for an
-+        // uncovered impact (an s135 engine answers `actbench fallback` with "unknown op").
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1810,6 +1817,9 @@ namespace Memoria.Harness
-                             // impact's arrival), `lifeskip on|off` (off = the reconciler ignores the life mask), `unit <slot 0-7>
-                             // dead|alive|trance0|trance1` (one post-horizon type-1 record through the reconciler's ApplyUnit). Read back:
-                             // `netsync.battle.act.guest.hold`. The levers are released on disarm/fault/reset.
-+                            // [ff9mapkit netsync s136] -- and fallback A's (NetSyncDiorama.HarnessActFallbackBench, routed through the guest
-+                            // bench), selftest role only: `fallback on|off` (off = the pre-s136 guest: the s110 player-only MP_ATTACK swing
-+                            // for an impact no replay covers). Read back: `netsync.battle.act.guest.fallback`. Released on disarm/fault/reset.
-                             String aop = s.Args.Length > 1 ? s.Args[1].ToLowerInvariant() : "";
-                             String aval = s.Args.Length > 2 ? s.Args[2].ToLowerInvariant() : "";
-                             if (Memoria.Netsync.NetSyncDiorama.IsActGuestBenchOp(aop, aval))
-@@ -1829,7 +1839,7 @@ namespace Memoria.Harness
-                             }
-                             else if (s.Args.Length != 3)
-                             {
--                                throw new ArgumentOutOfRangeException("netsync actbench", "expected `actbench hoststarts on|off`, `actbench tape rec|stop|clear|info|play [pct]`, `actbench tape dump <from> <count>`, `actbench feed <hex>`, `actbench feedat <ms> <hex>`, `actbench replay|rework|shortcircuit on|off`, `actbench knob 0|1|ini`, `actbench clear`, `actbench teardown`, `actbench hold|lifeskip on|off` or `actbench unit <slot> dead|alive|trance0|trance1`");
-+                                throw new ArgumentOutOfRangeException("netsync actbench", "expected `actbench hoststarts on|off`, `actbench tape rec|stop|clear|info|play [pct]`, `actbench tape dump <from> <count>`, `actbench feed <hex>`, `actbench feedat <ms> <hex>`, `actbench replay|rework|shortcircuit on|off`, `actbench knob 0|1|ini`, `actbench clear`, `actbench teardown`, `actbench hold|lifeskip on|off`, `actbench unit <slot> dead|alive|trance0|trance1` or `actbench fallback on|off`");
-                             }
-                             if (!Memoria.Netsync.NetSyncBattle.HarnessActBench(aop, aval, afrom, acount, out why))
-                                 throw new InvalidOperationException(why ?? "netsync actbench refused");
-@@ -3334,7 +3344,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}},\"live\":{\"latched\":false,\"ms\":-1,\"nonce\":-1},\"hold\":{\"state\":null,\"since_ms\":-1,\"cap_ms\":-1,\"settle_ms\":-1,\"holds\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"host_field\":-1,\"terminal\":false,\"why\":null}},\"session\":{\"grace_ms\":-1,\"state\":null,\"left_ms\":-1,\"out_ms\":-1,\"outages\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"seen_live\":false,\"mirroring\":false,\"ramp_pending\":false,\"ramp_cause\":null,\"overlay\":null,\"overlay_detail\":-1,\"ghost\":false,\"ghost_held\":false},\"menu_refusal\":{\"now\":null,\"count\":0,\"lines\":0,\"silent\":0,\"last_state\":null,\"last_field\":-1,\"age_ms\":-1,\"muted\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1,\"reserve\":false},\"refused_report\":0,\"refused_now\":false,\"diorama_seen\":false},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1},\"wait\":{\"parity_off\":false,\"menu\":-1,\"open\":false,\"deep\":false,\"legacy_seen\":false},\"start_hold\":{\"off\":false,\"cap_ms\":-1,\"state\":null,\"nonce\":-1,\"why\":null,\"release\":null,\"held_ms\":-1,\"late_ms\":-1,\"count\":0,\"released\":{\"live\":0,\"declined\":0,\"link\":0,\"oldguest\":0,\"cap\":0,\"ended\":0},\"guest\":{\"r3\":false,\"lane_ms\":-1,\"fmt\":-1,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"flee_gil\":-1},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null,\"expired\":{\"seq\":-1,\"nonce\":-1,\"count\":0,\"refused\":0,\"frames\":0,\"ms\":-1}},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null,\"ctl\":{\"menu\":-1,\"hex\":null,\"src\":null,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false,\"reverted\":-1},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null},\"flee\":{\"r9b\":0,\"bypassed\":0,\"overload\":false,\"ability_flag\":false,\"gil_now\":-1,\"penalty\":-1,\"msg_gil\":-1},\"follow_msg\":null},\"act\":{\"host\":{\"on\":false,\"lever_off\":false,\"nonce\":-1,\"starts\":0,\"ends\":0,\"ext_impacts\":0,\"noid_impacts\":0,\"scripted\":0,\"open\":0,\"dropped\":0,\"wire_dropped\":0,\"unresolved\":0,\"scripted_takeover\":0,\"scripted_reentry\":0,\"restarted\":0,\"no_end\":0,\"cut\":0,\"edge_declined\":0,\"kinds\":{\"none\":0,\"seq\":0,\"enemy\":0,\"special\":0,\"common\":0,\"unknown\":0},\"vfx\":{\"checked\":0,\"drift\":0,\"unchecked\":0,\"why\":null},\"last\":null,\"loop\":{\"starts\":0,\"ends\":0,\"impacts\":0,\"impacts_ext\":0,\"stat\":0,\"ext_bad\":0,\"paired\":0,\"orphans\":0,\"caster_mismatch\":0,\"no_end\":0,\"cut\":0},\"tape\":{\"state\":null,\"frames\":0,\"starts\":0,\"ms\":-1,\"overflow\":0,\"page\":null}},\"guest\":{\"on\":false,\"why\":null,\"rework\":false,\"knob\":-1,\"host_caps\":-1,\"bit5\":false,\"levers\":{\"replay_off\":false,\"rework_off\":false,\"shortcircuit_off\":false,\"knob\":-1},\"inbox\":0,\"starts_rx\":0,\"ends_rx\":0,\"started\":0,\"queued\":0,\"waiting\":0,\"running\":0,\"declined\":0,\"declined_why\":null,\"stale\":0,\"backlog\":0,\"superseded\":0,\"noop\":0,\"dropped\":0,\"aborted\":0,\"abort_why\":null,\"aborts\":{\"pending\":0,\"host_end\":0,\"cap\":0,\"actor\":0,\"fault\":0,\"leave\":0,\"w3\":0,\"r8\":0,\"clear\":0},\"discarded\":{\"pending\":0,\"running\":0},\"ended\":0,\"faulted\":0,\"hits\":0,\"credits\":0,\"paired\":0,\"swing_skipped\":0,\"calc_while_booted\":0,\"var_refused\":0,\"old_host\":false,\"grace\":{\"armed\":0,\"mask\":0},\"hold_through\":0,\"end_held\":0,\"rx_dropped\":-1,\"battle_ms\":-1,\"paused_ms\":0,\"window\":{\"open\":false,\"restores\":0,\"limited\":0},\"last\":null,\"hold\":{\"on\":false,\"lifeskip\":false,\"held_now\":0,\"held\":0,\"queued_now\":0,\"queued\":0,\"rel_hit\":0,\"rel_late\":0,\"rel_end\":0,\"rel_hostdone\":0,\"rel_timeout\":0,\"rel_abort\":0,\"rel_replaced\":0,\"rel_declined\":0,\"rel_end_inject\":0,\"rel_queued\":0,\"superseded\":0,\"discarded\":0,\"life_mask\":0,\"mask_skips\":0,\"lag\":{\"n\":0,\"min\":-1,\"p50\":-1,\"max\":-1},\"figs\":[]}}}}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}},\"live\":{\"latched\":false,\"ms\":-1,\"nonce\":-1},\"hold\":{\"state\":null,\"since_ms\":-1,\"cap_ms\":-1,\"settle_ms\":-1,\"holds\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"host_field\":-1,\"terminal\":false,\"why\":null}},\"session\":{\"grace_ms\":-1,\"state\":null,\"left_ms\":-1,\"out_ms\":-1,\"outages\":0,\"resumes\":0,\"gaveup\":0,\"last_ms\":-1,\"peer_alive\":false,\"seen_live\":false,\"mirroring\":false,\"ramp_pending\":false,\"ramp_cause\":null,\"overlay\":null,\"overlay_detail\":-1,\"ghost\":false,\"ghost_held\":false},\"menu_refusal\":{\"now\":null,\"count\":0,\"lines\":0,\"silent\":0,\"last_state\":null,\"last_field\":-1,\"age_ms\":-1,\"muted\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1,\"reserve\":false},\"refused_report\":0,\"refused_now\":false,\"diorama_seen\":false},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1},\"wait\":{\"parity_off\":false,\"menu\":-1,\"open\":false,\"deep\":false,\"legacy_seen\":false},\"start_hold\":{\"off\":false,\"cap_ms\":-1,\"state\":null,\"nonce\":-1,\"why\":null,\"release\":null,\"held_ms\":-1,\"late_ms\":-1,\"count\":0,\"released\":{\"live\":0,\"declined\":0,\"link\":0,\"oldguest\":0,\"cap\":0,\"ended\":0},\"guest\":{\"r3\":false,\"lane_ms\":-1,\"fmt\":-1,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"flee_gil\":-1},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null,\"expired\":{\"seq\":-1,\"nonce\":-1,\"count\":0,\"refused\":0,\"frames\":0,\"ms\":-1}},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null,\"ctl\":{\"menu\":-1,\"hex\":null,\"src\":null,\"nonce\":-1,\"boot\":-1,\"boot_name\":null}},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false,\"reverted\":-1},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null},\"flee\":{\"r9b\":0,\"bypassed\":0,\"overload\":false,\"ability_flag\":false,\"gil_now\":-1,\"penalty\":-1,\"msg_gil\":-1},\"follow_msg\":null},\"act\":{\"host\":{\"on\":false,\"lever_off\":false,\"nonce\":-1,\"starts\":0,\"ends\":0,\"ext_impacts\":0,\"noid_impacts\":0,\"scripted\":0,\"open\":0,\"dropped\":0,\"wire_dropped\":0,\"unresolved\":0,\"scripted_takeover\":0,\"scripted_reentry\":0,\"restarted\":0,\"no_end\":0,\"cut\":0,\"edge_declined\":0,\"kinds\":{\"none\":0,\"seq\":0,\"enemy\":0,\"special\":0,\"common\":0,\"unknown\":0},\"vfx\":{\"checked\":0,\"drift\":0,\"unchecked\":0,\"why\":null},\"last\":null,\"loop\":{\"starts\":0,\"ends\":0,\"impacts\":0,\"impacts_ext\":0,\"stat\":0,\"ext_bad\":0,\"paired\":0,\"orphans\":0,\"caster_mismatch\":0,\"no_end\":0,\"cut\":0},\"tape\":{\"state\":null,\"frames\":0,\"starts\":0,\"ms\":-1,\"overflow\":0,\"page\":null}},\"guest\":{\"on\":false,\"why\":null,\"rework\":false,\"knob\":-1,\"host_caps\":-1,\"bit5\":false,\"levers\":{\"replay_off\":false,\"rework_off\":false,\"shortcircuit_off\":false,\"knob\":-1},\"inbox\":0,\"starts_rx\":0,\"ends_rx\":0,\"started\":0,\"queued\":0,\"waiting\":0,\"running\":0,\"declined\":0,\"declined_why\":null,\"stale\":0,\"backlog\":0,\"superseded\":0,\"noop\":0,\"dropped\":0,\"aborted\":0,\"abort_why\":null,\"aborts\":{\"pending\":0,\"host_end\":0,\"cap\":0,\"actor\":0,\"fault\":0,\"leave\":0,\"w3\":0,\"r8\":0,\"clear\":0},\"discarded\":{\"pending\":0,\"running\":0},\"ended\":0,\"faulted\":0,\"hits\":0,\"credits\":0,\"paired\":0,\"swing_skipped\":0,\"calc_while_booted\":0,\"var_refused\":0,\"old_host\":false,\"grace\":{\"armed\":0,\"mask\":0},\"hold_through\":0,\"end_held\":0,\"rx_dropped\":-1,\"battle_ms\":-1,\"paused_ms\":0,\"window\":{\"open\":false,\"restores\":0,\"limited\":0},\"last\":null,\"hold\":{\"on\":false,\"lifeskip\":false,\"held_now\":0,\"held\":0,\"queued_now\":0,\"queued\":0,\"rel_hit\":0,\"rel_late\":0,\"rel_end\":0,\"rel_hostdone\":0,\"rel_timeout\":0,\"rel_abort\":0,\"rel_replaced\":0,\"rel_declined\":0,\"rel_end_inject\":0,\"rel_queued\":0,\"superseded\":0,\"discarded\":0,\"life_mask\":0,\"mask_skips\":0,\"lag\":{\"n\":0,\"min\":-1,\"p50\":-1,\"max\":-1},\"figs\":[]},\"fallback\":{\"on\":false,\"clips\":0,\"deduped\":0,\"covered\":0,\"none\":0,\"guarded\":0,\"backlog\":0,\"collapsed\":0,\"parse_failed\":0,\"last\":null}}}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -4109,6 +4119,7 @@ namespace Memoria.Harness
-         //   "noop"), `why`, `arrive_ms`, `launch_ms`, `first_hit_ms`, `end_ms` (battle ms; -1 = not yet), `hits`; null = none). Sentinels
-         //   in AppendNetsync's catch line, inside its SECOND literal.
-         // [ff9mapkit netsync s135] + `hold` after `last` (the replay hit hold; see AppendActGuestHold).
-+        // [ff9mapkit netsync s136] + `fallback` after `hold` (fallback A; see AppendActGuestFallback).
-         private static void AppendActGuest(StringBuilder sb)
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
+index 3a4737b..096628d 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
+@@ -2224,6 +2224,8 @@ namespace Memoria.Netsync
+         // [ff9mapkit netsync s135] + THE REPLAY HIT HOLD: after the resolve, ActHoldIntake may keep the frame (a paired impact waits
+         // for its replay's hit; a frame for a slot with an older held life change queues behind it); steps c-h are
+         // ApplyActionFrameNow, shared with the hold's legacy releases.
++        // [ff9mapkit netsync s136] + FALLBACK A: the record goes on to ApplyActionFrameNow, whose motion step plays one stock clip for
++        // an impact no replay covers (NetSyncDiorama.Replay.cs ActFallbackAtImpact) where the s110 player-only swing played.
+         private static void ApplyActionFrame(FF9StateBattleSystem b, ref NetSyncBattle.PeerAction a, ActRec paired, Boolean backlog)
          {
-             sb.Append("\"guest\":{");
-@@ -4205,6 +4216,8 @@ namespace Memoria.Harness
+             // (b) RESOLVE -- the reconciler's exact resolution; an unresolvable unit is skipped, the
+@@ -2261,7 +2263,7 @@ namespace Memoria.Netsync
+             // never runs, the `hold off` lever -- applies now, exactly as before.
+             if (ActHoldIntake(b, ref a, dT, dC, selfCast, paired, backlog))
+                 return;
+-            ApplyActionFrameNow(b, ref a, dT, dC, selfCast, covered, backlog, ActViaArrival, _actNowMs, false, 0);
++            ApplyActionFrameNow(b, ref a, dT, dC, selfCast, covered, backlog, ActViaArrival, _actNowMs, false, 0, paired);   // [ff9mapkit netsync s136] + paired
+         }
+ 
+         // [ff9mapkit netsync s135] Steps c-h of the arrival path, split out of ApplyActionFrame unchanged for an arrival -- and the hold's
+@@ -2273,8 +2275,12 @@ namespace Memoria.Netsync
+         // the arrival and late paths): a deferred lane applies through ActDeferredApplies -- the superseded guard, which the
+         // reconciler's samples now stamp too, and NO revive through a lane that was not a life lane at queue time (a unit Doom,
+         // a script or a lost lethal impact killed while the frame waited stays dead: no corpse stand-up, no second death).
++        // [ff9mapkit netsync s136] + rec: the action replay record the frame's id names (null = none), read by FALLBACK A's covered rule
++        // at THIS step -- the arrival, a late release, a queued frame's release (its record's state now, so a queued sibling of a
++        // replayed action never plays a clip, and the 500 ms window compares its own arrival: it never doubles one).
+         private static void ApplyActionFrameNow(FF9StateBattleSystem b, ref NetSyncBattle.PeerAction a, BTL_DATA dT, BTL_DATA dC, Boolean selfCast,
+-                                                Boolean covered, Boolean backlog, String via, Int32 arriveMs, Boolean deferred, Int32 lifeSlots)
++                                                Boolean covered, Boolean backlog, String via, Int32 arriveMs, Boolean deferred, Int32 lifeSlots,
++                                                ActRec rec)
+         {
+             // (c) DERIVE from RAW wire hp only -- never from wire status bits.
+             // [ff9mapkit netsync s135] (a deferred frame derives here too, at its release: a revive is decided NOW -- amendment 11)
+@@ -2354,19 +2360,27 @@ namespace Memoria.Netsync
+             // would index out of range; enemy attack anims exist only as per-scene SEQ data.
+             // [ff9mapkit netsync s134] ...skipped (counted) when a replay covers this impact: the replay plays the real clip.
+             // [ff9mapkit netsync s135] (`covered` and the paired count are decided on arrival, in ApplyActionFrame)
+-            if (dC != null && !selfCast && a.CasterIsPlayer && !lethalC && !reviveC && !hiddenC && CanPlayCosmeticMotion(dC))
++            // [ff9mapkit netsync s136] FALLBACK A replaces the swing (NetSyncDiorama.Replay.cs ActFallbackAtImpact): one stock clip per
++            // action no replay covers -- MP_ITEM1 / MP_MAGIC / MP_ATTACK / none for a player, its sequence's first non-Idle clip for an
++            // enemy -- at most once per action, behind THIS call site's own guards (amendment 6: lethal, revive, hidden, self-cast with a
++            // DmgMot) and CanPlayCosmeticMotion; swing_skipped counts exactly as before. `actbench fallback off` (the calibration lever)
++            // is the pre-s136 guest: the swing below, verbatim.
++            Boolean s110Swing = dC != null && !selfCast && a.CasterIsPlayer && !lethalC && !reviveC && !hiddenC && CanPlayCosmeticMotion(dC);
++            if (s110Swing && covered)
+             {
+-                if (covered)
+-                {
+-                    _actSwingSkipped++;
+-                }
+-                else
++                _actSwingSkipped++;
++            }
++            else if (!ActFallbackOn)
++            {
++                if (s110Swing)
+                 {
+                     btl_mot.setMotion(dC, BattlePlayerCharacter.PlayerMotionIndex.MP_ATTACK);
+                     dC.evt.animFrame = 0;   // MANDATORY after setMotion: a stale frame counter can end the
+                                             // clip on the first DispCharacter and skip the visible swing
+                 }
              }
-             sb.Append(",");                                                                             // [ff9mapkit netsync s135]
-             AppendActGuestHold(sb);                                                                     // [ff9mapkit netsync s135]
-+            sb.Append(",");                                                                             // [ff9mapkit netsync s136]
-+            AppendActGuestFallback(sb);                                                                 // [ff9mapkit netsync s136]
-             sb.Append("}");
-         }
++            if (ActFallbackOn)
++                ActFallbackAtImpact(ref a, dC, selfCast, lethalC, reviveC, hiddenC, rec, backlog, via, arriveMs);
  
-@@ -4278,6 +4291,67 @@ namespace Memoria.Harness
-             sb.Append("]}");
-         }
- 
-+        // [ff9mapkit netsync s136] `netsync.battle.act.guest.fallback` -- FALLBACK A, one stock clip per action no replay covers
-+        // (NetSyncDiorama.Replay.cs; studies/battle-coop/R3-DESIGN.md 3.3.5 and 5.1 as amended by R3-ACTION-REPLAY-AUDIT.md 2.4), the LAST
-+        // key of `act.guest`, in EVERY role. Per diorama boot (reset by each boot, kept after the teardown until the next) unless noted.
-+        // Every impact that reaches the motion step with a resolved caster counts exactly one of the first seven counters after `on`
-+        // (none, clips and collapsed once per action):
-+        //   `on` (fallback A is in force: false = the selftest lever `actbench fallback off`, the pre-s136 s110 player-only MP_ATTACK
-+        //   swing -- not per boot), `clips` (clips WRITTEN -- one per actor per frame), `deduped` (impacts of an action that already had
-+        //   its decision: keyed (nonce, actId), or for an old host / id 0 by (caster, cmd, sub) within 500 ms of battle time between
-+        //   arrivals), `covered` (impacts a replay covers: it launched, may still launch, a NOOP, a replaced or abort-all-dropped START
-+        //   -- no clip; [fix pass 2: rcover-2] an impact covered only by a still-PENDING START waits for its decision and is counted
-+        //   then -- here on a launch, a NOOP or a covered decline, or still pending after 4 s, the cap or the teardown; an uncovered
-+        //   decline decides its clip, "declined"), `none` (actions that chose no clip: Defend / Change, an Idle-only or unparsable
-+        //   enemy sequence, a non-sequence enemy command, a monster-transformed caster, a clip the unit lacks after stock's attach),
-+        //   `guarded` (impacts the call-site guards refused: lethal, revive, hidden, self-cast with a DmgMot, a unit not free to
-+        //   move -- frozen, a slave part,
-+        //   bi.disappear --, a caster acting in a replay, the end, the run-away hold, an abort-all or a Leave -- nothing spent; an
-+        //   id-keyed impact refused only for its caster's replay is DEFERRED until that replay ends and counted when it decides, or
-+        //   here when it is dropped: a newer replay's turn, stale, the teardown),
-+        //   `backlog` (impacts drained in a backlog Update: no clip, the key spent), `collapsed` (clips overwritten by a later one on the
-+        //   same actor in the same frame -- not in `clips`), `parse_failed` (enemy sequences that could not be parsed, played as
-+        //   nothing) and `last` (the last clip written: `actor` (the caster's wire slot), `clip` (the clip name), `cmd`, `sub`,
-+        //   `keyed_by` ("id" | "caster"), `kind` ("attack" | "magic" | "item" | "enemy"), `id` (the action id; 0 = keyed by caster),
-+        //   `via` (the step: "arrival" | "late" | "queued" | "timeout" | a held release's reason, "declined" being the one that plays |
-+        //   "deferred": a deferred impact once its caster's replay ended),
-+        //   `ms` (battle ms of the write); null = none). Sentinels in AppendNetsync's catch line, inside its SECOND literal.
-+        private static void AppendActGuestFallback(StringBuilder sb)
-+        {
-+            sb.Append("\"fallback\":{");
-+            Bool(sb, "on", Memoria.Netsync.NetSyncDiorama.HarnessFallbackOn); sb.Append(",");
-+            Num(sb, "clips", Memoria.Netsync.NetSyncDiorama.HarnessFallbackClips); sb.Append(",");
-+            Num(sb, "deduped", Memoria.Netsync.NetSyncDiorama.HarnessFallbackDeduped); sb.Append(",");
-+            Num(sb, "covered", Memoria.Netsync.NetSyncDiorama.HarnessFallbackCovered); sb.Append(",");
-+            Num(sb, "none", Memoria.Netsync.NetSyncDiorama.HarnessFallbackNone); sb.Append(",");
-+            Num(sb, "guarded", Memoria.Netsync.NetSyncDiorama.HarnessFallbackGuarded); sb.Append(",");
-+            Num(sb, "backlog", Memoria.Netsync.NetSyncDiorama.HarnessFallbackBacklog); sb.Append(",");
-+            Num(sb, "collapsed", Memoria.Netsync.NetSyncDiorama.HarnessFallbackCollapsed); sb.Append(",");
-+            Num(sb, "parse_failed", Memoria.Netsync.NetSyncDiorama.HarnessFallbackParseFailed); sb.Append(",");
-+            Int32 factor, fcmd, fsub, fid, fms;
-+            String fclip, fkeyed, fkind, fvia;
-+            if (!Memoria.Netsync.NetSyncDiorama.HarnessFallbackLast(out factor, out fclip, out fcmd, out fsub, out fkeyed, out fkind, out fid,
-+                                                                   out fvia, out fms))
-+            {
-+                sb.Append("\"last\":null");
-+            }
-+            else
-+            {
-+                sb.Append("\"last\":{");
-+                Num(sb, "actor", factor); sb.Append(",");
-+                Str(sb, "clip", fclip); sb.Append(",");
-+                Num(sb, "cmd", fcmd); sb.Append(",");
-+                Num(sb, "sub", fsub); sb.Append(",");
-+                Str(sb, "keyed_by", fkeyed); sb.Append(",");
-+                Str(sb, "kind", fkind); sb.Append(",");
-+                Num(sb, "id", fid); sb.Append(",");
-+                Str(sb, "via", fvia); sb.Append(",");
-+                Num(sb, "ms", fms);
-+                sb.Append("}");
-+            }
-+            sb.Append("}");
-+        }
-+
-         // [ff9mapkit netsync B5] stage 5: `netsync.battle.end` -- the GUEST'S end presentation on its battle diorama
-         // (NetSyncDiorama.EndTick / InjectEnd, R8, the watchdogs; studies/battle-coop/B4-B5-DESIGN.md 5.3). Per diorama boot:
-         // reset by each boot, kept after the teardown until the next one.
+             // [ff9mapkit netsync s134] the death-attack grace, BEFORE the kill below (DeathStatusScript decides die_seq inside it):
+             // a lethal impact from a PLAYER caster on an AttackOnDeath enemy (audit amendment 8) -- never in a backlog drain

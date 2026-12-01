@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index dcef663..c41842f 100644
+index 5f1763c..5c98bc4 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -271,6 +271,7 @@
+@@ -277,6 +277,7 @@
      <Compile Include="Global\battle\BattleUI.cs" />
      <Compile Include="Global\battle\Result\BattleResult.cs" />
      <Compile Include="Global\battle\Result\BattleResultUI.cs" />
@@ -10,7 +10,7 @@ index dcef663..c41842f 100644
      <Compile Include="Global\battle_start_type_tags.cs" />
      <Compile Include="Global\BBGINFO.cs" />
      <Compile Include="Global\BetterList.cs" />
-@@ -1391,6 +1392,7 @@
+@@ -1400,6 +1401,7 @@
      <Compile Include="Memoria\Netsync\NetSyncRelay.cs" />
      <Compile Include="Memoria\Netsync\NetSyncBattle.cs" />
      <Compile Include="Memoria\Netsync\NetSyncBattle.StockMenu.cs" />
@@ -18,19 +18,6 @@ index dcef663..c41842f 100644
      <Compile Include="Memoria\Netsync\NetSyncVisitor.cs" />
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
-diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-index ce2bef8..f0cffb8 100644
---- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-+++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-@@ -10,7 +10,7 @@ using Memoria.Assets;
- using Memoria.Data;
- using Memoria.Scenes;
- 
--public class BattleResultUI : UIScene
-+public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage 4: partial -- BattleResultUI.Net.cs
- {
-     public override void Show(UIScene.SceneVoidDelegate afterFinished = null)
-     {
 diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs
 new file mode 100644
 index e69de29..8234585 100644
@@ -72,8 +59,21 @@ index e69de29..8234585 100644
 +        get { return (this.NetStateRaw & 0x7F) | (this.Loading ? 0x80 : 0); }
 +    }
 +}
+diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+index 2cbbeec..9848000 100644
+--- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
++++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+@@ -10,7 +10,7 @@ using Memoria.Assets;
+ using Memoria.Data;
+ using Memoria.Scenes;
+ 
+-public class BattleResultUI : UIScene
++public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage 4: partial -- BattleResultUI.Net.cs
+ {
+     public override void Show(UIScene.SceneVoidDelegate afterFinished = null)
+     {
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 6b17b66..4b40938 100644
+index 69cc1f0..f30269a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -81,6 +81,12 @@ namespace Memoria.Harness

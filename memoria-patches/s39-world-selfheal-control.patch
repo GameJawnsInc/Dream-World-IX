@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 539faae2..46d96fe7 100644
+index 86a4273..f66b8d6 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -3785,6 +3785,8 @@ public static class ff9
+@@ -3818,6 +3818,8 @@ public static class ff9
                  ff9.w_frameUpdateEvent();
                  if (ff9.GetControlChar())
                      ff9.w_moveActorPtr = ff9.GetControlChar();
@@ -11,7 +11,7 @@ index 539faae2..46d96fe7 100644
                  ff9.world.ActorList = ff9.GetActiveObjList();
                  break;
              case 1:
-@@ -4583,6 +4585,84 @@ public static class ff9
+@@ -4608,6 +4610,84 @@ public static class ff9
          WMPhysics.UseInfiniteRaycast = false;
      }
  
@@ -95,8 +95,8 @@ index 539faae2..46d96fe7 100644
 +
      public static void w_movementChrFixBug()
      {
-         WMActor wmactor = null;
-@@ -9825,6 +9905,12 @@ public static class ff9
+         WMActor playerActor = null;
+@@ -9660,6 +9740,12 @@ public static class ff9
  
      public static WMActor w_moveDummyCharacter;
  

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 5b2b237..7518262 100644
+index b01f46d..c023bd6 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1386,6 +1386,7 @@
+@@ -1395,6 +1395,7 @@
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDiorama.cs" />
@@ -11,36 +11,36 @@ index 5b2b237..7518262 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 79e76cf..95bc300 100644
+index c2ae595..730705f 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -1078,7 +1078,9 @@ public class EBin
+@@ -1042,7 +1042,9 @@ public class EBin
              case op_binary.B_KEYON: // B_KEYON = 79
              {
                  VoicePlayer.scriptRequestedButtonPress = true;
--                _v0 = (Mathf.Abs(EvaluateValueExpression() & ETb.KeyOn(Localization.CurrentSymbol == "JP")) <= 0) ? 0 : 1;
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & ETb.KeyOn(Localization.CurrentSymbol == "JP")) <= 0) ? 0 : 1;
 +                // [ff9mapkit netsync F1] a spectator guest's free-walk Confirm/Special never reaches
 +                // a script poll (stock loot/chest bodies); control-off reads pass (cutscene waits).
-+                _v0 = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
++                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
                  expr_Push_v0_Int24();
                  break;
              }
-@@ -1104,7 +1106,9 @@ public class EBin
+@@ -1066,7 +1068,9 @@ public class EBin
              }
              case op_binary.B_KEY:
              {
--                _v0 = (Mathf.Abs(EvaluateValueExpression() & ETb.GetInputs(Localization.CurrentSymbol == "JP")) <= 0) ? 0 : 1;
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & ETb.GetInputs(Localization.CurrentSymbol == "JP")) <= 0) ? 0 : 1;
 +                // [ff9mapkit netsync F1] same spectator mask as B_KEYON -- the held-state variant
 +                // (loot idioms use either; the mask covers both, B_KEYOFF stays vanilla).
-+                _v0 = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
++                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
                  expr_Push_v0_Int24();
                  break;
              }
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index e96f3d5..f134b74 100644
+index 0771b2f..63bef90 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -1007,7 +1007,22 @@ public partial class EventEngine
+@@ -988,7 +988,22 @@ public partial class EventEngine
              }
              case EBin.event_code_binary.MAPJUMP: // 0x2B, "Field", "Change the field scene",
              {
@@ -61,10 +61,10 @@ index e96f3d5..f134b74 100644
 +                if (Memoria.Netsync.NetSyncField.SpectatorField)
 +                    Memoria.Netsync.NetSyncClient.RedirectGuestFieldJump(ref mapJumpDest);
 +                this.SetNextMap(mapJumpDest);
-                 return 4;
+                 return EventEngine.FLOW_STATE_JUMP_FIELD;
              }
              case EBin.event_code_binary.CC: // 0x2C, "DefinePlayerCharacter", "Apply the player's control over the entry's object"
-@@ -2298,6 +2313,17 @@ public partial class EventEngine
+@@ -2283,6 +2298,17 @@ public partial class EventEngine
              {
                  UInt32 menuId = Convert.ToUInt32(this.getv1()); // arg1: menu type
                  UInt32 subId = Convert.ToUInt32(this.getv1()); // arg2: depends on the menu type. Naming Menu: character to name | Shop Menu: shop ID
@@ -83,10 +83,10 @@ index e96f3d5..f134b74 100644
                  {
                      CharacterId charId = this.chr2slot((Int32)subId);
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index 970219c..a56d24d 100644
+index 6752234..a9a9e87 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -66,6 +66,16 @@ public class EventCollision
+@@ -58,6 +58,16 @@ public class EventCollision
              Obj obj = instance.TreadQuad(po, 4);
              if (obj != null && EventCollision.IsQuadTalkable(po, obj))
              {
@@ -103,7 +103,7 @@ index 970219c..a56d24d 100644
                  if (interactInput == EventInput.Special && instance.Request(obj, 1, 8, false))
                  {
                      EventCollision.ClearPathFinding(po);
-@@ -95,6 +105,13 @@ public class EventCollision
+@@ -87,6 +97,13 @@ public class EventCollision
                  EventCollision.sSysAngle = EventCollision.CollisionAngle(po, obj);
                  if (EventCollision.sSysAngle > -1024 && EventCollision.sSysAngle < 1024)
                  {
@@ -199,10 +199,10 @@ index 8791529..f04d5ae 100644
          System.Array.Copy(_snapshot, g, System.Math.Min(_snapshot.Length, g.Length));
          _status = "flag state restored (Reload field to apply)";
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 5b87384..e74a468 100644
+index 1c59f45..bdeb2ef 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -172,6 +172,22 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -173,6 +173,22 @@ public class UIKeyTrigger : MonoBehaviour
                  Ff9mkDebugMenu.Toggle();
                  return;
              }
@@ -623,7 +623,7 @@ index 45c2e70..8d32cfd 100644
          {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 new file mode 100644
-index 0000000..3aa0a29
+index e69de29..daa7e76 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 @@ -0,0 +1,140 @@

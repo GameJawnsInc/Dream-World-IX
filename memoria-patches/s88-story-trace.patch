@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 0327d36..2731b88 100644
+index d09a94b..60597ed 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1379,6 +1379,7 @@
+@@ -1386,6 +1386,7 @@
      <Compile Include="Memoria\Test\Values\Unity\Vector3Message.cs" />
      <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
      <Compile Include="Memoria\Harness\HarnessAgent.cs" />
@@ -11,23 +11,23 @@ index 0327d36..2731b88 100644
      <Compile Include="Memoria\World\WorldMeshOverride.cs" />
      <Compile Include="Memoria\World\WorldDiscSpike.cs" />
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 4581f22..764a6f0 100644
+index 3529a69..da3ff38 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -192,6 +192,9 @@ public class EBin
-             if (_s2 == 0)
+@@ -194,6 +194,9 @@ public class EBin
+             if (_flowState == EventEngine.FLOW_STATE_EXEC)
              {
-                 Int32 a0 = s1.getByteIP();
+                 EBin.event_code_binary opcode = (EBin.event_code_binary)currentObject.getByteIP();
 +                // [ff9mapkit s88] the story trace's opcode-start latch: by the store, `ip` is mid-expression
 +                if (Memoria.Harness.StoryTrace.On)
-+                    Memoria.Harness.StoryTrace.LatchOp(s1);
-                 if (s1.sid == 1 || s1.sid == 0)
++                    Memoria.Harness.StoryTrace.LatchOp(currentObject);
+                 if (opcode > EBin.event_code_binary.PPRINTF)
                  {
-                 }
-@@ -485,7 +488,20 @@ public class EBin
+                     commandDefault();
+@@ -488,7 +491,20 @@ public class EBin
              varArrayIndex |= (varOperation >> 8) & 0xFF00;
          varCode |= varArrayIndex;
-         _s7.push(varCode);
+         _calcStack.push(varCode);
 -        SetVariableValue(value);
 +        // [ff9mapkit s88] the only non-script road into the store: the story trace records it as `cs`.
 +        // Off, the one static bool test; the local keeps the flag's clear paired with its set.
@@ -44,9 +44,9 @@ index 4581f22..764a6f0 100644
 +                Memoria.Harness.StoryTrace.InSetVarManually = false;
 +        }
          varCode |= encodeVarClass(VariableSource.Int26);
-         _s7.push(varCode);
+         _calcStack.push(varCode);
  
-@@ -1990,6 +2006,9 @@ public class EBin
+@@ -1924,6 +1940,9 @@ public class EBin
  
      public Int32 SetVariableValueInternal(Byte[] buffer, Int32 ofs, VariableType type, Int32 value, Int32 bufferOffset = 0)
      {
@@ -56,7 +56,7 @@ index 4581f22..764a6f0 100644
          switch (type)
          {
              case VariableType.SBit:
-@@ -2031,6 +2050,8 @@ public class EBin
+@@ -1965,6 +1984,8 @@ public class EBin
                  buffer[ofs + 1 + bufferOffset] = (Byte)((value >> 8) & 0xFF);
                  break;
          }
@@ -66,7 +66,7 @@ index 4581f22..764a6f0 100644
      }
  
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
-index 61bb10e..4945700 100644
+index 78ac5e3..570e470 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 @@ -10,6 +10,12 @@ public partial class EventEngine
@@ -83,7 +83,7 @@ index 61bb10e..4945700 100644
          VoicePlayer.scriptRequestedButtonPress = false;
          if (FF9StateSystem.Settings.IsNoEncounter)
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 34cabdb..505a7db 100644
+index 5f19417..ddb372a 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -2600,6 +2600,9 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -107,7 +107,7 @@ index 34cabdb..505a7db 100644
  
      // ---------------------------------------------------------------- helpers
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index f0967c1..0ef9497 100644
+index 55017bc..d82b999 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -17,6 +17,7 @@ using UnityEngine;
@@ -256,7 +256,7 @@ index f0967c1..0ef9497 100644
              sb.Append("\"held\":[");
 diff --git a/Assembly-CSharp/Memoria/Harness/StoryTrace.cs b/Assembly-CSharp/Memoria/Harness/StoryTrace.cs
 new file mode 100644
-index e69de29..873cabb 100644
+index e69de29..e327f40 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Harness/StoryTrace.cs
 @@ -0,0 +1,729 @@

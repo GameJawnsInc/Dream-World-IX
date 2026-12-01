@@ -1,5 +1,26 @@
+diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
+index da3ff38..6fe2e57 100644
+--- a/Assembly-CSharp/Global/EBin.cs
++++ b/Assembly-CSharp/Global/EBin.cs
+@@ -1777,6 +1777,16 @@ public class EBin
+         return result;
+     }
+ 
++    // [ff9mapkit s90] The harness's read of a script's `obj.f[3]` -- the facing byte a stock door gate compares
++    // with the exit bearing (`obj(250).f[3] SYSVAR[10] obj(250).f[0] B_MINUS ... B_ANGLE2 B_MINUS 255 B_AND`).
++    // It CALLS getvobj rather than re-deriving the byte, so the `player.face` HarnessAgent publishes is the value
++    // the gate reads, byte for byte: the same gMode branch, the same ConvertFloatAngleToFixedPoint, the same
++    // `>> 4 & 255`. Type 3 only reads -- no interpreter state (not even _v0) is touched.
++    public Int32 HarnessFacingByte(Obj obj)
++    {
++        return getvobj(obj, 3);
++    }
++
+     private static Int32 CastFloatToIntWithChecking(Single floatValue)
+     {
+         Int32 int1 = Mathf.FloorToInt(floatValue);
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 94e5e57..2c9536e 100644
+index c6f9ac8..73443ce 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -41,8 +41,9 @@ namespace Memoria.Harness
@@ -523,24 +544,3 @@ index 94e5e57..2c9536e 100644
              Num(sb, "floor", po != null ? po.activeFloor : -1); sb.Append(",");
              Num(sb, "tri", po != null ? po.activeTri : -1); sb.Append(",");
              // The uid the player's LAST talk targeted (Actor.listener) -- how a scenario learns an NPC's uid.
-diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 764a6f0..3aa94ae 100644
---- a/Assembly-CSharp/Global/EBin.cs
-+++ b/Assembly-CSharp/Global/EBin.cs
-@@ -1843,6 +1843,16 @@ public class EBin
-         return result;
-     }
- 
-+    // [ff9mapkit s90] The harness's read of a script's `obj.f[3]` -- the facing byte a stock door gate compares
-+    // with the exit bearing (`obj(250).f[3] SYSVAR[10] obj(250).f[0] B_MINUS ... B_ANGLE2 B_MINUS 255 B_AND`).
-+    // It CALLS getvobj rather than re-deriving the byte, so the `player.face` HarnessAgent publishes is the value
-+    // the gate reads, byte for byte: the same gMode branch, the same ConvertFloatAngleToFixedPoint, the same
-+    // `>> 4 & 255`. Type 3 only reads -- no interpreter state (not even _v0) is touched.
-+    public Int32 HarnessFacingByte(Obj obj)
-+    {
-+        return getvobj(obj, 3);
-+    }
-+
-     private static Int32 CastFloatToIntWithChecking(Single floatValue)
-     {
-         Int32 int1 = Mathf.FloorToInt(floatValue);

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 5d922a3c..c2b8ae50 100644
+index f09a551..52e1d18 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -2909,8 +2909,16 @@ public static class ff9
+@@ -2906,8 +2906,16 @@ public static class ff9
                  }
              }
          }

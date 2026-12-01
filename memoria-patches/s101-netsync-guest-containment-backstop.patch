@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/btl_cmd.cs b/Assembly-CSharp/Global/btl_cmd.cs
-index 207d64d..df88dba 100644
+index 806b62f..0a75908 100644
 --- a/Assembly-CSharp/Global/btl_cmd.cs
 +++ b/Assembly-CSharp/Global/btl_cmd.cs
 @@ -152,6 +152,13 @@ public class btl_cmd
@@ -16,6 +16,283 @@ index 207d64d..df88dba 100644
          if (btl_cmd.CheckUsingCommand(cmd))
              return;
          cmd.cmd_no = commandId;
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 76765c5..f25eccd 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -71,6 +71,11 @@ namespace Memoria.Harness
+         // (host / peer / menu -- see AppendNetsyncBattle) and the selftest verbs `netsync guestslots <mask>`,
+         // `netsync bcmd <hex>` and `netsync hostgates 1|0`. A driver checks for `netsync.battle` -- absent = an engine
+         // whose host advertises a Ready bit and takes commands outside the command phase.
++        // [ff9mapkit netsync B4] stage 2 (the guest containment backstop R9 + G2), also additive under 5:
++        // `netsync.battle.menu` gains `r9_refused`/`r9_total`/`r9_cmd`/`r9_site`/`guest_owned`/`contained`/
++        // `containment_off`, every `battle.units[]` entry gains `cmd_busy`, and the selftest verbs `netsync containment 1|0`
++        // and `netsync bctl <hex>` join. A driver checks for `netsync.battle.menu.r9_refused` -- absent = an engine whose
++        // diorama enqueues a player's command locally.
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1192,8 +1197,29 @@ namespace Memoria.Harness
+                             if (!Memoria.Netsync.NetSyncBattle.HarnessHostGates(Arg(s, 1, 1) != 0, out why))
+                                 throw new InvalidOperationException(why ?? "netsync hostgates refused");
+                             break;
++                        case "containment":
++                            // [ff9mapkit netsync B4] stage 2: the calibration lever -- `containment 0` = the pre-stage guest (a
++                            // diorama enqueues a player's cmd[0]/cmd[3] locally, no R9; IsGuestOwnedSlot follows the control
++                            // lane there, no G2), `containment 1` (default) = R9 + G2. Selftest role only; released on
++                            // disarm/fault/reset. `netsync.battle.menu.containment_off` reads it back.
++                            if (!Memoria.Netsync.NetSyncBattle.HarnessContainment(Arg(s, 1, 1) != 0, out why))
++                                throw new InvalidOperationException(why ?? "netsync containment refused");
++                            break;
++                        case "bctl":
++                        {
++                            // [ff9mapkit netsync B4] stage 2: `bctl <hex>` feeds a raw type-3 control frame through the REAL
++                            // ParseControl at once ("00 00" = a live guest, menu shut; "00 01" = menu open) -- it stamps the
++                            // control lane fresh for ~2.5 s, the input G2 overrides inside a diorama. Read the verdict off
++                            // `netsync.battle.menu.guest_owned`. Undone on disarm/fault/reset.
++                            Byte[] ctl = ArgHex(s, 1);
++                            if (ctl == null)
++                                throw new ArgumentOutOfRangeException("netsync bctl", "needs hex bytes, e.g. `netsync bctl 00 00`");
++                            if (!Memoria.Netsync.NetSyncBattle.HarnessControlFrame(ctl, out why))
++                                throw new InvalidOperationException(why ?? "netsync bctl refused");
++                            break;
++                        }
+                         default:
+-                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates)");
++                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates|containment|bctl)");
+                     }
+                     Block(2);
+                     break;
+@@ -2413,6 +2439,10 @@ namespace Memoria.Harness
+                     Bool(sb, "alive", Try(() => !unit.IsUnderStatus(Memoria.Data.BattleStatus.Death), false)); sb.Append(",");
+                     Bool(sb, "targetable", Try(() => unit.IsTargetable, false)); sb.Append(",");
+                     Num(sb, "level", Try(() => (Int32)unit.Level, -1)); sb.Append(",");
++                    // [ff9mapkit netsync B4] stage 2: bit i = the unit's cmd[i] is queued or executing (btl_cmd's own
++                    // CheckUsingCommand). Bit 0 = its main command is spent this turn; in a diorama a player's bit 0 or 3
++                    // set means a local enqueue got past R9 (re-simulation). -1 = unreadable.
++                    Num(sb, "cmd_busy", Try(() => CmdBusyMask(unit.Data), -1)); sb.Append(",");
+                     // A [Flags] ULONG with a bit at 63 -- published as a decimal STRING so nothing
+                     // downstream has to survive it arriving as a float.
+                     Str(sb, "status", Try(() => ((UInt64)unit.CurrentStatus).ToString(CultureInfo.InvariantCulture)));
+@@ -2426,6 +2456,19 @@ namespace Memoria.Harness
+             sb.Append("]");
+         }
+ 
++        // [ff9mapkit netsync B4] stage 2: `cmd_busy` -- bit i set while the unit's cmd[i] sits in the command queue or the
++        // executing list (btl_cmd.CheckUsingCommand, read-only: two short list walks per slot).
++        private static Int32 CmdBusyMask(BTL_DATA d)
++        {
++            Int32 mask = 0;
++            if (d == null || d.cmd == null)
++                return mask;
++            for (Int32 i = 0; i < d.cmd.Count && i < 8; i++)
++                if (d.cmd[i] != null && btl_cmd.CheckUsingCommand(d.cmd[i]))
++                    mask |= 1 << i;
++            return mask;
++        }
++
+         /// <summary>Drop FF9's bracketed text tags, leaving what a UILabel would actually draw.</summary>
+         private static String StripTags(String text)
+         {
+@@ -2560,7 +2603,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[]}}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false}}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -2695,6 +2738,13 @@ namespace Memoria.Harness
+         //   peer -- the battle view I parsed (the selftest loopback's own battle, or a real peer's): `live`, `seq`, `nonce`,
+         //     `caps` (its whole header flags byte), `ready_mask` (its Ready bits); -1 whenever the lane is not live;
+         //   menu -- `roster_slots` (the slots the parsed roster carries menus for; [] = no live lane or no roster).
++        // [ff9mapkit netsync B4] stage 2 adds to `menu` (the guest containment backstop): `r9_refused` (R9 refusals THIS
++        //     diorama boot -- reset by each boot, kept after teardown until the next one), `r9_total` (the process's
++        //     monotonic count: read deltas), `r9_cmd` (the last refused cmd_no this boot, -1 = none) and `r9_site` (the
++        //     caller chain that tried it, e.g. "BattleHUD.SendNetCommand < ..."; null = none), `guest_owned` (bit per
++        //     party slot IsGuestOwnedSlot reads true for right now -- what the local HUD skips; G2 holds it 0 inside a
++        //     diorama), `contained` (NetSyncDiorama.Active -- the predicate R9 and G2 key on) and `containment_off` (the
++        //     selftest calibration lever `containment 0`).
+         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
+         private static void AppendNetsyncBattle(StringBuilder sb)
+         {
+@@ -2718,7 +2768,14 @@ namespace Memoria.Harness
+             Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessPeerCaps); sb.Append(",");
+             Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessPeerReadyMask);
+             sb.Append("},\"menu\":{");
+-            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots());
++            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots()); sb.Append(",");
++            Num(sb, "r9_refused", Memoria.Netsync.NetSyncBattle.HarnessR9Refused); sb.Append(",");     // [ff9mapkit netsync B4] stage 2
++            Num(sb, "r9_total", Memoria.Netsync.NetSyncBattle.HarnessR9Total); sb.Append(",");
++            Num(sb, "r9_cmd", Memoria.Netsync.NetSyncBattle.HarnessR9Cmd); sb.Append(",");
++            Str(sb, "r9_site", Memoria.Netsync.NetSyncBattle.HarnessR9Site); sb.Append(",");
++            Num(sb, "guest_owned", Memoria.Netsync.NetSyncBattle.HarnessGuestOwnedMask); sb.Append(",");
++            Bool(sb, "contained", Memoria.Netsync.NetSyncBattle.HarnessContained); sb.Append(",");
++            Bool(sb, "containment_off", Memoria.Netsync.NetSyncBattle.HarnessContainmentOff);
+             sb.Append("}}");
+         }
+ 
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index e4a9f1c..4b95fc0 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -26,7 +26,10 @@ namespace Memoria.Netsync
+     // FAIL-SAFE LAWS (same as the ghost lane): everything is gated on Enabled + GuestSlots; the peer
+     // stale/disconnected -> RemoteMenuOpen decays in ~2.5s and the ready-loop skip stops (slots revert
+     // to local control); any exception is swallowed into a log line and the vanilla battle continues.
+-    public static class NetSyncBattle
++    //
++    // [ff9mapkit netsync B4] stage 2: PARTIAL -- the B4 guest stock-menu lane (studies/battle-coop/B4-B5-DESIGN.md
++    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on.
++    public static partial class NetSyncBattle
+     {
+         // --- config mirror (written by NetSyncClient on every config [re]load; main thread) ---
+         public static Boolean Enabled;      // [Netsync] Enabled
+@@ -125,6 +128,46 @@ namespace Memoria.Netsync
+             get { return !(BenchHostGatesOff && NetSyncClient.IsSelfTestRole); }
+         }
+ 
++        // [ff9mapkit netsync B4] stage 2 -- THE GUEST CONTAINMENT BACKSTOP (design 4.3 + 3.8 item 1): R9 at the head of
++        // btl_cmd.SetCommand refuses a player's cmd[0]/cmd[3] while the diorama is Active (NetSyncDiorama.RefuseLocalEnqueue
++        // decides and logs; this file keeps the ledger), and G2 reads IsGuestOwnedSlot false while Active (below). Inert in
++        // production today: nothing in a diorama fills the HUD's ReadyQueue yet (stage 3 does), so a refusal now means a
++        // missed site -- e.g. a seat-carried Berserk/Confuse, whose status script enqueues on cmd[0]. The receipt
++        // `r9_refused` is PER DIORAMA BOOT (reset by Boot, kept after teardown until the next boot); `r9_total` is the
++        // process's monotonic count.
++        private static Int32 _r9Refused;              // R9 refusals THIS diorama boot
++        private static Int32 _r9Total;                // ...this process (monotonic: read deltas)
++        private static Int32 _r9LastCmd = -1;         // the last refused cmd_no this boot (-1 = none)
++        private static String _r9LastSite;            // ...and the caller chain that tried it (null = none)
++        private static Boolean _benchControlStamped;  // a harness `bctl` frame stamped the control lane (undone on release)
++        // SELFTEST CALIBRATION LEVER (harness `netsync containment 0`; cleared by every harness release through
++        // HarnessReleaseBench): true = the pre-stage behaviour -- no R9 refusal, no G2 -- so this stage's bench goes red on
++        // the very DLL it proves. Read only through ContainmentOn, which also needs the selftest role: a lever stranded
++        // across an ini edit can never uncontain a production diorama.
++        public static Boolean BenchContainmentOff;
++        internal static Boolean ContainmentOn
++        {
++            get { return !(BenchContainmentOff && NetSyncClient.IsSelfTestRole); }
++        }
++
++        // R9's ledger (NetSyncDiorama.NoteRefusedEnqueue, main thread): counts one refusal, returns this boot's count.
++        internal static Int32 NoteR9Refusal(Int32 cmdNo, String site)
++        {
++            _r9Refused++;
++            _r9Total++;
++            _r9LastCmd = cmdNo;
++            _r9LastSite = site;
++            return _r9Refused;
++        }
++
++        // Every diorama Boot: the per-boot receipt starts at zero (the process total keeps counting).
++        internal static void NoteDioramaBoot()
++        {
++            _r9Refused = 0;
++            _r9LastCmd = -1;
++            _r9LastSite = null;
++        }
++
+         // ================================================================== incoming (the peer's battle)
+         private sealed class UnitView
+         {
+@@ -250,6 +293,13 @@ namespace Memoria.Netsync
+         {
+             if (!Enabled || GuestSlots == 0 || slot < 0 || slot >= 4 || (GuestSlots & (1 << slot)) == 0)
+                 return false;
++            // [ff9mapkit netsync B4] stage 2 -- G2: "guest-owned" is a HOST concept (a slot a remote player commands in MY
++            // battle). Inside a diorama this machine is the guest and the battle is a picture of the host's, so no slot
++            // is ever guest-owned there. On a two-machine guest this already read false (_assistTick is stamped only by a
++            // host's ParseControl, which a Booted machine never runs); the selftest loopback is the one way it could read
++            // true, and it would make the diorama HUD skip the very slot the stage-3 bench opens (BattleHUD ready loop).
++            if (NetSyncDiorama.Active && ContainmentOn)
++                return false;
+             return (Environment.TickCount - _assistTick) < MenuStaleMs;
+         }
+ 
+@@ -2040,6 +2090,82 @@ namespace Memoria.Netsync
+                 Log.Message("[NetSync] harness: " + _loopCommands.Count + " parked loopback command frame(s) discarded on release");
+                 _loopCommands.Clear();
+             }
++            // [ff9mapkit netsync B4] stage 2: the containment lever back on, and a `bctl` stamp undone at once (it would
++            // decay in MenuStaleMs anyway; a selftest own battle re-stamps on its next pump tick, as it always does).
++            if (BenchContainmentOff)
++                Log.Message("[NetSync] harness: diorama containment (R9 + G2) back ON (released with the harness)");
++            BenchContainmentOff = false;
++            if (_benchControlStamped)
++            {
++                _benchControlStamped = false;
++                _remoteMenuFlag = false;
++                _assistTick = Environment.TickCount - 60000;   // "long ago", never MinValue (see the declaration)
++            }
++        }
++
++        // ============================================================================ harness surface (B4 stage 2)
++        // [ff9mapkit netsync B4] stage 2 -- the containment backstop's harness keys (`netsync.battle.menu`) and verbs.
++        // Read-only, main-thread, never throw.
++        public static Int32 HarnessR9Refused { get { return _r9Refused; } }
++        public static Int32 HarnessR9Total { get { return _r9Total; } }
++        public static Int32 HarnessR9Cmd { get { return _r9LastCmd; } }
++        public static String HarnessR9Site { get { return _r9LastSite; } }
++        public static Boolean HarnessContainmentOff { get { return !ContainmentOn; } }
++        public static Boolean HarnessContained { get { return NetSyncDiorama.Active; } }
++
++        // The party slots IsGuestOwnedSlot answers true for right now, bit per slot -- what the local HUD skips (G2: 0
++        // inside a diorama while containment is on, whatever the control lane says).
++        public static Int32 HarnessGuestOwnedMask
++        {
++            get
++            {
++                Int32 m = 0;
++                for (Int32 s = 0; s < 4; s++)
++                    if (IsGuestOwnedSlot(s))
++                        m |= 1 << s;
++                return m;
++            }
++        }
++
++        // `netsync containment 1|0`: the stage's calibration lever (see BenchContainmentOff). Selftest role only.
++        public static Boolean HarnessContainment(Boolean on, out String why)
++        {
++            why = null;
++            if (!NetSyncClient.IsSelfTestRole)
++            {
++                why = "netsync containment: needs the selftest role (netsync selftest 1)";
++                return false;
++            }
++            BenchContainmentOff = !on;
++            Log.Message("[NetSync] harness: diorama containment (R9 + G2) " + (on ? "ON"
++                        : "OFF -- CALIBRATION: the pre-stage guest (a diorama enqueues a player's cmd[0]/cmd[3] locally, and "
++                          + "IsGuestOwnedSlot follows the control lane there)"));
++            return true;
++        }
++
++        // `netsync bctl <hex>`: a raw type-3 control frame ([0][menuOpen]) through the REAL ParseControl, at once -- the
++        // control lane a host reads from its guest, minus the socket. A valid frame stamps the lane fresh for MenuStaleMs
++        // (_assistTick), which is the one input G2 overrides: inside a selftest diorama `guest_owned` must still read 0.
++        // Unvalidated on purpose (a malformed frame is ParseControl's to refuse: it clears the menu flag, stamps nothing).
++        // A selftest own battle overwrites it on its next pump tick (SelfTestPump parses its own loopback frame every
++        // tick). Undone by every harness release.
++        public static Boolean HarnessControlFrame(Byte[] frame, out String why)
++        {
++            why = null;
++            if (!Enabled || !NetSyncClient.IsSelfTestRole)
++                why = "netsync bctl: needs the selftest role (netsync selftest 1)";
++            else if (frame == null || frame.Length == 0 || frame.Length > 64)
++                why = "netsync bctl: needs 1..64 bytes of hex (a control frame is 2: 00 <menuOpen 0|1>)";
++            if (why != null)
++                return false;
++            Boolean valid = frame.Length >= 2 && frame[0] == 0;   // ParseControl's own acceptance test
++            ParseControl(frame);
++            _benchControlStamped = true;
++            Log.Message("[NetSync] harness: control frame [" + BitConverter.ToString(frame).Replace('-', ' ')
++                        + "] through ParseControl -> " + (valid ? "the lane is FRESH" : "refused (lane not stamped)")
++                        + ", menu " + (_remoteMenuFlag ? "open" : "shut") + "; guest_owned=0x"
++                        + HarnessGuestOwnedMask.ToString("X") + (NetSyncDiorama.Active ? " (inside the diorama)" : ""));
++            return true;
+         }
+ 
+         // ============================================================================ the assist panel
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index 314f0fe..1986a0f 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
@@ -215,280 +492,3 @@ index 314f0fe..1986a0f 100644
              }
              catch (Exception ex)
              {
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index e4a9f1c..4b95fc0 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -26,7 +26,10 @@ namespace Memoria.Netsync
-     // FAIL-SAFE LAWS (same as the ghost lane): everything is gated on Enabled + GuestSlots; the peer
-     // stale/disconnected -> RemoteMenuOpen decays in ~2.5s and the ready-loop skip stops (slots revert
-     // to local control); any exception is swallowed into a log line and the vanilla battle continues.
--    public static class NetSyncBattle
-+    //
-+    // [ff9mapkit netsync B4] stage 2: PARTIAL -- the B4 guest stock-menu lane (studies/battle-coop/B4-B5-DESIGN.md
-+    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on.
-+    public static partial class NetSyncBattle
-     {
-         // --- config mirror (written by NetSyncClient on every config [re]load; main thread) ---
-         public static Boolean Enabled;      // [Netsync] Enabled
-@@ -125,6 +128,46 @@ namespace Memoria.Netsync
-             get { return !(BenchHostGatesOff && NetSyncClient.IsSelfTestRole); }
-         }
- 
-+        // [ff9mapkit netsync B4] stage 2 -- THE GUEST CONTAINMENT BACKSTOP (design 4.3 + 3.8 item 1): R9 at the head of
-+        // btl_cmd.SetCommand refuses a player's cmd[0]/cmd[3] while the diorama is Active (NetSyncDiorama.RefuseLocalEnqueue
-+        // decides and logs; this file keeps the ledger), and G2 reads IsGuestOwnedSlot false while Active (below). Inert in
-+        // production today: nothing in a diorama fills the HUD's ReadyQueue yet (stage 3 does), so a refusal now means a
-+        // missed site -- e.g. a seat-carried Berserk/Confuse, whose status script enqueues on cmd[0]. The receipt
-+        // `r9_refused` is PER DIORAMA BOOT (reset by Boot, kept after teardown until the next boot); `r9_total` is the
-+        // process's monotonic count.
-+        private static Int32 _r9Refused;              // R9 refusals THIS diorama boot
-+        private static Int32 _r9Total;                // ...this process (monotonic: read deltas)
-+        private static Int32 _r9LastCmd = -1;         // the last refused cmd_no this boot (-1 = none)
-+        private static String _r9LastSite;            // ...and the caller chain that tried it (null = none)
-+        private static Boolean _benchControlStamped;  // a harness `bctl` frame stamped the control lane (undone on release)
-+        // SELFTEST CALIBRATION LEVER (harness `netsync containment 0`; cleared by every harness release through
-+        // HarnessReleaseBench): true = the pre-stage behaviour -- no R9 refusal, no G2 -- so this stage's bench goes red on
-+        // the very DLL it proves. Read only through ContainmentOn, which also needs the selftest role: a lever stranded
-+        // across an ini edit can never uncontain a production diorama.
-+        public static Boolean BenchContainmentOff;
-+        internal static Boolean ContainmentOn
-+        {
-+            get { return !(BenchContainmentOff && NetSyncClient.IsSelfTestRole); }
-+        }
-+
-+        // R9's ledger (NetSyncDiorama.NoteRefusedEnqueue, main thread): counts one refusal, returns this boot's count.
-+        internal static Int32 NoteR9Refusal(Int32 cmdNo, String site)
-+        {
-+            _r9Refused++;
-+            _r9Total++;
-+            _r9LastCmd = cmdNo;
-+            _r9LastSite = site;
-+            return _r9Refused;
-+        }
-+
-+        // Every diorama Boot: the per-boot receipt starts at zero (the process total keeps counting).
-+        internal static void NoteDioramaBoot()
-+        {
-+            _r9Refused = 0;
-+            _r9LastCmd = -1;
-+            _r9LastSite = null;
-+        }
-+
-         // ================================================================== incoming (the peer's battle)
-         private sealed class UnitView
-         {
-@@ -250,6 +293,13 @@ namespace Memoria.Netsync
-         {
-             if (!Enabled || GuestSlots == 0 || slot < 0 || slot >= 4 || (GuestSlots & (1 << slot)) == 0)
-                 return false;
-+            // [ff9mapkit netsync B4] stage 2 -- G2: "guest-owned" is a HOST concept (a slot a remote player commands in MY
-+            // battle). Inside a diorama this machine is the guest and the battle is a picture of the host's, so no slot
-+            // is ever guest-owned there. On a two-machine guest this already read false (_assistTick is stamped only by a
-+            // host's ParseControl, which a Booted machine never runs); the selftest loopback is the one way it could read
-+            // true, and it would make the diorama HUD skip the very slot the stage-3 bench opens (BattleHUD ready loop).
-+            if (NetSyncDiorama.Active && ContainmentOn)
-+                return false;
-             return (Environment.TickCount - _assistTick) < MenuStaleMs;
-         }
- 
-@@ -2040,6 +2090,82 @@ namespace Memoria.Netsync
-                 Log.Message("[NetSync] harness: " + _loopCommands.Count + " parked loopback command frame(s) discarded on release");
-                 _loopCommands.Clear();
-             }
-+            // [ff9mapkit netsync B4] stage 2: the containment lever back on, and a `bctl` stamp undone at once (it would
-+            // decay in MenuStaleMs anyway; a selftest own battle re-stamps on its next pump tick, as it always does).
-+            if (BenchContainmentOff)
-+                Log.Message("[NetSync] harness: diorama containment (R9 + G2) back ON (released with the harness)");
-+            BenchContainmentOff = false;
-+            if (_benchControlStamped)
-+            {
-+                _benchControlStamped = false;
-+                _remoteMenuFlag = false;
-+                _assistTick = Environment.TickCount - 60000;   // "long ago", never MinValue (see the declaration)
-+            }
-+        }
-+
-+        // ============================================================================ harness surface (B4 stage 2)
-+        // [ff9mapkit netsync B4] stage 2 -- the containment backstop's harness keys (`netsync.battle.menu`) and verbs.
-+        // Read-only, main-thread, never throw.
-+        public static Int32 HarnessR9Refused { get { return _r9Refused; } }
-+        public static Int32 HarnessR9Total { get { return _r9Total; } }
-+        public static Int32 HarnessR9Cmd { get { return _r9LastCmd; } }
-+        public static String HarnessR9Site { get { return _r9LastSite; } }
-+        public static Boolean HarnessContainmentOff { get { return !ContainmentOn; } }
-+        public static Boolean HarnessContained { get { return NetSyncDiorama.Active; } }
-+
-+        // The party slots IsGuestOwnedSlot answers true for right now, bit per slot -- what the local HUD skips (G2: 0
-+        // inside a diorama while containment is on, whatever the control lane says).
-+        public static Int32 HarnessGuestOwnedMask
-+        {
-+            get
-+            {
-+                Int32 m = 0;
-+                for (Int32 s = 0; s < 4; s++)
-+                    if (IsGuestOwnedSlot(s))
-+                        m |= 1 << s;
-+                return m;
-+            }
-+        }
-+
-+        // `netsync containment 1|0`: the stage's calibration lever (see BenchContainmentOff). Selftest role only.
-+        public static Boolean HarnessContainment(Boolean on, out String why)
-+        {
-+            why = null;
-+            if (!NetSyncClient.IsSelfTestRole)
-+            {
-+                why = "netsync containment: needs the selftest role (netsync selftest 1)";
-+                return false;
-+            }
-+            BenchContainmentOff = !on;
-+            Log.Message("[NetSync] harness: diorama containment (R9 + G2) " + (on ? "ON"
-+                        : "OFF -- CALIBRATION: the pre-stage guest (a diorama enqueues a player's cmd[0]/cmd[3] locally, and "
-+                          + "IsGuestOwnedSlot follows the control lane there)"));
-+            return true;
-+        }
-+
-+        // `netsync bctl <hex>`: a raw type-3 control frame ([0][menuOpen]) through the REAL ParseControl, at once -- the
-+        // control lane a host reads from its guest, minus the socket. A valid frame stamps the lane fresh for MenuStaleMs
-+        // (_assistTick), which is the one input G2 overrides: inside a selftest diorama `guest_owned` must still read 0.
-+        // Unvalidated on purpose (a malformed frame is ParseControl's to refuse: it clears the menu flag, stamps nothing).
-+        // A selftest own battle overwrites it on its next pump tick (SelfTestPump parses its own loopback frame every
-+        // tick). Undone by every harness release.
-+        public static Boolean HarnessControlFrame(Byte[] frame, out String why)
-+        {
-+            why = null;
-+            if (!Enabled || !NetSyncClient.IsSelfTestRole)
-+                why = "netsync bctl: needs the selftest role (netsync selftest 1)";
-+            else if (frame == null || frame.Length == 0 || frame.Length > 64)
-+                why = "netsync bctl: needs 1..64 bytes of hex (a control frame is 2: 00 <menuOpen 0|1>)";
-+            if (why != null)
-+                return false;
-+            Boolean valid = frame.Length >= 2 && frame[0] == 0;   // ParseControl's own acceptance test
-+            ParseControl(frame);
-+            _benchControlStamped = true;
-+            Log.Message("[NetSync] harness: control frame [" + BitConverter.ToString(frame).Replace('-', ' ')
-+                        + "] through ParseControl -> " + (valid ? "the lane is FRESH" : "refused (lane not stamped)")
-+                        + ", menu " + (_remoteMenuFlag ? "open" : "shut") + "; guest_owned=0x"
-+                        + HarnessGuestOwnedMask.ToString("X") + (NetSyncDiorama.Active ? " (inside the diorama)" : ""));
-+            return true;
-         }
- 
-         // ============================================================================ the assist panel
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index af800ae..bcd8a84 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -71,6 +71,11 @@ namespace Memoria.Harness
-         // (host / peer / menu -- see AppendNetsyncBattle) and the selftest verbs `netsync guestslots <mask>`,
-         // `netsync bcmd <hex>` and `netsync hostgates 1|0`. A driver checks for `netsync.battle` -- absent = an engine
-         // whose host advertises a Ready bit and takes commands outside the command phase.
-+        // [ff9mapkit netsync B4] stage 2 (the guest containment backstop R9 + G2), also additive under 5:
-+        // `netsync.battle.menu` gains `r9_refused`/`r9_total`/`r9_cmd`/`r9_site`/`guest_owned`/`contained`/
-+        // `containment_off`, every `battle.units[]` entry gains `cmd_busy`, and the selftest verbs `netsync containment 1|0`
-+        // and `netsync bctl <hex>` join. A driver checks for `netsync.battle.menu.r9_refused` -- absent = an engine whose
-+        // diorama enqueues a player's command locally.
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1192,8 +1197,29 @@ namespace Memoria.Harness
-                             if (!Memoria.Netsync.NetSyncBattle.HarnessHostGates(Arg(s, 1, 1) != 0, out why))
-                                 throw new InvalidOperationException(why ?? "netsync hostgates refused");
-                             break;
-+                        case "containment":
-+                            // [ff9mapkit netsync B4] stage 2: the calibration lever -- `containment 0` = the pre-stage guest (a
-+                            // diorama enqueues a player's cmd[0]/cmd[3] locally, no R9; IsGuestOwnedSlot follows the control
-+                            // lane there, no G2), `containment 1` (default) = R9 + G2. Selftest role only; released on
-+                            // disarm/fault/reset. `netsync.battle.menu.containment_off` reads it back.
-+                            if (!Memoria.Netsync.NetSyncBattle.HarnessContainment(Arg(s, 1, 1) != 0, out why))
-+                                throw new InvalidOperationException(why ?? "netsync containment refused");
-+                            break;
-+                        case "bctl":
-+                        {
-+                            // [ff9mapkit netsync B4] stage 2: `bctl <hex>` feeds a raw type-3 control frame through the REAL
-+                            // ParseControl at once ("00 00" = a live guest, menu shut; "00 01" = menu open) -- it stamps the
-+                            // control lane fresh for ~2.5 s, the input G2 overrides inside a diorama. Read the verdict off
-+                            // `netsync.battle.menu.guest_owned`. Undone on disarm/fault/reset.
-+                            Byte[] ctl = ArgHex(s, 1);
-+                            if (ctl == null)
-+                                throw new ArgumentOutOfRangeException("netsync bctl", "needs hex bytes, e.g. `netsync bctl 00 00`");
-+                            if (!Memoria.Netsync.NetSyncBattle.HarnessControlFrame(ctl, out why))
-+                                throw new InvalidOperationException(why ?? "netsync bctl refused");
-+                            break;
-+                        }
-                         default:
--                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates)");
-+                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates|containment|bctl)");
-                     }
-                     Block(2);
-                     break;
-@@ -2413,6 +2439,10 @@ namespace Memoria.Harness
-                     Bool(sb, "alive", Try(() => !unit.IsUnderStatus(Memoria.Data.BattleStatus.Death), false)); sb.Append(",");
-                     Bool(sb, "targetable", Try(() => unit.IsTargetable, false)); sb.Append(",");
-                     Num(sb, "level", Try(() => (Int32)unit.Level, -1)); sb.Append(",");
-+                    // [ff9mapkit netsync B4] stage 2: bit i = the unit's cmd[i] is queued or executing (btl_cmd's own
-+                    // CheckUsingCommand). Bit 0 = its main command is spent this turn; in a diorama a player's bit 0 or 3
-+                    // set means a local enqueue got past R9 (re-simulation). -1 = unreadable.
-+                    Num(sb, "cmd_busy", Try(() => CmdBusyMask(unit.Data), -1)); sb.Append(",");
-                     // A [Flags] ULONG with a bit at 63 -- published as a decimal STRING so nothing
-                     // downstream has to survive it arriving as a float.
-                     Str(sb, "status", Try(() => ((UInt64)unit.CurrentStatus).ToString(CultureInfo.InvariantCulture)));
-@@ -2426,6 +2456,19 @@ namespace Memoria.Harness
-             sb.Append("]");
-         }
- 
-+        // [ff9mapkit netsync B4] stage 2: `cmd_busy` -- bit i set while the unit's cmd[i] sits in the command queue or the
-+        // executing list (btl_cmd.CheckUsingCommand, read-only: two short list walks per slot).
-+        private static Int32 CmdBusyMask(BTL_DATA d)
-+        {
-+            Int32 mask = 0;
-+            if (d == null || d.cmd == null)
-+                return mask;
-+            for (Int32 i = 0; i < d.cmd.Count && i < 8; i++)
-+                if (d.cmd[i] != null && btl_cmd.CheckUsingCommand(d.cmd[i]))
-+                    mask |= 1 << i;
-+            return mask;
-+        }
-+
-         /// <summary>Drop FF9's bracketed text tags, leaving what a UILabel would actually draw.</summary>
-         private static String StripTags(String text)
-         {
-@@ -2560,7 +2603,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[]}}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -2695,6 +2738,13 @@ namespace Memoria.Harness
-         //   peer -- the battle view I parsed (the selftest loopback's own battle, or a real peer's): `live`, `seq`, `nonce`,
-         //     `caps` (its whole header flags byte), `ready_mask` (its Ready bits); -1 whenever the lane is not live;
-         //   menu -- `roster_slots` (the slots the parsed roster carries menus for; [] = no live lane or no roster).
-+        // [ff9mapkit netsync B4] stage 2 adds to `menu` (the guest containment backstop): `r9_refused` (R9 refusals THIS
-+        //     diorama boot -- reset by each boot, kept after teardown until the next one), `r9_total` (the process's
-+        //     monotonic count: read deltas), `r9_cmd` (the last refused cmd_no this boot, -1 = none) and `r9_site` (the
-+        //     caller chain that tried it, e.g. "BattleHUD.SendNetCommand < ..."; null = none), `guest_owned` (bit per
-+        //     party slot IsGuestOwnedSlot reads true for right now -- what the local HUD skips; G2 holds it 0 inside a
-+        //     diorama), `contained` (NetSyncDiorama.Active -- the predicate R9 and G2 key on) and `containment_off` (the
-+        //     selftest calibration lever `containment 0`).
-         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
-         private static void AppendNetsyncBattle(StringBuilder sb)
-         {
-@@ -2718,7 +2768,14 @@ namespace Memoria.Harness
-             Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessPeerCaps); sb.Append(",");
-             Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessPeerReadyMask);
-             sb.Append("},\"menu\":{");
--            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots());
-+            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots()); sb.Append(",");
-+            Num(sb, "r9_refused", Memoria.Netsync.NetSyncBattle.HarnessR9Refused); sb.Append(",");     // [ff9mapkit netsync B4] stage 2
-+            Num(sb, "r9_total", Memoria.Netsync.NetSyncBattle.HarnessR9Total); sb.Append(",");
-+            Num(sb, "r9_cmd", Memoria.Netsync.NetSyncBattle.HarnessR9Cmd); sb.Append(",");
-+            Str(sb, "r9_site", Memoria.Netsync.NetSyncBattle.HarnessR9Site); sb.Append(",");
-+            Num(sb, "guest_owned", Memoria.Netsync.NetSyncBattle.HarnessGuestOwnedMask); sb.Append(",");
-+            Bool(sb, "contained", Memoria.Netsync.NetSyncBattle.HarnessContained); sb.Append(",");
-+            Bool(sb, "containment_off", Memoria.Netsync.NetSyncBattle.HarnessContainmentOff);
-             sb.Append("}}");
-         }
- 

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 8c1ce87..f8f4be0 100644
+index f42af95..d66cc39 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -507,6 +507,7 @@
+@@ -515,6 +515,7 @@
      <Compile Include="Memoria\Battle\SFX\SFXDataCamera.cs" />
      <Compile Include="Memoria\Battle\SFX\SFXDataMesh.cs" />
      <Compile Include="Memoria\Battle\SFX\SFXDataMeshConverter.cs" />
@@ -11,7 +11,7 @@ index 8c1ce87..f8f4be0 100644
      <Compile Include="Memoria\Configuration\Access\Mod.cs" />
      <Compile Include="Memoria\Configuration\Access\Cheats.cs" />
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
-index fe81a2f..f032b59 100644
+index fdf8699..67b1206 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataCamera.cs
 @@ -544,6 +544,8 @@ public class SFXDataCamera
@@ -24,7 +24,7 @@ index fe81a2f..f032b59 100644
          else if (SFXDataCamera.currentCameraEngine == CameraEngine.SFX_DATA_CAMERA)
          {
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-index 11348c6..dbfa4c2 100644
+index 3981815..a816bcb 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
 @@ -638,6 +638,8 @@ public abstract class SFXDataMesh
@@ -38,7 +38,7 @@ index 11348c6..dbfa4c2 100644
                  if (SFXRender.commandBuffer[i] is SFXMesh)
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 new file mode 100644
-index 0000000..e033a7a
+index e69de29..f8b6d2c 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 @@ -0,0 +1,156 @@

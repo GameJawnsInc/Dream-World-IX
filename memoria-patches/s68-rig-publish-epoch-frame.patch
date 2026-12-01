@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
-index f9b4683e..6dc73a05 100644
+index 8234ade..78ac5e3 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 @@ -183,21 +183,49 @@ public partial class EventEngine

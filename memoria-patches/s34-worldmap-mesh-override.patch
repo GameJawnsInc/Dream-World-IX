@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-index 75cf50e5..251ecafb 100644
+index 6657852..555ffa1 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 +++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 @@ -494,7 +494,17 @@ public class WMWorld : Singleton<WMWorld>
@@ -200,7 +200,7 @@ index 75cf50e5..251ecafb 100644
      private GlobalFog _globalFog;
 diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
 new file mode 100644
-index 00000000..004e7080
+index e69de29..e3f6001 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
 @@ -0,0 +1,223 @@

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 62fb585..8e18e65 100644
+index 6dd1bfc..acb1542 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -636,6 +636,7 @@
+@@ -644,6 +644,7 @@
      <Compile Include="Memoria\Assets\Text\AudioResources.cs" />
      <Compile Include="Memoria\Data\Items\IdMap.cs" />
      <Compile Include="Memoria\Data\Items\ItemDefence.cs" />
@@ -12,7 +12,7 @@ index 62fb585..8e18e65 100644
      <Compile Include="Global\Dialog\DialogManager.cs" />
 diff --git a/Assembly-CSharp/Global/JournalUI.cs b/Assembly-CSharp/Global/JournalUI.cs
 new file mode 100644
-index 0000000..1d90b6f
+index e69de29..1d90b6f 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Global/JournalUI.cs
 @@ -0,0 +1,174 @@
@@ -191,7 +191,7 @@ index 0000000..1d90b6f
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
-index e02d8af..6bbc666 100644
+index bde089d..09fdfc2 100644
 --- a/Assembly-CSharp/Global/MainMenuUI.cs
 +++ b/Assembly-CSharp/Global/MainMenuUI.cs
 @@ -212,7 +212,12 @@ public class MainMenuUI : UIScene
@@ -208,7 +208,7 @@ index e02d8af..6bbc666 100644
                                  base.Loading = true;
                              });
                              break;
-@@ -774,14 +779,18 @@ public class MainMenuUI : UIScene
+@@ -776,14 +781,18 @@ public class MainMenuUI : UIScene
          // Folklore -> Config). Gated on Memoria.ini [Folklore] Enabled; absent = vanilla bytes-for-
          // bytes behavior. The generalized manual layout loop replaces the Party block's hardcoded
          // 8-row walk whenever Folklore is present (the UITable is disabled; there is NO auto-reflow).
@@ -231,7 +231,7 @@ index e02d8af..6bbc666 100644
              this.FolkloreSubMenu.transform.parent = folkloreTable.transform;
              this.ConfigSubMenu.transform.parent = folkloreTable.transform;
 diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
-index 21b6f20..59d9006 100644
+index d5fff08..d1408e3 100644
 --- a/Assembly-CSharp/Global/UI/UIManager.cs
 +++ b/Assembly-CSharp/Global/UI/UIManager.cs
 @@ -156,6 +156,8 @@ public class UIManager : PersistenSingleton<UIManager>

@@ -1,7 +1,116 @@
+diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+index 91d2669..c022406 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+@@ -1160,7 +1160,24 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             Memoria.Prime.Log.Message("[PathD s71] synthetic WorldDisc spike " + (Memoria.World.WorldDiscSpike.Active ? "ARMED" : "disarmed"));
+         }
+         GUILayout.EndHorizontal();
+-        GUILayout.Label("Builds 480 all-sea WMBlocks from scratch. Expect an ocean containing ONLY the reclaimed cells that already have loose Terrain.ff9mesh overrides — that is the success picture, not a bug.", _hint);
++        // [ff9mapkit s75] BLANK vs CLONE, and the mist switch. Clone copies the STOCK world's per-cell flags onto
++        // the synthetic grid, so the stock map renders while its per-cell overrides still resolve through Path D's
++        // OWN namespace (s74) -- i.e. a stock world becomes reshapeable without touching the real disc.
++        GUILayout.BeginHorizontal();
++        if (GUILayout.Button((Memoria.World.WorldDiscSpike.CloneStockWorld ? "[x]  " : "[  ]  ") + "clone the stock world (else blank ocean)", _toggleBtn, GUILayout.ExpandWidth(false)))
++        {
++            Memoria.World.WorldDiscSpike.CloneStockWorld = !Memoria.World.WorldDiscSpike.CloneStockWorld;
++            Memoria.Prime.Log.Message("[PathD s75] synthetic disc mode -> " + (Memoria.World.WorldDiscSpike.CloneStockWorld ? "CLONE" : "BLANK"));
++        }
++        GUILayout.EndHorizontal();
++        GUILayout.BeginHorizontal();
++        if (GUILayout.Button((Memoria.World.WorldDiscSpike.SuppressMist ? "[x]  " : "[  ]  ") + "mist OFF on the synthetic world", _toggleBtn, GUILayout.ExpandWidth(false)))
++        {
++            Memoria.World.WorldDiscSpike.SuppressMist = !Memoria.World.WorldDiscSpike.SuppressMist;
++            Memoria.Prime.Log.Message("[PathD s75] synthetic-world mist -> " + (Memoria.World.WorldDiscSpike.SuppressMist ? "OFF" : "on"));
++        }
++        GUILayout.EndHorizontal();
++        GUILayout.Label("BLANK builds 480 all-sea cells. CLONE copies the stock world's flags, so it renders the real map but reads its cell overrides from Path D's own namespace — reshape a stock world without touching it. Mist-off also swaps each zone to its fog=0 encounter twin.", _hint);
+ 
+         // [ff9mapkit] Recovery for the overworld 'no controlled actor' BLACK SCREEN (project-ff9-overworld-actor-brick).
+         Section("Recovery");
+diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+index 5b268f0..6a5438d 100644
+--- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
++++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+@@ -114,8 +114,12 @@ public class WMWorld : Singleton<WMWorld>
+         // engaged load can never leak into the next real disc-1/4 load.
+         if (Memoria.World.WorldDiscSpike.Latch(Memoria.World.WorldDiscSpike.CurrentWorldId()))
+         {
+-            this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
+-            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");
++            // [s75] Hand Build() the REAL hierarchy BEFORE overwriting the reference -- in CLONE mode it donates
++            // each stock cell's flags. It is never destroyed or deactivated here, only unreferenced.
++            this.WorldDisc = Memoria.World.WorldDiscSpike.Build(this.WorldDisc);
++            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE ("
++                + (Memoria.World.WorldDiscSpike.CloneStockWorld ? "CLONE of the stock world" : "BLANK, 480 IsSea")
++                + "; mist " + (Memoria.World.WorldDiscSpike.SuppressMist ? "OFF" : "on") + ")");
+         }
+         this.InitialBlocks = WMWorld.BuildBlockArray(this.WorldDisc);
+         this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
+@@ -594,7 +598,7 @@ public class WMWorld : Singleton<WMWorld>
+             RegisterBlockComponent(block, prefab.ObjectForm2, false, true);
+         if (prefab.TerrainForm2)
+             RegisterBlockComponent(block, prefab.TerrainForm2, false, true);
+-        if (block.Number == 219 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock Water Shrine on a Path D disc
++        if (block.Number == 219 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock Water Shrine on a Path D disc
+         {
+             block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
+             GameObject waterShrineGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/WaterShrine", false);
+@@ -696,7 +700,7 @@ public class WMWorld : Singleton<WMWorld>
+         // worked), but a genuinely new continent must not contain Daguerreo's bridge (389), the Water Shrine (219)
+         // or Cleyra's quicksand (91/115) just because it reused those grid coordinates. Found by an owner sailing
+         // the all-sea 9013 world -- see studies/path-d-new-world/INHERITED-STOCK-BEHAVIOR.md. Identity when off.
+-        if (block.Number == 389 && !Memoria.World.WorldDiscSpike.Engaged)
++        if (block.Number == 389 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)
+         {
+             GameObject block516Go = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/Prefabs/Block[5][16] Object", false);
+             if (block516Go)
+@@ -711,7 +715,7 @@ public class WMWorld : Singleton<WMWorld>
+             }
+         }
+         block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
+-        if (block.Number == 91 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock quicksand on a Path D disc
++        if (block.Number == 91 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock quicksand on a Path D disc
+         {
+             GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
+             if (quicksandGo)
+@@ -722,7 +726,7 @@ public class WMWorld : Singleton<WMWorld>
+                 quicksandCopy.transform.localPosition = new Vector3(8f, 1.66f, -60f);
+             }
+         }
+-        if (block.Number == 115 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock quicksand on a Path D disc
++        if (block.Number == 115 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock quicksand on a Path D disc
+         {
+             GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
+             if (quicksandGo)
+diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+index a59d286..ebb3029 100644
+--- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
++++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+@@ -250,6 +250,18 @@ namespace Memoria
+ 
+         public static Boolean UseMist()
+         {
++            // [ff9mapkit s75] DWIX PATH D: a synthetic world is mist-free by owner decision. This is the ONLY clean
++            // lever -- mist is not position-keyed and has NO script route: w_frameFog's sole source is
++            // w_weatherFogCheck() -> UseMist(), which stock-tests the SCENARIO COUNTER, and no
++            // w_frameSetParameter/RunWorldCode case writes w_frameFog at all (its one weather case hardwires
++            // fog=2, "keep current"). Placed ahead of the data hook so a Path D world is unambiguous; gated on
++            // Engaged, which Latch() ALWAYS assigns, so a real disc-1/4 load reads false by construction and stock
++            // mist behaviour is byte-identical.
++            // WARNING -- NOT purely cosmetic: w_frameFog is part of the ENCOUNTER lookup key
++            // (ff9.w_worldGetBattleScenePtr), so a mist-free world draws each zone's fog=0 encounter twin instead
++            // of its fog=1 one. Near Dali's topograph-10 ground that is battle scene 245 instead of 247.
++            if (Memoria.World.WorldDiscSpike.Engaged && Memoria.World.WorldDiscSpike.SuppressMist)
++                return false;
+             // Custom usage condition
+             if (_customMistModifier.HasCondition)
+                 return _customMistModifier.IsActive;
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
+index 7ba2451..22cf44a 100644
 --- a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-@@ -70,6 +70,33 @@
+@@ -70,6 +70,33 @@ namespace Memoria.World
              return Engaged;
          }
  
@@ -35,7 +144,7 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/M
          /// <summary>The live world id, defensively -- Initialize() runs early enough to be worth the guard.</summary>
          public static Int32 CurrentWorldId()
          {
-@@ -86,8 +113,30 @@
+@@ -86,8 +113,30 @@ namespace Memoria.World
          /// <summary>
          /// Build a complete synthetic block grid and return its root. Caller assigns it to WMWorld.WorldDisc.
          /// </summary>
@@ -67,7 +176,7 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/M
              GameObject rootGo = new GameObject("WorldDisc_SPIKE");
              // Identity + unparented on purpose. Nothing in WMWorld requires a parent (it only ever enumerates
              // `worldDisc.transform`'s direct children at :1680 and `root.transform` at :1115), and inheriting a
-@@ -127,14 +176,30 @@
+@@ -127,14 +176,30 @@ namespace Memoria.World
                      // not noise. All those paths are stock and null-guarded.
                      b.Number = y * GridW + x;
  
@@ -103,108 +212,3 @@ diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/M
                      b.StartedLoadAsync = false;
                      b.IsInsideSight    = false;
  
-diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
---- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
-+++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
-@@ -222,6 +222,18 @@
- 
-         public static Boolean UseMist()
-         {
-+            // [ff9mapkit s75] DWIX PATH D: a synthetic world is mist-free by owner decision. This is the ONLY clean
-+            // lever -- mist is not position-keyed and has NO script route: w_frameFog's sole source is
-+            // w_weatherFogCheck() -> UseMist(), which stock-tests the SCENARIO COUNTER, and no
-+            // w_frameSetParameter/RunWorldCode case writes w_frameFog at all (its one weather case hardwires
-+            // fog=2, "keep current"). Placed ahead of the data hook so a Path D world is unambiguous; gated on
-+            // Engaged, which Latch() ALWAYS assigns, so a real disc-1/4 load reads false by construction and stock
-+            // mist behaviour is byte-identical.
-+            // WARNING -- NOT purely cosmetic: w_frameFog is part of the ENCOUNTER lookup key
-+            // (ff9.w_worldGetBattleScenePtr), so a mist-free world draws each zone's fog=0 encounter twin instead
-+            // of its fog=1 one. Near Dali's topograph-10 ground that is battle scene 245 instead of 247.
-+            if (Memoria.World.WorldDiscSpike.Engaged && Memoria.World.WorldDiscSpike.SuppressMist)
-+                return false;
-             // Custom usage condition
-             if (_customMistModifier.HasCondition)
-                 return _customMistModifier.IsActive;
-diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
---- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-+++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -114,8 +114,12 @@
-         // engaged load can never leak into the next real disc-1/4 load.
-         if (Memoria.World.WorldDiscSpike.Latch(Memoria.World.WorldDiscSpike.CurrentWorldId()))
-         {
--            this.WorldDisc = Memoria.World.WorldDiscSpike.Build();
--            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE (480 IsSea blocks)");
-+            // [s75] Hand Build() the REAL hierarchy BEFORE overwriting the reference -- in CLONE mode it donates
-+            // each stock cell's flags. It is never destroyed or deactivated here, only unreferenced.
-+            this.WorldDisc = Memoria.World.WorldDiscSpike.Build(this.WorldDisc);
-+            Log.Message("[PathD s71] WorldDisc replaced by a synthetic WorldDisc_SPIKE ("
-+                + (Memoria.World.WorldDiscSpike.CloneStockWorld ? "CLONE of the stock world" : "BLANK, 480 IsSea")
-+                + "; mist " + (Memoria.World.WorldDiscSpike.SuppressMist ? "OFF" : "on") + ")");
-         }
-         this.InitialBlocks = WMWorld.BuildBlockArray(this.WorldDisc);
-         this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
-@@ -594,7 +598,7 @@
-             RegisterBlockComponent(block, prefab.ObjectForm2, false, true);
-         if (prefab.TerrainForm2)
-             RegisterBlockComponent(block, prefab.TerrainForm2, false, true);
--        if (block.Number == 219 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock Water Shrine on a Path D disc
-+        if (block.Number == 219 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock Water Shrine on a Path D disc
-         {
-             block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
-             GameObject waterShrineGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/WaterShrine", false);
-@@ -696,7 +700,7 @@
-         // worked), but a genuinely new continent must not contain Daguerreo's bridge (389), the Water Shrine (219)
-         // or Cleyra's quicksand (91/115) just because it reused those grid coordinates. Found by an owner sailing
-         // the all-sea 9013 world -- see studies/path-d-new-world/INHERITED-STOCK-BEHAVIOR.md. Identity when off.
--        if (block.Number == 389 && !Memoria.World.WorldDiscSpike.Engaged)
-+        if (block.Number == 389 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)
-         {
-             GameObject block516Go = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/Prefabs/Block[5][16] Object", false);
-             if (block516Go)
-@@ -711,7 +715,7 @@
-             }
-         }
-         block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
--        if (block.Number == 91 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock quicksand on a Path D disc
-+        if (block.Number == 91 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock quicksand on a Path D disc
-         {
-             GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
-             if (quicksandGo)
-@@ -722,7 +726,7 @@
-                 quicksandCopy.transform.localPosition = new Vector3(8f, 1.66f, -60f);
-             }
-         }
--        if (block.Number == 115 && !Memoria.World.WorldDiscSpike.Engaged)   // [s74] no stock quicksand on a Path D disc
-+        if (block.Number == 115 && !Memoria.World.WorldDiscSpike.SuppressStockLandmarks)   // [s74] no stock quicksand on a Path D disc
-         {
-             GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
-             if (quicksandGo)
-diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
---- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-+++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -1160,7 +1160,24 @@
-             Memoria.Prime.Log.Message("[PathD s71] synthetic WorldDisc spike " + (Memoria.World.WorldDiscSpike.Active ? "ARMED" : "disarmed"));
-         }
-         GUILayout.EndHorizontal();
--        GUILayout.Label("Builds 480 all-sea WMBlocks from scratch. Expect an ocean containing ONLY the reclaimed cells that already have loose Terrain.ff9mesh overrides — that is the success picture, not a bug.", _hint);
-+        // [ff9mapkit s75] BLANK vs CLONE, and the mist switch. Clone copies the STOCK world's per-cell flags onto
-+        // the synthetic grid, so the stock map renders while its per-cell overrides still resolve through Path D's
-+        // OWN namespace (s74) -- i.e. a stock world becomes reshapeable without touching the real disc.
-+        GUILayout.BeginHorizontal();
-+        if (GUILayout.Button((Memoria.World.WorldDiscSpike.CloneStockWorld ? "[x]  " : "[  ]  ") + "clone the stock world (else blank ocean)", _toggleBtn, GUILayout.ExpandWidth(false)))
-+        {
-+            Memoria.World.WorldDiscSpike.CloneStockWorld = !Memoria.World.WorldDiscSpike.CloneStockWorld;
-+            Memoria.Prime.Log.Message("[PathD s75] synthetic disc mode -> " + (Memoria.World.WorldDiscSpike.CloneStockWorld ? "CLONE" : "BLANK"));
-+        }
-+        GUILayout.EndHorizontal();
-+        GUILayout.BeginHorizontal();
-+        if (GUILayout.Button((Memoria.World.WorldDiscSpike.SuppressMist ? "[x]  " : "[  ]  ") + "mist OFF on the synthetic world", _toggleBtn, GUILayout.ExpandWidth(false)))
-+        {
-+            Memoria.World.WorldDiscSpike.SuppressMist = !Memoria.World.WorldDiscSpike.SuppressMist;
-+            Memoria.Prime.Log.Message("[PathD s75] synthetic-world mist -> " + (Memoria.World.WorldDiscSpike.SuppressMist ? "OFF" : "on"));
-+        }
-+        GUILayout.EndHorizontal();
-+        GUILayout.Label("BLANK builds 480 all-sea cells. CLONE copies the stock world's flags, so it renders the real map but reads its cell overrides from Path D's own namespace — reshape a stock world without touching it. Mist-off also swaps each zone to its fog=0 encounter twin.", _hint);
- 
-         // [ff9mapkit] Recovery for the overworld 'no controlled actor' BLACK SCREEN (project-ff9-overworld-actor-brick).
-         Section("Recovery");
