@@ -318,6 +318,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - Photo mode (`[photo]`), the kit's first camera pan — ★★ rungs 0-1 in-game PROVEN: rung 0 owner-playtested, rung 1 the kit feature; next = owner playtest of bench 30956 → `studies/photo-mode/PLAN.md`
 - Story-write trace (s88) — ★★ rungs 0-4, F5, F5b/F5c, O1-O8 PROVEN: Dali's hub lane and the opening up to real 55 match stock key for key; next O9 → `studies/story-trace/PLAN.md`
 - `.eb` source round-trip — ★★ rungs 1-4+6-7 DONE, playtest-confirmed (source-edited chest at slot 30810 gave the edited reward in-game): annotated `eb-src`/`eb-asm` + `--against` splice edits + the 9753-binary gate → `studies/eb-roundtrip/PLAN.md`
+- Engine rebase onto Memoria v2026.11.09 — ★ stack re-cut per patch in a separate clone, compiles green; NOT played, pin NOT moved; next = kit compat + proof on a game copy → `studies/memoria-rebase/PLAN.md`
 
 **Latest release:** kit **1.0.0b22** (tag pushed, CI green, PyPI live; engine bundle rebuilt s22-s150 + the leak-fixed SaXAudio).
 
