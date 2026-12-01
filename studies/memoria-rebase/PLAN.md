@@ -126,8 +126,15 @@ result mean anything; two things would have been misread without it.
   rebased engine on all eleven forks: the current engine differs from ITSELF by a tick there. A single A/B pair would
   have reported it as a regression; repeat a side before believing a difference.
 
-Not run: the world map (no deployed bench leads there since the world reset, and the harness has no verb that enters
-it from a field), the story-trace sessions, anything co-op, the summon and Fort Condor benches, and a human at the
+**The world map is NOT benched: no route onto it works yet, on EITHER engine.** No deployed bench leads there since
+the world reset and the harness has no verb that enters it from a field, so `world_probe.py` walks out of a stock
+field's own world exit (`world_exits.py` finds the 63 that have one). Two were tried, on the CURRENT engine only:
+Ice Cavern/Exit (311) is story-conditional and at story state zero leads into 312's cutscene, after which no warp got
+control back; the Marsh entrance (650) fires its exit and fades out, and the world never loads (a black screen for 60 s,
+no exception logged). That second one is a fact about this install or about story state zero, not about the rebase,
+and it is unexplained. The probe is written and waits for a route that works on the control first.
+
+Also not run: the story-trace sessions, anything co-op, the summon and Fort Condor benches, and a human at the
 controls.
 
 ## Known gaps
