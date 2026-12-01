@@ -682,6 +682,23 @@ def test_entrance_missing_building_rejected_before_write(tmp_path):
                            building={"obj": str(tmp_path / "nope.obj")}, dry_run=True)
 
 
+@pytest.mark.skipif(not _game_ready(), reason="needs the FF9 install + UnityPy")
+def test_entrance_building_that_cannot_be_built_refuses_before_the_entrance_is_written(tmp_path):
+    """The building's own gates (here: it must fit its block's frame) ran LAST, after the dispatchers, the name table
+    and the trigger tiles were written, and not at all in a dry run: the landmark card's Check passed what its Place
+    then refused, leaving an entrance with no building behind an error (editor rung C26). They run first now, in both
+    modes. Real dispatchers and real ground; the mod folder is a scratch path outside the install."""
+    from ff9mapkit.world import entrance as EN
+    mod = tmp_path / "mod"
+    obj = tmp_path / "wide.obj"                                    # 70u long: no 64u block's frame holds it
+    obj.write_text("v 0 0 0\nv 70 0 0\nv 70 0 2\nvt 0 0\nf 1/1 2/1 3/1\n")
+    for dry in (True, False):
+        with pytest.raises(ValueError, match="escapes block"):
+            EN.author_entrance(cell=(34, 25), mod_folder=str(mod), direct_field=4003, prompt=True,
+                               building={"obj": str(obj), "seat": True, "keep_block": True}, dry_run=dry)
+        assert not mod.exists() or not [p for p in mod.rglob("*") if p.is_file()], f"written before the refusal ({dry=})"
+
+
 def test_entrance_cli_texture_passthrough(tmp_path, capsys, monkeypatch):
     """world-entrance forwards --texture/--tile/--tile-uv into the building dict (2026-07-09: texturing a
     building on a transplanted cell needed TWO manual build_from_obj bypasses because the flags simply

@@ -160,6 +160,13 @@ alone.
   In game at two points (the owner's session): y 3.215 outside the rim (model 3.216), y 5.449 on the north flank
   (model 5.511). **OWNER-WALKED: PASS** ("looks good, walks good"). Promote's wrong NOT MIRRORED line for such a
   step: fixed.
+- **C26, AN ENTERABLE LANDMARK WITH A BUILDING (2026-12-01)** -> [`C26.md`](C26.md). The Add a landmark card placed
+  "Waystation", a lantern beacon on the drawn island at 106, -106, entering field 30980 (a copy of the waystation
+  whose exit lands back on the island; 6500's own exit is open sea since the reset). A landmark is no draft, so the
+  lab rehearsed in a copy of the folder first, and the rehearsal found two defects, both fixed: a building on any
+  minted island was refused (the block's hidden Object stub was kept and tripped the frame gate), and the entrance
+  was written before the building was judged (Check passed what Place refused). Card = hand over 72 files, disc 4
+  mirrored, read back. Placed live; awaiting a relaunch and the owner's walk.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;

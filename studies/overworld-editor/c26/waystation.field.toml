@@ -1,0 +1,57 @@
+# waystation.field.toml -- rung C26's destination: the island waystation (ff9mapkit/examples/continent-v1), copied
+# so the example is not edited in place. Three things differ from the example:
+#   * the id (a dev scratch slot of its own: the example's 6500 stays as deployed);
+#   * the exit's `arrive`: the example lands on continent-v1's island C at (228, -1187), land the 2026-11-08 world
+#     reset removed -- it is open sea now. This copy lands at the foot of rung C26's landmark on the drawn island;
+#   * the borrowed camera's path (this file sits three folders under the repo root).
+#
+# Deploy (from the repo root; a first deploy of a new id needs a relaunch):
+#   py tools/deploy_field.py studies/overworld-editor/c26/waystation.field.toml --id 30980 --mod-folder FF9CustomMap
+# The landmark that enters it:
+#   py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --at 106,-106 --enters 30980 --name "Waystation" #       --building studies/overworld-topography/southern-ring/quay_beacon.obj
+
+[field]
+id = 30980
+name = "CONT_WAYST"
+borrow_bg = "DGLO_MAP775_DG_ENT_0"   # Daguerreo/Entrance (field 2800), area >= 10
+area = 55
+hide_area_title = true               # the borrowed room's "Daguerreo" card is not this place
+
+[camera]
+borrow = "../../../ff9mapkit/.ff9mapkit-cache/fields/2800/camera.bgx"   # build-time guidance (extract-field 2800)
+entry_settle = "auto"                # computed hold: the build measures the spawn's warp-in delta
+                                     # (-> 50 frames here; was the hand-copied "hub precedent" 45)
+
+[player]
+spawn = [0, -2000]                   # just inside the harbor door, on the y=0 corridor
+
+[[npc]]
+name = "Mopli"                       # the waystation keeper (white save-moogle rig)
+pos = [170, -1750]
+model = 220
+dialogue = "Kupo! Welcome to the bay, traveler. Rest here -- you can save your journey just west of me, kupo!"
+
+# the save point: its own press area WEST of the moogle, ON the walkable strip --
+# the corridor here is only x in [-207, 207] (measured from 2800's real walkmesh;
+# round 3 caught the prop placed off-floor = unreachable). Clear of the NPC's talk
+# range (round 1), visibly marked (round 2).
+[[prop]]
+model = 220                          # the stock standing save moogle (Mopli's rig) --
+pos = [-125, -1750]                  # round 4: the save_point archetype is a composite
+                                     # with the book-jumping part; the standard is this
+
+[[savepoint]]
+zone = [[-190, -1850], [-60, -1850], [-60, -1650], [-190, -1650]]
+
+# walking back out the entrance door returns to the world map -- the zone is field
+# 2800's OWN real exit region, verbatim (the borrowed art's door sits exactly there).
+# arrive pins the world landing DETERMINISTICALLY at the island tower's foot (the
+# engine's position-mirror return is racy for teleported/short visits -- round 3)
+[[gateway]]
+to = "worldmap"
+zone = [[201, -3377], [-193, -3305], [-193, -2315], [188, -2547]]
+arrive = [96.4, -128.3]              # the drawn island's west arm (C24's W probe) -- 14u CLEAR of the
+                                     # trigger tiles (THE ARRIVAL-CLEARANCE LAW: an
+                                     # arrive point adjacent to a tread trigger makes
+                                     # accidental instant re-entry likely; round 5)
+arrive_face = 128                    # facing north: the beacon stands ahead, a little to the right

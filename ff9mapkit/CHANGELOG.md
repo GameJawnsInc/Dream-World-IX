@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — a landmark's building on an island you made
+- **A building on a minted island was refused.** `world-landmark --building` (and the landmark card's
+  **Building…**) stopped with *OBJ geometry escapes block …'s frame* on any block a kit island stands on,
+  whatever the model. The island's hidden placeholder was being kept under the building and tripped the
+  check. It is no longer kept.
+- **The building is judged before anything is written.** A building that could not be placed was refused only
+  after the entrance itself had been written, and a dry run never checked it: the card's Check said *Ready*
+  and **Place it** then failed, leaving an entrance with no building. The check now runs first, in the dry
+  run too, so nothing is written when it fails.
+
 ### Fixed — World tab: Promote no longer says disc 4 was left out of a reshape
 - Promoting a reshape, a sink or a coast change over ground that differs between the discs printed
   *NOT MIRRORED … re-run the edit with --disc 4*, though disc 4 had the edit: the draft held disc 4's own

@@ -145,6 +145,43 @@ def test_degenerate_triangles_are_counted_not_refused(tmp_path, monkeypatch):
     assert info["degenerate_tris"] == 1 and info["tris"] == 2  # warned in the summary, never a refusal
 
 
+def test_keep_block_over_a_minted_block_s_hidden_object_keeps_nothing(tmp_path, monkeypatch):
+    """A minted island's Object is a blanking stub (``mesh.hidden_block_mesh``): one triangle 80u under the world,
+    there so the donor prefab's own Object draws nothing, with a corner 0.1u outside the block's frame. Merged in
+    under keep_block it had the frame gate refuse EVERY building on a minted island (editor rung C26: the landmark
+    card's Check passed and its Place refused). A real Object is still kept (the merge test above)."""
+    from ff9mapkit.world import mesh as M
+    stub = M.hidden_block_mesh(name="Block[16][14] Object", x=16, y=14)
+    assert M.is_blanking_stub(stub)
+    real = BIO.obj_to_blockmesh({"V": [(1024.0, 0.0, -940.0), (1026.0, 0.0, -940.0), (1026.0, 0.0, -938.0)],
+                                 "VT": [], "VN": [], "faces": [((1, 0, 0), (2, 0, 0), (3, 0, 0))]},
+                                into_block=(16, 14))
+    assert not M.is_blanking_stub(real) and not M.is_blanking_stub(SimpleNamespace(tris=[]))
+    captured = {}
+    monkeypatch.setattr(BIO.M, "deploy_override", lambda bm, **k: captured.setdefault("bm", bm)
+                        or (tmp_path / "out.ff9mesh"))
+    info = BIO.build_from_obj(_tri_obj(tmp_path), into_block=(16, 14), mod_folder="X", part="object",
+                              keep_block=True, stock_bm=stub, idall=4078)
+    assert info["kept_stock"] is False and info["tris"] == 1
+    assert len(captured["bm"].tris) == 1                           # ours alone: the placeholder is not carried on
+
+
+def test_a_dry_run_builds_and_judges_and_writes_nothing(tmp_path, monkeypatch):
+    """``dry_run`` is the whole build with every gate and no write: what the entrance writer runs before it writes
+    anything, so a building that cannot be built refuses before the entrance exists."""
+    import pytest
+    monkeypatch.setattr(BIO.W, "read_block", lambda *a, **k: SimpleNamespace(tris=[]))
+    deployed = []
+    monkeypatch.setattr(BIO.M, "deploy_override", lambda bm, **k: deployed.append(1) or tmp_path / "o.ff9mesh")
+    info = BIO.build_from_obj(_tri_obj(tmp_path), into_block=(16, 14), mod_folder="X", part="object", dry_run=True)
+    assert info["dest"] is None and info["written"] == [] and info["tris"] == 1 and not deployed
+    p = tmp_path / "far.obj"
+    p.write_text("v 1024 3 -940\nv 1090 3 -940\nv 1090 3 -934\nf 1 2 3\n")
+    with pytest.raises(ValueError, match="escapes block"):
+        BIO.build_from_obj(str(p), into_block=(16, 14), mod_folder="X", part="object", dry_run=True)
+    assert not deployed
+
+
 # --- the rec-15 split: PERMISSIVE read path (deployed inspection) -----------------------------------------------
 
 def _fake_bm(n=1, y=0.0):
