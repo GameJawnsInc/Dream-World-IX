@@ -207,9 +207,20 @@ controls.
    - Seven `BattlePatch.txt` fields changed from a bitmask to a set (the five enemy element fields, the enemy
      `Category`, an attack's `Elements`). `battlepatch.py` now has two dialects and `memoria.battlepatch_dialect`
      picks one from the install's engine DLL. The newer engine cannot be told an EMPTY set, so that is a build error.
-   - **Still open:** an in-game check on a stock v2026.11.09 install. Not looked at: the other consumers the release
-     notes name (`.seq` `ShiftWorld` in degrees, `[TXID=n]` in `.mes`, the custom-texture cache and hot reload).
-
+   - **Checked against the engine's own parsers (`engine_parser_oracle.py`), not in a running stock game.** It loads
+     a built `Assembly-CSharp.dll` and feeds the kit's output to `ElementSet.TryParse`, `EnemyCategorySet.TryParse`
+     and `BattleStatusEntry.ParseElementList`: all 765 strings (every non-empty mask, three shapes) come back as the
+     mask the kit meant, in the engine's own bit values. With `--break` (the bare number the kit wrote before) the
+     same parser gets 0 of 255 right: a `1` reads as Ice. The DLL is the rebased build, and that is stock for this
+     code: `git log rel-hotfix..rebased` is empty for the table readers, both set types and the string parser.
+   - **Why not a stock game copy:** unmodified Memoria has no harness agent to drive it, and an FF9 started outside
+     Steam without our armed patch asks Steam to relaunch, which starts the REAL install.
+   - **Not run through the engine:** the status list cells, and whole table rows under the renamed legends (the
+     kit's READ side of those is proven by `table_oracle.py`; its WRITE side for them is not).
+   - **Nothing deployed needs a rebuild for this:** no `BattlePatch.txt` in the live mod folders sets an element or
+     category field today. Any mod that does is specific to one engine generation and must be rebuilt at the landing.
+   - Not looked at: the other consumers the release notes name (`.seq` `ShiftWorld` in degrees, `[TXID=n]` in `.mes`,
+     the custom-texture cache and hot reload).
 9. **The Steam fix tool builds to `Output/Launcher/net48/`**, but the deploy list expects it in `Output/Launcher/`. Not
    checked: whether upstream's own release build has the same gap, or packs it another way.
 
@@ -223,7 +234,8 @@ controls.
    OUR rebased engine, and its mods were built for the old one).
 4. ~~The core suite, a fork A/B, a world-map A/B, the co-op pairing smoke and five co-op benches there~~ done, all
    equal to the current engine bar one height that is upstream's own change; the story-trace null pair matches row
-   for row. Still owed before the pin moves: the kit's check on STOCK v2026.11.09, then owner playtests and
-   the two-PC proofs (a real second machine and a real network, which no bench here stands in for).
+   for row. Still owed before the pin moves: owner playtests and the two-PC proofs (a real second
+   machine and a real network, which no bench here stands in for). The kit's write side is checked against the
+   engine's own parsers (gap 8).
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
    commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
