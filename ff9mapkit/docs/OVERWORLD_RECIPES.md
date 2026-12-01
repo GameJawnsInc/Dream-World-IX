@@ -226,7 +226,22 @@ py -m ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396 -478 --ra
 RESHAPE, never OVERLAY — displacing existing verts keeps a single walkable
 surface. A point can be written `396 -478` or `396,-478` on every world verb that
 takes one, and `--at` names a world point on all of them (`world-island`,
-`world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink`). On a synthetic world add `--target-disc 9` (keep `--disc` at its
+`world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink`).
+
+`--raise H` and `--lower H` move the centre by H and fade to nothing at the rim;
+`--flatten --height Y` levels the ground toward Y. The verb holds every vertex the
+land shares with water, a beach, a river or a building, so the land bends to its
+seams. It refuses an edit that would leave a wall the party cannot climb back up
+(`--allow-steep` for terrain meant to be impassable), and it moves only the
+ground's own corners: where stock ground is coarse, a small disc holds none and
+the verb says nothing moved. `--dry-run` reports what would move.
+
+In the Workspace this is **Edit the map → Reshape the ground**: click the land,
+pick Raise, Lower or Level, set the radius and the amount. Level starts at the
+height of the ground you clicked. The check says how many corners move and how
+many are held at seams, a refusal marks the spot, and Accept writes the edit into
+the draft as one recipe step you can undo or reopen. It works on any land, stock
+continents included. On a synthetic world add `--target-disc 9` (keep `--disc` at its
 default: the read moves to the deployed override only when the discs differ).
 
 ## See what you deployed without launching the game
