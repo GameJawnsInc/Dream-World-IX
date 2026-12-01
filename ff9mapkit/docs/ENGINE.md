@@ -38,6 +38,19 @@ required for a novel field. Registering or reordering **by hand**? Edit `[Mod] P
 same order in the same edit (game + launcher closed) — the Memoria Launcher rewrites `FolderNames`
 from `Priorities` at every Play click, so a `FolderNames`-only edit is silently reverted.
 
+### Which Memoria release the kit targets
+
+The kit reads your install's own data tables and writes for your install's own engine, so it follows whichever
+Memoria you run. One release changed formats enough to matter: **v2026.11.09** renamed columns in ten stock tables,
+turned element and status cells into index lists, and changed seven `BattlePatch.txt` fields from a bitmask to a
+name list. The kit handles both shapes:
+
+- Tables describe themselves (their `#!` option lines and legend), so the kit needs nothing from you.
+- `BattlePatch.txt` does not, so the kit asks the installed engine DLL. To build for a different engine than the
+  one installed, set `FF9MAPKIT_BATTLEPATCH=mask` (before v2026.11.09, and the Dream World IX engine bundle) or
+  `FF9MAPKIT_BATTLEPATCH=list` (v2026.11.09 and newer). A built mod folder that patches enemy elements is therefore
+  specific to one of the two.
+
 ## Forked fields & the fidelity patch set
 
 A **forked** field (`import --verbatim` / `--native` / `--editable`) reproduces a real field on a

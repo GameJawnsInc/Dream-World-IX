@@ -44,6 +44,8 @@ later patches conflict with the fix.
 - `recut.py <new-base>` is the rebase: cherry-pick, rule-based resolution, then the port commit. It stops at the first
   region no rule accepts. Re-run it whenever the live stack gains a patch.
 - `emit_check.py` proves the result survives as patch files.
+- `csv_census.py <old> <new>` lists what changed in every stock data table; `table_oracle.py <old> <new> <dir>` reads
+  both sets through the kit's readers and requires the same facts (`--break` proves it can fail).
 - `build_shim.py` drops the two native project references so the C# compiles alone; `errs.py` counts build errors.
 
 ## Known gaps
@@ -62,13 +64,22 @@ later patches conflict with the fix.
    Neither was installed when this was measured, hence the shim.
 7. **`tools/build_memoria.py` assumes the old deploy.** Upstream moved the deploy out of the three projects it guards, so
    the backup gate, the no-deploy tripwire and the post-deploy hash check need a redesign. `s45`'s deploy gate goes too.
-8. **Kit-side breaks on stock v2026.11.09, independent of this rebase** (static reading only): BattlePatch element fields
-   parse as comma lists of element indices, not bitmasks (`battle/battlepatch.py` emits masks); the stock CSV header
-   `AttackElement` became `BonusElement` (`itemstats.py`, `content/itemdata.py`).
+8. **Kit-side breaks on stock v2026.11.09, independent of this rebase: FIXED in the kit, not yet seen in a game.**
+   - Ten of the 42 stock tables were reshaped (`csv_census.py`): renamed legend columns, grouped legends, one legend
+     name with no cell behind it (`UseCondition`), and element / status cells turned from bitmasks into index lists.
+     `ff9mapkit/csvlegend.py` reads either shape; the five readers go through it. `table_oracle.py` reads the real old
+     and new tables through the kit: all 255 items and all 192 actions decode identically. Run with `--break` it shows
+     what the kit did before: 246 of 255 items wrong, every action missing five columns.
+   - Seven `BattlePatch.txt` fields changed from a bitmask to a set (the five enemy element fields, the enemy
+     `Category`, an attack's `Elements`). `battlepatch.py` now has two dialects and `memoria.battlepatch_dialect`
+     picks one from the install's engine DLL. The newer engine cannot be told an EMPTY set, so that is a build error.
+   - **Still open:** an in-game check on a stock v2026.11.09 install. Not looked at: the other consumers the release
+     notes name (`.seq` `ShiftWorld` in degrees, `[TXID=n]` in `.mes`, the custom-texture cache and hot reload).
 
 ## Next, in order
 
-1. Kit-side compatibility fixes (gap 8), with an in-game check on a stock v2026.11.09 install.
+1. ~~Kit-side compatibility fixes (gap 8)~~ done in code; the in-game check on a stock v2026.11.09 install rides
+   with step 3.
 2. Install the toolchain; build the full solution, native projects included, without the shim.
 3. Prove the rebased engine on a SEPARATE game copy (`tools/harness/instance.py`) so the shared install keeps working for
    every other session. Unverified: that an instance root can carry a different Memoria version end to end.

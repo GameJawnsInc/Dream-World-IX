@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import re
 
+from .. import csvlegend as _legend
 from . import battlecsv
 
 _I32 = 2 ** 31 - 1
@@ -111,9 +112,10 @@ def _read_raw(path) -> tuple:
             continue
         if s.startswith("#"):
             if cols is None:
-                fields = [f.strip().split("(")[0].strip().lower() for f in s.lstrip("#").strip().split(";")]
+                # legend names differ by Memoria release: csvlegend gives the kit's names for either
+                fields = [f.split("(")[0].strip().lower() for f in _legend.fields(path.name, s, options)]
                 if "id" in fields and len(fields) > 1:
-                    cols = {name: i for i, name in enumerate(fields)}
+                    cols = _legend.Cols({name: i for i, name in enumerate(fields)}, _legend.options_of(options))
                     legend = s
             continue
         if cols is None:
@@ -233,6 +235,15 @@ def _encode_value(key, value, spec, *, warnings=None) -> str:
     return str(v)
 
 
+def _cell_text(text, spec, cols) -> str:
+    """An encoded value as the cell THIS base file expects. Only an element column differs: a bitmask byte in the
+    older tables, a ``Fire(0), Ice(1)`` index list under ``#! UseElementList`` (Memoria v2026.11.09+), where the
+    bare mask would be read as an element index."""
+    if spec[1] == "elements":
+        return str(_legend.encode_elements(int(text), cols))
+    return text
+
+
 def _encode_bool(value, key) -> str:
     """A bool / 0|1 / "true"|"false" -> the CSV "1"/"0" cell."""
     if isinstance(value, bool):
@@ -270,7 +281,7 @@ def _apply_entries(entries, rows, cols, names, fields_map, *, kind, max_id) -> t
             if ci >= len(cells):
                 raise ActionDeltaError(f"[[{kind}]] id {rid}: base row has no column {col!r}")
             try:
-                cells[ci] = _encode_value(k, v, fields_map[k], warnings=warnings)
+                cells[ci] = _cell_text(_encode_value(k, v, fields_map[k], warnings=warnings), fields_map[k], cols)
             except ActionDeltaError as ex:
                 raise ActionDeltaError(f"[[{kind}]] {e.get(selector)!r} {ex}")
     return list(changed), warnings
@@ -376,7 +387,7 @@ def _apply_new_actions(new_rows, rows, cols, names, warnings) -> list:
                 warnings.append(f"{ctx}: column {col!r} not present in this install's CSV -- {k} skipped")
                 continue
             try:
-                cells[ci] = _encode_value(k, v, ACTION_FIELDS[k], warnings=warnings)
+                cells[ci] = _cell_text(_encode_value(k, v, ACTION_FIELDS[k], warnings=warnings), ACTION_FIELDS[k], cols)
             except ActionDeltaError as ex:
                 raise ActionDeltaError(f"{ctx} {name!r} {ex}")
         # a KIT-INJECTED script_id (256+) = a minted Memoria.Scripts.<Mod>.dll formula (`script = {template/body}`);

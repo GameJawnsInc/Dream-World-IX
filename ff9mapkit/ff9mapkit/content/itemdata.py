@@ -48,6 +48,7 @@ therefore need a reachable install (they degrade with a clear error otherwise).
 from __future__ import annotations
 
 from .. import abilities as _abilities
+from .. import csvlegend as _legend
 from .. import items as _items
 from .. import itemstats as _itemstats
 
@@ -166,6 +167,10 @@ def encode_characters(names) -> list:
     return out
 
 
+# bit index -> status name, the label an item-effect status LIST cell prints (the engine reads the index)
+_STATUS_LABELS = [nm for _bm, nm in sorted(_itemstats.STATUSES)]
+
+
 def encode_statuses(names) -> int:
     """A list of status names (Poison/Silence/Death/...) OR a non-negative int -> the ``BattleStatus`` mask
     (``UInt64``). Raises ValueError on an unknown name / negative / wrong type. Whether a use-effect INFLICTS or
@@ -198,7 +203,7 @@ def _clamp_int(value, lo, hi, what) -> int:
 
 # --- raw CSV read (preserve the header block verbatim; rows keyed by the Id column) ----------------
 
-def read_base_csv(text: str):
+def read_base_csv(text: str, table: str = ""):
     """Parse a Memoria item CSV TEXT into ``(header_text, cols, id_col, rows_by_id)``. ``header_text`` is every
     leading line up to the first data row, verbatim (the ``#!`` options + ``#``-legend + separators -- so a
     re-emit parses identically). ``cols`` = column-name -> index (from the legend). ``rows_by_id`` = {id:
@@ -206,14 +211,18 @@ def read_base_csv(text: str):
     ``Comment`` cell may itself contain ``#``, so only a LEADING ``#`` marks a comment)."""
     header, cols, id_col, rows = [], None, None, {}
     in_data = False
-    for line in text.splitlines():
+    lines = text.splitlines()
+    # ``table`` (the file's own name) lets csvlegend map a Memoria v2026.11.09+ legend onto the names this module
+    # keys on, and ``cols.options`` tells an emitter how THIS file writes an element / status cell.
+    opts = _legend.options_of(l for l in lines if l.strip().startswith("#!"))
+    for line in lines:
         s = line.strip()
         if not in_data and (not s or s.startswith("#")):
             header.append(line)
-            if cols is None and s.startswith("#"):
-                fields = [f.strip() for f in s.lstrip("#").strip().split(";")]
+            if cols is None and s.startswith("#") and not s.startswith("#!"):
+                fields = _legend.fields(table, s, opts)
                 if "Id" in fields and len(fields) > 1:
-                    cols = {n: i for i, n in enumerate(fields)}
+                    cols = _legend.Cols({n: i for i, n in enumerate(fields)}, opts)
                     id_col = cols["Id"]
             continue
         in_data = True
@@ -225,7 +234,7 @@ def read_base_csv(text: str):
         except (ValueError, IndexError):
             continue
         rows[iid] = line
-    return "\n".join(header), (cols or {}), id_col, rows
+    return "\n".join(header), (cols if cols is not None else _legend.Cols((), opts)), id_col, rows
 
 
 def _set_col(row: str, idx: int, value) -> str:
@@ -266,7 +275,7 @@ def _edits_for(block, col_map, cols) -> dict:
             raise ValueError(f"this install's CSV has no {csv_col!r} column")
         v = block[key]
         if key == "elements":
-            edits[idx] = encode_elements(v)
+            edits[idx] = _legend.encode_elements(encode_elements(v), cols)   # a mask, or an index list (csvlegend)
         elif key == "category":
             edits[idx] = encode_category(v)
         elif key in ("price", "sell"):
@@ -387,8 +396,8 @@ def resolve_weapon_models(weapons, weapons_text: str, items_text: str, layout, *
         src = m.get("from")
         if src is None:                                # default: the item's CURRENT Model column
             if wrow_cache is None:
-                _h, wcols, _wid, wrows = read_base_csv(weapons_text)
-                _ih, icols, _iid, irows = read_base_csv(items_text)
+                _h, wcols, _wid, wrows = read_base_csv(weapons_text, "Weapons.csv")
+                _ih, icols, _iid, irows = read_base_csv(items_text, "Items.csv")
                 wrow_cache = (wcols, wrows, icols, irows)
             wcols, wrows, icols, irows = wrow_cache
             iid = _items.resolve(b["name"])
@@ -449,8 +458,8 @@ def _emit(header: str, rows_by_id: dict, banner: str) -> str:
 def build_weapons_delta(items_text: str, weapons_text: str, weapons) -> "str | None":
     """A partial ``Weapons.csv`` text from ``[[weapon]]`` blocks (or ``None`` if none patch). Each block:
     ``name`` (item name/id) + any of ``power`` / ``elements``."""
-    icols_t = read_base_csv(items_text)
-    wheader, wcols, _wid, wrows = read_base_csv(weapons_text)
+    icols_t = read_base_csv(items_text, "Items.csv")
+    wheader, wcols, _wid, wrows = read_base_csv(weapons_text, "Weapons.csv")
     _iheader, icols, _iid, irows = icols_t
     patched: dict = {}
     for b in weapons:
@@ -468,8 +477,8 @@ def build_weapons_delta(items_text: str, weapons_text: str, weapons) -> "str | N
 
 
 def build_armors_delta(items_text: str, armors_text: str, armors) -> "str | None":
-    iheader_t = read_base_csv(items_text)
-    aheader, acols, _aid, arows = read_base_csv(armors_text)
+    iheader_t = read_base_csv(items_text, "Items.csv")
+    aheader, acols, _aid, arows = read_base_csv(armors_text, "Armors.csv")
     _ih, icols, _iid, irows = iheader_t
     patched: dict = {}
     for b in armors:
@@ -493,7 +502,7 @@ def build_items_delta(items_text: str, items, *, bonusid_repoints=None) -> "str 
     BonusId}) additionally repoints those items' ``BonusId`` column (from :func:`build_equip_bonus_delta`'s mint
     path) -- ALL channels compose on one row (the engine merges whole-row, so price + equippable_by + teaches +
     a repointed BonusId must ship together in the same Items.csv row)."""
-    header, cols, _idcol, rows = read_base_csv(items_text)
+    header, cols, _idcol, rows = read_base_csv(items_text, "Items.csv")
     patched: dict = {}
     for b in items:
         iid = _items.resolve(b["name"])
@@ -542,7 +551,7 @@ def _edits_for_bonus(block, scols) -> dict:
             idx = scols.get(csv_col)
             if idx is None:
                 raise ValueError(f"this install's Stats.csv has no {csv_col!r} column")
-            edits[idx] = encode_elements(block[key])
+            edits[idx] = _legend.encode_elements(encode_elements(block[key]), scols)
     return edits
 
 
@@ -572,8 +581,8 @@ def build_equip_bonus_delta(items_text: str, stats_text: str, equip_bonuses):
     ``BonusId`` is DEDICATED (used by it alone, and not the shared Empty row 0) is edited in place; otherwise a fresh
     row is minted (seeded from the item's current bonus values so unchanged stats carry) and the item is repointed,
     so the edit can NEVER leak onto another item that shared the row."""
-    _ih, icols, _iid_col, irows = read_base_csv(items_text)
-    sheader, scols, sid_col, srows = read_base_csv(stats_text)
+    _ih, icols, _iid_col, irows = read_base_csv(items_text, "Items.csv")
+    sheader, scols, sid_col, srows = read_base_csv(stats_text, "Stats.csv")
     bcol = icols.get("BonusId")
     if bcol is None:
         raise ValueError("this install's Items.csv has no BonusId column (can't tune equip bonuses)")
@@ -665,7 +674,9 @@ def _effect_edits(block, ecols) -> dict:
             idx = ecols.get(csv_col)
             if idx is None:
                 raise ValueError(f"this install's ItemEffects.csv has no {csv_col!r} column")
-            edits[idx] = enc(block[key])
+            mask = enc(block[key])
+            edits[idx] = (_legend.encode_elements(mask, ecols) if key == "element"
+                          else _legend.encode_statuses(mask, ecols, _STATUS_LABELS))
     if "for_dead" in block:
         idx = ecols.get("Dead")
         if idx is None:
@@ -681,8 +692,8 @@ def build_item_effects_delta(items_text: str, effects_text: str, item_effects) -
     with a usable item (no shared ``Empty`` row, unlike ``BonusId``), so an in-place edit never leaks onto another
     item. Whole-row merge by id (``ff9item.LoadItemEffects``), so the delta carries the base header (incl.
     ``#! IncludeId``) verbatim + only the patched rows."""
-    _ih, icols, _iid, irows = read_base_csv(items_text)
-    eheader, ecols, _eidc, erows = read_base_csv(effects_text)
+    _ih, icols, _iid, irows = read_base_csv(items_text, "Items.csv")
+    eheader, ecols, _eidc, erows = read_base_csv(effects_text, "ItemEffects.csv")
     ecol = icols.get("EffectId")
     if ecol is None:
         raise ValueError("this install's Items.csv has no EffectId column (can't tune use-effects)")

@@ -95,6 +95,25 @@ def engine_report(game) -> dict:
     }
 
 
+# Memoria v2026.11.09 retyped the enemy element fields from a bitmask Byte to an ``ElementSet``; the type's name
+# sits in the engine DLL's metadata string heap from that release on. NO leading NUL in the mark: the compiler folds a
+# name into the tail of a longer one that ends the same way (the heap holds ``EmptyElementSet`` and points
+# ``ElementSet`` into it), so only the trailing NUL is guaranteed. Measured: 1 hit in a v2026.11.09 build, 0 before.
+_ELEMENT_SET_MARK = b"ElementSet\x00"
+
+
+def battlepatch_dialect(game) -> str | None:
+    """How THIS install's engine parses a set-typed ``BattlePatch.txt`` field: ``"list"`` (a comma list of enum
+    tokens, Memoria v2026.11.09+), ``"mask"`` (the older bitmask byte), or ``None`` when there is no engine DLL
+    to ask. A string probe of the deployed ``Assembly-CSharp.dll`` -- the build DATE cannot answer this, because
+    a custom engine built today from an older base is still a ``"mask"`` engine."""
+    for d in managed_dirs(Path(game)):
+        dll = d / "Assembly-CSharp.dll"
+        if dll.is_file():
+            return "list" if _ELEMENT_SET_MARK in dll.read_bytes() else "mask"
+    return None
+
+
 def read_assembly_version(dll_path) -> str | None:
     """The FileVersion of a managed DLL (e.g. ``'1.1.9670.29463'``), read from its Win32
     ``VS_VERSIONINFO`` resource in pure stdlib (ctypes) -- no .NET runtime, no ``pefile``.

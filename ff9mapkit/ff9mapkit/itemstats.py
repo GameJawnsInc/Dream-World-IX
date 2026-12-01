@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field as _dcfield
 
+from . import csvlegend as _legend
 from . import items as _items
 
 # Element bitmask -- Stats.csv legend ("1-Fire 2-Ice 4-Thunder 8-Earth / 16-Water 32-Wind 64-Holy 128-Dark"),
@@ -154,18 +155,28 @@ def _read_csv(path) -> tuple:
     rows: list = []
     # utf-8-sig strips a leading BOM if a localized install has one (else a BOM'd first line would fail the
     # `startswith("#")` legend/comment test); splitlines() handles CRLF.
-    for raw in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    # the `#!` options decide how the legend maps onto cells and how an element/status cell is written, and
+    # the legend names differ by Memoria release: csvlegend gives the kit's names for either (see its docstring)
+    opts = _legend.options_of(l for l in lines if l.strip().startswith("#!"))
+    for raw in lines:
         s = raw.strip()
         if not s:
             continue
         if s.startswith("#"):
-            if cols is None:
-                fields = [f.strip() for f in s.lstrip("#").strip().split(";")]
+            if cols is None and not s.startswith("#!"):
+                fields = _legend.fields(path.name, s, opts)
                 if "Id" in fields and len(fields) > 1:
-                    cols = {name: i for i, name in enumerate(fields)}
+                    cols = _legend.Cols({name: i for i, name in enumerate(fields)}, opts)
             continue
         rows.append([c.strip() for c in raw.split(";")])
-    return (cols or {}), rows
+    return (cols if cols is not None else _legend.Cols((), opts)), rows
+
+
+def _c(row, cols, name):
+    """Raw cell ``name`` from ``row`` (None on a missing column)."""
+    idx = cols.get(name)
+    return row[idx] if idx is not None and idx < len(row) else None
 
 
 def _i(row, cols, name, default=None):
@@ -234,7 +245,7 @@ def _build(iid, r, ic, weap, wc, armor, ac, stat, sc, effect, ec) -> ItemStat:
     if wid is not None and wid >= 0 and wid in weap:
         wr = weap[wid]
         st.power = _i(wr, wc, "Power", 0)
-        st.elements = decode_elements(_i(wr, wc, "Elements", 0))
+        st.elements = decode_elements(_legend.decode_elements(_c(wr, wc, "Elements"), wc))
         st.category = decode_category(_i(wr, wc, "Category", 0))
 
     aid = _i(r, ic, "ArmorId", -1)
@@ -255,7 +266,7 @@ def _build(iid, r, ic, weap, wc, armor, ac, stat, sc, effect, ec) -> ItemStat:
                 st.bonus[label] = v
         for col, label in (("AttackElement", "boosts"), ("GuardElement", "nullify"),
                            ("AbsorbElement", "absorb"), ("HalfElement", "halve"), ("WeakElement", "weak to")):
-            els = decode_elements(_i(sr, sc, col, 0))
+            els = decode_elements(_legend.decode_elements(_c(sr, sc, col), sc))
             if els:
                 st.affinity[label] = els
 
@@ -263,8 +274,8 @@ def _build(iid, r, ic, weap, wc, armor, ac, stat, sc, effect, ec) -> ItemStat:
     if eid is not None and eid >= 0 and eid in effect:
         er = effect[eid]
         st.effect_power = _i(er, ec, "Power", 0)
-        st.effect_elements = decode_elements(_i(er, ec, "Element", 0))
-        st.effect_status = _i(er, ec, "Status", 0) or 0
+        st.effect_elements = decode_elements(_legend.decode_elements(_c(er, ec, "Element"), ec))
+        st.effect_status = _legend.decode_statuses(_c(er, ec, "Status"), ec)
         st.effect_statuses = decode_status(st.effect_status)
     return st
 

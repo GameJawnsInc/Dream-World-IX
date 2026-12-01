@@ -35,8 +35,21 @@ table is committed (provenance: only your authored overrides live in the toml; t
 is mod build-output, never committed). Booleans emit ``True``/``False``. Narrow engine column types are
 RANGE-CHECKED offline (a value past a Byte/UInt16/UInt32 cap would otherwise be silently dropped by the
 engine's ``TryParse``).
+
+THE TWO DIALECTS. Memoria v2026.11.09 retyped seven of these fields from a bitmask ``Byte`` to a SET: the enemy's
+``GuardElement`` / ``AbsorbElement`` / ``HalfElement`` / ``WeakElement`` / ``BonusElement`` and an attack's
+``Elements`` (``ElementSet``), and the enemy's ``Category`` (``EnemyCategorySet``). A set parses as a COMMA LIST
+of enum tokens, and a token may be a number -- so the old mask still parses, as the wrong thing: ``WeakElement 3``
+was Fire+Ice and is now element INDEX 3, Earth; ``0`` was "none" and is now Fire. No one spelling works on both
+(the older ``Byte`` rejects names, the newer set mis-reads masks), so the emitter has a ``dialect``: ``"mask"``
+for an engine before that release (the bytes this module always wrote) and ``"list"`` for one from it on
+(``WeakElement Fire,Cold``). :func:`resolve_dialect` picks it from the install's own engine DLL. The newer
+engine cannot be told an EMPTY set at all (its parser skips a line with no value), so ``weak = []`` is a build
+error there rather than a silent Fire weakness.
 """
 from __future__ import annotations
+
+import os
 
 from .. import items
 from . import battlecsv
@@ -55,7 +68,7 @@ _STATUS_SET_MAX = 38    # the highest StatusSetId the base engine defines (Statu
 ENEMY_FIELDS = {
     "max_hp": ("MaxHP", "int", _U32), "max_mp": ("MaxMP", "int", _U32),
     "gil": ("WinGil", "int", _U32), "exp": ("WinExp", "int", _U32),
-    "level": ("Level", "int", 0xFF), "category": ("Category", "int", 0xFF),
+    "level": ("Level", "int", 0xFF), "category": ("Category", "enemy_category", 0xFF),
     "hit_rate": ("HitRate", "int", 0xFF),
     "phys_def": ("PhysicalDefence", "int", _I32), "phys_evade": ("PhysicalEvade", "int", _I32),
     "mag_def": ("MagicalDefence", "int", _I32), "mag_evade": ("MagicalEvade", "int", _I32),
@@ -122,6 +135,44 @@ class BattlePatchError(ValueError):
     pass
 
 
+# ---- the two engine dialects (see the module docstring) ----------------------------------------------
+DIALECTS = ("mask", "list")
+DIALECT_ENV = "FF9MAPKIT_BATTLEPATCH"
+# bit index -> the engine's own enum token (Memoria.Data ElementToken / EnemyCategoryToken, v2026.11.09+);
+# Enum.Parse is case-sensitive, so these are the exact member names.
+_ELEMENT_TOKENS = ("Fire", "Cold", "Thunder", "Earth", "Aqua", "Wind", "Holy", "Darkness")
+_CATEGORY_TOKENS = ("Humanoid", "Beast", "Devil", "Dragon", "Undead", "Stone", "Soul", "Flight")
+
+
+def resolve_dialect(dialect=None, game=None) -> str:
+    """Which dialect to emit: an explicit ``dialect``, else ``$FF9MAPKIT_BATTLEPATCH``, else what the install's
+    engine DLL says (:func:`ff9mapkit.memoria.battlepatch_dialect`), else ``"mask"`` when there is no install
+    to ask (the bytes this module has always written)."""
+    for source, d in (("dialect", dialect), (DIALECT_ENV, os.environ.get(DIALECT_ENV))):
+        if d:
+            if d not in DIALECTS:
+                raise BattlePatchError(f"{source} must be one of {DIALECTS} (got {d!r})")
+            return d
+    try:
+        from ..config import find_game_path
+        from ..memoria import battlepatch_dialect
+        return battlepatch_dialect(find_game_path(game)) or "mask"
+    except Exception:                                      # no install / unreadable: never block an offline build
+        return "mask"
+
+
+def _set_text(key, mask, tokens, dialect) -> str:
+    """A bitmask as this dialect's value: the integer, or the comma list of enum tokens for a set-typed field."""
+    if dialect != "list":
+        return str(mask)
+    if mask == 0:
+        raise BattlePatchError(
+            f"{key}: an EMPTY set cannot be written to BattlePatch.txt on Memoria v2026.11.09 or newer -- its "
+            f"parser skips a line with no value, and \"0\" there means {tokens[0]}. Leave the field out to keep "
+            f"the enemy's own value, or fork the scene and clear it in the [scene] tuner instead.")
+    return ",".join(tokens[i] for i in range(len(tokens)) if mask >> i & 1)
+
+
 # ---- value encoding (shared by build + offline validate) ---------------------------------------------
 def _to_int(value, key) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, str)):
@@ -163,11 +214,12 @@ def _resolve_rates(value, key) -> list[int]:
     return out
 
 
-def encode_field(key, value, spec, *, warnings=None) -> str:
+def encode_field(key, value, spec, *, warnings=None, dialect="mask") -> str:
     """Resolve + RANGE-CHECK one override value -> its BattlePatch value string (space-joined for arrays).
-    Raises BattlePatchError offline so a bad value fails the lint/build, never the running game."""
+    Raises BattlePatchError offline so a bad value fails the lint/build, never the running game. ``dialect``
+    decides how a set-typed field (the element fields, the enemy ``Category``) is spelled."""
     engine_name, enc, vmax = spec
-    if enc == "int":
+    if enc in ("int", "enemy_category"):
         v = _to_int(value, key)
     elif enc == "bool":
         if not isinstance(value, bool):
@@ -204,11 +256,15 @@ def encode_field(key, value, spec, *, warnings=None) -> str:
         raise BattlePatchError(f"internal: bad encoder {enc!r}")
     if vmax is not None and not 0 <= v <= vmax:
         raise BattlePatchError(f"{key}={v} out of range (0-{vmax})")
+    if enc == "elements":
+        return _set_text(key, v, _ELEMENT_TOKENS, dialect)
+    if enc == "enemy_category":
+        return _set_text(key, v, _CATEGORY_TOKENS, dialect)
     return str(v)
 
 
 # ---- field-line emission for one token's override dict ------------------------------------------------
-def _field_lines(overrides, fields_map, *, ctx, warnings) -> list[str]:
+def _field_lines(overrides, fields_map, *, ctx, warnings, dialect="mask") -> list[str]:
     """``FieldName value`` lines for every override key found in ``fields_map`` (skipping the selector keys
     already consumed by the caller). Raises on an unknown field key."""
     lines: list[str] = []
@@ -217,7 +273,7 @@ def _field_lines(overrides, fields_map, *, ctx, warnings) -> list[str]:
         if spec is None:
             raise BattlePatchError(f"{ctx}: unknown field {k!r} (known: {', '.join(sorted(fields_map))})")
         try:
-            lines.append(f"{spec[0]} {encode_field(k, val, spec, warnings=warnings)}")
+            lines.append(f"{spec[0]} {encode_field(k, val, spec, warnings=warnings, dialect=dialect)}")
         except BattlePatchError as ex:
             raise BattlePatchError(f"{ctx} {ex}")
     return lines
@@ -253,7 +309,7 @@ def _scene_selector(value, ctx) -> str:
     raise BattlePatchError(f"{ctx} scene must be an int scene id or a \"BSC_...\" name (got {value!r})")
 
 
-def _enemy_block(e, *, ctx, warnings, scoped) -> list[str]:
+def _enemy_block(e, *, ctx, warnings, scoped, dialect="mask") -> list[str]:
     """Emit one enemy patch: a selector (``Enemy: i`` / ``EnemyByName: n`` within a scene, or
     ``AnyEnemyByName: n`` globally) + its SB2_MON_PARM/SB2_ELEMENT field lines."""
     _require_table(e, ctx)
@@ -271,10 +327,10 @@ def _enemy_block(e, *, ctx, warnings, scoped) -> list[str]:
     body = {k: v for k, v in e.items() if k not in _ENEMY_SEL}
     if not body:
         raise BattlePatchError(f"{ctx} sets no fields (give e.g. max_hp = 500 or weak = [\"Fire\"])")
-    return [sel, *_field_lines(body, ENEMY_FIELDS, ctx=ctx, warnings=warnings)]
+    return [sel, *_field_lines(body, ENEMY_FIELDS, ctx=ctx, warnings=warnings, dialect=dialect)]
 
 
-def _attack_block(a, *, ctx, warnings, scoped) -> list[str]:
+def _attack_block(a, *, ctx, warnings, scoped, dialect="mask") -> list[str]:
     _require_table(a, ctx)
     has_idx, has_name = "index" in a, "name" in a
     if scoped:
@@ -289,7 +345,7 @@ def _attack_block(a, *, ctx, warnings, scoped) -> list[str]:
     body = {k: v for k, v in a.items() if k not in _ATTACK_SEL}
     if not body:
         raise BattlePatchError(f"{ctx} sets no fields (give e.g. power = 40 or element = [\"Fire\"])")
-    return [sel, *_field_lines(body, ATTACK_FIELDS, ctx=ctx, warnings=warnings)]
+    return [sel, *_field_lines(body, ATTACK_FIELDS, ctx=ctx, warnings=warnings, dialect=dialect)]
 
 
 def _pattern_block(p, *, ctx, warnings) -> list[str]:
@@ -303,7 +359,7 @@ def _pattern_block(p, *, ctx, warnings) -> list[str]:
     return [sel, *_field_lines(body, PATTERN_FIELDS, ctx=ctx, warnings=warnings)]
 
 
-def _scene_block(blk, n, *, warnings) -> list[str]:
+def _scene_block(blk, n, *, warnings, dialect="mask") -> list[str]:
     """One ``[[battle_patch]]`` -> ``Battle: <id>`` + scene flags + nested pattern/enemy/attack sub-blocks."""
     ctx = f"[[battle_patch]] #{n}"
     _require_table(blk, ctx)
@@ -317,9 +373,9 @@ def _scene_block(blk, n, *, warnings) -> list[str]:
     for i, p in enumerate(_as_list(blk.get("pattern"), f"{ctx} [[battle_patch.pattern]]")):
         lines += _pattern_block(p, ctx=f"{ctx} pattern #{i}", warnings=warnings)
     for i, e in enumerate(_as_list(blk.get("enemy"), f"{ctx} [[battle_patch.enemy]]")):
-        lines += _enemy_block(e, ctx=f"{ctx} enemy #{i}", warnings=warnings, scoped=True)
+        lines += _enemy_block(e, ctx=f"{ctx} enemy #{i}", warnings=warnings, scoped=True, dialect=dialect)
     for i, a in enumerate(_as_list(blk.get("attack"), f"{ctx} [[battle_patch.attack]]")):
-        lines += _attack_block(a, ctx=f"{ctx} attack #{i}", warnings=warnings, scoped=True)
+        lines += _attack_block(a, ctx=f"{ctx} attack #{i}", warnings=warnings, scoped=True, dialect=dialect)
     if len(lines) == 1:                                    # only "Battle: X", no fields anywhere -> a no-op block
         raise BattlePatchError(f"{ctx} sets nothing -- add a scene flag, or a [[battle_patch.enemy]] / "
                                f"[[battle_patch.attack]] / [[battle_patch.pattern]] sub-block")
@@ -335,28 +391,30 @@ def _as_list(value, ctx):
 
 
 # ---- public: build the BattlePatch lines from aggregated toml blocks ----------------------------------
-def build_lines(scene_patches=None, enemies=None, attacks=None) -> tuple[list[str], list[str]]:
+def build_lines(scene_patches=None, enemies=None, attacks=None, *, dialect=None) -> tuple[list[str], list[str]]:
     """Aggregate ``[[battle_patch]]`` (scene-scoped) + ``[[battle_enemy]]`` / ``[[battle_attack]]`` (global
-    by-name) blocks -> (battle_patch_lines, warnings). Pure + offline (no install needed -- names/ids are the
-    author's, masks come from the committed tables)."""
+    by-name) blocks -> (battle_patch_lines, warnings). Names/ids are the author's and masks come from the
+    committed tables; the one thing read from the install is which ``dialect`` its engine parses
+    (:func:`resolve_dialect` -- pass ``dialect`` to pin it, e.g. when building for someone else's engine)."""
+    dialect = resolve_dialect(dialect)
     warnings: list[str] = []
     lines: list[str] = []
     for n, blk in enumerate(_as_list(scene_patches, "[[battle_patch]]")):
-        lines += _scene_block(blk, n, warnings=warnings)
+        lines += _scene_block(blk, n, warnings=warnings, dialect=dialect)
     for n, e in enumerate(_as_list(enemies, "[[battle_enemy]]")):
-        lines += _enemy_block(e, ctx=f"[[battle_enemy]] #{n}", warnings=warnings, scoped=False)
+        lines += _enemy_block(e, ctx=f"[[battle_enemy]] #{n}", warnings=warnings, scoped=False, dialect=dialect)
     for n, a in enumerate(_as_list(attacks, "[[battle_attack]]")):
-        lines += _attack_block(a, ctx=f"[[battle_attack]] #{n}", warnings=warnings, scoped=False)
+        lines += _attack_block(a, ctx=f"[[battle_attack]] #{n}", warnings=warnings, scoped=False, dialect=dialect)
     return lines, warnings
 
 
 # ---- offline structural + range validation (for `lint`, no install) ----------------------------------
-def validate_blocks(scene_patches=None, enemies=None, attacks=None) -> list[str]:
+def validate_blocks(scene_patches=None, enemies=None, attacks=None, *, dialect=None) -> list[str]:
     """Re-run the emission on a copy and surface every BattlePatchError as a message (empty => OK). All checks
     are install-free: structure, the field-name/range/encoder guards, and the selector rules."""
     problems: list[str] = []
     try:
-        build_lines(scene_patches, enemies, attacks)
+        build_lines(scene_patches, enemies, attacks, dialect=dialect)
     except BattlePatchError as ex:
         # build_lines stops at the first error; surface it (the author fixes one at a time, like the scene lint)
         problems.append(str(ex))
