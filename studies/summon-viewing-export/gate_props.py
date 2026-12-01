@@ -1,8 +1,10 @@
-r"""THE PROP CAPTURE GATES (viewing plan R5a) -- the capture's arena and VRAM log, on real casts.
+r"""THE PROP GATES -- R5a's capture gates (G5a, G5b) and R5b's placement gates (G5c, G5e), on real casts.
 
 Run through ``view_gates.py g5`` (it owns the install path, the plugin cache and the exit codes). Each
 capture is made by the kit's own ``cast.capture_effect(props=True)`` -- the CLI's path -- through the
-user's own plugin, and kept under ``OUT`` (local only: a capture holds a stock container).
+user's own plugin, and kept under ``OUT`` (local only: a capture holds a stock container). The R5b gates
+REUSE that capture and never make one: a gate run that finds none (or a stale one) is an input missing,
+exit 2, until ``--recapture`` makes it.
 
 G5a -- every primitive the plugin returned lies WHOLE in its own tick's packet arena: its head and body,
 ``0 <= offset`` and ``offset + 4 + body <= cursor``, on every frame, and no tick's arena start went unread. CONTROL: the same packets measured against the OTHER
@@ -17,13 +19,92 @@ as such, never counted as a pass of the control.
 Also measured (no verdict, the R5b inputs): the capture's size and time, the effect slots, the in-memory
 GEOMs and how many join a container GEOM by header AND vertex pool (a twin shares the header; the pool
 tells it apart), the VRAM log by kind and phase, the view words.
+
+THE R5b GATES (G5c, G5e) -- the props of the cast the kit WROTE
+-----------------------------------------------------------------
+THE GATE LESSON (R3): a gate must not rebuild the native side from the written file. G5c and G5e read only
+the WRITTEN glb (:class:`PropsWritten`: each prop node evaluated at each key from its OWN channels, STEP,
+its morph weights applied), the written camera (``gate_creature.Written``) and the RAW capture -- packets,
+gaps, slot records, in-memory GEOM records and the container, read here by the gate's own readers
+(:class:`Geom`, :class:`Packets`, :class:`Windows`), never by ``props.py``. Only G5e-x and G5e-c read the
+export's ``Placement`` (its claims), and only to audit them. A node-key is SHOWN where its scale is not
+(0, 0, 0); a FACE is a container face of the GEOM the written mesh is (G5c-map), its corners the written
+vertices that stand for its corners, projected through the written camera and floored as the GTE floors.
+
+G5c-map  every written prop mesh is a container GEOM, by the gate's own read. THE VERTEX MAP: a plain mesh's
+         every vertex sits on one of its GEOM's pool vertices (glTF 1e-4: an integer native position; on its
+         own bone when skinned); an EXPLODED mesh (vertex count = the GEOM's corner total != its vertex count)
+         is the GEOM's corner expansion vertex for vertex, and base + each morph target equals one capture
+         record exactly. CONNECTIVITY: the written triangles equal the GEOM's faces as position-class sets
+         (a Z-order quad = its two triangles), each on a primitive whose ``doubleSided`` is the face's no-cull
+         flag. The node's ``ff9_geom`` names that GEOM (or a twin: a GEOM with the same faces), and the node is
+         shown on exactly its ``ff9_draws`` keys. 0 failures.
+G5c-v    CLAIM-FREE: each shown node-key's written world vertices equal ``R p + t`` for some raw 32-byte window
+         of that row's gaps (4-aligned, outside the creature's block) within ``G5C_V_TOL`` of the posed span --
+         ``p`` the written local vertex (its snapshot, exploded). 100%. CONTROL: the node's TRS 6 keys earlier
+         on its current vertices (G5c-v reads the TRS; a morph under a still matrix is no test) finds a window on
+         at most ``G5C_V_STALE_MAX`` of the node-keys where it moves a vertex beyond the tolerance.
+G5c-p    the CANDIDATES -- faces a viewer shows: no-cull by the gate's own container read, or FRONT by their
+         WRITTEN winding under glTF's determinant rule (counter-clockwise toward the written camera, clockwise
+         where the node's world determinant is negative); every corner in front, the box meeting the screen,
+         ``|cross| >= INFORMATIVE`` -- matched corner-ordered within 1 / 2 px against ALL of the row's
+         packets (never a window, never a claim). THE DIVERGENCE SPLIT: a face whose floored float corners
+         depart beyond the tolerance scored from the gate's integer GTE of the same written pose (its TRS
+         re-quantised to fp12 words, the captured camera words) is one the float camera cannot reproduce
+         (saturation, truncation) -- and so is a culled face whose integer screen class differs from the
+         viewer's (a sliver a pixel tips over: the plugin culls what the viewer shows, Ark's 0x203cd0 /
+         0x207f80 beside 0x20105c's no-cull twin): it is scored apart, its share at most ``G5C_DIVERGENT_MAX``.
+         Thresholds:
+         ``G5C_P_PINS`` at 1 px; every effect ``G5C_P_MIN_1PX`` at 1 px and ``G5C_P_MIN_2PX`` at 2 px.
+G5c-k    per node-key with at least ``G5C_K_CAND`` candidates, its 2 px rate: the minimum at least ``G5C_K_MIN``.
+G5c-o    every WRITTEN triangle (its index-buffer winding, glTF's determinant rule) of a face matched at 1 px
+         agrees with the matched packet's own screen class OF THAT TRIANGLE (y-down cross > 0 = front:
+         ``c0 c1 c2``, or a quad's ``c1 c3 c2``) where its ``|cross| >= G5C_O_CROSS``: at least ``G5C_O_MIN``.
+         Mirrored node-keys are reported apart (THE MIRROR LAW: their own nodes, wound the other way), and so
+         are FOLDED culled quads -- drawn (first triangle front) with the second triangle facing away: the GPU
+         draws a quad's second triangle unculled, a viewer that culls hides it (no static winding can match
+         that; measured, disclosed). Scored on the face's first triangle alone, ef261's 90 folded quads put
+         G5c-o at 0.9591.
+CONTROLS (each must FAIL), each ALIAS-EXCLUDED (``PropGates._hits``): a perturbed face that hits only packets
+         the key's written faces already hit is no test (Leviathan's periodic surface, Ark's repeated copies, a
+         far node whose faces all lie within a pixel or two); the rate is hits on other packets over the faces
+         left. NUDGE -- the candidates of the split moved ``NUDGE_PX`` px in x: at most ``NUDGE_MAX``, and an
+         aliased share over ``ALIAS_MAX`` makes it n/a (exit 2), never a pass; STALE-6 -- each node's own TRS and
+         weights from ``STALE_KEYS`` keys earlier, on node-keys whose vertices moved more than ``STALE_MOVED_PX``
+         px (median): at most ``STALE_MAX``; RETIRED LINK -- a slot pointer in the arena but in no gap, admitted
+         as a draw of its record AS READ (packet words now) and AS LAST DRAWN in a gap: at most ``RETIRED_MAX``
+         each; WRONG GEOM -- each node-key with another GEOM shown beside it, worn with that sibling's mesh, aliased
+         against the node's OWN packets only (a sibling that overlaps the GEOM it replaces is INDISTINCT from the
+         written side: Madeen's families -- counted apart, as is a swap left with under ``G5C_K_CAND`` faces),
+         never another node's (Shiva's co-located shards: what G5e-p catches), must score under ``WRONG_P`` at 1
+         px or push its key's G5e-p deficit past ``G5E_P_KEY``: at most ``WRONG_SURVIVE_MAX`` survivors (each
+         classed: on another node's packets with room left -- a doubled face the cast writes once -- or on packets
+         no written face hits); and THE MUTATIONS (:func:`mutate`) of the written file, each failing a named gate.
+G5e-x    (construction) ``props.claim_audit`` of the export's own placement: no packet tied twice, none outside
+         its head's window, none in the creature's window or ``pre``. CONTROL: ``place(tick_wide=True)`` --
+         claims without the split -- double-claims on ef038, ef186 and ef381.
+G5e-p    (written) every matched candidate face (``|cross| >= 4``, not divergent at 1 px), the creature's
+         written faces included, is grouped by its CANDIDATE PACKET SET S (every row packet within 1 px of every corner); the deficit
+         ``sum max(0, n_S - |S|)`` less what each contributor alone owes -- the creature's own part (the
+         design's) and each node's own (a GEOM's faces that coincide at a distance alias: 5 on Leviathan) -- at
+         most ``G5E_P_SHARE`` of the matched prop faces and ``G5E_P_KEY`` on any key. CONTROL: one node
+         duplicated on 10 keys.
+G5e-c    (claims support) each packet a draw claims is re-found -- its face's corners within 1 px, in order --
+         by the written node of that draw's GEOM at that key, through the gate's integer GTE of the
+         re-quantised written pose: at least ``G5E_C_MIN``, and no written draw with claims left with none.
 """
 from __future__ import annotations
 
+import contextlib
+import copy
+import math
+import struct
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
+
+import numpy as np
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "ff9mapkit"))
@@ -31,8 +112,16 @@ import ff9mapkit  # noqa: E402
 
 assert Path(ff9mapkit.__file__).resolve().is_relative_to(_REPO), ff9mapkit.__file__
 
+from ff9mapkit.models import _gltf_io
+from ff9mapkit.models import gltf as _G
 from ff9mapkit.summons import container as EC  # noqa: E402
 from ff9mapkit.summons.view import cast, vram as V  # noqa: E402
+from ff9mapkit.summons.view import creature as CR
+from ff9mapkit.summons.view import frame as F
+from ff9mapkit.summons.view import props as P
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gate_creature as GC
 
 OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\g5")
 #: the other arena half may hold at most this share of a tick's packets
@@ -41,10 +130,31 @@ G5A_CTL_MAX = 0.01
 TIMEOUT = 300.0
 
 
+class NoCapture(RuntimeError):
+    """A gate run found no capture it may reuse and was not asked to make one (``--recapture``)."""
+
+
+@contextlib.contextmanager
+def _reuse_only():
+    """THE NO-RECAPTURE FENCE: while open, the kit's plugin child refuses to run -- a capture that cannot be
+    reused is an input missing, never a new run of the plugin."""
+    from ff9mapkit.sfxhost import child
+
+    def refuse(*_a, **_k):
+        raise NoCapture("no reusable capture: view_gates g5 --recapture makes one")
+    run = child.run
+    child.run = refuse
+    try:
+        yield
+    finally:
+        child.run = run
+
+
 def capture(ef: int, game: Path, cache: Path, recapture: bool = False):
     t0 = time.time()
-    path, cap, reused = cast.capture_effect(ef, game=game, out=OUT / ("ef%03d" % ef), cache=cache, props=True,
-                                            reuse=not recapture, timeout=TIMEOUT)
+    with contextlib.nullcontext() if recapture else _reuse_only():
+        path, cap, reused = cast.capture_effect(ef, game=game, out=OUT / ("ef%03d" % ef), cache=cache, props=True,
+                                                reuse=not recapture, timeout=TIMEOUT)
     return path, cap, reused, time.time() - t0
 
 
@@ -119,7 +229,1421 @@ def measure(cap, path: Path, seconds: float) -> dict:
 def one(ef: int, game: Path, cache: Path, recapture: bool = False) -> dict:
     path, cap, reused, seconds = capture(ef, game, cache, recapture)
     return {"ef": ef, "reused": reused, "g5a": g5a(cap), "g5b": g5b(cap), "geom_join": geom_join(cap),
-            "measure": measure(cap, path, seconds)}
+            "measure": measure(cap, path, seconds), "path": path, "cap": cap}
 
 
-__all__ = ["one", "g5a", "g5b", "geom_join", "measure", "G5A_CTL_MAX", "OUT"]
+# ================================================================ R5b: G5c / G5e on the WRITTEN cast
+#: where ``view_gates g5`` writes each cast it gates (local SCRATCH: a cast is derived from a stock container)
+R5B_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\r5b")
+#: the view frame's axis signs (``frame.view_point``: native ``(x, y, z) -> (x, -y, -z) * s``), both ways
+RX = np.array([1.0, -1.0, -1.0])
+SCREEN_W, SCREEN_H = 320, 240
+#: polygon code (``body[3] & 0xFC``) -> the body words of its screen corners, in corner order: the GATE's own
+#: copy of the PSX GPU table -- 0x20-0x3C plus 0x44, 0x48 and 0x4C (the design's table) -- never props.py's
+XY = {0x20: (1, 2, 3), 0x24: (1, 3, 5), 0x28: (1, 2, 3, 4), 0x2C: (1, 3, 5, 7), 0x30: (1, 3, 5),
+      0x34: (1, 4, 7), 0x38: (1, 3, 5, 7), 0x3C: (1, 4, 7, 10), 0x44: (1, 3, 5, 7), 0x48: (1, 4, 7, 10),
+      0x4C: (1, 3, 5, 7)}
+#: a face is a CANDIDATE with at least this screen cross (px^2): a collapsed face matches anything
+INFORMATIVE = 2
+#: G5c-v: a node-key's written vertices sit within this share of its posed span of a raw window's R p + t
+#: (gate-first: max 0.103% on ef038, 0.046% on ef227)
+G5C_V_TOL = 0.003
+#: G5c-v's control: the node's world STALE_KEYS keys earlier finds a window on at most this share of the
+#: node-keys it moved on (gate-first: 0/1329, 0/163, 1/122, 1/61, 0/430)
+G5C_V_STALE_MAX = 0.03
+#: G5c-p at 1 px, per effect (the plan's), then every effect at 1 and 2 px (identification-first's float dry
+#: run WITHOUT the split -- a lower bound -- 96.79-100% at 1 px and 97.33-100% at 2 px, thinnest ef251)
+G5C_P_PINS = {227: 0.99, 186: 0.97}
+G5C_P_MIN_1PX, G5C_P_MIN_2PX = 0.96, 0.97
+#: the divergence split may set aside at most this share of the candidates
+G5C_DIVERGENT_MAX = 0.10
+#: G5c-k: per node-key with at least G5C_K_CAND candidates, the 2 px rate (gate-first's min 0.533 under ID_MIN
+#: 0.8; set under the 0.5 acceptance)
+G5C_K_MIN, G5C_K_CAND = 0.30, 8
+#: G5c-o: written triangles agreeing with the matched packet's screen class where |cross| >= G5C_O_CROSS
+#: (gate-first: culled 1.0000 / 0.9927 / 0.9997 on ef227 / 186 / 179, no-cull >= 0.9955; unreversed <= 0.0073)
+G5C_O_MIN, G5C_O_CROSS = 0.98, 4
+#: ... and the index buffer reversed must agree on at most this share (a mutation)
+G5C_O_REVERSED_MAX = 0.05
+#: the nudge control: +NUDGE_PX px in x matches at most NUDGE_MAX of the non-aliased faces (gate-first <=
+#: 0.0064, ef179); more than ALIAS_MAX of the faces aliased makes it n/a (gate-first <= 0.0828)
+NUDGE_PX, NUDGE_MAX, ALIAS_MAX = 4, 0.01, 0.20
+#: STALE-6: the node's pose STALE_KEYS keys earlier, on node-keys whose vertices moved more than
+#: STALE_MOVED_PX px (median), alias-excluded: at most STALE_MAX (gate-first 0.0000-0.0045, Shiva 0.0216
+#: WITHOUT its exploded draws)
+STALE_KEYS, STALE_MOVED_PX, STALE_MAX = 6, 1, 0.03
+#: the retired link: at most this share of its faces on packets (gate-first 0/1568 ... 0/17222)
+RETIRED_MAX = 0.01
+#: the wrong-GEOM swap is caught under this 1 px rate, or by G5e-p (gate-first: 0 survivors of 1420 / 189 / 298)
+WRONG_P = 0.5
+#: ... and at most this share of the distinct swaps may survive both (the rate the other "lands on packets"
+#: controls hold to; measured: 0 of 178-3,129 on eight effects, Ark 30 of 6,813 -- every one landing on packets
+#: the written cast leaves under-explained: a doubled face it writes once, or a window packet no face hits)
+WRONG_SURVIVE_MAX = 0.01
+#: G5e-p: the prop-caused deficit, at most this share of the matched prop faces and this many on any key
+#: (gate-first: 0-6, Madeen 6, Ark 4)
+G5E_P_SHARE, G5E_P_KEY, G5E_P_CROSS = 1e-3, 3, 4
+#: G5e-c: claimed packets re-found by their written node, through the gate's integer GTE (unmeasured before S6)
+G5E_C_MIN = 0.99
+#: G5e-x's control must double-claim on these
+G5E_X_CONTROL = (38, 186, 381)
+#: the effects the mutations run on by default (Bahamut; Shiva, whose exploded weights one mutation shifts)
+MUTATION_EFFECTS = (227, 38)
+
+_DT = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1", 5122: "<i2", 5120: "i1"}
+_NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+_NORM = {5121: 255.0, 5123: 65535.0, 5120: 127.0, 5122: 32767.0}
+
+
+def accessor(g: dict, blob: bytes, i: int) -> np.ndarray:
+    """A glTF accessor as a float array ``(count, components)`` (numpy; ``_gltf_io.decode_accessor`` for a
+    strided or sparse one)."""
+    a = g["accessors"][i]
+    nc = _NC[a["type"]]
+    bv = g["bufferViews"][a["bufferView"]] if "bufferView" in a else None
+    dt = np.dtype(_DT[a["componentType"]])
+    if bv is None or "sparse" in a or (bv.get("byteStride") or nc * dt.itemsize) != nc * dt.itemsize:
+        return np.array(_gltf_io.decode_accessor(g, blob, i), float).reshape(-1, nc)
+    off = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+    out = np.frombuffer(blob, dt, count=a["count"] * nc, offset=off).reshape(-1, nc).astype(float)
+    return out / _NORM[a["componentType"]] if a.get("normalized") and a["componentType"] in _NORM else out
+
+
+def _base_name(nd: dict) -> str:
+    return str(nd.get("name") or "").replace(_G.VIEW_NAME_MARK, "")
+
+
+# ---------------------------------------------------------------- the written side
+class PropMesh:
+    """One written prop mesh: its base POSITION, morph targets, JOINTS_0 (skinned) and every primitive's
+    triangles (index-buffer order) with its material's ``doubleSided``. ``shared`` is False when the
+    primitives do not share one vertex buffer (the export writes one per mesh)."""
+
+    def __init__(self, g: dict, blob: bytes, index: int):
+        mesh = g["meshes"][index]
+        prims = mesh["primitives"]
+        self.index, self.name = index, _base_name(mesh)
+        a0 = prims[0]["attributes"]
+        self.shared = all(p["attributes"].get("POSITION") == a0["POSITION"] and
+                          [t.get("POSITION") for t in p.get("targets", ())] ==
+                          [t.get("POSITION") for t in prims[0].get("targets", ())] for p in prims)
+        self.base = accessor(g, blob, a0["POSITION"])
+        self.targets = [accessor(g, blob, t["POSITION"]) for t in prims[0].get("targets", ())]
+        self.joints = accessor(g, blob, a0["JOINTS_0"])[:, 0].astype(np.int64) if "JOINTS_0" in a0 else None
+        self.default_weights = tuple(mesh.get("weights") or [0.0] * len(self.targets))
+        tris, ds = [], []
+        for p in prims:
+            if p.get("mode", 4) != 4:
+                continue
+            ix = accessor(g, blob, p["indices"]).astype(np.int64).reshape(-1, 3)
+            mat = g["materials"][p["material"]] if "material" in p else {}
+            tris.append(ix)
+            ds.append(np.full(len(ix), bool(mat.get("doubleSided", False))))
+        self.tris = np.concatenate(tris) if tris else np.zeros((0, 3), np.int64)
+        self.double_sided = np.concatenate(ds) if ds else np.zeros(0, bool)
+
+    @property
+    def n_vert(self) -> int:
+        return len(self.base)
+
+
+class PropNode:
+    """One written prop track node: its index, name (the view-only mark off), mesh, skin (joint nodes and
+    inverse binds, multi-bone) and its extras' ``ff9_geom`` / ``ff9_draws``."""
+
+    def __init__(self, g: dict, blob: bytes, index: int):
+        nd = g["nodes"][index]
+        ex = nd.get("extras") or {}
+        self.index, self.name, self.mesh = index, _base_name(nd), nd["mesh"]
+        self.geom = int(ex["ff9_geom"], 16) if isinstance(ex.get("ff9_geom"), str) else None
+        self.draws = ex.get("ff9_draws")
+        self.joints, self.ibm = None, None
+        if "skin" in nd:
+            sk = g["skins"][nd["skin"]]
+            self.joints = list(sk["joints"])
+            self.ibm = (accessor(g, blob, sk["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+                        if "inverseBindMatrices" in sk else np.tile(np.eye(4), (len(self.joints), 1, 1)))
+
+
+class PropsWritten:
+    """The WRITTEN cast's prop nodes, as a viewer evaluates them: every channel through its OWN sampler input,
+    held STEP (``gate_creature.Written``: resampled onto the camera's keys), each node's world composed down
+    the written hierarchy, a mesh posed as ``base + sum(w_j target_j)`` with the node's weights at that key.
+    The prop nodes are the mesh-carrying children of the node named ``props.ROOT_NODE``."""
+
+    def __init__(self, glb_path, W=None):
+        self.W = W if W is not None else GC.Written(glb_path)
+        g, blob = _gltf_io.read_glb(glb_path)
+        self.g, self.blob = g, blob
+        roots = [i for i, nd in enumerate(g["nodes"]) if _base_name(nd) == P.ROOT_NODE]
+        self.root = roots[0] if roots else None
+        kids = g["nodes"][self.root].get("children", []) if self.root is not None else []
+        self.nodes = [PropNode(g, blob, k) for k in kids if "mesh" in g["nodes"][k]]
+        self.meshes = {m: PropMesh(g, blob, m) for m in sorted({n.mesh for n in self.nodes})}
+        self.frames = self.W.frames
+
+    def _value(self, node: int, path: str, i: int, default):
+        got = self.W.anim.get((node, path))
+        if got is not None:
+            return got[i]
+        return self.g["nodes"][node].get(path, default)
+
+    def shown(self, n: PropNode, i: int) -> bool:
+        """THE HIDE LAW: a node-key is shown where its scale is not (0, 0, 0)."""
+        return any(v != 0.0 for v in self._value(n.index, "scale", i, [1.0, 1.0, 1.0]))
+
+    def weights(self, n: PropNode, i: int) -> tuple:
+        got = self.W.anim.get((n.index, "weights"))
+        return tuple(got[i]) if got is not None else self.meshes[n.mesh].default_weights
+
+    def local(self, n: PropNode, i: int, mesh: PropMesh = None, weights=None) -> np.ndarray:
+        """The mesh posed by its morph weights at key ``i`` (glTF, node-local)."""
+        m = mesh if mesh is not None else self.meshes[n.mesh]
+        w = weights if weights is not None else self.weights(n, i)
+        out = m.base.copy()
+        for wj, t in zip(w, m.targets):
+            if wj:
+                out = out + wj * t
+        return out
+
+    def mats(self, n: PropNode, i: int) -> np.ndarray:
+        """The node's world matrices at key ``i``: one (the node's own), or one per joint (its world times its
+        inverse bind) for a skinned node."""
+        if n.joints is None:
+            return self.W.world(n.index, i, {})[None]
+        cache = {}
+        return np.array([self.W.world(j, i, cache) @ n.ibm[k] for k, j in enumerate(n.joints)])
+
+    @staticmethod
+    def bone_of(n: PropNode, mesh: PropMesh) -> np.ndarray:
+        if n.joints is None or mesh.joints is None:
+            return np.zeros(mesh.n_vert, np.int64)
+        return mesh.joints
+
+    @staticmethod
+    def pose(mats: np.ndarray, bone: np.ndarray, local: np.ndarray) -> np.ndarray:
+        """``local`` through each vertex's world matrix -> world (glTF)."""
+        return np.einsum("nij,nj->ni", mats[bone][:, :3, :3], local) + mats[bone][:, :3, 3]
+
+    @staticmethod
+    def requantise(mats: np.ndarray, s: float = F.SCALE) -> list:
+        """THE WRITTEN POSE AS NATIVE WORDS: each world matrix ``A, T`` (glTF) -> its plugin block ``(9 fp12
+        rotation words, 3 translation integers)``: ``M = RX A RX``, ``t = RX T / s``, rounded."""
+        out = []
+        for m in mats:
+            M = RX[:, None] * m[:3, :3] * RX[None, :]
+            words = np.clip(np.rint(M * 4096.0), -32768, 32767).astype(np.int64).ravel().tolist()
+            out.append((words, np.rint(RX * m[:3, 3] / s).astype(np.int64).tolist()))
+        return out
+
+
+def native(local: np.ndarray, s: float = F.SCALE) -> np.ndarray:
+    """glTF node-local positions -> native positions (float; the written vertices are integers there)."""
+    return local * RX / s
+
+
+# ---------------------------------------------------------------- the container, read by the gate
+class Geom:
+    """One container GEOM as the GATE reads it (``summons.container``): its pool (meshes concatenated), each
+    vertex's bone, its faces in ``iter_primitives`` order (corner tuples in pool indices, no-cull flags) and
+    the CORNER EXPANSION (face k's corner j is corner ``running count``: an exploded copy's vertex order)."""
+
+    def __init__(self, blob: bytes, g):
+        verts, bone, faces, nc, off = [], [], [], [], 0
+        for m in g.meshes:
+            verts += [q[:3] for q in EC.vertices(blob, g, m)]
+            bone += EC.bone_of_vertex(m)
+            for p in EC.iter_primitives(blob, g, m):
+                faces.append(tuple(off + v for v in p["v"]))
+                nc.append(bool(p["no_cull"]))
+            off += m.n_vert
+        self.base, self.bones = g.base, g.bone_count
+        self.sig = _geom_sig(blob[g.base:g.base + g.p_mesh_table + 0x28 * g.mesh_count])
+        self.v = np.array(verts, np.int64).reshape(-1, 3)
+        self.bone = np.array(bone, np.int64)
+        self.faces = faces
+        self.nc = np.array(nc, bool)
+        self.corner_pool = np.array([v for f in faces for v in f], np.int64)
+        self.n_corners = len(self.corner_pool)
+        self.corner_face = np.repeat(np.arange(len(faces)), [len(f) for f in faces])
+        starts = np.cumsum([0] + [len(f) for f in faces])
+        self.corners = [tuple(range(starts[k], starts[k] + len(f))) for k, f in enumerate(faces)]
+
+    @property
+    def n_vert(self) -> int:
+        return len(self.v)
+
+    def key(self, v: int, skinned: bool) -> tuple:
+        p = tuple(int(x) for x in self.v[v])
+        return (*p, int(self.bone[v])) if skinned else p
+
+    def signature(self, skinned: bool) -> frozenset:
+        """THE CONNECTIVITY CLASS: the multiset of the faces' Z-order triangles (a quad ``c0 c1 c2 c3`` is
+        ``{c0 c1 c2}`` and ``{c1 c2 c3}``) as position-class sets, each with its no-cull flag."""
+        c = Counter()
+        for f, nc in zip(self.faces, self.nc):
+            for t in _ztris(f):
+                c[(frozenset(self.key(v, skinned) for v in t), bool(nc))] += 1
+        return frozenset(c.items())
+
+
+def _ztris(f: tuple) -> list:
+    """A face's triangles in its own corner order: ``(c0 c1 c2)``, and a Z-order quad's ``(c1 c3 c2)``."""
+    return [(f[0], f[1], f[2])] + ([(f[1], f[3], f[2])] if len(f) == 4 else [])
+
+
+def read_geoms(container: bytes) -> dict:
+    out = {}
+    for g in EC.scan_geom(container):
+        try:
+            out[g.base] = Geom(container, g)
+        except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError):
+            continue
+    return out
+
+
+def record_positions(rec: dict) -> np.ndarray:
+    return np.frombuffer(rec["pool"], "<i2").reshape(-1, 4)[:, :3].astype(np.int64)
+
+
+class MeshMap:
+    """G5c-map for one written prop mesh, as node ``named`` names it: which container GEOM it is, by the gate's
+    own read (THE VERTEX MAP, CONNECTIVITY, the doubleSided flags, the morph targets), and -- for the gates --
+    each face's written vertex per corner, which face each written triangle draws, and each face's written
+    winding (its first triangle; a face no triangle names alone takes the mesh's rule). ``fail`` counts every
+    failure by kind."""
+
+    def __init__(self, mesh: PropMesh, named, geoms: dict, sigs: dict, records: dict, s: float = F.SCALE):
+        self.mesh, self.named = mesh, named
+        self.fail = Counter()
+        self.geom, self.exploded = None, False
+        self.twins, self.target_record, self.unnamed_faces, self.rule_share, self.by_k = [], [], 0, 0.0, {}
+        skinned = mesh.joints is not None
+        nat = native(mesh.base, s)
+        ints = np.rint(nat).astype(np.int64)
+        self.fail["vertex_not_integer"] += int((np.abs(nat - ints) > 0.01).any(axis=1).sum())
+        if not mesh.shared:
+            self.fail["primitives_not_one_vertex_buffer"] += 1
+        bones = mesh.joints if skinned else np.zeros(mesh.n_vert, np.int64)
+
+        def key(w: int) -> tuple:
+            p = tuple(int(x) for x in ints[w])
+            return (*p, int(bones[w])) if skinned else p
+        wsig = Counter((frozenset(key(w) for w in t), bool(d)) for t, d in zip(mesh.tris.tolist(), mesh.double_sided))
+        matched = sigs.get((frozenset(wsig.items()), skinned), [])
+        self.twins = matched
+        if named in matched:
+            self.geom = geoms[named]
+        else:
+            if matched:
+                self.geom = geoms[matched[0]]
+                self.fail["geom_named"] += 1                     # its faces are another GEOM's
+            else:
+                g = geoms.get(named)
+                self.fail["geom_named" if g is None else "connectivity"] += 1
+                if g is not None:
+                    nsig = Counter(dict(g.signature(skinned)))
+                    flags = Counter(t for t, _d in wsig.elements()) == Counter(t for t, _d in nsig.elements())
+                    self.fail["double_sided" if flags else "tri_written_only"] += sum((wsig - nsig).values())
+                    self.fail["tri_native_only"] += sum((nsig - wsig).values())
+                return
+        g = self.geom
+        self.exploded = mesh.n_vert == g.n_corners != g.n_vert
+        if self.exploded:
+            want = g.v[g.corner_pool]
+            self.fail["exploded_base"] += int((ints != want).any(axis=1).sum())
+            self.vert = [np.array(c, np.int64) for c in g.corners]    # corner c IS written vertex c
+        else:
+            gkeys = {g.key(v, skinned) for v in range(g.n_vert)}
+            first = {}
+            for w in range(mesh.n_vert):
+                k = key(w)
+                first.setdefault(k, w)
+                self.fail["vertex_unmatched"] += k not in gkeys
+            vert = []
+            for f in g.faces:
+                ws = [first.get(g.key(v, skinned), -1) for v in f]
+                self.fail["corner_uncovered"] += sum(1 for w in ws if w < 0)
+                vert.append(np.array(ws, np.int64))
+            self.vert = vert
+        # each morph target: base + target equals ONE capture record exactly, vertex for vertex
+        self.target_record = []
+        for t in mesh.targets:
+            tn = native(mesh.base + t, s)
+            ti = np.rint(tn).astype(np.int64)
+            got = records.get(ti.tobytes()) if (np.abs(tn - ti) <= 0.01).all() else None
+            self.fail["target_unmatched"] += got is None
+            self.target_record.append(got)
+        # which face each written triangle draws, and how it is wound against the face's own corner order
+        self.tri_face = np.full(len(mesh.tris), -1, np.int64)
+        self.tri_part = np.zeros(len(mesh.tris), np.int64)     # which of its face's Z-order triangles it draws
+        rel = np.zeros(len(mesh.tris), np.int8)                 # +1 the face's order, -1 reversed, 0 neither
+        if self.exploded:
+            cf = g.corner_face
+            for ti, (a, b, c) in enumerate(mesh.tris.tolist()):
+                if max(a, b, c) < len(cf) and cf[a] == cf[b] == cf[c]:
+                    zt = _ztris(g.corners[cf[a]])
+                    part = next((j for j, t in enumerate(zt) if set(t) == {a, b, c}), None)
+                    if part is not None:
+                        self.tri_face[ti], self.tri_part[ti] = cf[a], part
+                        rel[ti] = _winding(zt[part], (a, b, c))
+        else:
+            owner = {}
+            for fi, f in enumerate(g.faces):
+                for part, t in enumerate(_ztris(f)):
+                    ks = frozenset(g.key(v, skinned) for v in t)
+                    owner[ks] = (fi, t, part) if ks not in owner else None    # a set two faces share: no owner
+            for ti, (a, b, c) in enumerate(mesh.tris.tolist()):
+                got = owner.get(frozenset((key(a), key(b), key(c))))
+                if got is not None:
+                    self.tri_face[ti], self.tri_part[ti] = got[0], got[2]
+                    rel[ti] = _winding(tuple(g.key(v, skinned) for v in got[1]), (key(a), key(b), key(c)))
+        votes = Counter(int(r) for r in rel if r)
+        self.rule = -1 if votes[-1] >= votes[1] else 1          # the mesh's winding rule (THE WINDING RULE: -1)
+        self.rule_share = max(votes.values()) / sum(votes.values()) if votes else 0.0
+        # each face's written winding: its first triangle by index order, else the mesh's rule on its corners
+        rep = [None] * len(g.faces)
+        for ti in range(len(mesh.tris)):
+            f = self.tri_face[ti]
+            if f >= 0 and rep[f] is None:
+                rep[f] = tuple(int(x) for x in mesh.tris[ti])
+        self.unnamed_faces = sum(1 for r in rep if r is None)
+        self.rep = np.array([r if r is not None else
+                             ((int(self.vert[fi][0]), int(self.vert[fi][2]), int(self.vert[fi][1])) if self.rule < 0
+                              else tuple(int(x) for x in self.vert[fi][:3]))
+                             for fi, r in enumerate(rep)], np.int64).reshape(-1, 3)
+        self.by_k = {}                                          # corner count -> (face ids, corner vertices)
+        for k in (3, 4):
+            fids = np.array([fi for fi, f in enumerate(g.faces) if len(f) == k], np.int64)
+            if len(fids):
+                self.by_k[k] = (fids, np.array([self.vert[fi] for fi in fids], np.int64))
+        self.face_k = np.array([len(f) for f in g.faces], np.int64)
+        self.vert_pad = np.full((len(g.faces), 4), 0, np.int64)  # each face's written vertices, padded to 4
+        for fi, ws in enumerate(self.vert):
+            self.vert_pad[fi, :len(ws)] = ws
+
+    @property
+    def failures(self) -> int:
+        return sum(self.fail.values())
+
+
+def _winding(face_tri, tri) -> int:
+    """+1 when ``tri`` runs round the same way as ``face_tri`` (a rotation of it), -1 when the other way, 0
+    when neither (a collapsed triangle)."""
+    if face_tri is None:
+        return 0
+    a, b, c = face_tri
+    if tuple(tri) in ((a, b, c), (b, c, a), (c, a, b)):
+        return 1
+    if tuple(tri) in ((a, c, b), (c, b, a), (b, a, c)):
+        return -1
+    return 0
+
+
+def map_meshes(pw: PropsWritten, geoms: dict, cap) -> dict:
+    """{(mesh, named GEOM): MeshMap} for every written prop node."""
+    sigs = defaultdict(list)
+    for base, g in sorted(geoms.items()):
+        for skinned in ((False, True) if g.bones > 1 else (False,)):
+            sigs[(g.signature(skinned), skinned)].append(base)
+    records = {}
+    for ri, rec in enumerate(cap.geoms or ()):
+        records.setdefault(record_positions(rec).tobytes(), ri)
+    out = {}
+    for n in pw.nodes:
+        k = (n.mesh, n.geom)
+        if k not in out:
+            out[k] = MeshMap(pw.meshes[n.mesh], n.geom, geoms, sigs, records)
+    return out
+
+
+# ---------------------------------------------------------------- the raw capture, read by the gate
+def _xy_struct(words: tuple) -> struct.Struct:
+    fmt, at = "<", 0
+    for w in words:
+        fmt += f"{4 * w - at}xhh" if 4 * w > at else "hh"
+        at = 4 * w + 4
+    return struct.Struct(fmt)
+
+
+_XY = {code: _xy_struct(words) for code, words in XY.items()}
+_ENC = 1 << 18
+
+
+def _xcross(p: np.ndarray, a: int, b: int, c: int) -> np.ndarray:
+    """The y-down screen cross of corners ``a b c`` of every face (> 0: the front class)."""
+    return ((p[:, b, 0] - p[:, a, 0]) * (p[:, c, 1] - p[:, a, 1]) -
+            (p[:, b, 1] - p[:, a, 1]) * (p[:, c, 0] - p[:, a, 0]))
+
+
+def _enc(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return (np.clip(x, -100000, 100000) + _ENC) * (_ENC * 4) + (np.clip(y, -100000, 100000) + _ENC)
+
+
+class Index:
+    """Screen faces of one corner count, filed by their first corner: ``pairs(query, tol)`` -> every
+    (query face, indexed face, Chebyshev distance over the corners in order) within ``tol``."""
+
+    def __init__(self, pts: np.ndarray, ids: np.ndarray):
+        self.pts, self.ids = pts, ids
+        # each face's own screen class per Z-order triangle: (c0 c1 c2), and a quad's (c1 c3 c2) -- the GPU
+        # draws a quad's c1 c2 c3 unculled, so on a FOLDED quad the two disagree
+        self.cross = _xcross(pts, 0, 1, 2) if len(pts) else np.zeros(0, np.int64)
+        self.cross2 = _xcross(pts, 1, 3, 2) if len(pts) and pts.shape[1] == 4 else self.cross
+        keys = _enc(pts[:, 0, 0], pts[:, 0, 1]) if len(pts) else np.zeros(0, np.int64)
+        self.order = np.argsort(keys, kind="stable")
+        self.keys = keys[self.order]
+
+    def pairs(self, q: np.ndarray, tol: int):
+        if not len(q) or not len(self.keys):
+            z = np.zeros(0, np.int64)
+            return z, z, z
+        fis, pos = [], []
+        for dx in range(-tol, tol + 1):
+            for dy in range(-tol, tol + 1):
+                k = _enc(q[:, 0, 0] + dx, q[:, 0, 1] + dy)
+                lo = np.searchsorted(self.keys, k, "left")
+                hi = np.searchsorted(self.keys, k, "right")
+                cnt = hi - lo
+                if not cnt.any():
+                    continue
+                fi = np.repeat(np.arange(len(q)), cnt)
+                within = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+                fis.append(fi)
+                pos.append(self.order[np.repeat(lo, cnt) + within])
+        if not fis:
+            z = np.zeros(0, np.int64)
+            return z, z, z
+        fi, pi = np.concatenate(fis), np.concatenate(pos)
+        d = np.abs(self.pts[pi] - q[fi]).max(axis=(1, 2))
+        keep = d <= tol
+        return fi[keep], pi[keep], d[keep]
+
+
+class Packets:
+    """One camera row's returned polygon packets (the gate's XY table), by corner count: an :class:`Index`
+    over their screen corners, its ids the ``cap.prims`` indices."""
+
+    def __init__(self, cap, idxs):
+        by = {3: ([], []), 4: ([], [])}
+        for p in idxs:
+            body = cap.prims[p][2]
+            if len(body) < 4:
+                continue
+            st = _XY.get(body[3] & 0xFC)
+            if st is None or len(body) < st.size:
+                continue
+            c = st.unpack_from(body)
+            by[len(c) // 2][0].append(p)
+            by[len(c) // 2][1].append(c)
+        self.k = {k: Index(np.array(cs, np.int64).reshape(-1, k, 2), np.array(ids, np.int64))
+                  for k, (ids, cs) in by.items()}
+        #: cap.prims index -> (corner count, its position in that Index)
+        self.where = {pid: (k, pos) for k, ix in self.k.items() for pos, pid in enumerate(ix.ids.tolist())}
+
+
+class Windows:
+    """One row's raw 32-byte gap windows -- 4-aligned, outside the creature's block when that block lies whole
+    inside one of the row's gaps: R (fp12 words / 4096) and t, as the plugin would read a MATRIX there."""
+
+    def __init__(self, gaps, ao, nb):
+        cre = None
+        if ao is not None and ao >= 0 and nb and any(off <= ao and ao + 32 * nb <= off + len(d) for off, d in gaps):
+            cre = (ao, ao + 32 * nb)
+        Rs, ts, offs = [], [], []
+        for off, d in gaps:
+            n = (len(d) - 32) // 4 + 1
+            if n <= 0:
+                continue
+            raw = np.frombuffer(bytes(d[:4 * (n - 1) + 32]), np.uint8)
+            i16 = raw.view("<i2")
+            i32 = raw[:4 * ((len(raw)) // 4)].view("<i4")
+            k = np.arange(n)
+            o = off + 4 * k
+            keep = np.ones(n, bool) if cre is None else ~((o >= cre[0]) & (o < cre[1]))
+            if not keep.any():
+                continue
+            k = k[keep]
+            Rs.append(i16[(2 * k)[:, None] + np.arange(9)[None, :]].reshape(-1, 3, 3) / 4096.0)
+            ts.append(i32[(k + 5)[:, None] + np.arange(3)[None, :]].astype(float))
+            offs.append(o[keep])
+        self.R = np.concatenate(Rs) if Rs else np.zeros((0, 3, 3))
+        self.t = np.concatenate(ts) if ts else np.zeros((0, 3))
+        self.off = np.concatenate(offs) if offs else np.zeros(0, np.int64)
+
+    def search(self, p: np.ndarray, w: np.ndarray) -> tuple:
+        """The window whose ``R p + t`` lies nearest ``w`` (max abs over vertices and axes) -> (error, offset)."""
+        if not len(self.off) or not len(p):
+            return math.inf, None
+        pred = np.einsum("wij,mj->wmi", self.R, p) + self.t[:, None, :]
+        err = np.abs(pred - w[None]).max(axis=(1, 2))
+        b = int(err.argmin())
+        return float(err[b]), int(self.off[b])
+
+
+# ---------------------------------------------------------------- one node at one key
+class Shot:
+    """One written node at one key, as the viewer and the gate see it: world vertices (glTF), the floored
+    float screen through the written camera, the gate's integer GTE screen of the re-quantised pose (when
+    asked), and per corner count its faces' corners, classes and candidacy."""
+
+    def __init__(self, pw, n, i, mm, cam, eye, crow=None, *, mesh=None, weights=None, mats=None):
+        self.n, self.i, self.mm, self.eye = n, i, mm, eye
+        mesh = mesh if mesh is not None else pw.meshes[n.mesh]
+        self.mesh = mesh
+        self.local = pw.local(n, i, mesh, weights)
+        self.mats = mats if mats is not None else pw.mats(n, i)
+        bone = self.bone = pw.bone_of(n, mesh)
+        self.V = pw.pose(self.mats, bone, self.local)
+        x, y, front = GC.project(self.V, cam)
+        x, y = np.clip(np.nan_to_num(x), -1e6, 1e6), np.clip(np.nan_to_num(y), -1e6, 1e6)
+        self.scr = np.stack([np.floor(x), np.floor(y)], 1).astype(np.int64)
+        self.front = front
+        det = np.linalg.det(self.mats[:, :3, :3])
+        self.mirrored = bool((det < 0).any())
+        self.iscr = self.iz = None
+        if crow is not None:
+            blocks = PropsWritten.requantise(self.mats)
+            pn = np.rint(native(self.local)).astype(np.int64)
+            self.iscr, self.iz = GC.gte(crow, blocks, pn, bone)
+        # the viewer's front, per face: its written triangle counter-clockwise toward the eye, clockwise where
+        # the node's world determinant is negative (glTF's rule)
+        V = self.V
+        a, b, c = V[mm.rep[:, 0]], V[mm.rep[:, 1]], V[mm.rep[:, 2]]
+        ccw = (np.cross(b - a, c - a) * (eye[None] - a)).sum(1) > 0
+        self.face_front = ccw ^ (det[bone[mm.rep[:, 0]]] < 0)
+        self.f = {}
+        for k, (fids, cw) in mm.by_k.items():
+            pts = self.scr[cw]
+            ok = front[cw].all(1)
+            box = ((pts[..., 0].max(1) >= 0) & (pts[..., 0].min(1) < SCREEN_W) &
+                   (pts[..., 1].max(1) >= 0) & (pts[..., 1].min(1) < SCREEN_H))
+            cross = ((pts[:, 1, 0] - pts[:, 0, 0]) * (pts[:, 2, 1] - pts[:, 0, 1]) -
+                     (pts[:, 1, 1] - pts[:, 0, 1]) * (pts[:, 2, 0] - pts[:, 0, 0]))
+            nc = mm.geom.nc[fids]
+            fr = self.face_front[fids]
+            seen = ok & box
+            cand = seen & (np.abs(cross) >= INFORMATIVE) & (nc | fr)
+            div = flip = None
+            if self.iscr is not None:
+                ipts = self.iscr[cw]
+                div = np.abs(pts - ipts).max(axis=(1, 2)).astype(float)
+                div[(self.iz[cw] <= 0).any(1)] = math.inf
+                # a culled face whose class the plugin's integer screen turns round (a sliver a pixel tips over):
+                # the viewer shows what the plugin culled, or hides what it drew -- the float camera cannot say
+                flip = ~nc & ((_xcross(ipts, 0, 1, 2) > 0) != fr)
+                div[flip] = math.inf
+            self.f[k] = {"fids": fids, "cw": cw, "pts": pts, "seen": seen, "cross": cross, "nc": nc,
+                         "cand": cand, "div": div, "flip": flip}
+
+    def tri_front(self) -> np.ndarray:
+        """Every WRITTEN triangle's viewer front (index-buffer winding, glTF's determinant rule)."""
+        t = self.mm.mesh.tris
+        V = self.V
+        a, b, c = V[t[:, 0]], V[t[:, 1]], V[t[:, 2]]
+        det = np.linalg.det(self.mats[:, :3, :3])
+        return ((np.cross(b - a, c - a) * (self.eye[None] - a)).sum(1) > 0) ^ (det[self.bone[t[:, 0]]] < 0)
+
+
+def _match(pk: Packets, s: Shot, tol: int) -> dict:
+    """A shot's faces against a row's packets -> per corner count: (dmin per face (99: none within ``tol``),
+    face, packet position in ``pk.k[k]``, distance) for every pair within ``tol``."""
+    per = {}
+    z = np.zeros(0, np.int64)
+    for k, fk in s.f.items():
+        dmin = np.full(len(fk["pts"]), 99, np.int64)
+        ix = pk.k.get(k)
+        if ix is None or not len(fk["pts"]):
+            per[k] = (dmin, z, z, z)
+            continue
+        fi, pi, d = ix.pairs(fk["pts"], tol)
+        np.minimum.at(dmin, fi, d)
+        per[k] = (dmin, fi, pi, d)
+    return per
+
+
+def _rate(hit: int, of: int) -> float:
+    return hit / of if of else math.nan
+
+
+class _Stat(Counter):
+    def rate(self, hit: str, of: str) -> float:
+        return self[hit] / self[of] if self[of] else math.nan
+
+
+class CreatureFaces:
+    """The creature's WRITTEN faces (``gate_creature``: skinned through the written skin, mapped to container
+    faces by the vertex map) at a key, for G5e-p's grouping."""
+
+    def __init__(self, W, cap):
+        self.ok = False
+        if W.skin is None or cap.container is None or not cap.bone_count:
+            return
+        try:
+            self.nat = GC.Native(cap.container)
+            model = CR.creature_model(cap.container, cap.effect)[0]
+            self.vmap = GC.VertexMap(W, self.nat, model)
+        except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError):
+            return
+        self.W, self.cap = W, cap
+        self.by_mesh = []
+        for v, _b, faces in self.nat.meshes:
+            by = {}
+            for k in (3, 4):
+                fl = [f for f in faces if len(f) == k]
+                if fl:
+                    by[k] = np.array(fl, np.int64)
+            self.by_mesh.append((len(v), by))
+        self.ok = True
+
+    def faces(self, i: int, row: int) -> dict:
+        """{k: screen corners (n, k, 2)} of the creature's in-view informative faces at key ``i`` (|cross| >= 4)."""
+        out = defaultdict(list)
+        if not self.ok or not self.W.shown(i):
+            return {}
+        hide = CR.hide_in_force(self.cap, row)
+        sk = self.W.skinned(i)
+        cam = self.W.camera(i)
+        for mi, (nv, by) in enumerate(self.by_mesh):
+            if (hide >> mi) & 1 or mi >= len(sk):
+                continue
+            pos = self.vmap.pool(mi, sk[mi], nv)
+            good = ~np.isnan(pos).any(1)
+            x, y, fr = GC.project(np.nan_to_num(pos), cam)
+            fr &= good
+            scr = np.stack([np.floor(np.clip(np.nan_to_num(x), -1e6, 1e6)),
+                            np.floor(np.clip(np.nan_to_num(y), -1e6, 1e6))], 1).astype(np.int64)
+            for k, fa in by.items():
+                pts = scr[fa]
+                ok = fr[fa].all(1)
+                cross = ((pts[:, 1, 0] - pts[:, 0, 0]) * (pts[:, 2, 1] - pts[:, 0, 1]) -
+                         (pts[:, 1, 1] - pts[:, 0, 1]) * (pts[:, 2, 0] - pts[:, 0, 0]))
+                out[k].append(pts[ok & (np.abs(cross) >= G5E_P_CROSS)])
+        return {k: np.concatenate(v) for k, v in out.items() if v}
+
+
+def deficit(groups) -> int:
+    """THE G5e-p DEFICIT of one key: ``groups`` -- one Counter (candidate packet set S -> faces) per written
+    contributor: each shown prop node, and the creature. Sum over S of ``max(0, n_S - |S|)``, less what each
+    contributor ALONE would owe there: the creature's own faces (the design's creature-only part) and a node's
+    own faces (a GEOM's faces that coincide on screen at a distance -- Leviathan's far grid, 5 faces on ef179)
+    alias, they do not double a draw. A node written twice, or two nodes on one draw's packets, owe the rest."""
+    total = Counter()
+    for g in groups:
+        total.update(g)
+    d = 0
+    for S, n in total.items():
+        alone = sum(max(0, g.get(S, 0) - len(S)) for g in groups)
+        d += max(0, max(0, n - len(S)) - alone)
+    return d
+
+
+# ---------------------------------------------------------------- the gates on one written cast
+class PropGates:
+    """G5c and G5e (all but G5e-x) on one written cast: ``run()`` -> the numbers, controls included."""
+
+    def __init__(self, cap, glb_path, *, controls: bool = True, pl=None):
+        self.cap, self.glb = cap, Path(glb_path)
+        self.W = GC.Written(glb_path)
+        self.pw = PropsWritten(glb_path, self.W)
+        self.geoms = read_geoms(cap.container)
+        self.maps = map_meshes(self.pw, self.geoms, cap)
+        self.controls, self.pl = controls, pl
+        self.row_of = GC._rows(cap)
+        self.prims_of = defaultdict(list)
+        for pi, (row, _o, _b) in enumerate(cap.prims):
+            self.prims_of[row].append(pi)
+        self.gaps_of = defaultdict(list)
+        for row, off, d in cap.gaps or ():
+            self.gaps_of[row].append((off, d))
+        self.nb = cap.bone_count or 0
+        self.retired = retired_instances(cap) if controls else {}
+        self.by_sig = defaultdict(list)
+        for g in self.geoms.values():
+            self.by_sig[g.sig].append(g)
+
+    def mm(self, n) -> MeshMap:
+        return self.maps[(n.mesh, n.geom)]
+
+    # -------------------------------------------------- G5c-map
+    def g5c_map(self) -> dict:
+        fail = Counter()
+        for mm in self.maps.values():
+            fail.update(mm.fail)
+        shown_off = []
+        for n in self.pw.nodes:
+            shown = sum(self.pw.shown(n, i) for i in range(len(self.pw.frames)))
+            if n.draws is not None and shown != n.draws:
+                shown_off.append((n.name, shown, n.draws))
+        fail["shown_not_ff9_draws"] += len(shown_off)
+        meshes = len(self.maps)
+        return {"meshes": meshes, "nodes": len(self.pw.nodes), "failures": sum(fail.values()), "by_kind": dict(fail),
+                "exploded": sum(1 for m in self.maps.values() if m.exploded),
+                "targets": sum(len(m.target_record) for m in self.maps.values()),
+                "unnamed_faces": sum(getattr(m, "unnamed_faces", 0) for m in self.maps.values()),
+                "rule_share_min": min((m.rule_share for m in self.maps.values() if m.geom is not None), default=1.0),
+                "shown_off": shown_off[:4]}
+
+    # -------------------------------------------------- the key pass: G5c-p/k/o/v, G5e-p/c, the controls
+    def run(self, progress=None) -> dict:
+        t0 = time.time()
+        pw, W, cap, pl = self.pw, self.W, self.cap, self.pl
+        st = _Stat()
+        k_rates, v_errs, e_def = [], [], []
+        cre = CreatureFaces(W, cap)
+        draws_of = defaultdict(list)
+        key_rows = {self.row_of[f] for f in pw.frames}
+        ec = {"claims": 0, "found": 0, "off_keys": 0, "unsupported": []}
+        if pl is not None:
+            for d in pl.draws:
+                if d.row in key_rows:
+                    draws_of[d.row].append(d)
+                else:
+                    ec["off_keys"] += 1
+        n_keys = len(pw.frames)
+        for i, f in enumerate(pw.frames):
+            row = self.row_of[f]
+            cam = W.camera(i)
+            eye = np.asarray(cam[0], float)
+            crow = cap.camera[row]
+            shots = []
+            for n in pw.nodes:
+                mm = self.mm(n)
+                if mm.geom is not None and pw.shown(n, i):
+                    shots.append(Shot(pw, n, i, mm, cam, eye, crow))
+            busy = shots or draws_of.get(row) or self.retired.get(row)
+            pk = Packets(cap, self.prims_of.get(row, ())) if busy else None
+            self._claims(ec, draws_of.get(row, ()), shots, pk, pl)
+            if not shots:
+                if self.controls:
+                    self._retired(st, row, pk, set())
+                continue
+            groups = []                                     # per shot: candidate packet set S -> faces
+            explained = []                                  # per shot: the packets its in-view faces hit at 1 px
+            for s in shots:
+                per = _match(pk, s, 2)
+                nk = _Stat()
+                own = set()
+                best = {}                                   # matched face -> (corner count, nearest packet pos)
+                sets = Counter()
+                for k, fk in s.f.items():
+                    dmin, fi, pi, d = per[k]
+                    cand, div, ix = fk["cand"], fk["div"], pk.k[k]
+                    for tol in (1, 2):
+                        sel = cand & (div <= tol)
+                        hit = sel & (dmin <= tol)
+                        st[f"cand{tol}"] += int(sel.sum())
+                        st[f"hit{tol}"] += int(hit.sum())
+                        st[f"div{tol}"] += int((cand & (div > tol)).sum())
+                        st[f"nc_cand{tol}"] += int((sel & fk["nc"]).sum())
+                        st[f"nc_hit{tol}"] += int((hit & fk["nc"]).sum())
+                        nk[f"cand{tol}"] += int(sel.sum())
+                        nk[f"hit{tol}"] += int(hit.sum())
+                    st["cand"] += int(cand.sum())
+                    st["flip"] += int((cand & fk["flip"]).sum())
+                    w1 = d <= 1
+                    fi1, pi1, d1 = fi[w1], pi[w1], d[w1]
+                    own.update(ix.ids[pi1[fk["seen"][fi1]]].tolist())
+                    if not len(fi1):
+                        continue
+                    # G5c-o: each face in view matched at 1 px, and its nearest packet
+                    o = np.lexsort((d1, fi1))
+                    fs, ps = fi1[o], pi1[o]
+                    first = np.r_[True, fs[1:] != fs[:-1]]
+                    bf, bp = fs[first], ps[first]
+                    use = fk["seen"][bf]
+                    best.update((int(a), (k, int(b))) for a, b in zip(fk["fids"][bf[use]].tolist(), bp[use].tolist()))
+                    # G5e-p: the candidate packet set S of each matched candidate face, |cross| >= 4
+                    good = cand[fi1] & (div[fi1] <= 1) & (np.abs(fk["cross"][fi1]) >= G5E_P_CROSS)
+                    S = defaultdict(set)
+                    for a, b in zip(fi1[good].tolist(), ix.ids[pi1[good]].tolist()):
+                        S[a].add(b)
+                    sets.update(frozenset(v) for v in S.values())
+                if best:
+                    self._orientation(st, s, best, pk)
+                if nk["cand2"] >= G5C_K_CAND:
+                    k_rates.append((nk["hit2"] / nk["cand2"], s.n.name, f))
+                st["node_keys"] += 1
+                groups.append(sets)
+                explained.append(own)
+            # ---- G5e-p: the key's deficit, the creature's written faces included
+            touched = set().union(*(S for g in groups for S in g))
+            cre_sets = self._creature_sets(cre, i, row, pk, touched) if touched else Counter()
+            dk = deficit(groups + [cre_sets])
+            st["e_matched"] += sum(sum(g.values()) for g in groups)
+            if dk:
+                e_def.append((f, dk))
+            # ---- G5c-v (claim-free)
+            win = Windows(self.gaps_of.get(row, ()), cap.summon[row]["arena_off"] if cap.summon is not None else None,
+                          self.nb)
+            for s in shots:
+                v_errs.append((self._g5cv(win, s.local, s.V, s.n, s.mesh), s.n.name, f))
+            if self.controls:
+                every = set().union(*explained)
+                self._retired(st, row, pk, every)
+                self._controls(st, i, cam, eye, shots, pk, every, explained, win, groups, cre_sets)
+            if progress is not None:
+                progress(i + 1, n_keys)
+        found = sum(1 for e, _n, _f in v_errs if e <= G5C_V_TOL)
+        worst_v = max(v_errs, default=(0.0, None, None))
+        k_min = min(k_rates, default=(math.nan, None, None))
+        out = {"keys": n_keys, "node_keys": st["node_keys"], "stat": dict(st),
+               "p1": st.rate("hit1", "cand1"), "p2": st.rate("hit2", "cand2"),
+               "nc_p1": st.rate("nc_hit1", "nc_cand1"), "nc_p2": st.rate("nc_hit2", "nc_cand2"),
+               "front_p1": _rate(st["hit1"] - st["nc_hit1"], st["cand1"] - st["nc_cand1"]),
+               "front_p2": _rate(st["hit2"] - st["nc_hit2"], st["cand2"] - st["nc_cand2"]),
+               "div1": st["div1"] / st["cand"] if st["cand"] else math.nan,
+               "div2": st["div2"] / st["cand"] if st["cand"] else math.nan,
+               "flip": st["flip"],
+               "k_min": k_min[0], "k_min_at": k_min[1:], "k_n": len(k_rates),
+               "k_below_half": sum(1 for r, _n, _f in k_rates if r < 0.5),
+               "o": (st["o_cull_agree"] + st["o_nc_agree"]) / max(st["o_cull"] + st["o_nc"], 1),
+               "o_cull": st.rate("o_cull_agree", "o_cull"), "o_nc": st.rate("o_nc_agree", "o_nc"),
+               "o_n": st["o_cull"] + st["o_nc"],
+               "o_mirrored": (st["mir_o_cull_agree"] + st["mir_o_nc_agree"], st["mir_o_cull"] + st["mir_o_nc"]),
+               "o_folded": (st["o_folded"], st["o_drawn_quads"]),
+               "v_n": len(v_errs), "v_found": found, "v_worst": worst_v[0], "v_worst_at": worst_v[1:],
+               "e_deficit": sum(d for _f, d in e_def), "e_key_max": max((d for _f, d in e_def), default=0),
+               "e_keys": e_def[:6], "e_matched": st["e_matched"], "creature_in_e": cre.ok,
+               "e_c": {"claims": ec["claims"], "found": ec["found"],
+                       "rate": ec["found"] / ec["claims"] if ec["claims"] else math.nan,
+                       "unsupported": len(ec["unsupported"]), "unsupported_at": ec["unsupported"][:4],
+                       "off_keys": ec["off_keys"]},
+               "seconds": round(time.time() - t0, 1)}
+        if self.controls:
+            out["ctl"] = {
+                "nudge": st.rate("nudge_ha", "nudge_ca"), "nudge_all": st.rate("nudge_h", "nudge_c"),
+                "nudge_aliased": 1 - st["nudge_ca"] / st["nudge_c"] if st["nudge_c"] else math.nan,
+                "nudge_n": st["nudge_ca"],
+                "stale": st.rate("stale_ha", "stale_ca"), "stale_all": st.rate("stale_h", "stale_c"),
+                "stale_aliased": 1 - st["stale_ca"] / st["stale_c"] if st["stale_c"] else math.nan,
+                "stale_n": st["stale_ca"], "stale_moved": st["stale_moved"], "stale_still": st["stale_still"],
+                "v_stale": (st["vstale_found"], st["vstale_n"]),
+                "wrong": (st["wrong_survive"], st["wrong_n"]), "wrong_by_p": st["wrong_by_p"],
+                "wrong_by_e": st["wrong_by_e"], "wrong_p_max": st["wrong_p_max_milli"] / 1000.0,
+                "wrong_indistinct": st["wrong_indistinct"],
+                "wrong_survive_on_others": st["wrong_survive_on_others"],
+                "wrong_survive_unexplained": st["wrong_survive_unexplained"],
+                "retired": {k: st[t + "_" + k] for t in ("ret",) for k in ("draws", "hit", "faces", "aliased")},
+                "retired_last": {k: st["retl_" + k] for k in ("draws", "hit", "faces", "aliased")},
+                "wrong_aliased": st["wrong_faces_aliased"] / st["wrong_faces"] if st["wrong_faces"] else math.nan}
+        return out
+
+    def _claims(self, ec: dict, draws, shots, pk, pl) -> None:
+        """G5e-c on one key: each draw's claimed packets, re-found by the written node of its GEOM there whose
+        integer-GTE faces (the re-quantised written pose, the captured camera) re-find the most of them --
+        every corner within 1 px, in order."""
+        for d in draws:
+            fam = pl.families[d.family]
+            fids = np.array(list(d.ties.keys()), np.int64)
+            pids = list(d.ties.values())
+            ec["claims"] += len(pids)
+            best = 0
+            cands = [s for s in shots if s.mm.geom.base == fam.geom and s.mm.exploded == fam.exploded]
+            if cands and len(fids):
+                where = [pk.where.get(p) for p in pids]
+                okp = np.array([w is not None for w in where])
+                pts = np.zeros((len(pids), 4, 2), np.int64)
+                kk = np.zeros(len(pids), np.int64)
+                for j, w in enumerate(where):
+                    if w is not None:
+                        kk[j] = w[0]
+                        pts[j, :w[0]] = pk.k[w[0]].pts[w[1]]
+                for s in cands:
+                    vp = s.mm.vert_pad[fids]
+                    fk = s.mm.face_k[fids]
+                    got = s.iscr[vp]
+                    diff = np.abs(got - pts).max(axis=2)
+                    diff[np.arange(4)[None, :] >= fk[:, None]] = 0
+                    ok = okp & (fk == kk) & (diff.max(1) <= 1)
+                    best = max(best, int(ok.sum()))
+            ec["found"] += best
+            if len(pids) and not best:
+                ec["unsupported"].append((d.row, d.off, hex(fam.geom)))
+
+    # -------------------------------------------------- pieces of the key pass
+    @staticmethod
+    def _hits(pk, pts_by_k: dict, explained: set) -> dict:
+        """THE ALIAS RULE, per corner count: ``(hit, aliased)`` -- a face HITS when a row packet lies within 1 px
+        of every corner, in order; it is ALIASED when every packet it hits is one the key's written faces already
+        hit (a perturbed face on a packet the written cast explains is no test: Leviathan's periodic surface,
+        Ark's repeated copies, a far node whose faces all lie within a pixel or two)."""
+        out = {}
+        for k, pts in pts_by_k.items():
+            hit = np.zeros(len(pts), bool)
+            fresh = np.zeros(len(pts), bool)
+            ix = pk.k.get(k)
+            if ix is not None and len(pts):
+                fi, pi, _d = ix.pairs(pts, 1)
+                hit[fi] = True
+                new = np.array([x not in explained for x in ix.ids[pi].tolist()], bool)
+                fresh[fi[new]] = True
+            out[k] = (hit, hit & ~fresh)
+        return out
+
+    @staticmethod
+    def _orientation(st, s, best: dict, pk) -> None:
+        """G5c-o on one shot: each WRITTEN triangle of a face matched at 1 px against the matched packet's own
+        screen class OF THAT TRIANGLE -- ``c0 c1 c2``, or a quad's ``c1 c3 c2`` (the GPU draws a quad's second
+        triangle unculled, so on a FOLDED quad the two triangles' classes differ) -- where that triangle's
+        packet cross is at least ``G5C_O_CROSS``. Also counted: FOLDED culled quads, drawn (first triangle front)
+        with the second triangle facing away -- the plugin shows it, a viewer that culls hides it."""
+        mm = s.mm
+        tface, tpart = mm.tri_face, mm.tri_part
+        tf = s.tri_front()
+        tag = "mir_" if s.mirrored else ""
+        for ti in np.nonzero(tface >= 0)[0].tolist():
+            got = best.get(int(tface[ti]))
+            if got is None:
+                continue
+            k, pos = got
+            ix = pk.k[k]
+            cr = int(ix.cross2[pos] if tpart[ti] == 1 else ix.cross[pos])
+            if abs(cr) < G5C_O_CROSS:
+                continue
+            nc = bool(mm.geom.nc[tface[ti]])
+            cls = "nc" if nc else "cull"
+            st[tag + "o_" + cls] += 1
+            st[tag + "o_" + cls + "_agree"] += bool(tf[ti]) == (cr > 0)
+            if k == 4 and tpart[ti] == 1 and not nc and ix.cross[pos] > 0 and cr < 0:
+                st["o_folded"] += 1                        # drawn whole by the game, half culled by a viewer
+            if k == 4 and tpart[ti] == 1 and not nc and ix.cross[pos] > 0:
+                st["o_drawn_quads"] += 1
+
+    def _creature_sets(self, cre, i, row, pk, touched: set) -> Counter:
+        """The creature's written faces' candidate packet sets, where they can meet a prop face's set."""
+        if not cre.ok:
+            return Counter()
+        faces = cre.faces(i, row)
+        out = Counter()
+        for k, pts in faces.items():
+            ix = pk.k.get(k)
+            if ix is None or not len(pts):
+                continue
+            fi, pi, _d = ix.pairs(pts, 1)
+            ids = ix.ids[pi]
+            near = defaultdict(set)
+            for a, b in zip(fi.tolist(), ids.tolist()):
+                near[a].add(b)
+            for a, ps in near.items():
+                if ps & touched:
+                    out[frozenset(ps)] += 1
+        return out
+
+    def _g5cv(self, win, local, V, n, mesh, bone=None) -> float:
+        """G5c-v of one node-key: the worst bone's best window error over its posed span."""
+        p = native(local)
+        w = V * RX / F.SCALE
+        span = max(float(np.linalg.norm(w.max(0) - w.min(0))), 1.0)
+        bone = self.pw.bone_of(n, mesh) if bone is None else bone
+        worst = 0.0
+        for b in np.unique(bone):
+            sel = np.nonzero(bone == b)[0]
+            pu, iu = np.unique(p[sel], axis=0, return_index=True)
+            wu = w[sel][iu]
+            pick = np.linspace(0, len(pu) - 1, min(10, len(pu))).astype(int)
+            err, off = win.search(pu[pick], wu[pick])
+            if off is not None:
+                k = int(np.nonzero(win.off == off)[0][0])
+                err = float(np.abs(pu @ win.R[k].T + win.t[k] - wu).max())
+            worst = max(worst, err / span)
+        return worst
+
+    def _controls(self, st, i, cam, eye, shots, pk, every, explained, win, groups, cre_sets):
+        pw = self.pw
+        # ---- the nudge: candidates of the split, +NUDGE_PX in x, alias-excluded
+        for s in shots:
+            q = {}
+            for k, fk in s.f.items():
+                sel = fk["cand"] & (fk["div"] <= 1)
+                q[k] = (fk["pts"][sel] + np.array([NUDGE_PX, 0]))
+            for k, (hit, al) in self._hits(pk, q, every).items():
+                st["nudge_c"] += len(hit)
+                st["nudge_h"] += int(hit.sum())
+                st["nudge_ca"] += int((~al).sum())
+                st["nudge_ha"] += int((hit & ~al).sum())
+        # ---- STALE-6: the node's own TRS and weights STALE_KEYS keys earlier, through this key's camera
+        j = i - STALE_KEYS
+        if j >= 0:
+            for s in shots:
+                n = s.n
+                if not pw.shown(n, j):
+                    continue
+                o = Shot(pw, n, i, s.mm, cam, eye, None, weights=pw.weights(n, j), mats=pw.mats(n, j))
+                both = s.front & o.front
+                if not both.any():
+                    continue
+                move = np.abs(o.scr - s.scr)[both].max(1)
+                if np.median(move) <= STALE_MOVED_PX:
+                    st["stale_still"] += 1
+                else:
+                    st["stale_moved"] += 1
+                    q = {k: fk["pts"][fk["cand"]] for k, fk in o.f.items()}
+                    for k, (hit, al) in self._hits(pk, q, every).items():
+                        st["stale_c"] += len(hit)
+                        st["stale_h"] += int(hit.sum())
+                        st["stale_ca"] += int((~al).sum())
+                        st["stale_ha"] += int((hit & ~al).sum())
+                # G5c-v stale: the node's TRS 6 keys earlier on its CURRENT vertices (G5c-v reads the TRS, never
+                # the weights: an exploded node whose snapshot moved under a still matrix is no test), on node-keys
+                # where that moves a vertex beyond the tolerance
+                ws = PropsWritten.pose(pw.mats(n, j), s.bone, s.local)
+                wn, wo = s.V * RX / F.SCALE, ws * RX / F.SCALE
+                span = max(float(np.linalg.norm(wn.max(0) - wn.min(0))), 1.0)
+                if np.abs(wn - wo).max() > G5C_V_TOL * span:
+                    st["vstale_n"] += 1
+                    st["vstale_found"] += self._g5cv(win, s.local, ws, n, s.mesh) <= G5C_V_TOL
+        # ---- WRONG GEOM: each node-key worn with a sibling GEOM's mesh shown at the same key, its faces
+        # alias-excluded against the node's OWN packets (a sibling that overlaps the GEOM it replaces is no test:
+        # Madeen's overlapping families); landing on ANOTHER node's packets is what G5e-p catches (Shiva's
+        # co-located shards). A swap left with fewer than G5C_K_CAND non-aliased candidates is INDISTINCT
+        if len(shots) > 1:
+            for a, s in enumerate(shots):
+                # another GEOM, never a twin (the same faces at the same positions: no swap to see)
+                sib = next((shots[(a + b) % len(shots)] for b in range(1, len(shots))
+                            if shots[(a + b) % len(shots)].mm.geom.base not in [s.mm.geom.base, *s.mm.twins]),
+                           None)
+                if sib is None:
+                    continue
+                w = Shot(pw, s.n, i, sib.mm, cam, eye, None, mesh=sib.mesh, weights=pw.weights(sib.n, i),
+                         mats=s.mats)
+                q = {k: fk["pts"][fk["cand"]] for k, fk in w.f.items()}
+                hits = self._hits(pk, q, explained[a])
+                cand = sum(int((~al).sum()) for _h, al in hits.values())
+                hit = sum(int((h & ~al).sum()) for h, al in hits.values())
+                st["wrong_faces"] += sum(len(x) for x in q.values())
+                st["wrong_faces_aliased"] += sum(int(al.sum()) for _h, al in hits.values())
+                if cand < G5C_K_CAND:
+                    st["wrong_indistinct"] += 1
+                    continue
+                st["wrong_n"] += 1
+                rate = hit / cand
+                if rate < WRONG_P:
+                    st["wrong_by_p"] += 1
+                    continue
+                st["wrong_p_max_milli"] = max(st["wrong_p_max_milli"], int(rate * 1000))
+                swapped = list(groups)
+                swapped[a] = self._shot_sets(w, pk)
+                if deficit(swapped + [cre_sets]) > G5E_P_KEY:
+                    st["wrong_by_e"] += 1
+                else:
+                    st["wrong_survive"] += 1
+                    st["wrong_survive_rate_milli"] = max(st["wrong_survive_rate_milli"], int(rate * 1000))
+                    # where it survives: on packets ANOTHER node's faces hit (left room: a doubled face written
+                    # once), or on packets no written face hits (a draw the cast does not hold)
+                    fresh = sum(int((h & ~al).sum()) for h, al in self._hits(pk, q, every).values())
+                    st["wrong_survive_on_others" if fresh < hit else "wrong_survive_unexplained"] += 1
+
+    def _retired(self, st, row, pk, every: set) -> None:
+        """THE RETIRED LINK control on one key (``retired_instances``, ``retired_faces``)."""
+        # ---- THE RETIRED LINK: each slot pointer in this tick's arena but in no gap, admitted as a draw -- as read
+        # and as last drawn -- alias-excluded against the key's written faces (Leviathan's flipbook shares a pose
+        # and faces: a retired slot's last matrix lands on a sibling frame's packets), the harshest GEOM kept
+        for gi, m_now, m_last in self.retired.get(row, ()):
+            rec = self.cap.geoms[gi]
+            for tag, m, info in (("ret", m_now, False), ("retl", m_last, True)):
+                if m is None:
+                    continue
+                best = None
+                for got in retired_faces(self.cap, row, m, rec, self.by_sig, info):
+                    hits = self._hits(pk, got, every)
+                    h = sum(int((x & ~al).sum()) for x, al in hits.values())
+                    c = sum(int((~al).sum()) for _x, al in hits.values())
+                    a_n = sum(int(al.sum()) for _x, al in hits.values())
+                    if best is None or h > best[0]:
+                        best = (h, c, a_n)
+                st[tag + "_draws"] += 1
+                if best is not None:
+                    st[tag + "_hit"] += best[0]
+                    st[tag + "_faces"] += best[1]
+                    st[tag + "_aliased"] += best[2]
+
+    @staticmethod
+    def _shot_sets(s, pk) -> Counter:
+        out = Counter()
+        for k, fk in s.f.items():
+            ix = pk.k.get(k)
+            if ix is None:
+                continue
+            rows = np.nonzero(fk["cand"])[0]
+            fi, pi, _d = ix.pairs(fk["pts"][rows], 1)
+            near = defaultdict(set)
+            for x, y in zip(rows[fi].tolist(), ix.ids[pi].tolist()):
+                near[x].add(y)
+            for x, ps in near.items():
+                if abs(int(fk["cross"][x])) >= G5E_P_CROSS:
+                    out[frozenset(ps)] += 1
+        return out
+
+
+# ---------------------------------------------------------------- the retired-link control (raw capture only)
+def retired_instances(cap) -> dict:
+    """THE RETIRED LINKS of a capture: per camera row, every slot whose matrix pointer lies IN that tick's arena
+    but in NO gap of it (a pointer that never moved: on the nine its 32 bytes are packet words now, never a
+    strict matrix) -> ``[(record, the matrix as read there, the matrix the slot last held inside a gap or None)]``,
+    once per (row, offset, record)."""
+    gaps = defaultdict(list)
+    for row, off, d in cap.gaps or ():
+        gaps[row].append((off, len(d)))
+    last: dict = {}
+    seen = set()
+    out = defaultdict(list)
+    for s in sorted(cap.effslots or (), key=lambda x: (x["row"], x["slot"])):
+        row, m_off, gi = s["row"], s["m_off"], s["geom"]
+        if m_off < 0 or gi < 0 or s["m"] is None:
+            continue
+        if any(off <= m_off and m_off + 32 <= off + n for off, n in gaps.get(row, ())):
+            last[s["slot"]] = s["m"]
+            continue
+        if (row, m_off, gi) not in seen:
+            seen.add((row, m_off, gi))
+            out[row].append((gi, s["m"], last.get(s["slot"])))
+    return out
+
+
+def retired_faces(cap, row: int, m, rec: dict, by_sig: dict, informative_only: bool) -> list:
+    """A retired link admitted as a draw: its record's faces through the integer GTE of ``m`` and the captured
+    camera -> one ``{k: candidate corners}`` per container GEOM the record fits (header signature and exact
+    pool, or EXPLODED: the corner total). Candidates: every corner in front, the box meeting the screen, front
+    class or no-cull -- and, ``informative_only``, no corner on the clamp and ``|cross| >= INFORMATIVE``."""
+    pos = record_positions(rec)
+    out = []
+    for g in by_sig.get(_geom_sig(rec["head"]), ()):
+        fl = g.faces if len(pos) == g.n_vert else g.corners if len(pos) == g.n_corners else None
+        if fl is None:
+            continue
+        scr, z = GC.gte(cap.camera[row], [(list(m[0]), list(m[1]))], pos, np.zeros(len(pos), np.int64))
+        got = {}
+        for k in (3, 4):
+            sel = [fi for fi, f in enumerate(fl) if len(f) == k]
+            if not sel:
+                continue
+            fa = np.array([fl[fi] for fi in sel], np.int64).reshape(-1, k)
+            nc = g.nc[sel]
+            pts = scr[fa]
+            cr = _xcross(pts, 0, 1, 2)
+            cand = ((z[fa] > 0).all(1) & (pts[..., 0].max(1) >= 0) & (pts[..., 0].min(1) < SCREEN_W) &
+                    (pts[..., 1].max(1) >= 0) & (pts[..., 1].min(1) < SCREEN_H) & (nc | (cr > 0)))
+            if informative_only:
+                cand &= ~((pts == -1024) | (pts == 1023)).any(axis=(1, 2)) & (np.abs(cr) >= INFORMATIVE)
+            got[k] = pts[cand]
+        out.append(got)
+    return out
+
+
+# ---------------------------------------------------------------- the mutations of the written file
+def _add_accessor(gltf: dict, blob: bytearray, arr: np.ndarray, comp: int, typ: str) -> int:
+    """Append ``arr`` to the binary as a new accessor -> its index (4-aligned, a view of its own)."""
+    dt = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[comp]
+    data = np.ascontiguousarray(arr, dtype=dt).tobytes()
+    blob.extend(b"\x00" * (-len(blob) % 4))
+    gltf["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+    blob.extend(data)
+    acc = {"bufferView": len(gltf["bufferViews"]) - 1, "componentType": comp, "count": len(arr), "type": typ}
+    if comp == 5126 and typ == "SCALAR":
+        acc["min"], acc["max"] = [float(np.min(arr))], [float(np.max(arr))]
+    gltf["accessors"].append(acc)
+    return len(gltf["accessors"]) - 1
+
+
+MUTATIONS = ("reversed_indices", "negated_scale", "position_shifted", "sibling_mesh", "triangles_dropped",
+             "keys_late", "forced_hidden", "weights_late", "duplicated_node")
+
+
+def mutate(glb_path, kind: str, out_path) -> Path:
+    """One MUTATION of a written cast (each must fail a gate) -> the mutated copy, or None where it has no
+    target (``weights_late`` on a cast without morph weights):
+
+    * ``reversed_indices``  -- every prop triangle wound the other way (G5c-o must fall under the reversed bar);
+    * ``negated_scale``     -- the most-shown node's x scale negated on every key;
+    * ``position_shifted``  -- that node's mesh moved 5 native units in x;
+    * ``sibling_mesh``      -- that node wears another GEOM's mesh;
+    * ``triangles_dropped`` -- 30% of every prop primitive's triangles dropped;
+    * ``keys_late``         -- every prop channel keyed one frame late;
+    * ``forced_hidden``     -- one shown key of that node forced to scale 0;
+    * ``weights_late``      -- every morph-weight track one key late (Shiva);
+    * ``duplicated_node``   -- G5e-p's control: that node duplicated on 10 of its shown keys."""
+    g, b = _gltf_io.read_glb(glb_path)
+    g = copy.deepcopy(g)
+    blob = bytearray(b)
+    W = GC.Written(glb_path)
+    pw = PropsWritten(glb_path, W)
+    an = g["animations"][0]
+    nkeys = len(pw.frames)
+    times = np.array([F.frame_time(f) for f in pw.frames], float)
+    shown = {n.index: [i for i in range(nkeys) if pw.shown(n, i)] for n in pw.nodes}
+    top = max(pw.nodes, key=lambda n: len(shown[n.index]))
+    prop_nodes = {n.index for n in pw.nodes} | {j for n in pw.nodes for j in (n.joints or ())}
+
+    def channel(node, path):
+        return next((c for c in an["channels"] if c["target"].get("node") == node and c["target"].get("path") == path),
+                    None)
+
+    def dense(node, path, values, typ):
+        """Rewrite one channel densely on the camera's keys."""
+        c = channel(node, path)
+        flat = np.array([v for row in values for v in row], float)
+        an["samplers"].append({"input": _add_accessor(g, blob, times, 5126, "SCALAR"),
+                               "output": _add_accessor(g, blob, flat.reshape(-1, 1) if typ == "SCALAR" else
+                                                       flat.reshape(len(values), -1), 5126, typ),
+                               "interpolation": "STEP"})
+        if c is None:
+            an["channels"].append({"sampler": len(an["samplers"]) - 1, "target": {"node": node, "path": path}})
+        else:
+            c["sampler"] = len(an["samplers"]) - 1
+
+    if kind == "reversed_indices":
+        for m in pw.meshes.values():
+            for p in g["meshes"][m.index]["primitives"]:
+                ix = accessor(g, bytes(blob), p["indices"]).astype(np.int64).reshape(-1, 3)[:, [0, 2, 1]]
+                p["indices"] = _add_accessor(g, blob, ix.ravel(), g["accessors"][p["indices"]]["componentType"],
+                                             "SCALAR")
+    elif kind == "negated_scale":
+        vals = [list(W.anim[(top.index, "scale")][i]) for i in range(nkeys)]
+        dense(top.index, "scale", [[-v[0], v[1], v[2]] for v in vals], "VEC3")
+    elif kind == "position_shifted":
+        m = pw.meshes[top.mesh]
+        acc = _add_accessor(g, blob, m.base + np.array([5 * F.SCALE, 0.0, 0.0]), 5126, "VEC3")
+        for p in g["meshes"][m.index]["primitives"]:
+            p["attributes"]["POSITION"] = acc
+    elif kind == "sibling_mesh":
+        other = next((n.mesh for n in pw.nodes if n.geom != top.geom and n.mesh != top.mesh), None)
+        if other is None:
+            return None
+        g["nodes"][top.index]["mesh"] = other
+    elif kind == "triangles_dropped":
+        for m in pw.meshes.values():
+            for p in g["meshes"][m.index]["primitives"]:
+                ix = accessor(g, bytes(blob), p["indices"]).astype(np.int64).reshape(-1, 3)
+                keep = ix[np.arange(len(ix)) % 10 >= 3]
+                p["indices"] = _add_accessor(g, blob, keep.ravel(), g["accessors"][p["indices"]]["componentType"],
+                                             "SCALAR")
+    elif kind == "keys_late":
+        done = {}
+        for c in an["channels"]:
+            if c["target"].get("node") not in prop_nodes:
+                continue
+            s = an["samplers"][c["sampler"]]
+            if s["input"] not in done:
+                t = accessor(g, bytes(blob), s["input"])[:, 0] + 1.0 / F.FPS
+                done[s["input"]] = _add_accessor(g, blob, t, 5126, "SCALAR")
+            s["input"] = done[s["input"]]
+    elif kind == "forced_hidden":
+        i0 = shown[top.index][len(shown[top.index]) // 2]
+        vals = [list(W.anim[(top.index, "scale")][i]) for i in range(nkeys)]
+        vals[i0] = [0.0, 0.0, 0.0]
+        dense(top.index, "scale", vals, "VEC3")
+    elif kind == "weights_late":
+        hit = False
+        for n in pw.nodes:
+            if (n.index, "weights") not in W.anim:
+                continue
+            vals = [list(W.anim[(n.index, "weights")][i]) for i in range(nkeys)]
+            dense(n.index, "weights", [vals[max(i - 1, 0)] for i in range(nkeys)], "SCALAR")
+            hit = True
+        if not hit:
+            return None
+    elif kind == "duplicated_node":
+        keys = shown[top.index]
+        pick = {keys[int(k * (len(keys) - 1) / 9)] for k in range(10)} if len(keys) >= 10 else set(keys)
+        src = g["nodes"][top.index]
+        dup = copy.deepcopy(src)
+        dup["name"] = top.name + "_dup" + _G.VIEW_NAME_MARK
+        dup.setdefault("extras", {})["ff9_draws"] = len(pick)
+        g["nodes"].append(dup)
+        di = len(g["nodes"]) - 1
+        g["nodes"][pw.root]["children"].append(di)
+        for path, typ in (("translation", "VEC3"), ("rotation", "VEC4"), ("scale", "VEC3")):
+            vals = [list(W.anim[(top.index, path)][i]) for i in range(nkeys)]
+            if path == "scale":
+                vals = [v if i in pick else [0.0, 0.0, 0.0] for i, v in enumerate(vals)]
+            dense(di, path, vals, typ)
+        if (top.index, "weights") in W.anim:
+            dense(di, "weights", [list(W.anim[(top.index, "weights")][i]) for i in range(nkeys)], "SCALAR")
+    else:
+        raise ValueError(f"no mutation {kind!r}")
+    g["buffers"] = [{"byteLength": len(blob)}]
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    _gltf_io.write_glb(g, bytes(blob), out_path)
+    return out_path
+
+
+def verdicts(r: dict, ef: int) -> dict:
+    """Each G5c/G5e part's pass on one gate result (``PropGates.run`` + ``g5c_map`` + ``g5e_c``)."""
+    pin = G5C_P_PINS.get(ef)
+    return {
+        "map": r["map"]["failures"] == 0 and r["map"]["nodes"] > 0,
+        "v": r["v_n"] > 0 and r["v_found"] == r["v_n"],
+        "p": (r["p1"] >= max(G5C_P_MIN_1PX, pin or 0) and r["p2"] >= G5C_P_MIN_2PX
+              and r["div1"] <= G5C_DIVERGENT_MAX and r["div2"] <= G5C_DIVERGENT_MAX),
+        "k": not (r["k_min"] < G5C_K_MIN),
+        "o": r["o_n"] > 0 and r["o"] >= G5C_O_MIN,
+        "e_p": r["e_deficit"] <= G5E_P_SHARE * max(r["e_matched"], 1) and r["e_key_max"] <= G5E_P_KEY,
+        "e_c": (r["e_c"]["claims"] > 0 and r["e_c"]["rate"] >= G5E_C_MIN and r["e_c"]["unsupported"] == 0),
+    }
+
+
+def gate_cast(cap, glb_path, pl, *, controls: bool = True) -> dict:
+    """G5c + G5e-p/c on one written cast -> the numbers and the verdicts."""
+    gates = PropGates(cap, glb_path, controls=controls, pl=pl)
+    r = gates.run()
+    r["map"] = gates.g5c_map()
+    r["verdict"] = verdicts(r, cap.effect)
+    return r
+
+
+@contextlib.contextmanager
+def _recording_place():
+    """The placement ``cast.export_cast`` makes, kept for G5e-x and G5e-c (the very object the export wrote)."""
+    got = []
+    place = P.place
+
+    def rec(*a, **k):
+        pl = place(*a, **k)
+        got.append(pl)
+        return pl
+    P.place = rec
+    try:
+        yield got
+    finally:
+        P.place = place
+
+
+def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = R5B_OUT) -> dict:
+    """R5b's gates on one effect: export the cast WITH props (the kit's own ``export_cast``, the CLI's path) to
+    ``out``, then G5e-x (and its tick-wide control), G5c, G5e-p/c with their controls, the retired-link control
+    and -- ``mutations`` -- every mutation of the written file."""
+    t0 = time.time()
+    with _recording_place() as got:
+        res = cast.export_cast(path, out=out / f"ef{ef:03d}")
+    t_export = time.time() - t0
+    if not got:
+        return {"ef": ef, "missing": "the export placed no props ({})".format("; ".join(res["notes"][-2:]))}
+    pl = got[-1]
+    glb = res["glb"]
+    r = {"ef": ef, "glb": str(glb), "export_s": round(t_export, 1)}
+    r["e_x"] = P.claim_audit(pl)
+    t1 = time.time()
+    r["e_x_ctl"] = P.claim_audit(P.place(cap, tick_wide=True))
+    r["e_x_ctl_s"] = round(time.time() - t1, 1)
+    r.update(gate_cast(cap, glb, pl))
+    if mutations:
+        r["mutations"] = {}
+        for kind in MUTATIONS:
+            mp = mutate(glb, kind, out / f"ef{ef:03d}" / "mutations" / f"{kind}.glb")
+            if mp is None:
+                r["mutations"][kind] = None
+                continue
+            mr = gate_cast(cap, mp, pl, controls=False)
+            r["mutations"][kind] = {"failed": sorted(k for k, ok in mr["verdict"].items() if not ok),
+                                    "o": mr["o"], "e_deficit": mr["e_deficit"], "e_key_max": mr["e_key_max"],
+                                    "p1": mr["p1"], "v": (mr["v_found"], mr["v_n"]), "map": mr["map"]["failures"],
+                                    "e_c": (mr["e_c"]["rate"], mr["e_c"]["unsupported"])}
+    r["seconds"] = round(time.time() - t0, 1)
+    return r
+
+
+__all__ = ["G5A_CTL_MAX", "MUTATIONS", "OUT", "Geom", "Index", "MeshMap", "NoCapture", "Packets", "PropGates",
+           "PropsWritten", "Windows", "deficit", "g5a", "g5b", "gate_cast", "geom_join", "measure", "mutate", "one",
+           "props_one", "retired_faces", "retired_instances", "verdicts"]

@@ -148,9 +148,25 @@ flagged no-cull). ACCEPTED: evidence >= ``E_MIN`` AND front share >= ``FRONT_MIN
 equality (on the nine, 325 placed draws sit at evidence 3 and 73 at front share 0.5). RANK within a tier:
 claims (every face matched), then evidence -- a sibling GEOM out-ranks the truth on evidence alone
 (identification-first: 613 of 1,876 verified draws' alternatives, 192 on claims first); measured here,
-evidence first would change the record of 9 draws on ef251 and 33 on Ark, none elsewhere. A lone slot's T1
+evidence first would change the record of 9 draws on ef251 and 33 on Ark, none elsewhere -- then the FRONT
+share: a GEOM whose faces include a sibling's ties it on claims and evidence wherever the window holds only the
+sibling's faces, and its own front faces the window lacks say it was not the one drawn (S6: the record of 4
+ef251 draws changes, T3 ties, none elsewhere). A lone slot's T1
 record accepted at front share ``EARLY_FRONT`` or more is taken outright, before the slot's other record
 (result-neutral on the nine).
+
+THE PARTIAL LAW (``PARTIAL_LAW``, S6): the first tier with an accepted candidate decides -- unless its winner
+is PARTIAL (front share under 1: an in-view front face of it has no packet) and UNLINKED (past T1: a link
+names its draw). Then the later tiers challenge it, and a candidate claiming and evidencing at least as much
+with a higher front share takes the draw. Found by S6's G5e-p: Shiva draws GEOM 0x79af8 before the linked
+copies of 0x79178 and of itself, so that head's T2 (the nearest linked head after it) offered 0x79178 alone,
+which claimed 0x79af8's 13-14 packets at front share 0.50-0.57 -- 62 draws (S5's 'stacked' 63 but one), each
+written as a whole 0x79178 over another node's packets (G5e-p: 402 written faces doubled, 36 on one key).
+Measured: ef038 62 draws change (T2 0x79178 -> T3 0x79af8, front 1.0; 'stacked' 63 -> 1), ef251 4 and Ark 7
+(T2/T3 -> T3/T5, each claiming as much or more at a higher front share), the six others none; identified holds
+on all nine, and G5e-x stays clean. Challenging
+LINKED partial winners too would move 77 ef251 and 5 ef179 draws off their own slot's GEOM (Madeen's linked
+draws are the design's unexplained 0.5-0.9 front shares): a link keeps its draw.
 
 THE TIE ORDER (:func:`_match`): of the packets within ``TOL`` of every corner, a face takes one no earlier
 face claimed -- a claimed packet is never taken, however near (a packet tied twice fails G5e-x; windows
@@ -170,7 +186,7 @@ The winner CLAIMS its matched packets, uninformative ones too: its ``ties`` (fac
 binding truth. Windows partition a row's packets, so no packet is claimed twice -- G5e-x
 (:func:`claim_audit`), on the nine: 0 double claims, 0 ties outside their own window, 0 in a creature window
 or ``pre``. Its control, ``tick_wide`` -- claims WITHOUT THE SPLIT: every window the whole row, the creature's
-window and ``pre`` included -- double-claims: ef038 6,795, ef186 150, Ark 28,012 packets. A STALE link -- a
+window and ``pre`` included -- double-claims: ef038 6,795, ef186 150, Ark 27,686 packets (S6). A STALE link -- a
 slot pointer that never moved, on another draw's block -- is overruled by content: its record is refused
 there and a later tier's accepted (ef251 42, Ark 96, ef227 2).
 
@@ -215,9 +231,9 @@ are written). Per family, per key, in arena order:
 Not by arena order: one GEOM's copies change places in the arena from tick to tick. Measured on the kit's
 draws, the pairing differs from arena order's on 56 of ef227's 179 transitions (both keys with two or more
 draws), 102 of 309 on ef251, 124 of 791 on Ark, 30 of 34 on Shiva; the p95 jump between a node's keys is 963
-against 1,119 units on ef227, 511 against 1,408 on ef251, 239 against 412 on Ark. Tracks written: ef211 13,
-ef227 37, ef429 1, ef186 8, ef179 19, ef038 48, ef251 106, ef261 7, Ark 164 -- at most 20 per family (Ark
-0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%). Rule 3 opens a track only when every track
+against 1,119 units on ef227, 511 against 1,408 on ef251, 239 against 412 on Ark. Tracks written (S6, after
+THE MIRROR LAW and THE PARTIAL LAW): ef211 13, ef227 37, ef429 1, ef186 9, ef179 19, ef038 45, ef251 103, ef261 7,
+Ark 168 -- at most 20 per family (Ark 0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%). Rule 3 opens a track only when every track
 is busy on that key, so a family writes exactly its FLOOR (its most draws on any one key) BY CONSTRUCTION: the
 count measures the draw set, never the pairing -- which only the pairing figures above (and CI 8) speak to.
 
@@ -235,9 +251,28 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   where their shape-key positions agree too (its source, 5.1), so exploded corners stay apart.
 * ONE NODE per track, ``ff9_prop_<GEOM:05x>_<k:02d>`` under the root ``ff9_cast_props`` (identity), appended to
   scene 0 AFTER every node already there: the creature's node, mesh and skin indices hold. Its TRS is the
-  draw's matrix (:func:`pose`): ``T = view_point(t)``, ``(Q, S) = axis_decompose(M)``, ``R = view_quat(Q)`` -- a
-  MIRROR one negative scale (ef186 2 draws, Ark 13), a FLATTENED axis a zero scale (ef227 93, Ark 1); the
-  decomposition is near exact (worst ``|Q diag(S) - M|`` 0.0108 of the matrix's scale, ef251; p99 <= 0.0068).
+  draw's matrix (:func:`pose`): ``T = view_point(t)``, ``(Q, S) = polar_decompose(M)``, ``R = view_quat(Q)`` -- a
+  MIRROR one negative scale (ef186 2 draws, Ark 13), a FLATTENED axis a zero scale (ef227 93, Ark 1).
+* THE DECOMPOSITION LAW (:func:`polar_decompose`, S6): an integer matrix's columns are never quite orthogonal,
+  and no TRS holds a shear. Gram-Schmidt (``creature.axis_decompose``, largest column first) leaves the whole of
+  it on the smaller columns; the POLAR rotation (``U V^T``, each column weighted by its size) spreads it, and
+  halves the worst ``|Q diag(S) - M|`` on every effect (ef251 0.0108 -> 0.0054 of the matrix's scale, Ark 0.0088
+  -> 0.0044, ef038 0.0013 -> 0.0007). S6's gates found the difference: G5c-v's worst written vertex off its raw
+  window went 0.48% -> 0.24% of the posed span on ef251 (25 of 5,639 node-keys past the 0.3% bar under
+  Gram-Schmidt, Ark 1 of 10,155), and G5e-c -- the claims re-found through the gate's integer GTE of the
+  re-quantised written pose -- 0.9806 -> 0.9996 on ef211, 0.9924 -> 0.9957 on ef251 (ef227 0.9979 -> 0.9965,
+  the one effect it lowers). Pure Python: Jacobi on ``M^T M`` (equal to numpy's SVD polar within 1.4e-14 on
+  every distinct matrix of the nine; 0.25-0.47 ms each).
+* THE MIRROR LAW (:func:`mirrored`, :func:`tracks`, :func:`attach`, S6): glTF winds a node's front faces
+  CLOCKWISE where its world determinant is negative (Blender honours it), while the plugin culls on the screen
+  winding alone -- written plain, a mirrored draw shows the culled-class faces the game culls and hides the ones
+  it draws (ef186: 115 of the 119 its 2 mirrored draws tie; Ark 289 of 289). A MIRRORED draw (its first
+  matrix's determinant negative) therefore goes on a track of its own, family by family, whose mesh is the
+  family's WOUND THE OTHER WAY (``_mirrored``; node extras ``ff9_mirrored``): under the determinant rule its
+  front faces are the ones the game draws. Every track that held a mirrored draw held plain ones too (ef186 1
+  of 1, Ark 3 of 3), so one flipped mesh per track could not. Measured after: G5c-o on mirrored node-keys 74 of
+  75 triangles (ef186) and 226 of 226 (Ark) agree, against 1 of 75 before; ef186 writes 9 nodes (+1), Ark 167
+  (+3).
   HIDDEN = scale 0 with T, R and weights held; the node's static scale is 0, so a viewer that does not play the
   animation shows nothing. A MULTI-bone family (CI only: none on the nine) is a skin of flat joints under its
   track node (each joint keyed with its bone's pose, identity inverse binds, bone-local positions, each vertex
@@ -246,18 +281,14 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   change, plus the first and the last key frame -- Ark writes 7,756 prop keys where dense would be 286,344
   (1,746 keys x 164 tracks). Names are read from the document AFTER ``frame.stamp_view_only`` -- the sidecar
   names what Blender shows.
-* OPEN -- a MIRRORED draw's single-sided faces. glTF winds a node's front faces CLOCKWISE where its world
-  determinant is negative (Blender honours it), while the plugin culls on the screen winding alone: on a
-  mirrored key a viewer that culls back faces HIDES the culled-class faces the game drew and shows the ones it
-  culled. Measured on the written casts: of the 119 culled-class faces ef186's 2 mirrored draws tie, 115 face
-  the written camera as written and 4 are glTF-front; Ark's 13 tie 289, 289 and 0 (unmirrored draws: the two
-  agree, ef186 32,220 of 32,688). Every track holding a mirrored draw holds unmirrored ones too (ef186 1 of 1,
-  Ark 3 of 3), so no flipped mesh PER TRACK covers it. Disclosed per cast; the treatment -- mirrored keys on a
-  node of their own with a flipped-winding mesh, or double-sided -- is S7's, and S6's G5c-o must model the
-  rule to see it.
+* OPEN -- a FOLDED quad. The GPU draws a quad's second triangle (``c1 c2 c3``) unculled once the plugin
+  passes its first; where a non-planar culled-class quad folds on screen that triangle faces away, and a viewer
+  that culls back faces hides it. No static winding can follow a fold that depends on the view: measured by S6's
+  G5c-o, 90 of ef261's 1,033 drawn culled quads (Ark 356 of 74,545, ef251 157 of 38,659, ef186 13, ef038 10,
+  ef179 4); disclosed, and R5c's look may make such GEOMs double-sided.
 
 Measured, the nine exported (``cast.export_cast``): Ark's cast is 4.61 MB, its prop part 0.52 MB (meshes
-181 KB, keys 341 KB), in 37.5-45 s (two runs); Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
+181 KB, keys 341 KB), in 37.5-45 s at S5 and 53 s at S6 (THE PARTIAL LAW's challenges); Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
 held STEP on its own input at every key frame -- every node is shown on exactly its track's draw keys and
 nowhere else (0 mismatches over 19,787 draws), its T, R and S :func:`pose`'s within 1.5e-5 (float32).
 
@@ -285,7 +316,7 @@ from .creature import ROUGH_LIMIT, axis_decompose
 __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
     "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
-    "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE",
+    "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW",
     "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
     "PropTrack", "Look", "PropsPart",
@@ -293,7 +324,7 @@ __all__ = [
     "join_records", "families", "family_index", "family_positions",
     "relaxed", "strict", "heads", "pre_packets",
     "project", "score", "prefilter", "identify", "place", "claim_audit",
-    "key_rows", "tracks", "winding", "pose", "attach", "manifest_block",
+    "key_rows", "mirrored", "tracks", "winding", "polar_decompose", "pose", "attach", "manifest_block",
 ]
 
 # ---------------------------------------------------------------- the constants (the design's, measured there)
@@ -344,6 +375,8 @@ PREFILTER_TIERS = ("T5",)
 PREFILTER_SAMPLES = 16
 #: ... and scores the candidate only when at least this share of them land within TOL of a window corner
 PREFILTER_SHARE = 0.5
+#: THE PARTIAL LAW (:func:`identify`): a partial winner is challenged by the later tiers
+PARTIAL_LAW = True
 
 _MATRIX = struct.Struct("<9h2x3i")          # one 32-byte MATRIX: 9 fp12 rotation words, pad, 3 translations
 
@@ -1178,9 +1211,11 @@ class Score:
         return len(self.ties)
 
     @property
-    def rank(self) -> Tuple[int, int]:
-        """The order within a tier: claims, then evidence."""
-        return len(self.ties), self.evidence
+    def rank(self) -> Tuple[int, int, float]:
+        """The order within a tier: claims, then evidence, then the FRONT share -- a GEOM whose faces include a
+        sibling's ties it on claims and evidence wherever the window holds only the sibling's faces, and its own
+        front faces the window lacks say it was not the one drawn (THE IDENTIFICATION LAW's RANK)."""
+        return len(self.ties), self.evidence, self.front
 
     def accepted(self, e_min: int, front_min: float) -> bool:
         return self.evidence >= e_min and self.front >= front_min
@@ -1354,6 +1389,8 @@ def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]],
         best = None
         won = None
         for tier, cands in tiers:
+            if won is not None and (not PARTIAL_LAW or won[0] == "T1" or won[1].front >= 1.0):
+                break                               # a LINKED winner is never challenged: its link names it
             acc = []
             for k, slot, lag in cands:
                 fi = c.fam_of[k]
@@ -1378,10 +1415,15 @@ def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]],
                     acc.append((s, k, slot, lag))
                     if tier == "T1" and lone and s.front >= EARLY_FRONT:
                         break                       # a lone slot's record, accepted outright
+            if won is not None:
+                # THE PARTIAL LAW: a PARTIAL winner (some in-view front face of it without a packet) yields to a
+                # later tier's candidate claiming and evidencing at least as much with a higher front share
+                w0 = won[1]
+                acc = [a for a in acc if a[0].claims >= w0.claims and a[0].evidence >= w0.evidence
+                       and a[0].front > w0.front]
             if acc:
                 s, k, slot, lag = max(acc, key=lambda a: a[0].rank)
                 won = (tier, s, k, slot, lag)
-                break
         if won is None:
             cls = "clamp_only" if not w.n_informative else "stale_link_only" if h.kind == "link" else "unmatched"
             misses.append(_miss(h, frame, cls, w, best, linked, fams))
@@ -1516,11 +1558,13 @@ class PropTrack:
     """One prop NODE (THE CONTINUITY LAW): family ``family`` (``Placement.families`` index; its GEOM ``geom``)
     drawn on the cast's keys, at most once per key -- ``draws[k]`` the draw it shows on key ``k``, None where it
     is hidden. ``k`` numbers its GEOM's tracks (the name's ``<k>``: a GEOM's plain and exploded families count
-    on together, so two nodes never share a name)."""
+    on together, so two nodes never share a name). ``mirrored``: its draws are MIRRORED (THE MIRROR LAW), and
+    its mesh is wound the other way."""
     family: int
     geom: int
     k: int
     draws: List[Optional[Draw]]
+    mirrored: bool = False
 
     @property
     def name(self) -> str:
@@ -1560,19 +1604,25 @@ def _at(d: Draw) -> Tuple[int, ...]:
     return tuple(d.block[0][9:12])
 
 
+def mirrored(d: Draw) -> bool:
+    """THE MIRROR LAW's test: the draw's (first) matrix has a negative determinant."""
+    return _det(d.block[0]) < 0
+
+
 def tracks(pl: Placement, key_frames: Sequence[int]) -> List[PropTrack]:
     """THE CONTINUITY LAW (module docstring): the placement's draws on the cast's key frames (:func:`key_rows`)
-    -> its prop tracks, family by family in ``Placement.families`` order, each family's in index order."""
+    -> its prop tracks, family by family in ``Placement.families`` order (THE MIRROR LAW: a family's MIRRORED
+    draws after its others, on tracks of their own), each family's in index order."""
     rk = key_rows(pl, key_frames)
     n = len(key_frames)
-    per: Dict[int, Dict[int, List[Draw]]] = defaultdict(lambda: defaultdict(list))
+    per: Dict[Tuple[int, bool], Dict[int, List[Draw]]] = defaultdict(lambda: defaultdict(list))
     for d in pl.draws:                                  # place() lists each row's draws in arena order
         k = rk.get(d.row)
         if k is not None:
-            per[d.family][k].append(d)
+            per[(d.family, mirrored(d))][k].append(d)
     out: List[PropTrack] = []
     numbered: Dict[int, int] = defaultdict(int)         # GEOM -> its tracks numbered so far
-    for fi in sorted(per):
+    for fi, mir in sorted(per):
         held: List[List[Optional[Draw]]] = []
         prev: Dict[int, Draw] = {}                      # track -> the draw it showed on the previous key
         for k in range(n):
@@ -1580,7 +1630,7 @@ def tracks(pl: Placement, key_frames: Sequence[int]) -> List[PropTrack]:
             # 1. a LINKED draw continues the track its slot's linked draw held on the previous key
             by_slot = {d.slot: t for t, d in prev.items() if d.slot is not None}
             rest: List[Draw] = []
-            for d in per[fi].get(k, ()):
+            for d in per[(fi, mir)].get(k, ()):
                 t = by_slot.get(d.slot) if d.slot is not None else None
                 if t is not None and t not in got:
                     got[t] = d
@@ -1608,7 +1658,7 @@ def tracks(pl: Placement, key_frames: Sequence[int]) -> List[PropTrack]:
             prev = got
         geom = pl.families[fi].geom
         for draws in held:
-            out.append(PropTrack(fi, geom, numbered[geom], draws))
+            out.append(PropTrack(fi, geom, numbered[geom], draws, mir))
             numbered[geom] += 1
     return out
 
@@ -1629,13 +1679,97 @@ def winding(corners: Sequence[int]) -> List[Tuple[int, int, int]]:
     raise ValueError("a face of %d corners" % len(corners))
 
 
+def _jacobi(a: List[List[float]]) -> Tuple[List[float], List[List[float]]]:
+    """A symmetric 3x3 -> (eigenvalues, eigenvectors as COLUMNS), by cyclic Jacobi rotations."""
+    a = [row[:] for row in a]
+    v = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+    for _sweep in range(50):
+        off = a[0][1] ** 2 + a[0][2] ** 2 + a[1][2] ** 2
+        if off <= 1e-30 * max(1e-300, sum(a[i][i] ** 2 for i in range(3))):
+            break
+        for p, q in ((0, 1), (0, 2), (1, 2)):
+            if a[p][q] == 0.0:
+                continue
+            theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
+            t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+            c = 1.0 / math.sqrt(t * t + 1.0)
+            sn = t * c
+            for k in range(3):                              # columns p, q of A, then rows p, q
+                akp, akq = a[k][p], a[k][q]
+                a[k][p], a[k][q] = c * akp - sn * akq, sn * akp + c * akq
+            for k in range(3):
+                apk, aqk = a[p][k], a[q][k]
+                a[p][k], a[q][k] = c * apk - sn * aqk, sn * apk + c * aqk
+            for k in range(3):
+                vkp, vkq = v[k][p], v[k][q]
+                v[k][p], v[k][q] = c * vkp - sn * vkq, sn * vkp + c * vkq
+    return [a[i][i] for i in range(3)], v
+
+
+def _proper_polar(m: List[List[float]]) -> List[List[float]]:
+    """The rotation of ``m``'s POLAR decomposition, ``U V^T`` of its singular value decomposition, for a ``m``
+    with ``det >= 0`` -- a dead singular direction (a flattened axis) completed right-handed."""
+    mtm = [[sum(m[k][i] * m[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    lam, v = _jacobi(mtm)
+    order = sorted(range(3), key=lambda i: -lam[i])
+    vs = [[v[r][i] for r in range(3)] for i in order]        # right singular vectors, largest first
+    if _det3([[vs[j][i] for j in range(3)] for i in range(3)]) < 0:
+        vs[2] = [-x for x in vs[2]]
+    sig = [math.sqrt(max(lam[i], 0.0)) for i in order]
+    us: List[List[float]] = []
+    for i in range(3):
+        if sig[i] > 1e-9 * max(sig[0], 1e-300) and i < 2:
+            us.append([sum(m[r][k] * vs[i][k] for k in range(3)) / sig[i] for r in range(3)])
+        elif i < 2:                                          # two dead directions: any axis across the first
+            e = us[0]
+            tmp = [1.0, 0.0, 0.0] if abs(e[0]) < 0.9 else [0.0, 1.0, 0.0]
+            w = [tmp[r] - sum(tmp[k] * e[k] for k in range(3)) * e[r] for r in range(3)]
+            n = math.sqrt(sum(x * x for x in w))
+            us.append([x / n for x in w])
+        else:
+            a, b = us
+            us.append([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+    return [[sum(us[k][i] * vs[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _det3(m: Sequence[Sequence[float]]) -> float:
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+
+
+def polar_decompose(m: List[List[float]]) -> Tuple[List[List[float]], List[float]]:
+    """THE DECOMPOSITION LAW: ``m`` -> ``(Q, s)``, ``Q`` a proper rotation, ``s[j]`` column ``j`` of ``m`` on
+    ``Q``'s axis ``j``, with ``Q`` the POLAR rotation of ``m`` -- the rotation nearest ``m`` with each column
+    weighted by its own size. EXACT for orthogonal columns (a rotation times a per-axis scale, a FLATTENED axis
+    0). A MIRROR (``det < 0``) is one negative ``s``: the polar factor is then improper, and negating any one of
+    its columns makes it a rotation -- the product ``Q diag(s)`` is the same whichever (``s`` takes the sign),
+    so the column kept is the one that leaves ``Q`` nearest the identity (largest trace: ``diag(1, 1, -1)`` is no
+    rotation and a negative z scale, not a half turn and a negative x). An integer matrix's columns are never
+    quite orthogonal, and Gram-Schmidt (``creature.axis_decompose``, largest column first) leaves the whole of
+    that on the smaller columns; the polar rotation spreads it."""
+    flips = [None] if _det3(m) >= 0 else [0, 1, 2]
+    best = None
+    for j in flips:
+        mm = [[-m[i][k] if k == j else m[i][k] for k in range(3)] for i in range(3)]
+        q = _proper_polar(mm)
+        trace = q[0][0] + q[1][1] + q[2][2]
+        if best is None or trace > best[0] + 1e-12:
+            best = (trace, q)
+    q = best[1]
+    return q, [sum(q[i][k] * m[i][k] for i in range(3)) for k in range(3)]
+
+
 def pose(words: Sequence[int], s: float = F.SCALE) -> Tuple[List[float], List[float], List[float], float]:
     """A draw MATRIX (9 fp12 rotation words, row-major, then 3 translations) -> its node's ``(T, R, S, err)``
-    in the view frame: ``T = view_point(t)``; ``(Q, S) = axis_decompose(M)`` (exact for orthogonal columns: a
-    MIRROR is one negative ``S``, a FLATTENED axis ``S = 0``); ``R = view_quat(Q)``. ``err`` is the largest
-    entry of ``|Q diag(S) - M|`` over M's largest column norm (0: exact; 0 for an all-zero M)."""
+    in the view frame: ``T = view_point(t)``; ``(Q, S) = polar_decompose(M)`` (THE DECOMPOSITION LAW: exact
+    for orthogonal columns -- a MIRROR is one negative ``S``, a FLATTENED axis ``S = 0``); ``R = view_quat(Q)``.
+    ``err`` is the largest entry of ``|Q diag(S) - M|`` over M's largest column norm (0: exact; 0 for an all-zero
+    M)."""
     m = [[words[3 * i + j] / gte.ONE for j in range(3)] for i in range(3)]
-    q, sc = axis_decompose(m)
+    if not any(x for row in m for x in row):
+        q, sc = axis_decompose(m)                            # all zero: nothing to decompose
+    else:
+        q, sc = polar_decompose(m)
     norm = max(math.sqrt(m[0][j] ** 2 + m[1][j] ** 2 + m[2][j] ** 2) for j in range(3))
     err = max(abs(q[i][j] * sc[j] - m[i][j]) for i in range(3) for j in range(3)) / norm if norm > 0 else 0.0
     return F.view_point(words[9:12], s), F.view_quat(quat_from_matrix(q)), list(sc), err
@@ -1691,11 +1825,12 @@ class _Mesh:
 
 
 def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: Sequence[int], s: float,
-                 look: Look, material) -> _Mesh:
+                 look: Look, material, mirrored: bool = False) -> _Mesh:
     """THE PROP MESH of family ``fi``: its BASE positions (the container's: a plain GEOM's pool, an exploded
     one's corner expansion -- the first record of every exploded address, 7 of 7 on Shiva), one MORPH TARGET
     per distinct snapshot ``records`` place that is not the base, its faces by THE WINDING RULE in one
-    primitive per material key, and -- multi-bone -- each vertex on its bone (JOINTS_0 / WEIGHTS_0)."""
+    primitive per material key -- wound the other way for ``mirrored`` tracks (THE MIRROR LAW) -- and,
+    multi-bone, each vertex on its bone (JOINTS_0 / WEIGHTS_0)."""
     fam = pl.families[fi]
     base = pl.bases[fi]
     if len(base) != fam.n_vert:
@@ -1712,7 +1847,7 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
                 w = where[vk] = len(verts)
                 verts.append(vk)
             ws.append(w)
-        tris[look.material_key(fam, face_i)].extend(winding(ws))
+        tris[look.material_key(fam, face_i)].extend((a, c, b) if mirrored else (a, b, c) for a, b, c in winding(ws))
     if not tris:
         raise ValueError("family %#x has no face to write" % fam.geom)
     # the snapshots: each distinct record pool the family's draws place, other than the base, lowest record first
@@ -1752,8 +1887,9 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
         if targets:
             prim["targets"] = [dict(t) for t in targets]
         prims.append(prim)
-    mesh = {"name": "ff9_prop_%05x%s" % (fam.geom, "_exploded" if fam.exploded else ""), "primitives": prims,
-            "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_exploded": fam.exploded}}
+    mesh = {"name": "ff9_prop_%05x%s%s" % (fam.geom, "_exploded" if fam.exploded else "", "_mirrored" if mirrored else ""),
+            "primitives": prims, "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_exploded": fam.exploded,
+                                            "ff9_mirrored": mirrored}}
     if targets:
         mesh["weights"] = [0.0] * len(targets)
         mesh["extras"]["targetNames"] = ["rec%d" % rec for rec, _p in snaps]
@@ -1795,11 +1931,11 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
             ms.append(look.material(key))
         return mats[key]
 
-    fams: Dict[int, _Mesh] = {}
-    for fi in sorted({t.family for t in trs}):
-        recs = [d.record for t in trs if t.family == fi for d in t.draws if d is not None]
-        fams[fi] = _family_mesh(gltf, buf, pl, fi, recs, s, look, material)
-        part.meshes.append(fams[fi].index)
+    fams: Dict[Tuple[int, bool], _Mesh] = {}
+    for fk in sorted({(t.family, t.mirrored) for t in trs}):
+        recs = [d.record for t in trs if (t.family, t.mirrored) == fk for d in t.draws if d is not None]
+        fams[fk] = _family_mesh(gltf, buf, pl, fk[0], recs, s, look, material, mirrored=fk[1])
+        part.meshes.append(fams[fk].index)
     zero = (0.0, 0.0, 0.0)
     poses: Dict[Tuple[int, ...], tuple] = {}
 
@@ -1810,7 +1946,7 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
             got = poses[words] = (tuple(p[0]), tuple(p[1]), tuple(p[2]), p[3])
         return got
     for t in trs:
-        fam, mm = pl.families[t.family], fams[t.family]
+        fam, mm = pl.families[t.family], fams[(t.family, t.mirrored)]
         bc = fam.bones
         first = next((d for d in t.draws if d is not None), None)
         if first is None:
@@ -1835,8 +1971,8 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
         b0 = rows[0][0]
         node = {"name": t.name, "mesh": mm.index, "scale": list(zero),
                 "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_twins": ["%#x" % b for b in fam.twins],
-                           "ff9_exploded": fam.exploded, "ff9_slots": list(t.slots), "ff9_draws": t.shown,
-                           "ff9_decomp_max": round(worst, 6)}}
+                           "ff9_exploded": fam.exploded, "ff9_mirrored": t.mirrored, "ff9_slots": list(t.slots),
+                           "ff9_draws": t.shown, "ff9_decomp_max": round(worst, 6)}}
         nodes.append(node)
         nodes[part.root]["children"].append(ni)
         part.nodes.append(ni)
@@ -1906,14 +2042,14 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
         fam = pl.families[t.family]
         nodes[nm] = {"geom": "%#x" % fam.geom, "twins": ["%#x" % b for b in fam.twins], "bones": fam.bones,
                      "exploded": fam.exploded, "targets": len(gltf["meshes"][nd["mesh"]].get("weights") or ()),
-                     "draws": t.shown, "slots": list(t.slots)}
+                     "draws": t.shown, "slots": list(t.slots), "mirrored": t.mirrored}
         worst.append(float((nd.get("extras") or {}).get("ff9_decomp_max", 0.0)))
     counts = pl.counts
     written = sum(t.shown for t in trs)
     draws = dict(counts["draws"], by_tier=dict(counts["draws"]["by_tier"]), written=written,
                  off_keys=len(pl.draws) - written)
     shown = [d for t in trs for d in t.draws if d is not None]
-    mirrored = sum(1 for d in shown if any(_det(m) < 0 for m in d.block))
+    n_mirrored = sum(1 for d in shown if mirrored(d))
     flat = sum(1 for d in shown if any(_flat(m) for m in d.block))
     un = counts["unidentified"]
     blind = un["by_class"].get("no_packets", 0)
@@ -1930,10 +2066,10 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
     if cl["pre"] or cl["window_unclaimed"]:
         say.append("%d packet(s) before a tick's first draw and %d unclaimed in identified draws' windows are not "
                    "placed (particles and the like)" % (cl["pre"], cl["window_unclaimed"]))
-    if mirrored:
-        say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale): glTF turns a mirrored "
-                   "node's front faces round, so a viewer that culls back faces hides the single-sided faces the "
-                   "game shows on them and shows the ones it culls" % mirrored)
+    if n_mirrored:
+        say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale): each on a node of its own "
+                   "whose mesh is wound the other way, so the faces it shows are the ones the game draws"
+                   % n_mirrored)
     if flat:
         say.append("%d draw(s) are flattened on an axis, as the plugin draws them (a zero scale)" % flat)
     if draws["stacked"]:

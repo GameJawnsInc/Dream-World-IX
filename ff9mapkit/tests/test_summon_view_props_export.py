@@ -291,29 +291,33 @@ def _poses_world():
 
 def test_the_written_trs_rebuilds_each_draws_matrix_mirror_and_flattened_axis_included():
     """Each key's node translation, rotation and scale rebuild the draw's matrix in the view frame
-    (``Rx M Rx``, ``view_point(t)``) within 1e-6: a mirror is one negative scale (det < 0), a flattened axis a
-    zero scale."""
+    (``Rx M Rx``, ``view_point(t)``) within 1e-6: a mirror is one negative scale (det < 0) -- on a node of its own
+    (THE MIRROR LAW) -- a flattened axis a zero scale."""
     w, cap = _poses_world()
-    pl, (t,), keys, gltf, blob = _document(cap)
+    pl, trs, keys, gltf, blob = _document(cap)
     assert [d.tier for d in pl.draws] == ["T1"] * 3
+    assert [(t.mirrored, [d.row for d in t.draws if d is not None]) for t in trs] == [(False, [1, 3]), (True, [2])]
     doc = Doc(gltf, blob)
-    node = doc.node(t.name)
-    dets = []
-    for k, d in enumerate(t.draws):
-        if d is None:
-            continue
-        words = d.block[0]
-        want = F.view_rotation([[words[3 * i + j] / ONE for j in range(3)] for i in range(3)])
-        got = doc.local(node, keys[k].frame)
-        assert max(abs(got[i][j] - want[i][j]) for i in range(3) for j in range(3)) < 1e-6
-        assert max(abs(got[i][3] - F.view_point(words[9:12])[i]) for i in range(3)) < 1e-6
-        r = [row[:3] for row in got[:3]]
-        dets.append(r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
-                    + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]))
-        assert P.pose(words)[3] < 1e-12                    # exactly orthogonal words: the decomposition is exact
-    assert dets[0] > 0 and dets[1] < 0 and abs(dets[2]) < 1e-9
-    assert sorted(doc.value(node, "scale", keys[3].frame)) == pytest.approx([0.0, 0.625, 0.625])
-    assert sum(1 for c in doc.value(node, "scale", keys[2].frame) if c < 0) == 1
+    dets = {}
+    for t in trs:
+        node = doc.node(t.name)
+        for k, d in enumerate(t.draws):
+            if d is None:
+                continue
+            words = d.block[0]
+            want = F.view_rotation([[words[3 * i + j] / ONE for j in range(3)] for i in range(3)])
+            got = doc.local(node, keys[k].frame)
+            assert max(abs(got[i][j] - want[i][j]) for i in range(3) for j in range(3)) < 1e-6
+            assert max(abs(got[i][3] - F.view_point(words[9:12])[i]) for i in range(3)) < 1e-6
+            r = [row[:3] for row in got[:3]]
+            dets[d.row] = (r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1])
+                           - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+                           + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]))
+            assert P.pose(words)[3] < 1e-12                # exactly orthogonal words: the decomposition is exact
+    assert dets[1] > 0 and dets[2] < 0 and abs(dets[3]) < 1e-9
+    plain, mirror = (doc.node(t.name) for t in trs)
+    assert sorted(doc.value(plain, "scale", keys[3].frame)) == pytest.approx([0.0, 0.625, 0.625])
+    assert sum(1 for c in doc.value(mirror, "scale", keys[2].frame) if c < 0) == 1
 
 
 def test_hidden_keys_and_the_static_scale_are_zero_with_translation_and_rotation_held():
@@ -321,7 +325,8 @@ def test_hidden_keys_and_the_static_scale_are_zero_with_translation_and_rotation
     play the animation shows nothing at the origin); its translation and rotation hold the nearest shown draw's
     (here the first: nothing before it)."""
     _w, cap = _poses_world()
-    _pl, (t,), keys, gltf, blob = _document(cap)
+    _pl, trs, keys, gltf, blob = _document(cap)
+    t = trs[0]                                              # the plain track: rows 1 and 3
     doc = Doc(gltf, blob)
     node = doc.node(t.name)
     assert gltf["nodes"][node]["scale"] == [0.0, 0.0, 0.0]
@@ -490,14 +495,14 @@ def test_the_view_only_stamp_marks_the_prop_nodes_and_the_sidecar_reads_the_stam
     _w, cap = _poses_world()
     pl, trs, _keys, gltf, _blob = _document(cap)
     assert F.is_view_only(gltf)
-    (t,) = trs
-    stamped = t.name + G.VIEW_NAME_MARK
-    assert stamped in [n.get("name") for n in gltf["nodes"]]
+    stamped = [t.name + G.VIEW_NAME_MARK for t in trs]
+    assert len(stamped) == 2 and set(stamped) <= {n.get("name") for n in gltf["nodes"]}
     assert all(G.VIEW_NAME_MARK in m["name"] for m in gltf["meshes"])
     root = next(n for n in gltf["nodes"] if n.get("name") == P.ROOT_NODE)
     assert root["extras"]["view_only"] is True and "translation" not in root and "scale" not in root
     block = P.manifest_block(pl, trs, gltf)
-    assert list(block["nodes"]) == [stamped]
+    assert list(block["nodes"]) == stamped
+    assert [block["nodes"][n]["mirrored"] for n in stamped] == [False, True]
     raw = json.loads(json.dumps(gltf))
     for n in raw["nodes"]:
         n["name"] = n.get("name", "").replace(G.VIEW_NAME_MARK, "")
@@ -521,11 +526,13 @@ def test_the_node_extras_and_the_sidecar_give_each_nodes_draws_slots_and_twins()
     assert (len(keys), t.shown, pl.families[t.family].twins) == (4, 2, (b,))
     stamped = t.name + G.VIEW_NAME_MARK
     node = next(n for n in gltf["nodes"] if n.get("name") == stamped)
-    assert {k: node["extras"][k] for k in ("ff9_geom", "ff9_twins", "ff9_exploded", "ff9_slots", "ff9_draws")} == {
-        "ff9_geom": "%#x" % a, "ff9_twins": ["%#x" % b], "ff9_exploded": False, "ff9_slots": [4], "ff9_draws": 2}
+    assert {k: node["extras"][k] for k in ("ff9_geom", "ff9_twins", "ff9_exploded", "ff9_mirrored", "ff9_slots",
+                                           "ff9_draws")} == {
+        "ff9_geom": "%#x" % a, "ff9_twins": ["%#x" % b], "ff9_exploded": False, "ff9_mirrored": False,
+        "ff9_slots": [4], "ff9_draws": 2}
     block = P.manifest_block(pl, trs, gltf)
     assert block["nodes"] == {stamped: {"geom": "%#x" % a, "twins": ["%#x" % b], "bones": 1, "exploded": False,
-                                        "targets": 0, "draws": 2, "slots": [4]}}
+                                        "targets": 0, "draws": 2, "slots": [4], "mirrored": False}}
 
 
 def test_an_exploded_family_writes_a_morph_target_per_snapshot_and_one_hot_step_weights():
@@ -698,12 +705,12 @@ def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
     res = CAST.export_cast(CAP.write(cap, tmp_path / "ef999_r0_player.ff9cast"))
     gltf, _blob = _gltf_io.read_glb(res["glb"])
     names = [n.get("name", "").replace(G.VIEW_NAME_MARK, "") for n in gltf["nodes"]]
-    assert names == [GLB.CAMERA_NODE, P.ROOT_NODE, "ff9_prop_%05x_00" % _w.bases[0]]
+    assert names == [GLB.CAMERA_NODE, P.ROOT_NODE] + ["ff9_prop_%05x_%02d" % (_w.bases[0], k) for k in (0, 1)]
     assert gltf["scenes"][0]["nodes"] == [0, 1] and "skins" not in gltf
     side = MAN.loads(res["view"].read_text(encoding="utf-8"))
     assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION
-    assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"]]
-    assert res["props"] == {"nodes": 1, "families": 1, "written": 3, "identified": 3, "heads": 3, "unidentified": 0}
+    assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"], gltf["nodes"][3]["name"]]
+    assert res["props"] == {"nodes": 2, "families": 1, "written": 3, "identified": 3, "heads": 3, "unidentified": 0}
     assert res["creature"] is None and any("camera only" in n for n in res["notes"])
     assert not any(n.startswith("no props") for n in res["notes"])
 
@@ -800,6 +807,135 @@ def test_a_decomposition_off_a_rotation_and_axis_scale_is_measured():
     """``pose`` reports how far ``Q diag(S)`` is from a sheared matrix, relative to its largest column."""
     assert P.pose(IDENT + (0, 0, 0))[3] == 0.0 and P.pose((0,) * 12)[3] == 0.0
     assert P.pose(TI._rot(0.2, shear=0.3) + (0, 0, 0))[3] > 0.05
+
+
+# ================================================================ THE DECOMPOSITION LAW (S6: the polar rotation)
+def _matmul3(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _rotation(yaw, pitch, roll):
+    cy, sy, cp, sp, cr, sr = (math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch), math.cos(roll),
+                              math.sin(roll))
+    rz = [[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]]
+    ry = [[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]]
+    rx = [[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]]
+    return _matmul3(_matmul3(rz, ry), rx)
+
+
+def _rebuilt(q, s):
+    return [[q[i][j] * s[j] for j in range(3)] for i in range(3)]
+
+
+def _worst(a, b):
+    return max(abs(a[i][j] - b[i][j]) for i in range(3) for j in range(3))
+
+
+@pytest.mark.parametrize("scale", [(0.6, 0.6, 0.6), (0.3, 1.7, 0.9), (-0.6, 0.6, 0.6), (0.6, -0.4, 0.8),
+                                   (0.5, 0.7, -1.1), (0.0, 0.8, 0.8), (0.9, 0.0, 0.4), (0.0, -0.5, 0.7)])
+def test_the_polar_decomposition_is_exact_for_a_rotation_times_an_axis_scale(scale):
+    """``polar_decompose`` gives back a rotation and a per-axis scale exactly -- a MIRROR as one negative scale on
+    the column mirrored, a FLATTENED axis as a zero scale -- and ``Q`` is always a proper rotation."""
+    q0 = _rotation(0.7, -0.4, 1.9)
+    m = _rebuilt(q0, scale)
+    q, s = P.polar_decompose(m)
+    assert _worst(_rebuilt(q, s), m) < 1e-12
+    assert abs(P._det3(q) - 1.0) < 1e-12 and _worst(_matmul3([list(r) for r in zip(*q)], q),
+                                                    [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]) < 1e-12
+    if min(scale) < 0 and 0.0 not in scale:
+        assert sum(1 for x in s if x < 0) == 1             # any column can carry it: a mirror and a half turn
+
+
+@pytest.mark.parametrize("axis", [0, 1, 2])
+def test_a_mirror_keeps_the_rotation_nearest_the_identity(axis):
+    """Negating any one column of an improper polar factor gives a rotation with the same ``Q diag(s)``: the kit
+    keeps the one nearest the identity, so a matrix mirrored on one axis is no rotation and that axis's scale
+    negative -- not a half turn and another axis negative."""
+    m = [[(-0.75 if i == axis else 0.75) if i == j else 0.0 for j in range(3)] for i in range(3)]
+    q, s = P.polar_decompose(m)
+    assert _worst(q, [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]) < 1e-12
+    assert s == pytest.approx([-0.75 if j == axis else 0.75 for j in range(3)])
+
+
+def test_the_polar_rotation_spreads_a_shear_that_gram_schmidt_leaves_on_one_column():
+    """Integer words are never quite orthogonal. On a sheared matrix the POLAR rotation is the one whose ``Q^T M``
+    is symmetric (the rotation nearest M, each column weighted by its size), and its worst entry error is about
+    half Gram-Schmidt's (``creature.axis_decompose``, largest column first: the whole shear on the smaller
+    column) -- what lets a TRS re-quantise to within a word of the plugin's (G5c-v, G5e-c, measured at S6)."""
+    from ff9mapkit.summons.view import creature as CR
+    for shear in (0.002, 0.01, 0.03):
+        words = TI._rot(0.5, shear=shear)
+        m = [[words[3 * i + j] / ONE for j in range(3)] for i in range(3)]
+        q, s = P.polar_decompose(m)
+        qtm = _matmul3([list(r) for r in zip(*q)], m)
+        assert _worst(qtm, [list(r) for r in zip(*qtm)]) < 1e-9          # Q^T M symmetric: the polar factor
+        qa, sa = CR.axis_decompose(m)
+        e_polar, e_axis = _worst(_rebuilt(q, s), m), _worst(_rebuilt(qa, sa), m)
+        assert e_polar < 0.6 * e_axis
+        assert P.pose(words + (0, 0, 0))[3] == pytest.approx(e_polar / max(
+            math.sqrt(sum(m[i][j] ** 2 for i in range(3))) for j in range(3)))
+
+
+# ================================================================ THE MIRROR LAW (S6)
+def test_a_mirrored_draw_wears_its_own_node_and_a_mesh_wound_the_other_way():
+    """A slot draws a CULLED ring plain, MIRRORED, then plain again: the plugin draws only its front-class faces
+    (y-down cross > 0) each time. The mirrored draw goes on a node of its own (``ff9_mirrored``) whose mesh is the
+    family's wound the other way, so under glTF's determinant rule (a node whose world determinant is negative
+    shows its CLOCKWISE triangles) every face the plugin drew is front on the written node, and every face it
+    culled is back -- on the plain node's winding, all of them would be the other way round."""
+    verts, ring_faces = PS.ring(8)
+    faces = [(k, (v[1], v[0], v[3], v[2]), nc) if i % 2 else (k, v, nc) for i, (k, v, nc) in enumerate(ring_faces)]
+    w = TI.World([(verts, faces)])                                      # every other face wound the other way
+    cams = PS.cams(4)
+    mir = (-4096, 0, 0, 0, 4096, 0, 0, 0, 4096)                          # x mirrored
+    poses = {1: (IDENT, (0, 0, 0)), 2: (mir, (30, -20, 10)), 3: (IDENT, (60, 0, 0))}
+    lay = {}
+    drawn = {}
+    for row, (r9, t) in poses.items():
+        scr = P.project(cams[row], ((*r9, *t),), [0] * len(verts), verts)
+        drawn[row] = [i for i, (_k, v, _nc) in enumerate(faces) if P._cross([scr[c] for c in v]) > 0]
+        assert 0 < len(drawn[row]) < len(faces)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": M(t, r9), "slots": [(4, 0)]},
+                    {"packets": w.packets(0, t, row=row, r9=r9, only=drawn[row])}]
+    pl, trs, keys, gltf, blob = _document(w.cast(lay))
+    assert [(t.mirrored, [d.row for d in t.draws if d is not None]) for t in trs] == [(False, [1, 3]), (True, [2])]
+    doc = Doc(gltf, blob)
+    plain_node, mir_node = (doc.node(t.name) for t in trs)
+    assert gltf["nodes"][mir_node]["extras"]["ff9_mirrored"] is True
+    assert gltf["nodes"][plain_node]["extras"]["ff9_mirrored"] is False
+    plain_mesh = gltf["meshes"][gltf["nodes"][plain_node]["mesh"]]
+    mir_mesh = gltf["meshes"][gltf["nodes"][mir_node]["mesh"]]
+    assert "_mirrored" in mir_mesh["name"] and "_mirrored" not in plain_mesh["name"]
+    tri = {n: [tuple(x[0] for x in doc.dec(p["indices"]))] for n, p in
+           (("plain", plain_mesh["primitives"][0]), ("mir", mir_mesh["primitives"][0]))}
+    pi = [tri["plain"][0][k:k + 3] for k in range(0, len(tri["plain"][0]), 3)]
+    mi = [tri["mir"][0][k:k + 3] for k in range(0, len(tri["mir"][0]), 3)]
+    assert mi == [(a, c, b) for a, b, c in pi]                          # the plain mesh, each triangle reversed
+
+    def viewer_front(node, triangles, frame):
+        """glTF's rule: counter-clockwise toward the eye, clockwise where the world determinant is negative."""
+        m = doc.world(node, frame)
+        pos = doc.dec(gltf["meshes"][gltf["nodes"][node]["mesh"]]["primitives"][0]["attributes"]["POSITION"])
+        world = [_apply(m, p) for p in pos]
+        eye = doc.value(doc.node(GLB.CAMERA_NODE), "translation", frame)
+        det = (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+               + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+        out = []
+        for a, b, c in triangles:
+            u = [world[b][i] - world[a][i] for i in range(3)]
+            v = [world[c][i] - world[a][i] for i in range(3)]
+            n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+            ccw = sum(n[i] * (eye[i] - world[a][i]) for i in range(3)) > 0
+            out.append(ccw != (det < 0))
+        return out
+    for node, tris_, row in ((plain_node, pi, 1), (mir_node, mi, 2), (plain_node, pi, 3)):
+        front = viewer_front(node, tris_, keys[row].frame)
+        want = [k in drawn[row] for k in range(len(faces)) for _ in (0, 1)]   # two triangles per quad, in order
+        assert front == want, row
+    # CONTROL: the plain winding on the mirrored node turns every face round
+    assert viewer_front(mir_node, pi, keys[2].frame) == [k not in drawn[2] for k in range(len(faces)) for _ in (0, 1)]
+    block = P.manifest_block(pl, trs, gltf)
+    assert any(s.startswith("1 draw(s) are MIRRORED") and "a node of its own" in s for s in block["disclosures"])
 
 
 def test_winding_refuses_a_face_of_another_corner_count():

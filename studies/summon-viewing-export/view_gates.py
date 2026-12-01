@@ -21,6 +21,7 @@ import argparse
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -485,16 +486,136 @@ def g3(efs, blender: bool) -> int:
 
 
 # ================================================================ G5 (R5): the props (gate_props.py)
-def g5(efs, recapture: bool = False) -> int:
+def _nan(x) -> bool:
+    import math
+    return x is None or math.isnan(x)
+
+
+def _pc(x) -> str:
+    return "n/a" if _nan(x) else f"{100 * x:.3f}%"
+
+
+def _r5b(ef: int, p: dict, GP) -> tuple:
+    """Print R5b's G5c / G5e on one effect -> (every gate passed and every control failed, a control was n/a)."""
+    if "missing" in p:
+        print(f"   R5b  INPUT MISSING -- {p['missing']}")
+        return False, True
+    v, m, c = p["verdict"], p["map"], p["ctl"]
+    ok, na = all(v.values()), False
+
+    def says(failed: bool) -> str:
+        return "fails (good)" if failed else "PASSES (bad)"
+    print(f"   R5b  exported in {p['export_s']}s, gated in {p['seconds']}s ({p['node_keys']} node-keys on {p['keys']} keys)"
+          f" -> {p['glb']}")
+    print(f"   G5c-map  {m['meshes']} meshes / {m['nodes']} nodes ({m['exploded']} exploded, {m['targets']} morph targets):"
+          f" {m['failures']} failures {m['by_kind'] if m['failures'] else ''}; winding rule share min "
+          f"{m['rule_share_min']:.4f}, {m['unnamed_faces']} faces no triangle names alone  {'PASS' if v['map'] else 'FAIL'}")
+    print(f"   G5c-v    {p['v_found']}/{p['v_n']} node-keys on a raw gap window, worst {_pc(p['v_worst'])} of the posed"
+          f" span (need <= {_pc(GP.G5C_V_TOL)}) at {p['v_worst_at']}  {'PASS' if v['v'] else 'FAIL'}")
+    vs_f, vs_n = c["v_stale"]
+    vs_ok = vs_n == 0 or vs_f <= GP.G5C_V_STALE_MAX * vs_n
+    ok &= vs_ok
+    print(f"            control, the TRS {GP.STALE_KEYS} keys earlier: {vs_f}/{vs_n} found  "
+          f"{says(vs_ok) if vs_n else 'n/a (nothing moved)'}")
+    pin = GP.G5C_P_PINS.get(ef)
+    print(f"   G5c-p    1 px {_pc(p['p1'])} (need >= {_pc(max(GP.G5C_P_MIN_1PX, pin or 0))}), 2 px {_pc(p['p2'])} "
+          f"(need >= {_pc(GP.G5C_P_MIN_2PX)}); front {_pc(p['front_p1'])} / {_pc(p['front_p2'])}, no-cull "
+          f"{_pc(p['nc_p1'])} / {_pc(p['nc_p2'])}; divergent {_pc(p['div1'])} / {_pc(p['div2'])} "
+          f"(need <= {_pc(GP.G5C_DIVERGENT_MAX)})  {'PASS' if v['p'] else 'FAIL'}")
+    print(f"   G5c-k    {p['k_n']} node-keys with >= {GP.G5C_K_CAND} candidates: min {p['k_min']:.4f} at {p['k_min_at']}"
+          f" (need >= {GP.G5C_K_MIN}), {p['k_below_half']} under 0.5  {'PASS' if v['k'] else 'FAIL'}")
+    mo, mn = p["o_mirrored"]
+    fo, fn = p["o_folded"]
+    print(f"   G5c-o    {p['o_n']} written triangles: {_pc(p['o'])} agree (culled {_pc(p['o_cull'])}, no-cull "
+          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); on mirrored node-keys {mo}/{mn}; folded culled quads "
+          f"{fo}/{fn} (drawn whole by the plugin, half hidden by a culling viewer)  {'PASS' if v['o'] else 'FAIL'}")
+    nud, al = c["nudge"], c["nudge_aliased"]
+    if not _nan(al) and al > GP.ALIAS_MAX:
+        na = True
+        print(f"            control, nudged {GP.NUDGE_PX} px: aliased share {_pc(al)} > {_pc(GP.ALIAS_MAX)} -- n/a")
+    else:
+        n_ok = not (nud > GP.NUDGE_MAX)
+        ok &= n_ok
+        print(f"            control, nudged {GP.NUDGE_PX} px: {_pc(nud)} of {c['nudge_n']} non-aliased faces (need <= "
+              f"{_pc(GP.NUDGE_MAX)}; aliased {_pc(al)}, all {_pc(c['nudge_all'])})  {says(n_ok)}")
+    st = c["stale"]
+    s_ok = c["stale_n"] == 0 or not (st > GP.STALE_MAX)
+    ok &= s_ok
+    print(f"            control, stale-{GP.STALE_KEYS}: {_pc(st)} of {c['stale_n']} non-aliased faces on "
+          f"{c['stale_moved']} moved node-keys ({c['stale_still']} still; aliased {_pc(c['stale_aliased'])}, all "
+          f"{_pc(c['stale_all'])}; need <= {_pc(GP.STALE_MAX)})  {says(s_ok) if c['stale_n'] else 'n/a'}")
+    rt, rl = c["retired"], c["retired_last"]
+    r_ok = all(x["faces"] == 0 or x["hit"] <= GP.RETIRED_MAX * x["faces"] for x in (rt, rl))
+    ok &= r_ok
+    print(f"            control, retired links ({rt['draws']} admitted): as read {rt['hit']}/{rt['faces']} non-aliased "
+          f"faces on packets ({rt['aliased']} aliased), as last drawn ({rl['draws']}) {rl['hit']}/{rl['faces']} "
+          f"({rl['aliased']} aliased; need <= {_pc(GP.RETIRED_MAX)})  "
+          f"{says(r_ok) if rt['faces'] or rl['faces'] else 'n/a (no face in view)'}")
+    sv, wn = c["wrong"]
+    if not _nan(c["wrong_aliased"]) and c["wrong_aliased"] > GP.ALIAS_MAX:
+        na = True
+        print(f"            control, wrong GEOM: aliased share {_pc(c['wrong_aliased'])} > {_pc(GP.ALIAS_MAX)} -- n/a")
+    else:
+        w_ok = sv <= GP.WRONG_SURVIVE_MAX * wn
+        ok &= w_ok
+        print(f"            control, wrong GEOM: {sv}/{wn} swaps survive (need <= {_pc(GP.WRONG_SURVIVE_MAX)}; "
+              f"{c['wrong_survive_on_others']} on another node's packets with room, {c['wrong_survive_unexplained']} "
+              f"on packets no written face hits; {c['wrong_by_p']} under {GP.WRONG_P} at 1 px, {c['wrong_by_e']} by "
+              f"G5e-p; {c['wrong_indistinct']} indistinct, faces aliased {_pc(c['wrong_aliased'])})  "
+              f"{says(w_ok) if wn else 'n/a (no sibling GEOM shown beside a node)'}")
+    ex, ec = p["e_x"], p["e_x_ctl"]
+    ex_ok = ex["double"] == ex["outside"] == ex["creature"] == ex["pre"] == 0 and ex["ties"] > 0
+    ctl_need = ef in GP.G5E_X_CONTROL
+    ex_ctl = ec["double"] > 0
+    ok &= ex_ok and (ex_ctl or not ctl_need)
+    print(f"   G5e-x    {ex['ties']} ties on {ex['packets']} packets: double {ex['double']}, outside {ex['outside']}, "
+          f"creature {ex['creature']}, pre {ex['pre']}  {'PASS' if ex_ok else 'FAIL'}")
+    print(f"            control, tick-wide claims: {ec['double']} double-claimed ({p['e_x_ctl_s']}s)  "
+          + (says(ex_ctl) if ctl_need else "(report only)"))
+    print(f"   G5e-p    deficit {p['e_deficit']} over {p['e_matched']} matched prop faces (need <= "
+          f"{GP.G5E_P_SHARE:g} of them), worst key {p['e_key_max']} (need <= {GP.G5E_P_KEY}){'' if p['creature_in_e'] else ', no creature'}"
+          f" {p['e_keys'][:3] if p['e_keys'] else ''}  {'PASS' if v['e_p'] else 'FAIL'}")
+    e = p["e_c"]
+    print(f"   G5e-c    {e['found']}/{e['claims']} claimed packets re-found = {_pc(e['rate'])} (need >= "
+          f"{_pc(GP.G5E_C_MIN)}), {e['unsupported']} draws with none {e['unsupported_at'] or ''}, {e['off_keys']} draws"
+          f" off the keys  {'PASS' if v['e_c'] else 'FAIL'}")
+    for kind, mr in (p.get("mutations") or {}).items():
+        if mr is None:
+            print(f"   mutation {kind:18s} n/a (nothing to mutate)")
+            continue
+        if kind == "reversed_indices":
+            caught = mr["o"] <= GP.G5C_O_REVERSED_MAX and "o" in mr["failed"]
+            why = f"G5c-o {_pc(mr['o'])} (need <= {_pc(GP.G5C_O_REVERSED_MAX)})"
+        elif kind == "duplicated_node":
+            caught = "e_p" in mr["failed"]
+            why = f"G5e-p deficit {mr['e_deficit']}, worst key {mr['e_key_max']}"
+        else:
+            caught = bool(mr["failed"])
+            why = (f"G5c-map {mr['map']} failures, G5c-v {mr['v'][0]}/{mr['v'][1]}, G5c-p {_pc(mr['p1'])}, "
+                   f"G5e-c {_pc(mr['e_c'][0])} ({mr['e_c'][1]} draws with none)")
+        ok &= caught
+        print(f"   mutation {kind:18s} fails {','.join(mr['failed']) or 'NOTHING'} -- {why}  {says(caught)}")
+    return ok, na
+
+
+def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_props as GP
     if not GAME.is_dir():
         print("G5: no FF9 install at %s -- MISSING" % GAME)
         return 2
     cache = G2_OUT / "plugin-cache"
-    ok = True
+    mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
+    ok, missing = True, False
+    rows = []
+    t_all = time.time()
     for ef in efs:
-        r = GP.one(ef, GAME, cache, recapture)
+        try:
+            r = GP.one(ef, GAME, cache, recapture)
+        except GP.NoCapture as e:
+            print(f"G5 ef{ef:03d}: INPUT MISSING -- {e}")
+            missing = True
+            continue
         a, b, j, m = r["g5a"], r["g5b"], r["geom_join"], r["measure"]
         ctl_share = a["ctl_in"] / max(a["ctl_n"], 1)
         ga = a["n"] > 0 and a["inside"] == a["n"] and a["unknown"] == 0 and a["no_start_rows"] == 0 \
@@ -503,9 +624,8 @@ def g5(efs, recapture: bool = False) -> int:
         # the slot reads are real: some slot drew a GEOM, and every GEOM read joins a container GEOM's header
         gr = m["slots_with_geom"] > 0 and j.get("records", 0) > 0 and j.get("sig_none", 0) == 0
         good = ga and gb and gr
-        ok &= good
-        print("G5 ef%03d  %s  (%s)" % (ef, "PASS" if good else "FAIL", "capture reused" if r["reused"] else
-                                       "captured in %ss, %.1f MB" % (m["seconds"], m["bytes"] / 1e6)))
+        print("G5 ef%03d  R5a %s  (%s)" % (ef, "PASS" if good else "FAIL", "capture reused" if r["reused"] else
+                                           "captured in %ss, %.1f MB" % (m["seconds"], m["bytes"] / 1e6)))
         print("   G5a  %d/%d packets inside their tick's arena (%d unknown, %d rows with no arena, %d halves)  %s"
               % (a["inside"], a["n"], a["unknown"], a["no_start_rows"], a["halves"], "PASS" if ga else "FAIL"))
         print("        control, the other half: %d/%d inside (%.2f%%)  %s"
@@ -527,8 +647,35 @@ def g5(efs, recapture: bool = False) -> int:
               % (m["rows"], m["prims"], m["gap_bytes"], m["effslot_rows"], m["max_active"], m["slots_with_geom"],
                  m["m_in_arena"], m["uploads"], m["upload_bytes"], m["views"], m["view_moved_in_tick"]))
         print("   VRAM   %s" % m["vram_ops"])
-    print("G5", "PASS" if ok else "FAIL")
-    return 0 if ok else 1
+        ok &= good
+        if props:
+            p = GP.props_one(ef, r["path"], r["cap"], mutations=ef in mutations)
+            good_b, na = _r5b(ef, p, GP)
+            ok &= good_b
+            missing |= na
+            rows.append((ef, p, good_b))
+        sys.stdout.flush()
+    if rows:
+        import json
+        GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
+            {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows}, default=str, indent=1),
+            encoding="utf-8")
+        print("G5 R5b summary  (G5c-p 1px/2px, divergent, G5c-k min, G5c-o, G5c-v worst, G5e-p deficit/key, G5e-c, "
+              "nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
+        for ef, p, good_b in rows:
+            if "missing" in p:
+                print(f"   ef{ef:03d}  INPUT MISSING")
+                continue
+            c = p["ctl"]
+            print(f"   ef{ef:03d}  {_pc(p['p1'])} / {_pc(p['p2'])}  div {_pc(p['div1'])}  k {p['k_min']:.3f}  "
+                  f"o {_pc(p['o'])}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
+                  f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
+                  f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "
+                  f"{'PASS' if good_b else 'FAIL'}")
+    verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
+    print(f"G5 {verdict} in {time.time() - t_all:.0f}s")
+    return 0 if ok and not missing else 1 if not ok else 2
 
 
 def main(argv=None) -> int:
@@ -542,9 +689,14 @@ def main(argv=None) -> int:
     p3 = sub.add_parser("g3", help="R3: the creature (G3a-d on the written cast) + Blender, end to end")
     p3.add_argument("--ef", default="227,186,179,38,251,381")
     p3.add_argument("--no-blender", action="store_true")
-    p5 = sub.add_parser("g5", help="R5: the props (R5a: G5a the arena, G5b the VRAM replay, the GEOM reads)")
-    p5.add_argument("--ef", default="211,227,429,186,179")
-    p5.add_argument("--recapture", action="store_true")
+    p5 = sub.add_parser("g5", help="R5: the props (R5a: G5a the arena, G5b the VRAM replay, the GEOM reads; "
+                                   "R5b: G5c / G5e on the written cast, their controls and mutations)")
+    p5.add_argument("--ef", default="211,227,429,186,179,38,251,261,381")
+    p5.add_argument("--recapture", action="store_true",
+                    help="capture again (never done otherwise: a missing capture is an input missing)")
+    p5.add_argument("--mutations", default=None,
+                    help="the effects the written-file mutations run on (default 227,38; '' for none)")
+    p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -553,7 +705,9 @@ def main(argv=None) -> int:
     if a.gate == "g3":
         return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     if a.gate == "g5":
-        return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture)
+        muts = None if a.mutations is None else [int(t) for t in a.mutations.split(",") if t.strip()]
+        return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
+                  props=not a.no_props)
     return 2
 
 

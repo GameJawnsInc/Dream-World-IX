@@ -284,6 +284,91 @@ def test_within_a_tier_the_rank_is_claims_then_evidence():
     assert (y.claims, y.evidence, y.front) == (5, 5, 1.0)
 
 
+@pytest.mark.parametrize("order", ["superset_first", "subset_first"])
+def test_a_tie_on_claims_and_evidence_goes_to_the_higher_front_share(order):
+    """THE RANK's third key. X: eight no-cull faces; Y: X's first four. The window holds only Y's four: both
+    claim all four, on equal evidence -- but X's other four in-view front faces are missing (front share 0.5,
+    still accepted at the floor) and Y's are all there (1.0). Y is the draw, whichever slot is listed first
+    (measured at S6: Shiva's stacked 0x79178 draws that were 0x79af8, 62 of 63 -- their window was the subset's)."""
+    v8, f8 = ring(8)
+    w = World([(v8, f8), (v8[:16], f8[:4])])
+    slots = [(4, 0), (5, 1)] if order == "superset_first" else [(4, 1), (5, 0)]
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": slots}, {"packets": w.packets(1)}]})
+    pl, audit = _place(cap)
+    (d,) = pl.draws
+    assert (pl.families[d.family].geom, d.tier, len(d.ties), d.front) == (w.bases[1], "T1", 4, 1.0)
+    hs = P.heads(cap, 1, pl.joins, None)
+    x = P.score(CAMS[1], hs[0], pl.families[0], P.record_positions(w.records[0]), P.WindowIndex.read(cap, hs[0].window))
+    assert (x.claims, x.evidence, x.front) == (4, d.evidence, 0.5) and x.accepted(P.E_MIN, P.FRONT_MIN)
+    assert x.rank < P.score(CAMS[1], hs[0], pl.families[1], P.record_positions(w.records[1]),
+                            P.WindowIndex.read(cap, hs[0].window)).rank
+    assert audit["double"] == 0
+
+
+@pytest.mark.parametrize("law", [True, False])
+def test_a_partial_winner_yields_to_a_later_tier_that_explains_the_window_whole(monkeypatch, law):
+    """THE PARTIAL LAW. Y (X's first four faces) is drawn unlinked BEFORE a linked copy of X and a linked copy of
+    Y: the head's T2 -- the nearest linked head after it -- offers X alone, which claims Y's four packets at
+    front share 0.5 (accepted at the floor). A partial winner is challenged by the later tiers: T3 offers Y, which
+    claims as much on as much evidence at front share 1.0, and takes the draw (measured at S6: Shiva's 62 'stacked'
+    0x79178 draws that were 0x79af8 copies before its link). Without the law X keeps it."""
+    if not law:                                                  # the shipped default is the law
+        monkeypatch.setattr(P, "PARTIAL_LAW", False)
+    v8, f8 = ring(8)
+    w = World([(v8, f8), (v8[:16], f8[:4])])
+    t0, t1, t2 = (-1500, 0, 0), (0, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0)}, {"packets": w.packets(1, t0)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t1), "slots": [(4, 0)]}, {"packets": w.packets(0, t1)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 1)]}, {"packets": w.packets(1, t2)}]})
+    pl, audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    want = (w.bases[1], "T3", 1.0) if law else (w.bases[0], "T2", 0.5)
+    assert (pl.families[first.family].geom, first.tier, first.front) == want
+    assert len(first.ties) == 4 and len(pl.draws) == 3 and audit["double"] == 0
+    assert [pl.families[d.family].geom for d in sorted(pl.draws, key=lambda d: d.off)][1:] == [w.bases[0], w.bases[1]]
+
+
+@pytest.mark.parametrize("rival", ["fewer_claims", "equal_front"])
+def test_a_partial_winner_yields_only_to_a_candidate_that_dominates_it(rival):
+    """THE PARTIAL LAW's bar: a challenger takes the draw only claiming AND evidencing at least as much AND at a
+    strictly higher front share. X (8 faces) wins the window of its first four at T2, front 0.5; the T3 rival is
+    either Z (three of those four faces: front 1.0 but fewer claims) or W (those four and four faces of its own:
+    the same claims and evidence at the same front 0.5) -- neither dominates, and X keeps the draw."""
+    v8, f8 = ring(8)
+    if rival == "fewer_claims":
+        other = (v8[:12], f8[:3])
+    else:
+        v4, f4 = PS.ring(4, no_cull=True, r0=2000, r1=2600, twist=0.4)
+        other = (v8[:16] + v4, f8[:4] + [(k, tuple(16 + c for c in v), nc) for k, v, nc in f4])
+    w = World([(v8, f8), other])
+    t0, t1, t2 = (-1500, 0, 0), (0, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0)}, {"packets": w.packets(0, t0, only=[0, 1, 2, 3])},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t1), "slots": [(4, 0)]}, {"packets": w.packets(0, t1)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 1)]}, {"packets": w.packets(1, t2)}]})
+    pl, _audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    assert (pl.families[first.family].geom, first.tier, first.front, len(first.ties)) == (w.bases[0], "T2", 0.5, 4)
+    hs = P.heads(cap, 1, pl.joins, None)
+    rv = P.score(CAMS[1], hs[0], pl.families[1], P.record_positions(w.records[1]), P.WindowIndex.read(cap, hs[0].window))
+    if rival == "fewer_claims":
+        assert (rv.claims, rv.front) == (3, 1.0) and rv.accepted(P.E_MIN, P.FRONT_MIN)
+    else:
+        assert (rv.claims, rv.evidence, rv.front) == (4, first.evidence, 0.5) and rv.accepted(P.E_MIN, P.FRONT_MIN)
+
+
+def test_a_linked_partial_winner_keeps_its_draw():
+    """THE PARTIAL LAW spares a LINK: the same window, but X's slot points at this head (T1). X claims Y's four
+    packets at front share 0.5, Y (T3) would explain them whole -- and the link keeps the draw X's."""
+    v8, f8 = ring(8)
+    w = World([(v8, f8), (v8[:16], f8[:4])])
+    t0, t2 = (-1500, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0), "slots": [(4, 0)]}, {"packets": w.packets(1, t0)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 1)]}, {"packets": w.packets(1, t2)}]})
+    pl, _audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    assert (pl.families[first.family].geom, first.tier, first.slot, first.front) == (w.bases[0], "T1", 4, 0.5)
+
+
 def test_the_first_tier_with_an_accepted_candidate_wins():
     """Y alone is linked (T1) and accepted; X, an active slot of the tick (T3), would out-rank it -- but the
     tiers are tried in order, and T1 decided."""
