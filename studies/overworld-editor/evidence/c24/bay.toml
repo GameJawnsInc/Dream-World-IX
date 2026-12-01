@@ -1,0 +1,7 @@
+# Dream World IX overworld recipe, written by the World tab.
+# Compose it onto a mod folder with:  ff9mapkit world-fuse <this file> --mod-folder <folder>
+
+[[island]]
+step = 1
+sketch = [[154.5, -165.5], [173.5, -136.0], [165.5, -101.5], [136.0, -82.5], [101.5, -90.5], [82.5, -120.0], [90.5, -154.5], [105.0, -168.0], [117.5, -144.0], [109.0, -128.0], [128.0, -109.0], [147.0, -128.0], [140.0, -142.5]]
+seed = 7.0

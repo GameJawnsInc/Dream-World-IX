@@ -148,6 +148,10 @@ alone.
   forest Check 6.8 -> 5.2 s, --near 305 -> 28 s); the drag and camera frames (50 / 100 ms -> 5 / 11 ms). Each fix
   held to the old code on real data; six review rounds over the fixes (17, 9, 5, 6, 4, 5 confirmed, all fixed). Not built:
   the warm worker (B3).
+- **C24, AN ISLAND OF A DRAWN COAST (2026-12-01)** -> [`C24.md`](C24.md). The island card's Draw the coast laid a
+  thirteen-corner bay on (1..2, 1..2): card = hand = recipe over 846 files, promoted live with its disc-4 mirror, the
+  live stack read back at seven probes. NOT seen in game: bench 6603 (the labs' way to the world) went with the
+  2026-11-08 reset, so the owner's walk is the first look.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
