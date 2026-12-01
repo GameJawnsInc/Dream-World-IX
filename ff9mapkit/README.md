@@ -47,7 +47,7 @@ First-time walkthroughs → [`docs/tutorials/`](docs/tutorials/README.md).
 
 ## Commands
 
-119 subcommands — `ff9mapkit -h` lists them; the grouped reference with flags is in
+149 subcommands — `ff9mapkit -h` lists them; the grouped reference with flags is in
 [`SETUP.md` §7](../SETUP.md#7-cli-command-reference). The families:
 
 - **Setup** — `setup` · `doctor` · `extract-templates`
@@ -66,7 +66,10 @@ First-time walkthroughs → [`docs/tutorials/`](docs/tutorials/README.md).
   `model-preview` / `model-reskin` / `model-deployed` / `model-export` / `playable-anims` ·
   `image-field` · summon transplants (experimental): `summon-export` / `summon-rig-ref` /
   `summon-import` / `summon-deploy` · recolour/reframe a stock summon in place:
-  `summon-reskin` / `summon-rescore` (`scaffold` / `plan` / `build` / `verify` / `deploy` / `revert`)
+  `summon-reskin` / `summon-rescore` (`scaffold` / `plan` / `build` / `verify` / `deploy` / `revert`) ·
+  retime one phase of a stock summon: `summon-retime` (`clocks`, then the same six) ·
+  view a stock summon's cast in Blender: `summon-view` (`make` / `capture` / `export`; view only,
+  and the Workspace's **Summons** tab ▸ *View in Blender*)
 - **Overworld** — `world-terrain` / `world-reclaim` / `world-coast` / `world-transplant` /
   `world-water` / `world-island` / `world-forest` / `world-hill` / `world-mountain` /
   `world-entrance` / `world-encounters` and the rest of the `world-*` suite

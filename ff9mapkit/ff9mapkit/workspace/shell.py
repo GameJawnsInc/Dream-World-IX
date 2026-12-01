@@ -76,6 +76,7 @@ from . import icons
 from .animframes import AnimFrameService
 from .modelsdoc import ModelsDoc
 from .soundsdoc import SoundsDoc
+from .summonsdoc import SummonsDoc
 from .thumbs import ModelThumbService, ThumbService
 from .widgets import (PlaceholderListWidget, install_wheel_guard, nameplate,
                       prose as widgets_prose, repolish, section)
@@ -200,17 +201,17 @@ _SECTION_SPEC = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC, "
                  "event": forms.EVENT_SPEC, "chest": forms.CHEST_SPEC, "flag": forms.FLAG_SPEC,
                  "marker": forms.MARKER_SPEC, "party": forms.PARTY_SPEC, "startup": forms.STARTUP_SPEC,
                  "sps": forms.SPS_SPEC, "playable": forms.PLAYABLE_SPEC, "player": forms.PLAYER_SPEC,
-                 "prop": forms.PROP_SPEC}
+                 "prop": forms.PROP_SPEC, "surface": forms.SURFACE_SPEC}
 _SINGLES = ("field", "encounter", "music", "dialogue", "party", "startup", "player")
 
 # object groups inside a field.toml, mirroring the tkinter editor's tree (editor/app.py).
 _SINGLE = [("player", "Player & entry"), ("dialogue", "Dialogue"), ("encounter", "Encounter"),
            ("music", "Music"), ("cutscene", "Cutscene"), ("party", "Party"), ("startup", "Startup beat")]
 _LISTS = [("npc", "NPCs"), ("prop", "Props"), ("gateway", "Gateways"), ("event", "Events"),
-          ("chest", "Chests"), ("flag", "Flags"),
+          ("surface", "Surfaces"), ("chest", "Chests"), ("flag", "Flags"),
           ("marker", "Markers"), ("choice", "Choices"), ("sps", "Effects"), ("playable", "Playables")]
 _LIST_SINGULAR = {"npc": "NPC", "prop": "Prop", "gateway": "Gateway", "event": "Event", "chest": "Chest",
-                  "flag": "Flag",
+                  "flag": "Flag", "surface": "Surface",
                   "marker": "Marker", "choice": "Choice", "sps": "Effect", "playable": "Playable"}
 # the default new entity per list kind -- mirrors the tkinter editor's _add_entity (editor/app.py).
 _LIST_DEFAULTS = {
@@ -225,6 +226,10 @@ _LIST_DEFAULTS = {
     "prop": {"name": "prop", "prop": "barrel", "pos": [0, 0]},  # static set-dressing (no dialogue, no turn)
     "gateway": {"name": "door", "to": 0, "entrance": 0},
     "event": {"name": "event", "message": "..."},
+    # A new [[surface]] row is EMPTY, so LOUDLY invalid: the tree badges it and Check/the build refuse it
+    # ("sets nothing") until the author picks what it does. Any quiet default -- footstep = "alt" -- would
+    # re-mark EVERY triangle of the field (no floor and no zone picks them all).
+    "surface": {},
     "chest": {"pos": [0, 0], "item": ["Potion", 1]},
     "flag": {"name": "flag", "index": 8712},          # index re-minted per add (_add_list_item) -- a
                                                       # fixed index would alias every added flag onto
@@ -959,6 +964,8 @@ class Workspace(QMainWindow):
             self.world_doc.retheme(pal)                       # the world atlas canvas + its tinted guide glyph
         if getattr(self, "sounds_doc", None) is not None:
             self.sounds_doc.retheme(pal)                      # its transport icons + guide glyph are tinted
+        if getattr(self, "summons_doc", None) is not None:
+            self.summons_doc.retheme(pal)                     # its page ground + guide glyph are tinted
         if getattr(self, "behavior_doc", None) is not None:
             self.behavior_doc.retheme(pal)                    # the stage canvas + guide glyph paint too
         if getattr(self, "cutscene_doc", None) is not None:
@@ -1780,6 +1787,14 @@ class Workspace(QMainWindow):
         self.sounds_doc = SoundsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                     on_setup=self._open_setup)
         self.tabs.addTab(self.sounds_doc, "Sounds")
+        # the summon pillar's front door: look inside a stock summon (texture pages, palettes, camera
+        # shots), decoded in memory from the user's own install. It reads NOTHING until the user picks
+        # an effect (the startup-spend law), and the tab itself writes no decoded art: its View in
+        # Blender card runs `summon-view make`, whose cast is the CLI's own local-only output.
+        self.summons_doc = SummonsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
+                                      on_setup=self._open_setup, on_change=self._summons_changed,
+                                      was_stopped=lambda: bool(self._stopped))
+        self.tabs.addTab(self.summons_doc, "Summons")
         # Phase 6b: Build & Deploy + Import folded in as documents (retiring the standalone tkinter apps).
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
@@ -1861,7 +1876,8 @@ class Workspace(QMainWindow):
             # share the Author rail.
             ("Author", [self.doc_scroll, self.map, self.behavior_doc, self.cutscene_doc,
                         self.place_doc, self.floorplan_doc]),
-            ("Assets", [self.import_field, self.trace_doc, self.models_doc, self.sounds_doc, self.battle]),
+            ("Assets", [self.import_field, self.trace_doc, self.models_doc, self.sounds_doc,
+                        self.summons_doc, self.battle]),
             ("State", [self.story_state, self.item_equip]),
             ("Ship", [self.build_deploy, self.coop_doc, self.world_doc]),
         ]
@@ -2490,6 +2506,9 @@ class Workspace(QMainWindow):
         v.addWidget(self._home_row("sound", "Sounds", "hear every FF9 music track and sound effect — "
                                    "name them, export one, swap in your own",
                                    [("Go to Sounds", lambda: self.tabs.setCurrentWidget(self.sounds_doc), False)]))
+        v.addWidget(self._home_row("summon", "Summons", "look inside a stock summon — its texture pages, "
+                                   "palettes and camera shots",
+                                   [("Go to Summons", lambda: self.tabs.setCurrentWidget(self.summons_doc), False)]))
         v.addWidget(self._home_row("save", "Save", "edit a real save's story flags / items / equipment "
                                    "(orthogonal state)",
                                    [("Open Save…", self._open_save, False)]))
@@ -4841,6 +4860,8 @@ class Workspace(QMainWindow):
                 elif key == "sps":                          # effects have no name: label by template/base + id
                     base = e.get("template") or (e.get("copy_from") or {}).get("sps") or "custom"
                     lbl = f"{base} ({e.get('id', '?')})"
+                elif key == "surface":                      # no name either (the build reads none): what it does
+                    lbl = forms.surface_summary(e)
                 else:
                     lbl = e.get("name") or f"#{i}"
                 grp.addChild(self._mk("object", lbl, f"{key}:{i}"))
@@ -4991,6 +5012,12 @@ class Workspace(QMainWindow):
         chain.reverse()
         return chain
 
+    def _summons_changed(self):
+        """The Summons tab showed another effect (or a state page): the breadcrumb names it. The tab
+        reads its install on a worker, so its selection lands after the tab change that set the crumb."""
+        if getattr(self, "crumb", None) is not None and self.tabs.currentWidget() is self.summons_doc:
+            self.crumb.set([bc.Crumb("summon", self.summons_doc.crumb_label())])
+
     def _on_tab_changed(self, _idx=None):
         """Keep the breadcrumb + chip truthful on EVERY tab. Content tabs (Editor/Map) restore the cached
         tree-driven journey▸campaign▸field▸object trail + the selected node's chip; each self-contained doc tab
@@ -5044,6 +5071,9 @@ class Workspace(QMainWindow):
             self._set_chip("model")
         elif w is self.sounds_doc:                 # the browser names its selection; nothing is edited
             self.crumb.set([bc.Crumb("sound", w.crumb_label())])
+            self._set_chip(None)
+        elif w is self.summons_doc:                # the browser names the effect it shows
+            self.crumb.set([bc.Crumb("summon", w.crumb_label())])
             self._set_chip(None)
         elif w is self.world_doc:                  # the atlas names its scanned folder; no edit chip
             self.crumb.set([bc.Crumb("world", w.crumb_label())])
@@ -5583,6 +5613,8 @@ class Workspace(QMainWindow):
             ("Go to Models", "view", lambda: self.tabs.setCurrentWidget(self.models_doc)),
             ("Go to Sounds (hear and name every sound)", "view",
              lambda: self.tabs.setCurrentWidget(self.sounds_doc)),
+            ("Go to Summons (look inside a stock summon)", "view",
+             lambda: self.tabs.setCurrentWidget(self.summons_doc)),
             ("Go to Build & Deploy", "view", lambda: self.tabs.setCurrentWidget(self.build_deploy)),
             ("Go to Import", "view", lambda: self.tabs.setCurrentWidget(self.import_field)),
             ("Go to Co-op", "view", lambda: self.tabs.setCurrentWidget(self.coop_doc)),
@@ -9123,7 +9155,8 @@ class Workspace(QMainWindow):
             return self._link(f"goto:tree:{member}:{sect}", label)
         bits = []
         for sect, sing in (("npc", "NPC"), ("prop", "prop"), ("gateway", "gateway"), ("event", "event"),
-                           ("chest", "chest"), ("marker", "marker"), ("choice", "choice")):
+                           ("surface", "surface"), ("chest", "chest"), ("marker", "marker"),
+                           ("choice", "choice")):
             n = len(data.get(sect, []) or [])
             if n:
                 bits.append(seg(sect, f"{n} {sing}{'' if n == 1 else 's'}"))
@@ -9312,6 +9345,10 @@ class Workspace(QMainWindow):
             if e.get("collision") is False:
                 out.append(m("walk-through"))
             return out + self._gate_lines(e)
+        if section == "surface":
+            return [f"surface: {_esc(forms.surface_what(e))}",
+                    m(f"marks: {_esc(forms.surface_where(e))}"),
+                    m("draw or reshape its zone in Place (Regions, Surface)")]
         if section == "marker":
             out = [f"marker: {_esc(e.get('name', '?'))}"]
             if e.get("pos") is not None:
@@ -9562,6 +9599,11 @@ class Workspace(QMainWindow):
                     if not (flags.FIRST_SAFE_FLAG <= n < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"flag index {n} is outside the safe custom band "
                              f"[{flags.FIRST_SAFE_FLAG}, {flags.CHOICE_SCRATCH_FLOOR})")
+            elif kind == "surface":                        # the build's own judges, through Place's one
+                from .placedoc import surface_row_problems   # owner of a row's words (its canvas says
+                doc = self._safe_doc(member)                 # the same)
+                for msg in surface_row_problems(doc.data if doc else {}, obj):
+                    warn(msg)
             elif kind == "encounter":
                 # the build resolves a BSC_ NAME as well as an id (build.resolve_encounter_scenes), so only
                 # an UNRESOLVABLE name is a problem -- warning on every name would contradict Check, which
@@ -9642,7 +9684,7 @@ class Workspace(QMainWindow):
         doc = self._safe_doc(member)
         data = doc.data if doc else {}
         n = 0
-        for section in ("npc", "event", "chest", "choice"):
+        for section in ("npc", "event", "chest", "choice", "surface"):
             for e in (data.get(section, []) or []):
                 if isinstance(e, dict) and self._node_problems(section, e, member):
                     n += 1

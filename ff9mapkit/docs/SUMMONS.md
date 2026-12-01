@@ -1,6 +1,6 @@
 # Custom summons — transplant, recolour, reframe
 
-> **Status.** Three surfaces on this page, at three different maturities.
+> **Status.** Five surfaces on this page, at different maturities.
 >
 > - **Transplant (`[[summon]]`)** — the *mechanism* is hand-built and **in-game proven** (Milestone
 >   1b, 2026-07-24 — a user's own skinned model, posed every frame by a stock summon's real 93-bone
@@ -37,14 +37,29 @@
 >   multi-writer, spilling and multi-palette cells and a named refusal (carrying its measurement) for
 >   the ones no remedy touches: see [the scenery texel lane](#the-scenery-texel-lane-w6b-1) below.
 >
+> - **Retime in place (`summon-retime`)** — makes one phase of a stock cinematic longer or shorter
+>   by moving four clocks together: the effect program, the sequence, the camera's frame words and
+>   the install's text `Sequence.seq`. It is a narrow lever. Of the 372 stock effects two phases
+>   qualify: Bahamut's entrance, which was cast in game at +48 on 2026-07-26 and which the kit
+>   rebuilds byte for byte, and one phase of Ark, which has an offline engine run and no cast. See
+>   [Retime a stock summon in place](#retime-a-stock-summon-in-place--summon-retime).
+>
+> - **View a stock summon's cast in Blender (`summon-view`)** — view only, never a source for a mod.
+>   Plays a stock summon through your own game's effect plugin, outside the game, and writes a `.glb`
+>   that Blender plays as the cast: the game's own battle camera on every frame, and the summoned
+>   creature, textured and skinned, wherever the plugin drew it. Its left-right handedness is
+>   confirmed against the game; the effect's props and particles, the battle background and the
+>   party are not in it yet. From the command line or the Workspace's Summons tab. See
+>   [View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
+>
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
 > stdout/SCRATCH for reading, and *forking* one summon's structure into a brand-new effect
 > (`summon-inspect` / `summon-disasm` / `summon-fork`, the study's disassembly-only
 > `ef_container.py` reading path + `summons/ef_geom_writer.py`) is a different job with different
 > failure modes and stays unshipped (`disasm/TRANSPLANT.md` §2.3). `summon-reskin`/`summon-rescore`
-> (this page) and `summon-export`/`summon-rig-ref` (below) are the container-reading surfaces that
-> DO ship: they read a stock container to export it or edit it in place, never to fork it into a
-> second one.
+> (this page), `summon-export`/`summon-rig-ref` and `summon-view` (below) are the container-reading
+> surfaces that DO ship: they read a stock container to export it, view it or edit it in place, never
+> to fork it into a second one.
 
 ## What this is
 
@@ -228,6 +243,92 @@ pinned there. On such an install, use `lane = "overlay"`.
 - **The donor `.seq` splice is Square-Enix-derived** (a copy of the real donor sequence with one
   spliced line). It is fetched fresh from *your* install at deploy time, drift-guarded against a
   known hash, and never written back into the repo.
+- **A `summon-view` cast stays on your machine too.** It runs *your own* effect plugin, copied from
+  your install into a per-user cache, `%LOCALAPPDATA%\ff9mapkit\cache\sfxplugin\`, and never
+  committed. The capture and the cast go to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\`
+  by default, through the same `assert_local_only` guard (no repo path, no mod folder, no install
+  path). The cast is derived from a stock summon: it is view only (every kit importer refuses it) and
+  local only — never commit or share it. The rules for running your own plugin:
+  [PROVENANCE.md — the headless effect host](PROVENANCE.md#what-about-the-headless-effect-host-running-your-own-effect-plugin).
+
+## Orientation: an exported creature is a mirror image of the game
+
+`summon-export` and `summon-rig-ref` write the creature left-right mirrored relative to what the game
+shows. The effect engine's world is right-handed; the kit's glTF conversion flips one axis, which is right
+for field and battle models but mirrors a summon. This is confirmed against the game: the cast viewer
+below writes the frame without that flip, and its handedness was checked blind against in-game stills
+(`studies/summon-viewing-export/PLAN.md`).
+
+- These two commands and `summon-import` keep the frame as it is, so a rig reference and the import that
+  reads it back agree with each other. Whether a mesh skinned in Blender against the rig reference shows
+  mirrored in game has not been checked in game.
+- The cast viewer (`summon-view`, below) writes a correctly handed frame instead and marks its
+  files view-only in places a Blender re-export keeps; the kit's importers refuse a marked file. Skin your
+  own creature against `summon-rig-ref`, never a view file: a new mesh exported alone from a view file's
+  armature, with Custom Properties off, carries no mark.
+- Textured exports made before the "textured summon creatures split every quad" fix carry broken quads;
+  re-export them.
+
+## View a stock summon's cast in Blender — `summon-view` (view only)
+
+`summon-view` plays a stock summon through **your own** effect plugin, outside the game, and writes a
+`.glb` that Blender plays as the cast. The `.glb` carries the **camera** (the game's own camera, frame by
+frame, with its zoom) and the **creature**: textured, skinned, and on every frame exactly where the plugin
+drew it. The set (props), the particles and the moving textures are the next rungs of
+`studies/summon-viewing-export/PLAN.md`.
+
+```
+ff9mapkit summon-view make --ef 227          # Bahamut: capture, then export
+ff9mapkit summon-view capture --ef 186       # just the capture (.ff9cast)
+ff9mapkit summon-view export --ef 186        # just the .glb, from that capture -- runs on any OS
+```
+
+- **Capturing needs Windows x64 and the install** (it runs the game's `FF9SpecialEffectPlugin.dll`, a
+  pinned build only). Exporting a capture runs anywhere. A capture of the same container, plugin build,
+  roll and caster is reused; `--recapture` makes a new one. `--from FILE` plays an edited container (a
+  `summon-reskin` build, say) instead of the stock one.
+- **Output** goes to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r<roll>_<caster>\`
+  (`--out` to choose; refused inside the repo, a mod folder or the install): the capture, the
+  `_cast.glb` and its `_cast.view.json`.
+- **From the Workspace**, go to **Assets → Summons**, pick an effect and use the **View in Blender**
+  card below *Camera shots*. It is outside *Spec and build*, so it shows for every effect.
+  - **Export cast** runs `ff9mapkit summon-view make --ef N` for the effect shown, through the
+    Workspace's job runner: the command's own report streams into the Output panel, and it runs one job
+    at a time with the tab's Plan/Build/Verify/Deploy/Revert buttons. A capture that still matches is
+    reused; the cast is rewritten. The files land in
+    `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\`: `ef###_r0_player.ff9cast` (the capture),
+    `ef###_r0_player_cast.glb` and `ef###_r0_player_cast.view.json`.
+  - **Open folder** shows that folder in Explorer once this effect's `_cast.glb` is in it. Until then it
+    says *Nothing exported for ef### yet — Export cast first.*
+  - **Choose folder…** writes the cast somewhere else (passed as `--out`). The repo, a mod folder and
+    the install are refused by the kit's local-only guard, and the refusal shows in the Output panel.
+    **Default folder** appears after a choice and goes back to the per-user folder.
+  - An export can take a minute. **Stop** in the Output panel ends the command, and the effect host
+    with it (the host runs inside the command's kill-on-close Windows job). Capturing needs Windows x64;
+    elsewhere the card is greyed out and says why (importing a cast in Blender works on any OS).
+- **In Blender**, use the add-on's *Summon Cast > Import Cast* on the `_cast.glb`. It first sets 15 frames
+  per second, the cast's frame range and 320x240 (the glTF importer would otherwise convert the keys at
+  24 fps and stop at frame 250), then imports and looks through the game's camera (Numpad 0). One plugin
+  frame is one Blender frame.
+- **How exact:** the camera is within 0.2 px of the plugin's own projection; against the integer pixels
+  the game draws, about 1 px (the integer arithmetic's rounding). It is the camera of one run: the
+  effect's random shake can differ from a given cast in the game.
+- **The creature** is the plugin's own bone matrices, frame by frame (not its motion clips replayed): its
+  vertices sit within 0.12% of its size of where the plugin put them, on Bahamut, Leviathan, Ramuh, Shiva,
+  Madeen and Ark. It is shown only on the frames the plugin drew it. In Blender the armature object is the
+  creature's *flight* (where the summon places it); its scale goes to 0 while the creature is not drawn,
+  and negative on the frames the plugin draws it mirrored (Bahamut 153-177). Parts the summon hides on
+  some frames (Ramuh hides pieces of himself) are keyed hidden by Import Cast. Faces are single-sided,
+  as the plugin draws them; the cast's `.view.json` lists anything unusual about the run as notes.
+- **Not in the cast (yet):** the effect props, particles, the battle background and the party; widescreen.
+  Fenrir's second copy is not the summoned creature's draw and is missing. The colours are the
+  creature's decoded texture pages; they have not been compared with the game by eye yet. Close to the
+  camera the game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.
+- **View only:** the file is in a different, correctly handed coordinate frame from `summon-export`'s, and
+  every kit importer refuses it. To make your own creature, skin against `summon-rig-ref`.
+- **Handedness is confirmed against the game.** The owner picked each render out from its mirror,
+  blind, against in-game stills of the same moments, and a blind agent panel shown mirrored controls
+  agreed (`studies/summon-viewing-export/PLAN.md`).
 
 ## Design-risk flag — read before you invest in skinning
 
@@ -255,6 +356,18 @@ promotion), `summons/texture.py`, and a new `summons/ledger.py` that is a strict
 transplant lane's own write/backup/readback/revert accumulator (`summons/deploy.py`'s `_Ledger`,
 left as-is — this is a documented, one-directional duplication, not a silent fork).
 
+The cast viewer (`summon-view`) reuses the same way:
+
+| piece | module |
+|---|---|
+| reading the stock container out of your install | `summons/rescore.py` (`read_stock_effect`) — the reader the reskin, rescore and retime verbs use |
+| the summoned creature's package and geometry | `summons/container.py` (`creature_package`, `creature_geom`) |
+| the creature's model struct and its decoded textures | `summons/build.py` (`adapt_model`), `summons/export.py` (`resolve_textures`) — the same pieces `summon-export` uses |
+| the local-only guard on every file it writes | `summons/export.py` (`assert_local_only`) |
+| the per-user default folder | `provision.py` (`_user_dir`) |
+| the known plugin builds | `sfxplugin.py` (`PINNED_BUILDS`) — the table `summon-deploy --arm` checks |
+| the glTF buffer writer | `models/_gltf_io.py` (`GltfBuffer`) |
+
 ## Recolour a stock summon in place — `summon-reskin`
 
 Not a texture repaint and not a new model: a **CLUT recolour**. Not one texel moves. `summon-reskin`
@@ -273,12 +386,85 @@ ff9mapkit summon-reskin deploy   phoenix_reskin.toml  # write the override strai
 ff9mapkit summon-reskin revert   phoenix_reskin.toml  # undo exactly what deploy wrote
 ```
 
+`deploy --dry-run` rehearses the deploy against a local mirror instead of the mod folder. The
+rehearsal gets its own staging folder, `<staging root>/dry-run`, so it never rewrites the revert
+script or manifest of a deploy that is live; the command prints that folder, and
+`revert <spec> --out <staging root>/dry-run` rehearses the revert. A plain `revert` only ever undoes
+a real deploy. The same holds for `summon-rescore`.
+
+**A revert acts only on the file its own deploy wrote.** The deploy records the sha256 it wrote, and
+the revert reads the live file before it restores or deletes anything. If the file is already what
+was there before the deploy (or absent, when nothing was), it prints `already reverted` and exits 0,
+so a revert can be run again safely. If the file is anything else it prints `NOT REVERTED`, says
+whose file it is not, changes nothing and exits 1. That happens when a later deploy of the same
+effect was laid over this one (a camera edit composed over a reskin that was already live: revert
+the later one first), or when a revert whose work is long done is run again after everything under
+it was taken out too. The revert script is a standalone file in the staging root; run by hand with
+`--force` it restores or deletes whatever is there, as it did before it checked. A deploy made
+before this rule carries no hash and its revert behaves as it always did.
+
+**`--brief` — the short report.** `plan`, `build`, `verify` and `deploy` print the whole record: the
+derivation, every palette and page, every gate with its measurement. On a real spec that is a few
+hundred lines. Add `--brief` to read the same build for one question — what did the edit do, and did
+it pass:
+
+```
+ff9mapkit summon-reskin plan phoenix_reskin.toml --brief
+```
+
+It prints the rows that are **on** (what moved and where it landed, the same lines the full report
+prints) and the self-check: its count, every gate that **failed or was skipped**, and the totals. A
+failing gate is always printed whole. A note, a hazard or an art-guard line is cut to one line ending
+` ...`, a note shared by several rows is printed once, and passing gates are counted rather than
+listed; the derivation, the palette and page lists and the depth channels are left out. It is a
+printing flag only: the build, the gates and what is staged are the same with or without it, and the
+default report is unchanged. `scaffold`, `export-art` and `revert` print no such report and refuse
+the flag. (`summon-rescore` does not carry it; its report is short already.)
+
 `scaffold` is the intended starting point on **any** stock summon, not just the ones this page
 names: it reads your install, derives every palette the container declares (creature parts *and*
 scenery cells, whichever exist), measures each row's hue/saturation/value and its 5-bit headroom,
-and emits a complete TOML with the drift-guard hash filled in, every acknowledgement it can compute
-pre-filled, and every declared row `enabled = false`. You dial `hue_to`/`saturation`/`value` and
-flip rows on — you never hand-type an offset, a VRAM cell, or a palette name.
+and emits a complete TOML with the drift-guard hash filled in and every declared row **at identity**
+(`hue_rotate = 0.0`, `saturation = 1.0`, `value = 1.0`), so the scaffold as written builds 0 changed
+bytes. A row is live as soon as you move one of its numbers. The only rows written `enabled = false`
+are the ones a gate would refuse (a shared palette, say), each with the reason and the key it needs
+beside it. You dial `hue_to`/`saturation`/`value` — you never hand-type an offset, a VRAM cell, or a
+palette name. Every row carries `hue_rotate = 0.0` and, on the line under it, a commented
+`# hue_to = <the row's own measured mean hue>` — the absolute form, written at the value where it
+changes nothing. To use `hue_to`, delete the `hue_rotate` line, uncomment that one and move its
+number (a row that states both refuses).
+
+### In the Workspace — the Summons tab
+
+The same recolour, with the picture in front of you. Open the Workspace, go to **Assets → Summons**,
+and pick a summon. The tab reads that effect's container out of your install (a few seconds, once; up
+to half a minute for the largest, Ark) and
+shows its texture pages, its palette rows and its camera shots. Nothing it decodes is written to disk.
+
+Pick a palette row under **Palettes and recolour** and move a knob. Each knob is one key of that row's
+`[[reskin.target]]` table: *In the build* is `enabled`, *Rotate by* / *Set to* are `hue_rotate` /
+`hue_to`, then `saturation`, `value`, the two acknowledgements and `note`. Every move rebuilds the spec
+in memory through the same builder the command line uses, and the pages redraw from the container that
+build returned. If the kit refuses the spec, the refusal is shown as the kit worded it and the pictures
+stay on the last spec that built.
+
+**Save spec** writes an ordinary `ef###_reskin.toml`, the file every command on this page takes. The
+`reskin sha256` in the tab is the line `summon-reskin plan` prints for that file. **Plan**, **Build**,
+**Verify**, **Deploy** and **Revert** run those commands on the saved spec and print their whole report
+in the Output panel. *Rehearse (dry run)* is ticked by default, so Deploy stages into a local mirror
+until you untick it; *Mod folder*, when filled in, is passed as `--root`.
+
+**View in Blender**, the card below *Camera shots*, is not part of the recolour: it shows for every
+effect and exports that effect's stock cast (the game's camera and the summoned creature) for Blender.
+**Export cast** runs `ff9mapkit summon-view make --ef N` in the Output panel, one job at a time with the
+five buttons above; **Open folder** shows the cast in Explorer; **Choose folder…** writes it somewhere
+else. It needs Windows x64 and the game installed. Step by step:
+[View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
+
+What the tab does not do: it edits palettes only. A spec with `[[reskin.texel]]` rows or an
+orthogonality table is not opened here (saving would drop them), the camera shots are read-only, and
+the tab draws no preview of the cast: the cast is watched in Blender, through *View in Blender*. The
+look in game is still judged by casting.
 
 ### The spec schema
 
@@ -300,12 +486,12 @@ flip rows on — you never hand-type an offset, a VRAM cell, or a palette name.
 | key | required | meaning |
 |---|---|---|
 | `name` | **yes** | the palette's *derived* name: `creature.part{N}` (the creature strip) or `pal.s{slot}.x{X}_y{Y}.e{entries}` (a scenery cell, keyed on chunk SLOT + VRAM cell + bit depth). A hand-authored ef227 spec's legacy `scenery.*` / `c{index}_*` names still resolve through an alias map. `scaffold` prints every name the container actually declares. |
-| `enabled` | no, default `true` | `false` ships the row's *intent* without splicing a byte — its acknowledgements only become mandatory the moment it is switched on. `scaffold` pre-seeds every declared row `enabled = false`. |
+| `enabled` | no, default `true` | `false` ships the row's *intent* without splicing a byte — its acknowledgements only become mandatory the moment it is switched on. `scaffold` writes it only on a row a gate would refuse (with the reason); every other row is emitted live, at identity. |
 | `hue_rotate` | no, default `0.0` | a hue **delta** in degrees. Mutually exclusive with `hue_to` on one row — declaring both refuses. |
 | `hue_to` | no | the **absolute** hue in degrees the palette's own measured mean hue should land on; the build computes the delta for you. Required on **every** writer of a multi-writer CLUT cell (see the refusal table). |
 | `saturation` | no, default `1.0` | a scale on S. |
 | `value` | no, default `1.0` | a scale on V. `> 1.0` on a palette that already peaks at 31/31 (zero headroom) refuses without `acknowledge_headroom`. |
-| `acknowledge_shared` | *conditional* | required (`= true`) before an **enabled** target on a DERIVED-shared palette may build (bound by more than one GEOM model, or unattributed at incomplete `so`-coverage — see the laws, below). **W6b-3 repaired the binder count this gate reads** — the `so` record is a multi-part binding *array* the old reader dropped whole. Five palettes that claimed "exactly one GEOM model binds this cell" were wrong and now arm the key; 46 that could name no binder at all now resolve to one named model and no longer need it; and a fourth verdict, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, keeps the key **armed** on 122 palettes whose `so`-coverage is complete only because of records first readable at W6b-3. |
+| `acknowledge_shared` | *conditional* | required (`= true`) before an **enabled** target on a DERIVED-shared palette may build (bound by more than one GEOM model, or unattributed at incomplete `so`-coverage — see the laws, below). **W6b-3 repaired the binder count this gate reads** — the `so` record is a multi-part binding *array* the old reader dropped whole. Five palettes that claimed "exactly one GEOM model binds this cell" were wrong and now arm the key; 46 that could name no binder at all now resolve to one named model and no longer need it; and a fourth verdict, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, names the 122 palettes whose `so`-coverage is complete only because of records first readable at W6b-3. Those 122 needed the key until a cast put one of them on screen; they **no longer do** (see the laws, below). A spec that still carries the key on one of them builds as before. |
 | `acknowledge_headroom` | *conditional* | required (`= true`) before a `value > 1.0` on a zero-headroom row may build. |
 | `expect_entries` / `expect_vram` / `expect_offset` | no | guards: if the derivation disagrees with what you name here, the build refuses rather than splice at a place this row was not authored against. |
 | `note` | no | free text, carried into manifests/reports only. |
@@ -384,8 +570,10 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   summon in two different locations and seeing the same ground both times). Rescoring the camera
   without regard for that set shows the set's edges, so: **focal distance (H) is the safest lever**
   — it reframes without moving the eye, exposing less of the effect's own set than a pose change
-  would — and a phase that draws effect models (readable off the camera lane's own scaffold) is a
-  phase where the reframe budget is tight (`PLAN.md` "★ THE EFFECT-OWNED SCENERY LAW"). Reskin
+  would — and a phase that draws effect models is a
+  phase where the reframe budget is tight (`PLAN.md` "★ THE EFFECT-OWNED SCENERY LAW"). The
+  kit's own `summon-rescore scaffold` cannot tell you which phases those are: it recovers no phase
+  table, so every shot's budget prints as UNKNOWN and a cast is how you find it. Reskin
   inherits this too: a reskin's scope is the WHOLE set, creature and scenery, precisely because the
   scenery is part of what the cinematic was authored to show.
 - **THE ADDITIVE-COMPOSITING COROLLARY, and probe-then-key.** For a VFX texture that the engine
@@ -420,16 +608,34 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   have read as SHARED when one model binds them, and 2 more would have had the right verdict with the
   wrong number. A single model binding through several entries now says so — *"through 2 entries of its
   own binding array"* — rather than hiding the arity behind a plain single binding.
+- **AN ENTRY NO FACE CAN SELECT IS NOT A BINDING.** The game's effect code keeps six binding entries
+  per model. One record in the game stores seven (ef130), and the faces that ask for the seventh are
+  drawn with none of the record's entries. The kit used to count that seventh entry as a model
+  reading `pal.s0.x112_y244.e16` and printed `DERIVED PRIVATE`; nothing the effect draws reads that
+  palette, so a recolour of it would have shown nothing. It now reads `SHARED-UNKNOWN`, asks for
+  `acknowledge_shared` like any palette the kit cannot attribute, and its reason names the entry
+  (*"NAMED WITHOUT BEING BOUND: record 0x29cf8 entry 6"*). One palette in 372 effects. No other
+  palette verdict moved, and no texel page at any reading.
 - **★ COVERAGE STATES ITS READER POPULATION, AND A LOOSENING PRODUCED BY A SAFETY FIX IS STILL A
   LOOSENING.** `so`-coverage decides between *"shared, acknowledge it"* and *"free to recolour"*. Reading
   the true record population flips **19 containers** to COMPLETE, which would have released **122**
   palettes from `acknowledge_shared` **with no binder naming any of them** — 24× the population of the
   five verdicts the fix exists to repair, moving the permissive way. The coverage figure stays honest
   (publishing a number the container's own bytes contradict would be the same defect class the fix
-  repairs), and the **guard stays armed**: those palettes take a fourth verdict, `UNBOUND at COMPLETE
-  so-coverage (NOVEL-DEPENDENT)`, whose reason says that this container's completeness is exactly what
-  the new reading bought, that nothing about that reading is in-game, and that the release awaits an
-  owner-ratified decision or a cast. **0 palettes were released by the coverage flip.**
+  repairs), and those palettes take a fourth verdict of their own, `UNBOUND at COMPLETE so-coverage
+  (NOVEL-DEPENDENT)`, whose reason says that this container's completeness is exactly what the new
+  reading bought. The kit first shipped that verdict with the **guard armed**: 0 palettes were released
+  by the coverage flip, because nothing about the reading had been seen in game.
+- **★ THOSE 122 ARE NOW FREE TO RECOLOUR, ON A CAST.** One of them (Odin's short cut, ef424
+  `pal.s0.x48_y244.e16`) was recoloured green and cast: the closing puff cloud turned green, the spear
+  beside it (the model the multi-part record belongs to) kept its colour, and the game's own draw log
+  paired that palette with one page and nothing else. Offline, every `so` record in all 18 containers
+  was re-aimed at a marker palette: every model's primitives followed their record, and the readers of
+  all 122 palettes stayed put. So `acknowledge_shared` is no longer asked for on them. **What that does
+  and does not say:** it says no GEOM model reads the palette. It does not say what does, or that only
+  one thing does — 121 of the 122 were never cast, and 32 of them are read by nothing the offline run
+  draws. The verdict keeps its name and carries this record in its reason, so `scaffold` and `plan`
+  print it beside every such palette.
 - **The ModFileList refusal.** When a mod folder carries a `ModFileList.txt`, the engine's asset
   lookup TRUSTS that list and never probes the folder directly — so a file the list omits is
   invisible, and (per the law above) that invisibility logs nothing. `deploy` refuses outright into
@@ -476,7 +682,7 @@ gated disjoint (see Orthogonality, below).
 ### `export-art` — the paint workflow
 
 ```
-ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage]
+ff9mapkit summon-reskin export-art --ef <id> [--out DIR] [--art-lane indexed|direct15|paint] [--no-coverage] [--spec SPEC]
 ```
 
 Reads the stock container out of your own install (or `--from <file>`), decodes every addressable
@@ -495,6 +701,27 @@ Square-Enix content):
   from the derivation and every row `enabled = false` — the same "scaffold at identity, dial one
   row at a time" posture the CLUT lane's own `scaffold` uses.
 
+**One spec, not two (`--spec`).** `summon-reskin scaffold` writes a `[reskin]` file holding the
+palette rows, and `export-art` writes another holding the texel rows. To have both in the spec you
+already have, without copying rows across and re-basing every `source` by hand, name that spec:
+
+```
+ff9mapkit summon-reskin export-art --spec ramuh_reskin.toml --out C:/gd/SCRATCH/summon-format/repaint/ef186/art
+```
+
+The export runs as usual (the scaffold beside the art is still written) and its rows are then
+**appended** to the spec. Nothing already in the file is rewritten. Every appended row is
+`enabled = false`, so the spec builds exactly what it built before until you switch one on, and each
+`source` is written relative to the spec file, which is where a spec's sources resolve from. `--ef`
+may be left out: the spec names the effect. It prints `--spec : appended N row(s) to <spec>`.
+
+It refuses, before it writes anything, a spec for another effect; a spec whose `expect_sha256` is
+not the container being exported (so not together with `--from` a recolour — in the paint lane's
+two-step the row is already in the spec, and only its art moves); a non-default `--readership`
+(that is a `[reskin]` key, and `--spec` appends rows, it never rewrites a table); and a spec that
+already has rows of those names (re-export without `--spec` to refresh the art). An effect with no
+page this lane can repaint refuses as `export-art` always has, and leaves the spec untouched.
+
 `--art-lane rgba` is named in the CLI on purpose, not omitted: asking for it returns the
 measurement that rules it out (below) rather than a bare "unknown choice" error. `--dither` is named
 for the same reason and refuses the same way.
@@ -506,8 +733,9 @@ colour*, below.
 
 Every export is a **P-mode (palette-indexed) PNG** whose *pixels are the palette indices*, with the
 live CLUT row loaded as the PNG's own palette (**display-only** — the container stays the palette
-authority, and this lane writes **zero CLUT bytes**) and `tRNS` marking the one transparent entry
-so the cutout is visible to a painter, not just correct on import. Measured over every stock
+authority, and this lane writes **zero CLUT bytes**) and `tRNS` marking every transparent entry
+(one on a creature row; a scenery row can hold dozens) so the cutout is visible to a painter, not
+just correct on import. Measured over every stock
 creature page: `decode → P-mode PNG → reload → indices` is **byte-identical 93/93** across all 24
 decodable packages. An RGBA round trip is not: 8.31% of the corpus's palette entries duplicate the
 full 16-bit word (STP included), so an RGBA export that **paints nothing at all** still moves 1,844
@@ -586,17 +814,34 @@ reproduces it exactly).
 recolours the row a paint row quantizes against (a `[[reskin.target]]` in this spec, or the sibling a
 `[reskin.orthogonality] compose = true` build composes onto), art painted against the *stock* colours
 would be mapped onto colours you never saw, and the build refuses. Its first named fix is the ordinary
-one: build the CLUT half on its own (leave the paint row `enabled = false`), then
+one: build the recolour on its own, export the paint art from that, paint it.
 
 ```
-ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <the staged container> --out ...
+ff9mapkit summon-reskin build <spec> --clut-only --out <stage>     # the recolour ALONE, under <stage>/clut-only
+ff9mapkit summon-reskin export-art --ef 227 --art-lane paint --from <stage>/clut-only/mod/FF9_Data/SpecialEffects/ef227 --out ...
 ```
 
-paint *that* export, and switch the row on. The build then measures — the export manifest records the
+Paint *that* export, point the row's `source_paint` at it, and build the spec as it stands.
+`--clut-only` builds the spec's `[[reskin.target]]` rows and none of its texel rows; it goes on
+`plan`, `build` and `verify`, and it stages under its own `<stage>/clut-only` so it never replaces
+the full build. It prints the `export-art` line to run next. (By hand the same container is a build
+with **every** `[[reskin.texel]]` row `enabled = false`, not only the paint row.) The build then
+measures — the export manifest records the
 whole-container sha256 of what it read, and it equals this build's own composition base — and prints
 `re-exported against the recoloured row` instead of refusing. `acknowledge_recoloured_palette = true`
 is the *other* answer, for when you want the stock-painted colours re-mapped onto the new row
 deliberately; it is never the only one.
+
+**What the art guard holds a paint file to.** A paint file is a render of two things: the page's
+index bytes and the palette row it is read through. `export-art` records the sha256 of each per
+page (`page_sha256`, `clut_sha256`). If the container the art came out of is stock or this build's
+composition base, the build accepts it as before. If it is neither, a paint row is still accepted
+when **both** of its hashes are the bytes the build is about to quantize against, and the build
+says so (`ACCEPTED ON THE PAGE'S OWN EVIDENCE`, naming that container). That is the case of an
+export taken from a build that had other texel rows switched on: the same painting, byte for byte.
+Everything else refuses as it did: a row that is not the one being mapped onto (stock colours on a
+recoloured palette), a page whose indices moved, a manifest written before `clut_sha256` existed,
+and any indexed-lane art from a container that is not stock.
 
 **What it does not claim, stated so no gate is asked to prove it:** that re-importing an *edited*
 paint file is exact. It never was on any lane. `acknowledge_quantize` is where you say so.
@@ -621,7 +866,7 @@ gains one more switch:
 
 | key | required | meaning |
 |---|---|---|
-| `readership` | no, default `"effective"` | which cell a scenery model is taken to read. `"effective"` is the cell the hardware samples under the measured second-array displacement (`linear-add-v1`); `"bound"` is the cell each record binds, the reading from before that was adopted, which declines the gain half (see THE EFFECTIVE COVER, below). `export-art --readership bound` writes it for you; art exported under one reading refuses to build under the other. Refused on a spec with no `[[reskin.texel]]`. |
+| `readership` | no, default `"effective"` | which cell a scenery model is taken to read. `"effective"` is the cell the hardware samples under the measured second-array displacement (`linear-add-v1`); `"bound"` is the cell each record binds, the reading from before that was adopted, which declines the gain half (see THE EFFECTIVE COVER, below). `"single-part"` sits between them: the default without the faces of multi-part effect models, which is the default as it was before 2026-11-29 (see *The order of a multi-part record's array*). `export-art --readership bound` (or `single-part`) writes it for you; art exported under one reading refuses to build under another. Refused on a spec with no `[[reskin.texel]]`. |
 | `orthogonality.reskin` | *conditional* | a sibling `[[reskin.target]]` spec's path (relative to THIS file), composed onto by `compose = true` — see Composing with the CLUT lane, below. |
 | `orthogonality.compose` | no, default `false` | `true` rebuilds the named `reskin` sibling and splices this spec's texel edits onto ITS patched bytes instead of stock — the CLI's own one-spec path sets this implicitly whenever a spec carries both tables. |
 
@@ -629,7 +874,7 @@ gains one more switch:
 
 | key | required | meaning |
 |---|---|---|
-| `name` | **yes** | the page's *derived* name, over BOTH namespaces: `tex.part{N}` for a creature part, `cell.{writer}.x{X}_y{Y}` for a scenery VRAM page-cell (e.g. `cell.s0.x704_y256`, `cell.id9.s0.x832_y384`). The old rect spelling `page.*.h256` still refuses — an `h = 256` rect is **not** an addressable unit, it is two stacked cells the engine uploads separately — and the refusal now names the two `cell.*` halves it splits into. `export-art` prints every name the container declares, and every cell it refuses with the reason. |
+| `name` | **yes** | the page's *derived* name, over BOTH namespaces: `tex.part{N}` for a creature part, `cell.{writer}.x{X}_y{Y}` for a scenery VRAM page-cell (e.g. `cell.s0.x704_y256`, `cell.id9.s0.x832_y384`). The old rect spelling `page.*.h256` still refuses — an `h = 256` rect is **not** an addressable unit, it is two stacked cells the engine uploads separately — and the refusal now names the two `cell.*` halves it splits into. `export-art` writes every name the container declares, and every cell it refuses with the reason, into `texel.scaffold.toml`; its printed report lists the creature pages and counts the scenery cells exported and refused. |
 | `source` | *conditional* | the indexed PNG path (relative to the spec file), required the moment the row is `enabled` — unless the row uses `source_paint` instead. |
 | `source_paint` | *conditional* | the **RGBA painting**'s path — the QUANTIZE lane. Mutually exclusive with `source`: two formats of record for one page refuses by name. See *Painting in colour*, below. |
 | `acknowledge_quantize` | *conditional* | required (`= true`, a literal boolean) on every `source_paint` row: your colours are **approximated** onto the row the container already carries. |
@@ -811,13 +1056,16 @@ models**. A disclosure, never a refusal.
   at all).
 - **SCROLL-BLIT DESTINATION — the write the list above never held.** 63 effects animate a texture by
   copying one band of VRAM onto another every frame (a scroll with wraparound, done as a VRAM blit:
-  vertical in 59 of them, and horizontal in 6 that carry a scroll routine of their own), and on 22 of
-  them the band they copy *onto* covers cells you can export — 94 cells. Paint
+  vertical in 59 of them, and horizontal in 6 that carry a scroll routine of their own), and on 24 of
+  them the band they copy *onto* covers cells you can export — 100 cells. Paint
   there and your edit is byte-correct on disk, deploys, verifies, and is **overwritten while the blit
   runs**: nothing on screen, no error anywhere. So the build counts how many of your changed texels
   land in such a band and refuses by name, telling you which cell the band is copied **from** — paint
   that one instead and your edit shows, scrolling. An edit that stays outside the band (some bands
   cover half a cell) builds and says so; painting the *source* cell never refuses and is disclosed.
+  Texels in a source band are usually ones no model samples where they lie, so the report counts
+  them on their own: `live 0, blit-fed 9210, unsampled 0` means the whole edit reaches the screen
+  through the blit, where `unsampled` alone would have read as an edit nobody sees.
   The refusal has a key because the kit does not know whether a blit runs during the part of the cast
   you care about. Every in-game check so far sides with the refusal: on Phoenix (ef211) two wheels
   painted on the fire-field cell `(704,256)`, a full destination, never showed, and the game's own
@@ -854,8 +1102,8 @@ models**. A disclosure, never a refusal.
   *Painting in colour*). The bare spellings `quantize` and `mint_clut` remain **unknown keys** on every
   table and refuse as such; the shipped quantize key is `source_paint`.
 
-Run `export-art` before you paint: it lists every cell it refuses **and why**, and the emitted scaffold
-prints them as a commented block. On this surface the refusals *are* most of the shape, so they are
+Run `export-art` before you paint: the scaffold it writes lists every cell it refuses **and why**, as a
+commented block (the printed report gives only the counts). On this surface the refusals *are* most of the shape, so they are
 written to teach rather than merely to omit.
 
 #### One more thing the build now protects
@@ -900,7 +1148,7 @@ Every page you get back now carries **`depth_source`**, and the plan/report line
 | `so-page` | **CHANNEL G**: no model samples this cell, but the container binds its **column**, so the depth is inherited from the page (57 cells) | **LICENSED** — no key |
 | `so-array` | **CHANNEL A** (W6b-3): the same `so` record class read at its true length — the depth comes from an **entry of the column's multi-part binding array**, an entry no kit before W6b-3 could read (65 cells) | **DISCLOSED** — an acknowledgement *and* a matching `expect_bpp`, and **nothing about this channel is in-game** |
 | `program` | **CHANNEL P**: the effect's own id-3 program *registers* this page at a constant depth (189 cells) | **DISCLOSED** — an edit needs an acknowledgement *and* a matching `expect_bpp`, **and even then it reaches only the 55 that are 15bpp** (see below) |
-| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,665 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
+| `drawn` | **CHANNEL D**: the effect's draws read this page's bytes at one depth, on the screen or into its render target, measured offline, through a palette the container declares or as direct colour (1,602 page names in 329 effects) | **DISCLOSED** — an edit needs `acknowledge_drawn_depth` *and* a matching `expect_bpp`; `export-art --acknowledge-drawn-depth` hands out the PNG (see below) |
 
 > **THE ONE COUNT THAT MOVED, AND IT MOVED THE STRICT WAY.** Channel A holds **veto** power and never
 > emission power, so consulting it can only ever make the picture *less* certain. On the author-facing
@@ -969,12 +1217,13 @@ cover (what the hardware reads — what the editable surface is now joined on). 
   `[reskin]`. The kit then reads the cell each record *binds*, the reading from before the second array
   was adopted. A gained cell refuses again with its old reason, and the refusal says the default reading
   would have licensed it. Declining it also lifts the early refusal of the loss half: 54 of the 55
-  cells whose every model the displacement moves away come back as pages, and the build stops an unacknowledged
+  cells whose every model the displacement moves away (47 of 52 on today's default, which also reads
+  multi-part models) come back as pages, and the build stops an unacknowledged
   repaint there with the second-array gate instead (`acknowledge_second_array_displacement`). The
   reading lives in the spec. On `plan` / `build` / `verify` / `deploy`, `--readership` only checks the
   spec and refuses a mismatch, and art exported under one reading refuses to build under the other.
-  `readership_gates.py` D1 checks that this is the earlier reading exactly: forcing every
-  displacement to zero reproduces its pages and refusals on all 372 containers.
+  `readership_gates.py` D1 checks that this is the earlier reading exactly: on the `single-part`
+  reading, forcing every displacement to zero reproduces its pages and refusals on all 372 containers.
   **27 of those 30 hand back a paintable PNG:**
   21 straight out of
   `export-art`, and 6 more (all 15 bpp) via `export-art --art-lane direct15` — though all 6 sit in
@@ -1000,8 +1249,10 @@ cover (what the hardware reads — what the editable surface is now joined on). 
 
 **Scope, and it is the containment.** There are now three channel sets: `CENSUS_CHANNELS` (frozen at
 W6b-1), `LICENSED_CHANNELS` (frozen at the W6b-3 scope), and **`EDIT_CHANNELS`** — the licensed set
-plus `so-displaced` — which is what `texel_page`, `export-art`, `build`, `scenery_texel_pages` and
-`scenery_lines` default to. Measured over all 372 containers, **the first two surfaces are
+plus `so-displaced` (and, since the order measurement below, `so-part`, with `drawn` consulted) —
+which is what `texel_page`, `export-art`, `build`, `scenery_texel_pages` and `scenery_lines` default
+to. The edit set as this rung left it is kept under its own name, `DISPLACED_CHANNELS`, and every
+count in this section was measured on it. Measured over all 372 containers, **the first two surfaces are
 byte-identical before and after this rung**: 0 moved pages, 0 moved cells, 0 moved refusal classes,
 0 moved bytes. One deliberate exception, stated so a literal diff does not read as a surprise: the
 55 `second-array-mover` records on the licensed surface carry a **rewritten reason string**, because
@@ -1009,10 +1260,12 @@ the caveat they quote was rewritten when the mechanism generalised. No page, cel
 byte moves with it, and `u1_gates` U6 pins the retired wording as ABSENT so a silent revert fails
 loud.
 
-**And the reach is stated, not implied.** A `P >= 2` record's array entry order is unmeasured, so
-`Binding.mover` refuses to answer there and **142 novel slots carry a pair nothing here models**. The
-effective cover is a **lower bound** on readership, which is why every refusal in this class says *"no
-reader this kit can attribute samples here"* and never *"nothing reads it"*. Deriving that a model
+**And the reach is stated, not implied.** When this rung shipped, a `P >= 2` record's array entry
+order was unmeasured, so `Binding.mover` refused to answer there and 142 multi-part slots carried a
+pair nothing modelled. The order has since been measured and the edit surface models 131 of those 142
+(*The order of a multi-part record's array*, below); the other 11 sit in records no cast draws. The
+effective cover is still a **lower bound** on readership, which is why every refusal in this class
+says *"no reader this kit can attribute samples here"* and never *"nothing reads it"*. Deriving that a model
 samples a cell makes it DERIVABLE, never proven visible: BINDING-IS-NOT-A-DRAW still holds.
 
 **CHANNEL G LICENSES.** It is not new evidence — it is the *same* `so` record the lane already ships
@@ -1072,17 +1325,88 @@ program-VRAM write** (2 cells carry two of those, so the three account for 65 on
 counted once). All 65 come out of the 861 covered-but-uncovered cells; the 1,278 cells behind the
 structural wall gain **zero**, and that zero is an identity, not a measurement.
 
-★ **And one clause of the record's own spec is UNMEASURED, so the kit ships the other one.** *"selected
-by the primitive's `part` byte"* states an **arity** and an **order**. The arity is corroborated twice
-from outside the record's own header (the part-byte range test: 0 of 502 records has `max(part) >= P`,
-and a stride-8 reading over-runs on 126 of 126; the CLUT-arity test: 264/264 against a 16.2% random
-floor and a 53.3% ambient). **The order is corroborated by nothing** — identity 63.3% / reversed 56.0%
-/ random permutations 59.4%, about 0.9σ above chance. So the kit treats `parts` as a **SET**
-everywhere: a reason string may name a record offset and a slot index as *identification*, and no
-verdict may assert that part *k* draws with entry *k*. A sharper reading of the lower halves (five of
+★ **And one clause of the record's own spec was unmeasured when this channel shipped, so the channel
+spends only the other one.** *"selected by the primitive's `part` byte"* states an **arity** and an
+**order**. The arity is corroborated twice from outside the record's own header (the part-byte range
+test: 0 of 502 records has `max(part) >= P`, and a stride-8 reading over-runs on 126 of 126; the
+CLUT-arity test: 264/264 against a 16.2% random floor and a 53.3% ambient). The order was not: a
+static fit scored identity 63.3% / reversed 56.0% / random permutations 59.4%, about 0.9σ above
+chance. It has since been measured (next section). **Channel A still treats `parts` as a SET**: it
+reads the array at page granularity, a reason string names a record offset and a slot index as
+*identification*, and the depth it states does not depend on which entry came first. A sharper reading of the lower halves (five of
 the 65 are **directly sampled** rather than inherited, and a four-cell cast shortlist follows from it)
 is **withheld for exactly that reason** and stays in the study record. An error running into false
 modesty is a defect; shipping a correction on unmeasured evidence would be a worse one.
+
+#### The order of a multi-part record's array: measured, and spent on the edit surface
+
+A multi-part `so` record names several `(tpage, CLUT)` entries, and each face of its model carries a
+part byte. **A face whose part byte is *k* is drawn with entry *k*, and takes second pair *k*.** That
+was measured on 2026-11-29 by asking the effect plugin directly, offline: every entry was given a
+marker CLUT word of its own, then every part byte of a model was forced to one value and the emitted
+primitives were read back. On 117 of the corpus's 126 multi-part records, 286 of 287 entries read
+identity and none read any other order; the shipped part bytes agree; and the archived in-game probe
+logs hold it on three effects (ef424, ef179, ef226). The record is
+`studies/custom-summons/tier-w/SO-ORDER.md`.
+
+**What the kit does with it, and where.** On the default edit surface (and only there) a multi-part
+record's model is a reader, one reader per entry: the faces whose part byte is *k*, on entry *k*'s
+page and palette, moved by second pair *k*. This is the `so-part` channel of `EDIT_CHANNELS`. The
+`bound` reading (`readership = "bound"`) declines it along with the displacement, and the census and
+licensed surfaces cannot see it.
+
+**You can decline it on its own.** `readership = "single-part"` (or `export-art --readership
+single-part`) is the default surface without these readers: the edit surface exactly as it was before
+this change. A cell only a multi-part model reads refuses there with the reason it had before, and the
+refusal says the default reading would have licensed it. Use it when you want the surface the casts on
+record were made on, or to keep building a spec written before 2026-11-29 (below).
+
+**What moves for an author.** 90 cells in 24 effects, all on the default edit surface:
+
+- 78 cells that refused (71 `depth-unknown`, 7 `displaced-readerless`) are now pages: 59 + 7 at 8bpp,
+  7 at 4bpp, 5 at 15bpp.
+- 7 more are pages with a refusal still beside them (5 `program-vram-write`, 2
+  `same-bytes-two-depths`), so they are listed and not handed out.
+- 5 change the refusal they carry.
+- A page that already had a reader keeps its depth and its palette, and may list more readers (47 do).
+  Two pages that had no reader and were keyed by their column, ef261 and ef438 `cell.s0.x448_y384`,
+  now take the palette of the faces that sample them; art exported for those two before this change
+  is refused at build rather than built in the old palette.
+
+A page read through a multi-part record says so in its disclosures (`MULTI-PART READER(S)`), and the
+reader is named with its entry (`GEOM 0x2f9bc entry 0`).
+
+**A spec written before this change may ask for more than it did.** The new readers are held to the
+same rules as the old ones. If a multi-part model's picture reaches your cell and three others, the
+build now tells you so and asks you to name all four (the name-every-column gate), where before it
+knew of no such model and built. Two ways on: add the rows it names, or put `readership =
+"single-part"` in `[reskin]` and the spec builds as it did. Art exported before this change carries
+the old surface in its manifest, and a spec that states `single-part` accepts it as it is.
+
+**The new pages against what the effect draws.** The kit also holds a census of every draw of every
+effect, run offline. Of the 85 new pages, 69 are read by the effect's draws at the page's own depth
+and no other. 8 are read at their own depth and at a second one; an edit to those is refused without
+`acknowledge_drawn_conflict`, as it is for any page drawn at two depths. None is read only at another
+depth. 8 are read by no draw in any cast tried, so a repaint of one of those may never be seen.
+
+**The limits, which are the measurement's.**
+
+- **Only where it was measured.** The kit carries the list of the 117 records the measurement drew.
+  Nine multi-part records are never drawn by any cast tried, and are readers of nothing; so is any
+  record of an effect the kit was not told the id of.
+- **The plugin's table holds six entries.** One record (ef130) has a seventh; faces with part byte 6
+  draw with none of the record's entries, so that entry is no reader. It is no binding either, on any
+  reading: the palette only it names reads `SHARED-UNKNOWN` (see `acknowledge_shared`, above).
+- **One model applies no u half.** On three records (one model in ef094, ef154, ef237) the second
+  pair's v half is applied and its u half is not. Their stock u half is 0, so nothing moves.
+- **A binding is still not a draw.** The order says which bytes a face is submitted with. A page it
+  hands out is licensed on that evidence alone, like every other `so-uv` page; whether a pixel of it
+  reaches the screen is the draw census's question (`acknowledge_drawn_depth`, *Channel D*).
+- **One of these pictures has been cast; the rest have not.** Leviathan's sky dome (ef179: one
+  picture over four of the 85 new pages) was repainted in bands through this licence and cast in game
+  on 2026-11-29. The dome showed the bands from edge to edge, in the two colours its palette
+  predicts, and the game's own draw log read all four pages at the depth and palette the kit states.
+  The other 81 pages have not been painted and looked at.
 
 #### `acknowledge_program_derived_depth` — and why it is useless alone
 
@@ -1158,9 +1482,20 @@ expect_bpp  = 8                  # ...and here is the number the kit checks agai
   remedy still names 14 of its 22 refusals' feeders as paintable.
 
 **What it cannot see.** The run is the offline stage, not a battle: no battle camera, the actors at the
-origin, Battle Speed < 3. A draw on a frame the stage never reached, or one a real battle's camera
-would change, is invisible to it, which is why it needs your word. The stage's own opening burst
-draws the caster's shared textures, which are no page's bytes. Offline, a page only the screen's draws
+origin, Battle Speed < 3, and the effect cast by a player (cast by an enemy the same effect runs about
+9 frames sooner and reads the same cells, so a frame number in a message is a player's cast). A draw on
+a frame the stage never reached, or one a real battle's camera would change, is invisible to it, which
+is why it needs your word.
+
+**The dice.** An effect rolls its own random numbers, and which palette a particle is drawn through
+depends on the roll; on a few pages, so does whether the page is drawn at all. The offline run plays
+every effect under four rolls, and under sixteen where a read differed between those four (15 effects),
+and keeps a read if any roll made it. Where a read was not on every roll the message says so ("on 15 of
+the census's 16 rolls"). A depth seen on one roll counts in full, so a page can refuse over a read most
+casts will not make; that is the safe direction, and the keys above still lift it. The rolls are a
+sample, not every cast: a cast can make a draw no roll here made.
+
+Offline, a page only the screen's draws
 give a depth to (ef383 `cell.s0.x448_y256`), painted this way, changes all 36 of the frames it is drawn
 on; ef150's largest target feeder changes 40 of 92, only through the target.
 
@@ -1373,8 +1708,11 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 1. **Durations are never touched.** A camera's keyframe timing and the effect program's own phase
    thresholds are two clocks the original author kept aligned by construction — a content rescore
    moves neither. Any `duration` key (`focal.duration`, `camera_move.duration`,
-   `target_move.duration`) is refused outright; retiming both clocks together is a separate,
-   study-only lane this promotion does not ship.
+   `target_move.duration`) is refused outright. A duration is the length of one interpolation, not
+   a position on the timeline, and no kit verb changes one. To make a phase of the cinematic longer
+   or shorter there is [`summon-retime`](#retime-a-stock-summon-in-place--summon-retime), which
+   moves the phase's end and every keyframe after it and leaves durations alone too. The refusal
+   says so, and the same edit builds with the duration left out.
 2. **The container's byte length never changes.** A camera sub-file's length is fixed by the next
    id-2 directory entry, and the slack is 0–2 bytes corpus-wide — so the rescored block must
    re-serialise to *exactly* the stock length, or the build refuses rather than risk shifting the
@@ -1392,6 +1730,14 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 | `label` | no | a human tag, no engine meaning. Defaults to `ef###`. |
 | `expect_sha256` | no | sha256 of the pristine stock container this edit was derived against. Unlike the reskin lane, this is a **warn-not-refuse** guard: an effect with no registered hash and no `expect_sha256` builds anyway, reported as "UNGUARDED" rather than blocked — matching the deploy engine's existing posture toward an unrecognised donor. Set it (or let `scaffold` set it) whenever you want drift caught rather than warned about. |
 | `acknowledge_dynamic_ops` | *conditional* | required (`= true`) before the build proceeds on a container carrying a `PLAY_CAMERA arg2=3` op — see THE DYNAMIC-OP DISCLOSURE, below. A stale `= true` on a container with **zero** dynamic ops also refuses (a spec copied from another effect). |
+| `orthogonality` | no | a `[rescore.orthogonality]` sub-table, below: the reskin this camera edit is proven disjoint from, or built onto. |
+
+`[rescore.orthogonality]` (optional):
+
+| key | required | meaning |
+|---|---|---|
+| `reskin` | no | the path of a `[reskin]` spec **of the same effect**, relative to this spec file. Named alone it is a proof: the reskin is rebuilt from the same stock bytes and its changed bytes are held disjoint from the camera's. |
+| `compose` | no, default `false` | `true` (a literal boolean) splices the camera edit onto the named reskin's own rebuild instead of onto stock, so `summon-rescore` builds and deploys **one container** carrying both. `expect_sha256` stays the stock hash. See [One container, both verbs](#one-container-both-verbs), below. |
 
 `[[edit]]` (repeatable — one row per keyframe you touch):
 
@@ -1416,6 +1762,8 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 | a block's alternates genuinely differ and only one track was edited | `all_sequences = true`, or edit every track | THE THREE-SEQUENCE TRAP: the runtime selector may pick an alternate you never touched, and the cast looks completely unchanged. |
 | no `acknowledge_dynamic_ops`, and the container runs a `PLAY_CAMERA arg2=3` op | `acknowledge_dynamic_ops = true` | THE DYNAMIC-OP DISCLOSURE, below. |
 | `acknowledge_dynamic_ops = true`, but the container runs zero such ops | remove the key | a stale acknowledgement copied from another effect states a risk this container does not carry. |
+| `[rescore.orthogonality]` names a reskin that is missing, targets another effect, does not build, fails its own self-check, or changes a camera block | fix the reskin spec, or remove the key | a camera edit is never built onto a base the kit had to guess at. Each case is named; see [One container, both verbs](#one-container-both-verbs). |
+| `compose = true` with no `reskin`, or a `compose` that is not `true`/`false` | name the reskin; write a boolean | which bytes the edit is spliced into is stated, never inferred. |
 | a `build`/`deploy` destination inside a checkout, a mod-asset tree, or (without an explicit allow) the game install | *never — no `--force`* | the same local-only provenance guard every summon verb enforces. |
 | `deploy` into a mod folder that already has a `ModFileList.txt` | *never — and this verb never creates one either* | THE SILENT-FALLBACK LAW (see the reskin section, above — shared verbatim). |
 
@@ -1431,10 +1779,168 @@ the outlier with zero. That is why `acknowledge_dynamic_ops` exists and why its 
 out that only an in-game cast across *varied* battle conditions closes the question an offline gate
 cannot.
 
+## Retime a stock summon in place — `summon-retime`
+
+`summon-retime` makes one **phase** of a stock summon's cinematic longer or shorter. A phase is a
+stretch of the cinematic that the effect's own program runs as one state: Bahamut's entrance, for
+example, is a phase of 70 ticks (15 ticks to the second).
+
+```
+ff9mapkit summon-retime clocks   --ef 227                           # what can be retimed here
+ff9mapkit summon-retime scaffold --ef 227 --machine c0 --state 0 --out ef227_retime.toml
+ff9mapkit summon-retime plan     ef227_retime.toml                  # build in memory, print every gate
+ff9mapkit summon-retime build    ef227_retime.toml                  # stage locally
+ff9mapkit summon-retime verify   ef227_retime.toml                  # re-check what is staged, as bytes
+ff9mapkit summon-retime deploy   ef227_retime.toml                  # write the override into a mod folder
+ff9mapkit summon-retime revert   --ef 227                           # undo exactly what deploy wrote
+```
+
+### Which summons it works on
+
+Very few. Run over all 372 stock effects (`studies/custom-summons/tier-w/retime_corpus_check.py`):
+
+| | |
+|---|---|
+| effects whose program is a readable state machine | 12 of 372 |
+| phase boundaries in those 12 | 88 |
+| phases that pass every check made on the bytes | 3 |
+| of those, clean when run on the game's own effect engine | **2**: Bahamut (ef227) `c0` state 0, its entrance, and Ark (ef381) `c3` state 4 |
+
+`clocks` prints this per effect. Each phase is either `RETIMABLE`, with the scaffold command for it,
+or `no` with the reason. The reason given is the first check that failed: no camera keyframe near the
+boundary or one that trails it (51 phases), a program the kit cannot retune mechanically (21), no
+`WAIT` in the sequence that ends on the cut (12), a camera interpolation still running at the cut (1),
+and one phase that builds and is not clean (below). Ramuh, Shiva, Ifrit, Odin, Leviathan and the rest
+have no readable state machine at all, and `clocks` says so.
+
+**The third phase is the reason the engine is consulted.** Bahamut's `c0` state 2 passes every check
+the kit can make on the bytes. Run on the engine, the creature keeps moving at that phase's own rate
+for the added ticks, ends 384 units per added tick off its path, and stays there for the 96 frames
+until the next program takes over. That motion is a plain per-tick rate, so there is nothing in the
+container that marks it. The kit therefore carries a record of what the engine did with each phase
+(`retime.ENGINE_RECORD`, measured by `studies/custom-summons/tier-w/retime_kit_headless.py`).
+
+**For one phase the length matters.** Each row of the record lists the lengths that were run and a
+rule for the rest:
+
+| phase | rule | run clean | run not clean |
+|---|---|---|---|
+| Bahamut's entrance (`ef227` `c0` 0) | any length | 18 lengths, -18 to +96 | none |
+| Ark (`ef381` `c3` 4) | a multiple of 8 ticks | +24, +48, +72, +96 | -12, -6, +7, +12, +36 |
+| Bahamut `c0` 2 | none | none | -6, +7, +12, +24, +48 |
+
+Ark's phase leaves an emitter that fires every 8 frames. At any other length it fires out of step
+with stock for the 73 frames after the phase: one primitive more or fewer on about 19 of them, and
+nothing else. The rule was predicted from five runs and then held at four more.
+
+`plan` says whether the length asked for was run or is judged by the rule. A length the record does
+not call clean is refused unless the spec says `acknowledge_engine_record = true`.
+
+Relaxing the camera rule would not help on its own. Tried as an experiment, a cut placed at the phase
+boundary itself opened none of the 85 refused phases: 47 still stop at the program and 35 at the
+sequence.
+
+### Why a retime moves four things
+
+A cinematic runs on four clocks that its author kept in step. Lengthen a phase on one and the others
+drift, so one build moves all four:
+
+| | the clock | what moves |
+|---|---|---|
+| E1 | the effect **program** | the phase's threshold, and the reciprocals that scale its ramps to the phase's length |
+| E2 | the **sequence** stream | one byte: the `WAIT` whose span ends on the cut. Later ops follow, because time in the stream is a running sum |
+| E3 | the **camera** | the frame word of every keyframe at or after the cut, in each shot installed before it. No duration is touched |
+| E4 | the install's text **`Sequence.seq`** | one `Wait: Time=` line. The engine plays this effect's sounds, fades and damage cue from that file, not from the container |
+
+The container override goes to `<mod>/FF9_Data/SpecialEffects/ef###` and the text override to
+`<mod>/StreamingAssets/Data/SpecialEffects/ef###/Sequence.seq`. One ledger owns both, so one revert
+puts both back. The build needs the game install on every sub-verb, because the text is read from it.
+
+### The spec
+
+`scaffold` writes it. As written it changes nothing: `ticks = 0` is the identity.
+
+```toml
+[retime]
+effect  = 227
+machine = "c0"          # the program image, as `clocks` names it
+state   = 0             # the phase, as `clocks` numbers it
+ticks   = 48            # +N lengthens, -N shortens; 15 ticks are one second
+expect_sha256 = "..."   # the container this was derived against
+
+[retime.expect]         # GUARDS, not instructions: the build derives each again and refuses a mismatch
+threshold   = 69
+beat        = 82
+cut_tick    = 81
+lead        = -1
+wait_offset = 0x432
+wait_time   = 46
+shots       = "A"
+frame_words = 10
+
+[retime.text]
+expect_sha256     = "..."   # the install's Sequence.seq
+expect_wait_index = 2
+expect_wait_time  = 56
+```
+
+Four acknowledgements exist. `scaffold` writes each one as `false` only when the phase needs it, and
+the build refuses until you change it to `true`:
+
+- `[retime] acknowledge_engine_record`: the record does not call this length clean (no record, a
+  phase that is clean at no length, or for Ark a length that is not a multiple of 8). `scaffold`
+  writes what the record says above the line.
+- `[retime] acknowledge_dynamic_ops`: a camera op before the cut picks its block at run time, so that
+  block cannot be retimed.
+- `[retime] acknowledge_unread_programs`: another program started before the cut keeps its own time.
+- `[retime.text] acknowledge_uncoretimed`: the caster's own script (`PlayerSequence.seq`) has timed
+  beats after the boundary, and a retime does not move them.
+
+### What `plan` proves, and what it does not
+
+The self-check re-reads both clocks out of the **patched** bytes and holds them to a table of
+camera-versus-phase pairs taken from the stock bytes:
+
+- every changed byte is named, and none is a duration;
+- the container re-parses and every camera block survives the codec;
+- the patched program's threshold moved by exactly N, and each retuned ramp still ends on its stock
+  value;
+- every pair keeps its lead, and every pair after the cut moved by N on both clocks;
+- with the program edit left out, the same table drifts by N. This shows the check could have failed.
+
+It does not replay the phase tick by tick, and that gap is real: a motion the phase leaves running
+is invisible to every check above. The engine record covers it for the phases it lists. `plan` prints
+the record for the phase being built.
+
+The engine run is made outside the game, with the engine's random generator reset before every
+frame so that a longer phase cannot change later particles by drawing more random numbers. A clean
+phase is one whose retimed run equals the stock run frame for frame until the phase begins, and
+equals the stock run N frames later from the phase's end to the end of the effect, on the projection
+distance, the summon slot and bones, the creature's root, the view matrix and the primitives per
+frame. It runs the native layer only: sounds, fades and the damage cue come from the text sequence,
+which is not in that run, and it is not a picture.
+
+### What has been cast
+
+- **Bahamut's entrance at +48** was cast on 2026-07-26 from a hand-derived build
+  (`studies/custom-summons/tier-w/W3-RETIME.md`). The kit builds that container byte for byte from
+  the spec above (sha256 `692ec8cb…`), with the same text override.
+- **Bahamut's entrance at -12**, built by `summon-retime`, was cast on 2026-11-30: the camera's
+  installs and the creature's motion matched the engine's prediction frame for frame, and the owner
+  judged the shorter entrance good in motion. The sounds and the damage number were not judged.
+- **Ark has never been cast retimed.** Its clean record is the engine run alone.
+
+### With a recolour or a reframe
+
+A retime derives every site from the bytes it is handed. To put it on a container another lever
+built, pass that staged container with `--from` and set `expect_sha256` to its hash. The text
+override is the retime's alone, so the two levers' reverts do not collide on it; they do share the
+container file, and the ledger's revert guard handles the order.
+
 ## Orthogonality — proving a reskin and a rescore can ship on one container together
 
 The proof runs from the **reskin** side: its `self_check` rebuilds a **sibling** spec from its own
-TOML (a rescore, a repaint, or a study-only retime) and intersects its changed-offset set with the
+TOML (a rescore, a repaint, or the study's own retime spec) and intersects its changed-offset set with the
 reskin's own — an empty intersection is the proof that the two edits land in disjoint bytes and can
 ship together. The sibling is named in `[reskin.orthogonality]` (`rescore = "…"`, `repaint = "…"`,
 `retime = "…"`), resolved **relative to the spec file's own directory**, never the module's. A
@@ -1442,15 +1948,106 @@ sibling named `repaint` reads its effect id out of its OWN `[reskin]` table (a t
 `[reskin]` spec too — one file, two possible levers), not a `[repaint]` table that doesn't exist. A
 texel-only spec proves the same disjointness from its own side, in reverse: `orthogonality.reskin =
 "…"` names the CLUT sibling it composes onto (see the texel-lane section, above). A sibling the spec names
-but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated,
-so an unproven disjointness is never reported as a proven one — and a sibling that targets a
+but that doesn't exist FAILS the gate outright; a sibling nobody named is SKIPPED with that stated
+(the report prints `[--]` for it, not `[ok]`, and counts it apart: `SELF-CHECK  (17/17 gates, 1
+skipped)`), so an unproven disjointness is never reported as a proven one — and a sibling that targets a
 *different* effect id is skipped too (rebuilding Bahamut's camera proves nothing about a reskin of
 Phoenix). On top of the changed-offset intersection, the check also gates whole regions
 byte-identical: sector 0 (the resource table + sequence stream), every id-3 program image, every
 camera block, every GEOM block, the id-4 header+texel region, and the id-2 model image — i.e.
-everything a repaint or a retime would touch instead. There is no reverse gate on the rescore side
-today — running `summon-rescore`'s own `verify`/`plan` proves only that lane's own byte-identity; the
-disjointness proof is authored once, from whichever lane's spec names the other as a sibling.
+everything a repaint or a retime would touch instead. The camera spec can ask the same question
+from its side: `[rescore.orthogonality] reskin = "…"` rebuilds the reskin and reports the two
+edits disjoint, and with `compose = true` builds onto it (next section). Without that key,
+`summon-rescore`'s own `verify`/`plan` prove only that lane's own byte-identity.
+
+### One container, both verbs
+
+`summon-reskin` and `summon-rescore` each read the stock container, each stage their own, and each
+deploy to the same file (`<mod folder>/FF9_Data/SpecialEffects/ef###`). Deploy one after the other
+and only the second is live. (A recolour and a repaint are different: both are `summon-reskin`, and
+one spec carrying both tables builds one container.)
+
+To ship a reskin and a camera edit together, the camera spec **names the reskin and composes onto
+it**:
+
+```toml
+[rescore]
+effect = 186
+expect_sha256 = "…"                  # the STOCK hash, exactly as `scaffold` wrote it
+
+[rescore.orthogonality]
+reskin  = "ramuh_reskin.toml"        # a [reskin] spec of the same effect, relative to THIS file
+compose = true
+```
+
+```
+ff9mapkit summon-rescore plan   ramuh_rescore.toml
+ff9mapkit summon-rescore build  ramuh_rescore.toml --out <stage>
+ff9mapkit summon-rescore verify ramuh_rescore.toml --out <stage>
+ff9mapkit summon-rescore deploy ramuh_rescore.toml --mod-folder <folder>
+ff9mapkit summon-rescore revert ramuh_rescore.toml
+```
+
+- Every one of those rebuilds the named reskin from stock, in memory, and splices the camera edit
+  onto it. The rebuild is the one `summon-reskin build` runs (the recolour, the repaint, or the
+  repaint composed on the recolour), so what the camera rides on is what that verb would stage.
+- Nothing is staged for the reskin. There is one container, one ledger and one `revert`.
+- The camera spec stays pinned to **stock**. Change or rebuild the reskin as often as you like;
+  nothing in the camera spec moves.
+- `plan` prints the splice base, the bytes each half changes, and the count against stock. The gate
+  is `THE COMPOSED HALVES ARE DISJOINT`.
+- The reskin's art has to be where its spec says: a texel row reads its PNG on every build.
+- `reskin = "…"` without `compose = true` is the proof alone. The build is the camera edit on
+  stock, and the report says the two edits are disjoint (`NOT composed`).
+- The two specs may name each other (`[reskin.orthogonality] rescore = "…"` on the reskin). Each
+  gate rebuilds the other's own edit on stock, so neither rebuilds itself.
+- If the reskin is already deployed by itself, the composed deploy replaces it and keeps the
+  reskin-only file as its backup. Revert the camera spec first, then the reskin: the file goes
+  composed, reskin-only, gone. In the other order the reskin's revert finds a file it did not write,
+  prints `NOT REVERTED` and changes nothing (it used to delete the composed container, after which
+  the camera's revert put the reskin back and left it live).
+
+It refuses, each by name, and builds nothing:
+
+| the named reskin… | what the refusal says |
+|---|---|
+| is not at that path | `no reskin spec at …` (a relative name resolves against the camera spec's own folder) |
+| targets another effect | `… targets ef227, this rescore targets ef186` |
+| does not build | `the named reskin … does not build`, followed by the reskin's own refusal: a drifted install, art that is gone, any of its gates |
+| fails its own self-check | `fails its own self-check`, with each failing gate |
+| changes a byte inside a camera block | `OVERLAP`, with the block and the first offset. No stock reskin can do this (its own gates hold every camera block byte-identical); it is checked, not assumed |
+
+`compose` has to be `true` or `false` (a string refuses), and `compose = true` with no `reskin`
+refuses.
+
+**The other route, by hand.** Before `compose` this was the only way, and it still works: build the
+camera spec on the reskin's *staged* container, with the camera spec pinned to that build.
+
+```
+ff9mapkit summon-reskin  build  ramuh_reskin.toml --out <stage>      # from stock; prints patched_sha256
+#   copy the camera spec, and in the copy set [rescore] expect_sha256 to that patched_sha256
+ff9mapkit summon-rescore build  ramuh_rescore_riding.toml --from <stage>/mod/FF9_Data/SpecialEffects/ef186 --out <stage-all>
+ff9mapkit summon-rescore deploy ramuh_rescore_riding.toml --from <the same file> --mod-folder <folder>
+```
+
+`--from` then goes on every sub-verb that reads the container (`plan`, `build`, `verify`,
+`deploy`), and the pin is set again each time the reskin is rebuilt. Use it when the reskin was
+built somewhere you cannot rebuild it (no art, another machine). Do not stack the two routes: a
+spec that says `compose = true` and is handed a staged reskin refuses, because it would apply the
+reskin twice.
+
+A report on bytes handed in with `--from` labels them `source` and `source sha256`. `stock source`
+and `stock sha256` are printed only for bytes read out of the install, so on this route the hash at
+the top of the camera report is the staged reskin's, and it is labelled as such. (The same holds for
+`summon-reskin` and `export-art` with `--from`.)
+
+Both routes build the same bytes. On Ramuh ef186 (five palettes, three texel pages, two focal
+keyframes) each builds `00d82c089d7a…`, the container that was cast on 2026-11-29;
+`studies/custom-summons/tier-w/author_pass_gates.py` holds them equal on a fresh export. A
+composed build was cast on 2026-11-30: Phoenix ef211, `17b6dcb630bd…`, tutorial 14's own example,
+beside a stock control and the reskin alone, and deployed over the reskin while it was live
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 13). A reskin built `--from` a staged
+rescore (the hand route in the other order) has not been tried.
 
 ## Byte-identity acceptance — how this promotion is held to the study's own proof
 
@@ -1488,3 +2085,5 @@ the second verb's whole read → build → splice → stage ladder runs against 
   full cast record on both proof summons.
 - `studies/custom-summons/tier-w/W5-GENERALIZE.md` — the generalisation report: what each lane
   became, the laws it minted, the second-proof cast protocol.
+- `studies/summon-viewing-export/PLAN.md` — the plan for viewing a stock summon's cast in Blender
+  (`summon-view`): what the cast holds, how exact it is, the handedness check, and what comes next.

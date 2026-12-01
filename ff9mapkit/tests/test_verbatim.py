@@ -7,7 +7,7 @@ import pytest
 from ff9mapkit import data
 from ff9mapkit.content import gateway as _gw
 from ff9mapkit.content import verbatim as _vb
-from ff9mapkit.eb import EbScript
+from ff9mapkit.eb import EbScript, edit, opcodes
 
 
 def _fields(eb_bytes):
@@ -89,6 +89,88 @@ def test_remap_fields_patches_destinations():
     # ids not in the map stay as live seams; an empty map is a byte-identical no-op
     assert _vb.remap_fields(eb, {999: 4100}) == eb
     assert _vb.remap_fields(eb, {}) == eb
+
+
+def _change_disc_eb(packed):
+    """A valid .eb whose entry 0 runs ``ChangeDisc(packed)`` (stock 1800: 34580 = disc 2, field 1812)."""
+    return edit.add_function(data.blank_field_bytes("us"), 0, 30,
+                             opcodes.encode(_vb.CHANGE_DISC_OP, packed) + opcodes.RETURN)
+
+
+def _disc_changes(eb_bytes):
+    s = EbScript.from_bytes(eb_bytes)
+    return [i.imm(0) for e in s.entries if not e.empty for f in e.funcs
+            for i in s.instrs(f) if i.op == _vb.CHANGE_DISC_OP]
+
+
+def test_remap_fields_retargets_a_change_disc_and_keeps_its_disc():
+    # REGRESSION: the remap only knew Field(), so a verbatim fork of 70/1800/2750 kept ChangeDisc's STOCK
+    # destination and the disc-change scene warped out of the mod into the real game. The field rides the
+    # low 14 bits; the disc bits above it must survive the swap.
+    eb = _change_disc_eb(34580)
+    assert _disc_changes(eb) == [34580]
+    out = _vb.remap_fields(eb, {1812: 4812})
+    assert _disc_changes(out) == [(2 << 14) | 4812]
+    assert EbScript.from_bytes(out).to_bytes() == out
+    assert _vb.remap_fields(eb, {1812: 4812}, change_disc=False) == eb      # the New-Game override's form
+    assert _vb.remap_fields(eb, {34580: 4812}) == eb                         # keyed on the FIELD, not the word
+    assert _vb.remap_fields(eb, {1800: 4812}) == eb                          # another dest -> a live seam
+
+
+def test_remap_fields_refuses_a_change_disc_target_past_14_bits():
+    # the engine reads only map_id = v & 16383: a 30000-band fork id would land on a different field
+    eb = _change_disc_eb(34580)
+    with pytest.raises(ValueError, match="14 bits"):
+        _vb.remap_fields(eb, {1812: 30812})
+    with pytest.raises(ValueError, match="14 bits"):
+        _vb.remap_fields(eb, {1812: 16384})                                  # the first id that cannot fit
+    assert _disc_changes(_vb.remap_fields(eb, {1812: 16383})) == [(2 << 14) | 16383]   # the last that can
+    assert _disc_changes(_vb.remap_fields(eb, {1812: 9500})) == [(2 << 14) | 9500]     # >8191: bit 13 kept
+    assert _vb.unencodable_disc_targets(eb, {1812: 16384}) == [(1812, 16384)]
+    assert _vb.unencodable_disc_targets(eb, {1812: 16383, 2850: 30000}) == []   # 2850 is no disc change here
+
+
+def test_warp_dests_lists_both_kinds_and_filters_by_op():
+    eb = edit.add_function(_gw.inject_gateway(data.blank_field_bytes("us"), 2850, zone=_zone(10)), 0, 30,
+                           opcodes.encode(_vb.CHANGE_DISC_OP, 34580) + opcodes.RETURN)   # 1800's two exits
+    assert _vb.warp_dests(eb) == [1812, 2850]
+    assert _vb.warp_dests(eb, (_vb.CHANGE_DISC_OP,)) == [1812]
+    assert _vb.warp_dests(eb, (_vb.FIELD_OP,)) == [2850]
+
+
+def test_scan_all_warps_reports_a_change_disc_as_a_scripted_warp():
+    # REGRESSION (review): import-chain's walker and lint-campaign's forced-leak check read this scan; with
+    # Field() only, 2750's Main_Loop ChangeDisc(52204) -> 3052 was invisible, so a chain without 3052 shipped
+    # a live warp into the real game that no seam recorded.
+    from ff9mapkit import eventscan
+    got = eventscan.scan_all_warps(_change_disc_eb(52204))["scripted"]
+    assert [(r["to"], r.get("via")) for r in got] == [(3052, "ChangeDisc")]
+
+
+def test_validate_refuses_a_change_disc_retarget_past_14_bits(tmp_path):
+    # import-chain writes the retarget table; lint / the Workspace Check must refuse an id the build refuses
+    from ff9mapkit import build
+    bad = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra="retarget = { 1812 = 30812 }\n")
+    probs = [p for p in build.validate(bad) if "ChangeDisc" in p]
+    assert len(probs) == 1 and "retarget 1812 = 30812" in probs[0] and "14 bits" in probs[0]
+    ok = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra="retarget = { 1812 = 4812 }\n")
+    assert not [p for p in build.validate(ok) if "ChangeDisc" in p]
+
+
+def test_build_ships_the_retargeted_change_disc(tmp_path):
+    # end to end through build_mod: the shipped .eb's disc change lands on the fork, disc bits intact
+    project = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra="retarget = { 1812 = 4812 }\n")
+    shipped, _warns = _ship(tmp_path, project, langs=["us"])
+    assert _disc_changes(shipped["us"]) == [(2 << 14) | 4812]
+
+
+def test_warp_dest_reads_field_and_change_disc():
+    s = EbScript.from_bytes(_change_disc_eb((3 << 14) | 3052))               # stock 2750: disc 3, field 3052
+    ins = [i for e in s.entries if not e.empty for f in e.funcs for i in s.instrs(f)]
+    assert [d for d in map(_vb.warp_dest, ins) if d is not None] == [3052]
+    gw = _gw.inject_gateway(data.blank_field_bytes("us"), 100, zone=_gw.quad_zone([(0, 0), (10, 0), (10, 10), (0, 10)]))
+    s = EbScript.from_bytes(gw)
+    assert 100 in {_vb.warp_dest(i) for e in s.entries if not e.empty for f in e.funcs for i in s.instrs(f)}
 
 
 def test_fork_donor_id_reads_native_source_field():

@@ -192,8 +192,9 @@ _STUDY_VOICE: Tuple[Tuple[str, str, bool], ...] = (
     ("#     ff9mapkit summon-rescore read --ef %d",
      "#     py summon_camera.py read %d", True),
     # conditional: only emitted for a shot with no phases supplied
-    ("#     phases    : none supplied for this shot. The reframe budget is then UNKNOWN,\n"
-     "#                 not loose -- judge it from an in-game cast.",
+    ("#     phases    : none -- this verb recovers no phase table (that needs the study's\n"
+     "#                 program inspector). The reframe budget is then UNKNOWN, not loose\n"
+     "#                 -- judge it from an in-game cast.",
      "#     phases    : none recovered for this shot (R3's inspector found no clean state\n"
      "#                 machine, or its chunk never ran program 0). The reframe budget is\n"
      "#                 then UNKNOWN, not loose -- judge it from an in-game cast.", False),

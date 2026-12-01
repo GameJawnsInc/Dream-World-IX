@@ -100,6 +100,40 @@ def atomic_write_text(path: "Path | str", text: str, encoding: str = "utf-8",
         raise
 
 
+def backup_copy(src: "Path | str", backup_dir: "Path | str", name: str) -> Path:
+    """Copy ``src`` to ``<backup_dir>/<name>`` -- or to ``<name>.2``, ``<name>.3``, ... -- whichever
+    is the first that does not exist yet. Returns the path written.
+
+    A BACKUP IS NEVER OVERWRITTEN. A backup is the only copy of the bytes a revert puts back, and a
+    stamped name is not a unique one: a one-second stamp is shared by two deploys inside a second,
+    and by every file ONE deploy writes -- so two files with one base name (a full and a short
+    cast's ``PlayerSequence.seq``) chose one backup file, the second copy replaced the first, and
+    the revert restored the wrong bytes with the right ones gone from disc.
+
+    The file is created EXCLUSIVELY (``"xb"``), so the guarantee also holds between two processes
+    racing for one name -- many sessions share one install here -- rather than resting on an
+    exists-then-copy check. A copy that fails part-way removes its own partial file.
+    """
+    import shutil
+    d = Path(backup_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while True:
+        p = d / (name if n == 1 else "%s.%d" % (name, n))
+        try:
+            out = open(p, "xb")
+        except FileExistsError:
+            n += 1
+            continue
+        try:
+            with out, open(src, "rb") as fh:
+                shutil.copyfileobj(fh, out)
+        except BaseException:
+            p.unlink(missing_ok=True)
+            raise
+        return p
+
+
 def _acquire(try_lock, name, timeout) -> None:
     """Non-blocking acquire in a short backoff loop against a deadline. NB-with-backoff on BOTH platforms,
     never the blocking forms: Windows ``LK_LOCK`` retries on a one-second granularity (measured: it turned

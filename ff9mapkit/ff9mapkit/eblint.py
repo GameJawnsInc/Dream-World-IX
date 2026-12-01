@@ -401,8 +401,9 @@ def enables_movement(eb_bytes) -> "bool | None":
 
 
 def warp_targets(eb_bytes) -> set:
-    """The LITERAL ``Field(N)`` destinations this ``.eb`` warps to (computed/expression targets are
-    invisible offline and skipped -- so this is a floor, never a ceiling)."""
+    """The LITERAL warp destinations this ``.eb`` warps to -- ``Field(N)`` and ``ChangeDisc``'s 14-bit field
+    (computed/expression targets are invisible offline and skipped -- so this is a floor, never a ceiling)."""
+    from .content.verbatim import warp_dest
     out: set = set()
     try:
         eb = EbScript.from_bytes(bytes(eb_bytes))
@@ -414,8 +415,8 @@ def warp_targets(eb_bytes) -> set:
         for f in e.funcs:
             try:
                 for ins in disasm.iter_code(eb.data, f.abs_start, f.abs_end):
-                    if ins.op == 0x2B and ins.imm(0) is not None:
-                        out.add(int(ins.imm(0)))
+                    if (d := warp_dest(ins)) is not None:
+                        out.add(d)
             except (IndexError, KeyError):
                 continue
     return out

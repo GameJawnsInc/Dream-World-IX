@@ -195,7 +195,7 @@ def option_values_body(opt: dict) -> bytes:
 
 def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | None = None,
                 input_specs: dict | None = None, qte_slots: dict | None = None,
-                pre_warp: bytes = b"") -> bytes:
+                pre_warp: bytes = b"", mechanisms: dict | None = None) -> bytes:
     """Compose ONE option's actions (the body run if the player picks it). Reuses the event action
     vocabulary so a choice option does exactly what an event does: an optional reply line, then
     give/take item, gil, set a story flag, optionally advance the ScenarioCounter, and (LAST) WARP to
@@ -208,6 +208,9 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
     (anything after it is unreachable) -- this is the World-Hub journey-pick primitive: a menu row that
     seeds the beat then warps into the chosen field. NOTE: a choice with any ``input`` row must dispatch
     via :func:`switch_body` (the stepper opens windows -- the nested-window sysvar-9 law).
+
+    ``mechanism`` (a ``[[mechanism]]`` name -> its fire body via ``mechanisms``, content.mechanism) pulls that lever
+    after the option's flag/story writes and before any warp: the room changes and its flag is set.
 
     ``pre_warp`` (raw op bytes, e.g. ``behavior.TIMER_DISARM``) runs immediately before a ``warp``/
     ``worldmap`` transition and ONLY then -- an option with neither arm ignores it. The build passes the
@@ -301,6 +304,12 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
         # so it is NOT a transition and may sit before other actions.
         from . import savepoint as _sp
         parts.append(_sp.save_act())
+    if "mechanism" in opt:
+        body = (mechanisms or {}).get(str(opt["mechanism"]))
+        if body is None:
+            raise ValueError(f"choice option mechanism {opt['mechanism']!r} names no [[mechanism]] "
+                             f"(validate should have caught this)")
+        parts.append(body)
     if "warp" in opt:
         # A choice that warps is ALWAYS a field transition, so it fades out first (fade=True) -- exactly
         # like a gateway/ladder. Without the fade the destination loads in the clear and you see its

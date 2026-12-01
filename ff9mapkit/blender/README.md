@@ -110,7 +110,9 @@ A typical pass:
    *Export to* folder, then *Export Field* writes `camera.bgx`, `walkmesh.obj`, the painted PNGs, and
    **two TOMLs** (Godot-style — placement vs. script):
    - `<name>.scene.toml` — the **spatial** layer (camera, walkmesh, layers, spawn, and each marker's
-     position/zone by name). **Overwritten every export**, so re-export freely.
+     position/zone by name). A field.toml row with no name, such as each `[[gateway]]` that
+     `ff9mapkit import` writes, is joined by its place in the list instead (`row = 0` is the first).
+     **Overwritten every export**, so re-export freely.
    - `<name>.field.toml` — the **logic** layer (`[field]` + per-entity dialogue/conditions + events
      + dialogue choices). Written **only the first time** (a scaffold from your markers); after that
      it's *yours* and Export never touches it. Edit dialogue, story flags, events, and choices here
@@ -159,6 +161,38 @@ matches the render resolution to *its* range (one global resolution can't frame 
 different aspect, so switch with this rather than the View menu). Note: repainting a multi-camera
 field via `--editable` captures **camera 0 only** (the fork warns); for a faithful multi-camera
 fork use `ff9mapkit import <field> --verbatim` (it keeps the real camera switching + all art).
+
+## Walkmesh surfaces (footsteps + door strips)
+
+Each walkmesh triangle has an attribute the engine reads: the **alternate footstep** sound (a wooden
+bridge, a rug), **closed to the player** (stock's door strips, which the player can't step onto but
+NPCs and his own cutscene walks can cross) and **closed to NPCs**. The **Surfaces** section of the
+Walkmesh box marks them:
+
+1. Tab into Edit Mode, switch to **face select**, and pick the faces.
+2. Click **Footstep: Normal / Alternate**, or **Closed to: Player / NPCs / Both / Open**. A footstep
+   click keeps the face's closed bits, and a closed click keeps its footstep, as a `[[surface]]` row does.
+   **Clear (kit default)** unmarks a face.
+3. Toggle **Preview** to colour the walkmesh by surface instead of by floor: grey = open, amber =
+   alternate footstep, red = closed to the player, blue = closed to NPCs, purple = both, and black =
+   unset. It uses Solid shading by *Attribute*; turning it off returns to the floor colours.
+
+The marks live on the mesh as an integer face attribute, `ff9_tri_flags`, holding the triangle's raw
+triFlags. **0 means unset**: a face you add starts there, and Export writes no tag for it, so the build
+decides (a fork's carried donor attribute, else plain). **Import Field** fills the attribute from the real
+walkmesh, so an imported fork shows its donor's surfaces and keeps them face by face through a reshape.
+Export writes each tagged face under a `usemtl ff9_tri_<hex4>` line in `walkmesh.obj`. A tag beats the
+kit's fork carry. A mesh with no marks writes the same `walkmesh.obj` as before, byte for byte.
+
+**A field.toml that ships `[walkmesh] bgi` never takes marks.** That walkmesh ships byte for byte, so Export
+leaves it alone and warns if your marks differ from it. `ff9mapkit import --editable` writes
+`bgi = "walkmesh.bgi"` by default. To mark or reshape, first switch the field.toml's `[walkmesh]` to
+`obj = "walkmesh.obj"` (plus `links` and `frame = "world"`; the comment under it shows how), then
+**Import Field**. A BG-borrow field walks the donor's own walkmesh, so marks there are a preview only.
+
+The alternate footstep is silent until the player has a different sound for it: an import writes the
+donor's pair into `[player] footstep` / `footstep_alt`, and a novel field sets `footstep_alt` itself
+(`ff9mapkit/docs/FORMAT.md`, *Triangle attributes*).
 
 ## Reshape a battle map (3D)
 
@@ -209,6 +243,28 @@ whatever `ff9mapkit` you have.
 
 `Like` is normally left blank (the source model is auto-detected from the `.glb` stamp). If your CLI
 predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
+
+## View a stock summon's cast (view only)
+
+1. Make the cast (Windows, with the game installed), from either place:
+   - the Workspace: **Summons** tab ▸ pick the summon ▸ **View in Blender** ▸ **Export cast**, then
+     **Open folder** to find the files;
+   - a terminal: `ff9mapkit summon-view make --ef 227` (227 is Bahamut). The panel's **Cast Command**
+     button copies that command for an effect id you type.
+
+   Either way the files land in `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\` (### is the
+   effect id) unless you chose another folder.
+2. **Import Cast** and pick the `ef227_r0_player_cast.glb` it wrote. The add-on reads the
+   `.view.json` beside it and sets the scene up first (15 fps, the cast's frame range, 320x240 with a
+   border on the top 220 rows the game shows), then imports and makes the cast camera the scene camera.
+   Press Numpad 0 and play.
+3. The summoned **creature** comes in textured and animated where the game drew it. Its armature object
+   (`ff9_cast_flight`) is the creature's flight: scaled to 0 on the frames the game does not draw it, and
+   negative where the game draws it mirrored. Parts the summon hides on some frames (Ramuh) get their
+   visibility keyed from the `.view.json` (add-on 0.9.34 or later).
+
+The add-on never runs the kit: the capture needs the game's own effect plugin, outside Blender. The
+file is view only; the kit's importers refuse it.
 
 ## Scrolling rooms (larger-than-screen)
 

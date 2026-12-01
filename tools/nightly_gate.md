@@ -16,7 +16,9 @@ sessions run it concurrently (every install-gated test re-reads the same shared
   that is the code where a green subset means the least.
 
 A red morning ledger means one of yesterday's merges broke something: each was a small branch
-that already passed its targeted tests, so bisect with the relevant subset.
+that already passed its targeted tests, so bisect with the relevant subset. The gate re-runs each
+failure alone before it writes that verdict, so a test that only lost a timing race under the
+suite's load does not make the night red (see "A failure is re-run alone before the verdict").
 
 ## Moving parts
 
@@ -25,8 +27,8 @@ that already passed its targeted tests, so bisect with the relevant subset.
 | Runner | `tools/nightly_gate.py` | the whole gate: worktree mgmt, provisioning, lock, run, ledger |
 | Results plugin | `tools/gate_plugin/ff9_gate_results.py` | writes each test's outcome as it finishes, so a killed run still names its failures |
 | Gate worktree | `C:\gd\ff9-test-gate` | detached checkout, re-pointed at `master` every run; provisioned once and kept |
-| State dir | `C:\gd\Dream-World-IX\.test-gate\` (gitignored) | `lock` · `ledger.jsonl` (history) · `latest.json` (read this) · `runs/*.log` · `runs/*.results.jsonl` (newest 30 kept) |
-| Scheduled task | Task Scheduler: **"FF9 nightly test gate"** | fires 08:00 UTC: **03:00** EST, 04:00 EDT (the trigger keeps a fixed offset). Wakes the machine, skips overlaps, **4 h limit** |
+| State dir | `C:\gd\Dream-World-IX\.test-gate\` (gitignored) | `lock` · `ledger.jsonl` (history) · `latest.json` (read this) · `runs/*.log` · `runs/*.rerun.log` (the alone re-runs) · `runs/*.results.jsonl` (newest 30 kept) |
+| Scheduled task | Task Scheduler: **"FF9 nightly test gate"** | fires **04:00 local time** all year (the trigger has no UTC offset, so daylight saving does not move it), after the **"JawnRPG nightly"** at 03:00, which runs under an hour. Wakes the machine, skips overlaps, **4 h limit** |
 
 The gate worktree lives **outside** `.claude\worktrees\` on purpose — it is infrastructure, not an
 agent session, and must never be pruned with them. It stays permanently provisioned (templates +
@@ -46,24 +48,37 @@ the floor while part of the suite silently isn't in it.
 ```json
 {
   "timestamp": "2026-08-04T04:41:12",
-  "result": "green",            // green | red | error | timeout | collect-short | collect-error | skip-long | lint-up
+  "result": "green",            // green | flaky | red | error | timeout | collect-short | collect-error | skip-long | lint-up
   "mode": "full",
   "sha": "8cbc39e6",            // the master commit that was tested
   "collected": 6947,
   "ruff_f": 109, "ruff_f_baseline": 109,   // pyflakes findings in the package: a RATCHET (only an increase is a verdict)
   "workers": 6,
   "dist": "worksteal",          // the xdist scheduler (--dist; absent on rows before 2026-11-09, which ran xdist's `load`)
-  "passed": 6947, "skipped": 15,
-  "failed_ids": ["ff9mapkit/tests/test_x.py::test_y"],   // present when not green; error_ids for setup/teardown errors
+  "passed": 6947, "skipped": 15,   // with "failed" / "error": the SUITE's own counts, as pytest printed them
+  "failed_ids": ["ff9mapkit/tests/test_x.py::test_y"],   // failed in the suite and did NOT pass re-run alone; error_ids for setup/teardown errors
+  "flaky_ids": ["ff9mapkit/tests/test_z.py::test_w"],    // failed in the suite, PASSED re-run alone
+  "flaky_count": 1,             // how many (the hook reads this); absent when there was no re-run
+  "rerun": {"ran": 2, "passed_alone": 1, "failed_again": 1, "timed_out": 0, "not_run": 0, "seconds": 71.3},
+                                // or {"skipped": "over-cap" | "no-time" | "no-names" | "error", ...}: no re-run, the night stays red
   "completed": 6962,            // tests that reached an outcome (the results log's count)
+  "suite_collected": 6962,      // tests the suite's own session collected; less "completed" = tests that never ran
   "slowest_files": [["ff9mapkit/tests/test_harness_netsync.py", 9123.4], ...],   // setup+call seconds, top 10
   "worker_busy_s": {"gw0": 10210, "gw1": 9874, ...},     // per-worker seconds: a wide spread is a scheduling tail
   "duration_s": 1130.4,
   "log": "...runs\\<ts>.log",   // the gate's own narration
-  "suite_log": "...runs\\<ts>.pytest.log",  // full pytest output, incl. --durations=25 profiling
+  "suite_log": "...runs\\<ts>.pytest.log",  // full pytest output, incl. --durations=25 profiling and every first-pass traceback
+  "rerun_log": "...runs\\<ts>.rerun.log",   // the alone re-runs' output, one "=== alone: <id>" block each
   "results_log": "...runs\\<ts>.results.jsonl"  // one JSON line per finished test (see below)
 }
 ```
+
+| `result` | Means | Triage owed |
+|---|---|---|
+| `green` | every test passed in the full run | no |
+| `flaky` | some tests failed in the full run and **every one passed when re-run alone** | no |
+| `red` | at least one failure did not pass alone, or the failures were not re-run (`rerun.skipped`) | **yes** |
+| anything else | the suite did not finish, did not collect, or tripped the skip ceiling or the lint ratchet | **yes** |
 
 A `timeout` row also carries `timeout_min`, `finished: false`, and the counts and ids of everything that
 finished before the kill.
@@ -98,10 +113,85 @@ results log is missing.
 - **A timeout kills the whole tree** with `taskkill /T /F`. `Popen.kill` killed only the `py` launcher.
   On 2026-11-08 the xdist workers kept writing the suite log for three more minutes and kept tripping
   benchguard.
+- **The kill writes rows of its own, and a `timeout` row does not read them.** `taskkill /T` takes the
+  xdist workers before the controller. A controller that outlives its worker by a few milliseconds sees
+  a crashed worker and records the test it was only *running* as failed: a `???` row for a test that
+  had not failed (measured 2026-11-28: the row lands 60 ms after the worker dies). So the gate notes the
+  results log's size when the timeout expires, before it kills anything, and reads a killed run's names
+  only up to there. Without that a killed night could name up to one innocent test per worker. The race
+  redded the gate's own kill test about once in ten runs, and once in the 11-10 nightly;
+  `test_nightly_gate.py` now forces it (kills the hung worker alone, waits for the crash row) and checks
+  the cut leaves that row out.
 - Proven 2026-11-08: a narrowed run on a stub suite with `--timeout-min 0.75` was killed and its ledger
   row named the one failure and the one setup error (`finished: false`). Do the same to re-check:
   `--pytest-args "<stub dir>/test_x.py --dist loadfile" --workers 2 --timeout-min 0.75`. A narrowed row
   writes `ledger.jsonl` only.
+
+## A failure is re-run alone before the verdict
+
+The paced stand-in tests race real-time waits, and under the suite's own `-n 6` load a few lose each
+night. From 11-10 to 11-20 the gate ran one sha eleven times and a different 3 to 9 tests failed each
+night. Each triage re-ran the failures alone by hand and watched them pass (the 11-09, 11-27 and 11-28
+notes under "What else the numbers say"). A ledger that is red every morning stops carrying
+information, so the gate now does that re-run itself.
+
+When the suite ends with failures or setup errors (pytest exit code 1), the gate runs each failed id
+again on its own: one pytest process per node id, serial, no xdist, from `ff9mapkit/` in the gate
+worktree. It is the command a triage types, `py -m pytest -q -p no:cacheprovider <node id>`. Then it
+writes the verdict:
+
+| After the re-run | `result` | The row |
+|---|---|---|
+| Any id did not pass alone | `red` | that id stays in `failed_ids` / `error_ids`; the ids that passed alone are in `flaky_ids` |
+| Every id passed alone | `flaky` | `flaky_ids` names them all; `failed_ids` / `error_ids` are absent |
+
+- **`flaky` is not `red`.** It does not trip the triage rule, and the hook prints one line with the
+  count instead of the banner. It is not `green` either: the suite did not pass as run, and the names
+  stay in the row.
+- **Passed alone means one test ran and it passed.** Exit code 0, and a summary line that reads exactly
+  `1 passed`. A test that skips alone has not passed. A re-run that hangs is killed with its whole
+  process tree at its cap and stays failed.
+- **Only a test node is re-run.** A collection error names a file, and the gate does not run a whole
+  file to forgive it. That id stays in `error_ids`. A class that failed to collect has an id that
+  selects the whole class; several passes there are not one, so it is not forgiven either.
+- **The suite must have run whole.** xdist stops a session after (workers × 4) worker deaths and still
+  exits with code 1, and the tests it had not handed out never run. They have no row and no name. So
+  a night is `flaky` only if every collected test reached an outcome (`completed` = `suite_collected`).
+  If not, the night stays red and `rerun.never_ran` says how many tests did not run.
+- **`failed` and `error` stay the suite's own counts**, as pytest printed them for the full run. The
+  first-pass tracebacks stay in `suite_log`. The alone runs write `rerun_log`.
+- **A flaky night is a baseline.** The collect floor and the lint ratchet take their baseline from the
+  last full run that was `green` or `flaky`, and the skip ceiling and the lint ratchet judge a flaky
+  night as they judge a green one. A flaky night ran the whole collection. A baseline that moved only
+  on plain green had not moved since 11-01: on 11-28 the floor was 15,133 against 17,787 collected, 85%.
+- **Caps keep a broken night red, and quick.** There is no re-run, and `rerun.skipped` says why, when:
+  - `over-cap`: more than 20 ids failed (`RERUN_MAX_IDS`). The flake nights of 11-09 to 11-28 had 3 to
+    11; the 11-08 night that died red had 73.
+  - `no-time`: the suite left under a minute of its cap. The re-run gets 30 minutes
+    (`RERUN_BUDGET_MIN`) or what the suite left of `--timeout-min`, whichever is less, so the whole run
+    still fits the task limit ("The time budget"). One id gets at most 15 minutes (`RERUN_PER_ID_MIN`).
+    An id the budget ran out on stays failed (`rerun.not_run`).
+  - `no-names`: the suite failed and no failure has a name, so there is nothing to re-run.
+  - `error`: the re-run itself broke (`rerun.why`). The row is what the first pass wrote.
+
+  A failure that pytest counted and no list names keeps the night red as well (`rerun.unnamed`).
+- **A killed suite gets no re-run.** A `timeout` row is as before. So is an `error` row (pytest exit
+  code 2 or more).
+- **What passing alone cannot tell you.** A test that fails only after a certain neighbour (an order
+  dependence) also passes alone, so it reads as flaky. An id that is in `flaky_ids` most nights is a
+  bug in that test: widen its bound or fix its isolation. To count them over the full runs:
+
+  ```bash
+  py -c "import json,collections as c;n=c.Counter(i for l in open(r'C:\gd\Dream-World-IX\.test-gate\ledger.jsonl',encoding='utf-8') if l.strip().endswith('}') for r in [json.loads(l)] if r.get('mode')=='full' for i in r.get('flaky_ids',[]));print(*n.most_common(15),sep='\n')"
+  ```
+- Proven 2026-11-28 with three narrowed runs on stub suites (rows in `ledger.jsonl`, `mode: narrowed`).
+  A suite whose two failures pass alone read `flaky`, with both in `flaky_ids`. The same suite plus one
+  test that always fails read `red`, with that one id in `failed_ids` and the other two in `flaky_ids`.
+  A suite with a hanging test at `--timeout-min 0.75` read `timeout`, with its failure and its setup
+  error named and no re-run. With the re-run call removed from `main()`, the first suite read `red`.
+  To re-check: a stub test that fails in a crowd and passes alone is
+  `assert len(request.session.items) == 1`; run it with
+  `--pytest-args "<stub dir>/test_x.py" --workers 2` (forward slashes in the path).
 
 ## The time budget
 
@@ -110,6 +200,11 @@ Task Scheduler kills the task at its **4 h** `ExecutionTimeLimit`. That kill ski
 `DEFAULT_TIMEOUT_MIN` (225) + `PRESUITE_BUDGET_MIN` (15) ≤ `TASK_LIMIT_MIN` (240), and a test pins
 this. `--register-task` reads the same constant. To raise the cap, raise `TASK_LIMIT_MIN` too, merge,
 and re-register. A run started by hand is not under the limit; the gate warns when the two disagree.
+
+**The alone re-run is paid out of the suite's cap, not on top of it.** Its budget is 30 minutes or
+what the suite left of `--timeout-min`, whichever is less (`rerun_budget_s`; a test pins it). The
+11-28 suite took 142 of its 225 minutes, so the re-run had its full 30; that night's five flaky ids
+take about 350 s alone. A suite that runs to its cap leaves no re-run and stays red.
 
 **Why 225, from the ledger (all `-n 6`):**
 
@@ -194,15 +289,38 @@ half the busiest worker's queue.
   `test_worldview3d.py::test_gpu_matches_the_committed_bench_cameras`, read 0 tris: it reads Path D's
   disc-9 bench from the install, and `FF9CustomMap-world` has held only `Disc1` and `Disc4` since
   11-08 16:00.
+- **The 11-10 to 11-20 reds were load flakes too, with no merge to blame.** All 11 nights ran the same
+  sha (`ea72ef8b`) and a different set went red each night, so no merge could be the cause. Triaged
+  11-27 on clean master `2c845c38`. The 11-20 ledger's 3 reds and the 3 other co-op reds from a full run
+  that day were re-run alone, and 22 of 23 runs passed. The one red was `test_a_cold_return_at_the_spawn_still_reds_place`'s camera row, read
+  0.048 deg against a 0.05 tolerance. The only test red every night, `test_s166t2_the_duo_walks_on_distance_*`,
+  passes alone. Under load its walk stops at 20.8-24.8 u, which clears the row's own floor of 20 but misses
+  the test's tighter "stops at 25" bound. The scheduled task was found **Disabled** after its 11-20 run, so
+  `latest.json` stays red and stale until it is re-enabled.
+- **The 11-28 reds were one stale generated file plus five load flakes.** The first run since 11-20 covered 24
+  merges (`ea72ef8b`..`7452552d`). `test_tutorial_system.py::test_form_inventory_is_fresh_against_the_live_specs`
+  was real: `editor/forms.py` gained the footstep fields (`1365f57a`) and the `[[surface]]` form (`0700489c`), and
+  neither merge re-ran `py docsite/uiharvest.py`. Regenerated in `480bf218`. **A change to `forms.py` re-runs the
+  harvester before it merges**; no domain test file catches it, only the docsite one. The other five each passed
+  alone 3 of 3 on `7452552d` in the gate worktree: the two `test_s166b_w3b_a_role_flip_*` cases (a 10 s landing wait
+  on a test that takes 8.5 s alone; also red on 11-09, 11-10 and 11-15), `test_s166t2_roam_old_on_a0b_and_the_seam_fault`,
+  `test_o4_drive_paced_policy_lands_in_its_band` (raw 78 against a band floor of 79) and
+  `test_music_is_judged_on_the_sound_instances_through_each_legs_own_call_site[held]`.
 
 **On red — whose job is the fix?** The gate only detects; the responsibility rule is
 **first-reader triages**: the first session of the day that reads a red ledger must triage
 *before doing anything else on master* — triage is not optional and not deferrable to "someone
 else," because a red that everyone skips silently becomes the ambient state.
 
-1. Re-run the failing test on clean master. Still red with no local changes → suspect
-   *deployed-state* preconditions (the shared mod folders another session wiped; see
-   `project-ff9-test-suite-perf` §DEPLOYED-STATE) before suspecting any merge.
+A **`flaky`** ledger asks nothing of the first reader: every failure passed when the gate re-ran it
+alone. Triage starts at `red` (and at every other non-green result).
+
+1. Read `failed_ids` / `error_ids` in the row. On a `red` row the gate has already re-run each of them
+   alone on the same commit, and they did not pass, so they are not load flakes. Leave `flaky_ids`
+   alone: those passed. If the row has `rerun.skipped` there was no re-run (too many failures, or no
+   time left), so re-run the failing test on clean master yourself first. A test that fails alone
+   with no local changes → suspect *deployed-state* preconditions (the shared mod folders another
+   session wiped; see `project-ff9-test-suite-perf` §DEPLOYED-STATE) before suspecting any merge.
 2. Genuinely red → bisect yesterday's merges with the failing file only (each was a small branch
    that already passed its targeted tests — this is minutes, not hours).
 3. Culprit found → **fix it if small or in your domain; otherwise REVERT the culprit merge on
@@ -218,7 +336,9 @@ that keeps red from being nobody's problem.
 
 CLAUDE.md telling sessions to read the ledger is advisory; the hook makes it automatic at the one
 moment it matters. `.git/hooks/post-merge` in the **main repo** prints the gate state after every
-merge **into master** (a loud multi-line banner when not green, a one-liner when green) — the text
+merge **into master** (a one-liner when green; a one-liner naming the count when `flaky`; a loud
+multi-line banner for every other result, which says whether the gate re-ran the failures alone
+and how many passed) — the text
 lands in the merging session's command output, so no session can merge without seeing it. Hooks
 live in the shared `.git`, so every worktree and account inherits it with zero per-session setup.
 It is warning-only by design: a fast-forward merge (the common case here) fires no blockable hook,
@@ -243,6 +363,8 @@ if [ ! -f "$ledger" ]; then
 fi
 result=$(sed -n 's/.*"result": *"\([^"]*\)".*/\1/p' "$ledger" | head -1)
 stamp=$(sed -n 's/.*"timestamp": *"\([^"]*\)".*/\1/p' "$ledger" | head -1)
+# how many of the full run's failures PASSED when the gate re-ran them alone (absent: no re-run)
+flaky=$(sed -n 's/.*"flaky_count": *\([0-9][0-9]*\).*/\1/p' "$ledger" | head -1)
 # A green VERDICT decays: if the scheduled task silently dies (logged out at 04:00 for days,
 # task disabled by an update), latest.json stays green forever and every merge reads
 # yesterday's suite as today's. GNU date (Git Bash) parses the ISO stamp; if it cannot,
@@ -269,6 +391,10 @@ case "$result" in
     green)
         echo "[test-gate] last nightly gate: green ($stamp)"
         ;;
+    flaky)
+        # every failure of the full run passed when the gate re-ran it ALONE: load flakes, not a red
+        echo "[test-gate] last nightly gate: flaky ($stamp) -- ${flaky:-?} test(s) failed in the full run and passed re-run alone; no triage owed (flaky_ids in $ledger)"
+        ;;
     smoke-ok)
         # a legacy latest.json only -- smoke runs no longer write the verdict file
         echo "[test-gate] last ledger entry is smoke-ok ($stamp) -- provisioning only, the SUITE HAS NOT RUN"
@@ -279,10 +405,27 @@ case "$result" in
 !! [test-gate] THE NIGHTLY GATE IS NOT GREEN: result=$result ($stamp)
 !! You just merged into master on top of a failing/unknown suite state.
 !! PROTOCOL (CLAUDE.md / tools/nightly_gate.md) -- TRIAGE BEFORE ANY
-!! FURTHER MASTER WORK: re-run the failing file on clean master (rules
-!! out deployed-state false reds), bisect yesterday's merges with that
-!! file, fix if small/in-domain, otherwise REVERT the culprit merge and
-!! report. Never build on a red master silently.
+!! FURTHER MASTER WORK.
+EOF
+        # flaky_count is in the row only when the gate really re-ran the failures alone. A capped
+        # night (rerun.skipped), a killed suite, and a row an older script wrote have none.
+        if [ -n "$flaky" ]; then
+            cat <<EOF
+!! The gate RE-RAN each failure alone: what is left in failed_ids /
+!! error_ids did not pass alone, so it is not a load flake. $flaky other
+!! failure(s) did pass alone (flaky_ids): not yours to triage.
+EOF
+        else
+            cat <<EOF
+!! Nothing in this row was re-run alone (no flaky_count): if it names
+!! failed tests, re-run one on clean master first -- it may be a load
+!! flake.
+EOF
+        fi
+        cat <<EOF
+!! Rule out a deployed-state false red, bisect yesterday's merges with
+!! the failing file, fix if small/in-domain, otherwise REVERT the
+!! culprit merge and report. Never build on a red master silently.
 !! Ledger: $ledger
 !! =====================================================================
 EOF
@@ -338,16 +481,19 @@ Everything is idempotent; re-running any step is safe.
   `--workers`' or `DEFAULT_DIST`'s default in the script and merge; the gate picks it up the next
   night. A narrowed run can pass its own `--dist` in `--pytest-args`; the last one wins. Falls back to
   serial automatically if xdist is missing.
+- **Re-run caps:** `RERUN_MAX_IDS` (20), `RERUN_BUDGET_MIN` (30) and `RERUN_PER_ID_MIN` (15) in the
+  script. Raise the id cap only from the ledger: read how many ids the flake nights really have. Do
+  not raise it to turn one red night flaky.
 - **Collect floor:** self-maintaining since Lane C (2026-08-23): the effective floor is 98% of the
-  last full green's own `collected` (the ledger is the baseline), with the static `--collect-floor`
-  as the bootstrap bound. The old rule here ("raise the default as the suite grows") was never
+  last full clean run's own `collected` (the ledger is the baseline; clean is `green` or `flaky`),
+  with the static `--collect-floor` as the bootstrap bound. The old rule here ("raise the default as the suite grows") was never
   executed and the fixed floor rotted to 77% of collection — do not reintroduce a manual number.
   A **deliberate** suite shrink beyond 2% will abort `collect-short`; run once with
   `--no-dynamic-floor` and say why in the merge message.
 - **Skip ceiling** (`--skip-ceiling`, default 48 — audit rec 18): the floor is structurally BLIND
   to a module-level `skipif`, which still *collects* the family it silences — 56 coastmorph tests
-  skipping en masse would read as a green ledger. A green run whose `skipped` exceeds the ceiling
-  gets the verdict `skip-long` (rc 1), which trips the standing RED-LEDGER-TRIAGE rule.
+  skipping en masse would read as a green ledger. A green or flaky run whose `skipped` exceeds the
+  ceiling gets the verdict `skip-long` (rc 1), which trips the standing RED-LEDGER-TRIAGE rule.
   **The ceiling is the baseline `skipped` plus 16 of headroom**, so fixture-gated churn has room
   while any silenced family of 17 or more trips it. It was first seeded at 32 (~2× the 16 skips of
   2026-08-04) and re-seeded to 48 on 2026-11-09, when the baseline had reached 32: 31 skips outside
@@ -365,9 +511,9 @@ Everything is idempotent; re-running any step is safe.
   the ledger to `skip-long` (state restored after).
 - **Lint ratchet** (`--no-lint-ratchet` to bypass for one run): `ruff check --select F` (pyflakes
   only — undefined names, unused imports/variables; style rules stay off, see `[tool.ruff]` in
-  `ff9mapkit/pyproject.toml`) over the package, recorded as `ruff_f` in every run. A green full run
-  whose count EXCEEDS the last full green's gets the verdict `lint-up` (rc 1) and trips the
-  RED-LEDGER-TRIAGE rule. The count is a ratchet, not a bar: the ~109 findings it was seeded with are
+  `ff9mapkit/pyproject.toml`) over the package, recorded as `ruff_f` in every run. A green or flaky
+  full run whose count EXCEEDS the last full clean run's gets the verdict `lint-up` (rc 1) and trips
+  the RED-LEDGER-TRIAGE rule. The count is a ratchet, not a bar: the ~109 findings it was seeded with are
   frozen, not a to-do list, and every fix lowers the baseline for free. ruff absent → measured as
   nothing and skipped, never red (the `[dev]` extra installs it).
 - **Paths:** env overrides `FF9_MAIN_REPO` and `FF9_GATE_WORKTREE` (set them in the task's action
@@ -380,6 +526,22 @@ Everything is idempotent; re-running any step is safe.
 - **No ledger entry this morning** → the task didn't run. It runs with your interactive login
   token: if you were fully **logged out** (not just locked/asleep) at 04:00 it cannot start.
   `-StartWhenAvailable` re-runs it on the next login/wake. Check Task Scheduler → task history.
+- **`flaky`** → nothing to triage: every failure of the full run passed when re-run alone. Read
+  `flaky_ids` only to see whether the same test is there most nights; that test needs a wider bound
+  or better isolation ("A failure is re-run alone before the verdict" has the counting one-liner).
+- **`red` with `rerun.skipped`** → the failures were NOT re-run, so some may still be load flakes.
+  `over-cap` means more than 20 failed: look for one shared cause (a broken import, a wiped mod
+  folder) before reading them one by one. `no-time` means the suite ran close to its cap: read
+  "The time budget". `no-names` means the results log and pytest's short summary are both missing:
+  read the suite log. `error` means the re-run code itself raised: `rerun.why` has the exception, and
+  that is a gate bug to fix.
+- **`red` with `rerun.never_ran`** → part of the suite did not run: pytest exited before every
+  collected test reached an outcome. Look for crashed workers in the suite log (`worker 'gw3' crashed`)
+  and fix that first. The ids that passed alone are still in `flaky_ids`.
+- **`red`, and the test passes when you run it** → read its block in the row's `rerun_log` first. The
+  gate ran it alone on the same commit and it did not pass there. A test that failed alone at 06:00
+  and passes for you is either a deployed-state red (the mod folders changed since) or a test that
+  flakes with no load at all; say which in the triage note.
 - **`collect-short`** → provisioning regressed (a new gitignored asset class, like the
   stolen-ember sidecars were). Run `--smoke`, read its log; usually `extract-templates` in the
   gate worktree fixes it. Do **not** lower the floor to make it pass.

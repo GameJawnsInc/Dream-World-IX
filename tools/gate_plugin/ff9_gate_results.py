@@ -13,12 +13,14 @@ but only the CONTROLLER writes: it receives every worker's reports through ``pyt
 owns the file and lines never interleave. Without ``--gate-results`` the plugin is inert.
 
 Record shapes (``nightly_gate.parse_results`` is the reader):
-  {"ev": "start", "pid": 123, "workers": 6}
+  {"ev": "start", "pid": 123, "workers": 6, "rootdir": "C:\\gd\\ff9-test-gate"}
+      rootdir = what every node id below is relative to; the gate needs it to re-run a failed id ALONE
   {"id": "<nodeid>", "w": "call", "o": "passed", "d": 1.23, "s": 0.04, "wk": "gw3"}
       w = the phase (setup/call/teardown, or "???" for an xdist worker crash); o = that report's outcome, with xfail
       folded in (xfailed / xpassed); d = its duration; s = the setup time already spent on this test (call rows only)
   {"id": "<nodeid>", "w": "collect", "o": "failed"}     a collection error
-  {"ev": "finish", "exitstatus": 1}                     ABSENT after a kill -- that absence is how the reader knows
+  {"ev": "finish", "exitstatus": 1, "collected": 17787} ABSENT after a kill -- that absence is how the reader knows.
+      collected = how many tests this session collected; fewer outcomes than that means part of the suite never ran
 """
 from __future__ import annotations
 
@@ -40,10 +42,10 @@ def _is_worker(config) -> bool:
 
 
 class GateResults:
-    def __init__(self, path: str, workers: int):
+    def __init__(self, path: str, workers: int, rootdir: str = ""):
         self.fh = open(path, "a", encoding="utf-8", buffering=1)
         self._setup = {}
-        self.write({"ev": "start", "pid": os.getpid(), "workers": workers})
+        self.write({"ev": "start", "pid": os.getpid(), "workers": workers, "rootdir": rootdir})
 
     def write(self, rec: dict) -> None:
         self.fh.write(json.dumps(rec) + "\n")
@@ -75,7 +77,10 @@ class GateResults:
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session, exitstatus):
-        self.write({"ev": "finish", "exitstatus": int(exitstatus)})
+        # how many tests THIS session collected (under xdist the controller's count of the workers' collection): the
+        # gate compares it with how many reached an outcome, because xdist can stop early and still exit 1
+        self.write({"ev": "finish", "exitstatus": int(exitstatus),
+                    "collected": int(getattr(session, "testscollected", 0) or 0)})
         self.fh.close()
 
 
@@ -84,4 +89,5 @@ def pytest_configure(config):
     if not path or _is_worker(config):
         return
     workers = getattr(config.option, "numprocesses", None) or 0
-    config.pluginmanager.register(GateResults(path, workers if isinstance(workers, int) else 0), "ff9-gate-results")
+    config.pluginmanager.register(
+        GateResults(path, workers if isinstance(workers, int) else 0, str(config.rootpath)), "ff9-gate-results")

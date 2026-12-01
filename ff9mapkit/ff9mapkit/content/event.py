@@ -402,6 +402,12 @@ def inject_events(data, events, *, flag_class=EVENT_FLAG_CLASS, spawn_wait_n: in
     sign). Its body omits the tread movement gate (the press proves control -- the zone-[[choice]]
     action shape, in-game proven).
 
+    A spec with ``"retire_flag": N`` (a one-shot lever) defines its quad only while flag N is clear -- a solved
+    puzzle stops creating its trigger on later visits, as stock does -- its "!" companion returns once N is set, and a
+    locked PRESS body that leaves N set ends with ``TerminateEntry(255)`` after its EnableMove, so the spent zone (and the
+    engine's own Steam "!" over any talkable quad) is gone the moment it is pulled -- the zone-[[choice]] lever's shape
+    (commit 1f7789bcb).
+
     A spec with ``"lock": True`` holds player control for the body (stock's talk-handler law -- see
     :func:`lock_bracket`; ``"lock_menu"`` adds the DisableMenu pair). On a PRESS spec the bracket
     wraps the body inline (a tag-3 body is a normal thread). On a TREAD spec the body CANNOT run
@@ -418,22 +424,40 @@ def inject_events(data, events, *, flag_class=EVENT_FLAG_CLASS, spawn_wait_n: in
     for ev in events:
         action = bool(ev.get("action"))
         body = ev["body"]
+        retire = ev.get("retire_flag")
         if ev.get("lock"):
             menu = bool(ev.get("lock_menu"))
             if action:
                 body = lock_bracket(body, menu=menu)
+                if retire is not None:          # spent: end the region AFTER EnableMove (the player keeps control) --
+                    body += _region.if_block(   # its quad and its talkable tag 3 go, so the engine's own "!" goes too
+                        _region.cond_truthy(flag_class, int(retire)), opcodes.terminate_entry(255))
             else:
                 from .ladder import find_player_entry
                 pe = find_player_entry(EbScript.from_bytes(out))
                 out = edit.add_function(out, pe, lock_tag, bytes(body) + opcodes.RETURN)
                 body = locked_dispatch(lock_tag, menu=menu)
                 lock_tag += 1
-        rb = event_range_body(body, ev.get("once_flag"), flag_class,
-                              ev.get("requires_flag"), ev.get("requires_set", True),
-                              space_item=ev.get("space_item"), movement_gate=not action)
+        if retire is not None and action:
+            # a press that finds the flag ALREADY set (another option pulled it) ends the region there and then --
+            # a bare `return` would leave the talkable quad, and the engine's "!", for the rest of the visit
+            rb = (_region.if_block(_region.cond_truthy(flag_class, int(retire)),
+                                   opcodes.terminate_entry(255) + opcodes.RETURN)
+                  + event_range_body(body, ev.get("once_flag"), flag_class, None, True,
+                                     space_item=ev.get("space_item"), movement_gate=False))
+        else:
+            rb = event_range_body(body, ev.get("once_flag"), flag_class,
+                                  ev.get("requires_flag"), ev.get("requires_set", True),
+                                  space_item=ev.get("space_item"), movement_gate=not action)
+        # a solved one-shot stops creating its quad (stock rule: InitRegion gated on the flag) and drops its "!" the
+        init_body = bubble_gate = None          # moment the flag is set
+        if retire is not None:
+            init_body = _region.gated_set_region(ev["zone"], flag_class, int(retire))
+            bubble_gate = _region.if_block(_region.cond_truthy(flag_class, int(retire)), opcodes.RETURN)
         out, slot = _region.inject_region(out, ev["zone"], rb, activate=False,
                                           tag=(_region.INTERACT_TAG if action else _region.RANGE_TAG),
                                           bubble=action and bool(ev.get("bubble")),
+                                          bubble_gate=bubble_gate or b"", init_body=init_body,
                                           reserve_party_band=reserve_party_band)
         region_slots.append(slot)
 

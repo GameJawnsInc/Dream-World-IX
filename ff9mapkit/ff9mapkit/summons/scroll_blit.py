@@ -22,8 +22,10 @@ as seven loose integers, so it yields PER-CELL verdicts -- and it was never in t
 THE MEASUREMENT (tier-r ADDENDUM 10, ``drmove_cells.py``): **59 containers, 167 sites, 0 excluded**
 (every period folded -- a complete static picture), against 198 editable scenery cells: **20 containers
 / 88 cells are DESTINATIONS** and 19 / 82 are SOURCES. Independently, running the plugin headless on
-ef407 executed **252 DR_MOVE blits into (704,384) from (704,256) over native frames 85-211** -- the
-static site is the one that runs (``studies/custom-summons/headless/``, its census row for ef407).
+ef407 executed **252 DR_MOVE blits into (704,384) from (704,256) over frames 66-192 of a player's cast**
+-- the static site is the one that runs (``studies/custom-summons/headless/``, its census row for ef407;
+the frames are the cast's own since the host sends the SFXRework request, and were quoted 19 late,
+85-211, before it did).
 
 WHAT IT DOES NOT ESTABLISH -- and why the refusal has a key: **reachability per cast.** A blit rewrites
 its band only while it runs, and these are static sites: the table does not know when a cast draws a
@@ -139,9 +141,15 @@ ALL_CONTAINERS = 63
 #: routine adds ef226 and ef509's x448_y384 + x512_y384 -- the open gap -- and ef038's x512_y384 +
 #: x576_y384, which its program-VRAM write already refused; each of the six is both a destination
 #: and a source, its top 64 lines rewritten from its own or its neighbour's bottom 64.)
-EDIT_SURFACE_CELLS = 208
-DEST_CONTAINERS, DEST_CELLS = 22, 94
-SOURCE_CONTAINERS, SOURCE_CELLS = 21, 88
+#:
+#: ★ RE-DERIVED 2026-11-29, when the default surface gained the multi-part records' readers
+#: (``repaint.EDIT_CHANNELS``' ``"so-part"``): 208 / 22, 94 / 21, 88 became 237 / 24, 100 / 24, 92 --
+#: 29 more editable cells in these containers, six of them destinations and four sources.  The sites
+#: did not move; the surface they are held against did.  The op-144-alone figures quoted above and in
+#: the module docstring are the surface as it stood when they were measured.
+EDIT_SURFACE_CELLS = 237
+DEST_CONTAINERS, DEST_CELLS = 24, 100
+SOURCE_CONTAINERS, SOURCE_CELLS = 24, 92
 #: the PSX VRAM, in halfwords x lines -- what the hardware's fit predicate is stated against.
 VRAM_W, VRAM_H = 1024, 512
 #: one census page-cell: 64 halfwords x 128 lines (``reskin.PAGE_CELL_W`` / ``PAGE_CELL_LINES``; the
@@ -189,9 +197,9 @@ _TILE_ROWS = (
     (95, 576, 384, 16, 64, 720, 256, 4), (95, 576, 384, 16, 64, 720, 320, 4),
     (95, 576, 384, 16, 64, 736, 256, 4), (95, 576, 384, 16, 64, 736, 320, 4),
     (95, 576, 384, 16, 64, 752, 256, 4), (95, 576, 384, 16, 64, 752, 320, 4),
-    (131, 704, 384, 64, 64, 640, 256, 1), (131, 704, 384, 64, 64, 640, 320, 3),
-    (131, 704, 384, 64, 64, 640, 384, 3), (131, 704, 384, 64, 64, 704, 256, 2),
-    (131, 704, 384, 64, 64, 704, 320, 3), (222, 576, 384, 16, 64, 576, 448, 4),
+    (131, 704, 384, 64, 64, 640, 256, 6), (131, 704, 384, 64, 64, 640, 320, 7),
+    (131, 704, 384, 64, 64, 640, 384, 7), (131, 704, 384, 64, 64, 704, 256, 2),
+    (131, 704, 384, 64, 64, 704, 320, 7), (222, 576, 384, 16, 64, 576, 448, 4),
     (222, 576, 384, 16, 64, 592, 384, 5), (222, 576, 384, 16, 64, 592, 448, 4),
     (222, 576, 384, 16, 64, 608, 384, 6), (222, 576, 384, 16, 64, 608, 448, 4),
     (222, 576, 384, 16, 64, 624, 384, 6), (222, 576, 384, 16, 64, 624, 448, 4),
@@ -580,13 +588,13 @@ MEASUREMENT = (
 #: the one container on which a static site has been seen to EXECUTE.
 EF407_EXECUTED = (
     "ON ef407 THE STATIC SITE IS THE ONE THAT RUNS: the plugin, run headless, executed 252 DR_MOVE "
-    "blits into (704,384) from (704,256) over native frames 85-211")
+    "blits into (704,384) from (704,256) over frames 66-192 of a player's cast")
 
 #: the program scroll's executed record -- the copies that were the headless census's open gap.
 H_EXECUTED = (
-    "THE PROGRAM SCROLL RUNS: headless, ef509's two bands execute over native frames 76-196 and "
-    "ef226's over 321-473 -- the copies the headless census found rewriting four editable cells "
-    "before this table held the routine")
+    "THE PROGRAM SCROLL RUNS: headless, ef509's two bands execute over frames 57-177 of a player's "
+    "cast and ef226's over 321-473 -- the copies the headless census found rewriting four editable "
+    "cells before this table held the routine")
 
 #: what the table does not establish -- the reason the refusal has a key at all -- and what the
 #: in-game record says about it.  The ef211 cast ladder (W6b-SCENERY.md sec 5) read against this

@@ -163,6 +163,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 from . import camera as W
 from . import container as EC
 from . import export
+from . import part_order as PO
 from . import rescore as R
 from . import texanim as TA
 from . import texture as KT
@@ -172,7 +173,8 @@ __all__ = [
     "ReskinError",
     "MOD_SUBPATH", "STAGING_BASE", "LEGACY_STAGING", "staging_root",
     "WHOLE_SET_CEILING", "BLOWOUT_FRACTION", "EF227_NAMES", "ID9_SLOT_BIT", "id9_slot_vram",
-    "SO_MAGIC", "SO_BPP", "MAX_SO_PARTS", "so_record", "NO_CLUT_CELL", "Binding", "Attribution",
+    "SO_MAGIC", "SO_BPP", "MAX_SO_PARTS", "SO_TABLE_ENTRIES", "so_record", "NO_CLUT_CELL", "Binding",
+    "Attribution",
     "attribution",
     "WITNESS_INCUMBENT", "WITNESS_NOVEL", "WITNESS_ALL", "WITNESS_CLASSES",
     "TexAnim", "texanim_region", "assert_region_invariant",
@@ -240,6 +242,11 @@ WHOLE_SET_CEILING = 8192
 #: target 4.7%) a 2x margin while still catching that. Retunable, deliberately: it is the instrument's
 #: sensitivity, and the per-target census prints either way so the number is judged.
 BLOWOUT_FRACTION = 0.10
+
+#: THE LUMINANCE-ORDERING FLOOR: the Spearman rho, between a palette's entries' luminance before and
+#: after the transform, under which a row is refused.  Frozen since the first reskin (the gate every
+#: cast-proven recolour passed); it has no acknowledge key.  Named so the failure can quote it.
+LUMA_RHO_FLOOR = 0.90
 
 #: THE ef227 NAMING OVERLAY -- and nothing but naming. The first version of this lane hard-coded an
 #: English ATTRIBUTION table keyed on BARE VRAM CELLS, which is the most dangerous single-effect-ism
@@ -343,6 +350,17 @@ def _check_witness(witness: str) -> str:
 #: be mistaken for the measurement.
 MAX_SO_PARTS = 15
 
+#: ★ A MEASUREMENT, NOT A BOUND: THE EFFECT PLUGIN'S PER-MODEL BINDING TABLE HOLDS SIX ENTRIES.  A
+#: face's part byte indexes the record's arrays, and part bytes 0..5 reach them.  The corpus has one
+#: record longer than that (ef130 ``0x29cf8``, ``P = 7``): with a marker CLUT word on every entry and
+#: every part byte forced to 6, its faces drew with tpage 1 / CLUT 0 -- none of the record's entries
+#: (2026-11-29, ``studies/custom-summons/tier-w/SO-ORDER.md`` section 5.4; the draw census agrees: no
+#: draw of ef130 reads through the palette entry 6 names, on any roll).  So an entry at this index or
+#: above is stored in the record and BINDS NOTHING, and :func:`attribution` does not hand it out as a
+#: binding -- at every scope, because this is what the bytes do, not a reading an author chooses.
+#: The value is owned by the measurement's cache (:data:`ff9mapkit.summons.part_order.TABLE_ENTRIES`).
+SO_TABLE_ENTRIES = PO.TABLE_ENTRIES
+
 
 def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
     """The ``8 + 8P``-byte binding record that immediately precedes a non-creature GEOM block.
@@ -395,17 +413,19 @@ def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
     unsafe**, so a ``P == 0`` record returns a dict with ``parts == []`` and NO ``tpage``/``clut``
     keys -- exactly the old 8-byte shape plus the three new keys.
 
-    ⚠ **THE ARITY IS MEASURED TWICE; THE ORDER IS NOT, AND THIS READER SHIPS ONLY THE ARITY.** The
-    array is *"selected by the primitive's ``part`` byte"*, which states an arity **and** an order.
-    The arity is corroborated from outside the header twice (the part-byte range test: 0 of 502
-    records has ``max(part) >= P``, and stride 8 would over-run on 126/126; the CLUT-arity test:
-    264/264 against a 16.2% random floor and a 53.3% ambient). **The order is corroborated by
-    nothing** -- the best available discriminator scores identity 63.3% / reversed 56.0% / random
-    permutations 59.4%, ~0.9 sigma above chance. **No kit verdict may map a part INDEX to an array
-    ENTRY.** Every consumer treats ``parts`` as a **SET**. A reason string may name the record offset
-    and the slot index as *identification*; it may not assert that part *k* draws with entry *k*.
-    Carried as the quotable call-sited constant
-    :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED` -- *a law in a docstring is a wish.*
+    ⚠ **THE ARITY IS MEASURED TWICE AND THE ORDER ONCE, AND THIS READER SPENDS NEITHER.** The array
+    is *"selected by the primitive's ``part`` byte"*, which states an arity **and** an order. The
+    arity is corroborated from outside the header twice (the part-byte range test: 0 of 502 records
+    has ``max(part) >= P``, and stride 8 would over-run on 126/126; the CLUT-arity test: 264/264
+    against a 16.2% random floor and a 53.3% ambient). **The order was measured on 2026-11-29** by
+    intervention through the effect plugin: part *k* draws with entry *k*, on 286 of the 287 entries
+    of the 117 multi-part records the plugin draws (:mod:`ff9mapkit.summons.part_order`). This reader
+    returns the array as it is stored and says nothing about which face takes which entry. **Every
+    consumer in THIS module treats ``parts`` as a SET**, and a reason string names the record offset
+    and the slot index as *identification*. The order is spent at one place, behind the measured
+    table: :func:`ff9mapkit.summons.repaint.part_models`, on the edit surface. The channel-A sites
+    quote :data:`ff9mapkit.summons.depth_attribution.ORDER_CLAUSE` -- *a law in a docstring is a
+    wish.*
 
     ``tpage`` / ``clut`` remain as a **COMPATIBILITY VIEW of entry 0** (absent at ``P == 0``), which
     keeps the 340/340 slot-0 rung assertable as a live containment check. Read them on an
@@ -420,9 +440,9 @@ def so_record(blob: bytes, geom_base: int) -> Optional[dict]:
     on ONE container -- baked into the submitted primitive and absent from the stored UV pool, so
     ``u``/``v`` here remain the UNDISPLACED coordinates. The kit still models nothing with it and
     DISCLOSES it (:data:`ff9mapkit.summons.depth_attribution.U_DISPLACEMENT_CAVEAT`). ⚠ That read
-    settles POSITION-WITHIN-A-PAIR, not array ORDER: it says nothing about mapping entry *k* to part
-    *k*, so ``ORDER_UNMEASURED`` above is untouched by it. ``P == 0`` yields ``[]``, so the P = 0
-    invariant above is untouched too.
+    settled POSITION-WITHIN-A-PAIR, not array ORDER; mapping entry *k* to part *k* was a separate
+    measurement (the order clause above). ``P == 0`` yields ``[]``, so the P = 0 invariant above is
+    untouched too.
 
     Returns ``{at, len, textured, nparts, witness, parts, second, [tpage, clut]}``; see
     :data:`WITNESS_INCUMBENT` / :data:`WITNESS_NOVEL` for what ``witness`` decides.
@@ -465,10 +485,10 @@ class Binding:
 
     ★ **ONE ENTRY OF AN ARRAY, since W6b-3.** An ``so`` record carries ``P`` ``(tpage, clut)`` pairs,
     so one GEOM model can contribute more than one ``Binding``. :attr:`slot` says which entry this
-    came out of and :attr:`record_at` says which record -- both **IDENTIFICATION ONLY**. Neither is
-    an ordering claim: the array's ARITY is measured twice and its ORDER by nothing
-    (:func:`so_record`'s order clause / :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`),
-    so no verdict in this kit may map a primitive's ``part`` byte to array entry ``k``.
+    came out of and :attr:`record_at` says which record -- both **IDENTIFICATION ONLY** to every
+    consumer in this module. The array's ORDER is measured (part byte ``k`` draws with entry ``k``:
+    :mod:`ff9mapkit.summons.part_order`), and that mapping is spent by exactly one consumer,
+    :func:`ff9mapkit.summons.repaint.part_models`, behind the table of records it was measured on.
     """
     geom: int
     #: WHICH ENTRY of the record's binding array -- **identification, never an order**. Always 0 on
@@ -497,12 +517,16 @@ class Binding:
         """This binding's own second-array pair -- or ``None`` where the ORDER would have to be assumed.
 
         ★ **THE ORDER LAW, ENFORCED AT THE CALL SITE RATHER THAN ASKED FOR.** Pairing second-array
-        entry *k* with binding slot *k* is exactly the claim
-        :data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED` says nothing corroborates, so
-        this accessor REFUSES TO ANSWER on a NOVEL record instead of indexing into
-        :attr:`second_pairs`. On an INCUMBENT one ``P <= 1``, the array holds exactly one pair, and
-        *"this binding's pair"* is an arity-1 identity rather than an ordering claim -- which is why
-        the disclosure lane is incumbent-only and says so in its own refusal text.
+        entry *k* with binding slot *k* is an ORDER claim, so this accessor REFUSES TO ANSWER on a
+        NOVEL record instead of indexing into :attr:`second_pairs`. On an INCUMBENT one ``P <= 1``,
+        the array holds exactly one pair, and *"this binding's pair"* is an arity-1 identity rather
+        than an ordering claim -- which is why the disclosure lane is incumbent-only and says so in
+        its own refusal text.
+
+        The order IS measured now (:mod:`ff9mapkit.summons.part_order`), and this accessor still
+        declines, on purpose: it has no container to ask the measured table about, and every frozen
+        scope reads it. The pairing is answered by :func:`ff9mapkit.summons.part_order.pair`, which
+        takes the effect and answers only on a record the measurement drew.
         """
         if self.witness != WITNESS_INCUMBENT or not self.second_pairs:
             return None
@@ -545,6 +569,11 @@ class Attribution:
     #: recolour"*, and a completeness that depends on records no kit could read a rung ago is not the
     #: same fact as one the pre-W6b-3 reader already established.
     geom_with_so_novel: int = 0
+    #: ★ THE ENTRIES A RECORD STORES AND NO DRAW GOES THROUGH: those at index
+    #: :data:`SO_TABLE_ENTRIES` or above.  They are NOT in :attr:`bindings`.  They are kept here, in
+    #: the same shape, so a verdict about a palette one of them names can say *"a record names this
+    #: and binds nothing with it"* instead of the false *"no record names this"*.
+    past_table: Tuple[Binding, ...] = ()
 
     @property
     def coverage(self) -> float:
@@ -574,8 +603,12 @@ class Attribution:
         19 corpus containers are in this class and 122 palettes hang on it. Left as a bare boolean,
         :attr:`complete` would silently dissolve ``acknowledge_shared`` on every one of them -- a
         LOOSENING produced by a SAFETY FIX, which is the same class of defect the fix repairs. So the
-        predicate is named, carried into the verdict (``_apply_attribution``'s NOVEL-DEPENDENT
-        branch) and the guard stays ARMED until an owner ratifies the release.
+        predicate is named and carried into the verdict (``_apply_attribution``'s NOVEL-DEPENDENT
+        branch), and W6b-3i held the guard ARMED on all 122 until the reading was seen in game.
+
+        ★ **RELEASED 2026-11-28, on a cast and the owner's word** (:data:`_NOVEL_DEPENDENT_CAVEAT` is
+        the record and its limits). The predicate stays, and so does the verdict's name: the 122 are
+        still a class of their own, countable, whose reason says what their release rests on.
         """
         return (self.complete and self.geom_with_so_novel > 0
                 and self.geom_with_so - self.geom_with_so_novel < self.geom_total)
@@ -589,6 +622,12 @@ class Attribution:
         would be a law living in a docstring.
         """
         return [b for b in self.bindings
+                if not b.direct and b.cell == cell and b.entries == entries]
+
+    def named_past_table(self, cell: Tuple[int, int], entries: int) -> List[Binding]:
+        """The entries past the plugin's table that NAME a palette -- identification for a reason
+        string, never binders (:attr:`past_table`)."""
+        return [b for b in self.past_table
                 if not b.direct and b.cell == cell and b.entries == entries]
 
 
@@ -625,6 +664,13 @@ def attribution(blob: bytes, include_direct: bool = False,
     ⚠ ``coverage`` / ``geom_with_so`` / ``geom_total`` / ``complete`` stay **per-GEOM-BLOCK counters**
     and are never re-based on slots -- a multi-part record is ONE block's coverage however many
     entries it carries, and a ``P == 0`` record is still a record (:func:`so_record`'s P=0 invariant).
+
+    ★ **AN ENTRY PAST THE PLUGIN'S TABLE IS NOT A BINDING** (:data:`SO_TABLE_ENTRIES`, 2026-11-29).
+    It goes to :attr:`Attribution.past_table` and to no consumer's binding list. The record is still
+    a record and still counts toward coverage: the model's other faces are drawn through its other
+    entries. One corpus entry is in this class (ef130 record ``0x29cf8`` entry 6), and taking it out
+    moved one verdict in the corpus -- a palette that read ``DERIVED PRIVATE`` on a binding no draw
+    goes through -- and no texel surface at any scope.
     """
     _check_witness(witness)
     mp = EC.creature_package(blob)
@@ -643,6 +689,7 @@ def attribution(blob: bytes, include_direct: bool = False,
         return -1
 
     binds: List[Binding] = []
+    past: List[Binding] = []
     total = with_so = with_so_novel = 0
     for g in EC.scan_geom(blob):
         if creature_geom is not None and g.base == creature_geom:
@@ -674,19 +721,23 @@ def attribution(blob: bytes, include_direct: bool = False,
                           # per-slot pick -- the pick is `Binding.mover`, which answers only where
                           # `P <= 1` makes it arity-1 rather than an order claim.
                           second_pairs=tuple(rec["second"]))
+            # ★ THE TABLE'S END, AT THE ONE PLACE A BINDING IS MINTED.  An entry the part byte cannot
+            # reach is built exactly like its neighbours and filed apart, so nothing downstream has
+            # to remember to ask.
+            sink = binds if k < SO_TABLE_ENTRIES else past
             if bpp == 15:                                    # direct colour: no palette to bind
                 if not include_direct:
                     continue
-                binds.append(Binding(bpp=15, clut_word=cw or 0, cell=NO_CLUT_CELL, entries=0,
-                                     **common))
+                sink.append(Binding(bpp=15, clut_word=cw or 0, cell=NO_CLUT_CELL, entries=0,
+                                    **common))
                 continue
             if not cw:                                       # an indexed slot naming no CLUT word
                 continue
-            binds.append(Binding(bpp=bpp, clut_word=cw, cell=clut_word_xy(cw),
-                                 entries=16 if bpp == 4 else 256, **common))
+            sink.append(Binding(bpp=bpp, clut_word=cw, cell=clut_word_xy(cw),
+                                entries=16 if bpp == 4 else 256, **common))
     return Attribution(bindings=binds, geom_total=total, geom_with_so=with_so,
                        include_direct=include_direct, witness=witness,
-                       geom_with_so_novel=with_so_novel)
+                       geom_with_so_novel=with_so_novel, past_table=tuple(past))
 
 
 # ============================================================ (1b) THE TEXANIM REGION -- MEASURED
@@ -1066,12 +1117,37 @@ def creature_palettes(blob: bytes) -> Tuple[Optional[Span], List[Palette], str]:
 
 #: what a NOVEL-DEPENDENT completeness verdict has to say out loud, in one quotable place -- W6b-3's
 #: coverage flip is a LOOSENING produced by a SAFETY FIX, and a loosening nobody states is a leak.
+#: W6b-3i shipped it ARMED ("nothing about the multi-part reading is in-game").  This is the record
+#: the release was taken on, and what that record does NOT cover -- it rides in the reason string, so
+#: an author who recolours one of these palettes reads the evidence and its limits in the same place.
+#: Study record: ``studies/custom-summons/tier-w/PLAN.md``, the W6b-3i bullet, "DECISION (1)".
 _NOVEL_DEPENDENT_CAVEAT = (
-    "NOTHING ABOUT THE MULTI-PART READING IS IN-GAME: its ghost-layer prediction scored 0 hits, 4 "
-    "misses and 2 vacuous passes over six named cells, and BINDING-IS-NOT-A-DRAW plus THE DEPTH "
-    "COROLLARY apply in full.  So `acknowledge_shared` stays ARMED here rather than being dissolved "
-    "by a coverage figure that rests on records no kit could read a rung ago.  UPGRADE PATH: an "
-    "owner-ratified release, or a cast that puts one of these bindings on screen")
+    "RELEASED 2026-11-28 on a cast and the owner's word, so no `acknowledge_shared` is asked.  THE "
+    "EVIDENCE: one palette of this class was recoloured and cast in game (ef424 "
+    "`pal.s0.x48_y244.e16`) -- one surface changed, the container's multi-part model beside it did "
+    "not, and the probe log paired the CLUT with one page and nothing else.  Headless, re-aiming "
+    "every indexed `so` record entry in all 18 containers of the class moved every model primitive "
+    "to its record's new CLUT and left the readers of all 122 palettes where they were.  ITS LIMITS: "
+    "121 of the 122 were never cast, the headless stage has no battle camera, and 32 of them are "
+    "read by no headless draw at all.  So this verdict says NO GEOM MODEL reads the palette; it does "
+    "not say what does, or that only one thing does")
+
+
+def _past_table_note(dead: Sequence[Binding]) -> str:
+    """What a verdict says of a palette an ``so`` record names only at an entry no draw goes through.
+
+    Empty when there is none. The sentence is the measurement, with the entry named so an author can
+    look it up; it is appended to an UNBOUND verdict and never changes which verdict that is.
+    """
+    if not dead:
+        return ""
+    ids = ", ".join("record %#x entry %d" % (b.record_at, b.slot)
+                    for b in sorted(dead, key=lambda x: (x.geom, x.record_at, x.slot)))
+    return ("  NAMED WITHOUT BEING BOUND: %s name(s) this cell, at index %d or above -- past the effect "
+            "plugin's %d-entry binding table.  Measured 2026-11-29: a face whose part byte is that "
+            "high is drawn with none of its record's entries, so the entry binds nothing and is not "
+            "counted as a model reading this palette"
+            % (ids, SO_TABLE_ENTRIES, SO_TABLE_ENTRIES))
 
 
 def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette]:
@@ -1087,11 +1163,14 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
       table asserted ``shared = False`` here, which is the guard-rail defeated by construction.
     * **bound by no model at COMPLETE coverage** -> ``shared = False``, and the note says the honest
       thing: the header declares it, no GEOM model reads it, so something else (a sprite, a
-      particle) does. ★ **Unless that completeness DEPENDS on W6b-3's multi-part records**, in which
-      case the verdict is ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` and ``shared`` stays
-      **True** -- see :attr:`Attribution.complete_is_novel_dependent`. 19 corpus containers / 122
-      palettes are in that class; releasing them would be a loosening produced by a safety fix, and
-      it awaits owner ratification rather than arriving as a side effect.
+      particle) does. ★ **Where that completeness DEPENDS on W6b-3's multi-part records** the
+      verdict keeps its own name, ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` -- see
+      :attr:`Attribution.complete_is_novel_dependent`. 19 corpus containers / 122 palettes are in
+      that class. W6b-3i shipped them ``shared = True``: releasing them was a loosening produced by
+      a safety fix, and it waited for evidence instead of arriving as a side effect. **Released
+      2026-11-28** (``shared = False``) on a cast of one of them and a headless sweep of all 122,
+      at the owner's word; the reason string carries that record and its limits
+      (:data:`_NOVEL_DEPENDENT_CAVEAT`).
 
     ★ **THE DEDUPE LAW: THE VERDICT COUNTS DISTINCT GEOM MODELS, NEVER BINDING SLOTS.** Since W6b-3 a
     multi-part record can bind ONE palette from TWO entries of ONE model's own array. The reason
@@ -1100,6 +1179,13 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
     VERDICT (shared -> private) and 2 flip only the printed COUNT while staying shared** -- and there
     are **0** cases of one GEOM binding one palette at two different DEPTHS, so the dedupe can never
     collapse a depth conflict.
+
+    ★ **AN ENTRY PAST THE PLUGIN'S TABLE IS NOT A MODEL READING THE PALETTE** (2026-11-29). It is not
+    in ``attrib.bindings``, so a palette only such an entry names lands in one of the three UNBOUND
+    states below, by the same rules as any other. What changes is the sentence: *"no ``so`` record
+    names this cell"* would be false of it, so the reason says a record names it and binds nothing
+    (:func:`_past_table_note`). One corpus palette is in this class, ef130 ``pal.s0.x112_y244.e16``,
+    which read ``DERIVED PRIVATE`` until then.
     """
     out: List[Palette] = []
     pct = 100.0 * attrib.coverage
@@ -1108,6 +1194,7 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             out.append(p)
             continue
         binders = attrib.binders(p.vram, p.entries)
+        dead = _past_table_note(attrib.named_past_table(p.vram, p.entries))
         # ★ THE DEDUPE, at the call site.  `models` is the tuple the `binders` field always CLAIMED
         # to be: distinct GEOM bases, lowest first.
         by_geom: Dict[int, List[Binding]] = {}
@@ -1121,8 +1208,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                               for b in sorted(novel, key=lambda x: (x.geom, x.record_at, x.slot)))
         if len(models) > 1:
             extra = ("  -- %d of these binding(s) come from a MULTI-PART record the kit did not read "
-                     "before W6b-3 (%s; identification only -- the entry ORDER inside a record's "
-                     "array is UNMEASURED)" % (len(novel), novel_ids)) if novel else ""
+                     "before W6b-3 (%s; identification only -- this lane reads a record's array "
+                     "as a SET)" % (len(novel), novel_ids)) if novel else ""
             out.append(dataclasses.replace(
                 p, shared=True, binders=tuple(models),
                 shared_reason="DERIVED SHARED: %d GEOM models bind this cell (%s)%s"
@@ -1137,8 +1224,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             # lapse exactly where it is easiest to read as an ordering claim.
             arity = ("  (through %d entries of its own binding array%s)"
                      % (len(by_geom[models[0]]),
-                        "; %s -- identification only, the entry ORDER inside a record's array is "
-                        "UNMEASURED" % novel_ids if novel else "")
+                        "; %s -- identification only, this lane reads a record's array as a "
+                        "SET" % novel_ids if novel else "")
                      ) if len(by_geom[models[0]]) > 1 else ""
             out.append(dataclasses.replace(
                 p, shared=False, binders=(models[0],),
@@ -1155,19 +1242,23 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
                       % attrib.geom_with_so_novel if attrib.geom_with_so_novel else ""))
             out.append(dataclasses.replace(
                 p, shared=True,
-                shared_reason="SHARED-UNKNOWN: no `so` record names this cell, and %s -- sharing "
-                              "cannot be ruled out" % why,
+                shared_reason="SHARED-UNKNOWN: no `so` record %s this cell, and %s -- sharing "
+                              "cannot be ruled out%s"
+                              % ("binds" if dead else "names", why, ("." + dead) if dead else ""),
                 note=p.note or "UNATTRIBUTED at %.0f%% so-coverage" % pct))
         elif attrib.complete_is_novel_dependent:
+            # ★ THE 122-PALETTE RELEASE, TAKEN (2026-11-28).  `shared` was True here from W6b-3i until
+            # a cast put one of these palettes on screen.  The branch and its prefix STAY -- the class
+            # is still counted apart from the incumbent UNBOUND one, and its reason says why it is free.
             out.append(dataclasses.replace(
-                p, shared=True,
+                p, shared=False,
                 shared_reason="UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (%d/%d): the header "
                               "declares it and no GEOM model reads it -- but %d of those %d GEOM "
                               "blocks were read ONLY by W6b-3's multi-part reader, so this "
-                              "container's COMPLETENESS is exactly what the new reading bought.  %s"
+                              "container's COMPLETENESS is exactly what the new reading bought.  %s%s"
                               % (attrib.geom_with_so, attrib.geom_total,
                                  attrib.geom_with_so_novel, attrib.geom_with_so,
-                                 _NOVEL_DEPENDENT_CAVEAT),
+                                 _NOVEL_DEPENDENT_CAVEAT, ("." + dead) if dead else ""),
                 note=p.note or "declared by the header, attributed to no GEOM model "
                                "(completeness rests on %d multi-part record(s))"
                                % attrib.geom_with_so_novel))
@@ -1175,8 +1266,8 @@ def _apply_attribution(pals: List[Palette], attrib: Attribution) -> List[Palette
             out.append(dataclasses.replace(
                 p, shared=False,
                 shared_reason="UNBOUND at COMPLETE so-coverage (%d/%d): the header declares it and "
-                              "no GEOM model reads it -- something not in the model list does"
-                              % (attrib.geom_with_so, attrib.geom_total),
+                              "no GEOM model reads it -- something not in the model list does%s"
+                              % (attrib.geom_with_so, attrib.geom_total, ("." + dead) if dead else ""),
                 note=p.note or "declared by the header, attributed to no GEOM model"))
     return out
 
@@ -1655,7 +1746,8 @@ def page_depth_view(blob: bytes, include_direct: bool = True,
     for cell, binders in sorted(rolled.items()):
         # ★ A TOTAL ORDER ON VALUES.  `key=b.geom` alone became non-deterministic the moment two
         # bindings could share a geom, and completing it with the array index would let the DISPLAY
-        # pick depend on storage order -- the unmeasured clause.  `(geom, tpage, clut_word)` is
+        # pick depend on storage order -- the ORDER clause, which this view does not spend
+        # (`part_order` measured it; only `repaint.part_models` uses it).  `(geom, tpage, clut_word)` is
         # permutation-invariant: it ties only between identical values.  Under the incumbent witness
         # it is equivalent to the old key (one binding per GEOM block), so channel G's display binder
         # is provably unmoved.
@@ -1676,10 +1768,10 @@ def array_depth_view(blob: bytes, include_direct: bool = True
     NAMEABLE by a gate, a doc and a refusal -- **not** so they are separately DERIVED.
 
     ⚠ CHANNEL A **DISCLOSES**; it does not license. Nothing about it is in-game
-    (:data:`ff9mapkit.summons.depth_attribution.ARRAY_CAVEAT`), and the entry ORDER inside a record's
-    array is UNMEASURED (:data:`ff9mapkit.summons.depth_attribution.ORDER_UNMEASURED`), so every
-    product taken off this view must be order-free -- a SET of depths, a SET of CLUT words, and a
-    display pick that ties on VALUES.
+    (:data:`ff9mapkit.summons.depth_attribution.ARRAY_CAVEAT`), and this view does not spend the
+    entry ORDER inside a record's array (:data:`ff9mapkit.summons.depth_attribution.ORDER_CLAUSE`):
+    every product taken off it is order-free -- a SET of depths, a SET of CLUT words, and a display
+    pick that ties on VALUES.
     """
     return page_depth_view(blob, include_direct=include_direct, witness=WITNESS_NOVEL)
 
@@ -1821,8 +1913,9 @@ def _preview_refusal_reason(pal: Palette, bind: List[Binding]) -> str:
     W6b-3 gave this refusal a second cause: a preview can now vanish because a SECOND binder became
     visible, including on the 3 self-shared palettes where the second binder is the **same model**.
     On 2 of those 3 the model's two entries name DIFFERENT columns, so there is no order-free way to
-    pick which upload to draw -- picking entry 0 would consume the ORDER clause :func:`so_record`
-    says is unmeasured. So the refusal stands and carries this instead.
+    pick which upload to draw -- picking entry 0 would consume the ORDER clause, which this lane does
+    not spend (it is measured, :mod:`ff9mapkit.summons.part_order`, and spent on the texel lane's
+    edit surface alone). So the refusal stands and carries this instead.
     """
     if not bind:
         return ("%s: NO PREVIEW -- no `so` binding names this CLUT cell, so nothing in this "
@@ -1835,9 +1928,9 @@ def _preview_refusal_reason(pal: Palette, bind: List[Binding]) -> str:
     extra = ("  %d of these became visible only at W6b-3 (%s -- identification only)."
              % (len(novel), ", ".join("record %#x slot %d" % (b.record_at, b.slot)
                                       for b in novel))) if novel else ""
-    return ("%s: NO PREVIEW -- %d binders resolve this CLUT cell (%s), naming column(s) %s.  The "
-            "entry ORDER inside a record's binding array is UNMEASURED, so NO column is picked: "
-            "choosing one would manufacture a certainty the format does not state.%s"
+    return ("%s: NO PREVIEW -- %d binders resolve this CLUT cell (%s), naming column(s) %s.  This "
+            "lane reads a record's binding array as a SET and does not spend its entry ORDER, so NO "
+            "column is picked: choosing one here would be an ordering claim this lane does not make.%s"
             % (pal.name, len(bind), who, ", ".join(str(c) for c in cols), extra))
 
 
@@ -2470,7 +2563,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
     if blob is None:
         blob, source = R.read_stock_effect(effect, game)
     else:
-        source = "(caller-supplied bytes)"
+        source = R.CALLER_SUPPLIED
     if not r.get("expect_sha256") and effect not in R.EXPECTED_STOCK_SHA \
             and not r.get("allow_unguarded"):
         raise ReskinError(
@@ -2479,7 +2572,7 @@ def build(spec: dict, spec_path: str = "?", game=None, blob: Optional[bytes] = N
             "Steam/Moguri patch or another mod could move a span under the edit and nothing would "
             "notice.  Run `ff9mapkit summon-reskin scaffold --ef %d` to emit the guard from your own "
             "install, or say `allow_unguarded = true` deliberately." % (effect, effect))
-    sha_in = R.drift_guard(effect, blob, r.get("expect_sha256"))
+    sha_in = R.drift_guard(effect, blob, r.get("expect_sha256"), lane="reskin")
     # Record WHICH guard matched, so `describe` can report the truth instead of inferring it from
     # the registry alone. `R.drift_guard` prefers the spec's own hash over the registered one, and
     # this string mirrors that precedence exactly.
@@ -2590,6 +2683,28 @@ class Gate:
     ok: bool
     name: str
     detail: str
+
+    @property
+    def skipped(self) -> bool:
+        """This gate did not RUN: it is ``ok`` (it found nothing wrong) and its detail says SKIPPED.
+
+        The data is what it always was -- a skipped gate is still ``ok``, so a build with no sibling
+        to intersect is not refused. It is a PRINTING fact: a report that wrote ``[ok]`` over
+        "SKIPPED ... UNPROVEN" and counted it in "18/18 gates" read as a proof nobody ran."""
+        return self.ok and self.detail.startswith("SKIPPED")
+
+
+def gate_tag(g: Gate) -> str:
+    """``ok`` / ``--`` (skipped: nothing was proven) / ``!!``, for a report line."""
+    return "!!" if not g.ok else ("--" if g.skipped else "ok")
+
+
+def gate_header(gates: Sequence[Gate]) -> str:
+    """The self-check's first line: the gates that RAN and passed, with the skipped ones apart."""
+    skipped = sum(1 for g in gates if g.skipped)
+    ran = len(gates) - skipped
+    head = "  SELF-CHECK  (%d/%d gates" % (sum(1 for g in gates if g.ok and not g.skipped), ran)
+    return head + (")" if not skipped else ", %d skipped)" % skipped)
 
 
 @dataclass
@@ -2710,9 +2825,20 @@ def _sibling_effect(path: str, table: str) -> Optional[int]:
         return None
 
 
-def _rebuild_rescore(path: str, mine: Set[int]) -> Tuple[Set[int], str]:
-    """Rebuild a camera rescore from its own toml and return ``(changed offsets, the detail line)``."""
-    b2 = R.build_patched(R.load_spec(path), os.path.basename(path))
+def _rebuild_rescore(path: str, mine: Set[int],
+                     blob: Optional[bytes] = None) -> Tuple[Set[int], str]:
+    """Rebuild a camera rescore from its own toml and return ``(changed offsets, the detail line)``.
+
+    ``compose=False``: an orthogonality proof needs the sibling's OWN delta. A camera spec may say
+    ``[rescore.orthogonality] compose = true`` and name THIS reskin; rebuilt as written it would
+    rebuild this reskin inside this reskin's own gate, and that one would rebuild the camera spec
+    again. So the gate asks for the camera edit on stock, and two specs may name each other.
+
+    ``blob`` is the stock container THIS build read (see :data:`ORTH_REBUILDERS`): the two halves of
+    the proof are then intersected on one container, and the gate works where there is no install
+    to re-read (``--from``).
+    """
+    b2 = R.build_patched(R.load_spec(path), os.path.basename(path), blob=blob, compose=False)
     d = {i for i in range(len(b2.orig)) if b2.orig[i] != b2.patched[i]}
     return d, ("W2 changes %d bytes (the camera Code at %s); intersection %d"
                % (len(d), ", ".join("%#x" % o for o in sorted(d)), len(d & mine)))
@@ -2737,15 +2863,22 @@ def _rebuild_repaint(path: str, mine: Set[int]) -> Tuple[Set[int], str]:
 
 
 #: ``[reskin.orthogonality]`` table name -> the callable that REBUILDS that sibling lane and returns
-#: ``(changed offset set, detail line)``. Only lanes this package actually ships appear here: the
-#: rescore and repaint lanes do, the RETIME lane does not (it is study-only -- the writing half of it
-#: is refusal-gated and it was not promoted). A spec naming a table with no rebuilder gets an explicit
-#: SKIP that says so, never a crash and never a silent pass. A caller that owns a retime
-#: implementation registers it here and the gate becomes a real intersection proof again.
-ORTH_REBUILDERS: Dict[str, Callable[[str, Set[int]], Tuple[Set[int], str]]] = {
+#: ``(changed offset set, detail line)``. The rescore and repaint lanes are registered. A ``retime``
+#: sibling is NOT: the table name was coined for the STUDY's retime spec (``bahamut_retime.toml``), whose
+#: schema is not the one :mod:`ff9mapkit.summons.retime` reads, and the study registers its own
+#: rebuilder for it. The kit's retime rides on a reskin through ``--from`` instead, where it derives
+#: every site from the bytes it is handed. A spec naming a table with no rebuilder gets an explicit
+#: SKIP that says so, never a crash and never a silent pass.
+#:
+#: A rebuilder is called ``rebuild(path, mine)``. One that sets ``takes_stock = True`` is called
+#: ``rebuild(path, mine, stock)`` with the stock container THIS build read, so both halves of the
+#: proof are taken on one container and the gate works on ``--from`` bytes. The camera rebuilder
+#: takes it; a two-argument rebuilder registered from outside (the study's retime) is called as before.
+ORTH_REBUILDERS: Dict[str, Callable[..., Tuple[Set[int], str]]] = {
     "rescore": _rebuild_rescore,
     "repaint": _rebuild_repaint,
 }
+_rebuild_rescore.takes_stock = True
 
 #: sibling table name -> the TOP-LEVEL TOML table that sibling's own spec declares. A REPAINT spec is
 #: a ``[reskin]`` spec (its rows are ``[[reskin.texel]]``, one file two levers), so its effect id is
@@ -2840,7 +2973,8 @@ def _orthogonality(b: Build, mine: Set[int]) -> List[Gate]:
                             % (os.path.basename(path), table, table)))
             continue
         try:
-            d, detail = rebuild(path, mine)
+            d, detail = (rebuild(path, mine, b.orig) if getattr(rebuild, "takes_stock", False)
+                         else rebuild(path, mine))
             out.append(Gate(not (d & mine), title, detail))
         except Exception as e:                               # pragma: no cover - spec-dependent
             out.append(Gate(False, title, "FAILED to rebuild %s: %s" % (os.path.basename(path), e)))
@@ -2987,9 +3121,21 @@ def self_check(b: Build) -> SelfCheck:
     qual: List[Gate] = []
     worst = sorted(b.enabled, key=lambda t: t.result.luma_rho)[:3]
     lo_rho = min((t.result.luma_rho for t in b.enabled), default=1.0)
-    qual.append(Gate(lo_rho >= 0.90, "relative luminance ordering survives inside every palette",
-                     "min Spearman rho %.4f (%s)" % (lo_rho, ", ".join(
-                         "%s %.3f" % (t.name, t.result.luma_rho) for t in worst))))
+    # A FAILURE NAMES EVERY ROW UNDER THE FLOOR, and only those: the three lowest are a measurement on
+    # a pass, but on a failure they hid a fourth failing row and listed passing ones beside it.
+    under = sorted((t for t in b.enabled if t.result.luma_rho < LUMA_RHO_FLOOR),
+                   key=lambda t: t.result.luma_rho)
+    rho_detail = "min Spearman rho %.4f (%s)" % (lo_rho, ", ".join(
+        "%s %.3f" % (t.name, t.result.luma_rho) for t in worst))
+    if under:
+        rho_detail += ("; the floor is %.2f and %d row(s) are under it: %s.  A row under the floor is "
+                       "refused as it stands, and no key acknowledges it: bring its hue back toward "
+                       "the row's own (the `mean H` the scaffold and this report print for it) until "
+                       "`plan` passes it, or leave the row at identity"
+                       % (LUMA_RHO_FLOOR, len(under), ", ".join(
+                           "%s %.3f" % (t.name, t.result.luma_rho) for t in under)))
+    qual.append(Gate(lo_rho >= LUMA_RHO_FLOOR,
+                     "relative luminance ordering survives inside every palette", rho_detail))
     # The 5-bit re-quantisation merges entries -- unavoidable, and mostly among near-black darks a
     # saturation scale pulls together, which is invisible. The FLOOR is what matters: a palette that
     # lost 40% of its distinct colours has genuinely banded, and the previews would show it. The
@@ -3551,9 +3697,10 @@ if __name__ == "__main__":
 
 # ============================================================ (7) REPORTING
 def describe(b: Build) -> List[str]:
+    src, sha = R.source_labels(b.source)
     L = ["ef%03d  %s" % (b.effect, b.label),
-         "  stock source   : %s" % b.source,
-         "  stock sha256   : %s  (drift guard %s)" % (b.sha_in, b.guard),
+         "  %-15s: %s" % (src, b.source),
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_in, b.guard),
          "  reskin sha256  : %s" % b.sha_out,
          "  container      : %d B in, %d B out (same length -- every palette is spliced in place)"
          % (len(b.orig), len(b.patched)),
@@ -3576,17 +3723,98 @@ def describe(b: Build) -> List[str]:
         if not t.enabled:
             L.append("    off  %-34s %s   %s" % (t.name, t.t, t.note))
             continue
-        r = t.result
-        L.append("    ON   %-34s %s" % (t.name, t.t))
-        L.append("         %4d/%4d bytes differ | live %3d, transparent %2d | STP %d->%d | "
-                 "distinct %3d->%3d | clipped %d (S%d V%d, %.1f%% of live) | luma rho %.4f"
-                 % (len(r.changed), t.pal.nbytes, r.live, r.zeros, r.stp_stock, r.stp_new,
-                    r.distinct_stock, r.distinct_new, r.clipped, r.sat_clipped, r.val_clipped,
-                    100.0 * r.clip_fraction, r.luma_rho))
-        L.append("         mean H %5.1f -> %5.1f   S %.2f -> %.2f   V %.2f -> %.2f   "
-                 "peak %d/31 (headroom %d, value ceiling x%.3f)   %s"
-                 % (r.hue_before, r.hue_after, r.sat_before, r.sat_after,
-                    r.val_before, r.val_after, r.peak_stock, r.headroom, r.value_ceiling, t.note))
+        head, moved, means = _on_row_lines(t)
+        L += [head, moved, "%s   %s" % (means, t.note)]
+    return L
+
+
+def _on_row_lines(t: Target) -> Tuple[str, str, str]:
+    """An ON row's three report lines: the transform, what moved, and the measured means.
+
+    ONE formatter for :func:`describe` and :func:`brief_lines`, so the short report can never print
+    a number the full one would not. The third line carries no note: the full report appends the
+    row's, the brief one keys it to a footnote."""
+    r = t.result
+    return ("    ON   %-34s %s" % (t.name, t.t),
+            "         %4d/%4d bytes differ | live %3d, transparent %2d | STP %d->%d | "
+            "distinct %3d->%3d | clipped %d (S%d V%d, %.1f%% of live) | luma rho %.4f"
+            % (len(r.changed), t.pal.nbytes, r.live, r.zeros, r.stp_stock, r.stp_new,
+               r.distinct_stock, r.distinct_new, r.clipped, r.sat_clipped, r.val_clipped,
+               100.0 * r.clip_fraction, r.luma_rho),
+            "         mean H %5.1f -> %5.1f   S %.2f -> %.2f   V %.2f -> %.2f   "
+            "peak %d/31 (headroom %d, value ceiling x%.3f)"
+            % (r.hue_before, r.hue_after, r.sat_before, r.sat_after,
+               r.val_before, r.val_after, r.peak_stock, r.headroom, r.value_ceiling))
+
+
+# ------------------------------------------------------------ THE BRIEF REPORT (`--brief`)
+#: the width a note, a hazard or a disclosure is cut to in the brief report (a FAILING gate is never cut)
+BRIEF_WIDTH = 132
+
+
+def brief_cut(text: str, width: int = BRIEF_WIDTH) -> str:
+    """One line of at most ``width`` characters; a cut one ends `` ...`` so it is seen to be cut."""
+    text = " ".join(str(text).split())
+    return text if len(text) <= width else text[:width - 4].rstrip() + " ..."
+
+
+def brief_gate_lines(check, title: str = "") -> List[str]:
+    """The self-check for the brief report: the header, every gate that did not simply pass, a count
+    of the ones that did.
+
+    A FAILING gate is printed whole -- its name and its detail, uncut -- because it is the one thing
+    in the report the author has to read. A SKIPPED gate keeps its ``[--]`` line (nothing was proven
+    there, and that is a fact about the build) with its detail cut to a line. A passing gate is
+    counted."""
+    gates = check.gates
+    L = [gate_header(gates) + (title and "   " + title)]
+    for g in gates:
+        if not g.ok:
+            L += ["    [!!] %s" % g.name, "         %s" % g.detail]
+        elif g.skipped:
+            L += ["    [--] %s" % g.name, "         %s" % brief_cut(g.detail, BRIEF_WIDTH - 9)]
+    passed = sum(1 for g in gates if g.ok and not g.skipped)
+    L.append("    %d gate(s) passed -- named, each with its measurement, without --brief" % passed)
+    return L
+
+
+def brief_lines(b: Build) -> List[str]:
+    """``plan`` / ``build`` / ``verify`` / ``deploy`` ``--brief``: the rows that are ON and the
+    self-check.
+
+    The full report (:func:`describe` + :func:`check_lines`) is the record: the derivation, every
+    palette, every gate with its measurement. This is the same build read for one question -- what
+    did my edit do, and did it pass -- so it prints the ON rows through the full report's own
+    formatter, each DISTINCT note once (rows are keyed to it), and the self-check as
+    :func:`brief_gate_lines`. Nothing here is computed for the brief report; it only leaves lines out.
+    """
+    _src, sha = R.source_labels(b.source)
+    on = b.enabled
+    L = ["ef%03d  %s   [--brief: the rows that are ON and the self-check.  The derivation, the "
+         "palette list and the passing" % (b.effect, b.label),
+         "  gates' measurements are not printed, and a note is cut to one line: drop --brief to "
+         "read them]",
+         "  %-15s: %s  (drift guard %s)" % (sha, b.sha_in, brief_cut(b.guard, 60)),
+         "  reskin sha256  : %s" % b.sha_out]
+    for n in b.notes:
+        L.append("  NOTE  %s" % brief_cut(n, BRIEF_WIDTH - 8))
+    L += ["", "  THE TRANSFORMS  (%d ON, %d off)" % (len(on), len(b.targets) - len(on))]
+    notes: List[str] = []
+    for t in on:
+        head, moved, means = _on_row_lines(t)
+        if t.note and t.note not in notes:
+            notes.append(t.note)
+        key = "   [note %d]" % (notes.index(t.note) + 1) if t.note else ""
+        L += [head, moved, means + key]
+    for i, n in enumerate(notes):
+        L.append("    [note %d] %s" % (i + 1, brief_cut(n, BRIEF_WIDTH - 13)))
+    c = b.check
+    L += [""] + brief_gate_lines(c)
+    L.append("    per-target changed bytes: " + ", ".join(
+        "%s %d" % (k, v) for k, v in c.per_target.items()))
+    L.append("    TOTAL %d bytes of %d (%.3f%%), derived envelope %d"
+             % (len(c.changed), len(b.orig), 100.0 * len(c.changed) / len(b.orig),
+                b.pmap.envelope))
     return L
 
 
@@ -3632,13 +3860,13 @@ def derivation_lines(blob: bytes, pmap: PaletteMap) -> List[str]:
 
 def check_lines(b: Build) -> List[str]:
     c = b.check
-    L = ["", "  SELF-CHECK  (%d/%d gates)" % (sum(1 for g in c.gates if g.ok), len(c.gates))]
+    L = ["", gate_header(c.gates)]
     for title, gates in (("byte accounting", c.accounting), ("the hard rules", c.rules),
                          ("untouched regions", c.regions), ("orthogonality", c.orthogonality),
                          ("quality", c.quality)):
         L.append("    -- %s" % title)
         for g in gates:
-            L.append("    [%s] %s" % ("ok" if g.ok else "!!", g.name))
+            L.append("    [%s] %s" % (gate_tag(g), g.name))
             L.append("         %s" % g.detail)
     L.append("")
     L.append("    per-target changed bytes: " + ", ".join(
@@ -3775,6 +4003,12 @@ def scaffold(effect: int, blob: Optional[bytes] = None, game=None,
             if p.shared:
                 L.append("acknowledge_shared = false")
         L.append("hue_rotate = 0.0")
+        # THE ABSOLUTE FORM, BESIDE THE DELTA.  The header recommends `hue_to`, and a row that states
+        # both refuses -- so the form the author is steered to used to cost a refusal first.  It is
+        # written as a comment at this row's own mean hue, in full precision (`repr`): that is the
+        # build's own origin, so switching it on is the identity until the number is moved.
+        L.append("# hue_to = %r    # the ABSOLUTE form, at this row's own mean hue: use it INSTEAD of "
+                 "the line above" % h)
         L.append("saturation = 1.0")
         L.append("value      = 1.0")
         if peak >= 31:

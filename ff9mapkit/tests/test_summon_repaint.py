@@ -1136,6 +1136,28 @@ def test_the_cli_export_art_rgba_lane_refuses_exit_2(tmp_path, capsys):
     assert rc == 2 and RP.INDEXED_RGBA_REASON in cap.err
 
 
+def test_the_cli_export_art_headline_counts_the_scenery_cells_it_wrote(tmp_path, capsys):
+    """The headline counted creature pages only, so a container with no creature package (Odin Short,
+    the Tent) printed ``0 page(s) exported`` while writing every scenery cell beside it.  The count is
+    what was written, split by kind, and the refused cells are said to exist -- held to the manifest."""
+    blob = build_scenery_container()
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                    "--out", str(art)], capsys)
+    assert rc == 0, cap.out + cap.err
+    man = json.loads((art / RP.ART_MANIFEST).read_text(encoding="utf-8"))
+    cells, refused = len(man["scenery"]), len(man["refused"])
+    assert not man["parts"] and cells and refused, "the fixture: scenery only, one cell refused"
+    assert all((art / ("%s.png" % e["name"])).is_file() for e in man["scenery"])
+    head = cap.out.splitlines()[0]
+    assert "0 page(s) exported" not in cap.out
+    assert ("%d page(s) exported (0 creature, %d scenery cell(s))" % (cells, cells)) in head
+    assert ("%d cell(s) exported, %d refused" % (cells, refused)) in cap.out
+    assert RP.SCAFFOLD_NAME in cap.out, "say where the rows and the refusals are"
+
+
 def test_the_whole_texel_ladder_runs_offline_through_from(tmp_path, capsys):
     """export-art -> paint -> plan -> build -> verify -> revert, with no install anywhere: the same
     gate stack runs on caller-supplied bytes, because a law that held on only one of two entry paths
@@ -1188,9 +1210,16 @@ def test_the_whole_texel_ladder_runs_offline_through_from(tmp_path, capsys):
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
                     "--dry-run", "--no-previews"], capsys)
     assert rc == 0, cap.out + cap.err
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rehearsal = stage / "dry-run"                 # its own staging root (THE REHEARSAL LAW)
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
     assert mirror.is_file()
+    assert (rehearsal / "revert_summon_repaint_ledger_999.py").is_file()
+    # the build's own manifest, staged above, is still the build's: a rehearsal has its own
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    assert Path(man["container"]) == dest
     rc, cap = _run(["summon-reskin", "revert", str(spec), "--out", str(stage)], capsys)
+    assert rc == 2 and "dry-run rehearsal" in cap.err, "nothing was deployed from this root"
+    rc, cap = _run(["summon-reskin", "revert", str(spec), "--out", str(rehearsal)], capsys)
     assert rc == 0, cap.out + cap.err
     assert not mirror.exists()
 
@@ -1266,6 +1295,446 @@ def test_a_spec_with_both_levers_builds_ONE_composed_container_through_the_cli(t
     assert any(i >= mp.tex_file_offset + mp.tex_bytes for i in moved), "the CLUT half landed"
     assert any(mp.tex_file_offset <= i < mp.tex_file_offset + mp.tex_bytes for i in moved), \
         "the texel half landed"
+
+
+def _scaffolded(tmp_path, blob, capsys):
+    """The recolour scaffold of ``blob`` on disc, as `summon-reskin scaffold` writes it."""
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = tmp_path / "ef999_reskin.toml"
+    assert _run(["summon-reskin", "scaffold", "--ef", "999", "--from", str(ef), "--out", str(spec)],
+                capsys)[0] == 0
+    return ef, spec
+
+
+@pytest.mark.parametrize("which", ["creature", "scenery"])
+def test_export_art_spec_appends_its_rows_to_an_existing_spec(tmp_path, capsys, which):
+    """ONE SPEC.  `scaffold` and `export-art` each wrote a [reskin] file, and the texel rows were
+    copied across by hand with every `source` re-based.  ``--spec`` appends the export's rows to the
+    spec the author already has: append-only, every row `enabled = false`, paths relative to that
+    file -- so the spec builds exactly what it built before until a row is switched on."""
+    import tomllib as _toml
+    blob = build_texel_container(nparts=2) if which == "creature" else build_scenery_container(id9=1)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    before = spec.read_text(encoding="utf-8")
+    art = tmp_path / "art" / "ef999"                      # NOT beside the spec: the paths must say so
+
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(art), "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    after = spec.read_text(encoding="utf-8")
+    assert after.startswith(before), "append-only: not one byte of the author's spec is rewritten"
+    man = json.loads((art / RP.ART_MANIFEST).read_text(encoding="utf-8"))
+    exported = [e["name"] for e in man["parts"]] + [e["name"] for e in man["scenery"]]
+    assert exported and "appended %d" % len(exported) in cap.out and str(spec) in cap.out
+
+    both = RP.load_spec(spec)                              # parses; every key is a known key
+    rows = both["reskin"]["texel"]
+    assert [r["name"] for r in rows] == exported
+    assert all(r["enabled"] is False for r in rows)
+    for r in rows:
+        src = Path(r["source"])
+        assert not src.is_absolute() and ".." in src.parts, r["source"]
+        assert (spec.parent / src).resolve() == (art / src.name).resolve()
+        assert (spec.parent / src).is_file()
+    assert RP.build_spec(both, str(spec), blob=blob).patched == blob, "0 changed bytes as appended"
+    # the scaffold beside the art is still written, exactly as before
+    assert _toml.loads((art / RP.SCAFFOLD_NAME).read_text(encoding="utf-8"))["reskin"]["texel"]
+
+    # an appended row is a WORKING row: edit its art, switch it on, and the spec changes bytes
+    name = exported[0]
+    page = RP.texel_page(blob, name, 999)
+    raw = _page_at(blob, page) if page.scenery else _page_bytes(blob, name)
+    if page.scenery:
+        _write_cell_png(art, blob, page, _bump_cell(page, raw), name=name)
+    else:
+        px = bytearray(raw)
+        px[50 * 128 + 40] = (px[50 * 128 + 40] % 200) + 1
+        RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                             art / ("%s.png" % name))
+    text = spec.read_text(encoding="utf-8")
+    at = text.index('name = "%s"' % name, len(before))
+    on = text.index("enabled = false", at)
+    live = text[:on] + "enabled = true" + text[on + len("enabled = false"):]
+    for key in ("acknowledge_cotransform", "acknowledge_spill"):
+        live = live.replace("%s = false" % key, "%s = true" % key)
+    spec.write_text(live, encoding="utf-8")
+    try:
+        built = RP.build_spec(RP.load_spec(spec), str(spec), blob=blob)
+        assert built.patched != blob
+    except RP.RepaintError as e:                          # a cell that owes MORE rows says which
+        assert page.scenery and ("NAME-EVERY-COLUMN" in str(e) or "CO-TRANSFORM" in str(e)), str(e)
+    spec.write_text(after, encoding="utf-8")
+
+    # TWICE is refused, and the spec is left as it was
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(art), "--spec", str(spec)], capsys)
+    assert rc == 2 and "already declares" in cap.err
+    assert spec.read_text(encoding="utf-8") == after
+
+
+def test_export_art_spec_keeps_the_specs_own_line_endings(tmp_path, capsys):
+    """A spec checked out with CRLF line endings stays CRLF: the block is appended in the file's own
+    line ending, and the bytes that were there are still there."""
+    blob = build_texel_container(nparts=2)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    crlf = spec.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    spec.write_bytes(crlf)
+    rc, cap = _run(["summon-reskin", "export-art", "--from", str(ef), "--out", str(tmp_path / "art"),
+                    "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    after = spec.read_bytes()
+    assert after.startswith(crlf.rstrip(b"\r\n")), "append-only, in bytes"
+    assert b"[[reskin.texel]]" in after[len(crlf) - 2:]
+    assert after.replace(b"\r\n", b"").count(b"\n") == 0 and b"\r\r" not in after, "one line ending"
+    assert RP.build_spec(RP.load_spec(spec), str(spec), blob=blob).patched == blob
+
+
+def test_export_art_spec_refuses_a_spec_it_was_not_derived_for(tmp_path, capsys):
+    """Every refusal comes BEFORE the spec is written, and names what is wrong with it."""
+    blob = build_texel_container(nparts=2)
+    (tmp_path / "specs").mkdir()
+    ef, spec = _scaffolded(tmp_path / "specs", blob, capsys)
+    good = spec.read_text(encoding="utf-8")
+
+    def refused(text, *extra):
+        spec.write_text(text, encoding="utf-8")
+        rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                        str(tmp_path / "art"), "--spec", str(spec)] + list(extra), capsys)
+        assert rc == 2, cap.out
+        assert spec.read_text(encoding="utf-8") == text, "a refused append wrote the spec"
+        return cap.err
+
+    assert "targets ef227" in refused(good.replace("effect = 999", "effect = 227"))
+    sha = hashlib.sha256(blob).hexdigest()
+    assert "expect_sha256" in refused(good.replace(sha, "00" * 32))
+    assert "readership" in refused(good, "--readership", "bound")
+    spec.write_text(good, encoding="utf-8")
+    rc, cap = _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--out",
+                    str(tmp_path / "art"), "--spec", str(tmp_path / "specs" / "nope.toml")], capsys)
+    assert rc == 2 and "no spec at" in cap.err
+    # --spec gives the effect too: --ef may be left out, and a different --ef refuses
+    rc, cap = _run(["summon-reskin", "export-art", "--from", str(ef), "--out",
+                    str(tmp_path / "art2"), "--spec", str(spec)], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "[[reskin.texel]]" in spec.read_text(encoding="utf-8")
+
+
+def test_brief_on_a_spec_with_both_tables_prints_both_levers_rows_and_checks(tmp_path, capsys):
+    """``--brief`` on a composed build: each lever's ON rows, each lever's self-check, the totals of
+    both and the COMPOSED line -- and none of the derivation, the census or the depth channels."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    px = bytearray(_page_bytes(blob, "tex.part1"))
+    px[50 * 128 + 40] = (px[50 * 128 + 40] % 200) + 1
+    src = _write_png(tmp_path, blob, "tex.part1", bytes(px))
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "brief"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"', 'source = "%s"' % src.as_posix(),
+        "enabled = false",
+        "[[reskin.texel]]", 'name = "tex.part1"', 'source = "%s"' % src.as_posix()]) + "\n",
+        encoding="utf-8")
+
+    rc, full = _run(["summon-reskin", "plan", str(spec), "--from", str(ef)], capsys)
+    assert rc == 0, full.out + full.err
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--brief"], capsys)
+    assert rc == 0, cap.out + cap.err
+    out, lines = cap.out, cap.out.splitlines()
+    assert any(ln.lstrip().startswith("ON   creature.part0") for ln in lines)
+    assert any(ln.lstrip().startswith("ON   tex.part1") for ln in lines)
+    assert "tex.part0 " not in out and "1 ON, 1 off" in out
+    for cut in ("THE DERIVED TEXEL PAGES", "THE PAGE-WRITER CENSUS", "THE DERIVED PALETTES",
+                "THE DERIVED SPANS", "COMPOSING --"):
+        assert cut in full.out and cut not in out
+    tail = [ln for ln in full.out.splitlines()
+            if ln.lstrip().startswith(("TOTAL", "per-target", "COMPOSED:"))]
+    assert len(tail) == 5 and all(ln in lines for ln in tail), "both levers' totals, uncut"
+    assert sum(1 for ln in lines if ln.startswith("  SELF-CHECK")) == 2
+    assert "splice base" in out, "the texel half still says what it was spliced onto"
+    assert len(lines) * 3 < len(full.out.splitlines())
+
+    # the report flag rides build too, and changes nothing about what is staged
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "a"), "--no-previews", "--brief"], capsys)
+    assert rc == 0 and "STAGED" in cap.out, cap.out + cap.err
+    rc, _ = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                  str(tmp_path / "b"), "--no-previews"], capsys)
+    assert rc == 0
+    staged = [(tmp_path / d / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+              for d in ("a", "b")]
+    assert staged[0] == staged[1] != blob
+
+
+def _two_step_spec(tmp_path, blob, paint_from: Path, indexed_from: Path) -> Path:
+    """A spec that recolours part 0, PAINTS part 0 (so the paint row needs the two-step) and also
+    repaints part 1 on the indexed lane -- the second texel row that made the hand-run two-step fail."""
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "two-step"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"',
+        'source_paint = "%s"' % (paint_from / "tex.part0.paint.png").as_posix(),
+        "acknowledge_quantize = true",
+        "[[reskin.texel]]", 'name = "tex.part1"',
+        'source = "%s"' % (indexed_from / "tex.part1.png").as_posix()]) + "\n", encoding="utf-8")
+    return spec
+
+
+def test_build_clut_only_stages_the_recolour_alone_for_the_two_step(tmp_path, capsys):
+    """THE TWO-STEP WITHOUT A SECOND SPEC.  The paint lane's art has to be re-exported from the
+    recolour ALONE, and the only way to build that was a copy of the spec with every texel row
+    switched off.  ``build --clut-only`` builds it from the spec as it stands, under its own
+    ``<stage>/clut-only`` so it can never replace the full build staged beside it."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part1")
+    px = bytearray(RP.read_indexed_png(art / "tex.part1.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200                                  # the indexed row really edits its page
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part1.png")
+    spec = _two_step_spec(tmp_path, blob, art, art)
+    stage = tmp_path / "stage"
+
+    # as the spec stands, the paint row is on art painted against STOCK colours: refused
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err
+    assert "--clut-only" in cap.err, "the refusal names the flag that builds the recolour alone"
+
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--clut-only", "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    alone = stage / "clut-only" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    want = RS.build({"reskin": {"effect": 999, "expect_sha256": hashlib.sha256(blob).hexdigest(),
+                                "target": [{"name": "creature.part0", "hue_rotate": 40.0}]}},
+                    "?", blob=blob).patched
+    assert alone.read_bytes() == want, "the recolour, and no texel row's bytes"
+    assert not (stage / "mod").exists(), "it staged under its own root, not the full build's"
+    assert "export-art" in cap.out and str(alone) in cap.out, "it prints the next command"
+
+    # THE TWO-STEP: export from that, repoint the paint row, and the WHOLE spec builds -- with the
+    # indexed row still on, which is what the hand-run version tripped over
+    art2 = tmp_path / "art-recoloured"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(alone), "--art-lane",
+                 "paint", "--out", str(art2)], capsys)[0] == 0
+    spec = _two_step_spec(tmp_path, blob, art2, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    full = (stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+    assert full != want and alone.read_bytes() == want, "both builds are staged, neither over the other"
+
+    # it is a build-side flag
+    for verb in ("deploy", "revert", "scaffold", "export-art"):
+        rc, cap = _run(["summon-reskin", verb, str(spec), "--from", str(ef), "--ef", "999",
+                        "--clut-only"], capsys)
+        assert rc == 2 and "--clut-only" in cap.err, verb
+    texel_only = tmp_path / "t_reskin.toml"
+    texel_only.write_text("\n".join([
+        "[reskin]", "effect = 999", 'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.texel]]", 'name = "tex.part1"',
+        'source = "%s"' % (art / "tex.part1.png").as_posix()]) + "\n", encoding="utf-8")
+    rc, cap = _run(["summon-reskin", "plan", str(texel_only), "--from", str(ef), "--clut-only"],
+                   capsys)
+    assert rc == 2 and "no [[reskin.target]]" in cap.err
+
+
+def test_the_recoloured_palette_refusal_does_not_call_missing_art_stock_rendered(tmp_path, capsys):
+    """THE FIRST PASS OF THE TWO-STEP.  The spec is written with its paint row pointing at the art the
+    two-step is about to make, so the file is not there.  The refusal said the file "was rendered
+    against the STOCK row" (run on Ramuh's bytes, AUTHOR-PASS.md 13).  It says the file is missing,
+    where it looked, and what makes it -- and it still names ``--clut-only``."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    to_come = tmp_path / "art-recoloured"                   # the re-export's folder: not made yet
+    spec = _two_step_spec(tmp_path, blob, to_come, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err, cap.out + cap.err
+    assert "is not there yet" in cap.err and "tex.part0.paint.png" in cap.err
+    assert to_come.as_posix() in cap.err.replace("\\", "/"), "it says where it looked"
+    assert "rendered against the STOCK row" not in cap.err
+    assert "--clut-only" in cap.err and "--art-lane paint --from" in cap.err
+    assert "acknowledge_recoloured_palette" not in cap.err, "that key cannot make a file"
+    # with art that IS there and IS stock-rendered, the old sentence is the true one
+    spec = _two_step_spec(tmp_path, blob, art, art)
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out",
+                    str(tmp_path / "stage"), "--no-previews"], capsys)
+    assert rc == 2 and "rendered against the STOCK row" in cap.err
+    assert "acknowledge_recoloured_palette" in cap.err
+
+
+def test_verify_clut_only_holds_the_recolour_alone_and_never_the_full_build(tmp_path, capsys):
+    """``verify --clut-only`` (and ``plan --clut-only``) had no test of their own.  The flag re-derives
+    the recolour ALONE and holds it to what ``build --clut-only`` staged under ``<stage>/clut-only``;
+    the full build staged beside it is a plain ``verify``'s.  Each fails on its own container and on
+    no other, and neither needs the paint art the other half of the two-step has yet to make."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef), "--art-lane",
+                 "paint", "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part1")
+    px = bytearray(RP.read_indexed_png(art / "tex.part1.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part1.png")
+    spec = _two_step_spec(tmp_path, blob, art, art)       # the paint row is still on STOCK-coloured art
+    stage = tmp_path / "stage"
+    alone = stage / "clut-only" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    full = stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    def verify(*flags):
+        return _run(["summon-reskin", "verify", str(spec), "--from", str(ef), "--out", str(stage)]
+                    + list(flags), capsys)
+
+    # PLAN: the recolour's report and no texel lever's, and nothing written
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--clut-only"], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "creature.part0" in cap.out and "plan only -- nothing written." in cap.out
+    assert "COMPOSING --" not in cap.out and "tex.part1" not in cap.out
+    assert not stage.exists()
+
+    # nothing staged yet: it fails on the manifest it looks for, under its OWN root -- and it gets
+    # that far although the spec as it stands refuses (the paint row is on stock-coloured art)
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "VERIFY: FAIL" in cap.out, cap.out + cap.err
+    assert "no build manifest" in cap.out and str(stage / "clut-only") in cap.out
+    rc, cap = verify()
+    assert rc == 2 and "THE RECOLOURED-PALETTE REFUSAL" in cap.err
+
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--clut-only", "--no-previews"], capsys)[0] == 0
+    rc, cap = verify("--clut-only")
+    assert rc == 0 and "VERIFY: PASS" in cap.out, cap.out + cap.err
+    assert "MATCHES the rebuild" in cap.out and "COMPOSING --" not in cap.out
+    assert not full.exists(), "a --clut-only verify staged nothing, and the full build is not there yet"
+
+    # the rest of the two-step, so both builds sit side by side
+    art2 = tmp_path / "art-recoloured"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(alone), "--art-lane",
+                 "paint", "--out", str(art2)], capsys)[0] == 0
+    spec = _two_step_spec(tmp_path, blob, art2, art)
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--no-previews"], capsys)[0] == 0
+    assert verify()[0] == 0 and verify("--clut-only")[0] == 0
+    assert full.read_bytes() != alone.read_bytes()
+
+    # each verify is held to ITS container: damage one, and only its own verify fails
+    def flip(path):
+        good = path.read_bytes()
+        bad = bytearray(good)
+        bad[-1] ^= 0xFF
+        path.write_bytes(bytes(bad))
+        return good
+
+    good = flip(alone)
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "DIVERGES" in cap.out and "VERIFY: FAIL" in cap.out
+    assert verify()[0] == 0, "the full build's verify does not read the recolour-alone stage"
+    alone.write_bytes(good)
+
+    good = flip(full)
+    assert verify()[0] == 1
+    assert verify("--clut-only")[0] == 0, "the recolour-alone verify does not read the full build"
+    full.write_bytes(good)
+
+    # and it is a REBUILD, not a re-read: move the recolour in the spec and the staged one is stale
+    spec.write_text(spec.read_text(encoding="utf-8").replace("hue_rotate = 40.0", "hue_rotate = 80.0"),
+                    encoding="utf-8")
+    rc, cap = verify("--clut-only")
+    assert rc == 1 and "DIVERGES" in cap.out
+
+
+def test_a_composed_build_stages_the_recolours_previews_too(tmp_path, capsys):
+    """`build` on a spec with both tables staged the repainted pages' previews and none of the
+    recolour's -- the before/after of a palette that has no texel row was only in `plan --previews`.
+    Both sets are staged now, listed in the manifest, and counted by `verify`."""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                 "--out", str(art)], capsys)[0] == 0
+    page = RP.texel_page(blob, "tex.part0")
+    px = bytearray(RP.read_indexed_png(art / "tex.part0.png", page.w, page.h, page.clut_entries))
+    px[50 * 128 + 40] = 200
+    RP.write_indexed_png(bytes(px), RP.palette_words(blob, page), page.w, page.h,
+                         art / "tex.part0.png")
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "both-levers"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        # the recolour is on part 1, which has NO texel row: only the CLUT lane can preview it
+        "[[reskin.target]]", 'name = "creature.part1"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"',
+        'source = "%s"' % (art / "tex.part0.png").as_posix()]) + "\n", encoding="utf-8")
+    stage = tmp_path / "stage"
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage)],
+                   capsys)
+    assert rc == 0, cap.out + cap.err
+    names = sorted(p.name for p in (stage / "previews").iterdir())
+    assert "tex.part0.repaint.png" in names, "the repaint's own preview, as before"
+    assert "creature-part1.png" in names, "the recolour's before/after is staged too"
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    listed = sorted(Path(f).name for f in man["previews"])
+    assert listed == names, "every staged preview is in the manifest, so `verify` counts it"
+    rc, cap = _run(["summon-reskin", "verify", str(spec), "--from", str(ef), "--out", str(stage)],
+                   capsys)
+    assert rc == 0 and "VERIFY previews    %d staged, 0 missing" % len(names) in cap.out
+    # --no-previews still means none
+    bare = tmp_path / "stage-bare"
+    assert _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(bare),
+                 "--no-previews"], capsys)[0] == 0
+    assert not (bare / "previews").exists() or not list((bare / "previews").iterdir())
+
+
+def test_a_composed_build_reports_what_differs_from_STOCK_not_only_its_texel_half(tmp_path, capsys):
+    """With its texel row switched off, a spec that recolours a palette ended its build report
+    "TOTAL 0 bytes" and its STAGED block "changed_bytes 0" -- about a staged container hundreds of
+    bytes away from stock.  Both numbers are the texel lever's own, and nothing beside them said so.
+    (Met on Ramuh, ef186, on the build the paint lane's two-step asks for: the recolour alone.)"""
+    blob = build_texel_container(nparts=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    art = tmp_path / "art"
+    assert _run(["summon-reskin", "export-art", "--ef", "999", "--from", str(ef),
+                 "--out", str(art)], capsys)[0] == 0
+    spec = tmp_path / "ef999_reskin.toml"
+    spec.write_text("\n".join([
+        "[reskin]", "effect = 999", 'label = "recolour-first"',
+        'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+        "[[reskin.target]]", 'name = "creature.part0"', "hue_rotate = 40.0",
+        "[[reskin.texel]]", 'name = "tex.part0"', "enabled = false",
+        'source = "%s"' % (art / "tex.part0.png").as_posix()]) + "\n", encoding="utf-8")
+    stage = tmp_path / "stage"
+    rc, cap = _run(["summon-reskin", "build", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    man = json.loads((stage / "build_manifest.json").read_text(encoding="utf-8"))
+    staged = Path(man["container"]).read_bytes()
+    moved = sum(1 for a, b in zip(blob, staged) if a != b)
+    assert moved > 0 and man["changed_bytes"] == 0, "the fixture: only the recolour moved a byte"
+    assert "TOTAL 0 bytes" in cap.out, "the texel lever's own count is unchanged"
+    assert "%d byte(s) differ from stock in all" % moved in cap.out
+    assert man["changed_bytes_from_stock"] == moved
 
 
 # ============================================================ (8) corpus / install-gated
@@ -2263,6 +2732,124 @@ def test_the_scaffold_carries_expect_bpp_expect_cell_and_a_COMMENTED_refusal_blo
     assert b.patched == blob
 
 
+def test_the_scaffold_emits_the_two_NAME_THEM_ALL_keys_on_the_rows_that_owe_them(tmp_path):
+    """``acknowledge_spill`` and ``acknowledge_cotransform`` used to be a COMMENT in the scaffold and a
+    key nowhere, so the first an author heard of the key was the build refusing the row.  They are
+    emitted now, ``false``, on the firing rows and on no other -- and "firing" is held to the gates
+    themselves: as emitted the picture refuses, and flipping exactly the emitted keys builds it.
+    """
+    import tomllib as _toml
+    blob = build_scenery_container(id9=1)
+    RP.export_art(blob, 999, tmp_path)
+    txt = (tmp_path / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
+    rows = {r["name"]: r for r in _toml.loads(txt)["reskin"]["texel"]}
+    a, b = _cell(blob, 320, 256, "s0"), _cell(blob, 320, 256, "id9.s0")
+    far, plain = _cell(blob, 384, 256), _cell(blob, 704, 256)
+    assert a.hazards.co_transform and a.hazards.spills and far.hazards.spills
+    assert not plain.hazards.spills and not plain.hazards.co_transform, "the control row"
+
+    for p in (a, b, far):
+        assert rows[p.name]["acknowledge_spill"] is False
+    for p in (a, b):
+        assert rows[p.name]["acknowledge_cotransform"] is False
+    assert "acknowledge_cotransform" not in rows[far.name], "one writer: nothing to co-transform"
+    assert not {"acknowledge_spill", "acknowledge_cotransform"} & set(rows[plain.name])
+    owes = lambda key: {n for n, r in rows.items() if key in r}                       # noqa: E731
+    assert owes("acknowledge_spill") == {n for n in rows
+                                         if RP.texel_page(blob, n, 999).hazards.spills}
+    assert owes("acknowledge_cotransform") == {n for n in rows
+                                               if RP.texel_page(blob, n, 999).hazards.co_transform}
+    row_text = txt.split('name = "%s"' % far.name)[1].split("[[reskin.texel]]")[0]
+    assert "`acknowledge_spill = true` (the key above)" in row_text
+
+    # THE GATES AGREE.  The whole picture, named and painted, with the keys as the scaffold wrote
+    # them: refused.  With exactly the emitted keys flipped: built.
+    picture = []
+    for p in (a, b, far):
+        src = _write_cell_png(tmp_path, blob, p, _bump_cell(p, _page_at(blob, p)), name=p.name)
+        picture.append(dict(rows[p.name], source=str(src), enabled=True))
+    with pytest.raises(RP.RepaintError, match="acknowledge_(cotransform|spill)"):
+        RP.build(_spec_dict(blob, picture), "?", blob=blob)
+    stated = [{k: (True if k in ("acknowledge_spill", "acknowledge_cotransform") else v)
+               for k, v in r.items()} for r in picture]
+    built = RP.build(_spec_dict(blob, stated), "?", blob=blob)
+    assert {t.name for t in built.enabled} == {a.name, b.name, far.name}
+
+
+def test_the_indexed_png_marks_EVERY_transparent_entry_of_its_row(tmp_path):
+    """The indexed PNG's ``tRNS`` is how a painter SEES the cutout.  It marked the row's FIRST
+    transparent entry and no other.  Every creature row has exactly one, so nothing showed; a scenery
+    row can hold dozens (Ramuh's cloud deck, ef186 `cell.s0.x640_y256`: 60), and all but one of them
+    opened in a palette editor as opaque black -- an index an author can pick, and a hole when cast.
+    The indices, and so the byte-identical round trip, are not touched by this."""
+    from PIL import Image
+    words = [0x0000, 0x7FFF, 0x0000, 0x1234, 0x0000] + [0x0421] * 11     # entries 0, 2 and 4 are holes
+    px = bytes(range(16)) * 4
+    assert list(RP.transparent_indices(words)) == [0, 2, 4]
+
+    def holes(im):
+        tr = im.info.get("transparency")
+        alpha = tr if isinstance(tr, bytes) else bytes(0 if i == tr else 255 for i in range(16))
+        return [i for i, a in enumerate(alpha) if a == 0]
+
+    path = tmp_path / "cell.png"
+    RP.write_indexed_png(px, words, 8, 8, path)
+    with Image.open(path) as im:
+        assert im.mode == "P" and im.tobytes() == px
+        assert holes(im) == [0, 2, 4]
+    with Image.open(io.BytesIO(RP.encode_indexed_png(px, words, 8, 8))) as im:
+        assert im.tobytes() == px and holes(im) == [0, 2, 4]
+    assert RP.read_indexed_png(path, 8, 8, 16) == px, "the import reads indices and nothing else"
+    # a row with ONE hole -- every creature row -- is written exactly as it always was
+    one = [0x0000] + [0x0421] * 15
+    assert RP.encode_indexed_png(px, one, 8, 8) == _encode_indexed_png_as_before(px, one, 8, 8)
+
+
+def _encode_indexed_png_as_before(px, words, w, h) -> bytes:
+    """The encoding as it was: the first transparent entry alone, as a single index."""
+    im = RP._indexed_image(px, words, w, h)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", transparency=RP.transparent_indices(words)[0])
+    return buf.getvalue()
+
+
+def test_the_scaffold_asks_for_no_spill_key_on_a_reader_that_arrives_whole(tmp_path):
+    """A reader the displacement moves to the NEXT column, its whole picture with it, crosses no page:
+    `_gate_spill_columns` runs on a column crossing of the cover the model READS and asks nothing of
+    it.  The scaffold keyed its row text on the BOUND column instead, so on such a cell it wrote
+    ``acknowledge_spill = false``, "SPILLS IN: its own column is <this cell's own column>" and "a row
+    for EVERY cell it covers" -- a key and rows the build never asks for, on a picture the foot of
+    the same file does not list.  (Met on Ramuh, ef186: the cloud deck's two cells and the staff
+    head.)  The row now says where the reader's record binds, and the gate agrees with it."""
+    import tomllib as _toml
+    blob = build_scenery_container(
+        extra_models=_mover_model(x=384, y=256, bpp=8, second=(0x0080, 0x0000)))
+    RP.export_art(blob, 999, tmp_path)
+    txt = (tmp_path / RP.SCAFFOLD_NAME).read_text(encoding="utf-8")
+    rows = {r["name"]: r for r in _toml.loads(txt)["reskin"]["texel"]}
+    page = RP.texel_page(blob, DARK_CELL, 999)
+    assert page.hazards.displaced_gained and page.hazards.spill_in, \
+        "the fixture: (448,256) is read only by a model whose record binds column 384"
+    mover = [m for m in RP.reading_models(blob, RP.EDIT_CHANNELS, 999) if m.displaced]
+    assert [m.effective_columns for m in mover] == [(448,)], "...and its picture is one column wide"
+
+    row_text = txt.split('name = "%s"' % DARK_CELL)[1].split("[[reskin.texel]]")[0]
+    assert "acknowledge_spill" not in rows[DARK_CELL]
+    assert "acknowledge_spill" not in row_text and "SPILLS IN" not in row_text
+    assert "a row for EVERY cell" not in row_text
+    assert "ARRIVES WHOLE" in row_text and "column 384" in row_text
+    # the rows that DO owe it still carry it, and the foot still lists their picture
+    far = _cell(blob, 384, 256)
+    assert rows[far.name]["acknowledge_spill"] is False
+    assert "SPILLS IN: its own column is 320" in txt.split('name = "%s"' % far.name)[1]
+
+    # THE GATE AGREES: the row as the scaffold wrote it, switched on with an edit, builds.
+    src = _write_cell_png(tmp_path, blob, page, _bump_cell(page, _page_at(blob, page)), name=page.name)
+    built = RP.build(_spec_dict(blob, [dict(rows[DARK_CELL], source=str(src), enabled=True)]),
+                     "?", blob=blob)
+    assert [t.name for t in built.enabled] == [DARK_CELL]
+
+
 def test_the_scenery_derivation_lines_DISCLOSE_the_program_class_and_the_refusal_tally():
     blob = build_scenery_container()
     L = "\n".join(RP.scenery_lines(blob, 211))
@@ -2634,13 +3221,14 @@ def test_every_readable_corpus_cell_round_trips_BYTE_IDENTICALLY_at_its_own_dept
         "the two channels, still separable inside it: channel G contributes 28 + 24 + 3 = 55 writer " \
         "records and `so-uv` 48 + 142 + 14 = 204.  THE CODEC IS UNTOUCHED -- every one of them " \
         "round-trips at the depth its own channel states"
-    assert (ne[4], ne[8], ne[15]) == (66, 151, 22), (
+    assert (ne[4], ne[8], ne[15]) == (74, 221, 27), (
         "...and the SHIPPED edit surface (`EDIT_CHANNELS`), where the reader join is taken on "
-        "the cell the hardware SAMPLES.  239 round-trippable writer records against the W6b-3 "
-        "scope's 259: 52 cells lose their `so-uv` page to the two DISPLACED-* classes and 70 "
-        "gain one, and the depth mix moves with them because an arriving reader brings its OWN "
-        "tpage's depth.  THE CODEC IS UNTOUCHED on either surface -- every page of both "
-        "round-trips at the depth its own channel states, which is what this test is for.")
+        "the cell the hardware SAMPLES and the multi-part records' faces are readers too.  322 "
+        "round-trippable writer records: the W6b-3 (iv) scope's 66 + 151 + 22 = 239 (52 cells "
+        "lose their `so-uv` page to the two DISPLACED-* classes and 70 gain one, against the "
+        "W6b-3 scope's 259) plus the 8 + 70 + 5 = 83 the `so-part` readers hand out.  THE CODEC "
+        "IS UNTOUCHED on either surface -- every page of both round-trips at the depth its own "
+        "channel states, which is what this test is for.")
     print("W6b identity: %d 4bpp + %d 8bpp + %d 15bpp cell views (W6b-3 scope), "
           "%d + %d + %d (edit surface), 0 mismatches"
           % (n[4], n[8], n[15], ne[4], ne[8], ne[15]))
@@ -3845,6 +4433,109 @@ def test_the_recoloured_palette_refusal_is_CLEARED_by_its_own_first_named_fix(tm
                  str(tmp_path / "x_reskin.toml"), blob=blob, base=staged.patched)
 
 
+def test_paint_art_is_accepted_on_its_own_page_and_row_and_refused_without_them(tmp_path):
+    """THE ART GUARD IS THE PAGE'S OWN EVIDENCE.  The two-step's export has to give art rendered
+    from this page's indices through the row the build maps onto.  The guard asked for more: the
+    WHOLE container the export read had to be stock or the recolour alone.  So an export from a build
+    with another texel row still on -- the same painting, byte for byte -- refused ART DRIFT, with
+    advice ("re-run export-art against this install") that led back to the first refusal.  (Met
+    rebuilding Ramuh, ef186, from its committed spec: two scenery rows were on.)
+
+    The export now records the sha256 of the palette row it rendered each page through, beside the
+    page's own.  A paint row whose two hashes are the bytes being quantized against is accepted
+    whatever else that container held, and says so.  Every case that lacks the evidence refuses as
+    before."""
+    blob = build_texel_container(nparts=2)
+    targets = [{"name": "creature.part0", "hue_rotate": 40.0}]
+    clut = RS.build({"reskin": {"effect": 999, "label": "clut",
+                                "expect_sha256": hashlib.sha256(blob).hexdigest(),
+                                "target": targets}}, "?", blob=blob)
+
+    stock_art = tmp_path / "from-stock"
+    RP.export_art(blob, 999, stock_art, lane="paint")
+    with pytest.raises(RP.RepaintError) as e:
+        RP.build(_spec_dict(blob, [_paint_row("tex.part0", stock_art / "tex.part0.paint.png")],
+                            targets=targets), str(tmp_path / "x_reskin.toml"), blob=blob,
+                 base=clut.patched)
+    first = str(e.value)
+    assert "THE RECOLOURED-PALETTE REFUSAL" in first
+    assert "re-export with `--art-lane paint --from" in first
+    assert "EVERY [[reskin.texel]] row" in first and "`enabled = false`" in first
+
+    # the intermediate build as an author with a second texel row makes it: the recolour PLUS one
+    # texel of ANOTHER page.  It used to refuse ART DRIFT.  The art's own page and its own palette
+    # row in that container ARE the bytes this build quantizes against -- so the painting is, byte
+    # for byte, what an export from the recolour alone would have been -- and it is accepted on that
+    # evidence, said out loud.
+    def spec_on(art_dir, with_targets=True):
+        return _spec_dict(blob, [_paint_row("tex.part0", art_dir / "tex.part0.paint.png")],
+                          targets=targets if with_targets else None)
+
+    def export(container, name):
+        out = tmp_path / name
+        RP.export_art(bytes(container), 999, out, lane="paint")
+        return out
+
+    other = RP.texel_page(blob, "tex.part1").page_offset + 5
+    mine = RP.texel_page(blob, "tex.part0").page_offset + 5
+    staged = bytearray(clut.patched)
+    staged[other] ^= 0x01
+    art = export(staged, "from-staged")
+    ref = export(clut.patched, "from-the-recolour-alone")
+    assert (art / "tex.part0.paint.png").read_bytes() == (ref / "tex.part0.paint.png").read_bytes(), \
+        "the render is a function of the page's indices and its row, and both are the same there"
+    b = RP.build(spec_on(art), str(tmp_path / "x_reskin.toml"), blob=blob, base=clut.patched)
+    t = b.enabled[0]
+    assert "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in t.manifest_note
+    assert hashlib.sha256(bytes(staged)).hexdigest()[:16] in t.manifest_note, "it names the container"
+    assert any("rendered through the row it is being mapped onto" in n for n in t.hazard_notes)
+    assert not t.ack_recoloured and not t.changed, "no key, and an unedited re-export is a no-op"
+
+    # THE SAME EVIDENCE WITH NO RECOLOUR AT ALL: stock art out of a container that differs elsewhere
+    stock_plus = bytearray(blob)
+    stock_plus[other] ^= 0x01
+    b = RP.build(spec_on(export(stock_plus, "stock-plus-another-page"), with_targets=False),
+                 str(tmp_path / "x_reskin.toml"), blob=blob)
+    assert "ACCEPTED ON THE PAGE'S OWN EVIDENCE" in b.enabled[0].manifest_note
+
+    # WHAT STILL REFUSES, each for its own reason.
+    def refusal(art_dir, **kw):
+        with pytest.raises(RP.RepaintError) as e:
+            RP.build(spec_on(art_dir, **kw), str(tmp_path / "x_reskin.toml"), blob=blob,
+                     base=clut.patched)
+        return str(e.value)
+
+    # (1) THE ROW is not the one being mapped onto: stock colours, out of a container that is not
+    #     stock either.  Nothing proves what the painter saw, so the whole-container rule stands --
+    #     and its advice is the two-step, by the flag that builds the recolour alone.
+    drift = refusal(export(stock_plus, "stock-colours"))
+    assert "ART DRIFT on tex.part0" in drift
+    assert "--clut-only" in drift and "the recolour ALONE" in drift
+    assert "EVERY [[reskin.texel]] row" in drift and "`enabled = false`" in drift
+
+    # (2) THE PAGE is not the one being quantized: the recolour plus an edit to THIS page
+    moved = bytearray(clut.patched)
+    moved[mine] ^= 0x01
+    assert "ART DRIFT on tex.part0" in refusal(export(moved, "this-page-moved"))
+
+    # (3) a manifest from before the row was recorded carries no evidence to accept on
+    old = export(staged, "old-manifest")
+    mf = old / RP.ART_MANIFEST
+    man = json.loads(mf.read_text(encoding="utf-8"))
+    for rec in man["parts"]:
+        assert rec.pop("clut_sha256"), "the export records the row it rendered each page through"
+    mf.write_text(json.dumps(man), encoding="utf-8")
+    assert "ART DRIFT on tex.part0" in refusal(old)
+
+    # (4) the INDEXED lane is untouched: its format of record is the stock container's indices, and
+    #     a foreign container is refused there exactly as before, with its own advice
+    idx_src = _write_png(art, blob, "tex.part0", _page_bytes(blob, "tex.part0"))
+    with pytest.raises(RP.RepaintError) as e:
+        RP.build(_spec_dict(blob, [{"name": "tex.part0", "source": str(idx_src)}]),
+                 str(tmp_path / "x_reskin.toml"), blob=blob, base=clut.patched)
+    assert "ART DRIFT" in str(e.value) and "the recolour ALONE" not in str(e.value)
+
+
 def test_the_recoloured_palette_refusal_does_not_over_fire_on_another_palette(tmp_path):
     """The twin: a ``[[reskin.target]]`` on a DIFFERENT palette than the paint page's builds green.
     The verdict is a BYTE comparison of THIS page's own row, never "any CLUT target exists"."""
@@ -4348,7 +5039,7 @@ def test_so_array_needs_ack_and_expect_bpp():
     assert "CHANNEL A, DISCLOSE" in r.reason and "record 0x" in r.reason
     assert "binds that column at 8 bpp" in r.reason
     assert RP.ACK_ARRAY_DEPTH in r.reason and "expect_bpp = 8" in r.reason
-    assert DA.ARRAY_CAVEAT in r.reason and DA.ORDER_UNMEASURED in r.reason
+    assert DA.ARRAY_CAVEAT in r.reason and DA.ORDER_CLAUSE in r.reason
     assert DA.ARRAY_RESIDUE_LINE in r.reason, "the second residue line, never reconciled with the first"
     # ...and NOT under census scope, where the channel was never consulted
     assert "CHANNEL A" not in {x.name: x for x in RP.scenery_surface(blob, 999)[1]}[ARRAY_CELL].reason
@@ -4361,7 +5052,8 @@ def test_so_array_needs_ack_and_expect_bpp():
                  "t", blob=blob)
     assert "states NO `expect_bpp`" in str(e.value) and RP.ACK_ARRAY_DEPTH in str(e.value)
     assert "record 0x" in str(e.value) and "slot 0" in str(e.value)
-    assert "THE ARITY IS MEASURED TWICE; THE ORDER IS NOT" in str(e.value)
+    assert "THE ARITY IS MEASURED TWICE AND THE ORDER ONCE, AND THIS CHANNEL SPENDS ONLY THE ARITY" \
+        in str(e.value)
     assert "NOTHING ABOUT CHANNEL A IS IN-GAME" in str(e.value)
 
     # (2) a MISMATCHING expect_bpp fails by name, and says WHICH channel it argues with
@@ -4388,7 +5080,7 @@ def test_so_array_needs_ack_and_expect_bpp():
     assert "DEPTH FROM CHANNEL A" in txt and "record 0x" in txt
     assert "NOTHING ABOUT CHANNEL A IS IN-GAME" in txt
     assert "0 HITS, 4 MISSES and 2 VACUOUS PASSES" in txt
-    assert "THE ORDER IS CORROBORATED BY NOTHING" in txt
+    assert "THE ORDER was measured on 2026-11-29" in txt and "as a SET" in txt
 
 
 def test_array_dual_refuses_under_ack():
@@ -4530,7 +5222,7 @@ def test_depth_derived_by_covers_every_source():
     assert "so-array" in RP.DEPTH_SOURCES and "so-array" in RP.LICENSED_CHANNELS
     assert "so-array" not in RP.CENSUS_CHANNELS, "the census channel set is W6b-1's own, unchanged"
     assert "a BINDING is not a DRAW" in RP._DEPTH_DERIVED_BY["so-array"]
-    assert "UNMEASURED" in RP._DEPTH_DERIVED_BY["so-array"]
+    assert "as a SET" in RP._DEPTH_DERIVED_BY["so-array"]
 
 
 def test_refusal_text_covers_every_new_class():
@@ -4905,10 +5597,17 @@ def test_the_refusal_TEXT_is_quotable_and_carries_no_literal_percent():
     # reproducing in the same log.  That is a claim becoming FALSE, not a claim being dropped, so the
     # replacement is at least as strong: the two new containers and the settled operation are pinned
     # PRESENT, and the three operations the ef227 value test EXCLUDED are pinned ABSENT.
+    # ⚠ THE ORDER MEASUREMENT (2026-11-29) MOVED ONE MORE: "THE REACH IS THE INCUMBENT RECORDS ONLY"
+    # was pinned PRESENT and is now pinned ABSENT from the caveat -- the edit surface joins the
+    # multi-part records the order was measured on -- and the sentence that replaced it is PRESENT,
+    # with the count it leaves out.  (It stays TRUE of the `second-array-mover` class above, which
+    # lives on the reading that does not spend the order.)
     for piece in ("0.97", "PAIR POSITION 0 DISPLACES u", "THE v AXIS IS RESOLVED",
                   "LINEAR ADDITION", "ef227", "ef446", "THE INTRA-PAGE LAW",
-                  "THE REACH IS THE INCUMBENT RECORDS ONLY"):
+                  "THE REACH IS THE SINGLE-PART RECORDS, PLUS THE MULTI-PART ONES THE ORDER WAS "
+                  "MEASURED ON", "the other 11 are in records no cast draws"):
         assert piece in DA.U_DISPLACEMENT_CAVEAT, piece
+    assert "THE REACH IS THE INCUMBENT RECORDS ONLY" not in DA.U_DISPLACEMENT_CAVEAT
     for gone in ("0.84", "0.68", "UNRESOLVED", "NEITHER is preferred",
                  "ONE CONTAINER, ONE CAST", "IF IT GENERALISES", "MODELS NOTHING"):
         assert gone not in DA.U_DISPLACEMENT_CAVEAT, gone
@@ -5102,7 +5801,7 @@ def test_the_firing_set_over_the_WHOLE_CORPUS_reconciles_with_the_impact_scoping
 # synthetic half proves the SHAPE; the corpus-gated half proves the POPULATION.
 
 def _p2_geom(tpage: int, clut: int, uv, second=((0, 0), (0, 0))) -> bytes:
-    """A **MULTI-PART** ``so`` record (``P == 2``) + one UV-bound GEOM -- the ORDER_UNMEASURED
+    """A **MULTI-PART** ``so`` record (``P == 2``) + one UV-bound GEOM -- the ORDER clause's
     vehicle.  Built here rather than in ``_uv_geom`` because the whole point is the arity: at
     ``P == 2`` ``Binding.mover`` must REFUSE to answer, so no displacement of any size may reach the
     cover no matter what the second array holds."""
@@ -5191,11 +5890,13 @@ def test_THE_INTRA_PAGE_LAW_is_enforced_at_the_call_site_and_fails_CLOSED():
         raise AssertionError("the law must fire on the models the CALLER handed in, too")
 
 
-def test_ORDER_UNMEASURED_a_multipart_record_is_NEVER_displaced():
+def test_a_multipart_record_is_NEVER_displaced_through_Binding_mover_or_bound_models():
     """★ Q4.  THE REACH BOUNDARY, enforced at the accessor.  A ``P >= 2`` record's second array may
-    hold anything at all; pairing entry *k* with binding slot *k* is the ORDER nothing corroborates,
-    so :attr:`Binding.mover` refuses to answer and NOTHING in this lane may displace that binding.
-    The corpus carries 142 such pairs, so the effective cover is a LOWER BOUND on readership."""
+    hold anything at all; pairing entry *k* with binding slot *k* is an ORDER claim, so
+    :attr:`Binding.mover` refuses to answer and nothing :func:`bound_models` returns is displaced by
+    it.  The order IS measured (``summons/part_order.py``), and it is spent by ``part_models`` alone,
+    for a NAMED container whose record the measurement drew -- which this fixture's is not
+    (``test_summon_part_order.py`` holds that half).  The corpus carries 142 such pairs."""
     blob = build_scenery_container(
         extra_models=_p2_geom(_tpage(448, 256, 8), _clut_word(0, 245), (0, 0, 100, 60),
                               second=((0x0080, 0x0080), (0x0080, 0x0080))))
@@ -5220,8 +5921,10 @@ def test_the_CHANNEL_TOKEN_is_gated_and_DEPENDS_on_so_uv():
     assert "so-displaced" not in RP.DEPTH_SOURCES, "it states no DEPTH"
     assert "so-displaced" in RP._CHANNEL_TOKENS and "so-displaced" in RP.EDIT_CHANNELS
     assert "so-displaced" not in RP.LICENSED_CHANNELS and "so-displaced" not in RP.CENSUS_CHANNELS
-    assert RP.EDIT_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "drawn"), \
-        "DERIVED, never re-typed -- the displacement, then CHANNEL D"
+    assert RP.EDIT_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "so-part", "drawn"), \
+        "DERIVED, never re-typed -- the displacement, the multi-part readers, then CHANNEL D"
+    assert RP.DISPLACED_CHANNELS == RP.LICENSED_CHANNELS + ("so-displaced", "drawn"), \
+        "...and the W6b-3 (iv) scope, the same set less the one token, named and FROZEN"
     with pytest.raises(RP.RepaintError, match="requires 'so-uv'"):
         RP.scenery_surface(blob, 999, channels=("so-page", "so-displaced"))
     with pytest.raises(RP.RepaintError, match="unknown depth channel"):
@@ -5350,8 +6053,8 @@ def test_the_new_class_texts_carry_NO_LITERAL_PERCENT_through_the_REAL_refusal_p
         assert got.klass == k and "GEOM 0x1234" in got.reason and got.reason.endswith("tail")
         assert DA.U_DISPLACEMENT_CAVEAT in got.reason
     # the two constants that DO carry literal percents may only ever be spent in ARGUMENT position
-    assert "%" in DA.ORDER_UNMEASURED and "%" in DA.ARRAY_ACK_WARNING
-    assert all(DA.ORDER_UNMEASURED not in t for t in RP._REFUSAL_TEXT.values())
+    assert "%" in DA.ORDER_CLAUSE and "%" in DA.ARRAY_ACK_WARNING
+    assert all(DA.ORDER_CLAUSE not in t for t in RP._REFUSAL_TEXT.values())
     assert "%" not in DA.U_DISPLACEMENT_CAVEAT and "%" not in DA.U_DISPLACEMENT_ACK_WARNING
     assert "%" not in DA.DISPLACEMENT_DERIVATION
 
@@ -5373,7 +6076,10 @@ def test_THE_WHOLE_CORPUS_re_derives_every_W6b3iv_constant():
         try:
             models = RP.bound_models(blob)
             cells = RS.page_cells(blob)
-            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)
+            # ⚠ ON THE W6b-3 (iv) SCOPE, BY NAME.  These constants were measured on the edit surface
+            # as it stood before `so-part`; that surface is `DISPLACED_CHANNELS` now, frozen, and
+            # what `so-part` moved on top of it is pinned in `test_summon_part_order.py`.
+            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS)
             l_pages, l_ref = RP.scenery_surface(blob, ef, channels=RP.LICENSED_CHANNELS)
             c_pages, _c = RP.scenery_surface(blob, ef, channels=RP.CENSUS_CHANNELS)
         except (RS.ReskinError, EC.ContainerError, RP.RepaintError):
@@ -5556,9 +6262,10 @@ def _displacement_ledger() -> dict:
             "page_offset", "page_bytes")
     for ef, blob in _corpus_effects():
         try:
+            # THE W6b-3 (iv) SCOPE, by name: the ledger is that rung's, measured before `so-part`
             l_pages, l_ref = RP.scenery_surface(blob, ef, channels=RP.LICENSED_CHANNELS)
-            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS)
-            a_pages, a_ref = RP.scenery_surface(blob, ef, channels=RP.EDIT_CHANNELS,
+            e_pages, e_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS)
+            a_pages, a_ref = RP.scenery_surface(blob, ef, channels=RP.DISPLACED_CHANNELS,
                                                 displacement_ack=True)
         except (RS.ReskinError, KC.ContainerError, RP.RepaintError):
             continue
@@ -5675,16 +6382,20 @@ def _gain_fixture() -> bytes:
         extra_models=_mover_model(x=384, y=256, bpp=8, second=(0x0080, 0x0000)))
 
 
-def test_the_TWO_READINGS_are_the_two_named_scopes_and_the_DEFAULT_is_unchanged():
+def test_the_READINGS_are_the_named_scopes_and_the_DEFAULT_is_unchanged():
     import inspect
-    assert RP.READINGS == {"effective": RP.EDIT_CHANNELS, "bound": RP.LICENSED_CHANNELS}
+    # three since 2026-11-29: `single-part` is the edit surface with the multi-part records declined
+    assert RP.READINGS == {"effective": RP.EDIT_CHANNELS, "single-part": RP.DISPLACED_CHANNELS,
+                           "bound": RP.LICENSED_CHANNELS}
     assert RP.READINGS["effective"] is RP.EDIT_CHANNELS and RP.READINGS["bound"] is RP.LICENSED_CHANNELS
+    assert RP.READINGS["single-part"] is RP.DISPLACED_CHANNELS
+    assert RP.reading_of(RP.DISPLACED_CHANNELS) == "single-part"
     assert RP.DEFAULT_READING == "effective" and RP.READING_KEY == "readership"
     assert set(cli._SUMMON_READINGS) == set(RP.READINGS), "the parser's literal is pinned"
     assert RP.reading_of(RP.EDIT_CHANNELS) == "effective"
     assert RP.reading_of(tuple(reversed(RP.LICENSED_CHANNELS))) == "bound", "a SET, not an order"
     assert RP.reading_of(RP.CENSUS_CHANNELS) == "", "a scope no author chooses has no name"
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.reading_channels("sampled")
     # THE DEFAULT IS UNCHANGED at every author-facing entry point
     for fn in (RP.texel_page, RP.export_art, RP.scenery_texel_pages, RP.scenery_cell_refusals):
@@ -5793,7 +6504,7 @@ def test_build_reads_the_SPEC_and_a_caller_reading_is_a_CHECK_never_an_override(
     with pytest.raises(RP.RepaintError, match="Under the default 'effective' reading"):
         RP.build(gained, "t", blob=blob)
     gained["reskin"]["readership"] = "sampled"
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.build(gained, "t", blob=blob)
 
 
@@ -5814,6 +6525,35 @@ def test_READING_DRIFT_art_exported_under_one_reading_refuses_under_the_other(tm
     assert b.patched == blob, "the unedited export is a no-op on its own reading"
 
 
+def test_READING_DRIFT_compares_the_CHANNEL_SET_where_the_manifest_records_one(tmp_path):
+    """``"effective"`` named :data:`DISPLACED_CHANNELS` until the multi-part readers were adopted, so an
+    export from before carries that name over that set. A spec stating ``"single-part"`` -- the same
+    set under today's name -- builds it; the name alone still refuses where the sets differ."""
+    blob = _gain_fixture()
+    out = tmp_path / "art"
+    man = RP.export_art(blob, 999, out_dir=out, overlays=False)
+    assert man["readership"] == "effective" and man["channels"] == list(RP.EDIT_CHANNELS)
+    e = next(e for e in man["scenery"] if not e["spill_out"] and not e["spill_in"]
+             and len(e["writers"]) == 1)
+    rows = [{"name": e["name"], "source": str(out / e["png"])}]
+    spec = _spec_dict(blob, rows)
+    spec["reskin"]["readership"] = "single-part"
+    with pytest.raises(RP.RepaintError, match="READING DRIFT"):
+        RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+    # the same directory as an export from before the adoption wrote it: the old name, the old set
+    mf = out / RP.ART_MANIFEST
+    doc = json.loads(mf.read_text(encoding="utf-8"))
+    doc["channels"] = list(RP.DISPLACED_CHANNELS)
+    mf.write_text(json.dumps(doc), encoding="utf-8")
+    b = RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+    assert b.reading == "single-part" and b.patched == blob
+    # ...and a manifest that records no channel set gets the name check, as before
+    doc.pop("channels")
+    mf.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(RP.RepaintError, match="READING DRIFT"):
+        RP.build(spec, str(out / "x_reskin.toml"), blob=blob)
+
+
 def test_the_reading_is_the_TEXEL_lane_s_and_load_spec_refuses_it_elsewhere(tmp_path):
     blob = _gain_fixture()
     sha = hashlib.sha256(blob).hexdigest()
@@ -5827,7 +6567,7 @@ def test_the_reading_is_the_TEXEL_lane_s_and_load_spec_refuses_it_elsewhere(tmp_
     bad = tmp_path / "bad.toml"
     bad.write_text('[reskin]\neffect = 999\nreadership = "sampled"\n'
                    '[[reskin.texel]]\nname = "%s"\n' % DARK_CELL, encoding="utf-8")
-    with pytest.raises(RP.RepaintError, match="two readings"):
+    with pytest.raises(RP.RepaintError, match="three readings"):
         RP.load_spec(bad)
 
 

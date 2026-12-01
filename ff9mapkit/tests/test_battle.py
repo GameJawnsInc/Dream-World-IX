@@ -889,13 +889,26 @@ def test_scene_edits_enemy_flags():
     raw, mon0 = _raw16(), 8 + 56                                # type-0 block; Flags @48
     out, warns = scene_data.apply_scene_edits(raw, {"enemy": [
         {"slot": 0, "flags": ["non_dying_boss", "die_dmg"]}]})  # names OR'd
-    assert not warns and struct.unpack_from("<H", out, mon0 + 48)[0] == 4 | 2
+    assert struct.unpack_from("<H", out, mon0 + 48)[0] == 4 | 2
+    assert len(warns) == 1 and "CustomBattleFlagsMeaning" in warns[0]   # inert under the default ini (below)
     out2, _ = scene_data.apply_scene_edits(raw, {"enemy": [{"slot": 0, "flags": "non_dying_boss"}]})
     assert struct.unpack_from("<H", out2, mon0 + 48)[0] == 4    # a single name
     out3, _ = scene_data.apply_scene_edits(raw, {"enemy": [{"slot": 0, "flags": 0x0105}]})
     assert struct.unpack_from("<H", out3, mon0 + 48)[0] == 0x0105   # raw int passes high bits to the AI
     diff = [i for i in range(len(raw)) if raw[i] != out2[i]]
     assert diff == [mon0 + 48]                                  # only the Flags low byte changed (4 -> @48)
+
+
+def test_scene_edits_warn_that_non_dying_boss_is_inert_under_the_default_ini():
+    # REGRESSION: the flag was documented as "the enemy survives HP=0", but btl_para.cs reads it only when the
+    # install-wide Memoria.ini [Battle] CustomBattleFlagsMeaning = 1; under the default 0 a minted boss still dies.
+    raw = _raw16()
+    for flags in ("non_dying_boss", ["die_atk", "non_dying_boss"], 4, 0x0105):     # name, list, raw ints w/ bit 4
+        _, warns = scene_data.apply_scene_edits(raw, {"enemy": [{"slot": 0, "flags": flags}]})
+        assert len(warns) == 1 and "slot 0" in warns[0] and "CustomBattleFlagsMeaning = 1" in warns[0], flags
+    for flags in (["die_atk", "die_dmg"], 3, 0x0100):                              # bit 4 clear -> silent
+        _, warns = scene_data.apply_scene_edits(raw, {"enemy": [{"slot": 0, "flags": flags}]})
+        assert not warns, flags
 
 
 def test_scene_edits_bad_flags():

@@ -971,3 +971,22 @@ def test_entry_settle_flag_only_for_scrolling():
     assert "Entry settle" in scroll and 'entry_settle = "auto"' in scroll
     fixed = FR.format_report(FR.ForkReport(field_id=1, cam_scrolling=False, cam_pitch=41.0, cam_fov=26.5))
     assert "Entry settle" not in fixed
+
+
+def test_is_director_flags_a_change_disc_in_the_loop():
+    # stock 1800's Dagger_Loop ends in ChangeDisc(34580) -- a warp (disc 2 -> field 1812), so the object is a
+    # cutscene director like a Field() warper, not a plain NPC
+    from ff9mapkit.eb import EbScript
+
+    def _two_func_entry(loop_body):
+        bodies = [(0, opcodes.RETURN), (1, loop_body + opcodes.RETURN)]
+        table, pos = b"", len(bodies) * 4
+        for tag, body in bodies:
+            table += struct.pack("<HH", tag, pos)
+            pos += len(body)
+        return bytes([0, len(bodies)]) + table + b"".join(b for _, b in bodies)
+
+    warper = EbScript.from_bytes(edit.append_entry(CLEAN, 10, _two_func_entry(opcodes.encode(0xAC, 34580))))
+    plain = EbScript.from_bytes(edit.append_entry(CLEAN, 10, _two_func_entry(b"")))
+    assert FR._is_director(warper, 10)
+    assert not FR._is_director(plain, 10)

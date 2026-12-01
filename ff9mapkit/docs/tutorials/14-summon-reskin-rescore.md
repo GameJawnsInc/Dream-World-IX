@@ -35,7 +35,10 @@ This reads `ef211` out of your install, derives every palette the container actu
 creature parts *and* the effect's own scenery cells, whichever exist — measures each one's hue/
 saturation/value and its 5-bit headroom, and writes a complete TOML: the drift-guard `expect_sha256`
 filled in from your own bytes, every span guard, and one `[[reskin.target]]` row per declared
-palette, every row `enabled = false`. Nothing has been recoloured yet — this step only reads.
+palette, every row **at identity** (`hue_rotate = 0.0`, `saturation = 1.0`, `value = 1.0`). The
+file as written changes nothing; a row is live as soon as you move one of its numbers. Only a row a
+gate would refuse (a shared palette, say) is written `enabled = false`, with the reason and the key
+it needs beside it. Nothing has been recoloured yet — this step only reads.
 
 ### 2. Read what it found, then dial the art
 
@@ -43,13 +46,16 @@ Open `phoenix_reskin.toml`. Two things about Phoenix specifically are worth watc
 touch anything, because they are exactly the refusals [SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded)
 documents in the abstract:
 
-- **The `creature.part0`–`part5` rows will not build past `enabled = true` at a cold hue.** Phoenix
+- **The `creature.part0`–`part5` rows will not build at a cold hue.** Phoenix
   is one of the two most saturated creatures in the whole stock cast, and its fire ramp's apparent
   brightness is carried by *hue*, not by value — rotate it cold and the gate that protects relative
   luminance ordering refuses. This is THE SATURATED-RAMP LAW, not a bug in your numbers; leave the
-  creature rows off (or dial `hue_to` within stock ±25°) and read the scenery instead.
+  creature rows at identity (or dial `hue_to` within stock ±25°) and read the scenery instead.
 - **The scenery rows (`pal.s0.x…`) are where a Phoenix reskin actually lives.** Set a shared cold key
-  across them:
+  across them. Each scaffolded row carries `hue_rotate = 0.0` and, under it, a commented
+  `# hue_to = <the row's own measured mean hue>`. To use `hue_to`, delete the `hue_rotate` line,
+  uncomment that one and change its number (a row that states both refuses; as written, `hue_to` at
+  the row's own mean changes nothing):
 
   ```toml
   [[reskin.target]]
@@ -60,13 +66,43 @@ documents in the abstract:
   value      = 1.00
   ```
 
-  Repeat for the other declared scenery rows at the SET KEY, checking each one's own frontier in the
-  scaffold's comments — the shipped Phoenix spec keys most rows to 250° and raises only the two
-  vivid flame-bound cells to 280° (the in-game calibration), and one page tops out at 240° and says
-  so rather than being silently clamped. A set key is a target, not a uniform: each palette holds it
-  only as far as its own frontier allows. (This exact key is not a guess: it's the calibrated value THE
-  ADDITIVE-COMPOSITING COROLLARY produced after a first, colder attempt washed out in the actual
-  cast — see [SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded).)
+  Repeat for the other scenery rows at the set key, 250°. Not every row can hold it, and nothing in
+  the scaffold says which: `plan` does. Key them all, run step 3, and the luminance gate fails,
+  naming every row under its floor (0.90) with its number. On Phoenix that is three rows.
+  `pal.s0.x0_y245.e256` passes once it is brought back to 240°. `pal.s0.x0_y246.e256` and
+  `pal.s0.x192_y244.e16` pass at no cold hue: put their `hue_rotate = 0.0` line back and leave them
+  stock. A set key is a target, not a uniform: each palette holds it only as far as its own ramp
+  allows. Seven more rows are pure grey, which a hue rotation cannot move; `plan` lists them.
+
+**The key that was cast, row by row.** It is the spec
+`studies/custom-summons/tier-w/phoenix_reskin.toml` in the repository, whose comments carry the
+measurement behind each number.
+
+| row | `hue_to` | `saturation` |
+|---|---|---|
+| `pal.s0.x0_y247.e256` (the fire field) | 280 | 1.00 |
+| `pal.s0.x80_y244.e16` | 280 | 1.00 |
+| `pal.s0.x0_y245.e256` | 240 | 0.85 |
+| `pal.s0.x0_y242.e256` | 250 | 0.80 |
+| `pal.s0.x0_y243.e256` | 250 | 0.80 |
+| `pal.s0.x0_y248.e256` | 250 | 0.80 |
+| `pal.s0.x32_y244.e16` | 250 | 0.85 |
+| `pal.s0.x160_y244.e16` | 250 | 0.90 |
+| `pal.s0.x112_y244.e16` | 250 | 0.95 |
+| `pal.s0.x144_y244.e16` | 250 | 0.95 |
+| `pal.s0.x176_y244.e16` | 250 | 1.00 |
+
+Every other row stays as the scaffold wrote it: the six creature rows, the two rows that cannot
+hold the key, and the seven grey ones (at 250° or at identity a grey row builds the same bytes).
+
+With exactly those numbers on a fresh scaffold, `plan` prints `reskin sha256  : 4daab8ade693…` on
+an install whose stock `ef211` is `5d028c0bae62…` (the `expect_sha256` the scaffold wrote). The two
+280° rows are not a guess: a first, colder and less saturated key washed out in a real cast, and
+280° at full saturation is what the calibration produced (THE ADDITIVE-COMPOSITING COROLLARY,
+[SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded)). The lowered
+saturations on the other rows are a choice about the look, not something a gate asks for: leave
+every `saturation` at 1.00 and you have a different reskin that builds just as well
+(`98e93e92513d…`).
 
 ### 3. Plan — resolve every target, no write
 
@@ -78,6 +114,15 @@ Prints the resolved delta for every enabled row (old value → new, byte count, 
 ρ each recoloured palette survives at) and every refusal a disabled or misconfigured row would hit if
 you switched it on. Nothing is written to disk yet — run this after every edit to the toml.
 
+The full report is long (a few hundred lines on a real summon). While you are dialling, add
+`--brief`: it prints only the rows that are on and the self-check — its count, any gate that failed
+or was skipped, and the totals. Read the full report at least once before you deploy; it is the one
+that lists every gate with its measurement.
+
+```powershell
+ff9mapkit summon-reskin plan phoenix_reskin.toml --brief
+```
+
 ### 4. Build — stage it locally
 
 ```powershell
@@ -85,9 +130,12 @@ ff9mapkit summon-reskin build phoenix_reskin.toml --out C:/gd/SCRATCH/summon-for
 ```
 
 Reads the install again (re-checking the drift guard), splices every enabled target, re-parses the
-patched container through the same reader that decoded it (the self-check), renders preview PNGs of
-every recoloured page, and writes the container + a manifest + a standalone deploy/revert script pair
-under the given local-only staging root. Omit `--out` to use the tool's own per-effect default —
+patched container through the same reader that decoded it (the self-check), renders previews, and
+writes the container + a manifest + a standalone deploy/revert script pair under the given
+local-only staging root. The previews are a swatch sheet of every palette, the creature pages (for
+the creature rows that are on), and each scenery palette whose texels the container can resolve. On
+Phoenix that is one of the eleven recoloured palettes, the fire field; the report prints
+`NO PREVIEW` and the reason for the others, so most of this reskin is first seen in a cast. Omit `--out` to use the tool's own per-effect default —
 either way, a checkout path, a mod-asset tree, or (without an explicit allow) the game install all
 refuse outright; this step never writes into your live mod folder itself.
 
@@ -113,7 +161,8 @@ ff9mapkit summon-reskin deploy phoenix_reskin.toml --mod-folder FF9CustomMap
 
 Writes straight into `<mod folder>/FF9_Data/SpecialEffects/ef211` (extensionless — the engine's
 on-disc override path reads the raw name) through the same write/backup/readback ledger every summon
-verb uses, and emits a `--root`-rebasable revert script beside it. **Refuses outright** if that mod
+verb uses, and writes a `--root`-rebasable revert script into the staging root (not into the mod
+folder; the report prints its path as `ledger_revert`). **Refuses outright** if that mod
 folder already carries a `ModFileList.txt` — see THE SILENT-FALLBACK LAW in
 [SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded); this verb never
 creates one either. Add `--dry-run` first if you want to see exactly what would land without writing
@@ -145,6 +194,11 @@ preview it without writing anything. This undoes a `deploy`, not a mere `build`:
 never touched a mod folder, so there's nothing there to restore — delete the local staging root
 instead if you want to clear it out.
 
+It acts only on the file its own deploy wrote. Run a second time it prints `already reverted` and
+changes nothing. If something else has since been deployed over that file it prints `NOT REVERTED`,
+leaves the file alone and exits 1; "Shipping both together" below is the one place this tutorial
+can put you there.
+
 ## Part B — reframe its camera: `summon-rescore`
 
 The same six-verb shape, a different lever. A summon's camera is not reachable from its own effect
@@ -158,10 +212,11 @@ content rescore moves neither).
 ff9mapkit summon-rescore scaffold --ef 211 --out phoenix_rescore.toml
 ```
 
-The scaffold prints the shot table (letter, chunk, sub-file, every keyframe's local frame) and a
-reframe-budget verdict per shot, cross-referenced against the effect's own phase table: a shot that
-draws the effect's own scenery is TIGHT (THE EFFECT-OWNED SCENERY LAW — widening the frame there
-finds the set's edges), a creature-only shot is forgiving. Author one `[[edit]]`:
+The scaffold prints the shot table (letter, chunk, sub-file, every keyframe's local frame). It does
+**not** print a reframe budget: that needs the effect's phase table, which the kit does not recover,
+so every shot's line says the budget is UNKNOWN. THE EFFECT-OWNED SCENERY LAW still holds — a shot
+that draws the effect's own scenery is tight, and widening the frame there finds the set's edges —
+so start with the focal distance and judge the result from a cast. Author one `[[edit]]`:
 
 ```toml
 [rescore]
@@ -192,7 +247,7 @@ mod folder, same `ModFileList.txt` refusal), and the emitted revert script.
 
 ## Shipping both together — orthogonality
 
-A reskin and a rescore of the *same* effect can ship in one container, but don't just assume it —
+A reskin and a rescore of the *same* effect can share a container, but don't just assume it —
 name the sibling and let the tool prove it:
 
 ```toml
@@ -204,6 +259,42 @@ rescore = "phoenix_rescore.toml"   # resolved relative to THIS file's own direct
 and intersect its changed-offset set with the reskin's — an empty intersection is the proof the two
 edits land in disjoint bytes. Name a sibling that doesn't exist and the gate FAILS; name none and it
 SKIPS with that stated, so an unproven disjointness is never reported as a proven one.
+
+**The proof does not build the container.** Each verb reads stock and deploys to the same file, so
+deploying the reskin and then the rescore leaves only the rescore live. To ship both, add two lines
+to the camera spec and let `summon-rescore` build the one container:
+
+```toml
+[rescore.orthogonality]
+reskin  = "phoenix_reskin.toml"    # resolved relative to THIS file's own directory
+compose = true
+```
+
+```powershell
+ff9mapkit summon-rescore plan   phoenix_rescore.toml
+ff9mapkit summon-rescore deploy phoenix_rescore.toml --mod-folder FF9CustomMap
+ff9mapkit summon-rescore revert phoenix_rescore.toml
+```
+
+`plan`, `build`, `verify` and `deploy` each rebuild `phoenix_reskin.toml` from stock, in memory, and
+splice the camera edit onto it: one container, one `revert`. The camera spec keeps the stock
+`expect_sha256` the scaffold wrote, however often you change the reskin. `plan` prints what each
+half changes and the gate `THE COMPOSED HALVES ARE DISJOINT`. If the named reskin is missing, is for
+another effect, or does not build, the camera build refuses and quotes the reskin's own refusal.
+
+With the key of Part A and the one edit of Part B, `plan` prints `rescored sha : 17b6dcb630bd…`,
+2,375 bytes from stock. In a cast the recolour shows first in the sparks a few seconds in, and the
+frame is wider from shortly after the bird appears until the cinematic ends.
+
+**If the reskin from Part A is still deployed** when you deploy the composed container, the mod
+folder has had two deploys of one file, and each has its own revert. Undo the newest first:
+`summon-rescore revert phoenix_rescore.toml` puts the reskin-only file back, then
+`summon-reskin revert phoenix_reskin.toml` removes it. In the other order the reskin's revert
+prints `NOT REVERTED` and leaves the file alone, because the file is no longer the one it wrote.
+
+There is an older route that needs no rebuild of the reskin (build the camera spec `--from` the
+reskin's staged container, with the camera spec's hash pinned to it by hand). It still works and is
+described in [SUMMONS.md](../SUMMONS.md#one-container-both-verbs).
 
 ## Command map
 
@@ -238,6 +329,11 @@ authority; this lane writes zero CLUT bytes) — plus a `.coverage.png` per part
 texels no face ever samples; paint there is inert) and two sidecars: `art.manifest.json` (the
 stock sha256 drift guard + every page's derived offset/size/palette) and `texel.scaffold.toml` (a
 fully guarded `[[reskin.texel]]` table, every row `enabled = false`).
+
+If you already have a spec for this summon — the one `summon-reskin scaffold` wrote in Part A, say —
+add `--spec <that file>` and the same rows are appended to it, every one `enabled = false` and with
+its `source` written relative to that file. That saves copying the rows across by hand in step 3.
+(`--ef` can then be left out; the spec names the effect.)
 
 ### 2. Edit the indexed PNG
 
@@ -305,7 +401,8 @@ ff9mapkit summon-reskin deploy bahamut_emblem.toml --mod-folder FF9CustomMap
 `plan`/`build` print both lanes' self-checks when both tables are present — the recolour's gates,
 then a note that the texel lever is COMPOSING onto its patched bytes, then the texel lane's own
 gates (the inverted region partition, the cutout census, the dead-pad report, the texanim
-co-transform check, and the region invariant).
+co-transform check, and the region invariant). `build` stages both sets of previews under
+`<stage>/previews`: the before/after of every recoloured palette and of every repainted page.
 `deploy` writes through the same ledger every summon verb uses; `revert` undoes exactly what it
 wrote. The texel lever's hot-reload guarantee is the *stronger* of the two: `SFX.Play` re-reads the
 container and unconditionally resets the texture cache on every cast, and a page upload IS the

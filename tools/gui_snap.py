@@ -103,6 +103,7 @@ class _Ctx:
         self.height = args.height
         self.campaign = getattr(args, "campaign", None)
         self.thumb_source = getattr(args, "thumb_source", None)
+        self.summon_ef = int(getattr(args, "summon_ef", 186) or 186)
         self.out = Path(args.out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.saved: list[Path] = []
@@ -1858,6 +1859,147 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
+SUMMON_STATES = ("guide", "nogame", "browse", "recolour", "selfcheck", "refused", "view")
+#: reads the developer's OWN install, so it is never part of `all`: the PNG holds decoded stock art
+SUMMON_LOCAL_STATES = ("real",)
+
+
+def _load_summons_fixture():
+    """The Summons tab's container / read doubles live in tests/test_workspace_summons.py -- ONE owner
+    (a kit-authored synthetic container, zero game bytes), loaded by path. It imports its sibling test
+    modules as ``tests.*``, so the kit dir goes on sys.path first."""
+    import importlib.util
+    kit = str(REPO / "ff9mapkit")
+    if kit not in sys.path:
+        sys.path.insert(0, kit)
+    p = REPO / "ff9mapkit" / "tests" / "test_workspace_summons.py"
+    spec = importlib.util.spec_from_file_location("_summons_fixture", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _grab_summon_cards(ctx: _Ctx, name: str, sd) -> None:
+    """The detail pane's numbers (viewport against content floor, per card) and its working cards
+    grabbed whole -- a knob row judged inside a window shot is the downscaled-review mistake."""
+    from PySide6.QtWidgets import QFrame
+    host = sd._scroll.widget()
+    cards = {c.title_label.text(): c for c in host.findChildren(QFrame) if hasattr(c, "title_label")}
+    floors = {t: c.minimumSizeHint().width() for t, c in cards.items()}
+    print(f"      detail viewport {sd._scroll.viewport().width()}px  content floor "
+          f"{host.minimumSizeHint().width()}px  cards {floors}")
+    _grab(ctx, f"{name}-detail", host)                               # the whole detail, unscrolled
+    for title, slug in (("Palettes and recolour", "palettes"), ("Spec and build", "spec"),
+                        ("View in Blender", "view")):
+        if title in cards and cards[title].isVisible():
+            _grab(ctx, f"{name}-{slug}", cards[title])
+
+
+def snap_summons(ctx: _Ctx, state: str) -> None:
+    """The Summons tab: its front door with the summon list up ('guide'), the no-install teach
+    ('nogame'), a loaded effect -- pages, palettes, camera shots ('browse'), a palette recoloured with
+    its page redrawn and the spec saved ('recolour'), an edit that builds but FAILS the kit's
+    self-check ('selfcheck': a wide hue turn on a noise palette inverts its light-to-dark order),
+    the kit refusing a shared palette enabled with no acknowledgement ('refused'), and the View in
+    Blender card mid-export and then exported ('view': its job runner is the test file's recording
+    stand-in, so the click builds the real `summon-view make` argv and runs nothing).
+
+    The real Workspace builds the tab; the snap then swaps its seams for the test file's doubles and
+    reads on the inline lane, so no pinned surface reaches an install, opens a native dialog or stages
+    anywhere but the snap's scratch folder. The pictures are a synthetic container's (kit-authored
+    noise), served under Ramuh's id because the browser lists named effects.
+
+    'real' is the one exception and is never part of `all`: it reads --summon-ef out of the developer's
+    OWN install to judge the surface on real art, recolours its first palette, saves the spec to the
+    scratch folder and PRINTS the sha256 the tab shows -- so `summon-reskin plan <that spec>` can be
+    held to it. Its PNGs hold decoded stock art -- local only (the out dir is gitignored), never
+    committable."""
+    if state not in SUMMON_STATES + SUMMON_LOCAL_STATES:
+        raise ValueError(f"unknown summons state {state!r} "
+                         f"(know: {', '.join(SUMMON_STATES + SUMMON_LOCAL_STATES)})")
+    win = _make_win(ctx)
+    sd = win.summons_doc
+    win.tabs.setCurrentWidget(sd)
+    _settle()
+    if state == "guide":
+        _grab(ctx, "summons-guide", win)
+        _close(win)
+        return
+    scratch = ctx.out / ("_summons_real" if state == "real" else "_summons_fixture")
+    if scratch.exists():
+        shutil.rmtree(scratch, ignore_errors=True)                   # a prior run's spec must not leak in
+    scratch.mkdir(parents=True, exist_ok=True)
+    effect = ctx.summon_ef
+    if state == "real":
+        sd._sync = True                                              # the real read, on the inline lane
+        sd._ask_save_path = lambda suggested: str(scratch / Path(suggested).name)
+    else:
+        fx = _load_summons_fixture()
+        read = fx.sample_read()
+        if state == "nogame":
+            from ff9mapkit import config as _config
+            read.fail = _config.ConfigError("FF9 install not found")  # what production raises
+        fx.rewire(sd, scratch, read=read)
+        effect = fx.RAMUH
+    sd.select(effect)
+    _settle()
+    if state == "nogame":
+        _grab(ctx, "summons-nogame", win)
+        _close(win)
+        return
+    ld = sd.loaded()
+    if state == "real":
+        _grab(ctx, "summons-real", win)
+        _grab_summon_cards(ctx, "summons-real", sd)
+    if state in ("recolour", "selfcheck", "real") and ld.palettes:
+        sd.pal_list.setCurrentRow(0)
+        if state == "recolour":                                       # a uniform darken: passes every gate
+            sd.val_spin.setValue(0.7)
+            sd.sat_spin.setValue(0.85)
+        else:
+            sd.hue_spin.setValue(110.0)
+            sd.sat_spin.setValue(0.9)
+        _settle()
+        path = sd.save_spec()
+        res = sd.result()
+        print(f"      tab sha256 {res.sha_out}  ok={res.ok}  changed={res.changed}  spec {path}")
+        sd._scroll.ensureWidgetVisible(sd.editor)
+        _settle()
+        name = "summons-real-recolour" if state == "real" else f"summons-{state}"
+        _grab(ctx, name, win)
+        _grab_summon_cards(ctx, name, sd)
+    elif state == "refused":
+        shared = next(i for i, p in enumerate(ld.palettes) if p.shared)
+        sd.pal_list.setCurrentRow(shared)
+        sd.hue_spin.setValue(60.0)
+        sd.row_enabled.setChecked(True)                               # no acknowledgement: the kit refuses
+        _settle()
+        sd._scroll.ensureWidgetVisible(sd.build_note)
+        _settle()
+        _grab(ctx, "summons-refused", win)
+        _grab_summon_cards(ctx, "summons-refused", sd)
+    elif state == "browse":
+        _grab(ctx, "summons-browse", win)
+        _grab_summon_cards(ctx, "summons-browse", sd)
+    elif state == "view":
+        # rewire swapped the SHELL's runner for the recording stand-in: the click builds the real
+        # argv and starts nothing (the real CLI would reach the install and the plugin, for a minute)
+        sd.view_btn.click()                                           # mid-export: the card busy
+        print(f"      view argv {sd._run.jobs[-1][0][3:] if sd._run.jobs else '(not started)'}")
+        sd._scroll.ensureWidgetVisible(sd.view_box)
+        _settle()
+        _grab(ctx, "summons-view", win)
+        _grab_summon_cards(ctx, "summons-view", sd)
+        if sd._run.jobs:
+            sd._run.finish(0)                                         # ...and exported
+            _settle()
+            sd._scroll.ensureWidgetVisible(sd.view_status)
+            _settle()
+            _grab(ctx, "summons-view-done", win)
+            _grab_summon_cards(ctx, "summons-view-done", sd)
+    _close(win)
+
+
 def snap_drift(ctx: _Ctx, state: str) -> None:
     """The drift chip + the change list: "am I looking at what the game is running?"
 
@@ -2098,7 +2240,7 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam")
+PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam", "surface")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
@@ -2112,7 +2254,11 @@ def snap_place(ctx: _Ctx, state: str) -> None:
     wash), or that fork as a two-camera room placed under its SECOND camera ('multicam' — the
     Camera chooser shown, the floor and markers seen from a steeper angle; the stand-in art is
     camera 0's photo, so under camera 1 the footprint does not sit on it -- a real multi-camera
-    room brings each camera's own art)."""
+    room brings each camera's own art), or the Regions tool's Surface kind on a NOVEL room whose
+    floor is a 4x4 grid of quads ('surface' -- an alternate-footstep zone drawn ON grid lines, so
+    exactly its 8 triangles fill in; a door strip drawn across them, so it fills the triangles
+    whose centre it holds and warns that it cuts through the rest; a gateway beside both for
+    contrast)."""
     if state not in PLACE_STATES:
         raise ValueError(f"unknown place state {state!r} (know: {', '.join(PLACE_STATES)})")
     # 'fork' deliberately ends with an UNSAVED placed prop, so win.close() would fire the
@@ -2131,7 +2277,7 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         win.tabs.setCurrentWidget(win.place_doc)
         _settle(4)
         assert win.place_doc._blocked, "the bundled example must refuse placement"
-    elif state in ("fork", "regions", "multicam"):
+    elif state in ("fork", "regions", "multicam", "surface"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -2155,9 +2301,13 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         a, b, c, d = ((x, 0.0, z) for x, z in (w(*pt) for pt in floor))
         mx, mz = w(110, 340)                           # Mira, on the floor left of the pillar
         pf = root / "PLACEDEMO.field.toml"
-        pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\nsource_field = 351\n\n'
-                      '[[npc]]\nname = "Mira"\npreset = "vivi"\ndialogue = "..."\n'
-                      f'pos = [{round(mx)}, {round(mz)}]\n', encoding="utf-8")
+        if state == "surface":                         # NOVEL (no donor): a surface marks the walkmesh
+            pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\n\n'   # this field builds
+                          '[player]\nfootstep_alt = 907\n', encoding="utf-8")
+        else:
+            pf.write_text('[field]\nid = 4702\nname = "PLACEDEMO"\narea = 11\nsource_field = 351\n\n'
+                          '[[npc]]\nname = "Mira"\npreset = "vivi"\ndialogue = "..."\n'
+                          f'pos = [{round(mx)}, {round(mz)}]\n', encoding="utf-8")
         if state == "fork":                            # an NPC Blender placed: Place shows it, greyed,
             bx, bz = w(200, 410)                       # and refuses to move it (a locked marker)
             (root / "PLACEDEMO.scene.toml").write_text(
@@ -2170,14 +2320,41 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         n_cams = 2 if state == "multicam" else 1
         cams = [cam, _guide.make_camera(_if.DEFAULT_PITCH + 12, _if.DEFAULT_DISTANCE,
                                         fov_x_deg=_if.DEFAULT_FOV)][:n_cams]
+        src = pd._source if state == "surface" else ("real", 351)   # (the doc's own spelling)
+        tris = [(a, b, c), (a, c, d)]
+        if state == "surface":                         # the floor as a 4x4 grid of quads: a zone
+            def g(i, j):                               # picks triangles, so it needs some to pick
+                u, v = i / 4, j / 4
+                return tuple(a[k] * (1 - u) * (1 - v) + b[k] * u * (1 - v) + c[k] * u * v
+                             + d[k] * (1 - u) * v for k in range(3))
+            tris = [t for i in range(4) for j in range(4)
+                    for t in ((g(i, j), g(i + 1, j), g(i + 1, j + 1)),
+                              (g(i, j), g(i + 1, j + 1), g(i, j + 1)))]
         for ci, cm in enumerate(cams):
-            pd._bundles[(("real", 351), ci)] = {
-                "donor": 351, "source": ("real", 351), "cam_index": ci, "n_cams": n_cams,
-                "cam": cm, "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0]}
+            pd._bundles[(src, ci)] = {
+                "donor": None if state == "surface" else 351, "source": src, "cam_index": ci,
+                "n_cams": n_cams, "cam": cm, "png": str(photo), "tris": tris,
+                "floors": [0] * len(tris), "floor_names": None}
         ci = n_cams - 1                                # multicam: placed under camera 1, chosen
-        pd._cam_pick[("real", 351)] = ci               # through the doc's own pick
-        pd._apply_bundle(pd._bundles[(("real", 351), ci)], refit=True)
-        if state == "regions":
+        pd._cam_pick[src] = ci                         # through the doc's own pick
+        pd._apply_bundle(pd._bundles[(src, ci)], refit=True)
+        if state == "surface":
+            pd.tools.set_current("regions")
+            pd._ask_field_id = lambda cur: None
+            pd.gw_to.setValue(4005)
+
+            def zone(*px):
+                return [w(*pt) for pt in px]
+            pd._on_region_drawn(zone((30, 430), (150, 430), (160, 395), (45, 395)))   # a gateway
+            pd.rkind_btns["surface"].setChecked(True)
+            assert pd.rkind_btns["surface"].isEnabled(), "a novel room must take surfaces"
+            pd._on_region_drawn([(x, z) for x, _y, z in (g(1, 1), g(3, 1), g(3, 3), g(1, 3))])
+            pd.sf_marks.setCurrentIndex(pd.sf_marks.findData("blocks=player"))
+            pd._on_region_drawn([(x, z) for x, _y, z in       # the front-right strip, off the grid
+                                 (g(2.2, 3.1), g(4, 3.1), g(4, 4), g(2.2, 4))])   # lines: it cuts
+            n = [len(r["picked"]) for r in pd._region_rows_cache if r["kind"] == "surface"]
+            assert n == [8, 4], f"surface picks {n} -- snap void"
+        elif state == "regions":
             pd.tools.set_current("regions")            # the rung-4 tool, through its own strip
             pd._ask_message = lambda cur: None         # a drawn event asks for its words (P27):
             pd._ask_field_id = lambda cur: None        # Cancel, so the placeholder warns on the art
@@ -2585,6 +2762,12 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # [[surface]]: the two ENUM combos filled, a floor index and a 4-point zone -- and a second,
+        # floor-only row so the tree shows how a nameless row is labelled. No footstep_alt: the
+        # Inspector beside it must say the alt surface is inaudible (912 on both).
+        "surface": ('[[surface]]\nfootstep = "alt"\nblocks = "player"\nfloor = 0\n'
+                    'zone = [[-600, -1200], [600, -1200], [600, -400], [-600, -400]]\n\n'
+                    '[[surface]]\nfloor = 0\nblocks = "npc"\n'),
         # post-redesign: the tree node is a SUMMARY + the door to the Cutscene tab -- the subject
         # here is the summary card itself (per-scene lines + the accented "Open the Cutscene tab").
         # The step-editing surfaces are the cutscene:* snaps.
@@ -2618,7 +2801,7 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         win = _make_win(ctx)
         assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
         sect = state.split("-")[0]
-        if sect in ("npc", "gateway", "chest"):           # array tables: the group header has no
+        if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
             win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
             win._select_object("GLADE", f"{sect}:0")
             assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
@@ -2627,6 +2810,8 @@ def snap_form(ctx: _Ctx, state: str) -> None:
             win._goto_tree_section("GLADE", sect)
         _settle(6)
         _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints, not a thumb)
+        if state == "surface":                      # + the tree's label for a nameless row, and the badge
+            _grab(ctx, f"form-{state}-window", win)
         _close(win)
     finally:
         ctx.guided = guided
@@ -2847,7 +3032,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "gateway", "chest", "cutscene",
-               "cutscene-dispatch")
+               "cutscene-dispatch", "surface")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
@@ -2861,6 +3046,7 @@ def all_surfaces() -> list[str]:
             + [f"map:{s}" for s in MAP_STATES] + [f"world:{s}" for s in WORLD_STATES]
             + [f"models:{s}" for s in MODEL_STATES]
             + [f"sounds:{s}" for s in SOUND_STATES]
+            + [f"summons:{s}" for s in SUMMON_STATES]
             + [f"console:{s}" for s in CONSOLE_STATES]
             + [f"panes:{s}" for s in PANE_STATES]
             + [f"drift:{s}" for s in DRIFT_STATES]
@@ -2887,6 +3073,8 @@ def main() -> None:
                     help="map:* surfaces: the campaign.toml to open (default: examples/stolen-ember)")
     ap.add_argument("--thumb-source", default=None,
                     help="map:art: a warm thumbs cache dir to copy real_<id>.png art from")
+    ap.add_argument("--summon-ef", type=int, default=186,
+                    help="summons:real: the stock effect id to read out of YOUR install (default 186)")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     if args.list or not args.surfaces:
@@ -2915,6 +3103,8 @@ def main() -> None:
                 snap_models(ctx, rest)
             elif kind == "sounds":
                 snap_sounds(ctx, rest)
+            elif kind == "summons":
+                snap_summons(ctx, rest)
             elif kind == "console":
                 snap_console(ctx, rest)
             elif kind == "panes":

@@ -1115,7 +1115,7 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
     # centroid cascade when none qualifies (a single-spawn field, a frame mismatch, all arrivals off-screen/gated)
     # -> byte-identical there. A synth fork can't reconstruct the per-DOOR table (gateways are retargeted), but
     # the default landing now matches the real field's main arrival instead of a centroid guess.
-    _arrivals, _atable = [], []
+    _arrivals, _atable, _steps = [], [], None
     try:
         _aeb = extract_event_script(field, game=game)
         if _aeb:
@@ -1123,8 +1123,11 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
             # the ATTRIBUTED table (entrance -> placement) -- emitted as [[player.arrival]] rows by the
             # non-verbatim project writers, so a synth fork keeps the donor's per-door arrivals (rung 5)
             _atable = sorted(eventscan.scan_arrival_table(_aeb)["table"], key=lambda r: r["entrance"])
+            # the donor Zidane's footstep pair -> [player] footstep / footstep_alt, so the alternate-footstep floor
+            # the walkmesh carry keeps also SOUNDS different (the template plays 912 on both)
+            _steps = eventscan.scan_player_footsteps(_aeb)
     except Exception:                                         # a missing/odd script just disables the preference
-        _arrivals, _atable = [], []
+        _arrivals, _atable, _steps = [], [], None
     _valid_arr = [p for p in _arrivals if _inb(*p) and _oncam(*p) and _clear(*p) and _in_main(*p)]
     _spawn = None
     if _valid_arr and mcx is not None:                       # the real arrival nearest the visible centre
@@ -1139,6 +1142,7 @@ def extract_field(field: str, out_dir, *, game=None, bundle=None, want_atlas=Fal
     _spawn = [round(_spawn[0]), round(_spawn[1])]
     meta = {
         "field": folder,
+        "player_footsteps": _steps,
         "bundle": os.path.basename(path),
         "area": area,
         "mapid": mapid,
@@ -1655,6 +1659,10 @@ def _player_block(meta) -> str:
     renders byte-identically to the old ``[player]`` block (regen tomls don't churn)."""
     x, z = meta["player_start"]
     s = f"[player]\nspawn = [{x}, {z}]\n"
+    fs = meta.get("player_footsteps")
+    if fs and (fs["footstep"], fs["footstep_alt"]) != eventscan.TEMPLATE_FOOTSTEPS:
+        s += (f"footstep = {fs['footstep']}          # the donor Zidane's footstep sounds (RunModelCode 16 / 17); the\n"
+              f"footstep_alt = {fs['footstep_alt']}      # alternate one plays on its alternate-footstep floor\n")
     rows = {}
     for r in meta.get("player_arrivals") or []:
         if int(r["entrance"]) >= 0:
@@ -2127,7 +2135,6 @@ def write_native_project(field: str, out_dir, *, name: str | None = None, field_
         from . import dialogue as _dlg
         from .content import verbatim as _vb
         from .config import LANGS as _LANGS
-        from .eb import EbScript
         # the donor's .eb PER LANGUAGE, in one pass: the bytecode is not language-identical (dialogue-window
         # operands, text pacing and voice ids differ; some fields differ in length), so each language ships
         # its own. `bin` stays the us donor; every other language lands beside it (verbatim.lang_bin_rel) and
@@ -2141,9 +2148,8 @@ def write_native_project(field: str, out_dir, *, name: str | None = None, field_
             if _lang != _vb.BASE_LANG:
                 (out / _vb.lang_bin_rel(f"{name}.verbatim_eb.bin", _lang)).write_bytes(_leb)
         missing_langs = [L for L in _LANGS if L != _vb.BASE_LANG and L not in donor_by_lang]
-        _de = EbScript.from_bytes(donor_eb)
-        dests = sorted({int(i.imm(0)) for e in _de.entries if not e.empty for f in e.funcs
-                        for i in _de.instrs(f) if i.op == 0x2B and i.imm(0) is not None})
+        # every literal warp -- Field() AND ChangeDisc (70/1800/2750 change disc), so the retarget covers both
+        dests = _vb.warp_dests(donor_eb)
         # Donor battle BGM: a verbatim fork carries the real Battle()/BattleEx() ops, but its custom id misses
         # the engine's (fldMapNo, scene) song lookup -> the boss/special theme is lost. Auto-emit [[battle_bgm]]
         # for the donor's scripted battle scenes whose song is non-zero (build -> a scene-keyed Music: line).

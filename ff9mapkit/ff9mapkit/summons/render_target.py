@@ -30,9 +30,11 @@ over all 372 containers, 0 errors). **66 containers render into the target.** Of
 page) pairs read at 15bpp, 70 read the target, 88 the blur texture, 13 the ground capture and 10 VRAM
 (Stop's hard-coded page, Carbuncle's four gem variants read before -- or without -- a target, a
 reserved depth-3 page, and four rows on three effects the port does not model, :data:`UNPORTED`).
-Against the texel edit surface (:data:`SURFACE_15BPP`): **every one of the 22 default-surface 15bpp
-cells reads NEVER_VRAM**, and so do 79 of the 87 reachable with every acknowledgement. The cast record
-agrees three times out of three (:data:`CASTS`).
+Against the texel edit surface (:data:`SURFACE_15BPP`): **every one of the 27 default-surface 15bpp
+cells reads NEVER_VRAM**, and so do 82 of the 90 reachable with every acknowledgement. (22 and 79 of 87
+until 2026-11-29: the default surface gained five 15bpp pages when the multi-part ``so`` records' faces
+became readers, ``"so-part"``, and all five read NEVER_VRAM too.) The cast record agrees three times out
+of three (:data:`CASTS`).
 
 THE TWO CAST PATHS. At Battle Speed < 3 a cast runs live through ``SFXDataMesh.Runtime`` -- the path the
 headless host ports, and the one the census measures. At Speed >= 3 (``UseCamera`` false,
@@ -51,7 +53,7 @@ sampled, only that a 15bpp read of its page could see them.
 
 CHANNEL D -- THE DEPTH A CELL IS DRAWN AT
 ----------------------------------------
-The remedy names what the target is DRAWN from, and on 20 of the 22 refusals those cells were ones the
+The remedy names what the target is DRAWN from, and on 20 of the then-22 refusals those cells were ones the
 static derivation gives no depth to (``depth-unknown``) or calls readerless (``displaced``) -- so it named
 nothing an author could paint. But the census MEASURES each feeder: the depth the drawing primitive's own
 tpage mode reads it at, and (a second run, ``_FEED_CLUT_ROWS``) the CLUT each fragment was read through.
@@ -61,9 +63,9 @@ at that depth, keyed by the lowest-addressed CLUT the draw used. A cell drawn at
 never emits. Calibrated before it was trusted (``studies/custom-summons/tier-w/drawn_gates.py`` D2): where
 the static derivation also speaks the depths agree on 13 cells and differ on 6 -- five of them a 15bpp
 reader that never reads VRAM over bytes the draw reads at 8bpp, the sixth a channel-G column bound at 4
-that the draw reads at 8 (ef499 ``x704_y384``). With the key the remedy names a paintable feeder on 14 of
-the 22 (:data:`SURFACE_15BPP_KEYED_REMEDY`), and headless a repaint of one reaches the screen through the
-target. What it cannot see is :data:`DRAWN_CAVEAT`.
+that the draw reads at 8 (ef499 ``x704_y384``). With the key the remedy names a paintable feeder on 16 of
+the 27 (:data:`SURFACE_15BPP_PAINTABLE_REMEDY` outright plus :data:`SURFACE_15BPP_KEYED_REMEDY`), and
+headless a repaint of one reaches the screen through the target. What it cannot see is :data:`DRAWN_CAVEAT`.
 
 THE SECOND HALF: EVERY DRAW, PER PAGE (:mod:`ff9mapkit.summons.draw_census`). The feeds are booked per CELL
 and only for draws INTO the target. The draw census renders every frame of all 372 containers and charges
@@ -71,10 +73,13 @@ every sampling fragment -- screen or target, before the cutout test -- to the PA
 followed through every copy.  So :func:`drawn_depth` takes the page (its container offset) and, on a
 censused container, answers from that page's reads alone: a cell is not a picture (several writers upload
 into one; the program copies bytes between cells), and a per-cell view mistakes two writers' bytes read at
-two depths for one picture read twice.  With it the channel hands out 1,665 pages in 329 containers, holds
-back 41 of the 187 the feeds alone handed out (their bytes are also read on the screen at a second depth),
-and ``repaint``'s drawn-conflict gate refuses an edit to the 78 indexed pages the draws read at a depth not
+two depths for one picture read twice.  With it the channel hands out 1,602 pages in 329 containers, holds
+back 40 of the 186 the feeds alone handed out (their bytes are also read on the screen at a second depth),
+and ``repaint``'s drawn-conflict gate refuses an edit to the 86 indexed pages the draws read at a depth not
 their own (:data:`DRAWN_CONFLICT_KEY`).  Gates ``studies/custom-summons/tier-w/screen_gates.py`` C1-C7.
+(1,668, 41 of 187 and 78 until 2026-11-29.  The multi-part ``so`` records' faces are readers on the
+default surface since then: 66 pages the channel used to hand out need no acknowledgement now, and eight
+of the pages those readers added are read by a draw at a second depth, so the conflict gate holds them.)
 
 WHY THIS IS A CACHED CONSTANT, AND WHAT PINS IT
 -----------------------------------------------
@@ -105,10 +110,10 @@ __all__ = [
     "NEVER_VRAM", "READS_VRAM", "MIXED", "UNREAD", "UNPORTED_VERDICT", "UNMEASURED", "VERDICTS",
     "Route", "Feed", "CellRoute", "ROUTES", "FEEDS", "TARGETS", "routes", "feeders", "target_from",
     "cell_route",
-    "ACK_KEY", "LAW", "MEASUREMENT", "CASTS", "SPEED_CAVEAT", "ACK_WARNING",
+    "ACK_KEY", "LAW", "MEASUREMENT", "FRAMES_NOTE", "CASTS", "SPEED_CAVEAT", "ACK_WARNING",
     # --- CHANNEL D: the depth (and the CLUTs) a page is DRAWN at, read off the effect's draws -------
     "FEED_CLUT_ROWS", "DrawnDepth", "drawn_depth", "drawn_cells", "drawn_pages", "DRAWN_ACK_KEY",
-    "DRAWN_CAVEAT", "DRAWN_ACK_WARNING", "DRAWN_CONFLICT_KEY", "DRAWN_CONFLICT_WARNING",
+    "DRAWN_CAVEAT", "DRAWN_CASTS", "DRAWN_ACK_WARNING", "DRAWN_CONFLICT_KEY", "DRAWN_CONFLICT_WARNING",
 ]
 
 #: the containers the routes census ran (the whole corpus) -- asserted against the gate's census read.
@@ -136,87 +141,87 @@ UNPORTED = frozenset({126, 250, 274, 395, 435})
 # routes census saw read, per container.  ``kind`` is what it sampled (:data:`KIND_TEXT`).  The census
 # names a page by its mode bits, so one reserved depth-3 read (ef251's (128,0)) sits here as "15bpp" too.
 _ROUTE_ROWS = (
-    (11, 448, 256, "GENERATED", 34, 61, 94), (14, 512, 256, "GENERATED", 33, 61, 93),
-    (26, 512, 256, "GENERATED", 46, 100, 145), (27, 512, 256, "GENERATED", 70, 65, 99),
-    (29, 0, 0, "BLUR", 28, 102, 129), (29, 128, 0, "BLUR", 28, 102, 129),
-    (31, 512, 256, "GENERATED", 18, 85, 102), (36, 0, 0, "BLUR", 28, 83, 110),
-    (36, 128, 0, "BLUR", 28, 83, 110), (42, 576, 256, "GENERATED", 31, 69, 99),
-    (43, 0, 0, "BLUR", 28, 95, 122), (43, 128, 0, "BLUR", 28, 95, 122),
-    (56, 448, 256, "GENERATED", 38, 76, 113), (58, 0, 0, "BLUR", 64, 61, 124),
-    (58, 128, 0, "BLUR", 64, 61, 124), (58, 448, 256, "BACKGROUND", 57, 62, 118),
-    (69, 0, 0, "BLUR", 28, 77, 104), (69, 128, 0, "BLUR", 28, 77, 104),
-    (76, 512, 256, "GENERATED", 71, 65, 100), (78, 512, 256, "GENERATED", 46, 100, 145),
-    (79, 448, 256, "GENERATED", 43, 60, 102), (82, 640, 256, "GENERATED", 121, 127, 247),
-    (87, 448, 256, "GENERATED", 42, 89, 130), (87, 576, 256, "GENERATED", 103, 67, 130),
-    (90, 448, 256, "GENERATED", 36, 85, 120), (94, 448, 256, "GENERATED", 12, 131, 142),
-    (98, 448, 256, "GENERATED", 56, 61, 116), (98, 640, 256, "BACKGROUND", 98, 69, 117),
-    (99, 448, 256, "GENERATED", 48, 61, 108), (99, 640, 256, "BACKGROUND", 121, 60, 130),
+    (11, 448, 256, "GENERATED", 34, 42, 75), (14, 512, 256, "GENERATED", 33, 42, 74),
+    (26, 512, 256, "GENERATED", 46, 81, 126), (27, 512, 256, "GENERATED", 70, 46, 80),
+    (29, 0, 0, "BLUR", 28, 83, 110), (29, 128, 0, "BLUR", 28, 83, 110),
+    (31, 512, 256, "GENERATED", 18, 66, 83), (36, 0, 0, "BLUR", 28, 64, 91),
+    (36, 128, 0, "BLUR", 28, 64, 91), (42, 576, 256, "GENERATED", 31, 50, 80),
+    (43, 0, 0, "BLUR", 28, 76, 103), (43, 128, 0, "BLUR", 28, 76, 103),
+    (56, 448, 256, "GENERATED", 38, 57, 94), (58, 0, 0, "BLUR", 64, 42, 105),
+    (58, 128, 0, "BLUR", 64, 42, 105), (58, 448, 256, "BACKGROUND", 58, 42, 99),
+    (69, 0, 0, "BLUR", 28, 58, 85), (69, 128, 0, "BLUR", 28, 58, 85),
+    (76, 512, 256, "GENERATED", 71, 46, 81), (78, 512, 256, "GENERATED", 46, 81, 126),
+    (79, 448, 256, "GENERATED", 43, 41, 83), (82, 640, 256, "GENERATED", 121, 108, 228),
+    (87, 448, 256, "GENERATED", 42, 70, 111), (87, 576, 256, "GENERATED", 103, 48, 111),
+    (90, 448, 256, "GENERATED", 36, 66, 101), (94, 448, 256, "GENERATED", 12, 112, 123),
+    (98, 448, 256, "GENERATED", 56, 42, 97), (98, 640, 256, "BACKGROUND", 98, 50, 98),
+    (99, 448, 256, "GENERATED", 48, 42, 89), (99, 640, 256, "BACKGROUND", 121, 41, 111),
     (121, 448, 256, "GENERATED", 43, 55, 97), (122, 448, 256, "BACKGROUND", 70, 56, 94),
-    (125, 0, 0, "BLUR", 62, 64, 125), (125, 128, 0, "BLUR", 62, 64, 125),
-    (125, 576, 256, "GENERATED", 168, 65, 200), (125, 768, 256, "GENERATED", 43, 150, 192),
-    (126, 448, 256, "IMAGE", 30, 77, 106), (127, 576, 256, "GENERATED", 42, 60, 101),
-    (129, 448, 256, "GENERATED", 42, 89, 130), (129, 576, 256, "GENERATED", 103, 67, 130),
-    (134, 0, 0, "BLUR", 39, 86, 131), (134, 128, 0, "BLUR", 39, 86, 131),
-    (134, 576, 256, "GENERATED", 56, 69, 123), (139, 0, 0, "BLUR", 28, 77, 104),
-    (139, 128, 0, "BLUR", 28, 77, 104), (140, 512, 256, "GENERATED", 33, 61, 93),
-    (143, 0, 0, "BLUR", 12, 124, 135), (143, 128, 0, "BLUR", 12, 124, 135),
-    (143, 576, 256, "GENERATED", 67, 69, 135), (145, 448, 256, "GENERATED", 65, 63, 105),
-    (149, 448, 256, "IMAGE", 26, 90, 115), (150, 576, 256, "GENERATED", 40, 105, 144),
-    (154, 448, 256, "GENERATED", 12, 94, 105), (177, 0, 0, "BLUR", 16, 62, 77),
+    (125, 0, 0, "BLUR", 62, 45, 106), (125, 128, 0, "BLUR", 62, 45, 106),
+    (125, 576, 256, "GENERATED", 168, 46, 181), (125, 768, 256, "GENERATED", 43, 131, 173),
+    (126, 448, 256, "IMAGE", 30, 58, 87), (127, 576, 256, "GENERATED", 42, 41, 82),
+    (129, 448, 256, "GENERATED", 42, 70, 111), (129, 576, 256, "GENERATED", 103, 48, 111),
+    (134, 0, 0, "BLUR", 39, 67, 112), (134, 128, 0, "BLUR", 39, 67, 112),
+    (134, 576, 256, "GENERATED", 56, 50, 104), (139, 0, 0, "BLUR", 28, 58, 85),
+    (139, 128, 0, "BLUR", 28, 58, 85), (140, 512, 256, "GENERATED", 33, 42, 74),
+    (143, 0, 0, "BLUR", 12, 105, 116), (143, 128, 0, "BLUR", 12, 105, 116),
+    (143, 576, 256, "GENERATED", 67, 50, 116), (145, 448, 256, "GENERATED", 64, 44, 85),
+    (149, 448, 256, "IMAGE", 26, 71, 96), (150, 576, 256, "GENERATED", 40, 86, 125),
+    (154, 448, 256, "GENERATED", 12, 75, 86), (177, 0, 0, "BLUR", 16, 62, 77),
     (177, 128, 0, "BLUR", 16, 62, 77), (177, 448, 256, "GENERATED", 32, 265, 296),
-    (177, 576, 256, "IMAGE", 31, 181, 211), (178, 640, 256, "GENERATED", 75, 61, 135),
+    (177, 576, 256, "IMAGE", 31, 181, 211), (178, 640, 256, "GENERATED", 75, 42, 116),
     (179, 0, 0, "BLUR", 39, 453, 491), (179, 128, 0, "BLUR", 39, 453, 491),
     (184, 0, 0, "BLUR", 16, 141, 250), (184, 128, 0, "BLUR", 16, 141, 250),
     (184, 768, 256, "GENERATED", 191, 118, 330), (186, 0, 0, "BLUR", 23, 275, 297),
-    (186, 128, 0, "BLUR", 23, 275, 297), (187, 640, 256, "GENERATED", 47, 151, 197),
-    (201, 448, 256, "GENERATED", 51, 80, 130), (203, 576, 256, "GENERATED", 51, 60, 110),
+    (186, 128, 0, "BLUR", 23, 275, 297), (187, 640, 256, "GENERATED", 47, 132, 178),
+    (201, 448, 256, "GENERATED", 51, 61, 111), (203, 576, 256, "GENERATED", 53, 41, 92),
     (210, 704, 256, "BACKGROUND", 64, 264, 328), (211, 0, 0, "BLUR", 176, 47, 360),
     (211, 128, 0, "BLUR", 176, 47, 360), (211, 640, 256, "GENERATED", 41, 131, 171),
-    (223, 0, 0, "BLUR", 11, 75, 85), (223, 128, 0, "BLUR", 11, 75, 85),
-    (223, 576, 256, "GENERATED", 113, 86, 160), (223, 768, 256, "GENERATED", 43, 110, 152),
-    (224, 0, 0, "BLUR", 134, 72, 205), (224, 128, 0, "BLUR", 134, 72, 205),
-    (224, 512, 256, "GENERATED", 88, 72, 155), (225, 0, 0, "BLUR", 359, 69, 427),
+    (223, 0, 0, "BLUR", 11, 56, 66), (223, 128, 0, "BLUR", 11, 56, 66),
+    (223, 576, 256, "GENERATED", 113, 67, 141), (223, 768, 256, "GENERATED", 43, 91, 133),
+    (224, 0, 0, "BLUR", 134, 53, 186), (224, 128, 0, "BLUR", 134, 53, 186),
+    (224, 512, 256, "GENERATED", 88, 53, 136), (225, 0, 0, "BLUR", 359, 69, 427),
     (225, 128, 0, "BLUR", 359, 69, 427), (225, 704, 256, "GENERATED", 32, 376, 407),
     (226, 768, 256, "BACKGROUND", 40, 87, 126), (227, 0, 0, "BLUR", 64, 167, 432),
     (227, 128, 0, "BLUR", 64, 167, 432), (227, 576, 256, "GENERATED", 73, 433, 505),
-    (236, 0, 0, "BLUR", 18, 68, 118), (236, 320, 0, "BLUR", 19, 67, 119),
-    (236, 576, 256, "GENERATED", 52, 67, 134), (237, 0, 0, "BLUR", 96, 64, 159),
-    (237, 128, 0, "BLUR", 96, 64, 159), (237, 448, 256, "GENERATED", 12, 228, 239),
-    (242, 640, 256, "GENERATED", 20, 77, 96), (244, 640, 256, "GENERATED", 136, 61, 158),
-    (247, 640, 256, "GENERATED", 46, 79, 127), (248, 512, 256, "GENERATED", 28, 101, 128),
-    (248, 640, 256, "GENERATED", 35, 101, 135), (251, 0, 0, "BLUR", 355, 99, 512),
+    (236, 0, 0, "BLUR", 18, 49, 99), (236, 320, 0, "BLUR", 19, 48, 100),
+    (236, 576, 256, "GENERATED", 52, 48, 115), (237, 0, 0, "BLUR", 96, 45, 140),
+    (237, 128, 0, "BLUR", 96, 45, 140), (237, 448, 256, "GENERATED", 12, 209, 220),
+    (242, 640, 256, "GENERATED", 20, 58, 77), (244, 640, 256, "GENERATED", 136, 42, 139),
+    (247, 640, 256, "GENERATED", 54, 49, 108), (248, 512, 256, "GENERATED", 28, 82, 109),
+    (248, 640, 256, "GENERATED", 35, 82, 116), (251, 0, 0, "BLUR", 355, 99, 512),
     (251, 128, 0, "BLUR", 355, 99, 512), (251, 128, 0, "IMAGE", 1, 149, 149),
-    (251, 512, 256, "GENERATED", 343, 69, 512), (274, 448, 256, "IMAGE", 37, 86, 122),
+    (251, 512, 256, "GENERATED", 343, 69, 512), (274, 448, 256, "IMAGE", 37, 67, 103),
     (276, 0, 0, "BLUR", 10, 235, 252), (276, 128, 0, "BLUR", 10, 235, 252),
     (276, 448, 256, "BACKGROUND", 36, 235, 270), (276, 448, 256, "GENERATED", 26, 114, 139),
-    (293, 0, 0, "BLUR", 25, 80, 128), (293, 320, 0, "BLUR", 25, 81, 129),
-    (300, 0, 0, "BLUR", 64, 69, 132), (300, 128, 0, "BLUR", 64, 69, 132),
-    (300, 448, 256, "BACKGROUND", 49, 78, 126), (308, 0, 0, "BLUR", 302, 101, 402),
-    (308, 128, 0, "BLUR", 302, 101, 402), (308, 512, 256, "GENERATED", 293, 101, 336),
-    (378, 0, 0, "BLUR", 62, 61, 166), (378, 128, 0, "BLUR", 62, 61, 166),
-    (378, 512, 256, "GENERATED", 52, 115, 166), (381, 0, 0, "BLUR", 568, 71, 1687),
+    (293, 0, 0, "BLUR", 25, 61, 109), (293, 320, 0, "BLUR", 25, 62, 110),
+    (300, 0, 0, "BLUR", 64, 50, 113), (300, 128, 0, "BLUR", 64, 50, 113),
+    (300, 448, 256, "BACKGROUND", 50, 58, 107), (308, 0, 0, "BLUR", 302, 82, 383),
+    (308, 128, 0, "BLUR", 302, 82, 383), (308, 512, 256, "GENERATED", 293, 82, 317),
+    (378, 0, 0, "BLUR", 62, 42, 147), (378, 128, 0, "BLUR", 62, 42, 147),
+    (378, 512, 256, "GENERATED", 52, 96, 147), (381, 0, 0, "BLUR", 568, 71, 1687),
     (381, 128, 0, "BLUR", 568, 71, 1687), (381, 384, 256, "GENERATED", 141, 1036, 1164),
     (381, 704, 256, "GENERATED", 50, 1617, 1666), (384, 640, 256, "GENERATED", 74, 72, 264),
     (385, 640, 256, "GENERATED", 62, 102, 133), (386, 640, 256, "GENERATED", 62, 102, 133),
-    (390, 0, 0, "BLUR", 40, 111, 150), (390, 128, 0, "BLUR", 40, 111, 150),
-    (390, 448, 256, "BACKGROUND", 73, 78, 150), (392, 448, 256, "GENERATED", 17, 123, 139),
+    (390, 0, 0, "BLUR", 40, 92, 131), (390, 128, 0, "BLUR", 40, 92, 131),
+    (390, 448, 256, "BACKGROUND", 73, 59, 131), (392, 448, 256, "GENERATED", 17, 104, 120),
     (394, 0, 0, "BLUR", 181, 78, 258), (394, 128, 0, "BLUR", 181, 78, 258),
-    (395, 448, 256, "IMAGE", 81, 61, 141), (395, 576, 256, "IMAGE", 81, 61, 141),
+    (395, 448, 256, "IMAGE", 81, 42, 122), (395, 576, 256, "IMAGE", 81, 42, 122),
     (404, 0, 0, "BLUR", 33, 98, 130), (404, 128, 0, "BLUR", 33, 98, 130),
-    (405, 0, 0, "BLUR", 15, 70, 84), (405, 128, 0, "BLUR", 15, 70, 84),
-    (405, 576, 256, "GENERATED", 73, 85, 157), (406, 0, 0, "BLUR", 39, 111, 149),
-    (406, 128, 0, "BLUR", 39, 111, 149), (408, 448, 256, "GENERATED", 30, 60, 89),
-    (415, 0, 0, "BLUR", 23, 133, 155), (415, 128, 0, "BLUR", 23, 133, 155),
-    (424, 576, 256, "BACKGROUND", 34, 76, 102), (427, 640, 256, "GENERATED", 102, 77, 138),
+    (405, 0, 0, "BLUR", 15, 51, 65), (405, 128, 0, "BLUR", 15, 51, 65),
+    (405, 576, 256, "GENERATED", 73, 66, 138), (406, 0, 0, "BLUR", 39, 92, 130),
+    (406, 128, 0, "BLUR", 39, 92, 130), (408, 448, 256, "GENERATED", 30, 41, 70),
+    (415, 0, 0, "BLUR", 23, 114, 136), (415, 128, 0, "BLUR", 23, 114, 136),
+    (424, 576, 256, "BACKGROUND", 34, 57, 83), (427, 640, 256, "GENERATED", 102, 58, 119),
     (429, 448, 256, "GENERATED", 58, 53, 110), (432, 0, 0, "BLUR", 16, 153, 168),
-    (432, 128, 0, "BLUR", 16, 153, 168), (434, 448, 256, "GENERATED", 37, 88, 131),
-    (434, 576, 256, "BACKGROUND", 51, 91, 140), (435, 0, 0, "BLUR", 48, 363, 541),
-    (435, 128, 0, "BLUR", 48, 363, 541), (435, 576, 256, "GENERATED", 170, 388, 554),
-    (436, 0, 0, "BLUR", 75, 128, 202), (436, 128, 0, "BLUR", 75, 128, 202),
-    (436, 576, 256, "GENERATED", 55, 126, 180), (445, 0, 0, "BLUR", 4, 86, 89),
-    (445, 128, 0, "BLUR", 4, 86, 89), (445, 448, 256, "BACKGROUND", 47, 60, 106),
-    (446, 0, 0, "BLUR", 16, 60, 75), (446, 128, 0, "BLUR", 16, 60, 75),
-    (446, 448, 256, "GENERATED", 91, 60, 150), (447, 0, 0, "BLUR", 145, 185, 454),
+    (432, 128, 0, "BLUR", 16, 153, 168), (434, 448, 256, "GENERATED", 37, 69, 112),
+    (434, 576, 256, "BACKGROUND", 51, 72, 121), (435, 0, 0, "BLUR", 48, 363, 541),
+    (435, 128, 0, "BLUR", 48, 363, 541), (435, 576, 256, "GENERATED", 165, 388, 554),
+    (436, 0, 0, "BLUR", 75, 109, 183), (436, 128, 0, "BLUR", 75, 109, 183),
+    (436, 576, 256, "GENERATED", 55, 107, 161), (445, 0, 0, "BLUR", 4, 67, 70),
+    (445, 128, 0, "BLUR", 4, 67, 70), (445, 448, 256, "BACKGROUND", 47, 41, 87),
+    (446, 0, 0, "BLUR", 16, 41, 56), (446, 128, 0, "BLUR", 16, 41, 56),
+    (446, 448, 256, "GENERATED", 91, 41, 131), (447, 0, 0, "BLUR", 145, 185, 454),
     (447, 128, 0, "BLUR", 145, 185, 454), (447, 704, 256, "GENERATED", 50, 384, 433),
     (492, 640, 256, "GENERATED", 88, 60, 266), (493, 0, 0, "BLUR", 16, 62, 77),
     (493, 128, 0, "BLUR", 16, 62, 77), (493, 576, 256, "IMAGE", 31, 181, 211),
@@ -225,20 +230,20 @@ _ROUTE_ROWS = (
     (495, 128, 0, "BLUR", 16, 62, 77), (495, 576, 256, "IMAGE", 31, 181, 211),
     (496, 0, 0, "BLUR", 32, 241, 272), (496, 128, 0, "BLUR", 32, 241, 272),
     (498, 0, 0, "BLUR", 128, 171, 474), (498, 128, 0, "BLUR", 128, 171, 474),
-    (499, 448, 256, "GENERATED", 28, 85, 112), (504, 448, 256, "GENERATED", 32, 68, 99),
-    (508, 576, 256, "BACKGROUND", 24, 76, 99),
+    (499, 448, 256, "GENERATED", 28, 85, 112), (504, 448, 256, "GENERATED", 32, 49, 80),
+    (508, 576, 256, "BACKGROUND", 24, 57, 80),
 )
 # ``(effect, first frame the target exists)`` -- every container whose program renders into its
 # DR_AREA target (``SFXRenderTextureEnd``).
 _TARGET_ROWS = (
-    (11, 60), (14, 61), (26, 79), (27, 64), (31, 60), (42, 68), (56, 60), (76, 64), (78, 79), (79, 60),
-    (82, 72), (87, 65), (90, 85), (94, 98), (98, 61), (99, 60), (121, 55), (122, 56), (125, 64),
-    (127, 60), (129, 65), (134, 69), (140, 61), (143, 69), (145, 60), (150, 105), (154, 64), (177, 265),
-    (178, 60), (184, 118), (187, 145), (201, 80), (203, 60), (210, 184), (211, 123), (223, 86),
-    (224, 72), (225, 375), (227, 433), (236, 60), (237, 195), (242, 77), (244, 60), (247, 60),
-    (248, 100), (251, 69), (276, 114), (308, 101), (378, 115), (381, 1002), (384, 53), (385, 101),
-    (386, 101), (392, 123), (405, 85), (408, 60), (427, 76), (429, 41), (434, 88), (435, 386),
-    (436, 97), (446, 60), (447, 318), (492, 41), (499, 83), (504, 68),
+    (11, 41), (14, 42), (26, 60), (27, 45), (31, 41), (42, 49), (56, 41), (76, 45), (78, 60), (79, 41),
+    (82, 53), (87, 46), (90, 66), (94, 79), (98, 42), (99, 41), (121, 55), (122, 56), (125, 45),
+    (127, 41), (129, 46), (134, 50), (140, 42), (143, 50), (145, 41), (150, 86), (154, 45), (177, 265),
+    (178, 41), (184, 118), (187, 126), (201, 61), (203, 41), (210, 184), (211, 123), (223, 67),
+    (224, 53), (225, 375), (227, 433), (236, 41), (237, 176), (242, 58), (244, 41), (247, 41),
+    (248, 81), (251, 69), (276, 114), (308, 82), (378, 96), (381, 1002), (384, 53), (385, 101),
+    (386, 101), (392, 104), (405, 66), (408, 41), (427, 57), (429, 41), (434, 69), (435, 386),
+    (436, 78), (446, 41), (447, 318), (492, 41), (499, 83), (504, 49),
 )
 # ``(effect, cell x, cell y, bpp, fragments, frames)`` -- every VRAM cell whose fragments drew the target,
 # at the depth it was read (``render_target_cells`` in the census's per-container summary).
@@ -291,8 +296,8 @@ _FEED_ROWS = (
     (184, 832, 256, 8, 2381067, 193), (187, 576, 256, 8, 316907, 51), (187, 640, 256, 8, 1665437, 51),
     (187, 640, 384, 8, 11643, 50), (187, 704, 256, 8, 217261, 51), (187, 704, 384, 8, 1463, 50),
     (201, 448, 384, 8, 294027, 72), (201, 512, 256, 8, 682479, 72), (201, 512, 384, 8, 162969, 72),
-    (203, 448, 256, 8, 1618552, 51), (203, 512, 256, 8, 21754, 51), (203, 576, 384, 8, 202686, 51),
-    (203, 640, 384, 8, 1465, 51), (210, 640, 256, 4, 1066307, 101), (210, 640, 384, 4, 4606, 94),
+    (203, 448, 256, 8, 1682169, 52), (203, 512, 256, 8, 22424, 52), (203, 576, 384, 8, 210706, 52),
+    (203, 640, 384, 8, 1523, 52), (210, 640, 256, 4, 1066307, 101), (210, 640, 384, 4, 4606, 94),
     (211, 448, 256, 8, 1451521, 67), (211, 448, 384, 8, 4919, 65), (211, 512, 256, 8, 10935, 67),
     (223, 448, 256, 8, 1869188, 75), (223, 512, 256, 8, 21949, 75), (223, 576, 256, 4, 2258867, 51),
     (223, 576, 384, 4, 824832, 51), (223, 576, 384, 8, 202448, 51), (223, 640, 384, 8, 1461, 51),
@@ -447,10 +452,10 @@ _FEED_CLUT_ROWS: Tuple[Tuple[int, int, int, int, int, int, int], ...] = (
     (187, 640, 384, 8, 0, 246, 11643), (187, 704, 256, 8, 0, 246, 217261),
     (187, 704, 384, 8, 0, 246, 1463), (201, 448, 384, 8, 0, 252, 294027),
     (201, 512, 256, 8, 0, 251, 682479), (201, 512, 384, 8, 0, 252, 162969),
-    (203, 448, 256, 8, 0, 244, 189465), (203, 448, 256, 8, 0, 245, 1136225),
-    (203, 448, 256, 8, 0, 246, 292862), (203, 512, 256, 8, 0, 245, 13166),
-    (203, 512, 256, 8, 0, 246, 8588), (203, 576, 384, 8, 0, 244, 202686),
-    (203, 640, 384, 8, 0, 244, 1465), (210, 640, 256, 4, 144, 250, 313022),
+    (203, 448, 256, 8, 0, 244, 196895), (203, 448, 256, 8, 0, 245, 1183172),
+    (203, 448, 256, 8, 0, 246, 302102), (203, 512, 256, 8, 0, 245, 13572),
+    (203, 512, 256, 8, 0, 246, 8852), (203, 576, 384, 8, 0, 244, 210706),
+    (203, 640, 384, 8, 0, 244, 1523), (210, 640, 256, 4, 144, 250, 313022),
     (210, 640, 256, 4, 96, 250, 753285), (210, 640, 384, 4, 96, 250, 4606),
     (211, 448, 256, 8, 0, 246, 1256978), (211, 448, 256, 8, 0, 248, 194543),
     (211, 448, 384, 8, 0, 246, 4919), (211, 512, 256, 8, 0, 246, 8255),
@@ -551,17 +556,25 @@ FEED_CLUT_ROWS = 371
 #: ``scenery_texel_pages`` at its defaults; ``WIDE`` adds every acknowledgement that widens resolution
 #: (program depth, array depth, displacement).  ``*_OWN_FEED``: the cells whose OWN bytes the target's
 #: draw reads at 4/8 bpp -- the only ones a 15bpp repaint reaches the screen through at all.
-SURFACE_15BPP, SURFACE_15BPP_CONTAINERS, SURFACE_15BPP_OWN_FEED = 22, 9, 8
-SURFACE_15BPP_VERDICTS = {"NEVER_VRAM": 22}
+#:
+#: ⚠ RE-DERIVED 2026-11-29, when the default surface gained the multi-part records' readers
+#: (``repaint.EDIT_CHANNELS``' ``"so-part"``): 22 / 9 / 8 became 27 / 12 / 8 (five new 15bpp pages in
+#: three more containers -- ef210, 2; ef226, 2; ef508, 1 -- none with a feed of its own), the wide
+#: surface 87 / 37 / 51 became 90 / 38 / 51, and the two ef210 pages' remedies name a cell the
+#: ``indexed`` lane hands out.
+SURFACE_15BPP, SURFACE_15BPP_CONTAINERS, SURFACE_15BPP_OWN_FEED = 27, 12, 8
+SURFACE_15BPP_VERDICTS = {"NEVER_VRAM": 27}
 #: the default-surface NEVER_VRAM cells whose remedy names a feeder the ``indexed`` lane hands out --
 #: the rest are drawn from cells the kit's own derivation refuses (depth-unknown, displaced).
-SURFACE_15BPP_PAINTABLE_REMEDY = 2
+SURFACE_15BPP_PAINTABLE_REMEDY = 4
 #: ...and the ones whose remedy names a feeder a STATED KEY hands out at the depth the target's draw
-#: reads it at -- CHANNEL D's ``acknowledge_drawn_depth``, alone or after the displacement key.  The
-#: other 8: a program-VRAM writer (ef381, 5), a feeder drawn at two depths (ef429, 2), a veto (ef447).
+#: reads it at -- CHANNEL D's ``acknowledge_drawn_depth``, alone or after the displacement key.  Of
+#: the other 11, 8 name no route -- a program-VRAM writer (ef381, 5), a feeder drawn at two depths
+#: (ef429, 2), a veto (ef447) -- and 3 read the battle-ground capture, which no cell of their
+#: container draws (ef226, 2; ef508, 1: all three pages the multi-part readers added).
 SURFACE_15BPP_KEYED_REMEDY = 12
-WIDE_15BPP, WIDE_15BPP_CONTAINERS, WIDE_15BPP_OWN_FEED = 87, 37, 51
-WIDE_15BPP_VERDICTS = {"NEVER_VRAM": 79, "UNREAD": 6, "UNPORTED": 2}
+WIDE_15BPP, WIDE_15BPP_CONTAINERS, WIDE_15BPP_OWN_FEED = 90, 38, 51
+WIDE_15BPP_VERDICTS = {"NEVER_VRAM": 82, "UNREAD": 6, "UNPORTED": 2}
 
 #: the six verdicts a cell can carry, in the order a disclosure is most to least certain of.
 NEVER_VRAM, READS_VRAM, MIXED = "NEVER_VRAM", "READS_VRAM", "MIXED"
@@ -676,17 +689,18 @@ class CellRoute:
                     "cell -- %s.  Not observed is not safe: the host stands actors at the origin with "
                     "no battle camera" % ("it never renders into a target, so at Battle Speed < 3 a read "
                                           "would sample VRAM" if self.target_from is None else
-                                          "its target exists from f%d, and a read after that samples "
-                                          "the target" % self.target_from))
+                                          "its target exists from f%d (%s), and a read after that "
+                                          "samples the target" % (self.target_from, FRAMES_NOTE)))
         reads = "; ".join(r.describe() for r in self.reads)
         if self.verdict == READS_VRAM:
-            return "READS_VRAM: every 15bpp read covering this cell sampled VRAM (%s)" % reads
+            return ("READS_VRAM: every 15bpp read covering this cell sampled VRAM (%s; %s)"
+                    % (reads, FRAMES_NOTE))
         if self.verdict == MIXED:
             return ("MIXED: some 15bpp reads covering this cell sampled VRAM and some did not, so a "
-                    "repaint shows only on the VRAM reads' frames (%s)" % reads)
+                    "repaint shows only on the VRAM reads' frames (%s; %s)" % (reads, FRAMES_NOTE))
         return ("NEVER_VRAM: every 15bpp read of a page covering this cell sampled something other than "
-                "VRAM -- %s%s" % (reads, "; this effect's target exists from f%d" % self.target_from
-                                  if self.target_from is not None else ""))
+                "VRAM -- %s%s (%s)" % (reads, "; this effect's target exists from f%d" % self.target_from
+                                       if self.target_from is not None else "", FRAMES_NOTE))
 
     def own_feed_line(self) -> str:
         """Whether THIS cell's bytes reach the screen at all, by the only other road there is."""
@@ -826,14 +840,31 @@ DRAWN_CAVEAT = (
     "CHANNEL D is a DRAW, not a binding: the depth is the drawing primitive's own tpage mode, read off "
     "the plugin's executed stream by the headless censuses -- every fragment that sampled the cell, on "
     "the screen and into the render target, before the cutout test -- on the live cast path (Battle "
-    "Speed < 3), under the headless stage's camera and targets and with its opening caster burst.  A "
-    "draw on a frame the stage never reached, or one a real battle's camera and targets would change, "
-    "is invisible to it, so it licenses nothing without your word")
+    "Speed < 3), under the headless stage's camera and targets, as a player casts the effect, over %d "
+    "rolls of the effect's own dice (%d where a read differed between those).  A draw on a frame the "
+    "stage never reached, one a real battle's camera and targets would change, or one that takes a "
+    "roll the census did not make, is invisible to it, so it licenses nothing without your word"
+    % (DC.ROLLS, DC.DEEP_ROLLS))
+
+#: the cast record for channel D, read against the census after the fact -- two EDITED pages, one cast each,
+#: and a log-only battery of stock casts (``studies/custom-summons/tier-w/CAST-BATTERY.md``).  All ran at
+#: Battle Speed 5 in a real battle, under a camera and targets the headless stage does not have, which is
+#: the half :data:`DRAWN_CAVEAT` says the census cannot see.  The battery's unit is a mesh's u,v BOUND, not
+#: a fragment, and it reaches nine of the 372 effects: it is evidence, not a licence.
+DRAWN_CASTS = (
+    "the cast record agrees two for two, on two pages, at Battle Speed 5 in a real battle: ef179's "
+    "zebra on x576_y384 (a page only the draws give a depth to) showed as bands, and the in-game probe "
+    "logged that cell read at 8bpp through CLUT x0_y245 on 265 frames, the census's own count; ef226's "
+    "parity zebra on x576_y384 (an 8bpp page the census saw read at 4bpp) showed as a vertical hatch "
+    "with no bands, and the probe logged every read of that cell at 4bpp through CLUT x0_y244 and none "
+    "at 8bpp; and a log-only battery of 14 stock casts found every one of the census's 222 rows on nine "
+    "summon effects drawn in game at its depth and through its CLUT, by a mesh whose u,v bound reaches "
+    "the cell, with no textured draw on the scenery surface the census lacks")
 
 #: what saying :data:`DRAWN_ACK_KEY` means, printed on every build that uses it.
 DRAWN_ACK_WARNING = (
     "%s = true: this cell's depth is the one the effect's draws read it at, measured headless; no "
-    "`so` record binds it.  %s." % (DRAWN_ACK_KEY, DRAWN_CAVEAT))
+    "`so` record binds it.  %s.  %s." % (DRAWN_ACK_KEY, DRAWN_CAVEAT, DRAWN_CASTS[:1].upper() + DRAWN_CASTS[1:]))
 
 #: THE CONFLICT KEY.  A page the kit hands out at one depth that the draws read at ANOTHER (or at two)
 #: refuses an edit at build time; this lifts it.  Literal-boolean-only, and it admits no depth: the page
@@ -843,8 +874,8 @@ DRAWN_CONFLICT_KEY = "acknowledge_drawn_conflict"
 #: what saying :data:`DRAWN_CONFLICT_KEY` means, printed on every build that uses it.
 DRAWN_CONFLICT_WARNING = (
     "%s = true: the headless draws read these bytes at a depth other than the one this page is "
-    "painted at, and you judge your cast reads them at the page's own.  %s." % (DRAWN_CONFLICT_KEY,
-                                                                              DRAWN_CAVEAT))
+    "painted at, and you judge your cast reads them at the page's own.  %s.  %s."
+    % (DRAWN_CONFLICT_KEY, DRAWN_CAVEAT, DRAWN_CASTS[:1].upper() + DRAWN_CASTS[1:]))
 
 
 #: THE SPEC KEY.  Literal-boolean-only, like every other acknowledgement in this lane.
@@ -857,6 +888,11 @@ LAW = (
     "into its DR_AREA target (PSXTextureMgr.isCreateGenTexture, cleared only when the next cast "
     "starts) it is that target -- so a 15bpp repaint in such an effect is byte-correct on disk, "
     "deploys, verifies, and is sampled by no 15bpp read")
+
+#: whose cast the frame numbers are -- said in every sentence that states one (the routes census ran
+#: each container as a PLAYER's cast; cast by an enemy 348 of the 372 run 5 to 17 frames sooner, 299 of
+#: them exactly 9, and copy into the same cells).
+FRAMES_NOTE = "frames are a player's cast; an enemy's cast of the same effect runs about 9 sooner"
 
 #: the corpus measurement, asserted against the table above.
 MEASUREMENT = (

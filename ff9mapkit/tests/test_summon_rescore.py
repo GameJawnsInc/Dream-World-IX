@@ -32,6 +32,8 @@ from pathlib import Path
 
 import pytest
 
+from ff9mapkit import cli
+from ff9mapkit import config
 from ff9mapkit.battle import camera_codec as CC
 from ff9mapkit.summons import camera as W
 from ff9mapkit.summons import container as C
@@ -246,6 +248,22 @@ def test_durations_are_refused():
                      section: {key: 5}}])
 
 
+def test_a_duration_refusal_names_the_retime_verb_and_what_it_does_not_do():
+    """The refusal ended "(the retime lane owns timing)": a lane, named, with no way to reach it.
+    The lane exists now (`summon-retime`), so the refusal names the verb and its read-out -- and
+    says the one thing an author reaching for a duration needs to hear: a retime moves a phase's
+    end and the keyframes after it, and it does not change a duration either."""
+    for section, frame in (("focal", 1), ("camera_move", 30)):
+        with pytest.raises(R.RescoreError) as e:
+            _build([{"shot": "A", "frame": frame, section: {"duration": 5}}])
+        msg = str(e.value)
+        assert "CLOCK" in msg
+        assert "summon-retime clocks --ef N" in msg
+        assert "leaves every duration alone" in msg
+        assert "No kit verb retimes" not in msg
+        assert "the retime lane owns timing" not in msg
+
+
 def test_every_refused_key_is_refused_from_the_one_table():
     """All three clock keys, not just the two a synthetic container happens to reach."""
     assert set(R._REFUSED) == {("focal", "duration"), ("camera_move", "duration"),
@@ -452,6 +470,34 @@ def test_a_spec_pinned_hash_guards_an_unregistered_effect():
                                  expect="00" * 32), "t", blob=blob)
 
 
+def test_the_drift_refusal_speaks_for_the_lane_that_raised_it():
+    """All three levers share this guard.  It used to tell a recolour or a repaint that "this rescore"
+    had drifted and to "re-derive the shot indices", which is a camera remedy for a palette spec."""
+    with pytest.raises(R.StockDriftError) as e:
+        R.drift_guard(999, b"abc", "00" * 32, lane="reskin")
+    msg = str(e.value)
+    assert "this reskin was derived against" in msg
+    assert "rescore" not in msg and "shot indices" not in msg
+    assert "summon-reskin scaffold" in msg and "export-art" in msg
+    with pytest.raises(R.StockDriftError) as e:                       # the default is the camera lane's
+        R.drift_guard(999, b"abc", "00" * 32)
+    assert "this rescore was derived against" in str(e.value) and "shot indices" in str(e.value)
+
+
+def test_the_drift_refusal_on_supplied_bytes_says_they_were_supplied_and_how_to_ride_on_them():
+    """``--from`` hands the guard a FILE.  The refusal said "in this install" and "the install
+    changed" about it, and named no way on -- and a file that is another lever's staged build is the
+    one way to put two levers into one container, so the message is where an author learns that."""
+    with pytest.raises(R.StockDriftError) as e:
+        R.drift_guard(999, b"abc", "00" * 32, supplied="C:/stage/mod/FF9_Data/SpecialEffects/ef999")
+    msg = str(e.value)
+    assert "in this install" not in msg and "The install changed" not in msg
+    assert "--from" in msg and "C:/stage/mod/FF9_Data/SpecialEffects/ef999" in msg
+    assert "supplied sha256 %s" % hashlib.sha256(b"abc").hexdigest() in msg
+    assert "expect_sha256" in msg, "the way on: pin the spec to the build it rides on"
+    assert "plan, build, verify and deploy" in msg, "...and pass the same --from to every sub-verb"
+
+
 def test_an_unpinned_unregistered_effect_says_it_is_unguarded():
     assert _build999().guard == "none -- UNGUARDED (this spec pins no expect_sha256)"
 
@@ -604,6 +650,102 @@ def test_revert_is_idempotent(tmp_path):
         assert p.returncode == 0, p.stderr
 
 
+def _rescore_cli_spec(tmp_path):
+    blob = one_shot_container()[0]
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = tmp_path / "ef999_rescore.toml"
+    lines = ["[rescore]", "effect = 999", 'label = "t"',
+             'expect_sha256 = "%s"' % hashlib.sha256(blob).hexdigest(),
+             "[[edit]]", 'shot = "A"', "frame = 1", "[edit.camera]", "roll = 200", ""]
+    spec.write_text("\n".join(lines), encoding="utf-8")
+    return spec, ef
+
+
+def test_a_camera_edit_rides_on_another_levers_staged_build_through_from(tmp_path, capsys):
+    """ONE CONTAINER, TWO LEVERS.  Each verb builds from stock and deploys to the same file, so the
+    only way a camera edit and a recolour share a container is to build one ON the other's staged
+    bytes: ``--from <that staged container>``, with the spec pinned to its hash.  The first try, with
+    the spec still pinned to stock, refuses -- and the refusal has to say exactly that."""
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stock = ef.read_bytes()
+    at = stock.index(b"\xaa" * 32)                     # an opaque sub-file: the other lever's bytes
+    staged = tmp_path / "staged" / "ef999"
+    staged.parent.mkdir()
+    staged.write_bytes(stock[:at] + b"\xab" + stock[at + 1:])
+    staged_sha = hashlib.sha256(staged.read_bytes()).hexdigest()
+
+    assert cli.main(["summon-rescore", "plan", str(spec), "--from", str(staged)]) == 2
+    err = capsys.readouterr().err
+    assert "--from" in err and "in this install" not in err
+    assert staged_sha in err and "expect_sha256" in err
+
+    spec.write_text(spec.read_text(encoding="utf-8").replace(
+        hashlib.sha256(stock).hexdigest(), staged_sha), encoding="utf-8")
+    stage = tmp_path / "stage"
+    assert cli.main(["summon-rescore", "build", str(spec), "--from", str(staged),
+                     "--out", str(stage)]) == 0
+    built = (stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").read_bytes()
+    assert built[at] == 0xAB, "the other lever's byte is in the composed container"
+    assert built != staged.read_bytes(), "...and so is the camera edit"
+    assert cli.main(["summon-rescore", "verify", str(spec), "--from", str(staged),
+                     "--out", str(stage)]) == 0
+
+
+def test_a_dry_run_after_a_real_deploy_leaves_the_live_revert_alone(tmp_path, capsys, monkeypatch):
+    """THE REHEARSAL LAW, on the camera verb: ``deploy --dry-run`` from the staging root of a live
+    deploy must not rewrite the one script that undoes it.  It used to, baked to its own mirror, so
+    the next bare ``revert`` deleted the mirror and reported the revert complete with the override
+    still live."""
+    game = tmp_path / "GAME"                       # a temp install -- never the machine's own
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--root", str(mod)]) == 0
+    assert live.is_file()
+    script = stage / "revert_summon_camera_999.py"
+    was = script.read_bytes()
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert script.read_bytes() == was, "a dry run rewrote the revert script of a LIVE deploy"
+    assert not (stage / "dry-run-mod").exists()
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    assert mirror.is_file() and (stage / "dry-run" / "revert_summon_camera_999.py").is_file()
+    assert str(stage / "dry-run") in out and "--out" in out
+
+    assert cli.main(["summon-rescore", "revert", "--ef", "999", "--out", str(stage)]) == 0
+    assert not live.exists(), "the override is still live after a revert that reported success"
+    assert mirror.is_file()
+
+
+def test_a_build_after_a_real_deploy_leaves_the_live_revert_alone(tmp_path, capsys, monkeypatch):
+    """The same loss by the other staging-only verb: ``build`` stages a local tree, and from the
+    staging root of a live deploy it must not replace that deploy's revert script either."""
+    game = tmp_path / "GAME"
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    spec, ef = _rescore_cli_spec(tmp_path)
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    assert cli.main(["summon-rescore", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                     "--root", str(mod)]) == 0
+    script = stage / "revert_summon_camera_999.py"
+    was = script.read_bytes()
+    assert cli.main(["summon-rescore", "build", str(spec), "--from", str(ef),
+                     "--out", str(stage)]) == 0
+    capsys.readouterr()
+    assert script.read_bytes() == was, "a build rewrote the revert script of a LIVE deploy"
+    assert cli.main(["summon-rescore", "revert", "--ef", "999", "--out", str(stage)]) == 0
+    assert not live.exists(), "the override is still live after a revert that reported success"
+
+
 def test_the_revert_script_takes_root_and_undoes_the_same_writes_in_another_folder(tmp_path):
     """``--root`` re-targets every mod-root-relative path the plan recorded. Proven by staging into
     A, cloning the tree to B, and reverting B: B comes back empty and A is untouched."""
@@ -721,6 +863,69 @@ def test_the_ledger_records_delete_for_a_new_file_and_restore_for_an_existing_on
     assert p.returncode == 0, p.stderr
     assert not (mod / "sub" / "new").exists()                    # deleted
     assert (mod / "sub" / "old").read_bytes() == b"was here first"   # restored
+
+
+def test_a_backup_is_never_overwritten_by_a_second_ledger_in_the_same_second(tmp_path):
+    """A BACKUP IS NEVER OVERWRITTEN.  The name carries a one-second stamp, so two ledgers on one work
+    dir made inside a second chose ONE backup file: the second deploy's backup (of the FIRST deploy's
+    bytes) replaced the first's backup (of the ORIGINAL), and the first plan then "restored" the
+    wrong bytes with the original gone from disc.  The stamp is set equal here instead of patching
+    the clock -- a clock patch is process-wide."""
+    mod = tmp_path / "mod"
+    dest = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(b"ORIGINAL")
+    first = R.Ledger(tmp_path / "backups", mod_root=mod)
+    first.write_bytes(dest, b"FIRST DEPLOY")
+    second = R.Ledger(tmp_path / "backups", mod_root=mod)
+    second.stamp = first.stamp
+    second.write_bytes(dest, b"SECOND DEPLOY")
+
+    a, b = first.files[0]["backup"], second.files[0]["backup"]
+    assert a != b, "two backups, one file name"
+    assert Path(a).read_bytes() == b"ORIGINAL" and Path(b).read_bytes() == b"FIRST DEPLOY"
+    # ...so each plan still undoes exactly its own write, newest first
+    for lg, name, want in ((second, "second", b"FIRST DEPLOY"), (first, "first", b"ORIGINAL")):
+        script = lg.write_revert_script(tmp_path, name)
+        p = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr
+        assert dest.read_bytes() == want
+
+
+def test_one_ledger_backs_up_two_same_named_files_apart(tmp_path):
+    """The other way to the same name, with no clock in it: ONE ledger, two files that share a base
+    name in different folders."""
+    mod = tmp_path / "mod"
+    one, two = mod / "ef900" / "PlayerSequence.seq", mod / "ef901" / "PlayerSequence.seq"
+    for p, old in ((one, b"ONE-OLD"), (two, b"TWO-OLD")):
+        p.parent.mkdir(parents=True)
+        p.write_bytes(old)
+    lg = R.Ledger(tmp_path / "backups", mod_root=mod)
+    lg.write_bytes(one, b"ONE-NEW")
+    lg.write_bytes(two, b"TWO-NEW")
+    assert lg.files[0]["backup"] != lg.files[1]["backup"]
+    script = lg.write_revert_script(tmp_path, "t")
+    p = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert (one.read_bytes(), two.read_bytes()) == (b"ONE-OLD", b"TWO-OLD")
+
+
+def test_a_modfilelist_backup_is_never_overwritten_either(tmp_path):
+    """``add_list_line`` backs the list up under the same stamped name, so it owes the same law."""
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    lp = mod / "ModFileList.txt"
+    lp.write_text("something/else\n", encoding="utf-8")
+    first = R.Ledger(tmp_path / "backups", mod_root=mod)
+    assert first.add_list_line(lp, "specialeffects/ef998") is True
+    second = R.Ledger(tmp_path / "backups", mod_root=mod)
+    second.stamp = first.stamp
+    assert second.add_list_line(lp, "specialeffects/ef999") is True
+    a, b = first.files[0]["backup"], second.files[0]["backup"]
+    assert a != b
+    assert Path(a).read_text(encoding="utf-8") == "something/else\n"
+    assert Path(b).read_text(encoding="utf-8").splitlines() == ["something/else",
+                                                                "specialeffects/ef998"]
 
 
 def test_the_ledger_is_the_one_implementation_under_both_of_its_names():
@@ -1089,17 +1294,22 @@ def test_a_shot_with_no_recovered_phase_reports_the_budget_as_unknown():
     sc = R.scaffold(999, blob, "t")                   # no machines passed
     assert not sc.shots[0].phases
     assert "reframe budget is then UNKNOWN" in sc.text and "not loose" in sc.text
+    # ...and it says WHY there is none.  "none supplied for this shot" read as something the author
+    # could go and supply; no flag of this verb does.
+    assert "none supplied" not in sc.text
+    assert "this verb recovers no phase table" in sc.text
 
 
 # ============================================================ (13) ORTHOGONALITY -- the retime lane
-def test_the_retime_lane_is_out_of_kit_scope_on_every_surface():
-    """SCOPE, stated as a test rather than as a note. The retime lane -- which moves DURATIONS and
-    must carry the program's phase constants with it -- stayed in the study. The kit must not
-    half-ship it: no module to import, no ``[retime]`` table a spec may declare, and every duration
-    key refused BY NAME rather than quietly accepted as an ordinary field."""
-    with pytest.raises(ModuleNotFoundError):
-        __import__("ff9mapkit.summons.retime")
+def test_the_retime_is_its_own_lane_and_the_camera_lane_still_moves_no_clock():
+    """SCOPE, stated as a test rather than as a note.  This test once pinned the retime OUT of the
+    kit.  It ships now (2026-11-30) as its own module and its own verb, `summon-retime`, which moves
+    the program's phase constants with the camera and the sequence and touches no duration either.
+    What still holds is the line between the lanes: a camera spec may not declare a ``[retime]``
+    table, and every duration key is refused BY NAME rather than quietly accepted."""
+    from ff9mapkit.summons import retime as RT
     assert "retime" not in R._SPEC_KEYS
+    assert "rescore" not in RT._SPEC_KEYS and "edit" not in RT._SPEC_KEYS
     assert ("focal", "duration") in R._REFUSED
     assert "duration" not in R.POSE_FIELDS                   # nor by another name on a pose
 

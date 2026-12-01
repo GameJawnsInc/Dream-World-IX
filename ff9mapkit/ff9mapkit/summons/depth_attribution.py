@@ -100,7 +100,7 @@ __all__ = [
     # ---- W6b-3: CHANNEL A (`so-array`).  ADDITIVE ONLY -- no constant above moves and no import-time
     # assert above changes, because channel A is NOT ADOPTED and W6b-2's arithmetic still describes
     # the shipped surface exactly.
-    "ACK_ARRAY_KEY", "ORDER_UNMEASURED", "ARRAY_CAVEAT", "ARRAY_ACK_WARNING", "ARRAY_RESIDUE_LINE",
+    "ACK_ARRAY_KEY", "ORDER_CLAUSE", "ARRAY_CAVEAT", "ARRAY_ACK_WARNING", "ARRAY_RESIDUE_LINE",
     "GAIN_ARRAY", "ARRAY_MULTIVALUED_CELLS", "ARRAY_IN_REACH_DUAL", "ARRAY_COLUMN_CONFLICT_CELLS",
     "ARRAY_CLASS_C", "ARRAY_CLEAN", "ARRAY_PROGRAM_WRITE", "ARRAY_DEFLATION_OVERLAP",
     "A2_SCOPE_NOTE",
@@ -254,17 +254,25 @@ ACK_ARRAY_KEY = "acknowledge_array_derived_depth"
 #: ★ THE ORDER CLAUSE, carried as a constant because a caveat that travels separately from the
 #: number is a caveat nobody reads.  Quoted by the ``so-array`` disclosure, the
 #: ack-without-``expect_bpp`` refusal, :data:`ARRAY_ACK_WARNING` and the report block.
-ORDER_UNMEASURED = (
-    "THE ARITY IS MEASURED TWICE; THE ORDER IS NOT, AND THE KIT SHIPS ONLY THE ARITY.  The `so` "
-    "record's array is 'selected by the primitive's part byte', which states an arity AND an order.  "
-    "The ARITY is corroborated from outside the record's own header twice -- the part-byte range "
-    "test (0 of 502 records has max(part) >= P, and a stride-8 reading over-runs on 126 of 126) and "
-    "the CLUT-arity test (264/264 against a 16.2% random floor and a 53.3% ambient).  THE ORDER IS "
-    "CORROBORATED BY NOTHING: the best available discriminator scores identity 63.3% / reversed "
-    "56.0% / random permutations 59.4%, about 0.9 sigma above chance, and 82 of the 126 multi-part "
-    "records name more than one distinct tpage.  So `parts` is a SET everywhere in this kit: a "
-    "reason string may name a record offset and a slot index as IDENTIFICATION, and no verdict may "
-    "assert that part k draws with entry k")
+#:
+#: Until 2026-11-29 this constant was ``ORDER_UNMEASURED`` and said the order was corroborated by
+#: nothing.  It was then MEASURED (:mod:`ff9mapkit.summons.part_order`), and the name went with the
+#: claim: a constant called UNMEASURED carrying a measurement would be read by its name.  What did
+#: NOT change is what THIS channel does with the array -- which is why the sentence below is still
+#: quoted at every channel-A site.
+ORDER_CLAUSE = (
+    "THE ARITY IS MEASURED TWICE AND THE ORDER ONCE, AND THIS CHANNEL SPENDS ONLY THE ARITY.  The "
+    "`so` record's array is 'selected by the primitive's part byte', which states an arity AND an "
+    "order.  The ARITY is corroborated from outside the record's own header twice -- the part-byte "
+    "range test (0 of 502 records has max(part) >= P, and a stride-8 reading over-runs on 126 of "
+    "126) and the CLUT-arity test (264/264 against a 16.2% random floor and a 53.3% ambient).  THE "
+    "ORDER was measured on 2026-11-29 by intervention through the effect plugin: a face whose part "
+    "byte is k is drawn with entry k, on 286 of the 287 entries of the 117 multi-part records the "
+    "plugin draws and in no other order on any (the static attempt before it scored identity 63.3% "
+    "against 56.0% reversed).  That measurement is spent at ONE place, the edit surface's `so-part` "
+    "reader join.  CHANNEL A reads the same array at PAGE granularity, as a SET: a reason string "
+    "here may name a record offset and a slot index as IDENTIFICATION, and the depth it states does "
+    "not depend on which entry came first")
 
 #: ★ WHAT CHANNEL A's IN-GAME STANDING ACTUALLY IS: nothing.  The rung's own ghost-layer prediction
 #: was scored cell by cell and did not land once.
@@ -281,7 +289,7 @@ ARRAY_ACK_WARNING = (
     "record's BINDING ARRAY that no kit before W6b-3 could read -- and NOT from any `so` reader's "
     "UVs and not from the program.  %s  %s  %s  The kit checks that your `expect_bpp` matches the "
     "derivation and checks nothing else; the judgement that this depth is the depth the SCREEN reads "
-    "is yours." % (ACK_ARRAY_KEY, ARRAY_CAVEAT, DEPTH_COROLLARY, ORDER_UNMEASURED))
+    "is yours." % (ACK_ARRAY_KEY, ARRAY_CAVEAT, DEPTH_COROLLARY, ORDER_CLAUSE))
 
 #: CHANNEL A's disclosure surface: depth-unknown cells whose column the multi-part reading names
 #: UNANIMOUSLY.  **Re-derivation-pinned** -- ``w6b3i_gates`` I9 re-rolls it from the 372 containers
@@ -393,6 +401,32 @@ ACK_MOVER_KEY = "acknowledge_second_array_displacement"
 #: this one has FIVE open riders that a one-line summary would collapse.  ⚠ It is spent through
 #: :func:`~ff9mapkit.summons.repaint._refusal`'s ``txt % detail`` path, so it may never contain a
 #: literal ``%``: that is how a measurement quietly becomes a typo.
+#: ★ **WHAT ``"so-part"`` MOVED, AS A NAMEABLE DIFF BETWEEN TWO NAMED SCOPES.**  Every count this module
+#: quotes for the effective cover (45 displaced-readerless cells, 7 substituted, 70 gained, ...) was
+#: measured on the edit surface as it stood before the multi-part readers joined it -- the scope the
+#: kit now freezes as :data:`ff9mapkit.summons.repaint.DISPLACED_CHANNELS`.  The shipped edit surface
+#: is that scope plus ``"so-part"``, and this is the delta, so a string quoting one of those counts
+#: can carry what they do not include.  Re-derivation-pinned (``so_order_gates`` O9, twice: the kit's
+#: join and a join built in the study).
+PART_MOVED_CELLS = 90
+PART_MOVED_CONTAINERS = 24
+PART_PAGES_GAINED = 85
+PART_REFUSALS_LIFTED = 78
+PART_PAGES_REKEYED = 2
+PART_SCOPE_NOTE = (
+    "THE CLASS COUNTS QUOTED IN THIS LANE ARE THE SINGLE-PART SCOPE'S.  They were measured before "
+    "the multi-part `so` records' faces joined the readers; on the shipped edit surface that join "
+    "(`so-part`, the measured order: a face whose part byte is k is a reader on entry k's page) "
+    "moves %d cells in %d containers -- %d more pages and %d fewer refusals.  78 cells that refused "
+    "become pages (71 of them `depth-unknown`, 7 `displaced-readerless` cells a multi-part reader "
+    "samples), 7 more become pages that keep a refusal beside them, and 5 change the refusal they "
+    "carry (4 `depth-unknown` cells an entry binds and its faces leave, 1 readerless cell a foreign "
+    "reader now reaches).  A page that already had a single-part reader keeps its depth and its "
+    "key; %d pages that had only their column's word for a key now take the key of the faces that "
+    "sample them"
+    % (PART_MOVED_CELLS, PART_MOVED_CONTAINERS, PART_PAGES_GAINED, PART_REFUSALS_LIFTED,
+       PART_PAGES_REKEYED))
+
 U_DISPLACEMENT_CAVEAT = (
     "THE SECOND ARRAY DISPLACES THE SAMPLED TEXEL, THE MECHANISM IS MEASURED, AND SINCE W6b-3 (iv) "
     "THIS KIT MODELS IT.  THE MODEL, IN ONE LINE: effective = stored + halfword, on each axis "
@@ -432,11 +466,13 @@ U_DISPLACEMENT_CAVEAT = (
     "nothing is extrapolated.  And LINEAR versus mod-256 WRAPPING is DEGENERATE -- nothing in the "
     "corpus reaches the byte boundary, the two readings agree on every reader this kit can reach, "
     "and the kit implements linear addition without having to choose.  FOUR THINGS STILL RIDE, AND "
-    "ALL FOUR ARE NARROWER THAN THEY WERE.  (1) THE REACH IS THE INCUMBENT RECORDS ONLY: "
-    "`Binding.mover` refuses to answer on a record with two or more parts, so nothing here pairs "
-    "array entry k with binding slot k, ORDER_UNMEASURED is untouched, and 142 of the corpus's 309 "
-    "novel slots carry a non-zero pair that NOTHING in this kit models.  The effective cover is "
-    "therefore a LOWER BOUND on readership and no string in this lane may say that nothing reads a "
+    "ALL FOUR ARE NARROWER THAN THEY WERE.  (1) THE REACH IS THE SINGLE-PART RECORDS, PLUS THE "
+    "MULTI-PART ONES THE ORDER WAS MEASURED ON: 142 of the corpus's 309 multi-part slots carry a "
+    "non-zero pair, the edit surface's `so-part` join models the 131 that sit in a record the "
+    "order measurement drew (part byte k takes pair k), and the other 11 are in records no cast "
+    "draws and NOTHING in this kit models them.  " + PART_SCOPE_NOTE + ".  The effective cover is "
+    "therefore a LOWER BOUND on "
+    "readership and no string in this lane may say that nothing reads a "
     "cell -- only that no reader this kit can attribute samples it.  (2) DEPTH: the axis-by-depth "
     "coverage is now u at 8bpp (ef038) and u at 15bpp (ef227's answer slot and ef446, both at "
     "displacement 16) and v at 8bpp, and the v axis is depth-free by construction.  What remains "
@@ -588,10 +624,18 @@ INCUMBENT_READERS = 340
 #: ``(32,128)`` x2, ``(64,128)`` x1 -- **v-ONLY is the largest single class**, which is why a u-only
 #: adoption would have landed the arc's own worked example on the wrong stacked cell.
 INCUMBENT_MOVERS = 151
-#: NOVEL (``P >= 2``) slots carrying a non-zero pair -- **WHAT THE ADOPTION CANNOT REACH.**
-#: ``Binding.mover`` refuses to answer there (``ORDER_UNMEASURED``), so the effective cover is a
-#: LOWER BOUND on readership. Carried as a constant so the disclosures can say it with a number.
+#: NOVEL (``P >= 2``) slots carrying a non-zero pair. ``Binding.mover`` refuses to answer there, so
+#: on a scope that does not name ``"so-part"`` these are **WHAT THE ADOPTION CANNOT REACH** and the
+#: effective cover is a LOWER BOUND on readership. Carried as a constant so the disclosures can say
+#: it with a number.
 NOVEL_MOVER_SLOTS = 142
+#: ...of which the edit surface's ``"so-part"`` join MODELS: the ones in a record the order
+#: measurement drew (:mod:`ff9mapkit.summons.part_order`). Re-derivation-pinned (``so_order_gates``).
+NOVEL_MOVER_SLOTS_MODELLED = 131
+#: ...and the ones it leaves out: 11 pairs in the nine multi-part records no cast draws. Still a
+#: LOWER BOUND, by this many.
+NOVEL_MOVER_SLOTS_LEFT = 11
+assert NOVEL_MOVER_SLOTS_MODELLED + NOVEL_MOVER_SLOTS_LEFT == NOVEL_MOVER_SLOTS
 
 #: **THE VACATED HALF.** Declared page-cells that had at least one ``so`` reader and end with NONE
 #: under the adopted derivation. ⚠ These were NOT silently paintable before this rung: W6b-3 (iii)'s
@@ -685,9 +729,10 @@ DISPLACEMENT_DERIVATION = (
     "pair position 0 onto u (TEXELS, depth-converted), pair position 1 onto v (VRAM LINES).  "
     "MEASURED on ef038 at 0.97 (four disjoint reader populations, zero residue), GENERALISED on "
     "ef227 and ef446 with control gates PASS, and the OPERATION settled by a value test on ef227 "
-    "that excludes OR, XOR, FLAG and NONE.  REACH: the INCUMBENT records only -- 340 readers, 151 "
-    "of them displaced; a multi-part record's array entry order is UNMEASURED and 142 novel slots "
-    "carry a pair nothing here models, so the effective cover is a LOWER BOUND on readership.  "
+    "that excludes OR, XOR, FLAG and NONE.  REACH: the single-part records -- 340 readers, 151 "
+    "of them displaced -- plus, on the edit surface, the multi-part records the entry order was "
+    "measured on: 131 of their 142 non-zero pairs are modelled and the other 11 sit in records no "
+    "cast draws, so the effective cover is a LOWER BOUND on readership.  "
     "DEGENERACIES: linear versus mod-256 wrapping (nothing in the corpus reaches the byte "
     "boundary, so they agree on every reader in reach) and array-versus-binding (both readings "
     "predict the same effective cell for every reader in reach).  ** THE TWO HALVES OF THIS "

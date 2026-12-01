@@ -21,7 +21,7 @@ repository's documentation: same sources, plus a generated CLI reference and GUI
 | Model a scene or walkmesh in Blender | [The Blender add-on](ff9mapkit/blender/README.md) |
 | Add a new playable character | [Tutorial 15 — a new playable character](ff9mapkit/docs/tutorials/15-playable-character.md) |
 | Fork or retexture a 3D battle background | [Tutorial 09](ff9mapkit/docs/tutorials/09-battle-background.md) |
-| Transplant or reskin/rescore a summon | [Tutorial 11](ff9mapkit/docs/tutorials/11-summon-transplant.md) · [Tutorial 14](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) |
+| Transplant or reskin/rescore a summon, or view its cast in Blender | [Tutorial 11](ff9mapkit/docs/tutorials/11-summon-transplant.md) · [Tutorial 14](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) · [SUMMONS §`summon-view`](ff9mapkit/docs/SUMMONS.md#view-a-stock-summons-cast-in-blender--summon-view-view-only) |
 | Build a custom overworld or island | [Tutorial 16 — a custom continent](ff9mapkit/docs/tutorials/16-custom-continent.md) |
 | Tune battle difficulty or enemy AI | [BATTLE_DESIGN.md](ff9mapkit/docs/BATTLE_DESIGN.md) |
 | Add shops, or tune items & equipment | [FORMAT §`[[shop]]`](ff9mapkit/docs/FORMAT.md#shop--a-custom-shop-inventory--opener) |

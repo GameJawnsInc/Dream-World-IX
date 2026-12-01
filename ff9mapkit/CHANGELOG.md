@@ -31,6 +31,538 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   **New shape** only rolls shapes that pass.
 - **`--help` no longer crashes on a console that is not UTF-8** (`world-entrance --help` printed a traceback when
   piped on Windows).
+### Added — Workspace: view a stock summon's cast in Blender from the Summons tab
+- Pick an effect on the **Summons** tab and its new **View in Blender** card runs
+  `ff9mapkit summon-view make --ef N` for you. The CLI's own report streams into the Output panel, and it
+  shares the one-job-at-a-time rule with the reskin buttons. **Open folder** shows the cast in Explorer,
+  and **Choose folder…** writes it somewhere else (`--out`; the kit still refuses the repo, a mod folder
+  and the install). **Default folder** goes back to the per-user folder. Then, in Blender: *Summon Cast >
+  Import Cast*.
+- Stop in the Output panel ends the export, and the effect host with it. A new Windows test kills a
+  stand-in CLI the way Stop does and watches its effect host die.
+- The capture needs Windows x64 and your game's own effect plugin. Elsewhere the card is greyed out and
+  says why.
+- The card is there for every effect, including those with no palette rows. Building or showing the tab
+  still reads nothing: the cast's folder is worked out when you pick an effect, and only looked at when
+  you press Open folder.
+
+### Added — `summon-view`: the summoned creature joins the cast
+- The cast `.glb` now carries the **creature**: textured, skinned, and on every frame where the plugin
+  drew it — its own bone matrices, not its motion clips replayed. Its vertices sit within 0.12% of its
+  size of the plugin's, on Bahamut, Leviathan, Ramuh, Shiva, Madeen and Ark; the faces the plugin drew
+  land on its pixels within 2 px on 98% or more of them (within 1 px on 99% for Bahamut and Ark; near
+  the camera the game's integer arithmetic rounds by 2-3 px) (`studies/summon-viewing-export/view_gates.py g3`).
+- It shows only on the frames the plugin drew it. The armature object is the creature's flight: scale 0
+  while it is not drawn, negative where the plugin draws it mirrored (Bahamut 153-177). Faces are
+  single-sided, as drawn.
+- Parts a summon hides on some frames (Ramuh) are listed in the `.view.json` on the frames the game hides
+  them (the plugin applies a hide one tick after it is set), and Blender add-on **0.9.34**'s *Import
+  Cast* keys them hidden.
+- Captures carry the creature and the container they played, so an export needs nothing else;
+  captures made before this re-capture on the next `summon-view make`. Export a camera-only capture and
+  the `.view.json` says so.
+- The cast's left-right handedness is confirmed against the game. The owner picked each export render
+  out from its mirror, blind, against in-game stills of the same moments. A blind agent panel with
+  mirrored-control rows agreed unanimously.
+- Not yet: the effect props, particles, the battle background and the party. The colours still wait on
+  an owner check against the game.
+
+### Added — `summon-view`: watch a stock summon's cast in Blender through the game's own camera
+- `ff9mapkit summon-view make --ef 227` plays the summon through **your own** effect plugin (Windows
+  x64, the install), saves what it emitted as a local `.ff9cast` capture, and writes `_cast.glb` +
+  `_cast.view.json` to a per-user folder. `capture` and `export` run the halves apart; exporting a
+  capture runs on any OS. View only and local only (refused inside the repo, a mod folder or the install).
+- This first rung carries the **camera**: one key per game frame, with its zoom, in a correctly handed
+  frame (not the mirror `summon-export` writes). Within 0.2 px of the plugin's own projection, about 1 px
+  of the integer pixels the game draws. The creature's flight, the set, particles and moving textures
+  follow (`studies/summon-viewing-export/PLAN.md`).
+- Blender add-on **0.9.33**: a **Summon Cast** box with *Import Cast* (sets 15 fps, the frame range and
+  320x240 from the sidecar before importing, then looks through the cast camera; restores the scene if
+  the import fails) and *Cast Command* (copies the command to run). A plain glTF import of the same file
+  plays at 24 fps and stops at frame 250. The add-on manifest now passes Blender's extension validator
+  (its file-permission text was over the 64-character limit) and declares its clipboard use.
+- The capture checks itself: the 13 camera floats the plugin hands the engine each frame must be the
+  next frame's view matrix and zoom (561 of 561 on Bahamut), or the capture is refused.
+
+### Added — the headless effect host, inside the kit (no command yet)
+- `ff9mapkit/sfxhost/` plays a stock summon's effect container through **your own**
+  `FF9SpecialEffectPlugin.dll`, outside the game, and records what it emits: the primitives, the
+  camera, the summon slot. It is the player behind the planned `summon-view` cast export (rung R1 of
+  `studies/summon-viewing-export/PLAN.md`). Windows x64 only, and only on a plugin build the kit has
+  measured (`ff9mapkit/sfxplugin.py`).
+- It is the study's calibrated host carried into the kit, not a rewrite, and it is held to it: over
+  all 372 stock effect containers the two give identical results (`studies/custom-summons/headless/
+  kit_host_parity.py`), and at random-generator rolls 1-3 its output matches the study renderer's.
+- The plugin is copied from your install into a per-user cache outside any git tree, re-hashed on
+  every run, and loaded in a throw-away child process that dies with its parent (a Windows job).
+  Refused with a reason: not Windows, a 32-bit or non-x64 Python, an unmeasured plugin build, a missing
+  C runtime, a cache folder inside a git checkout. Before reading the plugin's memory, the host checks
+  the loaded image is the build its hash names; a run the host itself declines is reported as
+  `refused`, never as a plugin crash.
+- Provenance: a new section in `docs/PROVENANCE.md` (what is read, the only two writes, where output
+  goes); the provenance tripwire now also refuses committed `.dll`, `.ff9cast` and `ef###.bytes` files.
+
+### Fixed — `summon-export`: textured summon creatures split every quad the wrong way
+- The default (textured) export triangulated each four-cornered face as `(0,1,2) + (0,2,3)`. Summon
+  quads are Z-ordered (v0 v1 over v2 v3), so that split is a bowtie: one half of the face drawn twice,
+  a wedge left out, the two halves facing opposite ways. Every textured quad of every exported
+  creature was affected (Bahamut 83 of 83, Ramuh 578 of 578). The untextured path was fixed in July;
+  the textured one was missed. Both now share one helper (`summons.build._quad_fan`), and re-exported
+  creatures have whole faces. Measured on six real creatures (`studies/summon-viewing-export/view_gates.py
+  g0`): every quad's two triangles now wind the same way in texture space (the 3 of 1,646 quads whose
+  texture corners are flat have no winding to score), and the old split fails the same check on every
+  quad. Re-export anything you exported before to get the fixed mesh.
+- Untextured exports and `summon-rig-ref` are byte-for-byte unchanged (pinned by tests), so a rig you
+  skinned against stays valid.
+
+### Changed — groundwork for viewing a whole summon cast in Blender (no new command yet)
+- **Found: a `summon-export` creature is a left-right mirror of the game** (measured offline against the
+  effect engine's own output; not yet confirmed with an in-game screenshot). The effect engine's world is
+  right-handed; the kit's glTF conversion negates one axis, which Memoria's source shows is right for
+  field and battle models but mirrors a summon. `summon-export`, `summon-rig-ref` and `summon-import`
+  keep that frame (the transplant round trip depends on it). The coming viewing export writes a
+  correctly handed frame instead (`summons/view/frame.py`: `(x,y,z) -> (x,-y,-z)`, which also turns the
+  creature's faces outward) and marks its files view-only in places a Blender re-export keeps (node and
+  scene extras, mesh names). The kit's glTF importers refuse a marked file, including one re-exported
+  from Blender with either setting of "Custom Properties".
+- `models.gltf.build_model_gltf`: the glTF builder without the write, split out of `emit_model_gltf`
+  (whose output is byte-identical). `summons/view/gte.py`: the effect engine's integer projection, the
+  reference the viewing export's checks score against.
+- Plan: `studies/summon-viewing-export/PLAN.md` (rung R0 of R0-R9).
+
+### Added — `summon-retime`: make one phase of a stock summon's cinematic longer or shorter
+The lever the author's pass could not find (`studies/custom-summons/tier-w/AUTHOR-PASS.md`, finding 1).
+- **A third in-place verb, on the same ladder as `summon-reskin` and `summon-rescore`:** `clocks`
+  (read), `scaffold`, `plan`, `build`, `verify`, `deploy`, `revert`. A retime moves four clocks in one
+  build: the effect program's phase threshold and the reciprocals that scale its ramps, one `WAIT` of
+  the sequence, the camera's frame words, and one `Wait:` line of the install's text `Sequence.seq`.
+  The container and the text ship as two overrides under one ledger and one revert script.
+- **A spec names a phase and a length; every site is derived.** `[retime] machine`, `state`, `ticks`.
+  `scaffold` writes the guards and builds zero changed bytes as written. No offset is typed by hand.
+- **It is a narrow lever, and `clocks` says so per phase.** Of the 372 stock effects 12 have a program
+  the kit can read as a state machine, with 88 phase boundaries between them. Three phases pass every
+  check made on the bytes. Each of the other 85 is refused with its reason.
+- **The kit rebuilds the one retime that was cast.** Bahamut's entrance at +48, cast in game on
+  2026-07-26 from a hand-derived build, comes out byte for byte from a four-line spec (container
+  sha256 `692ec8cb…`, same text override).
+- **And a kit-built retime was cast.** Bahamut's entrance shortened by 12 ticks: the camera and the
+  creature matched the engine's prediction frame for frame, and the owner judged it good in motion.
+- **A byte-level pass is not taken as proof.** Run on the game's own effect engine outside the game,
+  one of the three phases (Bahamut `c0` state 2) passes every gate and still breaks: the creature
+  keeps moving for the added ticks and stays 384 units per tick off its path until the next program
+  takes over. The kit therefore carries a record of what the engine did with each phase, as the
+  lengths run and a rule for the rest (`retime.ENGINE_RECORD`), and refuses a length the record does
+  not call clean unless the spec says `acknowledge_engine_record = true`. Bahamut's entrance is clean
+  at every length run (18, from -18 to +96). Ark's `c3` state 4 is clean only at a multiple of 8
+  ticks: an emitter firing every 8 frames is otherwise out of step for 73 frames, by one primitive.
+  That rule was predicted from five runs and held at four more.
+- **The kit can now read a summon's effect program.** New modules `summons/mips.py`, `mips_annot.py`,
+  `phases.py` and `retime_program.py`, carried unchanged from the study by dependency closure and held
+  to it over every stock effect (`studies/custom-summons/tier-w/retime_kit_parity.py`, 4 of 4).
+- **`summon-rescore`'s duration refusal names the new verb,** and says what an author reaching for a
+  duration needs to hear: a retime moves a phase's end and the keyframes after it, and it does not
+  change a duration either.
+- Not built: an orthogonality rebuilder for a retime inside `summon-reskin`'s gate (a retime rides on
+  a recolour through `--from`), and any way to cut inside a sequence `WAIT`, which is what stops most
+  of the phases whose program the kit can retune.
+
+### Added — the Workspace's Summons tab: look inside a stock summon, and recolour it
+A new tab beside Sounds on the Assets rail (`workspace/summonsdoc.py`, Qt-free half
+`workspace/summonscan.py`).
+- **Browse.** The list is every named battle effect, the summons first. Picking one reads its container
+  out of your install on a worker and shows, decoded in memory: the texture pages `summon-reskin
+  export-art` can decode, the palette rows `summon-reskin scaffold` declares (as swatches, with the
+  measurements the scaffold prints), and the camera shots `summon-rescore read` lists, with each shot's
+  focal distance and durations. No decoded page, swatch or thumbnail is written anywhere.
+- **Recolour.** Each palette row has the knobs a `[[reskin.target]]` row has (in the build, hue as a
+  rotation or an absolute hue, saturation, value, the two acknowledgements, a note). Moving one rebuilds
+  the spec in memory through the kit's own builder and redraws the pages from the container that build
+  returned, a few hundredths of a second per move against 4 to 10 seconds for a fresh command.
+- **Save** writes an ordinary `ef###_reskin.toml`. The tab builds from the exact text it saves, so the
+  `reskin sha256` it shows is the one `summon-reskin plan` prints for the file. Save will not replace a
+  spec this session did not open or write, and Open refuses one that carries tables the tab does not edit.
+- **Plan / Build / Verify / Deploy / Revert** run `ff9mapkit summon-reskin` on the saved spec through the
+  Output panel. Deploy rehearses (`--dry-run`) unless you untick it. The tab adds no gate and bypasses
+  none: a refusal is shown as the kit worded it.
+
+### Fixed — `summon-reskin` / `summon-rescore`: a revert acts only on the file its own deploy wrote
+Found casting tutorial 14's own example and deploying it over a live reskin
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 13).
+- **Two deploys of one container no longer undo each other out of order.** A camera edit composed over a
+  reskin that is already live makes two deploys of one file, each with its own revert. Run first, the reskin's
+  revert deleted the composed container, a file it never wrote; the camera's revert then put the reskin back
+  and left it live with both scripts spent. And a revert run a second time, after everything was unwound,
+  copied its backup back into the mod folder. A deploy now records the sha256 it wrote and its revert reads the
+  live file first: its own file it restores or deletes as before; a file that is already what was there before
+  the deploy prints `already reverted` and exits 0; anything else prints `NOT REVERTED`, is left as it stands,
+  and the script exits 1. Run by hand with `--force`, the revert script behaves as it did. A deploy made by an
+  earlier version carries no hash, and its revert is unchanged. In the right order nothing changes: the file
+  goes composed, reskin-only, gone.
+- **A failed luminance gate names every row under its floor.** It printed the three lowest rows, failing or
+  not, with no floor and no way on. It now states the floor (0.90), names every row under it and none over it,
+  and says to bring the hue back toward the row's own or leave the row at identity.
+- **THE RECOLOURED-PALETTE REFUSAL no longer says art that does not exist "was rendered against the STOCK
+  row".** On the first pass of the paint lane's two-step the paint file has not been made yet; the refusal
+  says so, where it looked, and that `build --clut-only` then `export-art --from` makes it.
+- **Tutorial 14 builds the container that was cast.** Its prose gave Phoenix's hues and no saturation, and
+  following it built a different reskin. It now carries the key row by row, says which rows cannot hold a cold
+  key and how `plan` shows that, and quotes the hash each step prints. A study test follows the tutorial on a
+  fresh scaffold and holds it to those hashes.
+
+### Added — `summon-reskin`: four shortcuts for one whole edit of one summon
+The leftovers of `studies/custom-summons/tier-w/AUTHOR-PASS.md`, section 6. None changes what a spec builds.
+- **`build --clut-only` — the recolour alone, from the spec as it stands.** A paint row on a palette the same
+  spec recolours has to be painted on art exported from the recolour alone. That used to need a second copy of
+  the spec with every texel row switched off. `summon-reskin plan / build / verify <spec> --clut-only` builds
+  the spec's `[[reskin.target]]` rows and none of its texel rows, stages under its own `<stage>/clut-only` (it
+  never replaces the full build) and prints the `export-art --from` line to run next. It refuses on `deploy`,
+  `revert`, `scaffold` and `export-art`, and on a spec with no `[[reskin.target]]`.
+- **`export-art --spec <file>` — one spec, not two.** `scaffold` wrote one `[reskin]` file and `export-art`
+  another, and the texel rows were copied across by hand with every `source` re-based. `--spec` appends the
+  export's rows to the spec you already have. Nothing in the file is rewritten; every appended row is
+  `enabled = false`, so the spec builds what it built before; each `source` is written relative to the spec.
+  `--ef` may be left out. It refuses, before writing anything, a spec for another effect, a spec pinned to
+  another container, a non-default `--readership`, and a spec that already has those rows.
+- **`--brief` — the short report.** On `plan`, `build`, `verify` and `deploy` it prints the rows that are on
+  and the self-check: its count, every gate that failed or was skipped, and the totals. A failing gate is
+  printed whole; a note or hazard is cut to one line; passing gates are counted. On the Ramuh (ef186) spec of
+  the author pass the report goes from 264 lines to 67. The default report is unchanged, byte for byte.
+- **The scaffold writes `# hue_to = <mean hue>` under every `hue_rotate = 0.0`.** The scaffold recommends
+  `hue_to`, and adding it refused until the other line was deleted. The commented line is the absolute form at
+  the row's own mean hue: switched on in place of `hue_rotate`, it changes nothing until the number moves.
+- **Held to every stock effect, not only a test fixture**
+  (`studies/custom-summons/tier-w/scaffold_corpus_check.py`, over all 372). Of those, 369 have a recolour
+  scaffold: each parses, carries only known keys and builds zero changed bytes, as emitted and again with every
+  `hue_to` switched on (3,188 palette rows). The other three hold no palette and the scaffold refuses them by
+  name. `export-art --spec` appends 351 rows over 81 effects, each appended spec building zero changed bytes;
+  288 effects have no page this lane repaints, `export-art` refuses them by name and the spec is left as it
+  was.
+- **Not done:** printing each law once in the *default* report. That moves lines other tools and tests match
+  on; `--brief` does it for the short report only.
+
+### Fixed — `summon-reskin` / `summon-rescore`: five report and guard faults from the same edit
+- **The paint lane refused art that was the right painting.** A paint file is a render of two things: the
+  page's index bytes and the palette row it is read through. The art guard asked for the whole container the
+  export read to be stock or the recolour alone, so art exported from a build with another texel row on
+  refused as ART DRIFT, and its advice led back to the refusal before it. `export-art` now records the sha256
+  of the row beside the page's own (`clut_sha256` in `art.manifest.json`), and a **paint** row whose two hashes
+  are the bytes the build quantizes against is accepted, with the art-guard line saying so and naming the
+  container. Still refused, each tested: art rendered through a different row (stock colours on a recoloured
+  palette), a page whose indices moved, a manifest written before `clut_sha256` existed, and any indexed-lane
+  art from a container that is not stock. Art exported before this change keeps the old rule.
+- **`[ok]` on a gate that did not run.** The self-check printed `[ok]` over a detail line that said SKIPPED and
+  UNPROVEN, and counted it in "18/18 gates". A skipped gate now prints `[--]` and the header counts the gates
+  that ran: `SELF-CHECK  (17/17 gates, 1 skipped)`. Printing only: a skipped gate is still `ok` in the data, and
+  a named sibling that is missing still fails.
+- **"unsampled" for texels a scroll blit puts on screen.** A texel no model samples was reported "unsampled".
+  Inside a scroll blit's source band that reads wrongly: the blit copies it into the band the screen samples.
+  On a cell with a source band the row now reads `live 0, blit-fed 9210, unsampled 0`, and the staged manifest
+  carries `blit_fed`. Rows on every other cell are unchanged.
+- **A spec with both tables staged no preview of its recolour.** `build` staged the repainted pages' previews
+  only; a recoloured palette with no texel row had a before/after nowhere but `plan --previews`. Both sets are
+  staged now, in one manifest, and `verify` counts them. `--no-previews` still stages none.
+- **"stock sha256" on bytes that were not stock.** With `--from`, all three levers and `export-art` labelled
+  the supplied file's hash "stock". They now say "source" and "source sha256" for bytes a caller supplied, and
+  keep "stock" for bytes read from the install.
+
+### Added — `summon-rescore`: a camera edit and a reskin in one container, with no hash to pin
+- **What it is.** Two lines in the camera spec, `[rescore.orthogonality] reskin = "<the reskin's spec>"` and
+  `compose = true`. `summon-rescore plan / build / verify / deploy` then rebuild that reskin from stock, in
+  memory, and splice the camera edit onto it. One container carries the recolour, the repaint and the camera
+  edit; one `revert` undoes it. `summon-rescore scaffold` writes the two lines as a comment.
+- **Why.** `summon-reskin` and `summon-rescore` each build from stock and deploy to the same file. The only
+  way to ship both was to build the camera spec `--from` the reskin's staged container, with the camera spec's
+  `expect_sha256` set by hand to that build's hash, and set again after every reskin rebuild. With `compose`
+  the camera spec stays pinned to stock.
+- **The same keys as the texel lane.** Naming the reskin without `compose = true` is a proof only: the build is
+  the camera edit on stock, and the report says the two edits are disjoint. The two specs may name each other.
+- **It refuses, by name,** when the named reskin is missing, is for another effect, does not build (its own
+  refusal is quoted), fails its own self-check, or changes a byte inside a camera block; when `compose` is not
+  a boolean; and when `compose = true` names no reskin. A composing spec handed a staged reskin through `--from`
+  refuses too, and says to hand it the stock container.
+- **The hand-pinned route still works** and builds the same bytes; it is the fallback where the reskin cannot
+  be rebuilt. The refusal on a `--from` file now names both routes, the one with no pin first.
+- **Checked on real bytes.** The Ramuh (ef186) specs of `studies/custom-summons/tier-w/AUTHOR-PASS.md` build
+  `00d82c089d7a…` by both routes, the container that was cast on 2026-11-29
+  (`studies/custom-summons/tier-w/author_pass_gates.py`). The composed route was not cast again.
+- **For toolkit developers.** `repaint.build_spec` / `repaint.SpecBuild` is the one implementation of "what a
+  `[reskin]` spec builds", used by the `summon-reskin` CLI and by the camera lane's compose.
+  `rescore.build_patched(..., compose=)`; `Build.stock / composed / base_label / base_changed / orth`. A
+  rebuilder in `reskin.ORTH_REBUILDERS` that sets `takes_stock = True` is handed the stock container the build
+  read, so the reskin lane's `rescore = "…"` gate now works on `--from` bytes and never re-reads the install.
+
+### Fixed — `summon-reskin` / `summon-rescore`: what one whole edit of one summon ran into
+Found by making one edit of Ramuh (ef186) with every lever, starting from the docs
+(`studies/custom-summons/tier-w/AUTHOR-PASS.md`).
+- **A recolour and a camera edit in one container: the docs said they "can ship" together and did not say
+  how.** Naming the sibling under `[reskin.orthogonality]` proves the two edits are disjoint; it does not build
+  them into one container, and each verb deploys to the same file. `SUMMONS.md` and tutorial 14 now give the
+  route: build the camera edit `--from` the reskin's staged container, with the camera spec's `expect_sha256`
+  set to that build's hash.
+- **The drift refusal on a `--from` file** said "in this install" and "the install changed". It now says the
+  bytes were supplied, prints the hash to pin, and names the route above. On a recolour or repaint spec it also
+  no longer says "this rescore" and "re-derive the shot indices".
+- **`export-art`'s scaffold asked for a spill key the build never asks for.** A reader the displacement moves
+  whole into the next column crosses no page, but its row said "SPILLS IN: its own column is" (followed by the
+  cell's own column), told the author to add a row for every cell and wrote `acknowledge_spill = false`. The
+  row now says the reader arrives whole and from which column; rows that do owe the key are unchanged.
+- **The indexed PNG marked one transparent entry.** A scenery row can hold dozens of transparent entries; all
+  but the first opened in a palette editor as opaque black. Every one is marked now. Indices are untouched, so
+  the round trip is byte for byte what it was, and art exported earlier still builds.
+- **"TOTAL 0 bytes" on a build that had recoloured a palette.** With every texel row off, a spec carrying both
+  tables ended its report with the texel lever's own count and nothing else. A composed build now adds how
+  many bytes differ from stock in all (`changed_bytes_from_stock` in the staged manifest).
+- **A `duration` key's refusal** ended "(the retime lane owns timing)". It now says that no kit verb retimes a
+  stock summon and where the one retime that exists is recorded. `summon-rescore scaffold` says why a shot has
+  no phases instead of "none supplied".
+- **Docs.** `scaffold` rows are written live at identity, not `enabled = false` (only a row a gate would
+  refuse is off); `summon-rescore scaffold` prints no reframe budget; `export-art` lists scenery cells and
+  refusals in its scaffold file, not in its printed report.
+
+### Fixed — summons: a deploy could overwrite one of its own backups, and a revert then restored the wrong file
+- **What was wrong.** Every summon deploy backs a file up before replacing it, under the file's name plus a
+  one-second timestamp. Two files with one name therefore shared one backup. A `[[summon]]` with a short cast
+  writes `PlayerSequence.seq` into two effect folders, so on a redeploy the second backup replaced the first and
+  the revert put the short cast's old sequence into the full cast's folder. The same name was also reached by
+  two deploys of one effect inside a second (`summon-reskin`, `summon-rescore`), where the original bytes were
+  then gone from the backups.
+- **What it does now.** A backup is never written over another one: a second backup of the same name gets a
+  `.2` (then `.3`) suffix. Each revert script already records the exact backup it restores from, so nothing else
+  changes.
+- **Backups made before this fix** are as they were. If you redeployed a summon with a short cast and then
+  reverted, check the full cast's `PlayerSequence.seq`, or redeploy.
+- **For toolkit developers.** `fsutil.backup_copy` (exclusive create, so two processes cannot share a name
+  either); used by `summons.ledger.Ledger` and by `summons.deploy._Ledger`.
+
+### Fixed — `summon-reskin` / `summon-rescore`: a rehearsal could replace the script that undoes a live deploy
+- **What was wrong.** `deploy --dry-run` staged into the same folder as a real deploy and rewrote that folder's
+  revert script and build manifest, pointed at its own local mirror. After "deploy, then rehearse a variant", a
+  plain `revert` deleted the mirror, reported the revert complete, and left the override live in the mod folder
+  with nothing on disk that could undo it. On `summon-rescore`, a plain `build` after a deploy did the same.
+- **What it does now.** A dry run gets its own staging folder, `<staging root>/dry-run`, and everything it writes
+  lands there: the mirror (`mod/`), the revert script, the manifest, the previews and the backups. It prints that
+  folder and the command that rehearses the revert (`revert <spec> --out <staging root>/dry-run`).
+  `summon-rescore build` writes its staged tree's revert as `revert_summon_camera_staged_<ef>.py`, a name
+  `revert` never reads.
+- **What changes for you.** `revert` after only a dry run (or, on `summon-rescore`, only a build) now says there
+  is nothing to revert, and names the rehearsal if one is staged, instead of deleting a local mirror. The mirror
+  moved from `<staging root>/dry-run-mod` to `<staging root>/dry-run/mod`.
+- **A staging folder from before this fix** may still hold a revert script a dry run wrote. If you rehearsed in
+  the folder of a deploy that is still live, open that script and check the `mod_root` it records before
+  trusting it.
+- **For toolkit developers.** `cli._summon_edit_dry_run_root`; `rescore.stage(..., revert_prefix=)` with
+  `rescore.DEPLOY_REVERT_PREFIX` and `rescore.STAGED_REVERT_PREFIX`.
+
+### Fixed — `summon-reskin export-art`: "0 page(s) exported" on a container that has no creature
+- **What was wrong.** The first line of the output counted creature pages only. An effect with no creature
+  package (Odin's short cast, the Tent) printed `0 page(s) exported` while writing every scenery cell, and the
+  output said nothing else about them. The files, the manifest and the scaffold were right all along.
+- **What it prints now.** The count is what was written, split by kind: `N page(s) exported (C creature, S
+  scenery cell(s))`. A `scenery` line follows with how many cells were exported and how many were refused, and
+  names the scaffold file where each row and each refusal is listed.
+
+### Fixed — `summon-reskin export-art`: the scaffold left out a reader's entry and two keys a row owes
+- **The reader line names the entry.** A multi-part effect model is several readers of one GEOM, each its own
+  picture on its own page. The scaffold's `# reader GEOM 0x...` line, and the list of page-crossing pictures at
+  its foot, now say `GEOM 0x... entry N` for those; a single-part reader's line is unchanged.
+- **The two "name them all" keys are written on the rows that owe them.** A row whose picture crosses a page
+  boundary now carries `acknowledge_spill = false`, and a row of a cell several writers upload carries
+  `acknowledge_cotransform = false`. Before, the scaffold only described the obligation in a comment and the
+  build's refusal was the first place the key appeared. No other row gains a key, and a scaffold still builds
+  zero changed bytes as emitted.
+
+### Fixed — `summon-reskin`: one palette read as private on a binding nothing draws through (ef130)
+- **What was wrong.** ef130's palette `pal.s0.x112_y244.e16` read `DERIVED PRIVATE: exactly one GEOM model binds
+  this cell`. The binding it rested on is the seventh entry of a seven-entry record, and the game's effect code
+  keeps six entries per model: faces that ask for the seventh are drawn with none of the record's entries. Nothing
+  the effect draws reads that palette, so recolouring it would have changed nothing on screen, with no error.
+- **What it reads now.** `SHARED-UNKNOWN`, with the entry named in the reason (`NAMED WITHOUT BEING BOUND: record
+  0x29cf8 entry 6`). A spec that enables that palette now needs `acknowledge_shared = true`.
+- **How far it reaches.** An entry at index 6 or above is no longer a binding anywhere in the kit. The game has
+  one such entry. One palette verdict moved in 372 effects; no texel page moved at any reading.
+- **For toolkit developers.** `reskin.SO_TABLE_ENTRIES` (the value is `part_order.TABLE_ENTRIES`); `attribution`
+  files such entries in `Attribution.past_table` instead of `bindings`. The corpus binding count is 648 of 649
+  stored entries.
+
+### Changed — `summon-reskin`: the faces of a multi-part effect model are now readers (85 more pages)
+- **What was measured.** An effect model's binding record can name several texture pages and palettes, and each
+  face of the model carries a part byte. Which entry a face draws with had never been measured, so the kit treated
+  such a model as reading nothing. It is measured now, by asking the effect plugin directly, offline: a face whose
+  part byte is *k* draws with entry *k*. That held on 286 of 287 entries over the 117 multi-part records the plugin
+  draws, with none in any other order, and the archived in-game probe logs agree on three effects.
+- **What moves for an author.** On the default edit surface, 90 cells in 24 effects. 78 cells that used to refuse
+  (`depth-unknown`, or `displaced-readerless`) are now pages you can export and repaint; 7 more are listed with a
+  refusal still beside them; 5 change the refusal they carry. A page that already had a reader keeps its depth and
+  its palette. Two pages that had no reader, ef261 and ef438 `cell.s0.x448_y384`, now export in the palette of the
+  faces that sample them, and art exported for those two before this change is refused at build.
+- **You can decline it.** A third reading, `readership = "single-part"` (`export-art --readership single-part`),
+  is the default surface without these readers, exactly as it was before this change. A cell only a multi-part
+  model reads refuses there, and the refusal says the default would have licensed it.
+- **A spec written before this change may ask for more.** If a multi-part model's picture spans your cell and
+  others, the build now asks you to name them all. Add the rows it names, or state `readership = "single-part"`
+  and the spec builds as it did. Art exported before this change is accepted as it is by a spec that states
+  `single-part`: the art manifest records the surface it came from, and the build compares that, not the name.
+- **The new pages against the draw census.** Of the 85, the effect's own draws read 69 at the page's depth only,
+  8 at that depth and a second (an edit to those needs `acknowledge_drawn_conflict`), none only at another depth,
+  and 8 are read by no draw in any cast tried.
+- **What does not move.** `readership = "bound"` declines this along with the displacement. Palette verdicts
+  (`summon-reskin` targets) are unchanged.
+- **Cast in game, once.** One of the new pictures, Leviathan's sky dome (ef179, four of the 85 pages), was
+  repainted in bands through this licence and cast: the dome showed the bands, and the game's draw log read
+  all four pages at the depth and palette the kit states. The other 81 pages have not been cast.
+- **Counts that describe the default surface moved with it.** Pages needing `acknowledge_drawn_depth`: 1,668 →
+  1,602 (66 of them need no key now). 15bpp cells that read their render target: 22 → 27. Cells a scroll blit
+  copies onto: 94 in 22 effects → 100 in 24. The gates that guard those cells apply to the new pages unchanged.
+- **Limits.** Nine multi-part records are never drawn by any cast tried and stay unmodelled; one record's seventh
+  entry is past the plugin's six-entry table; one model ignores the horizontal half of its offset pair. A new page
+  is licensed because a face is submitted with those bytes, which does not prove a pixel of it reaches the screen.
+- **For toolkit developers.** The channel is `so-part` in `repaint.EDIT_CHANNELS`; the measured records are
+  `summons/part_order.py`; the edit surface as it was is `repaint.DISPLACED_CHANNELS`, which is
+  `READINGS["single-part"]`.
+  `depth_attribution.ORDER_UNMEASURED` is renamed `ORDER_CLAUSE`. Record: `studies/custom-summons/tier-w/SO-ORDER.md`.
+
+### Changed — `summon-reskin`: the draw census is re-measured on a cast's own frames, over several rolls
+- **Frame numbers in summon messages are now the cast's own.** The offline run that measures what an effect draws
+  used to ask the effect plugin for the wrong thing, so it drew a caster burst no cast shows and counted most later
+  frames 19 to 21 late. It now sends the request a real cast carries, and every census was run again. Frame numbers
+  in render-target and scroll-blit messages moved to match (ef446's target "exists from f41", was f60). They are a
+  player's cast; an enemy casting the same effect runs about 9 frames sooner and reads the same cells.
+- **The census is now several rolls of the effect's dice, combined.** An effect rolls its own random numbers, and
+  which palette a particle is drawn through depends on the roll; on a few pages, so does whether the page is drawn at
+  all. One run sees one roll. Every effect was run under four rolls, and the 15 where a read came and went under
+  sixteen. A read is kept if any roll made it, and a message says when a read was not on every roll ("on 15 of the
+  census's 16 rolls"). A depth seen on one roll counts in full, so the kit errs toward refusing. The rolls are a
+  sample: a cast can still make a draw no roll here made.
+- **What moves for an author.** Nothing on the default edit surface: every page, depth, refusal and render-target
+  or scroll-blit verdict is the same. With `acknowledge_drawn_depth`, four pages are newly handed out at 8bpp (ef052
+  `cell.s0.x448_y256` and `cell.s0.x448_y384`, ef305 `cell.s0.x576_y384`, ef457 `cell.s0.x640_y384`); one is newly
+  refused because two rolls read it at a second depth (ef303 `cell.s0.x448_y256`); and seven pages export in another
+  palette, the lowest-addressed one now taken over more rolls (ef072 `cell.s0.x448_y256`, ef215 `cell.s0.x512_y256`,
+  ef311's four cells, ef457 `cell.s0.x704_y384`), with the old one kept as a read-only alternate. ef066 and ef410
+  gain an alternate palette on one page each.
+- **Checked against the game.** Every draw the archived in-game probe logs show (43 casts of ten effects) is in the
+  combined census, at the grain the logs record. Nine of those casts are of ef294, one of the effects where a read
+  comes and goes: the read its `cell.s0.x512_y384` refusal rests on was made by every cast except the first effect
+  of a launch, so a census of one fresh run would have missed it.
+
+### Changed — `summon-reskin`: 122 scenery palettes no longer ask for `acknowledge_shared`
+- In 18 stock effects, 122 palettes are bound by no model, in a container whose model list is complete only
+  through the multi-part `so` records. The kit kept `acknowledge_shared` required on them until that reading had
+  been seen in game. One of them (Odin's short cut, ef424 `pal.s0.x48_y244.e16`) has now been recoloured and
+  cast: one surface changed colour, the multi-part model beside it did not, and the game's draw log paired the
+  palette with one page. Offline, re-aiming every `so` record in all 18 effects moved every model's primitives
+  and none of the 122 palettes' readers.
+- Those palettes now build without the key. A spec that still carries `acknowledge_shared = true` on one builds
+  as before. `scaffold` no longer writes them `enabled = false  # SHARED`.
+- The verdict keeps its name, `UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`, and its reason states the
+  evidence and its limits: it says no model reads the palette, not what does. 121 of the 122 were never cast.
+
+### Fixed — `summon-reskin`: an edit that reaches the screen is no longer called "inert"
+- **The dead-pad line was wrong for scenery the effect draws itself.** A build reports how much of an edit lies
+  outside every model's UV cover, and it used to call that part "inert at run time". The cover only counts the
+  container's models; an effect's program also draws pages no model samples. Two edits the build called 100 % inert
+  were cast in game (Leviathan's sky panel, Fenrir's dust) and both were on screen. On a scenery page the line now
+  asks the draw census about that page and says what it saw; it says "inert" only where no draw reads the page.
+- **The two casts are quoted where the kit asks you to trust the draw census.** The `acknowledge_drawn_depth` and
+  `acknowledge_drawn_conflict` notes, and the refusal the second one lifts, now state what the game showed: bands at
+  the depth the census named, and a hatch with no bands on a page read at another depth than it is painted at.
+  They also carry a wider check made without any edit: stock casts of nine summons, whose every draw-census row
+  the game's own log confirms.
+
+### Fixed — `deploy_field`: a slot's revert script survives the worktree that wrote it
+- **A revert no longer dies with its worktree.** A deploy writes `revert_deploy_<id>.py`, and the next deploy of
+  that slot runs it first. The script imported the kit of the checkout that deployed it, so once that worktree
+  was removed it failed at the import, before touching anything, and the redeploy was refused as "possibly
+  half-reverted". A new script falls back to the kit beside the backups (the main repo's), and a deploy hands
+  the older scripts already on disk its own kit as the fallback. A pinned kit that still exists is still used.
+
+### Added — `[[mechanism]]`: levers, lamps and bells that change the room
+- **A switch that changes the room and remembers it.** A `[[mechanism]]` row shows or hides tile layers (on a
+  `--native` fork it can also play the donor's own tile animation), opens or closes walkmesh triangles, and sets a save
+  flag. It is pulled from its own press zone or from a `[[choice]]` option (`mechanism = "<name>"`), once or as a
+  toggle.
+- **The end state survives.** The engine rebuilds the scene and walkmesh on every field load, a battle return included,
+  so the build replays the state from the flag at the top of Main_Init (after `[startup]`) and in the after-battle
+  handler. This copies FF9's own doors (Gizamaluke's bell doors, the Ice Cavern wall), which replay in both places.
+- **Checked at build.** No engine op checks its overlay, animation, frame or triangle index, and a bad one throws
+  in-game, so the build range-checks each one against the layers, the donor `.bgs` (each animation's own frames),
+  `borrow_scene_counts` or the walkmesh, and `walkmesh verify` / `lint` report a refused one as an error. On a
+  `--native` fork the replay draws against the donor's load state (it shows the overlays the donor ships hidden).
+  Lints flag a spawn, arrival or NPC stranded on a triangle a mechanism closes, a press zone it shuts out, a picker
+  that picks nothing, a stock save bit, a flag two mechanisms share or another writer changes, and a multi-camera
+  field. A `once` lever's zone retires with its flag. Verbatim forks are refused for now.
+- **`[field] borrow_scene_counts` is a known key.** It is documented for `[[gauge]]` on a BG-borrow field, but the
+  unknown-key check used to flag it.
+
+### Added — footstep surfaces and door strips on the walkmesh
+- **Forks keep them.** Each walkmesh triangle has an attribute byte the engine reads: the alternate footstep sound
+  (0x1000) and the door strips closed to the player (0x8000) or to NPCs (0x4000). A fork built from its `.obj`
+  (`[walkmesh] obj`, what a reshape uses) used to lose all of them, so a forked Dali lost its doorway strips and
+  every alternate footstep. The build now carries each triangle's attribute from the donor `walkmesh.bgi`, by
+  its floor name, its face, or its position: on all 674 stock walkmeshes, unedited, renumbered, nudged,
+  stripped of floor names, with a floor moved or deleted, no triangle got a wrong attribute; one the carry cannot
+  place is reported. `walkmesh verify` prints the counts. An import also writes the donor Zidane's own footstep
+  pair into `[player] footstep` / `footstep_alt` (Dali: 912 / 907), so the carried floor sounds as it should.
+- **Novel fields can author them**, with a top-level `[[surface]]` row (by floor and/or a zone: `footstep =
+  "alt"`, `blocks = "player" | "npc" | "both" | "none"`) or an `.obj` material tag `usemtl ff9_tri_<hex4>`.
+- **`[player] footstep` / `footstep_alt`** set the sound ids. The template plays 912 on both, so an alternate
+  surface was inaudible; the build warns when it still would be. A verbatim fork ignores them (and says so).
+- **Lints** for a spawn, an arrival, a gateway zone or an NPC that a strip shuts out (BG-borrow forks too, on the
+  real mesh). Kit NPC routes and the cutscene stall check (cutscene walks, `[behavior]` `route = "auto"`) treat
+  an NPC-closed triangle as a wall; the player's own cutscene walks do not.
+- **Authored in the Workspace too.** The Editor tree has a **Surfaces** list (also in `ff9mapkit edit`): what a
+  row does (footstep, closed to) as fixed choices, its floor and its zone. **Place → Regions → Surface** draws a
+  zone on the room's art, and the triangles the build will mark fill in. They are chosen by the same code the build
+  uses, so the fill matches what ships, including triangles marked whole past the outline. A new row starts empty,
+  and the tree flags it until it does something. The tree also says when an alternate footstep would be
+  inaudible. A row the build would refuse no longer stops Place from loading the room.
+
+### Added — Blender add-on 0.9.31: mark footstep surfaces and door strips
+- **A Surfaces section in the Walkmesh box.** Select faces in Edit Mode and mark them: Footstep *Normal* /
+  *Alternate*, Closed to *Player* / *NPCs* / *Both* / *Open*, or *Clear* to leave the face to the build. A click keeps
+  the bits it does not set, as a `[[surface]]` row does. *Preview* colours the walkmesh by surface instead of by floor.
+- **Imported forks show their donor's surfaces.** Import Field fills each face from the real walkmesh, so a door
+  strip or an alternate-footstep floor is visible and keeps its value face by face through a reshape.
+- **Export writes them** into `walkmesh.obj` as `usemtl ff9_tri_<hex4>` tags, which beat the fork carry. A face you
+  add, or one you clear, writes no tag and the build decides. A walkmesh with no marks exports the same file as before.
+  On Dali (field 350), an unmarked Blender round trip builds a walkmesh identical to the CLI's, byte for byte, and a
+  marked one changes exactly the marked triangles.
+- **A `[walkmesh] bgi` field takes no marks.** That walkmesh ships byte for byte, so the panel says so and Export warns
+  when your marks differ from it. `import --editable` writes `bgi` by default: switch `[walkmesh]` to
+  `obj = "walkmesh.obj"` (the comment under it shows how) before you import it into Blender to mark it.
+
+### Fixed — Blender add-on 0.9.32: a re-exported fork builds again
+- **An imported fork's exits survive Import Field → Export Field.** `ff9mapkit import` writes each `[[gateway]]` with no
+  `name`, and Export wrote it back into the scene.toml with nothing to join it by. The build kept the field.toml's rows
+  and appended the scene's, so Dali (field 350) failed with `[[gateway]] needs a 'to'` eight times. A scene row now
+  joins an unnamed field.toml row by its place in the list (`row = 3`), and Import Field uses the build's own join.
+  The Dali round trip now builds with all eight gateways, each with its own `to`, `entrance` and zone.
+- **A fork keeps its `[camera] control_direction` through Blender.** The scene's `[camera]` replaces the field.toml's
+  whole, and the add-on writes only the placement, so every re-export dropped the donor's WASD-vs-camera setting
+  that `import` records (and any `[camera.scroll]` `frame_count` / `scroll_type`). The build now carries those back
+  from the field.toml, as it already did `entry_settle`; a value the scene sets still wins. Unmarked, the Dali
+  round trip now ships the same files as the CLI fork, byte for byte.
+- **Forks imported before the fix need no re-import**, and a scene.toml an older add-on already wrote still builds
+  when it has as many unnamed rows as the field.toml (an untouched round trip). A different count pairs nothing and
+  fails as before, rather than shifting every later door's destination by one.
+- **Unnamed NPCs and events are no longer doubled.** Import Field named them "NPC" / "event", which matched nothing,
+  so the build quietly added a second copy. A **named** gateway also kept its name on export; it had been dropped.
+
+### Fixed — footsteps and door strips after a battle
+- The engine wipes every footstep registration and resets the walkmesh's triangle mask on each field load,
+  the return from a battle included. A novel field's after-battle handler restored neither, so after a fight
+  the player's footsteps fell silent and door strips stopped blocking. It now re-registers the footsteps and
+  sets the mask as stock's Main_Reinit does. Checked in-game: the harness measured a strip that the old
+  handler lost after a battle and the new one kept, and a playtest heard the footsteps after a fight. That
+  the old handler made them SILENT is still read from the engine source, not heard.
+
+### Fixed — `[difficulty]`: scripted boss fights broke when HP was scaled down
+- `enemy_hp` scaling ate the stock +10000 HP buffer of FF9's scripted "non-dying" bosses under the default
+  Memoria.ini (`[Battle] CustomBattleFlagsMeaning = 0`). A nerf could put a boss under the 10000 her script
+  treats as beaten, so it went into its ending from the first frame: Beatrix 1 at `enemy_hp = 0.5` (13630 to
+  6815 HP) never acted, her HP refilled every tick, and the battle never ended. The scaler now checks the mode
+  at battle start and, for those bosses, scales only the HP above 10000. Under `= 1` nothing changes. Rebuild
+  the mod and relaunch the game to pick it up.
 
 ### Added — Sounds tab: browse, hear and name every sound in the game
 - **A new Sounds tab (Assets, beside Models).** It lists every music track, sound effect, ambience stream and
@@ -90,6 +622,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   loops it once whole, and has a speed button (1x, 1/2x, 1/4x, 2x). With motion on in Preferences a picked clip
   plays without a second click. The animation pickers in the field editor get the same player.
 - **A filter box over the clip list** for models with more clips than the list shows (Zidane has 416).
+
+### Fixed — Disc changes on forks, and the boss flag that did nothing
+- **A verbatim fork's disc change now stays in the mod.** FF9 changes disc with its own warp (stock fields 70,
+  1800 and 2750 use it), and the fork remap only knew the ordinary field warp, so that scene dropped the player
+  into the real game. The remap now retargets it too and keeps the disc number. A disc change can only reach
+  field ids up to 16383, so a `retarget` past that is refused by `lint` and the build, with the fix named.
+- **import-chain and lint-campaign now see disc changes.** They are listed as exits and as scripted seams, so a
+  chain that leaves one out is warned about like any other scene that warps out of the fork. An object whose loop
+  changes disc is no longer carried onto a rebuilt fork as a plain NPC, and New Game wiring leaves field 70's
+  own disc change alone.
+- **`non_dying_boss` now says when it does nothing.** The engine reads that enemy flag only when the player's
+  `Memoria.ini` has `[Battle] CustomBattleFlagsMeaning = 1` (default 0). Under the default only the game's own
+  boss battles keep HP at 1, so a boss in a new battle scene could be killed. The build now warns and points to
+  the game's own method: 10000 extra HP and an AI that ends the fight below it.
 
 ### Fixed — Models tab
 - Minting onto an id the mod folder already uses replaced that model without a word. It now asks first and names
@@ -5340,7 +5886,8 @@ on the previous engine first.
   wedges had been reading as holes. What does NOT move: every W6b census pin (no cell gains or loses
   a reader — the fix changes cover density, never attribution), the u-spill column census, and the
   fire-field cell's 8,128. `summon-export` meshes now emit the Z fan too, so exported quads no
-  longer carry a self-crossing triangle pair.
+  longer carry a self-crossing triangle pair. (Correction: only its UNTEXTURED path did; the default
+  textured path kept the bowtie until the later "textured summon creatures split every quad" fix.)
 
 ### Added — behavior CLASSES: `npcs = [...]` shares ONE brain across same-tree units
 - With `[behavior] brains = true`, a `[[behavior.unit]]` row may bind a LIST of NPCs

@@ -51,6 +51,53 @@ def test_request_is_set_debug():
     assert r[H.REQ_TRGNO_OFF] == 1
 
 
+def flgs(req) -> int:
+    return struct.unpack_from("<H", req, H.REQ_FLGS_OFF)[0]
+
+
+def test_the_rework_request_skips_the_programs_own_channel_and_the_legacy_one_does_not():
+    # S_Eff_Req_Org: 14 x BTL_DATA_REQ (4 bytes), trgno, rtrgno, monbone0/1, trgcpos xyz + pad, THEN flgs, arg0
+    assert H.REQ_FLGS_OFF == 14 * 4 + 4 + 8 and H.REQ_FLGS_OFF + 4 == H.REQ_SIZE
+    assert flgs(H.request_for("rework")) == H.REQ_SKIP_CHANNEL == 1      # UnifiedBattleSequencer: sfxArg[3] = 1
+    assert flgs(H.request_for("legacy")) == 0                            # SetupVfxRequest(cmd, null): the chant runs
+    assert flgs(H.build_request()) == 1 and flgs(H.build_request(flgs=0)) == 0
+
+
+def test_an_enemy_caster_swaps_the_two_sides():
+    r = H.request_for("rework", "enemy")
+    assert struct.unpack_from("<H", r, 0)[0] == 16                        # exe: enemy 0
+    assert struct.unpack_from("<H", r, H.REQ_TRG0_OFF)[0] == 1            # target: party slot 0
+    assert r[H.REQ_TRGNO_OFF] == 1
+    with pytest.raises(ValueError):
+        H.request_for("rework", "nobody")
+    with pytest.raises(ValueError):
+        H.run_effect(227, caster="nobody")
+
+
+class _Export:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def __call__(self, *a):
+        self.calls.append(a)
+        return 0
+
+
+class _Dll:
+    def __init__(self):
+        self.calls = []
+        self.SFX_SendIntData = _Export(self.calls)
+
+
+def test_the_start_signal_goes_only_with_the_skip_channel_bit():
+    d = _Dll()
+    H.signal_start(d, H.request_for("rework", "enemy"))
+    assert d.calls == [(9, 0, 0, 0)]                                      # SFX.SetTaskMonsteraStart
+    d = _Dll()
+    H.signal_start(d, H.request_for("legacy"))
+    assert d.calls == []                                                  # legacy: the raw17 sequence sends it
+
+
 # --------------------------------------------------------------------------- VRAM
 def test_vram_round_trip_clips_and_moves():
     v = H.Vram()
@@ -259,6 +306,27 @@ def test_outputs_never_land_in_the_repository(tmp_path):
     assert H._refuse_repo_path(tmp_path / "x.json") == (tmp_path / "x.json").resolve()
 
 
+def test_a_census_never_lands_on_another_requests_census():
+    """One folder per request: the bare ``census.json`` in OUT_DIR is the old host's (the program's own
+    channel run first) and no census a current host can make writes there."""
+    dirs = {(m, c): H.census_dir(m, c) for m in ("rework", "legacy") for c in sorted(H.CASTERS)}
+    assert all(d != H.OUT_DIR and d.parent == H.OUT_DIR for d in dirs.values())
+    assert dirs[("rework", "player")] != dirs[("rework", "enemy")] != dirs[("legacy", "player")]
+    assert dirs[("rework", "player")].name == "census-skip-channel"      # what tier-w/census_dirs.py reads
+
+
+def test_no_roll_is_the_run_the_gates_know_and_a_roll_is_a_fixed_state():
+    """THE DICE.  Roll 0 is a fresh process and touches nothing in the plugin -- so a run with no roll
+    asked for is the run every gate calibrated; any other roll is a fixed generator state, the same on
+    every run, and an explicit opt-in."""
+    assert H.set_roll(None, "no-such-folder", 0) is None        # never reaches the DLL or its hash
+    assert H.roll_seed(0) == 0 and H.roll_seed(0, 77) == 77
+    seeds = [H.roll_seed(r) for r in range(1, 16)]
+    assert len(set(seeds)) == 15 and 0 not in seeds and all(0 < s < 1 << 32 for s in seeds)
+    assert (H.LCG_A, H.LCG_C) == (1103515245, 12345)
+    assert (0 * H.LCG_A + H.LCG_C) >> 16 == 0, "from state 0 the generator's first value is 0"
+
+
 def test_gate_parsers(tmp_path):
     cap = tmp_path / "ef227.rows.csv"
     m = ",".join(["1"] * 12)
@@ -274,6 +342,22 @@ def test_gate_parsers(tmp_path):
     assert G.from_58([(58, 256), (577, 490)], upto=None) == [(58, 256), (577, 490)]
 
 
+def test_log_span_is_the_first_casts_drawn_frames(tmp_path):
+    log = tmp_path / "probe.log"
+    log.write_text("# header\n"
+                   "MESH,424,40,0,0099BD08,4,2,0,0,0,0,0,0\n"          # a mesh row is not a drawn primitive
+                   "STATE,424,41,0,231,DR_MOVE,608,272,32,48,576,256,MV,5\n"
+                   "PRIM,424,41,2,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,74,50,0,46,FT4,-1.0000,0,0\n"                  # another effect
+                   "PRIM,424,97,0,46,FT4,-7840.0000,322,-221\n"
+                   "PRIM,424,12,0,46,FT4,-7840.0000,322,-221\n"         # the frame goes back: a second cast
+                   "PRIM,424,200,0,46,FT4,-7840.0000,322,-221\n")
+    assert G.log_span(log, 424) == (41, 97)
+    assert G.log_span(log, 74) == (50, 50)
+    assert G.log_span(log, 4) is None                                  # ",4," must not match ",424,"
+    assert G.drawn({"prim_frames": [41, 97, 57]}) == (41, 97) and G.drawn({}) is None
+
+
 # --------------------------------------------------------------------------- integration (install-gated)
 _staged = H.staged_bins()
 needs_plugin = pytest.mark.skipif(
@@ -286,6 +370,8 @@ needs_plugin = pytest.mark.skipif(
 def test_bahamut_matches_the_archived_cast():
     r = H.run_effect(227)
     assert r["outcome"] == "ok"
+    assert r["request_flgs"] == 1 and r["caster"] == "player"
+    assert r["prim_frames"][0] == 11        # the game's first drawn frame; the old flgs=0 request drew a chant from f5
     assert G.from_58(r["h_changes"]) == G.INGAME_H_FROM_58
     assert r["creature_window"][0] == G.INGAME_CREATURE_FIRST
     assert r["native_frame_index"] == G.INGAME_LAST_FRAME

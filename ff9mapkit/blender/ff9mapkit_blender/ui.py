@@ -6,8 +6,41 @@ import os
 
 import bpy
 
-from . import ops
+from . import bridge, ops
 from .vendor import cam
+
+
+def _draw_surfaces(sb, p):
+    """The Walkmesh box's Surfaces section: mark the selected faces' footstep surface / door strip (the
+    ``ff9_tri_flags`` face attribute Export writes as ``usemtl ff9_tri_<hex4>``), with a colour preview."""
+    row = sb.row()
+    row.label(text="Surfaces", icon="MOD_MASK")
+    row.prop(p, "surface_preview", text="Preview", toggle=True,
+             icon="HIDE_OFF" if p.surface_preview else "HIDE_ON")
+    if p.verbatim_fork or p.borrow_bg:
+        wb = sb.box()
+        wb.alert = True
+        col = wb.column(align=True)
+        for i, line in enumerate(bridge.SURFACE_VERBATIM_WARNING if p.verbatim_fork else bridge.SURFACE_BORROW_WARNING):
+            col.label(text=line, icon="ERROR" if i == 0 else "NONE")
+    acts = {a[0]: a for a in bridge.SURFACE_ACTIONS}
+    col = sb.column(align=True)
+    col.label(text="Footstep:")
+    row = col.row(align=True)
+    for key in ("FOOT_NORMAL", "FOOT_ALT"):
+        row.operator("ff9mk.mark_surface", text=acts[key][1]).action = key
+    col = sb.column(align=True)
+    col.label(text="Closed to:")
+    row = col.row(align=True)
+    for key in ("BLOCK_PLAYER", "BLOCK_NPC", "BLOCK_BOTH", "BLOCK_NONE"):
+        row.operator("ff9mk.mark_surface", text=acts[key][1]).action = key
+    sb.operator("ff9mk.mark_surface", text=acts["CLEAR"][1], icon="X").action = "CLEAR"
+    if p.surface_preview:
+        col = sb.column(align=True)
+        for line in bridge.SURFACE_LEGEND:
+            col.label(text=line)
+    else:
+        sb.label(text=bridge.SURFACE_HINT, icon="INFO")
 
 
 class FF9MK_PT_panel(bpy.types.Panel):
@@ -82,6 +115,7 @@ class FF9MK_PT_panel(bpy.types.Panel):
         row.prop(p, "front_y")
         box.operator("ff9mk.compute_guide", icon="IMAGE_REFERENCE")
         box.operator("ff9mk.walkmesh_from_floor", icon="MOD_LATTICE")
+        _draw_surfaces(box.box(), p)
 
         box = layout.box()
         box.label(text="Background Art", icon="IMAGE_DATA")
@@ -208,6 +242,15 @@ class FF9MK_PT_panel(bpy.types.Panel):
         row.operator("ff9mk.import_model", icon="IMPORT", text="Import Model")
         row.operator("ff9mk.export_model", icon="EXPORT", text="Export Model")
         box.label(text="Export writes a .glb + copies the `model-import` command to run.", icon="INFO")
+
+        # A stock SUMMON CAST, view only: the kit captures it through the user's own effect plugin (outside
+        # Blender) and writes a .glb + .view.json; Import Cast sets the scene up from the sidecar first.
+        box = layout.box()
+        box.label(text="Summon Cast (view only)", icon="CAMERA_DATA")
+        row = box.row(align=True)
+        row.operator("ff9mk.summon_view_command", icon="CONSOLE", text="Cast Command")
+        row.operator("ff9mk.import_summon_cast", icon="IMPORT", text="Import Cast")
+        box.label(text="Make a cast:  ff9mapkit summon-view make --ef N", icon="INFO")
 
 
 def register():

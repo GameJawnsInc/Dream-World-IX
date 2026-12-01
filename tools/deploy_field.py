@@ -141,7 +141,13 @@ prior = OUT / f"revert_deploy_{FID}.py"
 if prior.exists():
     import subprocess
     _flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0   # no console flash when called by the GUI
-    _pr = subprocess.run([sys.executable, str(prior)], creationflags=_flags)
+    # A revert pins the kit of the checkout that deployed it. Scripts written before reverttmpl learned its
+    # fallback die at `import ff9mapkit` once that worktree is removed -- before touching anything -- and the
+    # check below would then refuse this deploy as "possibly half-reverted". THIS kit goes on PYTHONPATH as
+    # the fallback: behind the script's own sys.path pin, so a pinned kit that still exists still wins.
+    _env = dict(os.environ)
+    _env["PYTHONPATH"] = os.pathsep.join(p for p in (_env.get("PYTHONPATH"), KIT) if p)
+    _pr = subprocess.run([sys.executable, str(prior)], creationflags=_flags, env=_env)
     if _pr.returncode:
         print(f"!! the prelude revert FAILED (exit {_pr.returncode}): {prior}\n"
               f"!! NOT deploying on top of a possibly half-reverted folder. Fix what the traceback above "

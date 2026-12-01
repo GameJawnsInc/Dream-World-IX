@@ -52,11 +52,23 @@ _MON_STATUS_FIELDS = {"resist_status": 0, "auto_status": 4, "initial_status": 8}
 
 # Per-enemy MON flags (SB2_MON_PARM.Flags @48, u16 = ENEMY_INFO.flags) -- raw16-ONLY (not a [PatchableField], so
 # BattlePatch can't reach it; this is the one enemy-identity gap the BP surface leaves). Named bits from
-# ENEMY.cs:37-39: die_atk/die_dmg pick the death-animation path; non_dying_boss = the enemy SURVIVES HP=0 (a
-# scripted boss can't be killed by normal damage). The author value is a list of NAMES or a raw int (the high
-# bits are read by some enemies' AI .eb, so a raw int passes them through).
+# ENEMY.cs:37-39: die_atk/die_dmg pick the death-animation path. non_dying_boss drives the engine's HP logic ONLY
+# when the player's Memoria.ini has [Battle] CustomBattleFlagsMeaning = 1 (btl_para.cs Get/SetLogicalHP: the
+# author gives the enemy a +10000 buffer in hp -- btl_init loads MaxHP raw -- the shown HP is raw-10000, and
+# damage never takes raw HP below 1, so the AI ends the fight). Under the default 0 -- the live ini too -- the
+# HP logic ignores the bit (enemy AI can still read/write it, SV_FunctionEnemy[109]) and floors HP at 1 only for
+# its hard-coded NonDyingBossBattles set of STOCK scene ids, so a minted scene's flagged enemy still dies
+# (apply_scene_edits warns). The author value is a list of NAMES or a raw int (the high bits are read by some
+# enemies' AI .eb, so a raw int passes them through).
 _MON_FLAGS_OFF = 48
 _MON_FLAG_NAMES = {"die_atk": 1, "die_dmg": 2, "non_dying_boss": 4}
+NON_DYING_BOSS_WARNING = (
+    "slot {slot}: non_dying_boss only works when the player's Memoria.ini has [Battle] CustomBattleFlagsMeaning = 1 "
+    "(default 0; it is install-wide and also changes what ability flags mean, so a mod cannot set it). Under the "
+    "default the engine's HP logic ignores this bit and keeps HP at 1 only for its own list of stock boss "
+    "scenes, so this enemy can still be killed. Stock's way: give the boss 10000 extra HP and end the fight from "
+    "its AI when HP drops below 10000. With the setting on, the bit also expects that +10000 buffer (shown HP = "
+    "HP - 10000).")
 
 # [scene]-level Flags (the scene header @4, a u16) -- the ENCOUNTER RULES. Named bits from BTL_SCENE scene_flags
 # (scene_codec: preemptive = SpecialStart bit0, back_attack bit1, no_exp bit3, can't-escape = Runaway bit5).
@@ -300,7 +312,10 @@ def apply_scene_edits(raw16: bytes, scene: dict) -> tuple[bytes, list[str]]:
                     raise SceneEditError(f"slot {slot} {k}: {ex}")
                 struct.pack_into("<I", b, mon_off + _MON_STATUS_FIELDS[k], v & 0xFFFFFFFF)
             elif k == "flags":                             # per-enemy MON flags @48 (non_dying_boss / die_*)
-                struct.pack_into("<H", b, mon_off + _MON_FLAGS_OFF, _encode_flags(e[k], slot))
+                word = _encode_flags(e[k], slot)
+                struct.pack_into("<H", b, mon_off + _MON_FLAGS_OFF, word)
+                if word & MON_FLAG_NON_DYING_BOSS:         # inert under the default ini -- say so at the call site
+                    warnings.append(NON_DYING_BOSS_WARNING.format(slot=slot))
             else:  # drop / steal: 4 item slots (id/name; 255 = none)
                 base = mon_off + (20 if k == "drop" else 24)
                 for i, iid in enumerate(_resolve_items(e[k], slot, k)):

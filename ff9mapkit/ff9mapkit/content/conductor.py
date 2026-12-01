@@ -394,8 +394,8 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
     stock's own macro pair: ``SetTriangleFlagMask(127)`` under the lock (RESTRICTED triangles become
     crossable, so a scripted route over a cutscene-only bridge/stair -- common on forked real fields --
     doesn't wedge), ``SetTriangleFlagMask(255)`` restored with the enable. A walkless scene emits neither
-    (byte-identical to before); a ``then_warp`` scene skips the restore (the engine resets the mask to 255
-    on every field load, WalkMesh.cs:1690)."""
+    (byte-identical to before); a ``then_warp`` scene skips the restore (the next field starts from a fresh
+    mask -- 0, FieldMap.cs:432 -- and sets its own; WalkMesh.cs:1690's 255 is the legacy path's private mask)."""
     walks = any(("walk" in s or "path" in s) for s in steps)
     inner = opcodes.wait(int(reorder)) if reorder and reorder > 0 else b""
     if owns_control:

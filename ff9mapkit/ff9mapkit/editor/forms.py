@@ -37,6 +37,14 @@ POINT, PATH, ANIM = "point", "path", "anim"
 # The only DICT-valued form kind: every other kind is a scalar or a list, and str()-ing a dict through
 # entity_to_values wrote `{'stand': 560}` into the widget and back out as a parse error.
 ANIMSET = "animset"
+# ENUM -- one of a fixed set of words (``Field.choices``); blank omits the key. The Qt form renders a
+# non-editable combo, the tk form a read-only one -- and a hand-authored value outside the set is SHOWN (and
+# refused by the parser), never silently dropped by a combo that cannot display it.
+ENUM = "enum"
+# POLYZONE -- a world-XZ outline of 3 or more points (``[[surface]] zone``: a triangle is in when its centre is).
+# The same "x z; x z; ..." text as ZONE, but ZONE is a TRIGGER quad (4 corners, or 5 with the doubled last
+# one) and its parser refuses a triangle or a hexagon the build accepts here.
+POLYZONE = "polyzone"
 # the slots the field engine drives (content.npc.ANIM_ORDER), spelled where the form layer can see them
 # without importing the .eb writer.
 ANIM_SLOTS = ("stand", "walk", "run", "left", "right")
@@ -66,6 +74,7 @@ class Field:
     advanced: bool = False            # an expert field -> the Guided beginner mode tucks it into a per-form
                                       # 'Advanced options' drawer (Phase 7). Fields whose help starts with
                                       # "advanced" are auto-detected too; this flags the rest (e.g. the mesID).
+    choices: tuple = None             # ENUM: the words the key accepts (blank = omit it)
 
 
 # --- section specs (the editor's logic vocabulary) ---------------------------------------
@@ -117,6 +126,32 @@ GATEWAY_SPEC = [
           catalog="flag"),
     Field("requires_flag_clear", "Opens when flag clear", FLAGREF, "only usable while this flag is unset",
           catalog="flag"),
+]
+# [[surface]] (walkmesh triangle attributes, build._apply_surfaces): the words its two keys take. Mirrors
+# build.SURFACE_FOOTSTEP / SURFACE_BLOCKS (the build's own tables) and is FENCED against them in
+# test_editor_forms -- spelled here so the form layer stays free of the builder's import chain.
+SURFACE_FOOTSTEPS = ("alt", "normal")
+SURFACE_BLOCKS = ("player", "npc", "both", "none")
+SURFACE_SPEC = [
+    # No `name`: the build reads none, and rows apply in FILE ORDER (a later row wins where two set the same
+    # bit), so a row is its position in the list. The zone is spatial -- drawn in Place (Regions -> Surface)
+    # like a gateway's; the form owns what the row DOES and the floor it is held to.
+    Field("footstep", "Footstep", ENUM,
+          "alt = these triangles play the ALTERNATE footstep sound (a wooden bridge, a rug -- set the sound "
+          "under Player & entry); normal = the ordinary sound; blank = leave them as they are",
+          choices=SURFACE_FOOTSTEPS),
+    Field("blocks", "Closed to", ENUM,
+          "player = a door strip: the player cannot step onto it (NPCs, and the player's own cutscene walks, "
+          "still can); "
+          "npc = NPCs are kept off; both = everyone; none = open it again; blank = leave it as it is",
+          choices=SURFACE_BLOCKS),
+    Field("floor", "Floor", CATINT,
+          "only this floor: its number (0, 1, ...) or its name in the walkmesh .obj (its o line); blank = "
+          "every floor",
+          placeholder="a floor number, or its o name"),
+    Field("zone", "Zone (x z; x z; ...)", POLYZONE,
+          "only the triangles whose CENTRE is inside this outline (3 or more points) -- a triangle is marked "
+          "whole; draw it in Place (Regions, Surface). Blank, with no floor = every triangle"),
 ]
 EVENT_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
@@ -328,6 +363,12 @@ PLAYER_SPEC = [
           "one row per entrance -- 'entrance, x, z' or 'entrance, x, z, face' (rows split by ';'). The "
           "arriving door picks its row via the entrance= its gateway wrote; no row = the spawn above. "
           "Imports fill these from the donor's real table automatically"),
+    Field("footstep", "Footstep sound", OPTINT,
+          "the sound id each footfall plays on ordinary floor (default 912, Zidane's; `ff9mapkit sfx-list`)"),
+    Field("footstep_alt", "Alternate footstep sound", OPTINT,
+          "the sound id on ALTERNATE-footstep floor ([[surface]] footstep = \"alt\", or a fork's carried "
+          "surfaces). The default is 912 too, so set it or those surfaces sound like the floor -- stock pairs "
+          "912 with 907, 914 or 923"),
 ]
 
 # one-line purpose for each section, shown at the top of its form (the "what is this" cue).
@@ -354,6 +395,10 @@ SECTION_HELP = {
                 "TOML for a multi-beat dispatch.",
     "npc": "People who stand in the room: a model (preset), a line of dialogue, optional story gate.",
     "gateway": "An exit zone -> another field (the door the player walks into).",
+    "surface": "Footstep surfaces and door strips: mark walkmesh triangles -- a floor, a zone drawn on it, or "
+               "both -- to play the alternate footstep sound, or to close them to the player or to NPCs. Rows "
+               "apply in order, after a fork's carried surfaces, and keep what they do not set: a later row "
+               "wins only where two set the same thing.",
     "event": "A walk-in trigger: show a message, give an item/gil, or set a story flag.",
     "chest": "An openable, savable treasure chest: a model you PRESS to open -> it gives an item/gil, shows the "
              "centered 'Received' box, and stays open across saves.",
@@ -564,12 +609,61 @@ def parse_zone(s):
     return out
 
 
+def _num(tok, what):
+    """One coordinate token: a whole number -> int, a decimal -> float (``[[surface]] zone`` takes either)."""
+    try:
+        return int(tok)
+    except ValueError:
+        try:
+            return float(tok)
+        except ValueError:
+            raise ValueError(f"{what}: must be numbers, got {tok!r}") from None
+
+
+def parse_polyzone(s):
+    """``[[surface]] zone``: ``"x z; x z; x z; ..."`` -> ``[[x, z], ...]`` (3 or more points; whole numbers stay
+    ints, decimals floats -- the build takes either). Empty -> None."""
+    s = _str(s).strip()
+    if s == "":
+        return None
+    out = []
+    for c in (c for c in re.split(r"[;\n]+", s) if c.strip()):
+        parts = [p for p in re.split(r"[ ,]+", c.strip()) if p != ""]
+        if len(parts) != 2:
+            raise ValueError(f"zone point: expected 2 numbers (x z), got {len(parts)}")
+        out.append([_num(p, "zone point") for p in parts])
+    if len(out) < 3:
+        raise ValueError(f"a zone needs 3 or more points (got {len(out)})")
+    return out
+
+
+def parse_enum(s, choices):
+    """An ENUM field: blank -> None, else one of ``choices`` (exactly as the build spells it)."""
+    s = _str(s).strip()
+    if s == "":
+        return None
+    if choices and s not in choices:
+        raise ValueError(f"use one of {', '.join(choices)} (or leave it blank), got {s!r}")
+    return s
+
+
 def format_pair(v):
     return ", ".join(str(int(x)) for x in v)
 
 
 def format_zone(v):
     return "; ".join(f"{int(x)} {int(z)}" for (x, z) in v)
+
+
+def format_polyzone(v):
+    """A ``[[surface]] zone`` as form text -- a decimal stays a decimal (the form must never round an
+    authored value it then writes back). A malformed value is shown verbatim for the parser to refuse."""
+    def n(c):
+        return str(int(c)) if isinstance(c, (int, float)) and float(c).is_integer() else str(c)
+    try:
+        return "; ".join(f"{n(x)} {n(z)}" for (x, z) in v)
+    except (TypeError, ValueError):
+        return _str(v)
 
 
 def parse_itemcount(s):
@@ -803,8 +897,13 @@ def format_animset(v):
     return ", ".join(known + extra)
 
 
-def _parse_field(kind, raw):
-    """Parse one widget value to its TOML value (or None to omit). Raises ValueError on bad input."""
+def _parse_field(kind, raw, choices=None):
+    """Parse one widget value to its TOML value (or None to omit). Raises ValueError on bad input.
+    ``choices``: an ENUM field's words (``Field.choices``)."""
+    if kind == ENUM:
+        return parse_enum(raw, choices)
+    if kind == POLYZONE:
+        return parse_polyzone(raw)
     if kind in (STR, PRESET):
         s = _str(raw).strip()
         return s or None
@@ -861,7 +960,7 @@ def build_entity(spec, values: dict) -> dict:
             if b != f.default:
                 out[f.key] = b
             continue
-        v = _parse_field(f.kind, values.get(f.key, ""))
+        v = _parse_field(f.kind, values.get(f.key, ""), f.choices)
         if v is None and f.kind == INT:                # INT is the REQUIRED int kind (OPTINT is the optional one):
             raise ValueError(f"{f.label or f.key}: a whole number is required")   # a blank one is an error, not a
         if v is not None:                              # silent drop (the GUI callers surface this as 'fix the field')
@@ -883,6 +982,8 @@ def entity_to_values(spec, entity: dict) -> dict:
             vals[f.key] = format_pair(v)
         elif f.kind == ZONE:
             vals[f.key] = format_zone(v)
+        elif f.kind == POLYZONE:
+            vals[f.key] = format_polyzone(v)
         elif f.kind == ITEMCOUNT:
             vals[f.key] = format_itemcount(v)
         elif f.kind == FLAGPAIR:
@@ -970,6 +1071,43 @@ def choice_summary(ch: dict) -> str:
     q = (ch.get("prompt") or "").strip()
     n = len(ch.get("options", []))
     return f"{who}: {q[:28]}{'...' if len(q) > 28 else ''} ({n})"
+
+
+# --- surfaces ([[surface]] rows: walkmesh triangle attributes) ------------------------------
+_SURFACE_WORDS = {("footstep", "alt"): "alt footstep", ("footstep", "normal"): "normal footstep",
+                  ("blocks", "player"): "door strip", ("blocks", "npc"): "closed to NPCs",
+                  ("blocks", "both"): "closed to all", ("blocks", "none"): "opened"}
+
+
+def surface_what(row: dict) -> str:
+    """What a ``[[surface]]`` row DOES, in the author's words: ``alt footstep + door strip``; ``sets nothing``
+    for a row the build refuses (neither key). An unknown word shows as written."""
+    parts = []
+    for key in ("footstep", "blocks"):
+        v = row.get(key)
+        if v is not None:
+            parts.append(_SURFACE_WORDS.get((key, v), f"{key} = {v!r}"))
+    return " + ".join(parts) or "sets nothing"
+
+
+def surface_where(row: dict) -> str:
+    """Which triangles a row picks: ``floor 1``, ``floor 'doorway'``, ``zone (4 pts)``, both, or
+    ``every triangle``."""
+    parts = []
+    fl = row.get("floor")
+    if fl is not None:
+        parts.append(f"floor {fl!r}" if isinstance(fl, str) else f"floor {fl}")
+    z = row.get("zone")
+    if z:
+        parts.append(f"zone ({len(z)} pts)" if isinstance(z, (list, tuple)) else "zone (?)")
+    return ", ".join(parts) or "every triangle"
+
+
+def surface_summary(row: dict) -> str:
+    """One-line label for a surface row in the trees, e.g. ``alt footstep · zone (4 pts)``."""
+    if not isinstance(row, dict):
+        return "(not a table)"
+    return f"{surface_what(row)} · {surface_where(row)}"
 
 
 def option_summary(o: dict) -> str:

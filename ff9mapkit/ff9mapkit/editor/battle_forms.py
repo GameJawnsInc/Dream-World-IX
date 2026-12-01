@@ -127,7 +127,8 @@ ENEMY_SPEC = [
     Field("drop", "Drops (4 items)", STRLIST, 'win items: 4 entries (name/id; "none" for an empty slot)'),
     Field("steal", "Steals (4 items)", STRLIST, 'stealable items: 4 entries (name/id; "none" for empty)'),
     Field("win_card", "Win card", OPTINT, "the Tetra Master card id awarded"),
-    Field("flags", "Flags", STRLIST, "behaviour flags: die_atk, die_dmg, non_dying_boss"),
+    Field("flags", "Flags", STRLIST, "behaviour flags: die_atk, die_dmg, non_dying_boss "
+          "(needs Memoria.ini CustomBattleFlagsMeaning = 1)"),
     # placement
     Field("pos", "Position (x, z)", COORD, "where this enemy stands in the formation"),
     Field("y", "Height (y)", OPTINT, "vertical placement offset"),

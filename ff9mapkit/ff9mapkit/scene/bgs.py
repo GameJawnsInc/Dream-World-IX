@@ -132,6 +132,34 @@ def parse_overlays(data: bytes):
     return h, overlays
 
 
+_ANIM = struct.Struct("<IIhHI")          # BGANIM_DEF.ReadData, 16 B: flags|frameCount, camNdx|curFrame, rate, counter, offset
+_ANIM_FRAME = struct.Struct("<Bb")       # BGANIMFRAME_DEF.ReadData: target overlay, value (the frame's hold)
+OVERLAY_ACTIVE = 0x02                    # BGOVERLAY_DEF.OVERLAY_FLAG.Active (the low byte of the overlay's first word)
+
+
+def parse_anim_frames(data: bytes) -> list:
+    """Each tile animation's frames as ``(target overlay, hold)`` pairs, ``[[(target, hold), ...], ...]`` in animation
+    order. The frame count is ``len`` of each list -- the bound a ``RunTileAnimationEx`` / ``SetTileAnimationFrame``
+    must stay inside (the engine indexes ``frameList`` unchecked and throws past it). ``hold`` is the frame's value: the
+    ticks it holds before the next advance (BgAnimationService; 0 and 1 both mean one tick; stock ships 1)."""
+    h = parse_header(data)
+    out = []
+    for i in range(h.animCount):
+        w0, _w1, _rate, _counter, foff = _ANIM.unpack_from(data, h.animOffset + i * _ANIM.size)
+        out.append([_ANIM_FRAME.unpack_from(data, foff + j * _ANIM_FRAME.size) for j in range(w0 >> 8)])
+    return out
+
+
+def overlays_visible_at_load(data: bytes) -> set:
+    """The overlays a field SHOWS the moment it loads: those whose Active bit is set (BGSCENE_DEF builds each overlay
+    ``SetActive(flags & Active)``) plus every animation's frame-0 target, which ``FieldMap.BG_init`` turns on. Stock
+    ships most animation frames 1..n hidden (704: overlays 1-4, 6-9) -- a script that wants one shown must show it."""
+    h = parse_header(data)
+    on = {i for i in range(h.overlayCount)
+          if _OVERLAY.unpack_from(data, h.overlayOffset + i * _OVERLAY.size)[0] & OVERLAY_ACTIVE}
+    return on | {frames[0][0] for frames in parse_anim_frames(data) if frames}
+
+
 TILE = 16     # one background tile is 16x16 logical (pre-upscale) px (BGSCENE_DEF sprite quad)
 
 

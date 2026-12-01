@@ -22,6 +22,13 @@ THE FIVE RULES
    recorded relative to it, so the same plan can undo the same writes in a DIFFERENT folder (a sandbox
    rehearsal, a re-pinned deploy target). A script that can only undo itself in the one absolute
    directory it was born in is a script nobody can safely rehearse.
+6. **A revert acts on a file only when it is the file its own deploy wrote.** Each container write
+   records the sha256 it wrote, and the revert reads the live file before it restores or deletes.
+   Two deploys of one file stack (a camera edit composed over a live reskin), and each has its own
+   revert: run out of order, the lower one used to DELETE the upper one's container, and a spent
+   one run again copied its backup back in -- an override nobody deployed, with no revert left for
+   it. A file that is already what it was before the deploy is reported as reverted; one that is
+   neither is left as it stands, named, and the script exits 1. ``--force`` is the old behaviour.
 
 RELATIONSHIP TO ``summons/deploy.py``
 -------------------------------------
@@ -42,7 +49,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import time
 from pathlib import Path
 from typing import List, Optional
@@ -88,9 +94,13 @@ class Ledger:
             return None
         return None if (rel == ".." or rel.startswith("../")) else rel
 
-    def _record(self, dest, backup) -> None:
-        self.files.append({"dest": str(dest), "backup": str(backup) if backup else None,
-                           "rel": self._rel(dest)})
+    def _record(self, dest, backup, sha256: Optional[str] = None) -> None:
+        entry = {"dest": str(dest), "backup": str(backup) if backup else None,
+                 "rel": self._rel(dest)}
+        if sha256:
+            #: what this ledger wrote there (rule 6): the revert acts only on that file
+            entry["sha256"] = sha256
+        self.files.append(entry)
 
     def write_bytes(self, dest, data: bytes) -> str:
         """Back up (if it exists), write atomically, READ BACK, record. Returns the sha256 written."""
@@ -98,15 +108,17 @@ class Ledger:
         dest = Path(dest)
         backup = None
         if dest.exists():
-            self.backup_dir.mkdir(parents=True, exist_ok=True)
-            backup = self.backup_dir / ("%s.pre-%s" % (dest.name, self.stamp))
-            shutil.copyfile(dest, backup)
+            # never onto an existing backup: the stamp is one second wide and shared by every file
+            # this ledger writes (`fsutil.backup_copy`)
+            backup = fsutil.backup_copy(dest, self.backup_dir,
+                                        "%s.pre-%s" % (dest.name, self.stamp))
         dest.parent.mkdir(parents=True, exist_ok=True)
         fsutil.atomic_write_bytes(dest, data)
         if dest.read_bytes() != data:                            # pragma: no cover
             raise LedgerError("write verification failed at %s -- readback != what we wrote" % dest)
-        self._record(dest, backup)
-        return hashlib.sha256(data).hexdigest()
+        sha = hashlib.sha256(data).hexdigest()
+        self._record(dest, backup, sha)
+        return sha
 
     def add_list_line(self, list_path, line: str) -> bool:
         """Append ``line`` to an EXISTING ``ModFileList.txt``; return whether it was added.
@@ -121,9 +133,7 @@ class Ledger:
         lines = lp.read_text(encoding="utf-8").splitlines()
         if any(l.strip().lower() == line for l in lines):
             return False
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
-        backup = self.backup_dir / ("%s.pre-%s" % (lp.name, self.stamp))
-        shutil.copyfile(lp, backup)
+        backup = fsutil.backup_copy(lp, self.backup_dir, "%s.pre-%s" % (lp.name, self.stamp))
         lines.append(line)
         fsutil.atomic_write_text(lp, "\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         self.list_line, self.list_path = line, str(lp)
@@ -157,9 +167,17 @@ REVERT_TEMPLATE = '''#!/usr/bin/env python3
 """Auto-generated revert for a summon container override -- stdlib only, no ff9mapkit import.
 
 Restores each backed-up file, deletes each file the build newly created, and drops the ModFileList
-line it added. Idempotent: safe to run more than once.
+line it added.
 
-    py revert_summon_camera_<ef>.py [--root <mod folder>] [--dry-run]
+    py revert_summon_camera_<ef>.py [--root <mod folder>] [--dry-run] [--force]
+
+IT ACTS ON A FILE ONLY WHEN THAT FILE IS THE ONE THIS DEPLOY WROTE (its sha256 is in the plan).
+  * the file is what was there before this deploy, or absent when nothing was: ALREADY REVERTED.
+    Nothing is written, and that is not a failure -- run this as often as you like.
+  * the file is anything else: NOT REVERTED.  A later deploy of the same file was laid over this one
+    (revert that one first: its own revert puts this deploy's file back), or the whole stack is
+    already gone.  It is left exactly as it stands and this script exits 1.
+``--force`` restores or deletes whatever is there, as this script did before it checked.
 
 ``--root`` re-targets every path the plan recorded UNDER the mod root it was staged into. The staged
 root is the DEFAULT, so the zero-argument invocation is byte-for-byte the original behaviour. It exists
@@ -170,7 +188,7 @@ shipping one.
 Paths the plan recorded OUTSIDE the mod root -- the backups, which live in the staging WORK dir -- stay
 absolute and are never rebased: a backup is staging-side state, not mod-folder state.
 """
-import json, shutil, sys
+import hashlib, json, shutil, sys
 from pathlib import Path
 
 PLAN = json.loads(__PLAN__)
@@ -180,7 +198,7 @@ REBASABLE = any(e.get("rel") for e in PLAN["files"]) or bool(PLAN.get("list_rel"
 
 
 def parse_argv(argv):
-    root, explicit, dry, rest = PLAN.get("mod_root") or "", False, False, []
+    root, explicit, dry, force, rest = PLAN.get("mod_root") or "", False, False, False, []
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -192,6 +210,8 @@ def parse_argv(argv):
             root, explicit = a.split("=", 1)[1], True; i += 1; continue
         if a == "--dry-run":
             dry = True; i += 1; continue
+        if a == "--force":
+            force = True; i += 1; continue
         if a in ("-h", "--help"):
             print(__doc__); raise SystemExit(0)
         rest.append(a); i += 1
@@ -209,10 +229,51 @@ def parse_argv(argv):
         print("FAIL: this plan records mod-root-relative paths but no mod root -- pass "
               "--root <mod folder>")
         raise SystemExit(2)
-    return (Path(root) if root else None), dry
+    return (Path(root) if root else None), dry, force
 
 
-ROOT, DRY = parse_argv(sys.argv[1:])
+ROOT, DRY, FORCE = parse_argv(sys.argv[1:])
+
+
+def sha_of(path):
+    """sha256 of a file, or None when there is none."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def standing(dest, entry):
+    """What the live file is to this deploy: "ours" (the bytes it wrote -- or a plan from before the
+    sha was recorded, which cannot tell), "reverted" (already what was there before), or the reason
+    it is neither."""
+    wrote = entry.get("sha256")
+    if not wrote or FORCE:
+        return "ours", []
+    have, backup = sha_of(dest), entry.get("backup")
+    if have == wrote:
+        return "ours", []
+    before = sha_of(backup) if backup else None
+    if have == before:
+        return "reverted", ["absent, as it was before this deploy" if have is None
+                            else "the file this deploy replaced"]
+    if have is None:
+        return "foreign", [
+            "it is absent, and this deploy wrote sha256 %s... over a file that was there before"
+            % wrote[:12],
+            "(kept at %s)." % backup,
+            "This deploy's file has been taken out and so has the one before it: nothing was put back.",
+            "To restore that earlier file anyway: --force"]
+    return "foreign", [
+        "it is not the file this deploy wrote (it is sha256 %s..., this deploy wrote %s...)."
+        % (have[:12], wrote[:12]),
+        "Something replaced it afterwards: a later deploy of the same file, laid over this one.",
+        "Revert that one first -- its own revert puts this deploy's file back -- then run this again.",
+        "To act on the file as it stands anyway: --force"]
 
 
 def target(entry):
@@ -235,8 +296,19 @@ if PLAN.get("list_line") and PLAN.get("list_path") and list_path.exists():
         print(f"dropped ModFileList line: {PLAN['list_line']}")
 
 stop = ROOT.resolve() if (ROOT is not None and ROOT.exists()) else None
+left = 0
 for entry in PLAN["files"]:
     dest, backup = target(entry), entry.get("backup")
+    whose, why = standing(dest, entry)
+    if whose == "reverted":
+        print(f"already reverted: {dest} ({why[0]})")
+        continue
+    if whose == "foreign":
+        left += 1
+        print(f"NOT REVERTED: {dest}")
+        for line in why:
+            print(f"  {line}")
+        continue
     if backup and Path(backup).exists():
         if DRY:
             print(f"would restore {dest} <- {Path(backup).name}")
@@ -256,6 +328,10 @@ for entry in PLAN["files"]:
                 break                      # never prune the mod folder the caller pointed us at
             parent.rmdir()
             parent = parent.parent
+if left:
+    print(f"summon override revert INCOMPLETE -- {left} file(s) left as they stand"
+          + (" (dry run -- nothing written)." if DRY else "."))
+    raise SystemExit(1)
 print("dry run -- nothing written." if DRY else "summon override revert complete.")
 '''
 

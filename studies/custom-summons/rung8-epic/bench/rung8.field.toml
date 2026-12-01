@@ -361,6 +361,37 @@ abilities = [
   #
   #   Actions.csv is a REGISTRATION change -> RELAUNCH.  The ef226 container override itself is hot.
   { name = "Stock Fenrir", from = "Bahamut", targets = "AllEnemy", vfx1 = 226, vfx2 = 226, type = 0, power = 30, mp = 5 },
+  # --- THE DICE, AN OPEN CONTAINER: "Stock Boomerang" casts effect 294 ON THE LIVE PATH.  Same shape, same
+  #     donor, APPENDED LAST so it takes id 208 and leaves 192-207 where they are.
+  #   WHAT ef294 IS.  Boomerang, one of the fifteen containers whose draw-census rows depend on the roll of
+  #     the effect programs' dice (`tier-w/RECENSUS.md` section 10): `cell.s0.x512_y384` is read at 4bpp
+  #     through CLUT (128,244) on 15 of 16 headless rolls and NOT on roll 0, the fresh process.  The probe
+  #     log of this row is the game's own answer (`tier-w/open_container_cast.py`).
+  #   vfx1 = vfx2 = 263, NOT 294.  ef263 is a PRIVATE folder that script stages: ef294's stock
+  #     `PlayerSequence.seq`, verbatim, with `UseCamera=True` on its one `LoadSFX` line.  Stock leaves the
+  #     argument out, and the engine then decides by Battle Speed (`UnifiedBattleSequencer`'s LoadSFX case):
+  #     live below 3, PRE-RECORDED at this install's 5 -- and a pre-recorded effect logs no MESH or UVR row,
+  #     so its reads cannot be judged (`tier-w/CAST-BATTERY.md`, Octopus and Magic Hammer).  The wrapper asks
+  #     for what a default-speed game does anyway.  Nothing of ef294 is overridden: the folder id is only the
+  #     path of the player sequence, and `LoadSFX: SFX=Boomerang` loads the stock container and the stock
+  #     `Sequence.seq` by the resolved id (the rung-3 law).  Without the staged folder the row is a logged no-op.
+  #   mp = 2   the one-glance tell, and twelve casts from Steiniv's 24 MP: every cast after the first is
+  #     another roll.
+  #
+  #   Actions.csv is a REGISTRATION change -> RELAUNCH.  The ef263 sequence itself is re-read every cast.
+  { name = "Stock Boomerang", from = "Bahamut", targets = "AllEnemy", vfx1 = 263, vfx2 = 263, type = 0, power = 30, mp = 2 },
+  # --- `so-part`, TWO MORE VEHICLES (`tier-w/SO-ORDER.md` section 14).  Same shape, same donor, APPENDED
+  #     LAST so they take ids 209 and 210 and leave 192-208 where they are.
+  #   "Stock Ramuh" = effect 186, Ramuh's full cut.  Its stock player sequence asks for the camera
+  #     (`UseCamera=True`), so it is played live and the probe logs its draws.  vfx1 = vfx2, so the
+  #     short-summon roll cannot swap in ef415.  mp = 3, the one-glance tell.
+  #   "Stock Tent" = effect 290, the Tent ITEM's effect, on a command row.  Its stock sequence gives a
+  #     many-target cast one effect per target with `UseCamera=False`, so it is PRE-RECORDED whatever the
+  #     Battle Speed: the frames show it, the probe logs PRIM rows only (no page, no CLUT).  mp = 1.
+  #
+  #   Actions.csv is a REGISTRATION change -> RELAUNCH.  A container override of either effect is hot.
+  { name = "Stock Ramuh", from = "Bahamut", targets = "AllEnemy", vfx1 = 186, vfx2 = 186, type = 0, power = 30, mp = 3 },
+  { name = "Stock Tent", from = "Bahamut", targets = "AllEnemy", vfx1 = 290, vfx2 = 290, type = 0, power = 30, mp = 1 },
 ]
 
 # --- THE SUMMON --------------------------------------------------------------------------------------

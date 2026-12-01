@@ -16,6 +16,7 @@ ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
 [`[[camera]]` + `[[camera_zone]]`](#camera--camera_zone-optional--multiple-camera-angles) ·
 [`[[layers]]`](#layers-background-overlays-back-to-front) ·
 [`[walkmesh]`](#walkmesh) ·
+[`[[surface]]`](#surface-optional-repeatable--footstep-surfaces-and-door-strips) ·
 [`[photo]`](#photo-optional--player-photo-mode)
 
 **Content** —
@@ -284,6 +285,80 @@ re-check any hand-written triangle id (`[field] walkmesh_tri_toggles`, an `expr:
   floors: 0 'ground' tris 0-7 | 1 'terrace' tris 8-15   floor-major: yes
 ```
 
+### Triangle attributes (footstep surfaces and door strips)
+
+Each walkmesh triangle carries an **attribute byte** the engine reads in three places:
+
+| attribute | bit (in the u16 triFlags) | effect |
+|---|---|---|
+| alternate footstep | `0x1000` | a footfall on it plays the actor's **second** footstep sound (`[player] footstep_alt`) instead of the first |
+| closed to the player | `0x8000` | the player cannot step onto it (stock's door strips: `0xA001` across Dali's doorways) — NPCs and the player's scripted walks under a cutscene still can |
+| closed to NPCs | `0x4000` | every actor but the player is kept off it |
+
+(`0x2000` marks a normal footstep in stock data but nothing reads it.) The two "closed" bits only take effect while the
+field's triangle mask allows them: the mask is 0 when a field loads, the template's Main_Init sets 255 when it grants
+control, and the after-battle handler sets it again (127 while the player is locked, 255 with the grant).
+
+- **A fork keeps its donor's attributes.** A `[walkmesh] obj` built next to the donor's `walkmesh.bgi` (every import writes
+  one) gets each triangle's attribute from the donor triangle it came from. The `o floor_<N>` name decides first:
+  stock sets these per floor, so every face you keep (or add) under a uniform donor floor's name takes its attribute,
+  wherever you move it. Otherwise the same face (moved in place or as a whole), else the donor triangles under it.
+  `walkmesh verify` prints the counts; a triangle that matches nothing gets none and the build says how many. The
+  import also writes the donor Zidane's footstep pair into `[player] footstep` / `footstep_alt`, so the carried
+  alternate floor sounds different (Dali: 912 / 907).
+- **Tag faces in the `.obj`** with a material name `usemtl ff9_tri_<hex4>` — the raw triFlags, stock's own values: `1001`
+  alternate footstep, `a001` / `9001` closed to the player (plain / alternate footstep), `d001` closed to everyone,
+  `2001` plain. The last two hex digits must be `01` (the low byte is the engine's state). As in any OBJ, a `usemtl`
+  holds until the next one; any other material name ends it. A tag beats the fork carry. The **Blender add-on**
+  writes these for you: its Walkmesh box's *Surfaces* section marks selected faces and Export tags them
+  (`blender/README.md`, Walkmesh surfaces).
+- **Or mark them in the toml** with [`[[surface]]`](#surface-optional-repeatable--footstep-surfaces-and-door-strips) rows,
+  which apply last.
+
+---
+
+## `[[surface]]` (optional, repeatable) — footstep surfaces and door strips
+
+Marks walkmesh triangles with an attribute (see [Triangle attributes](#triangle-attributes-footstep-surfaces-and-door-strips)).
+Rows apply in file order, after the fork carry and any `.obj` tags, and keep the attribute bits they don't set.
+It lives in the `field.toml` (not under `[walkmesh]`, which a Blender `scene.toml` replaces wholesale).
+
+| key | meaning |
+|---|---|
+| `floor` | OPTIONAL: only this floor — its index (`0`, `1`, …) or its `o` name in the `.obj` |
+| `zone` | OPTIONAL: only triangles whose **centre** is inside this world-XZ polygon `[[x, z], …]` (3+ points). A triangle is marked whole; the build warns when the zone cuts through triangles — split the walkmesh where the surface changes for an exact edge. |
+| `footstep` | `"alt"` (the alternate footstep) or `"normal"` |
+| `blocks` | `"player"` (a door strip), `"npc"`, `"both"`, or `"none"` (open it) |
+
+Neither `floor` nor `zone` marks every triangle. At least one of `footstep` / `blocks` is required. A `[walkmesh] bgi`
+ships byte for byte, so rows there are refused (build it from its `.obj`); a BG-borrow field has no walkmesh of its own.
+
+In the Workspace, the Editor tree's **Surfaces** list edits a row's `footstep`, `blocks`, `floor` and `zone`
+(`ff9mapkit edit` has the same list). To draw a zone on the room's art, use **Place → Regions → Surface**: pick
+what it marks, click 4 corners, and the triangles the build will mark fill in. A triangle is marked whole, so the fill
+can spill past the outline, and the zone is flagged when it cuts through triangles. Right-click a surface to edit it in
+the Editor or delete it.
+
+```toml
+[player]
+footstep_alt = 907          # else the template plays 912 on both: an "alt" surface would sound like the floor
+
+[[surface]]                 # the wooden bridge
+zone = [[-300, -900], [300, -900], [300, -1500], [-300, -1500]]
+footstep = "alt"
+
+[[surface]]                 # the door strip in front of the back exit: walk out only through the gateway's cutscene
+floor = "doorway"
+blocks = "player"
+```
+
+The build warns when the player's spawn or an arrival sits on a triangle closed to him (he can leave it, never come
+back), when a gateway's zone lies only on such triangles, when an NPC stands on a triangle closed to NPCs (on a
+BG-borrow fork too, against the real walkmesh), and when the alternate-footstep triangles would play the same sound as
+the floor. Kit NPC routing and the cutscene stall check (NPC cutscene walks, `[behavior]` `route = "auto"`) treat a
+triangle closed to NPCs as a wall; the player's own cutscene walks do not (only 0x8000 bars him, and the cutscene
+lifts it).
+
 ---
 
 ## `[player]` (optional)
@@ -293,6 +368,8 @@ re-check any hand-written triangle id (`[field] walkmesh_tri_toggles`, an `expr:
 | `spawn` | `[x, z]` where the player appears on entry (the DEFAULT arrival — see `[[player.arrival]]` for per-door spots). |
 | `face` | OPTIONAL spawn facing (0..255; 0=south, 64=west, 128=north, 192=east — the same compass `[[npc]]`/chest `face` uses). Absent = the template default (0). |
 | `model` | **re-skin who you WALK as** — a model **id**, an exact **GEO name** (`"GEO_NPC_F0_MOG"` the Moogle PC), or an archetype/model name resolved via the Info Hub catalog (the same join `[[npc]] model` uses). Its movement clips (idle/walk/run/turn) auto-resolve. This is the build-side complement to `import --swap-player`. **Movement clips only** — a field that scripts player gestures would glitch, so it's free-roam-only. |
+| `footstep` | OPTIONAL sound id each footfall plays on ordinary floor (default **912**, Zidane's; `ff9mapkit sfx-list`). Patches the player's footstep registrations (`RunModelCode` 16). |
+| `footstep_alt` | OPTIONAL sound id on an **alternate-footstep** triangle (`[[surface]] footstep = "alt"`, or a fork's carried surfaces) — `RunModelCode` 17. The template's default is 912 too, so set it or those surfaces are inaudible (the build warns); stock pairs 912 with 907, 914 or 923. An import writes the donor Zidane's own pair here. **Synth-only** — a verbatim fork's player is the donor's own (the lint says it is ignored). The registrations are keyed to Zidane's walk/run clip ids, so a `model` re-skin with other clips may play none (read from the engine source, not checked in-game). After a battle the field re-registers them (the engine wipes them on every field load). |
 | `locked_entrances` | `[entrance, …]` — arrive with control **withheld** at these entrance ids (the values a warp's `entrance =` sets). Stock's own arrive-locked mechanism: the engine zeroes control on every field load and the field's grant is simply **gated off** for these entrances — race-free, no timing dance. The unlock is an `[[on_entry]]` hook covering each locked entrance (no `requires_*` gates; its `entrance` absent or matching — **prefer `entrance`-gated**, so the beat stays off plain entries), which the build gives a control-grant tail; validate requires coverage, else the player would arrive frozen forever. Use for chained cutscenes: the departing scene sets `then_warp`, the destination locks that entrance and plays its own entry beat. Synth-only (a verbatim donor keeps its own grant logic). |
 | `shadow` | OPTIONAL blob shadow under the player. Absent/`true` = the **stock** shadow for the model it wears (after any `model` re-skin): the size + darkness the shipping fields' MapConfigData gives that model, census in `_shadowparams.py` (Zidane `(9, 4)`). `false` = none. `{ size = N, intensity = N }` overrides either (size 0–255, the quad is 14·size × 12·size units; intensity 0–15, stock is mostly 3–4). **Intensity stops at 15 because the engine's blob colour wraps after it.** The op carries `intensity << 3` in one byte, but `SetRenderer` draws the blob in colour `(amp × 2) & 0xFF`, so 16–31 would draw exactly as 0–15: 16 draws no shadow at all, and 31 draws the same as 15 (checked in-game: `studies/actor-shadow/intensity_wrap.py`). Validate refuses 16–31 and names the model's census value. The census itself keeps stock's own 16 on two accessory models (200, 488), which wraps the same way in stock, so an absent key still matches stock. Emitted as `SetShadowSize` + `SetShadowAmplifier`, the two engine calls the MCF would make — a kit field ships no MCF, which is why its actors had no shadow. On a field that ships `[field] mapconfig` its MCF shadows every actor itself, so `false` there is stock's `DisableShadow` (kept off after every jump and ladder climb: the engine turns a jumper's shadow back on when it lands, and the kit switches it off again at the end of the move -- during the landing animation it shows) and a `{ size, intensity }` table is ignored (build warning). |
 
@@ -2137,6 +2214,90 @@ reply = "The Lantern Quay it is!"    # optional line before the fade
 > { arrive = [x, z], face = N }` for hand-built menus; `[[ferry]]` is the productized surface and the
 > one that gets linted (≥1 destination, a decline arm, and arrive/face validated like a gateway's).
 
+## `[[mechanism]]` (optional, repeatable) — levers, lamps and bells that change the room
+
+A switch that changes the room **visibly** (tile layers shown or hidden; on a `--native` fork, the donor's own tile
+animation) and **physically** (walkmesh triangles opened or closed), sets a save flag, and **keeps its end state on
+every later entry**. This is how FF9's own doors and switches work (the Ice Cavern's melting wall, the Gizamaluke bell
+doors, Fossil Roo's track switches).
+
+| key | meaning |
+|---|---|
+| `name` | required: the name a `[[choice]]` option's `mechanism = "…"` uses |
+| `flag` | required: a `[[flag]]` name or an index — the **save** bit that holds the state (set = ON) |
+| `mode` | `"once"` (default: pulled once, it stays) or `"toggle"` (each pull flips it; an animation plays backwards to go back) |
+| `zone` | optional: 4 `[x, z]` corners — the mechanism's own press region (walk up, press Confirm). Without one, only a `[[choice]]` option pulls it. A `once` mechanism's zone **retires** with its flag: the zone ends the moment it is pulled (its "!" goes with it), and later visits create no zone at all (stock's rule for a solved puzzle) |
+| `bubble` | optional (needs a `zone`): the kit's "!" bubble in the zone. Without it the engine may still show its own "!" over the zone (as over any press region) |
+| `show` | overlays visible only when ON: `[[layers]]` images (`"bridge.png"`, by file name or the path as written) or overlay indices. On a `--native` or BG-borrow field, indices only (the donor's overlays are not `[[layers]]`) |
+| `hide` | overlays visible only when OFF |
+| `anim` | `--native` forks only: donor tile animations, `{ index, range = [first, last], speed = 256, settle = "last" }`. `range` may run either way (`[4, 0]` plays backwards); every frame must exist in that animation. `speed` is 16–256 (256 = one frame a tick; stock plays at 80–256): a faster rate can skip the frame the animation must stop on, and a slower one can stall outright under the speed booster, either way it never stops. One animation belongs to one mechanism, and the animation draws its own frames: a `show` / `hide` overlay may not be one of them (use `settle`). `settle` is the ON resting state: `"last"`, `"hidden"` (every frame hidden — for a last frame that is the open doorway, as in 704) or a frame number |
+| `open` | walkmesh triangles walkable only when ON: `{ floor = …, zone = [[x, z], …] }` (picked by centre, exactly as `[[surface]]` picks) or `{ tris = [ids] }` |
+| `close` | walkmesh triangles walkable only when OFF (same pickers) |
+| `sfx` | optional sound id played on the pull (`ff9mapkit sfx-list`) |
+
+A row needs at least one of `show` / `hide` / `anim` / `open` / `close`. Other keys are refused: a mechanism has no
+`requires_flag` of its own; to gate a lever, gate the `[[choice]]` option that pulls it. An option that pulls a
+mechanism must not also write that mechanism's flag (`set_flag` / `set_flags`): the write would land first, and the pull
+would see the lever already pulled (a clear makes every pick pull it from OFF). For the same reason a walk-trigger
+`[[choice]]` that pulls one needs its own `flag`, not the mechanism's. An overlay is in `show` or `hide`, never both.
+
+**Every entry replays the end state.** The engine rebuilds the scene and the walkmesh on every field load, the return
+from a battle included; only the save flag survives. So the build puts the replay at the top of Main_Init (after
+`[startup]`'s presets, so a preset state shows) and, on a field that can start a battle, in the after-battle handler
+after a two-tick wait, as stock does. The replay sets the state directly against how the scene LOADS: it hides what
+the state hides, shows what the state shows if the scene loads it hidden (a donor `.bgs` ships most animation frames
+hidden), puts each animation on its resting frame, and closes what the state closes (or opens a triangle the walkmesh
+ships closed, where the state wants it walkable). The animation is never played again.
+
+**The pull** (in the locked press handler, or a `[[choice]]` / `[ate]` option) plays the sound, closes what closes,
+plays the animation and waits for it, puts it on its `settle` frame, swaps the tiles, opens what opens, then sets the
+flag (a toggle going OFF clears it). Each play first restores the donor's own hold on both of its end frames, so a play
+cut short (the speed booster, an animation on another camera) never leaves a stop marker behind for the next one. An option with `mechanism` pulls after its own flag and item writes and before
+any warp.
+
+**Every index is checked at build.** No engine op checks its index, and a bad overlay, animation, frame or triangle
+throws in-game. An overlay index must be below the layer count (novel and `--editable` fields), the `.bgs` header's
+count (`--native`), or `[field] borrow_scene_counts = [overlays, anims]` (BG-borrow, where it is required). Triangle
+ids are checked against the built walkmesh; an animation's index, every frame of its `range` and a frame `settle`
+against the `.bgs`. `walkmesh verify` and `lint` report a refused index as an error too. Pick triangles with `floor` /
+`zone` where you can: ids change when the walkmesh is rebuilt. Not supported on a verbatim fork yet (the donor's
+script ships whole).
+
+```toml
+[[flag]]
+name = "bridge_lowered"
+index = 8800
+
+[[mechanism]]                     # the lever by the chasm
+name = "bridge"
+flag = "bridge_lowered"
+zone = [[-900, -600], [-700, -600], [-700, -800], [-900, -800]]
+bubble = true
+show = ["bridge.png"]             # the lowered-bridge layer
+hide = ["gap.png"]                # the chasm layer
+open = { floor = "bridge" }       # the bridge's own walkmesh floor
+
+[[choice]]                        # or pull it from a menu: a keeper who lowers it
+npc = "Keeper"
+prompt = "Lower the bridge?"
+options = [{ text = "Lower it", mechanism = "bridge" }, { text = "Not now" }]
+```
+
+The build warns when the player's spawn, an arrival or an NPC stands on a triangle a mechanism closes in either state
+(he can walk off it, never back on), when a mechanism's own zone lies on triangles closed while it can be pulled, when
+a picker picks nothing, when the flag is a stock save bit (below 8712: right only with its stock meaning, such as a
+`--native` fork's own door flag, given as an index), and on a multi-camera field. There the engine keeps a walkmesh copy
+per camera, and a triangle op reaches only the current camera's copy. Walking stays right because it reads the shared
+table, but an NPC's `PathTo` and click-to-move on another camera may not see the change. On a `--native` fork it also
+warns when a `hide` overlay loads hidden in the donor (the OFF state would show it, which the donor never does), and
+when a toggle's animation shows more than its first frame at load (its way back ends on one frame). It warns when an
+`open` / `close` triangle is a door strip closed to the player (`EnablePathTriangle` cannot lift a strip), and when a
+stranded spawn, arrival or NPC sits over a closed floor stacked above an open one, it says the point is ambiguous.
+`lint` notes a mechanism nothing pulls and nothing sets (it never changes), two
+mechanisms sharing one flag (pulling either replays both), and another writer of a mechanism's flag (an `[[event]]`,
+a `[[choice]]` option's `set_flag`, a `[[chest]]`, a cutscene step): the room then changes only on the next entry, so
+pull the mechanism from the option instead. A flag in a reserved band is a flag-band error, as for any writer.
+
 ## `[[choice]]` (optional, repeatable)
 
 A **dialogue choice** — pick from a menu and **branch** on the answer. This is the interaction /
@@ -2195,6 +2356,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].requires_flag_clear` | *(optional)* hide this row **once** story flag N is set. |
 | `options[].reply` | optional line shown after the player picks it. |
 | `options[].give_item` / `remove_item` / `gil` / `set_flag` | optional actions, same as `[[event]]` — `give_item`/`remove_item = ["Potion", 1]` (id or name; a trade row gives one item and takes another), `gil` negative charges, `set_flag` raises a story flag. |
+| `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
 | `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to** — the World-Hub journey destination the choice launches. |
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |

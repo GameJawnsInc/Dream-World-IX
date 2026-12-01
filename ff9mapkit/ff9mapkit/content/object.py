@@ -25,6 +25,7 @@ from . import region as _region
 
 _LOOP_TAG = 1             # an object's per-frame LOOP function
 _FIELD_OP = 0x2B          # Field(dest) -- a warp; in an object's LOOP it makes the object a cutscene director
+_WARP_OPS = (_FIELD_OP, 0xAC)   # ... and ChangeDisc warps too (stock 1800's Dagger_Loop changes disc) -- verbatim.WARP_OPS
 
 
 def entry_blob_funcs(entry_bytes) -> list:
@@ -69,7 +70,7 @@ def _loop_warps(entry_bytes) -> bool:
     for tag, start, end in entry_blob_funcs(b):
         if tag != _LOOP_TAG:
             continue
-        return any(ins.op == _FIELD_OP for ins in iter_code(b, start, end))
+        return any(ins.op in _WARP_OPS for ins in iter_code(b, start, end))
     return False
 
 

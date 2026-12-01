@@ -19,7 +19,7 @@ import struct
 from ..binutils import pi16, pu8, pu16
 from .._npcparams import NPC_PARAMS          # baked per-model NPC object params (animset/head-focus/size/clips)
 from ..eb import EbScript, edit, opcodes
-from ..eb.disasm import iter_code
+from ..eb.disasm import argsize, iter_code
 from . import region as _region
 from . import startup as _startup
 
@@ -461,6 +461,70 @@ def set_player_model(data, model_id: int, anims: dict | None = None, *,
     if int(model_id) in MOOGLE_MODELS and loc["headfocus"] is not None:
         body0[loc["headfocus"]:loc["headfocus"] + 2] = bytes(MOOGLE_HEAD_FOCUS)
     return edit.patch_bytes(data, f0.abs_start, bytes(body0))   # same length -> in-place
+
+
+# THE FOOTSTEP REGISTRATIONS: RunModelCode(code, clip, frame, sound) on the player (op 0x88 -> fldchar.cs:122-150).
+# code 16 sets the sound a footfall plays on an ordinary triangle, 17 the one it plays on an ALTERNATE-footstep
+# triangle (triFlags 0x1000, FF9Snd.cs:1356-1360), 18 its random pitch, 19 deletes the record; (clip, frame) is the
+# footfall -- the template's Zidane steps on walk clip 25 frames 4 / 13 and run clip 38 frames 0 / 8. The template
+# registers 912 for BOTH codes, so an alternate-footstep surface sounds exactly like the floor until code 17 differs
+# (stock's common pairs: 912/907, 912/914, 914/923). The engine wipes these records on every field load, battle
+# return included (FF9StateFieldMap.ff9ResetStateFieldMap), which is why stock's Main_Reinit re-runs them.
+FOOTSTEP_CODE_NORMAL = 16
+FOOTSTEP_CODE_ALT = 17
+FOOTSTEP_CODES = (16, 17, 18)
+
+
+def player_footsteps(data, *, entry_index: int | None = None) -> list:
+    """The player Init's footstep registrations: ``[(code, clip, frame, sound), ...]`` for each literal
+    ``RunModelCode`` 16/17/18, in order (empty when the player has none)."""
+    eb = EbScript.from_bytes(data)
+    pe = entry_index if entry_index is not None else _find_player_entry(eb)
+    f0 = eb.entry(pe).func_by_tag(0)
+    if f0 is None:
+        return []
+    return [tuple(int(a) for a in ins.args) for ins in eb.instrs(f0)
+            if ins.op == 0x88 and len(ins.args) == 4 and not any(ins.arg_is_expr) and int(ins.args[0]) in FOOTSTEP_CODES]
+
+
+def set_player_footsteps(data, *, normal: int | None = None, alt: int | None = None,
+                         entry_index: int | None = None) -> bytes:
+    """The ``[player] footstep`` / ``footstep_alt`` options: set the SOUND of every footstep registration in the
+    player Init -- ``normal`` on each code-16 row (an ordinary triangle), ``alt`` on each code-17 row (an
+    alternate-footstep triangle, ``[[surface]] footstep = "alt"``). An in-place same-width patch of the literal
+    operand. Raises ValueError when the player Init registers no footstep of that kind, or for a sound id outside
+    0-65535."""
+    from .object import _arg_byte_offset
+    want = {FOOTSTEP_CODE_NORMAL: normal, FOOTSTEP_CODE_ALT: alt}
+    for code, snd in want.items():
+        if snd is not None and not (isinstance(snd, int) and not isinstance(snd, bool) and 0 <= snd <= 0xFFFF):
+            raise ValueError(f"[player] {'footstep' if code == 16 else 'footstep_alt'} = {snd!r}: a sound id 0-65535 "
+                             f"(`ff9mapkit sfx-list`)")
+    eb = EbScript.from_bytes(data)
+    pe = entry_index if entry_index is not None else _find_player_entry(eb)
+    f0 = eb.entry(pe).func_by_tag(0)
+    if f0 is None:
+        raise ValueError("the player entry has no Init -- cannot set its footstep sounds")
+    body = bytearray(data[f0.abs_start:f0.abs_end])
+    hit = {16: 0, 17: 0}
+    for ins in eb.instrs(f0):
+        if ins.op != 0x88 or len(ins.args) != 4 or any(ins.arg_is_expr):
+            continue
+        code = int(ins.args[0])
+        if code not in want or want[code] is None:
+            continue
+        bo = _arg_byte_offset(ins, 3)
+        width = argsize(0x88, 3)
+        if bo is None or width != 2:
+            continue
+        o = ins.off - f0.abs_start + bo
+        body[o:o + 2] = pu16(int(want[code]))
+        hit[code] += 1
+    for code, snd in want.items():
+        if snd is not None and not hit[code]:
+            raise ValueError(f"the player Init registers no code-{code} footstep, so [player] "
+                             f"{'footstep' if code == 16 else 'footstep_alt'} has nothing to set")
+    return edit.patch_bytes(data, f0.abs_start, bytes(body))
 
 
 # RunSoundCode(4616, 912): a sound/voice-bank PRELOAD the blank player template carries from its SOURCE

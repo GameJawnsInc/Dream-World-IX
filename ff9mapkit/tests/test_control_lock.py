@@ -491,8 +491,9 @@ def test_reinit_grant_is_restore_not_grant():
     assert R.GRANT_GATE == bytes([0x05, 0x7A, 0x02, 0xC5, 0x9C, 0x0E, 0x27, 0x7F])
     out = R.add_reinit(data.blank_field_bytes(), with_fade=False)
     f10 = EbScript.from_bytes(out).entry(0).func_by_tag(10)
-    assert out[f10.abs_start:f10.abs_end] == (
-        R.GRANT_GATE + bytes([0x02, 0x01, 0x00]) + opcodes.ENABLE_MOVE + opcodes.RETURN)
+    assert out[f10.abs_start:f10.abs_end] == (          # the walkmesh mask is reset by the battle: 127, then 255 with
+        opcodes.set_triangle_flag_mask(127) + R.GRANT_GATE + bytes([0x02, 0x04, 0x00])   # the grant (stock's pairing)
+        + opcodes.ENABLE_MOVE + opcodes.set_triangle_flag_mask(255) + opcodes.RETURN)
 
 
 def _body_ops(body: bytes) -> list:

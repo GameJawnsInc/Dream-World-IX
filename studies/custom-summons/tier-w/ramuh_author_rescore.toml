@@ -1,0 +1,40 @@
+# TIER W / THE AUTHOR'S PASS -- one whole edit of Ramuh (ef186): the camera.
+#
+# Record: AUTHOR-PASS.md.  Authored from `summon-rescore scaffold --ef 186` and the read-out
+# (`summon-rescore read --ef 186`).  Pinned to STOCK: this is the spec that deploys the camera edit on
+# its own, and the one `ramuh_author_reskin.toml` names under [reskin.orthogonality].  To ship it in
+# ONE container with that reskin: `ramuh_author_rescore_composed.toml` (these edits plus the two
+# lines of [rescore.orthogonality]); `ramuh_author_rescore_riding.toml` is the same by hand.
+#
+#   shot A   chunk 0 sub-file 9    installs at seq tick 0, span 160 local frames; focal at f45, f57, f160
+#   shot B   chunk 0 sub-file 51   installs at seq tick 268, span 25 local frames; focal at f1
+#   0 runtime-chosen camera ops, 1 sequence per shot (no alternate takes)
+#
+# A `duration` key was tried here first (`focal = { distance = 256, duration = 30 }`) and refused:
+# no kit verb retimes a stock summon.
+
+[rescore]
+effect = 186
+label  = "ramuh-author-pass"
+# The drift guard: sha256 of the pristine container in the install.  A HASH, not data.
+expect_sha256 = "5f84b8adbe8b220c5103a44072f53c131c9b05d1a55b7c25427126162c36eeb2"
+
+# shot A, the hold on Ramuh: H 512 -> 256 from tick 56 until the f160 keyframe (H 320) takes over
+[[edit]]
+shot     = "A"
+chunk    = 0
+subfile  = 9
+sequence = 0
+frame    = 57
+# local frame 57 carries two Codes; the focal one is the first
+occurrence = 0
+focal    = { distance = 256 }
+
+# shot B, the closing shot's only focal keyframe: H 490 -> 245
+[[edit]]
+shot     = "B"
+chunk    = 0
+subfile  = 51
+sequence = 0
+frame    = 1
+focal    = { distance = 245 }

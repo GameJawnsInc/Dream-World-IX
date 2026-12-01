@@ -1,0 +1,140 @@
+# TIER W / THE AUTHOR'S PASS -- one whole edit of Ramuh (ef186): the recolour and the repaint.
+#
+# Record: AUTHOR-PASS.md.  Authored from `summon-reskin scaffold --ef 186` and `export-art --ef 186
+# --art-lane paint`; this is that spec with the rows left at identity taken out (an identity row
+# splices nothing, so the build is the same container).  The camera half is `ramuh_author_rescore.toml`,
+# `ramuh_author_rescore_composed.toml` composes it onto THIS spec's build (one container, no pinned
+# hash), and `ramuh_author_rescore_riding.toml` is the same container built by hand.
+#
+# The art is stock-derived and lives in SCRATCH only.  To regenerate it and rebuild (from `ff9mapkit/`):
+#
+#     py -m ff9mapkit summon-reskin export-art --ef 186 --art-lane paint --out C:/gd/SCRATCH/summon-format/author-pass/ef186/art
+#     py ../studies/custom-summons/tier-w/author_pass_art.py scenery
+#     py -m ff9mapkit summon-reskin build ../studies/custom-summons/tier-w/ramuh_author_reskin.toml --clut-only --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut
+#         ^ the paint lane's two-step: `tex.part4` is painted on art exported from the recolour ALONE
+#           (af3d48eb04f9...), which `--clut-only` stages under stage-clut/clut-only.  (When the pass
+#           was made the flag did not exist: it took a copy of this spec with all three texel rows off.)
+#     py -m ff9mapkit summon-reskin export-art --ef 186 --art-lane paint --from C:/gd/SCRATCH/summon-format/author-pass/ef186/stage-clut/clut-only/mod/FF9_Data/SpecialEffects/ef186 --out C:/gd/SCRATCH/summon-format/author-pass/ef186/art-recoloured
+#     py ../studies/custom-summons/tier-w/author_pass_art.py creature
+#     py -m ff9mapkit summon-reskin build ../studies/custom-summons/tier-w/ramuh_author_reskin.toml --out C:/gd/SCRATCH/summon-format/author-pass/ef186/stage
+#
+# It builds caca82805c31... : 1,742 palette bytes + 16,615 texel bytes.
+
+[reskin]
+effect = 186
+label  = "ramuh-author-pass"
+# the drift guard: sha256 of the pristine stock container in the install.  A HASH, not data.
+expect_sha256 = "5f84b8adbe8b220c5103a44072f53c131c9b05d1a55b7c25427126162c36eeb2"
+
+[reskin.orthogonality]
+rescore = "ramuh_author_rescore.toml"   # proves the two edits disjoint; it does not build them together
+
+[reskin.spans.creature_clut_strip]
+offset = 0x06f98c    # id-4 header: texOffset 0x5b98c + texBytes 0x14000, clutBytes 0xa00
+length = 2560
+
+[reskin.spans.s0_clut_band0]
+offset = 0x000864    # id-0 inline rect 0: VRAM (x=0 y=244 w=256 h=6)
+length = 3072
+
+[reskin.spans.s0_clut_band1]
+offset = 0x00146c    # id-0 inline rect 1: VRAM (x=0 y=250 w=256 h=3)
+length = 1536
+
+[reskin.defaults]
+hue_rotate = 0.0
+saturation = 1.0
+value      = 1.0
+
+
+# ============================================================================================
+# LEVER 1 -- THE RECOLOUR.  Five palettes; the other thirteen stay stock.
+
+[[reskin.target]]
+name = "creature.part2"          # the cloak: tan (H 21.8) -> blue
+expect_entries = 256
+expect_vram = [256, 232]
+expect_offset = 0x06fd8c
+hue_to = 220.0
+saturation = 1.0
+value      = 1.0
+
+[[reskin.target]]
+name = "creature.part4"          # the robe: green (H 59.9) -> magenta
+expect_entries = 256
+expect_vram = [256, 234]
+expect_offset = 0x07018c
+hue_to = 300.0
+saturation = 1.0
+value      = 1.0
+
+[[reskin.target]]
+name = "pal.s0.x32_y250.e16"     # DERIVED PRIVATE to GEOM 0x8d710: blue (H 205.7) -> yellow
+expect_entries = 16
+expect_vram = [32, 250]
+expect_offset = 0x0014ac
+hue_to = 60.0
+saturation = 1.0
+value      = 1.0
+
+[[reskin.target]]
+name = "pal.s0.x0_y244.e256"     # DERIVED PRIVATE to GEOM 0x2cdb4, the wall of light: blue (H 208.4) -> green
+expect_entries = 256
+expect_vram = [0, 244]
+expect_offset = 0x000864
+hue_to = 120.0
+saturation = 1.0
+value      = 1.0
+
+[[reskin.target]]
+name = "pal.s0.x0_y252.e256"     # DERIVED SHARED, four GEOM models bind it (the cloud deck): blue (H 216.1) -> red
+expect_entries = 256
+expect_vram = [0, 252]
+expect_offset = 0x00186c
+enabled = true
+acknowledge_shared = true        # the scaffold wrote this row off with the key false; the refusal named the key
+hue_to = 0.0
+saturation = 1.0
+value      = 1.0
+
+
+# ============================================================================================
+# LEVER 2 -- THE REPAINT.  One creature page on the paint lane, two scenery cells on the indexed lane.
+
+[[reskin.texel]]
+name = "tex.part4"               # the robe page: a white bolt and a framed square
+# painted on art RE-EXPORTED from the recoloured build (the row above recolours this page's palette,
+# and art painted on the stock colours refuses: THE RECOLOURED-PALETTE REFUSAL)
+source_paint = "C:/gd/SCRATCH/summon-format/author-pass/ef186/art-recoloured/tex.part4.paint.png"
+acknowledge_quantize = true
+expect_page_offset = 0x06b98c
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+enabled = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x448_y256"       # GEOM 0x2cdb4 entry 1, 8bpp, no hazard listed: an 8-texel checker
+source = "C:/gd/SCRATCH/summon-format/author-pass/ef186/art/cell.s0.x448_y256.png"
+expect_page_offset = 0x001a6c
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [448, 256]
+enabled = true
+acknowledge_cutout_reshape = false
+
+[[reskin.texel]]
+name = "cell.s0.x640_y256"       # the cloud deck: diagonal stripes INSIDE the scroll blit's source band
+# The model (GEOM 0x2e388 entry 0) samples only the band the program rewrites every frame from
+# (640,256) 56x112.  So the stamp is painted in that SOURCE band; the build calls those texels
+# "unsampled" and discloses that the blit copies them in.  No key is owed.
+source = "C:/gd/SCRATCH/summon-format/author-pass/ef186/art/cell.s0.x640_y256.png"
+expect_page_offset = 0x022000
+expect_page_bytes  = 16384
+expect_page_wh     = [128, 128]
+expect_bpp         = 8
+expect_cell        = [640, 256]
+enabled = true
+acknowledge_cutout_reshape = false
+acknowledge_scroll_blit_destination = false

@@ -688,7 +688,10 @@ RENDER_TAGS = (0, 1)                  # Init + Loop: model/pose/placement/flags/
 _OBJVAR_RE = re.compile(r"op78\((\d+),")  # B_OBJSPECA expression token: op78(uid, field) -- a uid read
 
 # --- player-function graft (docs/PLAYER_GRAFT.md): carry the donor player funcs a carried object RunScripts ---
-RUN_MODEL_CODE_OP = 0x88     # RunModelCode(code, pack) -- the player Init's animation-pack loads
+RUN_MODEL_CODE_OP = 0x88     # RunModelCode(code, a, b, c) -> fldchar.FF9FieldCharDispatch: per-actor model settings, NOT
+#   animation loads -- 0 semi-transparency blend (the PSX/Actor_Abr_<n> shader), 4 body slice (wading), 8-11 mirror,
+#   16-19 footstep sounds (16 sound / 17
+#   alternate-footstep sound / 18 random pitch / 19 delete). A player Init's rows are almost all footsteps.
 # Every Zidane field-model FORM (GEO_MAIN_*_ZDN main/LOD F0-F5 + the ZDD disguise), so a Zidane field is not
 # misread as "non-Zidane" (was {98, 93} -> the ZDD/LOD forms leaked into the non-Zidane lists, e.g. field 401
 # "Zidane(ZDD)"). 93 = the blank custom-field placeholder rig (kept). A non-Zidane donor's clips won't match these.
@@ -1258,6 +1261,35 @@ def resolve_player_entries(eb) -> list:
             and any(ins.op == DEFINE_PC for f in e.funcs for ins in eb.instrs(f))]
 
 
+TEMPLATE_FOOTSTEPS = (912, 912)    # the blank template player's (code 16, code 17) sounds -- content.npc.player_footsteps
+
+
+def scan_player_footsteps(eb_bytes) -> dict | None:
+    """The donor's own ZIDANE footstep sounds: the most common literal ``RunModelCode`` 16 (normal) and 17 (the
+    alternate-footstep floor) sound across EVERY function of the donor's first Zidane-form player entry. The fork
+    player is the template Zidane, so his are the footsteps to carry: a field with several player entries (350:
+    Zidane, Vivi, Garnet -- scenario-gated) has a pair per character, and another character's on him would be wrong.
+    Stock registers them in the Init or in a footstep function its Main_Init and Main_Reinit both call (field 50's
+    Zidane_11). Returns ``{"footstep", "footstep_alt", "rows", "model"}``, or None when no Zidane entry registers
+    both kinds."""
+    from collections import Counter
+    eb = EbScript.from_bytes(bytes(eb_bytes))
+    pe = next((e for e in resolve_player_entries(eb) if _player_model(eb, e) in ZIDANE_MODELS), None)
+    if pe is None:
+        return None
+    model = _player_model(eb, pe)
+    by = {16: Counter(), 17: Counter()}
+    for f in eb.entry(pe).funcs:
+        for ins in eb.instrs(f):
+            if ins.op == RUN_MODEL_CODE_OP and len(ins.args) == 4 and not any(ins.arg_is_expr) \
+                    and int(ins.args[0]) in by:
+                by[int(ins.args[0])][int(ins.args[3])] += 1
+    if not by[16] or not by[17]:
+        return None
+    return {"footstep": by[16].most_common(1)[0][0], "footstep_alt": by[17].most_common(1)[0][0],
+            "rows": sum(by[16].values()) + sum(by[17].values()), "model": model}
+
+
 def _player_model(eb, player_entry_index):
     """The model id the player entry's Init ``SetModel``s (the donor player rig), or None."""
     fi = eb.entry(player_entry_index).func_by_tag(0) if 0 <= player_entry_index < eb.entry_count else None
@@ -1390,9 +1422,10 @@ def scan_arrival_table(eb_bytes) -> dict:
 
 
 def _player_init_packs(eb, player_entries) -> list:
-    """The animation-pack loads (``RunModelCode``) in the player Init(s). The fork player loads only the
-    blank-field default pack, so a grafted func that plays a clip from one of these donor packs needs the
-    pack spliced into the fork player Init (else the clip is silently unloaded -- docs/PLAYER_GRAFT.md S4)."""
+    """The literal ``RunModelCode`` rows in the player Init(s) -- historically called "animation-pack loads", but the
+    engine's dispatch (fldchar.cs) has no load among its codes: they are per-actor model settings, in a player Init
+    almost always the FOOTSTEP registrations (16/17/18, see RUN_MODEL_CODE_OP). Splicing them into the fork player
+    Init (docs/PLAYER_GRAFT.md S4) is what gives a fork its donor's own footstep sounds."""
     packs = []
     for pe in player_entries:
         fi = eb.entry(pe).func_by_tag(0)
@@ -1536,7 +1569,8 @@ def scan_all_warps(eb_bytes) -> dict:
         ``if(flag){A}else{B}`` story-conditional door (only one active per story state; re-author with
         ``requires_flag`` on each). ~2.9% of real region exits; the rest are plain unconditional doors.
       * ``scripted``        -- ``[{to, entrance, host_entry, host_tag, trigger}]`` for a bare ``Field()``
-        whose entry has NO region (cutscene / teleport / post-battle warp). Target + entrance are
+        whose entry has NO region (cutscene / teleport / post-battle warp), and for every ``ChangeDisc``
+        (its 14-bit field; those rows add ``via = "ChangeDisc"``). Target + entrance are
         literals (FF9 never computes a warp id). ~41% of real connectivity is scripted, so the strict
         walk-in scan alone misses a lot -- but these are predominantly one-way story transitions, so a
         walk should treat them as seams by default, not auto-followed.
@@ -1554,6 +1588,7 @@ def scan_all_warps(eb_bytes) -> dict:
     for g in walk_in:
         g["story_conditional"] = len(by_zone[tuple(map(tuple, g["zone"]))]) > 1
 
+    from .content.verbatim import CHANGE_DISC_OP, warp_dest     # local: content.object imports this module
     scripted, overworld = [], []
     for e in eb.entries:
         if e.empty:
@@ -1577,6 +1612,15 @@ def scan_all_warps(eb_bytes) -> dict:
                     scripted.append({"to": int(tgt), "entrance": int(entrance),
                                      "host_entry": e.index, "host_tag": int(f.tag),
                                      "trigger": _classify_trigger(e.index, f.tag)})
+                elif ins.op == CHANGE_DISC_OP:
+                    # a disc change is a scripted warp too (stock 70 -> 800, 1800 -> 1812, 2750 -> 3052) --
+                    # in ANY entry: scan_gateways only claims Field(), so a region entry's would vanish
+                    tgt = warp_dest(ins)
+                    if tgt is None or tgt in SHARED_MENU_WARPS:
+                        continue
+                    scripted.append({"to": tgt, "entrance": int(entrance),
+                                     "host_entry": e.index, "host_tag": int(f.tag),
+                                     "trigger": _classify_trigger(e.index, f.tag), "via": "ChangeDisc"})
     return {"walk_in": walk_in, "scripted": scripted, "overworld_exits": sorted(set(overworld))}
 
 

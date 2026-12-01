@@ -157,9 +157,11 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   the byte-level fork/graft/content core (the install-gated files → [[project-ff9-test-suite-perf]]) runs
   the full suite itself pre-merge (`-n 6`, in the gate worktree or the MAIN repo). → `tools/nightly_gate.md`.
   **RED LEDGER → TRIAGE FIRST, before any master work** (a post-merge hook prints the ledger on every
-  merge into master — heed it): re-run the failing file on clean master (deployed-state false reds are
-  real), bisect yesterday's merges with that file, fix if small/in-domain, else REVERT the culprit merge
-  and tell the user. Never build on a red master silently — triage is not optional or deferrable.
+  merge into master — heed it). The gate re-runs each failure alone before it judges: `flaky` (all
+  passed alone) owes no triage, and a `red` row's `failed_ids` already failed alone. Rule out a
+  deployed-state false red, bisect yesterday's merges with the failing file, fix if small/in-domain, else
+  REVERT the culprit merge and tell the user. Never build on a red master silently — triage is not
+  optional or deferrable.
 - **New Game lands via a stock field-70 override (`Field(<id>)`), not a DLL edit.** `deploy_campaign` now
   re-wires it automatically after its wholesale replace (recreating from stock when wiped); re-run
   `tools/wire_newgame_from_stock.py <id>` only for manual/other-tool edits. → [[project-ff9-new-game-entry]].
@@ -170,7 +172,7 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   the user's own install (`ff9mapkit extract-templates`). Documented exceptions: FLAG_LORE's ≤110-char
   excerpts + the owner-granted `release/` demo (FROZEN; `test_provenance_tripwire.py` enforces both the
   gate and the freeze) — `ff9mapkit/docs/PROVENANCE.md`.
-- **Versions:** kit `1.0.0b22`, Blender add-on `0.9.30`. (b20 and b21 were tagged but never published — release CI caught Linux-only failures; b22 is the fixed re-cut.)
+- **Versions:** kit `1.0.0b22`, Blender add-on `0.9.34`. (b20 and b21 were tagged but never published — release CI caught Linux-only failures; b22 is the fixed re-cut.)
 
 ---
 
@@ -304,7 +306,8 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
   → `studies/fort-condor/PLAN.md`
 - Tetra Master — feasibility done, near-fully data-moddable → [[project-ff9-tetra-master]] (the study dir
   lives on an unmerged branch)
-- Summons TIER W ★: W2-W7+W6q cast-proven; U1-U2 ★★★ ADOPTED (2nd array = linear-ADD texel displacement); gain half cast-confirmed on ef407 → `studies/custom-summons/tier-w/PLAN.md`
+- Summons TIER W ★: W2-W7+W6q cast-proven; U1-U2 ★★★ ADOPTED; channel D + draw census cast-confirmed; kit retime built (`summon-retime`) → `studies/custom-summons/tier-w/PLAN.md`
+- Summon cast viewing export (`summon-view`) — R0-R4 BUILT: camera + creature in Blender, handedness confirmed, Summons-tab card; owner click-through next → `studies/summon-viewing-export/PLAN.md`
 - The scene ladder — ★ rungs 0-3c ALL owner-confirmed: rig cinema + THE FERRY VOYAGE, symmetric origin-port departures + the s69 minimap bracket → `studies/overworld-topography/scene-ladder/`
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
@@ -314,6 +317,8 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - The fight ledger (`[scene.ledger]`) — ★★ rungs 0-1 in-game PROVEN by the harness: enemy AI writes a field's persistent table, the field narrates it → `studies/fight-ledger/PLAN.md`
 - Roll streams (`[[behavior.stream]]` + `roll`) — ★★ rungs 0-1 in-game PROVEN: seeded draws the build predicts, a reload cannot re-roll, seeded `wander` → `studies/roll-stream/PLAN.md`
 - Walkmesh floor sensors (`on_floor`/`same_floor`/`other_floor`) — ★★ rungs 0-1 in-game PROVEN: a floor-gated chaser holds at a lip; floor-major tris; fork id lint → `studies/walkmesh-sensor/PLAN.md`
+- Walkmesh triangle attributes (footstep surfaces, door strips) — ★★ rungs 0-1 PROVEN: bench + Dali fork by the harness (calibrated), alt footsteps owner-heard → `studies/walkmesh-attrs/PLAN.md`
+- Switch-driven world state (`[[mechanism]]` levers/lamps) — ★★ rungs 0-1 PROVEN by the harness, calibrated: novel bench + stock 704 bell door, toggle too → `studies/mechanism/PLAN.md`
 - Computed prop motion (sine kit) — ★★ rungs 0-1 in-game PROVEN 26/26: `[[prop]] motion` orbit/shuttle/bob/spin/swing/hold, one ORDER-LAW daemon, bob-reading lint → `studies/sine-kit/PLAN.md`
 - Photo mode (`[photo]`), the kit's first camera pan — ★★ rungs 0-1 in-game PROVEN: rung 0 owner-playtested, rung 1 the kit feature; next = owner playtest of bench 30956 → `studies/photo-mode/PLAN.md`
 - Story-write trace (s88) — ★★ rungs 0-4, F5, F5b/F5c, O1-O8 PROVEN: Dali's hub lane and the opening up to real 55 match stock key for key; next O9 → `studies/story-trace/PLAN.md`

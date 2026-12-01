@@ -27,10 +27,16 @@ EM = opcodes.ENABLE_MOVE                # 0x2E, 0 args
 DM = opcodes.DISABLE_MOVE               # 0x2D, 0 args
 EM_RET = EM + RET
 FADE_IN = opcodes.fade_filter(2, 16, 0, 0, 0, 0)
-# `if (IsMovementEnabled && !MAP156) { EnableMove }` -- the restore-not-grant tail (GRANT_GATE +
-# JMP_FALSE over the 1-byte EnableMove). Pinned byte-for-byte: 05 7A 02 C5 9C 0E 27 7F 02 01 00 2E.
-GATED_EM = R.GRANT_GATE + bytes([0x02, 0x01, 0x00]) + EM
-assert GATED_EM == bytes([0x05, 0x7A, 0x02, 0xC5, 0x9C, 0x0E, 0x27, 0x7F, 0x02, 0x01, 0x00, 0x2E])
+# The battle's field reload leaves the walkmesh attribute mask at 0 (every door strip open), so the handler sets it
+# as stock's Main_Reinit does: 127 at once (the player's 0x80 strips lifted while he is not yet in control), 255
+# together with the EnableMove grant.
+MASK_LOCK = opcodes.set_triangle_flag_mask(127)     # 27 00 7F
+MASK_OPEN = opcodes.set_triangle_flag_mask(255)     # 27 00 FF
+assert MASK_LOCK == bytes([0x27, 0x00, 0x7F]) and MASK_OPEN == bytes([0x27, 0x00, 0xFF])
+# `if (IsMovementEnabled && !MAP156) { EnableMove; SetTriangleFlagMask(255) }` -- the restore-not-grant tail
+# (GRANT_GATE + JMP_FALSE over the 4-byte grant). Pinned byte-for-byte: 05 7A 02 C5 9C 0E 27 7F 02 04 00 2E 27 00 FF.
+GATED_EM = R.GRANT_GATE + bytes([0x02, 0x04, 0x00]) + EM + MASK_OPEN
+assert GATED_EM == bytes([0x05, 0x7A, 0x02, 0xC5, 0x9C, 0x0E, 0x27, 0x7F, 0x02, 0x04, 0x00, 0x2E, 0x27, 0x00, 0xFF])
 
 
 def _eb_multi(*entries) -> bytes:
@@ -98,7 +104,7 @@ def test_add_reinit_normal_multi_entry():
 
     f10 = new.entry(0).func_by_tag(10)
     assert f10 is not None
-    assert out[f10.abs_start:f10.abs_end] == FADE_IN + GATED_EM + RET
+    assert out[f10.abs_start:f10.abs_end] == MASK_LOCK + FADE_IN + GATED_EM + RET
 
     new_by_tag = {f.tag: f for f in new.entry(0).funcs}
     for f in orig.entry(0).funcs:                       # every pre-existing entry-0 function...
@@ -121,7 +127,7 @@ def test_add_reinit_no_fade():
     eb = _eb_multi([(0, RET)])
     out = R.add_reinit(eb, with_fade=False)
     f10 = EbScript.from_bytes(out).entry(0).func_by_tag(10)
-    assert out[f10.abs_start:f10.abs_end] == GATED_EM + RET
+    assert out[f10.abs_start:f10.abs_end] == MASK_LOCK + GATED_EM + RET
     assert _clean(out)
 
 
@@ -132,7 +138,7 @@ def test_add_reinit_prologue_runs_first():
     f10 = EbScript.from_bytes(out).entry(0).func_by_tag(10)
     body = out[f10.abs_start:f10.abs_end]
     assert body.startswith(DM)
-    assert body == DM + FADE_IN + GATED_EM + RET
+    assert body == DM + MASK_LOCK + FADE_IN + GATED_EM + RET
     assert _clean(out)
 
 
@@ -261,7 +267,7 @@ def test_add_reinit_keeps_a_past_end_pointer_past_the_end():
     assert new0.fpos == old0.fpos + 4                    # the in-range Main_Init: the table growth only
     assert out[new0.abs_start:new0.abs_start + len(EM_RET)] == EM_RET
     f10 = new.entry(0).func_by_tag(10)
-    assert out[f10.abs_start:f10.abs_end] == long_prologue + FADE_IN + GATED_EM + RET
+    assert out[f10.abs_start:f10.abs_end] == long_prologue + MASK_LOCK + FADE_IN + GATED_EM + RET
     assert new.entry(1).off == EbScript.from_bytes(eb).entry(1).off + (len(out) - len(eb))
 
 

@@ -110,6 +110,33 @@ scenery must be re-authored *together*.
 
 ## Status
 
+- **The author's pass (2026-11-29)** — `AUTHOR-PASS.md`. One whole edit of Ramuh (ef186) made from
+  the user docs alone: five palettes, three texture pages and two camera keyframes in one container,
+  cast beside a stock control and reverted. 19 findings: 2 stops, 12 misleads, 5 frictions. 9 fixed
+  in the kit and docs, 2 in the docs only, 1 fixed on master meanwhile, 7 left with a proposal each
+  (its section 6). No kit verb retimes a summon. The owner has not looked at the frames.
+  One of the seven was built on 2026-11-30 (its section 11): a camera spec composes onto the
+  reskin it names (`[rescore.orthogonality] compose = true`), so a recolour, a repaint and a
+  camera edit ship in one container with no hash pinned by hand. Both routes build the cast
+  container (`author_pass_gates.py`); no new cast was needed.
+  The rest, all but the retime, was built as one batch the same day (its section 12):
+  `build --clut-only`, an art guard that accepts a painting on its own page and palette row,
+  `export-art --spec`, `--brief`, a commented `hue_to` in the scaffold, `[--]` for a gate that did
+  not run, `blit-fed` counted apart, recolour previews on a composed build, and "source sha256"
+  on `--from` bytes. Both scaffold changes are held to all 372 stock effects
+  (`scaffold_corpus_check.py`). `author_pass_gates.py` is 7/7. No cast was needed and none was made.
+  The last item, a retime, was built on 2026-11-30: `ff9mapkit summon-retime` (`RETIME-KIT.md`).
+- **The kit retime (2026-11-30)** — `RETIME-KIT.md`. `summon-retime` makes one phase of a stock
+  cinematic longer or shorter, moving the program, the sequence, the camera's frame words and the
+  text `Sequence.seq` in one build, from a spec that names a phase and a length. The kit now reads
+  effect programs (the tier-R reader and W5's derivation, carried unchanged, held to the study by
+  `retime_kit_parity.py`, 4/4). It is narrow: 12 of 372 effects have a readable state machine, 3
+  of their 88 phases pass every byte-level check, and run on the effect engine
+  (`retime_kit_headless.py`) one of those three breaks anyway. So the kit carries an engine record
+  per phase: Bahamut's entrance is clean at every length run, Ark's `c3` state 4 at multiples of 8
+  (a prediction, registered and then held), Bahamut's `c0` state 2 at none. The kit rebuilds the
+  W3 cast container byte for byte. One new cast, the entrance at -12 from a kit build: camera and
+  creature on the predicted frames, and the owner judged it good in motion (sound not judged).
 - **W1 — ★ DONE** (`W1-READOUT.md`, `summon_camera.py`, `test_summon_camera.py`, `w1_gates.py`;
   5/5 gates). **THE RECON ANSWER: outcome 1 — 798/798 stock summon camera blocks across 372/372
   effects round-trip BYTE-IDENTICAL through the unmodified battle `camera_codec.py`.** The FORMAT
@@ -496,12 +523,181 @@ scenery must be re-authored *together*.
   item 3)**, cost −6 licensed / 0 census, withdrawing one W6q paint vehicle (`ef179 x448_y256`,
   pinned by name in the amended G6b). Containment = THE WITNESS PARTITION (incumbent ≡ pre-fix,
   340/340 / 376/376 / 0 of 372 differing); census and channel G byte-identical. ⚠ OPEN, owner
-  decisions: (1) ratify-or-cast the 122-palette release; (2) optionally soften the 4 covered
+  decisions: (1) ~~ratify-or-cast the 122-palette release~~ **CAST 2026-11-28 and then RELEASED the
+  same day at the owner's word -- the sub-record below**;
+  (2) optionally soften the 4 covered
   archive-dual cells back to advisory (−2 variant, documented); (3) ~~`w6q_gates` G16's stale
   creature-cover pin~~ RESOLVED: the QUAD-ORDER Z fan (kit `6ed66133`) rode the `a3c16bcd` merge past
   the recon-lane pin; re-pinned **0.6443** (`QUAD-ORDER-DELTA.md` §6, `w6q_QUANTIZE.md` §4). The order
   clause + the 4-cell cast shortlist stay study-side; LICENSE still needs (i) the order measured
   and (ii) a cast.
+  **★ (i) THE ORDER, MEASURED 2026-11-29 -- IDENTITY. NOTHING PROMOTED.** Record `SO-ORDER.md`; tools
+  `so_order.py` / `so_order_logs.py` / `so_order_dryrun.py`; gates `so_order_gates.py` O0-O9 (10/10, and
+  `--wrong-world` exits 1). Asked of the plugin by intervention, headless: a sentinel CLUT word on every
+  entry of every multi-part record, then every part byte of a model forced to j. On 117 of the 126
+  records (287 of 309 slots) part byte j draws with entry j and takes second pair j: 286 slots identity,
+  0 any other order, 1 reached by no part byte. The shipped part bytes agree (654,534 primitives tied to
+  their model's faces, all under identity), a mirrored-label world fails the same check on 117 of 117
+  records, and the archived in-game logs hold it on ef424, ef179 and ef226 (999 rows; the entry's own
+  part fits all, any other part none). Two things beside the answer: the plugin's table ends at six
+  entries, so ef130's seventh is never drawn with and `pal.s0.x112_y244.e16` reads `DERIVED PRIVATE` on
+  a binding no draw goes through; and one model (ef094 / ef154 / ef237) takes the second pair's v half
+  and no u half. Nine records are never drawn and are not measured. A dry run of a promotion: all 142
+  displaced multi-part slots become modelled, none breaks the intra-page law, and the edit surface would
+  read 374 / 2,375 for 289 / 2,453. At that point nothing was promoted.
+  **★★ PROMOTED AT THE EDIT SCOPE ONLY, the same day, on the owner's word (`SO-ORDER.md` section 11).**
+  A new channel `"so-part"` on `EDIT_CHANNELS`: a multi-part record's faces are readers, one per array
+  entry, routed by their part byte (`repaint.part_models`), behind the table of the 117 records the
+  measurement drew (`summons/part_order.py`; the nine undrawn records, `effect is None` and any entry
+  at index 6 or above contribute nothing). Census 249 / 2,487 and licensed 300 / 2,499 are unmoved, and
+  the edit surface as it was is the named, frozen `DISPLACED_CHANNELS` (289 / 2,453; `u1_gates` U7 and
+  the W6b-3 (iv) kit tests read it by name). The shipped edit surface is **374 / 2,375**: 90 cells in 24
+  containers, 85 more pages, 78 fewer refusals; 131 of the 142 displaced multi-part pairs modelled.
+  Readers are identified by (GEOM, entry), and single-part readers keep the lead in a cell's reader
+  list, so no page a single-part reader led changes depth or key (2 readerless pages are re-keyed:
+  ef261 and ef438 `cell.s0.x448_y384`). `ORDER_UNMEASURED` is renamed `ORDER_CLAUSE` and rewritten.
+  Held to a second join built in the study, cell for cell (`so_order_gates` O9, 0 differ).
+  A third reading, `readership = "single-part"`, is the default with `so-part` declined
+  (`READINGS["single-part"] == DISPLACED_CHANNELS`): `leviathan_drawn.toml` states it, because its cell
+  gained a multi-part reader whose picture spans four cells, and rebuilds its staged container on it.
+  Held to the draw census (`screen_gates` C3): of the 85 new pages the draws read 69 at their own
+  depth only, 8 at that depth and another (the drawn-conflict gate holds them), 0 only at another,
+  8 never. Boards that pin the default surface re-pinned with the old values beside the new
+  (`SO-ORDER.md` section 11 has the table); `render_target.SURFACE_15BPP` 22 -> 27,
+  `scroll_blit.EDIT_SURFACE_CELLS` 208 -> 237, channel D's reach 1,668 -> 1,602.
+  **ef130's false `DERIVED PRIVATE`, FIXED the same day on a second yes:** `reskin.attribution` no
+  longer hands out an entry at index 6 or above (`SO_TABLE_ENTRIES`; it goes to
+  `Attribution.past_table`), at every scope. One verdict moved in the corpus -- ef130
+  `pal.s0.x112_y244.e16` reads `SHARED-UNKNOWN` and names the entry -- and no texel surface. Bindings
+  649 -> 648; `w6b3_gates` G7 and `so_order_gates` O8 re-cut.
+  **★ ONE `so-part` PICTURE CAST THROUGH THE HARNESS, AS PREDICTED (2026-11-29, `SO-ORDER.md` section
+  13; the owner has not looked):** ef179 GEOM 0xa0830 entry 1, the sky dome, four of the 85 new pages,
+  zebra, built at the default reading with `acknowledge_spill` and no depth or readership key
+  (`leviathan_part.toml`, build d202e0b9; `part_cast_prerun.py` DIRECT 263 of 279 frames;
+  `part_cast.py` stock control then mark). Mark cast: the whole dome banded, everything else stock;
+  probe log 8bpp CLUT (0,245) on all four cells f131-410, no other depth, both casts. Install
+  reverted and verified against a pre-deploy manifest (2,537 files, none moved). Gate
+  `so_order_gates` O10; O7 and `screen_gates` C10 re-pinned for the two new logs.
+  **★ THREE MORE `so-part` VEHICLES CAST THROUGH THE HARNESS (2026-11-29, `SO-ORDER.md` section 14;
+  the owner has not looked), each predicted offline before its launch (`777a7fbe`), a stock control
+  then the mark:** ef424 Odin Short, the spear's head (`odin_part.toml`, 47b33e20): banded, the shaft
+  stock; log 8bpp CLUT (0,247) on both cells, own part fits 84 of 84 rows. ef186 Ramuh, a reader that
+  takes second pair (0,128) (`ramuh_part.toml`, bbf48a7d): the wall of light banded; log 8bpp CLUT
+  (0,244) inside the displaced cell on f232-255. ef290 Tent, two of the eight never-read pages and the
+  only two no gate holds (`tent_part.toml`, 24f86823): nothing shows, as the draw census said, because
+  the model's 11,520 primitives all start above the top of the frame in this cast. Not cast, with
+  reasons: a page read at two depths (the build refuses it by name; three archived casts show both
+  reads) and the six other never-read pages (each held by a gate that names the reason). One miss of
+  the instrument: on Ramuh's record both parts fill the same u,v rectangle, so the box test cannot
+  tell them apart; the primitive count does (72 a row, the part-0 faces). Install reverted and verified
+  against a pre-deploy manifest (2,536 files, none moved). Gate `so_order_gates` O11; O7 and
+  `screen_gates` C10 re-pinned for the new logs. Bench rows added: Stock Ramuh (209), Stock Tent (210).
+  **⚠ STILL OPEN: 76 of the 85 new pages are uncast (9 cast: 7 show as predicted, 2 show nothing as
+  predicted). Of the 24 containers the bench has cast 4; five more summons need only a row. Nobody has
+  cast the Tent where its model is in frame.**
+  **★★ DECISION (1), CAST THROUGH THE IN-GAME HARNESS — ONE SURFACE MOVED, THE SPEAR DID NOT.** Not an
+  owner cast. One of the 122 palettes was recoloured through the kit and cast on the bench, beside a stock
+  control cast of the same effect. The verdict is read off the game twice (the frames, and the s77 probe's
+  record of which page each draw read through which CLUT) and off the plugin once more, headless, for all
+  122. **The cast supports the release.** The record first closed with it NOT taken (`acknowledge_shared`
+  armed on all 122 until the owner said); **the owner said, and it was TAKEN the same day -- the last
+  bullets below say what changed.**
+  - **The vehicle.** ef424 (Odin, the short cut) `pal.s0.x48_y244.e16`, spec `odin_palette_release.toml`.
+    ef424 is complete at 11/11 through ONE multi-part record (GEOM `0x2f9bc`, record `0x2f9a4`, two
+    entries): the spear. Four of its palettes are guarded. Chosen because a bench row already casts it
+    ("Stock Odin Short": no deploy to 30301, no new row), because ef179's channel-D staging is still waiting
+    for the owner, and because W6b-3ii already cast this same record's page at its depth.
+  - **Written before the cast** (the spec's header, commit `2a20b1a4`). RIGHT: the closing puff cloud turns
+    green and nothing else does; the log pairs CLUT (48,244) with the 4bpp column at x=640 only, and the
+    spear's two record pairs are drawn. WRONG: green on the spear or any other set piece, or the CLUT paired
+    with another page. NOTHING: no green at all.
+  - **Offline first** (`palette_release_prerun.py`, verdict `ONE-SURFACE`). The only draws through CLUT
+    (48,244) are 2,293 POLY_FT4 on the 4bpp column at x=640, headless f89–116. The build (sha `7936aa7d`,
+    29 bytes, self-check 18/18) changes those 28 frames and no other. **The falsifier is a wrong world on
+    purpose:** a SCRATCH copy with the multi-part record's two entries re-aimed at (48,244). The spear's
+    678 + 1,450 POLY_FT3 (f61–108) then carry that CLUT word — the record IS what gives the model its CLUT —
+    and the same 29 bytes change 52 frames, 24 of them outside the cloud's window. So the diff can show a
+    model moving, and on the stock container it does not.
+  - **The frames.** Two launches of `palette_release_cast.py`, 57 s and 52 s, 4/4 checks each, both battles
+    won, the game closed by the harness. Marked cast: the puff cloud is green with a white core from its
+    first frame to its fade (capture frames 019–023 of 40). The spear stands in it, the stock dark red, on
+    019 and 020. The fire, the flash, the violet streak, the red sparks and the debris are stock. Stock
+    control: the same cloud, pink-white (024–028 of 45). Counted: the bench's cave is partly green on every
+    frame of both casts (control 704–29,725 px a frame), so the control's own peak is the floor; the marked
+    cast reads 88,966 / 167,895 / 113,907 px on frames 020–022 (5.6 times that peak) and 791–29,848 on the
+    19 frames before the cloud.
+  - **The log** (`palette_release_verdict.py`, calibrated first on the archived stock cast of 2026-08-01,
+    where a wrong page reads REFUTED). Marked cast: **HOLDS**. CLUT (48,244) is carried by one mesh key, on
+    page (640,256) at 4bpp, on 26 frames f70–97, and by no sprite row. The record's two pairs are drawn as
+    named, (448,256) at 8bpp through (0,248) and (704,256) at 8bpp through (0,247), 45 frames f42–89 each.
+    The stock control reads the same (25 frames), and so does the August cast (28). Against the pre-run as
+    it was run then, the cloud is 19 frames early in game (f70–97 against f89–116). That lead was the
+    headless host's own, and is gone under the fixed request (the re-run bullet below).
+  - **All 122, headless: THE SENTINEL SWEEP** (`palette_release_prerun.py --sweep`, verdict `UNMOVED`). In
+    each of the 18 containers that hold the 122, every indexed record entry (212; 177 of them multi-part) is
+    re-aimed at a CLUT cell of its own that nothing else uses, and the prim stream is tabulated beside
+    stock's. 486,475 primitives leave the record cells and 486,475 land on sentinels; none lands on any other
+    CLUT. 205 of the 212 entries are drawn (173 of 177 multi-part). All 122 guarded palettes keep the same
+    primitives on the same frames in both runs: 90 are read by some draw, 32 by none. So in the plugin a
+    model's CLUT word is its record's and nothing else, and what reads the 122 is not driven by a record.
+  - **What this is and is not.** In game: one palette, one container, one cast and its control. The other
+    121 rest on the sweep, which is headless (no battle camera, the live cast path only) and counts CLUT
+    words, not pixels. The 32 palettes no headless draw reads were not shown to be read by anything; the
+    release only says no model reads them. The frame count locates nothing: that the green is on the cloud
+    and not on the spear is read by eye from the sheets.
+  - **★ RE-RUN 2026-11-29 UNDER THE FIXED HEADLESS REQUEST — BOTH OFFLINE VERDICTS HOLD, AND THE FRAMES NOW
+    AGREE WITH THE GAME.** The host fix (`78741c49`: the host sends the SFXRework request, as the game
+    does) reached master after the cast, and both offline halves were run again on it before this branch
+    merged (`repaint-w6b\palette-release\skip-channel\`; the pre-cast `prerun.json` and `sweep.json` are left
+    as they were). Pre-run: `ONE-SURFACE` again. The readers are 2,296 POLY_FT4 on the same page on
+    **f70–97, the frames the cast's log shows**; the build changes those 28 frames and no other; in the
+    wrong world the spear carries the CLUT on 679 + 1,450 POLY_FT3 (f41–89) and the same bytes change 52
+    frames, 24 of them outside the cloud's. Sweep: `UNMOVED` again. 122 of 122 unmoved, 90 read and 32
+    unread as before, 205 of 212 entries drawn (173 of 177 multi-part); 486,024 primitives leave the record
+    cells and 486,024 land on sentinels, none elsewhere. So the figures f89–116, f61–108, 2,293 and 486,475
+    in the bullets above are the old request's. Nothing the release rests on moved, and the "32" the kit's
+    reason quotes is the same number on either request.
+  - **★ RELEASED 2026-11-28, AT THE OWNER'S WORD — the plan in the next bullet, done as written.**
+    `_apply_attribution`'s NOVEL-DEPENDENT branch sets `shared = False`; the branch, its predicate and its
+    reason prefix stay, so the 122 are still their own class. `_NOVEL_DEPENDENT_CAVEAT` is now this
+    record and its limits, carried in every such palette's reason (so `scaffold` and `plan` print it). The
+    kit test is inverted and renamed `test_a_NOVEL_DEPENDENT_completeness_is_RELEASED_and_says_what_it_rests_on`,
+    and goes red with the flag put back (broken on purpose once to see it). `w6b3i_gates` I2 pins 122
+    released on the branch, none still armed, and the whole obligation surface as exactly the 46 private
+    flips plus the 122, by name. The PIN key `n_unbound_complete_novel_guarded` is renamed
+    `..._novel_dependent` in both boards (value 122, unmoved). `ff9mapkit/docs/SUMMONS.md` and the
+    changelog say it in user terms; `W6B3I-PIN-DELTA.md` §7 is the moved-pin table; `W6b3-ARCHIVE.md` §11's
+    OPEN is closed with its original left visible. No emitted byte moves: `odin_palette_release.toml`
+    builds `7936aa7d` with the key or without it, and a test holds that. The scaffold header's "COMPLETE:
+    an unbound palette is genuinely bound by no GEOM model" (below) now agrees with its rows.
+  - **EXACTLY WHAT WOULD TAKE THE RELEASE (written before it was taken).** (1) `ff9mapkit/ff9mapkit/summons/reskin.py`,
+    `_apply_attribution`, the `elif attrib.complete_is_novel_dependent:` branch: `shared=True` becomes
+    `shared=False`. Keep the branch and its reason prefix, so the 122 stay countable as a class, and replace
+    `_NOVEL_DEPENDENT_CAVEAT` with this cast's record and its limits (its opening sentence, "NOTHING ABOUT
+    THE MULTI-PART READING IS IN-GAME", has been out of date since W6b-3ii). The docstrings of
+    `Attribution.complete_is_novel_dependent` and `_apply_attribution` follow. (2) The pins that move:
+    `ff9mapkit/tests/test_summon_reskin.py::test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED`
+    inverts (the palette builds without the key); `w6b3i_gates.py` `n_released` 0 → 122 and
+    `guard_released` 46 → 168, with I2's identity "the release IS the private flip" becoming 46 + 122 and
+    A1's two "still ARMED" rows re-worded; `w6b3_gates.py` G7's "guard still ARMED" row re-worded at the
+    same 122; a row in `W6B3I-PIN-DELTA.md`; `W6b3-ARCHIVE.md` §11's OPEN paragraph closes. (3) What an
+    author sees: the scaffold's 122 rows lose `enabled = false  # SHARED -- needs acknowledge_shared`. No
+    emitted byte moves; the change is read-side.
+  - **Found on the way, not fixed.** The scaffold header of a NOVEL-DEPENDENT container prints "COMPLETE:
+    an unbound palette is genuinely bound by no GEOM model" above rows that keep the guard armed for the
+    opposite reason; one of the two should yield. `summon-reskin build --root X` accepts `--root` (the MOD
+    FOLDER) and stages at the default root without a word; the staging root is `--out`.
+  - **Evidence** (SCRATCH, not committed): `repaint-w6b\palette-release\` holds the pre-run (`prerun.json`,
+    `sheet.png`, `sheet.wrong.png`), `sweep.json`, and `casts\2026-11-28\{stock,mark}\` (85 frames, the
+    per-frame records, both verdict JSONs, the sheets, `compare-spear.png`); the logs are
+    `repaint-w6b\capture-logs\sfxmeshprobe.palette-release-{stock,mark}.2026-11-28.log` (sha `0e6b1505…` /
+    `82f23336…`).
+  - **Resting: REVERTED.** The ef424 override is deleted through its own ledger. This cast touched nothing
+    else: the channel-D pair (`8db2eefe…` / `467c370d…`) and bench 30301 were as it found them when it
+    finished. The channel-D staging, bench included, was reverted separately the same evening, at the
+    owner's word, by the session that staged it -- so do not assume bench 30301 or a "Stock ..." row is
+    live: read the mod folder's `DictionaryPatch.txt`, and if 30301 is not registered deploy
+    `rung8.field.toml` with `--id 30301` and relaunch before casting this again.
 - **W6b-3ii — THE ODIN CHANNEL-A CAST LADDER ★★ CAST-PROVEN AND ADJUDICATED (record
   `W6B3II-ODIN-CAST.md` §9; verdict `…\repaint-w6b\ef424-channel-a\castC-read\REPORT-CASTC.md`,
   audited v1 preserved).** ef424 `(704,384)` — readerless, named by NO channel except A — is the
@@ -666,7 +862,9 @@ scenery must be re-authored *together*.
   (`…\repaint-w6b\capture-logs\sfxmeshprobe.ef407-gain-zebra.2026-10-23.log`) agrees mechanically: the
   in-game timeline runs **19 frames ahead** of the headless one (Odin's offset again), and at that offset
   **121 of 121** in-game frames' DR_MOVE commands equal the headless ones move for move (0 at any other
-  offset); the (704,384) copy ran in-game f66–172 (headless f85–191) and the band's readers
+  offset; **the lead was the host's own** -- its request lacked the SFXRework flag, fixed 2026-11-28, and
+  this log now aligns at offset 0: `CAST-BATTERY.md`); the (704,384) copy ran in-game f66–172 (headless
+  f85–191 in the run of the day) and the band's readers
   (`00BABDC0`) drew after it on 104 of those frames. `raster.py calibrate --offset 19`: RX2 12/12 on the
   input-matched frames — 108 frames differ in their INPUT, the real battle's camera and targets not being
   the headless stage's. Still open on this item: nothing.
@@ -802,6 +1000,93 @@ scenery must be re-authored *together*.
   - **Gates.** `screen_gates.py` C8 (each spec rebuilds its pin, carries the pre-run's own mark, refuses
     without its key, and is cast by one bench row; a wrong pin, a stock PNG and a missing row each fail
     it) and C9 (both pre-runs on the staged bytes). `drawn_feed_prerun.py --conflict` is the new mode.
+  **★★ BOTH CAST, THROUGH THE IN-GAME HARNESS — BANDS ON LEVIATHAN, HATCH WITHOUT BANDS ON FENRIR.** Not an
+  owner cast. The harness took the turns: `channel_d_cast.py` boots one battle per summon on bench 30301,
+  commits the row by name (`Session.act`), captures a frame from inside the engine about four times a
+  second and copies the probe log out before the game closes. One launch, 162 s, 7/7 checks, both battles
+  won, the game closed by the harness. Both verdicts are read off the game twice: the frames, and the s77
+  probe's own record of which page, depth and CLUT each draw read.
+  - **The drawn page: BANDS.** ef179 `x576_y384`. Bold light and dark horizontal bands lie across the
+    sky-and-sea panel behind Leviathan from the first sea shot to the wave (capture frames 032–092 of 152),
+    which is the offline sheet's picture. In the log one mesh key reaches the cell, `00B9BD40` (tpage 185:
+    x576, y256, 8bpp), through CLUT (0,245), on **265 frames**, f131–410. The census said 265 frames at 8bpp
+    through that CLUT, and the pre-run f131–409. No mesh at another depth has a bound that reaches the cell.
+  - **The conflict premise: HATCH, NO BANDS.** ef226 `x576_y384`. The dust around the rising rock carries a
+    fine vertical hatch whose phase steps at the 16-row band edges, and no light or dark band anywhere
+    (capture frames 033–041 of 156): the pre-run's parity row, not its plain-zebra row. In the log the only
+    mesh whose bound reaches the cell is `0099BD00` (tpage 57: 4bpp), through CLUT (0,244), on 52 frames,
+    f94–460 (census 57; the real battle's camera is not the headless stage's), ten of them wholly inside
+    the cell. The two 8bpp meshes on the same page word read u 128–255, which is column 640. Asked for the
+    page's own depth, the reader answers REFUTED. So an edit painted at the page's depth did reach the
+    screen as a second picture, and THE DRAWN-CONFLICT GATE refuses the right thing.
+  - **The static cover was wrong about both, and the kit said so in a build line.** Both builds printed
+    "100 % of the edit in the never-sampled pad -- inert at run time". Both edits were on screen. The cover
+    is rasterised from GEOM models and cannot see the program's own draws. Fixed: on a scenery row the
+    dead-pad line now asks the draw census about the page's own bytes and says "inert" only where no draw
+    reads them (`repaint._dead_pad_line`); a creature row keeps the W6a sentence. No emitted byte moves:
+    both specs still build their pins.
+  - **The cast record rides in the kit.** `render_target.DRAWN_CASTS` is quoted by both key warnings and by
+    the conflict refusal, beside `DRAWN_CAVEAT`. The caveat's own limit is what these casts covered: they
+    ran at Battle Speed 5 (the pre-recorded path) in a real battle, under a camera and targets the headless
+    stage does not have. It is two pages, one cast each, not a licence for the rest of channel D's surface.
+  - **Alignment: offset 0, both.** `raster.py calibrate` against the log: ef179 has 103 input-matched frames
+    at offset 0 and 1–2 at ±1; ef226 has 214 at 0 and 57 at ±1. On those frames the port reproduces the
+    in-game command buffer, 103 of 103 and 199 of 199 scored. The 19-frame lead (Odin's short cut, Shiva's
+    short cut) is not a property of every cast. (It was the host's own: `CAST-BATTERY.md`, *The cause of
+    the offset*.)
+  - **The reader** is `channel_d_verdict.py`, calibrated first on the ef407 gain log, where the answer was
+    known: `00BABDC0` at 8bpp HOLDS, 4bpp REFUTED. A UVR row is one mesh's u,v bound, and a mesh is a whole
+    page and CLUT, so a page drawn across four cells is inside none of them (Leviathan's reads u 0–255,
+    v 0–189). What a log can settle is the other direction: no mesh at another depth reaches the cell.
+  - **Evidence** (SCRATCH, not committed): 310 frames, two contact sheets and the per-frame record under
+    `repaint-w6b\channel-d-casts\2026-11-28\`; the log is
+    `repaint-w6b\capture-logs\sfxmeshprobe.channel-d-casts.2026-11-28.log` (sha `7681a9d6…`). The log the
+    install held before the launch (another session's effect 353, 989 lines) is archived beside it.
+  - **Not judged.** The owner has not looked. A still frame says the hatch is there and the bands are not;
+    it does not say how either reads in motion.
+  - **Resting: REVERTED, on the owner's word, the same evening.** `revert_channel_d_casts.py` ran clean and
+    was then checked against the backups, not its own report: `FF9_Data\SpecialEffects` is gone again (it
+    held only ef179 and ef226), the 27 files 30301's revert restores are each byte-identical to their
+    `20261025-005304` pre-deploy backup, and `Actions.csv` is `a6bc2de3...`, rows 192-195. Against a
+    snapshot taken just before, `DictionaryPatch` lost exactly the two 30301 lines (`FieldScene`,
+    `MessageFile`) and `BattlePatch` exactly the 30301 block; 30300 stays registered. Checked first: every
+    file the bench revert overwrites whole still carried the staging deploy's own timestamp, so nothing
+    another session wrote was in its way (`JournalPatch` had a later one and identical bytes). Both specs
+    rebuild their pins from the repo, and bench rows 206/207 come back with a deploy of the bench. The SFX
+    probe is still armed in `Memoria.ini`, as it was before this staging.
+  **★★ FOLLOW-UP — THE CAST BATTERY: THE CENSUS AND THE HOST AGAINST THE GAME ON NINE EFFECTS, NOT TWO PAGES**
+  (record `CAST-BATTERY.md`; `cast_battery.py`, `cast_battery_score.py`). Log-only: stock casts through the
+  harness, no container edited, the s77 probe's log compared with the headless run and the census. 14 live
+  casts of nine summon effects: **324 of 324 census rows confirmed (222 distinct), none absent**, no textured
+  draw on the scenery surface without a row, the command buffer reproduced on 732 of 732 scored frames, one
+  one-frame key on Madeen the only key the game drew that headless did not. The frame offset is a constant
+  of the effect: 0 on seven, +19 on four (the three short cuts and Magic Hammer), +28 on Goblin Punch. A
+  split on `FixedCameraEffects` was predicted before two of the three sets were cast and Octopus refuted it;
+  the mechanism first written for it is retracted in the record. The cause is open, with four host
+  differences tried and none moving it. The bench was deployed for it and reverted after.
+  **★★ FOLLOW-UP — THE RE-CENSUS UNDER THE FIXED REQUEST, AND THE DICE** (record `RECENSUS.md`;
+  `census_dirs.py`, `recensus_diff.py`, `regen_census_tables.py`, `headless/seed_probe.py`). The offset's
+  cause was the host's request (`CAST-BATTERY.md`, *The cause of the offset*). All five censuses are re-run
+  under the fixed one, 372 containers each, 0 errors, in `-skip-channel` folders beside the old ones. The
+  burst's 356 reads were no kit row; 264 containers end 1 to 21 frames sooner; no route, target, feed or
+  refresh row appears or goes. Fourteen reads on nine containers moved for another reason: an effect draws
+  its random numbers from one generator, a fresh process starts it at 0 (where its first value is 0), and
+  each of the fourteen is present under some seeds and absent under others. **A census is one roll.** A
+  one-roll regeneration would have turned ef294 `cell.s0.x512_y384`'s drawn-conflict refusal into a licence
+  on a read five of six seeds have, so the owner chose a union: every census under four rolls
+  (`raster.py routes --roll N`), the draw census under sixteen on the 15 containers a row differed on
+  (`deep_rolls.py`), and a row kept if any roll read it, with a mask of the rolls. **The kit tables are
+  regenerated from it** (2,603 read rows and 3,432 CLUT rows; no old row lost; no route, target, feed, tile
+  or refresh key depends on the roll) and the gates read the new generation (`census_dirs.CURRENT`).
+  Nothing moves on the default edit surface; with the drawn-depth key four pages are newly handed out, one
+  is newly refused at two depths and seven export in another palette. Every read the 16 archived probe
+  logs show is in the tables (`cast_log_check.py`, gate C10: 559 reads, 0 missing), though none of the nine
+  logged effects is one of the 15. The rolls are a sample: one read still rests on one roll of sixteen.
+  **An open container has since been cast and logged** (`open_container_cast.py`, `RECENSUS.md` section
+  11a): nine casts of ef294 in two launches, no read missing against the union (gate C10: 18 logs, 43
+  casts, 620 reads). The read ef294's refusal rests on is made by every cast but the first effect of a
+  launch, and that one cast shows roll 0's rows. A roll-0-only table would have missed a read on eight
+  of the nine.
   **★ FOLLOW-UP — THE SCROLL-BLIT OPEN GAP, CLOSED.** The four cells the headless census saw rewritten with
   no op-144 site (ef226 / ef509 `x448_y384` + `x512_y384`, licensed until now) are rewritten by the
   containers' OWN horizontal-scroll routine: six containers carry it, it takes op 144's arguments and

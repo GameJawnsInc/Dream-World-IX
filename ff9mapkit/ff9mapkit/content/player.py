@@ -78,10 +78,12 @@ def remap_player_tag_calls(body, tagmap) -> bytes:
 
 
 def ensure_player_anim_packs(data, packs) -> bytes:
-    """Splice the donor player Init's ``RunModelCode`` anim-pack loads into the fork player Init (after
-    ``DefinePlayerCharacter``), so a grafted gesture's clip is actually loaded -- the fork player otherwise
-    loads only the blank-field default pack, leaving a clip from another pack SILENTLY unloaded
-    (docs/PLAYER_GRAFT.md S4). ``packs`` are decoded ``RunModelCode`` arg tuples (from
+    """Splice the donor player Init's literal ``RunModelCode`` rows into the fork player Init (after
+    ``DefinePlayerCharacter``; docs/PLAYER_GRAFT.md S4). Named for "anim packs", but the engine dispatch
+    (fldchar.cs) loads nothing: the rows are per-actor model settings -- in a player Init almost always its
+    FOOTSTEP registrations (codes 16/17/18), so this is what gives a fork the donor's own footstep sounds, the
+    alternate one included. A splice lands after the template's own rows, and a later row for the same
+    (clip, frame) overwrites the sound. ``packs`` are decoded ``RunModelCode`` arg tuples (from
     :func:`ff9mapkit.eventscan.scan_player_funcs`), re-encoded byte-exact. De-duped + idempotent (skips
     packs the fork Init already loads). Generalizes :func:`content.jump.ensure_jump_animation`."""
     if not packs:

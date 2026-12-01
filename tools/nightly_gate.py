@@ -23,6 +23,10 @@ Modes:
 The collect-count floor (--collect-floor) is the guard against the worktree skip-trap: if fewer
 tests collect than the floor, provisioning is incomplete and the run ABORTS as 'collect-short'
 instead of minting a false green.
+
+A suite that ends with failures is not judged on that pass alone: each failed id is re-run ALONE
+(one serial pytest per id, the way a triage did it by hand) before the verdict is written. What
+fails again is 'red'; a night whose every failure passes alone is 'flaky' (see FLAKY_RESULT).
 """
 from __future__ import annotations
 
@@ -59,6 +63,30 @@ DEFAULT_TIMEOUT_MIN = 225
 # per-test times through both schedulers (the ``load`` replay reproduced every worker's busy time within 4 s) gives
 # 12,397 s under ``load`` and 6,989 s under ``worksteal`` (nightly_gate.md, "The time budget").
 DEFAULT_DIST = "worksteal"
+# THE ALONE RE-RUN. The paced stand-in families (test_coop_world_*, test_harness*.py) race real-time waits, and under
+# the suite's own `-n 6` load a few lose each night: 2026-11-10..20 ran ONE sha for eleven nights and a different 3-9
+# ids went red each night; on 11-28 five of six reds passed alone 3 of 3. Every triage did the same thing by hand --
+# re-run each failed id alone, watch it pass -- and a ledger that is red every morning stops carrying information. So
+# the gate does that re-run itself, before it writes the verdict (nightly_gate.md, "A failure is re-run alone").
+#: the verdict of a night whose EVERY first-pass failure passed alone. Not `green`: the suite did not pass as run, and
+#: the row keeps the names (`flaky_ids`). Not `red`: nothing fails when run the way a triage would run it.
+FLAKY_RESULT = "flaky"
+#: the results that are a CLEAN full suite -- what the collect floor and the lint ratchet take as their baseline, and
+#: what the skip ceiling and the lint ratchet go on to judge. A flake-only night counts: its collection is as whole as
+#: a green night's, and a baseline that advanced only on plain green stopped advancing on 2026-11-01, so by 11-28 the
+#: "self-ratcheting" floor sat at 85% of collection (15,133 of 17,787) -- the same rot by another road.
+BASELINE_RESULTS = ("green", FLAKY_RESULT)
+#: more first-pass failures than this is a broken night, not a flaky one: it stays `red` with NO re-run. The flake
+#: nights of 2026-11-09..28 had 3-11; the 11-08 night that died red had 73.
+RERUN_MAX_IDS = 20
+#: the whole re-run's wall cap, in minutes. It is spent out of what the suite LEFT of its own cap, never on top of it
+#: (:func:`rerun_budget_s`), so the task limit above is untouched. The 11-28 night's five flaky ids take ~350 s alone.
+RERUN_BUDGET_MIN = 30
+#: one id's cap alone, in minutes (the slowest single test took 671 s under the suite's full load on 2026-11-28)
+RERUN_PER_ID_MIN = 15
+#: an id is not STARTED with less than this many seconds of budget left: it would be killed mid-test and read as a
+#: failure it never had the time to disprove. It is left in ``failed_ids`` as not re-run instead.
+RERUN_MIN_START_S = 60
 
 
 # ---- path resolution ------------------------------------------------------------------------------
@@ -151,9 +179,11 @@ def kill_tree(pid: int, log) -> None:
     log(f"taskkill /T /F /PID {pid}: rc={p.returncode} {(p.stdout or p.stderr).strip()[:300]}")
 
 
-def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
+def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None, before_kill=None):
     """Run a child, streaming combined output to the run log (and optionally a separate file). On ``timeout`` the
-    WHOLE process tree is killed (:func:`kill_tree`) and ``subprocess.TimeoutExpired`` is raised, as before."""
+    WHOLE process tree is killed (:func:`kill_tree`) and ``subprocess.TimeoutExpired`` is raised, as before.
+    ``before_kill`` is called once the timeout has expired and BEFORE anything is killed: the last moment at which
+    what the child has written is still its own account, not the kill's (:func:`file_size` is what main() takes)."""
     log(f"$ {' '.join(str(c) for c in cmd)}" + (f"   (cwd={cwd})" if cwd else ""))
     sink = open(tee_to, "a", encoding="utf-8", errors="replace") if tee_to else log.fh
     try:
@@ -162,6 +192,8 @@ def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
         try:
             return p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
+            if before_kill is not None:
+                before_kill()
             kill_tree(p.pid, log)
             p.kill()
             try:
@@ -172,6 +204,14 @@ def run(cmd, log, cwd=None, env=None, timeout=None, tee_to=None):
     finally:
         if tee_to:
             sink.close()
+
+
+def file_size(path: Path) -> int:
+    """``path``'s size in bytes now; 0 when it does not exist (yet)."""
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
 
 
 def child_env() -> dict:
@@ -283,7 +323,7 @@ def ruff_f_count(kit: Path, log, run_log: Path):
     """``ruff check --select F`` over the PACKAGE (ff9mapkit/ff9mapkit), as a count. Pyflakes only --
     undefined names, unused imports/variables, placeholder-less f-strings -- near pure-signal on 238k
     lines (the ``[tool.ruff]`` block in pyproject.toml says why style rules stay off). The count is a
-    RATCHET, not a bar: the ledger's last full green is the baseline and only an INCREASE is a verdict
+    RATCHET, not a bar: the ledger's last full clean run is the baseline and only an INCREASE is a verdict
     (``lint-up``), so the 100-odd findings it was seeded with are frozen, not a to-do list. None when
     ruff is not installed (the [dev] extra ships it): logged, never a red run."""
     rc = run([py_exe(), "-m", "ruff", "check", "--select", "F", "--no-cache", "--output-format", "concise",
@@ -299,10 +339,12 @@ def ruff_f_count(kit: Path, log, run_log: Path):
 
 
 def last_green_field(state: Path, key: str):
-    """The most recent FULL green run's ``key`` from ``ledger.jsonl`` (None when no such row carries
-    it). Narrowed/smoke rows and non-green rows are not baselines -- a narrowed run's count reflects
-    its filter, and a red run may have died before collecting everything. A green row that PREDATES
-    the key is skipped, not read as zero: a ratchet bootstraps from the first run that measured."""
+    """The most recent FULL CLEAN run's ``key`` from ``ledger.jsonl`` (None when no such row carries
+    it). Clean is :data:`BASELINE_RESULTS`: green, or flaky -- a night whose every first-pass failure
+    passed alone ran the whole collection, so it is as good a baseline as a green one. Narrowed/smoke
+    rows and other results are not baselines -- a narrowed run's count reflects its filter, and a red
+    run may have died before collecting everything. A clean row that PREDATES the key is skipped, not
+    read as zero: a ratchet bootstraps from the first run that measured."""
     try:
         lines = (state / "ledger.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -312,36 +354,41 @@ def last_green_field(state: Path, key: str):
             e = json.loads(ln)
         except ValueError:
             continue
-        if e.get("result") == "green" and e.get("mode") == "full" and isinstance(e.get(key), int):
+        if e.get("result") in BASELINE_RESULTS and e.get("mode") == "full" and isinstance(e.get(key), int):
             return e[key]
     return None
 
 
 def last_green_collected(state: Path):
-    """The last full green's ``collected`` -- the collect floor's baseline."""
+    """The last full clean run's ``collected`` -- the collect floor's baseline."""
     return last_green_field(state, "collected")
 
 
 def effective_collect_floor(static_floor: int, state: Path, log) -> int:
     """The collect floor that actually guards: the static ``--collect-floor``, RATCHETED up to 98% of the
-    last full green run's own collection. The static default is a bootstrap value and it ROTS AS THE SUITE
-    GROWS -- nightly_gate.md said 'raise it as collected rises' and nobody did: at 8418 collected the
-    shipped 6500 admitted a 1900-test silent drop, four times the 479-test worktree skip-trap this guard
-    was BUILT for. Deriving from the gate's own ledger makes the doc's law self-enforcing. A deliberate
+    last full clean run's own collection (green or flaky: BASELINE_RESULTS). The static default is a
+    bootstrap value and it ROTS AS THE SUITE GROWS -- nightly_gate.md said 'raise it as collected rises'
+    and nobody did: at 8418 collected the shipped 6500 admitted a 1900-test silent drop, four times the
+    479-test worktree skip-trap this guard was BUILT for. Deriving from the gate's own ledger makes the doc's law self-enforcing. A deliberate
     suite shrink beyond 2% fails loud as collect-short; pass ``--no-dynamic-floor`` for that one run."""
     prev = last_green_collected(state)
     if prev is None:
         return static_floor
     dyn = int(prev * 0.98)
     if dyn > static_floor:
-        log(f"collect floor: {dyn} (98% of the last full green's {prev}; static {static_floor} is the bootstrap)")
+        log(f"collect floor: {dyn} (98% of the last full clean run's {prev}; static {static_floor} is the bootstrap)")
         return dyn
     return static_floor
 
 
 def parse_summary(run_log: Path) -> dict:
+    """The suite's counts. From pytest's final summary line when the tail has one (:func:`final_counts`): a sweep of
+    the whole tail also reads a ``FAILED ... - AssertionError: got 3 errors`` line, and a count it invents there is a
+    failure no list can name -- which holds a flake-only night red. The sweep stays as the fallback."""
     tail = run_log.read_text(encoding="utf-8", errors="replace")[-4000:]
-    counts = {}
+    counts = final_counts(tail)
+    if counts:
+        return counts
     for n, word in re.findall(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)", tail):
         counts[word.rstrip("s") if word.startswith("error") else word] = int(n)
     return counts
@@ -371,19 +418,27 @@ def plugin_args(results: Path, env: dict, log):
     return ["-p", PLUGIN_NAME, f"--gate-results={results}"]
 
 
-def parse_results(path: Path) -> dict:
+def parse_results(path: Path, upto=None) -> dict:
     """Read a results log into ledger fields, counting REPORTS the way pytest's own summary line does: a failed call
     (or an xdist worker crash, phase ``???``) is ``failed``; a failed setup or teardown, or a collection error, is
     ``error``; ``completed`` is how many distinct tests reached an outcome; ``finished`` is False when the
     session-finish record never came -- the run was killed. ``slowest_files`` sums setup + call time per file, top 10;
-    ``worker_busy_s`` sums it per xdist worker (a wide spread is a scheduling tail, not a slow suite). Torn or non-JSON
-    lines (a kill mid-write) are skipped. ``{}`` when the file is absent."""
+    ``worker_busy_s`` sums it per xdist worker (a wide spread is a scheduling tail, not a slow suite). ``rootdir`` is
+    what the ids are relative to (the start record's) and ``suite_collected`` is how many tests the session itself
+    collected (the finish record's); both are absent on a log an older plugin wrote. Torn or non-JSON lines (a kill
+    mid-write) are skipped. ``{}`` when the file is absent.
+
+    ``upto`` reads only the first ``upto`` bytes: the log as it stood when a kill BEGAN. ``taskkill /T`` takes the
+    workers before the xdist controller, and a controller that outlives its worker by a few milliseconds records the
+    test that worker was merely RUNNING as a crash -- a ``???`` failed row for a test that had not failed (measured
+    2026-11-28: the row lands 60 ms after the worker dies). A killed night has up to one such test per worker."""
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        data = path.read_bytes()
     except OSError:
         return {}
+    lines = (data if upto is None else data[:upto]).decode("utf-8", errors="replace").splitlines()
     counts, failed, errors, done, per_file, per_worker = {}, [], [], set(), {}, {}
-    finished = False
+    finished, rootdir, suite_collected = False, None, None
     for ln in lines:
         try:
             r = json.loads(ln)
@@ -393,6 +448,11 @@ def parse_results(path: Path) -> dict:
             continue
         if r.get("ev") == "finish":
             finished = True
+            if isinstance(r.get("collected"), int):
+                suite_collected = r["collected"]
+            continue
+        if r.get("ev") == "start":
+            rootdir = r.get("rootdir") or rootdir
             continue
         nid, w, o = r.get("id"), r.get("w"), r.get("o")
         if not nid or not o:
@@ -429,6 +489,10 @@ def parse_results(path: Path) -> dict:
     out["slowest_files"] = [[f, round(s, 1)] for f, s in sorted(per_file.items(), key=lambda kv: -kv[1])[:10]]
     if per_worker:
         out["worker_busy_s"] = {k: round(v) for k, v in sorted(per_worker.items())}
+    if rootdir:
+        out["rootdir"] = rootdir
+    if suite_collected is not None:
+        out["suite_collected"] = suite_collected
     return out
 
 
@@ -452,6 +516,169 @@ def prune_results(runs: Path, keep: int = KEEP_RESULTS) -> None:
             old.unlink()
         except OSError:
             pass
+
+
+# ---- the alone re-run: a failure that passes ALONE is a flake, not a red -------------------------------
+_SUMMARY_LINE = re.compile(
+    r"^.*\b\d+ (?:passed|failed|skipped|errors?|xfailed|xpassed|deselected)\b[^\n]* in \d[\d.]*s\b.*$", re.M)
+
+
+def final_counts(text: str) -> dict:
+    """The counts on pytest's LAST summary line in ``text`` (``1 passed, 2 warnings in 3.21s``), and that line only:
+    ``parse_summary`` sweeps a whole tail for count words, which a traceback or a captured print can also hold.
+    ``{}`` when the run printed no summary line at all -- it crashed, or it was killed."""
+    lines = _SUMMARY_LINE.findall(text)
+    if not lines:
+        return {}
+    counts = {}
+    for n, word in re.findall(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)", lines[-1]):
+        counts[word.rstrip("s") if word.startswith("error") else word] = int(n)
+    return counts
+
+
+def passed_alone(rc, counts: dict) -> bool:
+    """Did one alone run PASS: exit code 0 AND a summary line that reads exactly ``1 passed`` -- one test ran, and it
+    passed. The exit code alone would forgive too much: pytest exits 0 for a test that SKIPPED alone. A count other
+    than one is not this failure's re-run: a failed CLASS collect carries an id (``file.py::TestC``) that selects the
+    whole class, and five passes there say nothing about the error that was reported."""
+    return rc == 0 and counts == {"passed": 1}
+
+
+def node_arg(nid: str, roots):
+    """The pytest argument that selects exactly the test ``nid``: its file made absolute under the first of ``roots``
+    that holds it, plus the rest of the id. None when ``nid`` is not a test node (no ``::`` -- a module-level
+    collection error names a whole FILE, and running a file is not re-running that failure) or when none of the
+    roots holds its file. A None is never re-run, so it is never forgiven."""
+    file_part, sep, rest = nid.partition("::")
+    if not sep or not rest:
+        return None
+    for root in roots:
+        if root and (Path(root) / file_part).is_file():
+            return f"{Path(root) / file_part}::{rest}"
+    return None
+
+
+def rerun_budget_s(suite_started: float, timeout_min: float, now: float) -> float:
+    """The seconds the alone re-run may spend: RERUN_BUDGET_MIN, or whatever the suite left of ITS cap if that is
+    less. The re-run draws on the suite's ``--timeout-min``, never on top of it, so the whole run still ends inside
+    DEFAULT_TIMEOUT_MIN + PRESUITE_BUDGET_MIN <= TASK_LIMIT_MIN and Task Scheduler never kills it before the ledger
+    row is written. A suite that ran to its cap leaves nothing, and such a night stays red."""
+    return max(0.0, min(RERUN_BUDGET_MIN * 60.0, suite_started + timeout_min * 60.0 - now))
+
+
+def rerun_alone(ids, roots, kit: Path, log, rerun_log: Path, budget_s: float, runner=None, clock=time.time) -> dict:
+    """Re-run each of ``ids`` ALONE: one pytest process per node id, serial, no xdist, from ``kit`` -- the command a
+    triage types (``py -m pytest -q -p no:cacheprovider <node id>`` from ``ff9mapkit/``). Every child goes through
+    :func:`run`, so an id that hangs is killed with its whole tree at its cap. All output lands in ``rerun_log``; the
+    suite's own log is not touched, so each first-pass failure stays where it was printed.
+
+    Returns ``{"passed", "failed", "timed_out", "not_run"}`` (lists of ids) and ``"seconds"``. Only ``passed`` is
+    forgiven. ``not_run`` is an id that is not a test node, whose file was not found, or that the budget ran out on."""
+    runner = runner or run
+    out = {"passed": [], "failed": [], "timed_out": [], "not_run": []}
+    t0 = clock()
+    env = child_env()
+    for nid in ids:
+        arg = node_arg(nid, roots)
+        left = t0 + budget_s - clock()
+        if arg is None:
+            out["not_run"].append(nid)
+            log(f"   not re-run (not a test node, or its file is not under {[str(r) for r in roots if r]}): {nid}")
+            continue
+        if left < RERUN_MIN_START_S:
+            out["not_run"].append(nid)
+            log(f"   not re-run (the re-run budget is spent: {left:.0f} s left): {nid}")
+            continue
+        with open(rerun_log, "a", encoding="utf-8", errors="replace") as fh:
+            fh.write(f"\n=== alone: {nid}\n")
+        start = rerun_log.stat().st_size
+        t1 = clock()
+        try:
+            rc = runner([py_exe(), "-m", "pytest", "-q", "-p", "no:cacheprovider", arg], log, cwd=kit, env=env,
+                        timeout=min(RERUN_PER_ID_MIN * 60.0, left), tee_to=rerun_log)
+        except subprocess.TimeoutExpired:
+            out["timed_out"].append(nid)
+            log(f"   TIMED OUT alone after {clock() - t1:.0f} s (killed): {nid}")
+            continue
+        with open(rerun_log, "rb") as fh:                      # this id's OWN output, never the id before it
+            fh.seek(start)
+            counts = final_counts(fh.read().decode("utf-8", errors="replace"))
+        ok = passed_alone(rc, counts)
+        out["passed" if ok else "failed"].append(nid)
+        log(f"   {'passed alone' if ok else 'FAILED AGAIN alone'} ({clock() - t1:.0f} s, rc={rc}, {counts}): {nid}")
+    out["seconds"] = round(clock() - t0, 1)
+    return out
+
+
+def rerun_failures(entry: dict, roots, kit: Path, log, rerun_log: Path, budget_s: float, runner=None) -> None:
+    """Re-run a red suite's failures alone and fold the answer into its ledger row, in place.
+
+    ``failed_ids`` / ``error_ids`` keep only what did NOT pass alone (it failed again, timed out, or was not re-run);
+    what passed alone moves to ``flaky_ids``. ``failed`` / ``error`` stay the suite's own first-pass counts, and the
+    first-pass tracebacks stay in the suite log. The row's ``result`` becomes :data:`FLAKY_RESULT` only when EVERY
+    first-pass failure passed alone, every failure had a name, and the suite ran WHOLE (``completed`` reached
+    ``suite_collected``) -- anything else leaves it ``red``.
+
+    Three nights get no re-run and stay red as they are: no failure has a name (nothing to re-run is not "nothing
+    failed"), more than RERUN_MAX_IDS failed (a broken night stays red quickly), or the suite left no time. A re-run
+    that itself raises leaves the row as the first pass wrote it, red, with the reason in ``rerun``."""
+    ids = []
+    for nid in entry.get("failed_ids", []) + entry.get("error_ids", []):
+        if nid not in ids:
+            ids.append(nid)
+    # a failure the summary line COUNTS but no list names can never be re-run, so it can never be forgiven either
+    unnamed = sum(max(0, int(entry.get(n) or 0) - len(entry.get(k, [])))
+                  for n, k in (("failed", "failed_ids"), ("error", "error_ids")))
+    # THE WHOLE SUITE: xdist stops a session after workers * 4 worker deaths and still exits 1, with every test it
+    # had not handed out never run. Those tests have no row and no name; if the few that crashed pass alone, the
+    # night would read flaky over a suite that mostly did not run. So a flaky verdict needs the proof that every
+    # collected test reached an outcome -- and no proof (an old plugin, no results log) is not a proof.
+    ran, of = entry.get("completed"), entry.get("suite_collected")
+    whole = isinstance(ran, int) and isinstance(of, int) and of > 0 and ran >= of
+    why = None
+    if not ids:
+        why = "no-names"
+    elif len(ids) > RERUN_MAX_IDS or "failed_ids_total" in entry or "error_ids_total" in entry:
+        why = "over-cap"
+    elif budget_s < RERUN_MIN_START_S:
+        why = "no-time"
+    if why:
+        entry["rerun"] = {"skipped": why, "ids": len(ids), "max_ids": RERUN_MAX_IDS, "budget_s": round(budget_s)}
+        log(f"no alone re-run ({why}): {len(ids)} named failure(s), cap {RERUN_MAX_IDS}, {budget_s:.0f} s of budget "
+            f"-- the night stays red.")
+        return
+    log(f"re-running {len(ids)} failed id(s) ALONE, serial (budget {budget_s:.0f} s; output -> {rerun_log})")
+    try:
+        rr = rerun_alone(ids, roots, kit, log, rerun_log, budget_s, runner=runner)
+    except Exception as exc:                                   # the re-run broke, not the suite: judge the first pass
+        entry["rerun"] = {"skipped": "error", "ids": len(ids), "why": f"{type(exc).__name__}: {exc}"[:300]}
+        log(f"!! the alone re-run itself failed ({entry['rerun']['why']}) -- the night stays red on its first pass.")
+        return
+    flaky = [nid for nid in ids if nid in rr["passed"]]
+    for key in ("failed_ids", "error_ids"):
+        kept = [nid for nid in entry.get(key, []) if nid not in flaky]
+        if kept:
+            entry[key] = kept
+        else:
+            entry.pop(key, None)
+    if flaky:
+        entry["flaky_ids"] = flaky
+    entry["flaky_count"] = len(flaky)
+    entry["rerun"] = {"ran": len(ids) - len(rr["not_run"]), "passed_alone": len(flaky),
+                      "failed_again": len(rr["failed"]), "timed_out": len(rr["timed_out"]),
+                      "not_run": len(rr["not_run"]), "seconds": rr["seconds"]}
+    if unnamed:
+        entry["rerun"]["unnamed"] = unnamed
+    if not whole:
+        known = isinstance(ran, int) and isinstance(of, int) and of > 0
+        entry["rerun"]["never_ran"] = of - ran if known else "unknown"
+    entry["rerun_log"] = str(rerun_log)
+    if len(flaky) == len(ids) and not unnamed and whole:
+        entry["result"] = FLAKY_RESULT
+    log(f"alone re-run done in {rr['seconds']} s: {len(flaky)} of {len(ids)} passed alone"
+        + (f", {unnamed} failure(s) had no name" if unnamed else "")
+        + ("" if whole else f", the suite did not run whole ({ran} of {of} tests reached an outcome)")
+        + f" -> {entry['result']}")
 
 
 # ---- ledger ---------------------------------------------------------------------------------------
@@ -483,6 +710,15 @@ def write_ledger(state: Path, entry: dict, log, update_latest: bool = True) -> N
 
 
 # ---- scheduled task -------------------------------------------------------------------------------
+def local_start_boundary(at: str, today=None) -> str:
+    """The trigger's StartBoundary for a daily ``at`` (``HH:MM``) as LOCAL wall-clock time, with no UTC offset.
+    ``New-ScheduledTaskTrigger -At`` writes the offset in force on the day it registers, and Task Scheduler then
+    holds that UTC instant: a 04:00 registered in winter fires at 05:00 all summer. Without an offset the
+    trigger follows local time, so it stays at ``at`` all year and stays clear of the JawnRPG nightly at 03:00."""
+    t = datetime.strptime(at, "%H:%M").time()
+    return datetime.combine(today or datetime.now().date(), t).isoformat(timespec="seconds")
+
+
 def register_task(main: Path, gate: Path, at: str, log) -> None:
     ensure_gate_worktree(main, gate, log)
     checkout_master(gate, log)
@@ -492,6 +728,7 @@ def register_task(main: Path, gate: Path, at: str, log) -> None:
     ps = (
         f"$a = New-ScheduledTaskAction -Execute '{py_exe()}' -Argument '\"{script}\"';"
         f"$t = New-ScheduledTaskTrigger -Daily -At {at};"
+        f"$t.StartBoundary = '{local_start_boundary(at)}';"
         f"$s = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable "
         f"-ExecutionTimeLimit (New-TimeSpan -Minutes {TASK_LIMIT_MIN}) -MultipleInstances IgnoreNew;"
         f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $a -Trigger $t -Settings $s -Force | Out-Null;"
@@ -638,12 +875,18 @@ def main() -> int:
         if extra:
             entry["results_log"] = str(results)
         prune_results(results.parent)
+        suite_t0 = time.time()
+        cut = []                                               # the results log's size when the kill BEGAN
         try:
-            rc = run(cmd, log, cwd=kit, env=env, timeout=args.timeout_min * 60, tee_to=suite_log)
+            rc = run(cmd, log, cwd=kit, env=env, timeout=args.timeout_min * 60, tee_to=suite_log,
+                     before_kill=lambda: cut.append(file_size(results)))
         except subprocess.TimeoutExpired:
             entry["result"] = "timeout"
             entry["timeout_min"] = args.timeout_min
-            got = parse_results(results)
+            # only what was written BEFORE the kill: the kill itself makes the controller record each in-flight
+            # test as a crash, and a timeout row that names those sends its triage after tests that never failed
+            got = parse_results(results, upto=cut[0] if cut else None)
+            got.pop("rootdir", None)                           # the re-run's input, not a ledger field
             entry.update(got)
             log(f"suite exceeded {args.timeout_min} min -- killed after {got.get('completed', '?')} of "
                 f"{entry.get('collected', '?')} tests ({ {k: got[k] for k in ('passed', 'failed', 'error') if k in got} }).")
@@ -654,7 +897,7 @@ def main() -> int:
         # names (and the per-file profile). No names in it -> the short summary's FAILED/ERROR lines.
         got = parse_results(results)
         entry.update({k: got[k] for k in ("failed_ids", "error_ids", "failed_ids_total", "error_ids_total",
-                                          "slowest_files", "worker_busy_s", "completed") if got.get(k)})
+                                          "slowest_files", "worker_busy_s", "completed", "suite_collected") if got.get(k)})
         if not entry.get("failed_ids") and not entry.get("error_ids"):
             entry.update({k: v for k, v in parse_short_summary(suite_log).items() if v})
         entry.update(parse_summary(suite_log))
@@ -662,12 +905,20 @@ def main() -> int:
         entry["exit_code"] = rc
         for nid in entry.get("failed_ids", []) + entry.get("error_ids", []):
             log(f"   not green: {nid}")
+        # THE ALONE RE-RUN: a suite that ended with failures (rc 1) is not judged on that pass. Each failed id is
+        # run again, alone and serial; what fails again stays red, and a night whose every failure passes alone is
+        # FLAKY_RESULT. A killed suite (above) and a pytest that did not end normally (rc >= 2) get no re-run. The
+        # budget is what the suite left of its own cap, so the whole run still fits the scheduled task's limit.
+        if entry["result"] == "red":
+            rerun_failures(entry, [got.get("rootdir"), kit.parent, kit], kit, log, log.path.with_suffix(".rerun.log"),
+                           rerun_budget_s(suite_t0, args.timeout_min, time.time()))
+        clean = entry["result"] in BASELINE_RESULTS            # green, or every failure passed alone
         # THE SKIP CEILING (audit rec 18): the collect floor is structurally blind to a
         # module-level skipif -- a silenced family still COLLECTS, so 56 coastmorph tests
-        # skipping en masse would read as a green ledger. A green run that skipped more
+        # skipping en masse would read as a green ledger. A clean run that skipped more
         # than the ceiling gets its own verdict, and a non-green ledger trips the standing
         # RED LEDGER -> TRIAGE FIRST rule.
-        if entry["result"] == "green" and entry.get("skipped", 0) > args.skip_ceiling:
+        if clean and entry.get("skipped", 0) > args.skip_ceiling:
             entry["result"] = "skip-long"
             log(f"SKIP CEILING: {entry['skipped']} skipped > ceiling {args.skip_ceiling} -- a "
                 f"module-level skipif may be silencing a whole family; treat as NOT green "
@@ -675,10 +926,10 @@ def main() -> int:
             return 1
         # THE LINT RATCHET (scout F46): no linter or type checker gated this tree, so a new undefined
         # name -- a NameError waiting for its code path -- could land green. A from-zero clean run is
-        # not the goal: the last full green's count is the baseline and only an INCREASE is a verdict,
+        # not the goal: the last full clean run's count is the baseline and only an INCREASE is a verdict,
         # so the pre-existing findings are frozen while every fix lowers the bar for free.
         # --no-lint-ratchet is the one-run escape hatch for a deliberate increase.
-        if entry["result"] == "green" and isinstance(entry.get("ruff_f"), int):
+        if clean and isinstance(entry.get("ruff_f"), int):
             base = last_green_field(state, "ruff_f")
             entry["ruff_f_baseline"] = base
             if base is None:
@@ -686,13 +937,13 @@ def main() -> int:
             elif entry["ruff_f"] > base and not args.no_lint_ratchet:
                 entry["result"] = "lint-up"
                 log(f"LINT RATCHET: ruff F findings rose {base} -> {entry['ruff_f']} -- a merge since the "
-                    f"last green added pyflakes findings (read {log.path.with_suffix('.ruff.log')}); "
+                    f"last clean run added pyflakes findings (read {log.path.with_suffix('.ruff.log')}); "
                     f"treat as NOT green. --no-lint-ratchet for a deliberate one-run increase.")
                 return 1
             else:
                 log(f"lint ratchet: {entry['ruff_f']} ruff F findings (baseline {base})")
-        log(f"suite done: {entry['result']} ({ {k: v for k, v in entry.items() if k in ('passed', 'failed', 'skipped', 'error')} })")
-        return rc
+        log(f"suite done: {entry['result']} ({ {k: v for k, v in entry.items() if k in ('passed', 'failed', 'skipped', 'error', 'flaky_count')} })")
+        return 0 if clean else rc                              # a flaky night is not a failed task run
     finally:
         entry["duration_s"] = round(time.time() - t0, 1)
         write_ledger(state, entry, log, update_latest=entry.get("mode") == "full")

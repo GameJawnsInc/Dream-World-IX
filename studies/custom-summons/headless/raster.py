@@ -1222,7 +1222,8 @@ def parse_frames(spec: Optional[str]) -> Optional[set]:
 
 def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None, scale: int = 1,
         max_frames: int = 8000, on_frame=None, keep_prims: bool = False, watch: Iterable[str] = (),
-        track: bool = False, suppress_target: bool = False, trace: bool = False) -> dict:
+        track: bool = False, suppress_target: bool = False, trace: bool = False,
+        caster: str = "player", roll: int = 0) -> dict:
     """Play ``blob`` through the plugin and render it. ``frames`` = the frames to draw (None = every one).
 
     ``on_frame(frame, screen_target_or_None, cmds, stats)`` is called after each frame. ``watch`` names
@@ -1231,7 +1232,10 @@ def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None
     a decode older than a write to the texels they sample (``Renderer.stale_reads``).
     ``suppress_target`` keeps ``isCreateGenTexture`` down -- the routes census's falsifier.
     ``trace`` arms the source tracker: ``stats.src_reads`` then charges every read to the upload whose
-    bytes it sampled, and ``texture_cache.loads`` lists the uploads with their container offsets."""
+    bytes it sampled, and ``texture_cache.loads`` lists the uploads with their container offsets.
+    ``caster`` is who casts (``sfx_host.CASTERS``): an enemy's effect runs on its own timeline.
+    ``roll`` is where the programs' random generator starts (``sfx_host.roll_seed``): 0 is a fresh
+    process, and a read that depends on the dice is in a run only if that roll put it there."""
     H._install_no_dialog(bin_dir)
     dll = C.CDLL(str(bin_dir / H.PLUGIN))
     host = RasterHost(effnum, mode="rework")
@@ -1256,10 +1260,12 @@ def run(bin_dir: Path, blob: bytes, effnum: int, *, frames: Optional[set] = None
     param = H.build_init_param()
     pbuf = (C.c_ubyte * len(param)).from_buffer(param)
     dll.SFX_InitBattle(C.addressof(pbuf))
-    req = H.build_request()
+    H.set_roll(dll, bin_dir, roll)
+    req = H.request_for("rework", caster)             # the SFXRework request: the program skips its own channel
     rbuf = (C.c_ubyte * len(req)).from_buffer(req)
     bbuf = (C.c_ubyte * len(blob)).from_buffer_copy(blob)
     dll.SFX_Play(effnum, C.addressof(bbuf), len(blob), C.addressof(rbuf))
+    H.signal_start(dll, req)
 
     settings = play_settings(effnum)
     keys = KeyState()
@@ -1428,12 +1434,28 @@ def _headless_prim_rows(prims) -> Tuple[list, list]:
     return pr, st
 
 
+def input_match(g: dict, prims) -> Tuple[bool, bool]:
+    """``(same sequence, same depths)`` of one in-game frame against one headless frame's primitives.
+
+    SAME SEQUENCE is the probe's index and code of every PRIM and STATE row. It is not "the same primitives":
+    the ordering table sorts by depth, so two particles of one code (FT4, say) whose depths differ between
+    the game's battle and the headless stage trade places, and the row sequence cannot tell. SAME DEPTHS
+    adds the otz of every primitive, index for index. Only that licenses a comparison of the command buffer:
+    a mesh's place in it is the place of its key's FIRST primitive, and PRIM rows carry no key."""
+    pr, st = _headless_prim_rows(prims)
+    gp = sorted(g["prims"])
+    same = (sorted([(i, c) for i, c, *_ in gp] + [(s[0], s[1]) for s in g["states"]])
+            == sorted([(i, c) for i, c, *_ in pr] + st))
+    return same, same and all(abs(a[2] - b[2]) < 1e-6 for a, b in zip(gp, sorted(pr)))
+
+
 def calibrate(bin_dir: Path, blob: bytes, effnum: int, log: Path, max_frames: int = 8000,
-              xy_detail: bool = False, offset: int = 0) -> dict:
+              xy_detail: bool = False, offset: int = 0, caster: str = "player") -> dict:
     """RX1 (prim stream) and RX2 (command buffer) per frame, headless vs every cast in ``log``.
 
-    ``offset`` compares in-game frame ``f`` with headless frame ``f + offset`` -- the opening divergence
-    (an in-game timeline that runs ahead: Odin and ef407 by 19) without which no frame lines up.
+    ``offset`` compares in-game frame ``f`` with headless frame ``f + offset``. It is 0 on every effect the
+    cast battery measured, now that ``run`` sends the SFXRework request (``sfx_host.request_for``); the
+    knob stays for a log taken under another request. ``caster="enemy"`` for an effect an enemy cast.
 
     ``xy_detail`` adds ``xy_delta``: in-game minus headless first vertex, ``"[dx, dy]" -> count``, over
     the input-matched frames (the probe logs ``v + drOffset``, so widescreen shows as dx = +35)."""
@@ -1443,8 +1465,10 @@ def calibrate(bin_dir: Path, blob: bytes, effnum: int, log: Path, max_frames: in
     def keep(f, screen, cmds, stats):
         cmd_by_frame[f] = [(i, "%08X" % c.mesh.key, len(c.mesh.tris)) for i, c in enumerate(cmds) if c.kind == "mesh"]
 
-    res = run(bin_dir, blob, effnum, frames=set(), max_frames=max_frames, on_frame=keep, keep_prims=True)
-    out = {"effect": effnum, "log": str(log), "headless_frames": res["frames"], "offset": offset, "casts": []}
+    res = run(bin_dir, blob, effnum, frames=set(), max_frames=max_frames, on_frame=keep, keep_prims=True,
+              caster=caster)
+    out = {"effect": effnum, "log": str(log), "headless_frames": res["frames"], "offset": offset, "caster": caster,
+           "casts": []}
     for ci, cast in enumerate(casts):
         rep = {"cast": ci, "frames": len(cast), "rx1": Counter(), "rx2": Counter(), "rx1_first_miss": None,
                "rx2_first_miss": None, "otz_equal": 0, "otz_total": 0, "xy_equal": 0, "xy_delta": Counter()}
@@ -1457,9 +1481,10 @@ def calibrate(bin_dir: Path, blob: bytes, effnum: int, log: Path, max_frames: in
             pr, st = _headless_prim_rows(hp)
             seq_g = sorted([(i, c) for i, c, *_ in g["prims"]] + [(s[0], s[1]) for s in g["states"]])
             seq_h = sorted([(i, c) for i, c, *_ in pr] + st)
-            same_input = seq_g == seq_h
+            same_input, same_depth = input_match(g, hp)
             if same_input:
                 rep["rx1"]["match"] += 1
+                rep["rx1"]["match_depth"] += int(same_depth)
                 for a, b in zip(sorted(g["prims"]), sorted(pr)):
                     rep["otz_total"] += 1
                     rep["otz_equal"] += int(abs(a[2] - b[2]) < 1e-6)
@@ -1470,13 +1495,14 @@ def calibrate(bin_dir: Path, blob: bytes, effnum: int, log: Path, max_frames: in
                 if rep["rx1_first_miss"] is None:
                     rep["rx1_first_miss"] = {"frame": fr, "ingame": len(seq_g), "headless": len(seq_h)}
             if g["meshes"]:
-                # RX2 judges the BATCHING port, so it is scored only where RX1 says both sides fed the
-                # renderer the same prim sequence; the other frames are counted apart.
+                # RX2 judges the BATCHING port, so it is scored only where both sides fed the renderer the
+                # same primitives -- same sequence AND same depths (``input_match``); the other frames are
+                # counted apart, the same-sequence ones under their own name.
                 hm = cmd_by_frame.get(fr + offset, [])
                 gm = [(i, k, t) for i, k, t in g["meshes"]]
                 bucket = "match" if gm == hm else "differ"
-                if not same_input:
-                    rep["rx2"]["unscored_" + bucket] += 1
+                if not same_depth:
+                    rep["rx2"][("depths_differ_" if same_input else "unscored_") + bucket] += 1
                     continue
                 rep["rx2"][bucket] += 1
                 if bucket == "differ" and rep["rx2_first_miss"] is None:
@@ -1579,7 +1605,9 @@ def routes_main(a) -> int:
     previous frame, GENERATED = the render target, BACKGROUND = the ground capture)."""
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
-    out = H._refuse_repo_path(Path(a.out))
+    out = H._refuse_repo_path(Path(a.out) if a.out else
+                              RASTER_DIR / (("screen-skip-channel" if a.draw else "routes-skip-channel")
+                                            + ("-roll%d" % a.roll if a.roll else "")))
     out.mkdir(parents=True, exist_ok=True)
     ids = [int(x) for x in a.only.split(",")] if a.only else H.corpus_ids()
     me = str(Path(__file__).resolve())
@@ -1588,12 +1616,16 @@ def routes_main(a) -> int:
 
     def one(e):
         dest = out / ("ef%03d" % e)
+        if a.resume and (dest / "summary.json").exists():
+            # a container's run is deterministic and its summary is written whole at the end, so one on
+            # disk IS the run: --resume re-runs only the containers that have none (a timeout, a kill)
+            return e, json.loads((dest / "summary.json").read_text(encoding="utf-8"))
         cmd = [sys.executable, "-I", me, "run", "--ef", str(e)] + ([] if a.draw else ["--no-draw"]) + \
-              (["--trace"] if a.draw else []) + ["--out", str(dest)]
+              (["--trace"] if a.draw else []) + ["--out", str(dest), "--roll", str(a.roll)]
         if a.bin:
             cmd += ["--bin", a.bin]
         try:
-            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
         except subprocess.TimeoutExpired:
             return e, {"error": "timeout"}
         if cp.returncode != 0:
@@ -1644,6 +1676,9 @@ def main(argv=None) -> int:
                     help="arm the source tracker: charge every read to the upload whose bytes it sampled")
     rp.add_argument("--no-target", action="store_true",
                     help="never set isCreateGenTexture (the routes falsifier: 15bpp keys read VRAM)")
+    rp.add_argument("--caster", choices=sorted(H.CASTERS), default="player", help="who casts the effect")
+    rp.add_argument("--roll", type=int, default=0,
+                    help="where the random generator starts (0 = a fresh process; pinned build for any other)")
     dp = sub.add_parser("diff", help="render two containers (each in its own process) and diff the frames")
     dp.add_argument("--ef", type=int, required=True)
     dp.add_argument("--a", default="stock", help="container A (default: the stock corpus file)")
@@ -1655,13 +1690,22 @@ def main(argv=None) -> int:
     op = sub.add_parser("routes", help="every corpus container: where each texture key really reads from")
     op.add_argument("--jobs", type=int, default=6)
     op.add_argument("--only", help="comma-separated effect ids")
-    op.add_argument("--out", default=str(RASTER_DIR / "routes"))
+    op.add_argument("--out", help="output folder (SCRATCH only; default raster/routes-skip-channel, or "
+                                  "raster/screen-skip-channel with --draw -- the folders the tier-w gates "
+                                  "read; raster/routes and raster/screen are the old host's, kept)")
     op.add_argument("--bin")
     op.add_argument("--control", action="store_true",
                     help="run only the falsifier (ef429 with its target suppressed) into OUT/control.json")
     op.add_argument("--draw", action="store_true",
                     help="draw every frame to the screen too (slow): each summary.json then holds "
                          "visible_cells / visible_cell_cluts -- the SCREEN census")
+    op.add_argument("--roll", type=int, default=0,
+                    help="run every container from random roll N (default folders gain -rollN)")
+    op.add_argument("--resume", action="store_true",
+                    help="keep every container whose summary.json is already in OUT and run only the rest")
+    op.add_argument("--timeout", type=float, default=1200.0,
+                    help="seconds one container may take (the longest, ef381, needs more than the default "
+                         "when --draw shares the machine with anything else)")
     cp = sub.add_parser("calibrate", help="the RX gates vs an in-game s48 probe log")
     cp.add_argument("--ef", type=int, required=True)
     cp.add_argument("--log", required=True)
@@ -1671,6 +1715,7 @@ def main(argv=None) -> int:
     cp.add_argument("--bin")
     cp.add_argument("--json")
     cp.add_argument("--offset", type=int, default=0, help="in-game frame f vs headless f + OFFSET")
+    cp.add_argument("--caster", choices=sorted(H.CASTERS), default="player", help="who cast it in the log")
     a = ap.parse_args(argv)
     if a.cmd == "diff":
         return diff_main(a)
@@ -1679,7 +1724,7 @@ def main(argv=None) -> int:
     blob, source, _ = H.load_container(a.ef, a.container, a.from_install, a.game)
     bdir, sha = H.resolve_bin(a.bin, a.game)
     if a.cmd == "calibrate":
-        rep = calibrate(bdir, blob, a.ef, Path(a.log), offset=a.offset)
+        rep = calibrate(bdir, blob, a.ef, Path(a.log), offset=a.offset, caster=a.caster)
         print(json.dumps(rep, indent=1, default=str))
         if a.json:
             p = H._refuse_repo_path(Path(a.json))
@@ -1695,9 +1740,9 @@ def main(argv=None) -> int:
             save_png(screen, out / ("f%04d.png" % f))
 
     res = run(bdir, blob, a.ef, frames=set() if a.no_draw else frames, scale=a.scale, max_frames=a.max_frames,
-              on_frame=save, suppress_target=a.no_target, trace=a.trace)
+              on_frame=save, suppress_target=a.no_target, trace=a.trace, caster=a.caster, roll=a.roll)
     doc = {k: v for k, v in res.items() if k not in ("stats", "prim_log", "host", "per_frame")}
-    doc.update(source=source, plugin_sha256=sha, frames_drawn=sorted(frames) if frames is not None else "all",
+    doc.update(source=source, plugin_sha256=sha, caster=a.caster, roll=a.roll, frames_drawn=sorted(frames) if frames is not None else "all",
                visible_cells=visible_cells(res["stats"]), render_target_cells=visible_cells(res["stats"], gen=True),
                visible_cell_cluts=cell_cluts(res["stats"]),
                render_target_cell_cluts=cell_cluts(res["stats"], gen=True),

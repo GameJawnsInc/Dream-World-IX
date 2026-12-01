@@ -16,6 +16,9 @@ the optional channels (start-state CSVs, BattlePatch, TextPatch, ForkDonorPatch)
 They begin with ``\\n`` + column-0 (unindented) code on purpose, so they dedent out of the ``for L in LANGS``
 loop and run ONCE after it -- keep that splice position exactly.
 
+The script imports the kit of the checkout that deployed it, and FALLS BACK to the kit beside ``backup_dir``
+(the main repo's) when that checkout is gone -- a worktree is ephemeral, the deploy it left behind is not.
+
 The dialogue ``.mes`` has TWO undo paths. A language whose live ``field/<block>.mes`` existed before the deploy
 was backed up, and the revert restores that backup. A language the deploy wrote FRESH (``mes_fresh``: lang ->
 sha256 of the bytes it wrote) has no backup, and the revert DELETES it -- but only while the live file still
@@ -58,7 +61,14 @@ def build_revert_script(*, kit, backup_dir, stamp, mod_folder, fid, name, fbg, t
     return f'''#!/usr/bin/env python3
 import contextlib, hashlib, sys, shutil
 from pathlib import Path
-sys.path.insert(0, {kit!r})
+# THE KIT THIS REVERT IMPORTS is the checkout that deployed it -- and a worktree is ephemeral. Once that one
+# is removed a bare pin dies at `import ff9mapkit` before touching anything, and a redeploy of the slot (which
+# runs this script as its prelude) is refused over a folder nothing was wrong with. So a pin that is gone
+# falls back to the kit beside the backups: they root at the MAIN repo, which outlives every worktree.
+_KIT = Path({kit!r})
+if not (_KIT / "ff9mapkit").is_dir():
+    _KIT = Path({backup_dir!r}).parent / "ff9mapkit"
+sys.path.insert(0, str(_KIT))
 from ff9mapkit.config import find_game_path, ModLayout, LANGS
 from ff9mapkit.fsutil import atomic_write_text, locked_mod_folder, locked_sidecar
 from ff9mapkit import dictpatch as _dp

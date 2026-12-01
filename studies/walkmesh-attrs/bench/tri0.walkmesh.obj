@@ -1,0 +1,44 @@
+# The walkmesh-attrs bench (30913): one floor, three lanes x five bands, 30 triangles, shared vertices.
+# Lanes (x): west -1220..-407 | middle -407..407 | east 407..1220. Bands (z): -1931..-1100 | -1100..-900 |
+# -900..-700 (THE STRIP band) | -700..-500 | -500..257. The toml's [[surface]] rows close the west lane's strip band
+# to the player and make the east lane's -1100..-500 bands an alternate footstep; the middle lane is the control.
+v -1220 0 -1931
+v -407 0 -1931
+v 407 0 -1931
+v 1220 0 -1931
+v -1220 0 -1100
+v -407 0 -1100
+v 407 0 -1100
+v 1220 0 -1100
+v -1220 0 -900
+v -407 0 -900
+v 407 0 -900
+v 1220 0 -900
+v -1220 0 -700
+v -407 0 -700
+v 407 0 -700
+v 1220 0 -700
+v -1220 0 -500
+v -407 0 -500
+v 407 0 -500
+v 1220 0 -500
+v -1220 0 257
+v -407 0 257
+v 407 0 257
+v 1220 0 257
+o ground
+f 5 6 2 1
+f 6 7 3 2
+f 7 8 4 3
+f 9 10 6 5
+f 10 11 7 6
+f 11 12 8 7
+f 13 14 10 9
+f 14 15 11 10
+f 15 16 12 11
+f 17 18 14 13
+f 18 19 15 14
+f 19 20 16 15
+f 21 22 18 17
+f 22 23 19 18
+f 23 24 20 19

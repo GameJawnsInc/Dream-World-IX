@@ -13,11 +13,17 @@ A field.toml (one per mod) declares::
 The build renders it into a plain static C# class (``Sources/Difficulty/9800_Difficulty.cs``) that the
 kit-generated Overload hub calls at ``OnBattleInit`` -- a call site with NO engine default (pure addition:
 nothing vanilla is displaced, the safest hook in the channel). It runs BEFORE observer features (telemetry
-logs the scaled roster). Engine facts (pinned 6b8bb2d5): ``BattleUnit.MaximumHp/CurrentHp`` are the LOGICAL
-HP properties (``btl_para.Get/SetLogicalHP`` -- they transparently carry the engine's +10000 non-dying-boss
-convention, so scaling through them is safe where raw ``max.hp`` writes would not be); ``Strength``/``Magic``
-are settable Bytes; ``FF9StateSystem.EventState.gEventGlobal`` is a public ``Byte[2048]`` (bit N -> byte
-``N>>3`` mask ``1<<(N&7)``). Players (and monster-transformed players) are never touched: the loop skips
+logs the scaled roster). Engine facts (pinned 6b8bb2d5): ``BattleUnit.MaximumHp/CurrentHp`` go through
+``btl_para.Get/SetLogicalHP``, but those hide the +10000 non-dying-boss buffer ONLY under Memoria.ini
+``[Battle] CustomBattleFlagsMeaning = 1`` (for ``FLG_NON_DYING_BOSS`` enemies). Under the default ``0`` they read
+and write RAW HP, and a stock scripted boss (``btl_para.IsNonDyingVanillaBoss`` -- a hard-coded scene-id set,
+e.g. Beatrix 1 at 13630) carries the 10000 buffer inside that raw HP; its AI switches to its scripted ending
+once raw HP reaches 10000. The ini is install-wide (a mod cannot set it), so the emitted class checks the mode at
+run time and, under the default, scales only the HP ABOVE 10000 for those bosses. A plain scale puts the boss in
+its ending from the first frame: in-game at 0.5x, Beatrix 1 (6815 raw) stopped acting, her script refilled her
+HP every tick, and with a solo Zidane the battle never ended.
+``Strength``/``Magic`` are settable Bytes; ``FF9StateSystem.EventState.gEventGlobal`` is a public
+``Byte[2048]`` (bit N -> byte ``N>>3`` mask ``1<<(N&7)``). Players (and monster-transformed players) are never touched: the loop skips
 ``u.IsPlayer``. The whole body is try/catch-swallowed -- a difficulty bug must degrade to VANILLA, never
 break a battle (an EventState hiccup means the gate reads closed -> no scaling).
 
@@ -134,7 +140,7 @@ namespace Memoria.Scripts.Overload
 {{
     public static class DifficultyOverload
     {{
-        public static void OnBattleInit()
+{helpers}        public static void OnBattleInit()
         {{
             try
             {{
@@ -150,10 +156,39 @@ namespace Memoria.Scripts.Overload
 }}
 """
 
-# LOGICAL HP (btl_para.Get/SetLogicalHP under the properties): max first, then current clamped to it.
+# HP goes through btl_para.Get/SetLogicalHP (the BattleUnit properties), but those are LOGICAL only under
+# [Battle] CustomBattleFlagsMeaning = 1 (they strip/re-add +10000 for FLG_NON_DYING_BOSS). Under the default 0
+# they are RAW, and a stock non-dying boss (btl_para.IsNonDyingVanillaBoss: the hard-coded scene set) carries
+# its +10000 script buffer inside that raw HP -- its AI goes into its scripted ending at 10000. A mod cannot pick the
+# mode (the ini is install-wide), so the class asks at run time and keeps the buffer itself there.
+_HP_HELPER = """\
+        // The stock non-dying-boss script buffer: the AI goes into its scripted ending once raw HP reaches it.
+        private const UInt32 BossHpBuffer = 10000;
+
+        // Scale one HP value. buffer > 0 keeps that many HP unscaled underneath (a scripted boss under the
+        // default ini): only the HP ABOVE it scales, never below 1, and a boss already inside its dying band
+        // is left alone. buffer 0 is the plain scale. Capped at 9,999,999 either way.
+        private static UInt32 ScaleHp(UInt32 hp, Double s, UInt32 buffer)
+        {{
+            if (buffer > 0)
+            {{
+                if (hp <= buffer)
+                    return hp;
+                return buffer + (UInt32)Math.Min(9999999.0 - buffer, Math.Max(1.0, (hp - buffer) * s));
+            }}
+            return (UInt32)Math.Min(9999999.0, Math.Max(1.0, hp * s));
+        }}
+
+"""
+
+# max first, then current clamped to it. Under = 1 the properties already hide the buffer -> buffer 0.
+# (IsNonDyingVanillaBoss is itself false unless the mode is 0; the != 1 test states the split at the call site.)
 _HP = """\
-                    UInt32 maxHp = (UInt32)Math.Min(9999999.0, Math.Max(1.0, u.MaximumHp * {s}));
-                    UInt32 curHp = (UInt32)Math.Min((Double)maxHp, Math.Max(1.0, u.CurrentHp * {s}));
+                    UInt32 buffer = (Configuration.Battle.CustomBattleFlagsMeaning != 1
+                                     && btl_para.IsNonDyingVanillaBoss(u.Data)
+                                     && u.MaximumHp > BossHpBuffer) ? BossHpBuffer : 0u;
+                    UInt32 maxHp = ScaleHp(u.MaximumHp, {s}, buffer);
+                    UInt32 curHp = Math.Min(maxHp, ScaleHp(u.CurrentHp, {s}, buffer));
                     u.MaximumHp = maxHp;
                     u.CurrentHp = curHp;
 """
@@ -192,14 +227,17 @@ def render(spec: DifficultySpec) -> str:
         gate = ""
         gate_comment = "Always on (no flag gate)."
     body = ""
+    helpers = ""
     if spec.hp != 1.0:
+        helpers = _HP_HELPER.format()
         body += _HP.format(s=_num(spec.hp))
     if spec.attack != 1.0:
         body += _STR.format(s=_num(spec.attack))
     if spec.magic != 1.0:
         body += _MGC.format(s=_num(spec.magic))
     return _SOURCE.format(basename=DIFFICULTY_BASENAME, kit_version=__version__,
-                          summary=", ".join(parts), gate_comment=gate_comment, gate=gate, body=body)
+                          summary=", ".join(parts), gate_comment=gate_comment, gate=gate, body=body,
+                          helpers=helpers)
 
 
 def difficulty_dir(layout) -> Path:

@@ -703,6 +703,56 @@ def test_the_region_invariant_names_firstBlock_when_firstBlock_is_what_moved():
         RS.assert_region_invariant(blob, bytes(patched), "the F6 probe")
 
 
+def swap_in_hue_to(text: str) -> str:
+    """The scaffold with every row's commented ``hue_to`` switched ON in place of its ``hue_rotate``
+    line -- the one edit the comment invites.  Shared with the corpus check, which holds it to every
+    stock effect."""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        if (lines[i] == "hue_rotate = 0.0" and i + 1 < len(lines)
+                and lines[i + 1].startswith("# hue_to = ")):
+            out.append(lines[i + 1][2:].split("#")[0].rstrip())
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out) + "\n"
+
+
+def test_the_scaffold_writes_hue_to_beside_every_hue_rotate_at_identity():
+    """The scaffold's own header recommends ``hue_to``, and every row was emitted with
+    ``hue_rotate = 0.0`` -- so adding ``hue_to`` REFUSED (two spellings of one knob) until that line
+    was deleted.  Each row now carries the absolute form as a comment, at the row's own measured mean
+    hue and at full precision, so switching it on changes NOTHING until the number is moved."""
+    import tomllib as _toml
+    blob = build_synth_container()
+    text, pmap = RS.scaffold(999, blob=blob, source="(synthetic)")
+    lines = text.splitlines()
+    at = [i for i, ln in enumerate(lines) if ln == "hue_rotate = 0.0"]
+    rows = [i for i in at if lines[i + 1].startswith("# hue_to = ")]
+    assert len(rows) == len(pmap.palettes), "one commented hue_to per declared palette row"
+    assert len(at) == len(rows) + 1, "...and none under [reskin.defaults], which is not a row"
+
+    def build(t):
+        spec = _toml.loads(t)
+        for row in spec["reskin"]["target"]:               # every row ON: identity has to hold on all
+            row["enabled"] = True
+            if "acknowledge_shared" in row:
+                row["acknowledge_shared"] = True
+        return RS.build(spec, "?", blob=blob)
+
+    assert build(text).patched == blob, "as emitted: 0 changed bytes"
+    swapped = swap_in_hue_to(text)
+    assert "# hue_to = " not in swapped and swapped.count("\nhue_to = ") == len(rows)
+    b = build(swapped)
+    assert all(t.t.hue_to is not None for t in b.targets)
+    assert b.patched == blob, "hue_to at the row's own mean hue is the identity, exactly"
+    # the value is the build's own origin, not a rounded copy of it
+    for pal, i in zip(pmap.palettes, rows):
+        assert float(lines[i + 1][len("# hue_to = "):].split("#")[0]) == \
+            RS.palette_mean_hue(blob, pal)
+
+
 def test_the_scaffold_stops_emitting_acknowledge_texanim_and_prints_the_decoded_table():
     """W7 L2/L6.  A scaffold must not seed a key that does nothing, and an author reading it should
     see the CLIP TABLE -- not "TEXANIM ARMED (116 bytes)", which is exactly the opaque line that made
@@ -794,6 +844,39 @@ def test_self_check_blowout_gate_FAILS_on_an_over_bright_knob_and_refuses_the_st
     assert len(blow) == 1 and not blow[0].ok
     assert "BLOWN OUT" in blow[0].detail and "creature.part0" in blow[0].detail
     assert not c.ok
+
+
+def _luma_gate(blob: bytes, hue: float):
+    b = RS.build(_spec(blob, [{"name": "creature.part%d" % i, "hue_rotate": hue} for i in range(5)]),
+                 "t", blob=blob)
+    c = RS.self_check(b)
+    return b, c, next(g for g in c.quality if "luminance ordering" in g.name)
+
+
+def test_a_failed_luminance_gate_names_every_row_under_its_floor_and_what_to_do():
+    """The gate that stops a cold key on a fire ramp printed ``min Spearman rho`` and the three
+    lowest rows -- failing or not -- with no floor and no way on.  An author keying thirteen palettes
+    to one hue met it three rows at a time (tutorial 14 on Phoenix, AUTHOR-PASS.md 13).  A failure
+    now states the floor, names EVERY row under it and no row over it, and says what clears it."""
+    blob = build_synth_container(npart=5)
+
+    b, c, g = _luma_gate(blob, 120.0)                       # all five under the floor
+    under = [t for t in b.enabled if t.result.luma_rho < RS.LUMA_RHO_FLOOR]
+    assert len(under) == 5 and not g.ok and not c.ok
+    assert "the floor is 0.90" in g.detail and "5 row(s) are under it" in g.detail
+    tail = g.detail.split("under it:", 1)[1]
+    assert all(("%s %.3f" % (t.name, t.result.luma_rho)) in tail for t in under)
+    assert "leave the row at identity" in g.detail and "mean H" in g.detail
+
+    b, c, g = _luma_gate(blob, 60.0)                        # one under, four over
+    under = [t.name for t in b.enabled if t.result.luma_rho < RS.LUMA_RHO_FLOOR]
+    assert under == ["creature.part3"] and not g.ok
+    tail = g.detail.split("under it:", 1)[1]
+    assert "creature.part3" in tail and not any(("creature.part%d" % i) in tail for i in (0, 1, 2, 4))
+
+    # a passing gate reads exactly as it did
+    b, c, g = _luma_gate(blob, 0.0)
+    assert g.ok and g.detail.startswith("min Spearman rho 1.0000 (") and "floor" not in g.detail
 
 
 def test_self_check_blowout_gate_PASSES_when_only_a_few_ceiling_entries_clip():
@@ -941,6 +1024,37 @@ def test_orthogonality_skips_a_sibling_that_targets_another_effect(tmp_path):
     b = RS.build(spec, str(tmp_path / "x_reskin.toml"), blob=blob)
     g = [x for x in RS._orthogonality(b, set()) if "rescore" in x.name][0]
     assert g.ok and "targets ef227" in g.detail and "this reskin targets ef999" in g.detail
+
+
+def test_a_skipped_gate_is_printed_as_skipped_and_counted_apart(tmp_path):
+    """A gate that did not run printed ``[ok]`` over a line saying SKIPPED and UNPROVEN, and was
+    counted in "18/18 gates".  The gate's DATA is unchanged (boards and tests read ``ok`` and
+    ``detail``); what an author reads now says ``[--]`` and counts it apart.  A sibling the spec
+    NAMED and that is not there is a failure, and still prints ``[!!]``."""
+    blob = build_synth_container(npart=1)
+    b = RS.build(_spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}]),
+                 str(tmp_path / "x_reskin.toml"), blob=blob)
+    b.check = RS.self_check(b)
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert len(skipped) == 2 and all(g.ok and g.detail.startswith("SKIPPED") for g in skipped)
+    lines = RS.check_lines(b)
+    total = len(b.check.gates)
+    assert lines[1] == "  SELF-CHECK  (%d/%d gates, 2 skipped)" % (total - 2, total - 2)
+    assert "    [--] W2's rescore edits are disjoint from this reskin's" in lines
+    assert "    [--] W3's retime edits are disjoint from this reskin's" in lines
+    assert not [ln for ln in lines if ln.startswith(("    [ok] W2's", "    [ok] W3's"))]
+    assert sum(1 for ln in lines if ln.startswith("    [ok] ")) == total - 2
+
+    spec = _spec(blob, [{"name": "creature.part0", "hue_rotate": 10.0}])
+    spec["reskin"]["orthogonality"] = {"rescore": "no_such_spec.toml"}
+    b2 = RS.build(spec, str(tmp_path / "x_reskin.toml"), blob=blob)
+    b2.check = RS.self_check(b2)
+    bad = [g for g in b2.check.gates if "rescore" in g.name][0]
+    assert not bad.ok and not bad.skipped, "a named sibling that is missing FAILED; it did not skip"
+    assert "    [!!] W2's rescore edits are disjoint from this reskin's" in RS.check_lines(b2)
+    # with nothing skipped the header is what it always was
+    quiet = RS.SelfCheck([RS.Gate(True, "a", "fine")], [], [], [], [], [], {})
+    assert RS.gate_header(quiet.gates) == "  SELF-CHECK  (1/1 gates)"
 
 
 def test_a_declared_retime_sibling_skips_with_the_reason_named_and_never_crashes(tmp_path):
@@ -1248,6 +1362,64 @@ def test_reskin_cli_round_trip_scaffold_plan_build_verify_offline(tmp_path, caps
     assert rc == 0 and "VERIFY: PASS" in cap.out
 
 
+def test_brief_prints_the_rows_that_are_on_and_the_self_check(tmp_path, capsys):
+    """VOLUME.  ``plan`` on a real spec is hundreds of lines, most of them the derivation and the
+    passing gates' details, with the two lines that say what the edit did in the middle.  ``--brief``
+    prints the rows that are ON and the self-check, and nothing about the default changes."""
+    blob = build_synth_container(npart=2)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0},
+                                        {"name": "creature.part1", "hue_rotate": 10.0,
+                                         "enabled": False}])
+    b = RS.build(RS.load_spec(spec), str(spec), blob=blob)
+    b.check = RS.self_check(b)
+
+    # THE DEFAULT IS WHAT IT WAS: the two reports, whole, and the closing line
+    rc, full = _run(["summon-reskin", "plan", str(spec), "--from", str(ef)], capsys)
+    assert rc == 0, full.out + full.err
+    assert full.out == ("\n".join(RS.describe(b)) + "\n" + "\n".join(RS.check_lines(b)) + "\n"
+                        + "\nplan only -- nothing written.\n")
+
+    rc, cap = _run(["summon-reskin", "plan", str(spec), "--from", str(ef), "--brief"], capsys)
+    assert rc == 0, cap.out + cap.err
+    out, lines = cap.out, cap.out.splitlines()
+    assert "--brief" in lines[0], "the first line says this is the short report, and what was cut"
+    assert any(ln.lstrip().startswith("ON   creature.part0") for ln in lines)
+    assert "1 ON, 1 off" in out and "creature.part1" not in out, "an off row is counted, not listed"
+    for cut in ("THE DERIVED SPANS", "THE DERIVED PALETTES", "THE HAZARD CENSUS",
+                "THE DERIVED ATTRIBUTION"):
+        assert cut in full.out and cut not in out
+    # the self-check: the header, the totals -- the SAME lines the full report ends on -- and every
+    # gate that did not simply pass
+    tail = [ln for ln in full.out.splitlines() if ln.lstrip().startswith(("TOTAL", "per-target"))]
+    assert tail and all(ln in lines for ln in tail)
+    assert RS.gate_header(b.check.gates) in lines
+    skipped = [g for g in b.check.gates if g.skipped]
+    assert skipped and all("    [--] %s" % g.name in lines for g in skipped)
+    passed = [g for g in b.check.gates if g.ok and not g.skipped]
+    assert not any("    [ok] %s" % g.name in lines for g in passed), "a passing gate is counted"
+    assert "%d gate(s) passed" % len(passed) in out
+    assert len(lines) * 3 < len(full.out.splitlines())
+    assert max(len(ln) for ln in lines) <= 160, "a note is cut to one line"
+
+    # A FAILING GATE IS NEVER CUT: its name and its whole detail, and the exit code is the verdict's
+    bad = _write_spec(tmp_path, blob, [{"name": "creature.part0", "value": 3.0,
+                                        "acknowledge_headroom": True}], name="bad_reskin.toml")
+    bb = RS.build(RS.load_spec(bad), str(bad), blob=blob)
+    failed = [g for g in RS.self_check(bb).gates if not g.ok]
+    assert failed
+    rc, cap = _run(["summon-reskin", "plan", str(bad), "--from", str(ef), "--brief"], capsys)
+    assert rc == 1
+    for g in failed:
+        assert "    [!!] %s" % g.name in cap.out and g.detail in cap.out
+
+    # it is a REPORT flag: on a sub-verb that prints no report it refuses rather than do nothing
+    rc, cap = _run(["summon-reskin", "scaffold", "--ef", "999", "--from", str(ef), "--out",
+                    str(tmp_path / "s_reskin.toml"), "--brief"], capsys)
+    assert rc == 2 and "--brief" in cap.err
+
+
 def test_reskin_cli_verify_with_nothing_staged_is_a_VERDICT_exit_1(tmp_path, capsys):
     """Exit 1 is the verdict code and exit 2 is the refusal code: "I looked and it is wrong" must not
     be reported the same way as "I declined to look"."""
@@ -1302,20 +1474,92 @@ def test_reskin_cli_deploy_dry_run_stages_a_mirror_and_revert_dry_run_reads_it(t
                     "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
     assert "DRY RUN" in cap.out
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rehearsal = stage / "dry-run"                 # its own staging root (THE REHEARSAL LAW)
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
     assert mirror.is_file() and mirror.suffix == "", "the override must be EXTENSIONLESS"
-    ledger_revert = stage / "revert_summon_reskin_ledger_999.py"
+    ledger_revert = rehearsal / "revert_summon_reskin_ledger_999.py"
     assert ledger_revert.is_file()
 
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
-                    "--root", str(stage / "dry-run-mod"), "--dry-run"], capsys)
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
+                    "--root", str(rehearsal / "mod"), "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
     assert mirror.is_file(), "a dry-run revert must not delete anything"
 
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
-                    "--root", str(stage / "dry-run-mod")], capsys)
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
+                    "--root", str(rehearsal / "mod")], capsys)
     assert rc == 0, cap.out + cap.err
     assert not mirror.exists(), "the ledger revert deletes a file the build newly created"
+
+
+def _deploy_for_real(spec, ef, stage, mod, capsys):
+    rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--root", str(mod), "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert "DEPLOYED" in cap.out
+
+
+def test_a_dry_run_after_a_real_deploy_leaves_the_live_record_alone(tmp_path, capsys, monkeypatch):
+    """THE REHEARSAL LAW: a dry run writes nothing into the record of a real deploy.
+
+    The staging root holds the one script that can undo a live override, and the manifest ``verify``
+    reads.  ``deploy --dry-run`` from the SAME root used to rewrite both, baked to its own mirror: the
+    next bare ``revert`` then deleted the mirror, said the revert was complete, and left the override
+    live in the mod folder with nothing on disc that knew how to undo it.  The order that loses it is
+    the natural one -- deploy, then rehearse a variant -- so it is the order driven here.
+    """
+    game = tmp_path / "GAME"                       # a temp install: a real deploy resolves one, and
+    game.mkdir()                                   # the resolver must never fall through to the
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)   # machine's own
+    blob = build_synth_container(npart=1)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0}])
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    _deploy_for_real(spec, ef, stage, mod, capsys)
+    assert live.is_file()
+    record = {p: p.read_bytes() for p in (stage / "revert_summon_reskin_ledger_999.py",
+                                           stage / "revert_summon_reskin_999.py",
+                                           stage / "deploy_reskin.py",
+                                           stage / "build_manifest.json")}
+
+    rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                    "--dry-run", "--no-previews"], capsys)
+    assert rc == 0, cap.out + cap.err
+    for p, was in record.items():
+        assert p.read_bytes() == was, "a dry run rewrote %s, the record of a LIVE deploy" % p.name
+    assert not (stage / "dry-run-mod").exists()
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    assert mirror.is_file() and live.is_file()
+    # the rehearsal is whole and self-contained: its own ledger, manifest and backups, one level down
+    assert (stage / "dry-run" / "revert_summon_reskin_ledger_999.py").is_file()
+    assert (stage / "dry-run" / "build_manifest.json").is_file()
+    assert str(stage / "dry-run") in cap.out and "--out" in cap.out, "say how to rehearse the revert"
+
+    # the bare revert still undoes the LIVE write -- which is the whole point
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert not live.exists(), "the override is still live after a revert that reported success"
+    assert mirror.is_file(), "...and the rehearsal mirror is not this revert's business"
+
+
+def test_a_bare_revert_after_only_a_dry_run_says_there_is_nothing_live(tmp_path, capsys):
+    """Nothing was deployed, so there is nothing to revert -- and saying so beats deleting a mirror
+    and reporting a revert.  The refusal names the rehearsal so its own revert can still be run."""
+    blob = build_synth_container(npart=1)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": 30.0}])
+    stage = tmp_path / "stage"
+    assert _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
+                 "--dry-run", "--no-previews"], capsys)[0] == 0
+    mirror = stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    assert rc == 2 and "nothing to revert" in cap.err
+    assert "dry-run rehearsal" in cap.err and str(stage / "dry-run") in cap.err
+    assert mirror.is_file()
 
 
 def test_plan_previews_into_the_repo_is_refused_at_the_CLI_seam(tmp_path, capsys):
@@ -1350,7 +1594,7 @@ def test_a_dry_run_deploy_needs_no_install_at_all(tmp_path, capsys, monkeypatch)
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage),
                     "--dry-run"], capsys)
     assert rc == 0, cap.out + cap.err
-    assert (stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999").is_file()
+    assert (stage / "dry-run" / "mod" / "FF9_Data" / "SpecialEffects" / "ef999").is_file()
 
     # ...and a REAL deploy on the same machine refuses, naming the install, rather than guessing
     rc, cap = _run(["summon-reskin", "deploy", str(spec), "--from", str(ef), "--out", str(stage)],
@@ -1383,14 +1627,15 @@ def test_revert_does_not_rebase_onto_the_resolved_folder_unless_told_to(tmp_path
     bystander.write_bytes(b"somebody else's perfectly good override")
     monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
 
-    mirror = stage / "dry-run-mod" / "FF9_Data" / "SpecialEffects" / "ef999"
-    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage)], capsys)
+    rehearsal = stage / "dry-run"
+    mirror = rehearsal / "mod" / "FF9_Data" / "SpecialEffects" / "ef999"
+    rc, cap = _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal)], capsys)
     assert rc == 0, cap.out + cap.err
     assert bystander.is_file(), "a bare revert must NEVER touch a folder this plan never wrote to"
     assert not mirror.exists(), "...and it must still undo its own writes, where they actually are"
 
     # ...and naming the folder explicitly DOES re-target, because then the user said so
-    assert "RE-TARGETED" in _run(["summon-reskin", "revert", "--ef", "999", "--out", str(stage),
+    assert "RE-TARGETED" in _run(["summon-reskin", "revert", "--ef", "999", "--out", str(rehearsal),
                                   "--root", str(game / "FF9CustomMap"), "--dry-run"],
                                  capsys)[1].out
 
@@ -1489,8 +1734,10 @@ def test_the_cast_proven_rescore_regenerates_byte_for_byte_through_the_CLI(tmp_p
     dest = stage / "mod" / "FF9_Data" / "SpecialEffects" / "ef211"
     assert dest.is_file() and dest.suffix == ""
     assert hashlib.sha256(dest.read_bytes()).hexdigest() == EF211_RESCORE_SHA
-    assert (stage / "revert_summon_camera_211.py").is_file(), \
+    assert (stage / "revert_summon_camera_staged_211.py").is_file(), \
         "the ledger's own revert script is written beside the staged kit, never inside it"
+    assert not (stage / "revert_summon_camera_211.py").exists(), \
+        "a BUILD must not write under the name `revert` reads a live deploy's script from"
     assert cli.main(["summon-rescore", "verify", str(spec), "--out", str(stage)]) == 0
 
 
@@ -1954,8 +2201,8 @@ def test_so_record_P0_invariant_survives_the_second_array():
 def test_Binding_mover_REFUSES_TO_INDEX_a_multi_part_second_array():
     """★ R3 -- THE ORDER LAW, ENFORCED AT THE CALL SITE RATHER THAN DESCRIBED.
 
-    Pairing second-array entry *k* with binding slot *k* is exactly the claim ``ORDER_UNMEASURED``
-    says nothing corroborates, so :attr:`reskin.Binding.mover` answers ``None`` on a NOVEL binding NO
+    Pairing second-array entry *k* with binding slot *k* is an ORDER claim, and this accessor makes
+    none: :attr:`reskin.Binding.mover` answers ``None`` on a NOVEL binding NO
     MATTER what the array holds -- a positional read is UNAVAILABLE, not merely discouraged.
     ``second_pairs`` still carries the WHOLE array on every slot, for identification.
     """
@@ -2061,10 +2308,10 @@ def test_shared_verdict_counts_models_not_slots():
     assert len(pal.binders) == 1
     # ★ AND THE SLOT LIST CARRIES THE SAME QUALIFIER ITS `DERIVED SHARED` SIBLING DOES.  This is the
     # ONE branch where an author reads a slot index next to a PRIVATE verdict, so it is the branch
-    # where "record N slot k" is most readable as an ordering claim -- and the order is unmeasured.
+    # where "record N slot k" is most readable as an ordering claim -- and this lane makes none.
     assert "record 0x" in pal.shared_reason and "slot " in pal.shared_reason
     assert "identification only" in pal.shared_reason
-    assert "ORDER inside a record's array is UNMEASURED" in pal.shared_reason
+    assert "this lane reads a record's array as a SET" in pal.shared_reason
 
 
 def test_shared_verdict_count_matches_its_noun():
@@ -2158,7 +2405,7 @@ def test_preview_source_refuses_with_a_reason():
     why = reasons[0]
     assert "NO PREVIEW" in why and "ONE model, 2 entries of its own binding array" in why
     assert "576, 704" in why, "BOTH columns are named -- that is why no column can be picked"
-    assert "ORDER" in why and "UNMEASURED" in why
+    assert "ORDER" in why and "as a SET" in why
     assert "became visible only at W6b-3" in why
 
     # ★ AND THE DIRECTION THAT ACTUALLY LOSES A PICTURE: one incumbent binder plus a NOVEL one on a
@@ -2189,19 +2436,22 @@ _NOVEL_DEPENDENT_BINDINGS = ((0x88, _CELL_UNDECLARED),
 _INCUMBENT_COMPLETE_BINDINGS = ((0x88, _CELL_UNDECLARED),)
 
 
-def test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED():
-    """★ A1: THE 122-PALETTE RELEASE DOES NOT SHIP -- coverage tells the truth, the guard stays armed.
+def test_a_NOVEL_DEPENDENT_completeness_is_RELEASED_and_says_what_it_rests_on():
+    """★ A1, CLOSED: THE 122-PALETTE RELEASE SHIPS -- on a cast, not as a side effect of the reader fix.
 
-    The reader fix flips ``complete`` to True on 19 corpus containers, and a bare boolean would then
-    release 122 palettes from ``acknowledge_shared`` **with no binder naming any of them** -- 24x the
-    population of the 5 false PRIVATE verdicts the fix exists to repair, and moving in the PERMISSIVE
-    direction.  A loosening produced by a safety fix is still a loosening.
+    The reader fix flips ``complete`` to True on 19 corpus containers, and a bare boolean would have
+    released 122 palettes from ``acknowledge_shared`` **with no binder naming any of them** -- 24x the
+    population of the 5 false PRIVATE verdicts the fix exists to repair, in the PERMISSIVE direction.
+    W6b-3i therefore shipped a second predicate and held ``shared = True`` wherever completeness would
+    not hold without the multi-part records.
 
-    So the denominator stays HONEST (the container's own bytes say 2 of 2) and the OBLIGATION is
-    decided by a second predicate: where completeness would not hold without the multi-part records,
-    the verdict is ``UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT)`` and ``shared`` stays **True**.
-    Nothing about that reading is in-game, so the release awaits an owner-ratified decision instead of
-    arriving as a side effect of a bug fix.
+    The release was taken on 2026-11-28, at the owner's word, after one of those palettes was recoloured
+    and cast in game (one surface moved, the multi-part model beside it did not) and a headless sweep
+    re-aimed every record in the class and saw none of the 122's readers move.  So the verdict is now
+    ``shared = False`` -- but it is STILL ITS OWN VERDICT: it keeps the ``(NOVEL-DEPENDENT)`` name, the
+    count of records it rests on, and a reason that carries the evidence AND what the evidence does not
+    cover.  A release that dropped its provenance would read exactly like the incumbent class, whose
+    completeness never depended on anything.
     """
     blob = build_synth_creatureless_container(bindings=_NOVEL_DEPENDENT_BINDINGS)
     a = RS.attribution(blob)
@@ -2213,30 +2463,38 @@ def test_a_NOVEL_DEPENDENT_completeness_keeps_the_shared_guard_ARMED():
 
     pmap = RS.palette_map(blob)
     for pal in pmap.palettes:
-        assert pal.shared is True, pal.name
-        assert pal.shared_reason.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (2/2)")
+        assert pal.shared is False, pal.name
+        assert pal.shared_reason.startswith("UNBOUND at COMPLETE so-coverage (NOVEL-DEPENDENT) (2/2)"), \
+            "released, and still named: the class stays countable apart from the incumbent one"
         assert "1 of those 2 GEOM blocks were read ONLY by W6b-3's multi-part reader" \
             in pal.shared_reason
         assert RS._NOVEL_DEPENDENT_CAVEAT in pal.shared_reason, \
-            "the caveat travels WITH the verdict -- one that travels separately is one nobody reads"
-        assert "awaits owner ratification" not in pal.note, "the note is short; the reason carries it"
+            "the record travels WITH the verdict -- one that travels separately is one nobody reads"
 
-    # ★ AND THE GUARD IS LIVE, not merely a flag: `_gate_shared` refuses through `build`
-    with pytest.raises(RS.ReskinError, match="SHARED palette") as e:
-        RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0}]), "t", blob=blob)
-    assert "NOVEL-DEPENDENT" in str(e.value), \
-        "the refusal quotes the verdict, so an author reads WHY it is armed rather than only THAT"
+    # ★ THE RECORD SAYS BOTH HALVES: what the release was taken on, and what that does not cover.
+    cav = RS._NOVEL_DEPENDENT_CAVEAT
+    assert cav.startswith("RELEASED 2026-11-28") and "the owner's word" in cav
+    assert "ef424" in cav and "cast in game" in cav, "the evidence is named, not alluded to"
+    assert "121 of the 122 were never cast" in cav and "NO GEOM MODEL" in cav, \
+        "a release that states no limit reads as a licence for more than was measured"
+    assert "IN-GAME" not in cav and "stays ARMED" not in cav, "the armed-era text is gone, not appended to"
+
+    # ★ AND THE RELEASE IS LIVE, not merely a flag: `build` asks for no key ...
+    assert RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0}]),
+                    "t", blob=blob).targets[0].enabled, "no ack needed, and none is demanded"
+    # ... and a spec that still carries the key (every spec written while the guard was armed) builds too.
     assert RS.build(_spec(blob, [{"name": PAL_8BPP, "hue_rotate": 30.0,
                                   "acknowledge_shared": True}]), "t", blob=blob).targets[0].enabled
 
-    # ★ THE OBLIGATION IS THE SAME ONE THE PRE-FIX KIT IMPOSED.  Read with the incumbent witness this
-    # container is INCOMPLETE and every palette is SHARED-UNKNOWN -- also `shared = True`.  So the fix
-    # changed the REASON and never the answer: no palette here is released BY the fix.
-    inc = RS.palette_map(blob, attrib=RS.attribution(blob, witness=RS.WITNESS_INCUMBENT))
+    # ★ THE RELEASE IS THE MULTI-PART READING'S, AND ONLY ITS.  Read with the incumbent witness this
+    # container is INCOMPLETE and every palette is SHARED-UNKNOWN -- `shared = True`, the guard live.
+    # So what was released is exactly what the cast was about, and nothing rides along with it.
+    inc_attr = RS.attribution(blob, witness=RS.WITNESS_INCUMBENT)
+    inc = RS.palette_map(blob, attrib=inc_attr)
     assert all(p.shared and p.shared_reason.startswith("SHARED-UNKNOWN") for p in inc.palettes)
 
     # ...and the CONTRAST, or the assertions above would hold on a branch nothing can leave: a
-    # container COMPLETE on records the kit could always read still releases, exactly as it did.
+    # container COMPLETE on records the kit could always read releases under its OWN verdict.
     plain = build_synth_creatureless_container(bindings=_INCUMBENT_COMPLETE_BINDINGS)
     ap = RS.attribution(plain)
     assert ap.complete and not ap.complete_is_novel_dependent and ap.geom_with_so_novel == 0
@@ -2459,6 +2717,8 @@ def test_the_direct_binder_population_is_the_only_thing_include_direct_adds_corp
 
     The POPULATION moved with the reader fix (580 / 649 over 69 direct binders in 17 effects, up from
     316 / 340 / 24 / 12), because ``attribution`` now answers the TRUE binding population by default.
+    It is 579 / 648 since 2026-11-29: one stored entry (ef130 record ``0x29cf8`` entry 6) lies past the
+    effect plugin's six-entry table and binds nothing (``reskin.SO_TABLE_ENTRIES``).
     ★ **The INCUMBENT witness reproduces the old numbers exactly**, and pinning both is what makes
     "the census does not move" a statement about this function's OUTPUT rather than a hope.
     """
@@ -2485,7 +2745,7 @@ def test_the_direct_binder_population_is_the_only_thing_include_direct_adds_corp
         i_direct += len(i1.direct)
         if i1.direct:
             i_effects.add(ef)
-    assert off_n == 580 and on_n == 649
+    assert off_n == 579 and on_n == 648, "649 entries are stored; one is past the plugin's table"
     assert (direct, len(effects)) == (69, 17)
     assert i_off_n == 316 and i_on_n == 340, \
         "THE CONTAINMENT RUNG: the incumbent binding population is byte-for-byte pre-W6b-3"

@@ -126,6 +126,15 @@ def test_loop_warps_detects_field_in_loop():
     assert not _obj._loop_warps(_prop_spec()["entry_bytes"])                     # tag-0-only prop, no loop
 
 
+def test_loop_warps_detects_change_disc_in_loop():
+    # stock 1800's Dagger_Loop ends in ChangeDisc(34580): a warp (disc 2 -> field 1812), so a synthesized
+    # fork must not carry the object as an NPC -- its loop would drop the player into the real game.
+    entry = _mk_entry([(0, opcodes.set_model(133, 50) + opcodes.RETURN),
+                       (1, opcodes.encode(0xAC, 34580) + opcodes.RETURN)])
+    assert _obj._loop_warps(entry)
+    assert not _obj._loop_warps(_obj.carry_bytes(entry, [0]))
+
+
 def test_graft_skips_warp_director_and_records_it():
     skipped = []
     assert _obj.graft_objects(CLEAN, [_director_spec(donor_idx=7)], out_skipped=skipped) == CLEAN  # not carried

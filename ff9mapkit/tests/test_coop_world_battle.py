@@ -205,6 +205,46 @@ def _cam_follow(f):
         ow["cam"] = (cam + d * 1.0 / cn2 * speed / 4096.0) % 360.0
     f._world_load, f._step_overworld = world_load, step_overworld
 
+#: [the settled read's world tick] THE GAME's READ PACE. Every in-game settled read on the world map came at a world tick past the
+#: follow, at or after wb.FOLLOW_DONE_TICK: 17 / 18 / 22 / 24 / 54 / 68 across the s145 benches (.harness-runs/s145). The game
+#: turns ~28 world ticks a wall second and fades the return in from black first. The stand-in turns ONE A FRAME, at whatever
+#: pace the box allows, so Session.world_settle's wall-paced read (3 still samples across 6 frames) landed MID-FOLLOW: at ticks
+#: 9-15 alone, and at 9 in 3 of 5 runs beside a -n 5 co-op load. judge_camera passes any point of the follow before tick 16, and
+#: boot_cold's cold follow (toward Main_Init's facing) caught at tick 9 reads 58.811, 0.048 deg from stock's 4th point: CAM went
+#: green under the fault (the nightly reds 11-02..11-20), and the green solo leg's warm return missed "after 7 of its 7 calls".
+#: So on the stand-in the settled read INSIDE world_leave (the solo leg's returns: RET / CAM / MAP / MUSIC read it) first waits
+#: for the follow's ticks to pass, as the game's reads always did. ONLY there: the T2 and duo legs race a replayed host battle
+#: on the wall (their -I rows), so their settles keep master's timing; their returns are warm, where the stand-in's follow is
+#: stock's own path and an early read lands on it exactly. The bench's read, its judge and their in-game constants are
+#: untouched. ``read_pace`` False: the old early read.
+READ_PACE = bool(doc.get("read_pace", True))
+_PACED = {"depth": 0}
+_world_settle, _world_leave = Session.world_settle, wb.world_leave
+
+def _paced_world_settle(self, *, timeout=None):
+    if not (READ_PACE and _PACED["depth"]):
+        return _world_settle(self, timeout=timeout)
+    t_end = time.time() + (self.WORLD_SETTLE_TIMEOUT if timeout is None else timeout)
+    while time.time() < t_end:
+        self._assert_alive()
+        st = self.channel.state()
+        tick = wb._num(wb._top(st, "ticks")) if st is not None else None
+        if st is not None and (not st.on_world or st.world_x is None or tick is None or tick < 0
+                               or tick >= wb.FOLLOW_DONE_TICK):
+            break
+        time.sleep(0.02)
+    return _world_settle(self, timeout=max(0.0, t_end - time.time()))
+
+def _paced_world_leave(g, **kw):
+    _PACED["depth"] += 1
+    try:
+        return _world_leave(g, **kw)
+    finally:
+        _PACED["depth"] -= 1
+
+Session.world_settle = _paced_world_settle
+wb.world_leave = _paced_world_leave                       # (the scenario's own callers resolve the module global per call)
+
 def _slow_loop(f, ms):
     """[fix3-r2] A LOADED BOX: every stand-in frame costs ``ms`` more wall time -- its virtual clock runs slower against the wall
     (as on a busy -n worker, or the duo's two fakes in one process), which must never move a verdict judged on the wall."""
@@ -2634,6 +2674,9 @@ def test_a_cold_return_at_the_spawn_still_reds_place(tables):
     want = sorted(set(tables["solo_faults"]["boot_cold"]) | {"S145-PLACE"})
     assert r["red"] == want, (r["red"], {c: r["detail"][c] for c in set(r["red"]) ^ set(want)})
     assert "from the landing (want >= 8)" in r["detail"]["S145-PLACE"], r["detail"]["S145-PLACE"]
+    # [the settled read's world tick] CAM reds on the cold camera's SETTLE, read past the follow as in game (the child's READ_PACE),
+    # never on whatever point of the follow a wall-paced read caught (tick 9's lands 0.048 deg from stock's path: green)
+    assert "the follow done, only its settle passes" in r["detail"]["S145-CAM"], r["detail"]["S145-CAM"]
 
 
 # ------------------------------------------------------------------------------------------------ fix1: the tape's place around a battle

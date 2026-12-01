@@ -12,11 +12,23 @@ K4  CITATION DISCIPLINE: every HLE op the CHOREOGRAPHY report names resolves in 
 
 Reads the extracted corpus under ``C:\gd\SCRATCH\summon-format`` and the archived probe logs under
 ``C:\gd\SCRATCH\summon-transplant\logs``.  Prints only structure -- names, offsets, counts, frames.
+
+THE BOARD READS; IT DOES NOT WRITE.  It generates the CHOREOGRAPHY report in memory and holds K4 to
+that text.  The committed ``EF227-CHOREOGRAPHY.md`` is rewritten only by
+
+    py r3_gates.py --write-report
+
+because the report carries one row per archived capture log on the machine that runs this, and
+``w1_gates`` .. ``w4_gates`` all run this board as their no-regression step: writing on every run
+meant five boards each rewrote a committed file from machine-local state.  A plain run says when the
+committed file differs from what it generated (:func:`settle_report`).
 """
 from __future__ import annotations
 
 import collections
+import difflib
 import glob
+import io
 import os
 import re
 import subprocess
@@ -73,7 +85,10 @@ def k0_no_regression():
         lines.append("%-12s exit=%d  %s" % (runner, p.returncode, tail[-1] if tail else "(none)"))
         ok = ok and p.returncode == 0
     total = 0
-    for mod in ("test_tier_r_disasm.py", "test_tier_r_annot.py", "test_summon_inspect.py"):
+    # `test_r3_gates.py` holds this runner to THE BOARD READS; IT DOES NOT WRITE.  It is listed here
+    # because nothing else collects this folder, and a law no run enforces is a wish.
+    for mod in ("test_tier_r_disasm.py", "test_tier_r_annot.py", "test_summon_inspect.py",
+                "test_r3_gates.py"):
         path = os.path.join(_HERE, mod)
         if not os.path.isfile(path):
             lines.append("%s: MISSING" % mod)
@@ -90,7 +105,7 @@ def k0_no_regression():
     lines.append("%d tests pass in total" % total)
     lines.append("R3 IMPORTS tier_r_disasm and tier_r_annot and mutates neither, so every R1/R2")
     lines.append("number above is still produced by R1's and R2's own code.")
-    return gate("K0 no regression (R1+R2 gates, all three test modules)", ok, *lines)
+    return gate("K0 no regression (R1+R2 gates, all four test modules)", ok, *lines)
 
 
 # --------------------------------------------------------------------------- K1
@@ -256,11 +271,43 @@ def k3_census(ops):
     return gate("K3 corpus recovery census", bool(ok), *lines), (rows, s)
 
 
-# --------------------------------------------------------------------------- K4
-def k4_citations(ops, path=REPORT):
+# --------------------------------------------------------------------------- the report
+def settle_report(text: str, write: bool, path: str = REPORT) -> tuple:
+    """What a run does with the report it generated.  Returns ``(state, note)``; ``state`` is
+    ``"written"``, ``"same"`` or ``"differs"``.
+
+    The one place this runner opens a file for writing, and only on ``write`` (``--write-report``).
+    Without it the committed file is compared and left alone.  Line endings are not a difference: a
+    Windows checkout holds the file with CRLF and the generator writes LF.
+    """
+    if write:
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return "written", "wrote %s" % path
     if not os.path.isfile(path):
-        return gate("K4 citation discipline", False, "%s has not been written" % path)
-    text = open(path, "r", encoding="utf-8").read()
+        return "differs", ("%s has not been written -- `py r3_gates.py --write-report` writes it"
+                           % path)
+    with open(path, "r", encoding="utf-8") as fh:
+        old = fh.read()
+    if old == text:
+        return "same", "%s is what this run generates" % os.path.basename(path)
+    ops = difflib.SequenceMatcher(None, old.splitlines(), text.splitlines(),
+                                  autojunk=False).get_opcodes()
+    apart = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag != "equal")
+    return "differs", ("%s differs from what this run generates by %d line(s) and was NOT rewritten "
+                       "(the capture rows follow this machine's archive) -- "
+                       "`py r3_gates.py --write-report` refreshes it"
+                       % (os.path.basename(path), apart))
+
+
+# --------------------------------------------------------------------------- K4
+def k4_citations(ops, path=REPORT, text=None):
+    """``text`` is the report this run generated; without one the committed file is read."""
+    if text is None:
+        if not os.path.isfile(path):
+            return gate("K4 citation discipline", False, "%s has not been written" % path)
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
     cited = set(int(m) for m in re.findall(r"\bop (\d+)\b", text))
     missing = sorted(o for o in cited if o not in ops)
     unnamed = sorted(o for o in cited if o in ops and not ops[o].get("name"))
@@ -285,21 +332,29 @@ def k4_citations(ops, path=REPORT):
 
 
 # --------------------------------------------------------------------------- main
-def main() -> int:
+def main(argv=None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    unknown = [a for a in args if a != "--write-report"]
+    if unknown:
+        print("unknown argument(s): %s   (the one flag is --write-report)" % " ".join(unknown))
+        return 2
     print(__doc__.splitlines()[0])
     ops = A.load_hle_ops()
     k0_no_regression()
     _ok, recs = k1_recovery(ops)
     _ok2, capbits = k2_capture(recs, ops)
     _ok3, (rows, summary) = k3_census(ops)
+    text = None
     if capbits:
         cap, fits, checks, reps = capbits
         sms = [r.machine for r in recs if r.machine]
-        with open(REPORT, "w", encoding="utf-8") as fh:
-            n = S.write_report(fh, EF227, sms, ops, cap, fits, checks, summary,
-                               quotes=S.report_quotes(sms), replicas=reps)
-        print("\nwrote %s (%d quoted stock instructions)" % (REPORT, n))
-    k4_citations(ops)
+        buf = io.StringIO()
+        n = S.write_report(buf, EF227, sms, ops, cap, fits, checks, summary,
+                           quotes=S.report_quotes(sms), replicas=reps)
+        text = buf.getvalue()
+        _state, note = settle_report(text, "--write-report" in args)
+        print("\ngenerated the report in memory (%d quoted stock instructions); %s" % (n, note))
+    k4_citations(ops, text=text)
     print("\n" + "=" * 72)
     if FINDINGS:
         print("FINDINGS (what R3 learned that the record did not say):")

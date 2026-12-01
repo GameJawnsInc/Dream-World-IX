@@ -165,6 +165,13 @@ def test_warp_grants_cross_check():
     assert eblint.lint_warp_grants({30990: src}) == []
 
 
+def test_warp_targets_reads_a_change_disc_destination():
+    # ChangeDisc packs the field into its low 14 bits (disc 1 here): the target is 4005, not the packed word
+    src = edit.add_function(data.blank_field_bytes(), 0, 30, opcodes.encode(0xAC, (1 << 14) | 4005) + opcodes.RETURN)
+    got = eblint.warp_targets(src)
+    assert 4005 in got and (1 << 14) | 4005 not in got
+
+
 def test_warp_targets_reads_literals_only():
     src = edit.add_function(data.blank_field_bytes(), 0, 30, _event.warp(4005) + opcodes.RETURN)
     assert 4005 in eblint.warp_targets(src)

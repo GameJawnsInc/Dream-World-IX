@@ -1,0 +1,193 @@
+r"""``summon-view``'s two halves: CAPTURE a stock summon through the user's own plugin, EXPORT the capture.
+
+* :func:`capture_effect` -- Windows x64, the user's install: stage the plugin (``sfxhost.stage``), read the
+  stock container from ``resources.assets`` (or take an edited one), play it in a throw-away child
+  (``sfxhost.child``), and write ``<run>.ff9cast`` (``sfxhost.capture``). An existing capture of the same
+  container, plugin build, roll and caster is reused.
+* :func:`export_cast` -- any OS, no DLL: read a capture and write ``<run>_cast.glb`` + ``<run>_cast.view.json``.
+
+Everything written is derived from a stock container, so every path goes through
+``summons.export.assert_local_only`` (never the repo, a mod folder or the install). The default folder is
+per-user: ``%LOCALAPPDATA%\ff9mapkit\summon-view\<run>\`` on Windows.
+"""
+from __future__ import annotations
+
+import hashlib
+import struct
+from pathlib import Path
+from typing import Callable, Optional, Tuple
+
+from ... import provision
+from ...sfxhost import capture as CAP
+from .. import export as X
+from . import camera as CAM
+from . import creature as CR
+from . import glb as GLB
+from . import manifest as MAN
+
+__all__ = ["CastError", "run_name", "default_out", "creature_bone_count", "creature_pinned", "camera_only_note",
+           "capture_effect", "export_cast"]
+
+
+class CastError(RuntimeError):
+    """A capture or an export could not be made; the message says why."""
+
+
+def run_name(effect: int, roll: int = 0, caster: str = "player") -> str:
+    return "ef%03d_r%d_%s" % (int(effect), int(roll), caster)
+
+
+def default_out(effect: int, roll: int = 0, caster: str = "player") -> Path:
+    """The per-user folder for one run's capture and cast (outside any repo, mod folder or install)."""
+    return provision._user_dir("summon-view") / run_name(effect, roll, caster)
+
+
+def creature_pinned(plugin_sha256: str) -> bool:
+    """Whether the pinned plugin build has the creature offsets measured (``sfxhost.memory.CREATURE_KEYS``):
+    a build pinned for the camera alone still makes a camera-only cast instead of being refused."""
+    from ... import sfxplugin
+    from ...sfxhost.memory import CREATURE_KEYS
+    host = (sfxplugin.PINNED_BUILDS.get(plugin_sha256) or {}).get("host") or {}
+    return all(k in host for k in CREATURE_KEYS)
+
+
+def remake_command(cap) -> str:
+    """The ``summon-view make`` that captures this run again: its effect, roll, caster and -- for an edited
+    container -- its ``--from`` file (a stock one is re-read from the install)."""
+    m = cap.manifest
+    cmd = "ff9mapkit summon-view make --ef %d" % cap.effect
+    if m.get("roll"):
+        cmd += " --roll %d" % m["roll"]
+    if m.get("caster") not in (None, "player"):
+        cmd += " --caster %s" % m["caster"]
+    src = str(m.get("container_source") or "")
+    if src and not src.lower().endswith("resources.assets"):
+        cmd += ' --from "%s"' % src
+    return cmd
+
+
+def camera_only_note(cap) -> str:
+    """Why a capture holds no creature, and whether capturing again would add one (with the command)."""
+    if (cap.manifest.get("minor") or 0) < 1:
+        return ("camera only: an older capture -- %s captures it again, with the creature if the effect has "
+                "one" % remake_command(cap))
+    if cap.summon is not None and cap.container is None:
+        return "camera only: the capture holds the creature's bones but not its container"
+    if cap.container is not None and creature_bone_count(cap.container) is None:
+        return "camera only: this effect carries no summoned creature the kit can read"
+    if cap.summon is None and not creature_pinned(cap.manifest.get("plugin_sha256") or ""):
+        return "camera only: the plugin build that made it has no measured creature offsets"
+    if cap.summon is None:
+        return ("camera only: the run did not read the creature -- %s captures it again with the creature"
+                % remake_command(cap))
+    return "camera only: the capture read the summon slot but no bones"
+
+
+def creature_bone_count(container: bytes) -> Optional[int]:
+    """The bone count of the container's summoned creature, or None when it has no creature package."""
+    from .. import container as EC
+    try:
+        mp = EC.creature_package(container)
+        return EC.creature_geom(container, mp).bone_count if mp is not None else None
+    except (ValueError, IndexError, KeyError, struct.error):
+        return None
+
+
+def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = None,
+                   container_source: Optional[str] = None, roll: int = 0, caster: str = "player",
+                   timeout: float = 300.0, cache=None, reuse: bool = True, prims: bool = False,
+                   progress: Optional[Callable[[str], None]] = None) -> Tuple[Path, "CAP.Capture", bool]:
+    """Capture ``effect`` -> ``(capture path, capture, reused)``. The capture holds the camera, the
+    creature (when the container has one) and the container itself; ``prims`` also keeps every primitive
+    (the gates). Raises :class:`CastError` (a refusal or a run that did not finish) or
+    ``sfxhost.stage.HostRefused``."""
+    from ... import __version__
+    from ...sfxhost import child, stage
+    say = progress or (lambda msg: None)
+    out = Path(out) if out is not None else default_out(effect, roll, caster)
+    path = X.assert_local_only(out / (run_name(effect, roll, caster) + CAP.SUFFIX), game=game,
+                               default=default_out(effect, roll, caster))
+    say("staging the plugin from %s" % game)
+    staged = stage.stage(game, cache)
+    if container is None:
+        from ..rescore import read_stock_effect
+        say("reading ef%03d from the install" % effect)
+        container, container_source = read_stock_effect(effect, game)
+    sha = hashlib.sha256(container).hexdigest()
+    nb = creature_bone_count(container)
+    if nb is not None and not creature_pinned(staged.sha256):
+        say("this plugin build has no measured creature offsets: capturing the camera only")
+        nb = None
+    if reuse and path.is_file():
+        try:
+            old = CAP.read(path)
+            if CAP.matches(old, container_sha256=sha, plugin_sha256=staged.sha256, roll=roll, caster=caster,
+                           creature=nb if nb is not None else False, prims=prims):
+                say("reusing the capture %s" % path.name)
+                return path, old, True
+        except CAP.CaptureError:
+            pass                                                # unreadable or older schema: capture again
+    say("playing ef%03d through the plugin (roll %d, %s caster)" % (effect, roll, caster))
+    res = child.run(container, effect, staged, roll=roll, caster=caster, timeout=timeout,
+                    progress=lambda f: say("  frame %d" % f), bone_count=nb, keep_prims=prims)
+    if res.get("outcome") != "ok":
+        why = res.get("refused") or "; ".join(res.get("stderr_tail") or []) or "no detail"
+        raise CastError("the plugin run of ef%03d ended %s: %s" % (effect, res.get("outcome"), why))
+    cap = CAP.build(res, container_sha256=sha, container_source=container_source or "?",
+                    kit_version=__version__, container=container, bone_count=nb)
+    chk = cap.manifest["self_checks"]["f13_next_row"]
+    if chk["of"] and chk["agree"] != chk["of"]:
+        raise CastError("the capture's camera fails its self-check (%d of %d frames' camera floats match the "
+                        "next frame's view matrix): the pinned offsets do not describe this run"
+                        % (chk["agree"], chk["of"]))
+    CAP.write(cap, path)
+    say("wrote %s" % path)
+    return path, cap, False
+
+
+def export_cast(capture_path, *, out=None, game=None) -> dict:
+    """Write the cast ``.glb`` and its ``.view.json`` from a capture. Returns what was written. ``game`` is
+    an install the output must also stay out of (the one a command was pointed at)."""
+    cap_path = Path(capture_path)
+    try:
+        cap = CAP.read(cap_path)
+    except (OSError, CAP.CaptureError) as e:
+        raise CastError(str(e)) from e
+    stem = cap_path.name[: -len(CAP.SUFFIX)] if cap_path.name.endswith(CAP.SUFFIX) else cap_path.stem
+    out = Path(out) if out is not None else cap_path.parent
+    safe = default_out(cap.effect, cap.manifest.get("roll") or 0, cap.manifest.get("caster") or "player")
+    glb_path = X.assert_local_only(out / (stem + "_cast.glb"), game=game, default=safe)
+    view_path = X.assert_local_only(out / (stem + "_cast" + MAN.SUFFIX), game=game, default=safe)
+    keys, notes = CAM.camera_track(cap.camera)
+    if not keys:
+        raise CastError("the capture has no usable camera frame")
+    part, vis, creature = None, {}, None
+    if cap.summon is not None and cap.container is not None and cap.bone_count:
+        try:
+            model, tex_notes, mesh_count = CR.creature_model(cap.container, cap.effect)
+            track = CR.bake(cap, [k.frame for k in keys], model)
+        except (ValueError, IndexError, KeyError, struct.error) as e:
+            raise CastError("the capture's creature could not be written: %s -- %s --recapture makes a new "
+                            "capture" % (e, remake_command(cap))) from e
+        part = CR.attach(model, track)
+        notes = notes + tex_notes + track.notes
+        vis = CR.visibility(track, mesh_count)
+        creature = {"flight_node": CR.FLIGHT_NODE, "bones": cap.bone_count, "meshes": mesh_count,
+                    "drawn_frames": sum(track.shown)}
+    else:
+        notes = notes + [camera_only_note(cap)]
+    gltf, blob = GLB.cast_document(keys, effect=cap.effect, creature=part)
+    GLB.write(gltf, blob, glb_path)
+    m = cap.manifest
+    extra = {}
+    if creature is not None:
+        extra["creature"] = creature
+        extra["mesh_visibility"] = {gltf["nodes"][part.meshes[mi]]["name"]: runs for mi, runs in sorted(vis.items())}
+    doc = MAN.make(effect=cap.effect, glb=glb_path.name, frame_start=keys[0].frame, frame_end=keys[-1].frame,
+                   camera_node=GLB.CAMERA_NODE, notes=notes, roll=m.get("roll"), caster=m.get("caster"),
+                   container_sha256=m.get("container_sha256"), plugin_sha256=m.get("plugin_sha256"),
+                   capture=cap_path.name, **extra)
+    view_path.write_text(MAN.dumps(doc), encoding="utf-8", newline="\n")
+    return {"glb": glb_path, "view": view_path, "frames": (keys[0].frame, keys[-1].frame), "keys": len(keys),
+            "notes": notes, "self_checks": m.get("self_checks", {}), "effect": cap.effect,
+            "creature": creature, "mesh_visibility": extra.get("mesh_visibility", {})}

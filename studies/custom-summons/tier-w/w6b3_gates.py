@@ -77,6 +77,7 @@ sys.path.insert(0, _HERE)
 
 import reskin as RS                                              # noqa: E402  (sets up sys.path)
 import summon_camera as W                                        # noqa: E402
+from ff9mapkit.summons import part_order as PO                   # noqa: E402
 from ff9mapkit.summons import repaint as RP                      # noqa: E402
 from ff9mapkit.summons import texture as KT                      # noqa: E402
 from ff9mapkit.summons import depth_attribution as DA            # noqa: E402
@@ -224,18 +225,31 @@ PIN = {
     #   false_private   5  ->  0    THE INVERSION: the reader fix repaired all five, by name.
     #   unknown_gains  83  ->  0    ...and the 0-binder branch's blindness with them.
     #   n_private     107  -> 148 / n_shared 87 -> 129 / n_unknown 2,600 -> 2,395
-    "false_private": 0, "n_private": 148, "n_shared": 129, "n_unknown": 2395,
-    #: the 301 are UNCHANGED as a bucket; the 122 are the NEW guarded variant (A1) -- `complete`
-    #: flipped on their containers, but only BECAUSE of records first readable at W6b-3, so
-    #: `acknowledge_shared` stays ARMED and the release is measured rather than taken.
-    "n_unbound_complete": 301, "n_unbound_complete_novel_guarded": 122,
+    #
+    # ★ 2026-11-29, ONE PALETTE: n_private 148 -> 147, n_unknown 2,395 -> 2,396.  The effect plugin's
+    # binding table holds six entries (`SO-ORDER.md` section 5.4), so the seventh entry of ef130 record
+    # 0x29cf8 binds nothing and `reskin.attribution` no longer hands it out.  The one palette only it
+    # names, `pal.s0.x112_y244.e16`, read DERIVED PRIVATE on a binding no draw goes through; it reads
+    # SHARED-UNKNOWN now.  That is a SIXTH false PRIVATE verdict, of a kind this board's walker could
+    # not see: the bytes name the palette, and the draw does not use them.
+    "false_private": 0, "n_private": 147, "n_shared": 129, "n_unknown": 2396,
+    #: the palettes a record names ONLY at an entry past the plugin's table: named by the bytes, bound
+    #: by nothing.  The kit's verdict and this board's own walker disagree on exactly these, by design.
+    "named_past_table": ["ef130 pal.s0.x112_y244.e16"],
+    #: the 301 are UNCHANGED as a bucket; the 122 are the NOVEL-DEPENDENT variant (A1) -- `complete`
+    #: flipped on their containers, but only BECAUSE of records first readable at W6b-3.  W6b-3i
+    #: held `acknowledge_shared` ARMED on them (the release measured, not taken); it was RELEASED
+    #: 2026-11-28 on a cast.  This board counts the BUCKET, which did not move: the obligation is
+    #: `w6b3i_gates` I2's to pin.
+    "n_unbound_complete": 301, "n_unbound_complete_novel_dependent": 122,
     "unknown_gains": 0, "complete_flips": 19,
     "complete_flip_names": [58, 94, 154, 155, 179, 186, 237, 261, 290, 300, 382, 390, 415, 424,
                             431, 432, 438, 439, 490],
     #: the 83 that gained a named binder, split under BOTH predicates -- (PRIVATE, SHARED).  The
     #: GEOM-model split is what SHIPS (the reason string's own noun); the SLOT split is printed beside
     #: it because the two differ, which is exactly why the dedupe is a law and not a tidy-up.
-    "unknown_gain_split_geom": (46, 37), "unknown_gain_split_slot": (43, 40),
+    #: (46, 37) and (43, 40) until 2026-11-29: the 83rd, ef130's, is no longer bound at all.
+    "unknown_gain_split_geom": (45, 37), "unknown_gain_split_slot": (42, 40),
     #: THE DEDUPE LAW's two populations: 3 where counting slots would flip the VERDICT, 2 where it
     #: would only mis-state the printed COUNT.
     "self_shared_verdict": 3, "self_shared_count_only": 2,
@@ -1720,6 +1734,7 @@ def g7_deflation(D: Data) -> None:
     n_priv = n_shared = n_unknown = n_unbound = n_guard = 0
     false_priv = []
     gains = 0
+    named_past, kit_past = [], []
     flips = []
     self_shared, count_only = [], []
     split_geom = {"priv": 0, "shared": 0}
@@ -1734,18 +1749,31 @@ def g7_deflation(D: Data) -> None:
             continue
         if a_all.complete and not a_inc.complete:
             flips.append(ef)
+        # ★ THE WALKER READS WHAT THE RECORD STORES; THE TABLE'S END IS THE MEASUREMENT'S.  An entry
+        # at index `PO.TABLE_ENTRIES` or above is named by the bytes and reached by no part byte
+        # (`so_order_gates` O3 re-derives that from the plugin run).  It is booked apart here, so the
+        # INVERTED pins below keep meaning "the kit and the bytes agree on every entry a draw can use".
         extra: Dict[tuple, set] = defaultdict(set)
+        past: Dict[tuple, set] = defaultdict(set)
         for r in by_ef.get(ef, ()):
-            for tp, cw in _iv(blob, r):
+            for k, (tp, cw) in enumerate(_iv(blob, r)):
                 if dec(tp)[2] == 15 or not cw:
                     continue
-                extra[(RS.clut_word_xy(cw), 16 if dec(tp)[2] == 4 else 256)].add(r["geom"])
+                key = (RS.clut_word_xy(cw), 16 if dec(tp)[2] == 4 else 256)
+                (extra if k < PO.TABLE_ENTRIES else past)[key].add(r["geom"])
+        kit_past += ["ef%03d %#x entry %d" % (ef, b.record_at, b.slot) for b in a_all.past_table]
         old = {q.name: q for q in pm_inc.palettes}
         for pal in pm.palettes:
             if pal.slot < 0:
                 continue
             add = extra.get((pal.vram, pal.entries), set()) - set(pal.binders or ())
             rsn = pal.shared_reason
+            if past.get((pal.vram, pal.entries)) and not extra.get((pal.vram, pal.entries)):
+                named_past.append("ef%03d %s" % (ef, pal.name))
+                chk("ef%03d %s: named only past the table, so UNBOUND, and the reason says so"
+                    % (ef, pal.name),
+                    (pal.binders or (), "NAMED WITHOUT BEING BOUND" in rsn, rsn.startswith("DERIVED")),
+                    ((), True, False))
             if rsn.startswith("DERIVED PRIVATE"):
                 n_priv += 1
                 if add:
@@ -1776,12 +1804,15 @@ def g7_deflation(D: Data) -> None:
     chk("palettes the kit calls DERIVED SHARED", n_shared, PIN["n_shared"])
     chk("palettes the kit calls SHARED-UNKNOWN", n_unknown, PIN["n_unknown"])
     chk("palettes UNBOUND at COMPLETE so-coverage", n_unbound, PIN["n_unbound_complete"])
-    chk("... and UNBOUND at a NOVEL-DEPENDENT completeness (guard still ARMED)", n_guard,
-        PIN["n_unbound_complete_novel_guarded"])
+    chk("... and UNBOUND at a NOVEL-DEPENDENT completeness (its own bucket; released 2026-11-28)", n_guard,
+        PIN["n_unbound_complete_novel_dependent"])
     chk("** FALSE PRIVATE (INVERTED: the reader fix repaired all five)", len(false_priv),
         PIN["false_private"])
     chk("SHARED-UNKNOWN palettes a dropped record would give a named binder (INVERTED)", gains,
         PIN["unknown_gains"])
+    chk("palettes a record names ONLY past the plugin's table, by name", named_past,
+        PIN["named_past_table"])
+    chk("... and the kit files exactly one entry apart for them", kit_past, ["ef130 0x29cf8 entry 6"])
     chk("containers whose `complete` flips on the multi-part reader", len(flips),
         PIN["complete_flips"])
     chk("... by name", sorted(flips), PIN["complete_flip_names"])
@@ -1818,8 +1849,9 @@ def g7_deflation(D: Data) -> None:
           " `acknowledge_shared` on all %d -- 24x the population of the 5 false PRIVATE the fix"
           " exists to repair, and moving in the PERMISSIVE direction.  So the kit ships the"
           " NOVEL-DEPENDENT verdict variant instead: the completeness is HONEST (the denominator is"
-          " the bytes'), the guard stays ARMED, and the release is measured and NOT taken pending"
-          " owner ratification."
+          " the bytes') and the class keeps its own name.  W6b-3i held the guard ARMED on it, the"
+          " release measured and not taken; it was TAKEN 2026-11-28, on a cast of one of the palettes"
+          " and a headless sweep of all of them, at the owner's word (PLAN.md, the W6b-3i bullet)."
           % (len(flips), ", ".join("ef%03d" % e for e in sorted(flips)), n_guard, n_guard))
 
 

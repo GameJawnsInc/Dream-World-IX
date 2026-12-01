@@ -1317,6 +1317,10 @@ def _walkmesh_verify(path: str) -> int:
         print(line)
         extra = f", {len(rep['degenerate'])} degenerate tri(s)" if rep["degenerate"] else ""
         print(f"  {rep['tris']} tris, {rep['verts']} verts, {rep['seams']} cross-floor seam(s){extra}")
+        at = rep.get("attributes") or {}
+        if any(at.values()):
+            print(f"  triangle attributes: {at.get('alt_footstep', 0)} alternate footstep, "
+                  f"{at.get('closed_to_player', 0)} closed to the player, {at.get('closed_to_npcs', 0)} closed to NPCs")
         for ln in _floor_table_lines(rep.get("floor_table") or [], rep.get("floor_major")):
             print(ln)
         if rep.get("bounds"):
@@ -2809,6 +2813,86 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_summon_view(args: argparse.Namespace) -> int:
+    """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb.
+    VIEWING ONLY and LOCAL-ONLY (studies/summon-viewing-export/PLAN.md; summons/view/cast.py)."""
+    from pathlib import Path
+
+    from .summons.view import cast
+    from .sfxhost import stage
+
+    def say(msg):
+        print("summon-view: " + msg, flush=True)
+
+    action = args.action
+    out = Path(args.out) if args.out else None
+    cap_path = Path(args.capture) if getattr(args, "capture", None) else None
+    game = getattr(args, "game", None)                     # export: an install named is still kept out of
+    try:
+        if action in ("capture", "make"):
+            if args.ef is None:
+                print("summon-view %s needs --ef N (the effect id, e.g. 227 for Bahamut)" % action, file=sys.stderr)
+                return 2
+            from . import config
+            try:
+                game = config.find_game_path(game)
+            except config.ConfigError as e:
+                print(str(e), file=sys.stderr)
+                return 2
+            container = source = None
+            if args.from_file:
+                container = Path(args.from_file).read_bytes()
+                source = str(args.from_file)
+            cap_path, cap, reused = cast.capture_effect(
+                args.ef, game=game, out=out, container=container, container_source=source, roll=args.roll,
+                caster=args.caster, timeout=args.timeout, reuse=not args.recapture, progress=say)
+            run = cap.manifest["run"]
+            chk = cap.manifest["self_checks"]["f13_next_row"]
+            print("captured ef%03d -> %s (%s)" % (cap.effect, cap_path, "reused" if reused else "new"))
+            print("  %s frames, primitives on frames %s, camera self-check %d/%d"
+                  % (run.get("frames"), run.get("prim_frames"), chk["agree"], chk["of"]))
+            if action == "capture":
+                return 0
+            out = out or cap_path.parent
+        elif action == "export":
+            if cap_path is None:
+                if args.ef is None:
+                    print("summon-view export needs --capture FILE (or --ef N to export its default capture)",
+                          file=sys.stderr)
+                    return 2
+                base = out or cast.default_out(args.ef, args.roll, args.caster)
+                cap_path = base / (cast.run_name(args.ef, args.roll, args.caster) + ".ff9cast")
+            if not cap_path.is_file():
+                print("no capture at %s -- make one first: ff9mapkit summon-view capture --ef N" % cap_path,
+                      file=sys.stderr)
+                return 2
+        say("writing the cast .glb")
+        res = cast.export_cast(cap_path, out=out, game=game)
+    except stage.HostRefused as e:
+        print("summon-view refused: %s" % e, file=sys.stderr)
+        return 2
+    except cast.CastError as e:
+        print("summon-view: %s" % e, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, RuntimeError) as e:
+        print("summon-view: %s" % e, file=sys.stderr)
+        return 2
+    print("exported ef%03d's cast -> %s" % (res["effect"], res["glb"]))
+    print("  camera on frames %d-%d (%d keys, 15 per second); Blender setup in %s"
+          % (res["frames"][0], res["frames"][1], res["keys"], res["view"].name))
+    cre = res.get("creature")
+    if cre:
+        print("  creature: %d bones, %d meshes, drawn on %d frames%s"
+              % (cre["bones"], cre["meshes"], cre["drawn_frames"],
+                 "; %d mesh(es) hidden on some frames" % len(res["mesh_visibility"]) if res["mesh_visibility"] else ""))
+    for n in res["notes"]:
+        print("  ! " + n)
+    print("VIEW ONLY: the kit's importers refuse this file. LOCAL-ONLY: it is derived from a stock summon.")
+    print("Open in Blender with the FF9 Map Kit add-on: Summon Cast > Import Cast (sets 15 fps, the frame "
+          "range and 320x240 first).")
+    return 0
+
+
 def _summon_lanes():
     from .summons.deploy import LANES
     return LANES
@@ -3034,7 +3118,7 @@ _SUMMON_EDIT_ACTIONS = ("scaffold", "plan", "build", "verify", "deploy", "revert
 #: that does not.
 _SUMMON_ART_LANES = ("indexed", "rgba", "direct15", "paint")
 #: ...and `--readership`'s, likewise literal and PINNED EQUAL to `repaint.READINGS` by a test.
-_SUMMON_READINGS = ("effective", "bound")
+_SUMMON_READINGS = ("effective", "single-part", "bound")
 
 
 class _SummonEditUsage(Exception):
@@ -3158,6 +3242,36 @@ def _summon_edit_effect(args, suffix: str, table: str) -> int:
                                % (path, e))
 
 
+#: the folder a ``deploy --dry-run`` stages into, under the staging root it was pointed at
+_SUMMON_EDIT_DRY_RUN_DIR = "dry-run"
+
+
+def _summon_edit_dry_run_root(staging_root):
+    """The staging root of a REHEARSAL: ``<staging root>/dry-run``, a whole tree of its own.
+
+    THE REHEARSAL LAW: a dry run writes nothing into the record of a real deploy.  The staging root
+    holds the one script that can undo a live override (``revert`` looks for it by name, there) and
+    the manifest ``verify`` reads.  A dry run that staged into that same root rewrote both, baked to
+    its own mirror -- so after "deploy, then rehearse a variant", a bare ``revert`` deleted the mirror,
+    reported the revert complete, and left the override live with nothing on disc that could undo it.
+
+    So the rehearsal is given its OWN staging root one level down, and everything it writes -- the
+    mirror (``mod/``), the ledger revert, the plan scripts, the manifest, the previews, the backups --
+    lands there by construction rather than by a list of file names somebody has to keep complete.
+    ``revert --out <that root>`` rehearses the revert; a bare ``revert`` never sees it.
+    """
+    from pathlib import Path
+    return Path(staging_root) / _SUMMON_EDIT_DRY_RUN_DIR
+
+
+def _summon_edit_dry_run_note(verb: str, spec, rehearsal_root) -> None:
+    """What a dry run prints after its paths: where it went, what it left alone, how to rehearse on."""
+    print("    This rehearsal has its own staging root, %s -- the root above it (a live deploy's "
+          "revert script and manifest, if any) was not written to." % rehearsal_root)
+    print("    To rehearse the revert too:  ff9mapkit %s revert %s --out %s"
+          % (verb, spec, rehearsal_root))
+
+
 def _summon_edit_revert(script, args, what: str) -> int:
     """Run a ledger-emitted revert script.
 
@@ -3186,6 +3300,10 @@ def _summon_edit_revert(script, args, what: str) -> int:
               "  `deploy` writes one the moment it touches a mod folder.  A `build` only stages into "
               "a local tree and has nothing to undo in a mod folder -- delete the staging root "
               "instead." % script, file=sys.stderr)
+        rehearsal = _summon_edit_dry_run_root(script.parent)
+        if (rehearsal / script.name).is_file():
+            print("  A dry-run rehearsal is staged at %s and touched no mod folder.  To rehearse ITS "
+                  "revert, pass --out %s." % (rehearsal, rehearsal), file=sys.stderr)
         return 2
     from . import config
     explicit = bool(getattr(args, "root", None)) or \
@@ -3226,6 +3344,20 @@ def _summon_reskin_spec_lanes(path) -> tuple:
             return _summon_reskin_lanes(tomllib.load(fh))
     except (OSError, ValueError):
         return (True, False)
+
+
+def _summon_edit_drift_from(e: Exception, args: argparse.Namespace) -> Exception:
+    """A drift refusal about a ``--from`` FILE, restated as one.
+
+    The shared guard words its refusal for the install ("in this install", "the install changed").
+    Only the CLI knows the bytes were a file's, so it restates the refusal here -- and a file that is
+    another lever's staged build is how two levers share one container, which is the way on that the
+    restated message names (`rescore.StockDriftError.supplied_from`)."""
+    from .summons import rescore as _rs
+    src = getattr(args, "from_path", None)
+    if src and isinstance(e, _rs.StockDriftError):
+        return e.supplied_from(src)
+    return e
 
 
 def _cmd_summon_reskin(args: argparse.Namespace) -> int:
@@ -3279,6 +3411,24 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 "the row carries.")
         # the reading governs which scenery cells resolve; `scaffold` (the CLUT lane's) and `revert`
         # (the ledger's own script) resolve none, so the flag would do nothing there -- say so.
+        # `--clut-only` builds the recolour ALONE (the paint lane's two-step exports from it).  It is
+        # a build-side flag: a deploy of half a spec would stage under the other lane's root, where
+        # this spec's own `revert` does not look.
+        if getattr(args, "clut_only", False) and args.action not in ("plan", "build", "verify"):
+            raise _SummonEditUsage("--clut-only builds the recolour ALONE, for `export-art --from` on "
+                                   "the paint lane's two-step.  It goes on plan, build and verify, "
+                                   "not on `%s`" % args.action)
+        # `--brief` shortens the REPORT of the sub-verbs that print one; the others print none, and
+        # a flag that does nothing must say so rather than be ignored.
+        brief = bool(getattr(args, "brief", False))
+        if brief and args.action not in ("plan", "build", "verify", "deploy"):
+            raise _SummonEditUsage("--brief shortens the report plan, build, verify and deploy "
+                                   "print (the rows that are ON and the self-check).  `%s` prints "
+                                   "no such report" % args.action)
+        if getattr(args, "append_spec", None) and args.action != "export-art":
+            raise _SummonEditUsage("--spec is export-art's: it appends the export's rows to an "
+                                   "existing spec.  `%s` takes its spec as the positional argument"
+                                   % args.action)
         if getattr(args, "readership", None) and args.action in ("scaffold", "revert"):
             raise _SummonEditUsage("--readership has nothing to govern on `%s` -- it chooses which "
                                    "scenery cells resolve, for export-art and the building "
@@ -3301,6 +3451,13 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             return _summon_edit_emit_spec(text, args.out, args.force, "reskin")
 
         if args.action == "export-art":
+            append_spec = getattr(args, "append_spec", None)
+            if args.ef is None and append_spec:
+                # --spec names the effect too: the rows go into THAT spec, so its effect is the one
+                try:
+                    args.ef = int(rp.load_spec(append_spec)["reskin"]["effect"])
+                except OSError:
+                    raise _SummonEditUsage("--spec: no spec at %s" % append_spec)
             if args.ef is None:
                 raise _SummonEditUsage("`export-art` needs --ef N (the stock effect id to read)")
             if args.from_path:
@@ -3312,16 +3469,23 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                                 overlays=not args.no_coverage,
                                 displacement_ack=getattr(args, "ack_displacement", False),
                                 channels=rp.reading_channels(reading, "--readership"),
-                                drawn_depth=getattr(args, "ack_drawn_depth", False))
-            print("ef%03d  %d page(s) exported -- lane %s" % (args.ef, len(man["parts"]),
-                                                              man["lane"]))
+                                drawn_depth=getattr(args, "ack_drawn_depth", False),
+                                append_to=append_spec)
+            # THE COUNT IS WHAT WAS WRITTEN.  It used to be the creature pages alone, so a container
+            # with no creature package said "0 page(s) exported" beside every scenery cell it wrote.
+            n_parts, n_cells = len(man["parts"]), len(man["scenery"])
+            print("ef%03d  %d page(s) exported (%d creature, %d scenery cell(s)) -- lane %s"
+                  % (args.ef, n_parts + n_cells, n_parts, n_cells, man["lane"]))
             print("  source        : %s" % man["source"])
             print("  readership    : %s" % (
                 "%s -- the cell the hardware SAMPLES (MODEL %s), the default"
                 % (reading, rp.DISPLACEMENT_MODEL) if reading == rp.DEFAULT_READING else
                 "%s -- the cell each record BINDS; the gain half DECLINED, and the scaffold says so "
                 "in [reskin]" % reading))
-            print("  stock sha256  : %s  (the drift guard the pack re-reads)" % man["stock_sha256"])
+            # `--from` bytes are a file's -- on the paint lane's two-step, a staged recolour -- and
+            # are not called stock (`rescore.source_labels`)
+            print("  %-14s: %s  (the drift guard the pack re-reads)"
+                  % ("source sha256" if args.from_path else "stock sha256", man["stock_sha256"]))
             print("  out           : %s" % man["out_dir"])
             for e in man["parts"]:
                 cov = ("%d/%d sampled (%.1f%%), %d interior hole(s)"
@@ -3332,6 +3496,18 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                        "coverage UNAVAILABLE (%s)" % e["coverage_reason"])
                 print("    %-12s %#08x %dx%d  %s" % (e["name"], e["page_offset"], e["wh"][0],
                                                      e["wh"][1], cov))
+            # The scenery rows are not listed here (a container can hold dozens, each with its own
+            # guards and disclosures): the line says how many there are and where to read them.
+            if n_cells or man["refused"] or man.get("scenery_error"):
+                print("  scenery       : %d cell(s) exported, %d refused -- each row, its guards and "
+                      "every refusal by name are in %s"
+                      % (n_cells, len(man["refused"]), rp.SCAFFOLD_NAME))
+            if man.get("scenery_error"):
+                print("  ** %s" % man["scenery_error"])
+            if man.get("appended"):
+                print("  --spec        : appended %d row(s) to %s -- every one `enabled = false`, "
+                      "each `source` relative to that file"
+                      % (man["appended"]["rows"], man["appended"]["spec"]))
             tx = man.get("texanim") or {}
             if tx.get("armed"):
                 print()
@@ -3382,6 +3558,20 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         blob = Path(args.from_path).read_bytes() if args.from_path else None
         spec = rp.load_spec(spec_path)        # accepts target-only, texel-only, or both
         has_clut, has_texel = _summon_reskin_lanes(spec)
+        # --clut-only: this spec's [[reskin.target]] rows and NONE of its texel rows -- the bytes a
+        # two-step paint export has to come out of.  It stages under its OWN root, `<stage>/clut-only`,
+        # so it can never replace the full build staged beside it.
+        clut_only = bool(getattr(args, "clut_only", False))
+        out_root = args.out or None
+        if clut_only:
+            if not has_clut:
+                raise _SummonEditUsage("--clut-only: %s declares no [[reskin.target]] -- there is no "
+                                       "recolour to build alone" % spec_path)
+            spec = dict(spec, reskin={k: v for k, v in spec["reskin"].items()
+                                      if k not in ("texel", rp.READING_KEY)})
+            has_texel = False
+            out_root = str(Path(args.out or rk.staging_root(int(spec["reskin"]["effect"])))
+                           / "clut-only")
         # --readership on a BUILDING sub-verb is a CHECK against the spec, never an override (every
         # sub-verb rebuilds from the spec); `rp.build` refuses a mismatch.  On a CLUT-only spec it
         # governs nothing, and a flag that does nothing must say so rather than be ignored.
@@ -3404,28 +3594,33 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                 print("\n  VERIFY: FAIL")
                 return 1
 
-        b = bt = None
-        if has_clut:
-            b = rk.build(spec, spec_path, getattr(args, "game", None), blob=blob)
-            b.check = rk.self_check(b)
-            print("\n".join(rk.describe(b)))
-            print("\n".join(rk.check_lines(b)))
-        if has_texel:
-            if b is not None:
-                print("\n  COMPOSING -- the texel lever splices into the recolour's own patched bytes,")
-                print("  so this is ONE container carrying both levers, with one ledger and one revert.")
-            bt = rp.build(spec, spec_path, getattr(args, "game", None),
-                          # reuse the CLUT lane's already-read stock bytes rather than reading the
-                          # install a second time for the same container
-                          blob=(b.orig if b is not None else blob),
-                          base=(b.patched if b is not None else None),
-                          base_label=("composed on this spec's own [[reskin.target]] rows (%d CLUT "
-                                      "bytes)" % len(b.check.changed)) if b is not None else "",
-                          channels=reading_ch)
-            bt.check = rp.self_check(bt)
-            print("")
-            print("\n".join(rp.describe(bt)))
-            print("\n".join(rp.check_lines(bt)))
+        # ONE implementation of "what a [reskin] spec builds" (`rp.build_spec`).  The camera lane's
+        # `[rescore.orthogonality] compose = true` rebuilds a reskin through the same call, so what
+        # it composes onto is, by construction, what this verb stages.  Each lever's report prints as
+        # that lever finishes, so a texel refusal still arrives under the recolour's own report.
+        def _report(kind, built):
+            if brief:
+                # the same build, read for one question: what did the edit do, and did it pass
+                if kind != "clut":
+                    print("")
+                print("\n".join((rk if kind == "clut" else rp).brief_lines(built)))
+                return
+            if kind == "clut":
+                print("\n".join(rk.describe(built)))
+                print("\n".join(rk.check_lines(built)))
+                if has_texel:
+                    print("\n  COMPOSING -- the texel lever splices into the recolour's own patched "
+                          "bytes,")
+                    print("  so this is ONE container carrying both levers, with one ledger and one "
+                          "revert.")
+            else:
+                print("")
+                print("\n".join(rp.describe(built)))
+                print("\n".join(rp.check_lines(built)))
+
+        sb = rp.build_spec(spec, spec_path, getattr(args, "game", None), blob=blob,
+                           channels=reading_ch, report=_report)
+        b, bt = sb.clut, sb.texel
 
         # The lane that OWNS the artifact: with both levers live the repaint's `patched` IS the
         # composed container, so it stages and verifies and the recolour never writes a second file.
@@ -3438,7 +3633,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
 
         if args.action == "plan":
             if args.previews:
-                root = Path(args.out or lane.staging_root(art.effect))
+                root = Path(out_root or lane.staging_root(art.effect))
                 files = []
                 if b is not None:
                     files += rk.render_previews(b, root / "previews")
@@ -3452,7 +3647,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
             return 0 if ok else 1
 
         if args.action == "verify":
-            res = lane.verify(art, root=args.out or None)
+            res = lane.verify(art, root=out_root)
             print("")
             for line in res["lines"]:
                 print("  %s" % line)
@@ -3466,16 +3661,24 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
+        # a spec with both tables stages through the repaint lane, which is handed the recolour so
+        # its previews are staged too (a palette with no texel row has no other)
+        both = {"clut": b} if (bt is not None and b is not None) else {}
         if args.action == "build":
-            out = lane.stage(art, root=args.out or None, game_root=game_root,
-                             previews=not args.no_previews)
+            out = lane.stage(art, root=out_root, game_root=game_root,
+                             previews=not args.no_previews, **both)
             print("\n  STAGED")
         else:                                                    # deploy
             root = Path(args.out or lane.staging_root(art.effect))
-            mod_root = (root / "dry-run-mod") if args.dry_run else _summon_edit_mod_root(args)
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                root = _summon_edit_dry_run_root(root)
+                mod_root = root / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
             out = lane.stage(art, root=root, game_root=game_root, allow_install=not args.dry_run,
                              previews=not args.no_previews, mod_root=mod_root,
-                             refuse_modfilelist=True)
+                             refuse_modfilelist=True, **both)
             print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
                               if args.dry_run else "DEPLOYED"))
         for k, v in out.items():
@@ -3489,6 +3692,15 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
                     print("    %-22s %s" % (k, v2))
             else:
                 print("    %-22s %s" % (k, v))
+        if clut_only:
+            print("    CLUT-ONLY: the recolour alone -- every [[reskin.texel]] row of %s left out."
+                  % Path(str(spec_path)).name)
+            print("    For the paint lane's two-step, export the art from it, paint that, and build "
+                  "the spec as it stands:")
+            print("      ff9mapkit summon-reskin export-art --ef %d --art-lane paint --from %s "
+                  "--out <art dir>" % (art.effect, out["container"]))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-reskin", spec_path, root)
         if args.action == "deploy" and not args.dry_run:
             print("    SFX.Play re-reads the container and wipes the texture cache on every cast, so "
                   "the edit is live on the NEXT cast -- no relaunch, no reload."
@@ -3500,6 +3712,7 @@ def _cmd_summon_reskin(args: argparse.Namespace) -> int:
         # the paragraph the author is meant to read.  The CLASS is named alongside the message
         # because `ValueError`/`OSError` are in the net for spec and IO problems, and an unexpected
         # one of those must stay distinguishable from a gate that deliberately said no.
+        e = _summon_edit_drift_from(e, args)
         print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
               file=sys.stderr)
         return 2
@@ -3551,7 +3764,7 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
         if args.action == "revert":
             ef = _summon_edit_effect(args, "rescore", "rescore")
             work = Path(args.out or rs.staging_root(ef))
-            return _summon_edit_revert(work / ("revert_summon_camera_%d.py" % ef),
+            return _summon_edit_revert(work / ("%s_%d.py" % (rs.DEPLOY_REVERT_PREFIX, ef)),
                                        args, "summon-rescore")
 
         spec_path = _summon_edit_spec_path(args, "rescore")
@@ -3580,21 +3793,33 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
             return 1
 
         if args.action == "build":
+            # A build stages a LOCAL tree, and its revert undoes that tree.  It is written under its
+            # own name because this staging root is also where a live deploy's revert script lives
+            # and where `revert` looks for it: under the one name, a build after a deploy replaced
+            # the only script that could undo the live override.
             out = rs.stage(b, mod_root=os.path.join(args.out, "mod") if args.out else None,
-                           work_dir=args.out or None, game_root=game_root)
+                           work_dir=args.out or None, game_root=game_root,
+                           revert_prefix=rs.STAGED_REVERT_PREFIX)
             print("\n  STAGED")
         else:                                                    # deploy
             # The work dir is passed EXPLICITLY on this path.  `stage` derives its default from the
             # resolved mod root's parent, which on a deploy is a directory inside the game install --
             # backups and the revert script must never land there.
             work = Path(args.out or rs.staging_root(b.effect))
-            mod_root = (work / "dry-run-mod") if args.dry_run else _summon_edit_mod_root(args)
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                work = _summon_edit_dry_run_root(work)
+                mod_root = work / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
             out = rs.stage(b, mod_root=mod_root, work_dir=work, game_root=game_root,
                            allow_install=not args.dry_run, refuse_modfilelist=True)
             print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
                               if args.dry_run else "DEPLOYED"))
         for k, v in out.items():
             print("    %-22s %s" % (k, v))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-rescore", spec_path, work)
         if not out["modfilelist_present"]:
             print("    (no ModFileList.txt in this mod folder -- correct: one must never be CREATED, "
                   "or every OTHER file in the folder becomes invisible at a stroke)")
@@ -3604,6 +3829,115 @@ def _cmd_summon_rescore(args: argparse.Namespace) -> int:
         # the paragraph the author is meant to read.  The CLASS is named alongside the message
         # because `ValueError`/`OSError` are in the net for spec and IO problems, and an unexpected
         # one of those must stay distinguishable from a gate that deliberately said no.
+        e = _summon_edit_drift_from(e, args)
+        print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
+              file=sys.stderr)
+        return 2
+
+
+def _cmd_summon_retime(args: argparse.Namespace) -> int:
+    """Make one PHASE of a stock summon's cinematic longer or shorter, in place.
+
+    The third container-edit lane, on the same ladder as `summon-reskin` and `summon-rescore`:
+    `clocks` reads (which phases could be retimed, and what stops the others), `scaffold` emits a
+    guarded identity spec for one phase, `plan` builds in memory and prints every gate, `build`
+    stages, `verify` re-reads the staged bytes, `deploy` writes through the ledger and `revert` runs
+    that ledger's script.  A retime moves four clocks in one build -- the effect program, the
+    sequence, the camera's frame words and the install's text Sequence.seq -- and refuses, by name,
+    any phase where one of them cannot be derived."""
+    import os
+    from pathlib import Path
+
+    from . import config
+    from .summons import camera as _cam
+    from .summons import container as _con
+    from .summons import ledger as _led
+    from .summons import rescore as rs
+    from .summons import retime as rt
+
+    refusals = (rt.RetimeError, rs.RescoreError, _cam.SummonCameraError, _con.ContainerError,
+                _led.LedgerError, config.ConfigError, _SummonEditUsage, ValueError, OSError)
+    try:
+        if args.action in ("clocks", "scaffold"):
+            if args.ef is None:
+                raise _SummonEditUsage("`%s` needs --ef N (the stock effect id to read)" % args.action)
+            if args.from_path:
+                blob, source = Path(args.from_path).read_bytes(), args.from_path
+            else:
+                blob, source = rs.read_stock_effect(args.ef, getattr(args, "game", None))
+            if args.action == "clocks":
+                # the outer text clock is read from the install; without one the report still
+                # prints, and each verdict says it was not probed
+                print("source: %s" % source)
+                print("\n".join(rt.clocks_lines(blob, args.ef,
+                                                _summon_edit_game(args, required=False))))
+                return 0
+            if args.machine is None or args.state is None:
+                raise _SummonEditUsage(
+                    "`scaffold` needs --machine and --state: WHICH phase to retime. Run "
+                    "`ff9mapkit summon-retime clocks --ef %d` first; every phase that can be "
+                    "retimed is listed there with the exact scaffold command." % args.ef)
+            text = rt.scaffold_text(blob, args.ef, args.machine, args.state,
+                                    _summon_edit_game(args, required=True), source)
+            return _summon_edit_emit_spec(text, args.out, args.force, "retime")
+
+        if args.action == "revert":
+            ef = _summon_edit_effect(args, "retime", "retime")
+            work = Path(args.out or rt.staging_root(ef))
+            return _summon_edit_revert(work / ("%s_%d.py" % (rt.DEPLOY_REVERT_PREFIX, ef)),
+                                       args, "summon-retime")
+
+        spec_path = _summon_edit_spec_path(args, "retime")
+        blob = Path(args.from_path).read_bytes() if args.from_path else None
+        # The install is needed by EVERY building sub-verb, not only deploy: the outer text clock
+        # (Sequence.seq) is read from it.
+        game_root = _summon_edit_game(args, required=True)
+        b = rt.build_retime(rt.load_spec(spec_path), spec_path, getattr(args, "game", None),
+                            blob=blob, game_root=game_root, supplied=args.from_path)
+        print("\n".join(rt.describe(b, brief=getattr(args, "brief", False))))
+
+        if args.action == "plan":
+            print("\nplan only -- nothing written.")
+            return 0 if b.ok else 1
+
+        if args.action == "verify":
+            res = rt.verify(b, mod_root=os.path.join(args.out, "mod") if args.out else None)
+            print("\n  VERIFY  %s" % ("PASS" if res["ok"] else "FAIL"))
+            for what, path, sha, why in res["files"]:
+                print("    %-14s %s\n    %-14s sha %s -- %s" % (what, path, "", (sha or "-")[:16], why))
+            return 0 if res["ok"] else 1
+
+        if not b.ok:
+            print("\nREFUSING TO STAGE -- the self-check failed (see above).", file=sys.stderr)
+            return 1
+
+        if args.action == "build":
+            out = rt.stage(b, mod_root=os.path.join(args.out, "mod") if args.out else None,
+                           work_dir=args.out or None, game_root=game_root,
+                           revert_prefix=rt.STAGED_REVERT_PREFIX)
+            print("\n  STAGED")
+        else:                                                    # deploy
+            work = Path(args.out or rt.staging_root(b.effect))
+            if args.dry_run:
+                # THE REHEARSAL LAW (`_summon_edit_dry_run_root`): its own root, never this one
+                work = _summon_edit_dry_run_root(work)
+                mod_root = work / "mod"
+            else:
+                mod_root = _summon_edit_mod_root(args)
+            out = rt.stage(b, mod_root=mod_root, work_dir=work, game_root=game_root,
+                           allow_install=not args.dry_run, refuse_modfilelist=True)
+            print("\n  %s" % ("DRY RUN -- staged into a local mirror, the mod folder is untouched"
+                              if args.dry_run else "DEPLOYED"))
+        for k, v in out.items():
+            print("    %-22s %s" % (k, v))
+        if args.action == "deploy" and args.dry_run:
+            _summon_edit_dry_run_note("summon-retime", spec_path, work)
+        if args.action == "deploy" and not args.dry_run:
+            print("    The text sequence is re-read on every cast; the container is read when the "
+                  "battle loads.")
+        return 0
+    except refusals as e:
+        e = _summon_edit_drift_from(e, args)
         print("\nREFUSED (%s)\n%s" % (getattr(e, "REFUSAL_LABEL", type(e).__name__), e),
               file=sys.stderr)
         return 2
@@ -9997,6 +10331,29 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--id", type=int, default=0, help="geo id to stamp in the manifest (default 0)")
     sr.set_defaults(func=_cmd_summon_rig_ref)
 
+    sv = sub.add_parser("summon-view",
+                        help="view a stock summon CAST in Blender: play it through YOUR OWN effect plugin "
+                             "(Windows x64), capture what it emits, export a .glb with the game's camera and "
+                             "the summoned creature where it was drawn. View only, local only")
+    sv.add_argument("action", choices=["make", "capture", "export"],
+                    help="make = capture + export; capture = play the effect and save a .ff9cast (needs "
+                         "Windows x64 and the install); export = write the cast .glb from a capture (any OS)")
+    sv.add_argument("--ef", type=int, default=None, help="the effect id, e.g. 227 (Bahamut), 186 (Ramuh)")
+    sv.add_argument("--from", dest="from_file", default=None,
+                    help="play this container FILE instead of the install's stock one (an edited or "
+                         "reskinned build)")
+    sv.add_argument("--capture", default=None, help="export: the .ff9cast to read (default: --ef's capture)")
+    sv.add_argument("--out", default=None,
+                    help="output folder (default: a per-user folder, %%LOCALAPPDATA%%\\ff9mapkit\\summon-view\\"
+                         "ef###_r<roll>_<caster>\\). REFUSED inside the repo, a mod folder or the install")
+    sv.add_argument("--roll", type=int, default=0,
+                    help="where the effect programs' random generator starts (0 = a fresh game, the default)")
+    sv.add_argument("--caster", choices=["player", "enemy"], default="player", help="who casts (default player)")
+    sv.add_argument("--timeout", type=float, default=300.0, help="seconds before a run is given up (default 300)")
+    sv.add_argument("--recapture", action="store_true", help="capture again even if a matching capture exists")
+    sv.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
+    sv.set_defaults(func=_cmd_summon_view)
+
     def _add_summon_lane_args(sp, *, with_model_flag: bool):
         # shared [[summon]] block flags for summon-import / summon-deploy
         sp.add_argument("--donor", type=int, default=227,
@@ -10080,7 +10437,8 @@ def build_parser() -> argparse.ArgumentParser:
         # keyframes, `export-art` decodes the texture pages.  Neither belongs on the other lane, and
         # an action a lane cannot perform is refused by argparse rather than by a handler.
         actions = list(_SUMMON_EDIT_ACTIONS)
-        actions += {"rescore": ["read"], "reskin": ["export-art"]}.get(lane, [])
+        actions += {"rescore": ["read"], "reskin": ["export-art"],
+                    "retime": ["clocks"]}.get(lane, [])
         sp.add_argument("action", choices=actions,
                         help="scaffold: read the stock container and EMIT a guarded spec, every knob "
                              "at identity | plan: build + print every gate, write nothing | build: "
@@ -10091,9 +10449,15 @@ def build_parser() -> argparse.ArgumentParser:
                              + (" | read: print the full shot read-out (W1's READ-OUT -- every "
                                 "keyframe in human terms), writing nothing" if lane == "rescore"
                                 else "")
-                             + (" | export-art: decode every creature texture page to a paintable "
-                                "INDEXED PNG + a UV coverage overlay + a guarded [[reskin.texel]] "
-                                "scaffold, under a local-only root" if lane == "reskin" else ""))
+                             + (" | clocks: print the effect's phases on the sequence clock, the "
+                                "camera keyframe locked to each boundary, and whether each phase "
+                                "can be retimed (with the scaffold command) or what stops it, "
+                                "writing nothing" if lane == "retime" else "")
+                             + (" | export-art: decode every creature texture page, and every "
+                                "scenery cell whose depth the container states, to a paintable "
+                                "INDEXED PNG (+ a UV coverage overlay per creature page) + a guarded "
+                                "[[reskin.texel]] scaffold that also names every cell it refuses, "
+                                "under a local-only root" if lane == "reskin" else ""))
         sp.add_argument("spec", nargs="?", default=None,
                         help="the *_%s.toml (plan/build/verify/deploy, and revert when --ef is "
                              "omitted). With only --ef N, ef###_%s.toml is resolved in the CURRENT "
@@ -10124,8 +10488,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "onto a folder it never wrote to deletes somebody else's override")
         sp.add_argument("--dry-run", dest="dry_run", action="store_true",
                         help="deploy: stage into a local dry-run mirror instead of the mod folder "
-                             "(the ledger and its revert script are still exercised). revert: print "
-                             "what would be restored or deleted and write nothing")
+                             "(the ledger and its revert script are still exercised). The rehearsal "
+                             "gets its own staging root, <staging root>/dry-run, so it never rewrites "
+                             "a live deploy's revert script or manifest; pass that root as --out to "
+                             "rehearse its revert. revert: print what would be restored or deleted "
+                             "and write nothing")
         sp.add_argument("--mod-folder", dest="mod_folder", default=argparse.SUPPRESS,
                         help="mod folder name inside the install (deploy/revert). SUPPRESS-defaulted "
                              "so a root-level --mod-folder survives into this subcommand")
@@ -10199,10 +10566,36 @@ def build_parser() -> argparse.ArgumentParser:
                           "no error. `bound` DECLINES that: the cell each record BINDS, the "
                           "pre-adoption reading, where a gained cell refuses as it used to (and 54 "
                           "of the 55 cells the displacement empties are pages again, behind the "
-                          "build's second-array gate). export-art: the reading the art "
+                          "build's second-array gate). `single-part` is `effective` with the "
+                          "MULTI-PART effect models declined: by default the faces of a model whose "
+                          "binding record names several texture entries are readers too (85 corpus "
+                          "pages exist only that way, none of them cast in game), and this reading "
+                          "is the edit surface without them. export-art: the reading the art "
                           "and scaffold are written under (the scaffold states it as [reskin] "
                           "readership). plan/build/verify/deploy: a CHECK -- the spec's own "
                           "`readership` decides, and a mismatch refuses")
+    srk.add_argument("--brief", action="store_true",
+                     help="plan/build/verify/deploy: print the SHORT report -- the rows that are ON "
+                          "(what moved, where it landed) and the self-check (its count, every gate "
+                          "that failed or was skipped, the totals) -- instead of the full one. The "
+                          "derivation, the palette and page lists, the depth channels and the "
+                          "passing gates' measurements are left out, and a note or hazard is cut "
+                          "to one line. A FAILING gate is always printed whole. Nothing about the "
+                          "build, the gates or what is staged changes")
+    srk.add_argument("--spec", dest="append_spec", default=None, metavar="SPEC",
+                     help="export-art: APPEND the export's [[reskin.texel]] rows to this existing "
+                          "spec (the one `scaffold` wrote, or your own) instead of leaving them only "
+                          "in the scaffold beside the art. Append-only: every row is `enabled = "
+                          "false`, each `source` is written relative to the spec, and nothing "
+                          "already in the spec is rewritten. --ef may be left out (the spec names "
+                          "the effect). Refuses a spec for another effect, pinned to another "
+                          "container, at a non-default readership, or that already has those rows")
+    srk.add_argument("--clut-only", dest="clut_only", action="store_true",
+                     help="plan/build/verify: build the spec's [[reskin.target]] rows and NONE of its "
+                          "[[reskin.texel]] rows -- the recolour ALONE. That is the container the "
+                          "paint lane's two-step exports from (`export-art --art-lane paint --from "
+                          "<it>`) when a paint row sits on a palette the same spec recolours. It "
+                          "stages under its own root, <stage>/clut-only, never over the full build")
     srk.add_argument("--dither", action="store_true",
                      help="REFUSES by name, with the measurement and a better workflow. Error "
                           "diffusion is stateful across texels, so an UNEDITED page would dither and "
@@ -10216,6 +10609,21 @@ def build_parser() -> argparse.ArgumentParser:
                               "frame word and any length change: the two clocks stay aligned")
     _add_summon_edit_args(srs, lane="rescore", suffix="rescore")
     srs.set_defaults(func=_cmd_summon_rescore)
+
+    srt = sub.add_parser("summon-retime",
+                         help="RETIME a stock summon in place -- make one phase of its cinematic "
+                              "longer or shorter. Moves the effect program, the sequence, the "
+                              "camera's frame words and the text Sequence.seq together; `clocks` "
+                              "lists the phases that can be retimed and names what stops the rest")
+    _add_summon_edit_args(srt, lane="retime", suffix="retime")
+    srt.add_argument("--machine", default=None,
+                     help="scaffold: the program image whose phase to retime, e.g. c0 (see `clocks`)")
+    srt.add_argument("--state", type=int, default=None,
+                     help="scaffold: the state number of the phase to retime (see `clocks`)")
+    srt.add_argument("--brief", action="store_true",
+                     help="plan/build/deploy: print each gate's title only, and the detail of any "
+                          "gate that failed")
+    srt.set_defaults(func=_cmd_summon_retime)
 
     imf = sub.add_parser("image-field",
                          help="EXPERIMENTAL: synthesize a walkable FF9 field from an image + a hand-traced "

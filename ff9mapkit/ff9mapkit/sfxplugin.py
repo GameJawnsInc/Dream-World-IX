@@ -1,12 +1,15 @@
 """``FF9SpecialEffectPlugin.dll`` -- THE ONE table of plugin builds whose internal memory layout is known.
 
-Three consumers read the plugin's memory at fixed offsets, and all three must agree on which build those
+Four consumers read the plugin's memory at fixed offsets, and all four must agree on which build those
 offsets belong to:
 
   * ``summons/deploy.py`` refuses to arm ``[SfxHybrid]`` unless the install's plugin hashes to a build
     listed here (the s58 hybrid drive reads the summon record and WRITES the body-hide mask through it);
   * ``studies/custom-summons/headless/sfx_host.py`` reads the summon slot and the GTE camera only on a
     build listed here (it loads this file by path, so it stays import-free);
+  * the kit's own headless host (``ff9mapkit/sfxhost/``, the viewing export's player) reads the same
+    columns and makes its two writes (the generator's seed word, the body-hide mask) only after
+    ``sfxhost.memory.PinnedImage`` has matched the loaded image to an entry here;
   * the engine -- the s52/s53/s58 RVAs and the s152 ``SfxPluginIdentity`` PE pins under
     ``memoria-patches/`` -- is C# and cannot import this; ``tests/test_summon_deploy.py`` parses those
     patches and fails on any drift between them and this table.
@@ -33,6 +36,22 @@ PINNED_BUILDS = {
         "data_hide_mask": 0x20,      # u32 body-hide mask -- the s58 drive's one WRITE
         "gte_ofx": 0x211FA0, "gte_ofy": 0x211FA4, "gte_h": 0x211FA8,
         "view_matrix": 0x1C1DC8,     # native world->view MATRIX (s53 PSXCAM): 3x3 s16 fp12, s32 t @+0x14
+        # offsets only the headless host uses -- measured HEADLESS (studies/custom-summons/headless),
+        # never exercised in game
+        "host": {
+            "seed": 0x3231DC,        # u32 rand() LCG state the effect programs share (seed_probe.py calibrate)
+            # the creature's drawn test and flight (viewing plan R3; placement-flight probes)
+            "rec_counter": 0x54,     # u16 in the summon record: the motion frame counter
+            "data_anchor": 0x40,     # SummonData -> the anchor MATRIX (the flight: where the creature is)
+            "arena_src": 0x66C60,    # qword; SFX_Update re-bases the packet cursor to [this]+arena_rebase
+            "arena_rebase": 0x4074,  # (read BEFORE SFX_Update: the arena half this tick draws into)
+            "psxctx": 0x66C68,       # qword -> the PSX context; +psxctx_cursor = the encoded packet cursor
+            "psxctx_cursor": 0x24,
+            "kseg0_sub": 0x5789D8,   # the PSX-address decoder: u32 KSEG0 base, qword host base,
+            "kseg0_add": 0x5789E0,
+            "region_ctx": 0x576A10,  # region table (qword at +idx*0x20+8), and the scratchpad copy
+            "scratchpad": 0x5789E8,
+        },
     },
     "8635255d78cde4c839cc26c11d114f1e64b96553f08828f4fd4bd1900780a87e": {
         "arch": "x86", "linked": "2016-10-19", "in_game": False,
