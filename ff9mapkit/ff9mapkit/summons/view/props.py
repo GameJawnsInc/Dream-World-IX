@@ -64,10 +64,62 @@ pool's order: meshes concatenated), and each vertex's bone (the run-length rigid
 its vertex's bone -- the OPEN reading above). A family's twins are kept for the node extras: the bytes that
 cannot part them leave the texture choice to R5c.
 
+THE SPLIT LAW (:func:`heads`, :func:`pre_packets`, per row)
+-----------------------------------------------------------
+A row's arena is its returned packets (each spanning its 4-byte tag and body, sorted by offset; one exactly
+at the arena start is as legal as any) and its GAPS -- the bytes no packet covers, where every draw's matrix
+block lies. A HEAD is a draw start: a block in a gap. The heads, in this order, each taking its bytes:
+
+1. THE CREATURE, by reference only: ``[summon arena_off, +32 NB)`` wholly inside one of THIS row's gaps.
+   Measured on the eight creatures of the nine: the test holds on all 2,165 rows the drawn gate
+   (:func:`creature.drawn_at`) draws, and on one it does not draw (Ark row 1377, frame 1378: the same-address
+   redraw its counter misses; 49 of the creature's bone matrices would be scan heads there). A block whose
+   gap is shorter than it is the other arena half's (236 rows, none drawn) and is not the creature's. The
+   creature's window is its own and no prop claims it; its 49-97 well-formed bone matrices are never heads.
+2. LINK heads: a slot's last-draw matrix offset ``m_off`` whose 32 bytes lie inside one of this row's gaps (a
+   matrix elsewhere in the arena is the other half's: R5a measured 8-71% of in-arena matrices overlapping a
+   packet this row returned) and whose translation is under ``T_MAX`` (integer words are always finite).
+   The translation test is the stale pointer's: 51 in-gap links on the nine (ef211 10, ef227 16, ef179 11,
+   ef038 4, ef261 4, ef381 3, ef251 2, ef186 1) read UNRETURNED PACKET words there (``E1000220`` draw modes,
+   ``3E`` polygon heads), and the packets after them are not the draw before's either (it matches 0 of the
+   647 such polygons on ef227, 2 of 144 on ef186) -- they split nothing. Several slots on one offset are ONE head: at most one
+   of them is real (a second-GEOM pass over the others found 0 extra draws in 365 tries). A link overlapping
+   a block already taken is no head -- OPEN: Madeen's slots 8-10 point exactly at the creature's bone 20 and
+   bone 0 matrices on 54 rows each, so whatever they draw lies in the creature's window.
+3. SCAN heads: every 4-aligned 32-byte window inside a gap that is STRICTLY a draw matrix (:func:`strict`:
+   translation under ``T_MAX``, largest column norm in ``[NORM_MIN, NORM_MAX]``, at least two live columns,
+   live columns orthogonal within ``ORTHO`` -- identification-first's 19,672 identified draws, every one a
+   head here, are at most 0.0111 off), outside every block taken. A link's own gap is scanned past its block:
+   a second draw's matrix can follow it there (ef251 rows 377-383, 40 bytes after a link, each draw 105 faces
+   matched; Ark 1) -- suppressing the link's "tail" would lose those 8 draws and no junk. Each gap is scanned
+   from its END back, so of two OVERLAPPING strict windows the later is taken: a draw's matrix ends its gap,
+   and the bytes before it can read as a strict window 4-12 bytes early. Measured on the 133 such pairs with
+   packets after them (Ark 121), through identification-first's tiers: the later window identifies its draw
+   on 115 (every one of them ending its gap), the earlier on none, neither on 18 -- the prototype's forward
+   scan took the earlier one and lost those 115 draws.
+4. MULTI-BONE candidates (``alts``): a ``bc``-bone draw's block is the ``bc`` matrices ENDING at its head's
+   matrix (a scan head finds a block's last matrix: the one its packets follow; a block whose LAST bone fails
+   the strict test is found only through a link), each only RELAXED-valid (:func:`relaxed`: a sheared or
+   junk-scaled bone is still a bone). Its inner scan heads are swallowed -- a block lies in one gap, so their
+   windows are empty. A linked multi-bone draw tries both anchorings: the slot's offset may name the block's
+   first matrix or its last. ``bc`` comes from the joined records (a link: its slots' records; a scan head:
+   every joined record of more than one bone). None on the nine: this rule is CI-proven only.
+
+A head's WINDOW is the returned packets from its block's end to the next head, crossing every gap between:
+a window cut at the next GAP shatters a draw whose semi-transparent faces each follow an unreturned 8-byte
+``E1`` packet (identification-first: 0x3370c claimed 2 of its 1,591 faces that way). Packets before the
+first head are ``pre`` (matrix-free runs, left to R7: 40,846 polygons on ef211, 71,353 on ef251, 71,715 on
+Ark). The windows and ``pre`` partition each row's returned packets. Measured on the nine against
+identification-first's split, every difference is a rule above: the 51 stale links, Ark's one creature
+row, and one ef251 scan head a stale link had covered. Each of its 19,672 identified draws is a head here,
+with the same window but for 13 that grew past a stale link that no longer splits them. On Ark (1,747 rows) the :class:`Arena` index takes
+0.9 s and every row's heads 0.7 s.
+
 Pure Python, stdlib only (the kit's base install has no numpy). Reads a capture; writes nothing.
 """
 from __future__ import annotations
 
+import bisect
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -77,11 +129,12 @@ from .. import container as EC
 from . import gte
 
 __all__ = [
-    "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "CLAMP", "PACKET_XY", "JOIN_TIERS",
-    "FACE_SCORE_DRAWS",
-    "Join", "Family", "Head", "Draw", "Placement",
+    "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
+    "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS",
+    "Join", "Family", "Head", "Draw", "Placement", "Arena",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
     "join_records", "families", "family_index", "family_positions",
+    "relaxed", "strict", "heads", "pre_packets",
 ]
 
 # ---------------------------------------------------------------- the constants (the design's, measured there)
@@ -100,6 +153,11 @@ INFORMATIVE_CROSS = 2
 ORTHO = 0.02
 #: a matrix translation at or beyond this is not a draw's (Leviathan's junk 40-byte gaps)
 T_MAX = 1 << 24
+#: a scanned matrix's largest column norm lies in this range (1.0 = 4096 words)
+NORM_MIN, NORM_MAX = 0.01, 16.0
+#: a column at or below this norm is dead (a flattened axis: ef227 draws its rings at scale 0 along one): only
+#: the live columns must be orthogonal, and a scanned matrix has at least two
+LIVE_NORM = 0.02
 #: the GTE's screen clamp: a corner on it says nothing about where the face was
 CLAMP = (-1024, 1023)
 #: polygon code (``body[3] & 0xFC``) -> the body words holding its screen corners, in corner order (word 0 is
@@ -159,9 +217,11 @@ class Family:
 
 @dataclass(frozen=True)
 class Head:
-    """A candidate draw start in one row's arena (the split, a later step): its block ``[off, end)``, its
-    ``kind`` (creature | link | scan), the block's matrices, the ``cap.effslots`` indices linked at it, and its
-    window (the ``cap.prims`` indices from the block's end to the next head)."""
+    """A draw start in one row's arena (THE SPLIT LAW): its own block ``[off, end)`` -- one matrix for a link
+    or scan head, the creature's whole bone block -- its ``kind`` (creature | link | scan), that block's
+    matrices (each 12 words: 9 rotation, 3 translation), the ``cap.effslots`` indices linked at it, its window
+    (the ``cap.prims`` indices from its block's end to the next head, in arena order), and ``alts``: its
+    multi-bone candidate blocks (each ``bc`` matrices; a link's at both anchorings), ``bc`` = ``len(block)``."""
     row: int
     off: int
     end: int
@@ -169,6 +229,13 @@ class Head:
     block: Block
     slots: Tuple[int, ...]
     window: Tuple[int, ...]
+    alts: Tuple[Block, ...] = ()
+
+    def blocks(self, bc: int) -> Tuple[Block, ...]:
+        """The blocks a ``bc``-bone candidate is read through at this head."""
+        if bc == len(self.block):
+            return (self.block,)
+        return tuple(b for b in self.alts if len(b) == bc)
 
 
 @dataclass(frozen=True)
@@ -594,3 +661,206 @@ def family_positions(container: bytes, fam: Family) -> Tuple[Tuple[int, int, int
             flat.extend(pool[at + i] for i in f["v"])
         at += m.n_vert
     return tuple(flat)
+
+
+# ---------------------------------------------------------------- the arena split (THE SPLIT LAW)
+def relaxed(m: Sequence[int]) -> bool:
+    """A MATRIX (12 words: 9 rotation, 3 translation) a draw could hold at all: every translation under
+    ``T_MAX``. Integer words are always finite; a multi-bone block's inner bones need no more (a sheared or
+    junk-scaled bone is still the block's)."""
+    return abs(m[9]) < T_MAX and abs(m[10]) < T_MAX and abs(m[11]) < T_MAX
+
+
+def strict(m: Sequence[int]) -> bool:
+    """A MATRIX a scan may take for a draw's (THE SPLIT LAW 3): :func:`relaxed`, its largest column norm in
+    ``[NORM_MIN, NORM_MAX]``, at least two live columns (norm above ``LIVE_NORM``), and every two live
+    columns orthogonal within ``ORTHO`` (their cosine). Compared squared: the words decide it, no root."""
+    if not relaxed(m):
+        return False
+    one2 = 4096.0 * 4096.0
+    cols = ((m[0], m[3], m[6]), (m[1], m[4], m[7]), (m[2], m[5], m[8]))
+    n2 = [c[0] * c[0] + c[1] * c[1] + c[2] * c[2] for c in cols]
+    if not NORM_MIN * NORM_MIN * one2 <= max(n2) <= NORM_MAX * NORM_MAX * one2:
+        return False
+    live = [j for j in range(3) if n2[j] > LIVE_NORM * LIVE_NORM * one2]
+    if len(live) < 2:
+        return False
+    o2 = ORTHO * ORTHO
+    for a in range(len(live)):
+        for b in range(a + 1, len(live)):
+            i, j = live[a], live[b]
+            d = cols[i][0] * cols[j][0] + cols[i][1] * cols[j][1] + cols[i][2] * cols[j][2]
+            if d * d > o2 * n2[i] * n2[j]:
+                return False
+    return True
+
+
+class Arena:
+    """One capture's packet arenas, indexed by row ONCE (:func:`heads` reads one row at a time): per row its
+    returned packets ``(offset, end, prims index)`` sorted by offset -- a packet spans its 4-byte tag and its
+    body -- its gaps ``(offset, bytes)`` sorted by offset, and its ``cap.effslots`` indices. A packet whose
+    offset was not read (-1) lies in no window; ``unread`` counts them."""
+
+    def __init__(self, cap):
+        if cap.prims is None or cap.prim_off is None or cap.gaps is None or cap.effslots is None:
+            raise ValueError("a capture without its prop tables (a props run, minor 2) has no arena to split")
+        self.packets: Dict[int, List[Tuple[int, int, int]]] = defaultdict(list)
+        self.unread = 0
+        for i, ((row, _otz, body), off) in enumerate(zip(cap.prims, cap.prim_off)):
+            if off < 0:
+                self.unread += 1
+                continue
+            self.packets[row].append((off, off + 4 + len(body), i))
+        for v in self.packets.values():
+            v.sort()
+        self._starts = {row: [p[0] for p in v] for row, v in self.packets.items()}
+        self.gaps: Dict[int, List[Tuple[int, bytes]]] = defaultdict(list)
+        for row, off, data in cap.gaps:
+            self.gaps[row].append((off, data))
+        for v in self.gaps.values():
+            v.sort(key=lambda g: g[0])
+        self._gap_offs = {row: [g[0] for g in v] for row, v in self.gaps.items()}
+        self.slots: Dict[int, List[int]] = defaultdict(list)
+        for k, s in enumerate(cap.effslots):
+            self.slots[s["row"]].append(k)
+
+    def gap_at(self, row: int, lo: int, hi: int) -> Optional[Tuple[int, bytes]]:
+        """The gap of ``row`` wholly holding ``[lo, hi)``, or None (gaps never overlap: the one starting last
+        at or before ``lo`` is the only one that can)."""
+        offs = self._gap_offs.get(row)
+        if not offs:
+            return None
+        i = bisect.bisect_right(offs, lo) - 1
+        if i < 0:
+            return None
+        off, data = self.gaps[row][i]
+        return (off, data) if hi <= off + len(data) else None
+
+    def window(self, row: int, lo: int, hi: Optional[int]) -> Tuple[int, ...]:
+        """The ``cap.prims`` indices of ``row``'s packets starting in ``[lo, hi)`` (``hi`` None: to the arena's
+        end), in arena order."""
+        starts = self._starts.get(row)
+        if not starts:
+            return ()
+        a = bisect.bisect_left(starts, lo)
+        b = len(starts) if hi is None else bisect.bisect_left(starts, hi)
+        return tuple(p[2] for p in self.packets[row][a:b])
+
+
+def _block(gap: Tuple[int, bytes], lo: int, n: int) -> Block:
+    off, data = gap
+    return tuple(_MATRIX.unpack_from(data, lo - off + 32 * b) for b in range(n))
+
+
+def _overlaps(lo: int, hi: int, ranges: Sequence[Tuple[int, int]]) -> bool:
+    return any(lo < b and a < hi for a, b in ranges)
+
+
+def _bone_counts(cap, joins: Sequence[Optional[Join]]) -> Dict[int, int]:
+    """Each JOINED record's bone count (its header's byte 2): the only records a head is a candidate for."""
+    return {k: cap.geoms[k]["head"][2] for k, j in enumerate(joins) if j is not None}
+
+
+def heads(cap, row: int, joins: Sequence[Optional[Join]], nb: Optional[int], *,
+          arena: Optional[Arena] = None) -> List[Head]:
+    """THE SPLIT LAW for capture row ``row``: its heads in arena order, each with its window. ``joins``
+    (:func:`join_records`) name the records a head can draw, whose bone counts make the multi-bone
+    candidates; ``nb`` is the creature's bone count (None or 0: no creature block is excluded). ``arena`` is
+    the capture's :class:`Arena`, built once by a caller that splits many rows."""
+    ar = arena if arena is not None else Arena(cap)
+    bones = _bone_counts(cap, joins)
+    found: List[list] = []                      # [off, end, kind, block, slots, alts, gap]
+    taken: List[Tuple[int, int]] = []           # the creature's, the links' and their alts' bytes
+
+    # 1. THE CREATURE, by reference: its whole block inside one of this row's gaps
+    if nb and cap.summon is not None and 0 <= row < len(cap.summon):
+        ao = cap.summon[row].get("arena_off")
+        gap = ar.gap_at(row, ao, ao + 32 * nb) if ao is not None and ao >= 0 else None
+        if gap is not None:
+            found.append([ao, ao + 32 * nb, "creature", _block(gap, ao, nb), (), (), gap])
+            taken.append((ao, ao + 32 * nb))
+
+    # 2. LINK heads: a slot matrix inside one of this row's gaps; one head per offset
+    linked: Dict[int, List[int]] = defaultdict(list)
+    for k in ar.slots.get(row, ()):
+        m_off = cap.effslots[k]["m_off"]
+        if m_off >= 0 and ar.gap_at(row, m_off, m_off + 32) is not None:
+            linked[m_off].append(k)
+    links: List[list] = []
+    for m_off in sorted(linked):
+        gap = ar.gap_at(row, m_off, m_off + 32)
+        m = _block(gap, m_off, 1)
+        if not relaxed(m[0]) or _overlaps(m_off, m_off + 32, taken):
+            continue
+        taken.append((m_off, m_off + 32))
+        links.append([m_off, m_off + 32, "link", m, tuple(linked[m_off]), (), gap])
+    for h in links:
+        m_off, gap = h[0], h[6]
+        others = [r for r in taken if r != (m_off, m_off + 32)]     # every other head's bytes
+        recs = [cap.effslots[k]["geom"] for k in h[4]]
+        alts, spans = [], []
+        for bc in sorted({bones[k] for k in recs if k in bones} - {0, 1}):
+            for lo in sorted({m_off + 32 - 32 * bc, m_off}):     # the offset names the last matrix, or the first
+                if ar.gap_at(row, lo, lo + 32 * bc) != gap or _overlaps(lo, lo + 32 * bc, others):
+                    continue
+                blk = _block(gap, lo, bc)
+                if all(relaxed(b) for b in blk):
+                    alts.append(blk)            # one head's readings share its matrix: they may overlap
+                    spans.append((lo, lo + 32 * bc))
+        h[5] = tuple(alts)
+        taken.extend(spans)
+
+    # 3. SCAN heads: strictly valid matrices at 4-byte steps, outside every block taken -- a link's own gap
+    # included (THE SPLIT LAW 3: a second draw's matrix can follow a link's in one gap) -- from each gap's END
+    # back, so of two overlapping strict windows the LATER one is taken (the draw's: it ends the gap)
+    fixed = list(taken)
+    scans: List[list] = []
+    for go, data in ar.gaps.get(row, ()):
+        end = go + len(data)
+        blocked = [r for r in fixed if r[0] < end and go < r[1]]
+        a = (end - 32) & ~3
+        while a >= go:
+            if blocked and _overlaps(a, a + 32, blocked):
+                a -= 4
+                continue
+            m = _MATRIX.unpack_from(data, a - go)
+            if strict(m):
+                scans.append([a, a + 32, "scan", (m,), (), (), (go, data)])
+                a -= 32                         # every window overlapping it is its own bytes
+            else:
+                a -= 4
+
+    # 4. MULTI-BONE candidates at scan heads: the bc matrices ENDING at the head's, the inner heads swallowed
+    multi = sorted(set(bones.values()) - {0, 1})
+    if multi and scans:
+        gone: Set[int] = set()
+        for h in sorted(scans, key=lambda x: -x[0]):
+            if h[0] in gone:
+                continue
+            gap, alts = h[6], []
+            for bc in multi:
+                lo = h[0] + 32 - 32 * bc
+                if ar.gap_at(row, lo, h[1]) != gap or _overlaps(lo, h[1], fixed):
+                    continue
+                blk = _block(gap, lo, bc)
+                if all(relaxed(b) for b in blk):
+                    alts.append(blk)
+                    gone.update(s[0] for s in scans if lo <= s[0] < h[0])
+            h[5] = tuple(alts)
+        scans = [h for h in scans if h[0] not in gone]
+
+    found.extend(links)
+    found.extend(scans)
+    found.sort(key=lambda x: x[0])
+    out: List[Head] = []
+    for i, (off, end, kind, block, slots, alts, _gap) in enumerate(found):
+        nxt = found[i + 1][0] if i + 1 < len(found) else None
+        out.append(Head(row, off, end, kind, block, slots, ar.window(row, end, nxt), alts))
+    return out
+
+
+def pre_packets(cap, row: int, hs: Sequence[Head], *, arena: Optional[Arena] = None) -> Tuple[int, ...]:
+    """The ``cap.prims`` indices of ``row``'s packets before its first head (``hs``, :func:`heads`): no draw's
+    block precedes them (every packet of a row with no head)."""
+    ar = arena if arena is not None else Arena(cap)
+    return ar.window(row, -1, hs[0].off if hs else None)

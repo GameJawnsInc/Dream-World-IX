@@ -7,7 +7,10 @@
   EXPLODED (one vertex per corner, in emission order);
 * :func:`cast` -- a capture (through ``sfxhost.capture.build``) whose rows draw records: per draw an 8-byte
   separator and the draw's bone block (one 32-byte matrix per bone) in the gaps, then the packets the plugin's
-  integer GTE (``gte.py``) puts the draw's faces at, each vertex on its own bone's matrix.
+  integer GTE (``gte.py``) puts the draw's faces at, each vertex on its own bone's matrix;
+* :func:`arena_cast` -- a capture whose rows lay their arenas out item by item (the split's layouts): gap bytes,
+  matrices and bone blocks with the slots linked at them, the creature's block by reference, packets, stale
+  slot offsets.
 
 The corner law and the skin are written again here, independently of ``props.py``: these helpers make what a
 test expects."""
@@ -333,3 +336,89 @@ def cast(blob: bytes, records: Sequence[dict], ticks: Dict[int, Sequence[dict]],
     res.update({"geoms": [dict(g) for g in records], "vram_log": []})
     return CAP.build(res, container_sha256=hashlib.sha256(blob).hexdigest(), container_source="synthetic",
                      kit_version="test", container=blob)
+
+
+#: the 8 bytes the plugin leaves between draws: a separator ...
+SEPARATOR = bytes(8)
+#: ... or an unreturned draw-mode packet (its tag word, then a GP0 E1 texpage command, an invented page)
+E1_TAIL = struct.pack("<II", 0x01FFFFFF, 0xE1000105)
+
+
+def _slot(slot: int, record: int, records: Sequence[dict], m_off: int, m=None) -> dict:
+    return {"slot": slot, "data": True, "shade": 0, "drawoff": 0, "slice": 0, "enc": records[record]["enc"],
+            "parent_bone": 0, "geom": record, "m_off": m_off, "m": m or (list(IDENT), [0, 0, 0]), "anchor": None}
+
+
+def arena_cast(blob: bytes, records: Sequence[dict], layout: Dict[int, Sequence[dict]], *, n: int = 4,
+               nb: int = 0, turn: float = 0.3, effect: int = 999):
+    """A capture of ``n`` orbit rows whose arenas are laid out item by item, in arena order (``layout``: row ->
+    items; other rows' arenas are empty). Consecutive gap bytes form ONE gap; a packet ends it. Items:
+
+    * ``{"gap": bytes}`` -- raw gap bytes (``SEPARATOR``, ``E1_TAIL``, junk);
+    * ``{"matrix": (r9, t3), "slots": [(slot, record), ...]}`` -- one 32-byte matrix, the slots linked at it;
+    * ``{"block": [(r9, t3), ...], "slots": [...], "at": k}`` -- a bone block, the slots linked at its matrix
+      ``k`` (default 0; -1 the last);
+    * ``{"creature": True, "drawn": bool, "laid": k}`` -- the creature's block of ``nb`` identity bones at
+      ``t = (0, 0, 1000)`` (only ``k`` of them laid in the gap), its summon ``arena_off`` pointing there;
+      ``drawn`` False keeps the drawn gate off (the pointer neither moved nor counted);
+    * ``{"packets": [body, ...]}`` -- returned packets, each spanning its 4-byte tag and body;
+    * ``{"stale": (slot, record, m_off)}`` -- a slot whose matrix offset is ``m_off``, wherever that lies."""
+    rows = SY.orbit_rows(n, turn=turn, last_repeats=False)
+    per_row, cols, cre = {}, [], {}
+    for i in range(n):
+        at, prims, offs, gaps, slots = 0, [], [], bytearray(), []
+        gap: Optional[list] = None
+        for item in layout.get(i, ()):
+            if any(k in item for k in ("gap", "matrix", "block", "creature")):
+                if gap is None:
+                    gap = [at, bytearray()]
+                if "gap" in item:
+                    chunk = bytes(item["gap"])
+                elif "matrix" in item:
+                    chunk = matrix_bytes(*item["matrix"])
+                    slots.extend(_slot(s, r, records, at, item["matrix"]) for s, r in item.get("slots", ()))
+                elif "block" in item:
+                    blk = item["block"]
+                    k = item.get("at", 0) % len(blk)
+                    chunk = b"".join(matrix_bytes(r9, t3) for r9, t3 in blk)
+                    slots.extend(_slot(s, r, records, at + 32 * k, blk[k]) for s, r in item.get("slots", ()))
+                else:
+                    cre[i] = (at, item.get("drawn", True))
+                    chunk = matrix_bytes(IDENT, (0, 0, 1000)) * item.get("laid", nb)
+                gap[1] += chunk
+                at += len(chunk)
+                continue
+            if gap is not None:
+                gaps += struct.pack("<iI", gap[0], len(gap[1])) + gap[1]
+                gap = None
+            if "packets" in item:
+                for body in item["packets"]:
+                    prims.append((1, body))
+                    offs.append(at)
+                    at += 4 + len(body)
+            elif "stale" in item:
+                s, r, m_off = item["stale"]
+                slots.append(_slot(s, r, records, m_off))
+            else:
+                raise ValueError("an arena item the builder does not know: %r" % sorted(item))
+        if gap is not None:
+            gaps += struct.pack("<iI", gap[0], len(gap[1])) + gap[1]
+        per_row[i] = prims
+        cols.append((at, offs, bytes(gaps), slots))
+    SY.prims(rows, per_row)
+    if cre:
+        bones = [(list(IDENT), [0, 0, 1000])] * nb
+        SY.creature(rows, {i: {"anchor": (list(IDENT), [0, 0, 0]), "bones": bones, "moved": drawn, "drew": drawn}
+                           for i, (_off, drawn) in cre.items()})
+        for i, (off, _drawn) in cre.items():
+            rows[i]["summon"]["arena_off"] = off
+    for r, (at, offs, gaps, slots) in zip(rows, cols):
+        r["arena"] = {"start": SY.HALVES[0], "cursor": at, "view_pre": 1, "view": 1}
+        r["prim_offs"] = struct.pack("<%di" % len(offs), *offs)
+        r["gaps"] = gaps
+        r["effslots"] = slots
+        r["vram_sha"] = "00" * 32
+    res = SY.result(rows, effect=effect)
+    res.update({"geoms": [dict(g) for g in records], "vram_log": []})
+    return CAP.build(res, container_sha256=hashlib.sha256(blob).hexdigest(), container_source="synthetic",
+                     kit_version="test", container=blob, bone_count=nb if cre else None)
