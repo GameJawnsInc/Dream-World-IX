@@ -6,7 +6,10 @@ the frame range at 1-250 (a cast runs 400-1,700 frames). This file is VENDORED i
 (``blender/build_addon.py`` ``VENDORED_EXTRA``; ``blender/tests/test_vendor_sync.py`` keeps the copies
 equal), so it imports nothing but the standard library.
 
-Schema ``ff9mapkit.summon_view`` major 1. A reader refuses another schema or major.
+Schema ``ff9mapkit.summon_view`` major 1. A reader refuses another schema or major. Optional keys:
+``mesh_visibility`` (a mesh node's name -> ``[[frame, visible], ...]`` at the frames its visibility
+changes: the summon's per-mesh hide mask, which glTF cannot animate in Blender) and ``creature`` (what the
+cast holds of the summoned creature).
 """
 from __future__ import annotations
 
@@ -57,6 +60,17 @@ def validate(doc: dict) -> dict:
         # whole numbers only: Blender's glTF importer converts node keys with fps * fps_base but pointer
         # (lens) keys with fps alone, so a fractional rate would put the camera and its zoom on different frames
         raise ValueError("view sidecar fps %r is not a whole frame rate" % doc["fps"])
+    vis = doc.get("mesh_visibility", {})
+    if not isinstance(vis, dict):
+        raise ValueError("view sidecar mesh_visibility must map a mesh node's name to its keys")
+    for name, runs in vis.items():
+        # [[frame, visible], ...] at the frames a mesh's visibility changes (the summon's hide mask)
+        ok = isinstance(runs, list) and runs and all(
+            isinstance(r, list) and len(r) == 2 and isinstance(r[0], int) and not isinstance(r[0], bool)
+            and isinstance(r[1], bool) for r in runs)
+        if not ok or any(b[0] <= a[0] for a, b in zip(runs, runs[1:])):
+            raise ValueError("view sidecar mesh_visibility[%r] is not a list of [frame, visible] on increasing "
+                             "frames" % name)
     return doc
 
 

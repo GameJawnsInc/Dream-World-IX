@@ -22,6 +22,7 @@ Nothing here writes a file: the container arrives over stdin and the result leav
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -59,6 +60,20 @@ _BOOTSTRAP = (
     "from ff9mapkit.sfxhost import child\n"
     "sys.exit(child.child_main(a))\n"
 )
+
+
+def _encode_prims(res: dict) -> None:
+    """The child's side: a row's packed primitive records travel over stdout as base64."""
+    for r in res.get("rows") or ():
+        if isinstance(r.get("prim_records"), (bytes, bytearray)):
+            r["prim_records"] = base64.b64encode(r["prim_records"]).decode("ascii")
+
+
+def _decode_prims(res: dict) -> None:
+    """The parent's side of :func:`_encode_prims` (a malformed field is a ValueError: no result)."""
+    for r in res.get("rows") or ():
+        if isinstance(r.get("prim_records"), str):
+            r["prim_records"] = base64.b64decode(r["prim_records"].encode("ascii"), validate=True)
 
 
 def _refused(err: str) -> Optional[str]:
@@ -120,10 +135,11 @@ def _close_job(job: Optional[int]) -> None:
 def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caster: str = "player",
         roll: int = 0, vram_fill: int = 0, motion_frames: int = 1, max_frames: int = 8000,
         timeout: float = 120.0, progress: Optional[Callable[[int], None]] = None,
-        python: Optional[str] = None) -> dict:
+        python: Optional[str] = None, bone_count: Optional[int] = None, keep_prims: bool = False) -> dict:
     """Play ``blob`` as effect ``effnum`` in a child process on the ``staged`` plugin. Returns the study
     host's summary (plus ``rows``, the per-frame table) with ``outcome`` / ``returncode`` / ``seconds`` /
-    ``plugin_sha256`` / ``stderr_tail``. ``progress(frame_index)`` is called as the child reports."""
+    ``plugin_sha256`` / ``stderr_tail``. ``progress(frame_index)`` is called as the child reports.
+    ``bone_count`` / ``keep_prims`` are ``stepper.play``'s creature and primitive opt-ins."""
     if caster not in core.CASTERS:
         raise ValueError("caster must be one of %s, not %r" % (sorted(core.CASTERS), caster))
     if mode not in ("rework", "legacy"):
@@ -132,7 +148,8 @@ def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caste
     pkg = Path(ff9mapkit.__file__).resolve().parent
     args = {"root": str(pkg.parent), "pkg": str(pkg), "bin": str(staged.dir), "sha": staged.sha256,
             "effnum": int(effnum), "mode": mode, "caster": caster, "roll": int(roll),
-            "vram_fill": int(vram_fill), "motion_frames": int(motion_frames), "max_frames": int(max_frames)}
+            "vram_fill": int(vram_fill), "motion_frames": int(motion_frames), "max_frames": int(max_frames),
+            "bone_count": None if bone_count is None else int(bone_count), "keep_prims": bool(keep_prims)}
     rc, out_lines, err, timed_out, seconds = _launch(args, blob, timeout=timeout, progress=progress,
                                                      python=python)
     result = None
@@ -140,7 +157,8 @@ def run(blob: bytes, effnum: int, staged: Staged, *, mode: str = "rework", caste
         if line.startswith(RESULT_TAG):
             try:
                 result = json.loads(line[len(RESULT_TAG):])
-            except ValueError:                                 # cut off by a kill mid-write: no result
+                _decode_prims(result)
+            except (ValueError, TypeError, AttributeError):    # cut off by a kill mid-write: no result
                 result = None
     res = result or {"effect": effnum, "container_sha256": hashlib.sha256(blob).hexdigest()}
     refused = _refused(err)
@@ -247,8 +265,12 @@ def child_main(a: dict) -> int:
     def _progress(f):
         print(PROGRESS_TAG + str(f), flush=True)
 
+    if a.get("bone_count") is not None and not image.creature_pins:
+        return _refuse("the pinned build has no measured creature offsets (sfxplugin host pins)")
     res = stepper.play(dll, blob, a["effnum"], image=image, mode=a["mode"], caster=a["caster"],
                        motion_frames=a["motion_frames"], max_frames=a["max_frames"], roll=a["roll"],
-                       vram_fill=a["vram_fill"], progress=_progress)
+                       vram_fill=a["vram_fill"], progress=_progress, bone_count=a.get("bone_count"),
+                       keep_prims=bool(a.get("keep_prims")))
+    _encode_prims(res)
     print(RESULT_TAG + json.dumps(res, default=list), flush=True)
     return 0

@@ -1,7 +1,8 @@
 r"""THE PLUGIN'S MEMORY -- every pinned read and the only two writes, behind one seam and one check.
 
 The headless host reads the user's own ``FF9SpecialEffectPlugin.dll`` at fixed offsets (the summon slot,
-the GTE camera) and may write exactly two words into it:
+the GTE camera; for the viewing export also the creature's anchor and composed bones, and this tick's
+packet arena bounds -- the drawn test) and may write exactly two words into it:
 
 * the random generator's state word, only when a run asks for a roll other than 0 (:meth:`PinnedImage.set_seed`);
 * the summon record's body-hide mask -- the same u32 field the engine's s58 hybrid drive writes, here all
@@ -27,12 +28,14 @@ from __future__ import annotations
 
 import ctypes as C
 import struct
-from typing import Optional
+import sys
+from typing import Optional, Tuple
 
 from .. import sfxplugin
 from . import core
 
-__all__ = ["Memory", "ProcessMemory", "BufferMemory", "PinError", "PinnedImage", "pe_identity"]
+__all__ = ["Memory", "ProcessMemory", "BufferMemory", "PinError", "PinnedImage", "pe_identity",
+           "psx_matrix", "CREATURE_KEYS"]
 
 
 class Memory:
@@ -44,6 +47,16 @@ class Memory:
     def write(self, addr: int, data: bytes) -> None:             # pragma: no cover - interface
         raise NotImplementedError
 
+    def try_read(self, addr: int, n: int) -> Optional[bytes]:
+        """``read``, or None where the address cannot be read -- for a pointer the PLUGIN stored, which a
+        stale or torn record can leave pointing anywhere."""
+        if not addr or addr < 0x10000 or n <= 0:
+            return None
+        try:
+            return self.read(addr, n)
+        except (IndexError, OSError, ValueError):
+            return None
+
 
 class ProcessMemory(Memory):
     """This process's own memory (the child that loaded the plugin)."""
@@ -53,6 +66,35 @@ class ProcessMemory(Memory):
 
     def write(self, addr: int, data: bytes) -> None:
         C.memmove(addr, data, len(data))
+
+    def try_read(self, addr: int, n: int) -> Optional[bytes]:
+        """Through ``ReadProcessMemory`` on Windows: an unmapped address is a failed call, never a fault."""
+        if not addr or addr < 0x10000 or n <= 0:
+            return None
+        if sys.platform != "win32":                              # pragma: no cover - the child is Windows-only
+            return Memory.try_read(self, addr, n)
+        k32 = _kernel32()
+        buf = C.create_string_buffer(n)
+        got = C.c_size_t(0)
+        if not k32.ReadProcessMemory(k32.GetCurrentProcess(), C.c_void_p(addr), buf, n, C.byref(got)) \
+                or got.value != n:
+            return None
+        return buf.raw
+
+
+_K32 = None
+
+
+def _kernel32():
+    global _K32
+    if _K32 is None:
+        from ctypes import wintypes as W
+        k32 = C.WinDLL("kernel32", use_last_error=True)
+        k32.ReadProcessMemory.argtypes = [W.HANDLE, C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(C.c_size_t)]
+        k32.ReadProcessMemory.restype = W.BOOL
+        k32.GetCurrentProcess.restype = W.HANDLE
+        _K32 = k32
+    return _K32
 
 
 class BufferMemory(Memory):
@@ -84,6 +126,17 @@ class PinError(RuntimeError):
 
 #: optional-header magic per arch (PE32 / PE32+)
 _PE_MAGIC = {"x86": 0x10B, "x64": 0x20B}
+
+#: the ``host`` pins the creature reads need (``sfxplugin.PINNED_BUILDS[...]["host"]``)
+CREATURE_KEYS = ("rec_counter", "data_anchor", "arena_src", "arena_rebase", "psxctx", "psxctx_cursor",
+                 "kseg0_sub", "kseg0_add", "region_ctx", "scratchpad")
+
+Matrix = Tuple[Tuple[int, ...], Tuple[int, int, int]]
+
+
+def psx_matrix(raw: bytes, off: int = 0) -> Matrix:
+    """A 32-byte PSX ``MATRIX``: nine s16 fp12 words, two pad bytes, three s32 at +0x14."""
+    return struct.unpack_from("<9h", raw, off), struct.unpack_from("<3i", raw, off + 0x14)
 
 
 def pe_identity(mem: Memory, base: int, arch: str = "x64") -> dict:
@@ -129,6 +182,8 @@ class PinnedImage:
             if key not in pin:
                 raise PinError("the pinned %s build has no measured %r offset" % (self.arch, key))
         self.pin = pin
+        #: whether this build's creature offsets (the drawn test, the anchor) are measured
+        self.creature_pins = all(k in (pin.get("host") or {}) for k in CREATURE_KEYS)
         self.check()
 
     def check(self) -> None:
@@ -155,14 +210,89 @@ class PinnedImage:
         rec = b + pin["summon_rec"]
         active = self._u8(rec + pin["summon_active"])
         sdata = self._ptr(rec)
-        bones = self._ptr(sdata + pin["data_bones"]) if sdata else None
-        t0 = struct.unpack("<3i", self.mem.read(bones + 0x14, 12)) if bones else None
+        # the data block and the bone block are the PLUGIN's pointers: followed with try_read, so a stale one
+        # is a None, never a fault (on readable memory the values are the study host's, byte for byte)
+        bones = self._try_ptr(sdata + pin["data_bones"]) if sdata else None
+        raw = self.mem.try_read(bones + 0x14, 12) if bones else None
+        t0 = struct.unpack("<3i", raw) if raw else None
         vm = b + pin["view_matrix"]
         return {"active": active, "bones": bool(bones), "t0": t0,
                 "M": struct.unpack("<9h", self.mem.read(vm, 18)) + struct.unpack("<3i", self.mem.read(vm + 0x14, 12)),
                 "H": struct.unpack("<H", self.mem.read(b + pin["gte_h"], 2))[0],
                 "OFX": struct.unpack("<h", self.mem.read(b + pin["gte_ofx"], 2))[0],
                 "OFY": struct.unpack("<h", self.mem.read(b + pin["gte_ofy"], 2))[0]}
+
+    # ---- the creature (viewing plan R3): where the plugin drew it, and whether it drew it this tick
+    def _try_u(self, addr, fmt):
+        raw = self.mem.try_read(addr, struct.calcsize(fmt))
+        return struct.unpack(fmt, raw)[0] if raw else None
+
+    def _try_ptr(self, addr):
+        return self._try_u(addr, "<Q" if struct.calcsize("P") == 8 else "<I") or None
+
+    def decode(self, enc: int) -> Optional[int]:
+        """A PSX-encoded address (as the plugin stores packet pointers) -> a host address, the plugin's own
+        inlined decoder: KSEG0 RAM, a region bank, or the scratchpad. None where it decodes to nothing."""
+        if not enc:
+            return None
+        h, b = self.pin["host"], self.base
+        hi = enc >> 24
+        if hi == 0x80 and (enc & 0x0FFFFFFF) < 0x200000:
+            sub, add = self._try_u(b + h["kseg0_sub"], "<I"), self._try_ptr(b + h["kseg0_add"])
+            return add + ((enc - sub) & 0xFFFFFFFF) if (add and sub is not None) else None
+        if hi != 0x80 and (enc & 0xC00000) == 0xC00000:
+            bank = self._try_ptr(b + h["region_ctx"] + hi * 0x20 + 8)
+            return bank + (enc & 0x3FFFFF) if bank else None
+        off = (enc + 0xE0800000) & 0xFFFFFFFF
+        return b + h["scratchpad"] + off if off <= 0x3FF else None
+
+    def arena_start(self) -> Optional[int]:
+        """Where this tick's packets start -- read BEFORE ``SFX_Update``, which re-bases the packet cursor
+        onto ``[arena_src] + arena_rebase`` (the two arena halves swap after each tick)."""
+        src = self._try_ptr(self.base + self.pin["host"]["arena_src"])
+        return src + self.pin["host"]["arena_rebase"] if src else None
+
+    def arena_cursor(self) -> Optional[int]:
+        """The packet cursor after the walk: this tick's packets lie in ``[arena_start, arena_cursor)``."""
+        h = self.pin["host"]
+        ctx = self._try_ptr(self.base + h["psxctx"])
+        enc = self._try_u(ctx + h["psxctx_cursor"], "<I") if ctx else None
+        return self.decode(enc) if enc else None
+
+    def sample_creature(self, bone_count: int, arena_start: Optional[int]) -> dict:
+        """The summon record on this tick, read where :meth:`sample_row` is (after the walk):
+
+        ``active`` / ``counter`` (``rec+0x54``) always; while the slot is active and holds its data block:
+        the body-hide mask ``hide``, the ``anchor`` MATRIX (the flight), whether the bone pointer is set,
+        whether it lies in THIS tick's packet arena half (``in_arena``: EVIDENCE, not proof, of a draw -- a
+        block composed two ticks ago lies in the same half; ``summons.view.creature.drawn`` is the test --
+        None when the arena could not be read), and the
+        ``bone_count`` composed bone MATRIX es (``bones``, None if unreadable). Every pointer the plugin
+        stored is followed with ``try_read``: a stale one is a None, never a fault."""
+        pin, h, b = self.pin, self.pin["host"], self.base
+        rec = b + pin["summon_rec"]
+        out = {"active": self._u8(rec + pin["summon_active"]),
+               "counter": self._try_u(rec + h["rec_counter"], "<H") or 0,
+               "data": False, "hide": 0, "anchor": None, "bones_ptr": False, "in_arena": None, "bones": None}
+        sdata = self._try_ptr(rec) if out["active"] else None
+        if not sdata:
+            return out
+        out["data"] = True
+        out["hide"] = self._try_u(sdata + pin["data_hide_mask"], "<I") or 0
+        raw = self.mem.try_read(sdata + h["data_anchor"], 32)
+        out["anchor"] = psx_matrix(raw) if raw else None
+        bp = self._try_ptr(sdata + pin["data_bones"])
+        if not bp:
+            return out
+        out["bones_ptr"] = True
+        out["ptr"] = bp                                         # the stepper's stale test; never captured
+        cur = self.arena_cursor()
+        if arena_start and cur:
+            out["in_arena"] = arena_start <= bp < cur
+        if bone_count > 0:
+            raw = self.mem.try_read(bp, 32 * bone_count)
+            out["bones"] = [psx_matrix(raw, 32 * k) for k in range(bone_count)] if raw else None
+        return out
 
     # ---- the two writes
     def set_seed(self, roll: int) -> Optional[int]:

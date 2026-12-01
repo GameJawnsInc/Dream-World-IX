@@ -45,15 +45,27 @@ def load_plan(glb_path) -> dict:
         "camera_node": doc["camera_node"],
         "view_transform": doc["view_transform"],
         "notes": list(doc["notes"]),
+        "mesh_visibility": dict(doc.get("mesh_visibility") or {}),
     }
 
 
-def find_camera(names, camera_node: str):
-    """The imported camera object's name: the node name, or it with Blender's ``.001`` dedup suffix (the
-    newest when several). None if absent."""
-    pat = re.compile(r"^%s(\.(\d+))?$" % re.escape(camera_node))
+def find_named(names, node: str):
+    """The imported object's name for a glTF node: the node name, or it with Blender's ``.001`` dedup
+    suffix (the newest when several). None if absent."""
+    pat = re.compile(r"^%s(\.(\d+))?$" % re.escape(node))
     hits = [(int(m.group(2) or 0), n) for n in names for m in [pat.match(n)] if m]
     return max(hits)[1] if hits else None
+
+
+def find_camera(names, camera_node: str):
+    """The imported camera object's name (:func:`find_named`)."""
+    return find_named(names, camera_node)
+
+
+def hide_keys(runs):
+    """A mesh's sidecar visibility runs ``[[frame, visible], ...]`` -> the ``(frame, hidden)`` keyframes to
+    insert on its object's ``hide_viewport`` and ``hide_render`` (boolean keys hold until the next one)."""
+    return [(int(f), not bool(v)) for f, v in runs]
 
 
 def summon_view_argv(effect: int, out=None) -> list:

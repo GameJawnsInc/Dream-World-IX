@@ -170,11 +170,13 @@ def stamp_view_only(gltf: dict) -> dict:
 is_view_only = _gltf.is_view_only
 
 
-def build_view_gltf(model: dict, clips=(), *, scale: float = SCALE, bone_labels: bool = False) -> tuple:
+def build_view_gltf(model: dict, clips=(), *, scale: float = SCALE, bone_labels: bool = False,
+                    buf: GltfBuffer = None) -> tuple:
     """A kit Model struct (+ optional clips) in PSX-native coordinates -> ``(gltf, binary, info)`` in the
     view frame, stamped view-only, through the kit's unchanged glTF builder. The caller writes it
-    (``models._gltf_io.write_glb``) -- after adding to it, which is why this does not write."""
-    buf = GltfBuffer()
+    (``models._gltf_io.write_glb``) -- after adding to it, which is why this does not write. A caller that
+    adds accessors passes its own ``buf`` (the returned binary is then only a snapshot)."""
+    buf = GltfBuffer() if buf is None else buf
     gltf, info = _gltf.build_model_gltf(precondition_model(model), precondition_clips(clips), buf,
                                         scale=scale, bone_labels=bone_labels)
     return stamp_view_only(gltf), buf.blob, info

@@ -4,7 +4,9 @@ VIEW ONLY. The add-on reads the ``.glb`` + ``.view.json`` the kit wrote; it does
 capture needs the user's own effect plugin, outside Blender). Before importing, it sets the scene the way
 the cast was timed: 15 frames per second (Blender's glTF importer converts key times with the CURRENT
 rate), the cast's frame range (the importer leaves 1-250), 320x240 with a border on the top 220 rows the
-game shows, and the view transform. After importing, the cast camera is made the scene camera.
+game shows, and the view transform. After importing, the cast camera is made the scene camera, and each
+creature mesh the summon hides on some frames (its hide mask -- Ramuh hides parts of himself) gets its
+``hide_viewport`` / ``hide_render`` keyed from the sidecar: glTF has no visibility Blender reads.
 
 * Import Cast    : pick the ``<run>_cast.glb``.
 * Cast Command   : copies ``ff9mapkit summon-view make --ef N`` to the clipboard (run it in a terminal first).
@@ -80,6 +82,20 @@ class FF9MK_OT_import_summon_cast(bpy.types.Operator, ImportHelper):
             self.report({"ERROR"}, f"glTF import failed, scene settings restored ({e})")
             return {"CANCELLED"}
         new = [o for o in bpy.data.objects if o.name not in before]
+        meshes = [o.name for o in new if o.type == "MESH"]
+        missing = []
+        for node, runs in plan["mesh_visibility"].items():   # the summon's hide mask: glTF cannot carry it
+            name = castplan.find_named(meshes, node)
+            if name is None:
+                missing.append(node)
+                continue
+            obj = bpy.data.objects[name]
+            for frame, hidden in castplan.hide_keys(runs):
+                obj.hide_viewport = obj.hide_render = hidden
+                obj.keyframe_insert("hide_viewport", frame=frame)
+                obj.keyframe_insert("hide_render", frame=frame)
+        if missing:
+            self.report({"WARNING"}, "found no imported mesh for %s: its hidden frames are not keyed" % missing)
         cam = castplan.find_camera([o.name for o in new if o.type == "CAMERA"], plan["camera_node"])
         if cam is None:
             self.report({"WARNING"}, "imported, but found no cast camera named %s" % plan["camera_node"])

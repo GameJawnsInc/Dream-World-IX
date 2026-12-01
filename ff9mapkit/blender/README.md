@@ -252,6 +252,10 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    `.view.json` beside it and sets the scene up first (15 fps, the cast's frame range, 320x240 with a
    border on the top 220 rows the game shows), then imports and makes the cast camera the scene camera.
    Press Numpad 0 and play.
+3. The summoned **creature** comes in textured and animated where the game drew it. Its armature object
+   (`ff9_cast_flight`) is the creature's flight: scaled to 0 on the frames the game does not draw it, and
+   negative where the game draws it mirrored. Parts the summon hides on some frames (Ramuh) get their
+   visibility keyed from the `.view.json` (add-on 0.9.34 or later).
 
 The add-on never runs the kit: the capture needs the game's own effect plugin, outside Blender. The
 file is view only; the kit's importers refuse it.

@@ -67,6 +67,20 @@ def test_the_imported_camera_is_found_through_blenders_rename():
     assert castplan.find_camera(["Camera"], "ff9_cast_camera") is None
 
 
+def test_the_hide_mask_keys_come_from_the_sidecar(tmp_path):
+    runs = [[1, True], [91, False], [103, True]]
+    plan = castplan.load_plan(_sidecar(tmp_path, mesh_visibility={"mesh1__ff9_view_only": runs}))
+    assert plan["mesh_visibility"] == {"mesh1__ff9_view_only": runs}
+    assert castplan.hide_keys(runs) == [(1, False), (91, True), (103, False)]
+    assert castplan.load_plan(_sidecar(tmp_path))["mesh_visibility"] == {}      # an R2 cast: nothing to key
+
+
+def test_an_imported_mesh_is_found_through_blenders_rename():
+    names = ["mesh0__ff9_view_only", "mesh1__ff9_view_only.001", "mesh1__ff9_view_onlyX"]
+    assert castplan.find_named(names, "mesh1__ff9_view_only") == "mesh1__ff9_view_only.001"
+    assert castplan.find_named(names, "mesh2__ff9_view_only") is None
+
+
 def test_the_reported_command_makes_a_cast():
     assert castplan.summon_view_argv(186) == ["summon-view", "make", "--ef", "186"]
     assert bridge.quote_cmd(castplan.summon_view_argv(227, out="C:/my casts")) == \
