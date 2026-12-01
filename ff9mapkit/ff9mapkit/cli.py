@@ -5069,8 +5069,47 @@ def _cmd_world_terrain(args: argparse.Namespace) -> int:
                             allow_entrances=args.allow_entrances, form=args.form)
     except (ValueError, ConfigError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)
+        _terrain_report_json(args, at, refused=e)
         return 2
-    return _report_reshape(summary, dry_run=args.dry_run)
+    code = _report_reshape(summary, dry_run=args.dry_run)
+    _terrain_report_json(args, at, summary=summary, nothing=code != 0)
+    return code
+
+
+def _terrain_report_json(args, at, *, summary=None, refused=None, nothing=False) -> None:
+    """``world-terrain --report-json``: the reshape's verdict as data, beside the unchanged printed text (the World
+    tab's Reshape card reads it). A refusal carries its gate and, where the gate knows one, the place."""
+    path = getattr(args, "report_json", None)
+    if not path:
+        return
+    import json
+    from pathlib import Path
+    out = {"ok": refused is None and not nothing, "dry_run": bool(args.dry_run),
+           "center": list(at) if at else None, "blocks": [], "written": [], "report": None, "refused": None}
+    if summary is not None:
+        walk = summary.get("walkability") or {}
+        steep = max((w["max_slope_deg"] for w in walk.values()), default=0.0)
+        out.update(blocks=[b["block"] for b in summary["blocks"]],
+                   report={"op": summary["op"], "radius": summary["radius"],
+                           "moved": sum(b["moved"] for b in summary["blocks"]),
+                           "pinned": summary.get("pinned", 0), "max_slope_deg": steep,
+                           "flank_warn": any(w["flank_warn"] for w in walk.values()),
+                           "flatten_height": summary.get("flatten_height"),
+                           "stacked_on": len(summary.get("stacked_on") or ()),
+                           "skipped_sea": len(summary.get("skipped_sea") or ()),
+                           "entrances": summary.get("entrances")})
+        if nothing:
+            out["refused"] = {"gate": "ground", "detail": "", "where": [],
+                              "message": "nothing moved: the disc holds no corner of the ground (a reshape moves "
+                                         "the land's own corners, and open sea has none). Widen the radius or move "
+                                         "the centre onto land"}
+    if refused is not None:
+        # the card's banner says it plainly; the verb's full text is what was printed (and is kept as "text")
+        plain = refused.plain() if hasattr(refused, "plain") else str(refused)
+        out["refused"] = {"gate": getattr(refused, "gate", "error"), "message": plain.rstrip("."), "detail": "",
+                          "text": str(refused), "where": [list(w) for w in getattr(refused, "where", ())][:24]}
+    Path(path).write_text(json.dumps(out, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)),
+                          encoding="utf-8")
 
 
 def _report_reshape(summary: dict, *, dry_run: bool) -> int:
@@ -10999,6 +11038,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtr.add_argument("--falloff", default="smooth", help="edge falloff (default smooth)")
     wtr.add_argument("--disc", type=int, default=1, help="world disc (default 1)")
     wtr.add_argument("--dry-run", action="store_true", help="report the blocks it would reshape, write nothing")
+    wtr.add_argument("--report-json", default=None, metavar="PATH",
+                     help="also write the verdict as JSON (what it moved, or which gate refused and where)")
     wtr.add_argument("--allow-steep", action="store_true", dest="allow_steep",
                      help="permit ONE-WAY WALLS: an edge the edit makes unclimbable on ground the walker "
                           "can enter (he climbs at most 2.34375u per 0.4375u step -- ~79.4 deg on a longer "

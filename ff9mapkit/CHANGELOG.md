@@ -20,6 +20,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   `world-hill`, `world-forest`, `world-mountain`, `world-terrain`, `world-sink` and `world-prefab`, and `--at` names
   a world point on all of them.
 
+### Added — reshape the ground from the World tab
+- **Edit the map → Reshape the ground.** Click any land, stock continents included, and raise it, lower it or
+  level it under a disc: pick the operation, the radius, the amount and how the edge fades. Level starts at the
+  height of the ground you clicked. The check says how many of the ground's corners move and how many are held where
+  the land meets water, a beach, a river or a building; a refused edit says why in plain words ("it would leave a
+  wall the party cannot climb back up") and marks the spot. Accept writes it into the draft, on both discs, as one
+  recipe step that undoes, replays and reopens like any other.
+- **`world-terrain --report-json`** writes the reshape's verdict as data, and a `[[terrain]]` row in a `world-fuse`
+  recipe runs the same reshape.
+
 ### Fixed — new islands are refused far less often
 - **Four causes of "landmass NOT CLEAN" are gone.** A stock meadow patch that does not fill its own outline left a
   hole in the grass wherever it landed; a patch laid against the cliff lip could leave a hairline gap; two grass

@@ -55,6 +55,28 @@ def _climb_barrier(rise: float, run: float, reach: float) -> bool:
     return rise > reach * max(run, WALK_SPEED) / WALK_SPEED
 
 
+class ReshapeRefused(ValueError):
+    """A reshape a gate refused: ``gate`` names it ("walk", "stitch"), ``where`` holds the world ``(x, z)`` points
+    to mark. The message is the text the verb always printed."""
+
+    def __init__(self, gate, msg, where=(), wall=None):
+        super().__init__(msg)
+        self.gate = gate
+        self.where = [tuple(map(float, w)) for w in where]
+        self.wall = wall                                 # the walk gate's barrier (rise, was, run, reach), if any
+
+    def plain(self) -> str:
+        """The refusal for someone reading a card, not a log (the message keeps the verb's full text)."""
+        if self.gate == "walk" and self.wall:
+            w = self.wall
+            return (f"it would leave a wall the party cannot climb back up: one edge would rise {w['rise']:g}u over "
+                    f"{w['run']:g}u of ground, and the party climbs about {w['reach']:.1f}u a step. Use a smaller "
+                    "amount, a wider radius or a softer edge")
+        if self.gate == "stitch":
+            return "it would tear the ground from a seam it should hold (a kit bug: nothing was written)"
+        return str(self)
+
+
 def _walk_gate(ter, pre_y, blk, summary, *, allow_steep: bool):
     """THE ONE-WAY WALL GATE + THE FLANK WARNING (audit rec 9 step 4 -- reshape wrote
     displaced stock land with no check of any kind). Judged on every edge of a triangle the edit moved, against the
@@ -110,12 +132,15 @@ def _walk_gate(ter, pre_y, blk, summary, *, allow_steep: bool):
              "one_way_wall": wall is not None, "barrier": wall}
     summary.setdefault("walkability", {})[str(list(blk))] = entry
     if wall is not None and not allow_steep:
-        raise ValueError(
+        raise ReshapeRefused(
+            "walk",
             f"ONE-WAY WALL in block {blk}: at ~{wall['at']} the edit raises an edge's rise from {wall['was']:g}u to "
             f"{wall['rise']:g}u over {wall['run']:g}u on walkable ground (topograph {wall['topograph']}). The walker "
             f"climbs at most {wall['reach']:g}u per 0.4375u step (~79.4 deg on a longer edge). Descendable, "
             "UNCLIMBABLE: a pit with such walls soft-locks the player. Pass allow_steep/--allow-steep if the sculpt "
-            "is deliberately impassable terrain.")
+            "is deliberately impassable terrain.",
+            where=[(wall["at"][0] + 64.0 * blk[0], wall["at"][1] - 64.0 * blk[1])],   # block-local -> world
+            wall=wall)
 
 
 def stitch_partners(blocks, mod_folder: str, *, disc: int = 1, lod: str = "0_1", game=None,
@@ -473,9 +498,10 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
     summary["stitch"] = {k: gate[k] for k in ("welds", "torn", "max_sep", "by_mesh")}
     summary["pinned"] = stats.get("held", 0)
     if gate["torn"]:
-        raise ValueError(f"STITCH GATE: this reshape would tear {gate['torn']} weld(s) (max {gate['max_sep']}u): "
-                         f"{gate['sample'][:3]}. Every weld should be pinned or move as one -- this is a kit bug, "
-                         f"nothing was written.")
+        raise ReshapeRefused("stitch",
+                             f"STITCH GATE: this reshape would tear {gate['torn']} weld(s) (max {gate['max_sep']}u): "
+                             f"{gate['sample'][:3]}. Every weld should be pinned or move as one -- this is a kit "
+                             f"bug, nothing was written.")
     written = []
     for bx, by, ter, moved in built:
         if not dry_run:

@@ -276,7 +276,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -1154,6 +1154,68 @@ def _snap_world_hill(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_terrain(ctx: _Ctx, win) -> None:
+    """The Reshape card on the pinned 3D page: a raise stamped on the synthetic island, passing with its held seams
+    said; ``-level``, the same disc levelling to the clicked ground's height; ``-refused``, the one-way wall gate's
+    refusal marked where the wall would stand."""
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    cx, cz, y0 = 1215.0, -1184.0, 3.0
+
+    class Scripted:
+        refuse = False
+
+        def start(self, argv, cwd, done):
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [cx, cz], "blocks": [[18, 18], [19, 18]],
+                 "written": [], "refused": None,
+                 "report": {"op": "raise", "radius": 16.0, "moved": 212, "pinned": 14, "max_slope_deg": 19.5,
+                            "flank_warn": False, "flatten_height": None, "stacked_on": 0, "skipped_sea": 0,
+                            "entrances": []}}
+            if self.refuse:
+                v.update(ok=False, report=None, refused={
+                    "gate": "walk", "detail": "", "where": [[cx + 9.0, cz - 4.0]],
+                    "message": "it would leave a wall the party cannot climb back up: one edge would rise 6.1u "
+                               "over 2u of ground, and the party climbs about 2.3u a step. Use a smaller amount, a "
+                               "wider radius or a softer edge"})
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    run = Scripted()
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._terrain_runner = drafts, run
+    doc._terrain_seams = {"soup_fn": seams["soup_fn"], "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        tt = doc.open_terrain(sync=True)
+        for name, op, amount in (("", "raise", 2.0), ("-level", "flatten", 2.0), ("-refused", "raise", 7.5)):
+            run.refuse = name == "-refused"
+            tt.op_box.setCurrentIndex(tt.op_box.findData(op))
+            tt.amount.setValue(amount)
+            tt.radius.setValue(16.0)
+            tt.place(cx, cz, y0)
+            tt._timer.stop()
+            tt._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(cx, cz, dist=120.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 34.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-terrain{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_forest_states(ctx: _Ctx, win, doc) -> None:
     ft, view = doc._forest, doc._view3d.view
     ft._on_reload = lambda x, z: None                    # the dev checkout's Show in game, offered
@@ -1312,6 +1374,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-hill":
             _snap_world_hill(ctx, win)
+            _close(win)
+            return
+        if state == "3d-terrain":
+            _snap_world_terrain(ctx, win)
             _close(win)
             return
         _settle()
