@@ -2,8 +2,8 @@
 
 **Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
 there with zero errors, native projects included, no shim. **It RUNS on a separate game copy**: the core harness suite passes 15 of
-15 there and eleven deployed forks behave exactly as on the current engine. No human has played it, and the world map
-and co-op have not run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+15 there, eleven deployed forks behave exactly as on the current engine, and the world map loads, walks and hands
+back to a field the same way. No human has played it, and co-op has not run. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -43,6 +43,7 @@ Memoria features. The new base is `c716e1fa`.
 | Core harness suite, current engine (control, same day) | 15 of 15, 95 of 95, 539 s |
 | Fork probe, 11 Dali forks, rebased vs current | 0 differences (after a repeat on each side) |
 | Install files changed by all the bench runs | 0 of 16,660 |
+| World probe, rebased vs current | world loads, 207 of 208 heights equal, walks at 4 spots, return to a field |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -126,13 +127,22 @@ result mean anything; two things would have been misread without it.
   rebased engine on all eleven forks: the current engine differs from ITSELF by a tick there. A single A/B pair would
   have reported it as a regression; repeat a side before believing a difference.
 
-**The world map is NOT benched: no route onto it works yet, on EITHER engine.** No deployed bench leads there since
-the world reset and the harness has no verb that enters it from a field, so `world_probe.py` walks out of a stock
-field's own world exit (`world_exits.py` finds the 63 that have one). Two were tried, on the CURRENT engine only:
-Ice Cavern/Exit (311) is story-conditional and at story state zero leads into 312's cutscene, after which no warp got
-control back; the Marsh entrance (650) fires its exit and fades out, and the world never loads (a black screen for 60 s,
-no exception logged). That second one is a fact about this install or about story state zero, not about the rebase,
-and it is unexplained. The probe is written and waits for a route that works on the control first.
+- **World probe** (`world_probe.py`, through the Farshore landing bench 6603, deployed for this into
+  `FF9CustomMap-world`; revert with `tools/scroll_out/revert_deploy_6603.py`). Both engines: the bench's exit loads
+  world 9011 at the same point, a 208-point grid of teleports reads the same ground height at 207 points, the player
+  walks in all four directions at the same four inland spots, and the world-to-field warp returns to bench 30801
+  with control. Zero exceptions on either side. Encounters are switched off (the first control run walked into one).
+- **The one height that differs is upstream's own change.** At (800, -896) both control runs read 0.0 and the rebased
+  engine reads 2.8. Upstream now retries the ground hit up to ten times at a RANDOM offset of up to one unit when no
+  polygon lies under the exact point, where the old code left the height at zero. The rebased side was not repeated;
+  the cause is read from the diff. Worth remembering for co-op: two peers standing on such a crack are no longer
+  seated identically.
+- **Routes that do NOT reach the world from story state zero** (current engine): Ice Cavern/Exit (311) leads into
+  312's cutscene and no later warp gets control back; the Marsh entrance (650) fires its exit and fades to a black
+  screen where the world never loads, unexplained. `world_exits.py` lists the 63 stock fields with a walk-in exit.
+- **The bench lands in the SEA.** 6603's exit arrives at (68, -444), where the west-seam continent stood before the
+  world reset; a walker there cannot move. The probe teleports to land. Anything else that walks out of 6603 needs
+  the same, or a new arrival point.
 
 Also not run: the story-trace sessions, anything co-op, the summon and Fort Condor benches, and a human at the
 controls.
@@ -177,8 +187,8 @@ controls.
 3. ~~Prove the rebased engine boots on a SEPARATE game copy~~ done (`engine_root.py`); an instance root CAN carry a
    different Memoria version end to end. The kit's in-game check on STOCK v2026.11.09 is still owed (this root runs
    OUR rebased engine, and its mods were built for the old one).
-4. ~~The core suite and a fork A/B there~~ done, both equal to the current engine. Still owed before the pin moves:
-   a world-map bench (deploy one that leads there), a story-trace segment (fork vs stock, key for key), the duo
+4. ~~The core suite, a fork A/B and a world-map A/B there~~ done, all equal to the current engine bar one height
+   that is upstream's own change. Still owed before the pin moves: a story-trace segment (fork vs stock, key for key), the duo
    co-op smoke (`tools/harness/duo.py` needs to take an `EngineRoot` for both roles), then owner playtests and the
    two-PC proofs.
 5. Land in one change: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
