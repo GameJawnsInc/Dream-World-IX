@@ -9903,8 +9903,25 @@ class Workspace(QMainWindow):
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
         self.proc.readyReadStandardOutput.connect(self._drain_proc)
         self.proc.finished.connect(self._proc_done)
+        # A program that cannot START (argv[0] missing, not executable, a vanished interpreter) emits ONLY
+        # errorOccurred(FailedToStart) -- never finished. Unheard, the job never ended: 'Working…', Stop and
+        # every tab's busy state stayed up until a restart, and on_finished never fired.
+        self.proc.errorOccurred.connect(self._proc_error)
         self.proc.start()
         return True
+
+    def _proc_error(self, err):
+        """End a job whose program could not start, the way any failed job ends (exit -1), naming why.
+        Every other QProcess error -- a crash, the Stop kill -- is followed by finished(), which
+        _proc_done handles; answering those here too would end the job twice."""
+        if err != QProcess.ProcessError.FailedToStart:
+            return
+        p = self.proc
+        why = f"Could not start {p.program()} — {p.errorString()}"
+        self._log(why, "body")
+        subject, ok_headline, ok_next, _hint, on_finished, field_id = self._job
+        self._job = (subject, ok_headline, ok_next, why, on_finished, field_id)
+        self._proc_done(-1, QProcess.ExitStatus.CrashExit)
 
     def _world_teleport(self, x, z):
         """The World tab's "Teleport game here": dev checkout only (tools/world_teleport.py drives the test

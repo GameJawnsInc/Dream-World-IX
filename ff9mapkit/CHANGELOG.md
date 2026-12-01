@@ -5,6 +5,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — Workspace: a job whose program cannot start no longer leaves every tab busy
+- When a job's program could not even start (missing, not executable, or an interpreter that vanished
+  under a running Workspace), the job never ended. *Working…*, the Stop button and every tab's busy
+  state stayed up until a restart. It now ends like any failed job: the reason (*Could not start …*)
+  in the Output panel and on the verdict, and the next job free to run.
+
 ### Added — draw your own island, and a front door for enterable places
 - **Draw an island's coast.** `world-island --sketch "X,Z X,Z ..."` mints the shape you lay down (a crescent, a
   bar, an L) instead of a rolled blob. The corners are only the massing: the coast between them gets the same
