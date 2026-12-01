@@ -1,7 +1,7 @@
 # Rebasing the engine patch stack onto Memoria v2026.11.09
 
-**Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and that tree compiles with
-zero errors. **Nothing has run in-game. The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
+**Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
+there with zero errors, native projects included, no shim. **Nothing has run in-game. The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
 `C:\gd\FFIX\Memoria` and the game install are all untouched.
 
 ## Why
@@ -32,6 +32,8 @@ Memoria features. The new base is `c716e1fa`.
 | Compile errors after re-seating | 36 in 8 files, all fixed in one final commit (`fix1.py`, 37 edits) |
 | Compile errors on `rebased` | 0 |
 | Patch-file round trip (`emit_check.py`) | 126 files apply in order to the base and reproduce `rebased` exactly |
+| Full solution build (`full_build.py`) | 0 errors, 27 warnings; every project in `Memoria.sln`, both C++ projects and the NativeAOT plugin |
+| Install files changed by that build | 0 of 16,660 fingerprinted |
 
 The compile fixes sit in ONE port commit, not folded into the patches they belong to: folding them into early patches made
 later patches conflict with the fix.
@@ -46,7 +48,33 @@ later patches conflict with the fix.
 - `emit_check.py` proves the result survives as patch files.
 - `csv_census.py <old> <new>` lists what changed in every stock data table; `table_oracle.py <old> <new> <dir>` reads
   both sets through the kit's readers and requires the same facts (`--break` proves it can fail).
-- `build_shim.py` drops the two native project references so the C# compiles alone; `errs.py` counts build errors.
+- `full_build.py` builds the whole solution with the deploy switched off and proves the install did not move (see
+  "Building on this base"). `build_shim.py` is the older C#-only route (it drops the two native project references);
+  `errs.py` counts build errors.
+
+## Building on this base
+
+**A plain build of `Memoria.sln` copies the whole `Output` tree over the live game install**: `StreamingAssets`,
+`FF9_Data`, the Managed DLLs of both arches, the launcher, the audio plugins. Two targets do it (`Memoria.Launcher`'s
+`AfterBuild`, `Memoria.Patcher`'s `MemoriaPatcherDeployOutput`) and the build property `CI=true` is the only off switch.
+`full_build.py` always passes it, fingerprints the install before and after, and exits 4 on any difference.
+
+What this machine needed, all from Microsoft (winget and the Visual Studio Installer):
+
+| Piece | Why |
+|---|---|
+| .NET SDK 10 (`Microsoft.DotNet.SDK.10`) | the SFX plugin targets `net10.0`; the patcher and its tests are SDK-style |
+| MSVC v143, `Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64` | `SaXAudio.vcxproj` and `Memoria.Injection.vcxproj` pin that toolset |
+| `Microsoft.Net.Component.4.8.TargetingPack` + `.4.8.SDK` | the launcher, the Steam fix tool and the build tasks target .NET Framework 4.8 |
+| `Microsoft.NetCore.Component.SDK` | gives Build Tools' MSBuild the .NET SDK resolver; a winget SDK alone is not found |
+
+Three traps met on the way, each now guarded in `full_build.py`:
+
+- **No SDK resolver looks like a hang, not an error.** Restore loads an SDK-style project with its SDK imports missing,
+  `ProjectDir` comes out empty, and the patcher's glob under `$(ProjectDir)` walks the whole drive (minutes, 1.7 GB, no
+  output). Pointing `MSBuildSDKsPath` at the SDK by hand is not a way round: it fails inside the SDK's own tasks.
+- **Idle MSBuild and compiler workers block the Visual Studio Installer** (exit 8006). The wrapper leaves none.
+- **The NativeAOT link step runs a bare `vswhere.exe`**, so the Visual Studio Installer folder must be on `PATH`.
 
 ## Known gaps
 
@@ -60,10 +88,11 @@ later patches conflict with the fix.
 4. **`s32`'s SPS offset hunk is dropped**, not ported: check whether a fork still needs its donor's SPS offsets.
 5. **New hardcoded field gates are unwrapped**: Cleyra 1060 (four sites), `MainMenuUI` 2207, and two helpers that hide a
    field-id check (`IsBlankInField3009`, `IsActuallyTalkable`).
-6. **Toolchain.** A real build needs a .NET 10 SDK (the SFX plugin project) and the MSVC v143 toolset (`SaXAudio.vcxproj`).
-   Neither was installed when this was measured, hence the shim.
-7. **`tools/build_memoria.py` assumes the old deploy.** Upstream moved the deploy out of the three projects it guards, so
-   the backup gate, the no-deploy tripwire and the post-deploy hash check need a redesign. `s45`'s deploy gate goes too.
+6. ~~Toolchain~~ installed; see "Building on this base". The launcher tests upstream's workflow runs were NOT run.
+7. **`tools/build_memoria.py` assumes the old deploy.** Upstream moved the deploy out of the three projects it guards and
+   into two solution-level targets that copy far more (the whole `Output` tree), so the backup gate, the no-deploy
+   tripwire and the post-deploy hash check need a redesign around `CI=true`. `s45`'s deploy gate goes too.
+   `full_build.py` is the working model for the no-deploy half.
 8. **Kit-side breaks on stock v2026.11.09, independent of this rebase: FIXED in the kit, not yet seen in a game.**
    - Ten of the 42 stock tables were reshaped (`csv_census.py`): renamed legend columns, grouped legends, one legend
      name with no cell behind it (`UseCondition`), and element / status cells turned from bitmasks into index lists.
@@ -76,11 +105,14 @@ later patches conflict with the fix.
    - **Still open:** an in-game check on a stock v2026.11.09 install. Not looked at: the other consumers the release
      notes name (`.seq` `ShiftWorld` in degrees, `[TXID=n]` in `.mes`, the custom-texture cache and hot reload).
 
+9. **The Steam fix tool builds to `Output/Launcher/net48/`**, but the deploy list expects it in `Output/Launcher/`. Not
+   checked: whether upstream's own release build has the same gap, or packs it another way.
+
 ## Next, in order
 
 1. ~~Kit-side compatibility fixes (gap 8)~~ done in code; the in-game check on a stock v2026.11.09 install rides
    with step 3.
-2. Install the toolchain; build the full solution, native projects included, without the shim.
+2. ~~Install the toolchain; build the full solution, native projects included, without the shim~~ done.
 3. Prove the rebased engine on a SEPARATE game copy (`tools/harness/instance.py`) so the shared install keeps working for
    every other session. Unverified: that an instance root can carry a different Memoria version end to end.
 4. Re-run the harness-proven benches there; then owner playtests and the two-PC co-op proofs.
