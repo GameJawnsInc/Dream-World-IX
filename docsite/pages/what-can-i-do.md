@@ -176,7 +176,11 @@ re-authored in place: same bytes everywhere else, shipped as a reversible mod ov
 
 **Try it:** `summon-reskin` (colors) and `summon-rescore` (camera), each from a small spec toml.
 
-**Go deeper:** [Tutorial 14 — Recolour and reframe a stock summon](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md).
+**Go deeper:** [Tutorial 14 — Recolour and reframe a stock summon](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) ·
+study the cinematic before you change it: Workspace → **Assets ▸ Summons** → an effect →
+**View in Blender** → **Export cast**, then the add-on's **Import Cast** — the game's own camera
+on every frame and the creature where it is drawn. View only: it stays on your machine, never in
+your mod ([`summon-view`](ff9mapkit/docs/SUMMONS.md#view-a-stock-summons-cast-in-blender--summon-view-view-only)).
 
 ## Your model on a summon's bones
 

@@ -282,7 +282,7 @@ console:
 
 ## 7. CLI command reference
 
-119 subcommands, invoked as `ff9mapkit <cmd>` or `py -m ff9mapkit <cmd>`. Global flags —
+149 subcommands, invoked as `ff9mapkit <cmd>` or `py -m ff9mapkit <cmd>`. Global flags —
 `--game <path>`, `--mod-folder <name>`, `--version` — go **before** the subcommand
 (`ff9mapkit --game <path> doctor`). Commands that read FF9's asset bundles need the `assets`
 extra (UnityPy).

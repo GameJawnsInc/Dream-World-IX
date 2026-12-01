@@ -1,6 +1,6 @@
 # Custom summons — transplant, recolour, reframe
 
-> **Status.** Three surfaces on this page, at three different maturities.
+> **Status.** Five surfaces on this page, at different maturities.
 >
 > - **Transplant (`[[summon]]`)** — the *mechanism* is hand-built and **in-game proven** (Milestone
 >   1b, 2026-07-24 — a user's own skinned model, posed every frame by a stock summon's real 93-bone
@@ -44,14 +44,22 @@
 >   rebuilds byte for byte, and one phase of Ark, which has an offline engine run and no cast. See
 >   [Retime a stock summon in place](#retime-a-stock-summon-in-place--summon-retime).
 >
+> - **View a stock summon's cast in Blender (`summon-view`)** — view only, never a source for a mod.
+>   Plays a stock summon through your own game's effect plugin, outside the game, and writes a `.glb`
+>   that Blender plays as the cast: the game's own battle camera on every frame, and the summoned
+>   creature, textured and skinned, wherever the plugin drew it. Its left-right handedness is
+>   confirmed against the game; the effect's props and particles, the battle background and the
+>   party are not in it yet. From the command line or the Workspace's Summons tab. See
+>   [View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
+>
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
 > stdout/SCRATCH for reading, and *forking* one summon's structure into a brand-new effect
 > (`summon-inspect` / `summon-disasm` / `summon-fork`, the study's disassembly-only
 > `ef_container.py` reading path + `summons/ef_geom_writer.py`) is a different job with different
 > failure modes and stays unshipped (`disasm/TRANSPLANT.md` §2.3). `summon-reskin`/`summon-rescore`
-> (this page) and `summon-export`/`summon-rig-ref` (below) are the container-reading surfaces that
-> DO ship: they read a stock container to export it or edit it in place, never to fork it into a
-> second one.
+> (this page), `summon-export`/`summon-rig-ref` and `summon-view` (below) are the container-reading
+> surfaces that DO ship: they read a stock container to export it, view it or edit it in place, never
+> to fork it into a second one.
 
 ## What this is
 
@@ -235,12 +243,20 @@ pinned there. On such an install, use `lane = "overlay"`.
 - **The donor `.seq` splice is Square-Enix-derived** (a copy of the real donor sequence with one
   spliced line). It is fetched fresh from *your* install at deploy time, drift-guarded against a
   known hash, and never written back into the repo.
+- **A `summon-view` cast stays on your machine too.** It runs *your own* effect plugin, copied from
+  your install into a per-user cache, `%LOCALAPPDATA%\ff9mapkit\cache\sfxplugin\`, and never
+  committed. The capture and the cast go to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\`
+  by default, through the same `assert_local_only` guard (no repo path, no mod folder, no install
+  path). The cast is derived from a stock summon: it is view only (every kit importer refuses it) and
+  local only — never commit or share it. The rules for running your own plugin:
+  [PROVENANCE.md — the headless effect host](PROVENANCE.md#what-about-the-headless-effect-host-running-your-own-effect-plugin).
 
 ## Orientation: an exported creature is a mirror image of the game
 
 `summon-export` and `summon-rig-ref` write the creature left-right mirrored relative to what the game
 shows. The effect engine's world is right-handed; the kit's glTF conversion flips one axis, which is right
-for field and battle models but mirrors a summon. Measured, not yet confirmed with an in-game screenshot
+for field and battle models but mirrors a summon. This is confirmed against the game: the cast viewer
+below writes the frame without that flip, and its handedness was checked blind against in-game stills
 (`studies/summon-viewing-export/PLAN.md`).
 
 - These two commands and `summon-import` keep the frame as it is, so a rig reference and the import that
@@ -274,6 +290,22 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
 - **Output** goes to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r<roll>_<caster>\`
   (`--out` to choose; refused inside the repo, a mod folder or the install): the capture, the
   `_cast.glb` and its `_cast.view.json`.
+- **From the Workspace**, go to **Assets → Summons**, pick an effect and use the **View in Blender**
+  card below *Camera shots*. It is outside *Spec and build*, so it shows for every effect.
+  - **Export cast** runs `ff9mapkit summon-view make --ef N` for the effect shown, through the
+    Workspace's job runner: the command's own report streams into the Output panel, and it runs one job
+    at a time with the tab's Plan/Build/Verify/Deploy/Revert buttons. A capture that still matches is
+    reused; the cast is rewritten. The files land in
+    `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\`: `ef###_r0_player.ff9cast` (the capture),
+    `ef###_r0_player_cast.glb` and `ef###_r0_player_cast.view.json`.
+  - **Open folder** shows that folder in Explorer once this effect's `_cast.glb` is in it. Until then it
+    says *Nothing exported for ef### yet — Export cast first.*
+  - **Choose folder…** writes the cast somewhere else (passed as `--out`). The repo, a mod folder and
+    the install are refused by the kit's local-only guard, and the refusal shows in the Output panel.
+    **Default folder** appears after a choice and goes back to the per-user folder.
+  - An export can take a minute. **Stop** in the Output panel ends the command, and the effect host
+    with it (the host runs inside the command's kill-on-close Windows job). Capturing needs Windows x64;
+    elsewhere the card is greyed out and says why (importing a cast in Blender works on any OS).
 - **In Blender**, use the add-on's *Summon Cast > Import Cast* on the `_cast.glb`. It first sets 15 frames
   per second, the cast's frame range and 320x240 (the glTF importer would otherwise convert the keys at
   24 fps and stop at frame 250), then imports and looks through the game's camera (Numpad 0). One plugin
@@ -294,8 +326,9 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
   camera the game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.
 - **View only:** the file is in a different, correctly handed coordinate frame from `summon-export`'s, and
   every kit importer refuses it. To make your own creature, skin against `summon-rig-ref`.
-- **Handedness** is measured, not yet confirmed against the game by eye: an owner check (five Bahamut
-  frames, each beside its mirror, ? for cannot tell) is the last step before it is called right.
+- **Handedness is confirmed against the game.** The owner picked each render out from its mirror,
+  blind, against in-game stills of the same moments, and a blind agent panel shown mirrored controls
+  agreed (`studies/summon-viewing-export/PLAN.md`).
 
 ## Design-risk flag — read before you invest in skinning
 
@@ -322,6 +355,18 @@ the rest of the kit already ships — `summons/container.py` (extended, not fork
 promotion), `summons/texture.py`, and a new `summons/ledger.py` that is a strict superset of the
 transplant lane's own write/backup/readback/revert accumulator (`summons/deploy.py`'s `_Ledger`,
 left as-is — this is a documented, one-directional duplication, not a silent fork).
+
+The cast viewer (`summon-view`) reuses the same way:
+
+| piece | module |
+|---|---|
+| reading the stock container out of your install | `summons/rescore.py` (`read_stock_effect`) — the reader the reskin, rescore and retime verbs use |
+| the summoned creature's package and geometry | `summons/container.py` (`creature_package`, `creature_geom`) |
+| the creature's model struct and its decoded textures | `summons/build.py` (`adapt_model`), `summons/export.py` (`resolve_textures`) — the same pieces `summon-export` uses |
+| the local-only guard on every file it writes | `summons/export.py` (`assert_local_only`) |
+| the per-user default folder | `provision.py` (`_user_dir`) |
+| the known plugin builds | `sfxplugin.py` (`PINNED_BUILDS`) — the table `summon-deploy --arm` checks |
+| the glTF buffer writer | `models/_gltf_io.py` (`GltfBuffer`) |
 
 ## Recolour a stock summon in place — `summon-reskin`
 
@@ -409,9 +454,17 @@ stay on the last spec that built.
 in the Output panel. *Rehearse (dry run)* is ticked by default, so Deploy stages into a local mirror
 until you untick it; *Mod folder*, when filled in, is passed as `--root`.
 
+**View in Blender**, the card below *Camera shots*, is not part of the recolour: it shows for every
+effect and exports that effect's stock cast (the game's camera and the summoned creature) for Blender.
+**Export cast** runs `ff9mapkit summon-view make --ef N` in the Output panel, one job at a time with the
+five buttons above; **Open folder** shows the cast in Explorer; **Choose folder…** writes it somewhere
+else. It needs Windows x64 and the game installed. Step by step:
+[View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
+
 What the tab does not do: it edits palettes only. A spec with `[[reskin.texel]]` rows or an
 orthogonality table is not opened here (saving would drop them), the camera shots are read-only, and
-there is no preview of the cast itself. The look in game is still judged by casting.
+the tab draws no preview of the cast: the cast is watched in Blender, through *View in Blender*. The
+look in game is still judged by casting.
 
 ### The spec schema
 
@@ -2032,3 +2085,5 @@ the second verb's whole read → build → splice → stage ladder runs against 
   full cast record on both proof summons.
 - `studies/custom-summons/tier-w/W5-GENERALIZE.md` — the generalisation report: what each lane
   became, the laws it minted, the second-proof cast protocol.
+- `studies/summon-viewing-export/PLAN.md` — the plan for viewing a stock summon's cast in Blender
+  (`summon-view`): what the cast holds, how exact it is, the handedness check, and what comes next.

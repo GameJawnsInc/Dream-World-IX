@@ -1789,9 +1789,11 @@ class Workspace(QMainWindow):
         self.tabs.addTab(self.sounds_doc, "Sounds")
         # the summon pillar's front door: look inside a stock summon (texture pages, palettes, camera
         # shots), decoded in memory from the user's own install. It reads NOTHING until the user picks
-        # an effect (the startup-spend law), and no decoded art is ever written.
+        # an effect (the startup-spend law), and the tab itself writes no decoded art: its View in
+        # Blender card runs `summon-view make`, whose cast is the CLI's own local-only output.
         self.summons_doc = SummonsDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
-                                      on_setup=self._open_setup, on_change=self._summons_changed)
+                                      on_setup=self._open_setup, on_change=self._summons_changed,
+                                      was_stopped=lambda: bool(self._stopped))
         self.tabs.addTab(self.summons_doc, "Summons")
         # Phase 6b: Build & Deploy + Import folded in as documents (retiring the standalone tkinter apps).
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.

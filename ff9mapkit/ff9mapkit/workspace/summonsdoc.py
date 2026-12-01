@@ -1,4 +1,4 @@
-"""The Summons tab -- look inside a stock summon, and recolour it.
+"""The Summons tab -- look inside a stock summon, recolour it, and view its cast in Blender.
 
 The summon pillar's front door, shaped like the Sounds tab beside it: a browser on the left (every
 named battle effect, the summons first) and on the right the selected effect, read out of the user's
@@ -13,17 +13,30 @@ ordinary ``ef###_reskin.toml`` the CLI reads unchanged, and Plan / Build / Verif
 run that same CLI on the saved file through the shell's job runner -- the report in the Output panel
 is the CLI's own.
 
+VIEW IN BLENDER (studies/summon-viewing-export, R4). *Export cast* runs ``ff9mapkit summon-view make
+--ef N`` through the same job runner: the CLI plays the effect through the user's own effect plugin
+(Windows x64) and writes the cast -- the game's camera and the creature where the plugin drew it -- as
+a view-only ``.glb`` + ``.view.json`` in ITS per-user folder (or the folder chosen here). *Open folder*
+shows that folder; Blender's *Import Cast* does the rest. Stop in the Output panel kills the CLI, and
+the effect host dies with it (it runs inside the CLI's kill-on-close job, ``sfxhost.child``).
+
 Four laws this surface is built around:
 
 * **No I/O uninvited.** Construction and tab-show touch nothing: the list is the packaged names table,
-  and the install is read only when the user picks an effect -- on a worker, one read at a time.
+  and the install is read only when the user picks an effect -- on a worker, one read at a time. The
+  cast's folder is computed when an effect is picked and only LOOKED at when Open folder is pressed.
 * **Every outside thing arrives through a seam.** ``read_fn`` is the constructor seam for the install
   read and ``sync=True`` runs the worker and the rebuild inline, so a test or a snap can never reach
-  this machine's install. The Qt-free half is :mod:`.summonscan`.
-* **Nothing decoded is written.** The pictures are built from the container's bytes and live in this
-  process; no page, thumbnail or swatch ever becomes a file. The one file this tab writes is the spec.
-* **The tab adds no gate and bypasses none.** A refusal is the kit's, shown as the kit worded it; the
-  five buttons run the CLI itself, so nothing here can stage what ``summon-reskin`` would refuse.
+  this machine's install; ``view_out`` pins the cast's folder, and the dialogs and Explorer are
+  ``_ask_*``/``_reveal_folder`` methods a test answers. The Qt-free half is :mod:`.summonscan`.
+* **Nothing decoded is written by the tab.** The pictures are built from the container's bytes and live
+  in this process; no page, thumbnail or swatch ever becomes a file. The one file this tab writes is the
+  spec. The cast is the CLI's own output, written where the CLI's local-only guard allows.
+* **The tab adds no gate and bypasses none.** A refusal is the kit's, shown as the kit worded it; every
+  job button runs the CLI itself, so nothing here can stage what ``summon-reskin`` would refuse or
+  export what ``summon-view`` would refuse. The two checks made here are ``sys.platform`` (the capture
+  needs the Windows plugin, so off Windows the export is greyed out and says why) and, when Open folder
+  is pressed, whether this effect's ``_cast.glb`` is there to show.
 """
 from __future__ import annotations
 
@@ -32,8 +45,8 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QSplitter,
@@ -50,6 +63,26 @@ _LIST_CHROME = 5                                 # the QSS well's border(1) + pa
 _SWATCH_ICON = QSize(96, 12)                     # a palette row's strip in the list
 _TILE_MAX = 256                                  # a page tile is never wider than this (px)
 _ACTIONS = ("plan", "build", "verify", "deploy", "revert")
+_ZWSP = chr(0x200B)                              # a zero-width space: a line-break opportunity
+
+
+def _wrappable(path):
+    """A path with a break opportunity after every separator, so a long one wraps in a label instead of
+    flooring the pane at its whole width."""
+    text = str(path)
+    for sep in ("\\", "/"):
+        text = text.replace(sep, sep + _ZWSP)
+    return text
+
+
+def _view_platform_ok():
+    """Whether this machine can CAPTURE a cast: the effect plugin is a Windows x64 DLL.
+
+    Only the cheap ``sys.platform`` test, looked up at call time (a test swaps this name).
+    ``sfxhost.stage.platform_refusal()`` is the full check, but it asks ``platform.machine()``, which on
+    Windows can run a WMI query -- I/O this tab must not spend uninvited. The CLI makes the full check
+    itself when the job runs, and its refusal reaches the Output panel word for word."""
+    return sys.platform == "win32"
 
 
 class _RowsFitTheList(QStyledItemDelegate):
@@ -201,12 +234,14 @@ class _Model:
 
 class SummonsDoc(QWidget):
     """Browse the stock effects; show the selected one's pages, palettes and camera shots; recolour
-    its palettes live and run the ``summon-reskin`` ladder on the saved spec."""
+    its palettes live and run the ``summon-reskin`` ladder on the saved spec; export its cast for
+    Blender (``summon-view make``)."""
 
     _load_done = Signal(object, object, str, str)    # (effect id, Loaded | None, state, detail)
 
     def __init__(self, pal, kit_root, *, run=None, problems=None, on_setup=None, on_change=None,
-                 read_fn=None, staging=None, from_path=None, sync=False, parent=None):
+                 read_fn=None, staging=None, from_path=None, view_out=None, was_stopped=None, sync=False,
+                 parent=None):
         super().__init__(parent)
         self.pal = pal
         self.kit = str(kit_root)
@@ -217,6 +252,11 @@ class SummonsDoc(QWidget):
         self._read_fn = read_fn                    # None -> the real install read, resolved at CALL time
         self._staging = staging                    # None -> the CLI's own per-effect staging root
         self._from_path = from_path                # None -> the CLI reads the install (its own default)
+        self._view_out = view_out                  # None -> the CLI's own per-user cast folder
+        self._view_out_base = view_out             # ...what "Default folder" goes back to
+        self._was_stopped = was_stopped            # the shell's "that job was Stopped" (Stop = non-zero)
+        self._view_status_ef = None                # the effect the card's report line speaks about
+        self._view_job_ef = None                   # the effect whose cast export is running
         self._sync = bool(sync)
         self._rows = None                          # summonscan.effect_rows(), on first show
         self._items = {}                           # effect id -> QListWidgetItem (the current filter)
@@ -409,6 +449,10 @@ class SummonsDoc(QWidget):
         self.spec_box = self._spec_box()
         rv.addWidget(self.spec_box)
         rv.addWidget(self._camera_box())
+        # outside "Spec and build": that card hides for an effect with no palette rows, and every
+        # effect's cast can be viewed
+        self.view_box = self._view_box()
+        rv.addWidget(self.view_box)
         rv.addStretch(1)
         scroll = QScrollArea()
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -728,6 +772,52 @@ class SummonsDoc(QWidget):
                                     "lens. Ticks and frames are the effect's own clock."))
         return box
 
+    def _view_box(self):
+        box = widgets.section("View in Blender")
+        v = box.content_layout
+        v.addWidget(self._plain("Plays this effect through your own game's effect plugin and writes its "
+                                "cast for Blender: the game's camera on every frame, and the summoned "
+                                "creature wherever the plugin drew it. View only: the kit's importers "
+                                "refuse the file, and it stays on this PC."))
+        self.view_dest = self._plain("", "muted")
+        v.addWidget(self.view_dest)
+        host = QWidget()
+        host.setStyleSheet(widgets.TRANSPARENT)
+        fl = _FlowLayout(host, spacing=8)
+        self.view_btn = QPushButton("Export cast")
+        self.view_btn.setToolTip("Run `ff9mapkit summon-view make --ef N` for this effect. A capture that "
+                                 "still matches is reused; the cast is rewritten.")
+        self.view_btn.clicked.connect(lambda: self.run_view())
+        fl.addWidget(self.view_btn)
+        self.view_open_btn = QPushButton("Open folder")
+        self.view_open_btn.setProperty("role", "quiet")
+        self.view_open_btn.setToolTip("Show this effect's exported cast in Explorer.")
+        self.view_open_btn.clicked.connect(lambda: self.open_view_folder())
+        fl.addWidget(self.view_open_btn)
+        self.view_folder_btn = QPushButton("Choose folder…")
+        self.view_folder_btn.setProperty("role", "quiet")
+        self.view_folder_btn.setAccessibleName("Choose the folder the cast is written to")
+        self.view_folder_btn.setToolTip("Write the cast somewhere other than the kit's per-user folder "
+                                        "(passed as --out). The kit refuses the repo, a mod folder and "
+                                        "the install.")
+        self.view_folder_btn.clicked.connect(lambda: self.choose_view_folder())
+        fl.addWidget(self.view_folder_btn)
+        self.view_default_btn = QPushButton("Default folder")
+        self.view_default_btn.setProperty("role", "quiet")
+        self.view_default_btn.setAccessibleName("Write the cast to the default folder again")
+        self.view_default_btn.setToolTip("Go back to the kit's own per-user folder for casts.")
+        self.view_default_btn.clicked.connect(lambda: self.use_default_view_folder())
+        self.view_default_btn.setVisible(False)    # only after Choose folder… picked another
+        fl.addWidget(self.view_default_btn)
+        v.addWidget(host)
+        self.view_status = widgets.notice("")      # running / exported / why not -- a report
+        self.view_status.setTextFormat(Qt.TextFormat.PlainText)
+        v.addWidget(self.view_status)
+        v.addWidget(widgets.caption("Needs Windows x64 and the game installed. An export can take a "
+                                    "minute; Stop in the Output panel ends it. Then in Blender, with the "
+                                    "FF9 Map Kit add-on: Summon Cast > Import Cast."))
+        return box
+
     # ------------------------------------------------------------------ reading an effect
     def loaded(self):
         return self._loaded
@@ -827,6 +917,7 @@ class SummonsDoc(QWidget):
         self._fill_pages(ld)
         self._fill_palettes(ld)
         self._fill_camera(ld)
+        self._fill_view(ld)
         self.spec_box.setVisible(bool(m.rows))
         self.spec_edit.setText(m.path)
         self.spec_status.setText("")
@@ -1170,6 +1261,37 @@ class SummonsDoc(QWidget):
             self._shot_lay.addWidget(block)
         self._shot_host.setVisible(bool(ld.shots))
 
+    def _fill_view(self, ld):
+        """Say where this effect's cast goes, and whether this machine can make one. Computes the folder,
+        never touches it: the CLI creates it, and Open folder is the only thing that looks."""
+        self.view_dest.setText("Writes to %s" % _wrappable(self.view_folder(ld.effect)))
+        self._sync_view_buttons()
+        # a finished line about ANOTHER effect is not this card's to show (its Open folder would open
+        # this effect's folder); a running job's line stays -- it names its effect
+        if self._view_status_ef not in (None, ld.effect) and not self._job_running:
+            self._say_view("")
+        if not _view_platform_ok() and not self.view_status.text():
+            self._say_view("Exporting a cast needs Windows x64: it plays the effect through the game's own "
+                           "effect plugin. Import Cast in Blender works anywhere.")
+
+    def _say_view(self, text, state="", ef=None):
+        """The card's report line; ``ef`` is the effect it speaks about (None: any effect)."""
+        widgets.set_state(self.view_status, state)
+        self.view_status.setText(text)
+        self.view_status.setAccessibleName(text.replace(_ZWSP, ""))
+        self._view_status_ef = ef
+
+    def _sync_view_buttons(self):
+        """Export cast and the folder choice wait for the one running job; Open folder does not (looking
+        does not race a job). Off Windows the card is greyed out whatever the busy state: a finished job
+        must not re-enable what the platform disables. Default folder shows only after a choice."""
+        ok = _view_platform_ok() and self._loaded is not None
+        self.view_btn.setEnabled(ok and not self._job_running)
+        self.view_folder_btn.setEnabled(ok and not self._job_running)
+        self.view_default_btn.setVisible(self._view_out != self._view_out_base)
+        self.view_default_btn.setEnabled(ok and not self._job_running)
+        self.view_open_btn.setEnabled(ok)
+
     # ------------------------------------------------------------------ the spec file
     def _say(self, text, state=""):
         widgets.set_state(self.spec_status, state)
@@ -1187,6 +1309,13 @@ class SummonsDoc(QWidget):
 
     def _ask_mod_folder(self):
         return QFileDialog.getExistingDirectory(self, "Mod folder to write the override into")
+
+    def _ask_view_folder(self):
+        return QFileDialog.getExistingDirectory(self, "Folder to write the cast into")
+
+    def _reveal_folder(self, path):
+        """Show ``path`` in Explorer. Returns False when the desktop would not open it."""
+        return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def browse_mod(self):
         d = self._ask_mod_folder()
@@ -1282,9 +1411,11 @@ class SummonsDoc(QWidget):
         return [sys.executable, "-m", "ff9mapkit", *args]
 
     def _set_jobs_busy(self, busy):
+        """One job at a time across the tab: the five reskin buttons and Export cast share this state."""
         self._job_running = bool(busy)
         for b in self.job_btns.values():
             b.setEnabled(not busy)
+        self._sync_view_buttons()
 
     def run_action(self, action):
         """Save the spec, then run the CLI's own sub-verb on it through the shell's job runner."""
@@ -1329,6 +1460,121 @@ class SummonsDoc(QWidget):
             self._set_jobs_busy(False)
             self._say("Another job is running — try again when it finishes.", "warn")
         return bool(started)
+
+    # ------------------------------------------------------------------ view in Blender (summon-view)
+    def view_folder(self, effect):
+        """Where ``summon-view make --ef effect`` writes the cast: the folder chosen here (``--out``),
+        else the CLI's own per-user default. Computed, never created -- the CLI makes it."""
+        if self._view_out:
+            return Path(self._view_out)
+        from ..summons.view import cast           # lazy: the capture/glb modules load on first pick
+        return Path(cast.default_out(effect))
+
+    def view_glb(self, effect):
+        """The cast file an export of ``effect`` writes: ``<folder>/ef###_r0_player_cast.glb`` (the CLI's
+        own naming). Several effects can share a chosen folder, so this -- not the folder -- says whether
+        THIS effect was exported."""
+        from ..summons.view import cast
+        return self.view_folder(effect) / (cast.run_name(effect) + "_cast.glb")
+
+    def view_argv(self, effect):
+        """The command Export cast runs: ``ff9mapkit summon-view make --ef N`` and nothing the command
+        line would not take. ``--from`` and ``--out`` appear only when a seam or the folder choice sets
+        them; a capture that still matches is the CLI's to reuse."""
+        args = ["summon-view", "make", "--ef", str(int(effect))]
+        if self._from_path:
+            args += ["--from", str(self._from_path)]
+        if self._view_out:
+            args += ["--out", str(self._view_out)]
+        return [sys.executable, "-m", "ff9mapkit", *args]
+
+    def run_view(self):
+        """Export the shown effect's cast through the shell's job runner. Returns True when it started.
+
+        The effect and its folder are the ones shown at the click: picking another while it runs changes
+        nothing about this job. Stop (in the Output panel) kills the CLI; the effect host it started runs
+        inside the CLI's kill-on-close job object (``sfxhost.child``), so it dies with it -- proven by
+        ``test_sfxhost``'s Stop-path test. The stop flag is read when the job ENDS: the shell resets it
+        at each launch, so a read at the click would see the previous job's Stop."""
+        ld = self._loaded
+        if ld is None or self._run is None or self._job_running or not _view_platform_ok():
+            return False
+        ef = ld.effect
+        folder = self.view_folder(ef)
+        # a subject must not say "deploy": the shell's job runner reads that word as a FIELD deploy
+        subject = "Summon view — export the ef%03d cast" % ef
+        self._set_jobs_busy(True)
+        self._view_job_ef = ef
+        self._say_view("Exporting ef%03d's cast — the Output panel follows it." % ef, ef=ef)
+
+        def _done(code):
+            self._view_job_ef = None
+            self._set_jobs_busy(False)
+            if code == 0:
+                here = self._loaded is not None and self._loaded.effect == ef
+                self._say_view(("ef%03d's cast is exported. Open folder, then in Blender: Summon Cast > "
+                                "Import Cast on its _cast.glb." % ef) if here else
+                               ("ef%03d's cast is exported to %s. In Blender: Summon Cast > Import Cast on "
+                                "its _cast.glb." % (ef, _wrappable(folder))), ef=ef)
+            elif self._was_stopped is not None and self._was_stopped():
+                self._say_view("Stopped — ef%03d's export was ended." % ef, "warn", ef=ef)
+            else:
+                self._say_view("ef%03d: %s" % (ef, {
+                    1: "exit 1: the plugin run did not finish, or a self-check failed — see the Output "
+                       "panel.",
+                    2: "exit 2: the kit refused (no install, not Windows x64, an unmeasured plugin build, "
+                       "or a folder it will not write to) — see the Output panel.",
+                }.get(code, "exit %s — see the Output panel." % code)), "error", ef=ef)
+
+        started = self._run(self.view_argv(ef), cwd=self.kit, subject=subject,
+                            ok_headline="%s — done" % subject,
+                            ok_next="Open the folder from the Summons tab, then in Blender: Summon Cast > "
+                                    "Import Cast.",
+                            fail_hint="See the Output panel — the report there is summon-view's own.",
+                            on_finished=_done)
+        if not started:
+            self._view_job_ef = None
+            self._set_jobs_busy(False)
+            self._say_view("Another job is running — try again when it finishes.", "warn", ef=ef)
+        return bool(started)
+
+    def choose_view_folder(self):
+        """Ask for the folder the cast is written to (passed as ``--out``). Returns True when one was
+        chosen. The kit's local-only guard judges it when the job runs, not this tab."""
+        d = self._ask_view_folder()
+        if not d:
+            return False
+        self._view_out = str(d)
+        if self._loaded is not None:
+            self._fill_view(self._loaded)
+        return True
+
+    def use_default_view_folder(self):
+        """Undo Choose folder…: back to the folder the tab was built with (the CLI's per-user default)."""
+        self._view_out = self._view_out_base
+        if self._loaded is not None:
+            self._fill_view(self._loaded)
+
+    def open_view_folder(self):
+        """Show the shown effect's cast folder in Explorer -- the one time this card looks at the disk.
+        Returns True when the folder was opened. It opens only when THIS effect's ``_cast.glb`` is there:
+        a chosen folder can hold other effects' casts, and always exists (the dialog picks existing ones)."""
+        ld = self._loaded
+        if ld is None:
+            return False
+        ef = ld.effect
+        if not self.view_glb(ef).is_file():
+            if self._view_job_ef == ef:
+                self._say_view("Still exporting ef%03d — Open folder shows it once the export finishes."
+                               % ef, ef=ef)
+            else:
+                self._say_view("Nothing exported for ef%03d yet — Export cast first." % ef, "warn", ef=ef)
+            return False
+        folder = self.view_folder(ef)
+        if not self._reveal_folder(folder):
+            self._say_view("Could not open %s." % _wrappable(folder), "error", ef=ef)
+            return False
+        return True
 
     # ------------------------------------------------------------------ shell hooks
     def hideEvent(self, ev):                       # noqa: N802 (Qt override)

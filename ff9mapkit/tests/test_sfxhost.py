@@ -880,3 +880,55 @@ def test_the_job_kills_a_grandchild_when_the_parent_gives_up(monkeypatch):
         assert _alive(pid2)
     finally:
         _kill(pid2)
+
+
+#: a stand-in for the CLI: it launches a stub effect host through the real launcher (in its job, or --
+#: the control -- with no job) and blocks in it; the host writes its pid to a file and sleeps
+_STANDIN_CLI = (
+    "import sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from ff9mapkit.sfxhost import child as K\n"
+    "if sys.argv[3] == 'nojob':\n"
+    "    K._job_for = lambda proc: None\n"
+    "host = 'import os, time\\nopen(%r, \"w\").write(str(os.getpid()))\\ntime.sleep(60)\\n' % sys.argv[2]\n"
+    "K._launch({}, b'', timeout=60.0, script=host)\n")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the kill-on-close job is a Windows mechanism")
+def test_the_job_kills_the_host_when_the_workspace_stops_the_cli(tmp_path):
+    """THE STOP PATH (the Workspace's Summons tab, View in Blender). Stop kills only the shell's direct
+    child, the CLI (QProcess.kill = TerminateProcess); the effect host the CLI started must die with it.
+    It does because the OS closes the dead CLI's job handle and the job is KILL_ON_JOB_CLOSE -- the
+    control, the same run with no job, shows the host surviving the kill."""
+    import subprocess
+    kit = str(Path(K.__file__).resolve().parents[2])
+    standin = tmp_path / "standin_cli.py"
+    standin.write_text(_STANDIN_CLI, encoding="utf-8")
+
+    def stop_mid_run(mode):
+        pidfile = tmp_path / ("%s.pid" % mode)
+        cli = subprocess.Popen([sys.executable, str(standin), kit, str(pidfile), mode])
+        try:
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                text = pidfile.read_text().strip() if pidfile.is_file() else ""
+                if text.isdigit():
+                    break
+                time.sleep(0.05)
+            assert text.isdigit(), "the stub host never started"
+        finally:
+            cli.kill()                                # TerminateProcess: what the Workspace's Stop does
+            cli.wait(timeout=10)
+        return int(text)
+
+    pid = stop_mid_run("job")
+    deadline = time.time() + 10
+    while _alive(pid) and time.time() < deadline:
+        time.sleep(0.1)
+    assert not _alive(pid), "the effect host outlived a Stopped CLI"
+    pid2 = stop_mid_run("nojob")
+    try:
+        time.sleep(1.0)
+        assert _alive(pid2), "control: with no job the host survives the CLI's kill -- the job is what ends it"
+    finally:
+        _kill(pid2)

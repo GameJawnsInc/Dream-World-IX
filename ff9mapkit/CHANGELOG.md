@@ -5,6 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Workspace: view a stock summon's cast in Blender from the Summons tab
+- Pick an effect on the **Summons** tab and its new **View in Blender** card runs
+  `ff9mapkit summon-view make --ef N` for you. The CLI's own report streams into the Output panel, and it
+  shares the one-job-at-a-time rule with the reskin buttons. **Open folder** shows the cast in Explorer,
+  and **Choose folder…** writes it somewhere else (`--out`; the kit still refuses the repo, a mod folder
+  and the install). **Default folder** goes back to the per-user folder. Then, in Blender: *Summon Cast >
+  Import Cast*.
+- Stop in the Output panel ends the export, and the effect host with it. A new Windows test kills a
+  stand-in CLI the way Stop does and watches its effect host die.
+- The capture needs Windows x64 and your game's own effect plugin. Elsewhere the card is greyed out and
+  says why.
+- The card is there for every effect, including those with no palette rows. Building or showing the tab
+  still reads nothing: the cast's folder is worked out when you pick an effect, and only looked at when
+  you press Open folder.
+
 ### Added — `summon-view`: the summoned creature joins the cast
 - The cast `.glb` now carries the **creature**: textured, skinned, and on every frame where the plugin
   drew it — its own bone matrices, not its motion clips replayed. Its vertices sit within 0.12% of its

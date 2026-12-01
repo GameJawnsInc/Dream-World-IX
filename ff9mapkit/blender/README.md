@@ -246,8 +246,14 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
 
 ## View a stock summon's cast (view only)
 
-1. In a terminal (Windows, with the game installed): `ff9mapkit summon-view make --ef 227` (227 is
-   Bahamut). The panel's **Cast Command** button copies that command for an effect id you type.
+1. Make the cast (Windows, with the game installed), from either place:
+   - the Workspace: **Summons** tab ▸ pick the summon ▸ **View in Blender** ▸ **Export cast**, then
+     **Open folder** to find the files;
+   - a terminal: `ff9mapkit summon-view make --ef 227` (227 is Bahamut). The panel's **Cast Command**
+     button copies that command for an effect id you type.
+
+   Either way the files land in `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\` (### is the
+   effect id) unless you chose another folder.
 2. **Import Cast** and pick the `ef227_r0_player_cast.glb` it wrote. The add-on reads the
    `.view.json` beside it and sets the scene up first (15 fps, the cast's frame range, 320x240 with a
    border on the top 220 rows the game shows), then imports and makes the cast camera the scene camera.

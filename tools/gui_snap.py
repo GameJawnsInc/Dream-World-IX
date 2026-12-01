@@ -1839,7 +1839,7 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-SUMMON_STATES = ("guide", "nogame", "browse", "recolour", "selfcheck", "refused")
+SUMMON_STATES = ("guide", "nogame", "browse", "recolour", "selfcheck", "refused", "view")
 #: reads the developer's OWN install, so it is never part of `all`: the PNG holds decoded stock art
 SUMMON_LOCAL_STATES = ("real",)
 
@@ -1860,7 +1860,7 @@ def _load_summons_fixture():
 
 
 def _grab_summon_cards(ctx: _Ctx, name: str, sd) -> None:
-    """The detail pane's numbers (viewport against content floor, per card) and its two working cards
+    """The detail pane's numbers (viewport against content floor, per card) and its working cards
     grabbed whole -- a knob row judged inside a window shot is the downscaled-review mistake."""
     from PySide6.QtWidgets import QFrame
     host = sd._scroll.widget()
@@ -1869,7 +1869,8 @@ def _grab_summon_cards(ctx: _Ctx, name: str, sd) -> None:
     print(f"      detail viewport {sd._scroll.viewport().width()}px  content floor "
           f"{host.minimumSizeHint().width()}px  cards {floors}")
     _grab(ctx, f"{name}-detail", host)                               # the whole detail, unscrolled
-    for title, slug in (("Palettes and recolour", "palettes"), ("Spec and build", "spec")):
+    for title, slug in (("Palettes and recolour", "palettes"), ("Spec and build", "spec"),
+                        ("View in Blender", "view")):
         if title in cards and cards[title].isVisible():
             _grab(ctx, f"{name}-{slug}", cards[title])
 
@@ -1878,8 +1879,10 @@ def snap_summons(ctx: _Ctx, state: str) -> None:
     """The Summons tab: its front door with the summon list up ('guide'), the no-install teach
     ('nogame'), a loaded effect -- pages, palettes, camera shots ('browse'), a palette recoloured with
     its page redrawn and the spec saved ('recolour'), an edit that builds but FAILS the kit's
-    self-check ('selfcheck': a wide hue turn on a noise palette inverts its light-to-dark order), and
-    the kit refusing a shared palette enabled with no acknowledgement ('refused').
+    self-check ('selfcheck': a wide hue turn on a noise palette inverts its light-to-dark order),
+    the kit refusing a shared palette enabled with no acknowledgement ('refused'), and the View in
+    Blender card mid-export and then exported ('view': its job runner is the test file's recording
+    stand-in, so the click builds the real `summon-view make` argv and runs nothing).
 
     The real Workspace builds the tab; the snap then swaps its seams for the test file's doubles and
     reads on the inline lane, so no pinned surface reaches an install, opens a native dialog or stages
@@ -1958,6 +1961,22 @@ def snap_summons(ctx: _Ctx, state: str) -> None:
     elif state == "browse":
         _grab(ctx, "summons-browse", win)
         _grab_summon_cards(ctx, "summons-browse", sd)
+    elif state == "view":
+        # rewire swapped the SHELL's runner for the recording stand-in: the click builds the real
+        # argv and starts nothing (the real CLI would reach the install and the plugin, for a minute)
+        sd.view_btn.click()                                           # mid-export: the card busy
+        print(f"      view argv {sd._run.jobs[-1][0][3:] if sd._run.jobs else '(not started)'}")
+        sd._scroll.ensureWidgetVisible(sd.view_box)
+        _settle()
+        _grab(ctx, "summons-view", win)
+        _grab_summon_cards(ctx, "summons-view", sd)
+        if sd._run.jobs:
+            sd._run.finish(0)                                         # ...and exported
+            _settle()
+            sd._scroll.ensureWidgetVisible(sd.view_status)
+            _settle()
+            _grab(ctx, "summons-view-done", win)
+            _grab_summon_cards(ctx, "summons-view-done", sd)
     _close(win)
 
 
