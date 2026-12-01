@@ -3,6 +3,7 @@
     py engine_root.py ensure   [--root R] [--output O] [--mods]     # build it, or repair every drift
     py engine_root.py verify   [--root R] [--output O] [--mods]
     py engine_root.py boot     [--root R] [--output O] [--mods] [--field N]   # harness smoke test on that engine
+    py engine_root.py play     [--root R] [--output O] [--mods] -- <play.py arguments>   # a scenario or --suite on it
     py engine_root.py teardown [--root R]
 
 An ordinary instance root (tools/harness/instance.py) JUNCTIONS StreamingAssets, the root FF9_Data and x64's Managed and
@@ -121,14 +122,33 @@ def boot(er: EngineRoot, field) -> int:
     return 0 if rep.get("verdict", "pass" if rep.get("passed") else "fail") == "pass" else 1
 
 
+def play(root, output, mods: bool, rest) -> int:
+    """tools/play.py with every argument passed through, driving THIS root. play.py and Session build their Instance from
+    a path, so for this process (which drives nothing else) the class they construct is swapped for one bound to the
+    build: the refresh before the launch then repairs the root as an engine root, not as a plain one."""
+    import harness.instance as hi
+
+    class Bound(EngineRoot):
+        def __init__(self, r, **kw):
+            super().__init__(r, output, mods=mods, **kw)
+
+    hi.Instance = Bound
+    import play as play_py
+    return play_py.main([*rest, "--instance", str(root)])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("verb", choices=("ensure", "verify", "boot", "teardown", "plan"))
+    ap.add_argument("verb", choices=("ensure", "verify", "boot", "play", "teardown", "plan"))
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--output", default=str(OUTPUT))
     ap.add_argument("--mods", action="store_true")
     ap.add_argument("--field", type=int, default=None)
-    a = ap.parse_args(argv)
+    a, rest = ap.parse_known_args(argv)
+    if a.verb == "play":
+        return play(a.root, a.output, a.mods, [x for x in rest if x != "--"])
+    if rest:
+        ap.error(f"unrecognised arguments: {rest}")
     er = EngineRoot(a.root, a.output, mods=a.mods)
     if a.verb == "plan":
         pl = er.plan()
