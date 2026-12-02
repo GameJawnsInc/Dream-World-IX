@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index c6f9ac8..73443ce 100644
+index 94e5e57..2c9536e 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -41,8 +41,9 @@ namespace Memoria.Harness
@@ -524,10 +524,10 @@ index c6f9ac8..73443ce 100644
              Num(sb, "tri", po != null ? po.activeTri : -1); sb.Append(",");
              // The uid the player's LAST talk targeted (Actor.listener) -- how a scenario learns an NPC's uid.
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index da3ff38..6fe2e57 100644
+index 764a6f0..3aa94ae 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -1777,6 +1777,16 @@ public class EBin
+@@ -1843,6 +1843,16 @@ public class EBin
          return result;
      }
  

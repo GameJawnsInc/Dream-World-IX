@@ -1,8 +1,6 @@
-diff --git a/Assembly-CSharp/Global/EMinigame.cs b/Assembly-CSharp/Global/EMinigame.cs
-index 962f020..f80bb38 100644
 --- a/Assembly-CSharp/Global/EMinigame.cs
 +++ b/Assembly-CSharp/Global/EMinigame.cs
-@@ -55,7 +55,7 @@ public class EMinigame
+@@ -55,7 +55,7 @@
  
      public static void EidolonMuralAchievement(String langSymbol, Int32 messageId)
      {
@@ -11,7 +9,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 1704) // Madain Sari/Eidolon Wall
          {
              Boolean nameRead;
-@@ -82,7 +82,7 @@ public class EMinigame
+@@ -82,7 +82,7 @@
  
      public static void ExcellentLuckColorFortuneTellingAchievement(String langSymbol, Int32 messageId)
      {
@@ -20,7 +18,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 352) // Dali/Inn
          {
              Boolean bestLuck;
-@@ -107,7 +107,7 @@ public class EMinigame
+@@ -107,7 +107,7 @@
      public static void JumpingRopeAchievement(String langSymbol, Int32 mesId)
      {
          Int32 varOperation = 0;
@@ -29,7 +27,7 @@ index 962f020..f80bb38 100644
          Int32 scenarioCounter = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR);
          if (fldMapNo == 103) // Early game
              varOperation = EBin.getVarOperation(EBin.VariableSource.Map, EBin.VariableType.Int24, 43);
-@@ -173,7 +173,7 @@ public class EMinigame
+@@ -173,7 +173,7 @@
  
      public static void GetRewardFromQueenStellaAchievement()
      {
@@ -38,7 +36,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 911 || fldMapNo == 1911) // Treno/Queen's House
          {
              Int32 stellazzioBitFlags = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.getVarOperation(EBin.VariableSource.Global, EBin.VariableType.UInt16, 355));
-@@ -207,7 +207,7 @@ public class EMinigame
+@@ -207,7 +207,7 @@
  
      public static void ShuffleGameAchievement(String langSymbol, Int32 mesId)
      {
@@ -47,7 +45,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 1858) // Alexandria/Weapon Shop
          {
              Boolean isCongratulation;
-@@ -228,7 +228,7 @@ public class EMinigame
+@@ -228,7 +228,7 @@
  
      public static void GetTheaterShipMaquetteAchievement()
      {
@@ -56,7 +54,7 @@ index 962f020..f80bb38 100644
          Int32 scenarioCounter = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR);
          if ((fldMapNo == 457 || (fldMapNo == 455 && scenarioCounter < 11090)) && EMinigame.g_tship_model_get_flg == 0)
          {
-@@ -241,7 +241,7 @@ public class EMinigame
+@@ -241,7 +241,7 @@
  
      public static void GetHelpAllVictimsInCleyraTown()
      {
@@ -65,7 +63,7 @@ index 962f020..f80bb38 100644
          Int32 scenarioCounter = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR);
          if (fldMapNo == 1109 && scenarioCounter == 4980) // Cleyra/Cathedral
          {
-@@ -260,7 +260,7 @@ public class EMinigame
+@@ -260,7 +260,7 @@
  
      public static void ChocoboBeakLV99Achievement(String langSymbol, Int32 mesId)
      {
@@ -74,7 +72,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 2950 || fldMapNo == 2951 || fldMapNo == 2952) // Chocobo's Forest, Lagoon or Air Garden
          {
              Boolean checkBeakUpdate;
-@@ -289,14 +289,14 @@ public class EMinigame
+@@ -289,14 +289,14 @@
      {
          if (gCur == null)
              return;
@@ -91,7 +89,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 600) // Lindblum Castle/Royal Chamber
          {
              Int32 huntWinner = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.getVarOperation(EBin.VariableSource.Global, EBin.VariableType.Byte, 313));
-@@ -341,7 +341,7 @@ public class EMinigame
+@@ -341,7 +341,7 @@
  
      public static void SetQuadmistStadiumOpponentId(Obj gCur, Int32 minigameFlag)
      {
@@ -100,7 +98,7 @@ index 962f020..f80bb38 100644
          if ((fldMapNo == 903 && gCur.sid == 11) || (fldMapNo == 1903 && gCur.sid == 15)) // Treno/Card Stadium
              EMinigame.quadmistOpponentId = fldMapNo * 1000 + minigameFlag + 100;
          else if (fldMapNo == 112 && gCur.sid == 7) // Alexandria/Pub
-@@ -350,7 +350,7 @@ public class EMinigame
+@@ -350,7 +350,7 @@
  
      public static void SetThiefId(Obj gCur)
      {
@@ -109,7 +107,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 908 || fldMapNo == 1908) // Treno/Gate
          {
              Int32 opponentId = EMinigame.CreateNPCID(fldMapNo, gCur.uid);
-@@ -361,7 +361,7 @@ public class EMinigame
+@@ -361,7 +361,7 @@
  
      public static void SetFatChocoboId(Obj gCur)
      {
@@ -118,7 +116,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 2955 && gCur.uid == 9) // Chocobo's Paradise
              EMinigame.SetQuadmistOpponentId(gCur);
      }
-@@ -377,7 +377,7 @@ public class EMinigame
+@@ -377,7 +377,7 @@
  
      public static void DigUpMadainRingAchievement()
      {
@@ -127,7 +125,7 @@ index 962f020..f80bb38 100644
          if (fldMapNo == 1421) // Fossil Roo/Mining Site
              AchievementManager.ReportAchievement(AcheivementKey.MadainRing, 1);
      }
-@@ -394,14 +394,14 @@ public class EMinigame
+@@ -394,14 +394,14 @@
  
      public static void MognetCentralAchievement()
      {
@@ -144,7 +142,7 @@ index 962f020..f80bb38 100644
           && mesId == 152 // "Vivi wins!"
           && FF9StateSystem.Settings.IsFastTrophyMode
           && PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.getVarOperation(EBin.VariableSource.Global, EBin.VariableType.Byte, 491)) < 80)
-@@ -410,13 +410,13 @@ public class EMinigame
+@@ -410,13 +410,13 @@
  
      public static void AtleteQueenAchievement_ByReward()
      {
@@ -160,7 +158,7 @@ index 962f020..f80bb38 100644
              AchievementManager.ReportAchievement(AcheivementKey.SuperSlickOil, 1);
      }
  
-@@ -531,7 +531,7 @@ public class EMinigame
+@@ -531,7 +531,7 @@
          Int32 result = -1;
          if (FF9StateSystem.Common.FF9.fldLocNo == 40)
          {
@@ -169,7 +167,7 @@ index 962f020..f80bb38 100644
                  result = 0; // Prima Vista/Crash Site
              else
                  result = 1 + selectedChoice;
-@@ -540,14 +540,14 @@ public class EMinigame
+@@ -540,14 +540,14 @@
          {
              if (selectedChoice == 4 && !isCompulsory)
                  result = 4;
@@ -187,7 +185,7 @@ index 962f020..f80bb38 100644
                  result = 7;
          }
          else if (FF9StateSystem.Common.FF9.fldLocNo == 47 || FF9StateSystem.Common.FF9.fldLocNo == 53)
-@@ -559,11 +559,11 @@ public class EMinigame
+@@ -559,11 +559,11 @@
          }
          else if (FF9StateSystem.Common.FF9.fldLocNo == 276)
          {
@@ -202,7 +200,7 @@ index 962f020..f80bb38 100644
                  result = 18;
              else
                  result = selectedChoice == 3 ? 19 : 15 + selectedChoice;
-@@ -587,12 +587,12 @@ public class EMinigame
+@@ -587,12 +587,12 @@
          {
              if (!isCompulsory)
                  result = 32;
@@ -217,7 +215,7 @@ index 962f020..f80bb38 100644
                  result = 34;
          }
          else if (FF9StateSystem.Common.FF9.fldLocNo == 32)
-@@ -633,7 +633,7 @@ public class EMinigame
+@@ -633,7 +633,7 @@
          {
              if (isCompulsory)
              {
@@ -226,7 +224,7 @@ index 962f020..f80bb38 100644
                  {
                      Int32 scenarioCounter = PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR);
                      if (scenarioCounter == 9100)
-@@ -645,11 +645,11 @@ public class EMinigame
+@@ -645,11 +645,11 @@
                      else if (scenarioCounter == 10030)
                          result = 77;
                  }
@@ -240,7 +238,7 @@ index 962f020..f80bb38 100644
                  {
                      result = 75;
                  }
-@@ -694,7 +694,7 @@ public class EMinigame
+@@ -694,7 +694,7 @@
  
      public static void SetViviSpeed(Obj s1, EBin eBin)
      {
@@ -249,8 +247,6 @@ index 962f020..f80bb38 100644
          {
              Int32 varOp = EBin.getVarOperation(EBin.VariableSource.Map, EBin.VariableType.Byte, 36);
              if (s1.ip == 1445 || s1.ip == 1497)
-diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index a9a9e87..f16ab21 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
 @@ -270,7 +270,7 @@ public class EventCollision
@@ -307,11 +303,9 @@ index a9a9e87..f16ab21 100644
              switch (fldMapNo)
              {
                  case 656:
-diff --git a/Assembly-CSharp/Global/Event/EventInput.cs b/Assembly-CSharp/Global/Event/EventInput.cs
-index 9a6b27f..98ad996 100644
 --- a/Assembly-CSharp/Global/Event/EventInput.cs
 +++ b/Assembly-CSharp/Global/Event/EventInput.cs
-@@ -85,7 +85,7 @@ public static class EventInput
+@@ -85,7 +85,7 @@
              EventInput.ResetWorldTriggerButton();
              return inputs;
          }
@@ -320,11 +314,9 @@ index 9a6b27f..98ad996 100644
          Int32 gMode = PersistenSingleton<EventEngine>.Instance.gMode;
          Boolean isKeyboardOrJoystickInput = EventInput.IsKeyboardOrJoystickInput;
          if (Singleton<BubbleUI>.Instance.IsActive)
-diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index cd4b0f3..88b79cf 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 +++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-@@ -103,7 +103,7 @@ public class FieldMap : HonoBehavior
+@@ -103,7 +103,7 @@
          {
              base.StartCoroutine(this.DelayedActiveTri());
          }
@@ -333,7 +325,7 @@ index cd4b0f3..88b79cf 100644
          {
              // Ending/TH
              HonoBehaviorSystem.FrameSkipEnabled = true;
-@@ -116,7 +116,7 @@ public class FieldMap : HonoBehavior
+@@ -116,7 +116,7 @@
              this.walkMesh.BGI_triSetActive(79u, 0u);
              this.walkMesh.BGI_triSetActive(80u, 0u);
          }
@@ -342,7 +334,7 @@ index cd4b0f3..88b79cf 100644
          {
              // L. Castle/Guest Room (disc 3)
              this.walkMesh.BGI_triSetActive(69u, 0u);
-@@ -634,7 +634,7 @@ public class FieldMap : HonoBehavior
+@@ -635,7 +635,7 @@
          if (!MBG.IsNull && !MBG.Instance.IsFinished())
              return;
          Camera camera = this.GetMainCamera();
@@ -351,7 +343,7 @@ index cd4b0f3..88b79cf 100644
          if (map == 70) // Opening-For FMV
              return;
          if (this.curCamIdx < 0 || this.curCamIdx > this.scene.cameraList.Count)
-@@ -1143,7 +1143,7 @@ public class FieldMap : HonoBehavior
+@@ -1144,7 +1144,7 @@
      /// <summary>0x5A, "SetTilePositionEx", "Move a field tile block.arg1: background tile block.2nd and arg3: movement in (dX, dY) format.arg4: depth, with higher value being further away from camera." </summary>
      public Int32 EBG_overlayMove(Int32 overlayNdx, Single dx, Single dy, Int16 dz)
      {
@@ -360,7 +352,7 @@ index cd4b0f3..88b79cf 100644
          BGOVERLAY_DEF bgOverlay = this.scene.overlayList[overlayNdx];
  
          if (MapNo == 2755 && overlayNdx == 5 && dx == 1 && Configuration.Graphics.WidescreenSupport)
-@@ -1631,7 +1631,7 @@ public class FieldMap : HonoBehavior
+@@ -1632,7 +1632,7 @@
      /// <summary>Move special overlays (scroll / parallax / timedmove)</summary>
      public Int32 SceneServiceScroll(BGSCENE_DEF bgScene)
      {
@@ -369,7 +361,7 @@ index cd4b0f3..88b79cf 100644
          Int32 overlayCount = (Int32)bgScene.overlayCount;
          List<BGOVERLAY_DEF> overlayList = bgScene.overlayList;
          for (Int32 i = 0; i < overlayCount; i++)
-@@ -1957,7 +1957,7 @@ public class FieldMap : HonoBehavior
+@@ -1958,7 +1958,7 @@
  
      private void SceneService3DScroll()
      {
@@ -378,7 +370,7 @@ index cd4b0f3..88b79cf 100644
  
          if ((this.flags & FieldMapFlags.Generic7) != 0u || !this.IsActive || map == 70 || this.curCamIdx < 0 || this.curCamIdx > this.scene.cameraList.Count)
              return;
-@@ -2346,7 +2346,7 @@ public class FieldMap : HonoBehavior
+@@ -2347,7 +2347,7 @@
      {
          PsxFieldWidth = CalcPsxFieldWidth();
          PsxScreenWidth = CalcPsxScreenWidth();
@@ -387,11 +379,9 @@ index cd4b0f3..88b79cf 100644
          //Log.Message("fldMapNo:" + FF9StateSystem.Common.FF9.fldMapNo + " MapWidth:" + NarrowMapList.MapWidth(FF9StateSystem.Common.FF9.fldMapNo) + " PsxFieldWidth:" + PsxFieldWidth + " PsxScreenWidth:" + PsxScreenWidth + " InitializeWidescreenSupport():" + Configuration.Graphics.InitializeWidescreenSupport() + " WidescreenSupport:" + Configuration.Graphics.WidescreenSupport);
          if (Configuration.Graphics.InitializeWidescreenSupport())
          {
-diff --git a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
-index a3c26e3..16a8d34 100644
 --- a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
 +++ b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
-@@ -336,7 +336,7 @@ public static class FF9Snd
+@@ -336,7 +336,7 @@
      {
          Int32 result = -1;
          Int32 gMode = PersistenSingleton<EventEngine>.Instance.gMode;
@@ -400,11 +390,9 @@ index a3c26e3..16a8d34 100644
          if (gMode == 1 && (fldMapNo == 613 || fldMapNo == 615) && ObjNo == 113 && _phrase == 14)
          {
              result = 48000;
-diff --git a/Assembly-CSharp/Global/AllSoundDispatchPlayer.cs b/Assembly-CSharp/Global/AllSoundDispatchPlayer.cs
-index 0cab4d3..2a9d319 100644
 --- a/Assembly-CSharp/Global/AllSoundDispatchPlayer.cs
 +++ b/Assembly-CSharp/Global/AllSoundDispatchPlayer.cs
-@@ -131,7 +131,7 @@ public class AllSoundDispatchPlayer : SoundPlayer
+@@ -131,7 +131,7 @@
                      this.CreateSound(soundProfile);
                      soundProfile.SoundVolume = 1f;
                      ISdLibAPIProxy.Instance.SdSoundSystem_SoundCtrl_SetVolume(soundProfile.SoundID, SoundLib.MusicPlayer.Volume, 0);
@@ -413,11 +401,9 @@ index 0cab4d3..2a9d319 100644
                      if (fldMapNo == 503 && PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR) == 2970 && PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.MAP_INDEX_SVR) == 11 && ObjNo == 35)
                      {
                          // What is this for ? - SamsamTS
-diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-index c13962e..b6ac249 100644
 --- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
 +++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-@@ -1749,7 +1749,7 @@ public class BGSCENE_DEF
+@@ -1732,7 +1732,7 @@
                  {
                      bgOverlay.canCombine = false;
                  }
@@ -426,7 +412,7 @@ index c13962e..b6ac249 100644
                      bgOverlay.canCombine = i == 17 ? true : true;
              }
              if (!bgOverlay.canCombine)
-@@ -1761,7 +1761,7 @@ public class BGSCENE_DEF
+@@ -1744,7 +1744,7 @@
              else
              {
                  List<Int32> separateSprites = null;
@@ -435,8 +421,6 @@ index c13962e..b6ac249 100644
                      separateSprites = new List<Int32> { 202, 203, 214, 215 };
                  for (Int32 j = 0; j < bgOverlay.spriteList.Count; j++)
                  {
-diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 730705f..3529a69 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
 @@ -304,7 +304,7 @@ public class EBin
@@ -466,11 +450,9 @@ index 730705f..3529a69 100644
          {
              String lang = Localization.CurrentSymbol;
              if (lang != "US" && lang != "JP" && EventEngineUtils.IsBlankInField3009(_eventEngine, currentObject) && _calcValue == 15)
-diff --git a/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs b/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
-index b585420..4b7a078 100644
 --- a/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
 +++ b/Assembly-CSharp/Global/SPS/CommonSPSSystem.cs
-@@ -196,7 +196,7 @@ public class CommonSPSSystem
+@@ -197,7 +197,7 @@
              {
                  sps.meshRenderer.enabled = false;
              }
@@ -479,7 +461,7 @@ index b585420..4b7a078 100644
              {
                  // Hill of Despair
                  // A. Castle/Queen's Chamber
-@@ -228,7 +228,7 @@ public class CommonSPSSystem
+@@ -229,7 +229,7 @@
          }
          else if (ParmType == SPSConst.OPERATION_SCALE)
          {
@@ -488,11 +470,9 @@ index b585420..4b7a078 100644
                  sps.scale = (Int32)(Arg0 * 1.30);
              else
                  sps.scale = Arg0;
-diff --git a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-index 5adca0b..da19320 100644
 --- a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
 +++ b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-@@ -590,7 +590,7 @@ namespace Assets.Scripts.Common
+@@ -590,7 +590,7 @@
          {
              SceneDirector.fadeMode = mode;
              Boolean flag = PersistenSingleton<EventEngine>.Instance.IsEventContextValid()
@@ -501,11 +481,9 @@ index 5adca0b..da19320 100644
                          && PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.getVarOperation(EBin.VariableSource.Map, EBin.VariableType.Byte, 24)) == 5
                          && mode == FadeMode.Add
                          && FF9StateSystem.Settings.IsFastForward;
-diff --git a/Assembly-CSharp/Global/ETb/ETb.cs b/Assembly-CSharp/Global/ETb/ETb.cs
-index 26f387c..9083b0b 100644
 --- a/Assembly-CSharp/Global/ETb/ETb.cs
 +++ b/Assembly-CSharp/Global/ETb/ETb.cs
-@@ -424,7 +424,7 @@ public static class ETb
+@@ -421,7 +421,7 @@
                  }
              }
              ETb.LastATEDialogID = dialog.Id;
@@ -514,11 +492,9 @@ index 26f387c..9083b0b 100644
              {
                  if (DialogManager.SelectChoice == 1) // Prima Vista/Crash Site, trying to avoid the ATE
                      ETb.LastATEDialogID = -1;
-diff --git a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActor.cs b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActor.cs
-index 0d69c45..89d240a 100644
 --- a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActor.cs
 +++ b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActor.cs
-@@ -178,7 +178,7 @@ public class FieldMapActor : HonoBehavior
+@@ -178,7 +178,7 @@
              return;
          FF9Shadow ff9Shadow = FF9StateSystem.Field.FF9Field.loc.map.shadowArray[this.actor.uid];
          Vector3 shadowOff = Vector3.zero;
@@ -527,7 +503,7 @@ index 0d69c45..89d240a 100644
              shadowOff = new Vector3(-39f, -14f, 80f); // Marsh/Master's House, Quale
          else if (FF9StateSystem.Common.FF9.fldMapNo == 1659 && this.actor.uid == 128)
              shadowOff = new Vector3(0f, -66f, 0f); // Iifa Tree/Seashore, Queen_Brahne (1)
-@@ -187,7 +187,7 @@ public class FieldMapActor : HonoBehavior
+@@ -187,7 +187,7 @@
          else if (FF9StateSystem.Common.FF9.fldMapNo == 2363 && (this.actor.uid == 16 || this.actor.uid == 15 || this.actor.uid == 32 || this.actor.uid == 33))
              shadowOff = new Vector3(0f, -15f, 0f); // Gulug/Path, Zorn or Thorn
          Vector3 shadowPos = this.GetShadowCurrentPos();
@@ -536,7 +512,7 @@ index 0d69c45..89d240a 100644
          {
              // Lindblum/Square or Lindblum/Main Street, Pickaxe
              shadowPos = base.transform.position;
-@@ -294,7 +294,7 @@ public class FieldMapActor : HonoBehavior
+@@ -294,7 +294,7 @@
          }
          this._geoAttachData.parentActor = (FieldMapActor)null;
          this._geoAttachData.parentNode = (Transform)null;
@@ -545,11 +521,9 @@ index 0d69c45..89d240a 100644
          {
              HonoBehaviorSystem.ExtraLoopCount = 1;
          }
-diff --git a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
-index d27437c..4df5eaf 100644
 --- a/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
 +++ b/Assembly-CSharp/Global/Field/Map/Actor/FieldMapActorController.cs
-@@ -210,7 +210,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -210,7 +210,7 @@
          if (this.isPlayer && PersistenSingleton<EventEngine>.Instance.GetUserControl())
              this.originalActor.speed = (Byte)(this.isRunning ? 60 : 30);
  
@@ -558,7 +532,7 @@ index d27437c..4df5eaf 100644
          {
              // A. Castle/Underground (platform at bottom), Zidane
              GameObject marker = GameObject.Find("marker1");
-@@ -347,9 +347,9 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -347,9 +347,9 @@
          }
          else
          {
@@ -571,7 +545,7 @@ index d27437c..4df5eaf 100644
              {
                  if (!PersistenSingleton<EventEngine>.Instance.GetUserControl() || copyLastPos)
                      this.CopyLastPos();
-@@ -410,7 +410,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -410,7 +410,7 @@
              AnimationClip clip = this.animation.GetClip(curAnim);
              if (clip != null)
              {
@@ -580,7 +554,7 @@ index d27437c..4df5eaf 100644
                      return; // Ending/TH, Sword
                  this.animation.clip = clip;
                  this.animation.Play(curAnim);
-@@ -438,7 +438,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -438,7 +438,7 @@
              {
                  this.UpdateNeck();
              }
@@ -589,7 +563,7 @@ index d27437c..4df5eaf 100644
              {
                  // Lindblum/Festival, Cid Human (Royal Action Figures)
                  Transform childByName = base.transform.GetChildByName("bone" + this.actor.actor.neckBoneIndex.ToString("D3"));
-@@ -469,7 +469,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -469,7 +469,7 @@
              this.originalActor.go.transform.FindChild("bone000").Translate(Vector3.back * 240f);
          if (this.originalActor.model == 306) // Gargant
              this.originalActor.go.transform.FindChild("bone000").Translate(Vector3.back * 190f);
@@ -598,7 +572,7 @@ index d27437c..4df5eaf 100644
          {
              // Ladder, Alexandria/Rooftop
              this.originalActor.go.transform.FindChild("bone000").Translate(Vector3.up * 40f);
-@@ -1237,7 +1237,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -1237,7 +1237,7 @@
                  // Iifa Tree/Inner Roots (2nd area)
                  rejectionFactor = triNdx == 80 ? 0.6f : 0.4f;
              }
@@ -607,7 +581,7 @@ index d27437c..4df5eaf 100644
              {
                  // Dali/Underground (room under the well)
                  rejectionFactor = 0.4f;
-@@ -1345,7 +1345,7 @@ public partial class FieldMapActorController : HonoBehavior
+@@ -1345,7 +1345,7 @@
          }
          if (this.foundTris.Count == 1)
          {
@@ -616,8 +590,6 @@ index d27437c..4df5eaf 100644
              {
                  // Pand./Elevator (tallest room), Zidane
                  // or I. Castle/Small Room, Zidane
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
-index f3eddbb..8234ade 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 @@ -109,7 +109,7 @@ public partial class EventEngine
@@ -638,11 +610,9 @@ index f3eddbb..8234ade 100644
                              componentsInChild.enabled = false;
                      }
                  }
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 5cbae9d..0fc23c7 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -656,7 +656,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -685,7 +685,7 @@
                  noSave |= this._ff9.fldMapNo == 1757 && scCounterSvr == 6740; // Iifa Tree/Outer Seal (return after defeating Soulcage)
                  noSave |= this._ff9.fldMapNo == 2752 && scCounterSvr == 11100 && mapIndexSvr == 9999; // Invincible/Bridge (Assault of the Silver Dragons)
                  noSave |= this._ff9.fldMapNo == 3001 && scCounterSvr == 12000 && mapIndexSvr == 0; // Ending/AC ("Kuja...  What you did was wrong...")
@@ -651,11 +621,9 @@ index 5cbae9d..0fc23c7 100644
                  noSave |= this.gMode == 1 && Configuration.SaveFile.AutoSaveOnlyAtMoogle && !EventEngine.IsMoogleField(this._ff9.fldMapNo, scCounterSvr, mapIndexSvr);
                  noSave |= Memoria.Netsync.NetSyncVisitor.SuppressEncounters || Memoria.Netsync.NetSyncClient.IsMirroringStory; // a FOLLOWING co-op guest never autosaves -- neither the host's mirrored story nor the followed-to field may reach the guest's Continue slot [ff9mapkit netsync spectator-save]
                  noSave |= Memoria.Netsync.NetSyncDiorama.Booted; // while a diorama is up the party dict holds SCRATCH PLAYERs (the host's mirrored party), so a save would persist someone else's characters as yours. This is its OWN gate on purpose: every other save guard keys on IsMirroringStory, which needs a live socket -- so Role=selftest, the mode the diorama is BENCHED in, has NO save guard at all. [ff9mapkit netsync diorama]
-diff --git a/Assembly-CSharp/Global/TileSystem/TileSystem.cs b/Assembly-CSharp/Global/TileSystem/TileSystem.cs
-index 8eea2ee..af4b764 100644
 --- a/Assembly-CSharp/Global/TileSystem/TileSystem.cs
 +++ b/Assembly-CSharp/Global/TileSystem/TileSystem.cs
-@@ -667,7 +667,7 @@ namespace Global.TileSystem
+@@ -667,7 +667,7 @@
  
          private int _getOverlayToRemove(int overlayNumber, PaddingType paddingType, int x, int y)
          {

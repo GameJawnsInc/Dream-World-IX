@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assets/Sources/Scripts/UI/Common/FF9TextTool.cs b/Assembly-CSharp/Assets/Sources/Scripts/UI/Common/FF9TextTool.cs
-index fa52e08..7bbc2c9 100644
+index cf870d43..9333f46a 100644
 --- a/Assembly-CSharp/Assets/Sources/Scripts/UI/Common/FF9TextTool.cs
 +++ b/Assembly-CSharp/Assets/Sources/Scripts/UI/Common/FF9TextTool.cs
-@@ -572,6 +572,26 @@ namespace Assets.Sources.Scripts.UI.Common
+@@ -571,6 +571,26 @@ namespace Assets.Sources.Scripts.UI.Common
              return result;
          }
  
@@ -30,10 +30,10 @@ index fa52e08..7bbc2c9 100644
  
          public static String BattleText(Int32 id)
 diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-index 10d7e9f..c13962e 100644
+index adb005bf..80f843b4 100644
 --- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
 +++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-@@ -975,7 +975,7 @@ public class BGSCENE_DEF
+@@ -944,7 +944,7 @@ public class BGSCENE_DEF
                  2252, // Oeilvert/Hall
                  2714 // Pand./Maze
              };
@@ -78,10 +78,10 @@ index c70db22..cd4b0f3 100644
          if (dbug) Log.Message("_ LoadFieldMap | ShaderMulX: " + ShaderMulX + " | bgCamera.depthOffset: " + bgCamera.depthOffset + " | bgCamera.vrpMaxX " + bgCamera.vrpMaxX + " | bgCamera.depthOffset: " + bgCamera.depthOffset + " | this.scene.maxX: " + this.scene.maxX);
      }
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-index 76b7bf5..24e5d0b 100644
+index f5a53fed..192b988b 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-@@ -310,7 +310,7 @@ public class HonoluluFieldMain : HonoBehavior
+@@ -311,7 +311,7 @@ public class HonoluluFieldMain : HonoBehavior
                          }
                      }
                      // Suspend field music/sounds as soon as the battle swirl starts, not when the battle music starts
@@ -91,10 +91,10 @@ index 76b7bf5..24e5d0b 100644
                      if (btlMusicid != -1 && btlMusicid != currentMusicId)
                          FF9Snd.ff9fldsnd_song_suspend(currentMusicId);
 diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
-index 7a952cf..2fa52c7 100644
+index c52c3d5d..0b138cde 100644
 --- a/Assembly-CSharp/Global/MainMenuUI.cs
 +++ b/Assembly-CSharp/Global/MainMenuUI.cs
-@@ -496,7 +496,7 @@ public class MainMenuUI : UIScene
+@@ -494,7 +494,7 @@ public class MainMenuUI : UIScene
      {
          this.gilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", FF9StateSystem.Common.FF9.party.gil.ToString());
          if (PersistenSingleton<UIManager>.Instance.UnityScene == UIManager.Scene.Field)
@@ -104,7 +104,7 @@ index 7a952cf..2fa52c7 100644
              this.locationNameLabel.rawText = FF9TextTool.WorldLocationText(PersistenSingleton<EventEngine>.Instance.GetSysvar(192));
          else
 diff --git a/Assembly-CSharp/Global/battle/BattleSwirl.cs b/Assembly-CSharp/Global/battle/BattleSwirl.cs
-index 8ba1f13..4e5861b 100644
+index f33620bd..05fab9b3 100644
 --- a/Assembly-CSharp/Global/battle/BattleSwirl.cs
 +++ b/Assembly-CSharp/Global/battle/BattleSwirl.cs
 @@ -88,7 +88,7 @@ public class BattleSwirl : MonoBehaviour
@@ -117,10 +117,10 @@ index 8ba1f13..4e5861b 100644
          if (songid == -1 || songid == currentMusicId)
              return;
 diff --git a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-index 40573a5..d3cd737 100644
+index 32d5e89f..99d55caf 100644
 --- a/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
 +++ b/Assembly-CSharp/Memoria/Configuration/DataPatchers.cs
-@@ -82,6 +82,14 @@ namespace Memoria
+@@ -81,6 +81,14 @@ namespace Memoria
          private static Dictionary<String, Int32> FBGNameToId;
          private static Int32 FBGNameToIdBuiltForCount = -1;
  
@@ -135,7 +135,7 @@ index 40573a5..d3cd737 100644
          // True if this id is one of our forked field ids.
          public static Boolean IsForkField(Int32 fieldNo)
          {
-@@ -513,6 +521,13 @@ namespace Memoria
+@@ -479,6 +487,13 @@ namespace Memoria
                          continue;
                      FF9BattleDB.MapModel[entry[1]] = entry[2];
                  }

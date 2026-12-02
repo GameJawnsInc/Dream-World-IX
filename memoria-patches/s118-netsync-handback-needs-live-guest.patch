@@ -377,7 +377,7 @@ index 88cd06f..0c416cd 100644
          // The held slot is the guest's again right now (a hand-back is DUE: it fires at the root, waits in a submenu, and under
          // the `bench handback 0` lever never fires -- that lever's red reads `owed` true with `returns` flat).
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index eecfcf2..081069e 100644
+index 9f5cae3..f8e5c84 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -181,6 +181,15 @@ namespace Memoria.Harness

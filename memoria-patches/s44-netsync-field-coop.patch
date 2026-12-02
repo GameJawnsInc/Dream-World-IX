@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index b01f46d..c023bd6 100644
+index 5b2b237..7518262 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1395,6 +1395,7 @@
+@@ -1386,6 +1386,7 @@
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDiorama.cs" />
@@ -83,10 +83,10 @@ index 0771b2f..63bef90 100644
                  {
                      CharacterId charId = this.chr2slot((Int32)subId);
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index 6752234..a9a9e87 100644
+index 970219c..a56d24d 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -58,6 +58,16 @@ public class EventCollision
+@@ -66,6 +66,16 @@ public class EventCollision
              Obj obj = instance.TreadQuad(po, 4);
              if (obj != null && EventCollision.IsQuadTalkable(po, obj))
              {
@@ -103,7 +103,7 @@ index 6752234..a9a9e87 100644
                  if (interactInput == EventInput.Special && instance.Request(obj, 1, 8, false))
                  {
                      EventCollision.ClearPathFinding(po);
-@@ -87,6 +97,13 @@ public class EventCollision
+@@ -95,6 +105,13 @@ public class EventCollision
                  EventCollision.sSysAngle = EventCollision.CollisionAngle(po, obj);
                  if (EventCollision.sSysAngle > -1024 && EventCollision.sSysAngle < 1024)
                  {
@@ -199,10 +199,10 @@ index 8791529..f04d5ae 100644
          System.Array.Copy(_snapshot, g, System.Math.Min(_snapshot.Length, g.Length));
          _status = "flag state restored (Reload field to apply)";
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 1c59f45..bdeb2ef 100644
+index 5b87384..e74a468 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -173,6 +173,22 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -172,6 +172,22 @@ public class UIKeyTrigger : MonoBehaviour
                  Ff9mkDebugMenu.Toggle();
                  return;
              }
@@ -623,7 +623,7 @@ index 45c2e70..8d32cfd 100644
          {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 new file mode 100644
-index e69de29..daa7e76 100644
+index 0000000..3aa0a29
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 @@ -0,0 +1,140 @@

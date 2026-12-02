@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 95d2bba..55bdf81 100644
+index b3f595e..eecb904 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -763,6 +763,28 @@ public partial class BattleHUD : UIScene
+@@ -710,6 +710,28 @@ public partial class BattleHUD : UIScene
          Hide(() => PersistenSingleton<UIManager>.Instance.ChangeUIState(UIManager.UIState.BattleResult));
      }
  
@@ -32,10 +32,10 @@ index 95d2bba..55bdf81 100644
      {
          if (!_oneTime)
 diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-index a1ada82..75e17af 100644
+index df3b912..1f66f23 100644
 --- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
 +++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-@@ -23,6 +23,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -21,6 +21,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
          SceneDirector.FF9Wipe_FadeInEx(12);
          PersistenSingleton<UIManager>.Instance.SetGameCameraEnable(false);
          this.isTimerDisplay = TimerUI.GetDisplay();
@@ -44,7 +44,7 @@ index a1ada82..75e17af 100644
          if (FF9StateSystem.Common.FF9.btl_result == FF9StateGlobal.BTL_RESULT_ESCAPE)
          {
              if (battle.btl_bonus.escape_gil)
-@@ -45,8 +47,11 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -43,8 +45,11 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      public override void Hide(UIScene.SceneVoidDelegate afterFinished = null)
      {
@@ -56,7 +56,7 @@ index a1ada82..75e17af 100644
              SceneDirector.FF9Wipe_FadeInEx(256);
              battle.ff9ShutdownStateBattleResult();
              this.ItemListPanel.SetActive(false);
-@@ -78,43 +83,70 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -76,43 +81,70 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
      {
          if (base.OnKeyConfirm(go))
          {
@@ -161,7 +161,7 @@ index a1ada82..75e17af 100644
                      {
                          this.currentState = BattleResultUI.ResultState.End;
                      }
-@@ -123,35 +155,20 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -121,35 +153,20 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
                          FF9Sfx.FF9SFX_PlayLoop(109);
                          this.currentState = BattleResultUI.ResultState.GilTick;
                      }
@@ -210,7 +210,7 @@ index a1ada82..75e17af 100644
      }
  
      public override void OnKeyQuit()
-@@ -174,7 +191,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -172,7 +189,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
          this.EXPAndAPPhrasePanel.SetActive(false);
          this.GilAndItemPhrasePanel.SetActive(true);
          this.receiveGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", (this.gilValue.value - this.gilValue.current).ToString());
@@ -219,7 +219,7 @@ index a1ada82..75e17af 100644
          FF9UIDataTool.DisplayTextLocalize(this.infoLabelGameObject, "BattleResultInfoGilItem");
          if (this.itemList.Count > 0)
          {
-@@ -203,6 +220,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -201,6 +218,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private void DisplayCharacterInfo()
      {
@@ -228,7 +228,7 @@ index a1ada82..75e17af 100644
          for (Int32 i = 0; i < 4; i++)
          {
              PLAYER player = FF9StateSystem.Common.FF9.party.member[i];
-@@ -249,6 +268,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -247,6 +266,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private void DisplayLevelup(Int32 index)
      {
@@ -237,7 +237,7 @@ index a1ada82..75e17af 100644
          PLAYER player = FF9StateSystem.Common.FF9.party.member[index];
          ff9play.FF9Play_GrowLevel(player, player.level + 1);
          this.totalLevelUp[index]++;
-@@ -326,6 +347,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -324,6 +345,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private Boolean IsEnableDraw(PLAYER play, Int32 id)
      {
@@ -246,7 +246,7 @@ index a1ada82..75e17af 100644
          return this.IsEnable(play) && (battle.btl_bonus.member_flag & 1 << id) != 0;
      }
  
-@@ -402,6 +425,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -404,6 +427,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private void InitialInfo()
      {
@@ -255,7 +255,7 @@ index a1ada82..75e17af 100644
          this.AnalyzeBonusItem();
          PLAYER[] party = FF9StateSystem.Common.FF9.party.member;
          HashSet<SupportingAbilityFeature> triggeredSA = new HashSet<SupportingAbilityFeature>();
-@@ -436,21 +461,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -438,21 +463,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
                  {
                      BattleEndValue battleEndValue = new BattleEndValue();
                      battleEndValue.value = individualBonus.exp;
@@ -278,7 +278,7 @@ index a1ada82..75e17af 100644
                      battleEndValue.current = 0u;
                      this.expValue[i] = battleEndValue;
                  }
-@@ -465,16 +476,35 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -467,16 +478,35 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
              }
          }
          this.gilValue.value = (UInt32)this.defaultGil;
@@ -320,7 +320,7 @@ index a1ada82..75e17af 100644
      public void ShutdownBattleResultUI()
      {
          base.StartCoroutine(this.InitialNone_delay());
-@@ -536,6 +566,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -538,6 +568,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private void UpdateExp()
      {
@@ -329,7 +329,7 @@ index a1ada82..75e17af 100644
          this.expEndTick = true;
          for (Int32 i = 0; i < 4; i++)
          {
-@@ -594,6 +626,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -596,6 +628,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private void AddAp(Int32 id, UInt32 ap)
      {
@@ -338,7 +338,7 @@ index a1ada82..75e17af 100644
          PLAYER player = FF9StateSystem.Common.FF9.party.member[id];
          if (ap == 0u || player == null || !ff9abil.FF9Abil_HasAp(player))
              return;
-@@ -638,7 +672,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -640,7 +674,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
          this.isAbilityLearnSoundPlayed = true;
          this.abilityLearned[id].Add(abilId);
          this.NetHostNoteLearned(id, abilId);   // [ff9mapkit netsync B5] stage 9: the harness's learn receipt (host-only)
@@ -348,7 +348,7 @@ index a1ada82..75e17af 100644
      }
  
      private void DisplayApWin()
-@@ -692,12 +727,12 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -694,12 +729,12 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
              {
                  keepUpdate = false;
                  this.gilValue.current += gilAdd;
@@ -364,7 +364,7 @@ index a1ada82..75e17af 100644
              }
          }
          if (keepUpdate)
-@@ -709,6 +744,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -711,6 +746,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
  
      private Boolean UpdateItem()
      {
@@ -373,7 +373,7 @@ index a1ada82..75e17af 100644
          Boolean gainedItem = false;
          for (Int32 i = 0; i < this.itemList.Count; i++)
          {
-@@ -757,6 +794,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -759,6 +796,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
          {
              this.isLevelUpSoundPlayed = false;
              this.isAbilityLearnSoundPlayed = false;
@@ -1147,7 +1147,7 @@ index 3771beb..8abdf73 100644
      }
  }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 8a9dc26..543e4f1 100644
+index dff3957..cee2d00 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -117,6 +117,12 @@ namespace Memoria.Harness

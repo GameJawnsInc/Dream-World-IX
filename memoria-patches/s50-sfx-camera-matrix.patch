@@ -1,8 +1,7 @@
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-index c8a770e..f5cf211 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-@@ -219,6 +219,23 @@ namespace Memoria
+@@ -219,6 +219,23 @@
                  w.WriteLine(String.Format(CultureInfo.InvariantCulture,
                      "CAM,{0},{1:F4},{2:F4},{3:F4},{4:F4},{5:F4},{6:F4}",
                      SFX.frameIndex, p.x, p.y, p.z, r.x, r.y, r.z));

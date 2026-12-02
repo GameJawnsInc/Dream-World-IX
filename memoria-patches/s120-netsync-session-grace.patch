@@ -916,7 +916,7 @@ index 21d8e49..c2243a8 100644
                      _ovlText = null;
                      break;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 3a38688..7788450 100644
+index 21bbeb3..2cfbbe3 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -196,6 +196,13 @@ namespace Memoria.Harness

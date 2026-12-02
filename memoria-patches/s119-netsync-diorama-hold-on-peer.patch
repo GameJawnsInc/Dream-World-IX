@@ -611,7 +611,7 @@ index b5236f2..c885eab 100644
          /// THE READY MIRROR'S TICK (design 4.6) -- NetSyncClient.Update, once per frame: the transport branch after
          /// NetSyncDiorama.EndTick; the selftest branch after SelfTestPump and EndTick (an armed selftest bench feed runs first,
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 081069e..3a38688 100644
+index f8e5c84..21bbeb3 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -190,6 +190,12 @@ namespace Memoria.Harness

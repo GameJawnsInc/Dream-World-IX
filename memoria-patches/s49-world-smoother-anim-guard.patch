@@ -1,5 +1,4 @@
 diff --git a/Assembly-CSharp/Memoria/Application/SmoothFrameUpdater_World.cs b/Assembly-CSharp/Memoria/Application/SmoothFrameUpdater_World.cs
-index fa967f2..28c684b 100644
 --- a/Assembly-CSharp/Memoria/Application/SmoothFrameUpdater_World.cs
 +++ b/Assembly-CSharp/Memoria/Application/SmoothFrameUpdater_World.cs
 @@ -1,4 +1,6 @@

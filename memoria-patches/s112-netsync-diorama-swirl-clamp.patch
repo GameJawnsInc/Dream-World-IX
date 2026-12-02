@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/SFX/SFX_Rush.cs b/Assembly-CSharp/Global/SFX/SFX_Rush.cs
-index 34c2dc6..2c81650 100644
+index 4208cf5..2a9c656 100644
 --- a/Assembly-CSharp/Global/SFX/SFX_Rush.cs
 +++ b/Assembly-CSharp/Global/SFX/SFX_Rush.cs
 @@ -12,7 +12,13 @@ using Random = UnityEngine.Random;
@@ -404,7 +404,7 @@ index 07e1c3b..c5de5e7 100644
  
          // ============================================================================ harness surface (R3 s111)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index da88996..e0ea549 100644
+index af28c0d..e2bfc17 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -135,6 +135,12 @@ namespace Memoria.Harness

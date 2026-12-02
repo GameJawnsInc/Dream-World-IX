@@ -2652,7 +2652,7 @@ index daa7e76..89cbb0a 100644
              catch { return keys; }
          }
 diff --git a/Assembly-CSharp/Global/Dialog/Dialog.cs b/Assembly-CSharp/Global/Dialog/Dialog.cs
-index 2cc4c66..14c6624 100644
+index 5c0db05..8f5d2aa 100644
 --- a/Assembly-CSharp/Global/Dialog/Dialog.cs
 +++ b/Assembly-CSharp/Global/Dialog/Dialog.cs
 @@ -190,7 +190,7 @@ public class Dialog : MonoBehaviour
@@ -2677,10 +2677,10 @@ index 2cc4c66..14c6624 100644
      {
          Int32 selectChoice = this.SelectChoice;
 diff --git a/Assembly-CSharp/Global/Dialog/DialogManager.cs b/Assembly-CSharp/Global/Dialog/DialogManager.cs
-index 1870f71..f2cad79 100644
+index eb91439..7ce2889 100644
 --- a/Assembly-CSharp/Global/Dialog/DialogManager.cs
 +++ b/Assembly-CSharp/Global/Dialog/DialogManager.cs
-@@ -312,6 +312,8 @@ public class DialogManager : Singleton<DialogManager>
+@@ -311,6 +311,8 @@ public class DialogManager : Singleton<DialogManager>
      {
          if (this.isHudActive || Configuration.Control.DisableMouseForMenus)
              return;
@@ -2689,7 +2689,7 @@ index 1870f71..f2cad79 100644
          if (this.GetChoiceDialog() == null)
          {
              this.OnKeyConfirm(base.gameObject);
-@@ -324,6 +326,8 @@ public class DialogManager : Singleton<DialogManager>
+@@ -323,6 +325,8 @@ public class DialogManager : Singleton<DialogManager>
          if (PersistenSingleton<UIManager>.Instance.IsPause)
              return;
          Dialog choiceDialog = this.GetChoiceDialog();
@@ -2698,7 +2698,7 @@ index 1870f71..f2cad79 100644
          if (choiceDialog != null)
          {
              if (delta.y < -50f)
-@@ -354,6 +358,8 @@ public class DialogManager : Singleton<DialogManager>
+@@ -353,6 +357,8 @@ public class DialogManager : Singleton<DialogManager>
          if (PersistenSingleton<UIManager>.Instance.IsPause)
              return;
          Dialog choiceDialog = this.GetChoiceDialog();
@@ -2708,10 +2708,10 @@ index 1870f71..f2cad79 100644
              choiceDialog.OnItemSelect(go);
      }
 diff --git a/Assembly-CSharp/Memoria/VoiceActing/VoicePlayer.cs b/Assembly-CSharp/Memoria/VoiceActing/VoicePlayer.cs
-index ea5baef..905c22f 100644
+index 8a63d50..63643ea 100644
 --- a/Assembly-CSharp/Memoria/VoiceActing/VoicePlayer.cs
 +++ b/Assembly-CSharp/Memoria/VoiceActing/VoicePlayer.cs
-@@ -278,8 +278,13 @@ public class VoicePlayer : SoundPlayer
+@@ -254,8 +254,13 @@ public class VoicePlayer : SoundPlayer
              Thread.Sleep(1000 / Configuration.Graphics.FieldTPS);
          if (!dialog.gameObject.activeInHierarchy || dialog.CurrentState != Dialog.State.CompleteAnimation)
              return;
@@ -2726,10 +2726,10 @@ index ea5baef..905c22f 100644
          {
              ETb.sKey &= ~EventInput.GetKeyMaskFromControl(Control.Confirm);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 19f85ee..3194e72 100644
+index b2245a8..8ab0522 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -2335,6 +2335,14 @@ public partial class EventEngine
+@@ -2350,6 +2350,14 @@ public partial class EventEngine
                      if (p.info.party != 0)
                          selectList.Add(p.info.slot_no);
                  Int32 fixedMembers = this.getv2(); // arg2: list of locked characters
@@ -2745,7 +2745,7 @@ index 19f85ee..3194e72 100644
                      if ((fixedMembers & (1 << (Int32)p.info.slot_no)) != 0)
                          sPartyInfo.fix.Add(p.info.slot_no);
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 9938019..8ffad49 100644
+index e1adad0..65ff818 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -843,6 +843,19 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -2831,10 +2831,10 @@ index 9938019..8ffad49 100644
  
          Section("Registered fields");
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index eadfdf6..2ae4713 100644
+index 68312c8..90b45a0 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -828,10 +828,11 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -822,10 +822,11 @@ public class UIKeyTrigger : MonoBehaviour
              activeButton = UICamera.selectedObject;
  
          // [ff9mapkit netsync L2] co-op dialogue lockstep: while a host-driven window is engaged, the HOST's
@@ -2850,7 +2850,7 @@ index eadfdf6..2ae4713 100644
          {
              keyCommand = Control.None;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index cfb45bf..b824daf 100644
+index 43ca841..9e9771f 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -44,6 +44,17 @@ namespace Memoria.Harness
@@ -3085,10 +3085,10 @@ index cfb45bf..b824daf 100644
          // driver asking for a trace fails visibly instead of reading an empty story.jsonl as "no script
          // wrote anything". Additive -- the protocol `v` stays 5. `error` is why the tracer turned itself
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 84533fa..7671d75 100644
+index bc5bc15..2d6e0d6 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1404,6 +1404,7 @@
+@@ -1395,6 +1395,7 @@
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDiorama.cs" />
      <Compile Include="Memoria\Netsync\NetSyncField.cs" />

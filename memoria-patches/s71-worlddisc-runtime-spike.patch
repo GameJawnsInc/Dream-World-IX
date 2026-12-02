@@ -1,6 +1,5 @@
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 new file mode 100644
-index e69de29..0853114 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 @@ -0,0 +1,117 @@
@@ -122,10 +121,9 @@ index e69de29..0853114 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-index 555ffa1..7593870 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 +++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -102,6 +102,18 @@ public class WMWorld : Singleton<WMWorld>
+@@ -102,6 +102,18 @@
              this.TranslatingObjectsGroup.parent = gameObject2.transform;
          }
          this.BlockShift = new Vector3(0f, 0f, 0f);
@@ -145,10 +143,9 @@ index 555ffa1..7593870 100644
          this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
          GameObject original2 = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/MoveFromBundle/kWorldPackEffectSky_Sky", false);
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 507ca57..91d2669 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -1147,6 +1147,20 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1147,6 +1147,20 @@
          GUILayout.EndHorizontal();
          GUILayout.Label("Full reload (fades, ~1s) — lands at the state's spawn, not your exact spot. Any id 1-32767 is accepted (s70); ids outside 9000-9012 are EXPERIMENTAL and expected to fail at the EventDB lookup unless a WorldScene line registered them.", _hint);
  

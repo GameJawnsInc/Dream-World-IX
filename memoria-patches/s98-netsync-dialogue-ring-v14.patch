@@ -2268,7 +2268,7 @@ index b093cb2..0182245 100644
          private const Int32 MaskLo = 2032;      // coop cells 2032-2039 + reserved 2033/2038-2039 + scratch 2040
          private const Int32 MaskHi = 2041;      // ... never carried; the guest keeps its own
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 8dfbd6d..4e2e0d4 100644
+index f713928..94c9b5a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -58,6 +58,11 @@ namespace Memoria.Harness

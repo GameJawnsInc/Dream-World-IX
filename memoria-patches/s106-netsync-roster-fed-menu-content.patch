@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-index e70f7a6..5f704db 100644
+index 666f68c..2d9fc21 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-@@ -483,12 +483,24 @@ public partial class BattleHUD : UIScene
+@@ -443,12 +443,24 @@ public partial class BattleHUD : UIScene
          {
              commands[i] = CharacterCommands.CommandSets[presetId].Get(_isTranceMenu, CharacterCommandSet.SupportedMenus[i]);
              commands[i] = BattleCommandHelper.Patch(commands[i], CharacterCommandSet.SupportedMenus[i], btl.Player, btl);
@@ -28,7 +28,7 @@ index e70f7a6..5f704db 100644
          {
              if (!_isManualTrance)
              {
-@@ -713,7 +725,10 @@ public partial class BattleHUD : UIScene
+@@ -673,7 +685,10 @@ public partial class BattleHUD : UIScene
          _itemIdList.Clear();
          List<ListDataTypeBase> inDataList = new List<ListDataTypeBase>();
          Boolean isThrow = ff9Command.Type == CharacterCommandType.Throw;
@@ -40,7 +40,7 @@ index e70f7a6..5f704db 100644
          {
              if (ff9Item.count <= 0)
                  continue;
-@@ -879,6 +894,12 @@ public partial class BattleHUD : UIScene
+@@ -839,6 +854,12 @@ public partial class BattleHUD : UIScene
              {
                  BattleAbilityId patchedID = PatchAbility(ff9abil.GetActiveAbilityFromAbilityId(battleAbilityListData.Id));
                  mp = GetActionMpCost(FF9StateSystem.Battle.FF9Battle.aa_data[patchedID], curUnit, patchedID);
@@ -53,7 +53,7 @@ index e70f7a6..5f704db 100644
                  itemListDetailHud.NameLabel.rawText = FF9TextTool.ActionAbilityName(patchedID);
                  itemListDetailHud.Button.Help.Text = FF9TextTool.ActionAbilityHelpDescription(patchedID);
              }
-@@ -1360,6 +1381,19 @@ public partial class BattleHUD : UIScene
+@@ -1320,6 +1341,19 @@ public partial class BattleHUD : UIScene
          Boolean checkCurrentPlayer = playerIndex < 0;
          if (checkCurrentPlayer)
              playerIndex = CurrentPlayerIndex;
@@ -119,10 +119,10 @@ index a6c8b63..9e0e2f3 100644
      {
          Int32 index = 0;
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index 9927f6b..e7d1239 100644
+index c083d41..89b61dd 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-@@ -206,6 +206,9 @@ public partial class BattleHUD : UIScene
+@@ -202,6 +202,9 @@ public partial class BattleHUD : UIScene
          _blinkAlphaCounter += RealTime.deltaTime * 3f;
          _blinkAlphaCounter = _blinkAlphaCounter <= 2.0 ? _blinkAlphaCounter : 0.0f;
          Single alpha = _blinkAlphaCounter > 1.0 ? 2f - _blinkAlphaCounter : _blinkAlphaCounter;
@@ -132,7 +132,7 @@ index 9927f6b..e7d1239 100644
          if (!_commandEnable)
              return;
  
-@@ -255,6 +258,10 @@ public partial class BattleHUD : UIScene
+@@ -251,6 +254,10 @@ public partial class BattleHUD : UIScene
  
          if (CurrentPlayerIndex > -1)
          {
@@ -143,7 +143,7 @@ index 9927f6b..e7d1239 100644
              BattleUnit unit = FF9StateSystem.Battle.FF9Battle.GetUnit(CurrentPlayerIndex);
              if (ButtonGroupState.ActiveGroup == CommandGroupButton && _isTranceMenu)
              {
-@@ -468,7 +475,7 @@ public partial class BattleHUD : UIScene
+@@ -464,7 +471,7 @@ public partial class BattleHUD : UIScene
                  return false;
              }
          }
@@ -152,7 +152,7 @@ index 9927f6b..e7d1239 100644
          {
              FF9Sfx.FF9SFX_Play(101);
              DisplayItem(CharacterCommands.Commands[_currentCommandId]);
-@@ -930,6 +937,7 @@ public partial class BattleHUD : UIScene
+@@ -915,6 +922,7 @@ public partial class BattleHUD : UIScene
          if (playerIndex >= 0 && CurrentPlayerIndex == playerIndex)
          {
              SetIdle();
@@ -160,7 +160,7 @@ index 9927f6b..e7d1239 100644
              any = true;
          }
          if (NetDropSlot(playerIndex))
-@@ -950,6 +958,7 @@ public partial class BattleHUD : UIScene
+@@ -935,6 +943,7 @@ public partial class BattleHUD : UIScene
          for (Int32 i = 0; i < 4; i++)
              if (NetDropSlot(i))
                  drained++;
@@ -168,7 +168,7 @@ index 9927f6b..e7d1239 100644
          if (CurrentPlayerIndex >= 0)
          {
              try
-@@ -987,6 +996,83 @@ public partial class BattleHUD : UIScene
+@@ -972,6 +981,83 @@ public partial class BattleHUD : UIScene
          return _usingMainMenu;
      }
  
@@ -252,7 +252,7 @@ index 9927f6b..e7d1239 100644
      // [ff9mapkit netsync B4] stage 3 -- harness `battle.hud` (NetDescribeHud): what the live stock panels SHOW, read off the
      // NGUI they draw (labels as drawn, greyed as drawn), so a bench can assert the first look -- and stage 7 the
      // roster-fed content -- without trusting a screenshot alone. Read-only: no Display*/SetAbilityAp, nothing written.
-@@ -1013,6 +1099,7 @@ public partial class BattleHUD : UIScene
+@@ -998,6 +1084,7 @@ public partial class BattleHUD : UIScene
          public Int32 TargetCursor;   // _targetCursor (TargetType)
          public Boolean TranceMenu, ManualTrance, AutoBattle, HidingHud, CanForceNextTurn, ForceNextTurn, UsingMainMenu;
          public Boolean MenuShown;    // AllMenuPanel (every panel's container) is active -- the command menu is enabled + not hidden
@@ -260,7 +260,7 @@ index 9927f6b..e7d1239 100644
          public String Caption;       // the command panel's caption as drawn
          public readonly List<NetHudRow> Commands = new List<NetHudRow>();
          public readonly List<NetHudRow> Rows = new List<NetHudRow>();
-@@ -1036,6 +1123,7 @@ public partial class BattleHUD : UIScene
+@@ -1021,6 +1108,7 @@ public partial class BattleHUD : UIScene
          v.ForceNextTurn = ForceNextTurn;
          v.UsingMainMenu = _usingMainMenu;
          v.MenuShown = AllMenuPanel != null && AllMenuPanel.activeSelf;
@@ -282,7 +282,7 @@ index 625926d..5a07dd5 100644
              if (triggerManualTrance)
              {
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 49b41f4..95d2bba 100644
+index c276502..b3f595e 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 @@ -20,8 +20,12 @@ public partial class BattleHUD : UIScene
@@ -301,7 +301,7 @@ index 49b41f4..95d2bba 100644
          && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null
          && !Memoria.Netsync.NetSyncDiorama.Active;   // [ff9mapkit netsync B4] stage 3: a diorama's turn is the host's to force
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index a8ab4aa..d3ddcef 100644
+index 1ead85a..fc90b38 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -96,6 +96,12 @@ namespace Memoria.Harness

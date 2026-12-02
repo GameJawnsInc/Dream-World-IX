@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 1ab99ae..b01f46d 100644
+index eefd00c..5b2b237 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1394,6 +1394,7 @@
+@@ -1385,6 +1385,7 @@
      <Compile Include="Memoria\Netsync\NetSyncVisitor.cs" />
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
@@ -62,10 +62,10 @@ index 593e208..4869e44 100644
                  return;
              BattleUnit unit = new BattleUnit(btl);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 03c6d18..765636f 100644
+index 88cae5c..4134ea6 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -656,6 +656,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -685,6 +685,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
                  noSave |= this._ff9.fldMapNo == 2161 && scCounterSvr == 10000 && mapIndexSvr == 32; // L. Castle/Guest Room (Zidane awakes after Mount Gulug)
                  noSave |= this.gMode == 1 && Configuration.SaveFile.AutoSaveOnlyAtMoogle && !EventEngine.IsMoogleField(this._ff9.fldMapNo, scCounterSvr, mapIndexSvr);
                  noSave |= Memoria.Netsync.NetSyncVisitor.SuppressEncounters || Memoria.Netsync.NetSyncClient.IsMirroringStory; // a FOLLOWING co-op guest never autosaves -- neither the host's mirrored story nor the followed-to field may reach the guest's Continue slot [ff9mapkit netsync spectator-save]
@@ -130,10 +130,10 @@ index efb85d7..1de5a65 100644
          if (Configuration.Shaders.CustomShaderEnabled == 1)
          {
 diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs
-index dc01275..4a19327 100644
+index 4418c50..0825088 100644
 --- a/Assembly-CSharp/Global/SaveLoadUI.cs
 +++ b/Assembly-CSharp/Global/SaveLoadUI.cs
-@@ -173,12 +173,16 @@ public class SaveLoadUI : UIScene
+@@ -147,12 +147,16 @@ public class SaveLoadUI : UIScene
                  this.currentFile = go.GetComponent<ScrollItemKeyNavigation>().ID;
                  if (this.type == SaveLoadUI.SerializeType.Save)
                  {
@@ -310,7 +310,7 @@ index 0f586da..f820fc4 100644
  
      private void DrawCheats()
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index 70840c1..ce147ae 100644
+index 9236f7f..795345f 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 @@ -41,6 +41,13 @@ public partial class BattleHUD : UIScene
@@ -350,10 +350,10 @@ index 1cf4496..76b9cf6 100644
          {
              return;
 diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
-index 0dba40e..5ca0446 100644
+index dff7da1..055fb90 100644
 --- a/Assembly-CSharp/Global/battle/battle.cs
 +++ b/Assembly-CSharp/Global/battle/battle.cs
-@@ -178,7 +178,12 @@ public static class battle
+@@ -177,7 +177,12 @@ public static class battle
          }
          if (!FF9StateSystem.Battle.isDebug)
              PersistenSingleton<EventEngine>.Instance.ServiceEvents();
@@ -393,7 +393,7 @@ index 840cf8d..d5b22d8 100644
          Boolean isLowHP = unit.IsPlayer && unit.CurrentHp * 6 <= unit.MaximumHp;
          if (isLowHP)
 diff --git a/Assembly-CSharp/Global/btl_scrp.cs b/Assembly-CSharp/Global/btl_scrp.cs
-index 0a4e155..7759f27 100644
+index 175dc32..07f732c 100644
 --- a/Assembly-CSharp/Global/btl_scrp.cs
 +++ b/Assembly-CSharp/Global/btl_scrp.cs
 @@ -828,6 +828,13 @@ public class btl_scrp
@@ -411,7 +411,7 @@ index 0a4e155..7759f27 100644
                  PersistenSingleton<EventEngine>.Instance.SetNextMap(val);
                  break;
 diff --git a/Assembly-CSharp/Global/btl_stat.cs b/Assembly-CSharp/Global/btl_stat.cs
-index acee18a..687d2de 100644
+index 460d79a..b5b669a 100644
 --- a/Assembly-CSharp/Global/btl_stat.cs
 +++ b/Assembly-CSharp/Global/btl_stat.cs
 @@ -122,7 +122,11 @@ public static class btl_stat
@@ -1842,7 +1842,7 @@ index 30c2ab3..1de976b 100644
          // stable for FollowStableMs (debounces their door transitions), REGISTERED on this install, and
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 new file mode 100644
-index e69de29..33b96ac 100644
+index 0000000..33b96ac
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 @@ -0,0 +1,1391 @@

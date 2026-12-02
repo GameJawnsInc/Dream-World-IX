@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 6f9358b..8cd7fd8 100644
+index b468944..81d6be3 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -1496,7 +1496,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -18,7 +18,7 @@ index 6f9358b..8cd7fd8 100644
  
          // [ff9mapkit netsync s145] the co-op diorama bench on the world map too (it renders ONLY inside a co-op session, as on a field).
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 0d893a8..4ee0088 100644
+index 08aecb9..8441f08 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -472,6 +472,54 @@ namespace Memoria.Harness
@@ -2516,7 +2516,7 @@ index 6029385..8f8a2c2 100644
              {
                  if (UIManager.Input.GetKey(Control.Cancel))
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 53bc743..7a5ab1d 100644
+index 5b6caa8..c06e7ae 100644
 --- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 +++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 @@ -23,6 +23,7 @@ public class WMScriptDirector : HonoBehavior

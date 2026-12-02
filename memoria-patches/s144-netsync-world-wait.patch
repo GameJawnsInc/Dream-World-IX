@@ -2479,7 +2479,7 @@ index 78ee9fd..90876af 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 655feb9..87a3972 100644
+index 16b349a..f3379c2 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -289,6 +289,23 @@ namespace Memoria.Harness
@@ -2721,7 +2721,7 @@ index 655feb9..87a3972 100644
          // UIKeyTrigger's Menu-key branch when the s38 gate refuses a mirroring guest): `now` (what a Menu press would do right now --
          // "open" stock's main menu | "off" stock's own refusal, IsMenuControlEnable false | "audible" a mirroring guest on FieldHUD
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 1a46672..9b59624 100644
+index f9a7940..e2e8b16 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -557,6 +557,190 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -2960,10 +2960,10 @@ index 1a46672..9b59624 100644
      {
          if (Int32.TryParse(text, out Int32 id))
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 2f372b9..58ca8f2 100644
+index a69e556..5b677f7 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -190,7 +190,7 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -189,7 +189,7 @@ public class UIKeyTrigger : MonoBehaviour
                   || Memoria.Netsync.NetSyncClient.IsSelfTestRole)
                  && Memoria.Netsync.NetSyncField.TeleportKeyPressed())
              {
@@ -3044,10 +3044,10 @@ index d75846f..cef860c 100644
              }
              case EBin.event_code_binary.EYE: // 0xB7, "0xB7", "Unknown World Map Opcode (EYE)."
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index 4260e78..601b8e3 100644
+index 6b43b30..796440b 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -65,7 +65,7 @@ public class EventCollision
+@@ -73,7 +73,7 @@ public class EventCollision
                  // window still advances (that path never reaches here). Fail-safe vanilla.
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                  {
@@ -3056,7 +3056,7 @@ index 4260e78..601b8e3 100644
                      return false;
                  }
                  if (interactInput == EventInput.Special && instance.Request(obj, 1, 8, false))
-@@ -102,7 +102,7 @@ public class EventCollision
+@@ -110,7 +110,7 @@ public class EventCollision
                      // NPCs, Mognet moogles, verbatim-fork cast). See CheckQuadInput's twin gate.
                      if (Memoria.Netsync.NetSyncField.SpectatorField)
                      {
@@ -3066,10 +3066,10 @@ index 4260e78..601b8e3 100644
                      }
                      ((Actor)po).listener = obj.uid;
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 0eb815a..5280412 100644
+index 611927c..2aaafa9 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -5416,7 +5416,13 @@ public static class ff9
+@@ -5536,7 +5536,13 @@ public static class ff9
          {
              ff9.w_frameEncountEnable = ff9.w_frameEncountMask;
          }

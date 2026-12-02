@@ -150,10 +150,9 @@ index 8022649..31152a9 100644
              if (axisName == "Horizontal")
              {
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index acb1542..d09a94b 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1385,6 +1385,7 @@
+@@ -1378,6 +1378,7 @@
      <Compile Include="Memoria\Test\Values\Unity\Vector2Message.cs" />
      <Compile Include="Memoria\Test\Values\Unity\Vector3Message.cs" />
      <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
@@ -162,10 +161,10 @@ index acb1542..d09a94b 100644
      <Compile Include="Memoria\World\WorldMeshOverride.cs" />
      <Compile Include="Memoria\World\WorldDiscSpike.cs" />
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index fec483e..eadfdf6 100644
+index 1345bf0..68312c8 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -129,6 +129,11 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -128,6 +128,11 @@ public class UIKeyTrigger : MonoBehaviour
      {
          try
          {
@@ -178,7 +177,7 @@ index fec483e..eadfdf6 100644
  
              if (UnityXInput.Input.GetAxis("Mouse X") < 1.0 / 1000.0 && UnityXInput.Input.GetAxis("Mouse Y") < 1.0 / 1000.0)
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index cd7920e..5f19417 100644
+index 29cd607..34cabdb 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -455,6 +455,120 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -396,7 +395,7 @@ index cd7920e..5f19417 100644
  
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 new file mode 100644
-index e69de29..2432aa1 100644
+index e69de29..01014e4 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -0,0 +1,1919 @@

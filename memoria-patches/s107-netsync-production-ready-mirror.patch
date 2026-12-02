@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index e7d1239..e0d364b 100644
+index 89b61dd..96cfb0c 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-@@ -938,6 +938,7 @@ public partial class BattleHUD : UIScene
+@@ -923,6 +923,7 @@ public partial class BattleHUD : UIScene
          {
              SetIdle();
              _doubleCastCount = 0;   // [ff9mapkit netsync B4] stage 7: a pick closed mid-double-cast never strands its count (SetIdle keeps it)
@@ -10,7 +10,7 @@ index e7d1239..e0d364b 100644
              any = true;
          }
          if (NetDropSlot(playerIndex))
-@@ -972,6 +973,14 @@ public partial class BattleHUD : UIScene
+@@ -957,6 +958,14 @@ public partial class BattleHUD : UIScene
                  try { ButtonGroupState.DisableAllGroup(true); }
                  catch (Exception err2) { setIdleFault += "; DisableAllGroup also faulted (" + err2.GetType().Name + ")"; }
              }
@@ -26,7 +26,7 @@ index e7d1239..e0d364b 100644
          return drained;
      }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index d3ddcef..222750b 100644
+index fc90b38..cb0437a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -102,6 +102,13 @@ namespace Memoria.Harness

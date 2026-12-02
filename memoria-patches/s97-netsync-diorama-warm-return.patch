@@ -574,10 +574,10 @@ index 0e0d85f..314f0fe 100644
              catch (Exception ex)
              {
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 0fc23c7..1a08931 100644
+index 9317cdb..6900a8a 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -637,11 +637,13 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -666,11 +666,13 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
          if (this.gMode == 1 && this.sEventContext1.inited == 1 && this.sEventContext1.lastmap == this._ff9.fldMapNo || this.gMode == 3 && this.sEventContext1.inited == 3 && this.sEventContext1.lastmap == this._ff9.wldMapNo || this._ff9Sys.prevMode == 9 && this.sEventContext1.inited != 0)
          {
              this.sEventContext0.copy(this.sEventContext1);
@@ -653,7 +653,7 @@ index 69b875a..12108cd 100644
                  {
                      detail = "codec round-trip failed";
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index b824daf..8dfbd6d 100644
+index 9e9771f..f713928 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -55,6 +55,9 @@ namespace Memoria.Harness

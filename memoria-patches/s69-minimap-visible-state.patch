@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
-index 0757473..426af70 100644
+index 33cfc9a0..99c119a3 100644
 --- a/Assembly-CSharp/Global/World/WorldHUD.cs
 +++ b/Assembly-CSharp/Global/World/WorldHUD.cs
 @@ -1009,9 +1009,15 @@ public class WorldHUD : UIScene

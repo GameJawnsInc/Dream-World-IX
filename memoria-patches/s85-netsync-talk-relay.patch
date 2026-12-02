@@ -63,10 +63,10 @@ index 6ac6a13..dd76b53 100644
                                           // v11 = the type-5 TRANSITION-INTENT section (4, parallel field-
                                           //       follow) + the HOST-EVENT section (5, dialogue L1 co-locate)
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index f16ab21..d115ca9 100644
+index 8614a78..0dcca3b 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -76,6 +76,7 @@ public class EventCollision
+@@ -84,6 +84,7 @@ public class EventCollision
                  }
                  if (instance.Request(obj, 1, 3, false))
                  {
@@ -74,7 +74,7 @@ index f16ab21..d115ca9 100644
                      EventCollision.ClearPathFinding(po);
                      return true;
                  }
-@@ -116,6 +117,7 @@ public class EventCollision
+@@ -124,6 +125,7 @@ public class EventCollision
                      }
                      if (instance.Request(obj, 1, 3, false))
                      {
@@ -311,7 +311,7 @@ index 8df67c8..f6ce959 100644
          // The F1-F3 solo benches are ~ debug-menu buttons -- IMGUI, which no injected controller input
          // can press -- so the harness needs the SAME static entry points the buttons call. Plus one
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 2432aa1..55017bc 100644
+index 01014e4..f0967c1 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -855,8 +855,20 @@ namespace Memoria.Harness

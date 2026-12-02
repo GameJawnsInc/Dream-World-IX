@@ -1528,7 +1528,7 @@ index 38ea53c..0a4b540 100644
  
          // [ff9mapkit netsync R3 s119] THE HOLD CAP -- the ONE seam every reader of the hold's length goes through (the step, the
          // hold and give-up lines, `netsync.diorama.hold.cap_ms`). s120 replaces this body with the session grace; nothing else
-@@ -2411,10 +2465,14 @@ namespace Memoria.Netsync
+@@ -2411,50 +2465,71 @@ namespace Memoria.Netsync
          /// [ff9mapkit netsync R3 s120] `stallCapMs` (review S120-R1): with the peer alive for the settle and no over-signal, the
          /// hold also leaves once staleMs passes stallCapMs (LEAVE_FINAL, the stall cap) -- capMs is now the session grace, which
          /// bounds a SILENT peer; an alive one keeps s119's bound. Tested after the cap, so a stall cap at or above capMs changes
@@ -1546,7 +1546,26 @@ index 38ea53c..0a4b540 100644
          {
              why = WatchWhyNone;
              if (live)
-@@ -2441,6 +2499,11 @@ namespace Memoria.Netsync
+             {
+                 if (nonce == bootedNonce)
+                     return WatchNothing;
+                 why = WatchWhyNewNonce;
+                 return WatchLeaveFinal;
+             }
+             if (leaveWhy != WatchWhyNone)
+             {
+                 why = leaveWhy;                          // the peer going silent after saying "over" (a deferred leave) un-says nothing
+                 return WatchLeaveFinal;
+             }
+             if (peerAlive && aliveMs >= settleMs)
+             {
+                 if (terminalLatched)
+                 {
+                     why = WatchWhyTerminal;
+                     return WatchLeaveFinal;
+                 }
+                 if (hostField > 0 && hostField != 65535)
+                 {
                      why = WatchWhyHostField;
                      return WatchLeaveFinal;
                  }
@@ -1558,7 +1577,14 @@ index 38ea53c..0a4b540 100644
              }
              if (staleMs > capMs)
              {
-@@ -2455,6 +2518,18 @@ namespace Memoria.Netsync
+                 why = WatchWhyHoldCap;
+                 return WatchLeaveFinal;
+             }
+             if (peerAlive && aliveMs >= settleMs && staleMs > stallCapMs)
+             {
+                 why = WatchWhyStallCap;                  // [ff9mapkit netsync R3 s120] alive, silent, saying nothing: s119's bound
+                 return WatchLeaveFinal;
+             }
              return WatchHold;
          }
  
@@ -1593,7 +1619,15 @@ index 38ea53c..0a4b540 100644
                  default: return "no reason";
              }
          }
-@@ -2558,7 +2635,10 @@ namespace Memoria.Netsync
+@@ -2550,107 +2627,137 @@ namespace Memoria.Netsync
+         }
+ 
+         /// <summary>[ff9mapkit netsync R3 s119] THE DIORAMA WATCHER SELFTEST (NetSyncClient's selftest proof block: "diorama watcher
+         /// selftest: OK|FAIL (...)"): DioramaWatchStep as a truth table -- sitting A's cut (the hop up, the position lane stale,
+         /// the battle lane stale, field 0, nothing terminal) HOLDS where the s56 predicate left; the cap's boundary; the peer alive
+         /// on field 0 (a stalled battle lane) holds; the genuinely-over pair (the peer alive for the settle AND terminal / back
+         /// on a real field) and its fences (field 65535, a dead peer's field, terminal with the peer silent, an alive run short
+         /// of the settle -- review S119-R1's cut whose position lane outlives its battle lane); a decided leave stands; live
          /// always wins, a new nonce leaves; then four sequences -- a 6 s cut that resumes the same fight, a cut inside the result
          /// screen that holds through its own first frames and its resume race, a cut spanning the victory that ends on the
          /// host's field, and a genuine end that leaves at the settle. Each row discriminates one rule, so a mutant of that rule
@@ -1605,7 +1639,84 @@ index 38ea53c..0a4b540 100644
          internal static Boolean DioramaWatchSelfTest(out String detail)
          {
              Int32 rows = 0;
-@@ -2643,6 +2723,33 @@ namespace Memoria.Netsync
+             String fail = null;
+             try
+             {
+                 const Int32 N = WatchTestNonce;
+                 const Int32 S = WatchTestSettle;
+                 const Int32 Cap = WatchTestCap;
+                 const Int32 None = WatchWhyNone;
+                 Int32 w;
+                 // WatchAt(live, nonce, peerAlive, aliveMs, hostField, terminal, staleMs, leaveWhy)
+                 // --- live (the lane's own nonce input; `nonce` is 0 when stale -- TryGetPeerBattleOpen zeroes it)
+                 WatchRow(WatchAt(true, N, true, 0, 0, false, 0, None, out w) == WatchNothing && w == WatchWhyNone,
+                          "live, the same fight", ref rows, ref fail);
+                 WatchRow(WatchAt(true, N, false, 0, -1, true, Cap + 1, WatchWhyTerminal, out w) == WatchNothing,
+                          "live wins (a silent position lane, a terminal latch, a spent cap, a decided leave)", ref rows, ref fail);
+                 WatchRow(WatchAt(true, N + 1, true, 0, 0, false, 0, None, out w) == WatchLeaveFinal && w == WatchWhyNewNonce,
+                          "live, a new battle leaves", ref rows, ref fail);
+                 // --- stale: THE sitting-A row (IsConnected=1, the position lane stale, the battle lane stale, field 0, not terminal)
+                 WatchRow(WatchAt(false, 0, false, 0, -1, false, 0, None, out w) == WatchHold && w == WatchWhyNone,
+                          "sitting A: a cut holds", ref rows, ref fail);
+                 WatchRow(WatchAt(false, N + 1, false, 0, -1, false, 0, None, out w) == WatchHold,
+                          "a stale lane's nonce decides nothing (a new one included)", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, 0, -1, false, Cap, None, out w) == WatchHold,
+                          "a cut holds AT the cap", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, 0, -1, false, Cap + 1, None, out w) == WatchLeaveFinal && w == WatchWhyHoldCap,
+                          "a cut past the cap leaves", ref rows, ref fail);
+                 // --- the peer alive, its battle lane stalled
+                 WatchRow(WatchAt(false, 0, true, S, 0, false, S, None, out w) == WatchHold,
+                          "the peer alive on field 0 (a stalled battle lane) holds", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, Cap + 1, 0, false, Cap + 1, None, out w) == WatchLeaveFinal && w == WatchWhyHoldCap,
+                          "...and its cap leaves", ref rows, ref fail);
+                 // --- over: the host back on a real field
+                 WatchRow(WatchAt(false, 0, true, S, 250, false, S, None, out w) == WatchLeaveFinal && w == WatchWhyHostField,
+                          "the peer alive on a real field for the settle: over", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, S - 1, 250, false, S - 1, None, out w) == WatchHold,
+                          "...on a real field one ms short of the settle: hold", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, S, 65535, false, S, None, out w) == WatchHold,
+                          "field 65535 is not a field", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, S, 250, false, S, None, out w) == WatchHold,
+                          "a dead peer's field never ends it (whatever alive run is passed)", ref rows, ref fail);
+                 // --- over: the end block latched terminal (review S119-R1: a cut's first stale frames still read the peer alive)
+                 WatchRow(WatchAt(false, 0, true, S, 0, true, S, None, out w) == WatchLeaveFinal && w == WatchWhyTerminal,
+                          "terminal, the peer alive for the settle: over", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, 0, 0, true, 0, None, out w) == WatchHold,
+                          "terminal, a cut's first stale frame (its position lane still fresh): hold", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, 100, 0, true, 100, None, out w) == WatchHold,
+                          "...100 ms in: hold", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, S - 1, 0, true, S - 1, None, out w) == WatchHold,
+                          "...terminal one ms short of the settle: hold", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, S, -1, true, S, None, out w) == WatchHold,
+                          "terminal, the peer silent: hold", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, 0, -1, true, Cap + 1, None, out w) == WatchLeaveFinal && w == WatchWhyHoldCap,
+                          "...until the cap", ref rows, ref fail);
+                 // --- a decided leave stands (review s119-R2: deferred by the end-leave's replay wait, then the peer goes silent)
+                 WatchRow(WatchAt(false, 0, false, 0, -1, false, 100, WatchWhyTerminal, out w) == WatchLeaveFinal && w == WatchWhyTerminal,
+                          "a decided leave stands when the peer then goes silent", ref rows, ref fail);
+                 // --- sequences: (1) the 6 s cut -- its first frames read the peer alive (field 0), then silent; live on the SAME
+                 // nonce = a resume. (2) a cut inside the result screen (terminal latched) -- alive for 120 ms, silent, then the
+                 // resume race (the first position frame read before the battle lane's) -- holds throughout. (3) a cut spanning the
+                 // victory: the peer back on its field 250 = over once its alive run reaches the settle. (4) a genuine end: the peer
+                 // alive on 250 from the first stale frame leaves at the settle, never sooner.
+                 WatchRow(WatchAt(false, 0, true, 0, 0, false, 0, None, out w) == WatchHold
+                          && WatchAt(false, 0, true, 120, 0, false, 120, None, out w) == WatchHold
+                          && WatchAt(false, 0, false, 0, -1, false, 2000, None, out w) == WatchHold
+                          && WatchAt(false, 0, false, 0, -1, false, 6000, None, out w) == WatchHold
+                          && WatchAt(true, N, true, 0, 0, false, 6100, None, out w) == WatchNothing,
+                          "seq: a 6 s cut resumes the same fight", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, true, 0, 0, true, 0, None, out w) == WatchHold
+                          && WatchAt(false, 0, true, 120, 0, true, 120, None, out w) == WatchHold
+                          && WatchAt(false, 0, false, 0, -1, true, 200, None, out w) == WatchHold
+                          && WatchAt(false, 0, false, 0, -1, true, 5000, None, out w) == WatchHold
+                          && WatchAt(false, 0, true, 0, 0, true, 5100, None, out w) == WatchHold
+                          && WatchAt(true, N, true, 0, 0, true, 5120, None, out w) == WatchNothing,
+                          "seq: a cut in the result screen holds through its first frames and its resume race", ref rows, ref fail);
+                 WatchRow(WatchAt(false, 0, false, 0, -1, false, 0, None, out w) == WatchHold
+                          && WatchAt(false, 0, false, 0, -1, false, 5000, None, out w) == WatchHold
+                          && WatchAt(false, 0, true, 0, 250, false, 7000, None, out w) == WatchHold
+                          && WatchAt(false, 0, true, S, 250, false, 7000 + S, None, out w) == WatchLeaveFinal && w == WatchWhyHostField,
+                          "seq: a cut spanning the victory ends on the host's field", ref rows, ref fail);
                  WatchRow(WatchAt(false, 0, true, 0, 250, false, 0, None, out w) == WatchHold
                           && WatchAt(false, 0, true, S, 250, false, S, None, out w) == WatchLeaveFinal && w == WatchWhyHostField,
                           "seq: a genuine end leaves at the settle", ref rows, ref fail);
@@ -1639,7 +1750,17 @@ index 38ea53c..0a4b540 100644
              }
              catch (Exception err)
              {
-@@ -2670,7 +2777,16 @@ namespace Memoria.Netsync
+                 if (fail == null)
+                     fail = "threw " + err.GetType().Name;
+             }
+             detail = fail == null ? rows + " rows" : "row '" + fail + "' failed (" + rows + " rows run)";
+             return fail == null;
+         }
+ 
+         private static void WatchRow(Boolean ok, String name, ref Int32 rows, ref String fail)
+@@ -2668,11 +2775,20 @@ namespace Memoria.Netsync
+         private static Int32 WatchAt(Boolean live, Int32 nonce, Boolean peerAlive, Int32 aliveMs, Int32 hostField, Boolean terminal,
+                                      Int32 staleMs, Int32 leaveWhy, out Int32 why)
          {
              // [ff9mapkit netsync R3 s120] the stall cap = the cap here, so the s119 rows read exactly as they did (the stall cap is
              // tested after the cap); SessionGraceSelfTest steps it apart (the grace vs DioramaStallCapMs)
@@ -1657,7 +1778,63 @@ index 38ea53c..0a4b540 100644
                                      WatchTestSettle, WatchTestCap, WatchTestCap, leaveWhy, out why);
          }
  
-@@ -2954,7 +3070,8 @@ namespace Memoria.Netsync
+         // ---------------------------------------------------------------- THE SESSION GRACE ([ff9mapkit netsync R3 s120])
+         /// <summary>[ff9mapkit netsync R3 s120] THE SESSION'S STEP (SessionTick; the truth table is SessionGraceSelfTest). `peerAlive` =
+@@ -2900,214 +3016,724 @@ namespace Memoria.Netsync
+         internal static Boolean SessionGraceSelfTest(out String detail)
+         {
+             Int32 rows = 0;
+             String fail = null;
+             try
+             {
+                 const Int32 G = SessionGraceDefaultMs;
+                 String note;
+                 // --- the step
+                 WatchRow(SessionGraceStep(true, false, 0, G) == SessionLive, "the peer alive is live (seen or not)", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(true, true, G + 1, G) == SessionLive, "the peer back past the grace is live again", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(false, false, 0, G) == SessionNone, "nothing seen: no session to lose", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(false, true, 0, G) == SessionGrace, "an outage's first frame: grace", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(false, true, 3001, G) == SessionGrace, "past the old 3 s debounce: still grace", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(false, true, G, G) == SessionGrace, "AT the grace: still grace", ref rows, ref fail);
+                 WatchRow(SessionGraceStep(false, true, G + 1, G) == SessionEnded, "past the grace: ended", ref rows, ref fail);
+                 // --- the ramp
+                 WatchRow(SessionRampArms(true, false, true, SessionEnded), "mirroring + ended: the ramp arms", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(true, false, true, SessionGrace), "mirroring inside the grace: no ramp", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(true, false, true, SessionLive), "mirroring + live: no ramp", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(true, false, true, SessionNone), "mirroring, nothing to lose: no ramp", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(false, false, true, SessionEnded), "not mirroring: nothing to undo", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(true, true, true, SessionEnded), "a ramp already pending arms once", ref rows, ref fail);
+                 WatchRow(SessionRampArms(true, false, false, SessionLive), "FollowHost off mid-mirror arms at once", ref rows, ref fail);
+                 // --- the ini key
+                 WatchRow(ParseSessionGrace("30000", out note) == 30000 && note == null, "30000", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace(" \"20000\" ", out note) == 20000 && note == null, "quoted 20000", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("5000", out note) == 5000 && note == null
+                          && ParseSessionGrace("40000", out note) == 40000 && note == null, "the bounds are kept", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("0", out note) == SessionGraceMinMs && note != null, "0 clamps up (no off switch)", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("-1", out note) == SessionGraceMinMs && note != null, "negative clamps up", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("99999", out note) == SessionGraceMaxMs && note != null, "past the bridge cap clamps down", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("thirty", out note) == G && note != null, "malformed keeps the default, logged", ref rows, ref fail);
+                 WatchRow(ParseSessionGrace("", out note) == G && note == null
+                          && ParseSessionGrace(null, out note) == G && note == null, "absent keeps the default, quietly", ref rows, ref fail);
+                 // --- sequences: (1) sitting A's ~20 s restore (mid-battle or in free roam -- the step reads no scene): grace
+                 // throughout, the peer back on the same session, no ramp at any frame. (2) a blackhole that outlasts the grace: ended
+                 // past it (2 s of staleness first), the ramp arms once -- [ff9mapkit netsync s132] its later frame is G + 8000, not
+                 // s120's literal 38000 (past a 30 s grace, INSIDE a 40 s one: the pending-ramp half would have tested nothing).
+                 WatchRow(SessionGraceStep(false, true, 0, G) == SessionGrace
+                          && !SessionRampArms(true, false, true, SessionGraceStep(false, true, 2000, G))
+                          && !SessionRampArms(true, false, true, SessionGraceStep(false, true, 18000, G))
+                          && SessionGraceStep(true, true, 18100, G) == SessionLive
+                          && !SessionRampArms(true, false, true, SessionLive),
+                          "seq: sitting A's ~20 s restore keeps the session", ref rows, ref fail);
+                 WatchRow(!SessionRampArms(true, false, true, SessionGraceStep(false, true, G, G))
+                          && SessionRampArms(true, false, true, SessionGraceStep(false, true, G + 1, G))
+                          && SessionGraceStep(false, true, G + 8000, G) == SessionEnded
+                          && !SessionRampArms(true, true, true, SessionGraceStep(false, true, G + 8000, G)),
+                          "seq: a blackhole past the grace ends at it, the ramp arms once", ref rows, ref fail);
+                 // --- THE ONE-VALUE LAW: a cut (the peer silent, the battle lane stale, field 0, nothing terminal) holds the booted
+                 // diorama exactly while the session is in its grace, and leaves final (the cap) exactly when it ends.
+                 Int32 w;
+                 Boolean lawOk = true;
                  Int32[] outs = { 0, 3001, 20000, G, G + 1, G + 5000 };
                  for (Int32 k = 0; k < outs.Length; k++)
                  {
@@ -1667,7 +1844,14 @@ index 38ea53c..0a4b540 100644
                                                   DioramaStallCapMs, WatchWhyNone, out w);
                      Boolean sessionLives = SessionGraceStep(false, true, outs[k], G) == SessionGrace;
                      if ((dio == WatchHold) != sessionLives || (!sessionLives && w != WatchWhyHoldCap))
-@@ -2969,26 +3086,27 @@ namespace Memoria.Netsync
+                         lawOk = false;
+                 }
+                 WatchRow(lawOk, "the diorama holds exactly as long as the session lives", ref rows, ref fail);
+                 // --- THE STALL CAP (review S120-R1): the law is the SILENT peer's. A peer alive for the settle whose battle lane stays
+                 // silent and who says nothing (field 0, nothing terminal) keeps s119's bound (DioramaStallCapMs on the stale age),
+                 // inside the grace; the settle still guards a long cut's resume race. (5) the reviewer's case: a 6 s cut spans
+                 // the host's world-map victory unseen, the peer comes back on field 0 -- out at the stall cap, not the grace.
+                 const Int32 St = DioramaStallCapMs;
                  const Int32 S = WatchTestSettle;
                  const Int32 N = WatchTestNonce;
                  const Int32 NoWhy = WatchWhyNone;
@@ -1709,7 +1893,13 @@ index 38ea53c..0a4b540 100644
                           && w == WatchWhyStallCap,
                           "seq: a 25 s cut whose fight ended unseen leaves at the settle once the peer is back", ref rows, ref fail);
              }
-@@ -3002,13 +3120,22 @@ namespace Memoria.Netsync
+             catch (Exception err)
+             {
+                 if (fail == null)
+                     fail = "threw " + err.GetType().Name;
+             }
+             detail = fail == null ? rows + " rows" : "row '" + fail + "' failed (" + rows + " rows run)";
+             return fail == null;
          }
  
          // [ff9mapkit netsync R3 s114] The start-hold report's inputs, from the watcher's OWN predicates (DioramaTick above): watching
@@ -1735,7 +1925,8 @@ index 38ea53c..0a4b540 100644
          {
              Boolean booted = NetSyncDiorama.Booted;
              Int32 bootedNonce = NetSyncDiorama.BootedWireNonce;
-@@ -3017,7 +3144,8 @@ namespace Memoria.Netsync
+             Boolean live = NetSyncDiorama.LiveLatched;
+             try
              {
                  Int32 rptSkip = _dioramaSkipNonce >= 0 ? _dioramaSkipNonce
                                : _dioramaBootFails >= DioramaBootFailReport ? _dioramaBootFailNonce : -1;
@@ -1745,7 +1936,10 @@ index 38ea53c..0a4b540 100644
                  Boolean uiFree = false;
                  if (watching)
                  {
-@@ -3028,7 +3156,12 @@ namespace Memoria.Netsync
+                     uiFree = _followWarpPending >= 0;
+                     if (!uiFree)
+                     {
+                         SceneDirector sd = PersistenSingleton<SceneDirector>.Instance;
                          uiFree = sd != null && sd.IsFading;
                      }
                      if (!uiFree)
@@ -1759,7 +1953,25 @@ index 38ea53c..0a4b540 100644
                  }
                  NetSyncBattle.NoteGuestWatch(watching, uiFree, rptSkip, booted, bootedNonce, live);
              }
-@@ -3054,6 +3187,499 @@ namespace Memoria.Netsync
+             catch
+             {
+                 NetSyncBattle.NoteGuestWatch(false, false, -1, booted, bootedNonce, live);
+             }
+         }
+ 
+         // [ff9mapkit netsync R3 s114] One failed wire boot (no fade in flight at the try), counted per nonce: the
+         // DioramaBootFailReport-th turns this battle's start-hold report DECLINED, with one line. The watcher keeps retrying.
+         private void NoteBootFail(Int32 nonce)
+         {
+             if (nonce != _dioramaBootFailNonce)
+             {
+                 _dioramaBootFailNonce = nonce;
+                 _dioramaBootFails = 0;
+             }
+             _dioramaBootFails++;
+             if (_dioramaBootFails == DioramaBootFailReport)
+                 Log.Message("[NetSync] diorama boot of host battle nonce " + nonce + " failed " + _dioramaBootFails + " times in a row -- "
+                             + "the start-hold report now reads DECLINED (the host's gauges need not wait on it); the watcher keeps "
                              + "retrying");
          }
  
@@ -2259,6 +2471,60 @@ index 38ea53c..0a4b540 100644
          // ---------------------------------------------------------------- FOLLOW-HOST (visitor mode)
          // Chase the peer onto their field: once their broadcast field id is REAL, DIFFERENT from mine,
          // stable for FollowStableMs (debounces their door transitions), REGISTERED on this install, and
+         // I'm free-standing on a field myself, start the exact F6 deferred-fade warp.
+         // [ff9mapkit netsync s144] `myField` is FollowFieldFor's (-1 on the world map: the same-field branch never fires there), and on the
+         // live world map the debounced host field arms THE WORLD REJOIN (WorldFollowFire) instead of the field warp.
+         private void FollowHostTick(RemoteState rs, Int32 myField, Boolean onField, Boolean onWorld)
+         {
+             if (!_followHost || _followWarpPending >= 0)
+                 return;
+             // [ff9mapkit netsync s144] THE STALE LATCH: a field follow's same-destination stamp that never landed (the guest's own exit script won
+             // its fade with WMAPJUMP, or the host crossed that field on field 0 before the guest's first frame there) survived onto the
+             // world map, where only the world arm's own paths clear a latch -- and silently blocked the rejoin into that very field
+             // while the overlay said "Rejoining". On the world map only the world arm owns it: with none armed, a field stamp drops.
+             Int32 latch = WorldFollowLatch(onWorld, _worldFollowArmed, _followWarpedTo);
+             if (latch != _followWarpedTo)
+             {
+                 Log.Message("[NetSync] a field follow's latch on field " + _followWarpedTo + " dropped on world map "
+                             + FF9StateSystem.Common.FF9.wldMapNo + ": only the world rejoin owns it there (that follow can no longer land)");
+                 _followWarpedTo = latch;
+             }
+             if (!rs.Valid || rs.Field <= 0 || rs.Field == 65535)
+             {
+                 _followCandidate = -1;
+                 return;
+             }
+             if (rs.Field == myField)
+             {
+                 _followCandidate = -1;
+                 _followWarpedTo = -1;      // arrived; a future move re-arms the follow
+                 SameFieldKickTick(myField, onField);   // s42: co-located at link-up still needs ONE load boundary
+                 return;
+             }
+             if (rs.Field == _followWarpedTo)
+                 return;                    // already warped for this destination (it may still be loading)
+             if (rs.Field != _followCandidate)
+             {
+                 _followCandidate = rs.Field;
+                 _followCandidateSince = Environment.TickCount;
+                 return;
+             }
+             if (Environment.TickCount - _followCandidateSince < FollowStableMs)
+                 return;
+             if (onWorld)                   // [ff9mapkit netsync s144] the serial rejoin floor: the host's field held FollowStableMs
+             {
+                 WorldFollowFire(rs.Field, false);
+                 return;
+             }
+             if (!onField)
+                 return;                    // I'm mid-battle/menu/transition -- try again when free
+             try
+             {
+                 if (PersistenSingleton<UIManager>.Instance.State != UIManager.UIState.FieldHUD)
+                     return;
+                 if (!EventEngineUtils.eventIDToFBGID.ContainsKey(rs.Field))
+                     return;                // not on this install -- the overlay explains (OvlPeerNoField)
+                 if (HoldHoldsFor(rs.Field))
 @@ -3183,6 +3809,16 @@ namespace Memoria.Netsync
              return onWorld ? -1 : fld;
          }
@@ -2475,7 +2741,73 @@ index af9dbb9..3de336a 100644
          private delegate Boolean WorldFreezeRule5(Boolean spectator, Boolean benchOff, Boolean selfTestRole, Boolean released, Boolean beeScene);
  
          internal const UInt32 WorldFreezeTable = 0x2Au;
-@@ -511,6 +537,16 @@ namespace Memoria.Netsync
+@@ -445,138 +471,148 @@ namespace Memoria.Netsync
+         internal static Boolean WorldFreezeSelfTest(out String detail)
+         {
+             Int32 n = 0;
+             String bad = null;
+             try
+             {
+                 // THE RULE: the whole table at once, then its named rows
+                 FreezeRow(WorldFreezeRuleMask(WorldFreezeRule) == WorldFreezeTable, "the rule's 32 rows are 0x2A (rows 1, 3, 5 freeze)", ref n, ref bad);
+                 FreezeRow(WorldFreezeRule(true, false, false, false, false), "a live followed or mirroring guest freezes", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(false, false, false, false, false), "vanilla, a host or a free roamer never freezes", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(false, true, true, false, false), "...not even with the lever stranded", ref n, ref bad);
+                 FreezeRow(WorldFreezeRule(true, false, true, false, false), "the selftest role under bench 1 freezes (the bench)", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(true, true, true, false, false), "`bench worldfreeze off` lifts it on the selftest role (the lever)", ref n, ref bad);
+                 FreezeRow(WorldFreezeRule(true, true, false, false, false), "the lever on a non-selftest role cannot lift it", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(true, false, false, true, false), "the ~ menu's release lifts it (the release latch)", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(true, false, true, true, false), "...on the selftest role too", ref n, ref bad);
+                 FreezeRow(!WorldFreezeRule(true, false, false, false, true), "the bee scene never freezes", ref n, ref bad);
+                 // THE MUTANTS: each drops one rule, and each must miss the table (every check can fail)
+                 FreezeRow(WorldFreezeRuleMask((s, b, t, r, e) => s && !r && !(b && t)) != WorldFreezeTable, "mutant: no bee-scene term", ref n, ref bad);
+                 FreezeRow(WorldFreezeRuleMask((s, b, t, r, e) => s && !e && !r && !b) != WorldFreezeTable, "mutant: the lever lifts on any role", ref n, ref bad);
+                 FreezeRow(WorldFreezeRuleMask((s, b, t, r, e) => s && !e && !(b && t)) != WorldFreezeTable, "mutant: no release latch", ref n, ref bad);
+                 FreezeRow(WorldFreezeRuleMask((s, b, t, r, e) => !e && !r && !(b && t)) != WorldFreezeTable, "mutant: no spectator term", ref n, ref bad);
+                 FreezeRow(WorldFreezeRuleMask((s, b, t, r, e) => s && !e && !r) != WorldFreezeTable, "mutant: no lever", ref n, ref bad);
+                 // THE WHY TERM (SpectatorField's own order)
+                 FreezeRow(WorldFreezeWhyTerm(true, true, true) == WorldFreezeWhyLive, "why: a live followed session names `live`", ref n, ref bad);
+                 FreezeRow(WorldFreezeWhyTerm(false, true, true) == WorldFreezeWhyMirroring, "why: the grace (the peer lost, the mirror armed) names `mirroring`", ref n, ref bad);
+                 FreezeRow(WorldFreezeWhyTerm(false, false, true) == WorldFreezeWhyBench, "why: the bench names `bench`", ref n, ref bad);
+                 FreezeRow(WorldFreezeWhyTerm(false, false, false) == null, "why: none holds, null", ref n, ref bad);
+                 // THE LIFT REASON names exactly the rows the rule lifts
+                 Boolean liftOk = true;
+                 for (Int32 i = 0; i < 32; i++)
+                 {
+                     Boolean sp = (i & 1) != 0, bo = (i & 2) != 0, st = (i & 4) != 0, rl = (i & 8) != 0, bee = (i & 16) != 0;
+                     if ((WorldFreezeLiftWhy(sp, bo, st, rl, bee) == null) != WorldFreezeRule(sp, bo, st, rl, bee))
+                         liftOk = false;
+                 }
+                 FreezeRow(liftOk, "the lift reason is null on exactly the frozen rows", ref n, ref bad);
+                 // THE EDGE
+                 FreezeRow(WorldFreezeEdgeStep(false, 0, 120), "edge: a world load's first frozen dispatch", ref n, ref bad);
+                 FreezeRow(!WorldFreezeEdgeStep(true, 120, 121), "edge: a held tick is none", ref n, ref bad);
+                 FreezeRow(WorldFreezeEdgeStep(true, 900, 130), "edge: a new world load while held (the counter went back)", ref n, ref bad);
+                 FreezeRow(WorldFreezeEdgeStep(false, 500, 501), "edge: a re-freeze after a lift (the lever, a peer back)", ref n, ref bad);
+                 // THE KEY MASK (FilterScriptButtons' control-on branch)
+                 FreezeRow(ControlOnScriptKeys(EventInput.Cancel | EventInput.Circle, true) == 0, "keys: frozen, Cancel (dismount / land) is masked", ref n, ref bad);
+                 FreezeRow(ControlOnScriptKeys(EventInput.Cancel, false) == EventInput.Cancel, "keys: unfrozen, Cancel passes (s143's mask: the gap the freeze closes)", ref n, ref bad);
+                 FreezeRow(ControlOnScriptKeys(EventInput.Menu | EventInput.Triangle, true) == 0, "keys: frozen, Triangle (the deck) is masked", ref n, ref bad);
+                 FreezeRow(ControlOnScriptKeys(EventInput.Menu, false) == EventInput.Menu, "keys: unfrozen, Menu passes", ref n, ref bad);
+                 FreezeRow(ControlOnScriptKeys(EventInput.Confirm | EventInput.Special | EventInput.Select, true) == 0
+                         && ControlOnScriptKeys(EventInput.Confirm | EventInput.Special | EventInput.Select, false) == 0, "keys: Confirm / Special / Select masked either way (F1)", ref n, ref bad);
+                 const UInt32 own = EventInput.Up | EventInput.Left | EventInput.NaviControl | EventInput.RightTrigger | EventInput.L1 | EventInput.R1 | EventInput.Start;
+                 FreezeRow(ControlOnScriptKeys(own, true) == own, "keys: frozen, directions, Navi, the triggers, the bumpers and Start stay the guest's", ref n, ref bad);
+                 // THE RELEASE's key mask (decision 8: entering a location comes back)   [ff9mapkit netsync s144]
+                 FreezeRow(ReleasedWorldScriptKeys(EventInput.Confirm | EventInput.Cancel) == (EventInput.Confirm | EventInput.Cancel), "keys: released, Confirm passes (a location's entry) and Cancel too", ref n, ref bad);
+                 FreezeRow(ReleasedWorldScriptKeys(EventInput.Special | EventInput.Select) == 0, "keys: released, Special / Select stay F1's (no pickup, no ATE menu)", ref n, ref bad);
+                 FreezeRow(ControlOnScriptKeys(EventInput.Confirm, false) == 0 && ReleasedWorldScriptKeys(EventInput.Confirm) != 0,
+                           "mutant: a release keeping F1's mask takes Confirm (walking only: no way into the field load that ends it)", ref n, ref bad);
+                 // THE SKIP's consumption (the quicksand: a released guest's Confirm starts Battle(0, 144), the skip continues inline)   [ff9mapkit netsync s144]
+                 FreezeRow((ReleasedWorldScriptKeys(WorldSkipKeyOn(EventInput.Confirm | EventInput.Cancel)) & (EventInput.Confirm | EventInput.Cancel)) == 0,
+                           "skip: the skipped world battle's press is consumed -- the dispatcher's next poll (the location's Confirm) reads none", ref n, ref bad);
+                 FreezeRow(WorldSkipKeyOn(own) == own && WorldSkipKeyOn(HostOwnedKeys) == 0, "skip: every host-owned edge goes, the guest's own keys stay", ref n, ref bad);
+                 FreezeRow((ReleasedWorldScriptKeys(EventInput.Confirm) & EventInput.Confirm) != 0
+                           && (ReleasedWorldScriptKeys(WorldSkipKeyOn(EventInput.Confirm)) & EventInput.Confirm) == 0,
+                           "mutant: a skip that consumes nothing hands the press to the location poll (area 52's default: control off, no field)", ref n, ref bad);
+                 // THE RELEASE's refusal
+                 FreezeRow(WorldFreezeReleaseRefusal(true, true, true, false) == null, "release: a frozen live guest on the world map may", ref n, ref bad);
+                 FreezeRow(WorldFreezeReleaseRefusal(false, true, true, false) != null, "release: a live followed session only (the grace, the bench)", ref n, ref bad);
                  FreezeRow(WorldFreezeReleaseRefusal(true, false, true, false) != null, "release: the world map only", ref n, ref bad);
                  FreezeRow(WorldFreezeReleaseRefusal(true, true, false, false) != null, "release: nothing holds, nothing to release", ref n, ref bad);
                  FreezeRow(WorldFreezeReleaseRefusal(true, true, false, true) != null, "release: already released", ref n, ref bad);
@@ -2492,6 +2824,72 @@ index af9dbb9..3de336a 100644
                  // THE LEVER's refusal
                  FreezeRow(WorldFreezeBenchRefusal(true) == null && WorldFreezeBenchRefusal(false) != null, "lever: the selftest role only", ref n, ref bad);
              }
+             catch (Exception err)
+             {
+                 if (bad == null)
+                     bad = "threw " + err.GetType().Name;
+             }
+             detail = bad == null ? n + " rows" : "row '" + bad + "' failed (" + n + " rows run)";
+             return bad == null;
+         }
+ 
+         // The freeze selftest's own row counter (MenuRow's twin, kept apart so each proof line's rows stay countable on its own).
+         private static void FreezeRow(Boolean ok, String name, ref Int32 n, ref String bad)
+         {
+             n++;
+             if (!ok && bad == null)
+                 bad = name;
+         }
+ 
+         // EVERY-GATE-LOGS, latched: one line per gate-class per FIELD -- never per-frame spam,
+         // never a silent decline. Keyed (gate-class -> fldMapNo); a new field or a different
+         // gate-class speaks again. No TickCount anywhere (the tick-baseline law is out of reach
+         // by construction).
+         private static readonly Dictionary<String, Int32> _lastDeclineField = new Dictionary<String, Int32>();
+ 
+         // [ff9mapkit netsync R3 s121] returns true when THIS call wrote the line (the menu refusal counts its lines); the
+         // older callers ignore it.
+         public static Boolean DeclineOnce(String what)
+         {
+             try
+             {
+                 Int32 fld = FF9StateSystem.Common.FF9.fldMapNo;
+                 return DeclineOnceAt(what, what, fld, "field " + fld);
+             }
+             catch { return false; }
+         }
+ 
+         // [ff9mapkit netsync R3 s121] DeclineOnce's latch and line for any place: `latch` is the gate-class key, `place` the
+         // id it latches on, `where` the line's tail. Review S121-R2: no world-map code writes fldMapNo (it keeps the field the
+         // party LEFT), so a refusal on WorldHUD latches its own class on wldMapNo and names the world map, instead of naming
+         // the departed field and being swallowed by that field's latch.
+         private static Boolean DeclineOnceAt(String latch, String what, Int32 place, String where)
+         {
+             Int32 last;
+             if (_lastDeclineField.TryGetValue(latch, out last) && last == place)
+                 return false;
+             _lastDeclineField[latch] = place;
+             Log.Message("[NetSync] " + what + " suppressed (following guest) on " + where);
+             return true;
+         }
+ 
+         // [ff9mapkit netsync s144] DeclineOnce, gMode-aware (S144-DESIGN.md piece B): on the world map (gMode 3 -- the world's scripts
+         // and HUD) the line latches its class on wldMapNo and names the world map. No world code writes fldMapNo (it keeps the field
+         // the party LEFT), so DeclineOnce there named the departed field and was swallowed by that field's latch -- review S121-R2's
+         // find, now closed for every world-reachable gate. Off the world map it IS DeclineOnce (the same book, the same line). The
+         // world latch is its own book keyed by the bare class, so a latched call there builds no string. `latchClass` keys the latch,
+         // `what` names the line (a class whose line carries a detail -- a scene id -- still speaks once per place).
+         private static readonly Dictionary<String, Int32> _lastDeclineWorld = new Dictionary<String, Int32>();
+ 
+         public static Boolean DeclineOnceHere(String what)
+         {
+             return DeclineOnceHere(what, what);
+         }
+ 
+         public static Boolean DeclineOnceHere(String latchClass, String what)
+         {
+             try
+             {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 index 90876af..02eaf23 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
@@ -2543,7 +2941,7 @@ index 90876af..02eaf23 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 87a3972..ee963b4 100644
+index f3379c2..221b760 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -306,6 +306,20 @@ namespace Memoria.Harness
@@ -2612,7 +3010,17 @@ index 87a3972..ee963b4 100644
                              }
                              Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
                              Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
-@@ -1518,9 +1563,28 @@ namespace Memoria.Harness
+@@ -1508,69 +1553,96 @@ namespace Memoria.Harness
+                         }
+                         case "dioboot":
+                         {
+                             // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's diorama "Boot" button (IMGUI -- no injected input
+                             // reaches it), so the warm-return proof runs unattended: `dioboot <scene> [pattern]` from a
+                             // free-standing field -> `netsync.diorama.boot` reads warm|cold. Selftest role only (the
+                             // sanctioned bench; a live guest's dioramas belong to the watcher). Additive -- protocol stays 5.
+                             if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
+                                 throw new InvalidOperationException("netsync dioboot: needs the selftest role (netsync selftest 1)");
+                             if (Memoria.Netsync.NetSyncDiorama.Booted)
                                  throw new InvalidOperationException("netsync dioboot: a diorama is already booted");
                              // ...a LIVE field: the watcher's own onField gate (fieldmap set), so a dioboot can never land in
                              // a return's pre-init frame, where the old map is destroyed and the next init has not run.
@@ -2643,7 +3051,15 @@ index 87a3972..ee963b4 100644
                              Int32 dioScene = Arg(s, 1, -1);
                              if (dioScene < 0 || !Try(() => FF9StateSystem.Battle.mapName.ContainsKey(dioScene), false))
                                  throw new ArgumentOutOfRangeException("netsync dioboot", "needs a battle scene id registered on this install");
-@@ -1536,6 +1600,7 @@ namespace Memoria.Harness
+                             // [ff9mapkit netsync R3 s111] `dioboot <scene> [pattern] [wire] [skip|play|own] [rand]`: the trailing tokens stand
+                             // in for a wire boot's header -- skip/play = a bench host's intro choice (`netsync.diorama.intro.wire` 1/0),
+                             // own = none (the default), rand = boot it as a random encounter (the stock intro test's other input).
+                             // No token = the manual boot, exactly as before. `wire` = the ~ menu's "Wire bench" instead (IMGUI, so
+                             // unreachable by injected input): a fabricated type-1 header through the REAL ParseView -> HostCaps ->
+                             // WireIntro -> BootFromWire chain -- flags 0x01 (the button's bytes: no intro bits, `intro=own`), or
+                             // with `skip`/`play` 0x0D/0x09; its header is always a random encounter, so `rand` is refused there.
+                             // An engine before s111 ignores the tokens: probe `netsync.diorama.intro` first.
+                             Int32 dioTok = s.Args.Length > 2 && Arg(s, 2, Int32.MinValue) == Int32.MinValue ? 2 : 3;
                              Int32 dioIntro = -1;
                              Boolean dioRand = false;
                              Boolean dioWire = false;
@@ -2651,7 +3067,13 @@ index 87a3972..ee963b4 100644
                              for (Int32 k = dioTok; k < s.Args.Length; k++)
                              {
                                  String dt = s.Args[k].ToLowerInvariant();
-@@ -1549,10 +1614,17 @@ namespace Memoria.Harness
+                                 if (dt == "skip")
+                                     dioIntro = 1;
+                                 else if (dt == "play")
+                                     dioIntro = 0;
+                                 else if (dt == "own")
+                                     dioIntro = -1;
+                                 else if (dt == "rand")
                                      dioRand = true;
                                  else if (dt == "wire")
                                      dioWire = true;
@@ -2670,7 +3092,7 @@ index 87a3972..ee963b4 100644
                              if (dioWire)
                              {
                                  if (dioRand)
-@@ -1560,7 +1632,7 @@ namespace Memoria.Harness
+                                     throw new ArgumentOutOfRangeException("netsync dioboot", "`wire` boots the wire bench, whose header is always a random encounter: drop `rand`");
                                  Byte dioFlags = (Byte)(0x01 | (dioIntro < 0 ? 0 : Memoria.Netsync.NetSyncBattle.CapIntroMirror
                                                                                   | (dioIntro == 1 ? Memoria.Netsync.NetSyncBattle.FlagIntroSkipped : 0)));
                                  String dioDetail;
@@ -2679,6 +3101,16 @@ index 87a3972..ee963b4 100644
                                      throw new InvalidOperationException("netsync dioboot wire: " + dioDetail);
                                  Memoria.Prime.Log.Message("[NetSync] diorama wire bench (harness): " + dioDetail);   // the ~ button's line
                              }
+                             else if (dioTok < s.Args.Length)
+                                 Memoria.Netsync.NetSyncDiorama.HarnessBoot(dioScene, Arg(s, 2, 0), dioIntro, dioRand);
+                             else
+                                 Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
+                             if (!Memoria.Netsync.NetSyncDiorama.Booted)
+                                 throw new InvalidOperationException("netsync dioboot: refused (Memoria.log names why: [NetSync] diorama boot REFUSED)");
+                             _dioramaByHarness = true;
+                             break;
+                         }
+                         case "host":
 @@ -2644,6 +2716,11 @@ namespace Memoria.Harness
              // netsync gate keys on and which can disagree with sys_mode: only StartEvents writes it, so it stays 3 through a
              // world -> field fade (sys_mode already 1) and inside a world-booted diorama. -1 = no engine.
@@ -2821,7 +3253,7 @@ index 87a3972..ee963b4 100644
  
          // [ff9mapkit netsync R3 s121] `netsync.menu_refusal` -- THE AUDIBLE MENU REFUSAL (guest side; NetSyncField.RefuseMainMenu, from
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 9b59624..fdccc8c 100644
+index e2e8b16..4aae110 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -488,6 +488,50 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -2906,7 +3338,8 @@ index 9b59624..fdccc8c 100644
          Section("Teleport on the map");
          GUILayout.BeginHorizontal();
          GUILayout.Label("x", _labelMid, GUILayout.Width(14f));
-@@ -1874,32 +1925,35 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1873,57 +1924,62 @@ public class Ff9mkDebugMenu : MonoBehaviour
+         // Clickable ONLY because the debug override is on (the real allow-list wouldn't permit it here) -> flag it
          // red so the tester knows this is the crash-candidate, not a genuinely-safe mode.
          Boolean forced = (realMask & (1 << mode)) == 0;
          if (GUILayout.Button(forced ? label + "   — may crash (forced)" : label, on ? _rowOn : (forced ? _rowDanger : _row)))
@@ -2949,7 +3382,7 @@ index 9b59624..fdccc8c 100644
              }
              // [ff9mapkit s48] w_movementChange indexes w_moveCHRControl[mode] unguarded -- refuse a mode with no
              // physics row (12 stock; a WorldCHRControl CSV can ship more) instead of an IndexOutOfRange mid-frame.
-@@ -1907,7 +1961,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             if (ff9.w_moveCHRControl == null || mode >= ff9.w_moveCHRControl.Length)
              {
                  _status = "mode " + mode + ": no physics row (w_moveCHRControl has "
                            + (ff9.w_moveCHRControl == null ? 0 : ff9.w_moveCHRControl.Length) + " rows)";
@@ -2958,7 +3391,11 @@ index 9b59624..fdccc8c 100644
              }
              // [ff9mapkit] Stop the OUTGOING vehicle's looping idle SE before switching. w_movementChange() only
              // self-clears the boat (previousTransport==7); an airship layers SE 38 (engine hum) + its own se and is
-@@ -1919,10 +1973,12 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             // normally silenced by the game's SP1/SP2 dismount paths, which this direct poke bypasses -> without this
+             // the hum never stops and STACKS on repeated swaps. Mirrors ff9.w_movementChangeSP2's cleanup (ff9.cs:6023).
+             if (ff9.w_moveCHRControlPtr != null && ff9.w_moveCHRControlPtr.se != 0)
+                 ff9.w_musicSEStop(ff9.w_moveCHRControlPtr.se);
+             ff9.w_musicSEStop(38);        // airship engine-hum layer (harmless no-op when not playing)
              g[190] = (Byte)mode;
              ff9.w_movementChange();       // re-reads gEventGlobal[190] (non-Bee scene) -> applies the profile
              _status = "movement mode -> " + mode + "  " + VehicleName(mode) + "   (close the menu and move)";
@@ -2971,6 +3408,7 @@ index 9b59624..fdccc8c 100644
          }
      }
  
+     private static Int32 CurrentControlNo()
 @@ -2119,7 +2175,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
      {
          String why;
@@ -2993,7 +3431,7 @@ index 5280412..b26010e 100644
              ETb.InitMessage();
              eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 5ac4621..5413f18 100644
+index ac536e6..8075df5 100644
 --- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 +++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 @@ -69,7 +69,7 @@ public class WMScriptDirector : HonoBehavior

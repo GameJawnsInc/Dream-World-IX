@@ -1,8 +1,6 @@
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index d66cc39..aa07c5e 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -515,6 +515,7 @@
+@@ -507,6 +507,7 @@
      <Compile Include="Memoria\Battle\SFX\SFXDataCamera.cs" />
      <Compile Include="Memoria\Battle\SFX\SFXDataMesh.cs" />
      <Compile Include="Memoria\Battle\SFX\SFXDataMeshConverter.cs" />
@@ -10,11 +8,9 @@ index d66cc39..aa07c5e 100644
      <Compile Include="Memoria\Battle\SFX\SfxMeshProbe.cs" />
      <Compile Include="Memoria\Battle\SFX\UnifiedBattleSequencer.cs" />
      <Compile Include="Memoria\Configuration\Access\Mod.cs" />
-diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-index 6dbfa08..f29cf8e 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-@@ -658,6 +658,14 @@ public abstract class SFXDataMesh
+@@ -658,6 +658,14 @@
                  // on frame. Self-gated on [SfxProbe] CaptureModels=1 (off by default); no-op otherwise.
                  SfxMeshProbe.LogModels();
              }
@@ -29,7 +25,7 @@ index 6dbfa08..f29cf8e 100644
              for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
              {
                  if (SFXRender.commandBuffer[i] is SFXMesh)
-@@ -687,6 +695,10 @@ public abstract class SFXDataMesh
+@@ -687,6 +695,10 @@
              // never reaches the log); no-op unless [SfxProbe] CapturePrims=1 AND PrimSummary=1.
              if (SfxMeshProbe.CapturePrims)
                  SfxMeshProbe.FlushPrimSummary();
@@ -40,9 +36,6 @@ index 6dbfa08..f29cf8e 100644
              if (SFX.isRunning && SFX.currentEffectID == effNum)
              {
                  SFXData.BattleCallbackDummyLoadImages = false;
-diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs
-new file mode 100644
-index e69de29..d13fdb3 100644
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxHybridDrive.cs
 @@ -0,0 +1,469 @@

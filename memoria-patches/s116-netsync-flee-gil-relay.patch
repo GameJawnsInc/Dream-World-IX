@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
-index 4878296..9d94a48 100644
+index 23ab465..10cadca 100644
 --- a/Assembly-CSharp/Global/battle/battle.cs
 +++ b/Assembly-CSharp/Global/battle/battle.cs
-@@ -479,6 +479,9 @@ public static class battle
+@@ -478,6 +478,9 @@ public static class battle
                              sys.party.gil = 0U;
                          }
                          UIManager.Battle.SetBattleFollowMessage(BattleMesages.DroppedGil, gilLost);
@@ -773,7 +773,7 @@ index 6de21d3..88cd06f 100644
              public UInt16 WireSeq;             // the frame's seq: advances per host sample (per fabricate on the bench)
              public Boolean Bench;              // the selftest bench seam (`netsync endbench`), not a wire frame
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 71cdb63..ad16db5 100644
+index d1c1219..afc7e44 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -161,6 +161,14 @@ namespace Memoria.Harness

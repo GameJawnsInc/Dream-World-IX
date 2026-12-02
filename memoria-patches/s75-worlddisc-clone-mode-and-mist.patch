@@ -1,8 +1,7 @@
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-index 7ba2451..22cf44a 100644
 --- a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-@@ -70,6 +70,33 @@ namespace Memoria.World
+@@ -70,6 +70,33 @@
              return Engaged;
          }
  
@@ -36,7 +35,7 @@ index 7ba2451..22cf44a 100644
          /// <summary>The live world id, defensively -- Initialize() runs early enough to be worth the guard.</summary>
          public static Int32 CurrentWorldId()
          {
-@@ -86,8 +113,30 @@ namespace Memoria.World
+@@ -86,8 +113,30 @@
          /// <summary>
          /// Build a complete synthetic block grid and return its root. Caller assigns it to WMWorld.WorldDisc.
          /// </summary>
@@ -68,7 +67,7 @@ index 7ba2451..22cf44a 100644
              GameObject rootGo = new GameObject("WorldDisc_SPIKE");
              // Identity + unparented on purpose. Nothing in WMWorld requires a parent (it only ever enumerates
              // `worldDisc.transform`'s direct children at :1680 and `root.transform` at :1115), and inheriting a
-@@ -127,14 +176,30 @@ namespace Memoria.World
+@@ -127,14 +176,30 @@
                      // not noise. All those paths are stock and null-guarded.
                      b.Number = y * GridW + x;
  
@@ -105,10 +104,9 @@ index 7ba2451..22cf44a 100644
                      b.IsInsideSight    = false;
  
 diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
-index a59d286..ebb3029 100644
 --- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
-@@ -250,6 +250,18 @@ namespace Memoria
+@@ -222,6 +222,18 @@
  
          public static Boolean UseMist()
          {
@@ -128,10 +126,9 @@ index a59d286..ebb3029 100644
              if (_customMistModifier.HasCondition)
                  return _customMistModifier.IsActive;
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-index 5b268f0..6a5438d 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 +++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -114,8 +114,12 @@ public class WMWorld : Singleton<WMWorld>
+@@ -114,8 +114,12 @@
          // engaged load can never leak into the next real disc-1/4 load.
          if (Memoria.World.WorldDiscSpike.Latch(Memoria.World.WorldDiscSpike.CurrentWorldId()))
          {
@@ -146,7 +143,7 @@ index 5b268f0..6a5438d 100644
          }
          this.InitialBlocks = WMWorld.BuildBlockArray(this.WorldDisc);
          this.MainCamera = GameObject.Find("WorldCamera").GetComponent<Camera>();
-@@ -594,7 +598,7 @@ public class WMWorld : Singleton<WMWorld>
+@@ -594,7 +598,7 @@
              RegisterBlockComponent(block, prefab.ObjectForm2, false, true);
          if (prefab.TerrainForm2)
              RegisterBlockComponent(block, prefab.TerrainForm2, false, true);
@@ -155,7 +152,7 @@ index 5b268f0..6a5438d 100644
          {
              block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
              GameObject waterShrineGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/WaterShrine", false);
-@@ -696,7 +700,7 @@ public class WMWorld : Singleton<WMWorld>
+@@ -696,7 +700,7 @@
          // worked), but a genuinely new continent must not contain Daguerreo's bridge (389), the Water Shrine (219)
          // or Cleyra's quicksand (91/115) just because it reused those grid coordinates. Found by an owner sailing
          // the all-sea 9013 world -- see studies/path-d-new-world/INHERITED-STOCK-BEHAVIOR.md. Identity when off.
@@ -164,7 +161,7 @@ index 5b268f0..6a5438d 100644
          {
              GameObject block516Go = AssetManager.Load<GameObject>("EmbeddedAsset/WorldMap_Local/Prefabs/Block[5][16] Object", false);
              if (block516Go)
-@@ -711,7 +715,7 @@ public class WMWorld : Singleton<WMWorld>
+@@ -711,7 +715,7 @@
              }
          }
          block.SetTextureFilterMode(); // declared before sea/beach/quicksand, or they become static (theirs is declared in WMRenderTextureBank and WMBlocks)
@@ -173,7 +170,7 @@ index 5b268f0..6a5438d 100644
          {
              GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
              if (quicksandGo)
-@@ -722,7 +726,7 @@ public class WMWorld : Singleton<WMWorld>
+@@ -722,7 +726,7 @@
                  quicksandCopy.transform.localPosition = new Vector3(8f, 1.66f, -60f);
              }
          }
@@ -183,10 +180,9 @@ index 5b268f0..6a5438d 100644
              GameObject quicksandGo = AssetManager.Load<GameObject>("WorldMap/Prefabs/Effects/Quicksand", false);
              if (quicksandGo)
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 91d2669..c022406 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -1160,7 +1160,24 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1160,7 +1160,24 @@
              Memoria.Prime.Log.Message("[PathD s71] synthetic WorldDisc spike " + (Memoria.World.WorldDiscSpike.Active ? "ARMED" : "disarmed"));
          }
          GUILayout.EndHorizontal();

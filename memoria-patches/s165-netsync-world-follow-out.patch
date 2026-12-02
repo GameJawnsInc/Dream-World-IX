@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 58ca8f2..f66b755 100644
+index 5b677f7..b33f532 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -531,6 +531,26 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -534,6 +534,26 @@ public class UIKeyTrigger : MonoBehaviour
          scene?.Hide(UISceneHelper.OpenPartyMenu);
      }
  
@@ -30,7 +30,7 @@ index 58ca8f2..f66b755 100644
      {
          UIManager uiManager = PersistenSingleton<UIManager>.Instance;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index d7fd632..86a946a 100644
+index 3e6f874..e001134 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -411,6 +411,22 @@ namespace Memoria.Harness
@@ -2023,10 +2023,10 @@ index b26a79d..6476247 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 1f5422e..15bb699 100644
+index aa3d334..25b2319 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1419,6 +1419,8 @@
+@@ -1410,6 +1410,8 @@
      <Compile Include="Memoria\Netsync\NetSyncSpeed.cs" /> <!-- [ff9mapkit netsync s163] the host's speed on a following guest: section 10, the latch, the getter / mode seams' rules, the lever, its selftest -->
      <Compile Include="Memoria\Netsync\NetSyncSwap.cs" /> <!-- [ff9mapkit netsync s164] field-swap timing round 1: the swap clock and stamps, the swap record, the transport probe reader, the C / PIN / LIFE rules, the netsync swap levers, the state readers, its selftest -->
      <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
@@ -2074,7 +2074,7 @@ index ec32277..6029385 100644
          Single mainCharacterRotationY = WMUIData.MainCharacterRotationY;
          Vector2 cameraPosition = WMUIData.CameraPosition;
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 5413f18..168d483 100644
+index 8075df5..2d258bd 100644
 --- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 +++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 @@ -70,6 +70,7 @@ public class WMScriptDirector : HonoBehavior
@@ -4432,10 +4432,10 @@ index e69de29..e84a8e1 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs
-index 4a19327..359369f 100644
+index 0825088..af64f3e 100644
 --- a/Assembly-CSharp/Global/SaveLoadUI.cs
 +++ b/Assembly-CSharp/Global/SaveLoadUI.cs
-@@ -173,6 +173,17 @@ public class SaveLoadUI : UIScene
+@@ -147,6 +147,17 @@ public class SaveLoadUI : UIScene
                  this.currentFile = go.GetComponent<ScrollItemKeyNavigation>().ID;
                  if (this.type == SaveLoadUI.SerializeType.Save)
                  {
@@ -4453,7 +4453,7 @@ index 4a19327..359369f 100644
                      // The second disjunct is NOT redundant: while a diorama is up the party dict holds
                      // SCRATCH PLAYERs (the host's mirrored party), and every OTHER save guard keys on
                      // IsMirroringStory -- which needs a live socket, so Role=selftest (the mode the
-@@ -228,6 +239,12 @@ public class SaveLoadUI : UIScene
+@@ -202,6 +213,12 @@ public class SaveLoadUI : UIScene
                  this.OverWriteDialog.SetActive(false);
                  if (go.transform.GetSiblingIndex() == 1)
                  {

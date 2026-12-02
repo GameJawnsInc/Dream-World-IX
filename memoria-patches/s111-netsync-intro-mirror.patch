@@ -557,7 +557,7 @@ index a0b6c75..96cc42a 100644
              {
                  _dioramaWireNonce = nonce;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 04d79a0..da88996 100644
+index 2d3c7e9..af28c0d 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -128,6 +128,13 @@ namespace Memoria.Harness
@@ -774,7 +774,7 @@ index 04d79a0..da88996 100644
              Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
              Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 8ffad49..1a46672 100644
+index 65ff818..f9a7940 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -504,13 +504,16 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -816,10 +816,10 @@ index 8ffad49..1a46672 100644
          }
          catch (Exception err)
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-index 1de5a65..dbec4fe 100644
+index b9dafaa..2caca18 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-@@ -165,7 +165,9 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
+@@ -164,7 +164,9 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
              BattleVoice.InitBattle();
              SmoothFrameUpdater_Battle.OnBattleMapChange();
  
@@ -831,10 +831,10 @@ index 1de5a65..dbec4fe 100644
  
              if (!FF9StateSystem.Battle.isNoBoosterMap())
 diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
-index 5ca0446..4110a65 100644
+index 055fb90..c72f811 100644
 --- a/Assembly-CSharp/Global/battle/battle.cs
 +++ b/Assembly-CSharp/Global/battle/battle.cs
-@@ -493,7 +493,9 @@ public static class battle
+@@ -492,7 +492,9 @@ public static class battle
      private static void BattleLoadLoop(FF9StateGlobal sys, FF9StateBattleSystem btlsys)
      {
          //uint id = sys.id;

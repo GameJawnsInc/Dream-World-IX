@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 2961a05..6f9358b 100644
+index fc5a8bc..b468944 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -799,6 +799,14 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -18,7 +18,7 @@ index 2961a05..6f9358b 100644
      // verbs -- the same "frontmost open window" the menu buttons resolve, so a harness injection
      // targets exactly the window a human's click would.
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 86a946a..0d893a8 100644
+index e001134..08aecb9 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -427,6 +427,51 @@ namespace Memoria.Harness
@@ -2725,10 +2725,10 @@ index 6476247..bc4d661 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 15bb699..163a912 100644
+index 25b2319..afbc61c 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1421,6 +1421,8 @@
+@@ -1412,6 +1412,8 @@
      <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
      <Compile Include="Memoria\Netsync\NetSyncWorldFollow.cs" /> <!-- [ff9mapkit netsync s165] E1: the world-map guest follow's pure core: the host pose read, the world id, the start gate, the live debounce, the landing frame and fix-ups, R3, R4, the dot rule and seam clamp, its proof -->
      <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
@@ -2738,7 +2738,7 @@ index 15bb699..163a912 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 168d483..53bc743 100644
+index 2d258bd..5b6caa8 100644
 --- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 +++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 @@ -71,6 +71,8 @@ public class WMScriptDirector : HonoBehavior

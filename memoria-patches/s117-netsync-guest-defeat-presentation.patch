@@ -970,7 +970,7 @@ index e350119..bb922a7 100644
              catch
              {
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index ad16db5..eecfcf2 100644
+index afc7e44..9f5cae3 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -169,6 +169,18 @@ namespace Memoria.Harness

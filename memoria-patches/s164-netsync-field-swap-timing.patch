@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index fdccc8c..2961a05 100644
+index 4aae110..fc5a8bc 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -792,6 +792,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -26,7 +26,7 @@ index fdccc8c..2961a05 100644
              FF9StateSystem.Field.FF9Field.loc.map.nextMode = 1;
              PersistenSingleton<FF9StateSystem>.Instance.attr |= 8u;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index f34c0cb..d7fd632 100644
+index 7ec7569..3e6f874 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -395,6 +395,22 @@ namespace Memoria.Harness
@@ -2042,10 +2042,10 @@ index aa328ed..b26a79d 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 14dc022..1f5422e 100644
+index 651ea22..aa3d334 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1417,6 +1417,8 @@
+@@ -1408,6 +1408,8 @@
      <Compile Include="Memoria\Netsync\NetSyncStepOut.cs" /> <!-- [ff9mapkit netsync s158] the party-scene step-out: the rules, the episode, the Zidane stand-in, the levers, its selftest -->
      <Compile Include="Memoria\Netsync\NetSyncAte.cs" /> <!-- [ff9mapkit netsync s161] the ATE relay: the host's menu press, the guest's serve, the episode, the lever, its selftest -->
      <Compile Include="Memoria\Netsync\NetSyncSpeed.cs" /> <!-- [ff9mapkit netsync s163] the host's speed on a following guest: section 10, the latch, the getter / mode seams' rules, the lever, its selftest -->

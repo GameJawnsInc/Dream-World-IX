@@ -1,8 +1,7 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index c022406..1166af2 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -2484,39 +2484,68 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -2508,39 +2508,68 @@ public class Ff9mkDebugMenu : MonoBehaviour
          return beat;
      }
  

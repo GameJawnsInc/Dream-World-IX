@@ -836,7 +836,7 @@ index e63838c..0839557 100644
              {
                  if (!FF9StateSystem.Battle.mapName.ContainsKey(mapNo))
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index be22e9d..a8ab4aa 100644
+index 65dd79c..1ead85a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -91,6 +91,11 @@ namespace Memoria.Harness

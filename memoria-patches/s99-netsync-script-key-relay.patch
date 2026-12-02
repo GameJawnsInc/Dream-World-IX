@@ -2062,7 +2062,7 @@ index 9011632..b709987 100644
                  return false;
              i.DebugInjectDialogAdvanceImpl(winnum, textId, kind, choiceIndex);
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 4e2e0d4..77beee5 100644
+index 94c9b5a..9734ea5 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -63,6 +63,10 @@ namespace Memoria.Harness

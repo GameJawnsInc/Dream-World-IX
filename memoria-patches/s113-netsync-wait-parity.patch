@@ -881,10 +881,10 @@ index dbecb3a..999959c 100644
          }
  
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 55bdf81..7b49b09 100644
+index eecb904..aee609f 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -830,7 +830,10 @@ public partial class BattleHUD : UIScene
+@@ -777,7 +777,10 @@ public partial class BattleHUD : UIScene
  
          // [ff9mapkit s37] vanilla WAIT freezes gauges while a LOCAL submenu is open; a co-op guest's
          // remote menu deserves the same protection (Active mode above stays untouched by design).
@@ -896,7 +896,7 @@ index 55bdf81..7b49b09 100644
              return false;
  
          if (_hidingHud)
-@@ -839,6 +842,17 @@ public partial class BattleHUD : UIScene
+@@ -786,6 +789,17 @@ public partial class BattleHUD : UIScene
          return CurrentPlayerIndex == -1 || ButtonGroupState.ActiveGroup == CommandGroupButton || ButtonGroupState.ActiveGroup == String.Empty;
      }
  
@@ -915,7 +915,7 @@ index 55bdf81..7b49b09 100644
      {
          if (PersistenSingleton<UIManager>.Instance.QuitScene.isShowQuitUI)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index e0ea549..54ed52e 100644
+index e2bfc17..f2c0ecc 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -141,6 +141,13 @@ namespace Memoria.Harness

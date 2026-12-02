@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index f66b755..9c3b391 100644
+index b33f532..4ad90ce 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -614,6 +614,8 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -617,6 +617,8 @@ public class UIKeyTrigger : MonoBehaviour
  
      private static void TryShowLoadScene(UIScene scene)
      {
@@ -11,7 +11,7 @@ index f66b755..9c3b391 100644
          FF9Sfx.FF9SFX_Play(103);
          scene?.Hide(OnLoadGameButtonClick);
      }
-@@ -713,6 +715,11 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -716,6 +718,11 @@ public class UIKeyTrigger : MonoBehaviour
                  keyCommand = Control.None;
                  if (FF9StateSystem.AndroidTVPlatform && FF9StateSystem.EnableAndroidTVJoystickMode && (PersistenSingleton<HonoInputManager>.Instance.GetSource(Control.Menu) == SourceControl.Joystick && PersistenSingleton<UIManager>.Instance.State == UIManager.UIState.Pause))
                      sceneFromState.OnKeyMenu(activeButton);
@@ -24,7 +24,7 @@ index f66b755..9c3b391 100644
                      sceneFromState.OnKeyMenu(activeButton);
                  else if (PersistenSingleton<UIManager>.Instance.IsMenuControlEnable && Memoria.Netsync.NetSyncClient.IsMirroringStory) // co-op: ...but its refusal speaks -- SFX 102 + one line on FieldHUD/WorldHUD, silent elsewhere [ff9mapkit netsync R3 s121]
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 4ee0088..ed2e65f 100644
+index 8441f08..dd82396 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -520,6 +520,123 @@ namespace Memoria.Harness
@@ -3172,10 +3172,10 @@ index 29d6ab8..6b1220a 100644
                  }
                  catch
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 163a912..15d84ea 100644
+index afbc61c..eee8ed2 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1423,6 +1423,8 @@
+@@ -1414,6 +1414,8 @@
      <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
      <Compile Include="Memoria\Netsync\NetSyncWorldWalk.cs" /> <!-- [ff9mapkit netsync s166] world-map co-op rung 2's pure core: A0 the control-off kit-cell close over the stock-last-entry table; A1 the world trailer codec, the place byte, the lane, the host lines and the ghost's rules; A2 wire v15's books; A3 the sender, the receiver cache, the lane's end length, the world line and the bench host; A4 the ghost's call-site rules and the dot's source; W3b the pull's landing, the ghost's body model and mint world; its proof -->
      <Compile Include="Memoria\Netsync\NetSyncWorldGhost.cs" /> <!-- [ff9mapkit netsync s166] A4: the world ghost (both roles): the lazy mint behind the strict gate and the walk set (W3b), the body my walker's model unless the peer's valid sample stands on my world, on foot, a world walker, the canonical ease and render map in its driver's LateUpdate, the ground probe, the shadow, the frame-follow clip, the backstops, its harness -->
@@ -10832,7 +10832,7 @@ index e69de29..fb063af 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
-index d1408e3..18cb2d4 100644
+index 59d9006..4980e0a 100644
 --- a/Assembly-CSharp/Global/UI/UIManager.cs
 +++ b/Assembly-CSharp/Global/UI/UIManager.cs
 @@ -233,6 +233,8 @@ public class UIManager : PersistenSingleton<UIManager>
@@ -10854,7 +10854,7 @@ index d1408e3..18cb2d4 100644
                  this.State = uiState;
                  UICamera.selectedObject = null;
 diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
-index 4351f51..935f7ca 100644
+index d7989bf..d139366 100644
 --- a/Assembly-CSharp/Global/MainMenuUI.cs
 +++ b/Assembly-CSharp/Global/MainMenuUI.cs
 @@ -46,7 +46,10 @@ public class MainMenuUI : UIScene
@@ -10981,10 +10981,10 @@ index 60b669d..6a6152e 100644
                  RegularItem itemId = _itemIdList[_currentItemIndex];
                  Boolean canUseAbility = false;
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 302e385..077a3e2 100644
+index 94fbb77..a7784ec 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -673,6 +673,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -702,6 +702,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
                  Memoria.Netsync.NetSyncClient.NoteColdEntry(this.gMode, noSave); // the co-op pairing autosave's place record: statics only, inert with co-op off [ff9mapkit netsync s154]
                  noSave |= Memoria.Netsync.NetSyncVisitor.SuppressEncounters || Memoria.Netsync.NetSyncClient.IsMirroringStory; // a FOLLOWING co-op guest never autosaves -- neither the host's mirrored story nor the followed-to field may reach the guest's Continue slot [ff9mapkit netsync spectator-save]
                  noSave |= Memoria.Netsync.NetSyncDiorama.Booted; // while a diorama is up the party dict holds SCRATCH PLAYERs (the host's mirrored party), so a save would persist someone else's characters as yours. This is its OWN gate on purpose: every other save guard keys on IsMirroringStory, which needs a live socket -- so Role=selftest, the mode the diorama is BENCHED in, has NO save guard at all. [ff9mapkit netsync diorama]
@@ -10993,7 +10993,7 @@ index 302e385..077a3e2 100644
                  {
                      FF9StateSystem.Settings.UpdateTickTime();
 diff --git a/Assembly-CSharp/Global/JsonParser.cs b/Assembly-CSharp/Global/JsonParser.cs
-index 80f46aa..3663fc3 100644
+index 32946a7..8e03169 100644
 --- a/Assembly-CSharp/Global/JsonParser.cs
 +++ b/Assembly-CSharp/Global/JsonParser.cs
 @@ -250,6 +250,8 @@ public class JsonParser : ISharedDataParser

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-index 9848000..a1ada82 100644
+index f0cffb8..df3b912 100644
 --- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
 +++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-@@ -371,6 +371,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -369,6 +369,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
              this.currentState = BattleResultUI.ResultState.Start;
          else
              this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
@@ -10,7 +10,7 @@ index 9848000..a1ada82 100644
      }
  
      private void InitialEvent()
-@@ -636,6 +637,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -638,6 +639,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
              FF9Sfx.FF9SFX_Play(1043);
          this.isAbilityLearnSoundPlayed = true;
          this.abilityLearned[id].Add(abilId);
@@ -18,7 +18,7 @@ index 9848000..a1ada82 100644
          BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
      }
  
-@@ -720,6 +722,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+@@ -722,6 +724,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
              QuadMistDatabase.MiniGame_SetCard(this.defaultCard);
          if (gainedItem && (this.itemList.Count != 0 || this.defaultCard != TetraMasterCardId.NONE))
              FF9Sfx.FF9SFX_Play(108);
@@ -313,7 +313,7 @@ index 8234585..3771beb 100644
 +    }
  }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 222750b..8a9dc26 100644
+index cb0437a..dff3957 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -109,6 +109,14 @@ namespace Memoria.Harness

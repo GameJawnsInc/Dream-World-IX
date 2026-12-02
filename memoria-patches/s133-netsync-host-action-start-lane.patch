@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/btl_cmd.cs b/Assembly-CSharp/Global/btl_cmd.cs
-index 0a75908..f2e278c 100644
+index df88dba..c99d39a 100644
 --- a/Assembly-CSharp/Global/btl_cmd.cs
 +++ b/Assembly-CSharp/Global/btl_cmd.cs
-@@ -633,7 +633,12 @@ public class btl_cmd
+@@ -621,7 +621,12 @@ public class btl_cmd
  
                      if (caster != null)
                          BattleVoice.TriggerOnBattleAct(caster, BattleVoice.BattleMoment.CommandPerform, cmd);
@@ -15,7 +15,7 @@ index 0a75908..f2e278c 100644
  
                      if (caster != null && caster.bi.player != 0)
                      {
-@@ -1295,6 +1300,9 @@ public class btl_cmd
+@@ -1283,6 +1288,9 @@ public class btl_cmd
  
      public static void FinishCommand(FF9StateBattleSystem btlsys, CMD_DATA cmd)
      {
@@ -26,10 +26,10 @@ index 0a75908..f2e278c 100644
          BattleCommandId commandId = cmd.cmd_no;
          Int32 tranceDelta = 0;
 diff --git a/Assembly-CSharp/Global/btlseq.cs b/Assembly-CSharp/Global/btlseq.cs
-index 4a4e5cc..43e6e79 100644
+index c337e1d..140a016 100644
 --- a/Assembly-CSharp/Global/btlseq.cs
 +++ b/Assembly-CSharp/Global/btlseq.cs
-@@ -106,6 +106,10 @@ public class btlseq
+@@ -109,6 +109,10 @@ public class btlseq
          if (Configuration.Battle.SFXRework)
          {
              UnifiedBattleSequencer.BattleAction action = new UnifiedBattleSequencer.BattleAction(UnifiedBattleSequencer.EffectType.EnemySequence, pSeqNo);
@@ -40,7 +40,7 @@ index 4a4e5cc..43e6e79 100644
              action.Execute(cmd_DATA);
          }
          else
-@@ -113,6 +117,9 @@ public class btlseq
+@@ -116,6 +120,9 @@ public class btlseq
              SEQ_WORK seq_WORK;
              if ((seq_WORK = btlseq.EntrySequence(cmd_DATA)) == null)
                  return;
@@ -132,7 +132,7 @@ index f0815c1..e12064d 100644
      {
          CharacterSerialNumber serialNo = btl_util.getSerialNumber(btl);
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index d7d9e03..6a1a76b 100644
+index d7fc060..2ae7cd7 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -214,6 +214,14 @@ namespace Memoria.Harness

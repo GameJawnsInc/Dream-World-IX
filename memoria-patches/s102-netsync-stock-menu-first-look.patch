@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 7671d75..5f1763c 100644
+index 2d6e0d6..dcef663 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1399,6 +1399,7 @@
+@@ -1390,6 +1390,7 @@
      <Compile Include="Memoria\Netsync\NetSyncSocket.cs" />
      <Compile Include="Memoria\Netsync\NetSyncRelay.cs" />
      <Compile Include="Memoria\Netsync\NetSyncBattle.cs" />
@@ -11,10 +11,10 @@ index 7671d75..5f1763c 100644
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-index 556e41a..e70f7a6 100644
+index e1ccb37..666f68c 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-@@ -1643,6 +1643,15 @@ public partial class BattleHUD : UIScene
+@@ -1603,6 +1603,15 @@ public partial class BattleHUD : UIScene
          if (target.IsPlayer)
              return;
  
@@ -30,7 +30,7 @@ index 556e41a..e70f7a6 100644
          CMD_DATA testCommand = new CMD_DATA
          {
              regist = caster.Data,
-@@ -1691,8 +1700,70 @@ public partial class BattleHUD : UIScene
+@@ -1651,8 +1660,70 @@ public partial class BattleHUD : UIScene
          }
      }
  
@@ -101,7 +101,7 @@ index 556e41a..e70f7a6 100644
          BTL_DATA btl = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex];
          CMD_DATA cmd = btl.cmd[0];
          cmd.regist.sel_mode = 1;
-@@ -1706,6 +1777,10 @@ public partial class BattleHUD : UIScene
+@@ -1666,6 +1737,10 @@ public partial class BattleHUD : UIScene
  
      private Boolean SendDoubleCastCommand(CommandDetail first, CommandDetail second)
      {
@@ -112,7 +112,7 @@ index 556e41a..e70f7a6 100644
          CMD_DATA cmd1 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[3];
          CMD_DATA cmd2 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[0]; // The second command sent/performed is the main one (it resets the ATB correctly amongst other things)
          cmd1.regist.sel_mode = 1;
-@@ -1720,6 +1795,18 @@ public partial class BattleHUD : UIScene
+@@ -1680,6 +1755,18 @@ public partial class BattleHUD : UIScene
  
      private Boolean SendMixCommand(CommandDetail[] allInputs)
      {
@@ -522,7 +522,7 @@ index 2aba760..625926d 100644
          _mainMenuSinglePlayer = singlePlayerMenu;
          _isFromPause = true;
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 756cd9f..49b41f4 100644
+index 2f3a7e7..c276502 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 @@ -23,7 +23,8 @@ public partial class BattleHUD : UIScene
@@ -536,7 +536,7 @@ index 756cd9f..49b41f4 100644
      public List<Int32> InputFinishList { get; }
      public Int32 CurrentPlayerIndex { get; private set; }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index f25eccd..69cc1f0 100644
+index bcd8a84..6b17b66 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -76,6 +76,11 @@ namespace Memoria.Harness

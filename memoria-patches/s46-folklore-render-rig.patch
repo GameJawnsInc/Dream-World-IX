@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/FolkloreUI.cs b/Assembly-CSharp/Global/FolkloreUI.cs
-index 026b2e8..778197f 100644
+index 911282a..b773739 100644
 --- a/Assembly-CSharp/Global/FolkloreUI.cs
 +++ b/Assembly-CSharp/Global/FolkloreUI.cs
 @@ -40,8 +40,90 @@ public class FolkloreUI : UIScene
@@ -171,9 +171,9 @@ index 026b2e8..778197f 100644
 +            this.HideFolkloreRig();                            // LOCKED entries show zero per-entry data
 +                                                                 // anywhere in this file -- a rendered
 +                                                                 // creature is exactly that kind of leak
-+        }
-+    }
-+
+         }
+     }
+ 
 +    // s46 rung 1: the one-shot pane census (the file's own dumpedCellOnce/dressing-dump idiom) -- the
 +    // only way to know the frame Body sheet's REAL baked depth without guessing. Called from
 +    // RefreshDetail's very first invocation, UNCONDITIONALLY and BEFORE any portrait is ever minted,
@@ -335,9 +335,9 @@ index 026b2e8..778197f 100644
 +                                                                 // resets this to false -- this line
 +                                                                 // runs AFTER it, so it wins)
 +            return false;
-         }
-     }
- 
++        }
++    }
++
 +    // s46 rung 3 -- per-entry model swap (the viewer's ChangeModel discipline, ModelViewerScene.cs:
 +    // 1699-1711, hardened by this file's own HonoBehavior-safe / SetActive-before-Destroy laws). No-ops
 +    // if the same entry's model is already mounted. A bad/unresolvable Display token degrades ONLY this
@@ -1511,3 +1511,4 @@ index 026b2e8..778197f 100644
                  }
              }
              catch (Exception err)
+

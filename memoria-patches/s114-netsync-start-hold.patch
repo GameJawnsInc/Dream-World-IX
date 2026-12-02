@@ -1434,7 +1434,7 @@ index e2f1d0c..0087002 100644
          public static String BootBlockedReason =>
              MayBoot ? null
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 54ed52e..0f91f77 100644
+index f2c0ecc..048d6b4 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -148,6 +148,13 @@ namespace Memoria.Harness
@@ -1604,10 +1604,10 @@ index 54ed52e..0f91f77 100644
              Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
              Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 7b49b09..c75e2a2 100644
+index aee609f..68849ac 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -825,6 +825,12 @@ public partial class BattleHUD : UIScene
+@@ -772,6 +772,12 @@ public partial class BattleHUD : UIScene
          if (!_commandEnable)
              return false;
  

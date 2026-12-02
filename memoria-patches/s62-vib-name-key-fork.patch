@@ -27,7 +27,7 @@ index 39357e9..3a682c5 100644
          GameObject mapRootGo = GameObject.Find("FieldMap Root");
          GameObject mapGo = new GameObject("FieldMap");
 diff --git a/Assembly-CSharp/Global/vib.cs b/Assembly-CSharp/Global/vib.cs
-index 2576b4e..ebf6717 100644
+index f9a6e7cf..0054a0c7 100644
 --- a/Assembly-CSharp/Global/vib.cs
 +++ b/Assembly-CSharp/Global/vib.cs
 @@ -252,6 +252,8 @@ public class vib

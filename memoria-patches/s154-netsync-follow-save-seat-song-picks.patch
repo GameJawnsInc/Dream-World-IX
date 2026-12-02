@@ -2821,7 +2821,7 @@ index 0182245..3e39ad5 100644
          // to the title screen, same as a game over. Caller (NetSyncClient.Update) defers the call until
          // the guest is free-standing on a field / the world map.
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index ee963b4..7ee464c 100644
+index 221b760..c4d040a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -320,6 +320,17 @@ namespace Memoria.Harness

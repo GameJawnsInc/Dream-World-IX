@@ -703,7 +703,7 @@ index b709987..bc1b857 100644
          // instance-null-safe: on a vanilla launch nothing exists and every value reads as "absent".
          public static Boolean HarnessEnabled { get { return _enabled; } }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 77beee5..76765c5 100644
+index 9734ea5..af800ae 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -67,6 +67,10 @@ namespace Memoria.Harness

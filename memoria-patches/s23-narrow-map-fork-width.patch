@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs b/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
-index 79d021d..9a337c2 100644
+index 0e252abd..8f23203c 100644
 --- a/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
 +++ b/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
 @@ -22,8 +22,9 @@ public static class NarrowMapList

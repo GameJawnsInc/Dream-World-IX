@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 1d98e3e..74febc3 100644
+index 3a1ccd6..4f96dfb 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -264,6 +264,14 @@ namespace Memoria.Harness
@@ -32,7 +32,48 @@ index 1d98e3e..74febc3 100644
                              if (!Memoria.Netsync.NetSyncClient.HarnessSelfDress(s.Args, out why))
                                  throw new InvalidOperationException(why ?? "netsync selfdress refused");
                              break;
-@@ -3545,7 +3561,10 @@ namespace Memoria.Harness
+@@ -3504,168 +3520,247 @@ namespace Memoria.Harness
+                     Str(sb, "cls", w.Cls); sb.Append(",");
+                     Str(sb, "state", w.State); sb.Append(",");
+                     Num(sb, "page", w.Page); sb.Append(",");
+                     Bool(sb, "inh", w.Inh);
+                     sb.Append("}");
+                 }
+                 sb.Append("],");
+                 sb.Append("\"inbox\":{");
+                 Num(sb, "count", Memoria.Netsync.NetSyncClient.HarnessDialogInboxCount); sb.Append(",");
+                 sb.Append("\"heads\":[");
+                 List<Memoria.Netsync.NetSyncDialog.EventView> heads = Memoria.Netsync.NetSyncClient.HarnessDialogInboxHeads(8);
+                 for (Int32 k = 0; k < heads.Count; k++)
+                 {
+                     Memoria.Netsync.NetSyncDialog.EventView e = heads[k];
+                     if (k > 0)
+                         sb.Append(",");
+                     sb.Append("{");
+                     Num(sb, "field", e.Field); sb.Append(",");
+                     Num(sb, "win", e.Win); sb.Append(",");
+                     Num(sb, "text", e.Text); sb.Append(",");
+                     Num(sb, "kind", e.Kind); sb.Append(",");
+                     Num(sb, "index", e.Index); sb.Append(",");
+                     Num(sb, "seq", e.Seq); sb.Append(",");
+                     Num(sb, "scene", e.Scene); sb.Append(",");
+                     Num(sb, "age_ms", e.AgeMs); sb.Append(",");
+                     Bool(sb, "tried", e.Tried);
+                     sb.Append("}");
+                 }
+                 sb.Append("]},");
+                 Num(sb, "host_settled_ms", Memoria.Netsync.NetSyncClient.HarnessHostSettledMs); sb.Append(",");
+                 Num(sb, "orphan_closes", Memoria.Netsync.NetSyncClient.HarnessOrphanCloses); sb.Append(",");
+                 Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip); sb.Append(",");
+                 AppendRing(sb); sb.Append(",");
+                 AppendDiorama(sb); sb.Append(",");
+                 AppendSession(sb); sb.Append(",");                                                      // [ff9mapkit netsync R3 s120]
+                 AppendMenuRefusal(sb); sb.Append(",");                                                  // [ff9mapkit netsync R3 s121]
+                 AppendNetsyncBattle(sb); sb.Append(",");
+                 AppendDress(sb);                                                                        // [ff9mapkit netsync s138]
+             }
+             catch (Exception)
+             {
                  // [ff9mapkit netsync s139] the SECOND literal's `dress` gains ghost's levers (bench_mask, empty_mask, rule, wire, wire_anim,
                  // mode) and its visibility (rest_mask, shown_mask, hidden), then `codec`, `rig_idle_frames` and `mirror_party` after `party`
                  // -- AppendDress's keys at their sentinels.
@@ -44,7 +85,31 @@ index 1d98e3e..74febc3 100644
                  return;
              }
              outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -3577,9 +3596,12 @@ namespace Memoria.Harness
+         }
+ 
+         // [ff9mapkit netsync s138] `netsync.dress` -- THE DRESS INSTRUMENT (studies/battle-coop/R3-DESIGN.md 3.4.2 as amended by
+         // R3-FIELD-MODEL-AUDIT.md 2.1 amendments 4-7 and its 3.1, which nests the block here as netsync's LAST key, after `battle`),
+         // additive under protocol 5 (an older engine publishes no `dress`: read absence as "cannot", never as a value). Published in
+         // EVERY role; harness-only reads, nothing is written. Every key goes through its own Try, so this block can never void the
+         // netsync block; AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
+         //   `ghost` -- a FIXED sub-object, always written whole, never null: what the peer's ghost ACTUALLY wears on this screen
+         //   (NetSyncClient.HarnessGhost*): `model` / `geo` / `rig` describe the body the CURRENT ghost was BUILT for -- `model` the id it
+         //   was built to wear (-1 = no ghost), `geo` the GEO name CreateModel built (FallbackGeo when the id did not resolve or load;
+         //   null = no ghost), `rig` the rig of the dress it WEARS (-1 = undressed or no ghost, 0-7 = the CharacterId rows; s139 adds 8,
+         //   the moogle) -- while `clip` (the clip DriveGhost last asked for; null = none) already follows the caller's rig. A re-dress
+         //   requested off FieldHUD is NOT applied (EnsureGhost keeps the old ghost and returns before recording anything) while
+         //   DriveGhost already plays the NEW rig's clips, and NetSyncClient's Update has no fixed order against this publish -- so
+         //   the first FieldHUD publish can still carry the old body with the new clip: judge model / geo / rig with `clip` on FieldHUD
+         //   only, and only once the tuple has held 2+ consecutive FieldHUD publishes. `playing` (that clip is really playing; false =
+         //   no ghost) and `body` (its worn texture's GEO-id stem, the player's own rule; null = no ghost).
+         //   `party` -- the four party slots' CharacterId, RAW (FF9.party.member[i].Index, the source ResolveDress reads -- never
+         //   NetSyncParty.Slots, where the selftest mirror seats its "BENCH" stand-in): 0-7 the mains, 8-11 Cinna..Beatrix, 12+ custom
+         //   characters; -1 = an EMPTY slot, -2 = a slot whose read threw (UNREADABLE -- never read as an empty seat). The catch
+         //   line's [-1 x 4] means the whole block failed to build.
+         // s139 appends `codec` and `rig_idle_frames` (and its levers at the end of `ghost`), s140 appends `self`.
+         // [ff9mapkit netsync s139] (R3-FIELD-MODEL-AUDIT.md 2.2 amendments 1, 6, 7 and 12; 3.1's sentinels), in every role:
+         //   `ghost` gains, at its end, the selftest `selfdress` levers AS SET -- `bench_mask` (`ghost <mask>`; -1 = off), `empty_mask`
+         //   (`empty <mask>`; -1 = off), `rule` ("s138" | "s139" as last set; null = never set), `wire` (`wire <model>`; -1 = off) -- and
          //   `mode`, the dress mode this screen's ghost reads: "bench:auto" (the `ghost` lever, selftest role) or "ini:" + the ini's
          //   GhostAs as read (trimmed; "ini:" = none); null = no NetSyncClient instance. The levers act on the selftest role only.
          //   `codec` -- the dress codec proof's verdict: null until the selftest proof block ran it, then "ok" or "fail: <row>".
@@ -59,7 +124,45 @@ index 1d98e3e..74febc3 100644
          //   `ghost.wire_anim` (after `wire`) -- the raw clip `wire <model> <anim>` pins the stand-in body to (-1 = none: it moves with my
          //   loco). After `mode`, the ghost's VISIBILITY (the rest mask's only witness; NetSyncClient.HarnessGhost*Mask / Hidden):
          //   `rest_mask` -- CreateModel's own field-mode visibility, snapshotted before the force-enable (bit i = renderer i, at most 16;
-@@ -3625,6 +3647,79 @@ namespace Memoria.Harness
+         //   -1 = no ghost); `shown_mask` -- the renderers enabled NOW, the same bits; `hidden` -- every renderer disabled now, as its
+         //   path under the ghost's root (["short_hair"]; [] = none hidden; null = no ghost).
+         //   `mirror_party` (after `rig_idle_frames`) -- the PARTY MIRROR an old reader landed (NetSyncParty.Slots' CharacterIds, -1 an
+         //   absent slot; null = no mirror active): on a live guest, the witness that its s103 walker stepped past section 8.
+         private static void AppendDress(StringBuilder sb)
+         {
+             sb.Append("\"dress\":{\"ghost\":{");
+             Num(sb, "model", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessGhostModel, -1L)); sb.Append(",");
+             Str(sb, "geo", Try(() => Memoria.Netsync.NetSyncClient.HarnessGhostGeo)); sb.Append(",");
+             Str(sb, "clip", Try(() => Memoria.Netsync.NetSyncClient.HarnessGhostClip)); sb.Append(",");
+             Num(sb, "rig", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessGhostRig, -1L)); sb.Append(",");
+             Bool(sb, "playing", Try(() => Memoria.Netsync.NetSyncClient.HarnessGhostPlaying, false)); sb.Append(",");
+             Str(sb, "body", Try(() => BodyOf(Memoria.Netsync.NetSyncClient.HarnessGhostObject))); sb.Append(",");
+             Num(sb, "bench_mask", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessDressBenchMask, -1L)); sb.Append(",");   // [ff9mapkit netsync s139]
+             Num(sb, "empty_mask", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessDressEmptyMask, -1L)); sb.Append(",");   // [ff9mapkit netsync s139]
+             Str(sb, "rule", Try(() => Memoria.Netsync.NetSyncClient.HarnessDressRule)); sb.Append(",");                          // [ff9mapkit netsync s139]
+             Num(sb, "wire", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessDressWire, -1L)); sb.Append(",");              // [ff9mapkit netsync s139]
+             Num(sb, "wire_anim", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessDressWireAnim, -1L)); sb.Append(",");     // [ff9mapkit netsync s139]
+             Str(sb, "mode", Try(() => Memoria.Netsync.NetSyncClient.HarnessDressMode)); sb.Append(",");                          // [ff9mapkit netsync s139]
+             Num(sb, "rest_mask", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessGhostRestMask, -1L)); sb.Append(",");     // [ff9mapkit netsync s139]
+             Num(sb, "shown_mask", Try(() => (Int64)Memoria.Netsync.NetSyncClient.HarnessGhostShownMask, -1L)); sb.Append(",");   // [ff9mapkit netsync s139]
+             StrList(sb, "hidden", Try(() => Memoria.Netsync.NetSyncClient.HarnessGhostHidden));                                  // [ff9mapkit netsync s139]
+             sb.Append("},\"party\":[");
+             for (Int32 i = 0; i < 4; i++)
+             {
+                 Int32 slot = i;
+                 if (i > 0)
+                     sb.Append(",");
+                 sb.Append(Try(() => PartyIndexOf(slot), -2).ToString(CultureInfo.InvariantCulture));   // -2 = unreadable, -1 = empty
+             }
+             sb.Append("],");                                                                            // [ff9mapkit netsync s139]
+             Str(sb, "codec", Try(() => Memoria.Netsync.NetSyncClient.HarnessDressCodec)); sb.Append(",");                         // [ff9mapkit netsync s139]
+             sb.Append("\"rig_idle_frames\":[");                                                         // [ff9mapkit netsync s139]
+             for (Int32 r = 0; r < Memoria.Netsync.NetSyncVisitor.RigRowCount; r++)
+             {
+                 Int32 row = r;
+                 if (r > 0)
+                     sb.Append(",");
+                 sb.Append(Try(() => Memoria.Netsync.NetSyncVisitor.HarnessRigIdleFrame(row), -1).ToString(CultureInfo.InvariantCulture));
              }
              sb.Append("],");                                                                            // [ff9mapkit netsync s139]
              IntList(sb, "mirror_party", Try(() => Memoria.Netsync.NetSyncClient.HarnessDressMirrorParty));                      // [ff9mapkit netsync s139]
@@ -139,6 +242,47 @@ index 1d98e3e..74febc3 100644
              sb.Append("}");
          }
  
+         // [ff9mapkit netsync s139] a JSON key holding a string list, or null for a null list.
+         private static void StrList(StringBuilder sb, String key, String[] list)
+         {
+             sb.Append(Quote(key)).Append(":");
+             if (list == null)
+             {
+                 sb.Append("null");
+                 return;
+             }
+             sb.Append("[");
+             for (Int32 i = 0; i < list.Length; i++)
+             {
+                 if (i > 0)
+                     sb.Append(",");
+                 sb.Append(Quote(list[i]));
+             }
+             sb.Append("]");
+         }
+ 
+         // [ff9mapkit netsync s139] a JSON key holding an int list, or null for a null list.
+         private static void IntList(StringBuilder sb, String key, Int32[] list)
+         {
+             sb.Append(Quote(key)).Append(":");
+             if (list == null)
+             {
+                 sb.Append("null");
+                 return;
+             }
+             sb.Append("[");
+             for (Int32 i = 0; i < list.Length; i++)
+             {
+                 if (i > 0)
+                     sb.Append(",");
+                 sb.Append(list[i].ToString(CultureInfo.InvariantCulture));
+             }
+             sb.Append("]");
+         }
+ 
+         // [ff9mapkit netsync s138] one party slot's CharacterId, raw; -1 = empty. Only ever called inside a Try (whose fallback, -2,
+         // is the unreadable slot).
+         private static Int32 PartyIndexOf(Int32 slot)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 4d6ef3f..6bbf8ba 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -311,7 +455,27 @@ index 4d6ef3f..6bbf8ba 100644
          }
  
          // ---------------------------------------------------------------- THE DIORAMA WATCHER (B3.3)
-@@ -5140,8 +5185,19 @@ namespace Memoria.Netsync
+@@ -5120,149 +5165,199 @@ namespace Memoria.Netsync
+         // THE SELFDRESS BENCH (harness `netsync selfdress`; IsSelfTestRole only). Read only at the selftest dress site (and by
+         // ReadSlotChars on the selftest role), so a host or a client never sees them. Every lever is released by HarnessReleaseDress --
+         // from NetSyncBattle.HarnessReleaseBench, i.e. every HarnessSelfTest(false): disarm, fault, `reset` -- and by `selfdress clear`.
+         private static Int32 _benchDressMask = -1;       // `ghost <mask>`: the mirror's dress mask, mode `auto`; -1 = off (the pin, the ini's mode)
+         private static Int32 _benchDressEmpty = -1;      // `empty <mask>`: party slots the dress rules read as EMPTY; -1 = off
+         private static String _benchDressRule;           // `rule s138|s139` as set: "s138" = the pre-s139 rule at the selftest site; null = never set
+         private static Int32 _benchDressWire = -1;       // `wire <model>`: the mirror's wire body; -1 = off (my own model)
+         private static Int32 _benchDressWireAnim = -1;   // `wire <model> <anim>`: the raw clip that body plays; -1 = none (it moves with my loco)
+         private static String _dressCodec;               // `netsync.dress.codec`: null until DressSelfTest ran, then "ok" | "fail: <row>"
+ 
+         // harness `netsync selfdress <op> [value]` (`args` = the verb's arguments, args[0] = "selfdress"); the role first, then the op,
+         // then its value -- a refusal names what was expected and changes nothing:
+         //   ghost <mask 0-15>|off      the selftest mirror's dress input: the mask stands in for GuestSlots AND the mode reads `auto`
+         //                              (Memoria.ini, its GhostAs and NetSyncBattle.GuestSlots untouched); off = the pin and the ini's mode
+         //   empty <mask 0-15>|off      those party slots read EMPTY to the dress rules (FF9.party untouched) -- a mask, so "every named
+         //                              slot empty" is testable on a multi-bit mask
+         //   rule s138|s139             THE CALIBRATION LEVER: s138 = the WHOLE pre-s139 selftest site (the first named bit, no skip, no
+         //                              moogle, no guard, the loco translation even onto the wire's own body, no rest mask); s139 = the
+         //                              host rule
+         //   wire <model 1-65534> [anim 0-65535]|off   stands in for the mirror's WIRE body (the guard's input, the undressed body): the
          //                              mirror becomes a guest wearing that model -- moving with its rig's clip for my loco (where it has
          //                              a rig), or, with `anim`, PLAYING that raw clip (its loco byte that clip's class on that body: a
          //                              break clip such as Vivi's 912 classifies as no loco, which the s138 translation flattens to idle)
@@ -332,7 +496,80 @@ index 4d6ef3f..6bbf8ba 100644
          public static Boolean HarnessSelfDress(String[] args, out String why)
          {
              why = null;
-@@ -5222,8 +5278,46 @@ namespace Memoria.Netsync
+             try
+             {
+                 if (!IsSelfTestRole)
+                 {
+                     why = "netsync selfdress: needs the selftest role (netsync selftest 1)";
+                     return false;
+                 }
+                 Int32 n = args != null ? args.Length : 0;
+                 String op = n > 1 && args[1] != null ? args[1].ToLowerInvariant() : "";
+                 String val = n > 2 && args[2] != null ? args[2].ToLowerInvariant() : "";
+                 Int32 num;
+                 Boolean isNum = Int32.TryParse(val, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out num);
+                 switch (op)
+                 {
+                     case "ghost":
+                     case "empty":
+                         if (n != 3 || !(val == "off" || (isNum && num >= 0 && num <= 0x0F)))
+                         {
+                             why = "netsync selfdress " + op + ": expected `" + op + " <mask 0-15>|off`";
+                             return false;
+                         }
+                         if (val == "off")
+                             num = -1;
+                         if (op == "ghost")
+                         {
+                             _benchDressMask = num;
+                             Log.Message("[NetSync] harness: selfdress ghost " + (num < 0
+                                         ? "OFF -- the mirror's dress back to the GuestSlots pin and the ini's GhostAs"
+                                         : num + " -- the mirror's dress mask, mode auto (Memoria.ini and the battle GuestSlots untouched)"));
+                         }
+                         else
+                         {
+                             _benchDressEmpty = num;
+                             Log.Message("[NetSync] harness: selfdress empty " + (num < 0
+                                         ? "OFF -- the dress rules read the party as it is"
+                                         : num + " -- those party slots read EMPTY to the dress rules (FF9.party untouched)"));
+                         }
+                         return true;
+                     case "rule":
+                         if (n != 3 || (val != "s138" && val != "s139"))
+                         {
+                             why = "netsync selfdress rule: expected `rule s138|s139`";
+                             return false;
+                         }
+                         _benchDressRule = val;
+                         Log.Message("[NetSync] harness: selfdress rule " + val + (val == "s138"
+                                     ? " -- CALIBRATION: the pre-s139 selftest dress site (the first named bit, no skip, no moogle, no guard, no rest mask)"
+                                     : " -- the host rule"));
+                         return true;
+                     case "wire":
+                     {
+                         String animVal = n > 3 && args[3] != null ? args[3].ToLowerInvariant() : "";
+                         Int32 anim;
+                         Boolean animOk = Int32.TryParse(animVal, System.Globalization.NumberStyles.None,
+                                                         System.Globalization.CultureInfo.InvariantCulture, out anim) && anim >= 0 && anim <= 65535;
+                         if (!((n == 3 && (val == "off" || (isNum && num >= 1 && num <= 65534)))
+                               || (n == 4 && isNum && num >= 1 && num <= 65534 && animOk)))
+                         {
+                             why = "netsync selfdress wire: expected `wire <model 1-65534> [anim 0-65535]|off`";
+                             return false;
+                         }
+                         _benchDressWire = val == "off" ? -1 : num;
+                         _benchDressWireAnim = n == 4 ? anim : -1;   // [ff9mapkit netsync s139] the raw clip it plays (-1 = my loco's)
+                         Log.Message("[NetSync] harness: selfdress wire " + (_benchDressWire < 0
+                                     ? "OFF -- the mirror's wire body is my own model again"
+                                     : _benchDressWire + (_benchDressWireAnim >= 0 ? " playing " + _benchDressWireAnim : "")
+                                       + " -- the mirror's wire body (the guard's input; the undressed body)"));
+                         return true;
+                     }
+                     case "clear":
+                         if (n != 2)
+                         {
+                             why = "netsync selfdress clear: takes no argument";
+                             return false;
                          }
                          HarnessReleaseDress("selfdress clear");
                          return true;
@@ -380,7 +617,19 @@ index 4d6ef3f..6bbf8ba 100644
                          return false;
                  }
              }
-@@ -5243,6 +5337,7 @@ namespace Memoria.Netsync
+             catch (Exception err)
+             {
+                 why = "netsync selfdress: " + err.Message;
+                 return false;
+             }
+         }
+ 
+         // Every selfdress lever back off (never throws). Called by NetSyncBattle.HarnessReleaseBench and `selfdress clear`.
+         internal static void HarnessReleaseDress(String cause)
+         {
+             Boolean any = _benchDressMask >= 0 || _benchDressEmpty >= 0 || _benchDressRule != null || _benchDressWire >= 0;
+             _benchDressMask = -1;
+             _benchDressEmpty = -1;
              _benchDressRule = null;
              _benchDressWire = -1;
              _benchDressWireAnim = -1;
@@ -388,7 +637,36 @@ index 4d6ef3f..6bbf8ba 100644
              if (any)
                  Log.Message("[NetSync] harness: selfdress levers released (" + cause + ") -- the mirror's dress back to the pin, the ini's "
                              + "GhostAs and the host rule");
-@@ -5343,6 +5438,12 @@ namespace Memoria.Netsync
+         }
+ 
+         // `netsync.dress.ghost`'s s139 keys (HarnessAgent.AppendDress, at the end of `ghost`): the selfdress levers as set (-1 / null =
+         // off), and `mode` -- the dress mode this screen's ghost reads: "bench:auto" (the `ghost` lever, selftest role) or "ini:" + the
+         // ini's GhostAs as read (trimmed; "ini:" = none); null = no NetSyncClient instance. `codec` (DressSelfTest) is null until the
+         // proof ran; `rig_idle_frames` is NetSyncVisitor.HarnessRigIdleFrame.
+         public static Int32 HarnessDressBenchMask { get { return _benchDressMask; } }
+         public static Int32 HarnessDressEmptyMask { get { return _benchDressEmpty; } }
+         public static String HarnessDressRule { get { return _benchDressRule; } }
+         public static Int32 HarnessDressWire { get { return _benchDressWire; } }
+         public static Int32 HarnessDressWireAnim { get { return _benchDressWireAnim; } }
+         public static String HarnessDressMode
+         {
+             get
+             {
+                 if (_instance == null)
+                     return null;
+                 return IsSelfTestRole && _benchDressMask >= 0 ? "bench:auto" : "ini:" + (NetSyncVisitor.GhostAs ?? "");
+             }
+         }
+@@ -5334,254 +5429,475 @@ namespace Memoria.Netsync
+         // THE DRESS CODEC PROOF (selftest role; once, with the proof block -- audit 2.2 amendment 6): "[NetSync] dress codec selftest: OK
+         // (N rows)" and `netsync.dress.codec` ("ok" | "fail: <row>"). Rows: the rig table; ResolveAuto's table (owner D2's mask-0 moogle
+         // included), the named path and the mode; the s138 rule the lever restores; GhostGuard; GhostAnim; the role predicate; the
+         // section-8 codec on HAND-CHECKED bytes (a symmetric byte-order bug would round-trip its own encoder); THE OLD-GUEST ROWS -- a
+         // REAL host frame from BuildStateFrame (SnapshotAll + section 5 + section 7) with and without section 8, the dressed one through
+         // the REAL wire codec: the readers an s117 laptop runs (ApplyStoryTo, ParseSections -- the party, key items and bag through the
+         // B_HAVE_ITEM wrap --, TryReadSection(5 / 7) and the absent-id reads that CROSS section 8: intent, talk) give identical results
+         // both ways, a section appended AFTER section 8 still reads (the walk steps over it by its length, never stops at it), a
+         // truncated section 8 is refused, a longer one read forward; and THE MUTANTS that must fail -- swapped bytes, a
          // Rigs.Length party guard, the moogle on the client role -- each run against the same rows and required to be caught.
          // ParseSections fills the party mirror's statics, so its rows parse only with the mirror idle (the proof block runs right after
          // NetSyncParty.SelfTest, which clears it) and Clear() after every parse; with the mirror live they fail closed, never vacuously.
@@ -401,7 +679,11 @@ index 4d6ef3f..6bbf8ba 100644
          private Boolean DressSelfTest(out String detail)
          {
              Int32 rows = 0;
-@@ -5354,20 +5455,34 @@ namespace Memoria.Netsync
+             String fail = null;
+             try
+             {
+                 Int32 rig = -1;
+                 UInt16 pm = 0;
                  Byte pc = 0;
                  NetSyncVisitor.Rig moog = default(NetSyncVisitor.Rig);
                  // --- the rig table (amendment 2)
@@ -442,7 +724,7 @@ index 4d6ef3f..6bbf8ba 100644
                  // --- ResolveAuto (amendment 3, owner D2), the named path and the mode
                  String auto = DressAutoTable(NetSyncVisitor.ResolveAuto);
                  DressRow(auto == null, "auto: " + (auto ?? "the table"), ref rows, ref fail);
-@@ -5375,8 +5490,13 @@ namespace Memoria.Netsync
+                 DressRow(NetSyncVisitor.ResolveDressRule("moogle", 0, false, null, out rig) == 220 && rig == 8
                           && NetSyncVisitor.ResolveDressRule(" Zidane ", 0, false, null, out rig) == 98 && rig == 0
                           && NetSyncVisitor.ResolveDressRule("dagger", 0, true, null, out rig) == 185 && rig == 2
                           && NetSyncVisitor.ResolveDressRule("salamander", 0, true, null, out rig) == 509 && rig == 7
@@ -458,7 +740,13 @@ index 4d6ef3f..6bbf8ba 100644
                  DressRow(NetSyncVisitor.ResolveDressRule("", 0, true, DressParty4, out rig) == 0 && rig == -1
                           && NetSyncVisitor.ResolveDressRule("off", 0, true, DressParty4, out rig) == 0
                           && NetSyncVisitor.ResolveDressRule("0", 6, true, DressParty4, out rig) == 0
-@@ -5390,8 +5510,12 @@ namespace Memoria.Netsync
+                          && NetSyncVisitor.ResolveDressRule(null, 0, true, DressParty4, out rig) == 0
+                          && NetSyncVisitor.ResolveDressRule("AUTO", 0, true, DressParty4, out rig) == 220 && rig == 8,
+                          "mode: GhostAs \"\" / off / 0 dress nothing -- the spectator's moogle comes with auto only", ref rows, ref fail);
+                 // --- the s138 rule (a client's dress; `selfdress rule s138`)
+                 DressRow(NetSyncVisitor.ResolveDressS138("auto", 0, DressParty4, out rig) == 0 && rig == -1
+                          && NetSyncVisitor.ResolveDressS138("auto", 6, new Int32[] { 0, -1, 2, -1 }, out rig) == 0
+                          && NetSyncVisitor.ResolveDressS138("auto", 2, new Int32[] { 0, -1, -1, -1 }, out rig) == 0
                           && NetSyncVisitor.ResolveDressS138("auto", 2, new Int32[] { 0, 8, -1, -1 }, out rig) == 0
                           && NetSyncVisitor.ResolveDressS138("auto", 6, DressParty4, out rig) == 8 && rig == 1
                           && NetSyncVisitor.ResolveDressS138("moogle", 0, null, out rig) == 0 && rig == -1
@@ -473,7 +761,11 @@ index 4d6ef3f..6bbf8ba 100644
                  // --- the guard and the anim (amendment 4)
                  DressRow(NetSyncVisitor.GhostGuard(185, 98) == 185 && NetSyncVisitor.GhostGuard(185, 185) == 185
                           && NetSyncVisitor.GhostGuard(185, 532) == 0 && NetSyncVisitor.GhostGuard(185, 5489) == 0
-@@ -5403,20 +5527,46 @@ namespace Memoria.Netsync
+                          && NetSyncVisitor.GhostGuard(220, 98) == 220 && NetSyncVisitor.GhostGuard(0, 98) == 0,
+                          "guard: wire 98 or the dress -> dressed; wire 532 / 5489 -> shown as it is", ref rows, ref fail);
+                 DressRow(NetSyncVisitor.GhostAnim(185, 2, 98, NetSyncVisitor.LocoWalk, 25) == 2086
+                          && NetSyncVisitor.GhostAnim(185, 2, 185, NetSyncVisitor.LocoOther, 3160) == 3160
+                          && NetSyncVisitor.GhostAnim(0, -1, 5489, NetSyncVisitor.LocoWalk, 1996) == 1996
                           && NetSyncVisitor.GhostAnim(220, 8, 98, NetSyncVisitor.LocoRun, 38) == 2907
                           && NetSyncVisitor.GhostAnim(220, 8, 98, NetSyncVisitor.LocoOther, 57) == 2904,
                           "anim: translated onto another body, raw on the wire's own (a break clip is never flattened to idle)", ref rows, ref fail);
@@ -523,7 +815,7 @@ index 4d6ef3f..6bbf8ba 100644
                  DressRow(NetSyncVisitor.TryParseDressSection(new Byte[] { 0xC0, 0x00, 0x04 }, out pm, out pc) && pm == 192 && pc == 4
                           && NetSyncVisitor.TryParseDressSection(new Byte[] { 0xDC, 0x00, 0xFF, 0x5A, 0xA5 }, out pm, out pc) && pm == 220 && pc == 0xFF
                           && !NetSyncVisitor.TryParseDressSection(new Byte[] { 0xDC, 0x00 }, out pm, out pc)
-@@ -5424,11 +5574,18 @@ namespace Memoria.Netsync
+                          && !NetSyncVisitor.TryParseDressSection(new Byte[] { 0xDC }, out pm, out pc)
                           && !NetSyncVisitor.TryParseDressSection(new Byte[0], out pm, out pc)
                           && !NetSyncVisitor.TryParseDressSection(null, out pm, out pc),
                           "codec: the reader refuses fewer than 3 bytes and reads a longer body's first 3 (forward)", ref rows, ref fail);
@@ -544,7 +836,60 @@ index 4d6ef3f..6bbf8ba 100644
                  Byte[] plain = BuildStateFrame(true, false);
                  Byte[] dressed = BuildStateFrame(true, true);
                  DressRow(plain != null && dressed != null && dressed.Length == plain.Length + 3 + NetSyncVisitor.DressBodyLen
-@@ -5489,10 +5646,19 @@ namespace Memoria.Netsync
+                          && BytesEqualRange(plain, dressed, plain.Length) && dressed[plain.Length] == NetSyncVisitor.SectionDress
+                          && dressed[plain.Length + 1] == NetSyncVisitor.DressBodyLen && dressed[plain.Length + 2] == 0,
+                          "frame: BuildStateFrame's host frame gains exactly section 8 at its end (+6 B)", ref rows, ref fail);
+                 Byte[] rx = dressed != null ? WireRoundTrip(dressed) : null;
+                 DressRow(rx != null && BytesEqualRange(rx, dressed, dressed.Length) && rx.Length == dressed.Length
+                          && dressed.Length <= NetSyncWire.MaxPayload,
+                          "wire: the real type-5 frame codec carries the dressed frame, inside MaxPayload", ref rows, ref fail);
+                 Byte[] s7a = null, s7b = null, s5a = null, s5b = null, s8 = null;
+                 DressRow(rx != null && NetSyncState.TryReadSection(plain, NetSyncState.SectionDialog, out s7a)
+                          && NetSyncState.TryReadSection(rx, NetSyncState.SectionDialog, out s7b) && BytesEqual(s7a, s7b)
+                          && NetSyncState.TryReadSection(plain, NetSyncState.SectionEvent, out s5a)
+                          && NetSyncState.TryReadSection(rx, NetSyncState.SectionEvent, out s5b) && BytesEqual(s5a, s5b),
+                          "old guest: TryReadSection reads the same sections 5 and 7 with section 8 appended", ref rows, ref fail);
+                 DressRow(rx != null && SameRead(plain, rx, NetSyncState.SectionIntent) && SameRead(plain, rx, NetSyncState.SectionTalk),
+                          "old guest: an absent id's read (intent, talk -- the walks that CROSS section 8) answers the same", ref rows, ref fail);
+                 DressRow(rx != null && NetSyncState.TryReadSection(rx, NetSyncVisitor.SectionDress, out s8) && BytesEqual(s8, own)
+                          && !NetSyncState.TryReadSection(plain, NetSyncVisitor.SectionDress, out s8),
+                          "section 8: present on the dressed frame (HostDressSection's body), absent from the plain one", ref rows, ref fail);
+                 Byte[] storyA = new Byte[2048];
+                 Byte[] storyB = new Byte[2048];
+                 DressRow(rx != null && NetSyncState.ApplyStoryTo(plain, storyA) && NetSyncState.ApplyStoryTo(rx, storyB) && BytesEqual(storyA, storyB),
+                          "old guest: ApplyStoryTo applies the same story past section 8", ref rows, ref fail);
+                 DressRow(rx != null && PartyParsesAlike(plain, rx),
+                          "old guest: ParseSections lands the same party, key items and bag with section 8 appended (the mirror idle)",
+                          ref rows, ref fail);
+                 Byte[] past = rx != null ? NetSyncState.AppendSection(rx, 0xC8, new Byte[] { 0x5A }) : null;
+                 Byte[] s200 = null;
+                 DressRow(past != null && NetSyncState.TryReadSection(past, 0xC8, out s200) && BytesAre(s200, 0x5A)
+                          && NetSyncState.ApplyStoryTo(past, storyB) && BytesEqual(storyA, storyB) && PartyParsesAlike(plain, past),
+                          "past: a section AFTER section 8 still reads -- the walk steps over section 8 by its length", ref rows, ref fail);
+                 Byte[] shortly = plain != null ? NetSyncState.AppendSection(plain, NetSyncVisitor.SectionDress, new Byte[] { 0xDC, 0x00 }) : null;
+                 DressRow(shortly != null && NetSyncState.TryReadSection(shortly, NetSyncVisitor.SectionDress, out s8) && s8.Length == 2
+                          && !NetSyncVisitor.TryParseDressSection(s8, out pm, out pc)
+                          && NetSyncState.ApplyStoryTo(shortly, storyB) && BytesEqual(storyA, storyB)
+                          && NetSyncState.TryReadSection(shortly, NetSyncState.SectionDialog, out s7b) && BytesEqual(s7a, s7b)
+                          && PartyParsesAlike(plain, shortly),
+                          "truncated: a 2-byte section 8 is refused by its reader; the old readers are unmoved", ref rows, ref fail);
+                 Byte[] cut = null;
+                 if (rx != null)
+                 {
+                     cut = new Byte[rx.Length - 1];
+                     Array.Copy(rx, 0, cut, 0, cut.Length);
+                 }
+                 DressRow(cut != null && !NetSyncState.TryReadSection(cut, NetSyncVisitor.SectionDress, out s8)
+                          && NetSyncState.ApplyStoryTo(cut, storyB) && BytesEqual(storyA, storyB)
+                          && NetSyncState.TryReadSection(cut, NetSyncState.SectionDialog, out s7b) && BytesEqual(s7a, s7b),
+                          "truncated: a frame cut inside section 8 refuses it; the story and section 7 still read", ref rows, ref fail);
+                 Byte[] longer = plain != null && own != null
+                     ? NetSyncState.AppendSection(plain, NetSyncVisitor.SectionDress, new Byte[] { own[0], own[1], own[2], 0x5A, 0xA5 }) : null;
+                 DressRow(longer != null && NetSyncState.TryReadSection(longer, NetSyncVisitor.SectionDress, out s8)
+                          && NetSyncVisitor.TryParseDressSection(s8, out pm, out pc) && pm == (UInt16)(own[0] | (own[1] << 8)) && pc == own[2]
+                          && NetSyncState.ApplyStoryTo(longer, storyB) && BytesEqual(storyA, storyB) && PartyParsesAlike(plain, longer),
+                          "forward: a 5-byte section 8 reads its first 3; the old readers are unmoved", ref rows, ref fail);
+                 // --- THE MUTANTS: each must be CAUGHT by the rows above (a check that cannot fail is not a check)
                  DressRow(!BytesAre(SwappedDressBody(192, 4), 0xC0, 0x00, 0x04) && !BytesAre(SwappedDressBody(5489, 3), 0x71, 0x15, 0x03)
                           && (!NetSyncVisitor.TryParseDressSection(SwappedDressBody(192, 4), out pm, out pc) || pm != 192),
                           "mutant: a swapped (big-endian) encoder is caught by the hand-checked bytes and the real reader", ref rows, ref fail);
@@ -566,7 +911,26 @@ index 4d6ef3f..6bbf8ba 100644
              }
              catch (Exception err)
              {
-@@ -5519,10 +5685,15 @@ namespace Memoria.Netsync
+                 if (fail == null)
+                     fail = "threw " + err.GetType().Name;
+             }
+             detail = fail == null ? rows + " rows" : "row '" + fail + "' failed (" + rows + " rows run)";
+             _dressCodec = fail == null ? "ok" : "fail: " + fail;
+             return fail == null;
+         }
+ 
+         private static readonly Int32[] DressParty4 = { 0, 1, 2, 3 };   // Zidane, Vivi, Garnet, Steiner -- never mutated
+ 
+         private delegate UInt16 DressAutoRule(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx);
+ 
+         // ResolveAuto's row table (amendment 6; owner D2's first rule), run against a resolver: null when every row holds, else the
+         // first failing row's name. The production rule must pass it; each mutant must fail it.
+         private static String DressAutoTable(DressAutoRule rule)
+         {
+             if (!AutoIs(rule, 0, true, DressParty4, 220, 8)) return "mask 0 -> the moogle on the host / selftest (owner D2)";
+             if (!AutoIs(rule, 0, false, DressParty4, 0, -1)) return "mask 0 -> undressed on a client";
+             if (!AutoIs(rule, 2, true, DressParty4, 8, 1)) return "slot 1 named -> its member (Vivi, 8)";
+             if (!AutoIs(rule, 1, true, DressParty4, 98, 0)) return "slot 0 named -> Zidane (98)";
              if (!AutoIs(rule, 6, true, new Int32[] { 0, -1, 2, -1 }, 185, 2)) return "an empty first named slot -> the next named member";
              if (!AutoIs(rule, 6, true, new Int32[] { 0, -1, -1, -1 }, 220, 8)) return "every named slot empty -> the moogle (host / selftest)";
              if (!AutoIs(rule, 6, false, new Int32[] { 0, -1, -1, -1 }, 0, -1)) return "every named slot empty -> undressed on a client";
@@ -585,7 +949,14 @@ index 4d6ef3f..6bbf8ba 100644
              if (!AutoIs(rule, 0x12, true, DressParty4, 8, 1)) return "bits above slot 3 are no party slots";
              if (!AutoIs(rule, 6, true, new Int32[] { 0, -1, -2, -1 }, 0, -1)) return "an UNREADABLE named slot (-2) -> undressed, never the moogle";
              if (!AutoIs(rule, 2, true, null, 0, -1)) return "no party read -> unreadable: undressed, never the moogle";
-@@ -5537,9 +5708,77 @@ namespace Memoria.Netsync
+             return null;
+         }
+ 
+         private static Boolean AutoIs(DressAutoRule rule, Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, Int32 wantModel, Int32 wantRig)
+         {
+             Int32 rig;
+             UInt16 model = rule(mask, moogleWhenEmpty, slotChar, out rig);
+             return model == wantModel && rig == wantRig;
          }
  
          // the mutants (DressSelfTest requires each to be caught)
@@ -599,8 +970,7 @@ index 4d6ef3f..6bbf8ba 100644
 +        }
 +
 +        private static Int32 MutantMapCharIsRig(Int32 charId)
-         {
--            return NetSyncVisitor.ResolveAutoCore(mask, moogleWhenEmpty, slotChar, NetSyncVisitor.RigRowCount, out rigIdx);
++        {
 +            return charId >= 0 && charId < NetSyncVisitor.RigRowCount ? charId : -1;
 +        }
 +
@@ -660,12 +1030,39 @@ index 4d6ef3f..6bbf8ba 100644
 +        }
 +
 +        private static Boolean MutantCharIdRigSpaceValid(Byte charId)              // the RIG space taken for CharacterIds: 0-12 accepted
-+        {
+         {
+-            return NetSyncVisitor.ResolveAutoCore(mask, moogleWhenEmpty, slotChar, NetSyncVisitor.RigRowCount, out rigIdx);
 +            return charId == NetSyncVisitor.CharNone || charId < NetSyncVisitor.RigRowCount;
          }
  
          private static UInt16 MutantMoogleOnClient(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx)
-@@ -5573,6 +5812,83 @@ namespace Memoria.Netsync
+         {
+             return NetSyncVisitor.ResolveAuto(mask, true, slotChar, out rigIdx);
+         }
+ 
+         private static Boolean MoogleRoleMutant(String role)
+         {
+             return role != "client";
+         }
+ 
+         private static Byte[] SwappedDressBody(UInt16 model, Byte charId)
+         {
+             return new Byte[] { (Byte)((model >> 8) & 0xFF), (Byte)(model & 0xFF), charId };
+         }
+ 
+         private static Boolean RigColumnsHold()
+         {
+             for (Int32 i = 0; i < NetSyncVisitor.RigRowCount; i++)
+             {
+                 NetSyncVisitor.Rig r;
+                 String idle, alias;
+                 if (!NetSyncVisitor.TryGetRig(i, out r) || !FF9DBAll.AnimationDB.TryGetValue((Int32)r.Idle, out idle)
+                     || !FF9DBAll.AnimationDB.TryGetValue((Int32)r.IdleAlias, out alias) || String.IsNullOrEmpty(idle) || idle != alias)
+                     return false;
+                 if ((r.WalkStepA < 0) != (r.WalkStepB < 0) || (r.RunStepA < 0) != (r.RunStepB < 0)
+                     || (r.WalkStepA >= 0 && r.WalkStepA >= r.WalkStepB) || (r.RunStepA >= 0 && r.RunStepA >= r.RunStepB))
+                     return false;
+             }
              return true;
          }
  
@@ -749,11 +1146,20 @@ index 4d6ef3f..6bbf8ba 100644
          // The type-5 frame codec a peer's transport runs (NetSyncWire.BuildFrame / TryParseHeader), as NetSyncState.SelfTest does it.
          private static Byte[] WireRoundTrip(Byte[] payload)
          {
+             Byte[] frame = NetSyncWire.BuildFrame(NetSyncWire.TypeState, payload);
+             Byte type;
+             Int32 len;
+             if (!NetSyncWire.TryParseHeader(frame, out type, out len) || type != NetSyncWire.TypeState || len != payload.Length
+                 || frame.Length != NetSyncWire.HeaderSize + len)
+                 return null;
+             Byte[] received = new Byte[len];
+             Array.Copy(frame, NetSyncWire.HeaderSize, received, 0, len);
+             return received;
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
 index a922d46..a375f77 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-@@ -18,6 +18,9 @@ namespace Memoria.Netsync
+@@ -18,388 +18,481 @@ namespace Memoria.Netsync
      //     named slot, the moogle for a spectator or an all-empty mask) behind GhostGuard, and the host's state frame carries the
      //     dress as section 8; a client keeps the s138 rule (ResolveDress). `moogle` is a name too -- on the host only: a client's
      //     s138 rule caps every name at the mains (owner D2: "the host will never be a moogle").
@@ -763,7 +1169,7 @@ index a922d46..a375f77 100644
      //   - SuppressEncounters, read by the SettingsState.IsNoEncounter hook: while FOLLOWING the
      //     host, the guest's own random encounters pause (only the host's battles exist; the guest
      //     assists through the battle lanes)
-@@ -25,7 +28,7 @@ namespace Memoria.Netsync
+     public static class NetSyncVisitor
      {
          // --- config mirrors (written by NetSyncClient on every config [re]load; main thread) ---
          public static Boolean Enabled;
@@ -772,7 +1178,10 @@ index a922d46..a375f77 100644
          public static Boolean FollowHost;      // [Netsync] FollowHost = 0/1 (guest side)
  
          // Read by the SettingsState.IsNoEncounter engine hook -- must be cheap, never throws.
-@@ -36,11 +39,30 @@ namespace Memoria.Netsync
+         public static Boolean SuppressEncounters;
+ 
+         public const Byte LocoOther = 0, LocoIdle = 1, LocoWalk = 2, LocoRun = 3, LocoTurnL = 4, LocoTurnR = 5;
+ 
          // Field player rigs for the 8 mains, index == CharacterId (0 Zidane .. 7 Amarant). The data is
          // the kit's proven home-field extraction (model id + the 5 movement clips); characters beyond
          // the 8 (Cinna/Marcus/Blank/Beatrix/customs) have no row -> dressing/classification fall back.
@@ -805,7 +1214,40 @@ index a922d46..a375f77 100644
          //   Eye        SetModel's eye byte (po.eye = -4 * Eye) -- the census: 98->93 (1173 of 1173 inits) .. 220->50 (209 of 209).
          //   Inactive   the idle-break clip; 0 = NONE -- the engine's own `p.sleep == 0` test (EventEngine CheckSleep: no break anim),
          //              never "fall back to idle" (Freya, Quina, Amarant and the moogle set none in stock; Zidane's is moot).
-@@ -81,12 +103,22 @@ namespace Memoria.Netsync
+         //   WalkStepA/B, RunStepA/B   the footfall frames (the RunModelCode(16, clip, frame) census): exactly two per walk clip and two
+         //              per run clip, each inside its clip; -1 = none (Quina and the moogle).
+         //   StepSound  the step-sound override (Steiner 925, both slots); 0 = keep the source key's id.
+         //   IdleAlias  the second id naming the same idle clip (Zidane 200 / 324 share ANH_MAIN_F0_ZDN_IDLE: classify by NAME).
+         //   HandBone / HandBoneEnd   R_hand / R_hand_end (s141's prop remap).
+         // Internal (TryGetRig) so s140's self-dress reads the same rows; no engine path but the dress reads them.
+         internal struct Rig
+         {
+             public UInt16 Model, Idle, Walk, Run, TurnL, TurnR;
+             public Byte Eye;                                        // [ff9mapkit netsync s139]
+             public UInt16 Inactive;                                 // [ff9mapkit netsync s139] 0 = none
+             public Int16 WalkStepA, WalkStepB, RunStepA, RunStepB;  // [ff9mapkit netsync s139] -1 = none
+             public UInt16 StepSound;                                // [ff9mapkit netsync s139] 0 = the source key's
+             public UInt16 IdleAlias;                                // [ff9mapkit netsync s139]
+             public Byte HandBone, HandBoneEnd;                      // [ff9mapkit netsync s139]
+             public Rig(UInt16 model, UInt16 idle, UInt16 walk, UInt16 run, UInt16 turnL, UInt16 turnR,
+                        Byte eye, UInt16 inactive, Int16 walkStepA, Int16 walkStepB, Int16 runStepA, Int16 runStepB,
+                        UInt16 stepSound, UInt16 idleAlias, Byte handBone, Byte handBoneEnd)
+             {
+                 Model = model; Idle = idle; Walk = walk; Run = run; TurnL = turnL; TurnR = turnR;
+                 Eye = eye; Inactive = inactive; WalkStepA = walkStepA; WalkStepB = walkStepB; RunStepA = runStepA; RunStepB = runStepB;
+                 StepSound = stepSound; IdleAlias = idleAlias; HandBone = handBone; HandBoneEnd = handBoneEnd;
+             }
+         }
+ 
+         private static readonly Rig[] Rigs =
+         {
+             //      model idle  walk  run   turnL turnR  eye  inact  walk steps  run steps  step  alias  R_hand R_hand_end
+             new Rig(98,   200,  25,   38,   40,   41,    93,  57,    4,  13,     0,  8,     0,    324,   12, 13),   // 0 Zidane
+             new Rig(8,    148,  571,  419,  917,  918,   61,  912,   4,  14,     0,  9,     0,    573,   16, 17),   // 1 Vivi
+             new Rig(185,  2089, 2086, 2091, 2088, 2084,  91,  3160,  4,  15,     0,  9,     0,    2090,  14, 15),   // 2 Garnet
+             new Rig(5489, 2001, 1996, 2005, 1986, 2010,  104, 119,   4,  14,     0,  9,     925,  2002,  14, 15),   // 3 Steiner
+             new Rig(192,  2556, 2553, 2558, 2555, 2551,  94,  0,     4,  16,     0,  9,     0,    2557,  12, 12),   // 4 Freya
+             new Rig(273,  3228, 3237, 3230, 3235, 3227,  92,  0,     -1, -1,     -1, -1,    0,    3229,  13, 14),   // 5 Quina
              new Rig(443,  7503, 7518, 7506, 7516, 7514,  63,  9590,  1,  13,     0,  9,     0,    7504,  14, 15),   // 6 Eiko
              new Rig(509,  8307, 8316, 8312, 8310, 8314,  122, 0,     6,  23,     10, 21,    0,    8308,  15, 16),   // 7 Amarant
              new Rig(220,  2904, 2927, 2907, 2923, 2911,  50,  0,     -1, -1,     -1, -1,    0,    2905,  19, 19),   // 8 the MOOGLE [ff9mapkit netsync s139]
@@ -830,7 +1272,16 @@ index a922d46..a375f77 100644
          internal const UInt16 MoogleModel = 220;        // GEO_NPC_F0_MOG
          internal const UInt16 PlainZidaneModel = 98;    // GEO_MAIN_F0_ZDN: the body an undressed (s117) guest sends
          internal const Byte CharNone = 0xFF;            // CharacterId.NONE: section 8's charId for the moogle and for no dress
-@@ -103,13 +135,48 @@ namespace Memoria.Netsync
+         internal static Int32 RigCount { get { return Rigs.Length; } }
+ 
+         internal static Boolean TryGetRig(Int32 rigIdx, out Rig rig)
+         {
+             if (rigIdx < 0 || rigIdx >= Rigs.Length)
+             {
+                 rig = default(Rig);
+                 return false;
+             }
+             rig = Rigs[rigIdx];
              return true;
          }
  
@@ -879,7 +1330,17 @@ index a922d46..a375f77 100644
          private static Dictionary<Int32, Int32> _modelToRig;   // built lazily from Rigs
  
          internal static Int32 RigForModel(UInt16 model)          // [ff9mapkit netsync s139] internal: the selftest's `wire` lever reads it
-@@ -127,6 +194,10 @@ namespace Memoria.Netsync
+         {
+             if (_modelToRig == null)
+             {
+                 Dictionary<Int32, Int32> map = new Dictionary<Int32, Int32>(Rigs.Length);
+                 for (Int32 i = 0; i < Rigs.Length; i++)
+                     map[Rigs[i].Model] = i;
+                 _modelToRig = map;
+             }
+             Int32 idx;
+             return _modelToRig.TryGetValue(model, out idx) ? idx : -1;
+         }
  
          // SENDER side: which rig-neutral locomotion is my current anim? Unknown model or a
          // non-movement clip (a gesture) -> Other; the receiver plays the dressed rig's idle for it.
@@ -890,7 +1351,38 @@ index a922d46..a375f77 100644
          public static Byte ClassifyLoco(UInt16 model, UInt16 anim)
          {
              Int32 idx = RigForModel(model);
-@@ -165,6 +236,7 @@ namespace Memoria.Netsync
+             if (idx < 0)
+                 return LocoOther;
+             Rig rig = Rigs[idx];
+             if (anim == rig.Idle) return LocoIdle;
+             if (anim == rig.Walk) return LocoWalk;
+             if (anim == rig.Run) return LocoRun;
+             if (anim == rig.TurnL) return LocoTurnL;
+             if (anim == rig.TurnR) return LocoTurnR;
+             return LocoOther;
+         }
+ 
+         // RECEIVER side: the dressed rig's clip for a wire locomotion value (Other -> idle).
+         public static UInt16 LocoAnim(Int32 rigIdx, Byte loco)
+         {
+             if (rigIdx < 0 || rigIdx >= Rigs.Length)
+                 return 0;
+             Rig rig = Rigs[rigIdx];
+             switch (loco)
+             {
+                 case LocoWalk: return rig.Walk;
+                 case LocoRun: return rig.Run;
+                 case LocoTurnL: return rig.TurnL;
+                 case LocoTurnR: return rig.TurnR;
+                 default: return rig.Idle;
+             }
+         }
+ 
+         // The model the PEER's ghost should wear on MY screen, per GhostAs. 0 = no dressing (wire
+         // model). "auto" = the party member of my first GuestSlots bit -- the character the guest
+         // commands in battle is the character they appear as on the field.
+         // [ff9mapkit netsync s139] THE PRE-s139 RULE, kept for the CLIENT role (s139 is host-side: a guest's dress of the host's
+         // ghost is unchanged) -- now the pure ResolveDressS138 over the live party read. Byte for byte the s138 answer for EVERY
          // GhostAs value: the party path AND the named path cap at MainRigCount (== the old Rigs.Length, 8), so the new name
          // `moogle` dresses nothing here, exactly as on s138 (owner D2: "the host will never be a moogle"). The mode is checked
          // FIRST and the party read only for `auto`, as s138 did: an idle co-op client pays nothing on this path.
@@ -898,7 +1390,27 @@ index a922d46..a375f77 100644
          public static UInt16 ResolveDress(Int32 guestSlots, out Int32 rigIdx)
          {
              rigIdx = -1;
-@@ -192,10 +264,12 @@ namespace Memoria.Netsync
+             if (!Enabled)
+                 return 0;
+             try
+             {
+                 String mode = DressMode(GhostAs);
+                 if (DressModeOff(mode))
+                     return 0;
+                 return ResolveDressS138(mode, guestSlots, mode == "auto" ? LiveSlotChars(0) : null, out rigIdx);
+             }
+             catch
+             {
+                 rigIdx = -1;
+                 return 0;
+             }
+         }
+ 
+         // ================================================================================================================================
+         // [ff9mapkit netsync s139] THE HOST RULE (studies/battle-coop/R3-DESIGN.md 3.4.3 as amended by R3-FIELD-MODEL-AUDIT.md 2.2:
+         // amendments 3-7 and the owner's two decisions, 2026-10-17). Every rule here is PURE (its inputs are parameters; the live
+         // party comes in through LiveSlotChars), pinned by the selftest rows in NetSyncClient.DressSelfTest and twinned in the repo
+         // harness (tools/harness/battlewire.py) with the same parameters.
          //   ResolveAuto(mask, moogleWhenEmpty, slotChar) -- "auto": the guest's ghost wears the party member it puppets:
          //     1. mask == 0 (a SPECTATING guest: GuestSlots 0) -> the MOOGLE (220, charId 0xFF) when moogleWhenEmpty (OWNER D2: "moogle.
          //        2 zidanes just looks weird, and the host will never be a moogle."); undressed (0) without it -- a client;
@@ -915,7 +1427,12 @@ index a922d46..a375f77 100644
          //     3. every named slot empty -> the moogle when moogleWhenEmpty, else 0.
          //   moogleWhenEmpty = MoogleWhenEmpty(role, IsSelfTestRole): host OR the selftest role, written POSITIVELY and read at CALL
          //     time (the selftest branch runs for any role but host / client: `role != "client"` would hand a typo'd Role=guest the moogle).
-@@ -208,7 +282,10 @@ namespace Memoria.Netsync
+         //   GhostGuard(dress, wire) -- the host dresses only a PLAIN ZIDANE (98: an s117 guest) or an ALREADY-DRESSED wire body (an s140
+         //     guest); any other wire body (a Steiner-led guest, 532 ZDD) shows as it is. OWNER D1 (Option A): an opted-out SelfDress=0
+         //     guest sends 98 exactly as an s117 guest does, so the host KEEPS dressing it -- the host's GhostAs is the one knob for both
+         //     screens (empty it to make both Zidane); the screens agree whenever the guest dresses or wears a non-Zidane body.
+         //   GhostAnim -- a dressed ghost on a DIFFERENT body plays the dressed rig's loco clip for the wire's loco byte; a ghost on the
+         //     wire's OWN body (undressed, or an s140 guest already wearing the dress) plays the RAW wire anim, so the guest's gestures and
          //     break clips (Vivi's 912) are never flattened to idle.
          //   Section 8 (SectionDress, the host's type-5 state frame, after section 7): [model u16 LE][charId u8], ALWAYS 3 bytes on every
          //     host frame -- no dress 00 00 FF, the moogle DC 00 FF, a main [model][0..7] (charId 0xFF unless a main is dressed; the guest,
@@ -927,7 +1444,59 @@ index a922d46..a375f77 100644
          //     one, and "section absent" (an old host) must stay distinct from "model 0". A reader refuses fewer than 3 bytes and reads the
          //     first 3 of a longer body (the forward rule). An OLD guest skips it by id and length: ApplyStoryTo applies id 0 only,
          //     ParseSections consumes 1-3 only, TryReadSection returns the first match of the id asked -- NetSyncState.cs and
-@@ -268,12 +345,19 @@ namespace Memoria.Netsync
+         //     NetSyncParty.cs are untouched since s103, so an s117 laptop runs byte-identical walkers. The wire stays v14.
+         internal const Byte SectionDress = 8;           // NetSyncState's ids are 0 and 4-7, NetSyncParty's 1-3: 8 is free
+         internal const Int32 DressBodyLen = 3;
+ 
+         // The dress mode a GhostAs value names: trimmed, lower-case; "", "off" and "0" = no dressing.
+         internal static String DressMode(String ghostAs)
+         {
+             return (ghostAs ?? "").Trim().ToLowerInvariant();
+         }
+ 
+         internal static Boolean DressModeOff(String mode)
+         {
+             return mode == null || mode.Length == 0 || mode == "off" || mode == "0";
+         }
+ 
+         // Who may wear the moogle for an empty (or unnamed) puppet: the host and the selftest role, nobody else (a client; a
+         // typo'd role that runs the selftest branch without being the selftest role).
+         internal static Boolean MoogleWhenEmpty(String role, Boolean selfTestRole)
+         {
+             return role == "host" || selfTestRole;
+         }
+ 
+         // The live party read the dress rules take: slot -> its CharacterId (raw FF9.party.member[slot].Index, the source
+         // `netsync.dress.party` publishes -- never NetSyncParty.Slots, where the selftest mirror seats its BENCH stand-in), -1 = an
+         // EMPTY slot. `emptyMask` (the selftest `selfdress empty` lever; 0 = none) reads its slots as empty. Never throws: a slot
+         // whose read throws reads SlotUnreadable (-2, as `netsync.dress.party` publishes it) -- never an empty seat.
+         internal const Int32 SlotUnreadable = -2;       // [ff9mapkit netsync s139] a slot whose read threw (or no party read)
+ 
+         internal static Int32[] LiveSlotChars(Int32 emptyMask)
+         {
+             Int32[] chars = { -1, -1, -1, -1 };
+             for (Int32 slot = 0; slot < 4; slot++)
+             {
+                 if ((emptyMask & (1 << slot)) != 0)
+                     continue;
+                 try
+                 {
+                     PLAYER member = FF9StateSystem.Common.FF9.party.member[slot];
+                     chars[slot] = member == null ? -1 : (Int32)member.Index;
+                 }
+                 catch
+                 {
+                     chars[slot] = SlotUnreadable;
+                 }
+             }
+             return chars;
+         }
+ 
+         // A slot's CharacterId off a party read; SlotUnreadable when there is no read (null) or no such slot.
+         private static Int32 SlotCharOf(Int32[] slotChar, Int32 slot)
+         {
+             return slotChar != null && slot >= 0 && slot < slotChar.Length ? slotChar[slot] : SlotUnreadable;
+         }
  
          public static UInt16 ResolveAuto(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx)
          {
@@ -951,7 +1520,14 @@ index a922d46..a375f77 100644
          {
              rigIdx = -1;
              mask &= 0x0F;                                // party slots 0-3 only
-@@ -288,10 +372,11 @@ namespace Memoria.Netsync
+             if (mask != 0)
+             {
+                 for (Int32 slot = 0; slot < 4; slot++)
+                 {
+                     if ((mask & (1 << slot)) == 0)
+                         continue;
+                     Int32 charId = SlotCharOf(slotChar, slot);
+                     if (charId == SlotUnreadable)
                          return 0;                        // a read that threw: undressed, NEVER the moogle
                      if (charId < 0)
                          continue;                        // an EMPTY named slot: the next named one
@@ -967,7 +1543,12 @@ index a922d46..a375f77 100644
                  }
              }
              // mask 0 (OWNER D2: a spectating guest) or every named slot empty
-@@ -304,6 +389,8 @@ namespace Memoria.Netsync
+             if (!moogleWhenEmpty)
+                 return 0;
+             rigIdx = MoogleRig;
+             return MoogleModel;
+         }
+ 
          // The named path: a NameToRig name whose row is below `cap` -> its row; anything else -> 0. The s139 host rule passes
          // Rigs.Length (`GhostAs = moogle` dresses the host's ghost of its guest); the s138 rule passes MainRigCount (a client, and the
          // `rule s138` lever: `moogle` dresses nothing, exactly as on s138 -- the host is never a moogle).
@@ -976,7 +1557,28 @@ index a922d46..a375f77 100644
          internal static UInt16 ResolveNamed(String mode, Int32 cap, out Int32 rigIdx)
          {
              rigIdx = -1;
-@@ -332,6 +419,8 @@ namespace Memoria.Netsync
+             Int32 rig;
+             if (mode == null || !NameToRig.TryGetValue(mode, out rig))
+                 return 0;                                // unknown name -> no dressing
+             if (rig < 0 || rig >= cap || rig >= Rigs.Length)
+                 return 0;
+             rigIdx = rig;
+             return Rigs[rig].Model;
+         }
+ 
+         // THE s139 RULE: GhostAs "" / off / 0 -> 0; "auto" -> ResolveAuto; a name -> ResolveNamed. Guard-free (GhostGuard is the
+         // caller's: section 8 carries the dress itself).
+         public static UInt16 ResolveDressRule(String ghostAs, Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx)
+         {
+             rigIdx = -1;
+             String mode = DressMode(ghostAs);
+             if (DressModeOff(mode))
+                 return 0;
+             if (mode == "auto")
+                 return ResolveAuto(mask, moogleWhenEmpty, slotChar, out rigIdx);
+             return ResolveNamed(mode, Rigs.Length, out rigIdx);
+         }
+ 
          // THE s138 RULE (a client's dress; the selftest's `selfdress rule s138` calibration lever): "auto" = the FIRST named bit,
          // no skip, no moogle -- an empty first named slot or a member 8+ -> 0; a name -> ResolveNamed capped at the mains (no
          // moogle by name either: byte for byte s138, whose table had no moogle row).
@@ -985,7 +1587,37 @@ index a922d46..a375f77 100644
          public static UInt16 ResolveDressS138(String ghostAs, Int32 mask, Int32[] slotChar, out Int32 rigIdx)
          {
              rigIdx = -1;
-@@ -369,9 +458,11 @@ namespace Memoria.Netsync
+             String mode = DressMode(ghostAs);
+             if (DressModeOff(mode))
+                 return 0;
+             if (mode != "auto")
+                 return ResolveNamed(mode, MainRigCount, out rigIdx);
+             if (mask == 0)
+                 return 0;
+             Int32 slot = 0;
+             while (slot < 4 && (mask & (1 << slot)) == 0)
+                 slot++;
+             if (slot >= 4)
+                 return 0;
+             Int32 charId = SlotCharOf(slotChar, slot);
+             if (charId < 0 || charId >= MainRigCount)
+                 return 0;
+             rigIdx = charId;
+             return Rigs[charId].Model;
+         }
+ 
+         // The host's dress guard: keep the dress on a plain-Zidane (98) or already-dressed wire body, else show the wire body (0).
+         public static UInt16 GhostGuard(UInt16 dressModel, UInt16 wireModel)
+         {
+             if (dressModel == 0)
+                 return 0;
+             return wireModel == PlainZidaneModel || wireModel == dressModel ? dressModel : (UInt16)0;
+         }
+ 
+         // The anim a ghost plays: the dressed rig's loco clip on a body other than the wire's, else the raw wire anim.
+         public static UInt16 GhostAnim(UInt16 dressModel, Int32 dressRig, UInt16 wireModel, Byte wireLoco, UInt16 wireAnim)
+         {
+             return dressModel != 0 && dressModel != wireModel ? LocoAnim(dressRig, wireLoco) : wireAnim;
          }
  
          // Section 8's charId for a dress: the row for a MAIN (0-7), else 0xFF (the moogle, no dress).
@@ -998,7 +1630,27 @@ index a922d46..a375f77 100644
          }
  
          // Section 8's body: [model u16 LE][charId u8] -- (192, 4) = C0 00 04, (220, 0xFF) = DC 00 FF, (0, 0xFF) = 00 00 FF.
-@@ -399,7 +490,9 @@ namespace Memoria.Netsync
+         public static Byte[] DressSectionBody(UInt16 model, Byte charId)
+         {
+             return new Byte[] { (Byte)(model & 0xFF), (Byte)((model >> 8) & 0xFF), charId };
+         }
+ 
+         // Section 8's reader: false for a null or truncated (< 3 B) body; a longer body reads its first 3 bytes (the forward rule).
+         public static Boolean TryParseDressSection(Byte[] body, out UInt16 model, out Byte charId)
+         {
+             model = 0;
+             charId = CharNone;
+             if (body == null || body.Length < DressBodyLen)
+                 return false;
+             model = (UInt16)(body[0] | (body[1] << 8));
+             charId = body[2];
+             return true;
+         }
+ 
+         // `netsync.dress.rig_idle_frames` (audit amendment 7, D4): each rig row's IDLE clip frame count, MEASURED by the engine's own
+         // formula (EventEngineUtils.GetCharAnimFrame: round(length * frameRate) + 1) on the clip loaded THE ANIMATIONFACTORY WAY
+         // (AddAnimWithAnimatioName's path: "Animations/" + FolderOf(name) + "/" + name through GetRenameAnimationPath, then
+         // AssetManager.Load) -- the asset a body plays, with no GameObject needed (GetCharAnimFrame answers -1 for a clip not on
          // the GO, and the ghost loads only its worn model's folder). -1 = not measured yet, or the row's clip did not resolve or load.
          // Measured ONCE per process, by the selftest proof block (the selftest role only): the bench judges it against the oracle the
          // kit reads offline, never the engine's answer alone. Main thread.
@@ -2738,10 +3390,10 @@ index e69de29..a964da3 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index e3431ff..4c8657b 100644
+index 2060ee5..8afb9c8 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1409,6 +1409,7 @@
+@@ -1400,6 +1400,7 @@
      <Compile Include="Memoria\Netsync\NetSyncDiorama.Replay.cs" />
      <Compile Include="Memoria\Netsync\NetSyncField.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDialog.cs" />
@@ -2779,10 +3431,10 @@ index 434637a..5ce7497 100644
 +    public UInt16 netJumpSrc;
  }
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 3194e72..cd31a5a 100644
+index 8ab0522..6743a64 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -1022,6 +1022,8 @@ public partial class EventEngine
+@@ -1041,6 +1041,8 @@ public partial class EventEngine
                  if (this.gMode == 3 && this._context.controlUID != this.gExec.uid)
                      SmoothFrameUpdater_World.Skip = 1;
                  this._context.controlUID = this.gExec.uid;
@@ -2791,7 +3443,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.UCOFF: // 0x2D, "DisableMove", "Disable the player's movement control"
-@@ -1069,6 +1071,8 @@ public partial class EventEngine
+@@ -1088,6 +1090,8 @@ public partial class EventEngine
                  po.eye = (Int16)(-4 * this.getv1()); // arg2: head's height
                  if (this.gMode == 1)
                  {
@@ -2800,7 +3452,7 @@ index 3194e72..cd31a5a 100644
                      String str = FF9BattleDB.GEO.GetValue(po.model);
  
                      po.go = ModelFactory.CreateModel(str, false, true, Configuration.Graphics.ElementsSmoothTexture);
-@@ -1080,6 +1084,8 @@ public partial class EventEngine
+@@ -1099,6 +1103,8 @@ public partial class EventEngine
                      }
                      if (po.go != null)
                      {
@@ -2809,7 +3461,7 @@ index 3194e72..cd31a5a 100644
                          Int32 length = 0;
                          foreach (UnityEngine.Object child in po.go.transform)
                              if (child.name.Contains("mesh"))
-@@ -1155,18 +1161,24 @@ public partial class EventEngine
+@@ -1174,18 +1180,24 @@ public partial class EventEngine
                      else if (actor.idle == 816)
                          this._geoTexAnim.geoTexAnimPlay(2);
                  }
@@ -2834,7 +3486,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.DIRE: // 0x36, "TurnInstant", "Make the character face an angle"
-@@ -1324,11 +1336,14 @@ public partial class EventEngine
+@@ -1333,11 +1345,14 @@ public partial class EventEngine
                          anim = 973;
                  }
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue(anim));
@@ -2850,7 +3502,7 @@ index 3194e72..cd31a5a 100644
                      if (effMapNo == 307 && actor.uid == 13 && anim == 10328) // Ice Cavern/Ice Path, Dagger, Cold_Sleep
                      {
                          this._geoTexAnim = actor.go.GetComponent<GeoTexAnim>();
-@@ -1653,6 +1668,8 @@ public partial class EventEngine
+@@ -1663,6 +1678,8 @@ public partial class EventEngine
              {
                  actor.sleep = (UInt16)this.getv2(); // arg1: animation ID
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.sleep));
@@ -2859,7 +3511,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.MROT: // 0x55, "SetWalkTurnSpeed", "Change the turn speed of the object when it walks or runs (default is 16).."
-@@ -1942,12 +1959,16 @@ public partial class EventEngine
+@@ -1952,12 +1969,16 @@ public partial class EventEngine
              {
                  actor.turnl = (UInt16)this.getv2(); // arg1: animation ID
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.turnl));
@@ -2876,7 +3528,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.CHOOSEPARAM: // 0x7C, "EnableDialogChoices", "Define choices availability in dialogs using the [INIT_MULTICHOICE] text opcode"
-@@ -2076,6 +2097,8 @@ public partial class EventEngine
+@@ -2089,6 +2110,8 @@ public partial class EventEngine
                  actor.jump0 = (Byte)this.getv1(); // arg2: unknown
                  actor.jump1 = (Byte)this.getv1(); // arg3: unknown
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.jump));
@@ -2885,7 +3537,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.JUMP3: // 0xDC, "Jump", "Perform a jumping animation. Must be used after a SetupJump call."
-@@ -2098,6 +2121,8 @@ public partial class EventEngine
+@@ -2111,6 +2134,8 @@ public partial class EventEngine
                  actor.inFrame = (Byte)0;
                  actor.outFrame = (Byte)((UInt32)actor.jump0 - 1U);
                  this.ExecAnim(actor, (Int32)actor.jump);
@@ -2894,7 +3546,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.POSTJUMP: // 0x9D, "RunLandAnimation", "Make the character play its landing animation (inverted jumping animation)."
-@@ -2107,6 +2132,8 @@ public partial class EventEngine
+@@ -2120,6 +2145,8 @@ public partial class EventEngine
                  actor.inFrame = (Byte)((UInt32)actor.jump1 + 1U);
                  actor.outFrame = Byte.MaxValue;
                  this.ExecAnim(actor, (Int32)actor.jump);
@@ -2903,7 +3555,7 @@ index 3194e72..cd31a5a 100644
                  return 0;
              }
              case EBin.event_code_binary.DRET: // 0x97, "ReturnEntryFunctions", "Make all the currently executed functions return for a given entry"
-@@ -2950,6 +2977,8 @@ public partial class EventEngine
+@@ -2958,6 +2985,8 @@ public partial class EventEngine
                  actor.inFrame = actor.jump0;
                  actor.outFrame = actor.jump1;
                  this.ExecAnim(actor, (Int32)actor.jump);
@@ -2912,7 +3564,7 @@ index 3194e72..cd31a5a 100644
                  actor.aspeed = (Byte)(((Int32)actor.outFrame - (Int32)actor.inFrame << 4) / steps);
                  if (this.gMode == 1 && (Int32)po.model != (Int32)UInt16.MaxValue)
                  {
-@@ -3214,6 +3243,8 @@ public partial class EventEngine
+@@ -3222,6 +3251,8 @@ public partial class EventEngine
                      case 6: actor.jump = anim; break;
                  }
                  AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)anim));
@@ -2941,7 +3593,7 @@ index ee41271..e51fe35 100644
                  this.eBin.getv();
                  this.eBin.getv();
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
-index 4f34f36..940ce98 100644
+index 53de794..110077d 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
 @@ -25,6 +25,8 @@ public partial class EventEngine

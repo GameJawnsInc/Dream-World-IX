@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/Dialog/Dialog.cs b/Assembly-CSharp/Global/Dialog/Dialog.cs
-index db51951..2cc4c66 100644
+index 78ebe27..5c0db05 100644
 --- a/Assembly-CSharp/Global/Dialog/Dialog.cs
 +++ b/Assembly-CSharp/Global/Dialog/Dialog.cs
 @@ -186,6 +186,19 @@ public class Dialog : MonoBehaviour
@@ -48,10 +48,10 @@ index db51951..2cc4c66 100644
          else if (this.HasChoices && this.defaultChoice >= 0 && (this.currentState == Dialog.State.OpenAnimation || this.currentState == Dialog.State.TextAnimation))
          {
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index bdeb2ef..fec483e 100644
+index 7c9732e..68312c8 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -822,6 +822,17 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -821,6 +821,17 @@ public class UIKeyTrigger : MonoBehaviour
          if (activeButton == null)
              activeButton = UICamera.selectedObject;
  
@@ -70,7 +70,7 @@ index bdeb2ef..fec483e 100644
          foreach (String key in Configuration.Control.DialogProgressButtons)
              if (key.TryEnumParse<Control>(out Control ctrl))
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 7dc57af..6eeac1c 100644
+index c333bc7..77d737f 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -68,6 +68,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -81,7 +81,7 @@ index 7dc57af..6eeac1c 100644
      private String _entranceText = "";       // [ff9mapkit] optional arrival entrance for the warp (blank = leave FieldEntrance as-is)
      private String _scenarioText = "";       // [ff9mapkit] optional ScenarioCounter to set before the warp (blank = leave as-is) -- seed a story beat to reach a story-gated fork
      private String _fieldFilter = "";        // [ff9mapkit] Go tab: substring filter for the registered-fields list (a verbatim fork can register ~500)
-@@ -762,6 +763,34 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -869,6 +870,34 @@ public class Ff9mkDebugMenu : MonoBehaviour
              if (GUILayout.Button(l1On ? "Host-event flag: ON (co-locate)" : "Toggle host-event flag", l1On ? _tabOn : _button))
                  Memoria.Netsync.NetSyncClient.DebugHostEventFlag = (Byte)(l1On ? 0 : 1);
              GUILayout.Label("Simulates the host in a dialogue scene: snaps to the mirror + freezes; toggle off to release.", _hint);
@@ -116,7 +116,7 @@ index 7dc57af..6eeac1c 100644
          }
  
          Section("Registered fields");
-@@ -2504,6 +2533,33 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -2733,6 +2762,33 @@ public class Ff9mkDebugMenu : MonoBehaviour
          return list;
      }
  

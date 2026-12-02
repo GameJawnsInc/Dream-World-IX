@@ -19,7 +19,7 @@ index d848419..d67dc34 100644
      <Compile Include="Memoria\World\WorldPlace.cs" />
      <Compile Include="Memoria\World\WorldSoundPlayer.cs" />
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 336f1c1..6b89475 100644
+index 7f498a9a..e1650b4d 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 @@ -445,6 +445,45 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
@@ -70,7 +70,7 @@ index 336f1c1..6b89475 100644
          //if (this._context.activeObj.next == null)
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 new file mode 100644
-index e69de29..0f586da 100644
+index 00000000..754f7864
 --- /dev/null
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -0,0 +1,2453 @@
@@ -2528,10 +2528,10 @@ index e69de29..0f586da 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 5b99ae4..83b1ac7 100644
+index b8091950..eb9103ef 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -156,6 +156,23 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -155,6 +155,23 @@ public class UIKeyTrigger : MonoBehaviour
              AccelerateKeyNavigation();
              if (HandleMenuControlKeyPressCustomInput())
                  return;

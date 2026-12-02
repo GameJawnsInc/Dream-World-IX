@@ -978,7 +978,7 @@ index 4461a8e..323a7e2 100644
  
          // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 7433a39..84affd8 100644
+index adc5232..20817ee 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -369,6 +369,14 @@ namespace Memoria.Harness

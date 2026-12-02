@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index 601b8e3..c787730 100644
+index 796440b..b7f2c6a 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -65,6 +65,15 @@ public class EventCollision
+@@ -73,6 +73,15 @@ public class EventCollision
                  // window still advances (that path never reaches here). Fail-safe vanilla.
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                  {
@@ -19,7 +19,7 @@ index 601b8e3..c787730 100644
                      return false;
                  }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 7ee464c..e7aed96 100644
+index c4d040a..918af6e 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -331,6 +331,18 @@ namespace Memoria.Harness
@@ -471,10 +471,10 @@ index 4fceca2..abfc303 100644
  
          // THE STALE-COPY LAW's one undo. Idempotent; never throws. why == null = quiet (the caller logs).
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index d75e419..35e200a 100644
+index 13d565d..09124ef 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1411,6 +1411,9 @@
+@@ -1402,6 +1402,9 @@
      <Compile Include="Memoria\Netsync\NetSyncField.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDialog.cs" />
      <Compile Include="Memoria\Netsync\NetSyncSelfDress.cs" /> <!-- [ff9mapkit netsync s140] the guest dresses itself -->
@@ -2749,7 +2749,7 @@ index 597c839..0ee3c1c 100644
          {
              case VariableType.SBit:
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
-index 570e470..647ce5a 100644
+index 4945700..300e839 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
 @@ -16,6 +16,10 @@ public partial class EventEngine

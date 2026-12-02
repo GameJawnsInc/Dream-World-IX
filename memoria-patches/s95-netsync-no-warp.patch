@@ -826,10 +826,10 @@ index dd76b53..cdb8553 100644
      //                              flinch bit, raw post-application HP/MP for target+caster, and a seq
      //                              horizon that gates stale type-1 samples. FIFO like type 2 (multi-
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index d115ca9..4260e78 100644
+index 0dcca3b..6b43b30 100644
 --- a/Assembly-CSharp/Global/Event/EventCollision.cs
 +++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -76,7 +76,7 @@ public class EventCollision
+@@ -84,7 +84,7 @@ public class EventCollision
                  }
                  if (instance.Request(obj, 1, 3, false))
                  {
@@ -838,7 +838,7 @@ index d115ca9..4260e78 100644
                      EventCollision.ClearPathFinding(po);
                      return true;
                  }
-@@ -117,7 +117,7 @@ public class EventCollision
+@@ -125,7 +125,7 @@ public class EventCollision
                      }
                      if (instance.Request(obj, 1, 3, false))
                      {
@@ -848,7 +848,7 @@ index d115ca9..4260e78 100644
                          return true;
                      }
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index ddb372a..9938019 100644
+index 505a7db..e1adad0 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 @@ -872,12 +872,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
@@ -869,7 +869,7 @@ index ddb372a..9938019 100644
              // [ff9mapkit netsync F3] the DIALOGUE L2 bench: fabricate a TypeDialog advance/choice frame for
              // the FRONTMOST open window and run the SAME apply path the live guest uses (codec proof + force).
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 1aa61ee..cfb45bf 100644
+index d341e50..43ca841 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -1015,7 +1015,8 @@ namespace Memoria.Harness

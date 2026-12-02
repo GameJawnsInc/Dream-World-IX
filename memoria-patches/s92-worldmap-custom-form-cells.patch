@@ -114,10 +114,10 @@ index 6a5438d..3f97214 100644
  
      private IEnumerator LoadBlockAsync(Int32 disc, WMBlock block)
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index a8702c8..0eb815a 100644
+index 5c97ea3..611927c 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -9036,6 +9036,9 @@ public static class ff9
+@@ -9205,6 +9205,9 @@ public static class ff9
              ff9.mw_worldSetFormBit(16, 14);
              ff9.mw_worldSetFormBit(9, 17);
          }

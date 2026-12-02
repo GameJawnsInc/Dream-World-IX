@@ -485,7 +485,7 @@ index ccf3368..5ddf924 100644
          public static void DrawGUI()
          {
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 543e4f1..04d79a0 100644
+index cee2d00..2d3c7e9 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -123,6 +123,11 @@ namespace Memoria.Harness

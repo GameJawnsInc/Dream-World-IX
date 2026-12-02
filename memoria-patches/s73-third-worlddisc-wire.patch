@@ -1,8 +1,7 @@
 diff --git a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-index 0853114..7ba2451 100644
 --- a/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
 +++ b/Assembly-CSharp/Memoria/World/WorldDiscSpike.cs
-@@ -26,12 +26,63 @@ namespace Memoria.World
+@@ -26,12 +26,63 @@
          public const Single BlockSize = 64f;  // one cell edge in world units (OnInitialize: 16384 * 0.00390625f)
  
          /// <summary>
@@ -70,10 +69,9 @@ index 0853114..7ba2451 100644
          /// Build a complete synthetic block grid and return its root. Caller assigns it to WMWorld.WorldDisc.
          /// </summary>
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-index 7593870..5721869 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 +++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
-@@ -109,7 +109,10 @@ public class WMWorld : Singleton<WMWorld>
+@@ -109,7 +109,10 @@
          // Block31/115/219, ResetBlockForms and ff9.cs's grid lookups silently address the wrong one. The real
          // WorldDisc is left alone rather than deactivated -- its blocks are never LoadBlock'd so they render
          // nothing, and disabling a hierarchy WMWorld may itself live under would be fatal.

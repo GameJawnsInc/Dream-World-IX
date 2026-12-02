@@ -900,10 +900,10 @@ index 0087002..3f50bd7 100644
                  _replayVerdict = v;
                  if (v != NetSyncEnd.ArmGo)
 diff --git a/Assembly-CSharp/Global/battle/battle.cs b/Assembly-CSharp/Global/battle/battle.cs
-index 4110a65..4878296 100644
+index c72f811..23ab465 100644
 --- a/Assembly-CSharp/Global/battle/battle.cs
 +++ b/Assembly-CSharp/Global/battle/battle.cs
-@@ -450,6 +450,10 @@ public static class battle
+@@ -449,6 +449,10 @@ public static class battle
                      sys.btl_flag |= battle.BTL_CONTI_FLD_SONG;
                  sys.btl_result = FF9StateGlobal.BTL_RESULT_ESCAPE;
                  btlsys.btl_phase = FF9StateBattleSystem.PHASE_CLOSE;
@@ -915,7 +915,7 @@ index 4110a65..4878296 100644
                  if (overloadedMethod != null)
                  {
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 0f91f77..71cdb63 100644
+index 048d6b4..d1c1219 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -155,6 +155,12 @@ namespace Memoria.Harness

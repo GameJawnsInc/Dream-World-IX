@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index a214d6d..7433a39 100644
+index 5f84f5e..adc5232 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -364,6 +364,11 @@ namespace Memoria.Harness

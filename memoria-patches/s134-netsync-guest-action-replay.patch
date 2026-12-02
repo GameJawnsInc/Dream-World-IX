@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 5c98bc4..e3431ff 100644
+index c41842f..2060ee5 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1406,6 +1406,7 @@
+@@ -1397,6 +1397,7 @@
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
      <Compile Include="Memoria\Netsync\NetSyncDiorama.cs" />
@@ -11,10 +11,10 @@ index 5c98bc4..e3431ff 100644
      <Compile Include="Memoria\Netsync\NetSyncDialog.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
 diff --git a/Assembly-CSharp/FF9/btl_util.cs b/Assembly-CSharp/FF9/btl_util.cs
-index 97ef0c0..477d52b 100644
+index 70b614a..4a4ca49 100644
 --- a/Assembly-CSharp/FF9/btl_util.cs
 +++ b/Assembly-CSharp/FF9/btl_util.cs
-@@ -148,7 +148,9 @@ namespace FF9
+@@ -79,7 +79,9 @@ namespace FF9
  
          public static Boolean IsBtlTargetOfCommand(BTL_DATA btl)
          {
@@ -25,7 +25,7 @@ index 97ef0c0..477d52b 100644
          }
  
          public static Boolean IsBtlTargetOfCommand(BTL_DATA btl, out List<CMD_DATA> cmdList)
-@@ -159,12 +161,17 @@ namespace FF9
+@@ -90,12 +92,17 @@ namespace FF9
  
          public static Boolean IsBtlUsingCommand(BTL_DATA btl)
          {
@@ -44,7 +44,7 @@ index 97ef0c0..477d52b 100644
              return cmdUsed != null;
          }
  
-@@ -195,6 +202,10 @@ namespace FF9
+@@ -126,6 +133,10 @@ namespace FF9
                      if ((mode & BusyMode.QUEUED_MAGIC_CASTER) != 0 && (cmd.magic_caster_id & btl.btl_id) != 0)
                          return true;
                  }
@@ -56,10 +56,10 @@ index 97ef0c0..477d52b 100644
          }
  
 diff --git a/Assembly-CSharp/Global/btl_cmd.cs b/Assembly-CSharp/Global/btl_cmd.cs
-index f2e278c..3a70187 100644
+index c99d39a..5d8b769 100644
 --- a/Assembly-CSharp/Global/btl_cmd.cs
 +++ b/Assembly-CSharp/Global/btl_cmd.cs
-@@ -1540,6 +1540,11 @@ public class btl_cmd
+@@ -1528,6 +1528,11 @@ public class btl_cmd
  
      public static void ExecVfxCommand(BTL_DATA target, CMD_DATA cmd = null, BattleActionThread sfxThread = null)
      {
@@ -71,7 +71,7 @@ index f2e278c..3a70187 100644
          if (cmd == null)
              cmd = btl_util.getCurCmdPtr();
          if (cmd == null)
-@@ -1572,6 +1577,10 @@ public class btl_cmd
+@@ -1560,6 +1565,10 @@ public class btl_cmd
                  return;
              case BattleCommandId.SysTrans:
              {
@@ -83,7 +83,7 @@ index f2e278c..3a70187 100644
                  BattleCalculator v = new BattleCalculator(caster, target, command);
                  Boolean toTrance = btl_stat.CheckStatus(cmd.regist, BattleStatus.Trance);
 diff --git a/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs b/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
-index f312661..14b6fb5 100644
+index 47d6218..32a76b6 100644
 --- a/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
 +++ b/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
 @@ -34,6 +34,10 @@ namespace Memoria
@@ -212,7 +212,7 @@ index 3a5d8e6..94b6687 100644
      {
          String sequenceText = AssetManager.LoadString(seqPath, true);
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs b/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
-index f12dc16..8e4a5fd 100644
+index 448d7e1..acfa608 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
 @@ -31,7 +31,9 @@ public static class UnifiedBattleSequencer
@@ -250,7 +250,7 @@ index f12dc16..8e4a5fd 100644
                          if (SFXData.IsShortSpecialEffect(tmpSfx))
                              tmpBool = false;
                          else if (useCameraTarget)
-@@ -830,7 +838,11 @@ public static class UnifiedBattleSequencer
+@@ -825,7 +833,11 @@ public static class UnifiedBattleSequencer
                  case "PlayCamera":
                      if (cancel)
                          break;
@@ -263,7 +263,7 @@ index f12dc16..8e4a5fd 100644
                          break;
                      code.TryGetArgBoolean("Alternate", out tmpBool);
                      if (tmpBool && !SFX.ShouldPlayAlternateCamera(cmd))
-@@ -917,6 +929,8 @@ public static class UnifiedBattleSequencer
+@@ -912,6 +924,8 @@ public static class UnifiedBattleSequencer
                              break;
                          case SoundProfileType.Song:
                              SoundLib.PlaySong(tmpInt, tmpSingle, panning, pitch);
@@ -272,7 +272,7 @@ index f12dc16..8e4a5fd 100644
                              break;
                          case SoundProfileType.Sfx:
                              //SoundLib.PlaySfxSound(tmpInt, tmpSingle, panning, pitch);
-@@ -1059,7 +1073,7 @@ public static class UnifiedBattleSequencer
+@@ -1054,7 +1068,7 @@ public static class UnifiedBattleSequencer
                      break;
                  }
                  case "SetVariable":
@@ -282,7 +282,7 @@ index f12dc16..8e4a5fd 100644
                  case "SetupReflect":
                      if (cancel)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 6a1a76b..680b4f3 100644
+index 2ae7cd7..3bb6014 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -222,6 +222,14 @@ namespace Memoria.Harness

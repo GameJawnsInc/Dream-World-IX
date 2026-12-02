@@ -1,8 +1,6 @@
-diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index 1166af2..7e78bdf 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -1791,6 +1791,7 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1743,6 +1743,7 @@
                  FF9StateSystem.EventState.FieldEntrance = entr;  // arrive as if through a chosen door (blank = leave as-is)
              if (Int32.TryParse(_scenarioText, out Int32 scn) && scn >= 0)
                  FF9StateSystem.EventState.ScenarioCounter = scn; // seed a story beat for a story-gated fork
@@ -10,7 +8,7 @@ index 1166af2..7e78bdf 100644
              PersistenSingleton<EventEngine>.Instance.SetNextMap(mapNo);
              FF9StateSystem.World.FF9World.map.nextMode = 1;
              sys.attr |= 4096u;                                   // 0x1000 -> shutdown+Replace on the next world tick (with fade)
-@@ -2009,6 +2010,9 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1961,6 +1962,9 @@
              // entry logic sees it. (A fork that bakes its own [startup] scenario would re-overwrite this on entry.)
              if (_pendingWarpScenario >= 0)
                  FF9StateSystem.EventState.ScenarioCounter = _pendingWarpScenario;
@@ -20,7 +18,7 @@ index 1166af2..7e78bdf 100644
              // [ff9mapkit netsync F2] the debug-menu FIELD warp is a host transition too -- announce the
              // intent so a following guest warps in parallel (no-op unless role==host + socket). The debug
              // overworld warp (WorldWarp, mode 3) is deliberately NOT hooked -- world-map is frontier.
-@@ -2023,6 +2027,26 @@ public class Ff9mkDebugMenu : MonoBehaviour
+@@ -1975,6 +1979,26 @@
          }
      }
  

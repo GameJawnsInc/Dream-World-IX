@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 2ae4713..2f372b9 100644
+index 90b45a0..a69e556 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -695,6 +695,8 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -698,6 +698,8 @@ public class UIKeyTrigger : MonoBehaviour
                      sceneFromState.OnKeyMenu(activeButton);
                  else if (PersistenSingleton<UIManager>.Instance.IsMenuControlEnable && !Memoria.Netsync.NetSyncClient.IsMirroringStory) // co-op: a FOLLOWING guest has no menu [ff9mapkit netsync spectator-field]
                      sceneFromState.OnKeyMenu(activeButton);
@@ -250,7 +250,7 @@ index c2243a8..0cc54ed 100644
                      // selftest proves visitor-mode dressing solo: with GhostAs set, the mirror wears the
                      // dressed model and plays ITS rig's clips via the loco translation (walk beside it).
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 7788450..e6829a2 100644
+index 2cfbbe3..a4f960e 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -203,6 +203,11 @@ namespace Memoria.Harness

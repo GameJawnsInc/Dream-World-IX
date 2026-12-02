@@ -1,5 +1,4 @@
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
-index 1a45fbb..9fb7408 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 @@ -231,7 +231,10 @@ namespace Memoria

@@ -13,7 +13,7 @@ index d67dc34..bf132b8 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-index 24e5d0b..f6aff87 100644
+index 192b988b..b50b4d89 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 @@ -26,6 +26,7 @@ public class HonoluluFieldMain : HonoBehavior
@@ -26,7 +26,7 @@ index 24e5d0b..f6aff87 100644
      public override void HonoStart()
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 new file mode 100644
-index e69de29..a490fdb 100644
+index 00000000..373c4fb3
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 @@ -0,0 +1,652 @@
@@ -684,7 +684,7 @@ index e69de29..a490fdb 100644
 +}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
 new file mode 100644
-index e69de29..1882591 100644
+index 00000000..ae3f5ad4
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
 @@ -0,0 +1,315 @@
@@ -1005,7 +1005,7 @@ index e69de29..1882591 100644
 +}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
 new file mode 100644
-index e69de29..021eb8a 100644
+index 00000000..0324aa38
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
 @@ -0,0 +1,259 @@

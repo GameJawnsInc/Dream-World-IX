@@ -552,7 +552,7 @@ index e06aa17..3b4db84 100644
                          ServiceGhostLighting(ee);                // the tint tracks light-zone changes live
                      }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index d5f745d..4757354 100644
+index 55a21b8..2f9f192 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -2173,8 +2173,9 @@ namespace Memoria.Harness

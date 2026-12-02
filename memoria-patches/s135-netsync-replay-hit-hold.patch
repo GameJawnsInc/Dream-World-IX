@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs b/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
-index 8e4a5fd..340227f 100644
+index acfa608..bacf0e9 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
 +++ b/Assembly-CSharp/Memoria/Battle/SFX/UnifiedBattleSequencer.cs
-@@ -1029,6 +1029,10 @@ public static class UnifiedBattleSequencer
+@@ -1024,6 +1024,10 @@ public static class UnifiedBattleSequencer
                          {
                              if (!btl2dParam.TryGetValue(btl, out Btl2dParam figParam))
                                  continue;
@@ -14,7 +14,7 @@ index 8e4a5fd..340227f 100644
                              btl2dParam.Remove(btl);
                          }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 680b4f3..f9464d4 100644
+index 3bb6014..16eefb0 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -230,6 +230,14 @@ namespace Memoria.Harness

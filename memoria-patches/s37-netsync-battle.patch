@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index bf132b8..1ab99ae 100644
+index fa0a3ee6..2e031464 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1390,6 +1390,10 @@
+@@ -1381,6 +1381,10 @@
      <Compile Include="Memoria\Netsync\NetSyncClient.cs" />
      <Compile Include="Memoria\Netsync\NetSyncSocket.cs" />
      <Compile Include="Memoria\Netsync\NetSyncRelay.cs" />
@@ -32,7 +32,7 @@ index a66fb72..c2ae595 100644
              case flexible_varfunc.ITEM_FULL_COUNT:
                  _calcValue = ff9item.FF9Item_GetAnyCount((RegularItem)args[0]);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
-index 446ebf5..ee41271 100644
+index a923a63e..7f57f9ae 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
 @@ -12,7 +12,11 @@ public partial class EventEngine
@@ -49,10 +49,10 @@ index 446ebf5..ee41271 100644
              case EBin.op_binary.B_BAFRAME:
                  this.fieldmap.walkMesh.BGI_animGetFrame((UInt32)this.eBin.getv(), ref result);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index fbbd54a..03c6d18 100644
+index bba476cc..edc5cafb 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -655,6 +655,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -684,6 +684,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
                  noSave |= this._ff9.fldMapNo == 3001 && scCounterSvr == 12000 && mapIndexSvr == 0; // Ending/AC ("Kuja...  What you did was wrong...")
                  noSave |= this._ff9.fldMapNo == 2161 && scCounterSvr == 10000 && mapIndexSvr == 32; // L. Castle/Guest Room (Zidane awakes after Mount Gulug)
                  noSave |= this.gMode == 1 && Configuration.SaveFile.AutoSaveOnlyAtMoogle && !EventEngine.IsMoogleField(this._ff9.fldMapNo, scCounterSvr, mapIndexSvr);
@@ -60,7 +60,7 @@ index fbbd54a..03c6d18 100644
                  if (!noSave)
                  {
                      FF9StateSystem.Settings.UpdateTickTime();
-@@ -796,6 +797,9 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -870,6 +871,9 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
      public Boolean partychk(Int32 x)
      {
          CharacterId charId = this.chr2slot(x);
@@ -83,10 +83,10 @@ index f6aff87..39357e9 100644
          FF9StateSystem.Field.SetTwistAD(this.ee.GetTwistA(), this.ee.GetTwistD());
          ETb.InitMessage();
 diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs
-index 6870bd4..dc01275 100644
+index 43d8176f..b4b3115c 100644
 --- a/Assembly-CSharp/Global/SaveLoadUI.cs
 +++ b/Assembly-CSharp/Global/SaveLoadUI.cs
-@@ -173,6 +173,15 @@ public class SaveLoadUI : UIScene
+@@ -147,6 +147,15 @@ public class SaveLoadUI : UIScene
                  this.currentFile = go.GetComponent<ScrollItemKeyNavigation>().ID;
                  if (this.type == SaveLoadUI.SerializeType.Save)
                  {
@@ -103,7 +103,7 @@ index 6870bd4..dc01275 100644
                      if (this.isFileExistList[this.currentFile])
                      {
 diff --git a/Assembly-CSharp/Global/SettingsState.cs b/Assembly-CSharp/Global/SettingsState.cs
-index 4012bb5..e70679f 100644
+index f683c782..56227a42 100644
 --- a/Assembly-CSharp/Global/SettingsState.cs
 +++ b/Assembly-CSharp/Global/SettingsState.cs
 @@ -50,7 +50,8 @@ public class SettingsState : MonoBehaviour
@@ -117,10 +117,10 @@ index 4012bb5..e70679f 100644
      public Boolean IsMasterSkill => IsBoosterButtonActive[7];
      public Boolean IsAutoRotation => IsBoosterButtonActive[2];
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-index 83b1ac7..236f096 100644
+index eb9103ef..28c2f269 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 +++ b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
-@@ -173,6 +173,12 @@ public class UIKeyTrigger : MonoBehaviour
+@@ -172,6 +172,12 @@ public class UIKeyTrigger : MonoBehaviour
                  Ff9mkDebugMenu.Toggle();
                  return;
              }
@@ -134,10 +134,10 @@ index 83b1ac7..236f096 100644
              HandleDialogControlKeyPressCustomInput();
          }
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 008f394..756cd9f 100644
+index b4e27a1c..6393e5b7 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -782,7 +782,8 @@ public partial class BattleHUD : UIScene
+@@ -729,7 +729,8 @@ public partial class BattleHUD : UIScene
              return true;
  
          // Stops the ATB if any of these are true
@@ -147,7 +147,7 @@ index 008f394..756cd9f 100644
          //Boolean isEnemyActing = FF9StateSystem.Battle.FF9Battle.cur_cmd != null && FF9StateSystem.Battle.FF9Battle.cur_cmd.regist?.bi.player == 0;
          Boolean hasQueue = btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) != null;
  
-@@ -800,6 +801,11 @@ public partial class BattleHUD : UIScene
+@@ -747,6 +748,11 @@ public partial class BattleHUD : UIScene
          if ((Int64)FF9StateSystem.Settings.cfg.atb != 1L)
              return true;
  
@@ -159,7 +159,7 @@ index 008f394..756cd9f 100644
          if (_hidingHud)
              return CurrentPlayerIndex == -1 || _currentButtonGroup == CommandGroupButton || _currentButtonGroup == String.Empty;
  
-@@ -876,7 +882,8 @@ public partial class BattleHUD : UIScene
+@@ -823,7 +829,8 @@ public partial class BattleHUD : UIScene
              for (Int32 i = 0; i < ReadyQueue.Count; i++)
              {
                  Int32 current = ReadyQueue[i];
@@ -170,7 +170,7 @@ index 008f394..756cd9f 100644
                      if (ReadyQueue.IndexOf(current) > 0)
                      {
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-index b960288..2aba760 100644
+index 02ae22d4..fbe95901 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
 @@ -422,7 +422,8 @@ public partial class BattleHUD : UIScene
@@ -184,10 +184,10 @@ index b960288..2aba760 100644
                              if (i > 0)
                              {
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index ccc178b..70840c1 100644
+index ec0c876e..010881ce 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-@@ -289,7 +289,8 @@ public partial class BattleHUD : UIScene
+@@ -285,7 +285,8 @@ public partial class BattleHUD : UIScene
              Int32 playerId = 0;
              while (1 << playerId != switchBtlId)
                  ++playerId;
@@ -197,7 +197,7 @@ index ccc178b..70840c1 100644
              switchBtlId = -1;
          }
  
-@@ -309,7 +310,8 @@ public partial class BattleHUD : UIScene
+@@ -305,7 +306,8 @@ public partial class BattleHUD : UIScene
          for (Int32 index = 0; index < ReadyQueue.Count; ++index)
          {
              Int32 current = ReadyQueue[index];
@@ -207,7 +207,7 @@ index ccc178b..70840c1 100644
                  continue;
  
              if (_isAutoAttack)
-@@ -616,6 +618,226 @@ public partial class BattleHUD : UIScene
+@@ -601,6 +603,226 @@ public partial class BattleHUD : UIScene
          CurrentPlayerIndex = -1;
      }
  
@@ -435,10 +435,10 @@ index ccc178b..70840c1 100644
      {
          CMD_DATA testCommand = new CMD_DATA
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-index 1f20319..556e41a 100644
+index 44e70038..e58d2676 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-@@ -1281,6 +1281,8 @@ public partial class BattleHUD : UIScene
+@@ -1241,6 +1241,8 @@ public partial class BattleHUD : UIScene
  
      private void SwitchPlayer(Int32 playerId)
      {
@@ -449,7 +449,7 @@ index 1f20319..556e41a 100644
          CurrentPlayerIndex = playerId;
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 new file mode 100644
-index e69de29..cebd7da 100644
+index 00000000..36cd1198
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 @@ -0,0 +1,1276 @@
@@ -1730,7 +1730,7 @@ index e69de29..cebd7da 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index a490fdb..30c2ab3 100644
+index 373c4fb3..09ccd3d4 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 @@ -1,4 +1,5 @@
@@ -2384,7 +2384,7 @@ index a490fdb..30c2ab3 100644
              _ghostClip = null;
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
 new file mode 100644
-index e69de29..939d04a 100644
+index 00000000..3447f53f
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
 @@ -0,0 +1,362 @@
@@ -2751,7 +2751,7 @@ index e69de29..939d04a 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
-index 1882591..a8f68ac 100644
+index ae3f5ad4..21bb6fee 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs
 @@ -1,4 +1,5 @@
@@ -2941,7 +2941,7 @@ index 1882591..a8f68ac 100644
          }
  
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
-index 021eb8a..9bec6b2 100644
+index 0324aa38..64900d90 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs
 @@ -1,4 +1,5 @@
@@ -3456,7 +3456,7 @@ index 021eb8a..9bec6b2 100644
  }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
 new file mode 100644
-index e69de29..d31b0dc 100644
+index 00000000..ac3e1607
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
 @@ -0,0 +1,191 @@
@@ -3653,7 +3653,7 @@ index e69de29..d31b0dc 100644
 +}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
 new file mode 100644
-index e69de29..dbd89fb 100644
+index 00000000..46ca5a75
 --- /dev/null
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
 @@ -0,0 +1,152 @@

@@ -342,10 +342,10 @@ index 632ee1f..f95f2d4 100644
              }
              return true;
 diff --git a/Memoria.Prime/Log.cs b/Memoria.Prime/Log.cs
-index 00fe0b8..90250f0 100644
+index cef272f..36fcb4d 100644
 --- a/Memoria.Prime/Log.cs
 +++ b/Memoria.Prime/Log.cs
-@@ -136,7 +136,7 @@ namespace Memoria.Prime
+@@ -122,7 +122,7 @@ namespace Memoria.Prime
  
          private void WritePrefix(DateTime time, Char type, Int32 offset)
          {

@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
-index 4500fa9..fb13ff5 100644
+index 2180c8f2..62ff7210 100644
 --- a/Assembly-CSharp/Global/UI/UIManager.cs
 +++ b/Assembly-CSharp/Global/UI/UIManager.cs
 @@ -431,7 +431,7 @@ public class UIManager : PersistenSingleton<UIManager>
@@ -28,7 +28,7 @@ index 4500fa9..fb13ff5 100644
              {
                  isEnable = true;
 diff --git a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
-index 20c5c2d..6072c75 100644
+index 3bcbf766..157407d6 100644
 --- a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
 +++ b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
 @@ -30,7 +30,7 @@ public class FieldRainRenderer : MonoBehaviour
@@ -41,10 +41,10 @@ index 20c5c2d..6072c75 100644
              this.isIifaTreeMap = true;
              this.posOffset = new Vector3(1000f, 0f, 1000f);
 diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-index 9259d1c..10d7e9f 100644
+index 1e42a31d..adb005bf 100644
 --- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
 +++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-@@ -1913,7 +1913,7 @@ public class BGSCENE_DEF
+@@ -1882,7 +1882,7 @@ public class BGSCENE_DEF
          if (nameWithDepth)
              meshGo.name += $"_Depth({this.curZ + bgOverlay.curZ + bgSprite.depth:D5})";
          String shaderName = bgSprite.trans != 0 ? $"abr_{Math.Min(3, (Int32)bgSprite.alpha)}" : "abr_none";
@@ -54,10 +54,10 @@ index 9259d1c..10d7e9f 100644
          meshGo.name += $"_[{shaderName}]";
          meshRenderer.material = this.materialList[shaderName];
 diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index 4cf55bb..c70db22 100644
+index d3e0e55f..7e8f63cd 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 +++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-@@ -1353,7 +1353,7 @@ public class FieldMap : HonoBehavior
+@@ -1354,7 +1354,7 @@ public class FieldMap : HonoBehavior
                      }
                  }
                  cacheLocalPos.y += 16f;

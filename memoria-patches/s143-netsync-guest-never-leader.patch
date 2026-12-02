@@ -1316,7 +1316,7 @@ index adcec02..7d48eff 100644
          {
              if (spec == null)
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index a1b7bc6..655feb9 100644
+index 3a48e12..16b349a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 @@ -282,6 +282,13 @@ namespace Memoria.Harness
