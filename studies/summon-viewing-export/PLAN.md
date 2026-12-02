@@ -609,6 +609,10 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
   - Thin margins to watch: ef227's G5c-p pin +0.91 pp, ef251's G5c-v 0.242% of 0.3%, Ark's G5c-k 0.483, ef251's G5e-c 99.572%, Ark's G5c-v stale 2.52% of 3%, ef261's fold split 5.99% of 10%, ef186's o_m (74 of 74: two misses fail it).
   - Timing varies with machine load: this run 547 s with Blender (S8's 556 s) (S6's nine without Blender 849 s, on a shared machine).
 - **R5c owes (the look):** bindings through `Draw.ties`; texels from the replayed VRAM (`summons/view/vram.replay`); the blend classes and COLOR_0; per-GEOM cull from packet evidence (ef186 0x2b850 has packets for 359 of its 4,661 back-class faces); the add-on's materials; a per-key remedy for THE FOLD (e.g. collapsing a culled quad's second triangle on the keys the plugin culled it); G5d (coverage) and G5f (texels); the owner's check.
+- **R5c owner decisions** (asked at the design's S1, with two synthetic Blender renders of five additive blends):
+  - 1, the Memoria port (the drawn-class batching rule, the E1 walk state, the PLAY_PARAM table): the owner chose "Port with MIT notice". `look.py` names its sources and carries Memoria's MIT notice ((c) 2017 Albeoris); `LICENSES/Memoria.txt` ships, listed in pyproject's `license-files`; PROVENANCE.md gets a row for `look.PLAY_PARAM`, stamped `Memoria@6b8bb2d5`.
+  - 2, the view: the owner chose "Raw + Non-Color". A look cast with at least one look material imports under Raw with its images Non-Color (THE GAMMA CAST); every other cast imports as under 0.9.35. The owner's textured check (S7) confirms it on real casts.
+  - 3 (shipping without the fade or the fold) is asked only if either is cut. 4 (the optional static-so audit, S11) is not run unless the owner asks.
 
 ### R6: the raster carry, with replay proven equal to the live run [L], after decision 1's ruling
 
