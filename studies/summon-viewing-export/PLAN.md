@@ -613,6 +613,29 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
   - 1, the Memoria port (the drawn-class batching rule, the E1 walk state, the PLAY_PARAM table): the owner chose "Port with MIT notice". `look.py` names its sources and carries Memoria's MIT notice ((c) 2017 Albeoris); `LICENSES/Memoria.txt` ships, listed in pyproject's `license-files`; PROVENANCE.md gets a row for `look.PLAY_PARAM`, stamped `Memoria@6b8bb2d5`.
   - 2, the view: the owner chose "Raw + Non-Color". A look cast with at least one look material imports under Raw with its images Non-Color (THE GAMMA CAST); every other cast imports as under 0.9.35. The owner's textured check (S7) confirms it on real casts.
   - 3 (shipping without the fade or the fold) is asked only if either is cut. 4 (the optional static-so audit, S11) is not run unless the owner asks.
+- **R5c S7, the owner's textured check: expectations written BEFORE the owner looks.** S1-S6 are built, each adversarially reviewed; `view_gates.py g5` with Blender passes on the nine (exit 0). The casts are `C:\gd\SCRATCH\summon-transplant\viewing-probe\r5c-owner\ef###\` with add-on 0.9.36 beside them, exported from the g5 captures. The fade (S8) and the fold (S9) are NOT in them yet.
+  - **All three:**
+    - Import Cast switches the view to Raw and marks the images Non-Color (decision 2). Does the creature still read as it did under Standard?
+    - Additive props only ever brighten what is behind them.
+    - Textured opaque props render DITHERED (THE DEPTH LAW: blended sorting hid whole props), so their cut-out edges are grainy: noise up to ~0.03 at F12's 64 samples, grainier in the viewport's 16.
+    - Without the fade, colours are the stored colour: the game's per-draw fade (Bahamut 1,379 of 1,638 node-keys) is absent.
+    - THE KNEE and THE MIP are viewer differences that no add-on setting can remove.
+  - **Bahamut (ef227):**
+    - 7 page images; bindings 100%.
+    - 18.7% of textured face-draws drew other texels than the page's frame, shown frozen.
+    - GEOM 0xbe030's 64 faces are grey: 15bpp, they sample the render target (R6).
+    - No face is hidden for SUB. Its 536 SUB face-draws sit on 160 untextured faces that mostly draw additive, so on those keys the viewer ADDS light where the game subtracts from the battle scene.
+    - THE KNEE on 1,720 of 16,172 textured gouraud face-draws.
+    - 260 textured opaque faces dither.
+  - **Phoenix (ef211):**
+    - 5 page images; its fire pages animate, so 94.9% of textured face-draws show another tick's fire: static fire (R8).
+    - Row 151 wears its twin's texture (a misfit draw).
+    - THE MIP: 9.53% of its textured prop pixels are minified in the game, softer in Blender.
+  - **Ramuh (ef186):**
+    - 8 page images; 71.0% frozen.
+    - The disc 0x890c4 is mostly unidentified (R5b), so it is absent; 232 never-drawn faces stay grey ("unbound").
+    - 676 textured opaque faces dither.
+    - Frame 233's staff shaft against the glow sphere is the depth case worth the eye.
 
 ### R6: the raster carry, with replay proven equal to the live run [L], after decision 1's ruling
 
