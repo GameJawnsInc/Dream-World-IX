@@ -636,6 +636,7 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
     - The disc 0x890c4 is mostly unidentified (R5b), so it is absent; 232 never-drawn faces stay grey ("unbound").
     - 676 textured opaque faces dither.
     - Frame 233's staff shaft against the glow sphere is the depth case worth the eye.
+  - **The owner's verdict** on the three casts in Blender with add-on 0.9.36: "they look good". This is the look's oracle for S1-S6, and it keeps decision 2 (Raw + Non-Color) on real casts. The owner reported no item-by-item answer: the creature under Raw and Ramuh's frame-233 depth case were passed as part of the whole, not singled out.
 
 ### R6: the raster carry, with replay proven equal to the live run [L], after decision 1's ruling
 
