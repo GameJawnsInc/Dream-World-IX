@@ -13,7 +13,8 @@ THE CELLS (one face each, every one MAGNIFIED -- at least 8 px per texel -- unle
 THE CUTOUT RAMP (textured OPA magnified >= 32x across the edge between a 0x0000 texel and an opaque one: bilinear
 alpha 0 -> 1 crossing 0.0295 and 0.05 well inside (0, 0.5)); THE KNEE QUAD (gouraud, one corner channel 255 and the
 opposite 32, vscale 2); THE MINIFIED CELL (a 1-texel checker at >= 8 texels per pixel); THE SKINNED PROP (two bones:
-Blender makes its node an armature -- its look judged; its fade waits for S8); THE OCCLUSION CELLS (a prop of its
+Blender makes its node an armature -- its look judged; [S8] drawn on the key before too, its fade run [[that key,
+1000], [the cells' key, SKIN_FADE]] keyed by the add-on on the MESH object the armature skins); THE OCCLUSION CELLS (a prop of its
 own -- a third family -- whose object origin and bounding box both sit FARTHER than the cells' prop's, so an object
 sort draws it first, while its two front faces lie IN FRONT of the ``occluded`` textured OPA cell of the cells' prop:
 the ``occluder``, textured OPA, which only a depth buffer shows in front, as Memoria's depth-writing opaque pass does;
@@ -50,8 +51,12 @@ per-vertex clip (must differ by > 16/255 at its centroid); the minified cell aga
 (must differ); the ramp against exact float filter weights on THE EQUATION RENDER (THE FILTER PRECISION is needed);
 textured OPA BLENDED (THE EQUATION RENDER: the occluder drawn under the cell behind it); textured OPA BLENDED with the
 transparent depth prepass (``use_transparency_overlap`` off: exact at fractional alpha AND the occluder in front, but
-still sorted per object -- the glow painted over by the opaque cell sorted after it). (S8 adds the skinned prop's fade
-on its armature.)
+still sorted per object -- the glow painted over by the opaque cell sorted after it); [S8] THE SKINNED PROP's fade keyed on
+its ARMATURE (the add-on's targets swapped for the node's own object: a property no shader reads -- its cells stay
+unfaded).
+
+[S8] THE FADE: the skinned prop's truth carries k = SKIN_FADE / 1000 on the cells' key (the faithful render) and k = 1
+on the key before (the ``pre`` render, the only prop drawn there, over the scene's black world): both at BAR.
 """
 from __future__ import annotations
 
@@ -139,6 +144,12 @@ SKIN = {"skin_b0_a": ("vram", "OPA", 128, None, "skin", (80, 0, 87, 7), [(128, 1
 #: each skin face's bone, and each bone's origin on the plane
 SKIN_BONE = (0, 0, 1, 1)
 SKIN_ORIGIN = ((166, 146), (238, 146))
+#: [S8] THE SKINNED PROP's fade: drawn on the key before ROW too (the same rectangles, fronto under that key's camera),
+#: its node's runs [[that key, 1000], [ROW's key, SKIN_FADE]] -- the add-on keys them on the MESH object its armature
+#: skins (THE FADE LAW's target), so the truth carries k = SKIN_FADE / 1000 on ROW's key and 1 on the key before
+SKIN_FADE = 500
+#: the skin's cells (THE FADE's must-fail control keys the fade on the ARMATURE: they stay unfaded)
+SKIN_CELLS = tuple(SKIN)
 #: the background: one face of the cells' GEOM, behind them all, over the whole plane
 BACKGROUND = ("none", "OPA", 128, None, None, None, [(B_BYTE, B_BYTE, B_BYTE)] * 4, (-40, -40, 400, 320), "memoria")
 
@@ -228,18 +239,28 @@ def write_cast(work: Path, *, alpha_cut: float | None = None) -> dict:
     w = TI.World([(cverts, cfaces), (sverts, sfaces, [8, 8]), (overts, ofaces)], bones={1: 2})
     r9, t_cells = _fronto(cam, DEPTH)
     _r9, t_occ = _fronto(cam, OCC_ORIGIN)
-    block = []
-    m = cam["M"]
-    for ox, oy in SKIN_ORIGIN:
-        pc = ((ox - 160) * scale, (oy - 120) * scale, DEPTH)
-        d = [pc[i] - m[9 + i] for i in range(3)]
-        block.append((tuple(r9), tuple(round(sum(m[3 * k + j] * d[k] for k in range(3)) / 4096) for j in range(3))))
+
+    def skin_block(c):
+        """THE SKINNED PROP's two bone matrices fronto under camera ``c``: each bone's origin on the plane."""
+        cr9, _t = _fronto(c, DEPTH)
+        m = c["M"]
+        out = []
+        for ox, oy in SKIN_ORIGIN:
+            pc = ((ox - 160) * scale, (oy - 120) * scale, DEPTH)
+            d = [pc[i] - m[9 + i] for i in range(3)]
+            out.append((tuple(cr9), tuple(round(sum(m[3 * k + j] * d[k] for k in range(3)) / 4096) for j in range(3))))
+        return out
+    block = skin_block(cam)
+    block_pre = skin_block(TI.CAMS[ROW - 1])
     layout = {ROW: [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t_cells, r9), "slots": [(1, 0)]},
                     {"packets": w.packets(0, row=ROW, r9=r9, t=t_cells)},
                     {"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(2, 1)]},
                     {"packets": w.packets(1, row=ROW, block=block, bones=[0] * 8 + [1] * 8)},
                     {"gap": PS.SEPARATOR}, {"matrix": TI.M(t_occ, r9), "slots": [(3, 2)]},
-                    {"packets": w.packets(2, row=ROW, r9=r9, t=t_occ)}]}
+                    {"packets": w.packets(2, row=ROW, r9=r9, t=t_occ)}],
+              # [S8] THE SKINNED PROP on the key before too: its fade's unfaded key
+              ROW - 1: [{"gap": PS.SEPARATOR}, {"block": block_pre, "at": 0, "slots": [(2, 1)]},
+                        {"packets": w.packets(1, row=ROW - 1, block=block_pre, bones=[0] * 8 + [1] * 8)}]}
     cap = w.cast(layout)
     keys = CAM.camera_track(cap.camera)[0]
     frames = [k.frame for k in keys]
@@ -285,8 +306,14 @@ def write_cast(work: Path, *, alpha_cut: float | None = None) -> dict:
               "lacking": {"packets": 0, "bindings": 0},
               "guards": {k: 0 for k in ("raw", "stp_clear", "untextured_before_e1", "mesh_overflow", "misfit_draws",
                                         "decode_error")}}
+    # [S8] THE SKINNED PROP's fade: its node shown on the key before ROW's and on ROW's, keyed 1000 then SKIN_FADE
+    skin_t = next(t for t in trs if t.family == fam_of[1])
+    if skin_t.draws[ROW - 1] is None or skin_t.draws[ROW] is None or len(pl.families[fam_of[1]].faces) != len(sk):
+        raise RuntimeError("THE SKINNED PROP is not one node shown on keys %d and %d" % (ROW - 1, ROW))
+    frame_pre = keys[ROW - 1].frame
+    fade = {skin_t.name: [(frame_pre, L.FADE_ONE), (keys[ROW].frame, SKIN_FADE)]}
     lp = L.LookPlan(faces=faces, stored=stored, bindings=[b], images={name: page().tobytes()}, settings=settings,
-                    counts=counts, disclosures=["BLENDER-R: a synthetic cast"], notes=[],
+                    counts=counts, disclosures=["BLENDER-R: a synthetic cast"], notes=[], fade=fade,
                     families={pl.families[fi].key: fi for fi in faces})
     gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(
         P.attach, pl=pl, trs=trs, key_frames=frames, look=lp.look()))
@@ -304,9 +331,11 @@ def write_cast(work: Path, *, alpha_cut: float | None = None) -> dict:
     view = work / (stem + ".view.json")
     view.write_text(MAN.dumps(doc), encoding="utf-8", newline="\n")
     names = {key: next(t.name for t in trs if t.family == fam_of[g]) for g, key in enumerate(groups)}
-    return {"glb": str(glb_path), "view": str(view), "frame": frame, "nodes": names,
+    return {"glb": str(glb_path), "view": str(view), "frame": frame, "frame_pre": frame_pre, "nodes": names,
             "groups": {key: [n for n, _s in looks[key]] for key in groups}, "col_intensity": COL_INTENSITY,
-            "cells": {n: list(spec) for key in groups for n, spec in looks[key]}}
+            "cells": {n: list(spec) for key in groups for n, spec in looks[key]},
+            "fade_k": {c: SKIN_FADE / 1000.0 for c in SKIN_CELLS}, "fade_runs": {k: [list(r) for r in v]
+                                                                             for k, v in fade.items()}}
 
 
 # ================================================================ the truth (numpy)
@@ -443,7 +472,8 @@ def vscale_of(spec, col_intensity: int = COL_INTENSITY, raw: bool = False) -> fl
 
 
 def truth(rep: dict, info: dict, look: dict, *, no_q: tuple = (), knee: str = "viewer", minified: str = "viewer",
-          sub_after: str = "standin", steps: int | None = FILTER_STEPS) -> dict:
+          sub_after: str = "standin", steps: int | None = FILTER_STEPS, fade: dict | None = None,
+          objects: dict | None = None, world: float = math.nan) -> dict:
     """THE TRUTH of a BLENDER-R render (``blender_render_run``'s report ``rep``; the cast's ``info``; the look payload
     ``look``) -> per cell: the pixels' (rows, cols), the truth (n, 3), whether each is judged (not a seam, not
     straddling the cut contour, not beside a pixel another cell owns), and its coverage (``cover``: a textured OPA
@@ -452,10 +482,17 @@ def truth(rep: dict, info: dict, look: dict, *, no_q: tuple = (), knee: str = "v
     pixel owned by the nearest cell that drew it. ``no_q``: cells whose colour is the WRITTEN float (the no-Q
     control); ``knee`` "memoria": THE KNEE QUAD's truth Memoria's per-vertex clip; ``minified`` "raster": THE MINIFIED
     CELL's truth a plain bilinear sample (no mip); ``sub_after`` "memoria": the SUB-after cell's truth B - F;
-    ``steps``: THE FILTER PRECISION (None: exact float weights)."""
+    ``steps``: THE FILTER PRECISION (None: exact float weights). [S8] ``fade``: cell -> THE FADE LAW's k at the rendered
+    key, multiplied into the vertex scale (the recipe's clamp(Color x vscale x ff9_fade)) -- default the cast's own at
+    its fade key (``info["fade_k"]``), {} for k 1; ``objects``: the screen triangles of another rendered key (default
+    ``rep["objects"]``); ``world``: what lies behind where no background cell is drawn (the scene's black world on a key
+    whose background is hidden; NaN by default, so a pixel the background should have covered is never judged
+    silently)."""
     W, H = rep["size"]
     k = W / 320.0
     q = np.asarray(rep["q"], float)
+    fade = info.get("fade_k", {}) if fade is None else fade
+    objects = rep["objects"] if objects is None else objects
     from ff9mapkit.models.gltf import VIEW_NAME_MARK
     cells = {n: s for n, s in info["cells"].items()} | {"background": list(BACKGROUND)}
     group_of = {node + VIEW_NAME_MARK: g for g, node in info["nodes"].items()}       # the written node names
@@ -467,11 +504,11 @@ def truth(rep: dict, info: dict, look: dict, *, no_q: tuple = (), knee: str = "v
     for name, im in look["images"].items():
         tex = np.load(im["npy"]).astype(float) / 255.0
     node_of = {}
-    for name, o in rep["objects"].items():                   # a skinned prop's mesh is its armature node's child
+    for name, o in objects.items():                       # a skinned prop's mesh is its armature node's child
         node = o["parent"] if o["parent"] in look["nodes"] else name
         node_of[name] = node if node in look["nodes"] else None
     tris = []                                                     # (cell, screen pts, vertex ids, mesh key, mean z)
-    for name, o in rep["objects"].items():
+    for name, o in objects.items():
         key = look["nodes"].get(node_of[name])
         group = group_of.get(node_of[name])
         if key is None or group is None:
@@ -484,7 +521,7 @@ def truth(rep: dict, info: dict, look: dict, *, no_q: tuple = (), knee: str = "v
                 pts = [scr[j] for j in t]
                 tris.append((_cell_of(pts, members[group], k), pts, t, key, float(np.mean([p[2] for p in pts]))))
     tris.sort(key=lambda tr: -tr[4])                              # far to near: what the depth test leaves on top
-    fb = np.full((H, W, 3), np.nan)
+    fb = np.full((H, W, 3), float(world))
     owner = np.full((H, W), -1, np.int32)
     order = ["background"] + [c for c in cells if c != "background"]
     out = {}
@@ -505,7 +542,7 @@ def truth(rep: dict, info: dict, look: dict, *, no_q: tuple = (), knee: str = "v
         rows, cols, lam, dist = rows[fresh], cols[fresh], lam[fresh], dist[fresh]   # share the diagonal (an ADD's)
         spec = cells[cell]
         kind, blend, sub = spec[0], spec[1], spec[3]
-        s = vscale_of(spec, ci)
+        s = vscale_of(spec, ci) * fade.get(cell, 1.0)                # [S8] x the node's fade
         c, qcol = colour(key, t, lam, cell)
         owner[rows, cols] = order.index(cell)
         if cell == "background":
@@ -641,7 +678,9 @@ CONTROLS = {"standard": "the Standard view with sRGB images", "novscale": "the r
             "opa_blended": "textured OPA BLENDED (THE EQUATION RENDER) on the occluder: an object sort is not "
                            "Memoria's depth test",
             "opa_prepass": "textured OPA BLENDED with the transparent depth prepass on the glow: still sorted per "
-                           "object, an opaque prop drawn after an additive one in front of it paints it over"}
+                           "object, an opaque prop drawn after an additive one in front of it paints it over",
+            "fade_armature": "THE SKINNED PROP's fade keyed on its ARMATURE (a property no shader reads) in place of the "
+                             "mesh object it skins: its cells stay unfaded"}
 
 
 def vscale_written(rep: dict, col_intensity: int = COL_INTENSITY) -> dict:
@@ -679,12 +718,16 @@ def run(work: Path, blender: Path, addon_dir: Path, *, samples: int = SAMPLES, t
         return rec
     info["threshold"] = 0.0295
     runs = {}
-    for tag, c, variants in (("faithful", info, "standard,novscale,negemission,opa_blended,opa_prepass"),
+    # [S8] ``pre`` renders the key before the fade's (THE SKINNED PROP at k 1), ``fade_armature`` LAST (it moves the
+    # fade's keys onto the armature and is not undone)
+    for tag, c, variants in (("faithful", info,
+                              "standard,novscale,negemission,opa_blended,opa_prepass,pre,fade_armature"),
                              ("cut05", cut, "")):
         out = work / ("render_" + tag)
         cp = subprocess.run([str(blender), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
                              str(Path(__file__).with_name("blender_render_run.py")), "--", c["glb"], str(addon_dir),
-                             str(out), str(c["frame"]), variants, str(PERCENT), str(samples), str(FILTER)],
+                             str(out), str(c["frame"]), variants, str(PERCENT), str(samples), str(FILTER),
+                             str(c["frame_pre"])],
                             capture_output=True, text=True, timeout=timeout)
         (work / ("render_%s.log" % tag)).write_text((cp.stdout or "") + (cp.stderr or ""), encoding="utf-8")
         rj = out / "render_report.json"
@@ -720,6 +763,20 @@ def run(work: Path, blender: Path, addon_dir: Path, *, samples: int = SAMPLES, t
         bad += ["the ramp under 32 px per texel"]
     if rep.get("opa_blended_materials", 0) < 1:
         bad += ["THE EQUATION RENDER switched no textured OPA material"]
+    # [S8] THE FADE on THE SKINNED PROP: its cells at the fade key carry k SKIN_FADE / 1000 (the faithful render,
+    # judged above); on the key before, k 1 -- the only prop drawn there, over the scene's black world
+    tr_pre = truth(rep, info, look, fade={}, objects=rep.get("objects_pre") or {}, world=0.0)
+    img_pre = np.load(rep["renders"]["pre"]["npy"])
+    pre = score(img_pre, tr_pre)
+    world = float(np.abs(img_pre[:8, :8, :3]).max())             # a corner no prop covers there: the world
+    if world > BAR:
+        bad += ["the world behind the key before the fade is %.4f, not black" % world]
+    rec["fade"] = {"k": SKIN_FADE / 1000.0, "frames": [info["frame_pre"], info["frame"]],
+                   "fade_key": {c: faithful[c] for c in SKIN_CELLS if c in faithful}, "pre": pre,
+                   "curves": rep.get("fade_curves"), "runs": info["fade_runs"]}
+    bad += ["the key before the fade: " + c for c, s in pre.items() if s["judged"] == 0 or s["over"]]
+    if set(pre) != set(SKIN_CELLS):
+        bad += ["the key before the fade draws %s, not THE SKINNED PROP's cells alone" % sorted(pre)]
     rec["passed"] = not bad
     rec["why"] += bad
 
@@ -758,6 +815,11 @@ def run(work: Path, blender: Path, addon_dir: Path, *, samples: int = SAMPLES, t
     gl = prepass.get("glow") or {}
     ctl["opa_prepass"] = {"failed": bool(gl.get("over")), "over": gl.get("over"), "judged": gl.get("judged"),
                           "worst": gl.get("worst"), "materials": rep.get("opa_prepass_materials")}
+    sc = score(np.load(rep["renders"]["fade_armature"]["npy"]), tr)
+    ctl["fade_armature"] = {"failed": failed(sc, list(SKIN_CELLS)),
+                            "over": sum(sc[c]["over"] for c in SKIN_CELLS if c in sc),
+                            "worst": max((sc[c]["worst"] or 0) for c in SKIN_CELLS if c in sc),
+                            "moved": rep.get("fade_armature")}
     rec["controls"] = ctl
     passed_ctl = sorted(k for k, v in ctl.items() if not v["failed"])
     if passed_ctl:
@@ -771,5 +833,5 @@ def run(work: Path, blender: Path, addon_dir: Path, *, samples: int = SAMPLES, t
 
 __all__ = ["BACKGROUND", "BAR", "CELLS", "CONTROLS", "DITHER_BAR", "DITHER_BIAS_BAR", "OCCLUDER", "OCCLUSION_CELLS",
            "PERCENT", "SAMPLES",
-           "SEAM", "SKIN", "VIEWER_CELLS", "bilinear", "magnification", "page", "raster_tris", "run", "score", "shade",
+           "SEAM", "SKIN", "SKIN_CELLS", "SKIN_FADE", "VIEWER_CELLS", "bilinear", "magnification", "page", "raster_tris", "run", "score", "shade",
            "srgb_encode", "truth", "vscale_of", "vscale_written", "write_cast"]

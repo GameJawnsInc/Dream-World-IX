@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-view`: the props wear the game's textures, colours and fades
+- The cast's props are now **textured** by default: each face wears the texture page, uv and colour the game
+  drew it with most often, decoded from the capture's own VRAM, and Blender add-on **0.9.36**'s *Import Cast*
+  rebuilds its material the way Memoria blends it (alpha-cut opaque, additive, subtractive). Faces the game
+  never drew exactly, and faces that sample the effect's own render target, stay grey placeholders. A textured
+  cast imports under Blender's **Raw** view with its images **Non-Color**: the game blends in gamma space.
+  `--no-look` writes the grey props of before, byte for byte.
+- **The fade.** The game fades and flashes each prop draw by draw. The export now writes one factor per draw
+  (the median of the drawn colour over the stored one) as change-only keys per prop object in the
+  `.view.json` (`props.look.fade`: Bahamut 1,205 keys on 37 objects, Ark 3,111 on 167), and *Import Cast*
+  keys them on each prop's object as `ff9_fade`, which its materials multiply in. With it the cast matches the
+  game's drawn prop colours within one byte on 94% of Bahamut's face-draws (Phoenix 51%, Ark 73%, 86-100%
+  elsewhere; each cast's `props` disclosures give its own figure). A plain glTF viewer shows the unfaded
+  colour.
+- The look line after an export now names the fade's keys.
+- Add-on 0.9.35 refuses a textured cast with "re-export the cast": update the add-on instead.
+
 ### Added — `summon-view`: the effect's props join the cast
 - The cast `.glb` now carries the summon's **props**, the other models its effect draws (Bahamut's rings,
   Shiva's shards), each placed with the matrix the plugin drew it with, on the frames it drew it. In

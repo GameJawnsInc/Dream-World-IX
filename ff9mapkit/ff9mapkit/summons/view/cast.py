@@ -205,13 +205,16 @@ def _attach_props(gltf: dict, buf, *, pl, trs, key_frames, look=None) -> "P.Prop
 def look_summary(plan, gltf: dict) -> dict:
     """What the CLI's look line prints of a written look: page ``images``, look ``materials`` written (``ff9_look``
     extras), the ``frozen`` face-draws of the textured ones (THE REFERENCE-FRAME LAW's price), the grey ``faces`` by
-    kind and the 15bpp ``routes``, the ``view_transform``."""
+    kind and the 15bpp ``routes``, the ``view_transform``, and THE FADE LAW's ``fade`` (R5c S8: the ``keys`` written
+    on its ``nodes``, the ``faded`` of the shown ``node_keys``; None for a plan made without it)."""
     lk = plan.counts
+    fz = lk.get("fade")
     return {"images": len(plan.bindings),
             "materials": sum(1 for m in gltf.get("materials") or () if (m.get("extras") or {}).get("ff9_look") == 1),
             "frozen": [sum(b.frozen for b in plan.bindings), sum(b.face_draws for b in plan.bindings)],
             "faces": {k: lk["faces"][k] for k in ("vram", "none", "unbound", "inexact_only", "15bpp")},
-            "routes": dict(lk["routes"]), "view_transform": plan.view_transform}
+            "routes": dict(lk["routes"]), "view_transform": plan.view_transform,
+            "fade": None if fz is None else {k: fz[k] for k in ("keys", "nodes", "faded", "node_keys")}}
 
 
 def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: Optional[bool] = None) -> dict:
@@ -225,7 +228,8 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: 
     count.
 
     ``look`` (R5c, ``look.py``): None (the default: on wherever props are written) or True writes the props' LOOK --
-    their pages, uv, stored colours and drawn classes (``look.plan`` -> ``PropLook`` through ``props.attach``), the
+    their pages, uv, stored colours and drawn classes (``look.plan`` -> ``PropLook`` through ``props.attach``), THE
+    FADE LAW's per-node runs (on by default, ``look.plan``'s ``fade``: the sidecar's ``props.look.fade``), the
     sidecar's props version 2 with its ``look`` block and the look's disclosures (``props.manifest_block``;
     ``manifest.validate`` checks them) and THE GAMMA CAST's view transform ("Raw" only with at least one look material,
     which the validator holds; Import Cast 0.9.36 then marks the images Non-Color); False (``--no-look``) writes R5b's

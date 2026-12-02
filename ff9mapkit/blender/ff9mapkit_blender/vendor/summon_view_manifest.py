@@ -20,7 +20,8 @@ validated here, because the add-on reads it), in one of :data:`PROPS_VERSIONS`:
 * version 2 (R5c, the props' LOOK): version 1's, with ``draws.with_polys`` / ``written`` / ``off_keys`` REQUIRED
   counts, and ``look`` (:func:`_check_look`: the look's settings, page images, faces by kind, 15bpp routes, face-draw
   counts -- every drawn class named --, the SUB counts, lacking packets, guards, each section's counts held against
-  the others'; ``fade`` and ``fold`` when present). THE GAMMA CAST: the
+  the others'; ``fade`` and ``fold`` when present -- ``fade`` (R5c S8, THE FADE LAW): a prop node's name, one of
+  ``nodes`` -> its change-only ``[[frame, permille 0-4000], ...]`` on increasing frames). THE GAMMA CAST: the
   sidecar's ``view_transform`` is ``"Raw"`` exactly when the look wrote a look material (``faces.vram + faces.none
   > 0``), ``"Standard"`` otherwise -- a v2 sidecar that disagrees is refused, so a reader may key its colour
   management on ``view_transform`` alone.
@@ -172,6 +173,10 @@ def _check_props(p) -> None:
               and isinstance(n.get("slots"), list) and all(_count(s) for s in n["slots"]))
         if not ok:
             bad("node %r is not {geom, twins, bones, exploded, targets, draws, slots}" % (name,))
+    if version >= 2:                                    # THE FADE LAW's runs key a written prop node, by its name
+        stray = sorted(set(p["look"].get("fade") or ()) - set(nodes))
+        if stray:
+            bad("look.fade names %s, no prop node of this cast" % ", ".join(map(repr, stray[:3])))
     for sec, need in _PROPS_COUNTS.items():
         d = p.get(sec)
         if not isinstance(d, dict):
@@ -317,6 +322,8 @@ def _check_look(lk) -> None:
                           and _count(w[1]) and w[1] <= _FADE_MAX for w in runs))
             if not ok or any(b[0] <= a[0] for a, b in zip(runs, runs[1:])):
                 bad("fade[%r] is not a list of [frame, permille 0-%d] on increasing frames" % (node, _FADE_MAX))
+            if any(b[1] == a[1] for a, b in zip(runs, runs[1:])):
+                bad("fade[%r] repeats a permille: its runs are change-only (THE FADE LAW)" % (node,))
     if "fold" in lk:
         fo = lk["fold"]
         if not isinstance(fo, dict) or any(k not in fo for k in _FOLD_COUNTS) or not all(_count(v) for v in fo.values()):

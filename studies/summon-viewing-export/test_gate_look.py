@@ -492,10 +492,12 @@ def test_the_world_exercises_every_population(look):
 def test_a_faithful_look_cast_passes_every_part(look):
     v = _v(look["parts"])
     assert v == {"G5g-bind": "pass", "G5g-uv": "pass", "G5g-class": "pass", "G5g-colour": "pass",
-                 "G5g-colour-p": "pass", "G5g-grey": "pass", "G5g-dev": "pass", "G5f": "pass", "G5f-anim": "pass",
-                 "G5c-b": "pass", "G5d-a": "pass", "G5d-b": "pass", "G5d-c": "pass"}, v
+                 "G5g-colour-p": "pass", "G5g-fade": "pass", "G5g-grey": "pass", "G5g-dev": "pass", "G5f": "pass",
+                 "G5f-anim": "pass", "G5c-b": "pass", "G5d-a": "pass", "G5d-b": "pass", "G5d-c": "pass"}, v
     p = look["parts"]
     assert p["G5g-bind"]["rate"] == p["G5g-uv"]["rate"] == 1.0
+    assert p["G5g-fade"]["share"] == 1.0 and p["G5g-fade"]["keys"] > p["G5g-fade"]["nodes"] > 0, \
+        "THE GATE'S OWN FADE, written into the sidecar, reproduces every faded and unfaded channel"
     assert p["G5f"]["judged"] == 2 and p["G5g-grey"]["b"]["routes"] > 0 and p["G5c-b"]["n"] > 0
 
 
@@ -532,7 +534,8 @@ def test_every_control_fails_on_the_faithful_look_cast(look):
     assert not bad, bad
     must = {"instrument.nudge", "G5g-bind.clut_down", "G5g-uv.rotated", "G5g-uv.no_half", "G5g-uv.v_flipped",
             "G5g-class.own_class", "G5g-class.add_opa", "G5g-class.alpha_cut_mask", "G5g-colour.first_packet",
-            "G5g-colour.bytes_plus_one", "G5g-colour-p.pool_shift", "G5g-grey.bound_15bpp",
+            "G5g-colour.bytes_plus_one", "G5g-colour-p.pool_shift", "G5g-fade.six_earlier", "G5g-fade.k_one",
+            "G5g-grey.bound_15bpp",
             "G5g-grey.generated_as_blur", "G5g-dev.zeroed", "G5g-dev.sub_zeroed", "G5f.clut_down", "G5f.page_right",
             "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.span_undrawn",
             "G5f-anim.changes_plus_one",
@@ -1123,6 +1126,73 @@ def test_the_anchor_finds_each_node_keys_fade_and_its_pool_shift_falls(look, mon
     assert whole["share"] < 0.9 * a["share"], whole
 
 
+# ================================================================ [S8] G5g-fade
+def test_fade_k_reads_the_runs_as_constant_keys():
+    """A node's k at a key as the viewer evaluates CONSTANT keys: the last run at or before it, the first run's before
+    it (constant extrapolation), 1 without runs; the sidecar's node names read with the view-only mark off."""
+    runs = [(5, 750), (9, 1000), (12, 400)]
+    assert [GL.fade_k(runs, f) for f in (1, 5, 8, 9, 11, 12, 30)] == [0.75, 0.75, 0.75, 1.0, 1.0, 0.4, 0.4]
+    assert GL.fade_k([], 7) == GL.fade_k(None, 7) == 1.0
+    from ff9mapkit.models.gltf import VIEW_NAME_MARK
+    v = GL.View(faces={}, images={}, props={"look": {"fade": {"ff9_prop_00010_00" + VIEW_NAME_MARK: [[9, 1000],
+                                                                                                     [5, 750]]}}},
+                nodes=[])
+    assert GL.fade_runs(v) == {"ff9_prop_00010_00": [(5, 750), (9, 1000)]}
+    assert GL.fade_runs(replace(v, props={"look": {}})) == {}
+
+
+def _no_fade(W):
+    return replace(W, props=dict(W.props, look={k: v for k, v in W.look.items() if k != "fade"}))
+
+
+def _late_fade(N, W):
+    """The view's fade runs each one key late (the last key's run dropped)."""
+    nxt = {f: g for f, g in zip(N.frames, N.frames[1:])}
+    lk = json.loads(json.dumps(W.look))
+    lk["fade"] = {n: [[nxt[f], p] for f, p in runs if f in nxt] for n, runs in lk["fade"].items()}
+    return replace(W, props=dict(W.props, look=lk))
+
+
+def test_g5g_fade_reads_the_sidecars_k_and_its_controls_fail(look):
+    """The written look carries THE GATE'S OWN FADE (k 0.75 on rows 1-5, 1 from row 6): G5g-fade reads the SIDECAR's
+    k -- a look without it, or with its runs one key late, fails or falls -- and both controls are exercised and
+    fail (each moves at least FADE_CAPACITY of the face-draws)."""
+    N, W = look["N2"], look["W"]
+    c = look["controls"]
+    assert c["G5g-fade.six_earlier"]["verdict"] == c["G5g-fade.k_one"]["verdict"] == "fails", c
+    assert min(c["G5g-fade.six_earlier"]["capacity"], c["G5g-fade.k_one"]["capacity"]) >= GL.FADE_CAPACITY
+    assert c["G5g-fade.six_earlier"]["share"] <= GL.anchor_pin(N.effect) - GL.FADE_CTL_DROP
+    assert GL.part_fade(N, _no_fade(W))["verdict"] == GL.FAIL, "k 1 on every key: the faded rows miss"
+    late = GL.part_fade(N, _late_fade(N, W))
+    assert late["share"] < 1.0 and late["keys"] == GL.part_fade(N, W)["keys"]
+
+
+def test_the_six_keys_earlier_control_holds_between_the_pin_and_its_margin(look, monkeypatch):
+    """The six-keys-earlier control is RUN-LEVEL (S8, measured: ef251's sparse fade falls 9.52 pp under its pin): under
+    the pin but not FADE_CTL_DROP under it, it HOLDS (reported; the run must show it fail on another effect); at or
+    over the pin it PASSES (the effect fails); k = 1 keeps the per-effect bar alone."""
+    N, W = look["N2"], look["W"]
+    assert "G5g-fade.six_earlier" in GL.RUN_LEVEL_CONTROLS and "G5g-fade.k_one" not in GL.RUN_LEVEL_CONTROLS
+    monkeypatch.setattr(GL, "FADE_CTL_DROP", 0.99)                      # a margin no share can cross
+    c = GL.controls(N, W, look["prod"])
+    assert c["G5g-fade.six_earlier"]["verdict"] == GL.HOLDS and c["G5g-fade.k_one"]["verdict"] == "fails"
+    assert GL.look_passes(look["parts"], c, ins=N.instrument())[2] == [], "HOLDS is no passing control"
+    monkeypatch.setitem(GL.ANCHOR_SHARE, N.effect, 0.0)                   # the pin under every share: it passes
+    c = GL.controls(N, W, look["prod"])
+    assert c["G5g-fade.six_earlier"]["verdict"] == c["G5g-fade.k_one"]["verdict"] == "PASSES"
+
+
+def test_g5g_fade_controls_are_n_a_natively_on_an_unfaded_cast(tmp_path, monkeypatch):
+    """A cast the game never fades: the gate's own k is 1 everywhere, so neither control can move a byte -- both n/a
+    NATIVELY (their capacity, decided before scoring), never a pass; G5g-fade itself passes."""
+    monkeypatch.setitem(globals(), "FADE", 1.0)
+    lk = _look(_world(), tmp_path)
+    c = lk["controls"]
+    assert lk["parts"]["G5g-fade"]["verdict"] == GL.PASS and lk["parts"]["G5g-fade"]["share"] == 1.0
+    assert c["G5g-fade.six_earlier"]["verdict"] == c["G5g-fade.k_one"]["verdict"] == GL.NA, c
+    assert c["G5g-fade.k_one"]["capacity"] == c["G5g-fade.six_earlier"]["capacity"] == 0.0
+
+
 # ================================================================ G5c-b
 def test_g5c_b_sees_a_culled_face_the_game_drew_and_sets_aside_a_coincident_no_cull_packet(look):
     N, W = look["N2"], look["W"]
@@ -1406,6 +1476,15 @@ MUTANTS = {
     "frozen_na_from_sidecar": ('            gp.append((q["fd"], q["frozen"], FROZEN_TOL * max(q["fd"], fd_s if '
                                'isinstance(fd_s, int) else 0)))',
                                '            gp.append((q["fd"], (ents.get(name) or {}).get("frozen", 0), 0))'),
+    # R5c S8: G5g-fade reads the SIDECAR's k as CONSTANT keys, its controls' capacity and the six-keys-earlier read
+    "fade_sidecar_ignored": ("    r = fade_share(N, _look_col(view), sidecar_k(N, view))",
+                             "    r = fade_share(N, _look_col(view), lambda nki, _n=native_k(N, _look_col(view)): "
+                             "_n.get(nki, 1.0))"),
+    "fade_k_late": ("        if f > frame:\n            break\n", "        if f >= frame:\n            break\n"),
+    "fade_capacity_unchecked": ('        moves = r["n"] and capacity["share"] >= FADE_CAPACITY\n',
+                                '        moves = r["n"]\n'),
+    "fade_earlier_ignored": ("N.frames[max(0, i - back)])", "N.frames[i])"),
+    "fade_margin_dropped": ('"fails" if not margin or s <= pin - margin', '"fails" if True'),
 }
 
 
@@ -1551,6 +1630,25 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
     if kind == "cb_div_unfiltered":
         r, base = _cb_with_a_flip(M, look)
         assert r["hit"] == base["hit"] + 1                                # the FLIP scored as a hit
+        return
+    if kind.startswith("fade_"):
+        N, v, prod = _judged(M, look)
+        if kind == "fade_sidecar_ignored":
+            assert GL.part_fade(look["N2"], _no_fade(look["W"]))["verdict"] == GL.FAIL
+            assert M.part_fade(N, _no_fade(v))["verdict"] == M.PASS          # the gate's own k, never the cast's
+        elif kind == "fade_k_late":
+            assert M.part_fade(N, v)["share"] < 1.0                          # a key on its run's frame reads the last
+        elif kind == "fade_margin_dropped":
+            monkeypatch.setattr(M, "FADE_CTL_DROP", 0.99)                       # under the pin, not 0.99 under
+            assert M.controls(N, v, prod)["G5g-fade.six_earlier"]["verdict"] == "fails"   # the margin never asked
+        elif kind == "fade_capacity_unchecked":
+            monkeypatch.setattr(GL, "FADE_CAPACITY", 1.01)
+            monkeypatch.setattr(M, "FADE_CAPACITY", 1.01)                    # no control may move enough: n/a
+            assert GL.controls(look["N2"], look["W"], look["prod"])["G5g-fade.k_one"]["verdict"] == GL.NA
+            assert M.controls(N, v, prod)["G5g-fade.k_one"]["verdict"] != M.NA
+        else:
+            # the key's own k again: it moves no face-draw (n/a) -- the run never sees the control fail
+            assert M.controls(N, v, prod)["G5g-fade.six_earlier"]["verdict"] in ("PASSES", M.NA)
         return
     if kind == "population_written_kind":
         N, v, _ = _judged(M, look, grey=True)

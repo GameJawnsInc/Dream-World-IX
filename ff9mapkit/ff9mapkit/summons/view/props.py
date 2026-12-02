@@ -2184,8 +2184,8 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict, look=Non
     row the camera skipped); the view word; and the disclosures, each a count this cast has.
 
     ``look`` (R5c): None writes version 1, R5b's block byte for byte (``--no-look``); the look's plan
-    (``look.LookPlan``: its ``block()`` and ``disclosures``) writes version 2 -- ``look`` holds its block, and THE
-    DISCLOSURE SWAP: the look's disclosures (the grey-kinds line first, each only where its count is > 0) take the
+    (``look.LookPlan``: its ``block(names=...)`` -- its fade runs keyed by the nodes' stamped names, as ``nodes``
+    is -- and ``disclosures``) writes version 2 -- ``look`` holds its block, and THE DISCLOSURE SWAP: the look's disclosures (the grey-kinds line first, each only where its count is > 0) take the
     place of R5b's first line, :data:`PLACEHOLDER_LINE`, which a look cast no longer tells."""
     by_base: Dict[str, Tuple[str, dict]] = {}
     for nd in gltf.get("nodes") or ():
@@ -2269,5 +2269,6 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict, look=Non
              "claims": dict(cl), "view_word": dict(counts.get("view_word") or {"values": 0}), "disclosures": say}
     if look is not None:
         block["version"] = PROPS_VERSION_LOOK
-        block["look"] = look.block()
+        # the look's per-node sections (S8's fade) keyed by the node names the document holds, as ``nodes`` is
+        block["look"] = look.block(names={t.name: by_base[t.name][0] for t in trs})
     return block

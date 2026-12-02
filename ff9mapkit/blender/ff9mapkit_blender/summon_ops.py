@@ -238,6 +238,8 @@ def look_line(plan: dict, got: dict) -> str:
         bits.append("SUB drawn first: hidden")
     if look["sub_off_modal"]:
         bits.append("SUB drawn additive off-modal: %d" % look["sub_off_modal"])
+    if look.get("fade"):                                    # THE FADE LAW's runs, keyed on the rendering objects
+        bits.append("fade keyed on %d object(s) of %d node(s)" % (got["faded"], len(look["fade"])))
     return "; ".join(bits)
 
 

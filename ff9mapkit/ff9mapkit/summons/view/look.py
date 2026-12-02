@@ -119,6 +119,23 @@ interpolated attribute. ``face_draws.knee`` counts the exact gouraud face-draws 
 :data:`KNEE_MAX` /255 (their packet's own colours, their drawn alpha, their own raw bit): ef211 929, ef227 1,720,
 ef186 645, ef179 140, ef251 24,196, ef261 651, Ark 48,052; 0 on ef038 and ef429.
 
+THE FADE LAW (R5c S8, :func:`fade_runs`; ``plan(..., fade=True)``, the default -- the export writes it)
+----------------------------------------------------------------------------------------------------
+The game fades and flashes a prop per DRAW: its packets carry the stored colour times one factor. Per shown draw, k =
+the median of packet / stored over its exact ties' channels whose STORED value is at least :data:`FADE_MIN_CHANNEL`
+(a dark channel's ratio is noise), both sides at the face's corners (THE ARITY RULE: a flat packet's word 0 at every
+corner, a gouraud face's pool words); permille = round(1000 k), clamped to 0 .. :data:`FADE_MAX`. A draw with no
+qualifying channel HOLDS its node's previous k (1000 at the node's first key). Per node the shown keys' permille are
+written as change-only ``[frame, permille]`` runs, the node's first shown key always (``props.look.fade``, keyed by
+the node's name as the document names it), which the add-on keys CONSTANT on the object that renders the node and
+multiplies into each look material's vertex factor. The colour stays the STORED colour in COLOR_0 (THE STORED
+COLOUR): a plain glTF viewer shows it unfaded. Measured ([C], k per draw over all ties): the +-1 share of packet
+channels from the stored colour alone to one k per draw, ef227 18.7 -> 94.5%, ef429 6.9 -> 100%, ef038 67.7 -> 96.8%,
+Ark 52.4 -> 66.4%; change-only keys 295 / 1,205 / 55 / 116 / 51 / 168 / 665 / 7 / 3,082 in the nine's order.
+``counts["fade"]`` holds the plan's own numbers (nodes, shown node-keys, faded ones, the keys written, the draws that
+held, and over the look faces' exact face-draws how many match their drawn colour within one byte on every channel
+at their draw's written k): disclosure 7 tells them.
+
 THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
 ---------------------------------------------------------------
 ``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
@@ -201,7 +218,8 @@ import hashlib
 import struct
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from statistics import median
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ...models._gltf_io import FLOAT
 from .. import container as EC
@@ -215,7 +233,8 @@ __all__ = [
     "DEFAULT_SUB_ORDER", "DEFAULT_COL_INTENSITY", "EF_ARK", "EF_STOP", "ARK_SUB_SWAP", "MESH_MAX", "KNEE_MAX",
     "PLANE", "SCOPE", "IMAGE_NAME", "KINDS", "GREY_FACE", "SAMPLER", "MATERIAL_EXTRAS", "LookError", "play_settings",
     "sub_order_at", "PacketLook", "packet_look", "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee",
-    "stored_colours", "Binding", "LookPlan", "PropLook", "plan",
+    "stored_colours", "Binding", "LookPlan", "PropLook", "plan", "FADE_MIN_CHANNEL", "FADE_MAX", "FADE_ONE",
+    "fade_ratios", "fade_permille", "fade_fits", "fade_runs",
 ]
 
 # ================================================================ the Memoria constants (THE MEMORIA PORT)
@@ -309,6 +328,13 @@ _DR_TPAGE, _DR_AREA, _DR_MOVE = 0xE1, 0xE4, 0xE7
 # ================================================================ the look's own constants
 #: THE KNEE: a gouraud face-draw is counted when its centroid differs by more than this many /255
 KNEE_MAX = 16
+#: THE FADE LAW: a draw's k reads the channels whose STORED value is at least this (packet / stored of a dark channel
+#: is noise) ...
+FADE_MIN_CHANNEL = 16
+#: ... and a run's permille lies in 0 .. FADE_MAX (k up to 4: the sidecar validator's bound, ``manifest._FADE_MAX``)
+FADE_MAX = 4000
+#: ... an unfaded key (k = 1), the permille a node holds before its first qualifying draw
+FADE_ONE = 1000
 #: the PSX plane the plugin draws on (px): THE FLAG RULE's count reads a face in view on it ([B]'s survey)
 PLANE = (320, 240)
 #: the look's measured scope (disclosure 15): the casts its laws and bars were measured on
@@ -645,6 +671,39 @@ def knee(colours: Sequence[Tuple[int, int, int]], scale: float) -> float:
     return worst
 
 
+def fade_ratios(stored: Sequence[Tuple[int, int, int]], packet: Sequence[Tuple[int, int, int]]) -> List[float]:
+    """THE FADE LAW's evidence of one exact face-draw: packet / stored per channel whose STORED value is at least
+    :data:`FADE_MIN_CHANNEL`, corner by corner -- both sides at the FACE's corners (THE ARITY RULE: ``stored_colours``
+    and ``PacketLook.colours`` already are: a flat side's one colour at every corner)."""
+    return [p[c] / s[c] for s, p in zip(stored, packet) for c in range(3) if s[c] >= FADE_MIN_CHANNEL]
+
+
+def fade_permille(k: float) -> int:
+    """THE FADE LAW's integer: round(1000 k), clamped to 0 .. :data:`FADE_MAX`."""
+    return max(0, min(FADE_MAX, int(round(1000.0 * k))))
+
+
+def fade_fits(stored: Sequence[Tuple[int, int, int]], packet: Sequence[Tuple[int, int, int]], permille: int) -> bool:
+    """Whether a face-draw's packet colour is its stored colour at ``permille`` within one byte on every channel of
+    every corner (min(255, round(stored x k)): the packet is a byte)."""
+    k = permille / 1000.0
+    return all(abs(p[c] - min(255, round(s[c] * k))) <= 1 for s, p in zip(stored, packet) for c in range(3))
+
+
+def fade_runs(keys: Sequence[Tuple[int, Optional[int]]]) -> List[Tuple[int, int]]:
+    """THE FADE LAW's runs of one node: its SHOWN keys in order as ``(frame, permille)`` -- permille None where the
+    draw has no qualifying channel: it HOLDS the node's previous permille (:data:`FADE_ONE` at its first key) -> the
+    change-only ``(frame, permille)`` runs, the node's first shown key always written."""
+    out: List[Tuple[int, int]] = []
+    held = FADE_ONE
+    for frame, pm in keys:
+        pm = held if pm is None else int(pm)
+        if not out or pm != out[-1][1]:
+            out.append((int(frame), pm))
+        held = pm
+    return out
+
+
 def stored_colours(container: bytes, fam: P.Family) -> List[Tuple[Tuple[int, int, int], ...]]:
     """THE STORED COLOUR, per face of ``fam`` per corner, at the FACE's arity (THE ARITY RULE): a flat face's ``rgb``
     at every corner, a gouraud face's colour-pool words (``& 0xFFFFFF``) corner by corner."""
@@ -685,7 +744,9 @@ class LookPlan:
     its stored colour per corner; the decoded :class:`Binding` list and their pages (``images``: name -> 256 * 256 *
     4 RGBA bytes, row 0 = VRAM line TY); the effect's ``settings``; the ``counts`` (:meth:`block`'s sections);
     the ``disclosures`` (one sentence per count this cast has) and ``notes``; ``families``: each written family's
-    ``Family.key`` (GEOM base, exploded) -> its index, how :class:`PropLook` finds a family's faces."""
+    ``Family.key`` (GEOM base, exploded) -> its index, how :class:`PropLook` finds a family's faces; ``fade`` (THE FADE
+    LAW, R5c S8): each track's name (``PropTrack.name``, unstamped) -> its change-only ``(frame, permille)`` runs, None
+    when the plan was made without it."""
     faces: Dict[int, List[FaceLook]]
     stored: Dict[int, List[Tuple[Tuple[int, int, int], ...]]]
     bindings: List[Binding]
@@ -694,7 +755,7 @@ class LookPlan:
     counts: dict
     disclosures: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
-    fade: Optional[Dict[str, List[Tuple[int, int]]]] = None      # S8
+    fade: Optional[Dict[str, List[Tuple[int, int]]]] = None      # S8: THE FADE LAW
     folds: Optional[dict] = None                                 # S9
     families: Dict[Tuple[int, bool], int] = field(default_factory=dict)
 
@@ -714,17 +775,27 @@ class LookPlan:
         all-grey look cast -- ef429 -- imports as R5b's did)."""
         return "Raw" if self.look_materials > 0 else "Standard"
 
-    def block(self) -> dict:
-        """The sidecar's ``props.look`` block (validated by ``manifest`` from R5c S5)."""
+    def block(self, names: Optional[Mapping[str, str]] = None) -> dict:
+        """The sidecar's ``props.look`` block (validated by ``manifest`` from R5c S5). ``names``: each track's name ->
+        its node's name in the document (``props.manifest_block`` passes the view-only stamped names): the ``fade``
+        runs are keyed by it, as ``props.nodes`` and the add-on read them (None: the plan's own track names)."""
         c = self.counts
         images = {b.name: {"tpage": "%#x" % b.tpage, "clut": "%#06x" % b.clut, "depth": b.depth, "frame": b.frame,
                            "span": list(b.span), "changes": b.changes, "versions": b.versions,
                            "face_draws": b.face_draws, "frozen": b.frozen} for b in self.bindings}
-        return {"version": 1, "settings": dict(self.settings), "images": images,
-                "faces": dict(c["faces"]), "routes": dict(c["routes"]),
-                "face_draws": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["face_draws"].items()},
-                "sub": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["sub"].items()},
-                "lacking": dict(c["lacking"]), "guards": dict(c["guards"])}
+        out = {"version": 1, "settings": dict(self.settings), "images": images,
+               "faces": dict(c["faces"]), "routes": dict(c["routes"]),
+               "face_draws": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["face_draws"].items()},
+               "sub": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["sub"].items()},
+               "lacking": dict(c["lacking"]), "guards": dict(c["guards"])}
+        if self.fade is not None:                       # THE FADE LAW (S8): node -> change-only [frame, permille]
+            fade = {}
+            for node, runs in self.fade.items():
+                if names is not None and node not in names:
+                    raise LookError("the fade names node %s, which the document does not hold" % node)
+                fade[names[node] if names is not None else node] = [[int(f), int(p)] for f, p in runs]
+            out["fade"] = fade
+        return out
 
 
 # ================================================================ THE GLB: the writer (props.Look's seam)
@@ -1081,15 +1152,16 @@ def _route_text(route: str) -> str:
     return " + ".join(words.get(k, k) for k in route.split("+"))
 
 
-def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = False, fold: bool = False,
+def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = True, fold: bool = False,
          progress: Optional[Callable[[int, int], None]] = None) -> LookPlan:
     """THE PLAN of a capture's look (module docstring): ``pl`` its placement (``props.place``), ``trs`` its tracks on
     ``key_frames`` (``props.tracks``), ``effect`` the effect id its settings are read for -> a :class:`LookPlan`. One
     projection of every shown draw, one walk of the prims (THE DRAWN-CLASS LAW), one VRAM replay (THE PAGE IMAGE).
-    ``progress(done, total)`` is called per shown draw. ``fade`` / ``fold`` are R5c S8 / S9's and refused until
-    built."""
-    if fade or fold:
-        raise LookError("the look's %s is not built yet" % ("fade (S8)" if fade else "fold (S9)"))
+    ``progress(done, total)`` is called per shown draw. ``fade`` (R5c S8, ON by default: the export writes it): THE
+    FADE LAW's per-node runs (``LookPlan.fade``); False plans the stored colour alone. ``fold`` is R5c S9's and refused
+    until built."""
+    if fold:
+        raise LookError("the look's fold (S9) is not built yet")
     effect = int(effect)
     settings = play_settings(effect)
     color = COLOR_DATA[settings["col_intensity"]]
@@ -1131,6 +1203,17 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         if lk is False:
             lk = looks[pi] = packet_look(cap.prims[pi][2])
         return lk
+    # THE FADE LAW: each shown draw's permille (None: no qualifying channel -- it holds, resolved per node below); per
+    # face, its exact face-draws [within one byte at their draw's permille, all]; an unqualified draw's face-draws wait
+    pm_of: List[Optional[int]] = [None] * len(shown)
+    fit: Dict[Tuple[int, int], List[int]] = defaultdict(lambda: [0, 0])
+    held_draws: Dict[int, list] = {}
+
+    def fit_draw(pairs, pm: int) -> None:
+        for key, st, pc in pairs:
+            f = fit[key]
+            f[0] += fade_fits(st, pc, pm)
+            f[1] += 1
     memo: dict = {}
     cur_row = None
     for di, d in enumerate(shown):
@@ -1138,6 +1221,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
             cur_row, memo = d.row, {}
         fam = pl.families[d.family]
         scr = _scr(cap, pl, d, memo)
+        pairs: list = []                                # THE FADE LAW's evidence: (face, stored, packet colours)
         for fi, pi in d.ties.items():
             corners = tuple((scr[v][0], scr[v][1]) for v in fam.corners[fi])
             if P.packet_corners(cap.prims[pi][2]) != corners:
@@ -1148,6 +1232,8 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
             if lk is None:
                 fd["blur_point"] += 1
                 continue
+            if fade:
+                pairs.append(((d.family, fi), stored[d.family][fi], lk.colours))
             dr = drawn.get(pi)
             if dr is None:
                 fd["overflow"] += 1
@@ -1165,6 +1251,13 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                 fd["arity_mismatch"] += 1
             if lk.gouraud and knee(lk.colours, vscale(color, lk.textured, dr.alpha, lk.raw)) > KNEE_MAX:
                 fd["knee"] += 1
+        if pairs:                                       # THE FADE LAW: one k per draw, the median of its channels
+            r = [x for _k, st, pc in pairs for x in fade_ratios(st, pc)]
+            if r:
+                pm_of[di] = fade_permille(median(r))
+                fit_draw(pairs, pm_of[di])
+            else:
+                held_draws[di] = pairs
         if progress is not None:
             progress(di + 1, len(shown))
 
@@ -1395,6 +1488,38 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                 lack_n += 1
                 lack_b.add(lk.binding)
 
+    # ---- THE FADE LAW: per node, its shown keys' permille -- a draw with no qualifying channel holding the node's
+    # previous one (FADE_ONE at its first) -- written as change-only runs; the fit over the look faces' face-draws
+    fade_out: Optional[Dict[str, List[Tuple[int, int]]]] = None
+    fz: Optional[dict] = None
+    if fade:
+        di_of = {id(d): di for di, d in enumerate(shown)}
+        fade_out = {}
+        node_keys = faded = held_n = 0
+        for t in trs:
+            seq: List[Tuple[int, Optional[int]]] = []
+            held = FADE_ONE
+            for kk, d in enumerate(t.draws):
+                if d is None:
+                    continue
+                di = di_of[id(d)]
+                pm = pm_of[di]
+                if pm is None:                          # no qualifying channel: the node's previous k holds
+                    held_n += 1
+                    pm = held
+                    if di in held_draws:
+                        fit_draw(held_draws[di], pm)
+                held = pm
+                node_keys += 1
+                faded += pm != FADE_ONE
+                seq.append((int(key_frames[kk]), pm))
+            fade_out[t.name] = fade_runs(seq)
+        on_looks = [fit[(fi, k)] for fi, fls in faces.items() for k, fl in enumerate(fls)
+                    if fl.kind in ("vram", "none") and (fi, k) in fit]
+        fz = {"nodes": len(fade_out), "node_keys": node_keys, "faded": faded,
+              "keys": sum(len(r) for r in fade_out.values()), "held": held_n,
+              "face_draws": sum(f[1] for f in on_looks), "within_one": sum(f[0] for f in on_looks)}
+
     counts = {
         "faces": {"vram": nf["vram"], "none": nf["none"], "unbound": nf["unbound"],
                   "inexact_only": nf["inexact_only"], "15bpp": nf["15bpp"], "fallback": nf["fallback"],
@@ -1418,6 +1543,8 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                    "mesh_overflow": fd["overflow"], "misfit_draws": misfit, "decode_error": decode_error,
                    "blur_point": fd["blur_point"], "replay_diverged": diverged},
     }
+    if fz is not None:                                  # the plan's own (the sidecar carries the runs alone)
+        counts["fade"] = fz
     settings_out = {"color": color, "col_intensity": settings["col_intensity"], "sub_order": settings["sub_order"],
                     "add_order": settings["add_order"], "threshold": threshold,
                     "sub_swaps": [list(s) for s in ARK_SUB_SWAP] if effect == EF_ARK else []}
@@ -1429,7 +1556,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         notes.append("misfit draws on rows %s" % ", ".join(str(r) for r in misfit_rows[:12]))
     notes.extend("page %s not decoded at row %d: %s" % (IMAGE_NAME % bp["b"], bp["row"], bp["error"])
                  for bp in bplans if bp["image"] is None and bp["error"])
-    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes,
+    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes, fade=fade_out,
                   families={pl.families[fi].key: fi for fi in fams_written})
     pc = pl.counts
     m = cap.manifest or {}
@@ -1488,10 +1615,19 @@ def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
         say.append("subtractive faces: %d drawn first are hidden (they subtract from the battle scene alone), %d drawn "
                    "after other effects use the B(1-F) stand-in" % (sub["faces_first"], sub["faces_after"]))
     looks = f["vram"] + f["none"]                      # faces wearing a look material
-    if looks and lp.fade is None:                       # 7: the stored colour, unfaded (S8 writes the fade)
+    if looks and lp.fade is None:                       # 7: the stored colour, unfaded (a plan made with fade=False)
         say.append("each of the %d look face(s) shows its stored colour on every key: the game fades and flashes it per "
                    "draw, which the cast does not show (R5c S8); Blender keeps COLOR_0 as bytes, up to about one byte "
                    "off on 33 of 256 values" % looks)
+    elif looks:                                         # 7: THE FADE LAW's clause, its own fit
+        fz = c.get("fade") or {}
+        n, hit = fz.get("face_draws", 0), fz.get("within_one", 0)
+        say.append("each of the %d look face(s) shows its stored colour times its node's fade on each key (THE FADE "
+                   "LAW: one factor per draw, the median of its packets' colour over the stored; %d of %d shown "
+                   "node-keys faded): %d of %d look face-draw(s) (%.1f%%) match the colour the game drew within "
+                   "one byte on every channel, the rest unexplained (R8); a viewer other than the add-on shows the "
+                   "unfaded stored colour; Blender keeps COLOR_0 as bytes, up to about one byte off on 33 of 256 values"
+                   % (looks, fz.get("faded", 0), fz.get("node_keys", 0), hit, n, 100.0 * hit / n if n else 100.0))
     if fd["arity_mismatch"]:
         say.append("%d face-draw(s) are drawn at another colour arity than their face (flat as gouraud or back): the "
                    "face's own stored colours are shown" % fd["arity_mismatch"])
@@ -1540,7 +1676,8 @@ def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
                    % (SCOPE["roll"], SCOPE["caster"], ctx["roll"], ctx["caster"]))
     if ctx["multi_bone"]:
         say.append("%d multi-bone prop(s): their look is exercised by synthetic tests only (no multi-bone prop on the "
-                   "nine measured effects)" % ctx["multi_bone"])
+                   "nine measured effects)%s" % (ctx["multi_bone"], "; their fade is keyed on the mesh objects their "
+                                                 "armature skins" if lp.fade is not None else ""))
     if g["stp_clear"]:
         say.append("%d texel(s) of semi-transparent props have STP clear: a PSX draws them opaque, Memoria blends "
                    "them" % g["stp_clear"])

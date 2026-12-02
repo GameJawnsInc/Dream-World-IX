@@ -182,9 +182,18 @@ def test_an_all_grey_look_sidecar_is_standard_and_never_gamma(tmp_path):
 
 
 def test_fade_runs_reach_the_plan(tmp_path):
-    props = _with_look(TC._props(2, vram=3), fade={"ff9_prop_00840_00__ff9_view_only": [[2, 1000], [3, 500]]})
+    node = "ff9_prop_00840_00__ff9_view_only"
+    props = _with_look(TC._props(2, vram=3), fade={node: [[2, 1000], [3, 500]]})
+    props["nodes"][node] = {"geom": "0x840", "twins": [], "bones": 1, "exploded": False, "targets": 0, "draws": 2,
+                            "slots": []}
     plan = castplan.load_plan(TC._sidecar(tmp_path, props=props, view_transform="Raw"))
-    assert plan["look"]["fade"] == {"ff9_prop_00840_00__ff9_view_only": [[2, 1000], [3, 500]]}
+    assert plan["look"]["fade"] == {node: [[2, 1000], [3, 500]]}
+    # R5c S8's validator (vendored): a fade run keyed by no prop node of the cast, or repeating its permille, is
+    # refused before any plan -- the add-on keys only what the kit could have written
+    for fade, why in (({"ff9_prop_00999_00__ff9_view_only": [[2, 500]]}, "no prop node"),
+                      ({node: [[2, 500], [3, 500]]}, "change-only")):
+        with pytest.raises(ValueError, match=why):
+            TC._sidecar(tmp_path, props=dict(props, look=dict(props["look"], fade=fade)), view_transform="Raw")
 
 
 @pytest.mark.parametrize("what", ["v1", "no_look", "no_props", "camera_only"])

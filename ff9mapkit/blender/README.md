@@ -266,7 +266,10 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    (`ff9_prop_<geom>_<k>`), each scaled to 0 on the frames the game does not draw it. They are
    **textured** (add-on 0.9.36 or later): each prop wears the texture page, uv and colours the game drew
    it with most often, and its material is rebuilt as the game blends it -- alpha-cut opaque, additive,
-   or (a subtractive prop) hidden or darkening what is behind it. Faces the game never drew exactly, and
+   or (a subtractive prop) hidden or darkening what is behind it. Each prop's colour also follows the
+   game's draw-by-draw fade and flash: Import Cast keys an `ff9_fade` property on the prop's object (for a
+   prop drawn on several bones, on the mesh its armature skins), and its materials multiply it in; a plain
+   glTF viewer shows the unfaded colour. Faces the game never drew exactly, and
    faces that sample the effect's own render target (15bpp), stay grey placeholders. A textured cast
    switches the scene to the **Raw** view transform and marks its images **Non-Color**, the creature's
    too: the game blends in gamma space, and that is the only way Blender adds the colours the way the

@@ -296,9 +296,10 @@ def check_props(pj):
         if nd.get("multi_bone"):
             multi += 1
             continue
-        # ---- THE KEYS: the node's own slot, each channel its own count
+        # ---- THE KEYS: the node's own slot, each channel its own count (R5c S8's ff9_fade curve, Import Cast's own
+        # key of THE FADE LAW, is BLENDER-P look's fade part's: never a channel of the written animation)
         keys["nodes"] += 1
-        by = curve_tally(own_curves(o), keys)
+        by = curve_tally([fc for fc in own_curves(o) if fc.data_path != BL.FADE_PATH], keys)
         comps = {p: n for p, n in BP.CURVES.values()}
         off = BP.key_counts_off(nd["keys"], by, comps)
         if off:
@@ -574,6 +575,24 @@ def check_look(lp):
     want_cs = "Non-Color" if gamma else "sRGB"
     rep["view"] = {"view_transform": sc.view_settings.view_transform, "want": want_vt, "spaces": spaces,
                    "ok": sc.view_settings.view_transform == want_vt and set(spaces) <= {want_cs}}
+    # ---- [S8] the fade: every object's ff9_fade property and own f-curve, the WRITTEN runs' targets evaluated
+    runs = lp["expect"].get("fade_runs") or {}
+    rows = {}
+    for o in bpy.data.objects:
+        fcs = [fc for fc in own_curves(o) if fc.data_path == BL.FADE_PATH]
+        rows[o.name] = {
+            "type": o.type, "parent": o.parent.name if o.parent else None,
+            "look": o.type == "MESH" and any(s.material is not None and s.material.get("ff9_look") == 1
+                                             for s in o.material_slots),
+            "prop": float(o[BL.FADE_PROPERTY]) if BL.FADE_PROPERTY in o.keys() else None,
+            "keys": [[float(kp.co[0]), float(kp.co[1]), kp.interpolation] for fc in fcs
+                     for kp in fc.keyframe_points] or None}
+    evals = {}
+    for node, rr in runs.items():
+        for t in BL.fade_targets(node, rows):
+            fcs = [fc for fc in own_curves(bpy.data.objects[t]) if fc.data_path == BL.FADE_PATH]
+            evals[t] = [[f, float(fcs[0].evaluate(f)) if len(fcs) == 1 else None] for f, _p in rr]
+    rep["fade"] = BL.fade_tally(rows, runs, evals)
     rep["seconds"] = round(time.time() - t0, 1)
     return rep
 

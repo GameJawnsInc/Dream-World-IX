@@ -57,6 +57,15 @@ G5g-colour-p THE ANCHOR: per NODE-KEY the gate's own k = the median of packet / 
             written >= 16 of every exact face-draw (both sides at the face's corners), every channel within +-1 of
             min(255, round(written k)): share >= the S1 pin. Control: the colour-pool index shifted one word must
             fall >= 10 pp below the pin on >= 1 effect.
+G5g-fade    [S8] THE FADE LAW as the viewer shows it: the WRITTEN colour times the SIDECAR's k at each node-key
+            (``props.look.fade``'s runs read as CONSTANT keys: the last run at or before the key, the first before it,
+            1 for a node without runs) against each exact face-draw's first packet, every channel within +-1 of
+            min(255, round(written k)): share >= the G5g-colour-p pin. Controls: the sidecar's k from
+            :data:`FADE_EARLIER` keys earlier on the same node (must fall below the pin, and >= 10 pp below it on >= 1
+            effect of the run -- RUN-LEVEL, between the two it HOLDS: ef251's sparse fade falls 9.52 pp); k = 1
+            (must fall below it) -- each n/a NATIVELY (:func:`fade_capacity`, decided before scoring) where fewer than
+            :data:`FADE_CAPACITY` of the face-draws have a native k (THE ANCHOR's) predicting bytes beyond +-1 of the
+            control k's. THE GATE'S OWN CAST carries THE GATE'S OWN FADE (:func:`gate_fade`).
 G5g-grey    (a) faces written unbound (or R5b's placeholder) with any GATE-EXACT face-draw (an alias none) <= 0.1% of
             them; (b) 15bpp-native (THE GATE-EXACT FALLBACK included) <=> written ``15bpp``, and every 15bpp exact
             face-draw's (the instrument's; a fallback face's gate-exact ones, :meth:`Native.routes_x`) raster kind
@@ -210,8 +219,22 @@ CI_ONLY = ("G5g-class.sub", "G5g-class.vscale_raw", "G5g-class.alpha_cut_005")
 #: ... and their controls
 CI_ONLY_CONTROLS = ("G5g-class.sub_swapped", "G5g-class.vscale_raw_as_mod", "G5g-class.alpha_cut_005_as_0295")
 
-PARTS = ("instrument", "G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-colour-p", "G5g-grey", "G5g-dev",
-         "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c")
+#: [S8] G5g-fade: the k control read this many keys earlier on the same node must fall below the G5g-colour-p pin on
+#: every effect it is scored on, and at least FADE_CTL_DROP below it on >= 1 effect of the run (between the two it
+#: HOLDS, reported: a RUN-LEVEL control); k = 1 must fall below the pin ...
+#: Measured (S8, the nine): >= 10 pp below on ef227 (57.3 pp), ef186 19.0, ef038 16.0, ef211 12.1, Ark 17.5; ef251
+#: 9.52 pp below (81.94% against its pin 91.46%: 12.34 pp under its own faithful share 94.29%, 19.4% of its
+#: face-draws moved -- a sparse fade, 625 of 5,639 node-keys) -- the design's per-effect 10 pp margin taken across the
+#: run as the pool shift's is, the per-effect bar kept at the pin
+FADE_EARLIER = 6
+FADE_CTL_DROP = 0.10
+#: ... and each control is n/a NATIVELY where fewer than this share of the LOOK population's exact face-draws have a
+#: native k (THE ANCHOR's) whose predicted bytes differ from the control k's beyond +-1 (:func:`fade_capacity`) --
+#: expected n/a: ef179 (43 of 501 node-keys faded [C]) and ef261 (0 of 151)
+FADE_CAPACITY = 0.10
+
+PARTS = ("instrument", "G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-colour-p", "G5g-fade", "G5g-grey",
+         "G5g-dev", "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c")
 #: the parts a look cast is judged by (``instrument`` judges the gate itself: :func:`gate_problems`, which EVERY
 #: verdict -- :func:`look_passes`, :func:`look_control_verdict`, :func:`grey_expect` -- takes and enforces)
 LOOK_PARTS = PARTS[1:]
@@ -225,7 +248,7 @@ CONTROLS = {
     "G5g-uv.rotated": "G5g-uv", "G5g-uv.no_half": "G5g-uv", "G5g-uv.v_flipped": "G5g-uv",
     "G5g-class.own_class": "G5g-class", "G5g-class.add_opa": "G5g-class", "G5g-class.alpha_cut_mask": "G5g-class",
     "G5g-colour.first_packet": "G5g-colour", "G5g-colour.bytes_plus_one": "G5g-colour",
-    "G5g-colour-p.pool_shift": "G5g-colour-p",
+    "G5g-colour-p.pool_shift": "G5g-colour-p", "G5g-fade.six_earlier": "G5g-fade", "G5g-fade.k_one": "G5g-fade",
     "G5g-grey.bound_15bpp": "G5g-grey", "G5g-grey.generated_as_blur": "G5g-grey",
     "G5g-dev.zeroed": "G5g-dev", "G5g-dev.sub_zeroed": "G5g-dev",
     "G5f.clut_down": "G5f", "G5f.page_right": "G5f", "G5f.codec": "G5f", "G5f.frame_late": "G5f",
@@ -238,7 +261,7 @@ CONTROLS = {
 #: (reported). The pool shift (>= 10 pp below the pin, the design's own rule) and the packet's OWN class -- n/a
 #: natively where no exact packet's own class differs from its drawn one; on ef227 its 1,127 differing face-draws
 #: of 38,556 keep it at 97.08%, over the 96% bar (S1), so the run must show it fail on ef038 or Ark
-RUN_LEVEL_CONTROLS = ("G5g-colour-p.pool_shift", "G5g-class.own_class")
+RUN_LEVEL_CONTROLS = ("G5g-colour-p.pool_shift", "G5g-class.own_class", "G5g-fade.six_earlier")
 
 PASS, FAIL, NA, CI = "pass", "FAIL", "n/a", "ci_only"
 #: a RUN-LEVEL control (:data:`RUN_LEVEL_CONTROLS`) that does not cross its bar on this effect: reported, and the run
@@ -1237,7 +1260,29 @@ def fill_standin_sidecar(N: Native, view: View, prod: dict) -> None:
         "version": 1, "images": imgs,
         "face_draws": {"off_modal": {"binding": dev["binding"], "uv": dev["uv"], "class": dev["class"]}},
         "sub": {"off_modal": {"face_draws": dev["sub"]}},
-        "lacking": {"packets": gate_lacking(N, view)}})
+        "lacking": {"packets": gate_lacking(N, view)}, "fade": gate_fade(N, view)})
+
+
+def gate_fade(N: Native, view: View) -> dict:
+    """THE GATE'S OWN FADE (THE GATE'S OWN CAST's runs): per node, THE ANCHOR's k at each shown node-key on the view's
+    written colour, as change-only ``[frame, permille]`` runs -- a node-key without a LOOK face-draw holding the node's
+    previous permille (1000 at its first)."""
+    nat = native_k(N, _look_col(view))
+    name_of = {n.index: n.name for n in N.pw.nodes}
+    per = defaultdict(list)
+    for nki, (ni, i) in enumerate(N.nk):
+        per[ni].append((i, nki))
+    out = {}
+    for ni, keys in per.items():
+        runs, held = [], 1000
+        for i, nki in sorted(keys):
+            k = nat.get(nki)
+            pm = held if k is None else max(0, min(4000, round(1000 * k)))
+            if not runs or pm != runs[-1][1]:
+                runs.append([N.frames[i], pm])
+            held = pm
+        out[name_of[ni]] = runs
+    return out
 
 
 # ================================================================ THE PARTS
@@ -1379,40 +1424,70 @@ def _colour_want(N, mf, wf) -> tuple:
     return (WHITE,) * N.corners(mf) if grey else N.stored_mf(mf)
 
 
-def anchor(N: Native, colour_of, *, every: bool = False) -> dict:
-    """THE ANCHOR: per node-key the gate's own k (median of packet / written over channels with written >= 16, both
-    sides at the face's corners, the face-draw's FIRST packet), every channel within +-1 of min(255, round(written
-    k)) -> the share. ``every``: over every exact face-draw (grey-native too: [R] anchor2's basis); else the LOOK
-    population (grey-native faces are G5g-grey's and G5g-colour's alone)."""
+def _anchor_recs(N: Native, every: bool = False) -> dict:
+    """Per node-key, each exact face-draw's (face, its FIRST packet's colours at the face's corners): the LOOK
+    population (``every``: every exact face-draw, grey-native too)."""
     by_nk = defaultdict(list)
     for nki, mf, S in zip(N.fd_nk, N.fd_mf, N.fd_S):
         if not every and N.kind_of_mf[mf] not in LOOK_KINDS:
             continue
         by_nk[nki].append((mf, N.pk(S[0]).colours))
+    return by_nk
+
+
+def _rows(recs, colour_of, cache) -> list:
+    """A node-key's face-draws -> [(written colours per corner or None, packet colours per corner)]."""
+    rows = []
+    for mf, pc in recs:
+        wc = cache.get(mf, _MISS)
+        if wc is _MISS:
+            wc = cache[mf] = colour_of(mf)
+        rows.append((wc, pc))
+    return rows
+
+
+def _native_k(rows) -> float:
+    """THE ANCHOR's k of one node-key: the median of packet / written over the channels written >= 16, both sides at
+    the face's corners (1 where none qualifies)."""
+    ratios = [b[c] / a[c] for wc, pc in rows if wc is not None for a, b in zip(wc, pc) for c in range(3)
+              if a[c] >= ANCHOR_MIN_CHANNEL]
+    return median(ratios) if ratios else 1.0
+
+
+def _hits(rows, k: float) -> tuple[int, int]:
+    """(channels within +-1 of min(255, round(written k)), channels) over a node-key's face-draws -- a face written
+    with no look colour scores 0 on its channels."""
+    hit = tot = 0
+    for wc, pc in rows:
+        tot += 3 * len(pc)
+        if wc is None or len(wc) != len(pc):
+            continue
+        for a, b in zip(wc, pc):
+            for c in range(3):
+                hit += abs(b[c] - min(255, round(k * a[c]))) <= 1
+    return hit, tot
+
+
+def anchor(N: Native, colour_of, *, every: bool = False) -> dict:
+    """THE ANCHOR: per node-key the gate's own k (median of packet / written over channels with written >= 16, both
+    sides at the face's corners, the face-draw's FIRST packet), every channel within +-1 of min(255, round(written
+    k)) -> the share. ``every``: over every exact face-draw (grey-native too: [R] anchor2's basis); else the LOOK
+    population (grey-native faces are G5g-grey's and G5g-colour's alone)."""
     hit = tot = 0
     cache = {}
+    by_nk = _anchor_recs(N, every)
     for recs in by_nk.values():
-        rows, ratios = [], []
-        for mf, pc in recs:
-            wc = cache.get(mf, _MISS)
-            if wc is _MISS:
-                wc = cache[mf] = colour_of(mf)
-            rows.append((wc, pc))
-            if wc is None:
-                continue
-            for a, b in zip(wc, pc):
-                for c in range(3):
-                    if a[c] >= ANCHOR_MIN_CHANNEL:
-                        ratios.append(b[c] / a[c])
-        k = median(ratios) if ratios else 1.0
-        for wc, pc in rows:
-            tot += 3 * len(pc)
-            if wc is None or len(wc) != len(pc):
-                continue
-            for a, b in zip(wc, pc):
-                for c in range(3):
-                    hit += abs(b[c] - min(255, round(k * a[c]))) <= 1
+        rows = _rows(recs, colour_of, cache)
+        h, t = _hits(rows, _native_k(rows))
+        hit, tot = hit + h, tot + t
     return {"n": tot, "hit": hit, "share": hit / tot if tot else math.nan, "node_keys": len(by_nk)}
+
+
+def native_k(N: Native, colour_of) -> dict:
+    """THE ANCHOR's k per node-key of the LOOK population (node-key index -> k): the gate's own fade, from the
+    written colour (``colour_of``) and the packets alone."""
+    cache = {}
+    return {nki: _native_k(_rows(recs, colour_of, cache)) for nki, recs in _anchor_recs(N).items()}
 
 
 def anchor_pin(effect: int) -> float:
@@ -1420,13 +1495,95 @@ def anchor_pin(effect: int) -> float:
     return ANCHOR_FLOOR if s is None else s - ANCHOR_DROP
 
 
-def part_colour_p(N, view) -> dict:
+def _look_col(view):
+    """A view's written look colour per face (COLOR_0 bytes per corner), None for a face written with no look."""
     def col(mf):
         wf = view.faces.get(mf)
         return face_col(wf) if wf is not None and wf.kind in LOOK_KINDS else None
-    a = anchor(N, col)
+    return col
+
+
+def part_colour_p(N, view) -> dict:
+    a = anchor(N, _look_col(view))
     pin = anchor_pin(N.effect)
     return dict(a, verdict=_verdict(a["n"], a["share"] >= pin), pin=pin)
+
+
+# ---------------------------------------------------------------- [S8] G5g-fade: THE FADE LAW as the viewer shows it
+def fade_runs(view) -> dict:
+    """The sidecar's ``props.look.fade`` (THE FADE LAW's runs) -> node (base name, the view-only mark off) -> sorted
+    ``[(frame, permille)]``; {} where the look carries none (every node then shows k 1: ``ff9_fade`` 1.0)."""
+    lk = view.look if isinstance(view.look, dict) else None
+    fade = (lk or {}).get("fade")
+    out = {}
+    if isinstance(fade, dict):
+        for name, runs in fade.items():
+            try:
+                out[GP._base_name({"name": name})] = sorted((int(f), int(p)) for f, p in runs)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def fade_k(runs, frame: int) -> float:
+    """A node's k at ``frame`` as the viewer evaluates its CONSTANT keys: the last run at or before the frame -- before
+    the first, the first's (an f-curve's constant extrapolation) -- / 1000; 1 without runs (``ff9_fade`` 1.0)."""
+    if not runs:
+        return 1.0
+    pm = runs[0][1]
+    for f, p in runs:
+        if f > frame:
+            break
+        pm = p
+    return pm / 1000.0
+
+
+def sidecar_k(N: Native, view, back: int = 0):
+    """The sidecar's k per node-key (node-key index -> k), read ``back`` keys earlier (the control) on the same node."""
+    runs = fade_runs(view)
+    name_of = {n.index: n.name for n in N.pw.nodes}
+
+    def k_of(nki):
+        ni, i = N.nk[nki]
+        return fade_k(runs.get(name_of.get(ni)), N.frames[max(0, i - back)])
+    return k_of
+
+
+def fade_share(N: Native, colour_of, k_of) -> dict:
+    """Every channel of every LOOK-population exact face-draw (its first packet) within +-1 of min(255, round(written
+    x k_of(its node-key))) -> {n, hit, share, node_keys}."""
+    hit = tot = 0
+    cache = {}
+    by_nk = _anchor_recs(N)
+    for nki, recs in by_nk.items():
+        h, t = _hits(_rows(recs, colour_of, cache), k_of(nki))
+        hit, tot = hit + h, tot + t
+    return {"n": tot, "hit": hit, "share": hit / tot if tot else math.nan, "node_keys": len(by_nk)}
+
+
+def part_fade(N, view) -> dict:
+    """[S8] G5g-fade: the WRITTEN colour times the SIDECAR's k at each node-key (THE FADE LAW's runs, CONSTANT, as the
+    add-on keys them) against the exact packets, every channel within +-1: share >= the G5g-colour-p pin."""
+    r = fade_share(N, _look_col(view), sidecar_k(N, view))
+    pin = anchor_pin(N.effect)
+    runs = fade_runs(view)
+    return dict(r, verdict=_verdict(r["n"], r["share"] >= pin), pin=pin, nodes=len(runs),
+                keys=sum(len(v) for v in runs.values()))
+
+
+def fade_capacity(N: Native, colour_of, nat: dict, k_of) -> dict:
+    """THE NATIVE CAPACITY of a G5g-fade control: the LOOK population's exact face-draws whose native k (THE ANCHOR's,
+    ``nat``) and the control's k (``k_of``) predict bytes more than 1 apart on some channel of the written colour --
+    the face-draws the control can move. Decided before the control is scored (never from its outcome)."""
+    moved = tot = 0
+    cache = {}
+    for nki, recs in _anchor_recs(N).items():
+        kn, kc = nat.get(nki, 1.0), k_of(nki)
+        for wc, _pc in _rows(recs, colour_of, cache):
+            tot += 1
+            moved += wc is not None and any(abs(min(255, round(kn * a[c])) - min(255, round(kc * a[c]))) > 1
+                                            for a in wc for c in range(3))
+    return {"face_draws": tot, "moved": moved, "share": moved / tot if tot else 0.0}
 
 
 def part_grey(N, view) -> dict:
@@ -1765,7 +1922,8 @@ def judge(N: Native, view: View, prod: dict | None = None) -> dict:
     """Every look part on one view -> {part: result} (``verdict`` pass / FAIL / n/a, with ``ci_only`` sub-parts)."""
     return {
         "G5g-bind": part_bind(N, view), "G5g-uv": part_uv(N, view), "G5g-class": part_class(N, view),
-        "G5g-colour": part_colour(N, view), "G5g-colour-p": part_colour_p(N, view), "G5g-grey": part_grey(N, view),
+        "G5g-colour": part_colour(N, view), "G5g-colour-p": part_colour_p(N, view), "G5g-fade": part_fade(N, view),
+        "G5g-grey": part_grey(N, view),
         "G5g-dev": part_dev(N, view), "G5f": part_g5f(N, view, prod), "G5f-anim": part_anim(N, view, prod),
         "G5c-b": part_cb(N, view), "G5d-a": part_da(N, view), "G5d-b": part_db(N, view),
         "G5d-c": part_lacking(N, view)}
@@ -1862,6 +2020,23 @@ def controls(N: Native, view: View, prod: dict | None) -> dict:
     out["G5g-colour-p.pool_shift"] = {"verdict": NA if not a["n"] else
                                       "fails" if a["share"] <= pin - ANCHOR_CTL_DROP else HOLDS,
                                       "share": a["share"], "pin": pin, "drop": pin - a["share"] if a["n"] else None}
+    # ---- [S8] G5g-fade: the sidecar's k read FADE_EARLIER keys earlier on the same node (must fall below the pin here,
+    # and FADE_CTL_DROP below it on >= 1 effect of the run: between the two it HOLDS); k = 1 everywhere (must fall
+    # below the pin) -- each n/a NATIVELY where it can move fewer than FADE_CAPACITY of the face-draws
+    # (:func:`fade_capacity`: the gate's own k against the control's, before scoring)
+    col = _look_col(view)
+    nat = native_k(N, col)
+    for name, k_of, margin in (("six_earlier", sidecar_k(N, view, back=FADE_EARLIER), FADE_CTL_DROP),
+                               ("k_one", lambda nki: 1.0, 0.0)):
+        capacity = fade_capacity(N, col, nat, k_of)
+        r = fade_share(N, col, k_of)
+        s = r["share"]
+        moves = r["n"] and capacity["share"] >= FADE_CAPACITY
+        verdict = (NA if not moves else "PASSES" if s >= pin else "fails" if not margin or s <= pin - margin
+                   else HOLDS)
+        out["G5g-fade." + name] = {"verdict": verdict, "share": s, "pin": pin, "drop": pin - s if r["n"] else None,
+                                   "capacity": capacity["share"], "moved": capacity["moved"],
+                                   "face_draws": capacity["face_draws"]}
     # ---- G5g-grey: a 15bpp face bound to an image; a GENERATED face's route written BLUR
     n15 = N.look_mfs(("grey15",))
     v = _with_faces(view, lambda mf, wf: replace(wf, kind="vram", binding=N.modal[N.fkey(mf)]["binding"])
@@ -2023,8 +2198,8 @@ def grey_expect(parts: dict, effect: int, empty_look: bool, *, ins: dict) -> tup
         if k in LOOK_CONTROL_PASS:
             if v != PASS and not (k == "G5c-b" and v == NA and not r.get("n")):
                 off.append(k)
-        elif k == "G5d-b" or (empty_look and k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p", "G5f",
-                                                   "G5f-anim")):
+        elif k == "G5d-b" or (empty_look and k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p", "G5g-fade",
+                                                   "G5f", "G5f-anim")):
             if v not in (NA, FAIL):
                 off.append(k)
         elif v != FAIL:

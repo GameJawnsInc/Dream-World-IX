@@ -26,6 +26,12 @@ g5`` -- reads what Blender made into plain arrays and node-graph descriptions an
   add-on's node names.
 * view    -- a gamma cast (the sidecar's look writes a look material: ``faces.vram + faces.none > 0``) is Raw with
   every image Non-Color; every other cast Standard with every image the importer's own colour space (sRGB).
+* fade    -- [S8] THE FADE LAW's runs (the sidecar's ``props.look.fade``) as Import Cast keys them: every MESH object
+  holding a look material carries the ``ff9_fade`` property (a missing one reads 0 and renders black); each run's
+  node's RENDERING objects (:func:`fade_targets`, the gate's own: the node's object when it is a MESH; a multi-bone
+  node's ARMATURE never, its MESH children instead) hold an ``ff9_fade`` f-curve whose keys are the runs' frames and
+  permille / 1000, every one CONSTANT, and which evaluates to them there; no other object holds one
+  (:func:`fade_tally`). n/a on a cast without runs.
 
 THE v1 CHECK (:func:`v1_verdict`) and BLENDER-R are judged elsewhere (``view_gates``, ``blender_render``).
 """
@@ -38,7 +44,12 @@ UV_TOL, COLOUR_TOL = 1e-6, 1e-6
 #: a scale / cutout written in a node's float socket reads its extra within this (float32 storage)
 VALUE_TOL = 1e-6
 #: the look's parts
-PARTS = ("images", "uv", "colour", "cull", "graph", "view")
+PARTS = ("images", "uv", "colour", "cull", "graph", "view", "fade")
+#: [S8] the custom property a look material reads per object (THE FADE LAW), and its f-curve's data path
+FADE_PROPERTY = "ff9_fade"
+FADE_PATH = '["%s"]' % FADE_PROPERTY
+#: a fade key's frame and value tolerances (float32 storage of an integer frame and of permille / 1000)
+FADE_FRAME_TOL, FADE_VALUE_TOL = 1e-3, 1e-6
 #: the surface method each (kind, textured) must have -- THE DEPTH LAW: an opa DITHERED, textured or not (Memoria's
 #: opaque pass writes depth; only EEVEE's DITHERED keeps a depth buffer -- a BLENDED textured OPA, sorted per object,
 #: hid props behind an opaque backdrop on the real casts, the S6 review: Ark f1164 60% of pixels, ef251 f99 10%; its
@@ -328,13 +339,76 @@ def base_name(name: str) -> str:
     return head if dot and tail.isdigit() and len(tail) == 3 else name
 
 
+# ================================================================ [S8] the fade (THE FADE LAW as Blender keys it)
+def fade_targets(node: str, rows: dict) -> list:
+    """THE GATE'S OWN rendering objects of a prop node (written apart from the add-on's ``castplan.fade_targets``),
+    over ``rows`` (object name -> {"type", "parent"}): the node's object -- its name, or that name with Blender's
+    ``.NNN`` suffix -- when it is a MESH (a one-bone node); when it is an ARMATURE (a multi-bone node: Blender makes
+    the node the skin's armature), every MESH object parented to it, never the armature (a property no shader
+    reads); [] when absent."""
+    own = [n for n in rows if n == node] or sorted(n for n in rows if base_name(n) == node)
+    if not own:
+        return []
+    o = own[-1]
+    if rows[o]["type"] == "MESH":
+        return [o]
+    if rows[o]["type"] == "ARMATURE":
+        return sorted(n for n, r in rows.items() if r["type"] == "MESH" and r.get("parent") == o)
+    return []
+
+
+def fade_tally(rows: dict, runs: dict, evals: dict) -> dict:
+    """BLENDER-P's fade part from what Blender made: ``rows`` object name -> {"type", "parent", "look" (a MESH holding
+    a look material), "prop" (its ``ff9_fade`` value or None), "keys" (its own ``ff9_fade`` f-curve's keys as
+    ``[frame, value, interpolation]``, None without one)}; ``runs`` the WRITTEN runs (node -> [[frame, permille]]);
+    ``evals`` target -> the curve evaluated at its node's run frames ``[[frame, value]]``. -> the counts
+    :func:`verdict` reads: look objects without the property, nodes with no rendering object, targets whose keys or
+    values are off (or not CONSTANT), stray curves (an object no node's runs target -- the armature among them)."""
+    look = [n for n, r in rows.items() if r.get("look")]
+    no_prop = sorted(n for n in look if rows[n].get("prop") is None)
+    out = {"look_objects": len(look), "n_no_prop": len(no_prop), "no_prop": no_prop[:8], "nodes": len(runs),
+           "nodes_missing": [], "targets": 0, "ok": 0, "bad": [], "keys": 0}
+    targeted = set()
+    for node, rr in sorted(runs.items()):
+        ts = fade_targets(node, rows)
+        if not ts:
+            out["nodes_missing"].append(node)
+            continue
+        want = [(int(f), int(p) / 1000.0) for f, p in rr]
+        for t in ts:
+            targeted.add(t)
+            out["targets"] += 1
+            keys = rows[t].get("keys") or []
+            why = []
+            if not keys:
+                why.append("no %s curve" % FADE_PATH)
+            elif len(keys) != len(want) or any(abs(kf - f) > FADE_FRAME_TOL or abs(kv - v) > FADE_VALUE_TOL
+                                               for (kf, kv, _i), (f, v) in zip(keys, want)):
+                why.append("keys %s, written %s" % ([[round(a, 3), round(b, 4)] for a, b, _i in keys[:4]], want[:4]))
+            if any(i != "CONSTANT" for _f, _v, i in keys):
+                why.append("interpolation %s" % sorted({i for _f, _v, i in keys}))
+            ev = evals.get(t) or []
+            if len(ev) != len(want) or any(e is None or abs(e - v) > FADE_VALUE_TOL for (_f, e), (_g, v) in zip(ev, want)):
+                why.append("evaluates %s at the run frames" % [e for _f, e in ev[:4]])
+            out["keys"] += len(keys)
+            if why:
+                out["bad"] = (out["bad"] + [[node, t] + why])[:8]
+            else:
+                out["ok"] += 1
+    stray = sorted(n for n, r in rows.items() if r.get("keys") and n not in targeted)
+    out.update(n_nodes_missing=len(out["nodes_missing"]), nodes_missing=out["nodes_missing"][:8],
+               n_stray=len(stray), stray=stray[:8])
+    return out
+
+
 # ================================================================ the verdict
 def verdict(rep: dict, pl: dict) -> dict:
     """The look parts of one Blender run (``blender_cast_check``'s ``look_check``) against the payload -> {part: True
     / False / None}: None is n/a (no population on this cast: never a pass)."""
     if rep is None or "error" in rep:
         return {p: False for p in PARTS}
-    im, uv, col, cull, gr, view = (rep[k] for k in PARTS)
+    im, uv, col, cull, gr, view = (rep[k] for k in PARTS[:6])
+    fd = rep.get("fade")
     out = {}
     out["images"] = None if not im["materials"] else (
         im["ok"] == im["materials"] and im["images_found"] == im["images_written"] and not im["bad"])
@@ -344,6 +418,11 @@ def verdict(rep: dict, pl: dict) -> dict:
     out["cull"] = None if not cull["polygons"] else (cull["off"] == 0 and cull["unmatched"] == 0)
     out["graph"] = None if not gr["materials"] else (gr["ok"] == gr["materials"] and gr["missing"] == 0)
     out["view"] = bool(view["ok"])
+    # [S8] the fade: n/a without written runs; a report without the part (an older check) is no proof
+    want_runs = bool(((pl or {}).get("expect") or {}).get("fade_runs"))
+    out["fade"] = None if not want_runs else (
+        fd is not None and fd["nodes"] > 0 and fd["n_no_prop"] == 0 and fd["n_nodes_missing"] == 0
+        and fd["ok"] == fd["targets"] > 0 and fd["n_stray"] == 0)
     return out
 
 
@@ -379,8 +458,9 @@ def look_expected(sidecar: dict) -> dict:
     lk = p.get("look") if isinstance(p, dict) and p.get("version", 1) >= 2 else None
     f = (lk or {}).get("faces") or {}
     gamma = bool(lk) and (f.get("vram", 0) + f.get("none", 0)) > 0
+    runs = (lk or {}).get("fade") or {}
     return {"look": lk is not None, "gamma": gamma, "view_transform": "Raw" if gamma else "Standard",
-            "fade": bool((lk or {}).get("fade"))}
+            "fade": bool(runs), "fade_runs": {str(n): [[int(f), int(p)] for f, p in r] for n, r in runs.items()}}
 
 
 def payload(glb_path, sidecar_path, work) -> dict:
@@ -450,7 +530,16 @@ def payload(glb_path, sidecar_path, work) -> dict:
 # ================================================================ the per-run CONTROL's mutations (gate side)
 #: BLENDER-P look's per-run CONTROL: one mutated cast each, imported beside the FAITHFUL sidecar and judged against
 #: the faithful payload -> the part it must fail
-LOOK_CONTROLS = (("clut_image", "images"), ("blend_swap", "graph"), ("colour_strip", "colour"))
+LOOK_CONTROLS = (("clut_image", "images"), ("blend_swap", "graph"), ("colour_strip", "colour"), ("fade_late", "fade"))
+#: the mutations that write the SIDECAR (beside an unchanged copy of the glb): the caller keeps their sidecar, never
+#: the faithful one
+SIDECAR_MUTATIONS = ("fade_late",)
+
+
+def fade_late(runs: dict, frames) -> dict:
+    """[S8] THE FADE LAW's runs each one KEY late (``frames`` the cast's key frames; a run on the last key dropped)."""
+    nxt = dict(zip(frames, list(frames)[1:]))
+    return {n: [[nxt[f], p] for f, p in rr if f in nxt] for n, rr in runs.items()}
 
 
 def mutate(glb_path, kind: str, out_path, cap=None):
@@ -460,9 +549,13 @@ def mutate(glb_path, kind: str, out_path, cap=None):
       frame) differs, written in its place (needs ``cap``);
     * ``blend_swap``   -- one textured OPA look material's ``ff9_blend`` written ADD (or an ADD's OPA, with the
       effect's cutout);
-    * ``colour_strip`` -- COLOR_0 removed from every primitive of the first prop mesh that has it."""
+    * ``colour_strip`` -- COLOR_0 removed from every primitive of the first prop mesh that has it;
+    * ``fade_late``    -- [S8] the glb unchanged, its SIDECAR's fade runs each one key late (:func:`fade_late`) beside
+      it (:data:`SIDECAR_MUTATIONS`): no target without a node of two runs or more."""
     import copy
     import io
+    import json
+    import shutil
     from pathlib import Path
 
     import gate_creature as GC
@@ -471,6 +564,20 @@ def mutate(glb_path, kind: str, out_path, cap=None):
     from ff9mapkit.models import _gltf_io
     from ff9mapkit.summons.view import vram as V
     from PIL import Image
+    if kind == "fade_late":
+        side = Path(glb_path).with_name(Path(glb_path).stem + ".view.json")
+        doc = json.loads(side.read_text(encoding="utf-8"))
+        lk = ((doc.get("props") or {}).get("look") or {})
+        runs = lk.get("fade") or {}
+        if not any(len(r) > 1 for r in runs.values()):
+            return None
+        lk["fade"] = fade_late(runs, GP.PropsWritten(glb_path).frames)
+        out_path = Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(glb_path, out_path)
+        out_path.with_name(out_path.stem + ".view.json").write_text(json.dumps(doc, sort_keys=True, indent=1) + "\n",
+                                                                     encoding="utf-8")
+        return out_path
     g, b = _gltf_io.read_glb(glb_path)
     g = copy.deepcopy(g)
     blob = bytearray(b)
@@ -543,6 +650,7 @@ def mutate(glb_path, kind: str, out_path, cap=None):
     return out_path
 
 
-__all__ = ["COLOUR_TOL", "IMPORTER_METHOD", "LOOK_CONTROLS", "METHOD", "PARTS", "UV_TOL", "VALUE_TOL", "base_name",
-           "colour_errors", "expect", "graph_kind", "graph_ok", "image_differs", "look_expected", "mutate", "payload",
-           "q_of", "uv_errors", "v1_verdict", "verdict"]
+__all__ = ["COLOUR_TOL", "FADE_PATH", "FADE_PROPERTY", "IMPORTER_METHOD", "LOOK_CONTROLS", "METHOD", "PARTS",
+           "SIDECAR_MUTATIONS", "UV_TOL", "VALUE_TOL", "base_name", "colour_errors", "expect", "fade_late",
+           "fade_tally", "fade_targets", "graph_kind", "graph_ok", "image_differs", "look_expected", "mutate",
+           "payload", "q_of", "uv_errors", "v1_verdict", "verdict"]

@@ -9,9 +9,13 @@ materials, THE Q TABLE (built in this session), the settings rendered with -- th
 * ``opa_blended``  -- every textured OPA look material BLENDED in place of the add-on's DITHERED (the same graph,
   sorted per object: THE EQUATION RENDER, and the occluder's must-fail control);
 * ``opa_prepass``  -- the same, with the transparent depth prepass (``use_transparency_overlap`` off): the glow's
-  must-fail control.
+  must-fail control;
+* ``pre``          -- [S8] the key BEFORE the fade's (``<frame pre>``): its screen triangles dumped there too
+  (``objects_pre``), THE SKINNED PROP at k 1;
+* ``fade_armature`` -- [S8] THE FADE's must-fail control, LAST (not undone): every ``ff9_fade`` f-curve on a MESH
+  object an ARMATURE parents moved onto that armature (the mesh's property set 1.0), rendered at ``<frame>``.
 
-    blender -b --factory-startup --python blender_render_run.py -- <cast.glb> <addon dir> <out dir> <frame> <variants> <percent> <samples> <filter>
+    blender -b --factory-startup --python blender_render_run.py -- <cast.glb> <addon dir> <out dir> <frame> <variants> <percent> <samples> <filter> [<frame pre>]
 """
 import json
 import os
@@ -22,8 +26,10 @@ import bpy
 import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 
-glb, addon_dir, out_dir, frame, variants, percent, samples, filt = sys.argv[sys.argv.index("--") + 1:][:8]
+argv = sys.argv[sys.argv.index("--") + 1:]
+glb, addon_dir, out_dir, frame, variants, percent, samples, filt = argv[:8]
 frame, percent, samples, filt = int(frame), int(percent), int(samples), float(filt)
+frame_pre = int(argv[8]) if len(argv) > 8 else None
 variants = [v for v in variants.split(",") if v]
 sys.path.insert(0, addon_dir)
 import ff9mapkit_blender  # noqa: E402
@@ -55,6 +61,11 @@ except AttributeError:
 if sc.world is None:
     sc.world = bpy.data.worlds.new("black")
 sc.world.color = (0.0, 0.0, 0.0)
+# [S8] a world shades through its node tree when it has one (a new world's Background node is 0.05 grey, measured on
+# the ``pre`` key, where no background cell covers it): black there too -- what lies behind the key before the fade
+for n in (sc.world.node_tree.nodes if getattr(sc.world, "node_tree", None) is not None else ()):
+    if n.bl_idname == "ShaderNodeBackground":
+        n.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
 sc.frame_set(frame)
 W, H = r.resolution_x * percent // 100, r.resolution_y * percent // 100
 rep = {"result": sorted(res), "addon": list(ff9mapkit_blender.bl_info["version"]),
@@ -79,27 +90,51 @@ bpy.data.meshes.remove(me)
 
 # ---- the screen triangles of every prop polygon (evaluated)
 cam = sc.camera
-dg = bpy.context.evaluated_depsgraph_get()
-objs = {}
-for o in bpy.data.objects:
-    if o.type != "MESH" or not (o.name.startswith("ff9_prop_") or (o.parent and o.parent.name.startswith("ff9_prop_"))):
-        continue
-    ev = o.evaluated_get(dg)
-    m = ev.to_mesh()
-    mw = ev.matrix_world.copy()
-    scr = []
-    for v in m.vertices:
-        p = world_to_camera_view(sc, cam, mw @ v.co)
-        scr.append([p.x * W, (1.0 - p.y) * H, p.z])
-    polys = []
-    for poly in m.polygons:
-        mat = o.material_slots[poly.material_index].material if o.material_slots else None
-        polys.append({"v": [m.loops[li].vertex_index for li in poly.loop_indices],
-                      "mat": mat.name if mat else None})
-    objs[o.name] = {"parent": o.parent.name if o.parent else None, "scale": [abs(x) for x in mw.to_scale()],
-                    "screen": scr, "polys": polys}
-    ev.to_mesh_clear()
-rep["objects"] = objs
+
+
+def dump_objects():
+    """Every prop MESH object's evaluated polygons on screen at the scene's current frame."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    objs = {}
+    for o in bpy.data.objects:
+        if o.type != "MESH" or not (o.name.startswith("ff9_prop_") or (o.parent and o.parent.name.startswith("ff9_prop_"))):
+            continue
+        ev = o.evaluated_get(dg)
+        m = ev.to_mesh()
+        mw = ev.matrix_world.copy()
+        scr = []
+        for v in m.vertices:
+            p = world_to_camera_view(sc, sc.camera, mw @ v.co)
+            scr.append([p.x * W, (1.0 - p.y) * H, p.z])
+        polys = []
+        for poly in m.polygons:
+            mat = o.material_slots[poly.material_index].material if o.material_slots else None
+            polys.append({"v": [m.loops[li].vertex_index for li in poly.loop_indices],
+                          "mat": mat.name if mat else None})
+        objs[o.name] = {"parent": o.parent.name if o.parent else None, "scale": [abs(x) for x in mw.to_scale()],
+                        "screen": scr, "polys": polys}
+        ev.to_mesh_clear()
+    return objs
+
+
+def fade_curves(o):
+    """``o``'s own ``ff9_fade`` f-curves (its slot in the shared layered action) -> [(channelbag, f-curve)]."""
+    ad = o.animation_data
+    act = ad.action if ad else None
+    if act is None:
+        return []
+    try:
+        return [(bag, fc) for layer in act.layers for strip in layer.strips for bag in strip.channelbags
+                if bag.slot == ad.action_slot for fc in bag.fcurves if fc.data_path == FADE_PATH]
+    except AttributeError:
+        return [(act, fc) for fc in act.fcurves if fc.data_path == FADE_PATH]
+
+
+FADE_PATH = '["ff9_fade"]'
+rep["objects"] = dump_objects()
+rep["fade_curves"] = {o.name: [[float(kp.co[0]), float(kp.co[1]), kp.interpolation] for _b, fc in fade_curves(o)
+                               for kp in fc.keyframe_points] for o in bpy.data.objects if fade_curves(o)}
+rep["fade_props"] = {o.name: float(o["ff9_fade"]) for o in bpy.data.objects if "ff9_fade" in o.keys()}
 rep["materials"] = {m.name: {k: m[k] for k in m.keys() if k.startswith("ff9_")} | {"method": m.surface_render_method}
                     for m in bpy.data.materials}
 
@@ -160,6 +195,34 @@ for v in variants:
         for m, meth, overlap in saved:
             m.surface_render_method = meth
             m.use_transparency_overlap = overlap
+    elif v == "pre":                                    # [S8] the key before the fade: THE SKINNED PROP at k 1
+        sc.frame_set(frame_pre)
+        rep["objects_pre"] = dump_objects()
+        render(v)
+        sc.frame_set(frame)
+    elif v == "fade_armature":                          # [S8] the fade keyed on the ARMATURE: LAST, not undone
+        moved = []
+        for o in list(bpy.data.objects):
+            if o.type != "MESH" or o.parent is None or o.parent.type != "ARMATURE":
+                continue
+            curves = fade_curves(o)
+            if not curves:
+                continue
+            arm = o.parent
+            keys = [(float(kp.co[0]), float(kp.co[1])) for _b, fc in curves for kp in fc.keyframe_points]
+            for bag, fc in curves:
+                bag.fcurves.remove(fc)
+            o["ff9_fade"] = 1.0
+            for f, val in keys:
+                arm["ff9_fade"] = val
+                arm.keyframe_insert(FADE_PATH, frame=f)
+            for _b, fc in fade_curves(arm):
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+            moved.append([o.name, arm.name, len(keys)])
+        rep["fade_armature"] = moved
+        sc.frame_set(frame)
+        render(v)
     elif v == "negemission":
         saved = []
         for m in look_mats():

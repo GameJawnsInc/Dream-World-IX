@@ -6,6 +6,7 @@ passing and a perturbed one failing), THE BUILD's staleness check, and the run's
 Blender (Blender runs in ``view_gates.py g5``)."""
 from __future__ import annotations
 
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -263,22 +264,31 @@ def _look_rep(**over):
            "uv": {"loops": 9, "off": 0, "meshes_missing": 0},
            "colour": {"loops": 9, "off": 0, "meshes_missing": 0, "not_byte": 0, "q_built": 256},
            "cull": {"polygons": 3, "off": 0, "unmatched": 0}, "graph": {"materials": 3, "ok": 3, "missing": 0},
-           "view": {"ok": True}}
+           "view": {"ok": True},
+           "fade": {"nodes": 1, "n_no_prop": 0, "n_nodes_missing": 0, "ok": 1, "targets": 1, "n_stray": 0}}
     for path, v in over.items():
         sec, key = path.split("__")
         rep[sec] = dict(rep[sec], **{key: v})
     return rep
 
 
+#: a look payload whose sidecar carries fade runs (BLENDER-P's fade part is n/a without them)
+_FADED = {"expect": {"fade_runs": {"n": [[1, 1000], [3, 500]]}}}
+
+
 def test_the_verdict_and_its_n_a():
-    assert BL.verdict(_look_rep(), {}) == dict.fromkeys(BL.PARTS, True)
+    assert BL.verdict(_look_rep(), _FADED) == dict.fromkeys(BL.PARTS, True)
     for path, part in (("images__ok", "images"), ("uv__off", "uv"), ("colour__off", "colour"),
                        ("colour__meshes_missing", "colour"), ("cull__unmatched", "cull"), ("graph__ok", "graph"),
-                       ("view__ok", "view"), ("colour__q_built", "colour")):
-        v = BL.verdict(_look_rep(**{path: 1 if not path.endswith("ok") and path != "colour__q_built" else 0}), {})
+                       ("view__ok", "view"), ("colour__q_built", "colour"), ("fade__n_no_prop", "fade"),
+                       ("fade__n_nodes_missing", "fade"), ("fade__n_stray", "fade"), ("fade__ok", "fade")):
+        v = BL.verdict(_look_rep(**{path: 1 if not path.endswith("ok") and path != "colour__q_built" else 0}),
+                       _FADED)
         assert v[part] is False, path
     na = BL.verdict(_look_rep(images__materials=0, uv__loops=0, graph__materials=0), {})
     assert na["images"] is None and na["uv"] is None and na["graph"] is None             # n/a, never a pass
+    assert na["fade"] is None, "no written runs: the fade is n/a"
+    assert BL.verdict({k: v for k, v in _look_rep().items() if k != "fade"}, _FADED)["fade"] is False,         "a report without the fade part is no proof"
     assert BL.verdict({"error": "crashed"}, {}) == dict.fromkeys(BL.PARTS, False)
 
 
@@ -289,7 +299,10 @@ def test_the_gamma_cast_as_the_gate_reads_the_sidecar():
             p["look"] = {"faces": {"vram": vram, "none": none}}
         return {"props": p}
     assert BL.look_expected(side(2, vram=3)) | {} == {"look": True, "gamma": True, "view_transform": "Raw",
-                                                       "fade": False}
+                                                       "fade": False, "fade_runs": {}}
+    faded = side(2, vram=3)
+    faded["props"]["look"]["fade"] = {"ff9_prop_00010_00__ff9_view_only": [[4, 1000], [6, 250]]}
+    assert BL.look_expected(faded)["fade_runs"] == {"ff9_prop_00010_00__ff9_view_only": [[4, 1000], [6, 250]]}
     assert BL.look_expected(side(2, none=1))["gamma"] is True
     assert BL.look_expected(side(2))["view_transform"] == "Standard"                   # all grey (ef429)
     assert BL.look_expected(side(1))["gamma"] is False and BL.look_expected({})["look"] is False
@@ -307,6 +320,103 @@ def test_the_v1_check():
     assert BL.v1_verdict(dict(old, view_transform="Raw"), old)[0] is False
     assert BL.v1_verdict(dict(old, materials={"m": {"surface": "ShaderNodeEmission"}}), old)[0] is False
     assert BL.v1_verdict(dict(old, images={}), dict(old, images={}))[0] is False           # nothing to compare
+
+
+# ================================================================ [S8] BLENDER-P's fade part
+def _fade_rows(**over):
+    """Blender's objects after Import Cast of a cast with THE FADE: a one-bone node (its own MESH), a two-bone node (an
+    ARMATURE skinning one MESH child, named after the family mesh), a creature mesh -- each keyed as the add-on keys."""
+    rows = {"ff9_prop_00010_00__ff9_view_only": {"type": "MESH", "parent": "ff9_cast_props", "look": True, "prop": 1.0,
+                                                 "keys": [[4.0, 1.0, "CONSTANT"], [6.0, 0.25, "CONSTANT"]]},
+            "ff9_prop_00020_00__ff9_view_only": {"type": "ARMATURE", "parent": "ff9_cast_props", "look": False,
+                                                 "prop": None, "keys": None},
+            "ff9_prop_00020": {"type": "MESH", "parent": "ff9_prop_00020_00__ff9_view_only", "look": True,
+                               "prop": 0.5, "keys": [[5.0, 0.5, "CONSTANT"]]},
+            "ff9_cast_creature": {"type": "MESH", "parent": None, "look": False, "prop": None, "keys": None}}
+    for name, kv in over.items():
+        rows[name] = dict(rows.get(name) or {}, **kv)
+    return rows
+
+
+_RUNS = {"ff9_prop_00010_00__ff9_view_only": [[4, 1000], [6, 250]], "ff9_prop_00020_00__ff9_view_only": [[5, 500]]}
+
+
+def _evals(rows, runs=_RUNS):
+    """Each target's curve evaluated at its node's run frames, as CONSTANT keys evaluate."""
+    out = {}
+    for node, rr in runs.items():
+        for t in BL.fade_targets(node, rows):
+            keys = rows[t].get("keys") or []
+            out[t] = [[f, next((v for kf, v, _i in reversed(keys) if kf <= f), keys[0][1] if keys else None)]
+                      for f, _p in rr]
+    return out
+
+
+def test_the_fade_targets_are_the_rendering_mesh_objects_never_the_armature():
+    rows = _fade_rows()
+    assert BL.fade_targets("ff9_prop_00010_00__ff9_view_only", rows) == ["ff9_prop_00010_00__ff9_view_only"]
+    assert BL.fade_targets("ff9_prop_00020_00__ff9_view_only", rows) == ["ff9_prop_00020"], "the skinned MESH child"
+    assert BL.fade_targets("ff9_prop_99999_00__ff9_view_only", rows) == []
+    dup = {k + ".001" if k.startswith("ff9_prop_00010") else k: v for k, v in rows.items()}
+    assert BL.fade_targets("ff9_prop_00010_00__ff9_view_only", dup) == ["ff9_prop_00010_00__ff9_view_only.001"]
+
+
+def test_the_fade_tally_holds_the_keyed_runs_and_fails_each_wrong_one():
+    rows = _fade_rows()
+    t = BL.fade_tally(rows, _RUNS, _evals(rows))
+    assert (t["ok"], t["targets"], t["n_no_prop"], t["n_nodes_missing"], t["n_stray"], t["keys"]) == (2, 2, 0, 0, 0, 3)
+    pl = {"expect": {"fade_runs": _RUNS}}
+    rep = dict(_look_rep(), fade=t)
+    assert BL.verdict(rep, pl)["fade"] is True
+
+    def fails(rows2, runs=_RUNS, why=None):
+        tt = BL.fade_tally(rows2, runs, _evals(rows2, runs))
+        assert BL.verdict(dict(_look_rep(), fade=tt), pl)["fade"] is False, tt
+        return tt
+    # a look object without the property (it would render black)
+    assert fails(_fade_rows(**{"ff9_prop_00020": {"prop": None}}))["no_prop"] == ["ff9_prop_00020"]
+    # the runs one key late / a value off / not CONSTANT / no curve
+    fails(_fade_rows(**{"ff9_prop_00010_00__ff9_view_only": {"keys": [[5.0, 1.0, "CONSTANT"], [7.0, 0.25, "CONSTANT"]]}}))
+    fails(_fade_rows(**{"ff9_prop_00020": {"keys": [[5.0, 0.4, "CONSTANT"]]}}))
+    fails(_fade_rows(**{"ff9_prop_00020": {"keys": [[5.0, 0.5, "LINEAR"]]}}))
+    fails(_fade_rows(**{"ff9_prop_00020": {"keys": None}}))
+    # the control: the fade keyed on the ARMATURE -- its mesh child unkeyed, the armature a stray curve
+    arm = fails(_fade_rows(**{"ff9_prop_00020": {"keys": None, "prop": 1.0},
+                              "ff9_prop_00020_00__ff9_view_only": {"keys": [[5.0, 0.5, "CONSTANT"]]}}))
+    assert arm["stray"] == ["ff9_prop_00020_00__ff9_view_only"]
+    # a node whose object Blender did not make
+    assert fails(rows, dict(_RUNS, ff9_prop_00030_00__ff9_view_only=[[2, 900]]))["n_nodes_missing"] == 1
+    # an evaluation that disagrees with the keys
+    tt = BL.fade_tally(rows, _RUNS, dict(_evals(rows), ff9_prop_00020=[[5, 1.0]]))
+    assert tt["ok"] == 1 and BL.verdict(dict(_look_rep(), fade=tt), pl)["fade"] is False
+
+
+def test_fade_late_moves_each_run_one_key():
+    frames = [1, 2, 4, 7, 9]
+    assert BL.fade_late({"a": [[1, 1000], [4, 500], [9, 0]], "b": [[7, 300]]}, frames) == \
+        {"a": [[2, 1000], [7, 500]], "b": [[9, 300]]}
+    assert ("fade_late", "fade") in BL.LOOK_CONTROLS and BL.SIDECAR_MUTATIONS == ("fade_late",)
+
+
+def test_the_fade_late_mutation_writes_the_sidecar_beside_an_unchanged_glb(tmp_path):
+    """``mutate(..., "fade_late")`` on BLENDER-R's synthetic cast (THE SKINNED PROP's two runs): the glb byte for byte,
+    the sidecar's runs one key late -- still a sidecar the add-on's validator reads; a cast whose every node holds one
+    run has no target."""
+    import gate_props as GP
+    from ff9mapkit.summons.view import manifest as MAN
+    info = BR.write_cast(tmp_path / "c")
+    out = BL.mutate(info["glb"], "fade_late", tmp_path / "m" / "fade_late.glb")
+    assert out.read_bytes() == Path(info["glb"]).read_bytes()
+    side = MAN.loads(out.with_name(out.stem + ".view.json").read_text(encoding="utf-8"))
+    frames = GP.PropsWritten(info["glb"]).frames
+    want = BL.fade_late(json.loads(Path(info["view"]).read_text(encoding="utf-8"))["props"]["look"]["fade"], frames)
+    assert side["props"]["look"]["fade"] == want and want
+    (runs,) = want.values()
+    assert [f for f, _p in runs] == [frames[frames.index(info["frame_pre"]) + 1], frames[frames.index(info["frame"]) + 1]]
+    one = json.loads(Path(info["view"]).read_text(encoding="utf-8"))
+    one["props"]["look"]["fade"] = {n: r[:1] for n, r in one["props"]["look"]["fade"].items()}
+    Path(info["view"]).write_text(json.dumps(one), encoding="utf-8")
+    assert BL.mutate(info["glb"], "fade_late", tmp_path / "m2" / "fade_late.glb") is None
 
 
 # ================================================================ BLENDER-R's truth
@@ -439,6 +549,29 @@ def test_the_truth_composites_far_to_near_and_each_pixel_is_its_nearest_cells(tm
     assert far["judged"][i]
 
 
+def test_the_truth_carries_the_fade_and_a_hidden_backgrounds_world(tmp_path):
+    """[S8] THE FADE in the truth: a cell's k multiplies its vertex scale (the recipe's clamp(Color x vscale x
+    ff9_fade)) -- k 0.5 halves an unclamped untextured OPA and an ADD's added light, the default k is the cast's own at
+    its fade key (``info["fade_k"]``), ``fade={}`` is k 1; on a key whose background is hidden, ``world`` lies behind."""
+    bg = ("background", "cells", list(BR.BACKGROUND), (-40, -40, 400, 320), 30.0, None)
+    opa = ("opa", "cells", _flat("none", "OPA", 128, (60, 90, 30)), (20, 20, 80, 60), 10.0, None)
+    add = ("add", "cells", _flat("none", "ADD", 63, (200, 100, 50)), (150, 20, 80, 60), 10.0, None)
+    rep, info, look = _scene(tmp_path, [bg, opa, add], order=["cells"])
+    one = BR.truth(rep, info, look)
+    half = BR.truth(rep, info, look, fade={"opa": 0.5, "add": 0.5})
+    assert half["opa"]["truth"] == pytest.approx(one["opa"]["truth"] * 0.5)
+    b = np.clip(np.array([BR.B_BYTE] * 3) / 255 * (2.0 * 128 / 255), 0, 1)
+    assert half["add"]["truth"] - b == pytest.approx((one["add"]["truth"] - b) * 0.5)
+    info["fade_k"] = {"opa": 0.5}
+    assert BR.truth(rep, info, look)["opa"]["truth"] == pytest.approx(half["opa"]["truth"]), "the cast's own k"
+    assert BR.truth(rep, info, look, fade={})["opa"]["truth"] == pytest.approx(one["opa"]["truth"])
+    rep2, info2, look2 = _scene(tmp_path, [add], order=["cells"])                   # no background drawn
+    assert np.isnan(BR.truth(rep2, info2, look2)["add"]["truth"]).all(), "never judged against nothing, silently"
+    lone = BR.truth(rep2, info2, look2, world=0.0)["add"]["truth"]
+    assert lone == pytest.approx(np.tile(np.array([200, 100, 50]) / 255 * (2.0 * 63 / 255), (len(lone), 1)))
+    assert BR.SKIN_FADE == 500 and set(BR.SKIN_CELLS) == set(BR.SKIN) and "fade_armature" in BR.CONTROLS
+
+
 def test_the_cover_marks_the_dithered_pixels(tmp_path):
     """A textured OPA cell's coverage is its kept texel alpha: strictly between 0 and 1 across THE CUTOUT RAMP's
     bilinear edge (THE DITHER's pixels), 1 on its opaque texels; an untextured cell never dithers."""
@@ -527,8 +660,6 @@ def test_the_occlusion_cells_sort_wrong_and_lie_in_front():
 def test_the_synthetic_cast_places_all_three_props(tmp_path):
     """``write_cast``: the kit's writer places the cells', the skinned and the occluders' props (identification's
     evidence floor met by each), every look written; the cut-0.5 copy rewrites only textured OPA's ``ff9_alpha_cut``."""
-    import json
-
     from ff9mapkit.models import _gltf_io
     info = BR.write_cast(tmp_path / "c")
     assert set(info["groups"]) == {"cells", "skin", "occluder"} and len(set(info["nodes"].values())) == 3
@@ -544,6 +675,13 @@ def test_the_synthetic_cast_places_all_three_props(tmp_path):
         else:
             assert a == b
     assert json.loads(Path(info["view"]).read_text(encoding="utf-8"))["view_transform"] == "Raw"
+    # [S8] THE SKINNED PROP is drawn on the key before the cells' too, and its node alone carries THE FADE's runs,
+    # keyed by its name as the document holds it
+    side = json.loads(Path(info["view"]).read_text(encoding="utf-8"))["props"]
+    skin = next(n for n in side["nodes"] if n.startswith(info["nodes"]["skin"]))
+    assert side["look"]["fade"] == {skin: [[info["frame_pre"], 1000], [info["frame"], BR.SKIN_FADE]]}
+    assert side["nodes"][skin]["draws"] == 2 and side["nodes"][skin]["bones"] == 2
+    assert info["fade_k"] == {c: BR.SKIN_FADE / 1000 for c in BR.SKIN} and info["frame_pre"] < info["frame"]
 
 
 # ================================================================ THE BUILD and the run's rules

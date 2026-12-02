@@ -862,7 +862,8 @@ def _blender_control(ef: int, p: dict, cap, GP) -> dict:
 # ---------------------------------------------------------------- R5c S6: BLENDER-P look's per-run CONTROL
 def _look_blender_controls(ef: int, p: dict, cap, GP, todo: set) -> list:
     """BLENDER-P look's per-run CONTROLS (``blender_look.LOOK_CONTROLS``) still ``todo`` on one look cast: each
-    mutation imported beside the FAITHFUL sidecar, judged against the faithful payload, must fail its look part ->
+    mutation imported beside the FAITHFUL sidecar (a sidecar mutation -- S8's ``fade_late`` -- beside its own mutated
+    one, the glb unchanged), judged against the faithful payload, must fail its look part ->
     the records of those that ran (a mutation with no target here is left for the next effect)."""
     import blender_look as BL
     out = []
@@ -874,7 +875,8 @@ def _look_blender_controls(ef: int, p: dict, cap, GP, todo: set) -> list:
         mp = BL.mutate(p["glb"], kind, work / f"{kind}.glb", cap=cap)
         if mp is None:
             continue
-        shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
+        if kind not in BL.SIDECAR_MUTATIONS:              # S8's fade_late wrote its own (mutated) sidecar
+            shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
         parts = _blender_parts(_g5_blender(ef, p, cap, GP, glb=mp, work=work))
         if "run" in parts:
             continue
@@ -1008,11 +1010,19 @@ def _look_blender_print(lc: dict | None, parts: dict) -> dict | None:
           f"the gate's table's kind {gr['kinds']}  {says('graph')}" + (f"  {gr['bad'][:2]}" if gr["bad"] else ""))
     print(f"              view {view['view_transform']} (want {view['want']}), image colour spaces {view['spaces']}  "
           f"{says('view')}  ({lc['seconds']}s)")
+    fd = lc.get("fade") or {}
+    if fd:
+        print(f"              fade {fd['ok']}/{fd['targets']} rendering objects keyed CONSTANT = the runs of "
+              f"{fd['nodes']} node(s) ({fd['keys']} keys; nodes without one {fd['n_nodes_missing']}), "
+              f"{fd['look_objects'] - fd['n_no_prop']}/{fd['look_objects']} look objects hold ff9_fade, stray curves "
+              f"{fd['n_stray']}  {says('fade')}" + (f"  {fd['bad'][:2]}" if fd["bad"] else ""))
     return {"images": [im["ok"], im["materials"], im["images_found"], im["images_written"]],
             "uv": [uv["loops"] - uv["off"], uv["loops"], uv["worst"]],
             "colour": [col["loops"] - col["off"], col["loops"], col["worst"]],
             "cull": [cull["polygons"] - cull["off"] - cull["unmatched"], cull["polygons"]],
             "graph": [gr["ok"], gr["materials"], gr["kinds"]], "view": [view["view_transform"], view["spaces"]],
+            "fade": [fd.get("ok"), fd.get("targets"), fd.get("nodes"), fd.get("keys"), fd.get("n_no_prop"),
+                     fd.get("n_stray")] if fd else None,
             "q_err217": lc["q_err217"], "seconds": lc["seconds"]}
 
 
@@ -1203,6 +1213,11 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
                       + ", ".join(f"{c} {a['faces']}/{a['hits']}" for c, a in v["set_aside"].items()))
     if r.get("controls"):
         print("   -- controls (each must fail): " + "  ".join(f"{k} {v['verdict']}" for k, v in r["controls"].items()))
+        fc = [(k, v) for k, v in r["controls"].items() if k.startswith("G5g-fade.")]
+        if fc:
+            print("      G5g-fade controls (share; native capacity, n/a under "
+                  f"{_pc(GL.FADE_CAPACITY)}): " + ", ".join(f"{k[9:]} {v['verdict']} {_pc(v.get('share'))} "
+                                                           f"({_pc(v.get('capacity'))} moved)" for k, v in fc))
 
 
 #: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population AND

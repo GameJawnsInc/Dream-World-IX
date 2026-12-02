@@ -48,6 +48,7 @@ import io
 import json
 import math
 import random
+import re
 import struct
 import sys
 from collections import defaultdict
@@ -400,11 +401,16 @@ class World:
                                        emit=emit, nb=nb), ops)
 
 
-def _plan(cap, *, effect=211, mod=L):
+def _plan_args(cap):
+    """``(cap, placement, tracks, key frames)``: what ``look.plan`` takes before its keywords."""
     pl = P.place(cap)
     frames = [k.frame for k in CAM.camera_track(cap.camera)[0]]
-    trs = P.tracks(pl, frames)
-    return pl, trs, mod.plan(cap, pl, trs, frames, effect=effect)
+    return cap, pl, P.tracks(pl, frames), frames
+
+
+def _plan(cap, *, effect=211, mod=L, **kw):
+    _cap, pl, trs, frames = _plan_args(cap)
+    return pl, trs, mod.plan(cap, pl, trs, frames, effect=effect, **kw)
 
 
 def _faces(w, pl, lp, g):
@@ -1156,7 +1162,8 @@ def test_the_gamma_casts_view_transform():
 def test_the_block_holds_every_section():
     _pl, _trs, lp = _plan(_frozen_world()[1])
     blk = lp.block()
-    assert set(blk) == {"version", "settings", "images", "faces", "routes", "face_draws", "sub", "lacking", "guards"}
+    assert set(blk) == {"version", "settings", "images", "faces", "routes", "face_draws", "sub", "lacking", "guards",
+                        "fade"}, "THE FADE LAW is on by default (R5c S8)"
     assert set(blk["guards"]) >= {"raw", "stp_clear", "untextured_before_e1", "mesh_overflow", "misfit_draws",
                                   "decode_error"}
     assert set(blk["faces"]) >= {"vram", "none", "unbound", "inexact_only", "15bpp"}
@@ -1166,8 +1173,10 @@ def test_the_block_holds_every_section():
     assert list(blk["face_draws"]["classes"]) == list(L.CLASS_NAMES) == list(MAN._CLASSES)
     assert MAN._COLOR_DATA == L.COLOR_DATA and MAN._THRESHOLDS == L.THRESHOLD, "the validator's copies are look's"
     assert json.loads(json.dumps(blk)) == blk, "plain JSON"
-    with pytest.raises(L.LookError, match="S8"):
-        L.plan(None, None, (), (), effect=211, fade=True)
+    assert "fade" not in L.plan(*_plan_args(_frozen_world()[1]), effect=211, fade=False).block(), \
+        "a plan made without the fade writes none"
+    with pytest.raises(L.LookError, match="S9"):
+        L.plan(None, None, (), (), effect=211, fold=True)
 
 
 # ============================================================================ R5c S4: THE GLB (the writer)
@@ -1759,9 +1768,15 @@ def test_the_look_line_prints_what_the_export_wrote(tmp_path, no_install, capsys
     lk = side["props"]["look"]
     fro = sum(i["frozen"] for i in lk["images"].values())
     tot = sum(i["face_draws"] for i in lk["images"].values())
-    assert line == ("  look: 2 page image(s), 2 look material(s); %d of %d textured face-draw(s) drew other texels "
+    fade = lk["fade"]
+    shown = sum(nd["draws"] for nd in side["props"]["nodes"].values())
+    head, sep, tail = line.partition("; fade: ")
+    assert head == ("  look: 2 page image(s), 2 look material(s); %d of %d textured face-draw(s) drew other texels "
                     "than the page's frame (%.1f%%, shown frozen); grey faces: none; view transform Raw"
-                    % (fro, tot, 100.0 * fro / tot))
+                    % (fro, tot, 100.0 * fro / tot)) and sep
+    keys, nodes, faded, of = (int(x) for x in re.fullmatch(
+        r"(\d+) key\(s\) on (\d+) node\(s\), (\d+) of (\d+) shown node-key\(s\) faded", tail).groups())
+    assert (keys, nodes, of) == (sum(len(r) for r in fade.values()), len(fade), shown) and 0 <= faded <= shown
     assert side["view_transform"] == "Raw" and MAN.loads(json.dumps(side))
     g, _blob = _gltf_io.read_glb(tmp_path / "o" / "ef211_r0_player_cast.glb")
     assert sum(1 for m in g["materials"] if m["extras"].get("ff9_look") == 1) == 2
@@ -1826,7 +1841,10 @@ def _doc(block, kw, MM=MAN, **over):
 
 def test_v1_and_v2_validate_and_round_trip():
     lp, block, kw = _v2()
-    assert block["version"] == 2 == P.PROPS_VERSION_LOOK and block["look"] == lp.block()
+    stamped = {n.replace(G.VIEW_NAME_MARK, ""): n for n in block["nodes"]}
+    assert block["version"] == 2 == P.PROPS_VERSION_LOOK and block["look"] == lp.block(names=stamped)
+    assert set(block["look"]["fade"]) == set(block["nodes"]) and all(G.VIEW_NAME_MARK in n for n in block["nodes"]), \
+        "THE FADE LAW's runs keyed by the nodes' names as the document (and Blender) holds them"
     assert MAN.PROPS_VERSIONS == (1, 2) and MAN.loads(MAN.dumps(_doc(block, kw)))["props"] == block
     assert kw["view_transform"] == "Raw"
     v1 = TX._block()
@@ -1995,10 +2013,29 @@ def test_an_image_named_for_another_binding_is_refused_and_fade_and_fold_validat
     ims[name.replace("ff9_prop_page_", "ff9_prop_page_1")] = ims.pop(name)
     with pytest.raises(ValueError, match="not named for its binding"):
         _doc(b, kw)
-    good = dict(block, look=dict(block["look"], fade={"ff9_prop_00001_00": [[1, 1000], [2, 640], [5, 4000]]},
+    node = next(iter(block["nodes"]))
+    good = dict(block, look=dict(block["look"], fade={node: [[1, 1000], [2, 640], [5, 4000]]},
                                  fold={k: 0 for k in ("quads", "targets", "weighted_tracks", "refused_families",
                                                       "refused_quads")}))
-    assert MAN.loads(MAN.dumps(_doc(good, kw)))["props"]["look"]["fade"]["ff9_prop_00001_00"][1] == [2, 640]
+    assert MAN.loads(MAN.dumps(_doc(good, kw)))["props"]["look"]["fade"][node][1] == [2, 640]
+    check_fade_refusals(MAN)
+
+
+def check_fade_refusals(MM):
+    """THE FADE LAW's runs in the sidecar (CI item 13's validator half): a prop node's name -> change-only [frame,
+    permille 0-4000] on increasing frames. A repeated permille, a name that is no prop node of the cast, a frame not
+    after the previous, a permille past 4000 -- each refused; the faithful block round-trips."""
+    _lp, block, kw = _v2()
+    node = next(iter(block["nodes"]))
+    assert MM.loads(MM.dumps(_doc(block, kw, MM)))["props"]["look"]["fade"] == block["look"]["fade"]
+    for fade, why in (({node: [[1, 1000], [2, 640], [5, 640]]}, "change-only"),
+                      ({node.replace("ff9_prop_", "ff9_prop_9"): [[1, 640]]}, "no prop node"),
+                      ({node: [[2, 1000], [2, 640]]}, "increasing frames"),
+                      ({node: [[2, 4001]]}, "0-4000")):
+        b = json.loads(json.dumps(block))
+        b["look"]["fade"] = fade
+        with pytest.raises(ValueError, match=why):
+            _doc(b, kw, MM)
 
 
 def _all_15bpp():
@@ -2282,6 +2319,97 @@ def test_the_sightings_alias_rule_and_the_exact_ties_it_misses():
     check_sightings_alias(L)
 
 
+# ============================================================================ R5c S8: THE FADE LAW (CI item 13)
+#: THE FADE WORLD: each row's factor (the game's per-draw fade on its packets) -- row 4's packets are all one pixel
+#: off (no exact tie: no qualifying channel, it HOLDS), row 5's gouraud face has one outlier corner
+FADE_ROWS = {1: 1.0, 2: 0.5, 3: 0.5, 4: 0.25, 5: 0.8, 6: 0.8}
+FADE_HOLD_ROW, FADE_OUTLIER_ROW = 4, 5
+#: faces 0-3 flat with two DARK stored channels (under FADE_MIN_CHANNEL: their packets read 255 there, a ratio of
+#: ~32), face 4 gouraud
+FADE_DARK, FADE_GOURAUD = (200, 8, 8), (100, 100, 100)
+
+
+def _fade_world():
+    """THE FADE WORLD: a ring of five faces on page A -- four flat FT4 whose stored colour is :data:`FADE_DARK` (two
+    channels of three dark: without THE FADE LAW's channel floor the dark ratios are the median), one gouraud G4 whose
+    pool is :data:`FADE_GOURAUD` -- drawn on rows 1-6, each packet the stored colour times its row's factor
+    (:data:`FADE_ROWS`; a dark channel 255), row 4's packets one pixel off, row 5's gouraud corner 3 white (one
+    qualifying outlier: a mean moves, the median does not)."""
+    v, f = _ring(5)
+    f = [("FT4", f[k][1], True) for k in range(4)] + [("G4", f[4][1], True)]
+    w = World([(v, f)])
+    w.w.blob = _paint(w.w.blob, w.w.bases, colour=lambda g, k, j: FADE_DARK if k < 4 else FADE_GOURAUD)
+    w.w.records = [PS.record(w.w.blob, b, enc=PS.enc_of(w.w.blob, b)) for b in w.w.bases]
+
+    def dress(k, pts, r):
+        kr = FADE_ROWS[r]
+        at = _nudged(pts) if r == FADE_HOLD_ROW else pts
+        if k < 4:
+            return _pk(0x2C, at, uv=_uv(k), clut=CLA, tpage=TPA, rgb=((min(255, round(FADE_DARK[0] * kr)), 255, 255),))
+        cs = [tuple(min(255, round(x * kr)) for x in FADE_GOURAUD)] * 4
+        if r == FADE_OUTLIER_ROW:
+            cs[3] = (255, 255, 255)
+        return _pk(0x3C, at, uv=_uv(k), clut=CLA, tpage=TPA, rgb=cs)
+    for row in FADE_ROWS:
+        w.draw(row, 0, dress)
+    return w
+
+
+def check_fade(M):
+    """CI item 13, THE FADE LAW: k per draw is the MEDIAN of packet / stored over the exact ties' channels whose STORED
+    value is >= 16, both sides at the face's corners; permille clamped 0..4000; the runs change-only; a draw with no
+    qualifying channel HOLDS the node's previous k; the plan's own counts; the sidecar round-trips."""
+    # the ratio itself: both sides at the face's corners (a flat side's one colour at every corner), dark channels out
+    flat, gour = ((100, 40, 8),) * 4, ((50, 20, 200), (50, 20, 200), (100, 40, 200), (25, 10, 200))
+    assert M.fade_ratios(flat, gour) == [0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 0.25, 0.25], "every corner, never channel 3"
+    assert M.fade_permille(5.0) == M.FADE_MAX == 4000 and M.fade_permille(-0.1) == 0 and M.fade_permille(0.6404) == 640
+    assert M.fade_runs([(1, 1000), (2, 500), (3, 500), (4, None), (5, 800)]) == [(1, 1000), (2, 500), (5, 800)]
+    assert M.fade_runs([(7, None), (8, 640)]) == [(7, 1000), (8, 640)], "the first key holds 1000"
+    cap, pl, trs, frames = _plan_args(_fade_world().cap())
+    lp = M.plan(cap, pl, trs, frames, effect=211)
+    (t,) = trs
+    frame = {r: int(cap.camera[r]["frame"]) for r in FADE_ROWS}
+    assert sum(d is not None for d in t.draws) == 6, "one node, shown on the six rows"
+    assert next(d for d in t.draws if d is not None and d.row == FADE_HOLD_ROW).ties, "row 4 drawn, tied within 1 px"
+    assert lp.fade == {t.name: [(frame[1], 1000), (frame[2], 500), (frame[5], 800)]}, lp.fade
+    assert lp.counts["fade"] == {"nodes": 1, "node_keys": 6, "faded": 5, "keys": 3, "held": 1, "face_draws": 25,
+                                 "within_one": 4}, lp.counts["fade"]
+    assert any("4 of 25 look face-draw(s) (16.0%) match the colour the game drew within one byte" in s
+               and "5 of 6 shown node-keys faded" in s for s in lp.disclosures)
+    # the sidecar: keyed by the node's stamped name, round-tripped through the validator
+    _lp, block, kw = _v2(_fade_world().cap())
+    (node,) = block["nodes"]
+    assert block["look"]["fade"] == {node: [[frame[1], 1000], [frame[2], 500], [frame[5], 800]]}
+    assert MAN.loads(MAN.dumps(_doc(block, kw)))["props"]["look"]["fade"] == block["look"]["fade"]
+
+
+def test_the_fade_law():
+    check_fade(L)
+
+
+def test_a_plan_without_the_fade_writes_the_stored_colour_and_says_so():
+    _pl, _trs, lp = _plan(_fade_world().cap(), fade=False)
+    assert lp.fade is None and "fade" not in lp.counts and "fade" not in lp.block()
+    assert any(s.startswith("each of the 5 look face(s) shows its stored colour on every key") for s in lp.disclosures)
+
+
+def check_fade_names(PM):
+    """The sidecar's fade runs are keyed by the nodes' names as the document holds them (view-only stamped): what the
+    add-on finds them by; an unstamped key is no prop node of the cast and the validator refuses it."""
+    pl, trs, lp, _keys, g, _blob = _look_doc(_fade_world().cap())
+    block = PM.manifest_block(pl, trs, g, look=lp)
+    assert set(block["look"]["fade"]) == set(block["nodes"]) and all(G.VIEW_NAME_MARK in n for n in block["nodes"])
+    MAN.validate({**MAN.make(effect=211, glb="x_cast.glb", frame_start=1, frame_end=8, camera_node=GLB.CAMERA_NODE,
+                             view_transform=lp.view_transform), "props": block})
+
+
+def test_the_fade_is_keyed_by_the_stamped_node_names():
+    check_fade_names(P)
+    lp = _plan(_fade_world().cap())[2]
+    with pytest.raises(L.LookError, match="does not hold"):
+        lp.block(names={})
+
+
 # ---------------------------------------------------------------------------------------------- item 15
 #: THE MUTATION SWEEP: copies of look.py with one rule broken -> (the text replaced, its replacement); each is caught
 #: by its check (:data:`CHECKS`). The writer's (S4: uv without +0.5, v flipped, COLOR_0 from packets, grey with stored
@@ -2382,6 +2510,23 @@ MUTANTS = {
     "disc15_multibone_off": ('    if ctx["multi_bone"]:\n', "    if False:\n"),
     "classes_sparse": ('                       "classes": dict({c: 0 for c in CLASS_NAMES}, **classes),',
                        '                       "classes": dict(classes),'),
+    # ---- S8: THE FADE LAW
+    "fade_mean": ("                pm_of[di] = fade_permille(median(r))\n",
+                  "                pm_of[di] = fade_permille(sum(r) / len(r))\n"),
+    "fade_dark_channels": ("for c in range(3) if s[c] >= FADE_MIN_CHANNEL]", "for c in range(3) if s[c] > 0]"),
+    "fade_first_corner": ("    return [p[c] / s[c] for s, p in zip(stored, packet)",
+                          "    return [p[c] / s[c] for s, p in zip(stored[:1], packet[:1])"),
+    "fade_unclamped": ("    return max(0, min(FADE_MAX, int(round(1000.0 * k))))", "    return int(round(1000.0 * k))"),
+    "fade_hold_resets": ("                    pm = held\n", "                    pm = FADE_ONE\n"),
+    "fade_not_change_only": ("        if not out or pm != out[-1][1]:\n", "        if True:\n"),
+    "fade_inexact_ties_read": ("            if P.packet_corners(cap.prims[pi][2]) != corners:\n"
+                               "                inexact.add((d.family, fi))\n",
+                               "            if fade and P.packet_corners(cap.prims[pi][2]) != corners and "
+                               "packet_look(cap.prims[pi][2]):\n"
+                               "                pairs.append(((d.family, fi), stored[d.family][fi], "
+                               "packet_look(cap.prims[pi][2]).colours))\n"
+                               "            if P.packet_corners(cap.prims[pi][2]) != corners:\n"
+                               "                inexact.add((d.family, fi))\n"),
 }
 
 
@@ -2413,6 +2558,8 @@ CHECKS = {
     "sight_union_off": check_sightings_alias, "flag_plane_off": check_flag_rule, "flag_behind_eye": check_flag_rule,
     "gamma_none_dropped": check_view_transform, "disc14_unplaced_dropped": check_coverage,
     "disc15_multibone_off": check_scope, "classes_sparse": lambda M: check_classes(M),
+    **{k: check_fade for k in ("fade_mean", "fade_dark_channels", "fade_first_corner", "fade_unclamped",
+                               "fade_hold_resets", "fade_not_change_only", "fade_inexact_ties_read")},
 }
 
 
@@ -2467,10 +2614,14 @@ PROPS_MUTANTS = {
     # S5: THE DISCLOSURE SWAP
     "disclosure_not_swapped": ("        say = list(look.disclosures)\n",
                                "        say = [PLACEHOLDER_LINE] + list(look.disclosures)\n"),
+    # S8: THE FADE LAW's runs keyed by the stamped node names
+    "fade_names_unstamped": ('        block["look"] = look.block(names={t.name: by_base[t.name][0] for t in trs})\n',
+                             '        block["look"] = look.block()\n'),
 }
 PROPS_CHECKS = {"first_key_off": lambda PM, tp: check_first_key(PM),
                 "first_key_slot_copied": lambda PM, tp: check_first_key(PM),
-                "disclosure_not_swapped": lambda PM, tp: check_swap(PM)}
+                "disclosure_not_swapped": lambda PM, tp: check_swap(PM),
+                "fade_names_unstamped": lambda PM, tp: check_fade_names(PM)}
 
 
 @pytest.mark.parametrize("kind", sorted(PROPS_MUTANTS))
@@ -2517,6 +2668,10 @@ MANIFEST_MUTANTS = {
     "image_undrawn_allowed": ('                and e["face_draws"] >= 1 and 1 <= e["versions"]',
                               '                and 1 <= e["versions"]'),
     "class_names_unchecked": ('    if set(lk["face_draws"]["classes"]) - set(_CLASSES):\n', "    if False:\n"),
+    # S8: THE FADE LAW's runs, change-only and keyed by a prop node
+    "fade_change_only_unchecked": ("            if any(b[1] == a[1] for a, b in zip(runs, runs[1:])):\n",
+                                   "            if False:\n"),
+    "fade_nodes_unchecked": ("        if stray:\n", "        if False:\n"),
 }
 #: the S5 review's consistency mutants: each caught by :func:`check_consistency`
 _CONSISTENCY_MUTANTS = ("colour_scale_unchecked", "threshold_unchecked", "swaps_order_unchecked",
@@ -2528,6 +2683,7 @@ MANIFEST_CHECKS = {"gamma_rule_unchecked": check_gamma, "look_unvalidated": chec
                    "v1_look_allowed": check_versions, "routes_sum_unchecked": check_look_refusals,
                    "image_name_unchecked": lambda MM: check_image_name(MM), "gamma_none_dropped": check_gamma,
                    "class_names_unchecked": check_look_refusals,
+                   "fade_change_only_unchecked": check_fade_refusals, "fade_nodes_unchecked": check_fade_refusals,
                    **{k: (lambda MM: check_consistency(MM)) for k in _CONSISTENCY_MUTANTS}}
 
 
