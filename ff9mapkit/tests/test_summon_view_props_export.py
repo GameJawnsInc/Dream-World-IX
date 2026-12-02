@@ -20,6 +20,7 @@ import pytest
 from ff9mapkit.models import _gltf_io
 from ff9mapkit.models import gltf as G
 from ff9mapkit.sfxhost import capture as CAP
+from ff9mapkit.summons import container as EC
 from ff9mapkit.summons.view import camera as CAM
 from ff9mapkit.summons.view import cast as CAST
 from ff9mapkit.summons.view import creature as CR
@@ -188,6 +189,18 @@ def test_three_unlinked_copies_apart_in_y_and_z_keep_their_nodes_by_nearest_tran
                                      [c, (0, 10, 1010), (0, 20, 1020)]]
 
 
+def test_rule_two_ties_go_by_arena_order_then_the_lower_node():
+    """THE CONTINUITY LAW rule 2's ties, as the docstring states them: two draws EQUALLY near the one previous node
+    -- the one first in the arena continues it, the other opens a node; one draw equally near two previous nodes
+    continues the LOWER one."""
+    pl = _placement(2, [_draw(0, (0, 0, 0)), _draw(1, (100, 0, 0)), _draw(1, (-100, 0, 0))])
+    assert [_xs(t) for t in P.tracks(pl, [1, 2])] == [[0, 100], [None, -100]]
+    pl = _placement(2, [_draw(0, (0, 0, 0)), _draw(1, (-100, 0, 0)), _draw(1, (100, 0, 0))])
+    assert [_xs(t) for t in P.tracks(pl, [1, 2])] == [[0, -100], [None, 100]]       # the arena decides, not x
+    pl = _placement(2, [_draw(0, (-100, 0, 0)), _draw(0, (100, 0, 0)), _draw(1, (0, 0, 0))])
+    assert [_xs(t) for t in P.tracks(pl, [1, 2])] == [[-100, 0], [100, None]]
+
+
 def test_a_linked_draw_keeps_its_slots_node_even_where_another_is_nearer():
     """The slot linked at a draw names it across ticks: its draw continues the node its slot's draw held on the
     previous key, however far it moved; the unlinked draw takes the node left."""
@@ -279,14 +292,15 @@ def _r9(z):
     return _ROT[:8] + (z,)
 
 
-def _poses_world():
-    """One linked slot drawing a no-cull ring on rows 1-3: plain (z 4096), MIRRORED (z -4096), FLATTENED (z 0),
-    each at its own translation; row 0 draws nothing."""
+def _poses_world(flat=None):
+    """One linked slot drawing a no-cull ring on rows 1-3: plain (z 4096), MIRRORED (z -4096), FLATTENED (z 0, or
+    the words ``flat``), each at its own translation; row 0 draws nothing."""
     w = TI.World([TI.ring()])
     lay = {}
-    for row, (z, t) in {1: (4096, (100, -200, 300)), 2: (-4096, (-400, 250, -90)), 3: (0, (60, 70, 80))}.items():
-        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": M(t, _r9(z)), "slots": [(4, 0)]},
-                    {"packets": w.packets(0, t, row=row, r9=_r9(z))}]
+    for row, (r9, t) in {1: (_r9(4096), (100, -200, 300)), 2: (_r9(-4096), (-400, 250, -90)),
+                         3: (flat or _r9(0), (60, 70, 80))}.items():
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": M(t, r9), "slots": [(4, 0)]},
+                    {"packets": w.packets(0, t, row=row, r9=r9)}]
     return w, w.cast(lay)
 
 
@@ -699,6 +713,31 @@ def test_props_follow_the_creature_whose_node_mesh_and_skin_indices_hold():
         "translation", "rotation", "scale"]
 
 
+def test_the_props_channels_are_appended_after_the_cameras_and_the_creatures():
+    """``glb.cast_document`` APPENDS the props' samplers and channels: the cast animation begins with exactly the
+    samplers and channels of the same document without props (the camera's, then the creature's), and every prop
+    channel comes after them, on a prop sampler, naming a prop node -- with the creature and without it."""
+    from tests import test_summon_view_creature as TCR
+    w = TI.World([TI.ring()])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"creature": True}, {"gap": PS.SEPARATOR},
+                 {"matrix": M((0, 900, 0)), "slots": [(4, 0)]}, {"packets": w.packets(0, (0, 900, 0), row=row)}]
+           for row in (1, 2)}
+    cap = w.cast(lay, nb=3)
+    mdl, _owner = TCR.model()
+    keys = CAM.camera_track(cap.camera)[0]
+    track = CR.bake(cap, [k.frame for k in keys], mdl)
+    for with_creature in (True, False):                          # a fresh part a document: it becomes the document
+        bare, _b = GLB.cast_document(keys, effect=999, creature=CR.attach(mdl, track) if with_creature else None)
+        _pl, _trs, _k, gltf, _blob = _document(cap, creature=CR.attach(mdl, track) if with_creature else None)
+        was, an = bare["animations"][0], gltf["animations"][0]
+        n_s, n_c = len(was["samplers"]), len(was["channels"])
+        assert n_s and an["samplers"][:n_s] == was["samplers"] and an["channels"][:n_c] == was["channels"]
+        root = next(i for i, n in enumerate(gltf["nodes"]) if n.get("name") == P.ROOT_NODE)
+        props_nodes = set(gltf["nodes"][root]["children"])
+        assert len(an["channels"]) > n_c and all(c["sampler"] >= n_s and c["target"]["node"] in props_nodes
+                                                 for c in an["channels"][n_c:])
+
+
 def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
     """Exported end to end with no creature: the camera, then the props root and its nodes; the sidecar's
     ``props`` block validates; the result says what was written."""
@@ -711,7 +750,9 @@ def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
     side = MAN.loads(res["view"].read_text(encoding="utf-8"))
     assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION
     assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"], gltf["nodes"][3]["name"]]
-    assert res["props"] == {"nodes": 2, "families": 1, "written": 3, "identified": 3, "heads": 3, "unidentified": 0}
+    assert res["props"] == {"nodes": 2, "families": 1, "written": 3, "identified": 3, "heads": 3, "with_polys": 3,
+                            "unidentified": 0, "disclosures": len(side["props"]["disclosures"])}
+    assert res["props"]["disclosures"] >= 3                 # the placeholder look, MIRRORED, flattened
     assert res["creature"] is None and any("camera only" in n for n in res["notes"])
     assert not any(n.startswith("no props") for n in res["notes"])
 
@@ -855,6 +896,87 @@ def test_a_two_sided_pair_of_single_sided_faces_keeps_both_on_copies_of_their_ve
         by_face.setdefault(fi, []).append(got)
     joined = [fs for fs in by_face.values() if len(fs) == 2 and min(fs[0]) >= fam.n_vert]
     assert len(joined) == 4 and all(len(set(a) & set(b)) == 2 for a, b in joined)   # each twin quad: one edge
+
+
+def _tris(doc, prim):
+    flat = [v[0] for v in doc.dec(prim["indices"])]
+    return [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
+
+
+def _written_vertex_of(tris, fam):
+    """Each written vertex -> the family vertex it stands for, read by pairing each written triangle (one primitive:
+    the faces in order) with THE WINDING RULE's triangle of its face -- copies included."""
+    want = [w for cs in fam.corners for w in P.winding(cs)]
+    assert len(want) == len(tris)
+    out = {}
+    for got, w in zip(tris, want):
+        for gi, fv in zip(got, w):
+            assert out.setdefault(gi, fv) == fv
+    return out
+
+
+def test_the_twin_laws_copies_carry_the_morph_targets_of_the_vertices_they_copy():
+    """THE TWIN LAW's copies are their family vertices in all but the index. On a family with MORPH TARGETS -- a
+    plain GEOM whose drawn pool moves (the slot names a record whose pool is not the container's) -- each copy's
+    target delta is its vertex's, so a drawn snapshot moves a twin face with its pair. An EXPLODED family never
+    copies: each face has corners of its own, so no two of its triangles share a vertex set."""
+    w, _cap = _twin_world()
+    base = w.bases[0]
+    exploded = P._family(w.blob, EC.parse_geom(w.blob, base), True, ())
+    sets = [frozenset(tri) for cs in exploded.corners for tri in P.winding(cs)]
+    assert len(set(sets)) == len(sets)
+    pool = PS.container_positions(w.blob, base)
+    moved = [(x + 150, round(y * 1.25), z - 40) for x, y, z in pool]
+    recs = [w.records[0], PS.record(w.blob, base, enc=PS.enc_of(w.blob, base), positions=moved)]
+    cams = PS.cams(4)
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, rec)]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], pos, w.faces(0))}]
+           for row, (rec, pos) in {1: (0, pool), 2: (1, moved)}.items()}
+    pl, (t,), keys, gltf, blob = _document(PS.arena_cast(w.blob, recs, lay))
+    assert [(d.row, d.record) for d in pl.draws] == [(1, 0), (2, 1)]
+    fam = pl.families[t.family]
+    assert not fam.exploded
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    (prim,) = doc.prims(node)
+    of = _written_vertex_of(_tris(doc, prim), fam)
+    assert sum(1 for wi in of if wi >= fam.n_vert) == 4 * 4 + 2 * 3 + 3        # the copies THE TWIN LAW wrote
+    (target,) = prim["targets"]
+    pos, delta = doc.dec(prim["attributes"]["POSITION"]), doc.dec(target["POSITION"])
+    for wi, fv in of.items():                                   # base + delta = the drawn pool, copies too
+        assert _close([[pos[wi][i] + delta[wi][i] for i in range(3)]], [F.view_point(moved[fv])], 1e-5), (wi, fv)
+    assert [doc.value(node, "weights", k.frame) for k in keys] == [[0.0], [0.0], [1.0], [1.0]]
+
+
+def test_the_twin_laws_copies_carry_the_joint_of_the_vertices_they_copy():
+    """On a MULTI-BONE family each copy is skinned to its vertex's bone (JOINTS_0), so a twin face follows its pair's
+    bone and lands where the plugin drew it."""
+    verts = [p for b in range(2) for p in TI._quad(0, 0, 100) + TI._quad(150, -60, 100)]
+    faces = [("FT4", tuple(range(4 * f, 4 * f + 4)), True) for f in range(4)]
+    twins = [(k, (v[0], v[2], v[1], v[3]), nc) for k, v, nc in faces]
+    w = TI.World([(verts, faces + twins, [8, 8])], bones={0: 2})
+    block = [(_r9(2560), (-400, 0, 0)), (IDENT, (500, 120, 0))]
+    bones = [0] * 8 + [1] * 8
+    cap = w.cast({2: [{"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(4, 0)]},
+                      {"packets": w.packets(0, row=2, block=block, bones=bones)}]})
+    pl, (t,), keys, gltf, blob = _document(cap)
+    fam = pl.families[t.family]
+    assert fam.bones == 2 and [len(d.block) for d in pl.draws] == [2]
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    (prim,) = doc.prims(node)
+    of = _written_vertex_of(_tris(doc, prim), fam)
+    copies = [wi for wi in of if wi >= fam.n_vert]
+    assert len(copies) == 4 * 4 and {fam.bone_of[of[wi]] for wi in copies} == {0, 1}
+    jts = [j[0] for j in doc.dec(prim["attributes"]["JOINTS_0"])]
+    assert all(jts[wi] == fam.bone_of[fv] for wi, fv in of.items())
+    skin = gltf["skins"][gltf["nodes"][node]["skin"]]
+    pos = doc.dec(prim["attributes"]["POSITION"])
+    f = keys[2].frame
+    for wi, fv in of.items():
+        r9, tb = block[fam.bone_of[fv]]
+        nat = [sum(r9[3 * a + c] / ONE * verts[fv][c] for c in range(3)) + tb[a] for a in range(3)]
+        assert _apply(doc.world(skin["joints"][jts[wi]], f), pos[wi]) == pytest.approx(F.view_point(nat), abs=1e-5)
 
 
 def test_a_decomposition_off_a_rotation_and_axis_scale_is_measured():
@@ -1012,6 +1134,50 @@ def test_the_props_block_validates_round_trips_and_discloses_what_the_cast_holds
     assert block["disclosures"][0].startswith("the props are untextured")
     assert any("MIRRORED" in s for s in block["disclosures"]) and any("flattened" in s for s in block["disclosures"])
     assert block["view_word"] == {"values": 1} and block["draws"]["off_keys"] == 0
+
+
+#: a FLATTENED matrix whose dead axis is a COLUMN and no ROW: a turn about x (3-4-5) times diag(0.625, 0.625, 0)
+_FLAT_COLUMN = (2560, 0, 0, 0, 1536, 0, 0, 2048, 0)
+
+
+def test_the_mirrored_and_flattened_counts_read_the_determinant_and_a_dead_column():
+    """THE MIRROR LAW's count is the draws whose determinant is NEGATIVE -- a flattened draw (determinant 0) is not
+    mirrored -- and a FLATTENED draw is one whose matrix has a dead COLUMN (an axis scaled to 0: ef227's rings).
+    Here the flattened draw is turned so no ROW of its matrix is dead; a dead row alone is no flattened axis."""
+    assert P._flat(_FLAT_COLUMN + (0, 0, 0)) and not any(not any(_FLAT_COLUMN[3 * i:3 * i + 3]) for i in range(3))
+    dead_row = (4096, 0, 2048, 0, 4096, 2048, 0, 0, 0)
+    assert not P._flat(dead_row + (0, 0, 0)) and P._det(dead_row) == 0
+    _w, cap = _poses_world(flat=_FLAT_COLUMN)
+    pl, trs, _keys, gltf, _blob = _document(cap)
+    assert [(t.mirrored, [d.row for d in t.draws if d is not None]) for t in trs] == [(False, [1, 3]), (True, [2])]
+    say = P.manifest_block(pl, trs, gltf)["disclosures"]
+    assert [s.split(" draw(s) are ")[0] for s in say if " draw(s) are MIRRORED" in s] == ["1"]
+    assert [s.split(" draw(s) are ")[0] for s in say if " draw(s) are flattened" in s] == ["1"]
+
+
+def test_a_draw_off_a_rotation_and_axis_scale_is_recorded_on_its_node_and_disclosed():
+    """A draw whose matrix is no rotation times an axis scale (a shear) is written as the nearest one: its node
+    records the decomposition's error (``ff9_decomp_max``, the worst of its draws) and the sidecar discloses every
+    node past ``ROUGH_LIMIT``. CONTROL: exactly orthogonal words record 0 and disclose nothing."""
+    sheared = TI._rot(0.2, shear=0.3)
+    w = TI.World([TI.ring()])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M(t, r9), "slots": [(4, 0)]},
+                 {"packets": w.packets(0, t, row=row, r9=r9)}]
+           for row, (r9, t) in {1: (IDENT, (0, 0, 0)), 2: (sheared, (40, 0, 0))}.items()}
+    pl, trs, _keys, gltf, _blob = _document(w.cast(lay))
+    (t,) = trs
+    assert [d.row for d in t.draws if d is not None] == [1, 2]
+    err = round(P.pose(sheared + (40, 0, 0))[3], 6)
+    assert err > CR.ROUGH_LIMIT
+    node = next(n for n in gltf["nodes"] if n.get("name") == t.name + G.VIEW_NAME_MARK)
+    assert node["extras"]["ff9_decomp_max"] == err
+    assert ("1 node(s) hold a draw whose matrix is not a rotation and axis scale (off by up to %.3f of its size): "
+            "written as the nearest" % err) in P.manifest_block(pl, trs, gltf)["disclosures"]
+    _w, exact = _poses_world()
+    pl, trs, _keys, gltf, _blob = _document(exact)
+    assert [n["extras"]["ff9_decomp_max"] for n in gltf["nodes"] if "ff9_decomp_max" in (n.get("extras") or {})] == [
+        0.0, 0.0]
+    assert not any("not a rotation" in s for s in P.manifest_block(pl, trs, gltf)["disclosures"])
 
 
 def _broken(path, value):

@@ -5,6 +5,30 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-view`: the effect's props join the cast
+- The cast `.glb` now carries the summon's **props**, the other models its effect draws (Bahamut's rings,
+  Shiva's shards), each placed with the matrix the plugin drew it with, on the frames it drew it. In
+  Blender they hang under `ff9_cast_props`, one object per prop track (`ff9_prop_<geom>_<k>`), scaled to 0
+  on the frames it is not drawn. On the nine casts measured, 74-100% of the prop draws that emitted
+  polygons are identified (Bahamut 98%, Ark 91%), and 98.5% or more of the faces a viewer shows land on
+  the game's own pixels within 1 px (`studies/summon-viewing-export/view_gates.py g5`; imported and checked
+  in Blender 5.1 on Shiva, Bahamut and Ark).
+- They are grey placeholders until the textures rung: faces the plugin culls single-sided, the rest
+  double-sided. Shiva's shards are shape keys. A mirrored draw gets an object of its own, wound the other
+  way, so it shows the faces the game draws. A surface built from two faces back to back is written on
+  copies of its corners, so Blender's import keeps both sides.
+- `make` and `capture` now record the props and `export` writes them; `--no-props` leaves them out on all
+  three. The Workspace's **Export cast** runs `make`, so it records them too, and a capture made without
+  them is captured again on the next `make`. They cost size and time: Ark, the longest cast, captures to
+  32.6 MB in about 25 s and exports in 40-60 s (10 s without props).
+- After an export the command prints one props line. The `.view.json` gains a `props` block: what each
+  prop object holds, how the draws were placed, and plain disclosures of what this cast lacks.
+- In a viewer that hides back faces, a culled four-cornered face folded along its diagonal, or seen
+  edge-on, can show its second triangle where the game drew nothing (Odin: 75 faces). It is disclosed;
+  no single mesh can follow the plugin's per-face decision.
+- Blender add-on **0.9.35**: *Import Cast* checks the new `props` block; the props themselves import as
+  ordinary glTF objects.
+
 ### Fixed — Workspace: a job whose program cannot start no longer leaves every tab busy
 - When a job's program could not even start (missing, not executable, or an interpreter that vanished
   under a running Workspace), the job never ended. *Working…*, the Stop button and every tab's busy

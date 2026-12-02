@@ -103,10 +103,16 @@ def has_props(cap) -> bool:
 
 
 def props_note(cap) -> str:
-    """Why an export wrote no props, and how to get them."""
+    """Why an export wrote no props, and whether capturing again would add them (with the command: ``make``
+    records the props by default, and a capture without them never matches a props run, so it captures again).
+    A plugin build with no measured prop offsets records none however often it runs (:func:`capture_effect`
+    downgrades it), so its note names no command."""
+    if not props_pinned(cap.manifest.get("plugin_sha256") or ""):
+        return "no props: the plugin build that made it has no measured prop offsets"
     if (cap.manifest.get("minor") or 0) < 2:
-        return "no props: an older capture, made before props were recorded -- capture it again with props to add them"
-    return "no props: the capture was made without props -- capture it again with props to add them"
+        return ("no props: an older capture, made before props were recorded -- %s captures it again with them"
+                % remake_command(cap))
+    return "no props: the capture was made without props -- %s captures it again with them" % remake_command(cap)
 
 
 def creature_bone_count(container: bytes) -> Optional[int]:
@@ -188,7 +194,11 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
     """Write the cast ``.glb`` and its ``.view.json`` from a capture. Returns what was written. ``game`` is
     an install the output must also stay out of (the one a command was pointed at). ``props``: place the
     capture's props (``props.place`` / ``tracks`` / ``attach``) and describe them in the sidecar's ``props``
-    block -- when the capture holds the prop tables; otherwise a note says how to get them."""
+    block -- when the capture holds the prop tables; otherwise a note says how to get them (:func:`props_note`).
+    The result's ``props`` is None (no props written) or what the CLI's props line prints: the ``nodes`` (tracks)
+    and GEOM ``families`` written, the draws ``written`` on the keys, ``identified`` of the ``heads`` (and of the
+    ``with_polys`` heads that emitted polygons), the ``unidentified`` heads and the sidecar's ``disclosures``
+    count."""
     cap_path = Path(capture_path)
     try:
         cap = CAP.read(cap_path)
@@ -242,8 +252,9 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
         extra["props"] = P.manifest_block(pl, trs, gltf)
         d = extra["props"]["draws"]
         summary = {"nodes": len(trs), "families": len({t.family for t in trs}), "written": d["written"],
-                   "identified": d["identified"], "heads": d["heads"],
-                   "unidentified": extra["props"]["unidentified"]["heads"]}
+                   "identified": d["identified"], "heads": d["heads"], "with_polys": d["with_polys"],
+                   "unidentified": extra["props"]["unidentified"]["heads"],
+                   "disclosures": len(extra["props"]["disclosures"])}
     doc = MAN.make(effect=cap.effect, glb=glb_path.name, frame_start=keys[0].frame, frame_end=keys[-1].frame,
                    camera_node=GLB.CAMERA_NODE, notes=notes, roll=m.get("roll"), caster=m.get("caster"),
                    container_sha256=m.get("container_sha256"), plugin_sha256=m.get("plugin_sha256"),
