@@ -12,12 +12,24 @@ exact state, the preconditions, and three things the plan does not say.
 | Thing | State |
 |---|---|
 | `claude/memoria-rebase-landing` | tip `8adbc10a`, 8 local commits, NOT merged, NOT pushed. Holds the new `memoria-patches/` (base `c716e1fa`, `s91` retired, port `s169-rebase-port-v2026.11.09`), the rewritten `tools/build_memoria.py`, the new `tools/deploy_memoria_full.py`, docs, `memoria.BASE_COMMIT` |
-| master | `354092a7` when this was written; has the study + this note, still the OLD pin `6b8bb2d5` |
+| master | `c1caa392` when this was written (it gained only the summon R5b merge `40f26d80` and study docs since the suite run; nothing engine-side, and the landing branch still merges with no conflict). Still the OLD pin `6b8bb2d5` |
 | Full kit suite | PASSED on master `b268af58` + landing `8adbc10a` (18,494 passed, 32 skipped, 15 timing flakes all green alone). Master has gained only study docs since. Re-run if master gains a `memoria-patches/` change or an engine-side tool change before you merge (`git diff --stat b268af58 master -- memoria-patches tools ff9mapkit/ff9mapkit/memoria.py`) |
 | Shared clone `C:\gd\FFIX\Memoria` | HEAD `6b8bb2d5`, the old stack applied as UNCOMMITTED working-tree changes (88 modified, 13 untracked + an untracked `backups/` folder of July DLLs and snapshots). Checked 2026-12-02 read-only: 128 of 128 stack files equal the old stack (one differs only by a UTF-8 BOM). No other session's in-flight edits. It does NOT have commit `c716e1fa` yet |
 | Spike clone `C:\gd\FFIX\Memoria-spike` | branch `rebased` = `17323fe7`, tree `7c869a79121e`; tag `rel-hotfix` = `c716e1fa`; `Output/` holds a full build of `rebased` |
 | Live install | untouched except field 6603 + `MessageFile 6603` in `FF9CustomMap-world` (revert: `tools/scroll_out/revert_deploy_6603.py`) |
 | Game copies | `C:\gd\ff9-inst\rebased` and `rebased-guest` (own the rebased engine), `host` and `guest` (ordinary). Tear down ONLY with `engine_root.py teardown` / the instance tool, never a recursive delete |
+
+## First: the nightly ledger is RED (owed before any master work)
+
+The 2026-12-02 04:00 nightly on master `40f26d80` went `red`: 18,691 passed, **29 failed**, and the gate did NOT
+re-run them alone (`rerun.skipped = over-cap`, more than 20). All 29 are the fake-game co-op / harness timing
+family (`test_coop_world_battle`, `_walk`, `_walk_t2(_b)`, `_wait`, `_follow`, `test_coop_field_swap_timing_bench`,
+`test_harness`, one `test_harness_netsync`), the same family that flaked 14-15 deep the two nights before. By the
+brief's rule, triage it first: re-run each failed id ALONE on master (list in `.test-gate/latest.json`
+`failed_ids`; serial, `py -m pytest -q -p no:cacheprovider <id>` from `ff9mapkit/` in the gate worktree or the
+main repo). All green alone = load, no culprit; say so to the owner. Anything red alone: bisect the merges of
+2026-12-01 (the summon R5b merge `40f26d80` is the only code merge since the last flaky night). The memoria-rebase
+merges on master are study docs only and cannot cause these.
 
 ## Before starting: is the machine free?
 
