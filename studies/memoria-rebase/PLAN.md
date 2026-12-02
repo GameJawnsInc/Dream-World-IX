@@ -244,7 +244,8 @@ Done on it, by `land_patches.py <kit-root>`:
 
 Every other session shares the clone and the install, so pick a moment when none is building or playing.
 
-1. Merge `claude/memoria-rebase-landing` to master (a full kit test run on a quiet machine first).
+1. Merge `claude/memoria-rebase-landing` to master (the full kit suite passed on master + the branch on
+   2026-12-01, see "The landing branch"; re-run it if either side has changed since).
 2. Bring the shared clone `C:\gd\FFIX\Memoria` to `c716e1fa` and apply `memoria-patches/` in the replay tool's
    order (plain `git apply --binary`; `land_patches.py --verify-only` is the check that the files are the stack).
 3. `py studies/memoria-rebase/full_build.py` pointed at that clone: the WHOLE solution, deploy switched off, the
@@ -276,11 +277,26 @@ state.
   (its tables still count 287), so `disasm` / `eb-src` will not name them in another mod's script. Not checked:
   the system-variable selector (upstream added sysvar 5).
 
-Still to do on the branch, in order:
+- **The full kit suite passes on master + the branch (2026-12-01, 21:06 to 00:10).** Run the way the nightly gate
+  runs it: its lock, its provisioned worktree `C:\gd\ff9-test-gate`, its command (`-n 6 --dist worksteal`, both
+  trees), no ledger row. The commit under test was `bba81b1d`, a test-only merge of master `b268af58` with the
+  branch tip `8adbc10a` (on no branch; the two merge with no conflict, and master had not touched the engine side
+  since the branch was cut). 18,542 collected (floor 18,073): **18,494 passed, 32 skipped, 1 xfailed, 15 failed
+  on the first pass, and all 15 pass when re-run alone.** The 15 are the fake-game co-op timing family
+  (`test_coop_world_battle` / `_walk` / `_walk_t2` / `_follow`, one `test_harness`, one `test_harness_netsync`);
+  the same night's nightly on master had 14 of the same family. Against that nightly: the only new skip is
+  `test_the_shared_clone_cannot_deploy_by_itself` (on purpose, until the shared clone moves) and the only tests
+  gone are the five old wrapper tests the rewrite replaced. Not a quiet machine: another session ran a small
+  test job at the start. **This result is for those two commits; if master gains an engine patch or the branch
+  changes before the move, re-run** (the driver is ~100 lines over `tools/nightly_gate.py`'s own functions: take
+  the lock, check out the commit detached in the gate worktree, `provision`, `collect_count`, the suite with the
+  results plugin and an ABSOLUTE `--gate-results=` path, `rerun_alone` with a budget large enough for every
+  failure (the gate's 30 minutes covered 12 of 15), put the worktree back, release the lock).
 
-1. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
-2. Then the move above.
-3. After the move: teach the kit the new opcodes and expression functions; examine the release notes' other
+Still to do, in order:
+
+1. The move above (the owner's call).
+2. After the move: teach the kit the new opcodes and expression functions; examine the release notes' other
    format changes (gap 8).
 
 ## Known gaps
