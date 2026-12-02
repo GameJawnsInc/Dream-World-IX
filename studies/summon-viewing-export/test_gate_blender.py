@@ -451,7 +451,11 @@ def _look_ctl(passed=True):
                                    "not_passed": [], "parts": {}, "seconds": 0.0}
 
 
-def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control=None, look_control=_look_ctl()):
+#: the default LOOK_CONTROL of the fakes: it ran, and the grey cast failed the look parts as it must
+_LOOK_CTL_HOLDS = _look_ctl()
+
+
+def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control=None, look_control=_LOOK_CTL_HOLDS):
     """``view_gates.g5`` over fakes: ``gate_props`` (R5a's reads and ``props_one``) answers from tables, every R5b
     gate passes and every control fails as it must (``_r5b`` faked), and -- ``blender`` -- every Blender import
     passes; ``control(ef)`` is BLENDER-P's control record there, ``look_control`` R5c's LOOK_CONTROL on an effect

@@ -23,7 +23,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Optional, Tuple
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "ff9mapkit"))
@@ -967,26 +966,34 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
         print("   -- controls (each must fail): " + "  ".join(f"{k} {v['verdict']}" for k, v in r["controls"].items()))
 
 
-#: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population --
-#: its ``--no-look`` cast (until S4 adds the flag, R5b's written grey cast: the v1 cast this run wrote) -- judged by
-#: gate_look must FAIL these parts and PASS those; passing a look part fails the run (exit 1), never running is n/a
-#: (exit 2). ef429 (all 72 faces 15bpp-native: an empty look population) can never be its effect.
+#: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population AND
+#: a non-empty G5c-b population -- its ``--no-look`` cast (until S4 adds the flag, R5b's written grey cast: the v1
+#: cast this run wrote) -- judged by gate_look must FAIL these parts and PASS those; passing a look part fails the run
+#: (exit 1), never running is n/a (exit 2). ef429 (all 72 faces 15bpp-native: an empty look population) can never be
+#: its effect, nor ef227 (no single-sided face shown back that is seen, informative and not divergent: G5c-b n/a, so
+#: its required PASS could not fail) -- under the default ``--ef`` and mutation effects the control runs on ef186
+#: (G5c-b 0 / 5,228, S1).
 LOOK_CONTROL = ("G5g-bind/uv/class/colour/grey(a), G5f must FAIL", "G5c-b, G5d-a must PASS")
 
 
-def _look_control(ef: int, p: dict, cap, GL) -> Optional[dict]:
+def _look_control(ef: int, p: dict, cap, GL) -> dict | None:
     """LOOK_CONTROL on one effect -> its gate_look record, or None where it cannot run here (no props, a refused
-    mesh, an empty look population, no grey cast: a v2 cast before the kit writes ``--no-look``)."""
+    mesh, an empty look population, an empty G5c-b population, no grey cast: a v2 cast before the kit writes
+    ``--no-look``)."""
     if "missing" in p or p["map"].get("refused") or _props_version(p["glb"]) != 1:
         return None
     r = GL.run(cap, p["glb"], mode="control")
     if r["empty_look"]:
         print(f"   LOOK_CONTROL ef{ef:03d}: an empty look population -- tried on the next effect")
         return None
+    if not r["parts"]["G5c-b"].get("n"):
+        print(f"   LOOK_CONTROL ef{ef:03d}: an empty G5c-b population (its PASS could not fail) -- tried on the next "
+              f"effect")
+        return None
     return r
 
 
-def _look_run_checks(look_rows, GL) -> Tuple[bool, bool, list]:
+def _look_run_checks(look_rows, GL) -> tuple[bool, bool, list]:
     """R5b's run rules on the look casts judged (v2): every part scored (not n/a) and every control exercised (it
     failed) on some effect -- the run-level controls fail on >= 1 effect -- and every CI-ONLY name covered by the
     study tests. -> (ok, n/a, the reasons)."""
@@ -1013,10 +1020,11 @@ def _look_run_checks(look_rows, GL) -> Tuple[bool, bool, list]:
     return not unc, na, why
 
 
-def g5look(efs, casts: Optional[Path] = None, out: Optional[Path] = None) -> int:
+def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
     """S1 (``view_gates g5look``): R5b's WRITTEN grey casts judged by gate_look -- every look part must FAIL on them
     (no images, extras, uv, COLOR_0; the populations are native, so they score 0, never n/a), but ef429's bind / uv /
-    class (an empty look population: n/a) -- G5c-b and G5d-a PASS; and THE GATE'S OWN CAST judged on each (every part
+    class (an empty look population: n/a) -- G5c-b and G5d-a PASS (G5c-b n/a where its own population is empty, never
+    a pass: ef227, ef429; it must pass on another effect); and THE GATE'S OWN CAST judged on each (every part
     passes: the bars' basis) with every control, which must fail. A v2 cast (S4 on) is judged as written instead.
     The captures are reused, never made (exit 2 without one). Output ``g5_look.json``."""
     import json
@@ -1059,6 +1067,14 @@ def g5look(efs, casts: Optional[Path] = None, out: Optional[Path] = None) -> int
         hits = [ef for ef, r in rows if r["controls"].get(name, {}).get("verdict") == "fails"]
         print(f"G5look run-level control {name}: fails on {hits or 'NO effect'}")
         if rows and not hits:
+            missing = True
+    # the grey casts' G5c-b: n/a where its population is empty (never a pass), so it must PASS on >= 1 effect
+    grey_rows = [(ef, r) for ef, r in rows if r["mode"] == "grey"]
+    if grey_rows:
+        cb = {v: [ef for ef, r in grey_rows if r["parts"]["G5c-b"]["verdict"] == v] for v in (GL.PASS, GL.NA)}
+        print(f"G5look grey casts' G5c-b: passes on {cb[GL.PASS] or 'NO effect'}; n/a (an empty population) on "
+              f"{cb[GL.NA] or 'none'}")
+        if not cb[GL.PASS]:
             missing = True
     for w in why:
         print("G5look " + w)

@@ -9,9 +9,10 @@ Like ``gate_props`` it reads the WRITTEN glb (through ``gate_props.PropsWritten`
 
 THE INSTRUMENT. Per shown node-key the written pose is re-quantised to fp12 words and run through the gate's own
 integer GTE (``gate_props.Shot``: ``iscr``). A face-draw is EXACT when a row packet equals its integer corners at
-0 px, corner-ordered; a face's exact packets are its packet set S, and written attribute values are compared with
-S's packet values as SETS (no tie order enters). The instrument's face-draws are the exact G5c-p candidates
-(``cand``, not divergent at 1 px); G5f, G5c-b and G5d-c read the GATE-EXACT faces without candidacy. Packet words
+0 px (``EXACT_TOL``, one matcher: :func:`exact_pairs`), corner-ordered; a face's exact packets are its packet set S,
+and written attribute values are compared with S's packet values as SETS (no tie order enters). The instrument's
+face-draws are the exact G5c-p candidates (``cand``, not divergent at 1 px); G5f, G5c-b, G5d-c and G5g-grey (a) read
+the GATE-EXACT faces without candidacy (THE GATE-EXACT FALLBACK below). Packet words
 come from the gate's own layout (``gate_props.XY``): uv = xy + 1, CLUT = the first uv word's high half, tpage =
 the second's, colour = xy - 1 (gouraud) or word 0. Attributes are read on the written copy each corner uses
 (``MeshMap.corner_vertex``).
@@ -27,6 +28,10 @@ of two bindings on every face-draw: co-located duplicates the gate cannot part -
 face-draws) reports the first seen, and a part its kind decides (G5g-uv, G5g-grey (b), G5f's coverage) accepts any
 tied kind the writer chose. Drawn classes tie the same way: a face is SUB-MODAL only where SUB wins outright (Ark's
 264 ADD127 / SUB127 ties are not), so THE SUB LAW's population stays empty on the nine, as the writer measures it.
+THE GATE-EXACT FALLBACK: a face with no instrument face-draw but a gate-exact one (no candidacy, no alias) takes its
+native kind from its modal over those (:meth:`Native.modal_x`): no part of bind / uv / class, but a writer may not
+leave it unbound (G5g-grey (a)) and a 15bpp one is 15bpp-native (G5g-grey (b)) -- S1: ef227 138 faces, ef186 448,
+ef179 335, ef038 52, ef251 242, ef261 23, Ark 994, ef211 / ef429 0.
 
 THE PARTS (each with its must-fail controls, :data:`CONTROLS`; bars are per-effect regression pins with their
 measured basis beside them, never oracles -- the owner's check is the look's only oracle):
@@ -49,9 +54,10 @@ G5g-colour-p THE ANCHOR: per NODE-KEY the gate's own k = the median of packet / 
             written >= 16 of every exact face-draw (both sides at the face's corners), every channel within +-1 of
             min(255, round(written k)): share >= the S1 pin. Control: the colour-pool index shifted one word must
             fall >= 10 pp below the pin on >= 1 effect.
-G5g-grey    (a) faces written unbound (or R5b's placeholder) with an exact face-draw <= 0.1% of them; (b) 15bpp-native
-            <=> written ``15bpp``, and every 15bpp exact face-draw's raster kind (page x < 384 BLUR; after the
-            cast's first DR_AREA target begin GENERATED; else IMAGE) in its face's written route: 100%. Controls: a
+G5g-grey    (a) faces written unbound (or R5b's placeholder) with any GATE-EXACT face-draw (an alias none) <= 0.1% of
+            them; (b) 15bpp-native (THE GATE-EXACT FALLBACK included) <=> written ``15bpp``, and every 15bpp exact
+            face-draw's raster kind (:func:`raster_route`, decided as raster's renderer decides it: page x < 384
+            BLUR; once an ``rt_end`` has run GENERATED; else IMAGE) in its face's written route: 100%. Controls: a
             15bpp face bound to an image; a GENERATED face's route written BLUR.
 G5g-dev     the sidecar's off-modal counts (binding, uv, class; SUB face-draws drawn in another class) >= the gate's
             own. Controls: off_modal zeroed; sub.off_modal zeroed.
@@ -72,8 +78,8 @@ G5c-b       per shown node-key, faces whose FIRST written triangle (the one the 
             single-sided primitive and shown BACK by the written winding, in view, informative, not divergent:
             those with a gate-exact packet <= 0.1% -- a packet another written face explains there (a no-cull face, or
             one shown front) is an ALIAS, never a hit (S1: ef038's 1,035 of 1,041 such faces lie exactly on a
-            co-located no-cull shard's drawn back face; 6 of 11,669 left, [B]'s per-draw count 3). Control: every
-            primitive's doubleSided flipped.
+            co-located no-cull shard's drawn back face; 6 of 11,669 left, [B]'s per-draw count 3). An empty population
+            is n/a, never a pass (ef227, ef429). Control: every primitive's doubleSided flipped.
 G5d-a       sum ff9_draws = shown node-keys = draws.written; identified = written + off_keys. Controls: a node
             deleted; identified + 1.
 G5d-b       (carry) the look sidecar's ``draws`` block = the ``--no-look`` sidecar's: a labelled REGRESSION PIN, n/a
@@ -91,6 +97,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import json
 import math
 import struct
@@ -100,30 +107,28 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
-from typing import Dict, Optional, Tuple
 
 import numpy as np
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "ff9mapkit"))
-import ff9mapkit  # noqa: E402
+import ff9mapkit
 
 # study scripts silently import the MAIN repo's kit unless pinned (memory: project-ff9-study-scripts-pin-main-repo)
 assert Path(ff9mapkit.__file__).resolve().is_relative_to(_REPO), ff9mapkit.__file__
 
-from ff9mapkit.models import _gltf_io  # noqa: E402
-from ff9mapkit.summons import container as EC  # noqa: E402
-from ff9mapkit.summons import render_target as RT  # noqa: E402
-from ff9mapkit.summons.view import vram as V  # noqa: E402
+from ff9mapkit.models import _gltf_io
+from ff9mapkit.summons import container as EC
+from ff9mapkit.summons.view import vram as V
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gate_props as GP  # noqa: E402
+import gate_props as GP
 
 #: raster.py is the oracle, imported BY PATH from its study and never moved into the kit
 RASTER_DIR = _REPO / "studies" / "custom-summons" / "headless"
 if str(RASTER_DIR) not in sys.path:
     sys.path.insert(0, str(RASTER_DIR))
-import raster as R  # noqa: E402
+import raster as R
 
 assert Path(R.__file__).resolve().is_relative_to(_REPO), R.__file__
 
@@ -135,6 +140,10 @@ assert Path(R.__file__).resolve().is_relative_to(_REPO), R.__file__
 INSTRUMENT_G1 = {211: 0.9998, 227: 0.9828, 429: 1.0, 186: 0.9938, 179: 0.9379, 38: 0.9992, 251: 0.9779,
                  261: 1.0, 381: 0.9940}
 INSTRUMENT_DROP, INSTRUMENT_FLOOR = 0.01, 0.90
+#: EXACT: a packet's integer corners EQUAL the gate's, every corner, in order -- 0 px. ONE constant, spent by ONE
+#: matcher (:func:`exact_pairs`) for the instrument, the gate-exact test and the +1 px control alike, so the control
+#: sees the instrument's tolerance (a 1 px instrument would pass every pin: they are floors)
+EXACT_TOL = 0
 #: ... its control, every candidate's integer corners +1 px in x: at most this exact (G1: 0-0.08%, ef251 88/111,706)
 NUDGE_EXACT_MAX = 0.01
 #: G5g-bind / G5g-uv on the LOOK population ([R] gate_g2 with the gate's own modal standing in for the written
@@ -181,7 +190,8 @@ PARTS = ("instrument", "G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-col
          "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c")
 #: the parts a look cast is judged by (``instrument`` judges the gate itself)
 LOOK_PARTS = PARTS[1:]
-#: LOOK_CONTROL: the grey (``--no-look``) cast must FAIL these and PASS those
+#: LOOK_CONTROL: the grey (``--no-look``) cast must FAIL these and PASS those -- on an effect whose look population
+#: AND G5c-b population are both non-empty (a PASS there must be able to fail: never ef227 or ef429, S1)
 LOOK_CONTROL_FAIL = ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-grey", "G5f")
 LOOK_CONTROL_PASS = ("G5c-b", "G5d-a")
 #: every control, by the part it must fail
@@ -236,7 +246,7 @@ def _rgb(w: int) -> tuple:
     return (w & 0xFF, (w >> 8) & 0xFF, (w >> 16) & 0xFF)
 
 
-def packet(body: bytes) -> Optional[Pk]:
+def packet(body: bytes) -> Pk | None:
     """The gate's read of one returned packet body -> :class:`Pk`, or None for no polygon (codes 0x40+ included:
     the blur and point-filtered quads carry no prop binding the look writes)."""
     if len(body) < 4:
@@ -247,7 +257,7 @@ def packet(body: bytes) -> Optional[Pk]:
     if xy is None or c >= 0x40:
         return None
     n = len(body) // 4
-    w = struct.unpack_from("<%dI" % n, body)
+    w = struct.unpack_from(f"<{n}I", body)
     tex = bool(code & 4)
     if max(xy) + (1 if tex else 0) >= n:
         return None
@@ -263,6 +273,14 @@ def packet(body: bytes) -> Optional[Pk]:
         uv, clut, tp, depth, binding = (), 0, 0, -1, "none"
     cols = tuple(_rgb(w[x - 1]) for x in xy) if gour else (_rgb(w[0]),) * len(xy)
     return Pk(code, len(xy), tex, gour, bool(code & 2), bool(code & 1) and tex, tp, clut, depth, binding, uv, cols)
+
+
+def exact_pairs(ix, pts):
+    """THE gate's exact matcher (``EXACT_TOL``): integer corners against one row's packet index -> (query index,
+    packet position) of every packet equal to them, corner for corner. The instrument, the gate-exact test and the
+    +1 px control all match through here."""
+    fa, pa, _d = ix.pairs(pts, EXACT_TOL)
+    return fa, pa
 
 
 def _kind(binding) -> str:
@@ -287,7 +305,7 @@ def is_15bpp(binding) -> bool:
 
 
 def binding_text(b) -> str:
-    return "none" if b == "none" else "%04x_%04x" % (b[0], b[1])
+    return "none" if b == "none" else f"{b[0]:04x}_{b[1]:04x}"
 
 
 # ================================================================ THE WALK: FrameBuilder over every row, once
@@ -295,16 +313,22 @@ class Walk:
     """One walk of ``raster.FrameBuilder`` over every row's prims in capture order -> per prim: the DRAWN class
     (the mesh it lands in: textured, blend, alpha -- THE DRAWN-CLASS LAW), its OWN class (its own tpage abr, an
     untextured semi prim's abr the DR_TPAGE walk state -- THE WALK STATE), and for a 15bpp textured prim raster's
-    own per-draw route kind (page x < 384 BLUR; after the cast's first DR_AREA target begin GENERATED; else IMAGE);
-    per row the sub order FrameBuilder ran (Ark's swap included)."""
+    own per-draw route kind, decided as raster's renderer decides it, when the prim's mesh command executes
+    (:func:`raster_route`: page x < 384 BLUR; once an ``rt_end`` -- a DR_AREA back to the screen -- has run, this
+    frame or earlier, GENERATED; else IMAGE: a 15bpp prim drawn INTO the cast's first target is IMAGE); per row the
+    sub order FrameBuilder ran (Ark's swap included)."""
 
     def __init__(self, cap, effect: int):
         keys = R.KeyState()
         self.settings = R.play_settings(effect)
+        self.effect = effect
         fb = R.FrameBuilder(effect, self.settings, keys)
         self.drawn, self.own, self.route, self.sub_of_row = {}, {}, {}, {}
         self.faults = 0
-        st = {"gi": None, "rt": False, "abr": 0}
+        st = {"gi": None, "m15": defaultdict(list)}
+        #: raster's ``Renderer.gen_created`` (PSXTextureMgr.isCreateGenTexture): set by the first ``rt_end`` the
+        #: command buffers execute, and kept from frame to frame
+        gen = {"created": False}
         orig_mesh = fb._mesh
 
         def rec(key, code):
@@ -314,8 +338,7 @@ class Walk:
                 tex = R.is_texture(key)
                 self.drawn[gi] = (bool(tex), BLENDS[min(R.blend_mode(key), 2)], m.alpha if code & 2 else 128)
                 if tex and R.texture_mode(key) == 2:
-                    x = ((key >> 16) & 0xF) * 64
-                    self.route[gi] = "BLUR" if x < RT.BLUR_X else "GENERATED" if st["rt"] else "IMAGE"
+                    st["m15"][id(m)].append(gi)          # routed when its mesh RENDERS (raster's texture_for)
             return m
         fb._mesh = rec
         rows = defaultdict(list)
@@ -338,15 +361,36 @@ class Walk:
                     self.own[gi] = (bool(code & 4), "SUB" if abr == 2 else "ADD", R.ABR_ALPHA[abr])
                 elif (code & 0xFC) in GP.XY:
                     self.own[gi] = (bool(code & 4), "OPA", 128)
-                if code == 228 and len(body) >= 8 and (struct.unpack_from("<I", body, 4)[0] >> 16) != 0:
-                    st["rt"] = True
                 _add(code, body)
             fb._add = add_i
-            _cmds, faults = fb.build(prims, frame_index=frame_of.get(row, 0))
+            st["m15"] = defaultdict(list)
+            cmds, faults = fb.build(prims, frame_index=frame_of.get(row, 0))
             fb._add = add
+            # THE ROUTE, raster's own (Renderer.render + texture_for): a 15bpp mesh's kind is decided when its
+            # command executes -- BLUR below page x 384, GENERATED once an rt_end has run (this frame or any earlier),
+            # else IMAGE; a mesh a fault kept out of the buffer never renders and takes no route
+            for c in cmds:
+                if c.kind == "rt_end":
+                    gen["created"] = True
+                elif c.kind == "mesh":
+                    for gi in st["m15"].get(id(c.mesh), ()):
+                        self.route[gi] = raster_route(c.mesh.key, gen["created"], effect)
             self.faults += len(faults)
             self.sub_of_row[row] = fb.sub_order
         st["gi"] = None
+
+
+def raster_route(key: int, gen_created: bool, effect: int) -> str:
+    """``raster.Renderer.texture_for``'s kind for a 15bpp mesh key (texture mode 2) at render time: BLUR (the page
+    x < 384, ``is_blur_texture``), Stop's own VRAM page (IMAGE), GENERATED once the cast's target exists, else IMAGE.
+    (raster's BACKGROUND -- a key on the battle-ground capture -- needs the host's capture call, which no ff9cast
+    records: not modelled, as R5c's grey route does not read it.)"""
+    tkey = key & R.TEX_KEY_MASK
+    if R.is_blur_texture(tkey):
+        return "BLUR"
+    if effect == R.EF_STOP and tkey == 0x578000:
+        return "IMAGE"
+    return "GENERATED" if gen_created else "IMAGE"
 
 
 def route_text(kinds) -> str:
@@ -380,7 +424,7 @@ class Native:
     face-draws, THE POPULATIONS, each packet's values and drawn class, and the gate-exact faces G5f / G5c-b / G5d-c
     read. It reads the written glb only for the pose (as G5c does) -- never its look."""
 
-    def __init__(self, cap, glb_path, *, effect: Optional[int] = None, progress=None):
+    def __init__(self, cap, glb_path, *, effect: int | None = None, progress=None):
         t0 = time.time()
         self.cap, self.glb = cap, Path(glb_path)
         self.effect = int(cap.effect if effect is None else effect)
@@ -398,7 +442,7 @@ class Native:
             if mm.geom is not None:
                 self.mm_of.setdefault(n.mesh, mm)
         self.refused = sorted({m.refused for m in pg.maps.values() if m.refused})
-        self._pk: Dict[int, Optional[Pk]] = {}
+        self._pk: dict[int, Pk | None] = {}
         self._stored = {}
         self.frames = list(pw.frames)
         self.rows = [pg.row_of[f] for f in self.frames]
@@ -436,7 +480,7 @@ class Native:
                     ipts = s.iscr[fk["cw"]]
                     fids = fk["fids"]
                     okz = np.nonzero((s.iz[fk["cw"]] > 0).all(1))[0]
-                    fa, pa, _d = ix.pairs(ipts[okz], 0)
+                    fa, pa = exact_pairs(ix, ipts[okz])
                     sall = defaultdict(list)
                     for a, b in zip(fa.tolist(), ix.ids[pa].tolist()):
                         sall[int(okz[a])].append(b)
@@ -454,10 +498,10 @@ class Native:
                     if not len(sel):
                         continue
                     self.stat["cand"] += len(sel)
-                    fi0, pi0, _d0 = ix.pairs(ipts[sel], 0)
+                    fi0, pi0 = exact_pairs(ix, ipts[sel])
                     ctl = ipts[sel].copy()
                     ctl[..., 0] += 1
-                    fic, _pic, _dc = ix.pairs(ctl, 0)
+                    fic, _pic = exact_pairs(ix, ctl)
                     self.stat["nudge_exact"] += len(set(fic.tolist()))
                     S = defaultdict(list)
                     for a, b in zip(fi0.tolist(), ix.ids[pi0].tolist()):
@@ -495,7 +539,7 @@ class Native:
         self.seconds = round(time.time() - t0, 1)
 
     # -------------------------------------------------- packets
-    def pk(self, p: int) -> Optional[Pk]:
+    def pk(self, p: int) -> Pk | None:
         got = self._pk.get(p, _MISS)
         if got is _MISS:
             got = self._pk[p] = packet(self.cap.prims[p][2])
@@ -533,47 +577,44 @@ class Native:
         return self.stored(b, fid, shift)
 
     # -------------------------------------------------- THE POPULATIONS and the per-face groups
-    def _populations(self):
+    def _values(self, S) -> tuple:
+        """One exact face-draw's packet values, as SETS over its packets S: (bindings, uvs, drawn classes, own classes,
+        raw bits, 15bpp route kinds, any SUB drawn)."""
         walk = self.walk
-        per = defaultdict(lambda: {"bind": Counter(), "uv": Counter(), "cls": Counter(), "own": Counter(),
-                                   "raw": Counter(), "route": Counter(), "fds": 0, "order0": 0, "sub_n": 0})
-        self.g = defaultdict(lambda: {"bind": Counter(), "uv": Counter(), "cls": Counter(), "raw": Counter(),
-                                      "route": Counter(), "sub": 0, "n": 0})
-        for j, (nki, mf, S) in enumerate(zip(self.fd_nk, self.fd_mf, self.fd_S)):
-            pks = [self.pk(p) for p in S]
-            bset = tuple(dict.fromkeys(q.binding for q in pks))
-            uvset = tuple(dict.fromkeys(q.uv for q in pks if q.textured))
-            cset = tuple(dict.fromkeys(walk.drawn.get(p) for p in S))
-            oset = tuple(dict.fromkeys(walk.own.get(p) for p in S))
-            rset = tuple(dict.fromkeys(q.raw for q in pks if q.textured)) or (False,)
-            routes = tuple(dict.fromkeys(walk.route[p] for p, q in zip(S, pks) if is_15bpp(q.binding)
-                                         and p in walk.route))
-            sub = any((walk.drawn.get(p) or ("", "", 0))[1] == "SUB" for p in S)
-            fk = self.fkey(mf)
-            row = self.rows[self.nk[nki][1]]
-            pf = per[fk]
-            pf["fds"] += 1
-            for name, vals in (("bind", bset), ("uv", uvset), ("cls", cset), ("own", oset), ("raw", rset),
-                               ("route", routes)):
-                for v in vals:
-                    pf[name][v] += 1
-            pf["sub_n"] += sub
-            pf["order0"] += walk.sub_of_row.get(row, 2) == 0            # THE SUB LAW reads every face-draw's frame
-            gm = self.g[mf]
-            gm["n"] += 1
-            gm["bind"][frozenset(bset)] += 1
-            gm["uv"][frozenset(uvset)] += 1
-            gm["cls"][frozenset(cset)] += 1
-            gm["raw"][frozenset(rset)] += 1
-            if routes:
-                gm["route"][frozenset(routes)] += 1
-            gm["sub"] += sub
-        self.modal = {}
+        pks = [self.pk(p) for p in S]
+        return (tuple(dict.fromkeys(q.binding for q in pks)),
+                tuple(dict.fromkeys(q.uv for q in pks if q.textured)),
+                tuple(dict.fromkeys(walk.drawn.get(p) for p in S)),
+                tuple(dict.fromkeys(walk.own.get(p) for p in S)),
+                tuple(dict.fromkeys(q.raw for q in pks if q.textured)) or (False,),
+                tuple(dict.fromkeys(walk.route[p] for p, q in zip(S, pks) if is_15bpp(q.binding)
+                                    and p in walk.route)),
+                any((walk.drawn.get(p) or ("", "", 0))[1] == "SUB" for p in S))
+
+    @staticmethod
+    def _per():
+        return defaultdict(lambda: {"bind": Counter(), "uv": Counter(), "cls": Counter(), "own": Counter(),
+                                    "raw": Counter(), "route": Counter(), "fds": 0, "order0": 0, "sub_n": 0})
+
+    def _add_per(self, pf, vals, row) -> None:
+        bset, uvset, cset, oset, rset, routes, sub = vals
+        pf["fds"] += 1
+        for name, vs in (("bind", bset), ("uv", uvset), ("cls", cset), ("own", oset), ("raw", rset),
+                         ("route", routes)):
+            for v in vs:
+                pf[name][v] += 1
+        pf["sub_n"] += sub
+        pf["order0"] += self.walk.sub_of_row.get(row, 2) == 0           # THE SUB LAW reads every face-draw's frame
+
+    @staticmethod
+    def _modal_of(per) -> dict:
+        """Per face key, the gate's own modal values over its face-draws (``per``)."""
+        modal = {}
         for fk, pf in per.items():
             mb, top = pf["bind"].most_common(1)[0]
             # a TIE at the top (coincident packets of two bindings on every face-draw: co-located duplicates the gate
             # cannot part) leaves the face's kind open between the tied bindings' kinds: the first seen is reported,
-            # and a part a kind decides accepts any tied kind the writer chose (:func:`kind_ok`)
+            # and a part a kind decides accepts any tied kind the writer chose
             kinds = frozenset(_kind(b) for b, n in pf["bind"].items() if n == top)
             kind = _kind(mb)
             # the drawn class the same way: a tie at the top is open between its classes, and a face is SUB-MODAL only
@@ -584,7 +625,7 @@ class Native:
             ctied = [c for c, n in pf["cls"].items() if n == ctop]
             cls = next((c for c in ctied if c is not None and c[1] != "SUB"), ctied[0])
             law = "first" if 2 * pf["order0"] > pf["fds"] else "after"
-            self.modal[fk] = {
+            modal[fk] = {
                 "kind": kind, "kinds": kinds, "binding": mb, "fds": pf["fds"],
                 "uv": pf["uv"].most_common(1)[0][0] if pf["uv"] else None,
                 "cls": cls, "cls_tied": frozenset(ctied), "own": pf["own"].most_common(1)[0][0],
@@ -592,6 +633,27 @@ class Native:
                 "route": route_text(pf["route"]) if pf["route"] else None,
                 "sub": law if cls is not None and cls[1] == "SUB" else None, "sub_law": law,
                 "sub_fds": pf["sub_n"]}
+        return modal
+
+    def _populations(self):
+        per = self._per()
+        self.g = defaultdict(lambda: {"bind": Counter(), "uv": Counter(), "cls": Counter(), "raw": Counter(),
+                                      "route": Counter(), "sub": 0, "n": 0})
+        for nki, mf, S in zip(self.fd_nk, self.fd_mf, self.fd_S):
+            vals = self._values(S)
+            bset, uvset, cset, _oset, rset, routes, sub = vals
+            row = self.rows[self.nk[nki][1]]
+            self._add_per(per[self.fkey(mf)], vals, row)
+            gm = self.g[mf]
+            gm["n"] += 1
+            gm["bind"][frozenset(bset)] += 1
+            gm["uv"][frozenset(uvset)] += 1
+            gm["cls"][frozenset(cset)] += 1
+            gm["raw"][frozenset(rset)] += 1
+            if routes:
+                gm["route"][frozenset(routes)] += 1
+            gm["sub"] += sub
+        self.modal = self._modal_of(per)
         self.kind_of_mf = {mf: self.modal[self.fkey(mf)]["kind"] for mf in self.g}
         self.kinds_of_mf = {mf: self.modal[self.fkey(mf)]["kinds"] for mf in self.g}
         fd_kind = Counter(self.kind_of_mf[mf] for mf in self.fd_mf)
@@ -600,29 +662,84 @@ class Native:
                     "look_face_draws": fd_kind["vram"] + fd_kind["none"], "grey_face_draws": fd_kind["grey15"],
                     "tied_faces": sum(1 for m in self.modal.values() if len(m["kinds"]) > 1),
                     "tied_face_draws": sum(m["fds"] for m in self.modal.values() if len(m["kinds"]) > 1)}
-        self._sightings = {}
+        self._by_ds = {}
+
+    # -------------------------------------------------- the GATE-EXACT evidence on a view (THE ALIAS RULE)
+    @staticmethod
+    def seen(view, mf, front: bool) -> bool:
+        """THE ALIAS RULE: a gate-exact match on a face counts unless the view writes the face single-sided and its
+        written winding shows it BACK at that key -- the plugin culls it, so a packet at its corners is another face's
+        (Shiva's co-located shards: a culled shard's back face lies exactly on the no-cull shard's drawn packet)."""
+        if front:
+            return True
+        wf = view.faces.get(mf) if view is not None else None
+        return wf is not None and bool(wf.ds)
+
+    def _ds_cache(self, view) -> dict:
+        """The alias-dependent readings of a view, cached by what they depend on: which faces it writes double-sided
+        (every control view of one cast shares them)."""
+        key = None if view is None else frozenset(mf for mf, wf in view.faces.items() if wf.ds)
+        got = self._by_ds.get(key)
+        if got is None:
+            got = self._by_ds[key] = {}
+        return got
 
     def sightings(self, view) -> tuple:
         """G5f's GATE-EXACT evidence on a view -> (binding -> key -> faces, face -> Counter of bindings, per face-draw),
-        every exact face counted but an ALIAS: a face the written view writes single-sided whose written winding shows
-        it BACK at that key -- the plugin culls it, so a packet at its corners is another face's (Shiva's co-located
-        shards: a culled shard's back face lies exactly on the no-cull shard's drawn packet)."""
-        key = id(view)
-        got = self._sightings.get(key)
-        if got is not None and got[0] is view:
-            return got[1], got[2]
-        sight = defaultdict(lambda: defaultdict(set))
-        ax = defaultdict(Counter)
-        for i, recs in self.allx.items():
-            for _nki, mf, ps, front in recs:
-                wf = view.faces.get(mf) if view is not None else None
-                if not front and not (wf is not None and wf.ds):
-                    continue
-                for b in dict.fromkeys(q.binding for q in (self.pk(p) for p in ps) if q is not None and q.textured):
-                    sight[b][i].add(mf)
-                    ax[mf][b] += 1
-        self._sightings[key] = (view, sight, ax)
-        return sight, ax
+        every exact face counted but an ALIAS (:meth:`seen`)."""
+        c = self._ds_cache(view)
+        if "sight" not in c:
+            sight = defaultdict(lambda: defaultdict(set))
+            ax = defaultdict(Counter)
+            for i, recs in self.allx.items():
+                for _nki, mf, ps, front in recs:
+                    if not self.seen(view, mf, front):
+                        continue
+                    for b in dict.fromkeys(q.binding for q in (self.pk(p) for p in ps) if q is not None and q.textured):
+                        sight[b][i].add(mf)
+                        ax[mf][b] += 1
+            c["sight"] = (sight, ax)
+        return c["sight"]
+
+    def exact_faces(self, view) -> dict:
+        """Every face with a GATE-EXACT face-draw (integer GTE, ``EXACT_TOL``, no candidacy) that is no alias
+        (:meth:`seen`) -> its number of such face-draws: the faces the game drew exactly (G5g-grey (a)'s basis)."""
+        c = self._ds_cache(view)
+        if "exact" not in c:
+            n = Counter()
+            for recs in self.allx.values():
+                for _nki, mf, _ps, front in recs:
+                    if self.seen(view, mf, front):
+                        n[mf] += 1
+            c["exact"] = dict(n)
+        return c["exact"]
+
+    def modal_x(self, view) -> dict:
+        """THE GATE-EXACT FALLBACK: per face key with NO instrument face-draw (none of its faces a G5c-p candidate drawn
+        exactly), the gate's own modal values over its gate-exact, non-alias face-draws -- the faces the game drew
+        exactly that the scored populations leave out (S1: ef227 138 faces, ef186 448, ef179 335 ...). They are no part
+        of bind / uv / class; a writer must still not leave them unbound (G5g-grey (a)), and a 15bpp one is
+        15bpp-native (G5g-grey (b))."""
+        c = self._ds_cache(view)
+        if "modal_x" not in c:
+            per = self._per()
+            for i, recs in self.allx.items():
+                row = self.rows[i]
+                for _nki, mf, ps, front in recs:
+                    fk = self.fkey(mf)
+                    if fk in self.modal or not self.seen(view, mf, front):
+                        continue
+                    S = tuple(p for p in ps if self.pk(p) is not None)
+                    if S:
+                        self._add_per(per[fk], self._values(S), row)
+            c["modal_x"] = self._modal_of(per)
+        return c["modal_x"]
+
+    def native(self, mf, view) -> dict | None:
+        """A face's native modal: the instrument's (THE POPULATIONS), else THE GATE-EXACT FALLBACK's, else None."""
+        fk = self.fkey(mf)
+        m = self.modal.get(fk)
+        return m if m is not None else self.modal_x(view).get(fk)
 
     # -------------------------------------------------- helpers over the face keys
     def look_mfs(self, kinds=LOOK_KINDS):
@@ -656,16 +773,16 @@ class WFace:
     """One written face's look, read off its first triangle's material and its corners' written copies."""
     kind: str                                  # vram | none | unbound | 15bpp | placeholder | missing
     binding: object = None                     # (tpage & 0x19F, clut) for vram, "none" for none
-    image: Optional[str] = None
-    uvf: Optional[tuple] = None                # per corner (s, t), TEXCOORD_0
-    col: Optional[tuple] = None                # per corner (r, g, b, a) x 255, COLOR_0
-    cls: Optional[tuple] = None                # (textured, blend, alpha)
-    raw: Optional[bool] = None
-    vscale: Optional[float] = None
-    alpha_cut: Optional[float] = None
-    sub: Optional[str] = None
-    route: Optional[str] = None
-    ds: Optional[bool] = None                  # the first triangle's primitive doubleSided
+    image: str | None = None
+    uvf: tuple | None = None                # per corner (s, t), TEXCOORD_0
+    col: tuple | None = None                # per corner (r, g, b, a) x 255, COLOR_0
+    cls: tuple | None = None                # (textured, blend, alpha)
+    raw: bool | None = None
+    vscale: float | None = None
+    alpha_cut: float | None = None
+    sub: str | None = None
+    route: str | None = None
+    ds: bool | None = None                  # the first triangle's primitive doubleSided
 
 
 @dataclass
@@ -675,8 +792,8 @@ class Img:
     tpage: int
     clut: int
     depth: int                                 # 4 | 8
-    frame: Optional[int]
-    rgba: Optional[np.ndarray]                 # (256, 256, 4) uint8, the PNG read back
+    frame: int | None
+    rgba: np.ndarray | None                 # (256, 256, 4) uint8, the PNG read back
     wearing: frozenset = frozenset()
 
 
@@ -685,17 +802,17 @@ class View:
     """A written look: per (mesh, face) its :class:`WFace`, its images, and the sidecar's props block."""
     faces: dict
     images: dict
-    props: Optional[dict]
+    props: dict | None
     nodes: list                                # (name, ff9_draws, shown node-keys)
     source: str = "glb"
-    no_look_draws: Optional[dict] = None       # G5d-b: the --no-look sidecar's draws block
+    no_look_draws: dict | None = None       # G5d-b: the --no-look sidecar's draws block
 
     @property
-    def look(self) -> Optional[dict]:
+    def look(self) -> dict | None:
         return (self.props or {}).get("look") if isinstance(self.props, dict) else None
 
 
-def uv_int(st) -> Optional[tuple]:
+def uv_int(st) -> tuple | None:
     """A corner's (s, t) -> its packet (u, v): round(s x 256 - 0.5), integral within UV_TOL, inside the page."""
     if st is None:
         return None
@@ -709,14 +826,14 @@ def uv_int(st) -> Optional[tuple]:
     return tuple(out)
 
 
-def face_uv(wf: WFace) -> Optional[tuple]:
+def face_uv(wf: WFace) -> tuple | None:
     if wf.uvf is None:
         return None
     got = tuple(uv_int(c) for c in wf.uvf)
     return None if any(c is None for c in got) else got
 
 
-def face_col(wf: WFace) -> Optional[tuple]:
+def face_col(wf: WFace) -> tuple | None:
     """COLOR_0 x 255 per corner -> its bytes (r, g, b), integral within COLOUR_TOL, alpha 255; None otherwise."""
     if wf.col is None:
         return None
@@ -752,7 +869,7 @@ def read_view(N: Native, glb_path, sidecar_path=None, no_look_sidecar=None) -> V
         if not 0 <= src < len(imgs):
             return None
         im = imgs[src]
-        name = im.get("name") or "image_%d" % src
+        name = im.get("name") or f"image_{src}"
         if name not in images:
             ex = im.get("extras") or {}
             try:
@@ -765,7 +882,7 @@ def read_view(N: Native, glb_path, sidecar_path=None, no_look_sidecar=None) -> V
                 o = bv.get("byteOffset", 0)
                 try:
                     rgba = _png_rgba(bytes(blob[o:o + bv["byteLength"]]))
-                except Exception:                                    # an image Pillow cannot read: no texels
+                except (OSError, ValueError):                       # an image Pillow cannot read: no texels
                     rgba = None
             images[name] = Img(name, (tp & 0x19F, cl) if tp >= 0 else (-1, -1), tp, cl, ex.get("ff9_depth"),
                                ex.get("ff9_frame") if isinstance(ex.get("ff9_frame"), int) else None, rgba)
@@ -838,14 +955,15 @@ def _nodes(N: Native) -> list:
 
 # ================================================================ THE GATE'S OWN CAST
 def image_name(b) -> str:
-    return "ff9_prop_page_%04x_%04x" % (b[0], b[1])
+    return f"ff9_prop_page_{b[0]:04x}_{b[1]:04x}"
 
 
-def standin(N: Native, grey: Optional[View] = None) -> View:
+def standin(N: Native, grey: View | None = None) -> View:
     """THE GATE'S OWN CAST: the look the gate itself would accept, built from its own natives and never from an
     export -- every look-population face its gate-modal binding, uv and drawn class (vscale, alpha_cut and sub as
-    the laws give them) and its stored colour; grey-native faces ``15bpp`` with the route raster's kinds name; faces
-    no exact face-draw vouches for ``unbound``; grey faces white at uv 0. One image per gate-modal ``vram`` binding,
+    the laws give them) and its stored colour, a face the game drew exactly outside the instrument's population the
+    same from THE GATE-EXACT FALLBACK (:meth:`Native.modal_x`); grey-native faces ``15bpp`` with the route raster's
+    kinds name; faces no gate-exact face-draw vouches for ``unbound``; grey faces white at uv 0. One image per gate-modal ``vram`` binding,
     framed at the binding's first gate-exact key on a face wearing it (decoded by :func:`products`). Its sidecar
     holds the gate's own counts (filled by :func:`fill_standin_sidecar`). The geometry, nodes and draws are the
     written cast's (``grey``), so G5c-b / G5d-a read it as they read the written file."""
@@ -853,7 +971,7 @@ def standin(N: Native, grey: Optional[View] = None) -> View:
     ds = {mf: wf.ds for mf, wf in (grey.faces.items() if grey is not None else ())}
     by_binding = defaultdict(set)
     for mf in N.all_faces():
-        m = N.modal.get(N.fkey(mf))
+        m = N.native(mf, grey)                   # the instrument's modal, else THE GATE-EXACT FALLBACK's
         n = N.corners(mf)
         white = ((255.0, 255.0, 255.0, 255.0),) * n
         uv0 = ((0.5 / 256, 0.5 / 256),) * n
@@ -894,7 +1012,7 @@ def _decoder(mem):
     return R.TextureCache(flat.reshape(512, 1024))
 
 
-def decode(tc, tpage: int, clut: int) -> Optional[np.ndarray]:
+def decode(tc, tpage: int, clut: int) -> np.ndarray | None:
     """raster's own decode (``TextureCache.decode``: Memoria's flat addressing, << 3, alpha 0 only for 0x0000) of
     page ``tpage`` through ``clut`` -> (256, 256, 4) uint8, or None past VRAM's end (Memoria's IndexOutOfRange)."""
     try:
@@ -903,7 +1021,7 @@ def decode(tc, tpage: int, clut: int) -> Optional[np.ndarray]:
         return None
 
 
-def decode_kit_codec(mem, tpage: int, clut: int) -> Optional[np.ndarray]:
+def decode_kit_codec(mem, tpage: int, clut: int) -> np.ndarray | None:
     """THE CODEC CONTROL: the same halfwords through the kit's creature codec ``bgr555_rgba`` (x 255 // 31)."""
     flat = np.frombuffer(mem, "<u2").astype(np.int64)
     tp, ty, tx = (tpage >> 7) & 3, (tpage >> 4) & 1, tpage & 0xF
@@ -928,7 +1046,7 @@ def decode_kit_codec(mem, tpage: int, clut: int) -> Optional[np.ndarray]:
     return out
 
 
-def _box(wf: WFace) -> Optional[tuple]:
+def _box(wf: WFace) -> tuple | None:
     uv = face_uv(wf)
     if uv is None:
         return None
@@ -1051,7 +1169,7 @@ def fill_standin_sidecar(N: Native, view: View, prod: dict) -> None:
     for name, im in view.images.items():
         p = prod.get(name)
         a = anim_numbers(N, im, p, view)
-        imgs[name] = {"tpage": "0x%x" % im.tpage, "clut": "0x%04x" % im.clut, "depth": im.depth,
+        imgs[name] = {"tpage": f"0x{im.tpage:x}", "clut": f"0x{im.clut:04x}", "depth": im.depth,
                       "frame": im.frame, "span": a["gate_span"], "changes": a["changes"], "versions": a["versions"],
                       "face_draws": a["fd"], "frozen": a["frozen"]}
     view.props = dict(view.props or {}, version=2, look={
@@ -1066,7 +1184,7 @@ def _verdict(n: int, ok: bool) -> str:
     return NA if not n else PASS if ok else FAIL
 
 
-def _score(N: Native, attr: str, mfs, value_of) -> Tuple[int, int]:
+def _score(N: Native, attr: str, mfs, value_of) -> tuple[int, int]:
     """Face-draws whose written value (``value_of(mf)``, None scores 0) lies in S's packet values, over ``mfs``."""
     hit = tot = 0
     for mf in mfs:
@@ -1251,17 +1369,23 @@ def part_colour_p(N, view) -> dict:
 
 
 def part_grey(N, view) -> dict:
-    # (a) faces written unbound (or carrying no look at all: R5b's placeholder) that the gate sees drawn exactly
+    # (a) faces written unbound (or carrying no look at all: R5b's placeholder) with ANY gate-exact face-draw -- the
+    # gate-exact test, no candidacy (the design's "any gate-exact face-draw"), an alias no sighting
     unb = [mf for mf, wf in view.faces.items() if wf.kind in ("unbound", "placeholder", "missing")]
-    drawn = sum(1 for mf in unb if N.g.get(mf, {}).get("n", 0))
+    seen = N.exact_faces(view)
+    drawn = sum(1 for mf in unb if seen.get(mf, 0))
     a_ok = not unb or drawn <= GREY_A_MAX * len(unb)
-    # (b) 15bpp-native <=> written 15bpp; every 15bpp exact face-draw's raster kind in its face's written route
-    native15 = set(N.look_mfs(("grey15",)))
+    # (b) 15bpp-native <=> written 15bpp; every 15bpp exact face-draw's raster kind in its face's written route. A
+    # face's native kind is its instrument modal's, else THE GATE-EXACT FALLBACK's (a 15bpp face the game drew exactly
+    # outside the instrument's population is 15bpp-native too)
+    nat = {mf: N.native(mf, view) for mf in N.all_faces()}
+    native15 = {mf for mf, m in nat.items() if m is not None and m["kind"] == "grey15"}
     written15 = {mf for mf, wf in view.faces.items() if wf.kind == "15bpp"}
     pop = native15 | written15
     # 15bpp-native <=> written 15bpp; a face TIED between grey15 and a look kind accepts either
     iff = sum(1 for mf in pop if (mf in native15) == (mf in written15) or
-              ("grey15" in N.kinds_of_mf.get(mf, ()) and written_kind(view.faces.get(mf)) in N.kinds_of_mf[mf]))
+              (nat.get(mf) is not None and "grey15" in nat[mf]["kinds"]
+               and written_kind(view.faces.get(mf)) in nat[mf]["kinds"]))
     rt_hit = rt_tot = 0
     for mf in pop:
         wf = view.faces.get(mf)
@@ -1331,7 +1455,9 @@ def part_lacking(N, view) -> dict:
 
 def part_cb(N, view, flip: bool = False) -> dict:
     """G5c-b: per node-key, culled faces (the first written triangle's primitive single-sided) shown BACK by the
-    written winding, in view, informative, not divergent: those the game drew exactly."""
+    written winding, in view, informative, not divergent: those the game drew exactly. An EMPTY population is n/a,
+    never a pass (S1: ef227 -- 446 single-sided faces shown back, 5 seen and informative, every one divergent -- and
+    ef429, which writes no single-sided face)."""
     def ds(mf):
         wf = view.faces.get(mf)
         return None if wf is None or wf.ds is None else wf.ds != flip
@@ -1343,8 +1469,8 @@ def part_cb(N, view, flip: bool = False) -> dict:
         own = [q for q, others in packets if not any(ofr or ds(omf) for omf, ofr in others)]
         hit += bool(own)
         aliased += bool(packets) and not own
-    return {"verdict": PASS if hit <= C_B_MAX * tot else FAIL, "n": tot, "hit": hit, "aliased": aliased,
-            "rate": hit / tot if tot else 0.0, "bar": C_B_MAX}
+    return {"verdict": _verdict(tot, hit <= C_B_MAX * tot), "n": tot, "hit": hit, "aliased": aliased,
+            "rate": hit / tot if tot else math.nan, "bar": C_B_MAX}
 
 
 def part_da(N, view, *, drop_node: bool = False, identified_plus: int = 0) -> dict:
@@ -1375,7 +1501,7 @@ def part_db(N, view, *, mutate=None) -> dict:
 
 
 # ---------------------------------------------------------------- G5f / G5f-anim
-def g5f_image(N: Native, view: View, im: Img, p: Optional[dict], *, rgba=None, frame=None) -> dict:
+def g5f_image(N: Native, view: View, im: Img, p: dict | None, *, rgba=None, frame=None) -> dict:
     """G5f on one image (``rgba`` / ``frame``: a control's image and frame in place of the written ones): (a) its
     extras against the modal binding of its wearing faces, (b) its texels against raster's decode of the replay at its
     frame (the replay's sha there re-checked against the capture's), THE FRAME RULE's membership and texel test."""
@@ -1408,7 +1534,7 @@ def g5f_image(N: Native, view: View, im: Img, p: Optional[dict], *, rgba=None, f
            "a_basis": basis}
     W = N.pw.W
     if frame is None or frame not in W.key_of or p is None:
-        return dict(out, verdict=FAIL, why="frame %r is no key frame" % (frame,))
+        return dict(out, verdict=FAIL, why=f"frame {frame!r} is no key frame")
     fi = W.key_of[frame]
     dec = p["dec"]
     want = dec.get(fi)
@@ -1429,7 +1555,7 @@ def g5f_image(N: Native, view: View, im: Img, p: Optional[dict], *, rgba=None, f
                 texel_bad=texel_bad[:4], sha=sha, frame=frame, sight=len(sight))
 
 
-def part_g5f(N: Native, view: View, prod: Optional[dict]) -> dict:
+def part_g5f(N: Native, view: View, prod: dict | None) -> dict:
     wanted = {N.modal[N.fkey(mf)]["binding"] for mf in N.look_mfs(("vram",)) if len(N.kinds_of_mf[mf]) == 1}
     have = {im.binding for im in view.images.values()}
     missing = sorted(binding_text(b) for b in wanted - have)
@@ -1444,19 +1570,19 @@ def part_g5f(N: Native, view: View, prod: Optional[dict]) -> dict:
             "judged": len(judged), "na": len(per) - len(judged)}
 
 
-def anim_numbers(N: Native, im: Img, p: Optional[dict], view: Optional[View] = None) -> dict:
+def anim_numbers(N: Native, im: Img, p: dict | None, view: View | None = None) -> dict:
     nsight, _ax = N.sightings(view)
     sight = sorted(i for i, mfs in nsight.get(im.binding, {}).items() if mfs & im.wearing)
     gate_span = [N.frames[sight[0]], N.frames[sight[-1]]] if sight else None
     if p is None:
         return {"gate_span": gate_span, "changes": None, "versions": None, "fd": 0, "frozen": 0}
     dg = [d for _f, d in sorted(p["digests"], key=lambda x: x[0])]
-    changes = sum(1 for a, b in zip(dg, dg[1:]) if a != b)
+    changes = sum(1 for a, b in itertools.pairwise(dg) if a != b)
     return {"gate_span": gate_span, "changes": changes, "versions": len(set(dg)), "fd": p["fd"],
             "frozen": p["frozen"]}
 
 
-def part_anim(N: Native, view: View, prod: Optional[dict], *, mutate=None) -> dict:
+def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
     lk = view.look
     if not view.images:
         wanted = N.look_mfs(("vram",))
@@ -1492,7 +1618,7 @@ def part_anim(N: Native, view: View, prod: Optional[dict], *, mutate=None) -> di
 
 
 # ================================================================ judging and the controls
-def judge(N: Native, view: View, prod: Optional[dict] = None) -> dict:
+def judge(N: Native, view: View, prod: dict | None = None) -> dict:
     """Every look part on one view -> {part: result} (``verdict`` pass / FAIL / n/a, with ``ci_only`` sub-parts)."""
     return {
         "G5g-bind": part_bind(N, view), "G5g-uv": part_uv(N, view), "G5g-class": part_class(N, view),
@@ -1511,7 +1637,7 @@ def _ctl(verdict_of_part: str) -> str:
     return NA if verdict_of_part in (NA, CI) else "fails" if verdict_of_part == FAIL else "PASSES"
 
 
-def controls(N: Native, view: View, prod: Optional[dict]) -> dict:
+def controls(N: Native, view: View, prod: dict | None) -> dict:
     """Every control (:data:`CONTROLS`) on ``view`` (the written look cast, or THE GATE'S OWN CAST before S4): each
     perturbs one thing and the part it names must FAIL. n/a where the perturbation has nothing to move natively."""
     out = {}
@@ -1643,7 +1769,7 @@ def controls(N: Native, view: View, prod: Optional[dict]) -> dict:
     return out
 
 
-def _g5f_controls(N: Native, view: View, prod: Optional[dict]) -> dict:
+def _g5f_controls(N: Native, view: View, prod: dict | None) -> dict:
     out = {}
     if not view.images or not prod:
         return {k: {"verdict": NA, "why": "no image"} for k in CONTROLS if k.startswith("G5f.")}
@@ -1686,7 +1812,7 @@ def summary(parts: dict) -> dict:
     return {k: r["verdict"] for k, r in parts.items()}
 
 
-def look_passes(parts: dict, ctl: dict) -> Tuple[bool, list, list]:
+def look_passes(parts: dict, ctl: dict) -> tuple[bool, list, list]:
     """A look cast's verdict: every part with a population passes and no control passes -> (ok, failed parts,
     controls that passed)."""
     bad = [k for k, r in parts.items() if r["verdict"] == FAIL]
@@ -1694,7 +1820,7 @@ def look_passes(parts: dict, ctl: dict) -> Tuple[bool, list, list]:
     return not bad and not passed, bad, passed
 
 
-def look_control_verdict(parts: dict) -> Tuple[bool, list, list]:
+def look_control_verdict(parts: dict) -> tuple[bool, list, list]:
     """LOOK_CONTROL's grey cast -> (as it must be, look parts that did NOT fail, LOOK_CONTROL_PASS parts that did
     not pass). G5g-grey must fail by its part (a) -- faces written unbound (R5b's placeholders) drawn exactly."""
     not_failed = [k for k in LOOK_CONTROL_FAIL if parts[k]["verdict"] != FAIL]
@@ -1704,20 +1830,19 @@ def look_control_verdict(parts: dict) -> Tuple[bool, list, list]:
     return not not_failed and not not_passed, not_failed, not_passed
 
 
-def grey_expect(parts: dict, effect: int, empty_look: bool) -> Tuple[bool, list]:
+def grey_expect(parts: dict, effect: int, empty_look: bool) -> tuple[bool, list]:
     """S1's control on a grey (R5b) cast: every look part FAILS (bind/uv/class n/a only where the look population is
     empty, G5f / G5f-anim n/a where no look vram face exists, G5d-b n/a until a --no-look sidecar exists), and
-    G5c-b and G5d-a PASS -> (as it must be, the parts that are not)."""
+    G5c-b and G5d-a PASS -- G5c-b n/a only where its own population is empty (n/a, never a pass: the run must show
+    it pass on another effect) -> (as it must be, the parts that are not)."""
     off = []
     for k, r in parts.items():
         v = r["verdict"]
         if k in LOOK_CONTROL_PASS:
-            if v != PASS:
+            if v != PASS and not (k == "G5c-b" and v == NA and not r.get("n")):
                 off.append(k)
-        elif k == "G5d-b":
-            if v not in (NA, FAIL):
-                off.append(k)
-        elif k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p", "G5f", "G5f-anim") and empty_look:
+        elif k == "G5d-b" or (empty_look and k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p", "G5f",
+                                                   "G5f-anim")):
             if v not in (NA, FAIL):
                 off.append(k)
         elif v != FAIL:
@@ -1786,6 +1911,28 @@ def jsonable(x):
     return x
 
 
-__all__ = ["CI_ONLY", "CI_ONLY_CONTROLS", "CONTROLS", "Img", "LOOK_CONTROL_FAIL", "LOOK_CONTROL_PASS", "Native",
-           "PARTS", "Pk", "View", "WFace", "Walk", "anchor", "controls", "fill_standin_sidecar", "judge", "packet",
-           "products", "read_view", "run", "standin"]
+__all__ = [
+    "CI_ONLY",
+    "CI_ONLY_CONTROLS",
+    "CONTROLS",
+    "LOOK_CONTROL_FAIL",
+    "LOOK_CONTROL_PASS",
+    "PARTS",
+    "Img",
+    "Native",
+    "Pk",
+    "View",
+    "WFace",
+    "Walk",
+    "anchor",
+    "controls",
+    "exact_pairs",
+    "fill_standin_sidecar",
+    "judge",
+    "packet",
+    "products",
+    "raster_route",
+    "read_view",
+    "run",
+    "standin",
+]

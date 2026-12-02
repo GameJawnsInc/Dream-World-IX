@@ -30,36 +30,43 @@ pytest.importorskip("PIL")
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "ff9mapkit"))
-import ff9mapkit  # noqa: E402
+import ff9mapkit
 
 # study tests silently import the MAIN repo's kit unless pinned (memory: project-ff9-study-scripts-pin-main-repo)
 assert Path(ff9mapkit.__file__).resolve().is_relative_to(_REPO), ff9mapkit.__file__
 
-from ff9mapkit.models import _gltf_io  # noqa: E402
-from ff9mapkit.summons import container as EC  # noqa: E402
-from ff9mapkit.summons.view import camera as CAM  # noqa: E402
-from ff9mapkit.summons.view import glb as GLB  # noqa: E402
-from ff9mapkit.summons.view import props as P  # noqa: E402
-from ff9mapkit.summons.view import vram as V  # noqa: E402
-from tests import _props_synth as PS  # noqa: E402
-from tests import test_summon_view_props_identify as TI  # noqa: E402
+from ff9mapkit.models import _gltf_io
+from ff9mapkit.summons import container as EC
+from ff9mapkit.summons.view import camera as CAM
+from ff9mapkit.summons.view import glb as GLB
+from ff9mapkit.summons.view import props as P
+from ff9mapkit.summons.view import vram as V
+from tests import _props_synth as PS
+from tests import test_summon_view_props_identify as TI
 
 _STUDY = Path(__file__).resolve().parent
 sys.path.insert(0, str(_STUDY))
-import gate_look as GL  # noqa: E402
-import gate_props as GP  # noqa: E402
+import gate_look as GL
+import gate_props as GP
 
-#: every CI-ONLY part and control (``gate_look.CI_ONLY`` / ``CI_ONLY_CONTROLS``) a test here runs with a population
-#: -- ``view_gates`` reads this literal and fails a run whose CI-ONLY names it does not hold
-CI_CASES = ("G5g-class.sub", "G5g-class.vscale_raw", "G5g-class.alpha_cut_005", "G5g-class.sub_swapped",
-            "G5g-class.vscale_raw_as_mod", "G5g-class.alpha_cut_005_as_0295")
+#: every CI-ONLY part and control (``gate_look.CI_ONLY`` / ``CI_ONLY_CONTROLS``) -> the test here that runs it with a
+#: population (and its must-fail control) -- ``view_gates`` reads this literal and fails a run whose CI-ONLY names it
+#: does not hold; ``test_every_ci_only_name_has_a_case_here`` holds each name to a test of this module that asserts it
+CI_CASES = {
+    "G5g-class.sub": "test_ci_the_sub_law_first_and_after_and_its_swap",
+    "G5g-class.sub_swapped": "test_ci_the_sub_law_first_and_after_and_its_swap",
+    "G5g-class.vscale_raw": "test_ci_the_raw_half_of_the_scale_and_its_control",
+    "G5g-class.vscale_raw_as_mod": "test_ci_the_raw_half_of_the_scale_and_its_control",
+    "G5g-class.alpha_cut_005": "test_ci_the_005_cutout_branch_and_its_control",
+    "G5g-class.alpha_cut_005_as_0295": "test_ci_the_005_cutout_branch_and_its_control"}
 
 IDENT = PS.IDENT
 ROWS = 12
 #: a 4bpp page at VRAM (512, 0), abr 0 / abr 1 (the abr bits sit outside the binding: tpage & 0x19F)
 TP4, TP4_ABR1 = 0x008, 0x028
-#: a 15bpp page at VRAM x 640: past BLUR_X, so GENERATED once the cast's DR_AREA target began
-TP15 = 0x10A
+#: a 15bpp page at VRAM x 640: past BLUR_X, so GENERATED once the cast's DR_AREA target has ended (raster's rule);
+#: and one at x 320, below BLUR_X: the BLUR texture whatever the target
+TP15, TP15_BLUR = 0x10A, 0x105
 #: two CLUTs on VRAM row 480: x 0 and x 16
 CLUT_A, CLUT_B = 480 << 6, (480 << 6) | 1
 #: the packets carry a fade on the rows before this one (the anchor's k per node-key; a first packet that is not the
@@ -123,7 +130,7 @@ def _colour_blob(blob: bytes, bases) -> bytes:
 
 def _tex(body: bytes, uvs, clut: int, tpage: int, cols, *, semi=False, raw=False) -> bytes:
     """A packet body given its look: uv per corner with the CLUT / tpage halves, its colour words, its code bits."""
-    w = list(struct.unpack("<%dI" % (len(body) // 4), body))
+    w = list(struct.unpack(f"<{len(body) // 4}I", body))
     code = body[3] | (2 if semi else 0) | (1 if raw else 0)
     xy = GP.XY[code & 0xFC]
     if code & 4:
@@ -138,11 +145,11 @@ def _tex(body: bytes, uvs, clut: int, tpage: int, cols, *, semi=False, raw=False
         r, gg, b = cols[0]
         w[0] = r | gg << 8 | b << 16
     w[0] = (w[0] & 0xFFFFFF) | code << 24
-    return struct.pack("<%dI" % len(w), *w)
+    return struct.pack(f"<{len(w)}I", *w)
 
 
 def _dr(code: int, *words) -> bytes:
-    return struct.pack("<%dI" % (1 + len(words)), code << 24, *words)
+    return struct.pack(f"<{1 + len(words)}I", code << 24, *words)
 
 
 def _tpage_prim(abr: int) -> bytes:
@@ -151,8 +158,22 @@ def _tpage_prim(abr: int) -> bytes:
 
 
 def _area_prim() -> bytes:
-    """A DR_AREA (0xE4) beginning a render target (word 1's high half non-zero): later 15bpp reads are GENERATED."""
+    """A DR_AREA (0xE4) beginning a render target (word 1's high half non-zero): raster's ``rt_begin``."""
     return _dr(0xE4, 256 << 16 | 384)
+
+
+def _area_end() -> bytes:
+    """A DR_AREA back to the screen (word 1's high half 0): raster's ``rt_end`` -- from here on (this frame and every
+    later one) a 15bpp page past BLUR_X samples the target: GENERATED."""
+    return _dr(0xE4, 0)
+
+
+def _nudged(body: bytes) -> bytes:
+    """A packet body with every corner one pixel right (its xy words' x + 1): no longer EXACT at 0 px."""
+    w = list(struct.unpack(f"<{len(body) // 4}I", body))
+    for x in GP.XY[body[3] & 0xFC]:
+        w[x] = (w[x] & 0xFFFF0000) | ((w[x] + 1) & 0xFFFF)
+    return struct.pack(f"<{len(w)}I", *w)
 
 
 def _uv(k: int) -> tuple:
@@ -165,16 +186,20 @@ def _faded(c: tuple, row: int) -> tuple:
 
 
 def _world(*, effect: int = 999, sub_modal: bool = False, raw: bool = False, only15: bool = False,
-           tied_sub: bool = False):
+           tied_sub: bool = False, nudge=None, blur: bool = False, inside: bool = False):
     """THE LOOK WORLD: G0 a culled closed strip of 8 FT4 quads (:func:`_strip`, every other turned away) on page TP4 --
     faces 0-3 semi (0, 1 abr 0; 2, 3 abr 1: batched into face 0's mesh, so drawn at 63 against their own 127), 6 and 7
     on CLUT_B, the rest CLUT_A -- G1 a no-cull ring of 6 untextured G4 quads, every other turned away (the game draws
     them anyway: G5c-b's flipped control), semi at the walk state's abr 1, face 0 drawn SUB on rows 3 and 4 (every row
-    with ``sub_modal``) -- G2 a no-cull ring of 4 FT3 faces on the 15bpp page TP15 after a DR_AREA target (GENERATED).
-    The packets carry each face's stored colour, faded x 0.75 before row 6. VRAM: page A, both CLUTs, and a patch of
-    page A rewritten on row 2 (face 0's texels animate). ``raw``: G0 face 4 raw. ``only15``: G2 alone. ``tied_sub``:
-    G1 face 1's packet emitted twice on every row, once ADD and once SUB (a coincident pair, Ark's kind). -> the capture
-    (its VRAM sha the replay's)."""
+    with ``sub_modal``) -- G2 a no-cull ring of 4 FT3 faces on the 15bpp page TP15 after a DR_AREA target begun and
+    ended (raster's ``rt_end``: GENERATED). The packets carry each face's stored colour, faded x 0.75 before row 6.
+    VRAM: page A, both CLUTs, and a patch of page A rewritten on row 2 (face 0's texels animate). ``raw``: G0 face 4
+    raw. ``only15``: G2 alone. ``tied_sub``: G1 face 1's packet emitted twice on every row, once ADD and once SUB (a
+    coincident pair, Ark's kind). ``nudge`` (geom, face): that face's packet one pixel right on every row. ``blur``:
+    G2 on TP15_BLUR (page x 320: BLUR). ``inside``: on the first row G2 is drawn INTO the target (between its begin and
+    end: raster routes it IMAGE, the target not yet created). -> the capture (its VRAM sha the replay's)."""
+    def nud(g, k, body):
+        return _nudged(body) if nudge == (g, k) else body
     v0, f0 = _strip(8)
     f0 = _alternating(f0)
     v1, f1 = PS.ring(6, kind="G4", no_cull=True, r0=300, r1=900)
@@ -195,14 +220,14 @@ def _world(*, effect: int = 999, sub_modal: bool = False, raw: bool = False, onl
             front = _front(cams[row], IDENT, t0, v0, f0)
             faces0 = w.faces(0)
             bodies = PS.draw_packets(cams[row], [(IDENT, t0)], v0, [faces0[i] for i in front])
-            pk0 = [_tex(b, _uv(k), CLUT_B if k in (6, 7) else CLUT_A, TP4_ABR1 if k in (2, 3) else TP4,
-                        [_faded(_colour(0, k), row)], semi=k < 4, raw=raw and k == 4)
+            pk0 = [nud(0, k, _tex(b, _uv(k), CLUT_B if k in (6, 7) else CLUT_A, TP4_ABR1 if k in (2, 3) else TP4,
+                                  [_faded(_colour(0, k), row)], semi=k < 4, raw=raw and k == 4))
                    for k, b in zip(front, bodies)]
             items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t0), "slots": [(4, 0)]}, {"packets": pk0}]
             bodies = PS.draw_packets(cams[row], [(IDENT, t1)], v1, w.faces(1))
             pk1 = [_tpage_prim(1)]
             for k, b in enumerate(bodies):
-                body = _tex(b, (), 0, 0, [_faded(_colour(1, k, j), row) for j in range(4)], semi=True)
+                body = nud(1, k, _tex(b, (), 0, 0, [_faded(_colour(1, k, j), row) for j in range(4)], semi=True))
                 if k == 0 and (sub_modal or row in (3, 4)):
                     pk1 += [_tpage_prim(2), body, _tpage_prim(1)]
                 elif k == 1 and tied_sub:
@@ -212,8 +237,10 @@ def _world(*, effect: int = 999, sub_modal: bool = False, raw: bool = False, onl
             items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t1), "slots": [(5, 1)]}, {"packets": pk1}]
         t2 = (40, -60 * row, 20)
         bodies = PS.draw_packets(cams[row], [(IDENT, t2)], v2, w.faces(gi15))
-        pk2 = [_area_prim()] + [_tex(b, _uv(k)[:3], 0, TP15, [_faded(_colour(gi15, k), row)])
-                                for k, b in enumerate(bodies)]
+        p15 = [nud(2, k, _tex(b, _uv(k)[:3], 0, TP15_BLUR if blur else TP15, [_faded(_colour(gi15, k), row)]))
+               for k, b in enumerate(bodies)]
+        pk2 = ([_area_prim()] + p15 + [_area_end()] if inside and row == 1
+               else [_area_prim(), _area_end()] + p15)
         items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t2), "slots": [(6, gi15)]}, {"packets": pk2}]
         lay[row] = items
     cap = w.cast(lay, n=ROWS, effect=effect)
@@ -223,7 +250,7 @@ def _world(*, effect: int = 999, sub_modal: bool = False, raw: bool = False, onl
 
 def _page(seed: int, n: int) -> bytes:
     rnd = random.Random(seed)
-    return struct.pack("<%dH" % n, *(rnd.randrange(1, 0x10000) for _ in range(n)))
+    return struct.pack(f"<{n}H", *(rnd.randrange(1, 0x10000) for _ in range(n)))
 
 
 def _clut(seed: int) -> bytes:
@@ -248,7 +275,7 @@ def _vram(cap) -> None:
 def memoria_decode(mem: bytes, tpage: int, clut: int) -> np.ndarray:
     """THIS FILE'S OWN decode of a 4/8bpp page (the test's truth, never the gate's): Memoria's flat ``(TY + y) * 1024
     + TX + x`` halfword addressing, the CLUT entry's 5-bit channels << 3, alpha 0 only for 0x0000."""
-    flat = struct.unpack("<%dH" % (len(mem) // 2), mem)
+    flat = struct.unpack(f"<{len(mem) // 2}H", mem)
     tx, ty, depth = (tpage & 0xF) * 64, ((tpage >> 4) & 1) * 256, (tpage >> 7) & 3
     cx, cy = (clut & 0x3F) * 16, clut >> 6
     out = np.zeros((256, 256, 4), np.uint8)
@@ -319,7 +346,7 @@ def write_look(N, view, src: Path, out: Path, pngs: dict) -> Path:
             blob.extend(data)
             g.setdefault("images", []).append({
                 "name": name, "bufferView": len(g["bufferViews"]) - 1, "mimeType": "image/png",
-                "extras": {"ff9_tpage": "0x%x" % im.tpage, "ff9_clut": "0x%04x" % im.clut, "ff9_depth": im.depth,
+                "extras": {"ff9_tpage": f"0x{im.tpage:x}", "ff9_clut": f"0x{im.clut:04x}", "ff9_depth": im.depth,
                            "ff9_frame": im.frame}})
             g.setdefault("textures", []).append({"source": len(g["images"]) - 1, "sampler": samp})
             tex_of[name] = len(g["textures"]) - 1
@@ -330,7 +357,7 @@ def write_look(N, view, src: Path, out: Path, pngs: dict) -> Path:
         if key in mats:
             return mats[key]
         ex = {"ff9_look": 1, "ff9_texture": wf.kind, "ff9_colour_space": "gamma"}
-        m = {"name": "ff9_prop_%d" % len(mats), "doubleSided": bool(ds),
+        m = {"name": f"ff9_prop_{len(mats)}", "doubleSided": bool(ds),
              "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 1.0}}
         if wf.kind in GL.LOOK_KINDS:
             tex, blend, alpha = wf.cls
@@ -543,11 +570,163 @@ def test_an_all_15bpp_native_cast_is_n_a_for_bind_uv_and_class(tmp_path):
     grey = GL.read_view(N, glb, side)
     parts = GL.judge(N, grey, None)
     assert parts["G5g-bind"]["verdict"] == parts["G5g-uv"]["verdict"] == parts["G5g-class"]["verdict"] == GL.NA
+    # G2 is written no-cull: G5c-b's population (single-sided faces shown back) is EMPTY -- n/a, never a pass (ef429)
+    assert parts["G5c-b"]["n"] == 0 and parts["G5c-b"]["verdict"] == GL.NA
     assert GL.grey_expect(parts, N.effect, empty_look=True)[0]
+    assert not GL.look_control_verdict(parts)[0]                        # ... so LOOK_CONTROL cannot run here
     S = GL.standin(N, grey)
     sp = GL.judge(N, S, None)
     assert sp["G5g-bind"]["verdict"] == GL.NA and sp["G5g-grey"]["verdict"] == GL.PASS
     assert sp["G5f"]["verdict"] == GL.NA                                # no image, never a pass
+    assert sp["G5c-b"]["verdict"] == GL.NA
+
+
+def test_g5c_b_on_an_empty_population_is_n_a_never_a_pass(look):
+    """Every primitive written double-sided: no face of G5c-b's population (single-sided, shown back) -- n/a, never a
+    pass; grey_expect takes that n/a only where the population IS empty, and LOOK_CONTROL's required PASS fails it."""
+    N, W = look["N2"], look["W"]
+    all_ds = GL._with_faces(W, lambda mf, wf: replace(wf, ds=True))
+    r = GL.part_cb(N, all_ds)
+    assert r["n"] == 0 and r["verdict"] == GL.NA
+    grey = GL.judge(look["N"], look["grey"], None)
+    assert grey["G5c-b"]["verdict"] == GL.PASS and grey["G5c-b"]["n"] > 0
+    assert GL.grey_expect(dict(grey, **{"G5c-b": r}), N.effect, empty_look=False)[0]
+    failed = dict(grey["G5c-b"], verdict=GL.FAIL)
+    assert GL.grey_expect(dict(grey, **{"G5c-b": failed}), N.effect, empty_look=False)[1] == ["G5c-b"]
+    na_but_populated = dict(grey["G5c-b"], verdict=GL.NA)
+    assert "G5c-b" in GL.grey_expect(dict(grey, **{"G5c-b": na_but_populated}), N.effect, empty_look=False)[1]
+    good, _nf, not_passed = GL.look_control_verdict(dict(grey, **{"G5c-b": r}))
+    assert not good and not_passed == ["G5c-b"]
+
+
+def test_look_control_takes_the_first_effect_with_both_populations(tmp_path):
+    """view_gates' LOOK_CONTROL: an effect whose look population is empty (ef429), or whose G5c-b population is (ef227),
+    is passed over -- the control runs on the next effect, where both can be scored."""
+    VG = _view_gates()
+    runs = []
+
+    def fake_run(cap, glb, *, mode):
+        runs.append((cap, mode))
+        n = {"empty_look": 3, "empty_cb": 0, "both": 7}[cap]
+        return {"ef": cap, "empty_look": cap == "empty_look", "parts": {"G5c-b": {"n": n}}}
+    fake = type("GL", (), {"run": staticmethod(fake_run)})
+    glb = tmp_path / "c.glb"
+    glb.write_bytes(b"")
+    (tmp_path / "c.view.json").write_text(json.dumps({"props": {"version": 1}}), encoding="utf-8")
+    p = {"glb": str(glb), "map": {"refused": []}}
+    assert VG._look_control(429, p, "empty_look", fake) is None
+    assert VG._look_control(227, p, "empty_cb", fake) is None
+    assert VG._look_control(38, p, "both", fake)["ef"] == "both"
+    assert runs == [("empty_look", "control"), ("empty_cb", "control"), ("both", "control")]
+    (tmp_path / "c.view.json").write_text(json.dumps({"props": {"version": 2}}), encoding="utf-8")
+    assert VG._look_control(38, p, "both", fake) is None               # a look cast is no grey control
+    assert len(runs) == 3
+
+
+# ================================================================ EXACT: one tolerance, one matcher
+def test_a_packet_one_pixel_off_leaves_the_exact_set_and_the_population(look, tmp_path):
+    """G1 face 2's packet one pixel right on every row: still a G5c-p candidate (candidacy is the geometry's), but no
+    longer EXACT -- gone from the instrument's face-draws, from the gate-exact faces and from the look population."""
+    N0 = look["N"]
+    cap = _world(nudge=(1, 2))
+    Nn = GL.Native(cap, _written(cap, tmp_path)[1])
+    mf = next(mf for mf in N0.g if N0.fkey(mf)[2] == 2 and N0.kind_of_mf[mf] == "none")
+    assert N0.g[mf]["n"] > 0 and any(r[1] == mf for recs in N0.allx.values() for r in recs)
+    assert mf not in Nn.g and mf not in Nn.fd_mf
+    assert not any(r[1] == mf for recs in Nn.allx.values() for r in recs)
+    assert Nn.stat["cand"] == N0.stat["cand"] and Nn.stat["exact"] == N0.stat["exact"] - N0.g[mf]["n"]
+    assert Nn.pop["face_draws"]["none"] == N0.pop["face_draws"]["none"] - N0.g[mf]["n"]
+
+
+def test_the_nudge_control_matches_through_the_instruments_own_tolerance(look, monkeypatch):
+    """The +1 px control goes through the instrument's matcher: at EXACT_TOL 1 the nudged corners match again, the
+    control PASSES (bad) -- a drifted tolerance cannot hide behind the floors."""
+    assert look["N"].instrument()["nudge_verdict"] == "fails"
+    monkeypatch.setattr(GL, "EXACT_TOL", 1)
+    ins = GL.Native(look["N"].cap, look["grey_glb"]).instrument()
+    assert ins["nudge"] == 1.0 and ins["nudge_verdict"] == "PASSES"
+
+
+# ================================================================ G5g-grey: (a) gate-exact, (b) the iff and the routes
+def test_g5g_grey_a_reads_every_gate_exact_face_never_candidacy(look, monkeypatch):
+    """With NO face a G5c-p candidate (the instrument's population empty), a face written unbound that the game drew
+    exactly still counts against (a): the gate-exact test, no candidacy. THE GATE'S OWN CAST binds those faces from
+    THE GATE-EXACT FALLBACK, so it passes (a) -- and a face single-sided and shown back (an alias) is no sighting."""
+    monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)
+    path = look["path"]
+    N = GL.Native(look["N2"].cap, path)
+    assert N.stat["cand"] == 0 and not N.g
+    W = GL.read_view(N, path, path.with_name(path.stem + ".view.json"), look["grey_side"])
+    unb = GL._with_faces(W, lambda mf, wf: replace(wf, kind="unbound"))
+    a = GL.part_grey(N, unb)["a"]
+    assert a["verdict"] == GL.FAIL and a["drawn"] == len(N.exact_faces(unb)) > 0
+    S = GL.standin(N, W)
+    assert all(S.faces[mf].kind != "unbound" for mf in N.exact_faces(W))
+    sg = GL.part_grey(N, S)
+    assert sg["a"]["verdict"] in (GL.PASS, GL.NA) and sg["b"]["verdict"] == GL.PASS
+    assert {m["kind"] for m in N.modal_x(W).values()} == {"vram", "none", "grey15"}
+    # the alias rule: every face written single-sided sees only its FRONT face-draws (G1's turned-away no-cull faces
+    # drop out)
+    culled = GL._with_faces(unb, lambda mf, wf: replace(wf, ds=False))
+    fronts = {r[1] for recs in N.allx.values() for r in recs if r[3]}
+    assert set(N.exact_faces(culled)) == fronts and fronts < set(N.exact_faces(unb))
+    assert GL.part_grey(N, culled)["a"]["drawn"] == len(fronts)
+
+
+def test_g5g_grey_b_a_face_written_15bpp_that_is_not_15bpp_native_fails_the_iff(look):
+    """(b)'s IFF alone: a look ``vram`` face written ``15bpp`` (route GENERATED) breaks 15bpp-native <=> written
+    15bpp, while every 15bpp face-draw's route still holds."""
+    N, W = look["N2"], look["W"]
+    mf = next(mf for mf in N.look_mfs(("vram",)))
+    v = GL._with_faces(W, lambda f, wf: replace(wf, kind="15bpp", route="GENERATED") if f == mf else wf)
+    b = GL.part_grey(N, v)["b"]
+    assert b["verdict"] == GL.FAIL and b["iff"] == b["faces"] - 1 and b["routes_hit"] == b["routes"] > 0
+
+
+def test_a_15bpp_page_below_x_384_routes_blur(tmp_path):
+    """raster's rule 1: a 15bpp page below VRAM x 384 is the BLUR texture whatever the target -- the Walk routes G2
+    BLUR, THE GATE'S OWN CAST writes ``BLUR``, and the route written GENERATED fails (b)."""
+    cap = _world(blur=True)
+    _pl, glb, side = _written(cap, tmp_path)
+    N = GL.Native(cap, glb)
+    assert set(N.walk.route.values()) == {"BLUR"}
+    S = GL.standin(N, GL.read_view(N, glb, side))
+    assert {wf.route for wf in S.faces.values() if wf.kind == "15bpp"} == {"BLUR"}
+    assert GL.part_grey(N, S)["b"]["verdict"] == GL.PASS
+    v = GL._with_faces(S, lambda mf, wf: replace(wf, route="GENERATED") if wf.kind == "15bpp" else wf)
+    assert GL.part_grey(N, v)["b"]["verdict"] == GL.FAIL
+
+
+def test_a_15bpp_prim_drawn_into_the_first_target_routes_image_as_raster_renders_it(tmp_path):
+    """raster's own route (``Renderer.render`` + ``texture_for``): GENERATED only once an ``rt_end`` has run. On the
+    first row G2 is drawn INTO the target, before its end: IMAGE; every later row, after an end: GENERATED. (A rule
+    keyed to the target's BEGIN would call the first row GENERATED.)"""
+    cap = _world(inside=True)
+    N = GL.Native(cap, _written(cap, tmp_path)[1])
+    by_row = {}
+    for gi, k in N.walk.route.items():
+        by_row.setdefault(cap.prims[gi][0], set()).add(k)
+    first = min(by_row)
+    assert len(by_row) > 1 and by_row[first] == {"IMAGE"}, by_row
+    assert all(by_row[r] == {"GENERATED"} for r in by_row if r != first), by_row
+    # raster_route's own order: BLUR first (page index < 6), then the target, else IMAGE
+    assert [GL.raster_route(x << 16, g, 999) for x, g in ((10, False), (10, True), (5, True), (5, False))] == \
+        ["IMAGE", "GENERATED", "BLUR", "BLUR"]
+
+
+# ================================================================ the anchor: the face-draw's FIRST packet
+def test_the_anchor_reads_each_face_draws_first_packet():
+    """Two face-draws on one node-key, both faces written W: the first's packets (capture order) are W then W / 2, the
+    second's W. The anchor reads each face-draw's FIRST packet: k = 1, every channel hits. Reading the last packet would
+    put k between 0.5 and 1 and miss them all."""
+    from types import SimpleNamespace
+    wc = ((200, 120, 80),) * 4
+    half = tuple(tuple(c // 2 for c in x) for x in wc)
+    pks = {1: SimpleNamespace(colours=wc), 2: SimpleNamespace(colours=half), 3: SimpleNamespace(colours=wc)}
+    N = SimpleNamespace(fd_nk=[0, 0], fd_mf=[("a", 0), ("a", 1)], fd_S=[(1, 2), (3,)],
+                        kind_of_mf={("a", 0): "vram", ("a", 1): "vram"}, pk=pks.get)
+    a = GL.anchor(N, lambda mf: wc)
+    assert a["share"] == 1.0 and a["n"] == 24
 
 
 # ================================================================ each part's must-fail mutations of the written look
@@ -612,7 +791,7 @@ def test_g5c_b_sees_a_culled_face_the_game_drew_and_sets_aside_a_coincident_no_c
     f = GL.part_cb(N, W, flip=True)
     assert f["verdict"] == GL.FAIL and f["hit"] > 0                     # no-cull back faces drew, now single-sided
     # a back face whose packet another written face explains (no-cull there) is an ALIAS, never a hit
-    mf, nki, packets = next(b for b in N.back if W.faces[b[0]].ds is False)
+    mf, nki, _packets = next(b for b in N.back if W.faces[b[0]].ds is False)
     N.back.insert(0, (mf, nki, ((10 ** 9, ((("x", 0), False),)),)))
     try:
         W2 = GL._with_faces(W, lambda m, wf: wf)
@@ -624,7 +803,7 @@ def test_g5c_b_sees_a_culled_face_the_game_drew_and_sets_aside_a_coincident_no_c
 
 # ================================================================ G5f: THE FRAME RULE, both directions
 def _img(view, name=None):
-    return view.images[name or sorted(view.images)[0]]
+    return view.images[name or min(view.images)]
 
 
 def test_g5f_membership_is_the_gate_exact_test_never_candidacy(look, monkeypatch):
@@ -655,6 +834,25 @@ def test_g5f_an_earlier_gate_exact_key_passes_with_the_same_texels_and_fails_wit
         r = GL.g5f_image(N, W, im2, p)
         assert r["b"] and r["member"]
         assert (r["verdict"] == GL.FAIL) == animated and bool(r["texel_bad"]) == animated, (clut, r)
+
+
+def test_g5f_fails_where_the_replay_sha_differs_from_the_captures(look):
+    """(b)'s replay is re-checked against the capture's own VRAM sha at the image's frame: a capture whose sha there
+    differs (the replay no longer the run) fails G5f, every texel equal notwithstanding."""
+    N, W = look["N2"], look["W"]
+    im = _img(W)
+    row = N.rows[N.pw.W.key_of[im.frame]]
+    cap = N.cap
+    saved = cap.vram_sha
+    try:
+        cap.vram_sha = list(saved)
+        cap.vram_sha[row] = "0" * len(str(saved[row]))
+        prod = GL.products(N, W)
+        r = GL.g5f_image(N, W, im, prod[im.name])
+    finally:
+        cap.vram_sha = saved
+    assert r["b"] and r["member"] and not r["sha"] and r["verdict"] == GL.FAIL, r
+    assert GL.g5f_image(N, W, im, look["prod"][im.name])["verdict"] == GL.PASS
 
 
 def test_g5f_an_image_without_gate_exact_evidence_is_n_a(look):
@@ -735,7 +933,17 @@ def test_ci_the_005_cutout_branch_and_its_control(tmp_path):
 
 
 def test_every_ci_only_name_has_a_case_here():
+    """Each CI-ONLY name maps to a test of this module (collected: a ``test_`` function here) whose body asserts that
+    very name -- the part's key in ``G5g-class``'s parts, or the control's name -- so the literal view_gates reads
+    cannot hold a name no test runs."""
+    import inspect
     assert set(GL.CI_ONLY) | set(GL.CI_ONLY_CONTROLS) <= set(CI_CASES)
+    for name, test in CI_CASES.items():
+        fn = globals().get(test)
+        assert test.startswith("test_") and callable(fn), (name, test)
+        src = inspect.getsource(fn)
+        part = name.split(".", 1)[1]
+        assert (f'"{name}"' in src) if name in GL.CI_ONLY_CONTROLS else (f'["{part}"]' in src), (name, test)
     VG = _view_gates()
     assert VG._ci_cases() == set(CI_CASES) and VG._ci_uncovered(GL) == []
 
@@ -783,7 +991,7 @@ def test_corner_vertex_names_each_corners_written_copy():
             np.concatenate([g.v, g.v[[2, 3]]]).astype(float) * P.F.SCALE * GP.RX
         tris = np.array([(0, 2, 1), (1, 2, 3), (6, 4, 7), (7, 4, 5)])
         double_sided = np.zeros(4, bool)
-        targets = []
+        targets = ()
         n_vert = 8
         name = "m"
         index = 0
@@ -804,19 +1012,29 @@ MUTANTS = {
                            "        if False:"),
     "clut_read_shifted": ("        clut = w[uvw[0]] >> 16\n", "        clut = (w[uvw[0]] >> 16) + 0x40\n"),
     "population_written_kind": ('    hit, tot = _score(N, "bind", N.look_mfs(), _bind_of(view))',
-                                '    hit, tot = _score(N, "bind", [m for m in N.look_mfs() if view.faces.get(m) is not '
-                                'None and view.faces[m].kind in LOOK_KINDS], _bind_of(view))'),
-    "own_abr_oracle": ("                self.drawn[gi] = (bool(tex), BLENDS[min(R.blend_mode(key), 2)], "
-                       "m.alpha if code & 2 else 128)",
-                       "                self.drawn[gi] = self.own.get(gi) or (bool(tex), "
-                       "BLENDS[min(R.blend_mode(key), 2)], m.alpha if code & 2 else 128)"),
-    "alpha_cut_unchecked": ("            ac[0] += isinstance(wf.alpha_cut, (int, float)) and abs(wf.alpha_cut - "
-                            "N.threshold) <= ALPHA_CUT_TOL", "            ac[0] += 1"),
+                                ('    hit, tot = _score(N, "bind", [m for m in N.look_mfs() if view.faces.get(m) is '
+                                 'not None and view.faces[m].kind in LOOK_KINDS], _bind_of(view))')),
+    "own_abr_oracle": (("                self.drawn[gi] = (bool(tex), BLENDS[min(R.blend_mode(key), 2)], "
+                        "m.alpha if code & 2 else 128)"),
+                       ("                self.drawn[gi] = self.own.get(gi) or (bool(tex), "
+                        "BLENDS[min(R.blend_mode(key), 2)], m.alpha if code & 2 else 128)")),
+    "alpha_cut_unchecked": (("            ac[0] += isinstance(wf.alpha_cut, (int, float)) and abs(wf.alpha_cut - "
+                             "N.threshold) <= ALPHA_CUT_TOL"), "            ac[0] += 1"),
     "g5d_b_with_polys_plus_one": ("if look.get(k) != view.no_look_draws.get(k))",
-                                  "if look.get(k) != (view.no_look_draws.get(k) + 1 if k == 'with_polys' else "
-                                  "view.no_look_draws.get(k)))"),
+                                  ("if look.get(k) != (view.no_look_draws.get(k) + 1 if k == 'with_polys' else "
+                                   "view.no_look_draws.get(k)))")),
     "g5c_b_container_flag": ("        return None if wf is None or wf.ds is None else wf.ds != flip",
                              "        return bool(N.mm_of[mf[0]].geom.nc[mf[1]])"),
+    # the S1 review's survivors, each now caught
+    "exact_tol_one": ("EXACT_TOL = 0\n", "EXACT_TOL = 1\n"),
+    "sha_always_ok": ('    sha = p.get("sha_ok_at", {}).get(fi, False)\n', "    sha = True\n"),
+    "grey_iff_dropped": ("    b_ok = iff == len(pop) and rt_hit == rt_tot\n", "    b_ok = rt_hit == rt_tot\n"),
+    "route_no_blur": ('    if R.is_blur_texture(tkey):\n        return "BLUR"\n', '    if False:\n        return "BLUR"\n'),
+    "anchor_last_packet": ("by_nk[nki].append((mf, N.pk(S[0]).colours))", "by_nk[nki].append((mf, N.pk(S[-1]).colours))"),
+    "g5c_b_empty_pass": ('    return {"verdict": _verdict(tot, hit <= C_B_MAX * tot), "n": tot',
+                         '    return {"verdict": PASS if hit <= C_B_MAX * tot else FAIL, "n": tot'),
+    "grey_a_instrument": ("    drawn = sum(1 for mf in unb if seen.get(mf, 0))\n",
+                          '    drawn = sum(1 for mf in unb if N.g.get(mf, {}).get("n", 0))\n'),
 }
 
 
@@ -847,8 +1065,67 @@ def _judged(M, look, *, grey=False):
 
 
 @pytest.mark.parametrize("kind", sorted(MUTANTS))
-def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind):
+def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
     M = _mutant(tmp_path, kind)
+    W = look["W"]
+    if kind == "anchor_last_packet":
+        from types import SimpleNamespace
+        wc = ((200, 120, 80),) * 4
+        pks = {1: SimpleNamespace(colours=wc), 2: SimpleNamespace(colours=tuple(tuple(c // 2 for c in x) for x in wc)),
+               3: SimpleNamespace(colours=wc)}
+        N = SimpleNamespace(fd_nk=[0, 0], fd_mf=[("a", 0), ("a", 1)], fd_S=[(1, 2), (3,)],
+                            kind_of_mf={("a", 0): "vram", ("a", 1): "vram"}, pk=pks.get)
+        assert GL.anchor(N, lambda mf: wc)["share"] == 1.0 and M.anchor(N, lambda mf: wc)["share"] < 0.5
+        return
+    if kind == "g5c_b_empty_pass":
+        all_ds = GL._with_faces(W, lambda mf, wf: replace(wf, ds=True))
+        assert GL.part_cb(look["N2"], all_ds)["verdict"] == GL.NA
+        assert M.part_cb(look["N2"], all_ds)["verdict"] == M.PASS        # an empty population passed
+        return
+    if kind == "grey_iff_dropped":
+        mf = next(mf for mf in look["N2"].look_mfs(("vram",)))
+        v = GL._with_faces(W, lambda f, wf: replace(wf, kind="15bpp", route="GENERATED") if f == mf else wf)
+        assert GL.part_grey(look["N2"], v)["b"]["verdict"] == GL.FAIL
+        assert M.part_grey(look["N2"], v)["b"]["verdict"] == M.PASS
+        return
+    if kind == "route_no_blur":
+        cap = _world(blur=True)
+        _pl, glb, side = _written(cap, tmp_path)
+        N = GL.Native(cap, glb)
+        S = GL.standin(N, GL.read_view(N, glb, side))                   # the faithful routes: BLUR
+        NM = M.Native(cap, glb)
+        assert "BLUR" not in set(NM.walk.route.values())
+        assert GL.part_grey(N, S)["b"]["verdict"] == GL.PASS and M.part_grey(NM, S)["b"]["verdict"] == M.FAIL
+        return
+    if kind == "grey_a_instrument":
+        monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)                  # no candidate: the instrument empty
+        path = look["path"]
+        N, NM = GL.Native(look["N2"].cap, path), M.Native(look["N2"].cap, path)
+        v = GL._with_faces(GL.read_view(N, path, path.with_name(path.stem + ".view.json")),
+                           lambda mf, wf: replace(wf, kind="unbound"))
+        assert GL.part_grey(N, v)["a"]["verdict"] == GL.FAIL and M.part_grey(NM, v)["a"]["verdict"] == M.PASS
+        return
+    if kind == "exact_tol_one":
+        NM = M.Native(look["N2"].cap, look["path"])
+        assert NM.instrument()["nudge_verdict"] == "PASSES"             # the +1 px control now matches
+        return
+    if kind == "sha_always_ok":
+        N = look["N2"]
+        im = _img(W)
+        row = N.rows[N.pw.W.key_of[im.frame]]
+        saved = N.cap.vram_sha
+        try:
+            N.cap.vram_sha = list(saved)
+            N.cap.vram_sha[row] = "0" * len(str(saved[row]))
+            NM = M.Native(N.cap, look["path"])
+            VM = M.read_view(NM, look["path"], look["path"].with_name(look["path"].stem + ".view.json"),
+                             look["grey_side"])
+            pm = M.products(NM, VM)
+            assert not pm[im.name]["sha_ok_at"][pm[im.name]["fi"]]
+            assert M.g5f_image(NM, VM, VM.images[im.name], pm[im.name])["verdict"] == M.PASS
+        finally:
+            N.cap.vram_sha = saved
+        return
     if kind == "population_written_kind":
         N, v, _ = _judged(M, look, grey=True)
         parts = M.judge(N, v, None)
@@ -889,6 +1166,6 @@ def test_the_look_run_rules_want_every_part_scored_and_every_control_failed(look
     c = dict(look["controls"], **{"G5f.codec": {"verdict": GL.NA}})
     ok, na, why = VG._look_run_checks([(999, {"parts": look["parts"], "controls": c})], GL)
     assert ok and na and any("G5f.codec" in w for w in why)
-    p = dict(look["parts"], **{"G5f": {"verdict": GL.NA}})
+    p = dict(look["parts"], G5f={"verdict": GL.NA})
     ok, na, why = VG._look_run_checks([(999, {"parts": p, "controls": look["controls"]})], GL)
     assert na and any("G5f" in w for w in why)

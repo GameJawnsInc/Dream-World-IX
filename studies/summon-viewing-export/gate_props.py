@@ -2211,7 +2211,7 @@ def _recording_place():
         P.place = place
 
 
-def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path = None) -> dict:
+def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path | None = None) -> dict:
     """R5b's gates on one effect: export the cast WITH props (the kit's own ``export_cast``, the CLI's path) to
     ``out``, then G5e-x (and its tick-wide control), G5c, G5e-p/c with their controls, the retired-link control
     and -- ``mutations`` -- the mutations of the written file: True every one, or the kinds named (``view_gates``'
