@@ -6,16 +6,45 @@ from a whole VRAM the way Memoria's texture cache does (flat ``(TY + y) * 1024 +
 at 4/8bpp, a 16/256-entry CLUT at ``x = (clut & 0x3F) * 16``, ``y = clut >> 6``, each 5-bit channel ``<< 3``,
 alpha 0 only for ``0x0000``), checked against a slow per-texel reference written from that statement alone.
 The control: the creature's ``bgr555_rgba`` display codec must differ.
+
+R5c S3, THE PLAN (``summons.view.look``), on synthetic worlds this file builds (``tests/_props_synth`` GEOMs placed
+by the kit, their packets dressed here with pages, CLUTs, uv, colours and blend bits from the PSX layout written
+again here, a VRAM log of synthetic pages):
+
+* item 2, ``packet_look``: the FT3 / FT4 / GT3 / GT4 / F3 / F4 / G3 / G4 word layouts, the raw and semi bits, the
+  abr from the tpage, the CLUT 0 at 15bpp;
+* item 3, THE EXACT-TIE LAW: a packet 1 px off stays in ``Draw.ties`` and leaves the exact set; the face's modal is
+  its exact draws';
+* item 4, THE MODAL LAW and THE GREY LAW: the modal and its tie-break, arena order not capture order, never drawn
+  and inexact-only faces unbound, every 15bpp route grey and named, a page past VRAM's end grey (``decode_error``),
+  raw / modulated material keys and scales, THE ARITY RULE, THE KNEE -- and THE GATE-EXACT FALLBACK with its ALIAS
+  RULE;
+* item 5, THE DRAWN-CLASS LAW and THE WALK STATE on hand-built prim streams, with the own-abr and gap-word controls;
+* item 6, the settings: PLAY_PARAM pinned against a literal copy, play_settings, Ark's swap, the scale table;
+* item 7, THE SUB LAW (its only exercise besides BLENDER-R: no face on the nine is SUB-modal);
+* item 10, the frozen counts;
+* item 15, the mutation sweep: copies of ``look.py`` with one rule broken, each caught by the check named for it.
 """
 from __future__ import annotations
 
+import importlib.util
 import random
 import struct
+import sys
+from collections import defaultdict
+from types import SimpleNamespace
 
 import pytest
 
 from ff9mapkit.sfxhost import core
+from ff9mapkit.summons import render_target as RT
 from ff9mapkit.summons import texture as T
+from ff9mapkit.summons.view import camera as CAM
+from ff9mapkit.summons.view import look as L
+from ff9mapkit.summons.view import props as P
+from ff9mapkit.summons.view import vram as V
+from tests import _props_synth as PS
+from tests import test_summon_view_props_identify as TI
 
 W, H = 1024, 512
 
@@ -201,3 +230,953 @@ def test_the_vram_buffer_kinds_and_size():
     for tp_bad, cl_bad in ((-1, 0), (0x10000, 0), (0, -1), (0, 0x10000)):
         with pytest.raises(ValueError):
             T.vram_page_rgba(v.mem, tp_bad, cl_bad)
+
+
+# ============================================================================ R5c S3: THE PLAN (look.py)
+ROWS = 8
+CAMS = PS.cams(ROWS)
+IDENT = PS.IDENT
+#: the PSX polygon layout, written again here (never look.py's): code & 0xFC -> (xy words, uv words, colour words)
+_LAY = {0x20: ((1, 2, 3), (), (0,)), 0x24: ((1, 3, 5), (2, 4, 6), (0,)), 0x28: ((1, 2, 3, 4), (), (0,)),
+        0x2C: ((1, 3, 5, 7), (2, 4, 6, 8), (0,)), 0x30: ((1, 3, 5), (), (0, 2, 4)),
+        0x34: ((1, 4, 7), (2, 5, 8), (0, 3, 6)), 0x38: ((1, 3, 5, 7), (), (0, 2, 4, 6)),
+        0x3C: ((1, 4, 7, 10), (2, 5, 8, 11), (0, 3, 6, 9))}
+#: the corners of a body ``_props_synth.packet`` built (its own three codes)
+_PS_XY = {0x24: (1, 3, 5), 0x2C: (1, 3, 5, 7), 0x38: (1, 3, 5, 7)}
+#: two 4bpp pages at VRAM (512, 0) and (576, 0), two CLUTs on row 480, a 15bpp page past BLUR_X, and an 8bpp page
+#: at TX 960, TY 256 that runs past VRAM's end (Memoria's IndexOutOfRange)
+TPA, TPB = _tpage(8, 0, 0), _tpage(9, 0, 0)
+CLA, CLB = _clut(0, 480), _clut(1, 480)
+TP15 = _tpage(10, 1, 2)
+TP_PAST = _tpage(15, 1, 1)
+
+
+def _pk(code, pts, *, uv=(), clut=0, tpage=0, rgb=((128, 128, 128),)):
+    """A packet body of polygon ``code`` (its semi / raw bits included) at ``pts``: uv per corner with the CLUT and
+    tpage halves, a colour per colour word (a flat packet's one, a gouraud packet's per corner)."""
+    xy, uvw, colw = _LAY[code & 0xFC]
+    w = [0] * (max(xy + uvw + colw) + 1)
+    for k, (x, y) in zip(xy, pts):
+        w[k] = (x & 0xFFFF) | (y & 0xFFFF) << 16
+    for j, k in enumerate(uvw):
+        u, v = uv[j]
+        w[k] = u | v << 8 | (clut if j == 0 else tpage if j == 1 else 0) << 16
+    for j, k in enumerate(colw):
+        r, g, b = rgb[min(j, len(rgb) - 1)]
+        w[k] = (w[k] & 0xFF000000) | r | g << 8 | b << 16
+    w[0] = (w[0] & 0xFFFFFF) | code << 24
+    return struct.pack("<%dI" % len(w), *w)
+
+
+def _s16(v):
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def _corners(body):
+    w = struct.unpack("<%dI" % (len(body) // 4), body)
+    return [(_s16(w[k] & 0xFFFF), _s16(w[k] >> 16)) for k in _PS_XY[body[3]]]
+
+
+def _uv(k, n=4):
+    u, v = 16 * (k % 8), 16 * (k // 8)
+    return ((u, v), (u + 15, v), (u, v + 15), (u + 15, v + 15))[:n]
+
+
+def _col(g, k, j=0):
+    return ((37 * k + 11 * j + 60 * g + 40) % 200 + 30, (53 * k + 29 * j + 20) % 180 + 40, (71 * k + 7 * j) % 160 + 60)
+
+
+def _paint(blob, bases, colour=_col):
+    """The container with each face's STORED colour set: a flat face's ``rgb``, a gouraud face's colour-pool words,
+    in ``iter_primitives`` order (the family's face index)."""
+    from ff9mapkit.summons import container as EC
+    out = bytearray(blob)
+    for gi, base in enumerate(bases):
+        g = EC.parse_geom(bytes(out), base)
+        k = 0
+        for m in g.meshes:
+            off = g.base + m.p_primitives
+            for t, (name, _c, stride, _cc, _nv, _nuv, ncol, has_rgb) in enumerate(EC.PRIM_TYPES):
+                f = EC.PRIM_FIELDS[name]
+                for _ in range(m.counts[t]):
+                    if has_rgb:
+                        out[off + f["rgb"]:off + f["rgb"] + 3] = bytes(colour(gi, k, 0))
+                    if ncol:
+                        for j, o in enumerate(f["col"]):
+                            at = g.base + m.p_colors + 4 * struct.unpack_from("<H", out, off + o)[0]
+                            out[at:at + 3] = bytes(colour(gi, k, j))
+                    k += 1
+                    off += stride
+    return bytes(out)
+
+
+def _rand_words(seed, n):
+    rnd = random.Random(seed)
+    return struct.pack("<%dH" % n, *(rnd.randrange(1, 0x10000) for _ in range(n)))
+
+
+#: the base VRAM log: pages A and B (64 x 64 halfwords each), CLUTs A and B (16 entries, no 0x0000), and a source
+#: strip at (700, 100) a DR_MOVE can copy from
+BASE_OPS = ((-1, "load", (512, 0, 64, 64, 0, 0), _rand_words(1, 64 * 64)),
+            (-1, "load", (576, 0, 64, 64, 0, 0), _rand_words(2, 64 * 64)),
+            (-1, "load", (0, 480, 16, 1, 0, 0), _rand_words(3, 16)),
+            (-1, "load", (16, 480, 16, 1, 0, 0), _rand_words(4, 16)),
+            (-1, "load", (700, 100, 8, 32, 0, 0), _rand_words(5, 8 * 32)))
+
+
+def _set_vram(cap, ops=BASE_OPS):
+    """The capture's VRAM log (each load an upload; a DR_MOVE none), and its sha per row the replay's (G5b's own)."""
+    up, vops = [], []
+    for seq, (row, kind, args, data) in enumerate(ops):
+        u = -1
+        if data is not None:
+            u = len(up)
+            up.append(data)
+        vops.append((seq, row, "init" if row < 0 else "update", kind, args, -1, u))
+    cap.uploads, cap.vram_ops = up, vops
+    cap.vram_sha = V.replay(cap)
+    return cap
+
+
+class World:
+    """GEOMs (``_props_synth``), their stored colours painted (:func:`_paint`), drawn row by row: each draw's faces
+    through the plugin's integer GTE, every packet dressed here (``dress(face, corners, row)`` -> a body, a list of
+    bodies -- prims around it included -- or None: not drawn)."""
+
+    def __init__(self, meshes):
+        self.w = TI.World(meshes)
+        self.w.blob = _paint(self.w.blob, self.w.bases)
+        self.w.records = [PS.record(self.w.blob, b, enc=PS.enc_of(self.w.blob, b)) for b in self.w.bases]
+        self.layout = defaultdict(list)
+
+    def draw(self, row, g, dress, *, t=(0, 0, 0), pre=()):
+        pos = [v[:3] for v in P.record_positions(self.w.records[g])]
+        bodies = PS.draw_packets(CAMS[row], [(IDENT, t)], pos, self.w.faces(g))
+        out = list(pre)
+        for k, b in enumerate(bodies):
+            got = dress(k, _corners(b), row)
+            out.extend(got if isinstance(got, list) else [got] if got is not None else [])
+        self.layout[row] += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(g + 1, g)]}, {"packets": out}]
+        return self
+
+    def cap(self, *, effect=211, emit="arena", ops=BASE_OPS):
+        return _set_vram(PS.arena_cast(self.w.blob, self.w.records, dict(self.layout), n=ROWS, effect=effect,
+                                       emit=emit), ops)
+
+
+def _plan(cap, *, effect=211, mod=L):
+    pl = P.place(cap)
+    frames = [k.frame for k in CAM.camera_track(cap.camera)[0]]
+    trs = P.tracks(pl, frames)
+    return pl, trs, mod.plan(cap, pl, trs, frames, effect=effect)
+
+
+def _faces(w, pl, lp, g):
+    return lp.faces[P.family_index(pl.families)[(w.w.bases[g], False)]]
+
+
+def _tex(tpage=TPA, clut=CLA, code=0x2C, n=4):
+    """A dress: every face textured on ``tpage`` / ``clut`` at its own uv, its stored colour."""
+    def f(k, pts, row):
+        return _pk(code, pts, uv=_uv(k, n), clut=clut, tpage=tpage, rgb=(_col(0, k),))
+    return f
+
+
+def _ring(count=6, kind="FT4", **kw):
+    return PS.ring(count, kind=kind, no_cull=True, **kw)
+
+
+def _vram_at(cap, row):
+    got = {}
+
+    def on_row(r, vram):
+        if r == row:
+            got["mem"] = bytes(vram.mem)
+    V.replay(cap, on_row=on_row)
+    return got["mem"]
+
+
+# ---------------------------------------------------------------------------------------------- item 2
+@pytest.mark.parametrize("code, tex, gour", [(0x20, False, False), (0x24, True, False), (0x28, False, False),
+                                             (0x2C, True, False), (0x30, False, True), (0x34, True, True),
+                                             (0x38, False, True), (0x3C, True, True)])
+@pytest.mark.parametrize("bits", (0, 1, 2, 3))
+def test_packet_look_reads_every_polygon_layout(code, tex, gour, bits):
+    check_packet_layout(L, code, tex, gour, bits)
+
+
+def check_packet_layout(M, code=0x3C, tex=True, gour=True, bits=3):
+    n = len(_LAY[code][0])
+    pts = [(10 + 7 * j, 20 - 3 * j) for j in range(n)]
+    uv = [(16 * j + 1, 200 - j) for j in range(n)] if tex else ()
+    rgb = [(10 + j, 100 + j, 200 + j) for j in range(n)] if gour else [(9, 8, 7)]
+    tp = _tpage(5, 1, 1, abr=2)
+    lk = M.packet_look(_pk(code | bits, pts, uv=uv, clut=0x7AB1, tpage=tp, rgb=rgb))
+    assert lk is not None and lk.code == code | bits
+    assert (lk.textured, lk.gouraud, lk.semi) == (tex, gour, bool(bits & 2))
+    assert lk.raw == (tex and bool(bits & 1)), "raw is a textured prim's bit alone"
+    assert lk.colours == (tuple(rgb) if gour else (rgb[0],) * n), "flat: word 0 at every corner (THE ARITY RULE)"
+    if tex:
+        assert lk.uv == tuple(uv) and lk.clut == 0x7AB1 and lk.tpage == tp
+        assert lk.depth == 1 and lk.abr == 2 and lk.binding == (tp & 0x19F, 0x7AB1)
+    else:
+        assert lk.uv == () and lk.depth == -1 and lk.abr == -1 and lk.binding is None
+    assert P.packet_corners(_pk(code | bits, pts, uv=uv)) == tuple(pts), "the layout here is props' too"
+
+
+def test_packet_look_15bpp_binding_reads_no_clut_and_other_codes_carry_no_look():
+    pts = [(0, 0), (9, 0), (0, 9), (9, 9)]
+    lk = L.packet_look(_pk(0x2C, pts, uv=_uv(0), clut=0x1234, tpage=TP15))
+    assert lk.depth == 2 and lk.binding == (TP15 & 0x19F, 0) and lk.clut == 0x1234, "a 15bpp page reads no palette"
+    assert L.packet_look(_pk(0x2C, pts, uv=_uv(0), clut=0x1234, tpage=TP15 | 0xFE60)).binding == (TP15 & 0x19F, 0)
+    blur = bytearray(_pk(0x2C, pts, uv=_uv(0), tpage=TPA))
+    for c in (0x44, 0x48, 0x4C, 0x40, 0x64, 0xE1):
+        blur[3] = c
+        assert L.packet_look(bytes(blur)) is None
+    assert L.packet_look(_pk(0x3C, pts, uv=_uv(0), tpage=TPA)[:-4]) is None, "a body too short for its layout"
+    assert L.packet_look(b"\x00\x00") is None
+
+
+# ---------------------------------------------------------------------------------------------- item 3
+def _nudged(pts):
+    return [(x + 1, y) for x, y in pts]
+
+
+def _nudge_world():
+    w = World([_ring()])
+    for row in range(1, 7):
+        def dress(k, pts, r):
+            if k == 0 and r <= 3:                       # rows 1-3: face 0 on page B, one pixel right
+                return _pk(0x2C, _nudged(pts), uv=_uv(9), clut=CLB, tpage=TPB, rgb=(_col(0, 0),))
+            return _tex()(k, pts, r)
+        w.draw(row, 0, dress)
+    return w
+
+
+def check_exact_tie_law(M):
+    w = _nudge_world()
+    cap = w.cap()
+    pl, _trs, lp = _plan(cap, mod=M)
+    d1 = next(d for d in pl.draws if d.row == 1)
+    assert 0 in d1.ties and set(M.exact_ties(cap, pl, d1)) == set(d1.ties) - {0}, \
+        "within 1 px it ties; it is not exact"
+    f0 = _faces(w, pl, lp, 0)[0]
+    assert f0.kind == "vram" and f0.binding == (TPA & 0x19F, CLA) and f0.uv == _uv(0), \
+        "three 1 px draws on page B lose to three exact draws on page A (over all ties the earliest row wins: B)"
+    assert lp.counts["face_draws"]["inexact"] == 3 and lp.counts["faces"]["fallback"] == 0
+    assert lp.counts["face_draws"]["off_modal"]["binding"] == 0, "an inexact draw is never off-modal evidence"
+
+
+def test_the_exact_tie_law_a_packet_one_px_off_stays_tied_but_never_binds():
+    check_exact_tie_law(L)
+
+
+# ---------------------------------------------------------------------------------------------- item 4
+def _two_pages(first_b=1, nb=1, na=3):
+    """Face 0 drawn ``nb`` times on page B (from row ``first_b``) and ``na`` times on page A; the rest on page A."""
+    w = World([_ring()])
+    rows_b = set(range(first_b, first_b + nb))
+    for row in range(1, 1 + na + nb):
+        def dress(k, pts, r):
+            if k == 0 and r in rows_b:
+                return _pk(0x2C, pts, uv=_uv(9), clut=CLB, tpage=TPB, rgb=(_col(0, 0),))
+            return _tex()(k, pts, r)
+        w.draw(row, 0, dress)
+    return w
+
+
+def check_modal(M):
+    w = _two_pages(first_b=1)                           # B on row 1, then A on rows 2-4
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    f0 = _faces(w, pl, lp, 0)[0]
+    assert f0.binding == (TPA & 0x19F, CLA) and f0.uv == _uv(0), "three against one, the one drawn first"
+    om = lp.counts["face_draws"]["off_modal"]
+    assert (om["binding"], om["uv"], om["class"]) == (1, 1, 0)
+    w2 = _two_pages(first_b=1, nb=2, na=2)              # two on B (rows 1-2) against two on A (rows 3-4)
+    pl2, _t, lp2 = _plan(w2.cap(), mod=M)
+    assert _faces(w2, pl2, lp2, 0)[0].binding == (TPB & 0x19F, CLB), "a tie goes to the earliest key row"
+
+
+def test_the_modal_law_three_against_one_and_the_earliest_row_breaks_a_tie():
+    check_modal(L)
+
+
+def test_the_modal_reads_arena_order_not_the_order_the_capture_lists_packets():
+    w = _two_pages(first_b=2)
+    a = _plan(w.cap(emit="arena"))[2]
+    b = _plan(w.cap(emit="reversed"))[2]
+    assert a.faces == b.faces and a.counts == b.counts and a.images == b.images and a.bindings == b.bindings
+
+
+def test_never_drawn_and_inexact_only_faces_are_unbound_grey():
+    w = World([_ring()])
+    for row in range(1, 6):
+        def dress(k, pts, r):
+            if k == 4:
+                return None                             # face 4 is never drawn
+            if k == 5:
+                return _pk(0x2C, _nudged(pts), uv=_uv(5), clut=CLA, tpage=TPA)   # face 5 only within 1 px
+            return _tex()(k, pts, r)
+        w.draw(row, 0, dress)
+    pl, _trs, lp = _plan(w.cap())
+    fs = _faces(w, pl, lp, 0)
+    assert fs[4] is L.GREY_FACE and fs[5] is L.GREY_FACE and fs[4].kind == "unbound" and fs[4].grey
+    f = lp.counts["faces"]
+    assert (f["vram"], f["unbound"], f["inexact_only"], f["fallback"]) == (4, 2, 1, 0)
+    assert lp.disclosures[0] == ("2 prop face(s) stay grey placeholders: 2 never drawn exactly (1 of them only "
+                                 "within 1 px)")
+    assert fs[4].material_key(False) == "cull|unbound|-|-|-|-|-"
+
+
+def _world_15():
+    """Faces 0-1 on the 15bpp page TP15, face 2 on the same page at the RESERVED depth 3 (handled like 15bpp), the
+    rest on page A."""
+    w = World([_ring()])
+    pages = (TP15, TP15, _tpage(10, 1, 3), TPA, TPA, TPA)
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=pages[k], clut=CLA, rgb=(_col(0, k),)))
+    return w
+
+
+def check_15bpp_grey(M):
+    w = _world_15()
+    pl, _trs, lp = _plan(w.cap(), effect=999, mod=M)
+    fs = _faces(w, pl, lp, 0)
+    assert [f.kind for f in fs] == ["15bpp"] * 3 + ["vram"] * 3
+    assert all(f.route == "UNMEASURED" and f.grey for f in fs[:3]), "effect 999: no census measures it"
+    assert list(lp.images) == [M.IMAGE_NAME % (TPA & 0x19F, CLA)], "no 15bpp page is ever decoded"
+    assert lp.counts["routes"] == {"UNMEASURED": 3} and lp.counts["face_draws"]["15bpp"] == 12
+    assert fs[0].material_key(True).split("|")[1::4] == ["15bpp", "UNMEASURED"], "the route in place of the CLUT"
+    assert lp.disclosures[0] == ("3 prop face(s) stay grey placeholders: 3 15bpp (they sample a page no census "
+                                 "measured, not VRAM; R6)")
+
+
+def test_every_15bpp_face_stays_grey_named_by_its_route_and_no_page_is_decoded():
+    check_15bpp_grey(L)
+
+
+def _reads(*kinds):
+    return tuple(RT.Route(page=(640, 256), kind=k, renders=1, frames=(1, 2)) for k in kinds)
+
+
+@pytest.mark.parametrize("verdict, reads, route", [
+    (RT.NEVER_VRAM, ("GENERATED",), "GENERATED"), (RT.NEVER_VRAM, ("BACKGROUND",), "BACKGROUND"),
+    (RT.NEVER_VRAM, ("BACKGROUND", "GENERATED"), "GENERATED+BACKGROUND"), (RT.READS_VRAM, ("IMAGE",), "VRAM"),
+    (RT.MIXED, ("IMAGE", "GENERATED"), "MIXED"), (RT.UNREAD, (), "UNREAD"), (RT.UNPORTED_VERDICT, (), "UNPORTED"),
+    (RT.UNMEASURED, (), "UNMEASURED")])
+def test_route_of_names_every_cell_route_verdict(monkeypatch, verdict, reads, route):
+    check_route(L, monkeypatch, verdict, reads, route)
+
+
+def check_route(M, monkeypatch, verdict=RT.NEVER_VRAM, reads=("GENERATED",), route="GENERATED"):
+    seen = []
+
+    def stub(effect, cell):
+        seen.append((effect, cell))
+        return RT.CellRoute(effect, cell, verdict, _reads(*reads), None, (), ())
+    monkeypatch.setattr(RT, "cell_route", stub)
+    assert M.route_of(227, TP15) == route
+    assert seen == [(227, (640, 256))], "the page's origin is the cell"
+    assert M.route_of(227, _tpage(5, 1, 2)) == "BLUR", "left of BLUR_X: the blur texture, whatever the census says"
+    assert M.route_of(227, _tpage(5, 1, 3)) == "BLUR" and len(seen) == 1, "the reserved depth 3 the same"
+
+
+def test_route_of_on_the_real_census():
+    assert L.route_of(227, _tpage(9, 1, 2)) == "GENERATED", "ef227's (576, 256): the render target"
+    assert L.route_of(999, TP15) == "UNMEASURED"
+
+
+def _world_past():
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), clut=CLA, tpage=TP_PAST if k < 2 else TPA))
+    return w
+
+
+def check_decode_error(M):
+    w = _world_past()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs = _faces(w, pl, lp, 0)
+    assert fs[0] is M.GREY_FACE and fs[1] is M.GREY_FACE and fs[2].kind == "vram"
+    assert lp.counts["guards"]["decode_error"] == 2 and lp.counts["faces"]["unbound"] == 2
+    assert list(lp.images) == [M.IMAGE_NAME % (TPA & 0x19F, CLA)]
+    assert lp.disclosures[0] == ("2 prop face(s) stay grey placeholders: 2 whose page could not be decoded (past "
+                                 "VRAM's end)")
+
+
+def test_a_page_past_vrams_end_greys_its_faces_and_the_plan_goes_on():
+    check_decode_error(L)
+
+
+def _world_raw():
+    w = World([_ring()])
+    semi = _tpage(8, 0, 0, abr=1)
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2E | (k == 1), pts, uv=_uv(k), clut=CLA, tpage=semi))
+    return w
+
+
+def check_raw_key(M):
+    w = _world_raw()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs = _faces(w, pl, lp, 0)
+    raw, mod = fs[1], fs[0]
+    assert raw.raw and not mod.raw and (raw.blend, raw.alpha) == (mod.blend, mod.alpha) == ("ADD", 127)
+    assert raw.material_key(True).split("|")[3] == "raw" and mod.material_key(True).split("|")[3] == "mod"
+    assert raw.material_key(True) != mod.material_key(True), "never one material, never one vertex scale"
+    c = lp.settings["color"]
+    assert round(M.vscale(c, True, raw.alpha, raw.raw), 3) == 0.996
+    assert round(M.vscale(c, True, mod.alpha, mod.raw), 3) == 1.992
+    assert lp.counts["guards"]["raw"] == 4
+
+
+def test_a_raw_and_a_modulated_face_wear_two_materials_at_their_own_scales():
+    check_raw_key(L)
+
+
+def _world_arity():
+    w = World([_ring(3, "FT4"), _ring(3, "G4", r0=200, r1=500)])
+    for row in range(1, 5):
+        # flat FT4 faces drawn GOURAUD (GT4), gouraud G4 faces drawn FLAT (FT4) -- every packet's colour not stored
+        w.draw(row, 0, lambda k, pts, r: _pk(0x3C, pts, uv=_uv(k), clut=CLA, tpage=TPA,
+                                             rgb=[(9 * j + 20, 30, 40) for j in range(4)]))
+        w.draw(row, 1, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), clut=CLA, tpage=TPA, rgb=((50, 60, 70),)),
+               t=(1500, 0, 0))
+    return w
+
+
+def check_arity(M):
+    w = _world_arity()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fi = P.family_index(pl.families)
+    flat, gour = fi[(w.w.bases[0], False)], fi[(w.w.bases[1], False)]
+    assert lp.stored[flat] == [(_col(0, k),) * 4 for k in range(3)], "a flat face: its one colour at every corner"
+    assert lp.stored[gour] == [tuple(_col(1, k, j) for j in range(4)) for k in range(3)], "a gouraud face: its words"
+    assert lp.counts["face_draws"]["arity_mismatch"] == 24 == lp.counts["face_draws"]["exact"]
+    assert any("another colour arity" in s for s in lp.disclosures)
+
+
+def test_the_arity_rule_the_face_writes_its_own_stored_colours():
+    check_arity(L)
+
+
+def test_the_knee():
+    cols = [(255, 255, 255), (32, 32, 32), (255, 255, 255), (32, 32, 32)]
+    assert L.knee(cols, 2.0) > L.KNEE_MAX, "corners straddling saturation at vscale 2"
+    assert L.knee(cols, 0.5) <= L.KNEE_MAX, "the same corners at 0.5 stay under the knee"
+    assert L.knee([(40, 40, 40)] * 4, 2.0) == 0
+    w = World([_ring(4)])
+    for row in range(1, 4):
+        # face 0 opaque modulated (a_eff 255, x 2.0); face 1 ADD127 (x 1.992); face 2 ADD63 (x 0.988: under the knee);
+        # face 3 flat: never
+        w.draw(row, 0, lambda k, pts, r: _pk((0x3C, 0x3E, 0x3E, 0x2C)[k], pts, uv=_uv(k), clut=CLA + k,
+                                             tpage=_tpage(8, 0, 0, abr=(0, 1, 0, 0)[k]), rgb=cols))
+    _pl, _trs, lp = _plan(w.cap(), effect=211)
+    assert lp.counts["face_draws"]["knee"] == 6
+
+
+def _world_twin():
+    v, f = _ring(5)
+    f = f + [("FT4", f[0][1], True)]                    # face 5: face 0 again, same corners in the same order
+    w = World([(v, f)])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: None if k == 5 else _tex()(k, pts, r))   # ONE packet for faces 0 and 5
+    return w
+
+
+def check_fallback(M):
+    w = _world_twin()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs = _faces(w, pl, lp, 0)
+    d = next(dd for dd in pl.draws if dd.row == 1)
+    assert 0 in d.ties and 5 not in d.ties, "Draw.ties claims each packet once"
+    assert fs[5].kind == "vram" and fs[5].fallback and fs[5].binding == fs[0].binding and fs[5].uv == fs[0].uv
+    assert not fs[0].fallback
+    assert lp.counts["faces"]["fallback"] == 1 and lp.counts["face_draws"]["fallback"] == 4
+
+
+def test_the_gate_exact_fallback_binds_a_face_whose_twin_claimed_the_packet():
+    check_fallback(L)
+
+
+def _turned_away(v, quad, row, t=(0, 0, 0)):
+    scr = P.project(CAMS[row], ((*IDENT, *t),), [0] * len(v), v)
+    return P._cross([scr[c] for c in quad]) < 0
+
+
+def _world_alias():
+    v, f = _ring(5)
+    q = f[0][1]
+    back = q if _turned_away(v, q, 1) else (q[1], q[0], q[3], q[2])
+    assert all(_turned_away(v, back, row) for row in range(1, 5))
+    f = f + [("FT4", back, True), ("FT4", back, False)]     # face 5 no-cull turned away (drawn), face 6 culled
+    w = World([(v, f)])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: None if k == 6 else _tex()(k, pts, r))
+    return w
+
+
+def check_alias(M):
+    w = _world_alias()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs = _faces(w, pl, lp, 0)
+    assert fs[5].kind == "vram" and not fs[5].fallback
+    assert fs[6] is M.GREY_FACE, "the plugin culls face 6: the packet at its corners is face 5's"
+
+
+def test_the_alias_rule_a_culled_face_turned_away_is_never_bound_by_another_faces_packet():
+    check_alias(L)
+
+
+# ---------------------------------------------------------------------------------------------- item 5
+def _stream(*rows):
+    """A capture-like prim stream: ``rows`` of prim bodies -> an object with ``prims`` [(row, otz, body)]."""
+    return SimpleNamespace(prims=[(r, 0, b) for r, bodies in enumerate(rows) for b in bodies])
+
+
+def _e1(abr, page=0):
+    return struct.pack("<I", 0xE1 << 24 | (abr & 3) << 5 | page)
+
+
+def _e4(target=False):
+    return struct.pack("<II", 0xE4 << 24, (256 << 16 | 384) if target else 0)
+
+
+def _e7():
+    return struct.pack("<IIII", 0xE7 << 24, 400 << 16, (8 << 16) | 8, 600 << 16)
+
+
+_T3 = [(0, 0), (10, 0), (0, 10)]
+
+
+def _ft3(abr, *, semi=True, clut=CLA, page=8, raw=False):
+    return _pk(0x24 | (2 if semi else 0) | (1 if raw else 0), _T3, uv=_uv(0, 3), clut=clut,
+               tpage=_tpage(page, 0, 0, abr=abr))
+
+
+def _f3(semi=True):
+    return _pk(0x20 | (2 if semi else 0), _T3)
+
+
+def own_class(stream):
+    """THE CONTROL: each semi prim at its OWN abr's alpha (an untextured one at the walk state's), no batching."""
+    out, abr = {}, 0
+    for i, (_r, _o, b) in enumerate(stream.prims):
+        if b[3] == 0xE1:
+            abr = (struct.unpack_from("<I", b)[0] >> 5) & 3
+            continue
+        lk = L.packet_look(b)
+        if lk is None:
+            continue
+        a = lk.abr if lk.textured else abr
+        out[i] = (("SUB" if a == 2 else "ADD"), L.ABR_ALPHA[a]) if lk.semi else ("OPA", 128)
+    return out
+
+
+def gap_word_class(stream, gaps):
+    """THE CONTROL: an untextured semi prim's abr read from the E1 word just before it in the arena (``gaps``: prim
+    index -> that word, or None) instead of the walk state."""
+    out = {}
+    for i, (_r, _o, b) in enumerate(stream.prims):
+        lk = L.packet_look(b)
+        if lk is None or lk.textured or not lk.semi:
+            continue
+        wd = gaps.get(i)
+        a = (wd >> 5) & 3 if wd is not None and wd >> 24 == 0xE1 else 0
+        out[i] = ("SUB" if a == 2 else "ADD", L.ABR_ALPHA[a])
+    return out
+
+
+def check_batching(M):
+    s = _stream([_e1(0), _ft3(0), _ft3(1)])
+    got, _g = M.drawn_classes(s, 211)
+    assert (got[1].blend, got[1].alpha) == ("ADD", 63)
+    assert (got[2].blend, got[2].alpha) == ("ADD", 63), "abr 1 batched into abr 0's mesh: drawn at 63"
+    assert own_class(s)[2] == ("ADD", 127), "CONTROL: the packet's own class differs"
+
+
+def check_push_and_frame_reset(M):
+    for sep in (_e4(True), _e4(False), _e7()):
+        got, _g = M.drawn_classes(_stream([_ft3(0), sep, _ft3(1)]), 211)
+        assert got[2].alpha == 127, "DR_AREA / DR_MOVE push the meshes: the next prim makes its own"
+    got, _g = M.drawn_classes(_stream([_ft3(0)], [_ft3(1)]), 211)
+    assert got[1].alpha == 127, "a new frame starts with fresh meshes"
+
+
+def check_walk_state(M):
+    s = _stream([_f3(), _e1(2), _f3(), _ft3(0), _f3(), _f3(semi=False)], [_f3(), _e1(3), _f3()])
+    got, g = M.drawn_classes(s, 211)
+    assert (got[0].blend, got[0].alpha) == ("ADD", 63) and g["untextured_before_e1"] == 1
+    assert (got[2].blend, got[2].alpha, got[2].textured) == ("SUB", 127, False), "E1 abr 2: SUB"
+    assert (got[3].blend, got[3].alpha, got[3].textured) == ("ADD", 63, True), "a textured prim reads its own page"
+    assert got[4].blend == "SUB", "... and leaves the walk state alone"
+    assert (got[5].blend, got[5].alpha) == ("OPA", 128)
+    assert got[6].blend == "SUB", "the walk state persists across frames"
+    assert (got[8].blend, got[8].alpha) == ("ADD", 31)
+
+
+def test_the_drawn_class_law_batches_by_key_and_resets_at_a_push_or_a_frame():
+    check_batching(L)
+    check_push_and_frame_reset(L)
+
+
+def test_the_walk_state_and_its_gap_word_control():
+    check_walk_state(L)
+    s = _stream([_e1(2), _f3(), _f3()])
+    got, _g = L.drawn_classes(s, 211)
+    gap = gap_word_class(s, {1: None, 2: None})                     # the E1 was returned, not left in a gap
+    assert all(got[i].blend == "SUB" for i in (1, 2)) and all(gap[i][0] == "ADD" for i in (1, 2)), \
+        "CONTROL: the gap-word reading misses the walk state's SUB"
+
+
+def test_stops_black_sprite_draws_subtractive():
+    tp = _tpage(7, 1, 2) | (1 << 5)                     # key 0xD78000: page (448, 256) 15bpp, ADD, CLUT 0
+    body = _pk(0x2E, [(0, 0), (9, 0), (0, 9), (9, 9)], uv=_uv(0), clut=0, tpage=tp)
+    assert L.drawn_classes(_stream([body]), L.EF_STOP)[0][0].blend == "SUB"
+    assert L.drawn_classes(_stream([body]), 211)[0][0].blend == "ADD"
+
+
+def check_mesh_pool(M):
+    pre = [_ft3(0, clut=c) for c in range(M.MESH_MAX - 1)]     # 63 keys, pushed by the E4
+    rest = [_ft3(0, clut=0x100 + c) for c in range(3)]         # 3 more: the 64th fits, the 65th overflows
+    got, g = M.drawn_classes(_stream(pre + [_e4()] + rest + [_ft3(0)]), 211)
+    assert len(pre) - 1 in got, "a pushed mesh is drawn"
+    assert g["overflow_rows"] == 1 and not any(i in got for i in range(len(pre) + 1, len(pre) + 5)), \
+        "the 65th mesh throws out of Update: the unpushed meshes and the rest of the frame are never drawn"
+    assert g["overflow_prims"] == 4
+
+
+def check_vertex_limit(M):
+    quads = [_pk(0x2C, [(0, 0), (9, 0), (0, 9), (9, 9)], uv=_uv(0), clut=CLA, tpage=TPA)] * 3501
+    got, g = M.drawn_classes(_stream(quads), 211)
+    assert g["overflow_rows"] == 1 and not got, "the 3,501st quad passes 14,000 vertices in one mesh"
+    got, g = M.drawn_classes(_stream(quads[:3500]), 211)
+    assert g["overflow_rows"] == 0 and len(got) == 3500
+
+
+def test_the_batch_limits_are_memorias():
+    check_mesh_pool(L)
+    check_vertex_limit(L)
+
+
+# ---------------------------------------------------------------------------------------------- item 6
+#: Memoria's SFX.playParam (SFX.cs:29-542), every non-zero entry -- a literal copy, never derived from look.py
+PLAY_PARAM_COPY = {
+    0: 5, 2: 5, 4: 4, 6: 4, 7: 5, 11: 0x40000003, 14: 3, 26: 3, 42: 0x40000003, 56: 3, 57: 0x40000000, 62: 4, 70: 5,
+    71: 5, 72: 5, 76: 0x40000000, 77: 4, 78: 3, 79: 3, 86: 0x20000000, 125: 3, 127: 3, 134: 5, 140: 3,
+    150: 0x40000008, 151: 4, 152: 4, 159: 5, 178: 0x40000000, 179: 2, 184: 0x40000000, 186: 0x40000000, 188: 1,
+    205: 0x40000000, 211: 0x40000000, 212: 5, 213: 5, 214: 5, 218: 4, 219: 4, 220: 4, 227: 1, 228: 2,
+    231: 0x40000004, 233: 0x40000000, 237: 0x40000000, 381: 0x40000009, 406: 1, 420: 5, 421: 0x40000000, 424: 1,
+    446: 0x40000002, 447: 0x40000000, 490: 0x10000002, 502: 0x40000000, 510: 0x40000000}
+
+
+def test_play_param_is_pinned_against_a_literal_copy():
+    assert L.PLAY_PARAM == PLAY_PARAM_COPY and L.PLAY_PARAM_LEN == 511 and L.PLAY_BITS == 0x3000000F
+
+
+@pytest.mark.parametrize("effect, want", [
+    (227, (0, 2, 0, 0)), (179, (1, 2, 0, 0)), (381, (0, 1, 0, 0)), (211, (2, 2, 0, 0)), (86, (2, 2, 1, 0)),
+    (490, (1, 2, 0, 1)), (0, (0, 0, 0, 0)), (150, (2, 1, 0, 0)), (1, (2, 2, 0, 0)), (511, (0, 0, 0, 0)),
+    (999, (0, 0, 0, 0))])
+def test_play_settings(effect, want):
+    check_settings(L, effect, want)
+
+
+def check_settings(M, effect=511, want=(0, 0, 0, 0)):
+    s = M.play_settings(effect)
+    assert (s["sub_order"], s["col_intensity"], s["col_threshold"], s["add_order"]) == want
+    if effect >= 511:
+        assert s == M.play_settings(M.FIRE_MULTI), "SFX.Play plays an id past the table as Fire__Multi"
+
+
+def test_play_settings_refuses_a_negative_id():
+    with pytest.raises(L.LookError):
+        L.play_settings(-1)
+
+
+def check_ark_swap(M):
+    assert [M.sub_order_at(381, f) for f in (0, 1003, 1004, 1192, 1193, 1700)] == [0, 0, 2, 2, 0, 0]
+    assert [M.sub_order_at(227, f) for f in (0, 1004, 1193)] == [0, 0, 0]
+    assert [M.sub_order_at(447, f) for f in (0, 1004)] == [2, 2], "Ark__Short keeps its own"
+
+
+def test_arks_sub_order_swaps_mid_cast():
+    check_ark_swap(L)
+
+
+def test_the_scale_table():
+    want = {(True, 128): 2.000, (True, 127): 1.992, (True, 63): 0.988, (True, 31): 0.486,
+            (False, 128): 1.004, (False, 127): 0.996, (False, 63): 0.494, (False, 31): 0.243}
+    for (tex, a), v in want.items():
+        assert round(L.vscale(2.0, tex, a, False), 3) == v
+        assert round(L.vscale(1.5, tex, a, False), 6) == round(0.75 * L.vscale(2.0, tex, a, False), 6)
+    assert round(L.vscale(2.0, True, 127, True), 3) == 0.996, "a RAW textured prim keeps the mesh alpha"
+    assert L.COLOR_DATA == (1.0, 1.5, 2.0) and L.ABR_ALPHA == (63, 127, 127, 31) and L.THRESHOLD == (0.0295, 0.05)
+
+
+def check_settings_block(M):
+    w = World([_ring()])
+    for row in range(1, 4):
+        w.draw(row, 0, _tex())
+    cap = w.cap()
+    for effect, color, thr, swaps in ((381, 1.5, 0.0295, [[1004, 2], [1193, 0]]), (86, 2.0, 0.05, []),
+                                      (211, 2.0, 0.0295, [])):
+        _pl, _trs, lp = _plan(cap, effect=effect, mod=M)
+        st = lp.settings
+        assert (st["color"], st["threshold"], st["sub_swaps"]) == (color, thr, swaps)
+        assert lp.block()["settings"] == st
+
+
+def test_the_plans_settings_block():
+    check_settings_block(L)
+
+
+# ---------------------------------------------------------------------------------------------- item 7
+def _sub_world(sub_rows, *, rows=range(1, 7), off_rows=()):
+    """G0: untextured G4 faces, semi at the walk state's abr 1; face 0 drawn SUB (an E1 abr 2 around it) on
+    ``sub_rows``; face 1 drawn SUB on ``off_rows``."""
+    w = World([_ring(4, "G4")])
+    for row in rows:
+        def dress(k, pts, r):
+            body = _pk(0x3A, pts, rgb=[_col(0, k, j) for j in range(4)])
+            if (k == 0 and r in sub_rows) or (k == 1 and r in off_rows):
+                return [_e1(2), body, _e1(1)]
+            return body
+        w.draw(row, 0, dress, pre=[_e1(1)])
+    return w
+
+
+def check_sub_first(M):
+    w = _sub_world(range(1, 6))
+    pl, _trs, lp = _plan(w.cap(effect=227), effect=227, mod=M)
+    f0 = _faces(w, pl, lp, 0)[0]
+    assert (f0.blend, f0.sub) == ("SUB", "first"), "ef227 flushes SUB first"
+    assert lp.counts["sub"]["faces_first"] == 1 and lp.counts["sub"]["minority"] == 0
+
+
+def check_sub_after(M):
+    w = _sub_world(range(1, 6))
+    pl, _trs, lp = _plan(w.cap(effect=211), effect=211, mod=M)
+    f0 = _faces(w, pl, lp, 0)[0]
+    assert (f0.blend, f0.sub) == ("SUB", "after"), "Memoria's default order: SUB last"
+    assert f0.material_key(True).endswith("|after") and lp.counts["sub"]["faces_after"] == 1
+
+
+def test_the_sub_law_first_and_after():
+    check_sub_first(L)
+    check_sub_after(L)
+
+
+def test_the_sub_law_majority_and_its_minority(monkeypatch):
+    monkeypatch.setattr(L, "ARK_SUB_SWAP", ((3, 2), (100, 0)))     # Ark's swap moved onto this world's frames
+    w = _sub_world(range(1, 7))
+    pl, _trs, lp = _plan(w.cap(effect=381), effect=381)
+    assert _faces(w, pl, lp, 0)[0].sub == "after", "rows 2-6 (frames 3-7) sub-last: five of six"
+    assert lp.counts["sub"]["minority"] == 1, "row 1 (frame 2) is sub-first: the minority"
+
+
+def check_sub_off_modal(M):
+    w = _sub_world((), off_rows=(4,))
+    pl, _trs, lp = _plan(w.cap(effect=227), effect=227, mod=M)
+    f1 = _faces(w, pl, lp, 0)[1]
+    assert (f1.blend, f1.alpha, f1.sub) == ("ADD", 127, None)
+    assert lp.counts["sub"]["off_modal"] == {"face_draws": 1, "faces": 1, "first": 1, "after": 0}
+    assert lp.counts["sub"]["faces_first"] == lp.counts["sub"]["faces_after"] == 0
+    assert any(s.startswith("1 subtractive face-draw(s) on 1 face(s)") for s in lp.disclosures)
+
+
+def test_an_off_modal_sub_face_draw_is_drawn_in_the_faces_class_and_counted():
+    check_sub_off_modal(L)
+
+
+# ---------------------------------------------------------------------------------------------- item 10
+def _box_rows(data, x0, y0, w, h, stride=64):
+    """The halfwords of a ``w`` x ``h`` rect of a page loaded ``stride`` halfwords wide from (512, 0)."""
+    return b"".join(data[2 * ((y0 + y) * stride + x0):2 * ((y0 + y) * stride + x0 + w)] for y in range(h))
+
+
+def _frozen_world():
+    """G0 on page A, face k at uv (16k, 0)-(16k+15, 15) -- face 0's texels are halfwords (512-515, 0-15) -- on rows
+    1-6. VRAM: row 2 rewrites face 0's box with the SAME bytes; row 3 writes outside every box; row 4 a DR_MOVE copies
+    the source strip over face 0's box."""
+    w = World([_ring()])
+    for row in range(1, 7):
+        w.draw(row, 0, _tex())
+    page_a = BASE_OPS[0][3]
+    ops = BASE_OPS + ((2, "load", (512, 0, 4, 16, 0, 0), _box_rows(page_a, 0, 0, 4, 16)),
+                      (3, "load", (560, 40, 4, 4, 0, 0), _rand_words(9, 16)),
+                      (4, "dr_move", (700, 100, 4, 16, 512, 0), None))
+    return w, w.cap(ops=ops)
+
+
+def check_frozen(M):
+    w, cap = _frozen_world()
+    pl, _trs, lp = _plan(cap, mod=M)
+    (b,) = lp.bindings
+    assert (b.tpage, b.clut, b.depth, b.row, b.frame, b.span) == (TPA & 0x19F, CLA, 4, 1, 2, (2, 7))
+    assert b.face_draws == 36 and b.frozen == 3, \
+        "face 0 on rows 4-6 reads moved texels; the restore and the write outside every box freeze nothing"
+    assert (b.changes, b.versions) == (1, 2)
+    blk = lp.block()["images"][b.name]
+    assert (blk["changes"], blk["versions"], blk["frozen"], blk["face_draws"], blk["frame"]) == (1, 2, 3, 36, 2)
+    assert any(s.startswith("animated texels are shown frozen at each page's frame: 3 of 36") for s in lp.disclosures)
+
+
+def test_frozen_counts():
+    check_frozen(L)
+
+
+def check_reference_frame(M):
+    """THE REFERENCE-FRAME LAW and THE MEMORIA CODEC: the page is the replay's at the binding's FIRST exact
+    face-draw's row, decoded as Memoria decodes it (this file's own reference, ``_ref``)."""
+    w, cap = _frozen_world()
+    _pl, _trs, lp = _plan(cap, mod=M)
+    (b,) = lp.bindings
+    img = lp.images[b.name]
+    assert img == _ref(_vram_at(cap, 1), TPA, CLA)
+    assert img != _ref(_vram_at(cap, 6), TPA, CLA), "CONTROL: the last row's page differs (face 0's box moved)"
+    assert b.name == "ff9_prop_page_%04x_%04x" % (TPA & 0x19F, CLA)
+
+
+def test_the_page_is_decoded_once_at_its_first_exact_face_draw():
+    check_reference_frame(L)
+
+
+def check_view_transform(M):
+    _pl, _trs, lp = _plan(_world_15().cap(), effect=999, mod=M)
+    assert lp.look_materials == 3 and lp.view_transform == "Raw"
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=TP15, clut=CLA))
+    _pl, _trs, grey = _plan(w.cap(), effect=999, mod=M)
+    assert grey.look_materials == 0 and grey.view_transform == "Standard", \
+        "THE GAMMA CAST: an all-15bpp look cast imports as R5b's did"
+
+
+def test_the_gamma_casts_view_transform():
+    check_view_transform(L)
+
+
+def test_the_block_holds_every_section():
+    _pl, _trs, lp = _plan(_frozen_world()[1])
+    blk = lp.block()
+    assert set(blk) == {"version", "settings", "images", "faces", "routes", "face_draws", "sub", "lacking", "guards"}
+    assert set(blk["guards"]) >= {"raw", "stp_clear", "untextured_before_e1", "mesh_overflow", "misfit_draws",
+                                  "decode_error"}
+    assert set(blk["faces"]) >= {"vram", "none", "unbound", "inexact_only", "15bpp"}
+    assert set(blk["face_draws"]) >= {"exact", "inexact", "15bpp", "off_modal", "classes", "arity_mismatch", "knee"}
+    assert blk["face_draws"]["classes"] == {"OPA": 36}
+    import json
+    assert json.loads(json.dumps(blk)) == blk, "plain JSON"
+    with pytest.raises(L.LookError, match="S8"):
+        L.plan(None, None, (), (), effect=211, fade=True)
+
+
+# ---------------------------------------------------------------------------------------------- item 15
+#: THE MUTATION SWEEP: copies of look.py with one rule broken -> (the text replaced, its replacement); each is caught
+#: by its check (:data:`CHECKS`). The design's mutations on the WRITER's surface (uv without +0.5, v flipped, COLOR_0
+#: from packets, grey with stored colour, FIRST-KEY off) are S4's, swept when the writer exists.
+MUTANTS = {
+    "no_exact_filter": ("            if P.packet_corners(cap.prims[pi][2]) != corners:\n                inexact.add",
+                        "            if False:\n                inexact.add"),
+    "own_abr_class": ("                out[i] = m[0]\n",
+                      "                out[i] = _drawn(m[0].textured, m[0].blend, ABR_ALPHA[tmp] if code & 2 else OPA_ALPHA)\n"),
+    "walk_state_ignored": ("                    page, abr = _page_bits(tp), (tp >> 5) & 3\n",
+                           "                    page = _page_bits(tp)\n"),
+    "textured_sets_walk": ("                tmp = (tp >> 5) & 3\n", "                tmp = abr = (tp >> 5) & 3\n"),
+    "no_push_reset": ("                    meshes, unpushed = {}, []\n", "                    unpushed = []\n"),
+    "codec_255_31": ("                    rgba = T.vram_page_rgba(mem, tp, cl)\n",
+                     "                    rgba = bytes(x if k % 4 == 3 else x * 255 // 248 "
+                     "for k, x in enumerate(T.vram_page_rgba(mem, tp, cl)))\n"),
+    "clut_row_shifted": ("        clut, tpage = w[uvw[0]] >> 16, w[uvw[1]] >> 16\n",
+                         "        clut, tpage = (w[uvw[0]] >> 16) + 0x40, w[uvw[1]] >> 16\n"),
+    "uv_swapped": ("        uv = tuple((w[i] & 0xFF, (w[i] >> 8) & 0xFF) for i in uvw)\n",
+                   "        uv = tuple(((w[i] >> 8) & 0xFF, w[i] & 0xFF) for i in uvw)\n"),
+    "modal_first_draw": ("            top = max(cnt.items(), key=lambda kv: (kv[1], (-first[kv[0]][0], "
+                         "-first[kv[0]][1])))[0]\n", "            top = recs[0][2]\n"),
+    "frame_last_draw": ('"fdr": fdr, "row": r0,', '"fdr": fdr, "row": r1,'),
+    "stored_pool_shift": ("            out.append(tuple(tuple(container[o + 4 * k:o + 4 * k + 3]) for k in f[\"col\"]))",
+                          "            out.append(tuple(tuple(container[o + 4 * k + 4:o + 4 * k + 7]) "
+                          "for k in f[\"col\"]))"),
+    "stored_flat_arity": ('            out.append((tuple(f["rgb"]),) * len(f["v"]))',
+                          '            out.append((tuple(f["rgb"]),))'),
+    "sub_all_first": ('                s = "first" if 2 * n0 > len(recs) else "after"\n',
+                      '                s = "first"\n'),
+    "sub_never_first": ('                s = "first" if 2 * n0 > len(recs) else "after"\n',
+                        '                s = "after"\n'),
+    "color_ignored": ('    color = COLOR_DATA[settings["col_intensity"]]\n', "    color = 2.0\n"),
+    "raw_out_of_key": ('        return "|".join((cull, self.kind, self.cls, "raw" if self.raw else "mod",',
+                       '        return "|".join((cull, self.kind, self.cls, "mod",'),
+    "15bpp_decoded": ('            elif depth in (2, 3):\n                kind = "15bpp"',
+                      '            elif False:\n                kind = "15bpp"'),
+    "raw_with_no_look_material": ('        return "Raw" if self.look_materials > 0 else "Standard"\n',
+                                  '        return "Raw"\n'),
+    "blur_rule_dropped": ('    if x < RT.BLUR_X:\n        return "BLUR"\n', '    if False:\n        return "BLUR"\n'),
+    "fallback_off": ("        ks = need.get(d.family)\n", "        ks = None\n"),
+    "alias_rule_off": ('            if not fam.faces[fi].get("no_cull") and P._cross(corners) <= 0:\n',
+                       "            if False:\n"),
+    "frozen_never": ('                bp["frozen"] += not (', '                bp["frozen"] += 0 and not ('),
+    "mesh_pool_unbounded": ("                if made == MESH_MAX:", "                if False:"),
+    "mesh_limits_dropped": ("                fault = (m[1] + nv > _VERTICES_MAX or m[2] + ni > _INDICES_MAX or ",
+                            "                fault = ("),
+    "ark_swap_dropped": ("    if int(effect) == EF_ARK:\n", "    if False:\n"),
+    "fire_multi_clamp_dropped": ("    p = PLAY_PARAM.get(FIRE_MULTI if effect >= PLAY_PARAM_LEN else effect, 0)\n",
+                                 "    p = PLAY_PARAM.get(effect, 0)\n"),
+    "decode_error_uncaught": ("                except T.TextureError as e:\n", "                except KeyError as e:\n"),
+    "sub_off_modal_uncounted": ('                        sub["off_face_draws"] += 1\n',
+                                '                        sub["off_face_draws"] += 0\n'),
+    "arity_uncounted": ('                fd["arity_mismatch"] += 1\n', '                fd["arity_mismatch"] += 0\n'),
+}
+
+
+def _check_route_blur(M):
+    with pytest.MonkeyPatch.context() as mp:
+        check_route(M, mp)
+
+
+#: each mutant's check -- the same checks the tests above run on the real module
+CHECKS = {
+    "no_exact_filter": check_exact_tie_law, "own_abr_class": check_batching, "walk_state_ignored": check_walk_state,
+    "textured_sets_walk": check_walk_state, "no_push_reset": check_push_and_frame_reset,
+    "codec_255_31": check_reference_frame, "clut_row_shifted": check_packet_layout, "uv_swapped": check_packet_layout,
+    "modal_first_draw": check_modal, "frame_last_draw": check_reference_frame, "stored_pool_shift": check_arity,
+    "stored_flat_arity": check_arity, "sub_all_first": check_sub_after, "sub_never_first": check_sub_first,
+    "color_ignored": check_settings_block, "raw_out_of_key": check_raw_key, "15bpp_decoded": check_15bpp_grey,
+    "raw_with_no_look_material": check_view_transform, "blur_rule_dropped": _check_route_blur,
+    "fallback_off": check_fallback, "alias_rule_off": check_alias, "frozen_never": check_frozen,
+    "mesh_pool_unbounded": check_mesh_pool, "mesh_limits_dropped": check_vertex_limit,
+    "ark_swap_dropped": check_ark_swap, "fire_multi_clamp_dropped": check_settings,
+    "decode_error_uncaught": check_decode_error, "sub_off_modal_uncounted": check_sub_off_modal,
+    "arity_uncounted": check_arity,
+}
+
+
+def _mutant(tmp_path, kind):
+    """A copy of ``look.py`` with one rule broken (:data:`MUTANTS`), loaded as a sibling module of the real one (its
+    relative imports resolve) -> the module."""
+    src = open(L.__file__, encoding="utf-8").read()
+    old, new = MUTANTS[kind]
+    assert src.count(old) == 1, (kind, src.count(old))
+    path = tmp_path / ("_look_mutant_%s.py" % kind)
+    path.write_text(src.replace(old, new), encoding="utf-8")
+    name = "ff9mapkit.summons.view._look_mutant_%s" % kind
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod                             # dataclasses resolve their module while it executes
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        del sys.modules[name]
+    return mod
+
+
+def test_the_sweep_names_a_check_for_every_mutant():
+    assert set(CHECKS) == set(MUTANTS)
+
+
+@pytest.mark.parametrize("kind", sorted(MUTANTS))
+def test_each_look_mutant_is_caught(tmp_path, kind):
+    CHECKS[kind](L)                                     # the check holds on the real module ...
+    M = _mutant(tmp_path, kind)
+    with pytest.raises(Exception):                      # ... and fails on the mutant (an AssertionError, or a crash)
+        CHECKS[kind](M)

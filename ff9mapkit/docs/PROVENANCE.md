@@ -62,8 +62,15 @@ public tables, i.e. the same data Memoria already publishes, *not* extracted fro
 | `_modelalias.py` | model name → donor‑prefab name (the engine's rename chain: which prefab a battle form / alt outfit actually loads) | `ModelFactory` (upscaleTable, revertUpscaleTable, GetNameFromFF9DBALL, GetGEOID, GetRenameModelPath) | `python -m ff9mapkit._regen_modelalias` |
 | `_scenedb.py` | battle‑scene name → encounter id (Info Hub `scenes`) | `FF9BattleDB.SceneData` | `python -m ff9mapkit._regen_scenedb` |
 | `_itemdb.py` | item id → name | `RegularItem` (Memoria enum) | — |
+| `summons/view/look.py` `PLAY_PARAM` | special‑effect id → its `playParam` bits (sub order, colour intensity, add order, threshold: the render settings a summon cast's props are drawn under) | `SFX.playParam` (the SFX static constructor, `Global/SFX/SFX.cs`) | — (by hand; the stamp sits on the line above the table) |
 
-Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one; `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
+`summons/view/look.py` is also the kit's one **port of Memoria code** (the owner's ruling, R5c decision 1): its
+SFX batching rule (`SFXRender` / `SFXKey` / `SFXMesh`: which mesh, and so which blend alpha, a prop's packet is drawn
+in), the DR_TPAGE walk state, the `PLAY_PARAM` entries and Ark's sub‑order swap. Its module header names those
+sources and carries Memoria's MIT notice (© 2017 Albeoris), and the notice ships with the package as
+`LICENSES/Memoria.txt` (pyproject's `license-files`).
+
+Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one (a table inside a module, `look.PLAY_PARAM`, carries it on the line above the table: `_regen_stamp.INLINE`); `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
 
 These hold only labels (`GEO_MAIN_F0_VIV`, `ANH_MAIN_F0_VIV_WALK`, `BSC_AC_E031`, …) and numeric ids —
 no model geometry, animation binary, enemy roster, or stats (those live in your install's `p0data`).

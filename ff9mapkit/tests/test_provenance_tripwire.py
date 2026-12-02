@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -140,6 +141,25 @@ def test_wheel_package_data_stays_pinned_to_provenance_clean_files():
     for banned in ("blank_field", "region_template.bin", "data/*.bin", "fixtures", ".dll", ".ff9cast"):
         assert banned not in code, \
             f"package-data must never glob {banned!r} -- that is how a wheel bundles FF9 bytes"
+
+
+#: kit modules that PORT Memoria code (not merely transcribe a table of ids): each must carry Memoria's MIT notice
+_MEMORIA_PORTS = ("ff9mapkit/summons/view/look.py",)
+
+
+def test_a_memoria_port_ships_memorias_licence():
+    """The owner's R5c ruling 1 ("Port with MIT notice"): a module ported from Memoria's C# names its sources and
+    carries Memoria's MIT notice, and the notice ships beside the kit's own licence (pyproject ``license-files``)."""
+    kit = REPO / "ff9mapkit"
+    lic = (kit / "LICENSES" / "Memoria.txt").read_text(encoding="utf-8")
+    assert lic.startswith("The MIT License") and "Copyright (c) 2017 Albeoris" in lic
+    files = tomllib.loads((kit / "pyproject.toml").read_text(encoding="utf-8"))["project"]["license-files"]
+    assert "LICENSE" in files and "LICENSES/Memoria.txt" in files, files
+    grant = "Permission is hereby granted, free of charge"
+    for mod in _MEMORIA_PORTS:
+        src = (kit / mod).read_text(encoding="utf-8")
+        assert "Copyright (c) 2017 Albeoris" in src and grant in src, mod
+        assert "SFXRender.cs" in src and "SFX.cs" in src, f"{mod} names its Memoria sources"
 
 
 @pytest.mark.parametrize("name, flagged", [

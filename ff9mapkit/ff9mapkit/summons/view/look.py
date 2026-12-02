@@ -1,0 +1,1182 @@
+r"""THE LOOK -- what each prop face WEARS in the cast: its texture page and CLUT, its uv, its stored colour and the
+class Memoria draws it in, read off the packets the game drew. R5c of ``studies/summon-viewing-export/PLAN.md``.
+
+This module is the look's PLAN (:func:`plan` -> :class:`LookPlan`): per written prop face what it wears, per binding
+its page decoded once, the counts, guards and disclosures. The WRITER that spends the plan in the cast ``.glb``
+(``PropLook``: images, materials, TEXCOORD_0 / COLOR_0 on FIRST-KEY copies) is R5c S4's.
+
+THE EXACT-TIE LAW (:func:`exact_ties`)
+-------------------------------------
+A tie (``props.Draw.ties``: face -> packet, matched within 1 px by THE TIE ORDER) is binding truth only when the
+packet's corners EQUAL the kit's integer projection of the face (``props.project``), corner for corner, on a KEY
+row (a draw a track shows). Draw.ties is not changed; exactness is a filter. Exact ties are 97.2-100% of ties on the
+nine; the inexact (1 px) ones carry a non-dominant binding 4,294 of 4,789 times on ef251 and 5,844 of 7,539 on Ark,
+and a modal over ALL ties binds 182 faces from 1 px ties alone (ef251 6, Ark 176) -- so they are counted, never read.
+
+THE GATE-EXACT FALLBACK (the writer's half of the S1 gate rule)
+---------------------------------------------------------------
+A face with NO exact tie on any shown draw, whose corners nonetheless EQUAL a polygon packet of the draw's row
+(the whole row, as the gate's exact test reads it, every corner in front of the eye), takes its look from those
+matches -- unless it is an ALIAS: a single-sided face whose screen winding is back (y-down cross of its first three
+corners <= 0) is culled by the plugin, so a packet at its corners is another face's (THE ALIAS RULE, gate_look).
+The game DREW such a face exactly -- a coincident face claimed the packet in Draw.ties (each packet is claimed once)
+-- and the look gate's G5g-grey (a) fails a writer that leaves a face the game drew exactly unbound. Counted apart
+(``faces.fallback``, ``face_draws.fallback``); the exact ties alone decide every other face.
+
+THE MODAL LAW
+-------------
+A face wears the modal ``(tpage & 0x19F, CLUT, depth, uv per corner, raw, drawn class)`` over its exact face-draws
+(the fallback's where it has none). Ties break by the earliest key row, then the lowest arena offset. Off-modal
+face-draws are counted per attribute (``face_draws.off_modal``) and disclosed. Measured on the gate's instrument,
+grey faces set apart: binding 99.839-100%, uv 99.839-100%, drawn class 96.870-100%; raw 0 on the nine.
+
+THE DRAWN-CLASS LAW and THE WALK STATE (:func:`drawn_classes`, the Memoria port)
+------------------------------------------------------------------------------
+A face's class is the one Memoria DRAWS, not the packet's own: Memoria batches every primitive into one mesh per
+KEY (page + CLUT + ADD/SUB + filter bits, never the add abr), and a mesh takes the alpha of the FIRST primitive that
+made it (``SFXMesh.Setup``), so a semi prim draws at the alpha of the first prim of its key this push: abr 0/1/3 ADD
+at 63/127/31 (:data:`ABR_ALPHA`), abr 2 SUB, opaque 128 (:data:`OPA_ALPHA`). The meshes reset at each frame and at
+every DR_AREA (0xE4) and DR_MOVE (0xE7), which push them. An untextured prim's abr is THE WALK STATE: the DR_TPAGE
+(0xE1) page and abr in walk order over ``cap.prims``, persisting across rows (static in ``SFXKey``, never reset);
+textured prims never change it (``SFXKey.GetABRTex`` reads the prim's own tpage). Untextured semi prims before any
+E1 are counted (``guards.untextured_before_e1``). The packet's own class reads 78.29% on Shiva against the drawn
+one; 1,005 (ef227), 6,204 (ef038) and 6,671 (Ark) semi packets are drawn at another abr's alpha. The gap-word
+reading (the 8-byte E1 tail before a packet) finds 0 of ef227's 536 SUB face-draws; the walk state finds all 536.
+
+THE SUB LAW
+-----------
+A face whose MODAL class is SUB carries ``sub``: ``first`` when most of its exact face-draws fall on frames whose sub
+order is 0 (SUB flushed before OPA and ADD: it subtracts from the battle scene alone, which the cast lacks), else
+``after``. The add-on hides ``first`` and draws ``after`` as the stand-in B(1-F). A SUB face-draw on a face of
+another modal class is OFF-modal: the face is drawn in its modal class there, counted in ``sub.off_modal`` (first /
+after by its own frame's order) and disclosed. The sub order is the effect's (:func:`play_settings`), Ark's swapped
+mid-cast (:data:`ARK_SUB_SWAP`, :func:`sub_order_at`). On the nine no face is SUB-modal: ef227's 536 SUB face-draws
+fall on 160 untextured ADD127 faces, Ark's 25,804 on 832 faces (25,492 sub-first) -- the branch is CI-only.
+
+THE GREY LAW (:func:`route_of`)
+------------------------------
+A face no exact packet vouches for keeps R5b's grey body, ``unbound`` (never drawn exactly, or within 1 px only:
+``faces.inexact_only``). EVERY face whose modal binding is 15bpp (depth 2, or the reserved 3) stays grey too,
+``15bpp``, its ``route`` naming what Memoria samples there (``SFXMesh.GetTexture`` by way of
+:mod:`~ff9mapkit.summons.render_target`): ``BLUR`` when the page x < ``render_target.BLUR_X``; otherwise
+``render_target.cell_route``'s verdict -- NEVER_VRAM: the census reads' kinds (``GENERATED``, ``BACKGROUND``, joined
+by ``+``); READS_VRAM: ``VRAM``; ``MIXED``, ``UNREAD``, ``UNPORTED``, ``UNMEASURED`` as named. No route is decoded
+here: a VRAM or MIXED route stays grey and says so (R6 decodes it). A binding whose decode raises
+:class:`~ff9mapkit.summons.texture.TextureError` (Memoria's IndexOutOfRange) greys its faces as ``unbound`` and counts
+them (``guards.decode_error``). On the nine every 15bpp face is GENERATED: ef227 64 faces / 4,522 exact face-draws,
+ef429 72 / 4,176, ef251 143 / 9,295, Ark 65 / 2,956.
+
+THE PAGE IMAGE and THE REFERENCE-FRAME LAW
+------------------------------------------
+One whole 256x256 RGBA page per binding ``(tpage & 0x19F, CLUT)``, decoded by :func:`texture.vram_page_rgba`
+(Memoria's flat addressing and its ``<< 3`` codec) ONCE, from :func:`vram.replay`'s end-of-row VRAM at the row of
+the binding's FIRST exact face-draw on a face wearing it (its frame is declared on the image). Per binding: its
+``span`` (first to last such face-draw), and over the key rows of the span, inside the union of the wearing faces'
+uv boxes, how often the page ``changes`` and how many ``versions`` it shows; its ``face_draws`` and how many of them
+are ``frozen`` (the replay at their row differs from the image inside their face's uv box). Animated texels are
+shown frozen (R8): 54.4% of the nine's face-draws overall.
+
+THE STORED COLOUR and THE ARITY RULE
+------------------------------------
+A face's colour is the container face's own per corner (flat ``rgb``, or the gouraud colour-pool words; the
+creature's container), at the FACE's arity whatever arity its packets are drawn at: a flat face writes its one
+colour at every corner, a gouraud face its pool words. Face-draws whose packet arity differs are counted
+(``face_draws.arity_mismatch``: ef227 37, ef186 17, Ark 7,107, 0 elsewhere) and disclosed.
+
+THE SCALE (:func:`vscale`) and THE CUTOUT (:data:`THRESHOLD`)
+------------------------------------------------------------
+A material's vertex scale is ``COLOR_DATA[col_intensity] x a_eff / 255``: ``a_eff`` the mesh alpha a raw or
+untextured prim keeps and a modulated textured prim doubles (``SFXMesh.GetShadeAlpha``) -- so raw is in the material
+key. The opaque shader discards a texel whose alpha is under the effect's ``_Threshold``: 0.0295, or 0.05 when the
+effect's ``col_threshold`` is set (id 86 alone).
+
+THE KNEE (a disclosed viewer difference)
+----------------------------------------
+Memoria saturates each VERTEX's colour, ``clip(rgb x _Color x a)``, then interpolates; a viewer clamps the
+interpolated attribute. ``face_draws.knee`` counts the exact gouraud face-draws whose centroid differs by more than
+:data:`KNEE_MAX` /255 (their packet's own colours, their drawn alpha, their own raw bit): ef211 929, ef227 1,720,
+ef186 645, ef179 140, ef251 24,196, ef261 651, Ark 48,052; 0 on ef038 and ef429.
+
+THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
+---------------------------------------------------------------
+``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
+failed decode's faces); ``routes`` (15bpp faces by route); ``face_draws`` on the exact ties of shown draws (``exact``,
+``inexact``, ``15bpp`` packets, ``classes`` drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own) and
+``off_modal`` per attribute on the look materials (vram / none), the fallback's included (``off_modal_fallback`` its
+part: never under-disclose); ``sub`` (SUB-modal faces first / after, their ``minority``, and the ``off_modal`` SUB
+face-draws); ``lacking`` (textured packets in unidentified windows on key rows, on a binding no written face wears,
+and how many bindings: R7); ``guards`` -- ``raw`` (exact raw textured face-draws), ``stp_clear`` (texels inside the
+semi-transparent faces' uv triangles at each page's frame whose colour word is non-zero with STP clear: a PSX GPU
+draws them opaque, Memoria blends them), ``untextured_before_e1``, ``mesh_overflow`` (exact face-draws on a prim a
+batch overflow keeps from being drawn), ``misfit_draws`` (shown draws none of whose exact face-draws on a vram face
+wear that face's binding: ef211 row 151, ef038 row 246, Ark row 587 and 40 more), ``decode_error`` (faces greyed by
+a failed decode), ``blur_point`` (exact ties on the blur / point-filtered quads 0x44 / 0x48 / 0x4C, left out: none on
+the nine), ``replay_diverged`` (pages decoded on a row where the replay's sha is not the run's: G5b holds it 0).
+
+THE MEMORIA PORT (the owner's decision 1: "Port with MIT notice")
+----------------------------------------------------------------
+THE DRAWN-CLASS LAW's batching (:func:`drawn_classes`), THE WALK STATE, the PLAY_PARAM entries and the settings
+SFX.Play reads (:data:`PLAY_PARAM`, :func:`play_settings`), and Ark's sub-order swap are ported from Memoria's
+``Assembly-CSharp`` (local clone at revision 6b8bb2d5; every rule is cited inline by file and line):
+``Global/SFXRender/SFXRender.cs`` (Update, Add, GetMesh, DR_TPAGE / DR_AREA / DR_MOVE, PushCommandBuffer),
+``Global/SFXKey.cs`` (the mesh key), ``Global/SFXMesh/SFXMesh.cs`` (Setup, GetShadeAlpha, AbrAlphaData, ColorData,
+_Threshold, the array limits) and ``Global/SFX/SFX.cs`` (playParam, Play, UpdatePlugin's Ark swap). Memoria's licence
+(its ``LICENSE``, shipped as ``LICENSES/Memoria.txt``):
+
+    The MIT License (MIT)
+
+    Copyright (c) 2017 Albeoris
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+The study's ``studies/custom-summons/headless/raster.py`` (FrameBuilder) is the same path ported line for line, and
+the look gate's oracle; this port is held equal to it on every claimed prop packet of the nine (R5c S3's proof).
+
+Provenance: committable CODE. It reads a capture of the user's own run; decoded pages are Square-Enix content and
+reach only the local cast. Pure Python, stdlib only (Pillow is the writer's, for the PNG).
+"""
+from __future__ import annotations
+
+import hashlib
+import struct
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+
+from .. import container as EC
+from .. import render_target as RT
+from .. import texture as T
+from . import props as P
+from . import vram as V
+
+__all__ = [
+    "ABR_ALPHA", "OPA_ALPHA", "COLOR_DATA", "THRESHOLD", "PLAY_PARAM", "PLAY_PARAM_LEN", "PLAY_BITS", "FIRE_MULTI",
+    "DEFAULT_SUB_ORDER", "DEFAULT_COL_INTENSITY", "EF_ARK", "EF_STOP", "ARK_SUB_SWAP", "MESH_MAX", "KNEE_MAX",
+    "IMAGE_NAME", "KINDS", "GREY_FACE", "LookError", "play_settings", "sub_order_at", "PacketLook", "packet_look",
+    "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee", "stored_colours", "Binding",
+    "LookPlan", "plan",
+]
+
+# ================================================================ the Memoria constants (THE MEMORIA PORT)
+#: ``SFXMesh.AbrAlphaData`` (SFXMesh.cs:941-946): a semi-transparent mesh's vertex alpha, by the abr of the prim that
+#: made it -- abr 0/1/3 draw ADD at 63/127/31, abr 2 SUB at 127
+ABR_ALPHA = (63, 127, 127, 31)
+#: ``SFXMesh.Setup`` (SFXMesh.cs:90-93): an opaque mesh's alpha
+OPA_ALPHA = 128
+#: ``SFXMesh.ColorData`` (SFXMesh.cs:52-55): the shader's ``_Color``, by ``SFX.colIntensity``
+COLOR_DATA = (1.0, 1.5, 2.0)
+#: the opaque shader's ``_Threshold`` (SFXMesh.cs:267): by ``SFX.colThreshold`` 0 / 1
+THRESHOLD = (0.0295, 0.05)
+
+# SFX's static constructor (SFX.cs:19-28): the playParam terms. Memoria's own comments name A1 the add order and O1
+# the threshold, but SFX.Play reads bit 29 as colThreshold and bit 28 as addOrder (SFX.cs:1956-1957) -- the code is
+# what runs, so A1 sets the 0.05 threshold (id 86) and O1 the add order (id 490). M1 (bit 30) is "Unused": no reader.
+_S1, _S2, _S3 = 1, 2, 3                         # the sub order, + 1 (0 = the default, 2: SUB last)
+_C1, _C2, _C3 = 4, 8, 12                        # the colour intensity, + 1, << 2 (0 = the default, 2: x 2.0)
+_M1 = 1 << 30
+_A1 = 1 << 29
+_O1 = 1 << 28
+
+#: ``SFX.playParam`` (SFX.cs:29-542), every non-zero entry of Memoria's 511-entry table as Memoria writes it (an id
+#: absent here is 0). SFX.Play reads bits 0-1 (sub order), 2-3 (colour intensity), 28 (add order) and 29 (threshold):
+#: :data:`PLAY_BITS`; the study's ``raster.PLAY_PARAM`` holds those bits alone, and the look gate compares the two.
+# generated-from: Memoria@6b8bb2d5 by hand
+PLAY_PARAM: Dict[int, int] = {
+    0: _C1 + _S1, 2: _C1 + _S1, 4: _C1, 6: _C1, 7: _C1 + _S1, 11: _M1 + _S3, 14: _S3, 26: _S3, 42: _M1 + _S3,
+    56: _S3, 57: _M1, 62: _C1, 70: _C1 + _S1, 71: _C1 + _S1, 72: _C1 + _S1, 76: _M1, 77: _C1, 78: _S3, 79: _S3,
+    86: _A1, 125: _S3, 127: _S3, 134: _C1 + _S1, 140: _S3, 150: _M1 + _C2, 151: _C1, 152: _C1, 159: _C1 + _S1,
+    178: _M1, 179: _S2, 184: _M1, 186: _M1, 188: _S1, 205: _M1, 211: _M1, 212: _C1 + _S1, 213: _C1 + _S1,
+    214: _C1 + _S1, 218: _C1, 219: _C1, 220: _C1, 227: _S1, 228: _S2, 231: _M1 + _C1, 233: _M1, 237: _M1,
+    381: _M1 + _C2 + _S1, 406: _S1, 420: _C1 + _S1, 421: _M1, 424: _S1, 446: _M1 + _S2, 447: _M1, 490: _O1 + _S2,
+    502: _M1, 510: _M1,
+}
+#: the length of Memoria's table: SFX.Play plays an id at or past it as Fire__Multi (SFX.cs:1939-1940)
+PLAY_PARAM_LEN = 511
+#: ``SpecialEffect.Fire__Multi`` (Memoria/Data/Battle/SpecialEffect.cs:9)
+FIRE_MULTI = 70
+#: the playParam bits SFX.Play reads (SFX.cs:1946-1957)
+PLAY_BITS = 0x3000000F
+#: ``SFX.defaultSubOrder`` / ``SFX.defaultColIntensity`` (SFX.cs:544-546)
+DEFAULT_SUB_ORDER, DEFAULT_COL_INTENSITY = 2, 2
+#: ``SpecialEffect.Ark__Full`` / ``Stop`` (SpecialEffect.cs:101, 29)
+EF_ARK, EF_STOP = 381, 149
+#: ``SFX.UpdatePlugin`` (SFX.cs:607-613): Ark's sub order is set to 2 at frame 1004 and back to 0 at 1193
+ARK_SUB_SWAP: Tuple[Tuple[int, int], ...] = ((1004, 2), (1193, 0))
+
+# SFXKey.cs:97-113: the mesh-key bits
+_HAS_TEXTURE = 0x8000
+_ABR_ADD = 0x800000
+_ABR_SUB = 0x1000000
+_FILTER_POINT = 0x2000000
+_FILTER_BILINEAR = 0x4000000
+_LINE_POLYGON = 0x8000000
+_FULL_BLUR = 0x20000000
+#: ``SFXRender.MESH_MAX`` (SFXRender.cs:798): the meshes one frame can make
+MESH_MAX = 64
+# SFXMesh.cs:987-991: a mesh's index / vertex arrays and the frame's shared position / uv / colour arrays
+_INDICES_MAX, _VERTICES_MAX = 21000, 14000
+_POS_MAX, _TEX_MAX, _COL_MAX = 22000, 19300, 10000
+
+# SFXRender.Add (SFXRender.cs:217-300), per ``code & 0xFC``: (how the key is made, the tpage word -- the CLUT is
+# word 2's high half throughout -- the filter bits, vertices, indices, colour words, uv words). How: "tex"
+# GetABRTex (the prim's own tpage), "sprite" GetCurrentABRTex (the walk-state page), "flat" GetCurrentABR, "line"
+# GetCurrentABR | LINE_POLYGON. The counts are what SFXMesh's Poly*/Line*/Sprite/Tile append (SFXMesh.cs:340-930)
+_ADD: Dict[int, Tuple[str, int, int, int, int, int, int]] = {
+    0x20: ("flat", 0, 0, 3, 3, 1, 0),                               # POLY_F3   (SFXRender.cs:219-225)
+    0x24: ("tex", 4, 0, 3, 3, 1, 3),                                # POLY_FT3  (226-228, 340-345)
+    0x28: ("flat", 0, 0, 4, 6, 1, 0),                               # POLY_F4   (230-234, 331-337)
+    0x2C: ("tex", 4, 0, 4, 6, 1, 4),                                # POLY_FT4  (235-237, 362-368)
+    0x30: ("flat", 0, 0, 3, 3, 3, 0),                               # POLY_G3   (238-244)
+    0x34: ("tex", 5, 0, 3, 3, 3, 3),                                # POLY_GT3  (245-247, 333-338)
+    0x38: ("flat", 0, 0, 4, 6, 4, 0),                               # POLY_G4   (248-252, 324-330)
+    0x3C: ("tex", 5, 0, 4, 6, 4, 4),                                # POLY_GT4  (253-256, 354-360)
+    0x40: ("line", 0, 0, 2, 2, 1, 0),                               # LINE_F2   (257-263)
+    0x44: ("tex", 4, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 1, 4),    # PolyBFT4  (264-266, 370-376)
+    0x48: ("tex", 5, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 4, 4),    # PolyBGT4  (267-269, 378-384)
+    0x4C: ("tex", 4, _FILTER_POINT, 4, 6, 1, 4),                    # POLY_FT4, point-filtered (270-272)
+    0x50: ("line", 0, 0, 2, 2, 2, 0),                               # LINE_G2   (273-279)
+    0x60: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE      (280-282, 405-426)
+    0x64: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT      (283-285, 386-403)
+    0x68: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_1    (286-288)
+    0x70: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_8    (289-291)
+    0x74: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_8    (292-294)
+    0x78: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_16   (295-297)
+    0x7C: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_16   (298-300)
+}
+_DR_TPAGE, _DR_AREA, _DR_MOVE = 0xE1, 0xE4, 0xE7
+
+# ================================================================ the look's own constants
+#: THE KNEE: a gouraud face-draw is counted when its centroid differs by more than this many /255
+KNEE_MAX = 16
+#: a prop page image's name: its binding (tpage & 0x19F, CLUT)
+IMAGE_NAME = "ff9_prop_page_%04x_%04x"
+#: a face's look kinds (``FaceLook.kind``): ``vram`` (a decoded page), ``none`` (untextured), ``15bpp`` and
+#: ``unbound`` (grey placeholders: THE GREY LAW)
+KINDS = ("vram", "none", "15bpp", "unbound")
+#: the classes' names (``Drawn.name``) the counts use
+CLASS_NAMES = ("OPA", "ADD63", "ADD127", "ADD31", "SUB")
+#: the route words of a NEVER_VRAM cell's census reads, in the order a route joins them
+_ROUTE_KINDS = ("GENERATED", "BACKGROUND", "BLUR")
+_VERDICT_ROUTE = {RT.READS_VRAM: "VRAM", RT.MIXED: "MIXED", RT.UNREAD: "UNREAD", RT.UNPORTED_VERDICT: "UNPORTED",
+                  RT.UNMEASURED: "UNMEASURED"}
+
+
+class LookError(ValueError):
+    """Every refusal of the look (``cast.py`` re-raises it naming ``--no-look``)."""
+
+
+# ================================================================ the settings (SFX.Play)
+def play_settings(effect: int) -> dict:
+    """``SFX.Play`` (SFX.cs:1937-1958): the render-order and colour settings one effect runs under -> ``{sub_order,
+    col_intensity, col_threshold, add_order}``. An id at or past the table's end plays as Fire__Multi (SFX.cs:1939-1940);
+    a sub order or colour intensity of 0 in the table is the default (2 / 2)."""
+    effect = int(effect)
+    if effect < 0:
+        raise LookError("effect %d: a special effect id is never negative" % effect)
+    p = PLAY_PARAM.get(FIRE_MULTI if effect >= PLAY_PARAM_LEN else effect, 0)
+    sub, col = p & 3, (p >> 2) & 3
+    return {"sub_order": DEFAULT_SUB_ORDER if sub == 0 else sub - 1,
+            "col_intensity": DEFAULT_COL_INTENSITY if col == 0 else col - 1,
+            "col_threshold": (p >> 29) & 1, "add_order": (p >> 28) & 1}
+
+
+def sub_order_at(effect: int, frame: int) -> int:
+    """The sub order Memoria pushes ``effect``'s frame ``frame`` under: the effect's own (:func:`play_settings`), Ark's
+    swapped mid-cast (:data:`ARK_SUB_SWAP`, SFX.cs:607-613). 0 flushes SUB first (SFXRender.cs:476-492)."""
+    so = play_settings(effect)["sub_order"]
+    if int(effect) == EF_ARK:
+        for f, s in ARK_SUB_SWAP:
+            if frame >= f:
+                so = s
+    return so
+
+
+# ================================================================ the packets
+@dataclass(frozen=True, slots=True)
+class PacketLook:
+    """One polygon packet's look (codes 0x20-0x3C): its code bits, its OWN abr (a textured packet's tpage bits 5-6;
+    -1 untextured: THE WALK STATE decides), its tpage / CLUT words, its texture ``depth`` (the tpage's mode, bits 7-8:
+    0 4bpp, 1 8bpp, 2 15bpp, 3 reserved; -1 untextured), uv per corner, and colour per corner -- a flat packet's word
+    0 at every corner, a gouraud packet's words before each corner (``gouraud`` says which: THE ARITY RULE)."""
+    code: int
+    textured: bool
+    gouraud: bool
+    semi: bool
+    raw: bool
+    abr: int
+    tpage: int
+    clut: int
+    depth: int
+    uv: Tuple[Tuple[int, int], ...]
+    colours: Tuple[Tuple[int, int, int], ...]
+
+    @property
+    def binding(self) -> Optional[Tuple[int, int]]:
+        """``(tpage & 0x19F, CLUT)`` -- the CLUT 0 at 15bpp, where no palette is read -- or None untextured."""
+        if not self.textured:
+            return None
+        return (self.tpage & 0x19F, 0 if self.depth == 2 else self.clut)
+
+
+def _rgb(w: int) -> Tuple[int, int, int]:
+    return (w & 0xFF, (w >> 8) & 0xFF, (w >> 16) & 0xFF)
+
+
+def packet_look(body: bytes) -> Optional[PacketLook]:
+    """A returned packet body -> its :class:`PacketLook`, or None for anything but a polygon 0x20-0x3C (the blur and
+    point-filtered quads 0x44 / 0x48 / 0x4C carry no look the cast writes: ``guards.blur_point``). The layout: the
+    screen corners at ``props.PACKET_XY``; the uv word after each corner, the CLUT in the first uv word's high half
+    and the tpage in the second's (word 2 / word 4 FT, word 5 GT); a gouraud colour in the word before each corner,
+    a flat one in word 0."""
+    if len(body) < 4:
+        return None
+    code = body[3]
+    base = code & 0xFC
+    if base > 0x3C or base not in P.PACKET_XY:
+        return None
+    xy = P.PACKET_XY[base]
+    tex = bool(code & 4)
+    n = len(body) // 4
+    if max(xy) + (1 if tex else 0) >= n:
+        return None
+    w = struct.unpack_from("<%dI" % n, body)
+    gour = bool(code & 0x10)
+    if tex:
+        uvw = [x + 1 for x in xy]
+        uv = tuple((w[i] & 0xFF, (w[i] >> 8) & 0xFF) for i in uvw)
+        clut, tpage = w[uvw[0]] >> 16, w[uvw[1]] >> 16
+        depth, abr = (tpage >> 7) & 3, (tpage >> 5) & 3
+    else:
+        uv, clut, tpage, depth, abr = (), 0, 0, -1, -1
+    cols = tuple(_rgb(w[x - 1]) for x in xy) if gour else (_rgb(w[0]),) * len(xy)
+    return PacketLook(code, tex, gour, bool(code & 2), bool(code & 1) and tex, abr, tpage, clut, depth, uv, cols)
+
+
+# ================================================================ THE DRAWN-CLASS LAW (the Memoria port)
+@dataclass(frozen=True, slots=True)
+class Drawn:
+    """The class Memoria draws a prim in: the mesh it lands in (textured, blend OPA / ADD / SUB, its alpha)."""
+    textured: bool
+    blend: str
+    alpha: int
+
+    @property
+    def name(self) -> str:
+        """``OPA`` / ``SUB`` / ``ADD<alpha>`` (the counts' class names, :data:`CLASS_NAMES`)."""
+        return self.blend if self.blend != "ADD" else "ADD%d" % self.alpha
+
+
+_DRAWN: Dict[Tuple[bool, str, int], Drawn] = {}
+
+
+def _drawn(textured: bool, blend: str, alpha: int) -> Drawn:
+    k = (textured, blend, alpha)
+    d = _DRAWN.get(k)
+    if d is None:
+        d = _DRAWN[k] = Drawn(textured, blend, alpha)
+    return d
+
+
+def _page_bits(tpage: int) -> int:
+    """``((tpage & 0x1F) | (tpage >> 2 & 0x60)) << 16`` (SFXKey.cs:7, 34): page x / y in bits 16-20, depth 21-22."""
+    return ((tpage & 0x1F) | ((tpage >> 2) & 0x60)) << 16
+
+
+def drawn_classes(cap, effect: int, *, rows: Optional[Dict[int, List[int]]] = None
+                  ) -> Tuple[Dict[int, Drawn], Dict[str, int]]:
+    """THE DRAWN-CLASS LAW over a whole capture: one walk over every row's ``cap.prims`` in capture order (the order
+    ``SFX_GetPrim`` handed them back) -> ``(prim index -> Drawn, guards)`` for every polygon prim (``props.PACKET_XY``)
+    a mesh draws. The guards: ``untextured_before_e1`` (untextured semi prims before any DR_TPAGE: THE WALK STATE's
+    default 0, or a previous cast's), ``overflow_rows`` (frames whose batch overflows the 64-mesh pool or a mesh /
+    frame array: the C# throws out of ``SFXRender.Update``, so the rest of the frame and every mesh not yet pushed is
+    never drawn -- those prims get no class), ``overflow_prims`` (the polygon prims that lost their class so).
+    ``rows`` (row -> its ``cap.prims`` indices in order) spares the walk building it again."""
+    effect = int(effect)
+    out: Dict[int, Drawn] = {}
+    guards = {"untextured_before_e1": 0, "overflow_rows": 0, "overflow_prims": 0}
+    page = abr = 0                                  # SFXKey.currentTexPage / currentTexABR: statics (SFXKey.cs:121-123)
+    seen_e1 = False
+    if rows is None:
+        rows = defaultdict(list)
+        for i, (row, _otz, _body) in enumerate(cap.prims):
+            rows[row].append(i)
+    for row in sorted(rows):
+        meshes: Dict[int, list] = {}                # SFXRender.Update: fresh mesh lists every frame (SFXRender.cs:62-71)
+        made = 0                                    # ... and the 64-mesh pool, refilled only there (59-61)
+        gpos = gtex = gcol = 0                      # SFXMesh.GPosIndex / GTexIndex / GColIndex (72-74)
+        unpushed: List[int] = []
+        for at, i in enumerate(rows[row]):
+            body = cap.prims[i][2]
+            code = body[3] if len(body) >= 4 else 0
+            spec = _ADD.get(code & 0xFC)
+            if spec is None:
+                if code == _DR_TPAGE:               # SFXRender.cs:304-308 -> 428-431: SFXKey.SetCurrentTPage
+                    tp = struct.unpack_from("<I", body)[0] & 0xFFFF
+                    page, abr = _page_bits(tp), (tp >> 5) & 3
+                    seen_e1 = True
+                elif code in (_DR_AREA, _DR_MOVE):  # SFXRender.cs:439-441, 455-463: PushCommandBuffer
+                    meshes, unpushed = {}, []
+                continue
+            how, tpw, flt, nv, ni, ncol, ntex = spec
+            n = len(body) // 4
+            if how in ("tex", "sprite") and max(2, tpw) >= n:
+                continue                            # a body too short for its own layout: nothing to batch
+            if how == "tex":                        # SFXKey.GetABRTex (SFXKey.cs:32-45): the prim's own tpage
+                clut, tp = struct.unpack_from("<I", body, 8)[0] >> 16, struct.unpack_from("<I", body, 4 * tpw)[0] >> 16
+                tmp = (tp >> 5) & 3
+                key = _page_bits(tp) | clut | _HAS_TEXTURE | flt   # `num >> 5 == 2` never holds: the CLUT is in
+            elif how == "sprite":                   # SFXKey.GetCurrentABRTex (19-30) | FILTER_BILINEAR (SFXRender.cs:400)
+                tmp = abr
+                key = page | (struct.unpack_from("<I", body, 8)[0] >> 16) | _HAS_TEXTURE | flt
+            else:                                   # SFXKey.GetCurrentABR (11-17): THE WALK STATE
+                tmp = abr
+                key = _LINE_POLYGON if how == "line" else 0
+                if code & 2 and not seen_e1:
+                    guards["untextured_before_e1"] += 1
+            if code & 2:
+                key |= _ABR_SUB if tmp == 2 else _ABR_ADD
+            m = meshes.get(key)                     # SFXRender.GetMesh (566-611): this push's mesh of the key ...
+            fault = False
+            if m is None:
+                if made == MESH_MAX:                # ... else one from the pool: meshEmpty runs dry (605-606)
+                    fault = True
+                else:
+                    made += 1
+                    tex = bool(key & _HAS_TEXTURE)
+                    blend = ("OPA", "ADD", "SUB")[min((key >> 23) & 3, 2)]
+                    if code & 2 and effect == EF_STOP and key == 0xD78000:
+                        blend = "SUB"               # SFXMesh.Setup (SFXMesh.cs:87-88): Stop's black sprite, SFX_SUB_GT
+                    alpha = ABR_ALPHA[tmp] if code & 2 else OPA_ALPHA     # SFXMesh.Setup (83-93): the FIRST prim's
+                    m = meshes[key] = [_drawn(tex, blend, alpha), 0, 0]
+            if not fault:                           # the arrays SFXMesh appends to (SFXMesh.cs:987-991)
+                fault = (m[1] + nv > _VERTICES_MAX or m[2] + ni > _INDICES_MAX or gpos + nv > _POS_MAX
+                         or gtex + ntex > _TEX_MAX or gcol + ncol > _COL_MAX)
+            if fault:                               # the C# throws out of Update: no final push (SFXRender.cs:89)
+                guards["overflow_rows"] += 1
+                guards["overflow_prims"] += len(unpushed)
+                for j in unpushed:
+                    del out[j]
+                guards["overflow_prims"] += sum(1 for j in rows[row][at:]
+                                                if len(cap.prims[j][2]) >= 4 and (cap.prims[j][2][3] & 0xFC) in P.PACKET_XY)
+                break
+            m[1] += nv
+            m[2] += ni
+            gpos, gtex, gcol = gpos + nv, gtex + ntex, gcol + ncol
+            if (code & 0xFC) in P.PACKET_XY:
+                out[i] = m[0]
+                unpushed.append(i)
+    return out, guards
+
+
+# ================================================================ THE EXACT-TIE LAW
+def _scr(cap, pl, d, memo: Optional[dict]) -> List[Tuple[int, int, int]]:
+    """A draw's vertices through the kit's integer GTE (``props.project``), memoised per row in ``memo``."""
+    fam = pl.families[d.family]
+    return P._memo_project(cap.camera[d.row], d.block, fam, pl.positions[d.record], memo, d.record)
+
+
+def exact_ties(cap, pl, d, cache: Optional[dict] = None) -> Dict[int, int]:
+    """THE EXACT-TIE LAW: the subset of ``d.ties`` (face -> ``cap.prims`` index) whose packet corners EQUAL the
+    kit's integer projection of the face, corner for corner. ``cache`` is a projection memo for ``d``'s row."""
+    fam = pl.families[d.family]
+    scr = _scr(cap, pl, d, cache)
+    out = {}
+    for fi, pi in d.ties.items():
+        if P.packet_corners(cap.prims[pi][2]) == tuple((scr[v][0], scr[v][1]) for v in fam.corners[fi]):
+            out[fi] = pi
+    return out
+
+
+# ================================================================ a face's look
+@dataclass(frozen=True)
+class FaceLook:
+    """What one prop face wears. ``kind`` (:data:`KINDS`): ``vram`` -- page ``tpage`` (& 0x19F) through ``clut``,
+    texture ``depth`` (the tpage's mode: 0 4bpp, 1 8bpp), ``uv`` per corner; ``none`` -- untextured; ``15bpp`` -- grey,
+    ``route`` naming what Memoria samples (THE GREY LAW); ``unbound`` -- grey, no exact packet vouches for it. The
+    drawn class (``textured``, ``blend``, ``alpha``) and ``raw`` are the modal packet's; ``sub`` is THE SUB LAW's
+    (``first`` / ``after`` on a SUB-modal face, else None); ``fallback`` says THE GATE-EXACT FALLBACK bound it."""
+    kind: str
+    tpage: int = 0
+    clut: int = 0
+    depth: int = -1
+    uv: Tuple[Tuple[int, int], ...] = ()
+    blend: str = ""
+    alpha: int = 0
+    textured: bool = False
+    raw: bool = False
+    sub: Optional[str] = None
+    route: Optional[str] = None
+    fallback: bool = False
+
+    @property
+    def grey(self) -> bool:
+        return self.kind in ("15bpp", "unbound")
+
+    @property
+    def cls(self) -> str:
+        """The drawn class's name (``OPA`` / ``ADD<alpha>`` / ``SUB``), or ``-`` on an unbound face."""
+        if not self.blend:
+            return "-"
+        return self.blend if self.blend != "ADD" else "ADD%d" % self.alpha
+
+    @property
+    def binding(self) -> Optional[Tuple[int, int]]:
+        return (self.tpage, self.clut) if self.kind in ("vram", "15bpp") else None
+
+    def material_key(self, no_cull: bool) -> str:
+        """The material this face wears: ``<cull>|<kind>|<class>|<raw>|<tpage>|<clut>|<sub>`` -- raw ``raw`` / ``mod``
+        (THE SCALE: a raw and a modulated face never share one vertex scale); a 15bpp key carries its route in place
+        of the CLUT; ``-`` where a field does not apply (an untextured face's page, an unbound face's all)."""
+        cull = "nocull" if no_cull else "cull"
+        if self.kind == "unbound":
+            return "|".join((cull, "unbound", "-", "-", "-", "-", "-"))
+        tex = self.kind in ("vram", "15bpp")
+        return "|".join((cull, self.kind, self.cls, "raw" if self.raw else "mod",
+                         "%04x" % self.tpage if tex else "-",
+                         (self.route or "-") if self.kind == "15bpp" else "%04x" % self.clut if tex else "-",
+                         self.sub or "-"))
+
+
+#: an unbound face's look
+GREY_FACE = FaceLook("unbound")
+
+
+def route_of(effect: int, tpage: int) -> str:
+    """THE GREY LAW's route for a 15bpp page: ``BLUR`` left of ``render_target.BLUR_X`` (``SFXKey.IsBlurTexture``,
+    SFXKey.cs:82-85: render_target rule 1, the previous frame's screen, never the target); otherwise from
+    ``render_target.cell_route`` at the page origin -- NEVER_VRAM: its census reads' kinds joined by ``+``
+    (GENERATED, BACKGROUND), READS_VRAM: ``VRAM``, MIXED / UNREAD / UNPORTED / UNMEASURED as named."""
+    x, y = (tpage & 0xF) * 64, ((tpage >> 4) & 1) * 256
+    if x < RT.BLUR_X:
+        return "BLUR"
+    cr = RT.cell_route(effect, (x, y))
+    if cr.verdict != RT.NEVER_VRAM:
+        return _VERDICT_ROUTE[cr.verdict]
+    kinds = {r.kind for r in cr.reads}
+    return "+".join([k for k in _ROUTE_KINDS if k in kinds] + sorted(kinds - set(_ROUTE_KINDS)))
+
+
+def vscale(color: float, textured: bool, alpha: int, raw: bool) -> float:
+    """THE SCALE: ``color x a_eff / 255``, ``a_eff`` the mesh alpha a raw or untextured prim keeps and a modulated
+    textured prim doubles, at most 255 (``SFXMesh.GetShadeAlpha``, SFXMesh.cs:931-939)."""
+    a = alpha if (raw or not textured) else min(255, alpha << 1)
+    return color * a / 255.0
+
+
+def knee(colours: Sequence[Tuple[int, int, int]], scale: float) -> float:
+    """THE KNEE at a face-draw's centroid, in /255: the mean of the per-vertex clipped colour (Memoria saturates each
+    vertex, then interpolates) against the clipped mean (a viewer clamps after interpolating), worst channel."""
+    n = len(colours)
+    worst = 0.0
+    for ch in range(3):
+        v = [c[ch] / 255.0 * scale for c in colours]
+        worst = max(worst, abs(sum(min(1.0, x) for x in v) / n - min(1.0, sum(v) / n)) * 255.0)
+    return worst
+
+
+def stored_colours(container: bytes, fam: P.Family) -> List[Tuple[Tuple[int, int, int], ...]]:
+    """THE STORED COLOUR, per face of ``fam`` per corner, at the FACE's arity (THE ARITY RULE): a flat face's ``rgb``
+    at every corner, a gouraud face's colour-pool words (``& 0xFFFFFF``) corner by corner."""
+    g = EC.parse_geom(container, fam.geom)
+    out = []
+    for f in fam.faces:
+        if "col" in f:
+            o = g.base + g.meshes[f["mesh"]].p_colors
+            out.append(tuple(tuple(container[o + 4 * k:o + 4 * k + 3]) for k in f["col"]))
+        else:
+            out.append((tuple(f["rgb"]),) * len(f["v"]))
+    return out
+
+
+@dataclass(frozen=True)
+class Binding:
+    """One decoded page (THE PAGE IMAGE): ``(tpage, clut)`` with its ``depth`` in bits per texel (4 / 8), the ``row``
+    and ``frame`` it was decoded at (THE REFERENCE-FRAME LAW), its ``span`` (first and last frame of an exact
+    face-draw on a face wearing it), and over the span's keys inside the wearing faces' uv boxes how often the page
+    ``changes`` and how many ``versions`` it shows; its ``face_draws`` and how many are ``frozen``; its image
+    ``name``."""
+    tpage: int
+    clut: int
+    depth: int
+    row: int
+    frame: int
+    span: Tuple[int, int]
+    changes: int
+    versions: int
+    face_draws: int
+    frozen: int
+    name: str
+
+
+@dataclass
+class LookPlan:
+    """THE PLAN (:func:`plan`): per written family (``Placement.families`` index) each face's :class:`FaceLook` and
+    its stored colour per corner; the decoded :class:`Binding` list and their pages (``images``: name -> 256 * 256 *
+    4 RGBA bytes, row 0 = VRAM line TY); the effect's ``settings``; the ``counts`` (:meth:`block`'s sections);
+    the ``disclosures`` (one sentence per count this cast has) and ``notes``."""
+    faces: Dict[int, List[FaceLook]]
+    stored: Dict[int, List[Tuple[Tuple[int, int, int], ...]]]
+    bindings: List[Binding]
+    images: Dict[str, bytes]
+    settings: dict
+    counts: dict
+    disclosures: List[str] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)
+    fade: Optional[Dict[str, List[Tuple[int, int]]]] = None      # S8
+    folds: Optional[dict] = None                                 # S9
+
+    @property
+    def look_materials(self) -> int:
+        """Faces wearing a look material (``vram`` or ``none``): THE GAMMA CAST's test."""
+        f = self.counts["faces"]
+        return f["vram"] + f["none"]
+
+    @property
+    def view_transform(self) -> str:
+        """THE GAMMA CAST: ``Raw`` on a look cast with at least one look material, ``Standard`` otherwise (an
+        all-grey look cast -- ef429 -- imports as R5b's did)."""
+        return "Raw" if self.look_materials > 0 else "Standard"
+
+    def block(self) -> dict:
+        """The sidecar's ``props.look`` block (validated by ``manifest`` from R5c S5)."""
+        c = self.counts
+        images = {b.name: {"tpage": "%#x" % b.tpage, "clut": "%#06x" % b.clut, "depth": b.depth, "frame": b.frame,
+                           "span": list(b.span), "changes": b.changes, "versions": b.versions,
+                           "face_draws": b.face_draws, "frozen": b.frozen} for b in self.bindings}
+        return {"version": 1, "settings": dict(self.settings), "images": images,
+                "faces": dict(c["faces"]), "routes": dict(c["routes"]),
+                "face_draws": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["face_draws"].items()},
+                "sub": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["sub"].items()},
+                "lacking": dict(c["lacking"]), "guards": dict(c["guards"])}
+
+
+# ================================================================ the plan
+def _box(uv: Sequence[Tuple[int, int]]) -> Tuple[int, int, int, int]:
+    """A face's uv box ``(v0, v1, u0, u1)``, inclusive."""
+    us, vs = [c[0] for c in uv], [c[1] for c in uv]
+    return (min(vs), max(vs), min(us), max(us))
+
+
+def _runs(boxes) -> List[Tuple[int, int, int]]:
+    """The union of uv boxes as ``(v, u0, u1)`` runs (inclusive), row by row: a mask to digest a page under."""
+    cols: Dict[int, Set[int]] = defaultdict(set)
+    for v0, v1, u0, u1 in boxes:
+        for v in range(v0, v1 + 1):
+            cols[v].update(range(u0, u1 + 1))
+    out = []
+    for v in sorted(cols):
+        us = sorted(cols[v])
+        start = prev = us[0]
+        for u in us[1:]:
+            if u != prev + 1:
+                out.append((v, start, prev))
+                start = u
+            prev = u
+        out.append((v, start, prev))
+    return out
+
+
+def _masked(rgba: Optional[bytes], runs) -> Optional[bytes]:
+    if rgba is None:
+        return None
+    h = hashlib.blake2b(digest_size=16)
+    for v, u0, u1 in runs:
+        h.update(rgba[4 * (v * 256 + u0):4 * (v * 256 + u1 + 1)])
+    return h.digest()
+
+
+def _crop_equal(a: bytes, b: bytes, box) -> bool:
+    v0, v1, u0, u1 = box
+    return all(a[4 * (v * 256 + u0):4 * (v * 256 + u1 + 1)] == b[4 * (v * 256 + u0):4 * (v * 256 + u1 + 1)]
+               for v in range(v0, v1 + 1))
+
+
+def _source(mem, tpage: int, clut: int) -> bytes:
+    """What :func:`texture.vram_page_rgba` reads for ``(tpage, clut)``, digested: the page's halfword rows (flat, as
+    Memoria addresses them) and its CLUT run -- equal sources decode equal pages, so a page is decoded only when they
+    move."""
+    depth = (tpage >> 7) & 3
+    tx, ty = (tpage & 0xF) * 64, ((tpage >> 4) & 1) * 256
+    per = 4 if depth == 0 else 2
+    hw = 256 // per
+    mv = memoryview(mem).cast("B")
+    h = hashlib.blake2b(digest_size=16)
+    for v in range(256):
+        o = 2 * ((ty + v) * T.VRAM_W + tx)
+        h.update(mv[o:o + 2 * hw])
+    base = 2 * (((clut >> 6) & 0x1FF) * T.VRAM_W + (clut & 0x3F) * 16)
+    h.update(mv[base:base + 2 * (16 if depth == 0 else 256)])
+    return h.digest()
+
+
+def _tri_texels(uv: Sequence[Tuple[int, int]]) -> Set[Tuple[int, int]]:
+    """The texel centres inside a face's uv triangles (a Z-order quad: c0 c1 c2 and c1 c3 c2), edges included."""
+    tris = [(0, 1, 2)] if len(uv) == 3 else [(0, 1, 2), (1, 3, 2)]
+    out: Set[Tuple[int, int]] = set()
+    for a, b, c in tris:
+        (u0, v0), (u1, v1), (u2, v2) = uv[a], uv[b], uv[c]
+        d = (u1 - u0) * (v2 - v0) - (v1 - v0) * (u2 - u0)
+        if d == 0:
+            continue
+        for v in range(min(v0, v1, v2), max(v0, v1, v2) + 1):
+            for u in range(min(u0, u1, u2), max(u0, u1, u2) + 1):
+                px, py = u + 0.5, v + 0.5
+                wa = ((u1 - px) * (v2 - py) - (v1 - py) * (u2 - px)) / d
+                wb = ((u2 - px) * (v0 - py) - (v2 - py) * (u0 - px)) / d
+                if wa >= 0 and wb >= 0 and 1 - wa - wb >= 0:
+                    out.add((u, v))
+    return out
+
+
+def _stp_clear(mem, tpage: int, clut: int, texels) -> int:
+    """How many of ``texels`` read a non-zero colour word with bit 15 (STP) CLEAR: a PSX GPU draws those opaque on a
+    semi-transparent prim, Memoria blends every non-zero texel (``guards.stp_clear``)."""
+    depth = (tpage >> 7) & 3
+    tx, ty = (tpage & 0xF) * 64, ((tpage >> 4) & 1) * 256
+    base = ((clut >> 6) & 0x1FF) * T.VRAM_W + (clut & 0x3F) * 16
+    n = len(mem) // 2
+    out = 0
+    for u, v in texels:
+        if depth == 0:
+            i = (ty + v) * T.VRAM_W + tx + u // 4
+            idx = (struct.unpack_from("<H", mem, 2 * i)[0] >> (4 * (u & 3))) & 0xF if i < n else 0
+        else:
+            i = (ty + v) * T.VRAM_W + tx + u // 2
+            idx = (struct.unpack_from("<H", mem, 2 * i)[0] >> (8 * (u & 1))) & 0xFF if i < n else 0
+        w = struct.unpack_from("<H", mem, 2 * (base + idx))[0] if base + idx < n else 0
+        out += bool(w) and not w & 0x8000
+    return out
+
+
+def _route_text(route: str) -> str:
+    """A route in render_target's own words (``KIND_TEXT``), for the grey disclosure."""
+    words = {"BLUR": RT.KIND_TEXT["BLUR"], "GENERATED": RT.KIND_TEXT["GENERATED"],
+             "BACKGROUND": RT.KIND_TEXT["BACKGROUND"], "VRAM": "VRAM (not decoded until R6)",
+             "MIXED": "VRAM on some frames (not decoded until R6)", "UNREAD": "a page the census never saw read",
+             "UNPORTED": "a special-cased texture the port does not model",
+             "UNMEASURED": "a page no census measured"}
+    return " + ".join(words.get(k, k) for k in route.split("+"))
+
+
+def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = False, fold: bool = False,
+         progress: Optional[Callable[[int, int], None]] = None) -> LookPlan:
+    """THE PLAN of a capture's look (module docstring): ``pl`` its placement (``props.place``), ``trs`` its tracks on
+    ``key_frames`` (``props.tracks``), ``effect`` the effect id its settings are read for -> a :class:`LookPlan`. One
+    projection of every shown draw, one walk of the prims (THE DRAWN-CLASS LAW), one VRAM replay (THE PAGE IMAGE).
+    ``progress(done, total)`` is called per shown draw. ``fade`` / ``fold`` are R5c S8 / S9's and refused until
+    built."""
+    if fade or fold:
+        raise LookError("the look's %s is not built yet" % ("fade (S8)" if fade else "fold (S9)"))
+    effect = int(effect)
+    settings = play_settings(effect)
+    color = COLOR_DATA[settings["col_intensity"]]
+    threshold = THRESHOLD[settings["col_threshold"]]
+    rk = P.key_rows(pl, key_frames)
+    frame_of = [int(r["frame"]) for r in cap.camera]
+    first_of = [sub_order_at(effect, f) == 0 for f in frame_of]     # THE SUB LAW: the row's SUB is flushed first
+    by_row: Dict[int, List[int]] = defaultdict(list)
+    for i, (r, _o, _b) in enumerate(cap.prims):
+        by_row[r].append(i)
+    drawn, wguards = drawn_classes(cap, effect, rows=by_row)
+    fams_written = sorted({t.family for t in trs})
+    shown_ids = {id(d) for t in trs for d in t.draws if d is not None}
+    shown = [d for d in pl.draws if id(d) in shown_ids]       # place() lists each row's draws in arena order
+    stored = {fi: stored_colours(cap.container, pl.families[fi]) for fi in fams_written}
+
+    # ---- pass 1: every shown draw's ties (THE EXACT-TIE LAW) -> per face, its exact face-draws as (row, arena offset,
+    # modal-key index, shown-draw index); the counts the writer's basis measures ([R] kit_measure)
+    mk_index: Dict[tuple, int] = {}
+    mks: List[tuple] = []
+
+    def mk_of(lk: PacketLook, dr: Drawn) -> int:
+        k = (lk.binding, lk.depth, lk.uv, lk.raw, dr)
+        i = mk_index.get(k)
+        if i is None:
+            i = mk_index[k] = len(mks)
+            mks.append(k)
+        return i
+    ev: Dict[Tuple[int, int], List[Tuple[int, int, int, int]]] = defaultdict(list)
+    evx: Dict[Tuple[int, int], List[Tuple[int, int, int, int]]] = defaultdict(list)
+    inexact: Set[Tuple[int, int]] = set()
+    fd: Counter = Counter()
+    classes: Counter = Counter()
+    looks: Dict[int, Optional[PacketLook]] = {}
+
+    def look_of(pi: int) -> Optional[PacketLook]:
+        """A packet's look, kept for the passes that read a packet more than once (each tie's packet is read once)."""
+        lk = looks.get(pi, False)
+        if lk is False:
+            lk = looks[pi] = packet_look(cap.prims[pi][2])
+        return lk
+    memo: dict = {}
+    cur_row = None
+    for di, d in enumerate(shown):
+        if d.row != cur_row:
+            cur_row, memo = d.row, {}
+        fam = pl.families[d.family]
+        scr = _scr(cap, pl, d, memo)
+        for fi, pi in d.ties.items():
+            corners = tuple((scr[v][0], scr[v][1]) for v in fam.corners[fi])
+            if P.packet_corners(cap.prims[pi][2]) != corners:
+                inexact.add((d.family, fi))
+                fd["inexact"] += 1
+                continue
+            lk = packet_look(cap.prims[pi][2])
+            if lk is None:
+                fd["blur_point"] += 1
+                continue
+            dr = drawn.get(pi)
+            if dr is None:
+                fd["overflow"] += 1
+                continue
+            ev[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di))
+            fd["exact"] += 1
+            classes[dr.name] += 1
+            if lk.textured and lk.depth in (2, 3):
+                fd["15bpp"] += 1
+            if lk.raw:
+                fd["raw"] += 1
+            if lk.gouraud != ("col" in fam.faces[fi]):
+                fd["arity_mismatch"] += 1
+            if lk.gouraud and knee(lk.colours, vscale(color, lk.textured, dr.alpha, lk.raw)) > KNEE_MAX:
+                fd["knee"] += 1
+        if progress is not None:
+            progress(di + 1, len(shown))
+
+    # ---- pass 2, THE GATE-EXACT FALLBACK: a written face with no exact tie anywhere, against its draws' rows' packets
+    # (the whole row, as the gate's exact test reads it), every corner in front of the eye, never an ALIAS
+    need: Dict[int, List[int]] = {}
+    for fi in fams_written:
+        ks = [k for k in range(len(pl.families[fi].faces)) if (fi, k) not in ev]
+        if ks:
+            need[fi] = ks
+    row_index: Dict[Tuple[int, int, int], List[Tuple[tuple, int]]] = {}
+    cur_row = None
+    for di, d in enumerate(shown):
+        ks = need.get(d.family)
+        if not ks:
+            continue
+        if d.row != cur_row:
+            cur_row, memo = d.row, {}
+            row_index = defaultdict(list)
+            for pi in by_row.get(d.row, ()):
+                c = P.packet_corners(cap.prims[pi][2])
+                if c is not None:
+                    row_index[(c[0][0], c[0][1], len(c))].append((c, pi))
+        fam = pl.families[d.family]
+        scr = _scr(cap, pl, d, memo)
+        for fi in ks:
+            cs = fam.corners[fi]
+            if any(scr[v][2] <= 0 for v in cs):
+                continue
+            corners = tuple((scr[v][0], scr[v][1]) for v in cs)
+            got = row_index.get((corners[0][0], corners[0][1], len(cs)))
+            if not got:
+                continue
+            if not fam.faces[fi].get("no_cull") and P._cross(corners) <= 0:
+                continue                                # THE ALIAS RULE: the plugin culls it there
+            for c, pi in got:
+                if c != corners:
+                    continue
+                lk, dr = look_of(pi), drawn.get(pi)
+                if lk is not None and dr is not None:
+                    evx[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di))
+
+    # ---- the faces: THE MODAL LAW, THE GREY LAW, THE SUB LAW
+    faces: Dict[int, List[FaceLook]] = {}
+    evidence: Dict[Tuple[int, int], List[Tuple[int, int, int, int]]] = {}
+    nf = Counter()
+    routes = Counter()
+    sub = Counter()
+    sub_off_faces: Set[Tuple[int, int]] = set()
+    off = Counter()
+    off_x = Counter()
+    for fi in fams_written:
+        fam = pl.families[fi]
+        out: List[FaceLook] = []
+        for k in range(len(fam.faces)):
+            key = (fi, k)
+            recs = ev.get(key)
+            fallback = False
+            if not recs:
+                recs = evx.get(key)
+                fallback = bool(recs)
+            if not recs:
+                out.append(GREY_FACE)
+                nf["unbound"] += 1
+                nf["inexact_only"] += key in inexact
+                continue
+            cnt: Counter = Counter()
+            first: Dict[int, Tuple[int, int]] = {}
+            for row, aoff, mi, _di in recs:
+                cnt[mi] += 1
+                if mi not in first or (row, aoff) < first[mi]:
+                    first[mi] = (row, aoff)
+            top = max(cnt.items(), key=lambda kv: (kv[1], (-first[kv[0]][0], -first[kv[0]][1])))[0]
+            evidence[key] = recs
+            b, depth, uv, raw, dr = mks[top]
+            if b is None:
+                kind = "none"
+            elif depth in (2, 3):
+                kind = "15bpp"
+            else:
+                kind = "vram"
+            s = None
+            if dr.blend == "SUB":                       # THE SUB LAW
+                n0 = sum(1 for row, _o, _m, _d in recs if first_of[row])
+                s = "first" if 2 * n0 > len(recs) else "after"
+                sub["faces_" + s] += 1
+            route = route_of(effect, b[0]) if kind == "15bpp" else None
+            if route is not None:
+                routes[route] += 1
+            out.append(FaceLook(kind, b[0] if b else 0, b[1] if b else 0, depth, uv if kind == "vram" else (),
+                                dr.blend, dr.alpha, dr.textured, raw, s, route, fallback))
+            nf[kind] += 1
+            nf["fallback"] += fallback
+            # off-modal face-draws, per attribute, on the look materials (vram / none)
+            tally = off_x if fallback else off
+            for row, _o, mi, _d in recs:
+                b2, _dp, uv2, _r2, dr2 = mks[mi]
+                if kind in ("vram", "none"):
+                    tally["binding"] += b2 != b
+                    tally["uv"] += kind == "vram" and uv2 != uv
+                    tally["class"] += dr2 != dr
+                if dr2.blend == "SUB":
+                    if dr.blend == "SUB":
+                        sub["minority"] += first_of[row] != (s == "first")
+                    else:                               # OFF-modal SUB: drawn in the face's modal class there
+                        sub["off_face_draws"] += 1
+                        sub["off_first" if first_of[row] else "off_after"] += 1
+                        sub_off_faces.add(key)
+            if fallback:
+                fd["fallback"] += len(recs)
+        faces[fi] = out
+
+    # ---- misfit draws: a shown draw none of whose exact face-draws on a vram face agree with that face's binding
+    agree: Dict[int, List[int]] = defaultdict(lambda: [0, 0])
+    for key, recs in ev.items():
+        fl = faces[key[0]][key[1]]
+        if fl.kind != "vram":
+            continue
+        for _row, _o, mi, di in recs:
+            a = agree[di]
+            a[0] += 1
+            a[1] += mks[mi][0] == fl.binding
+    misfit_rows = sorted({shown[di].row for di, (n, ok) in agree.items() if n and not ok})
+    misfit = sum(1 for n, ok in agree.values() if n and not ok)
+
+    # ---- the bindings and their pages (THE PAGE IMAGE, THE REFERENCE-FRAME LAW): one replay
+    wear: Dict[Tuple[int, int], List[Tuple[int, int]]] = defaultdict(list)   # binding -> faces wearing it
+    for fi, fls in faces.items():
+        for k, fl in enumerate(fls):
+            if fl.kind == "vram":
+                wear[fl.binding].append((fi, k))
+    key_row_set = set(rk)
+    bplans = []
+    for b in sorted(wear):
+        fdr: Dict[int, List[Tuple[int, int, int, int]]] = defaultdict(list)   # row -> boxes of its face-draws
+        boxes = {}
+        for fk in wear[b]:
+            fl = faces[fk[0]][fk[1]]
+            boxes[fk] = _box(fl.uv)
+            for row, _o, mi, _d in evidence[fk]:
+                if mks[mi][0] == b:
+                    fdr[row].append(boxes[fk])
+        rows_fd = sorted(fdr)
+        r0, r1 = rows_fd[0], rows_fd[-1]
+        bplans.append({"b": b, "faces": wear[b], "fdr": fdr, "row": r0, "span_rows": (r0, r1),
+                       "rows": [r for r in range(r0, r1 + 1) if r in key_row_set],
+                       "runs": _runs(boxes.values()), "image": None, "src_f": None, "error": None, "digests": [],
+                       "frozen": 0, "fd": sum(len(v) for v in fdr.values()), "last": None, "last_src": None,
+                       "last_rgba": None, "stp": 0,
+                       "semi": [faces[fk[0]][fk[1]].uv for fk in wear[b] if faces[fk[0]][fk[1]].blend != "OPA"]})
+    at_row: Dict[int, List[dict]] = defaultdict(list)
+    for bp in bplans:
+        for r in bp["rows"]:
+            at_row[r].append(bp)
+    op_rows = Counter(op[1] for op in (cap.vram_ops or ()))
+    ops_upto = []
+    acc = 0
+    for r in range(len(cap.camera)):
+        acc += op_rows.get(r, 0)
+        ops_upto.append(acc)
+
+    def on_row(row: int, vram) -> None:
+        for bp in at_row.get(row, ()):
+            mem = vram.mem
+            tp, cl = bp["b"]
+            fresh = bp["last"] is None or ops_upto[row] != ops_upto[bp["last"]]
+            src = _source(mem, tp, cl) if fresh else bp["last_src"]
+            if src != bp["last_src"] or bp["last"] is None:
+                try:
+                    rgba = T.vram_page_rgba(mem, tp, cl)
+                except T.TextureError as e:
+                    rgba = None
+                    if row == bp["row"]:
+                        bp["error"] = str(e)
+                bp["last_rgba"] = rgba
+            rgba = bp["last_rgba"]
+            bp["last"], bp["last_src"] = row, src
+            if row == bp["row"]:
+                bp["image"], bp["src_f"] = rgba, src
+                if rgba is not None and bp["semi"]:
+                    tex = set()
+                    for uv in bp["semi"]:
+                        tex |= _tri_texels(uv)
+                    bp["stp"] = _stp_clear(mem, tp, cl, tex)
+            bp["digests"].append(_masked(rgba, bp["runs"]))
+            img = bp["image"]
+            for box in bp["fdr"].get(row, ()):
+                bp["frozen"] += not (src == bp["src_f"] or (rgba is not None and img is not None
+                                                            and _crop_equal(rgba, img, box)))
+    shas = V.replay(cap, on_row=on_row) if bplans else []
+    bindings: List[Binding] = []
+    images: Dict[str, bytes] = {}
+    decode_error = 0
+    diverged = 0
+    for bp in bplans:
+        tp, cl = bp["b"]
+        if bp["image"] is None:                         # THE GREY LAW: the decode failed at the frame -- unbound
+            for fi, k in bp["faces"]:
+                faces[fi][k] = GREY_FACE
+            decode_error += len(bp["faces"])
+            nf["vram"] -= len(bp["faces"])
+            nf["unbound"] += len(bp["faces"])
+            continue
+        if cap.vram_sha is not None and shas and shas[bp["row"]] != cap.vram_sha[bp["row"]]:
+            diverged += 1
+        dg = bp["digests"]
+        name = IMAGE_NAME % (tp, cl)
+        r0, r1 = bp["span_rows"]
+        bindings.append(Binding(tp, cl, 4 if (tp >> 7) & 3 == 0 else 8, r0, frame_of[r0],
+                                (frame_of[r0], frame_of[r1]), sum(1 for a, c in zip(dg, dg[1:]) if a != c),
+                                len(set(dg)), bp["fd"], bp["frozen"], name))
+        images[name] = bp["image"]
+
+    # ---- lacking: textured packets in unidentified windows on key rows, on a binding no written face wears
+    worn = {fl.binding for fls in faces.values() for fl in fls if fl.binding is not None}
+    lack_n, lack_b = 0, set()
+    for m in pl.misses:
+        if m["row"] not in rk:
+            continue
+        for pi in pl.windows.get((m["row"], m["off"]), ()):
+            lk = look_of(pi)
+            if lk is not None and lk.textured and lk.binding not in worn:
+                lack_n += 1
+                lack_b.add(lk.binding)
+
+    counts = {
+        "faces": {"vram": nf["vram"], "none": nf["none"], "unbound": nf["unbound"],
+                  "inexact_only": nf["inexact_only"], "15bpp": nf["15bpp"], "fallback": nf["fallback"]},
+        "routes": dict(sorted(routes.items())),
+        "face_draws": {"exact": fd["exact"], "inexact": fd["inexact"], "fallback": fd["fallback"],
+                       "15bpp": fd["15bpp"],
+                       "off_modal": {"binding": off["binding"] + off_x["binding"], "uv": off["uv"] + off_x["uv"],
+                                     "class": off["class"] + off_x["class"]},
+                       "off_modal_fallback": dict(off_x),
+                       "classes": {c: classes[c] for c in sorted(classes)},
+                       "arity_mismatch": fd["arity_mismatch"], "knee": fd["knee"]},
+        "sub": {"faces_first": sub["faces_first"], "faces_after": sub["faces_after"], "minority": sub["minority"],
+                "off_modal": {"face_draws": sub["off_face_draws"], "faces": len(sub_off_faces),
+                              "first": sub["off_first"], "after": sub["off_after"]}},
+        "lacking": {"packets": lack_n, "bindings": len(lack_b)},
+        "guards": {"raw": fd["raw"], "stp_clear": sum(bp["stp"] for bp in bplans if bp["image"] is not None),
+                   "untextured_before_e1": wguards["untextured_before_e1"],
+                   "mesh_overflow": fd["overflow"], "misfit_draws": misfit, "decode_error": decode_error,
+                   "blur_point": fd["blur_point"], "replay_diverged": diverged},
+    }
+    settings_out = {"color": color, "col_intensity": settings["col_intensity"], "sub_order": settings["sub_order"],
+                    "add_order": settings["add_order"], "threshold": threshold,
+                    "sub_swaps": [list(s) for s in ARK_SUB_SWAP] if effect == EF_ARK else []}
+    notes = []
+    if wguards["overflow_rows"]:
+        notes.append("%d frame(s) overflow Memoria's mesh batch: %d polygon prim(s) are never drawn"
+                     % (wguards["overflow_rows"], wguards["overflow_prims"]))
+    if misfit_rows:
+        notes.append("misfit draws on rows %s" % ", ".join(str(r) for r in misfit_rows[:12]))
+    notes.extend("page %s not decoded at row %d: %s" % (IMAGE_NAME % bp["b"], bp["row"], bp["error"])
+                 for bp in bplans if bp["image"] is None and bp["error"])
+    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes)
+    lp.disclosures = _disclosures(lp)
+    return lp
+
+
+def _disclosures(lp: LookPlan) -> List[str]:
+    """The look's disclosures, each only when its count is > 0; the grey-kinds line first (it takes R5b's placeholder
+    line's place on a look cast)."""
+    c = lp.counts
+    f, fd, sub, g = c["faces"], c["face_draws"], c["sub"], c["guards"]
+    say = []
+    grey = f["unbound"] + f["15bpp"]
+    if grey:
+        parts = []
+        never = f["unbound"] - g["decode_error"]
+        if never:
+            un = "%d never drawn exactly" % never
+            if f["inexact_only"]:
+                un += " (%d of them only within 1 px)" % f["inexact_only"]
+            parts.append(un)
+        if g["decode_error"]:
+            parts.append("%d whose page could not be decoded (past VRAM's end)" % g["decode_error"])
+        if f["15bpp"]:
+            parts.append("%d 15bpp (they sample %s, not VRAM; R6)"
+                         % (f["15bpp"], "; ".join(_route_text(r) for r in sorted(c["routes"]))))
+        say.append("%d prop face(s) stay grey placeholders: %s" % (grey, ", ".join(parts)))
+    tot = sum(b.face_draws for b in lp.bindings)
+    fro = sum(b.frozen for b in lp.bindings)
+    if fro:
+        say.append("animated texels are shown frozen at each page's frame: %d of %d textured face-draws (%.1f%%) "
+                   "drew other texels (R8)" % (fro, tot, 100.0 * fro / tot))
+    om = fd["off_modal"]
+    if om["binding"] or om["uv"] or om["class"]:
+        say.append("each face shows its most-drawn look: %d face-draw(s) drew another page, %d other uv, %d another "
+                   "blend class (R8)" % (om["binding"], om["uv"], om["class"]))
+    if g["misfit_draws"]:
+        say.append("%d draw(s) wear another GEOM's page as drawn (misfit draws)" % g["misfit_draws"])
+    so = sub["off_modal"]
+    if so["face_draws"]:
+        say.append("%d subtractive face-draw(s) on %d face(s) whose most-drawn class is another are drawn in that class "
+                   "(%d of them subtract from the battle scene alone, %d after other effects): the viewer adds or "
+                   "covers where the game subtracts (R8)" % (so["face_draws"], so["faces"], so["first"], so["after"]))
+    if sub["faces_first"] or sub["faces_after"]:
+        say.append("subtractive faces: %d drawn first are hidden (they subtract from the battle scene alone), %d drawn "
+                   "after other effects use the B(1-F) stand-in" % (sub["faces_first"], sub["faces_after"]))
+    if fd["arity_mismatch"]:
+        say.append("%d face-draw(s) are drawn at another colour arity than their face (flat as gouraud or back): the "
+                   "face's own stored colours are shown" % fd["arity_mismatch"])
+    if fd["knee"]:
+        say.append("THE KNEE: %d gouraud face-draw(s) saturate differently at their centre (the game clips each vertex "
+                   "before interpolating, the viewer after)" % fd["knee"])
+    if lp.bindings:
+        say.append("prop pages use Memoria's codec (5-bit << 3, white 248); the creature keeps its * 255 // 31")
+    if c["lacking"]["packets"]:
+        say.append("%d textured packet(s) in unidentified draws use %d page(s) no written prop wears (R7)"
+                   % (c["lacking"]["packets"], c["lacking"]["bindings"]))
+    if g["stp_clear"]:
+        say.append("%d texel(s) of semi-transparent props have STP clear: a PSX draws them opaque, Memoria blends "
+                   "them" % g["stp_clear"])
+    if g["mesh_overflow"]:
+        say.append("%d face-draw(s) fall in a frame that overflows Memoria's mesh batch and are never drawn"
+                   % g["mesh_overflow"])
+    if g["blur_point"]:
+        say.append("%d face-draw(s) are blur or point-filtered quads the look leaves out" % g["blur_point"])
+    if g["replay_diverged"]:
+        say.append("%d page(s) were decoded at a frame where the VRAM replay differs from the run's"
+                   % g["replay_diverged"])
+    return say
