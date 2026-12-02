@@ -207,18 +207,27 @@ Done on it, by `land_patches.py <kit-root>`:
   because the second one could not.
 - **Kit tests that read the folder** (30 files, about 2,530 tests): one test needed a real change
   (`test_the_s141_hooks_sit_where_the_audit_says` now quotes the ported lighting code, since upstream rewrote
-  `fldmcf`), and one still fails by design (below). Everything else passes.
+  `fldmcf`), and the `s91` test became "no patch carries the old lever". Everything else passes.
 - **Eleven fake-game failures were load, not the patches.** `test_coop_world_walk.py` and
   `test_coop_world_battle.py` failed 11 tests in the first run and a partly DIFFERENT 8 when run alone at `-n 6`;
   the four that failed both times pass when run serially (49 s). They are real-time tests on a machine other
   sessions were loading.
 
+- **`tools/build_memoria.py` is rewritten for this base.** Building the engine project copies nothing into the
+  game there, so the wrapper deploys ITSELF: always `-p:CI=true`; refuses to build, in either mode, when a project
+  in the reference closure carries a Deploy that CI does not switch off; refuses without the .NET SDK resolver;
+  regenerates a `.mdb` per DLL, then copies the three engine DLLs to every arch ALL OR NOTHING (each destination
+  probed first); refuses to copy across engine generations. Its tests: 20 pass, 1 skips until the shared clone
+  moves; each new safety test fails when its protection is removed. Run for real: a compile check against the
+  rebased clone left all 12 live engine files unchanged, and a full build + deploy + verify was aimed at the
+  rebased game copy (6 files, verified, the live install untouched).
+
 Still to do on it, in order:
 
-1. **`tools/build_memoria.py` for the new deploy** (gap 7), with its tests; `full_build.py` is the model for the
-   no-deploy half. The deploy half must copy upstream's deploy set, back up first, and verify after.
-   `test_s91_gates_exactly_the_two_sibling_afterbuild_targets` fails until then, on purpose: the wrapper still
-   looks for the gate `s91` carried, and the two change together.
+1. **A full-deploy tool for the FIRST move of an install.** `build_memoria.py` copies three DLLs and refuses an
+   install still on the old base, on purpose: that install also needs the new base's tables, scripts, shaders and
+   plugins (upstream's deploy list). `engine_root.py`'s plan already lays that set out for a game COPY; the live
+   install needs the same set with a full backup first. This is the tool the move itself runs.
 2. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
    `building-the-memoria-engine` skill and `ff9mapkit/docs/ENGINE.md` (the version-match and deploy paragraphs).
 3. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
