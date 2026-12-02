@@ -1,0 +1,214 @@
+"""Offline validation of Import Cast's LOOK half (add-on 0.9.36, R5c S6), the bpy-free part in ``castplan``: each look
+material's recipe (every drawn class, textured or not, both SUB kinds; ``keep`` for the grey kinds and for extras that
+name no look; a scale outside [0, 4] refused), the fade's keys and the objects they go on (a one-bone node's own MESH
+object; a two-bone node's MESH children, never its armature), and the scene plan -- ``look`` and ``gamma`` (THE GAMMA
+CAST: Non-Color only for a look cast written Raw) -- on every sidecar a 0.9.36 add-on reads, the casts 0.9.35 read
+giving 0.9.35's plan, key for key. Synthetic sidecars only; the bpy rebuild is exercised in Blender by
+``studies/summon-viewing-export/view_gates.py g5`` (BLENDER-P's look parts, THE v1 CHECK, BLENDER-R)."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))   # .../ff9mapkit/blender
+from ff9mapkit_blender import castplan   # noqa: E402
+from ff9mapkit_blender.vendor import summon_view_manifest as MAN   # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("_castplan_tests", HERE / "test_castplan.py")
+TC = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(TC)
+
+
+def _extras(texture="vram", blend="OPA", alpha=128, vscale=2.0, cut=0.0295, sub=None, **over):
+    """A look material's extras as the kit writes them (``look.PropLook.material``)."""
+    ex = {"ff9_look": 1, "ff9_texture": texture, "ff9_route": None, "ff9_blend": blend, "ff9_alpha": alpha,
+          "ff9_textured": texture in ("vram", "15bpp"), "ff9_raw": False, "ff9_vscale": vscale,
+          "ff9_alpha_cut": cut if texture == "vram" and blend == "OPA" else None, "ff9_sub": sub,
+          "ff9_colour_space": "gamma"}
+    ex.update(over)
+    return ex
+
+
+# ---------------------------------------------------------------------------------------------- material_recipe
+@pytest.mark.parametrize("texture, blend, alpha, vscale, sub, kind", [
+    ("vram", "OPA", 128, 2.0, None, "opa"),
+    ("none", "OPA", 128, 1.0039, None, "opa"),
+    ("vram", "ADD", 127, 1.992, None, "add"),
+    ("vram", "ADD", 63, 0.988, None, "add"),
+    ("vram", "ADD", 31, 0.486, None, "add"),
+    ("none", "ADD", 127, 0.996, None, "add"),
+    ("none", "ADD", 63, 0.494, None, "add"),
+    ("none", "ADD", 31, 0.243, None, "add"),
+    ("vram", "SUB", 127, 1.992, "first", "sub_hidden"),
+    ("vram", "SUB", 127, 1.992, "after", "sub_standin"),
+    ("none", "SUB", 127, 0.996, "first", "sub_hidden"),
+    ("none", "SUB", 127, 0.996, "after", "sub_standin")])
+def test_every_drawn_class_has_its_recipe(texture, blend, alpha, vscale, sub, kind):
+    r = castplan.material_recipe(_extras(texture, blend, alpha, vscale, sub=sub))
+    assert r["kind"] == kind and r["vscale"] == pytest.approx(vscale) and r["textured"] == (texture == "vram")
+    assert r["alpha_cut"] == (0.0295 if (texture, blend) == ("vram", "OPA") else None)
+    assert r["fade"] is False
+    assert castplan.material_recipe(_extras(texture, blend, alpha, vscale, sub=sub), fade=True)["fade"] is True
+
+
+def test_the_cutout_is_the_effects_threshold():
+    """THE CUTOUT: a textured OPA reads ``ff9_alpha_cut`` (0.0295, or 0.05 with col_threshold), never MASK's 0.5."""
+    assert castplan.material_recipe(_extras(cut=0.05))["alpha_cut"] == 0.05
+    for bad in (None, -0.1, 1.5, True, "0.03"):
+        with pytest.raises(ValueError, match="ff9_alpha_cut"):
+            castplan.material_recipe(_extras(cut=0.0295, ff9_alpha_cut=bad))
+
+
+@pytest.mark.parametrize("extras", [
+    _extras("unbound", ff9_blend=None, ff9_alpha=None, ff9_textured=None, ff9_vscale=None, ff9_placeholder=True),
+    _extras("15bpp", "ADD", 127, 1.992, ff9_route="GENERATED", ff9_placeholder=True),
+    _extras("15bpp", "OPA", 128, 2.0, ff9_route="BLUR", ff9_placeholder=True),
+    {},                                                          # R5b's grey placeholder: no look extras
+    {"ff9_placeholder": True},
+    _extras(ff9_look=0),
+    _extras(ff9_blend=None),                                     # a missing / unknown blend: the importer's graph
+    _extras(ff9_blend="MUL"),
+    {k: v for k, v in _extras().items() if k != "ff9_blend"}])
+def test_grey_and_unnamed_materials_keep_the_importers_graph(extras):
+    assert castplan.material_recipe(extras) == {"kind": "keep", "vscale": None, "textured": None, "alpha_cut": None,
+                                                "fade": False}
+
+
+@pytest.mark.parametrize("vscale", [-0.01, 4.0001, float("nan"), float("inf"), None, True, "2.0"])
+def test_a_scale_outside_0_4_is_refused(vscale):
+    with pytest.raises(ValueError, match="ff9_vscale"):
+        castplan.material_recipe(_extras(vscale=vscale), name="m")
+    assert castplan.material_recipe(_extras(vscale=4.0))["vscale"] == 4.0
+    assert castplan.material_recipe(_extras(vscale=0.0))["vscale"] == 0.0
+
+
+def test_a_look_material_that_contradicts_itself_is_refused():
+    with pytest.raises(ValueError, match="contradicts"):
+        castplan.material_recipe(_extras("vram", ff9_textured=False))
+    with pytest.raises(ValueError, match="contradicts"):
+        castplan.material_recipe(_extras("none", "ADD", 127, 0.996, ff9_textured=True))
+    with pytest.raises(ValueError, match="not a boolean"):
+        castplan.material_recipe(_extras(ff9_textured="yes"))
+    for sub in (None, "last", ""):                               # a SUB without its order (THE SUB LAW)
+        with pytest.raises(ValueError, match="ff9_sub"):
+            castplan.material_recipe(_extras("vram", "SUB", 127, 1.992, sub=sub))
+
+
+def test_the_recipe_kinds_are_the_ones_named():
+    assert set(castplan.RECIPE_KINDS) == {"opa", "add", "sub_hidden", "sub_standin", "keep"}
+
+
+# ---------------------------------------------------------------------------------------------- the fade
+def test_fade_keys_are_permille_over_1000():
+    assert castplan.fade_keys([[47, 1000], [52, 640], [60, 0], [61, 4000]]) == \
+        [(47, 1.0), (52, 0.64), (60, 0.0), (61, 4.0)]
+    assert castplan.fade_keys([]) == []
+
+
+def test_a_one_bone_nodes_fade_goes_on_its_own_mesh_object():
+    rows = [("ff9_prop_00840_00__ff9_view_only", "MESH", "ff9_cast_props"),
+            ("ff9_prop_00840_01__ff9_view_only", "MESH", "ff9_cast_props"),
+            ("ff9_cast_props", "EMPTY", None)]
+    assert castplan.fade_targets("ff9_prop_00840_00__ff9_view_only", rows) == ["ff9_prop_00840_00__ff9_view_only"]
+    # Blender's .001 rename taken (the newest)
+    rows.append(("ff9_prop_00840_00__ff9_view_only.001", "MESH", "ff9_cast_props"))
+    assert castplan.fade_targets("ff9_prop_00840_00__ff9_view_only", rows) == ["ff9_prop_00840_00__ff9_view_only.001"]
+    assert castplan.fade_targets("ff9_prop_99999_00__ff9_view_only", rows) == []
+
+
+def test_a_two_bone_nodes_fade_goes_on_its_mesh_children_never_the_armature():
+    """THE ARMATURE LAW: Blender 5.1 makes a multi-bone node an ARMATURE object; the mesh it skins is a MESH child
+    named after the family's MESH ('ff9_prop_%05x'), not after the node. Keying the armature would set a property no
+    shader reads."""
+    arm = "ff9_prop_00900_00__ff9_view_only"
+    rows = [(arm, "ARMATURE", "ff9_cast_props"), ("ff9_prop_00900", "MESH", arm),
+            ("ff9_prop_00900.001", "MESH", arm), ("bone_child_empty", "EMPTY", arm),
+            ("ff9_prop_00840_00__ff9_view_only", "MESH", "ff9_cast_props")]
+    got = castplan.fade_targets(arm, rows)
+    assert got == ["ff9_prop_00900", "ff9_prop_00900.001"] and arm not in got
+    assert castplan.fade_targets("ff9_cast_props", rows + [("ff9_cast_props", "EMPTY", None)]) == []
+
+
+# ---------------------------------------------------------------------------------------------- load_plan
+def _load_plan_0935(glb_path) -> dict:
+    """0.9.35's ``castplan.load_plan``, frozen here as it shipped (R5b): what a cast without a look must still give."""
+    side = castplan.sidecar_for(glb_path)
+    doc = MAN.loads(side.read_text(encoding="utf-8"))
+    return {
+        "effect": doc["effect"], "fps": int(doc["fps"]), "fps_base": 1.0,
+        "frame_start": doc["frame_start"], "frame_end": doc["frame_end"],
+        "resolution": tuple(doc["resolution"]),
+        "border": castplan.border_for(doc["resolution"], doc["visible_rows"]),
+        "camera_node": doc["camera_node"], "view_transform": doc["view_transform"],
+        "notes": list(doc["notes"]), "mesh_visibility": dict(doc.get("mesh_visibility") or {}),
+    }
+
+
+def _with_look(p: dict, **look) -> dict:
+    for k, v in look.items():
+        p["look"][k] = v
+    return p
+
+
+def test_a_look_sidecar_plans_the_look_and_the_gamma_cast(tmp_path):
+    props = TC._props(2, vram=3)
+    props["look"]["sub"] = {"faces_first": 2, "faces_after": 1, "minority": 0,
+                            "off_modal": {"face_draws": 536, "faces": 160, "first": 536, "after": 0}}
+    plan = castplan.load_plan(TC._sidecar(tmp_path, props=props, view_transform="Raw",
+                                          notes=["camera only: synthetic"]))
+    assert plan["gamma"] is True and plan["view_transform"] == "Raw"
+    lk = plan["look"]
+    assert lk["settings"] == props["look"]["settings"] and lk["fade"] == {}
+    assert lk["images"] == 1 and lk["frozen"] == [0, 3]
+    assert (lk["sub_first"], lk["sub_after"], lk["sub_off_modal"]) == (2, 1, 536)
+    # an untextured-only look is a gamma cast too (THE GAMMA CAST: a look material is vram OR none)
+    plan = castplan.load_plan(TC._sidecar(tmp_path, props=TC._props(2, none=2), view_transform="Raw"))
+    assert plan["gamma"] is True and plan["look"]["images"] == 0
+
+
+def test_an_all_grey_look_sidecar_is_standard_and_never_gamma(tmp_path):
+    """ef429: every face 15bpp -- the look is there (its grey kinds), but no look material: Standard, no Non-Color."""
+    props = TC._props(2)
+    props["look"]["faces"]["15bpp"] = 72
+    props["look"]["routes"] = {"GENERATED": 72}
+    plan = castplan.load_plan(TC._sidecar(tmp_path, props=props, view_transform="Standard"))
+    assert plan["gamma"] is False and plan["view_transform"] == "Standard" and plan["look"] is not None
+
+
+def test_fade_runs_reach_the_plan(tmp_path):
+    props = _with_look(TC._props(2, vram=3), fade={"ff9_prop_00840_00__ff9_view_only": [[2, 1000], [3, 500]]})
+    plan = castplan.load_plan(TC._sidecar(tmp_path, props=props, view_transform="Raw"))
+    assert plan["look"]["fade"] == {"ff9_prop_00840_00__ff9_view_only": [[2, 1000], [3, 500]]}
+
+
+@pytest.mark.parametrize("what", ["v1", "no_look", "no_props", "camera_only"])
+def test_every_cast_without_a_look_plans_as_0935_did(tmp_path, what):
+    """critique 3: a v1 (R5b) sidecar, a ``--no-look`` one (the kit's v1 block, byte for byte R5b's), one without props
+    and a camera-only one give 0.9.35's plan key for key and value for value, plus ``look`` None and ``gamma`` False --
+    so Import Cast leaves every image and material as 0.9.35 did."""
+    kw = {"v1": {"props": TC._props(1)}, "no_look": {"props": TC._props(1), "notes": ["--no-look"]},
+          "no_props": {}, "camera_only": {"notes": ["camera only: an older capture"]}}[what]
+    glb = TC._sidecar(tmp_path, **kw)
+    plan = castplan.load_plan(glb)
+    old = _load_plan_0935(glb)
+    assert {k: v for k, v in plan.items() if k not in ("look", "gamma")} == old
+    assert set(plan) == set(old) | {"look", "gamma"}
+    assert plan["look"] is None and plan["gamma"] is False and plan["view_transform"] == "Standard"
+
+
+def test_a_v2_sidecar_written_raw_without_a_look_material_is_refused_before_any_plan(tmp_path):
+    """The gamma key trusts view_transform because the validator holds it to THE GAMMA CAST."""
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        TC._sidecar(tmp_path, props=TC._props(2), view_transform="Raw")
+    glb = TC._sidecar(tmp_path, props=TC._props(2, vram=3), view_transform="Raw")
+    doc = json.loads(castplan.sidecar_for(glb).read_text(encoding="utf-8"))
+    doc["view_transform"] = "Standard"
+    castplan.sidecar_for(glb).write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        castplan.load_plan(glb)

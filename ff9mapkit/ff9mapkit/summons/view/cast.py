@@ -6,7 +6,7 @@ r"""``summon-view``'s two halves: CAPTURE a stock summon through the user's own 
   container, plugin build, roll and caster is reused.
 * :func:`export_cast` -- any OS, no DLL: read a capture and write ``<run>_cast.glb`` + ``<run>_cast.view.json``
   -- the camera, the creature, and the props wherever the capture holds the prop tables (``props.py``), with
-  their LOOK on request (``look.py``: their pages, uv, colours and drawn classes; ``--no-look`` R5b's grey props).
+  their LOOK (``look.py``: their pages, uv, colours and drawn classes; ``--no-look`` writes R5b's grey props).
 
 Everything written is derived from a stock container, so every path goes through
 ``summons.export.assert_local_only`` (never the repo, a mod folder or the install). The default folder is
@@ -224,13 +224,13 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: 
     ``with_polys`` heads that emitted polygons), the ``unidentified`` heads and the sidecar's ``disclosures``
     count.
 
-    ``look`` (R5c, ``look.py``): True writes the props' LOOK -- their pages, uv, stored colours and drawn classes
-    (``look.plan`` -> ``PropLook`` through ``props.attach``), the sidecar's props version 2 with its ``look`` block
-    and the look's disclosures (``props.manifest_block``; ``manifest.validate`` checks them) and THE GAMMA CAST's
-    view transform ("Raw" only with at least one look material, which the validator holds); False (``--no-look``)
-    and None (the default until R5c S6 turns it on) write R5b's grey props, byte for byte. A look refusal -- the
-    plan's, or the look's half of ``attach`` -- is a :class:`CastError` naming ``--no-look``. The result's ``look``
-    is None or :func:`look_summary`'s."""
+    ``look`` (R5c, ``look.py``): None (the default: on wherever props are written) or True writes the props' LOOK --
+    their pages, uv, stored colours and drawn classes (``look.plan`` -> ``PropLook`` through ``props.attach``), the
+    sidecar's props version 2 with its ``look`` block and the look's disclosures (``props.manifest_block``;
+    ``manifest.validate`` checks them) and THE GAMMA CAST's view transform ("Raw" only with at least one look material,
+    which the validator holds; Import Cast 0.9.36 then marks the images Non-Color); False (``--no-look``) writes R5b's
+    grey props, byte for byte. A look refusal -- the plan's, or the look's half of ``attach`` -- is a
+    :class:`CastError` naming ``--no-look``. The result's ``look`` is None or :func:`look_summary`'s."""
     cap_path = Path(capture_path)
     try:
         cap = CAP.read(cap_path)
@@ -268,7 +268,7 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: 
         except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:
             raise CastError("the capture's props could not be placed: %s -- export without props to write the "
                             "rest" % e) from e
-        if look:                                       # R5c: the props' look (None: off until S6; False: --no-look)
+        if look is not False:                          # R5c: the props' look (None / True: on; False: --no-look)
             try:
                 plan = L.plan(cap, pl, trs, frames, effect=cap.effect)
             except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:

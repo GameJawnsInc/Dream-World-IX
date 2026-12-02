@@ -859,13 +859,18 @@ def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
     assert names == [GLB.CAMERA_NODE, P.ROOT_NODE] + ["ff9_prop_%05x_%02d" % (_w.bases[0], k) for k in (0, 1)]
     assert gltf["scenes"][0]["nodes"] == [0, 1] and "skins" not in gltf
     side = MAN.loads(res["view"].read_text(encoding="utf-8"))
-    assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION
+    # R5c S6: the export's default writes the props' LOOK (props version 2); --no-look (look=False) R5b's version 1
+    assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION_LOOK
     assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"], gltf["nodes"][3]["name"]]
     assert res["props"] == {"nodes": 2, "families": 1, "written": 3, "identified": 3, "heads": 3, "with_polys": 3,
                             "unidentified": 0, "disclosures": len(side["props"]["disclosures"])}
-    assert res["props"]["disclosures"] >= 3                 # the placeholder look, MIRRORED, flattened
+    assert res["props"]["disclosures"] >= 3                 # the grey faces, MIRRORED, flattened
     assert res["creature"] is None and any("camera only" in n for n in res["notes"])
     assert not any(n.startswith("no props") for n in res["notes"])
+    grey = CAST.export_cast(CAP.write(cap, tmp_path / "nl" / "ef999_r0_player.ff9cast"), look=False)
+    side = MAN.loads(grey["view"].read_text(encoding="utf-8"))
+    assert side["props"]["version"] == P.PROPS_VERSION and "look" not in side["props"] and grey["look"] is None
+    assert side["props"]["disclosures"][0] == P.PLACEHOLDER_LINE    # the placeholder look, MIRRORED, flattened
 
 
 def test_an_export_without_the_prop_tables_says_how_to_get_them_and_props_false_skips_them(tmp_path):

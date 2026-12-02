@@ -2819,7 +2819,7 @@ def _summon_look_text(lk, asked) -> str:
     if not lk:
         if asked is False:
             return "off (--no-look): R5b's grey placeholder props"
-        return "off -- grey placeholder props (--look writes their textures)"
+        return "off -- grey placeholder props"
     fro, tot = lk["frozen"]
     f = lk["faces"]
     grey = []
@@ -2837,7 +2837,7 @@ def _summon_look_text(lk, asked) -> str:
 def _cmd_summon_view(args: argparse.Namespace) -> int:
     """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb -- the camera,
     the creature and (unless --no-props) the props, with one props line and one look line after the export
-    (--look writes the props' textures; --no-look R5b's grey props).
+    (the props' textures by default; --no-look R5b's grey props).
     VIEWING ONLY and LOCAL-ONLY (studies/summon-viewing-export/PLAN.md; summons/view/cast.py)."""
     from pathlib import Path
 
@@ -2854,9 +2854,9 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
     # the props are recorded and written unless --no-props; whether the plugin build CAN record them stays
     # capture_effect's decision alone (cast.props_pinned: it downgrades, with a note) -- never re-decided here
     props = not getattr(args, "no_props", False)
-    # the props' LOOK (R5c): --no-look writes R5b's grey props byte for byte; --look turns it on until R5c S6 makes
-    # it the default (None: export_cast's own default)
-    look = False if getattr(args, "no_look", False) else True if getattr(args, "look", False) else None
+    # the props' LOOK (R5c): on by default (None: export_cast's own default); --no-look writes R5b's grey props byte
+    # for byte
+    look = False if getattr(args, "no_look", False) else None
     try:
         if action in ("capture", "make"):
             if args.ef is None:
@@ -10457,12 +10457,10 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--no-props", dest="no_props", action="store_true",
                     help="leave the effect's props out: make/capture record the camera and the creature only, "
                          "export writes no props (by default a capture records them and an export places them)")
-    svl = sv.add_mutually_exclusive_group()
-    svl.add_argument("--no-look", dest="no_look", action="store_true",
-                     help="write the props as grey placeholders, exactly as before textures (the cast R5b wrote)")
-    svl.add_argument("--look", dest="look", action="store_true",
-                     help="write the props' look: their texture pages, uv, colours and blend classes as the game "
-                          "drew them (off by default until the add-on that imports it ships)")
+    sv.add_argument("--no-look", dest="no_look", action="store_true",
+                    help="write the props as grey placeholders, exactly as before textures (by default they carry "
+                         "their look: texture pages, uv, colours and blend classes as the game drew them -- Import "
+                         "Cast 0.9.36 shows it)")
     sv.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
     sv.set_defaults(func=_cmd_summon_view)
 

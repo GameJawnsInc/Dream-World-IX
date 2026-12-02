@@ -378,8 +378,12 @@ def _view_gates():
 
 def _report(pay) -> dict:
     """A whole Blender report: G2's camera, G3's creature, S7's props -- every part as it should read."""
+    VG = _view_gates()
+    ver = [int(x) for x in VG._build_addon().VERSION.split(".")]
     return {"addon": {"fps": 15, "frame_range": [1, 6], "camera": "ff9_cast_camera", "camera_det": 1.0,
-                      "keys": {"keys": 10, "non_integer_frames": 0, "interpolations": ["CONSTANT"]}, "lens_keys": 6},
+                      "keys": {"keys": 10, "non_integer_frames": 0, "interpolations": ["CONSTANT"]}, "lens_keys": 6,
+                      # R5c S6: the add-on Blender imported -- THE BUILD (its version, a file under its folder)
+                      "version": ver, "file": str(Path(VG.ADDON_DIR) / "ff9mapkit_blender" / "__init__.py")},
             "projection": {"points": 30, "median": 0.1, "p99": 0.2, "max": 0.2},
             "plain_import": {"fps": 24, "frame_range": [1, 250], "keys": {"non_integer_frames": 3}},
             "creature": {"meshes": {"m": {"skipped_hidden": 0, "skipped_scale0": 0, "frames": 6}}, "worst": 0.001,
@@ -449,7 +453,7 @@ def _look_ctl(passed=True, drifted=False):
     """A LOOK_CONTROL record (R5c, ``view_gates._look_control``): the grey cast failed the look parts as it must
     (``passed``); ``drifted``: its parts as they must be, but THE INSTRUMENT under its pin -- the gate itself FAILS."""
     gate = {"ok": not drifted, "na": False, "problems": ["instrument"] if drifted else [], "parts_ok": passed}
-    return lambda ef, p, cap, GL: {"ef": ef, "passed": passed and not drifted,
+    return lambda ef, p, cap, GL, **_kw: {"ef": ef, "passed": passed and not drifted,
                                    "not_failed": [] if passed else ["G5f"],
                                    "not_passed": ["instrument"] if drifted else [], "parts": {}, "gate": gate,
                                    "seconds": 0.0}
@@ -502,6 +506,13 @@ def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control
     monkeypatch.setattr(VG, "_g5_blender_print", lambda ef, bl, _GP: (True, {"verdict": {"polygons": True}}))
     monkeypatch.setattr(VG, "_blender_summary", lambda rec: "")
     monkeypatch.setattr(VG, "_look_control", look_control)
+    # R5c S6: the Blender runs import THE BUILD; each effect's --no-look re-export (LOOK_CONTROL's grey cast, G5d-b's
+    # carry, THE v1 CHECK's cast); BLENDER-P look's run rules and BLENDER-R -- faked: none of them reads a fake cast
+    monkeypatch.setattr(VG, "use_built_addon", lambda work: (tmp_path / "addon", "0.9.36"))
+    from ff9mapkit.summons.view import cast as CAST
+    monkeypatch.setattr(CAST, "export_cast", lambda path, **kw: {"glb": Path(kw["out"]) / "nolook_cast.glb"})
+    monkeypatch.setattr(VG, "_look_blender_run", lambda rows, recs, todo, v1, BL: (True, False))
+    monkeypatch.setattr(VG, "blender_r", lambda work: {"ok": True, "na": False})
 
     def blender_control(ef, p, cap, _GP):
         ctl_calls.append(ef)
@@ -562,7 +573,7 @@ def _ctl(failed, ran=True):
 
 @pytest.mark.parametrize("look_control, code", [(_look_ctl(True), 0), (_look_ctl(False), 1),
                                                 (_look_ctl(True, drifted=True), 1),
-                                                (lambda ef, p, cap, GL: None, 2)])
+                                                (lambda ef, p, cap, GL, **_kw: None, 2)])
 def test_look_control_runs_once_per_run_and_must_fail_the_look_parts(look_control, code, monkeypatch, tmp_path,
                                                                       capsys):
     """R5c's LOOK_CONTROL: once, on the run's first effect with a grey cast and a non-empty look population; the grey
@@ -571,9 +582,9 @@ def test_look_control_runs_once_per_run_and_must_fail_the_look_parts(look_contro
     effect -- is n/a (exit 2)."""
     seen = []
 
-    def lc(ef, p, cap, GL):
+    def lc(ef, p, cap, GL, **kw):
         seen.append(ef)
-        return look_control(ef, p, cap, GL)
+        return look_control(ef, p, cap, GL, **kw)
     VG, _calls, _ctl_calls = _fake_run(monkeypatch, tmp_path, look_control=lc)
     assert VG.g5([381, 38, 227], blender=False) == code
     assert seen == ([38, 227, 381] if code == 2 else [38])
@@ -664,10 +675,13 @@ def test_g5_blender_imports_the_file_named_and_judges_it_with_the_written_casts_
     monkeypatch.setattr(VG, "_camera_probes", lambda cap, frames: [])
     got = {}
 
-    def run_blender(r, _blender, _script, _addon, work, *, probes=None, props=None, creature=None, timeout=1800):
-        got.update(glb=r["glb"], props=props, work=work, creature=creature)
+    def run_blender(r, _blender, _script, _addon, work, *, probes=None, props=None, creature=None, look=None,
+                    timeout=1800):
+        got.update(glb=r["glb"], props=props, work=work, creature=creature, look=look, addon=_addon)
         return {"ok": 1}
     monkeypatch.setattr(GC, "run_blender", run_blender)
+    import blender_look as BL
+    monkeypatch.setattr(BL, "payload", lambda glb, view, work: {"look_of": glb, "view": view})
     view = tmp_path / "cast.view.json"
     view.write_text("{}", encoding="utf-8")
     p, cap = {"glb": "written.glb", "view": str(view)}, types.SimpleNamespace(container=b"", bone_count=4)
@@ -675,6 +689,8 @@ def test_g5_blender_imports_the_file_named_and_judges_it_with_the_written_casts_
     assert read == ["written.glb"] and got["glb"] == str(tmp_path / "mutated.glb") and got["work"] == tmp_path / "ctl"
     assert isinstance(got["props"]["expect"]["of"], Written) and bl["span"] == 7.0 and bl["keys"] == 3
     assert got["creature"] is None and bl["creature"] and bl["capture_creature"]      # the creature's own payload
+    # R5c S6: the look payload is the WRITTEN cast's too, and Blender imports the add-on THE BUILD extracted
+    assert got["look"] == {"look_of": "written.glb", "view": str(view)} == bl["look"] and got["addon"] == VG.ADDON_DIR
     VG._g5_blender(227, p, cap, fake)
     assert read[-1] == "written.glb" == got["glb"] and got["work"] == tmp_path / "ef227" / "blender"
     # a camera-only cast (ef429): no creature read from the container -- the NO_CREATURE payload instead

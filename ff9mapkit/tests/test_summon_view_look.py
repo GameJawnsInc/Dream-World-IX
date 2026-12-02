@@ -25,7 +25,8 @@ again here, a VRAM log of synthetic pages):
 * item 10, the frozen counts;
 * item 15, the mutation sweep: copies of ``look.py`` with one rule broken, each caught by the check named for it.
 
-R5c S4, THE GLB: items 8 (THE FIRST-KEY LAW), 9 (the glb read back) and 12 (the CLI, ``--no-look``).
+R5c S4, THE GLB: items 8 (THE FIRST-KEY LAW), 9 (the glb read back) and 12 (the CLI, ``--no-look``; from S6 the
+look is the export's default and S4's temporary ``--look`` is gone).
 
 R5c S5, THE SIDECAR (item 11): props v1 and v2 validate; v2 requires its look and ``draws.with_polys`` / ``written`` /
 ``off_keys``; a newer props or look version says "update the add-on", a v1 block holding a look is refused; every
@@ -1735,14 +1736,22 @@ def test_no_look_writes_r5bs_bytes_and_says_so(tmp_path, no_install, capsys):
     stem = tmp_path / "o" / "ef211_r0_player_cast"
     assert {"glb": _sha(stem.with_suffix(".glb")), "view": _sha(stem.with_name(stem.name + ".view.json"))} == CLI_PINS
     assert "  look: off (--no-look): R5b's grey placeholder props" in out.splitlines()
+    # R5c S6: the look is the DEFAULT -- the export without a flag is the look cast, byte for byte the one
+    # ``export_cast(look=True)`` writes, never R5b's
     rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "d")])
-    assert rc == 0 and _sha(tmp_path / "d" / "ef211_r0_player_cast.glb") == CLI_PINS["glb"], \
-        "the default stays off until R5c S6"
+    assert rc == 0 and _sha(tmp_path / "d" / "ef211_r0_player_cast.glb") != CLI_PINS["glb"]
+    CAST.export_cast(path, out=tmp_path / "t", look=True)
+    for name in ("ef211_r0_player_cast.glb", "ef211_r0_player_cast.view.json"):
+        assert _sha(tmp_path / "d" / name) == _sha(tmp_path / "t" / name)
+    side = json.loads((tmp_path / "d" / "ef211_r0_player_cast.view.json").read_text(encoding="utf-8"))
+    assert side["props"]["version"] == 2 and side["view_transform"] == "Raw"
+    res = CAST.export_cast(path, out=tmp_path / "n")                   # the API's default too
+    assert res["look"] is not None and _sha(res["glb"]) == _sha(tmp_path / "t" / "ef211_r0_player_cast.glb")
 
 
 def test_the_look_line_prints_what_the_export_wrote(tmp_path, no_install, capsys):
     path = _cli_capture(tmp_path)
-    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o"), "--look"])
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o")])
     out = capsys.readouterr().out
     assert rc == 0
     (line,) = [ln for ln in out.splitlines() if ln.startswith("  look: ")]
@@ -1757,8 +1766,9 @@ def test_the_look_line_prints_what_the_export_wrote(tmp_path, no_install, capsys
     g, _blob = _gltf_io.read_glb(tmp_path / "o" / "ef211_r0_player_cast.glb")
     assert sum(1 for m in g["materials"] if m["extras"].get("ff9_look") == 1) == 2
     assert cli.build_parser().parse_args(["summon-view", "make", "--no-look"]).no_look is True
-    with pytest.raises(SystemExit):
-        cli.build_parser().parse_args(["summon-view", "export", "--look", "--no-look"])
+    assert cli.build_parser().parse_args(["summon-view", "make"]).no_look is False
+    with pytest.raises(SystemExit):                                     # S4's temporary --look is gone (S6)
+        cli.build_parser().parse_args(["summon-view", "export", "--look"])
 
 
 def test_a_look_refusal_names_no_look(tmp_path, no_install, monkeypatch):
@@ -1770,6 +1780,8 @@ def test_a_look_refusal_names_no_look(tmp_path, no_install, monkeypatch):
         m.setattr(L, "plan", refused)
         with pytest.raises(CAST.CastError, match="a refused plan -- export with --no-look"):
             CAST.export_cast(path, out=tmp_path / "a", look=True)
+        with pytest.raises(CAST.CastError, match="a refused plan -- export with --no-look"):
+            CAST.export_cast(path, out=tmp_path / "a")                  # the default plans the look (S6)
         CAST.export_cast(path, out=tmp_path / "b", look=False)          # --no-look never plans
 
     def material(self, key):
@@ -1792,7 +1804,7 @@ def test_a_cli_look_refusal_exits_1_naming_no_look(tmp_path, no_install, monkeyp
     def begin(self, gltf, buf):
         raise L.LookError("no pages")
     monkeypatch.setattr(L.PropLook, "begin", begin)
-    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o"), "--look"])
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o")])
     err = capsys.readouterr().err
     assert rc == 1 and "no pages -- export with --no-look for R5b's grey props, or --no-props" in err
 
