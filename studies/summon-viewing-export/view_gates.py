@@ -827,7 +827,8 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     m = [v for v in c["meshes"].values() if isinstance(v, dict)]
     if not bl.get("creature", True):
         print(f"     creature none written (camera only; the capture holds {'one' if bl.get('capture_creature') else 'none'}"
-              f"): Blender made armatures {c.get('armatures')}, {c['vertices']} creature vertices  {'ok' if g3 else 'FAIL'}")
+              f"): Blender made armatures {c.get('armatures')}, other meshes {c.get('other_meshes')}  "
+              f"{'ok' if g3 else 'FAIL'}")
     else:
         print(f"     creature armature {c.get('armature')} (of {c.get('armatures')}); {c['vertices']} vertices "
               f"({c['unmatched']} unmatched), worst {100 * c['worst'] / bl['span']:.4f}% of the rest span (need <= "
