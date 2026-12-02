@@ -198,6 +198,26 @@ def test_key_counts_off_names_a_resampled_a_missing_and_an_extra_channel():
                                     "hide_viewport": [1]}, comps) == ["hide_viewport", "rotation_quaternion"]
 
 
+def test_a_key_on_an_integer_frame_reads_integer_whatever_float32_does_to_its_time():
+    """THE KEY-TIME TOLERANCE: a key's time is written as float32 seconds (f / 15) and Blender keeps its frame as
+    float32. Past frame 1920 (128 s) the round trip lands integer keys more than 1e-4 frames off, so the fixed bar
+    would fail a faithful cast that long; the tolerance follows float32's step at the key's time and still calls a key
+    a hundredth of a frame off, off -- at frame 25 and at frame 2500."""
+    fps = 15
+
+    def through_float32(f: int) -> float:
+        t = np.float32(f / fps)                                     # the written time (a glTF float32)
+        return float(np.float32(float(t) * fps))                    # Blender's float32 key frame
+    got = [through_float32(f) for f in range(6000)]
+    fixed = [f for f, x in enumerate(got) if abs(x - round(x)) > 1e-4]
+    assert fixed and min(fixed) >= 1920                             # the fixed bar's false red, past 128 s only
+    assert not any(BP.off_integer(x, fps) for x in got)
+    assert BP.key_frame_tol(25.0, fps) == BP.KEY_FRAME_TOL < BP.key_frame_tol(2500.0, fps) < 0.01
+    for f in (25, 2500, 5999):
+        assert BP.off_integer(f + 0.01, fps) and BP.off_integer(f - 0.5, fps) and not BP.off_integer(float(f), fps)
+    assert sum(BP.off_integer(f / 15 * 24, 24) for f in range(1, 31)) == 24      # the plain import's 24 fps: off
+
+
 def test_weights_read_is_one_hot_on_the_written_target_or_the_base():
     assert BP.weights_read([0, 1, 0], 1) == (True, True)
     assert BP.weights_read([0, 0, 0], -1) == (True, True)
@@ -326,6 +346,8 @@ def test_morph_weights_need_their_shape_keys_and_a_cast_without_none(exploded, p
 
 # ================================================================ run_blender and view_gates
 def test_run_blender_passes_the_props_payload_after_the_creatures(tmp_path, monkeypatch):
+    import types
+
     import gate_creature as GC
     seen = []
 
@@ -334,7 +356,10 @@ def test_run_blender_passes_the_props_payload_after_the_creatures(tmp_path, monk
         rest = argv[argv.index("--") + 1:]
         Path(rest[2]).write_text(json.dumps({"ok": len(rest)}), encoding="utf-8")
         return subprocess.CompletedProcess(argv, 0, "out", "")
-    monkeypatch.setattr(GC.subprocess, "run", fake)
+    # the NAME in the module under test, never the stdlib's attribute (process-wide: memory
+    # project-ff9-global-module-monkeypatch)
+    monkeypatch.setattr(GC, "subprocess", types.SimpleNamespace(run=fake))
+    assert subprocess.run is not fake
     monkeypatch.setattr(GC, "blender_payload", lambda r: {"meshes": {}})
     r = {"glb": str(tmp_path / "x.glb")}
     assert GC.run_blender(r, "blender", "check.py", "addon", tmp_path / "a") == {"ok": 5}
@@ -380,12 +405,229 @@ def test_view_gates_prints_the_blender_verdict_and_fails_any_part(exploded, caps
     assert "Blender ok" in VG._blender_summary(rec | {"verdict": {k: True for k in rec["verdict"]}})
 
 
+def test_a_camera_only_cast_passes_blender_when_blender_makes_no_creature_of_it(exploded, capsys):
+    """A cast that writes no creature (ef429, camera only) from a capture holding none: the creature part passes when
+    Blender made no armature and no creature mesh -- one it invents fails, and so does a capture that held one."""
+    VG = _view_gates()
+    _pl, _pw, pay = exploded
+    none = {"meshes": {}, "worst": 0.0, "unmatched": 0, "vertices": 0, "hide": {}, "armature": None, "armatures": []}
+    rep = dict(_report(pay), creature=none)
+    bl = {"report": rep, "expect": pay["expect"], "span": 1.0, "view": (1, 6), "keys": 6, "payload_s": 0,
+          "blender_s": 0, "creature": False, "capture_creature": False}
+    good, rec = VG._g5_blender_print(429, bl, GP)
+    assert good and rec["verdict"]["creature"] and rec["creature_worst"] is None
+    assert "creature none written" in capsys.readouterr().out
+    assert VG._blender_parts(dict(bl, report=_set(rep, ("creature", "armatures"), ["ff9_cast_flight"])))[
+        "creature"] is False
+    assert VG._blender_parts(dict(bl, capture_creature=True))["creature"] is False
+    assert VG._blender_parts(dict(bl, report=_set(rep, ("creature", "vertices"), 3)))["creature"] is False
+
+
 def test_the_mutation_fill_names_what_the_run_left_unexercised():
     VG = _view_gates()
     every = {"mutation " + k for k in GP.MUTATIONS}
     assert VG._fill(every, GP) == []
     assert VG._fill(every - {"mutation mirror_unwound"}, GP) == ["mirror_unwound"]
     assert VG._fill(set(), GP) == list(GP.MUTATIONS)
+    assert VG._schedule([381, 38, 211, 227], (227, 38, 186)) == [38, 227, 381, 211]
+
+
+# ---------------------------------------------------------------- g5 end to end, on fakes (no capture, no Blender)
+#: where each mutation applies in the fakes: everything on the three mutation effects but mirror_unwound (ef227 and
+#: ef038 draw no mirrored node), mirror_unwound on Ark alone
+_APPLIES = {227: set(GP.MUTATIONS) - {"mirror_unwound"}, 38: set(GP.MUTATIONS) - {"mirror_unwound"},
+            186: set(GP.MUTATIONS) - {"mirror_unwound"}, 381: {"mirror_unwound"}}
+
+
+def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control=None):
+    """``view_gates.g5`` over fakes: ``gate_props`` (R5a's reads and ``props_one``) answers from tables, every R5b
+    gate passes and every control fails as it must (``_r5b`` faked), and -- ``blender`` -- every Blender import
+    passes; ``control(ef)`` is BLENDER-P's control record there. -> (the calls to ``props_one`` in order, the
+    control's calls)."""
+    VG = _view_gates()
+    import types
+    calls, ctl_calls = [], []
+
+    def one(ef, _game, _cache, _recapture):
+        return {"ef": ef, "reused": True, "path": tmp_path / f"ef{ef}.ff9cast", "cap": None,
+                "g5a": {"n": 1, "inside": 1, "unknown": 0, "no_start_rows": 0, "halves": 2, "ctl_in": 0, "ctl_n": 1},
+                "g5b": {"rows": 1, "equal": 1, "moves": 0, "ctl_differs": 0, "first_move_row": None},
+                "geom_join": {"records": 1}, "measure": dict.fromkeys(
+                    ("seconds", "bytes", "rows", "prims", "gap_bytes", "effslot_rows", "max_active", "m_in_arena",
+                     "uploads", "upload_bytes", "view_moved_in_tick"), 0) | {"slots_with_geom": 1, "views": 1,
+                                                                             "vram_ops": {}}}
+
+    def props_one(ef, _path, _cap, *, mutations=False):
+        kinds = GP.MUTATIONS if mutations is True else tuple(mutations or ())
+        calls.append((ef, "all" if mutations is True else kinds))
+        z = {"draws": 1, "hit": 0, "faces": 1, "aliased": 0}
+        return {"ef": ef, "glb": str(tmp_path / f"ef{ef}.glb"), "map": {"nodes": 2, "refused": []},
+                "ctl": {"nudge": 0.0, "nudge_aliased": 0.0, "nudge_n": 1, "stale": 0.0, "stale_n": 1,
+                        "v_stale": (0, 1), "retired": z, "retired_last": z, "wrong": (0, 1)},
+                "mutations": {k: ({"failed": ["o"]} if k in applies.get(ef, ()) else None) for k in kinds} or None,
+                "p1": 1.0, "p2": 1.0, "div1": 0.0, "fold": 0.0, "k_min": 1.0, "o": 1.0, "o_mirrored": (0, 0),
+                "v_worst": 0.0, "e_deficit": 0, "e_key_max": 0, "e_c": {"rate": 1.0}, "e_x_ctl": {"double": 1},
+                "seconds": 0.0}
+    fake = types.SimpleNamespace(one=one, props_one=props_one, NoCapture=GP.NoCapture, G5A_CTL_MAX=GP.G5A_CTL_MAX,
+                                 MUTATIONS=GP.MUTATIONS, MUTATION_EFFECTS=GP.MUTATION_EFFECTS, R5B_OUT=tmp_path / "r5b",
+                                 G5E_X_CONTROL=GP.G5E_X_CONTROL, ALIAS_MAX=GP.ALIAS_MAX)
+    monkeypatch.setitem(sys.modules, "gate_props", fake)
+    monkeypatch.setattr(VG, "GAME", tmp_path)
+    monkeypatch.setattr(VG, "G2_OUT", tmp_path)
+    monkeypatch.setattr(VG, "_r5b", lambda ef, p, _GP: (True, False))
+    exe = tmp_path / "blender.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setattr(VG, "BLENDER", exe)
+    monkeypatch.setattr(VG, "_g5_blender", lambda ef, p, cap, _GP, **_kw: {"ef": ef})
+    monkeypatch.setattr(VG, "_g5_blender_print", lambda ef, bl, _GP: (True, {"verdict": {"polygons": True}}))
+    monkeypatch.setattr(VG, "_blender_summary", lambda rec: "")
+
+    def blender_control(ef, p, cap, _GP):
+        ctl_calls.append(ef)
+        return control(ef)
+    monkeypatch.setattr(VG, "_blender_control", blender_control)
+    return VG, calls, ctl_calls
+
+
+@pytest.mark.parametrize("order", [[381, 38, 227], [38, 227, 381], [227, 381, 38]])
+def test_the_mutation_fill_is_order_free(order, monkeypatch, tmp_path, capsys):
+    """THE MUTATION FILL, ORDER-FREE (S7's ran only after the run's last mutation effect: ``--ef 381,38,227`` exited
+    2): the mutation effects are gated first, so ``mirror_unwound`` -- n/a on ef038 and ef227 -- runs on Ark wherever
+    ``--ef`` lists it, and the run passes; the summary keeps the order given."""
+    VG, calls, _ctl = _fake_run(monkeypatch, tmp_path)
+    assert VG.g5(order, blender=False) == 0
+    assert calls == [(38, "all"), (227, "all"), (381, ("mirror_unwound",))] if order[0] != 227 else \
+        calls == [(227, "all"), (38, "all"), (381, ("mirror_unwound",))]
+    out = capsys.readouterr().out
+    summary = out[out.index("G5 R5b summary"):]
+    assert [int(line.split()[0][2:]) for line in summary.splitlines()[1:] if line.startswith("   ef")] == order
+    assert "every control exercised" in out
+
+
+def test_a_run_without_mutation_effects_fills_nothing(monkeypatch, tmp_path):
+    """No mutation effect in the run (``--mutations ''``, or none listed): no mutation runs anywhere, and none is owed."""
+    VG, calls, _ctl = _fake_run(monkeypatch, tmp_path)
+    assert VG.g5([381, 38], mutations=[], blender=False) == 0
+    assert calls == [(381, ()), (38, ())]
+
+
+def test_a_mutation_no_effect_of_the_run_applies_is_still_n_a(monkeypatch, tmp_path, capsys):
+    VG, calls, _ctl = _fake_run(monkeypatch, tmp_path, applies={k: v for k, v in _APPLIES.items() if k != 381})
+    assert VG.g5([381, 38, 227], blender=False) == 2
+    assert calls[-1] == (381, ("mirror_unwound",))
+    out = capsys.readouterr().out
+    assert "never exercised in this run (n/a" in out and out.count("mutation mirror_unwound") == 1
+
+
+def _ctl(failed, ran=True):
+    return lambda ef: {"ef": ef, "kind": "reversed_indices", "part": "polygons", "ran": ran, "failed": failed,
+                       "seconds": 1.0}
+
+
+@pytest.mark.parametrize("control, code", [(_ctl(["polygons", "world"]), 0), (_ctl([]), 1), (_ctl(["world"]), 1),
+                                           (_ctl([], ran=False), 2)])
+def test_blender_ps_control_runs_once_per_run_and_must_fail_its_part(control, code, monkeypatch, tmp_path, capsys):
+    """BLENDER-P's per-run CONTROL: once, on the first effect Blender checks with props (the run's first in
+    ``_schedule``'s order); failing the polygons passes the run, a control that passes them fails it (exit 1), and one
+    that never ran is n/a (exit 2) -- tried again on each later effect until it runs."""
+    VG, _calls, ctl_calls = _fake_run(monkeypatch, tmp_path, control=control)
+    assert VG.g5([381, 38, 227]) == code
+    assert ctl_calls == ([38, 227, 381] if code == 2 else [38])
+    out = capsys.readouterr().out
+    assert "G5 BLENDER-P  control" in out
+    assert json.loads((tmp_path / "r5b" / "g5_props.json").read_text())["blender_control"] == (
+        None if code == 2 else control(38))
+
+
+def test_blender_ps_control_judges_the_mutated_import_against_the_faithful_payload(exploded, monkeypatch, tmp_path):
+    """``_blender_control``: the cast mutated (every prop triangle wound the other way), its faithful sidecar beside it,
+    is imported and judged with the FAITHFUL file's payload -- Blender reading it back reversed fails the polygons, caught; a report reading as
+    faithful passes them, NOT caught; no mutation, or no report, is n/a."""
+    VG = _view_gates()
+    _pl, _pw, pay = exploded
+    seen = {}
+
+    def mutate(glb, kind, out, cap=None):
+        seen["mutate"] = (glb, kind)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"mutated")
+        return out
+
+    def g5_blender(ef, p, cap, _GP, *, glb=None, work=None):
+        seen["import"] = (glb, p["glb"], work)
+        return {"report": seen["report"], "expect": pay["expect"], "span": 10.0, "view": (1, 6), "keys": 6}
+    monkeypatch.setattr(GP, "mutate", mutate)
+    monkeypatch.setattr(GP, "R5B_OUT", tmp_path)
+    monkeypatch.setattr(VG, "_g5_blender", g5_blender)
+    view = tmp_path / "faithful.view.json"
+    view.write_text('{"sidecar": "faithful"}', encoding="utf-8")
+    p = {"glb": "faithful.glb", "view": str(view)}
+    rep = _report(pay)
+    n = pay["expect"]["triangles"]
+    seen["report"] = _set(rep, ("props_check", "polygons"), dict(rep["props_check"]["polygons"], kept=0, reversed=n))
+    rec = VG._blender_control(227, p, None, GP)
+    assert seen["mutate"] == ("faithful.glb", "reversed_indices") and seen["import"][1] == "faithful.glb"
+    assert seen["import"][0] == tmp_path / "ef227" / "blender_control" / "reversed_indices.glb"
+    # Import Cast refuses a .glb without its sidecar beside it: the faithful cast's is copied there
+    assert (tmp_path / "ef227" / "blender_control" / "reversed_indices.view.json").read_text() == view.read_text()
+    assert rec["ran"] and rec["failed"] == ["polygons"] and VG._blender_control_verdict(rec) == (True, False)
+    seen["report"] = rep
+    rec = VG._blender_control(227, p, None, GP)
+    assert rec["ran"] and rec["failed"] == [] and VG._blender_control_verdict(rec) == (False, False)
+    seen["report"] = {"error": "Blender exited 1"}
+    assert VG._blender_control_verdict(VG._blender_control(227, p, None, GP)) == (False, True)
+    monkeypatch.setattr(GP, "mutate", lambda *a, **k: None)
+    assert VG._blender_control_verdict(VG._blender_control(227, p, None, GP)) == (False, True)
+    assert VG._blender_control_verdict(None) == (False, True)
+
+
+def test_g5_blender_imports_the_file_named_and_judges_it_with_the_written_casts_payload(monkeypatch, tmp_path):
+    """``_g5_blender(glb=...)`` -- the control's path: Blender imports THAT file, while every payload (the props', the
+    creature's span, the camera's frames) is read from the WRITTEN cast ``p["glb"]``; without ``glb`` it imports the
+    written cast into the effect's own folder."""
+    import types
+
+    import gate_creature as GC
+    from ff9mapkit.summons.view import creature as CR
+    VG = _view_gates()
+    read = []
+
+    class Written:
+        skin = "skin"                                                # a cast with a creature
+
+        def __init__(self, glb):
+            read.append(glb)
+            self.W = types.SimpleNamespace(frames=[1, 2, 3], skin=Written.skin)
+    fake = types.SimpleNamespace(PropsWritten=Written, blender_payload=lambda pw: {"expect": {"of": pw}},
+                                 R5B_OUT=tmp_path)
+    monkeypatch.setattr(GC, "Native", lambda container: "nat")
+    monkeypatch.setattr(GC, "VertexMap", lambda W, nat, model: "vmap")
+    monkeypatch.setattr(GC, "rest_span", lambda nat, model: 7.0)
+    monkeypatch.setattr(CR, "creature_model", lambda container, ef: ("model", None, None))
+    monkeypatch.setattr(VG, "_camera_probes", lambda cap, frames: [])
+    got = {}
+
+    def run_blender(r, _blender, _script, _addon, work, *, probes=None, props=None, creature=None, timeout=1800):
+        got.update(glb=r["glb"], props=props, work=work, creature=creature)
+        return {"ok": 1}
+    monkeypatch.setattr(GC, "run_blender", run_blender)
+    view = tmp_path / "cast.view.json"
+    view.write_text("{}", encoding="utf-8")
+    p, cap = {"glb": "written.glb", "view": str(view)}, types.SimpleNamespace(container=b"", bone_count=4)
+    bl = VG._g5_blender(227, p, cap, fake, glb=tmp_path / "mutated.glb", work=tmp_path / "ctl")
+    assert read == ["written.glb"] and got["glb"] == str(tmp_path / "mutated.glb") and got["work"] == tmp_path / "ctl"
+    assert isinstance(got["props"]["expect"]["of"], Written) and bl["span"] == 7.0 and bl["keys"] == 3
+    assert got["creature"] is None and bl["creature"] and bl["capture_creature"]      # the creature's own payload
+    VG._g5_blender(227, p, cap, fake)
+    assert read[-1] == "written.glb" == got["glb"] and got["work"] == tmp_path / "ef227" / "blender"
+    # a camera-only cast (ef429): no creature read from the container -- the NO_CREATURE payload instead
+    Written.skin = None
+
+    def never(*_a, **_k):
+        raise AssertionError("a cast without a creature reads no creature")
+    monkeypatch.setattr(GC, "Native", never)
+    bl = VG._g5_blender(429, p, types.SimpleNamespace(container=b"", bone_count=0), fake)
+    assert got["creature"] == GC.NO_CREATURE and not bl["creature"] and not bl["capture_creature"]
 
 
 def test_the_world_restatement_is_the_draws_own_matrix(plain):

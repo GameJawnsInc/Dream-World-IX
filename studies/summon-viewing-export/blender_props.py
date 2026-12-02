@@ -18,9 +18,9 @@ add-on"), read in the importer's own source (``io_scene_gltf2/blender/imp``, 5.1
   single-sided faces on shared vertices would lose its TWIN, the side the game draws from behind (Ark's 487, before
   THE TWIN LAW, ``props.py``). Blender draws a negative-determinant object's front faces clockwise (``OB_NEG_SCALE``),
   glTF's determinant rule -- so a MIRRORED node's flipped mesh shows the faces the game draws (THE MIRROR LAW).
-* THE KEYS -- each node's own channels as written: STEP read as CONSTANT, on integer frames, each channel with ITS
-  OWN key count (never resampled onto a shared input, never densified); the morph weights likewise, one curve per
-  target.
+* THE KEYS -- each node's own channels as written: STEP read as CONSTANT, on integer frames (within THE KEY-TIME
+  TOLERANCE, :func:`off_integer`: float32's step at the key's time), each channel with ITS OWN key count (never
+  resampled onto a shared input, never densified); the morph weights likewise, one curve per target.
 * THE SWEEP -- at EVERY key frame, every node: HIDDEN where written hidden (every world axis at scale 0), shown
   elsewhere, its determinant's sign the written one's (a MIRRORED key < 0, a FLATTENED key 0, a plain one > 0); the
   shape-key values ONE-HOT on the written target (all 0 on the base).
@@ -55,6 +55,24 @@ HIDDEN, FRONT, MIRROR, FLAT = 0, 1, -1, 2
 KINDS = ("hidden", "flattened", "mirrored", "morph", "plain")
 #: a glTF channel path -> Blender's f-curve data path and its curve count
 CURVES = {"translation": ("location", 3), "rotation": ("rotation_quaternion", 4), "scale": ("scale", 3)}
+#: THE KEY-TIME TOLERANCE: a key reads on an integer frame within ``KEY_FRAME_TOL`` frames, or within ``KEY_ULPS``
+#: float32 steps of its TIME (in frames), whichever is larger. The cast writes each key's time as float32 seconds
+#: (``frame / 15``) and Blender keeps a key's frame as float32 too: past 128 s (frame 1920) float32's step is 2^-16 s,
+#: 2.3e-4 frames at 15 fps, so a fixed 1e-4 bar would call an integer key off (measured: frames 1925-5999, 153 of
+#: 6,000, read up to 2.4e-4 off through float32 seconds and a float32 frame; with this tolerance none). Ark ends at
+#: frame 1746, under it: the nine read 0 off either way.
+KEY_FRAME_TOL, KEY_ULPS = 1e-4, 4
+
+
+def key_frame_tol(frame: float, fps: float) -> float:
+    """THE KEY-TIME TOLERANCE at ``frame`` (in frames) for a scene at ``fps``."""
+    t = abs(float(frame)) / float(fps)
+    return max(KEY_FRAME_TOL, KEY_ULPS * float(fps) * float(np.spacing(np.float32(t))))
+
+
+def off_integer(frame: float, fps: float) -> bool:
+    """A key's frame is OFF an integer frame: further from the nearest than :func:`key_frame_tol` allows."""
+    return abs(float(frame) - round(float(frame))) > key_frame_tol(frame, fps)
 
 
 def cycle(t: Sequence[int]) -> tuple[int, ...]:
@@ -222,6 +240,6 @@ def verdict(rep: dict, expect: dict) -> dict[str, bool]:
     }
 
 
-__all__ = ["CURVES", "FLAT", "FLAT_DET", "FRONT", "HIDDEN", "KINDS", "MIRROR", "SCALE0", "SPAN_MIN", "TOL",
-           "TO_BLENDER", "WEIGHT_TOL", "Sweep", "cycle", "key_counts_off", "polygons", "reversed_cycle", "verdict",
-           "weights_read", "world_error"]
+__all__ = ["CURVES", "FLAT", "FLAT_DET", "FRONT", "HIDDEN", "KEY_FRAME_TOL", "KEY_ULPS", "KINDS", "MIRROR", "SCALE0",
+           "SPAN_MIN", "TOL", "TO_BLENDER", "WEIGHT_TOL", "Sweep", "cycle", "key_counts_off", "key_frame_tol",
+           "off_integer", "polygons", "reversed_cycle", "verdict", "weights_read", "world_error"]

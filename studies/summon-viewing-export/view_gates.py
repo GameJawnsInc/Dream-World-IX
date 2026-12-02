@@ -525,6 +525,8 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
         return False, True
     v, m, c = p["verdict"], p["map"], p["ctl"]
     ok, na = all(v.values()), False
+    for why in m.get("refused") or ():
+        print(f"   R5b  INPUT REFUSED -- an ambiguous written mesh, read by no gate (gate_props.mesh_reading): {why}")
 
     def says(failed: bool) -> str:
         return "fails (good)" if failed else "PASSES (bad)"
@@ -551,6 +553,11 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
           f"first collapsed on screen): {p['fold_hit1']} of them on a packet (the plugin drew them), the largest "
           f"second triangle {p['fold_area_max']:g} px^2, {p['fold_200']} of >= 200 px^2 -- shown by any culling viewer,"
           f" decided by the game on the first triangle (disclosed; no static winding or sidedness follows it)")
+    h1, c1, h2, c2 = p.get("nc_second_n", (0, 0, 0, 0))
+    print(f"            no-cull quads a candidate by their second triangle alone (the first collapsed on screen; drawn "
+          f"whole by the game, shown double-sided): {p.get('nc_second', 0)}, {h1}/{c1} on a packet at 1 px, {h2}/{c2} "
+          f"at 2 px, the largest {p.get('nc_second_area_max', 0):g} px^2; G5c-p without them "
+          f"{_pc(p.get('p1_before'))} / {_pc(p.get('p2_before'))}")
     print(f"   G5c-k    {p['k_n']} node-keys with >= {GP.G5C_K_CAND} candidates: min {p['k_min']:.4f} at {p['k_min_at']}"
           f" (need >= {GP.G5C_K_MIN}), {p['k_below_half']} under 0.5  {'PASS' if v['k'] else 'FAIL'}")
     mo, mn = p["o_mirrored"]
@@ -646,6 +653,11 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
                    f"G5e-c {_pc(mr['e_c'][0])} ({mr['e_c'][1]} draws with none)")
         ok &= caught
         print(f"   mutation {kind:18s} fails {','.join(mr['failed']) or 'NOTHING'} -- {why}  {says(caught)}")
+    if m.get("refused"):
+        # a mesh no gate could read leaves the effect unjudged: n/a (exit 2), never a pass -- nor a failure the
+        # gates' own numbers report without the refused node (its draws re-found by no written node, say)
+        print(f"   R5b  n/a -- {len(m['refused'])} written mesh(es) refused as ambiguous")
+        return True, True
     return ok, na
 
 
@@ -672,32 +684,103 @@ R5B_CONTROLS = ("nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM",
 
 def _fill(exercised: set, GP) -> list:
     """THE MUTATION FILL: the mutations the run's mutation effects left unexercised (n/a on each: ``mirror_unwound``
-    wants a MIRRORED node, which ef227 and ef038 never draw) -- run alone on the effects AFTER the run's last
-    mutation effect, until one applies (Ark draws 13 mirrored). A run where none applies is still n/a (``_never``)."""
+    wants a MIRRORED node, which ef227 and ef038 never draw) -- run alone on the run's other effects, in
+    :func:`_schedule`'s order, until one applies (Ark draws 13 mirrored). A run where none applies is still n/a
+    (``_never``)."""
     return [k for k in GP.MUTATIONS if "mutation " + k not in exercised]
 
 
+def _schedule(efs, mutations) -> list:
+    """THE MUTATION FILL is ORDER-FREE: ``g5`` gates the run's mutation effects first (in the order given), then the
+    rest (in the order given) -- so a mutation every mutation effect left n/a runs on the FIRST other effect of the run
+    where it applies, wherever ``--ef`` lists it (S7's fill reached only the effects after the last mutation effect:
+    ``--ef 381,38,227`` exited 2). The summary still lists the effects in the order given."""
+    return [ef for ef in efs if ef in mutations] + [ef for ef in efs if ef not in mutations]
+
+
 # ---------------------------------------------------------------- S7: BLENDER-P (blender_cast_check.py, blender_props)
-def _g5_blender(ef: int, p: dict, cap, GP) -> dict:
+def _g5_blender(ef: int, p: dict, cap, GP, *, glb=None, work=None) -> dict:
     """Import the WRITTEN cast (``p["glb"]``) through the add-on in Blender 5.1 and read back the camera (G2's
-    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P)."""
+    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P).
+    ``glb``: import THAT file instead -- every payload still the written cast's (the per-run control's mutated
+    file is judged against the faithful one)."""
     import json
     import gate_creature as GC
     from ff9mapkit.summons.view import creature as CR
     t0 = time.time()
     pw = GP.PropsWritten(p["glb"])
     W = pw.W
-    nat = GC.Native(cap.container)
-    model, _tn, _mc = CR.creature_model(cap.container, ef)
-    vis = json.loads(Path(p["view"]).read_text(encoding="utf-8")).get("mesh_visibility") or {}
-    r3 = {"ef": ef, "glb": p["glb"], "W": W, "cap": cap, "nat": nat, "map": GC.VertexMap(W, nat, model),
-          "span": GC.rest_span(nat, model), "mesh_visibility": vis}
+    r3 = {"ef": ef, "glb": str(glb or p["glb"]), "W": W, "cap": cap, "span": 1.0}
+    # a cast that writes NO creature (camera only: ef429, whose capture holds none the kit reads) is checked as such:
+    # Blender must make no armature and no creature mesh of it (``_no_creature_ok``)
+    creature = W.skin is not None
+    if creature:
+        nat = GC.Native(cap.container)
+        model, _tn, _mc = CR.creature_model(cap.container, ef)
+        vis = json.loads(Path(p["view"]).read_text(encoding="utf-8")).get("mesh_visibility") or {}
+        r3.update(nat=nat, map=GC.VertexMap(W, nat, model), span=GC.rest_span(nat, model), mesh_visibility=vis)
     payload = GP.blender_payload(pw)
     t1 = time.time()
     b = GC.run_blender(r3, BLENDER, Path(__file__).with_name("blender_cast_check.py"), _REPO / "ff9mapkit" / "blender",
-                       GP.R5B_OUT / f"ef{ef:03d}" / "blender", probes=_camera_probes(cap, W.frames), props=payload)
+                       work or GP.R5B_OUT / f"ef{ef:03d}" / "blender", probes=_camera_probes(cap, W.frames),
+                       props=payload, creature=None if creature else GC.NO_CREATURE)
     return {"report": b, "expect": payload["expect"], "span": r3["span"], "view": (W.frames[0], W.frames[-1]),
-            "keys": len(W.frames), "payload_s": round(t1 - t0, 1), "blender_s": round(time.time() - t1, 1)}
+            "keys": len(W.frames), "payload_s": round(t1 - t0, 1), "blender_s": round(time.time() - t1, 1),
+            "creature": creature, "capture_creature": bool(getattr(cap, "bone_count", 0))}
+
+
+def _no_creature_ok(c: dict, bl: dict) -> bool:
+    """A cast that writes no creature, from a capture holding none: Blender made no armature and no creature mesh."""
+    return (not bl.get("capture_creature") and c["vertices"] == 0 and c["unmatched"] == 0 and not c.get("armatures")
+            and not c.get("meshes"))
+
+
+def _blender_parts(bl: dict) -> dict:
+    """{part: passed} of one Blender run (``_g5_blender``): BLENDER-P's parts (``blender_props.verdict``), G2's
+    ``camera`` (its control included) and G3's ``creature``; ``{"run": False}`` where Blender reported nothing."""
+    import blender_props as BP
+    import gate_creature as GC
+    b = bl["report"]
+    if "error" in b:
+        return {"run": False}
+    g2, control = _g2_blender_ok(b, bl["view"], bl["keys"])
+    x = b.get("props_check")
+    pv = BP.verdict(x, bl["expect"]) if x is not None else {"props_check": False}
+    cre = (_g3_blender_ok(b["creature"], bl["span"], GC) if bl.get("creature", True)
+           else _no_creature_ok(b["creature"], bl))
+    return dict(pv, camera=g2 and control, creature=cre)
+
+
+# ---------------------------------------------------------------- S8: BLENDER-P's per-run control
+#: BLENDER-P's CONTROL, once per run with Blender: the cheapest decisive mutation of a written cast -- every prop
+#: triangle wound the other way -- imported by the add-on and judged against the FAITHFUL file's payload, must fail
+#: this part (S7's offline calibration: ef038 2,956 of 2,956 polygons reversed, Ark 23,509). It runs on the first
+#: effect Blender checks whose cast has props, and costs that effect one more Blender import.
+BLENDER_CONTROL = ("reversed_indices", "polygons")
+
+
+def _blender_control(ef: int, p: dict, cap, GP) -> dict:
+    """BLENDER-P's per-run CONTROL on one effect -> ``{"ef", "kind", "part", "ran", "failed", "seconds"}``: ``ran``
+    False where it could not (nothing to mutate, Blender reported nothing) -- n/a, never a pass."""
+    kind, part = BLENDER_CONTROL
+    t0 = time.time()
+    work = GP.R5B_OUT / f"ef{ef:03d}" / "blender_control"
+    mp = GP.mutate(p["glb"], kind, work / f"{kind}.glb", cap=cap)
+    rec = {"ef": ef, "kind": kind, "part": part, "ran": False, "failed": [], "seconds": 0.0}
+    if mp is not None:
+        # Import Cast reads the sidecar beside the file (``<stem>.view.json``): the faithful cast's, unchanged
+        shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
+        parts = _blender_parts(_g5_blender(ef, p, cap, GP, glb=mp, work=work))
+        rec.update(ran="run" not in parts, failed=sorted(k for k, ok in parts.items() if not ok))
+    rec["seconds"] = round(time.time() - t0, 1)
+    return rec
+
+
+def _blender_control_verdict(rec) -> tuple:
+    """-> (the control FAILED its part, as it must; it is n/a: never run, or it could not run)."""
+    if rec is None or not rec["ran"]:
+        return False, True
+    return rec["part"] in rec["failed"], False
 
 
 def _blender_summary(rec: dict) -> str:
@@ -722,10 +805,11 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     k = a["keys"] or {}
     g2, control = _g2_blender_ok(b, bl["view"], bl["keys"])
     c = b["creature"]
-    g3 = _g3_blender_ok(c, bl["span"], GC)
     x, ex = b.get("props_check"), bl["expect"]
-    pv = BP.verdict(x, ex) if x is not None else {"props_check": False}
-    good = g2 and control and g3 and all(pv.values())
+    parts = _blender_parts(bl)
+    g3 = parts["creature"]
+    pv = {kk: v for kk, v in parts.items() if kk not in ("camera", "creature")}
+    good = all(parts.values())
     print(f"   Blender  {'PASS' if good else 'FAIL'}  (payload {bl['payload_s']}s, Blender {bl['blender_s']}s)")
     print(f"     camera   add-on fps {a['fps']} range {a['frame_range']} camera {a['camera']} det {a['camera_det']:.3f}; "
           f"{k.get('keys')} keys in the action {k.get('interpolations')} ({k.get('non_integer_frames')} off integer "
@@ -733,11 +817,15 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
           f"over {pr['points']} points; plain import fps {pl['fps']} range {pl['frame_range']} "
           f"{'differs (good)' if control else 'SAME (bad)'}  {'ok' if g2 and control else 'FAIL'}")
     m = [v for v in c["meshes"].values() if isinstance(v, dict)]
-    print(f"     creature armature {c.get('armature')} (of {c.get('armatures')}); {c['vertices']} vertices "
-          f"({c['unmatched']} unmatched), worst {100 * c['worst'] / bl['span']:.4f}% of the rest span (need <= "
-          f"{100 * GC.G3A_REST:.2f}%; {sum(v['skipped_hidden'] for v in m)} mesh-frames keyed hidden, "
-          f"{sum(v.get('skipped_scale0', 0) for v in m)} at scale 0); mirrored det {c.get('mirrored_det')}; flight "
-          f"scale undrawn {c.get('hidden_scale')}  {'ok' if g3 else 'FAIL'}")
+    if not bl.get("creature", True):
+        print(f"     creature none written (camera only; the capture holds {'one' if bl.get('capture_creature') else 'none'}"
+              f"): Blender made armatures {c.get('armatures')}, {c['vertices']} creature vertices  {'ok' if g3 else 'FAIL'}")
+    else:
+        print(f"     creature armature {c.get('armature')} (of {c.get('armatures')}); {c['vertices']} vertices "
+              f"({c['unmatched']} unmatched), worst {100 * c['worst'] / bl['span']:.4f}% of the rest span (need <= "
+              f"{100 * GC.G3A_REST:.2f}%; {sum(v['skipped_hidden'] for v in m)} mesh-frames keyed hidden, "
+              f"{sum(v.get('skipped_scale0', 0) for v in m)} at scale 0); mirrored det {c.get('mirrored_det')}; flight "
+              f"scale undrawn {c.get('hidden_scale')}  {'ok' if g3 else 'FAIL'}")
     if x is None:
         print("     props    NO props_check in the report  FAIL")
         return False, {"verdict": pv}
@@ -778,7 +866,8 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
            "polygons": pg, "keys": kk["keys"], "interpolations": kk["interpolations"], "shape_keys": sk["keys"],
            "hidden": w["hidden"], "shown": w["shown"], "mirrored": w["mirrored"], "flattened": w["flattened"],
            "weights": w["weights"], "samples": w["samples"], "world_worst": w["world_worst"],
-           "world_by_kind": w["world_by_kind"], "creature_worst": c["worst"] / bl["span"], "projection_p99": pr["p99"],
+           "world_by_kind": w["world_by_kind"], "projection_p99": pr["p99"],
+           "creature_worst": c["worst"] / bl["span"] if bl.get("creature", True) else None,
            "seconds": bl["blender_s"]}
     return good, rec
 
@@ -804,12 +893,18 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
         return 2
     cache = G2_OUT / "plugin-cache"
     mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
-    last_mut = max((i for i, ef in enumerate(efs) if ef in mutations), default=None)
+    efs = list(efs)
+    order = _schedule(efs, mutations)
+    filling = any(ef in mutations for ef in efs)                 # THE MUTATION FILL: only where mutations run
+    if props and order != efs:
+        print(f"G5 gates the run's mutation effects first ({', '.join(str(e) for e in order if e in mutations)}), "
+              f"then the rest as given: THE MUTATION FILL is order-free")
     ok, missing = True, False
     rows = []
     exercised: set = set()
+    bl_ctl = None                                                # BLENDER-P's per-run control, once it has run
     t_all = time.time()
-    for idx, ef in enumerate(efs):
+    for ef in order:
         try:
             r = GP.one(ef, GAME, cache, recapture)
         except GP.NoCapture as e:
@@ -850,7 +945,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
         ok &= good
         if props:
             kinds = ef in mutations
-            if not kinds and last_mut is not None and idx > last_mut:
+            if not kinds and filling:                            # every mutation effect has run (``_schedule``)
                 kinds = _fill(exercised, GP)
                 if kinds:
                     print(f"   R5b  THE MUTATION FILL: {', '.join(kinds)} -- n/a on every mutation effect of the run, "
@@ -860,12 +955,35 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             if blender and "missing" not in p:
                 good_bl, p["blender"] = _g5_blender_print(ef, _g5_blender(ef, p, r["cap"], GP), GP)
                 good_b &= good_bl
+                if bl_ctl is None and p["map"]["nodes"] > 0 and not p["map"].get("refused") \
+                        and "error" not in p["blender"]:
+                    rec = _blender_control(ef, p, r["cap"], GP)
+                    caught, ctl_na = _blender_control_verdict(rec)
+                    print(f"   Blender  CONTROL ({rec['kind']} imported, judged against the faithful file's payload): "
+                          + ("could not run -- tried on the next effect" if ctl_na else
+                             f"fails {','.join(rec['failed']) or 'NOTHING'} -- {rec['part']} "
+                             f"{'among them, ' + 'fails (good)' if caught else 'NOT among them, PASSES (bad)'}")
+                          + f"  (+{rec['seconds']}s)")
+                    if not ctl_na:
+                        bl_ctl = rec
+                    p["blender_control"] = rec
             ok &= good_b
             missing |= na
             rows.append((ef, p, good_b))
             exercised |= _exercised(ef, p, GP)
         sys.stdout.flush()
+    if props and blender:
+        caught, ctl_na = _blender_control_verdict(bl_ctl)
+        if ctl_na:
+            missing = True
+            print("G5 BLENDER-P  control n/a -- no effect with props ran it (a run with Blender must show it fail)")
+        else:
+            ok &= caught
+            print(f"G5 BLENDER-P  control on ef{bl_ctl['ef']:03d}: {bl_ctl['kind']} fails "
+                  f"{','.join(bl_ctl['failed']) or 'NOTHING'}  {'fails (good)' if caught else 'PASSES (bad)'}  "
+                  f"(+{bl_ctl['seconds']}s)")
     if rows:
+        rows.sort(key=lambda x: efs.index(x[0]))                 # the summary in the order given
         never = _never(rows, exercised, GP)
         if never:
             missing = True
@@ -875,8 +993,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
         import json
         GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
         (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
-            {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows}, default=str, indent=1),
-            encoding="utf-8")
+            {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows} | {"blender_control": bl_ctl},
+            default=str, indent=1), encoding="utf-8")
         print("G5 R5b summary  (G5c-p 1px/2px, divergent, fold split, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p "
               "deficit/key, G5e-c, nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
         for ef, p, good_b in rows:

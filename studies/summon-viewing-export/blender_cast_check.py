@@ -31,6 +31,7 @@ from mathutils import Vector
 glb, probes, report, addon_dir = sys.argv[sys.argv.index("--") + 1:][:4]
 sys.path.insert(0, addon_dir)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # blender_props: bpy-free, numpy + stdlib
+import blender_props as BP
 import ff9mapkit_blender  # noqa: E402
 
 #: the creature's armature when the payload does not name it (``creature.FLIGHT_NODE``)
@@ -48,10 +49,17 @@ def scale0(mw) -> bool:
     return max(abs(x) for x in mw.to_scale()) < SCALE0
 
 
+def scene_fps() -> float:
+    r = bpy.context.scene.render
+    return r.fps / (r.fps_base or 1.0)
+
+
 def keys_info(obj, own_slot=False):
     """The keys of ``obj``'s action. Blender 5.1 imports the cast's one glTF animation as ONE layered action
     shared by every datablock it animates (measured: a prop object and its shape keys report the same 26
-    curves), one slot each -- so ``own_slot`` keeps only the curves of the slot ``obj`` is bound to."""
+    curves), one slot each -- so ``own_slot`` keeps only the curves of the slot ``obj`` is bound to. A key is off
+    an integer frame past THE KEY-TIME TOLERANCE (``blender_props.off_integer``: float32's step at its time)."""
+    fps = scene_fps()
     ad = obj.animation_data
     act = ad.action if ad else None
     if act is None:
@@ -64,7 +72,7 @@ def keys_info(obj, own_slot=False):
         curves = list(act.fcurves)
     pts = [kp for fc in curves for kp in fc.keyframe_points]
     return {"curves": len(curves), "keys": len(pts),
-            "non_integer_frames": sum(1 for kp in pts if abs(kp.co[0] - round(kp.co[0])) > 1e-4),
+            "non_integer_frames": sum(1 for kp in pts if BP.off_integer(kp.co[0], fps)),
             "interpolations": sorted({kp.interpolation for kp in pts}),
             "frame_range": [min(kp.co[0] for kp in pts), max(kp.co[0] for kp in pts)] if pts else None}
 
@@ -204,20 +212,21 @@ def own_curves(idblock):
 
 
 def curve_tally(curves, tally):
-    """-> {data path: [keys per curve]}; adds each key's interpolation and off-integer frame to ``tally``."""
+    """-> {data path: [keys per curve]}; adds each key's interpolation and off-integer frame (THE KEY-TIME TOLERANCE)
+    to ``tally``."""
     by = defaultdict(list)
+    fps = scene_fps()
     for fc in curves:
         by[fc.data_path].append(len(fc.keyframe_points))
         for kp in fc.keyframe_points:
             tally["interpolations"].add(kp.interpolation)
-            tally["non_integer"] += abs(kp.co[0] - round(kp.co[0])) > 1e-4
+            tally["non_integer"] += BP.off_integer(kp.co[0], fps)
             tally["keys"] += 1
     return by
 
 
 def check_props(pj):
     """BLENDER-P (``blender_props``): the prop objects Import Cast made, against the payload of what was WRITTEN."""
-    import blender_props as BP
     import numpy as np
     t0 = time.time()
     objs = {o.name: o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(PROP_PREFIX)}

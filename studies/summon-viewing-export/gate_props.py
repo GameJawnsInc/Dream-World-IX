@@ -33,9 +33,11 @@ vertices that stand for its corners, projected through the written camera and fl
 
 G5c-map  every written prop mesh is a container GEOM, by the gate's own read. THE VERTEX MAP: a plain mesh's
          every vertex sits on one of its GEOM's pool vertices (glTF 1e-4: an integer native position; on its
-         own bone when skinned); an EXPLODED mesh (vertex count = the GEOM's corner total != its vertex count)
-         is the GEOM's corner expansion vertex for vertex, and base + each morph target equals one capture
-         record exactly. CONNECTIVITY: the written triangles equal the GEOM's faces as position-class sets
+         own bone when skinned); an EXPLODED mesh (vertex count = the GEOM's corner total != its vertex count;
+         where the GEOM has twin faces, decided by :func:`mesh_reading` against the container, an undecidable
+         one REFUSED: exit 2) is the GEOM's corner expansion vertex for vertex, and base + each morph target
+         equals one capture record exactly (a plain mesh's pool part; THE TWIN LAW's copies moving with the
+         vertex each copies). CONNECTIVITY: the written triangles equal the GEOM's faces as position-class sets
          (a Z-order quad = its two triangles), each on a primitive whose ``doubleSided`` is the face's no-cull
          flag. The node's ``ff9_geom`` names that GEOM (or a twin: a GEOM with the same faces), and the node is
          shown on exactly its ``ff9_draws`` keys. 0 failures.
@@ -44,11 +46,13 @@ G5c-v    CLAIM-FREE: each shown node-key's written world vertices equal ``R p + 
          ``p`` the written local vertex (its snapshot, exploded). 100%. CONTROL: the node's TRS 6 keys earlier
          on its current vertices (G5c-v reads the TRS; a morph under a still matrix is no test) finds a window on
          at most ``G5C_V_STALE_MAX`` of the node-keys where it moves a vertex beyond the tolerance.
-G5c-p    the CANDIDATES -- faces a viewer shows: no-cull by the gate's own container read, or a written triangle
-         of it FRONT by its WRITTEN winding under glTF's determinant rule (counter-clockwise toward the written
-         camera, clockwise where the node's world determinant is negative) -- the first, or a culled quad's second,
-         which a viewer culls apart; every corner in front, the box meeting the screen, that triangle's ``|cross|
-         >= INFORMATIVE`` -- matched corner-ordered within 1 / 2 px against ALL of the row's packets (never a
+G5c-p    the CANDIDATES (:func:`candidacy`) -- faces a viewer shows: no-cull by the gate's own container read, or a
+         written triangle of it FRONT by its WRITTEN winding under glTF's determinant rule (counter-clockwise toward
+         the written camera, clockwise where the node's world determinant is negative) -- the first, or a quad's
+         second (a culled quad's, which a viewer culls apart; a NO-CULL quad's whose first triangle is collapsed on
+         screen, drawn whole by the game and shown double-sided by the viewer: scored since S8, Ark 7,708); every
+         corner in front, the box meeting the screen, that triangle's ``|cross| >= INFORMATIVE`` -- matched
+         corner-ordered within 1 / 2 px against ALL of the row's packets (never a
          window, never a claim). THE FOLD SPLIT (:func:`fold_split`): a culled quad the viewer shows by its SECOND
          triangle ALONE -- the first BACK (a fold: ef261's 75, up to 3,293 px^2, none drawn) or COLLAPSED on screen
          (ef251's 2,991, a third of them drawn: the plugin's integer cross > 0 draws one, 0 culls it) -- is one the
@@ -116,7 +120,12 @@ S7       BLENDER-P (``view_gates g5``, ``--no-blender`` to skip): :func:`blender
          are -- read by :class:`PropsWritten`, in Blender's coordinates and THE IMPORTER'S ORDER
          (:func:`importer_order`) -- and ``blender_cast_check.py`` checks the add-on's import against it inside
          Blender 5.1 (``blender_props``: the objects, vertices, winding, keys, every key frame's state and shape keys,
-         the world vertices at sampled keys), on the same file as G3's creature and G2's camera checks.
+         the world vertices at sampled keys), on the same file as G3's creature and G2's camera checks. CONTROL (S8,
+         once per run with Blender: ``view_gates.BLENDER_CONTROL``): the first such effect's cast with every prop
+         triangle wound the other way, imported the same way and judged against the FAITHFUL payload, must fail the
+         polygons -- passing fails the run, never running it is n/a (exit 2).
+THE MUTATION FILL (``view_gates._schedule``): the run's mutation effects are gated first, so a mutation each left
+n/a runs on the first other effect where it applies, whatever the order ``--ef`` gives.
 """
 from __future__ import annotations
 
@@ -504,6 +513,10 @@ class Geom:
         self.corner_face = np.repeat(np.arange(len(faces)), [len(f) for f in faces])
         starts = np.cumsum([0] + [len(f) for f in faces])
         self.corners = [tuple(range(starts[k], starts[k] + len(f))) for k, f in enumerate(faces)]
+        #: two of its Z-order triangles on ONE pool vertex set (a two-sided pair of single-sided faces, a repeat):
+        #: only then can a PLAIN written mesh carry THE TWIN LAW's copies (:func:`mesh_reading`)
+        sets = Counter(frozenset(t) for f in faces for t in _ztris(f) if len(set(t)) == 3)
+        self.repeats = any(n > 1 for n in sets.values())
 
     @property
     def n_vert(self) -> int:
@@ -542,6 +555,41 @@ def record_positions(rec: dict) -> np.ndarray:
     return np.frombuffer(rec["pool"], "<i2").reshape(-1, 4)[:, :3].astype(np.int64)
 
 
+def _corner_tris(tris: np.ndarray, g) -> bool:
+    """Every written triangle is, BY INDEX, a Z-order triangle of one face's corner run (an exploded copy's layout)."""
+    cf = g.corner_face
+    for a, b, c in tris.tolist():
+        if max(a, b, c) >= len(cf) or not cf[a] == cf[b] == cf[c]:
+            return False
+        if not any(set(t) == {a, b, c} for t in _ztris(g.corners[cf[a]])):
+            return False
+    return True
+
+
+def mesh_reading(ints: np.ndarray, tris: np.ndarray, g) -> str:
+    """THE READING of a written prop mesh (``ints``: its base at integer native positions; ``tris``: its triangles) as
+    container GEOM ``g`` (the gate's own read) -> ``"exploded"`` (vertex ``c`` is corner ``c`` of the corner
+    expansion), ``"plain"`` (the pool, then THE TWIN LAW's copies) or ``"ambiguous"``.
+
+    By count: a mesh holding the GEOM's corner total (not its vertex count) is exploded -- unless the GEOM repeats a
+    triangle's vertex set (``Geom.repeats``), where a PLAIN mesh's twin copies could reach the same count (Ark's 16 twin
+    GEOMs; measured none of its 72 meshes does). There the written mesh decides, against the CONTAINER, never by the
+    export's own word (its ``ff9_exploded`` extras: THE GATE LESSON): EXPLODED evidence -- every vertex at its corner's
+    pool position, vertex for vertex, and every triangle one face's corner triangle by index; PLAIN evidence -- the
+    first pool-count vertices the pool, vertex for vertex. One holds: that reading. Both: ``"ambiguous"``, refused
+    (``view_gates`` exits 2 naming the mesh). Neither: the count's reading, whose failures the map counts."""
+    n = len(ints)
+    if not n == g.n_corners != g.n_vert:
+        return "plain"
+    if not g.repeats:
+        return "exploded"
+    exp = bool((ints == g.v[g.corner_pool]).all()) and _corner_tris(tris, g)
+    plain = bool((ints[:g.n_vert] == g.v).all())
+    if exp and plain:
+        return "ambiguous"
+    return "plain" if plain else "exploded"
+
+
 class MeshMap:
     """G5c-map for one written prop mesh, as node ``named`` names it: which container GEOM it is, by the gate's
     own read (THE VERTEX MAP, CONNECTIVITY, the doubleSided flags, the morph targets), and -- for the gates --
@@ -552,7 +600,7 @@ class MeshMap:
     def __init__(self, mesh: PropMesh, named, geoms: dict, sigs: dict, records: dict, s: float = F.SCALE):
         self.mesh, self.named = mesh, named
         self.fail = Counter()
-        self.geom, self.exploded = None, False
+        self.geom, self.exploded, self.reading, self.refused = None, False, None, None
         self.twins, self.target_record, self.unnamed_faces, self.rule_share, self.by_k = [], [], 0, 0.0, {}
         skinned = mesh.joints is not None
         nat = native(mesh.base, s)
@@ -584,7 +632,14 @@ class MeshMap:
                     self.fail["tri_native_only"] += sum((nsig - wsig).values())
                 return
         g = self.geom
-        self.exploded = mesh.n_vert == g.n_corners != g.n_vert
+        self.reading = mesh_reading(ints, mesh.tris, g)
+        if self.reading == "ambiguous":
+            self.refused = (f"{mesh.name or f'mesh {mesh.index}'}: {mesh.n_vert} vertices, the corner total of GEOM "
+                            f"{g.base:#x} ({g.n_vert} pool vertices, twin faces), read both as its corner expansion and "
+                            f"as its pool with twin copies")
+            self.geom = None                                     # refused: no gate reads it (view_gates: exit 2)
+            return
+        self.exploded = self.reading == "exploded"
         if self.exploded:
             want = g.v[g.corner_pool]
             self.fail["exploded_base"] += int((ints != want).any(axis=1).sum())
@@ -602,14 +657,23 @@ class MeshMap:
                 self.fail["corner_uncovered"] += sum(1 for w in ws if w < 0)
                 vert.append(np.array(ws, np.int64))
             self.vert = vert
-        # each morph target: base + target equals ONE capture record exactly, vertex for vertex
+        # each morph target: base + target equals ONE capture record exactly, vertex for vertex -- a PLAIN mesh's pool
+        # part (its first pool-count vertices), THE TWIN LAW's copies after it each where an original of its rest
+        # position stands in that target (a copy moves with the vertex it copies)
         self.target_record = []
+        n_rec = g.n_vert if not self.exploded and mesh.n_vert > g.n_vert else mesh.n_vert
         for t in mesh.targets:
             tn = native(mesh.base + t, s)
             ti = np.rint(tn).astype(np.int64)
-            got = records.get(ti.tobytes()) if (np.abs(tn - ti) <= 0.01).all() else None
+            got = records.get(ti[:n_rec].tobytes()) if (np.abs(tn - ti) <= 0.01).all() else None
             self.fail["target_unmatched"] += got is None
             self.target_record.append(got)
+            if got is not None and n_rec < mesh.n_vert:
+                posed = defaultdict(set)
+                for w in range(n_rec):
+                    posed[tuple(ints[w].tolist())].add(tuple(ti[w].tolist()))
+                self.fail["twin_copy_target"] += sum(1 for w in range(n_rec, mesh.n_vert)
+                                                     if tuple(ti[w].tolist()) not in posed[tuple(ints[w].tolist())])
         # which face each written triangle draws, and how it is wound against the face's own corner order
         self.tri_face = np.full(len(mesh.tris), -1, np.int64)
         self.tri_part = np.zeros(len(mesh.tris), np.int64)     # which of its face's Z-order triangles it draws
@@ -749,6 +813,29 @@ def fold_split(fpts: np.ndarray, shown1: np.ndarray, big1: np.ndarray, shown2: n
     g1 = _xcross(fpts, 0, 1, 2) > 0
     g2 = _xcross(fpts, 1, 3, 2) > 0
     return shown2 & ~shown1 & g2 & (~big1 | ~g1)
+
+
+def candidacy(k: int, seen: np.ndarray, cross: np.ndarray, cross2: np.ndarray, nc: np.ndarray, front1: np.ndarray,
+              front2: np.ndarray, fpts: np.ndarray) -> dict:
+    """G5c-p's CANDIDATES among one corner count's faces at one node-key -- what a viewer shows, in view (``seen``):
+    a face whose FIRST written triangle it shows (informative: floored ``|cross| >= INFORMATIVE``; no-cull, or front by
+    the written winding ``front1``) or whose SECOND it shows (a quad's ``c1 c3 c2``: ``|cross2| >= INFORMATIVE``;
+    no-cull, or ``front2``) -> ``{"cand", "fold", "big", "shown", "shown2", "nc_second"}``.
+
+    THE FOLD SPLIT (:func:`fold_split`) takes the CULLED quads shown by the second triangle alone out of the
+    candidates; a NO-CULL quad is drawn whole whatever its first triangle, so one whose first triangle is COLLAPSED on
+    screen and whose second the viewer shows (doubleSided) is a candidate, earned by its second triangle (``nc_second``:
+    the S6 verifier's count, measured Ark 7,708 faces, 7,679 on a packet at 1 px; ef038 191 / 191; ef251 139 / 139;
+    ef186 74 / 74; ef227 35 / 35; ef429 15 / 15; ef179 14 / 14 -- never scored before S8)."""
+    big = np.abs(cross) >= INFORMATIVE
+    shown = big & (nc | front1)                  # the viewer shows the face's first triangle (a no-cull face whole)
+    if k == 4:                                   # ... or a quad's second: a culled one's the viewer culls apart
+        shown2 = (nc | front2) & (np.abs(cross2) >= INFORMATIVE)
+        fold = seen & ~nc & fold_split(fpts, shown, big, shown2)
+    else:
+        shown2, fold = np.zeros(len(seen), bool), np.zeros(len(seen), bool)
+    cand = seen & (shown | shown2) & ~fold
+    return {"cand": cand, "fold": fold, "big": big, "shown": shown, "shown2": shown2, "nc_second": cand & ~shown & nc}
 
 
 #: a pair rank no face within 1 px reaches
@@ -956,15 +1043,9 @@ class Shot:
             nc = mm.geom.nc[fids]
             fr = self.face_front[fids]
             seen = ok & box
-            big = np.abs(cross) >= INFORMATIVE
-            shown = big & (nc | fr)                  # the viewer shows the face's first triangle (a no-cull face whole)
-            if k == 4:                               # ... or a culled quad's second, which the viewer culls apart
-                cross2 = _xcross(pts, 1, 3, 2)
-                shown2 = ~nc & self.face_front2[fids] & (np.abs(cross2) >= INFORMATIVE)
-                fold = seen & fold_split(self.fscr[cw], shown, big, shown2)
-            else:
-                cross2, shown2, fold = cross, np.zeros(len(fids), bool), np.zeros(len(fids), bool)
-            cand = seen & (shown | shown2) & ~fold
+            cross2 = _xcross(pts, 1, 3, 2) if k == 4 else cross
+            cd = candidacy(k, seen, cross, cross2, nc, fr, self.face_front2[fids], self.fscr[cw])
+            cand, fold, big = cd["cand"], cd["fold"], cd["big"]
             div = flip = flip_height = tall = None
             if self.iscr is not None:
                 ipts = self.iscr[cw]
@@ -978,7 +1059,7 @@ class Shot:
                 div[flip] = math.inf
             self.f[k] = {"fids": fids, "cw": cw, "pts": pts, "seen": seen, "cross": cross, "nc": nc,
                          "cand": cand, "div": div, "flip": flip, "flip_height": flip_height, "tall": tall,
-                         "fold": fold, "big": big, "cross2": cross2,
+                         "fold": fold, "big": big, "cross2": cross2, "nc_second": cd["nc_second"],
                          # the viewer's front against the float camera's class at the face's corners: a culled
                          # candidate the viewer shows whose float class is back is WOUND the wrong way round
                          "wound_off": ~nc & fr & (cross < 0)}
@@ -1128,6 +1209,9 @@ class PropGates:
         fail["shown_not_ff9_draws"] += len(shown_off)
         meshes = len(self.maps)
         return {"meshes": meshes, "nodes": len(self.pw.nodes), "failures": sum(fail.values()), "by_kind": dict(fail),
+                # an AMBIGUOUS mesh (:func:`mesh_reading`): no gate reads it, and view_gates exits 2 naming it
+                "refused": sorted({m.refused for m in self.maps.values() if m.refused}),
+                "readings": dict(Counter(m.reading for m in self.maps.values() if m.reading)),
                 "exploded": sum(1 for m in self.maps.values() if m.exploded),
                 "targets": sum(len(m.target_record) for m in self.maps.values()),
                 "unnamed_faces": sum(getattr(m, "unnamed_faces", 0) for m in self.maps.values()),
@@ -1180,6 +1264,7 @@ class PropGates:
                 for k, fk in s.f.items():
                     dmin, fi, pi, d = per[k]
                     cand, div, ix = fk["cand"], fk["div"], pk.k[k]
+                    nsec = fk["nc_second"]
                     for tol in (1, 2):
                         sel = cand & (div <= tol)
                         hit = sel & (dmin <= tol)
@@ -1188,8 +1273,15 @@ class PropGates:
                         st[f"div{tol}"] += int((cand & (div > tol)).sum())
                         st[f"nc_cand{tol}"] += int((sel & fk["nc"]).sum())
                         st[f"nc_hit{tol}"] += int((hit & fk["nc"]).sum())
+                        # the no-cull quads a candidate by their SECOND triangle alone (the first collapsed): S8's new
+                        # candidates, counted apart so the change is measured
+                        st[f"nc_second_cand{tol}"] += int((sel & nsec).sum())
+                        st[f"nc_second_hit{tol}"] += int((hit & nsec).sum())
                         nk[f"cand{tol}"] += int(sel.sum())
                         nk[f"hit{tol}"] += int(hit.sum())
+                    if nsec.any():
+                        st["nc_second"] += int(nsec.sum())
+                        st["nc_second_area2_max"] = max(st["nc_second_area2_max"], int(np.abs(fk["cross2"][nsec]).max()))
                     st["cand"] += int(cand.sum())
                     st["flip"] += int((cand & fk["flip"]).sum())
                     fh = fk["flip_height"]
@@ -1263,6 +1355,12 @@ class PropGates:
                "fold": st["fold"] / (st["cand"] + st["fold"]) if st["cand"] + st["fold"] else math.nan,
                "fold_n": st["fold"], "fold_collapsed": st["fold_collapsed"], "fold_hit1": st["fold_hit1"],
                "fold_area_max": st["fold_area2_max"] / 2, "fold_200": st["fold_area2_200"],
+               "nc_second": st["nc_second"], "nc_second_area_max": st["nc_second_area2_max"] / 2,
+               "nc_second_n": (st["nc_second_hit1"], st["nc_second_cand1"], st["nc_second_hit2"],
+                               st["nc_second_cand2"]),
+               # G5c-p as it read before S8 scored them: the same counts less the new candidates
+               "p1_before": _rate(st["hit1"] - st["nc_second_hit1"], st["cand1"] - st["nc_second_cand1"]),
+               "p2_before": _rate(st["hit2"] - st["nc_second_hit2"], st["cand2"] - st["nc_second_cand2"]),
                "k_min": k_min[0], "k_min_at": k_min[1:], "k_n": len(k_rates),
                "k_below_half": sum(1 for r, _n, _f in k_rates if r < 0.5),
                "o": (st["o_cull_agree"] + st["o_nc_agree"]) / max(st["o_cull"] + st["o_nc"], 1),
@@ -2044,6 +2142,7 @@ def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path = R5B_OUT)
 
 
 __all__ = ["G5A_CTL_MAX", "MUTATIONS", "OUT", "Geom", "Index", "MeshMap", "NoCapture", "Packets", "PropGates",
-           "PropsWritten", "Windows", "blender_payload", "blender_samples", "deficit", "flip_split", "fold_split",
-           "g5a", "g5b", "gate_cast", "geom_join", "importer_order", "measure", "mutate", "nearest_owned", "one",
-           "packet_nearest", "props_one", "retired_faces", "retired_instances", "verdicts", "wrong_class"]
+           "PropsWritten", "Windows", "blender_payload", "blender_samples", "candidacy", "deficit", "flip_split",
+           "fold_split", "g5a", "g5b", "gate_cast", "geom_join", "importer_order", "measure", "mesh_reading", "mutate",
+           "nearest_owned", "one", "packet_nearest", "props_one", "retired_faces", "retired_instances", "verdicts",
+           "wrong_class"]

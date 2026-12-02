@@ -182,6 +182,52 @@ def _exploded_still_world():
     return PS.arena_cast(w.blob, recs, lay, n=PLAIN_ROWS)
 
 
+def _nc_collapsed_world():
+    """A NO-CULL ring of 8 quads, then 8 no-cull quads whose FIRST triangle is collapsed on screen (``c0`` on ``c1``)
+    while the second ``c1 c3 c2`` stands up to ~300 px^2 (ef251's thin GEOM faces, Ark's 7,708): the plugin draws
+    every no-cull face whole. One slot draws the GEOM on rows 1-10."""
+    import math
+    verts, faces = PS.ring(8, no_cull=True)
+    verts, faces = list(verts), list(faces)
+    for k in range(8):
+        a = 2 * math.pi * (k + 0.4) / 8
+        p1 = (round(500 * math.cos(a)), round(500 * math.sin(a)), 0)
+        p2 = (round(500 * math.cos(a + 0.25)), round(500 * math.sin(a + 0.25)), 0)
+        p3 = (round(1300 * math.cos(a + 0.12)), round(1300 * math.sin(a + 0.12)), 60)
+        at = len(verts)
+        verts += [p1, p1, p2, p3]
+        faces.append(("FT4", (at, at + 1, at + 2, at + 3), True))
+    w = TI.World([(verts, faces)])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], verts, w.faces(0))}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
+def _twin_world():
+    """A GEOM of 4 culled triangles each listed again TURNED ROUND (a two-sided surface of single-sided faces: Ark's
+    twin GEOMs) and one no-cull triangle: 15 pool vertices, 27 corners -- and the plain mesh the kit writes, its pool plus
+    THE TWIN LAW's 12 copies, holds 27 too. The plugin draws the front face of each pair. One slot, rows 1-10."""
+    verts, faces = PS.ring(4, kind="FT3", r0=400, r1=1200)
+    extra, ef = PS.ring(1, kind="FT3", r0=200, r1=500, z=300, no_cull=True)
+    n = len(verts)
+    faces = (list(faces) + [(k, (v[0], v[2], v[1]), nc) for k, v, nc in faces]
+             + [(k, tuple(i + n for i in v), nc) for k, v, nc in ef])
+    verts = list(verts) + list(extra)
+    w = TI.World([(verts, faces)])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], verts,
+                                                [w.faces(0)[i] for i in _front(cams[row], IDENT, t, verts, faces)])}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
 def _written(cap, tmp_path, name="cast.glb"):
     keys = CAM.camera_track(cap.camera)[0]
     frames = [k.frame for k in keys]
@@ -455,6 +501,101 @@ def test_the_fold_split_takes_a_face_only_where_the_geometry_agrees_with_the_vie
     assert not GP.fold_split(fpts, shown1, big1, ~shown2).any()
 
 
+def test_candidacy_per_branch_the_fold_split_culled_and_in_view_a_no_cull_quad_earned_by_its_second_triangle():
+    """:func:`candidacy`, branch by branch (the S6 verifier's CI-unpinned sub-terms, and S8's no-cull rule): a culled
+    FOLD and a culled quad whose first triangle is COLLAPSED (floored ``|cross| < 2``, its float class front) are set
+    aside -- only IN VIEW; a NO-CULL quad whose first triangle is collapsed is a CANDIDATE by its second (shown
+    double-sided whatever its written winding), never set aside; a second triangle collapsed on screen shows nothing,
+    so sets nothing aside; a face whose first triangle is shown is a candidate."""
+    fold = [(0, 0), (10, 10), (10, 0), (8, 2)]                     # c0 c1 c2 back; c1 c3 c2 front
+    coll = [(0, 0), (1, 0), (0, 1), (10, 10)]                       # c0 c1 c2 a float-front sliver; c1 c3 c2 front
+    tiny2 = [(0, 0), (10, 10), (10, 0), (9.95, 5)]                  # c0 c1 c2 back; c1 c3 c2 a float-front sliver
+    flat = [(0, 0), (10, 0), (0, 10), (10, 10)]                     # both front
+    flatback = [(0, 0), (0, 10), (10, 0), (10, 10)]                 # both back
+    cases = [  # seen, floored cross, floored cross2, no-cull, front1, front2, float corners -> cand, fold, nc_second
+        (True, -100, 20, False, False, True, flatback, (True, False, False)),    # a culled second wound wrong: stays
+        (True, -100, 20, False, False, True, fold, (False, True, False)),
+        (True, 1, 19, False, True, True, coll, (False, True, False)),
+        (False, 1, 19, False, True, True, coll, (False, False, False)),
+        (True, 1, 19, True, False, False, coll, (True, False, True)),
+        (True, -100, 1, False, False, True, tiny2, (False, False, False)),
+        (True, 100, 100, False, True, True, flat, (True, False, False)),
+        (True, 100, 100, True, False, False, flat, (True, False, False)),
+        (True, 1, 1, True, False, False, coll, (False, False, False)),
+    ]
+    col = list(zip(*cases))
+    seen, cross, cross2, nc, f1, f2 = (np.array(c) for c in col[:6])
+    got = GP.candidacy(4, seen, cross, cross2, nc, f1, f2, np.array(col[6], float))
+    want = np.array(col[7])
+    assert got["cand"].tolist() == want[:, 0].tolist()
+    assert got["fold"].tolist() == want[:, 1].tolist()
+    assert got["nc_second"].tolist() == want[:, 2].tolist()
+    assert not (got["cand"] & got["fold"]).any()
+    # triangles: the first (only) triangle decides; nothing is set aside
+    tri = GP.candidacy(3, seen[:4], np.array([100, 100, 1, 100]), np.array([100, 100, 1, 100]),
+                       np.array([False, True, True, False]), np.array([True, False, False, False]),
+                       np.array([True, False, False, False]), np.zeros((4, 3, 2)))
+    assert tri["cand"].tolist() == [True, True, False, False] and not tri["fold"].any()
+
+
+def test_a_no_cull_quad_whose_first_triangle_is_collapsed_is_a_candidate_scored_by_its_second(tmp_path, monkeypatch):
+    """S8 (the S6 verifier's gap): the no-cull quads with a collapsed first triangle are CANDIDATES -- 8 quads on 10
+    node-keys, every one on a packet -- counted apart (``nc_second``), never in THE FOLD SPLIT; G5c-p reads them; under
+    S7's rule (``shown2`` culled only) they were not scored at all."""
+    cap = _nc_collapsed_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    assert all(r["verdict"].values()), r["verdict"]
+    assert r["nc_second"] == 80 and r["nc_second_n"] == (80, 80, 80, 80) and r["nc_second_area_max"] > 100
+    assert r["fold_n"] == 0 and r["p1"] == r["p1_before"] == 1.0
+    assert r["stat"]["cand1"] == r["stat"]["nc_cand1"] == 160          # the ring's 80, and the 80 new
+    s7 = GP.candidacy
+
+    def s7_rule(k, seen, cross, cross2, nc, front1, front2, fpts):
+        got = s7(k, seen, cross, cross2, nc, front1, front2, fpts)
+        cand = got["cand"] & ~got["nc_second"]                        # shown2 culled only: no-cull earned by nothing
+        return dict(got, cand=cand, nc_second=np.zeros_like(cand))
+    monkeypatch.setattr(GP, "candidacy", s7_rule)
+    u = GP.gate_cast(cap, path, pl, controls=False)
+    assert u["stat"]["cand1"] == 80 and u["nc_second"] == 0
+
+
+def test_the_nearest_packet_rank_reads_only_written_faces_in_view():
+    """:func:`packet_nearest` (G5c-o's ownership): a written face out of view -- a corner behind the camera, or its box
+    off the screen -- never owns a packet, however near its floored corners land; the in-view face does."""
+    from types import SimpleNamespace
+    packet = np.array([[(10, 10), (20, 10), (10, 20)]], np.int64)
+    pk = SimpleNamespace(k={3: GP.Index(packet, np.array([5]))})
+    unseen = np.array([[(10, 10), (20, 10), (10, 20)]], np.int64)     # on the packet exactly, but not in view
+    seen = np.array([[(11, 10), (20, 10), (10, 20)]], np.int64)       # 1 px off, in view
+    shots, pers = [], []
+    for pts, in_view in ((unseen, False), (seen, True)):
+        s = SimpleNamespace(f={3: {"pts": pts, "seen": np.array([in_view])}})
+        shots.append(s)
+        pers.append(GP._match(pk, s, 2))
+    near = GP.packet_nearest(pk, shots, pers)
+    assert near[3].tolist() == [GP.pair_rank(seen, packet, np.array([1]))[0]] == [65]
+    assert GP.packet_nearest(pk, shots[:1], pers[:1])[3].tolist() == [GP._FAR]
+
+
+def test_second_reversed_winds_the_culled_quads_second_triangles_and_nothing_else(plain, tmp_path):
+    """The ``second_reversed`` mutation touches exactly the written triangles that draw a CULLED quad's ``c1 c3 c2``
+    (by the gate's own map), each wound the other way; every first triangle, every no-cull face, as written."""
+    cap, _pl, path, _r = plain
+    mp = GP.mutate(path, "second_reversed", tmp_path / "second.glb", cap=cap)
+    a, b = GP.PropsWritten(path), GP.PropsWritten(mp)
+    maps = GP.map_meshes(a, GP.read_geoms(cap.container), cap)
+    flipped = 0
+    for (mi, _named), mm in maps.items():
+        before, after = a.meshes[mi].tris, b.meshes[mi].tris
+        second = (mm.tri_face >= 0) & (mm.tri_part == 1) & ~mm.geom.nc[np.maximum(mm.tri_face, 0)]
+        changed = (before != after).any(axis=1)
+        assert changed.tolist() == second.tolist()
+        assert (after[changed] == before[changed][:, [0, 2, 1]]).all()
+        flipped += int(second.sum())
+    assert flipped > 0
+
+
 def test_g5c_o_scores_a_packet_only_by_the_written_face_nearest_it():
     """THE PACKET'S OWN FACE (ef186 f285): face A lies 1 px off its neighbour's packet P on five corner words, B (P's
     own face) 1 px off on one -- a tie in Chebyshev distance the L1 rank breaks: P is B's, and A (whose own packet the
@@ -654,6 +795,115 @@ def test_a_multi_bone_prop_is_gated_through_its_skin(tmp_path):
     for part in ("map", "v", "p", "e_c"):
         assert r["verdict"][part], (part, r["verdict"], r["map"])
     assert r["v_found"] == r["v_n"] == 1 and r["p1"] == 1.0 and r["e_c"]["found"] == r["e_c"]["claims"] > 0
+
+
+# ================================================================ THE READING of a mesh at its GEOM's corner total
+def _geom(verts, faces):
+    (g,) = GP.read_geoms(TI.World([(verts, faces)]).blob).values()
+    return g
+
+
+def test_the_mesh_reading_decides_a_twin_geoms_corner_total_against_the_container_or_refuses():
+    """:func:`mesh_reading`. A GEOM with no repeated vertex set: the corner total IS exploded (no plain mesh carries
+    copies), any other count plain. A GEOM of TWIN faces (each listed again turned round): a plain mesh with THE TWIN
+    LAW's copies holds its corner total too, so the written mesh decides against the container -- the corner expansion
+    (vertex for vertex, triangles by index on one face's corners) is EXPLODED, the pool then its copies PLAIN -- and
+    where both hold (a twin GEOM whose first faces walk the pool in order: its corner expansion begins as its pool), it
+    is AMBIGUOUS, refused."""
+    ring, rf = PS.ring(4, kind="FT4")
+    g = _geom(ring, rf)
+    assert not g.repeats and (g.n_vert, g.n_corners) == (16, 16)
+    tri3, t3 = PS.ring(3, kind="FT3", r0=400, r1=1200)
+    pairs = [f for k, v, nc in t3 for f in ((k, v, nc), (k, (v[0], v[2], v[1]), nc))]   # each face, then its twin
+    shared = _geom(tri3, [("FT3", (0, 1, 2), False), ("FT3", (0, 2, 3), False)])     # two faces on one edge
+    assert not shared.repeats and (shared.n_vert, shared.n_corners) == (9, 6)
+    junk = np.zeros((6, 3), np.int64)
+    assert GP.mesh_reading(junk, np.zeros((0, 3), np.int64), shared) == "exploded"          # by count alone
+    assert GP.mesh_reading(junk[:5], np.zeros((0, 3), np.int64), shared) == "plain"
+
+    twin = _geom(tri3, pairs)
+    assert twin.repeats and (twin.n_vert, twin.n_corners) == (9, 18)
+    exploded = twin.v[twin.corner_pool]
+    runs = np.array([(c[0], c[2], c[1]) for c in twin.corners])
+    assert GP.mesh_reading(exploded, runs, twin) == "exploded"         # rows 3-5: the first face's twin, not the pool
+    plain = np.concatenate([twin.v, twin.v])                            # the pool, then a copy of each vertex
+    copies = np.array([(9 + 3 * k, 10 + 3 * k, 11 + 3 * k) for k in range(3)])
+    assert GP.mesh_reading(plain, np.concatenate([runs[::2], copies]), twin) == "plain"
+    assert GP.mesh_reading(plain[::-1].copy(), runs, twin) == "exploded"    # neither: the count's reading (it fails)
+
+    first = _geom(tri3, list(t3) + [(k, (v[0], v[2], v[1]), nc) for k, v, nc in t3])   # the faces, then their twins
+    assert first.repeats and (first.v[first.corner_pool][:9] == first.v).all()
+    both = first.v[first.corner_pool]
+    assert GP.mesh_reading(both, np.array([(c[0], c[2], c[1]) for c in first.corners]), first) == "ambiguous"
+    # the same positions, but a triangle on two faces' corners (a pool vertex shared): not the corner expansion
+    assert GP.mesh_reading(both, np.array([(0, 2, 1), (0, 1, 9)]), first) == "plain"
+
+
+def test_a_plain_mesh_whose_twin_copies_reach_the_corner_total_is_read_plain_and_passes(tmp_path, monkeypatch):
+    """End to end: the kit writes the twin GEOM plain, its 15 pool vertices and 12 copies -- its corner total. Read by
+    the count alone it would be EXPLODED and fail the vertex map (S7's MeshMap); read against the container it is
+    plain and passes every part. Refused (an ambiguous reading), the mesh is named, no gate reads it, and view_gates
+    calls the effect n/a (exit 2), never a pass or a failure."""
+    cap = _twin_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    assert r["map"]["readings"] == {"plain": 1} and r["map"]["refused"] == [] and r["map"]["failures"] == 0
+    (mesh,) = GP.PropsWritten(path).meshes.values()
+    assert mesh.n_vert == 27 and all(r["verdict"].values()), r["verdict"]
+    monkeypatch.setattr(GP, "mesh_reading", lambda ints, tris, g: "exploded" if len(ints) == g.n_corners else "plain")
+    old = GP.gate_cast(cap, path, pl, controls=False)
+    assert old["map"]["by_kind"].get("exploded_base", 0) > 0 and not old["verdict"]["map"]
+    monkeypatch.setattr(GP, "mesh_reading", lambda ints, tris, g: "ambiguous")
+    ref = GP.gate_cast(cap, path, pl, controls=False)
+    (why,) = ref["map"]["refused"]
+    assert "ff9_prop_" in why and "27 vertices" in why and ref["node_keys"] == 0
+    VG = _view_gates()
+    audit = P.claim_audit(pl)
+    p = dict(ref, ef=999, glb=str(path), export_s=0.0, e_x=audit, e_x_ctl=dict(audit, double=1), e_x_ctl_s=0.0,
+             ctl=_p_of_ctl())
+    assert VG._r5b(999, p, GP) == (True, True)
+
+
+def test_a_plain_meshs_twin_copies_move_with_the_vertices_they_copy_in_its_morph_targets(tmp_path):
+    """The kit's twin GEOM (``TE._twin_world``: 22 pool vertices, 47 corners) drawn from a MOVING pool on alternate rows:
+    written plain with 25 copies (47, its corner total again) and one morph target. Read against the container it is
+    plain; its target matches the moved record on the POOL part (S7's lookup over all 47 written vertices could never
+    match a 22-vertex record) and each copy stands where its vertex does -- a copy left behind fails."""
+    from tests import test_summon_view_props_export as TE
+    w, _cap = TE._twin_world()
+    base = w.bases[0]
+    pool = PS.container_positions(w.blob, base)
+    moved = [(x + 150, round(y * 1.25), z - 40) for x, y, z in pool]
+    recs = [w.records[0], PS.record(w.blob, base, enc=PS.enc_of(w.blob, base), positions=moved)]
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        rec, pos = (0, pool) if row % 2 else (1, moved)
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, rec)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], pos, w.faces(0))}]
+    cap = PS.arena_cast(w.blob, recs, lay, n=PLAIN_ROWS)
+    _pl, path = _written(cap, tmp_path)
+    pw = GP.PropsWritten(path)
+    geoms = GP.read_geoms(cap.container)
+    (mm,) = GP.map_meshes(pw, geoms, cap).values()
+    assert (mm.mesh.n_vert, mm.geom.n_vert, mm.geom.n_corners) == (47, 22, 47) and mm.geom.repeats
+    assert mm.reading == "plain" and mm.target_record == [1] and mm.failures == 0
+    assert len(GP.record_positions(cap.geoms[1])) == 22 != mm.mesh.n_vert
+    (mesh,) = pw.meshes.values()
+    mesh.targets[0][40] += np.array([5 * GP.F.SCALE, 0.0, 0.0])         # one copy left 5 native units behind
+    (bad,) = GP.map_meshes(pw, geoms, cap).values()
+    assert bad.fail["twin_copy_target"] == 1 and bad.fail["target_unmatched"] == 0
+
+
+def _p_of_ctl() -> dict:
+    """A control record that fails every control, as it must (for ``_r5b`` on a gate run without controls)."""
+    z = {"draws": 0, "hit": 0, "faces": 0, "aliased": 0}
+    return {"nudge": 0.0, "nudge_all": 0.0, "nudge_aliased": 0.0, "nudge_n": 1, "stale": 0.0, "stale_all": 0.0,
+            "stale_aliased": 0.0, "stale_n": 1, "stale_moved": 1, "stale_still": 0, "v_stale": (0, 1),
+            "wrong": (0, 1), "wrong_by_p": 1, "wrong_by_e": 0, "wrong_p_max": 0.0, "wrong_indistinct": 0,
+            "wrong_doubled": 0, "wrong_clustered": 0, "wrong_past": [], "retired": z, "retired_last": z,
+            "wrong_aliased": 0.0}
 
 
 # ================================================================ view_gates g5: the R5b verdicts and the run's n/a

@@ -715,16 +715,22 @@ def blender_payload(r, n_keys=6) -> dict:
             "hide_checks": checks, "meshes": meshes, "rest_span": r["span"]}
 
 
-def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None, timeout=1800) -> dict:
+#: the creature payload of a cast that writes NO creature (camera only, ef429): Blender must make no armature
+NO_CREATURE = {"armature": None, "frames": [], "mirrored_frame": None, "hidden_frame": None, "shown_frame": None,
+               "hide_checks": {}, "meshes": {}, "rest_span": 1.0}
+
+
+def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None, creature=None, timeout=1800) -> dict:
     """``script`` (``blender_cast_check.py``) in Blender on ``r["glb"]`` -> its report. The creature's payload is
-    always passed (:func:`blender_payload`); ``probes`` -- the camera's (``view_gates`` G2) -- and ``props`` -- the
-    written props' (``gate_props.blender_payload``, R5b S7) -- when given. Blender's own output is kept beside the
-    report (``blender.log``); a previous run's report is never read."""
+    always passed (:func:`blender_payload`, or ``creature``: :data:`NO_CREATURE` for a cast without one); ``probes``
+    -- the camera's (``view_gates`` G2) -- and ``props`` -- the written props' (``gate_props.blender_payload``, R5b
+    S7) -- when given. Blender's own output is kept beside the report (``blender.log``); a previous run's report is
+    never read."""
     work.mkdir(parents=True, exist_ok=True)
     pj, rj, cj = work / "probes.json", work / "report.json", work / "creature.json"
     rj.unlink(missing_ok=True)
     pj.write_text(json.dumps(probes or []), encoding="utf-8")
-    cj.write_text(json.dumps(blender_payload(r), allow_nan=False), encoding="utf-8")
+    cj.write_text(json.dumps(blender_payload(r) if creature is None else creature, allow_nan=False), encoding="utf-8")
     argv = [str(blender), "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(script), "--",
             r["glb"], str(pj), str(rj), str(addon_dir), str(cj)]
     if props is not None:
