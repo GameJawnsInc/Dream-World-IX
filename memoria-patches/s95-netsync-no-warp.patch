@@ -1,60 +1,3 @@
-diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
-index d115ca9..4260e78 100644
---- a/Assembly-CSharp/Global/Event/EventCollision.cs
-+++ b/Assembly-CSharp/Global/Event/EventCollision.cs
-@@ -76,7 +76,7 @@ public class EventCollision
-                 }
-                 if (instance.Request(obj, 1, 3, false))
-                 {
--                    Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid);   // [ff9mapkit netsync F3.1] talk relay (chest / moogle / shop starts too)
-+                    Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid, true);   // [ff9mapkit netsync F3.1] talk relay (chest / moogle / shop starts too); [ff9mapkit netsync F3.2] isQuad: relayed only once its window opens before the player moves (a ladder/jump is not replayed)
-                     EventCollision.ClearPathFinding(po);
-                     return true;
-                 }
-@@ -117,7 +117,7 @@ public class EventCollision
-                     }
-                     if (instance.Request(obj, 1, 3, false))
-                     {
--                        Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid);   // [ff9mapkit netsync F3.1] talk relay: a co-located guest replays this start
-+                        Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid, false);   // [ff9mapkit netsync F3.1] talk relay: a co-located guest replays this start ([ff9mapkit netsync F3.2] NPC: stamped at the press)
-                         EventCollision.ClearPathFinding(po);
-                         return true;
-                     }
-diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-index ddb372a..9938019 100644
---- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-+++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
-@@ -872,12 +872,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
-             GUILayout.Label("Fabricates a SectionIntent for the field above and runs the guest fast-path (fade+warp).", _hint);
- 
-             // [ff9mapkit netsync F2] the DIALOGUE L1 bench: flip DebugHostEventFlag to simulate the host in
--            // a blocking dialogue event; the selftest mirror ghost becomes the co-locate target (snap+freeze).
-+            // a blocking dialogue event. [ff9mapkit netsync F3.2] no snap and no freeze any more (the live
-+            // L1 lost both) -- the flag only says "the host is in a scene" (it arms the L2 bench below).
-             Section("Dialogue L1 bench (selftest)");
-             Boolean l1On = Memoria.Netsync.NetSyncClient.DebugHostEventFlag != 0;
--            if (GUILayout.Button(l1On ? "Host-event flag: ON (co-locate)" : "Toggle host-event flag", l1On ? _tabOn : _button))
-+            if (GUILayout.Button(l1On ? "Host scene (simulated): ON" : "Host scene (simulated)", l1On ? _tabOn : _button))
-                 Memoria.Netsync.NetSyncClient.DebugHostEventFlag = (Byte)(l1On ? 0 : 1);
--            GUILayout.Label("Simulates the host in a dialogue scene: snaps to the mirror + freezes; toggle off to release.", _hint);
-+            GUILayout.Label("Simulates the host in a dialogue scene. You stay in place and keep control.", _hint);
- 
-             // [ff9mapkit netsync F3] the DIALOGUE L2 bench: fabricate a TypeDialog advance/choice frame for
-             // the FRONTMOST open window and run the SAME apply path the live guest uses (codec proof + force).
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 1aa61ee..cfb45bf 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -1015,7 +1015,8 @@ namespace Memoria.Harness
- 
-         // Undo anything the `netsync` verbs did to THIS process. Runs on disarm, fault and `reset`:
-         // the selftest override is process-local, so a leaked run must not leave a ghost beside the
--        // next player, a bench gate swallowing their chest, or an L1 pin holding their control. A
-+        // next player, a bench gate swallowing their chest, or a simulated host scene (the L1 flag --
-+        // [ff9mapkit netsync F3.2] it no longer pins control, but it still arms the L2 bench). A
-         // session the harness did NOT force (a human's own ini-configured selftest) is left alone.
-         private static void ReleaseNetsyncOverride()
-         {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index f6ce959..8b12b49 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -882,3 +825,60 @@ index dd76b53..cdb8553 100644
      //     type 6 = battle action  (B3.5 HOST->GUEST: one ~46 B frame per applied CalcResult -- figures,
      //                              flinch bit, raw post-application HP/MP for target+caster, and a seq
      //                              horizon that gates stale type-1 samples. FIFO like type 2 (multi-
+diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
+index d115ca9..4260e78 100644
+--- a/Assembly-CSharp/Global/Event/EventCollision.cs
++++ b/Assembly-CSharp/Global/Event/EventCollision.cs
+@@ -76,7 +76,7 @@ public class EventCollision
+                 }
+                 if (instance.Request(obj, 1, 3, false))
+                 {
+-                    Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid);   // [ff9mapkit netsync F3.1] talk relay (chest / moogle / shop starts too)
++                    Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid, true);   // [ff9mapkit netsync F3.1] talk relay (chest / moogle / shop starts too); [ff9mapkit netsync F3.2] isQuad: relayed only once its window opens before the player moves (a ladder/jump is not replayed)
+                     EventCollision.ClearPathFinding(po);
+                     return true;
+                 }
+@@ -117,7 +117,7 @@ public class EventCollision
+                     }
+                     if (instance.Request(obj, 1, 3, false))
+                     {
+-                        Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid);   // [ff9mapkit netsync F3.1] talk relay: a co-located guest replays this start
++                        Memoria.Netsync.NetSyncClient.EmitTalkStartIfHost((Int32)obj.uid, false);   // [ff9mapkit netsync F3.1] talk relay: a co-located guest replays this start ([ff9mapkit netsync F3.2] NPC: stamped at the press)
+                         EventCollision.ClearPathFinding(po);
+                         return true;
+                     }
+diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+index ddb372a..9938019 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+@@ -872,12 +872,13 @@ public class Ff9mkDebugMenu : MonoBehaviour
+             GUILayout.Label("Fabricates a SectionIntent for the field above and runs the guest fast-path (fade+warp).", _hint);
+ 
+             // [ff9mapkit netsync F2] the DIALOGUE L1 bench: flip DebugHostEventFlag to simulate the host in
+-            // a blocking dialogue event; the selftest mirror ghost becomes the co-locate target (snap+freeze).
++            // a blocking dialogue event. [ff9mapkit netsync F3.2] no snap and no freeze any more (the live
++            // L1 lost both) -- the flag only says "the host is in a scene" (it arms the L2 bench below).
+             Section("Dialogue L1 bench (selftest)");
+             Boolean l1On = Memoria.Netsync.NetSyncClient.DebugHostEventFlag != 0;
+-            if (GUILayout.Button(l1On ? "Host-event flag: ON (co-locate)" : "Toggle host-event flag", l1On ? _tabOn : _button))
++            if (GUILayout.Button(l1On ? "Host scene (simulated): ON" : "Host scene (simulated)", l1On ? _tabOn : _button))
+                 Memoria.Netsync.NetSyncClient.DebugHostEventFlag = (Byte)(l1On ? 0 : 1);
+-            GUILayout.Label("Simulates the host in a dialogue scene: snaps to the mirror + freezes; toggle off to release.", _hint);
++            GUILayout.Label("Simulates the host in a dialogue scene. You stay in place and keep control.", _hint);
+ 
+             // [ff9mapkit netsync F3] the DIALOGUE L2 bench: fabricate a TypeDialog advance/choice frame for
+             // the FRONTMOST open window and run the SAME apply path the live guest uses (codec proof + force).
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 1aa61ee..cfb45bf 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -1015,7 +1015,8 @@ namespace Memoria.Harness
+ 
+         // Undo anything the `netsync` verbs did to THIS process. Runs on disarm, fault and `reset`:
+         // the selftest override is process-local, so a leaked run must not leave a ghost beside the
+-        // next player, a bench gate swallowing their chest, or an L1 pin holding their control. A
++        // next player, a bench gate swallowing their chest, or a simulated host scene (the L1 flag --
++        // [ff9mapkit netsync F3.2] it no longer pins control, but it still arms the L2 bench). A
+         // session the harness did NOT force (a human's own ini-configured selftest) is left alone.
+         private static void ReleaseNetsyncOverride()
+         {

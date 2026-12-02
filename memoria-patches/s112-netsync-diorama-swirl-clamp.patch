@@ -45,187 +45,6 @@ index 34c2dc6..2c81650 100644
              SceneDirector.ServiceFade();
          _isUpdate = true;
          return false;
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index da88996..e0ea549 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -135,6 +135,12 @@ namespace Memoria.Harness
-         // `bench intro 1|0` (the calibration lever) and `bench cfg skipcam 0|1|restore`; no new sub-verb. A driver checks
-         // for `netsync.diorama.intro` -- absent = an engine
-         // whose diorama plays its own intro (and which reads `bench intro`/`bench cfg` as `bench 1`).
-+        // [ff9mapkit netsync R3 s112] (the diorama swirl clamp; studies/battle-coop/R3-DESIGN.md 3.1.5), also additive under 5:
-+        // `netsync.diorama.intro` gains `swirl_clamp` (see AppendSwirlClamp; `swirl_frames` now shows the `bench swirl local`
-+        // stand-in when one is set), and `netsync bench` gains one named op -- `bench swirl local <frames>|ini` (this process's
-+        // own swirl length) and `bench swirl clamp <frames>|-1|ini` (a process-local [Netsync] DioramaSwirlFrames; -1 = the
-+        // calibration lever); no new sub-verb. A driver checks for `netsync.diorama.intro.swirl_clamp` -- absent = an engine
-+        // whose diorama plays the guest's own swirl (and which reads `bench swirl` as `bench 1`).
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1129,6 +1135,21 @@ namespace Memoria.Harness
-                                         throw new InvalidOperationException(why ?? "netsync bench cfg refused");
-                                     break;
-                                 }
-+                                // [ff9mapkit netsync R3 s112] one more named op (the diorama swirl clamp):
-+                                //   `bench swirl local <0-1800>|ini`  every swirl in this process plays <frames> as its OWN length (the
-+                                //       laptop's [Graphics] BattleSwirlFrames stand-in); ini = back to [Graphics];
-+                                //   `bench swirl clamp <0-1800>|-1|ini`  a process-local [Netsync] DioramaSwirlFrames (-1 = keep own: the
-+                                //       pre-stage diorama, the calibration lever); ini = back to the Memoria.ini value.
-+                                // Read back: `netsync.diorama.intro.swirl_clamp`. Released on disarm/fault/reset. CAUTION: an engine
-+                                // before s112 parses it as `bench 1`: probe `netsync.diorama.intro.swirl_clamp` first.
-+                                if (bnop == "swirl")
-+                                {
-+                                    if (s.Args.Length != 4)
-+                                        throw new ArgumentOutOfRangeException("netsync bench swirl", "expected `netsync bench swirl local <frames>|ini` or `netsync bench swirl clamp <frames>|-1|ini`");
-+                                    if (!Memoria.Netsync.NetSyncDiorama.HarnessBenchSwirl(s.Args[2], s.Args[3], out why))
-+                                        throw new InvalidOperationException(why ?? "netsync bench swirl refused");
-+                                    break;
-+                                }
-                             }
-                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
-                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
-@@ -3048,7 +3069,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -3177,6 +3198,8 @@ namespace Memoria.Harness
-         // HOST's choice decided -- BattleLoadLoop asks every loading frame), `normal_ms` (Boot -> the first steady frame --
-         // PHASE_NORMAL, both load bits, the scene ours -- swirl included; -1 = not yet) and `swirl_frames` (this process's
-         // [Graphics] BattleSwirlFrames; -1 = unreadable). AppendNetsync's catch line carries the same keys at their sentinels.
-+        // [ff9mapkit netsync R3 s112] `swirl_frames` reads the `bench swirl local` stand-in while one is set (the swirl's OWN
-+        // length, before the clamp), and `swirl_clamp` joins (see AppendSwirlClamp).
-         private static void AppendDioramaIntro(StringBuilder sb)
-         {
-             Int32 applied = Memoria.Netsync.NetSyncDiorama.HarnessIntroApplied;
-@@ -3188,7 +3211,35 @@ namespace Memoria.Harness
-             Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
-             Num(sb, "calls", Memoria.Netsync.NetSyncDiorama.HarnessIntroCalls); sb.Append(",");
-             Num(sb, "normal_ms", Memoria.Netsync.NetSyncDiorama.HarnessNormalMs); sb.Append(",");
--            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames);
-+            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames); sb.Append(",");
-+            AppendSwirlClamp(sb);                                                                       // [ff9mapkit netsync R3 s112]
-+            sb.Append("}");
-+        }
-+
-+        // [ff9mapkit netsync R3 s112] `netsync.diorama.intro.swirl_clamp` -- the diorama swirl clamp (guest side). The knob: `ini`
-+        // ([Netsync] DioramaSwirlFrames as loaded; -1 = keep own), `clamp` (what a diorama swirl applies now: the bench override,
-+        // else the ini; -1 = off), `src` ("ini" | "bench" -- `netsync bench swirl clamp`) and `bench_local` (the `bench swirl local`
-+        // stand-in for this process's own swirl; -1 = none). The LAST swirl this process constructed -- a diorama's or a real
-+        // battle's, so a bench can show a real battle keeping its own length: `diorama`, `own` (its own length), `used` (the frames
-+        // it played), `clamped` (used != own) and `dwell_ms` (SFX_Rush's constructor -> its first "done" frame, the frame
-+        // BattleSwirl calls ReplacePending; -1 = not done yet / no swirl yet; -1/false everywhere before the first swirl). Counts
-+        // this process: `swirls`, `dioramas` (inside a booted diorama) and `clamps` (shortened by the clamp). AppendNetsync's
-+        // catch line carries the same keys at their sentinels.
-+        private static void AppendSwirlClamp(StringBuilder sb)
-+        {
-+            sb.Append("\"swirl_clamp\":{");
-+            Num(sb, "ini", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClampIni); sb.Append(",");
-+            Num(sb, "clamp", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamp); sb.Append(",");
-+            Str(sb, "src", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClampSrc); sb.Append(",");
-+            Num(sb, "bench_local", Memoria.Netsync.NetSyncDiorama.HarnessSwirlBenchLocal); sb.Append(",");
-+            Bool(sb, "diorama", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDiorama); sb.Append(",");
-+            Num(sb, "own", Memoria.Netsync.NetSyncDiorama.HarnessSwirlOwn); sb.Append(",");
-+            Num(sb, "used", Memoria.Netsync.NetSyncDiorama.HarnessSwirlUsed); sb.Append(",");
-+            Bool(sb, "clamped", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamped); sb.Append(",");
-+            Num(sb, "dwell_ms", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDwellMs); sb.Append(",");
-+            Num(sb, "swirls", Memoria.Netsync.NetSyncDiorama.HarnessSwirls); sb.Append(",");
-+            Num(sb, "dioramas", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDioramas); sb.Append(",");
-+            Num(sb, "clamps", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamps);
-             sb.Append("}");
-         }
- 
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index 07e1c3b..c5de5e7 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -2652,6 +2652,7 @@ namespace Memoria.Netsync
-                 Log.Message("[NetSync] harness: battle intro mirror back ON (released with the harness)");
-             BenchIntroOff = false;
-             BenchCfgRestore("released with the harness");
-+            NetSyncDiorama.HarnessReleaseSwirl();  // [ff9mapkit netsync R3 s112] `bench swirl local|clamp` back to the ini
-         }
- 
-         // ============================================================================ harness surface (R3 s111)
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index 96cc42a..fae0216 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-@@ -32,6 +32,9 @@ namespace Memoria.Netsync
-     //   GuestStockMenu = 1                  [ff9mapkit netsync B4] stage 8 (guest side): inside the host's battle diorama the
-     //                                       STOCK command menu serves my slots (fed from the host's Ready bits; needs the
-     //                                       party mirror and a stage-1 host). 0 = the digit panel. Applies live.
-+    //   DioramaSwirlFrames = 0              [ff9mapkit netsync R3 s112] (guest side): the longest battle swirl (30 Hz frames)
-+    //                                       the host's diorama plays here -- min(my [Graphics] BattleSwirlFrames, this). 0 = the
-+    //                                       desktop host's skip; -1 = keep my own. My real battles never read it. Applies live.
-     //
-     // THE COOP CELLS (V2 "[[coop]]" authoring, kit-reserved): while Enabled, every frame writes the
-     // peer's presence + walkmesh position into gEventGlobal bytes 2032-2039 (top of the kit's custom
-@@ -71,6 +74,7 @@ namespace Memoria.Netsync
-         private static String _cfgTransportSig = "";     // enabled|role|peer|port|relay|code|tls (our own code-persist != a change)
-         private static String _cfgBehaviorSig = "";      // targetField|guestSlots|guestWait|ghostAs|followHost|selfTestOffset|dioramaSwirl
-                                                          // |autoTeleport|guestStockMenu ([ff9mapkit netsync B4] stage 8)
-+                                                         // |dioramaSwirlFrames ([ff9mapkit netsync R3 s112])
-         private static Boolean _enabled;
-         private static String _role = "selftest";       // selftest | host | client
-         private static String _peer = "127.0.0.1";
-@@ -763,6 +767,17 @@ namespace Memoria.Netsync
-                 // the guest's slots (NetSyncBattle.StockMenuTick); 0 = the digit panel. A BEHAVIOUR key (in bsig below): an edit
-                 // applies live, the session stays up.
-                 Boolean guestStockMenu = ini.GetSetting("Netsync", "GuestStockMenu", "1").Trim() != "0";
-+                // [ff9mapkit netsync R3 s112] DioramaSwirlFrames, default 0: the longest swirl (30 Hz frames) a battle DIORAMA plays --
-+                // min(my own [Graphics] BattleSwirlFrames, this); -1 (or any negative) = keep my own. Real battles never read it. A
-+                // BEHAVIOUR key (in bsig below): an edit applies from the next diorama swirl, the session stays up. Quotes accepted.
-+                Int32 swirlClamp = 0;
-+                String swRaw = ini.GetSetting("Netsync", "DioramaSwirlFrames", "0").Trim();
-+                if (swRaw.Length >= 2 && swRaw[0] == '"' && swRaw[swRaw.Length - 1] == '"')
-+                    swRaw = swRaw.Substring(1, swRaw.Length - 2).Trim();
-+                if (Int32.TryParse(swRaw, out n))
-+                    swirlClamp = n < 0 ? -1 : n;
-+                else if (swRaw.Length > 0)
-+                    Log.Message("[NetSync] DioramaSwirlFrames '" + swRaw + "' malformed (want an integer: frames, or -1 = keep my own swirl) -- keeping 0");
-                 // B3.6 -- [Netsync] SelfTestOffset = "dx,dz" (walkmesh units, default "250,0" = exact
-                 // current behavior). Per-component Int32.TryParse: integer digits parse identically in
-                 // every locale (no comma-decimal hazard, no Globalization using).
-@@ -811,7 +826,8 @@ namespace Memoria.Netsync
-                 String bsig = field + "|" + guestSlots + "|" + guestWait + "|" + ghostAs +
-                               "|" + (followHost ? "1" : "0") + "|" + stDx + "," + stDz +
-                               "|" + (dioramaSwirl ? "1" : "0") + "|" + (autoTeleport ? "1" : "0") +
--                              "|" + (guestStockMenu ? "1" : "0");                 // [ff9mapkit netsync B4] stage 8
-+                              "|" + (guestStockMenu ? "1" : "0") +                // [ff9mapkit netsync B4] stage 8
-+                              "|" + swirlClamp;                                    // [ff9mapkit netsync R3 s112]
-                 Boolean first = !_configLoaded;
-                 _configLoaded = true;
-                 Boolean tChanged = tsig != _cfgTransportSig;
-@@ -831,6 +847,7 @@ namespace Memoria.Netsync
-                 NetSyncBattle.SelfTest = _role != "host" && _role != "client";
-                 NetSyncDiorama.UseSwirl = dioramaSwirl;                             // B3.6: the diorama boot-transition lever
-                 NetSyncBattle.GuestStockMenu = guestStockMenu;                      // [ff9mapkit netsync B4] stage 8: read per frame
-+                NetSyncDiorama.SwirlClampFrames = swirlClamp;                       // [ff9mapkit netsync R3 s112]: read per diorama swirl
-                 NetSyncVisitor.Enabled = _enabled;                                  // the visitor lane's config mirror
-                 NetSyncVisitor.GhostAs = _ghostAs;
-                 NetSyncVisitor.FollowHost = _followHost;
-@@ -841,6 +858,7 @@ namespace Memoria.Netsync
-                             (_autoTeleport ? " autoTeleport=1" : "") +
-                             (!dioramaSwirl ? " dioramaSwirl=0" : "") +
-                             (!guestStockMenu ? " guestStockMenu=0" : "") +                 // [ff9mapkit netsync B4] stage 8
-+                            (swirlClamp != 0 ? " dioramaSwirlFrames=" + swirlClamp : "") +    // [ff9mapkit netsync R3 s112]
-                             (_selfTestDx != 250 || _selfTestDz != 0 ? " selfTestOffset=" + _selfTestDx + "," + _selfTestDz : "") +
-                             (_relayUrl.Length > 0 ? " relay=" + _relayUrl + " code=" + _sessionCode
-                                                   : " peer=" + _peer + ":" + _port));
-@@ -894,7 +912,7 @@ namespace Memoria.Netsync
- 
-         // A BEHAVIOR config edit landed while the game runs (play-style keys only: TargetField,
-         // GuestSlots, GuestWaitMs, GhostAs, FollowHost, SelfTestOffset, DioramaSwirl, AutoTeleport,
--        // GuestStockMenu -- [ff9mapkit netsync B4] stage 8): every consumer
-+        // GuestStockMenu -- [ff9mapkit netsync B4] stage 8; DioramaSwirlFrames -- [ff9mapkit netsync R3 s112]): every consumer
-         // reads the committed statics per frame (dress/scope/slots pick the new value up on the next
-         // tick), so the transport and the mirrored session stay INTACT -- no teardown, no reconnect
-         // window with SuppressEncounters forced off, no exit ramp on a mere play-style tweak. The two
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index 7b2792c..e2f1d0c 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
@@ -497,3 +316,184 @@ index 7b2792c..e2f1d0c 100644
                  BootTick = Environment.TickCount;   // B3.6: the SwirlScene watchdog's baseline (fence 2)
                  _leaveTick = Environment.TickCount - 3600000;   // a fresh boot invalidates any old leave intent
                  // [ff9mapkit netsync F3.3] DIO-1: the stock battle entry's FIELD half, done here because isDebug
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index 96cc42a..fae0216 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -32,6 +32,9 @@ namespace Memoria.Netsync
+     //   GuestStockMenu = 1                  [ff9mapkit netsync B4] stage 8 (guest side): inside the host's battle diorama the
+     //                                       STOCK command menu serves my slots (fed from the host's Ready bits; needs the
+     //                                       party mirror and a stage-1 host). 0 = the digit panel. Applies live.
++    //   DioramaSwirlFrames = 0              [ff9mapkit netsync R3 s112] (guest side): the longest battle swirl (30 Hz frames)
++    //                                       the host's diorama plays here -- min(my [Graphics] BattleSwirlFrames, this). 0 = the
++    //                                       desktop host's skip; -1 = keep my own. My real battles never read it. Applies live.
+     //
+     // THE COOP CELLS (V2 "[[coop]]" authoring, kit-reserved): while Enabled, every frame writes the
+     // peer's presence + walkmesh position into gEventGlobal bytes 2032-2039 (top of the kit's custom
+@@ -71,6 +74,7 @@ namespace Memoria.Netsync
+         private static String _cfgTransportSig = "";     // enabled|role|peer|port|relay|code|tls (our own code-persist != a change)
+         private static String _cfgBehaviorSig = "";      // targetField|guestSlots|guestWait|ghostAs|followHost|selfTestOffset|dioramaSwirl
+                                                          // |autoTeleport|guestStockMenu ([ff9mapkit netsync B4] stage 8)
++                                                         // |dioramaSwirlFrames ([ff9mapkit netsync R3 s112])
+         private static Boolean _enabled;
+         private static String _role = "selftest";       // selftest | host | client
+         private static String _peer = "127.0.0.1";
+@@ -763,6 +767,17 @@ namespace Memoria.Netsync
+                 // the guest's slots (NetSyncBattle.StockMenuTick); 0 = the digit panel. A BEHAVIOUR key (in bsig below): an edit
+                 // applies live, the session stays up.
+                 Boolean guestStockMenu = ini.GetSetting("Netsync", "GuestStockMenu", "1").Trim() != "0";
++                // [ff9mapkit netsync R3 s112] DioramaSwirlFrames, default 0: the longest swirl (30 Hz frames) a battle DIORAMA plays --
++                // min(my own [Graphics] BattleSwirlFrames, this); -1 (or any negative) = keep my own. Real battles never read it. A
++                // BEHAVIOUR key (in bsig below): an edit applies from the next diorama swirl, the session stays up. Quotes accepted.
++                Int32 swirlClamp = 0;
++                String swRaw = ini.GetSetting("Netsync", "DioramaSwirlFrames", "0").Trim();
++                if (swRaw.Length >= 2 && swRaw[0] == '"' && swRaw[swRaw.Length - 1] == '"')
++                    swRaw = swRaw.Substring(1, swRaw.Length - 2).Trim();
++                if (Int32.TryParse(swRaw, out n))
++                    swirlClamp = n < 0 ? -1 : n;
++                else if (swRaw.Length > 0)
++                    Log.Message("[NetSync] DioramaSwirlFrames '" + swRaw + "' malformed (want an integer: frames, or -1 = keep my own swirl) -- keeping 0");
+                 // B3.6 -- [Netsync] SelfTestOffset = "dx,dz" (walkmesh units, default "250,0" = exact
+                 // current behavior). Per-component Int32.TryParse: integer digits parse identically in
+                 // every locale (no comma-decimal hazard, no Globalization using).
+@@ -811,7 +826,8 @@ namespace Memoria.Netsync
+                 String bsig = field + "|" + guestSlots + "|" + guestWait + "|" + ghostAs +
+                               "|" + (followHost ? "1" : "0") + "|" + stDx + "," + stDz +
+                               "|" + (dioramaSwirl ? "1" : "0") + "|" + (autoTeleport ? "1" : "0") +
+-                              "|" + (guestStockMenu ? "1" : "0");                 // [ff9mapkit netsync B4] stage 8
++                              "|" + (guestStockMenu ? "1" : "0") +                // [ff9mapkit netsync B4] stage 8
++                              "|" + swirlClamp;                                    // [ff9mapkit netsync R3 s112]
+                 Boolean first = !_configLoaded;
+                 _configLoaded = true;
+                 Boolean tChanged = tsig != _cfgTransportSig;
+@@ -831,6 +847,7 @@ namespace Memoria.Netsync
+                 NetSyncBattle.SelfTest = _role != "host" && _role != "client";
+                 NetSyncDiorama.UseSwirl = dioramaSwirl;                             // B3.6: the diorama boot-transition lever
+                 NetSyncBattle.GuestStockMenu = guestStockMenu;                      // [ff9mapkit netsync B4] stage 8: read per frame
++                NetSyncDiorama.SwirlClampFrames = swirlClamp;                       // [ff9mapkit netsync R3 s112]: read per diorama swirl
+                 NetSyncVisitor.Enabled = _enabled;                                  // the visitor lane's config mirror
+                 NetSyncVisitor.GhostAs = _ghostAs;
+                 NetSyncVisitor.FollowHost = _followHost;
+@@ -841,6 +858,7 @@ namespace Memoria.Netsync
+                             (_autoTeleport ? " autoTeleport=1" : "") +
+                             (!dioramaSwirl ? " dioramaSwirl=0" : "") +
+                             (!guestStockMenu ? " guestStockMenu=0" : "") +                 // [ff9mapkit netsync B4] stage 8
++                            (swirlClamp != 0 ? " dioramaSwirlFrames=" + swirlClamp : "") +    // [ff9mapkit netsync R3 s112]
+                             (_selfTestDx != 250 || _selfTestDz != 0 ? " selfTestOffset=" + _selfTestDx + "," + _selfTestDz : "") +
+                             (_relayUrl.Length > 0 ? " relay=" + _relayUrl + " code=" + _sessionCode
+                                                   : " peer=" + _peer + ":" + _port));
+@@ -894,7 +912,7 @@ namespace Memoria.Netsync
+ 
+         // A BEHAVIOR config edit landed while the game runs (play-style keys only: TargetField,
+         // GuestSlots, GuestWaitMs, GhostAs, FollowHost, SelfTestOffset, DioramaSwirl, AutoTeleport,
+-        // GuestStockMenu -- [ff9mapkit netsync B4] stage 8): every consumer
++        // GuestStockMenu -- [ff9mapkit netsync B4] stage 8; DioramaSwirlFrames -- [ff9mapkit netsync R3 s112]): every consumer
+         // reads the committed statics per frame (dress/scope/slots pick the new value up on the next
+         // tick), so the transport and the mirrored session stay INTACT -- no teardown, no reconnect
+         // window with SuppressEncounters forced off, no exit ramp on a mere play-style tweak. The two
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index 07e1c3b..c5de5e7 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -2652,6 +2652,7 @@ namespace Memoria.Netsync
+                 Log.Message("[NetSync] harness: battle intro mirror back ON (released with the harness)");
+             BenchIntroOff = false;
+             BenchCfgRestore("released with the harness");
++            NetSyncDiorama.HarnessReleaseSwirl();  // [ff9mapkit netsync R3 s112] `bench swirl local|clamp` back to the ini
+         }
+ 
+         // ============================================================================ harness surface (R3 s111)
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index da88996..e0ea549 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -135,6 +135,12 @@ namespace Memoria.Harness
+         // `bench intro 1|0` (the calibration lever) and `bench cfg skipcam 0|1|restore`; no new sub-verb. A driver checks
+         // for `netsync.diorama.intro` -- absent = an engine
+         // whose diorama plays its own intro (and which reads `bench intro`/`bench cfg` as `bench 1`).
++        // [ff9mapkit netsync R3 s112] (the diorama swirl clamp; studies/battle-coop/R3-DESIGN.md 3.1.5), also additive under 5:
++        // `netsync.diorama.intro` gains `swirl_clamp` (see AppendSwirlClamp; `swirl_frames` now shows the `bench swirl local`
++        // stand-in when one is set), and `netsync bench` gains one named op -- `bench swirl local <frames>|ini` (this process's
++        // own swirl length) and `bench swirl clamp <frames>|-1|ini` (a process-local [Netsync] DioramaSwirlFrames; -1 = the
++        // calibration lever); no new sub-verb. A driver checks for `netsync.diorama.intro.swirl_clamp` -- absent = an engine
++        // whose diorama plays the guest's own swirl (and which reads `bench swirl` as `bench 1`).
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1129,6 +1135,21 @@ namespace Memoria.Harness
+                                         throw new InvalidOperationException(why ?? "netsync bench cfg refused");
+                                     break;
+                                 }
++                                // [ff9mapkit netsync R3 s112] one more named op (the diorama swirl clamp):
++                                //   `bench swirl local <0-1800>|ini`  every swirl in this process plays <frames> as its OWN length (the
++                                //       laptop's [Graphics] BattleSwirlFrames stand-in); ini = back to [Graphics];
++                                //   `bench swirl clamp <0-1800>|-1|ini`  a process-local [Netsync] DioramaSwirlFrames (-1 = keep own: the
++                                //       pre-stage diorama, the calibration lever); ini = back to the Memoria.ini value.
++                                // Read back: `netsync.diorama.intro.swirl_clamp`. Released on disarm/fault/reset. CAUTION: an engine
++                                // before s112 parses it as `bench 1`: probe `netsync.diorama.intro.swirl_clamp` first.
++                                if (bnop == "swirl")
++                                {
++                                    if (s.Args.Length != 4)
++                                        throw new ArgumentOutOfRangeException("netsync bench swirl", "expected `netsync bench swirl local <frames>|ini` or `netsync bench swirl clamp <frames>|-1|ini`");
++                                    if (!Memoria.Netsync.NetSyncDiorama.HarnessBenchSwirl(s.Args[2], s.Args[3], out why))
++                                        throw new InvalidOperationException(why ?? "netsync bench swirl refused");
++                                    break;
++                                }
+                             }
+                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
+                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
+@@ -3048,7 +3069,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false,\"intro\":{\"wire\":-1,\"applied\":null,\"own\":null,\"off\":false,\"calls\":0,\"normal_ms\":-1,\"swirl_frames\":-1,\"swirl_clamp\":{\"ini\":-1,\"clamp\":-1,\"src\":null,\"bench_local\":-1,\"diorama\":false,\"own\":-1,\"used\":-1,\"clamped\":false,\"dwell_ms\":-1,\"swirls\":0,\"dioramas\":0,\"clamps\":0}}},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}},\"cfg\":{\"atb\":-1,\"skip_btl_camera\":-1,\"speed\":-1,\"swirl_frames\":-1},\"intro\":{\"off\":false,\"published\":-1,\"own_skip\":-1}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -3177,6 +3198,8 @@ namespace Memoria.Harness
+         // HOST's choice decided -- BattleLoadLoop asks every loading frame), `normal_ms` (Boot -> the first steady frame --
+         // PHASE_NORMAL, both load bits, the scene ours -- swirl included; -1 = not yet) and `swirl_frames` (this process's
+         // [Graphics] BattleSwirlFrames; -1 = unreadable). AppendNetsync's catch line carries the same keys at their sentinels.
++        // [ff9mapkit netsync R3 s112] `swirl_frames` reads the `bench swirl local` stand-in while one is set (the swirl's OWN
++        // length, before the clamp), and `swirl_clamp` joins (see AppendSwirlClamp).
+         private static void AppendDioramaIntro(StringBuilder sb)
+         {
+             Int32 applied = Memoria.Netsync.NetSyncDiorama.HarnessIntroApplied;
+@@ -3188,7 +3211,35 @@ namespace Memoria.Harness
+             Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessIntroOff); sb.Append(",");
+             Num(sb, "calls", Memoria.Netsync.NetSyncDiorama.HarnessIntroCalls); sb.Append(",");
+             Num(sb, "normal_ms", Memoria.Netsync.NetSyncDiorama.HarnessNormalMs); sb.Append(",");
+-            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames);
++            Num(sb, "swirl_frames", Memoria.Netsync.NetSyncDiorama.HarnessSwirlFrames); sb.Append(",");
++            AppendSwirlClamp(sb);                                                                       // [ff9mapkit netsync R3 s112]
++            sb.Append("}");
++        }
++
++        // [ff9mapkit netsync R3 s112] `netsync.diorama.intro.swirl_clamp` -- the diorama swirl clamp (guest side). The knob: `ini`
++        // ([Netsync] DioramaSwirlFrames as loaded; -1 = keep own), `clamp` (what a diorama swirl applies now: the bench override,
++        // else the ini; -1 = off), `src` ("ini" | "bench" -- `netsync bench swirl clamp`) and `bench_local` (the `bench swirl local`
++        // stand-in for this process's own swirl; -1 = none). The LAST swirl this process constructed -- a diorama's or a real
++        // battle's, so a bench can show a real battle keeping its own length: `diorama`, `own` (its own length), `used` (the frames
++        // it played), `clamped` (used != own) and `dwell_ms` (SFX_Rush's constructor -> its first "done" frame, the frame
++        // BattleSwirl calls ReplacePending; -1 = not done yet / no swirl yet; -1/false everywhere before the first swirl). Counts
++        // this process: `swirls`, `dioramas` (inside a booted diorama) and `clamps` (shortened by the clamp). AppendNetsync's
++        // catch line carries the same keys at their sentinels.
++        private static void AppendSwirlClamp(StringBuilder sb)
++        {
++            sb.Append("\"swirl_clamp\":{");
++            Num(sb, "ini", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClampIni); sb.Append(",");
++            Num(sb, "clamp", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamp); sb.Append(",");
++            Str(sb, "src", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClampSrc); sb.Append(",");
++            Num(sb, "bench_local", Memoria.Netsync.NetSyncDiorama.HarnessSwirlBenchLocal); sb.Append(",");
++            Bool(sb, "diorama", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDiorama); sb.Append(",");
++            Num(sb, "own", Memoria.Netsync.NetSyncDiorama.HarnessSwirlOwn); sb.Append(",");
++            Num(sb, "used", Memoria.Netsync.NetSyncDiorama.HarnessSwirlUsed); sb.Append(",");
++            Bool(sb, "clamped", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamped); sb.Append(",");
++            Num(sb, "dwell_ms", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDwellMs); sb.Append(",");
++            Num(sb, "swirls", Memoria.Netsync.NetSyncDiorama.HarnessSwirls); sb.Append(",");
++            Num(sb, "dioramas", Memoria.Netsync.NetSyncDiorama.HarnessSwirlDioramas); sb.Append(",");
++            Num(sb, "clamps", Memoria.Netsync.NetSyncDiorama.HarnessSwirlClamps);
+             sb.Append("}");
+         }
+ 

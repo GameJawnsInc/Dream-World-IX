@@ -1,65 +1,3 @@
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 1f5422e..15bb699 100644
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1419,6 +1419,8 @@
-     <Compile Include="Memoria\Netsync\NetSyncSpeed.cs" /> <!-- [ff9mapkit netsync s163] the host's speed on a following guest: section 10, the latch, the getter / mode seams' rules, the lever, its selftest -->
-     <Compile Include="Memoria\Netsync\NetSyncSwap.cs" /> <!-- [ff9mapkit netsync s164] field-swap timing round 1: the swap clock and stamps, the swap record, the transport probe reader, the C / PIN / LIFE rules, the netsync swap levers, the state readers, its selftest -->
-     <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
-+    <Compile Include="Memoria\Netsync\NetSyncWorldFollow.cs" /> <!-- [ff9mapkit netsync s165] E1: the world-map guest follow's pure core: the host pose read, the world id, the start gate, the live debounce, the landing frame and fix-ups, R3, R4, the dot rule and seam clamp, its proof -->
-+    <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index cef860c..63b8d15 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -2501,6 +2501,9 @@ public partial class EventEngine
-                 // into it waits up to 15 s or until the host leaves it. Inert on vanilla and a host (SpectatorField false).
-                 if (Memoria.Netsync.NetSyncField.SpectatorField)
-                     Memoria.Netsync.NetSyncClient.NoteGuestWorldJump(this.gMode, worldMapDest);
-+                // [ff9mapkit netsync s165] E6 THE HOST'S OWN EXIT LINE ("host: world-map exit from field F to world W"): a log line and a harness
-+                // counter, no wire byte -- the host role only; inert on a guest, the selftest role and vanilla (one static read)
-+                Memoria.Netsync.NetSyncClient.NoteHostWorldJump(this.gMode, worldMapDest);
-                 this.SetNextMap(worldMapDest);
-                 return EventEngine.FLOW_STATE_JUMP_WORLD_MAP;
-             }
-diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs
-index 4a19327..359369f 100644
---- a/Assembly-CSharp/Global/SaveLoadUI.cs
-+++ b/Assembly-CSharp/Global/SaveLoadUI.cs
-@@ -173,6 +173,17 @@ public class SaveLoadUI : UIScene
-                 this.currentFile = go.GetComponent<ScrollItemKeyNavigation>().ID;
-                 if (this.type == SaveLoadUI.SerializeType.Save)
-                 {
-+                    // [ff9mapkit netsync s165] R4, THE SAVE GUARD AT ITS CALL SITE (studies/world-coop/S165-DESIGN.md decision 14), AHEAD of the
-+                    // s38 / diorama guard below, which stays as it was (the floor: this one is a superset, never weaker). A manual save is refused
-+                    // while NetSyncField.ManualSaveRefusedNow's terms say so -- a live followed session, the story mirror, the selftest bench, a
-+                    // booted diorama or the co-op encounter pause (it holds through the link stall) -- with the stock deny beep; the line and the
-+                    // counter are its own. The pairing autosave never comes here (Serializer.Autosave); Load keeps s38's gate; a host is never
-+                    // refused. Inert in normal play: every term is false then.
-+                    if (Memoria.Netsync.NetSyncField.ManualSaveRefusedNow(Memoria.Netsync.NetSyncField.SaveSiteNew))   // [ff9mapkit netsync s165]
-+                    {
-+                        FF9Sfx.FF9SFX_Play(102);   // [ff9mapkit netsync s165] deny beep; the button group stays active so the player can cancel out
-+                        return true;
-+                    }
-                     // The second disjunct is NOT redundant: while a diorama is up the party dict holds
-                     // SCRATCH PLAYERs (the host's mirrored party), and every OTHER save guard keys on
-                     // IsMirroringStory -- which needs a live socket, so Role=selftest (the mode the
-@@ -228,6 +239,12 @@ public class SaveLoadUI : UIScene
-                 this.OverWriteDialog.SetActive(false);
-                 if (go.transform.GetSiblingIndex() == 1)
-                 {
-+                    if (Memoria.Netsync.NetSyncField.ManualSaveRefusedNow(Memoria.Netsync.NetSyncField.SaveSiteOverwrite))   // [ff9mapkit netsync s165] R4 again before the overwrite's Save (the session can change while the dialog is up)
-+                    {
-+                        FF9Sfx.FF9SFX_Play(102);   // [ff9mapkit netsync s165] deny beep, and back to the file list as the dialog's No does (nothing started yet)
-+                        ButtonGroupState.ActiveGroup = SaveLoadUI.FileGroupButton;
-+                        return true;
-+                    }
-                     FF9Sfx.FF9SFX_Play(103);
-                     ButtonGroupState.DisableAllGroup(true);
-                     FF9UIDataTool.DisplayTextLocalize(this.HelpTitleLabel, "SaveHelpSave");
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 index 58ca8f2..f66b755 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
@@ -91,42 +29,6 @@ index 58ca8f2..f66b755 100644
      private static void OnSaveLoadSceneCommandDetected(UIScene scene, SaveLoadUI.SerializeType type)
      {
          UIManager uiManager = PersistenSingleton<UIManager>.Instance;
-diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 5413f18..168d483 100644
---- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-+++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-@@ -70,6 +70,7 @@ public class WMScriptDirector : HonoBehavior
-         // either player can Continue a world-map save -- the transport then dials on the world HUD (NetSyncClient.Update).
-         Memoria.Netsync.NetSyncClient.Ensure();
-         Memoria.Netsync.NetSyncField.OnWorldLoadWorldFreeze();   // [ff9mapkit netsync s144] the freeze edge re-arms [ff9mapkit netsync s145] (a ~ menu release survives a world load: the next field load or the title ends it)
-+        Memoria.Netsync.NetSyncWorldDot.HideNow();   // [ff9mapkit netsync s165] the partner dot's world-load backstop: WorldHUD outlives every world, so its panel must never re-show the last world's dot before the first DisplayMinimap (never throws)
-         FPSManager.DelayMainLoop(Time.realtimeSinceStartup - loadStartTime);
-     }
- 
-diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
-index ec32277..6029385 100644
---- a/Assembly-CSharp/Global/World/WorldHUD.cs
-+++ b/Assembly-CSharp/Global/World/WorldHUD.cs
-@@ -646,6 +646,7 @@ public class WorldHUD : UIScene
- 
-     public void DisplayMinimap()
-     {
-+        Memoria.Netsync.NetSyncWorldDot.PlaceMinimap(this.MiniMapPanel, this.miniMapPlayerPointer, this.miniMapPlayerVision, this.miniMapWidget);   // [ff9mapkit netsync s165] the co-op partner dot (R2), FIRST: the reads below dereference the walker unguarded, and a throw there must never freeze the dot (it never throws; one static read off co-op)
-         Vector2 mainCharacterPosition = WMUIData.MainCharacterPosition;
-         Single mainCharacterRotationY = WMUIData.MainCharacterRotationY;
-         Vector2 cameraPosition = WMUIData.CameraPosition;
-diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index b26010e..e56527e 100644
---- a/Assembly-CSharp/Global/ff9/ff9.cs
-+++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -9146,6 +9146,7 @@ public static class ff9
-             String ebFileName = FF9DBAll.EventDB[MapNo];
-             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
-             Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
-+            Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
-             eventEngine.StartEvents();
-             ETb.InitMessage();
-             eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index d7fd632..86a946a 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
@@ -482,18 +384,6 @@ index d7fd632..86a946a 100644
          // [ff9mapkit netsync s145] `netsync.world.dio` -- BATTLES FROM THE WORLD MAP (studies/world-coop/S145-DESIGN.md piece H),
          // `world`'s LAST key (after `waitline`), additive under protocol 5, published in every role (a host reads it at rest):
          //   booted_world       a world-booted diorama is up (NetSyncDiorama.BootedFromWorld)
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index b26a79d..6476247 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -6839,6 +6839,7 @@ namespace Memoria.Netsync
-             NetSyncAte.HarnessRelease();                // [ff9mapkit netsync s161] the ATE relay lever back to act
-             NetSyncSpeed.HarnessRelease();              // [ff9mapkit netsync s163] the speed mirror lever back to act, the bench host forgotten
-             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
-+            NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
-         }
- 
-         // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 231772e..a0a0e96 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -2014,6 +1904,25 @@ index 231772e..a0a0e96 100644
                  default:
                      _ovlText = null;
                      break;
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+index e5d8abd..ec61e7c 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+@@ -233,6 +233,14 @@ namespace Memoria.Netsync
+             return false;
+         }
+ 
++        // [ff9mapkit netsync s165] E1: the NO-COPY section-0 reader (NetSyncWorldFollow.HostWorldPoseOf reads 0-3, 64-72, 100-102, 181 and
++        // 190 of every new host payload IN PLACE through it; TryReadSection would copy 2 KB per payload). StoryOffset's own walk, so the
++        // follow reads exactly the bytes ApplyStoryTo applies: the first whole section 0 (2048 B), false on a truncated frame.
++        internal static Boolean StoryBodyOffset(Byte[] payload, out Int32 bodyOff)
++        {
++            return StoryOffset(payload, out bodyOff);
++        }
++
+         // F2 -- append one section [sectionId u8][len u16 LE][body] to a section-tagged frame, returning
+         // a NEW array (the input is never mutated: pure + allocation-only, so the out-of-band state
+         // builder and the offline SelfTest share ONE encoder). A null/empty body is a NO-OP -- an
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
 index 0bc4e4a..430e2d5 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
@@ -2101,6 +2010,81 @@ index 0bc4e4a..430e2d5 100644
          // [ff9mapkit netsync R3 s121] THE AUDIBLE MENU REFUSAL (studies/battle-coop/R3-SITTING-A-FIXES.md s121; owner decision:
          // the guest's main menu stays blocked while mirroring -- s38 Road A -- but never silently). UIKeyTrigger's Menu-key
          // branch has refused a mirroring guest's main menu since s38 (that menu reads the guest's OWN party/bag/gil while every
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index b26a79d..6476247 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -6839,6 +6839,7 @@ namespace Memoria.Netsync
+             NetSyncAte.HarnessRelease();                // [ff9mapkit netsync s161] the ATE relay lever back to act
+             NetSyncSpeed.HarnessRelease();              // [ff9mapkit netsync s163] the speed mirror lever back to act, the bench host forgotten
+             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
++            NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
+         }
+ 
+         // ============================================================================ harness surface (s143)
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index 1f5422e..15bb699 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1419,6 +1419,8 @@
+     <Compile Include="Memoria\Netsync\NetSyncSpeed.cs" /> <!-- [ff9mapkit netsync s163] the host's speed on a following guest: section 10, the latch, the getter / mode seams' rules, the lever, its selftest -->
+     <Compile Include="Memoria\Netsync\NetSyncSwap.cs" /> <!-- [ff9mapkit netsync s164] field-swap timing round 1: the swap clock and stamps, the swap record, the transport probe reader, the C / PIN / LIFE rules, the netsync swap levers, the state readers, its selftest -->
+     <Compile Include="Memoria\Netsync\NetSyncFollowFade.cs" /> <!-- [ff9mapkit netsync s164] D+E: the fade-aware follow and the 12-tick fade: the fade slot read, the backlog gate, the path / action / due rules, Begin / Due / Ended / Clear, its proof rows -->
++    <Compile Include="Memoria\Netsync\NetSyncWorldFollow.cs" /> <!-- [ff9mapkit netsync s165] E1: the world-map guest follow's pure core: the host pose read, the world id, the start gate, the live debounce, the landing frame and fix-ups, R3, R4, the dot rule and seam clamp, its proof -->
++    <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+index cef860c..63b8d15 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+@@ -2501,6 +2501,9 @@ public partial class EventEngine
+                 // into it waits up to 15 s or until the host leaves it. Inert on vanilla and a host (SpectatorField false).
+                 if (Memoria.Netsync.NetSyncField.SpectatorField)
+                     Memoria.Netsync.NetSyncClient.NoteGuestWorldJump(this.gMode, worldMapDest);
++                // [ff9mapkit netsync s165] E6 THE HOST'S OWN EXIT LINE ("host: world-map exit from field F to world W"): a log line and a harness
++                // counter, no wire byte -- the host role only; inert on a guest, the selftest role and vanilla (one static read)
++                Memoria.Netsync.NetSyncClient.NoteHostWorldJump(this.gMode, worldMapDest);
+                 this.SetNextMap(worldMapDest);
+                 return EventEngine.FLOW_STATE_JUMP_WORLD_MAP;
+             }
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index b26010e..e56527e 100644
+--- a/Assembly-CSharp/Global/ff9/ff9.cs
++++ b/Assembly-CSharp/Global/ff9/ff9.cs
+@@ -9146,6 +9146,7 @@ public static class ff9
+             String ebFileName = FF9DBAll.EventDB[MapNo];
+             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
+             Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
++            Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
+             eventEngine.StartEvents();
+             ETb.InitMessage();
+             eventEngine.updateModelsToBeAdded();
+diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
+index ec32277..6029385 100644
+--- a/Assembly-CSharp/Global/World/WorldHUD.cs
++++ b/Assembly-CSharp/Global/World/WorldHUD.cs
+@@ -646,6 +646,7 @@ public class WorldHUD : UIScene
+ 
+     public void DisplayMinimap()
+     {
++        Memoria.Netsync.NetSyncWorldDot.PlaceMinimap(this.MiniMapPanel, this.miniMapPlayerPointer, this.miniMapPlayerVision, this.miniMapWidget);   // [ff9mapkit netsync s165] the co-op partner dot (R2), FIRST: the reads below dereference the walker unguarded, and a throw there must never freeze the dot (it never throws; one static read off co-op)
+         Vector2 mainCharacterPosition = WMUIData.MainCharacterPosition;
+         Single mainCharacterRotationY = WMUIData.MainCharacterRotationY;
+         Vector2 cameraPosition = WMUIData.CameraPosition;
+diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+index 5413f18..168d483 100644
+--- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
++++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
+@@ -70,6 +70,7 @@ public class WMScriptDirector : HonoBehavior
+         // either player can Continue a world-map save -- the transport then dials on the world HUD (NetSyncClient.Update).
+         Memoria.Netsync.NetSyncClient.Ensure();
+         Memoria.Netsync.NetSyncField.OnWorldLoadWorldFreeze();   // [ff9mapkit netsync s144] the freeze edge re-arms [ff9mapkit netsync s145] (a ~ menu release survives a world load: the next field load or the title ends it)
++        Memoria.Netsync.NetSyncWorldDot.HideNow();   // [ff9mapkit netsync s165] the partner dot's world-load backstop: WorldHUD outlives every world, so its panel must never re-show the last world's dot before the first DisplayMinimap (never throws)
+         FPSManager.DelayMainLoop(Time.realtimeSinceStartup - loadStartTime);
+     }
+ 
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncFollowFade.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncFollowFade.cs
 index 4280864..fd75b1a 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncFollowFade.cs
@@ -2182,683 +2166,6 @@ index 4280864..fd75b1a 100644
                  NetSyncSwap.NoteRecordFade(PathNames[_path], _frames);   // the swap record's fade_path / fade_ticks (a kick never touches it)
          }
  
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-index e5d8abd..ec61e7c 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-@@ -233,6 +233,14 @@ namespace Memoria.Netsync
-             return false;
-         }
- 
-+        // [ff9mapkit netsync s165] E1: the NO-COPY section-0 reader (NetSyncWorldFollow.HostWorldPoseOf reads 0-3, 64-72, 100-102, 181 and
-+        // 190 of every new host payload IN PLACE through it; TryReadSection would copy 2 KB per payload). StoryOffset's own walk, so the
-+        // follow reads exactly the bytes ApplyStoryTo applies: the first whole section 0 (2048 B), false on a truncated frame.
-+        internal static Boolean StoryBodyOffset(Byte[] payload, out Int32 bodyOff)
-+        {
-+            return StoryOffset(payload, out bodyOff);
-+        }
-+
-         // F2 -- append one section [sectionId u8][len u16 LE][body] to a section-tagged frame, returning
-         // a NEW array (the input is never mutated: pure + allocation-only, so the out-of-band state
-         // builder and the offline SelfTest share ONE encoder). A null/empty body is a NO-OP -- an
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
-new file mode 100644
-index e69de29..e84a8e1 100644
---- /dev/null
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
-@@ -0,0 +1,652 @@
-+using System;
-+using System.Collections.Generic;
-+using System.Globalization;
-+using Memoria.Prime;
-+using UnityEngine;
-+
-+namespace Memoria.Netsync
-+{
-+    // [ff9mapkit netsync s165] E4 THE PARTNER DOT (R2; studies/world-coop/S165-DESIGN.md decision 12 -- the MINIMAP only in rung 1: the full map
-+    // stays refused for a frozen guest, s144, and its dot comes with free walk). A following guest on the world map sees where its host is NOW: a
-+    // clone of the stock player pointer, placed from the host's section 0 (the on-foot anchor 64-72: no wire change) as THE ONE READER cached it
-+    // (NetSyncClient.WorldHost*, E2) -- never a socket read here.
-+    //   THE HOOK      PlaceMinimap is the FIRST statement of WorldHUD.DisplayMinimap (State.HUD only, every frame). Stock dereferences the
-+    //                 walker unguarded right below it (WMUIData.MainCharacterPosition), so a hook after it would freeze the dot on that throw
-+    //                 (G18); the dot computes everything itself (ff9.w_naviGetPos over the host's pose, the image's own size) and, as
-+    //                 MiniMapPanel's child, rides the corner re-seat stock runs after it.
-+    //   THE RULE      NetSyncWorldFollow.DotRule over my own facts and the cache (decision 12's order; its rows ride "world follow selftest").
-+    //                 A refusal hides the dot; `worldfollow dot off` (CALIBRATION) hides a WANTED one and keeps its position rows.
-+    //   THE MINT      lazily, once, the first frame the dot shows: NGUITools.AddChild(MiniMapPanel, the pointer) -- the panel's LAST child
-+    //                 (Awake wired its four by index long before), so it hides with the minimap and moves with its corner. Colliders go (it
-+    //                 must never steal the minimap's onClick), tweens and animations go, SetAnchor(null), the co-op tint, a depth UNDER the
-+    //                 guest's own arrow (DepthSlotRule), DotScale times the donor's OWN scale (AddChild resets the clone's to one). The donor's
-+    //                 census is kept for the harness. A failed mint latches: one line, never a retry per frame.
-+    //   THE PLACE     localPosition = (W * sx, H * sy, 0) the way stock places its own pointer, (sx, sy) from NetSyncWorldFollow.MapPointRule
-+    //                 (the seam-aware clamp on w_naviGetPos's OUTPUTS: on the disc-1 Mist window a host outside it pins to the edge on the
-+    //                 side where it really is, dimmed), localRotation = Euler(0, 0, -(b72 * 360 / 256) - 90).
-+    //   THE BACKSTOPS HideNow at every field load (NetSyncClient.ApplyStoryBeforeEvents), at every world load (WMScriptDirector.HonoAwake:
-+    //                 WorldHUD is a persistent UI scene, so a minted dot outlives every world, battle and session, and its panel can come up
-+    //                 before the first DisplayMinimap) and at the harness release (every role).
-+    //   THE HINT      MinimapHintNow: a dot that would be drawn while the minimap is off (a New Game lands with the host's mirrored [100] =
-+    //                 0) puts "Your partner is on the world map: press Select for the minimap." on s144's world chain -- the minimap is never
-+    //                 forced on (that fights the s69 voyage bracket on [100]). R2's lever silences it too: `worldfollow dot off` gives s164's
-+    //                 world line back byte for byte (the s144 regression legs judge it on a New Game, minimap off).
-+    //   THE PROOF     SelfTest: "world dot selftest: OK (N rows, M mutants)" -- this file's own call-site rules (who, the depth slot, the alpha,
-+    //                 the scale, the hint, the census colour). DotRule and the clamp are E1's, proven in "world follow selftest".
-+    // Main thread only. Nothing here throws into the frame: every entry catches, counts the fault and logs ONE line per process.
-+    internal static class NetSyncWorldDot
-+    {
-+        // ================================================================ constants (THE LOOK: the owner's open item -- tint, size, edge policy)
-+        internal const String DotObjectName = "ff9mk coop host dot";   // the clone's name: a scene dump names it, nothing looks it up
-+        internal const Single DotScale = 1.25f;         // the donor pointer's OWN localScale times this: just larger than the guest's own arrow,
-+                                                        // so after the follow-out (the dot exactly ON that arrow, F14) a tinted rim still shows
-+        internal const Single EdgeAlpha = 0.6f;         // a host outside the map image, pinned to its edge: dimmed, never mistaken for a pose
-+        internal const Single NoSlotAlpha = 0.8f;       // no free depth between the cone / the image and the arrow (the census found them
-+                                                        // consecutive): the dot draws ABOVE the arrow instead, see-through so the arrow stays read
-+        internal const Int32 NoDepth = Int32.MinValue;  // a widget the census could not read (the cone or the image absent)
-+        internal static readonly Color Tint = new Color(1f, 0.62f, 0.18f, 1f);   // a warm co-op orange, a MULTIPLY tint over the donor's own
-+                                                                                  // texels (the census records the donor's widget colour beside it)
-+        private const Int32 PlaceFreshFrames = 2;       // the last placement is the harness's only while the hook ran this frame or the last
-+                                                        // (WorldHUD.Update and the harness publish run in either order; off State.HUD it stops)
-+
-+        // ================================================================ the levers and the live object
-+        internal static Boolean LeverOff;               // `worldfollow dot off`: CALIBRATION -- a WANTED dot hidden (its position rows stay)
-+        private static GameObject _go;                  // the minted dot (Unity's null: never minted, or destroyed under us -- then re-minted)
-+        private static UISprite _sprite;                // ...its sprite
-+        private static Boolean _overDonor;              // ...drawn ABOVE the arrow: DepthSlotRule found no free slot under it
-+        private static Boolean _mintFailed;             // a failed mint latches: never a retry per frame
-+
-+        // the counters (monotonic per process: read DELTAS) and the one fault line
-+        private static Int32 _frames, _shows, _hides, _faults;
-+        private static String _lastFault;
-+        private static Boolean _faultLogged;
-+
-+        // the last placement (the hook's, while the dot is WANTED) -- the harness's `sx` .. `screen_y`
-+        private static Boolean _placed;
-+        private static Int32 _placeFrame;
-+        private static Single _rawSx, _rawSy, _px, _py, _rot, _ownPx, _ownPy, _screenX, _screenY;
-+        private static Boolean _edge;
-+
-+        // the donor's census (the mint's; `census` null until then)
-+        private static Boolean _census;
-+        private static String _cSprite, _cAtlas, _cColor, _cPanelClip;
-+        private static Int32 _cDepth, _cConeDepth, _cImageDepth, _cW, _cH, _cColliders, _cDotDepth, _cStripped;
-+        private static Single _cScale;
-+
-+        // ================================================================ the pure call-site rules (SelfTest's rows)
-+
-+        /// <summary>[ff9mapkit netsync s165] (pure) WHO draws a dot (DotRule's first term, read live by NetSyncClient.WorldDotWho): a FOLLOWING
-+        /// client (the waiting line's shape), or the selftest role with the field-gate bench on. Never a host; never a free roamer; nothing
-+        /// while co-op is off (`live` = an instance and [Netsync] enabled).</summary>
-+        internal static Boolean WhoRule(Boolean live, String role, Boolean followHost, Boolean benchGates)
-+        {
-+            if (!live)
-+                return false;
-+            if (role == "client")
-+                return followHost;
-+            if (role == "selftest")
-+                return benchGates;
-+            return false;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s165] (pure) THE DEPTH SLOT: the dot draws UNDER the guest's own arrow (`donor`) and ABOVE the map image
-+        /// and the vision cone -- donor - 1 when that lies strictly above both. Else there is no free slot (CALIBRATE-THE-MARGIN: a clamp onto
-+        /// the cone's own depth is an unstable draw order): `overDonor`, one above the highest of the three, drawn at NoSlotAlpha.</summary>
-+        internal static Int32 DepthSlotRule(Int32 donor, Int32 cone, Int32 image, out Boolean overDonor)
-+        {
-+            Int32 under = donor - 1;
-+            if (under > cone && under > image)
-+            {
-+                overDonor = false;
-+                return under;
-+            }
-+            overDonor = true;
-+            return Math.Max(donor, Math.Max(cone, image)) + 1;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s165] (pure) the dot's alpha: opaque, dimmed to EdgeAlpha when pinned to the image's edge, NoSlotAlpha
-+        /// when it draws above the arrow (both: both).</summary>
-+        internal static Single AlphaRule(Boolean edge, Boolean overDonor)
-+        {
-+            Single a = overDonor ? NoSlotAlpha : 1f;
-+            return edge ? a * EdgeAlpha : a;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s165] (pure) the dot's localScale from the DONOR's own (lane M's missed item: NGUITools.AddChild resets
-+        /// the clone's to Vector3.one, so a scale taken from the clone loses any prefab scale).</summary>
-+        internal static Vector3 ScaleOf(Vector3 donor)
-+        {
-+            return donor * DotScale;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s165] (pure) THE MINIMAP-OFF HINT (decision 12): the dot WOULD be drawn (DotRule says DotShow) while
-+        /// WorldHUD sits in HUDNoMiniMap -- the one state where the hook never runs and the guest would see no dot at all. The dot's lever
-+        /// (DotLever: wanted, not drawn) silences it with the dot, so R2's calibration restores s164's world line exactly.</summary>
-+        internal static Boolean HintRule(Boolean hudNoMiniMap, Int32 why)
-+        {
-+            return hudNoMiniMap && why == NetSyncWorldFollow.DotShow;
-+        }
-+
-+        // The census's colour: "rrggbbaa", each channel rounded from [0, 1] (the stand-in's spelling, FAKE_DOT_CENSUS).
-+        internal static String ColorHex(Color c)
-+        {
-+            return Hex2(c.r) + Hex2(c.g) + Hex2(c.b) + Hex2(c.a);
-+        }
-+
-+        private static String Hex2(Single v)
-+        {
-+            Single k = v < 0f ? 0f : v > 1f ? 1f : v;
-+            return ((Int32)Math.Round(k * 255f)).ToString("x2", CultureInfo.InvariantCulture);
-+        }
-+
-+        // ================================================================ the live facts
-+
-+        // DotRule over my own facts and THE CACHE (NetSyncClient.WorldHostLatest: the one reader's parse of the latest payload). The facts past
-+        // Who are read only for a guest that draws one (the rule is ordered); every read is a static field or a cheap engine flag.
-+        private static Int32 VerdictNow(out NetSyncWorldFollow.HostWorldPose host)
-+        {
-+            host = NetSyncClient.WorldHostLatest;
-+            NetSyncWorldFollow.DotFacts f = new NetSyncWorldFollow.DotFacts();
-+            f.Who = NetSyncClient.WorldDotWho;
-+            if (f.Who)
-+            {
-+                f.LiveScene = NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance) && ff9.w_framePhase == 2;
-+                f.BlockReady = ff9.w_blockReady;
-+                f.EventWorld = ff9.IsEventWorldMap;                  // MY OWN world: the right read here, I stand on it
-+                f.Bee = FF9StateSystem.World.IsBeeScene;
-+                f.Diorama = NetSyncDiorama.Booted;
-+                f.Transition = NetSyncClient.WorldDotTransitionNow;
-+                f.Walker = ff9.w_moveActorPtr != null;
-+                f.AgeMs = NetSyncClient.WorldHostAgeMs;
-+                f.HbAgeMs = NetSyncClient.WorldHostHbAgeMs;
-+                Byte[] g = FF9StateSystem.EventState.gEventGlobal;
-+                f.OwnIdx = g[NetSyncWorldFollow.OffWorldIdx];
-+                f.OwnSc = g[NetSyncWorldFollow.OffStory] | (g[NetSyncWorldFollow.OffStory + 1] << 8);
-+                f.LeverOff = LeverOff;
-+            }
-+            return NetSyncWorldFollow.DotRule(f, host);
-+        }
-+
-+        // ================================================================ THE HOOK
-+
-+        /// <summary>[ff9mapkit netsync s165] THE HOOK: WorldHUD.DisplayMinimap's FIRST statement (State.HUD, every frame). Not a guest that draws
-+        /// one (vanilla, a host, a free roamer): one static read, the dot hidden if it was ever minted. Else DotRule; a WANTED dot is placed
-+        /// (the lever's calibration keeps the placement, hides the drawing), a shown one minted on its first frame. Never throws.</summary>
-+        internal static void PlaceMinimap(GameObject panel, UISprite pointer, UISprite cone, UIWidget image)
-+        {
-+            try
-+            {
-+                if (!NetSyncClient.WorldDotWho)
-+                {
-+                    _placed = false;
-+                    if (_go != null)
-+                        Hide();
-+                    return;
-+                }
-+                NetSyncWorldFollow.HostWorldPose host;
-+                Int32 why = VerdictNow(out host);
-+                if (!NetSyncWorldFollow.DotWanted(why) || panel == null || pointer == null || image == null)
-+                {
-+                    _placed = false;
-+                    if (_go != null)
-+                        Hide();
-+                    return;
-+                }
-+                // the placement, on the guest's OWN map image (ff9.w_naviGetPos branches on my w_naviMapno; its mode argument is unread)
-+                Single rx, ry, wx = 0f, wy = 0f;
-+                ff9.w_naviGetPos(host.X, host.Z, out rx, out ry, 1);
-+                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, host.X);
-+                if (tried)
-+                    ff9.w_naviGetPos(host.X + NetSyncWorldFollow.WorldWidth, host.Z, out wx, out wy, 1);
-+                Single sx, sy;
-+                Boolean edge = NetSyncWorldFollow.MapPointRule(tried, rx, ry, wx, wy, out sx, out sy);
-+                Vector3 local = new Vector3((Single)image.width * sx, (Single)image.height * sy, 0f);
-+                Single rot = NetSyncWorldFollow.DotRotationDeg(host.YawByte);
-+                Vector3 own = pointer.transform.localPosition;      // the stock arrow as last laid out (the previous frame's: this hook runs first)
-+                _rawSx = rx;
-+                _rawSy = ry;
-+                _edge = edge;
-+                _px = local.x;
-+                _py = local.y;
-+                _rot = rot;
-+                _ownPx = own.x;
-+                _ownPy = own.y;
-+                _screenX = Single.NaN;
-+                _screenY = Single.NaN;
-+                Camera cam = NGUITools.FindCameraForLayer(panel.layer);   // the UI camera (SetMiniMapAndChocoPosition's own idiom)
-+                if (cam != null)
-+                {
-+                    Vector3 sp = cam.WorldToScreenPoint(panel.transform.TransformPoint(local));
-+                    _screenX = sp.x;
-+                    _screenY = sp.y;
-+                }
-+                _placed = true;
-+                _placeFrame = Time.frameCount;
-+                if (why != NetSyncWorldFollow.DotShow)                  // `worldfollow dot off`: wanted, not drawn
-+                {
-+                    if (_go != null)
-+                        Hide();
-+                    return;
-+                }
-+                if (_go == null && !Mint(panel, pointer, cone, image))
-+                    return;
-+                Transform t = _go.transform;
-+                t.localPosition = local;
-+                t.localRotation = Quaternion.Euler(new Vector3(0f, 0f, rot));
-+                _sprite.color = new Color(Tint.r, Tint.g, Tint.b, AlphaRule(edge, _overDonor));   // guarded setter: a no-op while unchanged
-+                if (!_go.activeSelf)
-+                {
-+                    _go.SetActive(true);
-+                    _shows++;
-+                }
-+                _frames++;
-+            }
-+            catch (Exception err)
-+            {
-+                _placed = false;
-+                Fault("the minimap hook", err);
-+                try
-+                {
-+                    if (_go != null)
-+                        Hide();
-+                }
-+                catch { }
-+            }
-+        }
-+
-+        // The hide edge (counted once per edge).
-+        private static void Hide()
-+        {
-+            if (_go.activeSelf)
-+            {
-+                _go.SetActive(false);
-+                _hides++;
-+            }
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s165] THE BACKSTOPS (every field load, every world load, the harness release on every role): the dot
-+        /// hidden and its placement forgotten, so a re-shown minimap panel never flashes the last world's dot before the first hook. One
-+        /// null compare while nothing was ever minted (vanilla). Never throws.</summary>
-+        internal static void HideNow()
-+        {
-+            try
-+            {
-+                _placed = false;
-+                if (_go != null)
-+                    Hide();
-+            }
-+            catch (Exception err)
-+            {
-+                Fault("the hide", err);
-+            }
-+        }
-+
-+        // THE MINT (once): the donor's census first (a failure later still names what it cloned), then the clone -- committed to the static the
-+        // moment it exists, so a throw below still reaches it (hidden, destroyed, the mint latched).
-+        private static Boolean Mint(GameObject panel, UISprite pointer, UISprite cone, UIWidget image)
-+        {
-+            if (_mintFailed)
-+                return false;
-+            try
-+            {
-+                Int32 donorDepth = pointer.depth;
-+                Int32 coneDepth = cone != null ? cone.depth : NoDepth;
-+                Int32 imageDepth = image != null ? image.depth : NoDepth;
-+                _cSprite = pointer.spriteName;
-+                _cAtlas = pointer.atlas != null ? pointer.atlas.name : null;
-+                _cDepth = donorDepth;
-+                _cConeDepth = coneDepth;
-+                _cImageDepth = imageDepth;
-+                _cColor = ColorHex(pointer.color);
-+                _cW = pointer.width;
-+                _cH = pointer.height;
-+                _cScale = pointer.transform.localScale.x;
-+                _cColliders = pointer.GetComponentsInChildren<Collider>(true).Length + pointer.GetComponentsInChildren<Collider2D>(true).Length;   // the donor's WHOLE tree (AddChild clones its children too)
-+                _cPanelClip = pointer.panel != null ? pointer.panel.clipping.ToString() : null;
-+                _cDotDepth = NoDepth;
-+                _cStripped = 0;
-+                _census = true;
-+                GameObject go = NGUITools.AddChild(panel, pointer.gameObject);
-+                _go = go;
-+                go.name = DotObjectName;
-+                Int32 stripped = 0;
-+                // the clone's WHOLE tree, never its root alone: Instantiate copies the donor's children too, and a collider on any of them
-+                // would still take the minimap's clicks (review: the root-only strip left a child's collider live)
-+                foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
-+                {
-+                    c.enabled = false;                                   // off at once (Destroy lands at the frame's end): the minimap's onClick is stock's
-+                    UnityEngine.Object.Destroy(c);
-+                }
-+                foreach (Collider2D c in go.GetComponentsInChildren<Collider2D>(true))
-+                {
-+                    c.enabled = false;
-+                    UnityEngine.Object.Destroy(c);
-+                }
-+                foreach (UITweener tw in go.GetComponentsInChildren<UITweener>(true))
-+                {
-+                    tw.enabled = false;                                  // a tween would fight the per-frame pose
-+                    UnityEngine.Object.Destroy(tw);
-+                    stripped++;
-+                }
-+                foreach (Animation anim in go.GetComponentsInChildren<Animation>(true))
-+                {
-+                    anim.Stop();
-+                    UnityEngine.Object.Destroy(anim);
-+                    stripped++;
-+                }
-+                foreach (Animator animator in go.GetComponentsInChildren<Animator>(true))
-+                {
-+                    animator.enabled = false;
-+                    UnityEngine.Object.Destroy(animator);
-+                    stripped++;
-+                }
-+                UISprite s = go.GetComponent<UISprite>();
-+                foreach (UIRect r in go.GetComponentsInChildren<UIRect>(true))
-+                    r.SetAnchor((Transform)null);                        // the clone keeps no anchor, its root (the sprite) or any child: anchors
-+                                                                         // re-assert every frame (the NGUI law), and its pose is set every frame
-+                Boolean over;
-+                s.depth = DepthSlotRule(donorDepth, coneDepth, imageDepth, out over);
-+                s.color = new Color(Tint.r, Tint.g, Tint.b, AlphaRule(false, over));
-+                go.transform.localScale = ScaleOf(pointer.transform.localScale);
-+                go.SetActive(false);                                     // the caller's first frame shows it (one counted edge)
-+                _sprite = s;
-+                _overDonor = over;
-+                _cDotDepth = s.depth;
-+                _cStripped = stripped;
-+                Log.Message("[NetSync] world dot: minted '" + DotObjectName + "' from the minimap's player pointer (sprite " + (_cSprite ?? "-")
-+                            + ", atlas " + (_cAtlas ?? "-") + ", depth " + donorDepth + ", cone " + DepthWords(coneDepth) + ", image "
-+                            + DepthWords(imageDepth) + ", colour " + _cColor + ", " + _cW + " x " + _cH + ", scale "
-+                            + _cScale.ToString("0.###", CultureInfo.InvariantCulture) + ", colliders " + _cColliders + ", tweens / animations "
-+                            + stripped + ", panel clip " + (_cPanelClip ?? "-") + ") -- the dot at depth " + _cDotDepth
-+                            + (over ? " ABOVE the arrow at alpha " + NoSlotAlpha.ToString("0.##", CultureInfo.InvariantCulture)
-+                                      + " (no free depth slot under it)" : " under the arrow"));
-+                return true;
-+            }
-+            catch (Exception err)
-+            {
-+                _mintFailed = true;
-+                try
-+                {
-+                    if (_go != null)
-+                    {
-+                        _go.SetActive(false);
-+                        UnityEngine.Object.Destroy(_go);
-+                    }
-+                }
-+                catch { }
-+                _go = null;
-+                _sprite = null;
-+                Fault("the mint (latched: no dot this process)", err);
-+                return false;
-+            }
-+        }
-+
-+        private static String DepthWords(Int32 depth)
-+        {
-+            return depth == NoDepth ? "-" : depth.ToString(CultureInfo.InvariantCulture);
-+        }
-+
-+        private static void Fault(String what, Exception err)
-+        {
-+            _faults++;
-+            _lastFault = what + ": " + err.GetType().Name + ": " + err.Message;
-+            if (_faultLogged)
-+                return;
-+            _faultLogged = true;
-+            Log.Error(err, "[NetSync] world dot: " + what + " failed (logged once per process; the dot hides)");
-+        }
-+
-+        // ================================================================ THE HINT (s144's world chain reads it)
-+
-+        /// <summary>[ff9mapkit netsync s165] the minimap-off line's verdict over the live state (NetSyncClient.SetWorldGuestOverlay: a following
-+        /// client on the world map, s144's chain on its b6 line). Never throws (false).</summary>
-+        internal static Boolean MinimapHintNow
-+        {
-+            get
-+            {
-+                try
-+                {
-+                    if (!NetSyncClient.WorldDotWho)
-+                        return false;
-+                    WorldHUD hud = UIManager.World;
-+                    if (hud == null || hud.CurrentState != WorldHUD.State.HUDNoMiniMap)
-+                        return false;                // the minimap up (or no HUD): no hint -- and no DotRule read, which the world chain
-+                                                     // would otherwise pay every frame (review: HintRule(false, x) is false whatever x is)
-+                    NetSyncWorldFollow.HostWorldPose host;
-+                    return HintRule(true, VerdictNow(out host));
-+                }
-+                catch
-+                {
-+                    return false;
-+                }
-+            }
-+        }
-+
-+        // ================================================================ the harness (`netsync.world.dot`, HarnessAgent.AppendWorldDot)
-+
-+        private static Boolean LiveNow
-+        {
-+            get { return NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance); }
-+        }
-+
-+        internal static String HarnessLever { get { return LeverOff ? "off" : "on"; } }
-+
-+        // the live verdict (DotRule over the live facts, read now: never the hook's last frame)
-+        internal static Int32 HarnessWhy
-+        {
-+            get { NetSyncWorldFollow.HostWorldPose host; return VerdictNow(out host); }
-+        }
-+
-+        internal static Boolean HarnessShown { get { return _go != null && _go.activeInHierarchy; } }
-+
-+        internal static Boolean HarnessMinimap
-+        {
-+            get
-+            {
-+                if (!LiveNow)
-+                    return false;
-+                WorldHUD hud = UIManager.World;
-+                return hud != null && hud.MiniMapPanel != null && hud.MiniMapPanel.activeInHierarchy;
-+            }
-+        }
-+
-+        internal static String HarnessHud
-+        {
-+            get
-+            {
-+                if (!LiveNow)
-+                    return null;
-+                WorldHUD hud = UIManager.World;
-+                return hud != null ? hud.CurrentState.ToString() : null;
-+            }
-+        }
-+
-+        internal static Int32 HarnessNaviMode { get { return LiveNow ? ff9.w_naviMode : -1; } }
-+        internal static Int32 HarnessMapno { get { return LiveNow ? (Int32)ff9.w_naviMapno : -1; } }
-+        internal static Int32 HarnessOwnIdx { get { return LiveNow ? (Int32)FF9StateSystem.EventState.gEventGlobal[NetSyncWorldFollow.OffWorldIdx] : -1; } }
-+        internal static Int32 HarnessOwnWorld { get { return LiveNow ? (Int32)FF9StateSystem.Common.FF9.wldMapNo : -1; } }
-+
-+        // the last placement, the harness's only while the hook ran this frame or the last (a stopped hook is no placement)
-+        internal static Boolean HarnessPlaced { get { return _placed && Time.frameCount - _placeFrame <= PlaceFreshFrames; } }
-+        internal static Single HarnessSx { get { return _rawSx; } }
-+        internal static Single HarnessSy { get { return _rawSy; } }
-+        internal static Boolean HarnessEdge { get { return _edge; } }
-+        internal static Single HarnessPx { get { return _px; } }
-+        internal static Single HarnessPy { get { return _py; } }
-+        internal static Single HarnessRot { get { return _rot; } }
-+        internal static Single HarnessOwnPx { get { return _ownPx; } }
-+        internal static Single HarnessOwnPy { get { return _ownPy; } }
-+        internal static Single HarnessScreenX { get { return _screenX; } }
-+        internal static Single HarnessScreenY { get { return _screenY; } }
-+
-+        internal static Int32 HarnessFrames { get { return _frames; } }
-+        internal static Int32 HarnessShows { get { return _shows; } }
-+        internal static Int32 HarnessHides { get { return _hides; } }
-+        internal static Int32 HarnessFaults { get { return _faults; } }
-+        internal static String HarnessLastFault { get { return _lastFault; } }
-+
-+        // the census (HarnessCensus false = null): the contract's eleven keys, then the dot's own depth, the no-slot fallback and the tweens /
-+        // animations stripped
-+        internal static Boolean HarnessCensus { get { return _census; } }
-+        internal static String HarnessCensusSprite { get { return _cSprite; } }
-+        internal static String HarnessCensusAtlas { get { return _cAtlas; } }
-+        internal static Int32 HarnessCensusDepth { get { return _cDepth; } }
-+        internal static Int32 HarnessCensusConeDepth { get { return _cConeDepth == NoDepth ? -1 : _cConeDepth; } }
-+        internal static Int32 HarnessCensusImageDepth { get { return _cImageDepth == NoDepth ? -1 : _cImageDepth; } }
-+        internal static String HarnessCensusColor { get { return _cColor; } }
-+        internal static Int32 HarnessCensusW { get { return _cW; } }
-+        internal static Int32 HarnessCensusH { get { return _cH; } }
-+        internal static Single HarnessCensusScale { get { return _cScale; } }
-+        internal static Int32 HarnessCensusColliders { get { return _cColliders; } }
-+        internal static String HarnessCensusPanelClip { get { return _cPanelClip; } }
-+        internal static Int32 HarnessCensusDotDepth { get { return _cDotDepth == NoDepth ? -1 : _cDotDepth; } }
-+        internal static Boolean HarnessCensusOverDonor { get { return _overDonor; } }
-+        internal static Int32 HarnessCensusStripped { get { return _cStripped; } }
-+
-+        // ================================================================ THE PROOF ("world dot selftest: OK (N rows, M mutants)", the selftest
-+        // proof block's line after "world follow selftest"). This file's call-site rules as a table through a rule set; each mutant a plausible
-+        // wrong rule the rows must catch. Touches no live state.
-+
-+        private delegate Boolean WhoFn(Boolean live, String role, Boolean followHost, Boolean benchGates);
-+        private delegate Int32 DepthFn(Int32 donor, Int32 cone, Int32 image, out Boolean overDonor);
-+        private delegate Single AlphaFn(Boolean edge, Boolean overDonor);
-+        private delegate Vector3 ScaleFn(Vector3 donor);
-+        private delegate Boolean HintFn(Boolean hudNoMiniMap, Int32 why);
-+
-+        private sealed class Rules
-+        {
-+            public WhoFn Who = WhoRule;
-+            public DepthFn Depth = DepthSlotRule;
-+            public AlphaFn Alpha = AlphaRule;
-+            public ScaleFn Scale = ScaleOf;
-+            public HintFn Hint = HintRule;
-+        }
-+
-+        internal static String SelfTestVerdict;            // the last proof (null = not run): "ok" or "fail: <row>"
-+
-+        private static Boolean Near(Single a, Single b)
-+        {
-+            return Math.Abs(a - b) <= 0.0001f;
-+        }
-+
-+        private static Int32 Rows(Rules r, List<String> fails)
-+        {
-+            Int32 n = 0;
-+            Action<Boolean, String> row = (ok, name) => { n++; if (!ok) fails.Add(name); };
-+            Boolean over;
-+            Int32 d;
-+            Vector3 v;
-+
-+            // ---- WHO: a following client or the bench -- never a host, a free roamer, a plain selftest, or co-op off
-+            row(r.Who(true, "client", true, false), "who.following_guest");
-+            row(!r.Who(true, "client", false, true), "who.free_roamer");
-+            row(!r.Who(true, "host", true, true), "who.host_never");
-+            row(r.Who(true, "selftest", false, true), "who.bench");
-+            row(!r.Who(true, "selftest", true, false), "who.selftest_without_the_bench");
-+            row(!r.Who(false, "client", true, true), "who.coop_off");
-+
-+            // ---- THE DEPTH SLOT: under the arrow, above the image and the cone; no free slot -> above all three
-+            d = r.Depth(12, 10, 8, out over);
-+            row(d == 11 && !over, "depth.under_the_arrow");
-+            d = r.Depth(12, 11, 8, out over);
-+            row(d == 13 && over, "depth.cone_adjacent_no_slot");
-+            d = r.Depth(12, 5, 11, out over);
-+            row(d == 13 && over, "depth.image_adjacent_no_slot");
-+            d = r.Depth(12, 13, 8, out over);
-+            row(d == 14 && over, "depth.cone_above_the_arrow");
-+            d = r.Depth(12, NoDepth, NoDepth, out over);
-+            row(d == 11 && !over, "depth.no_cone_no_image");
-+
-+            // ---- THE ALPHA: opaque; dimmed at the edge; see-through above the arrow
-+            row(r.Alpha(false, false) == 1f, "alpha.opaque");
-+            row(Near(r.Alpha(true, false), EdgeAlpha), "alpha.edge");
-+            row(Near(r.Alpha(false, true), NoSlotAlpha), "alpha.above_the_arrow");
-+            row(Near(r.Alpha(true, true), EdgeAlpha * NoSlotAlpha), "alpha.both");
-+
-+            // ---- THE SCALE: the donor's OWN scale times DotScale (AddChild's reset one is never the base)
-+            v = r.Scale(new Vector3(2f, 2f, 1f));
-+            row(Near(v.x, 2.5f) && Near(v.y, 2.5f) && Near(v.z, 1.25f), "scale.donor_prefab_scale");
-+            v = r.Scale(Vector3.one);
-+            row(Near(v.x, DotScale) && Near(v.y, DotScale), "scale.unit_donor");
-+
-+            // ---- THE HINT: a dot that would be drawn, with the minimap off -- and only then (R2's lever silences it with the dot)
-+            row(r.Hint(true, NetSyncWorldFollow.DotShow), "hint.minimap_off");
-+            row(!r.Hint(true, NetSyncWorldFollow.DotLever), "hint.lever_silences_it");
-+            row(!r.Hint(false, NetSyncWorldFollow.DotShow), "hint.minimap_on_says_nothing");
-+            row(!r.Hint(true, NetSyncWorldFollow.DotStale), "hint.stale_host_says_nothing");
-+            row(!r.Hint(true, NetSyncWorldFollow.DotRole), "hint.not_following_says_nothing");
-+            row(!r.Hint(true, NetSyncWorldFollow.DotOtherWorld), "hint.other_world_says_nothing");
-+
-+            // ---- THE CENSUS COLOUR (the stand-in's spelling)
-+            row(ColorHex(Color.white) == "ffffffff" && ColorHex(Tint) == "ff9e2eff" && ColorHex(new Color(0f, 0f, 0f, 0f)) == "00000000",
-+                "census.colour");
-+            return n;
-+        }
-+
-+        private static Rules Mutant(String name)
-+        {
-+            Rules m = new Rules();
-+            switch (name)
-+            {
-+                // a host draws its own guest's dot; the bench term without the field-gate bench
-+                case "who_host_draws": m.Who = (live, role, follow, bench) => live && (role == "selftest" ? bench : follow); break;
-+                case "who_bench_blind": m.Who = (live, role, follow, bench) => live && (role == "client" ? follow : role == "selftest"); break;
-+                // donor - 1 always (lands ON the cone's depth); the fallback blind to a cone above the arrow
-+                case "depth_unclamped": m.Depth = (Int32 dn, Int32 cn, Int32 im, out Boolean o) => { o = false; return dn - 1; }; break;
-+                case "depth_over_blind": m.Depth = (Int32 dn, Int32 cn, Int32 im, out Boolean o) => { Int32 k = DepthSlotRule(dn, cn, im, out o); return o ? dn + 1 : k; }; break;
-+                // the fallback drawn opaque (the arrow hidden under it); the edge never dimmed
-+                case "alpha_fallback_opaque": m.Alpha = (e, o) => AlphaRule(e, false); break;
-+                case "alpha_edge_bright": m.Alpha = (e, o) => AlphaRule(false, o); break;
-+                // the scale from the clone (AddChild's Vector3.one)
-+                case "scale_from_clone": m.Scale = dn => ScaleOf(Vector3.one); break;
-+                // the hint whatever the HUD; the hint on a WANTED dot (DotWanted: the lever's calibration would no longer give s164's line back)
-+                case "hint_minimap_blind": m.Hint = (off, w) => HintRule(true, w); break;
-+                case "hint_lever_blind": m.Hint = (off, w) => off && NetSyncWorldFollow.DotWanted(w); break;
-+            }
-+            return m;
-+        }
-+
-+        private static readonly String[] MutantNames = { "who_host_draws", "who_bench_blind", "depth_unclamped", "depth_over_blind",
-+                                                         "alpha_fallback_opaque", "alpha_edge_bright", "scale_from_clone", "hint_minimap_blind",
-+                                                         "hint_lever_blind" };
-+
-+        /// <summary>[ff9mapkit netsync s165] THE PROOF: every row against the real rules, then every mutant against the same rows (each must fail
-+        /// one). `detail` = "N rows, M mutants" on success, else the first failing row or the mutant that passed.</summary>
-+        internal static Boolean SelfTest(out String detail)
-+        {
-+            try
-+            {
-+                List<String> fails = new List<String>();
-+                Int32 rows = Rows(new Rules(), fails);
-+                if (fails.Count > 0)
-+                {
-+                    detail = "row " + fails[0] + " failed (" + fails.Count + " of " + rows + ")";
-+                    SelfTestVerdict = "fail: " + fails[0];
-+                    return false;
-+                }
-+                Int32 caught = 0;
-+                for (Int32 k = 0; k < MutantNames.Length; k++)
-+                {
-+                    List<String> mf = new List<String>();
-+                    Rows(Mutant(MutantNames[k]), mf);
-+                    if (mf.Count == 0)
-+                    {
-+                        detail = "mutant " + MutantNames[k] + " was not caught";
-+                        SelfTestVerdict = "fail: mutant " + MutantNames[k];
-+                        return false;
-+                    }
-+                    caught++;
-+                }
-+                detail = rows + " rows, " + caught + " mutants";
-+                SelfTestVerdict = "ok";
-+                return true;
-+            }
-+            catch (Exception err)
-+            {
-+                detail = "threw: " + err.GetType().Name + ": " + err.Message;
-+                SelfTestVerdict = "fail: threw";
-+                return false;
-+            }
-+        }
-+    }
-+}
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldFollow.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldFollow.cs
 new file mode 100644
 index e69de29..befd4cb 100644
@@ -4466,3 +3773,696 @@ index e69de29..befd4cb 100644
 +        }
 +    }
 +}
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
+new file mode 100644
+index e69de29..e84a8e1 100644
+--- /dev/null
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldDot.cs
+@@ -0,0 +1,652 @@
++using System;
++using System.Collections.Generic;
++using System.Globalization;
++using Memoria.Prime;
++using UnityEngine;
++
++namespace Memoria.Netsync
++{
++    // [ff9mapkit netsync s165] E4 THE PARTNER DOT (R2; studies/world-coop/S165-DESIGN.md decision 12 -- the MINIMAP only in rung 1: the full map
++    // stays refused for a frozen guest, s144, and its dot comes with free walk). A following guest on the world map sees where its host is NOW: a
++    // clone of the stock player pointer, placed from the host's section 0 (the on-foot anchor 64-72: no wire change) as THE ONE READER cached it
++    // (NetSyncClient.WorldHost*, E2) -- never a socket read here.
++    //   THE HOOK      PlaceMinimap is the FIRST statement of WorldHUD.DisplayMinimap (State.HUD only, every frame). Stock dereferences the
++    //                 walker unguarded right below it (WMUIData.MainCharacterPosition), so a hook after it would freeze the dot on that throw
++    //                 (G18); the dot computes everything itself (ff9.w_naviGetPos over the host's pose, the image's own size) and, as
++    //                 MiniMapPanel's child, rides the corner re-seat stock runs after it.
++    //   THE RULE      NetSyncWorldFollow.DotRule over my own facts and the cache (decision 12's order; its rows ride "world follow selftest").
++    //                 A refusal hides the dot; `worldfollow dot off` (CALIBRATION) hides a WANTED one and keeps its position rows.
++    //   THE MINT      lazily, once, the first frame the dot shows: NGUITools.AddChild(MiniMapPanel, the pointer) -- the panel's LAST child
++    //                 (Awake wired its four by index long before), so it hides with the minimap and moves with its corner. Colliders go (it
++    //                 must never steal the minimap's onClick), tweens and animations go, SetAnchor(null), the co-op tint, a depth UNDER the
++    //                 guest's own arrow (DepthSlotRule), DotScale times the donor's OWN scale (AddChild resets the clone's to one). The donor's
++    //                 census is kept for the harness. A failed mint latches: one line, never a retry per frame.
++    //   THE PLACE     localPosition = (W * sx, H * sy, 0) the way stock places its own pointer, (sx, sy) from NetSyncWorldFollow.MapPointRule
++    //                 (the seam-aware clamp on w_naviGetPos's OUTPUTS: on the disc-1 Mist window a host outside it pins to the edge on the
++    //                 side where it really is, dimmed), localRotation = Euler(0, 0, -(b72 * 360 / 256) - 90).
++    //   THE BACKSTOPS HideNow at every field load (NetSyncClient.ApplyStoryBeforeEvents), at every world load (WMScriptDirector.HonoAwake:
++    //                 WorldHUD is a persistent UI scene, so a minted dot outlives every world, battle and session, and its panel can come up
++    //                 before the first DisplayMinimap) and at the harness release (every role).
++    //   THE HINT      MinimapHintNow: a dot that would be drawn while the minimap is off (a New Game lands with the host's mirrored [100] =
++    //                 0) puts "Your partner is on the world map: press Select for the minimap." on s144's world chain -- the minimap is never
++    //                 forced on (that fights the s69 voyage bracket on [100]). R2's lever silences it too: `worldfollow dot off` gives s164's
++    //                 world line back byte for byte (the s144 regression legs judge it on a New Game, minimap off).
++    //   THE PROOF     SelfTest: "world dot selftest: OK (N rows, M mutants)" -- this file's own call-site rules (who, the depth slot, the alpha,
++    //                 the scale, the hint, the census colour). DotRule and the clamp are E1's, proven in "world follow selftest".
++    // Main thread only. Nothing here throws into the frame: every entry catches, counts the fault and logs ONE line per process.
++    internal static class NetSyncWorldDot
++    {
++        // ================================================================ constants (THE LOOK: the owner's open item -- tint, size, edge policy)
++        internal const String DotObjectName = "ff9mk coop host dot";   // the clone's name: a scene dump names it, nothing looks it up
++        internal const Single DotScale = 1.25f;         // the donor pointer's OWN localScale times this: just larger than the guest's own arrow,
++                                                        // so after the follow-out (the dot exactly ON that arrow, F14) a tinted rim still shows
++        internal const Single EdgeAlpha = 0.6f;         // a host outside the map image, pinned to its edge: dimmed, never mistaken for a pose
++        internal const Single NoSlotAlpha = 0.8f;       // no free depth between the cone / the image and the arrow (the census found them
++                                                        // consecutive): the dot draws ABOVE the arrow instead, see-through so the arrow stays read
++        internal const Int32 NoDepth = Int32.MinValue;  // a widget the census could not read (the cone or the image absent)
++        internal static readonly Color Tint = new Color(1f, 0.62f, 0.18f, 1f);   // a warm co-op orange, a MULTIPLY tint over the donor's own
++                                                                                  // texels (the census records the donor's widget colour beside it)
++        private const Int32 PlaceFreshFrames = 2;       // the last placement is the harness's only while the hook ran this frame or the last
++                                                        // (WorldHUD.Update and the harness publish run in either order; off State.HUD it stops)
++
++        // ================================================================ the levers and the live object
++        internal static Boolean LeverOff;               // `worldfollow dot off`: CALIBRATION -- a WANTED dot hidden (its position rows stay)
++        private static GameObject _go;                  // the minted dot (Unity's null: never minted, or destroyed under us -- then re-minted)
++        private static UISprite _sprite;                // ...its sprite
++        private static Boolean _overDonor;              // ...drawn ABOVE the arrow: DepthSlotRule found no free slot under it
++        private static Boolean _mintFailed;             // a failed mint latches: never a retry per frame
++
++        // the counters (monotonic per process: read DELTAS) and the one fault line
++        private static Int32 _frames, _shows, _hides, _faults;
++        private static String _lastFault;
++        private static Boolean _faultLogged;
++
++        // the last placement (the hook's, while the dot is WANTED) -- the harness's `sx` .. `screen_y`
++        private static Boolean _placed;
++        private static Int32 _placeFrame;
++        private static Single _rawSx, _rawSy, _px, _py, _rot, _ownPx, _ownPy, _screenX, _screenY;
++        private static Boolean _edge;
++
++        // the donor's census (the mint's; `census` null until then)
++        private static Boolean _census;
++        private static String _cSprite, _cAtlas, _cColor, _cPanelClip;
++        private static Int32 _cDepth, _cConeDepth, _cImageDepth, _cW, _cH, _cColliders, _cDotDepth, _cStripped;
++        private static Single _cScale;
++
++        // ================================================================ the pure call-site rules (SelfTest's rows)
++
++        /// <summary>[ff9mapkit netsync s165] (pure) WHO draws a dot (DotRule's first term, read live by NetSyncClient.WorldDotWho): a FOLLOWING
++        /// client (the waiting line's shape), or the selftest role with the field-gate bench on. Never a host; never a free roamer; nothing
++        /// while co-op is off (`live` = an instance and [Netsync] enabled).</summary>
++        internal static Boolean WhoRule(Boolean live, String role, Boolean followHost, Boolean benchGates)
++        {
++            if (!live)
++                return false;
++            if (role == "client")
++                return followHost;
++            if (role == "selftest")
++                return benchGates;
++            return false;
++        }
++
++        /// <summary>[ff9mapkit netsync s165] (pure) THE DEPTH SLOT: the dot draws UNDER the guest's own arrow (`donor`) and ABOVE the map image
++        /// and the vision cone -- donor - 1 when that lies strictly above both. Else there is no free slot (CALIBRATE-THE-MARGIN: a clamp onto
++        /// the cone's own depth is an unstable draw order): `overDonor`, one above the highest of the three, drawn at NoSlotAlpha.</summary>
++        internal static Int32 DepthSlotRule(Int32 donor, Int32 cone, Int32 image, out Boolean overDonor)
++        {
++            Int32 under = donor - 1;
++            if (under > cone && under > image)
++            {
++                overDonor = false;
++                return under;
++            }
++            overDonor = true;
++            return Math.Max(donor, Math.Max(cone, image)) + 1;
++        }
++
++        /// <summary>[ff9mapkit netsync s165] (pure) the dot's alpha: opaque, dimmed to EdgeAlpha when pinned to the image's edge, NoSlotAlpha
++        /// when it draws above the arrow (both: both).</summary>
++        internal static Single AlphaRule(Boolean edge, Boolean overDonor)
++        {
++            Single a = overDonor ? NoSlotAlpha : 1f;
++            return edge ? a * EdgeAlpha : a;
++        }
++
++        /// <summary>[ff9mapkit netsync s165] (pure) the dot's localScale from the DONOR's own (lane M's missed item: NGUITools.AddChild resets
++        /// the clone's to Vector3.one, so a scale taken from the clone loses any prefab scale).</summary>
++        internal static Vector3 ScaleOf(Vector3 donor)
++        {
++            return donor * DotScale;
++        }
++
++        /// <summary>[ff9mapkit netsync s165] (pure) THE MINIMAP-OFF HINT (decision 12): the dot WOULD be drawn (DotRule says DotShow) while
++        /// WorldHUD sits in HUDNoMiniMap -- the one state where the hook never runs and the guest would see no dot at all. The dot's lever
++        /// (DotLever: wanted, not drawn) silences it with the dot, so R2's calibration restores s164's world line exactly.</summary>
++        internal static Boolean HintRule(Boolean hudNoMiniMap, Int32 why)
++        {
++            return hudNoMiniMap && why == NetSyncWorldFollow.DotShow;
++        }
++
++        // The census's colour: "rrggbbaa", each channel rounded from [0, 1] (the stand-in's spelling, FAKE_DOT_CENSUS).
++        internal static String ColorHex(Color c)
++        {
++            return Hex2(c.r) + Hex2(c.g) + Hex2(c.b) + Hex2(c.a);
++        }
++
++        private static String Hex2(Single v)
++        {
++            Single k = v < 0f ? 0f : v > 1f ? 1f : v;
++            return ((Int32)Math.Round(k * 255f)).ToString("x2", CultureInfo.InvariantCulture);
++        }
++
++        // ================================================================ the live facts
++
++        // DotRule over my own facts and THE CACHE (NetSyncClient.WorldHostLatest: the one reader's parse of the latest payload). The facts past
++        // Who are read only for a guest that draws one (the rule is ordered); every read is a static field or a cheap engine flag.
++        private static Int32 VerdictNow(out NetSyncWorldFollow.HostWorldPose host)
++        {
++            host = NetSyncClient.WorldHostLatest;
++            NetSyncWorldFollow.DotFacts f = new NetSyncWorldFollow.DotFacts();
++            f.Who = NetSyncClient.WorldDotWho;
++            if (f.Who)
++            {
++                f.LiveScene = NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance) && ff9.w_framePhase == 2;
++                f.BlockReady = ff9.w_blockReady;
++                f.EventWorld = ff9.IsEventWorldMap;                  // MY OWN world: the right read here, I stand on it
++                f.Bee = FF9StateSystem.World.IsBeeScene;
++                f.Diorama = NetSyncDiorama.Booted;
++                f.Transition = NetSyncClient.WorldDotTransitionNow;
++                f.Walker = ff9.w_moveActorPtr != null;
++                f.AgeMs = NetSyncClient.WorldHostAgeMs;
++                f.HbAgeMs = NetSyncClient.WorldHostHbAgeMs;
++                Byte[] g = FF9StateSystem.EventState.gEventGlobal;
++                f.OwnIdx = g[NetSyncWorldFollow.OffWorldIdx];
++                f.OwnSc = g[NetSyncWorldFollow.OffStory] | (g[NetSyncWorldFollow.OffStory + 1] << 8);
++                f.LeverOff = LeverOff;
++            }
++            return NetSyncWorldFollow.DotRule(f, host);
++        }
++
++        // ================================================================ THE HOOK
++
++        /// <summary>[ff9mapkit netsync s165] THE HOOK: WorldHUD.DisplayMinimap's FIRST statement (State.HUD, every frame). Not a guest that draws
++        /// one (vanilla, a host, a free roamer): one static read, the dot hidden if it was ever minted. Else DotRule; a WANTED dot is placed
++        /// (the lever's calibration keeps the placement, hides the drawing), a shown one minted on its first frame. Never throws.</summary>
++        internal static void PlaceMinimap(GameObject panel, UISprite pointer, UISprite cone, UIWidget image)
++        {
++            try
++            {
++                if (!NetSyncClient.WorldDotWho)
++                {
++                    _placed = false;
++                    if (_go != null)
++                        Hide();
++                    return;
++                }
++                NetSyncWorldFollow.HostWorldPose host;
++                Int32 why = VerdictNow(out host);
++                if (!NetSyncWorldFollow.DotWanted(why) || panel == null || pointer == null || image == null)
++                {
++                    _placed = false;
++                    if (_go != null)
++                        Hide();
++                    return;
++                }
++                // the placement, on the guest's OWN map image (ff9.w_naviGetPos branches on my w_naviMapno; its mode argument is unread)
++                Single rx, ry, wx = 0f, wy = 0f;
++                ff9.w_naviGetPos(host.X, host.Z, out rx, out ry, 1);
++                Boolean tried = NetSyncWorldFollow.SeamTryWrap(ff9.w_naviMapno, host.X);
++                if (tried)
++                    ff9.w_naviGetPos(host.X + NetSyncWorldFollow.WorldWidth, host.Z, out wx, out wy, 1);
++                Single sx, sy;
++                Boolean edge = NetSyncWorldFollow.MapPointRule(tried, rx, ry, wx, wy, out sx, out sy);
++                Vector3 local = new Vector3((Single)image.width * sx, (Single)image.height * sy, 0f);
++                Single rot = NetSyncWorldFollow.DotRotationDeg(host.YawByte);
++                Vector3 own = pointer.transform.localPosition;      // the stock arrow as last laid out (the previous frame's: this hook runs first)
++                _rawSx = rx;
++                _rawSy = ry;
++                _edge = edge;
++                _px = local.x;
++                _py = local.y;
++                _rot = rot;
++                _ownPx = own.x;
++                _ownPy = own.y;
++                _screenX = Single.NaN;
++                _screenY = Single.NaN;
++                Camera cam = NGUITools.FindCameraForLayer(panel.layer);   // the UI camera (SetMiniMapAndChocoPosition's own idiom)
++                if (cam != null)
++                {
++                    Vector3 sp = cam.WorldToScreenPoint(panel.transform.TransformPoint(local));
++                    _screenX = sp.x;
++                    _screenY = sp.y;
++                }
++                _placed = true;
++                _placeFrame = Time.frameCount;
++                if (why != NetSyncWorldFollow.DotShow)                  // `worldfollow dot off`: wanted, not drawn
++                {
++                    if (_go != null)
++                        Hide();
++                    return;
++                }
++                if (_go == null && !Mint(panel, pointer, cone, image))
++                    return;
++                Transform t = _go.transform;
++                t.localPosition = local;
++                t.localRotation = Quaternion.Euler(new Vector3(0f, 0f, rot));
++                _sprite.color = new Color(Tint.r, Tint.g, Tint.b, AlphaRule(edge, _overDonor));   // guarded setter: a no-op while unchanged
++                if (!_go.activeSelf)
++                {
++                    _go.SetActive(true);
++                    _shows++;
++                }
++                _frames++;
++            }
++            catch (Exception err)
++            {
++                _placed = false;
++                Fault("the minimap hook", err);
++                try
++                {
++                    if (_go != null)
++                        Hide();
++                }
++                catch { }
++            }
++        }
++
++        // The hide edge (counted once per edge).
++        private static void Hide()
++        {
++            if (_go.activeSelf)
++            {
++                _go.SetActive(false);
++                _hides++;
++            }
++        }
++
++        /// <summary>[ff9mapkit netsync s165] THE BACKSTOPS (every field load, every world load, the harness release on every role): the dot
++        /// hidden and its placement forgotten, so a re-shown minimap panel never flashes the last world's dot before the first hook. One
++        /// null compare while nothing was ever minted (vanilla). Never throws.</summary>
++        internal static void HideNow()
++        {
++            try
++            {
++                _placed = false;
++                if (_go != null)
++                    Hide();
++            }
++            catch (Exception err)
++            {
++                Fault("the hide", err);
++            }
++        }
++
++        // THE MINT (once): the donor's census first (a failure later still names what it cloned), then the clone -- committed to the static the
++        // moment it exists, so a throw below still reaches it (hidden, destroyed, the mint latched).
++        private static Boolean Mint(GameObject panel, UISprite pointer, UISprite cone, UIWidget image)
++        {
++            if (_mintFailed)
++                return false;
++            try
++            {
++                Int32 donorDepth = pointer.depth;
++                Int32 coneDepth = cone != null ? cone.depth : NoDepth;
++                Int32 imageDepth = image != null ? image.depth : NoDepth;
++                _cSprite = pointer.spriteName;
++                _cAtlas = pointer.atlas != null ? pointer.atlas.name : null;
++                _cDepth = donorDepth;
++                _cConeDepth = coneDepth;
++                _cImageDepth = imageDepth;
++                _cColor = ColorHex(pointer.color);
++                _cW = pointer.width;
++                _cH = pointer.height;
++                _cScale = pointer.transform.localScale.x;
++                _cColliders = pointer.GetComponentsInChildren<Collider>(true).Length + pointer.GetComponentsInChildren<Collider2D>(true).Length;   // the donor's WHOLE tree (AddChild clones its children too)
++                _cPanelClip = pointer.panel != null ? pointer.panel.clipping.ToString() : null;
++                _cDotDepth = NoDepth;
++                _cStripped = 0;
++                _census = true;
++                GameObject go = NGUITools.AddChild(panel, pointer.gameObject);
++                _go = go;
++                go.name = DotObjectName;
++                Int32 stripped = 0;
++                // the clone's WHOLE tree, never its root alone: Instantiate copies the donor's children too, and a collider on any of them
++                // would still take the minimap's clicks (review: the root-only strip left a child's collider live)
++                foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
++                {
++                    c.enabled = false;                                   // off at once (Destroy lands at the frame's end): the minimap's onClick is stock's
++                    UnityEngine.Object.Destroy(c);
++                }
++                foreach (Collider2D c in go.GetComponentsInChildren<Collider2D>(true))
++                {
++                    c.enabled = false;
++                    UnityEngine.Object.Destroy(c);
++                }
++                foreach (UITweener tw in go.GetComponentsInChildren<UITweener>(true))
++                {
++                    tw.enabled = false;                                  // a tween would fight the per-frame pose
++                    UnityEngine.Object.Destroy(tw);
++                    stripped++;
++                }
++                foreach (Animation anim in go.GetComponentsInChildren<Animation>(true))
++                {
++                    anim.Stop();
++                    UnityEngine.Object.Destroy(anim);
++                    stripped++;
++                }
++                foreach (Animator animator in go.GetComponentsInChildren<Animator>(true))
++                {
++                    animator.enabled = false;
++                    UnityEngine.Object.Destroy(animator);
++                    stripped++;
++                }
++                UISprite s = go.GetComponent<UISprite>();
++                foreach (UIRect r in go.GetComponentsInChildren<UIRect>(true))
++                    r.SetAnchor((Transform)null);                        // the clone keeps no anchor, its root (the sprite) or any child: anchors
++                                                                         // re-assert every frame (the NGUI law), and its pose is set every frame
++                Boolean over;
++                s.depth = DepthSlotRule(donorDepth, coneDepth, imageDepth, out over);
++                s.color = new Color(Tint.r, Tint.g, Tint.b, AlphaRule(false, over));
++                go.transform.localScale = ScaleOf(pointer.transform.localScale);
++                go.SetActive(false);                                     // the caller's first frame shows it (one counted edge)
++                _sprite = s;
++                _overDonor = over;
++                _cDotDepth = s.depth;
++                _cStripped = stripped;
++                Log.Message("[NetSync] world dot: minted '" + DotObjectName + "' from the minimap's player pointer (sprite " + (_cSprite ?? "-")
++                            + ", atlas " + (_cAtlas ?? "-") + ", depth " + donorDepth + ", cone " + DepthWords(coneDepth) + ", image "
++                            + DepthWords(imageDepth) + ", colour " + _cColor + ", " + _cW + " x " + _cH + ", scale "
++                            + _cScale.ToString("0.###", CultureInfo.InvariantCulture) + ", colliders " + _cColliders + ", tweens / animations "
++                            + stripped + ", panel clip " + (_cPanelClip ?? "-") + ") -- the dot at depth " + _cDotDepth
++                            + (over ? " ABOVE the arrow at alpha " + NoSlotAlpha.ToString("0.##", CultureInfo.InvariantCulture)
++                                      + " (no free depth slot under it)" : " under the arrow"));
++                return true;
++            }
++            catch (Exception err)
++            {
++                _mintFailed = true;
++                try
++                {
++                    if (_go != null)
++                    {
++                        _go.SetActive(false);
++                        UnityEngine.Object.Destroy(_go);
++                    }
++                }
++                catch { }
++                _go = null;
++                _sprite = null;
++                Fault("the mint (latched: no dot this process)", err);
++                return false;
++            }
++        }
++
++        private static String DepthWords(Int32 depth)
++        {
++            return depth == NoDepth ? "-" : depth.ToString(CultureInfo.InvariantCulture);
++        }
++
++        private static void Fault(String what, Exception err)
++        {
++            _faults++;
++            _lastFault = what + ": " + err.GetType().Name + ": " + err.Message;
++            if (_faultLogged)
++                return;
++            _faultLogged = true;
++            Log.Error(err, "[NetSync] world dot: " + what + " failed (logged once per process; the dot hides)");
++        }
++
++        // ================================================================ THE HINT (s144's world chain reads it)
++
++        /// <summary>[ff9mapkit netsync s165] the minimap-off line's verdict over the live state (NetSyncClient.SetWorldGuestOverlay: a following
++        /// client on the world map, s144's chain on its b6 line). Never throws (false).</summary>
++        internal static Boolean MinimapHintNow
++        {
++            get
++            {
++                try
++                {
++                    if (!NetSyncClient.WorldDotWho)
++                        return false;
++                    WorldHUD hud = UIManager.World;
++                    if (hud == null || hud.CurrentState != WorldHUD.State.HUDNoMiniMap)
++                        return false;                // the minimap up (or no HUD): no hint -- and no DotRule read, which the world chain
++                                                     // would otherwise pay every frame (review: HintRule(false, x) is false whatever x is)
++                    NetSyncWorldFollow.HostWorldPose host;
++                    return HintRule(true, VerdictNow(out host));
++                }
++                catch
++                {
++                    return false;
++                }
++            }
++        }
++
++        // ================================================================ the harness (`netsync.world.dot`, HarnessAgent.AppendWorldDot)
++
++        private static Boolean LiveNow
++        {
++            get { return NetSyncClient.IsOnWorldNow(PersistenSingleton<EventEngine>.Instance); }
++        }
++
++        internal static String HarnessLever { get { return LeverOff ? "off" : "on"; } }
++
++        // the live verdict (DotRule over the live facts, read now: never the hook's last frame)
++        internal static Int32 HarnessWhy
++        {
++            get { NetSyncWorldFollow.HostWorldPose host; return VerdictNow(out host); }
++        }
++
++        internal static Boolean HarnessShown { get { return _go != null && _go.activeInHierarchy; } }
++
++        internal static Boolean HarnessMinimap
++        {
++            get
++            {
++                if (!LiveNow)
++                    return false;
++                WorldHUD hud = UIManager.World;
++                return hud != null && hud.MiniMapPanel != null && hud.MiniMapPanel.activeInHierarchy;
++            }
++        }
++
++        internal static String HarnessHud
++        {
++            get
++            {
++                if (!LiveNow)
++                    return null;
++                WorldHUD hud = UIManager.World;
++                return hud != null ? hud.CurrentState.ToString() : null;
++            }
++        }
++
++        internal static Int32 HarnessNaviMode { get { return LiveNow ? ff9.w_naviMode : -1; } }
++        internal static Int32 HarnessMapno { get { return LiveNow ? (Int32)ff9.w_naviMapno : -1; } }
++        internal static Int32 HarnessOwnIdx { get { return LiveNow ? (Int32)FF9StateSystem.EventState.gEventGlobal[NetSyncWorldFollow.OffWorldIdx] : -1; } }
++        internal static Int32 HarnessOwnWorld { get { return LiveNow ? (Int32)FF9StateSystem.Common.FF9.wldMapNo : -1; } }
++
++        // the last placement, the harness's only while the hook ran this frame or the last (a stopped hook is no placement)
++        internal static Boolean HarnessPlaced { get { return _placed && Time.frameCount - _placeFrame <= PlaceFreshFrames; } }
++        internal static Single HarnessSx { get { return _rawSx; } }
++        internal static Single HarnessSy { get { return _rawSy; } }
++        internal static Boolean HarnessEdge { get { return _edge; } }
++        internal static Single HarnessPx { get { return _px; } }
++        internal static Single HarnessPy { get { return _py; } }
++        internal static Single HarnessRot { get { return _rot; } }
++        internal static Single HarnessOwnPx { get { return _ownPx; } }
++        internal static Single HarnessOwnPy { get { return _ownPy; } }
++        internal static Single HarnessScreenX { get { return _screenX; } }
++        internal static Single HarnessScreenY { get { return _screenY; } }
++
++        internal static Int32 HarnessFrames { get { return _frames; } }
++        internal static Int32 HarnessShows { get { return _shows; } }
++        internal static Int32 HarnessHides { get { return _hides; } }
++        internal static Int32 HarnessFaults { get { return _faults; } }
++        internal static String HarnessLastFault { get { return _lastFault; } }
++
++        // the census (HarnessCensus false = null): the contract's eleven keys, then the dot's own depth, the no-slot fallback and the tweens /
++        // animations stripped
++        internal static Boolean HarnessCensus { get { return _census; } }
++        internal static String HarnessCensusSprite { get { return _cSprite; } }
++        internal static String HarnessCensusAtlas { get { return _cAtlas; } }
++        internal static Int32 HarnessCensusDepth { get { return _cDepth; } }
++        internal static Int32 HarnessCensusConeDepth { get { return _cConeDepth == NoDepth ? -1 : _cConeDepth; } }
++        internal static Int32 HarnessCensusImageDepth { get { return _cImageDepth == NoDepth ? -1 : _cImageDepth; } }
++        internal static String HarnessCensusColor { get { return _cColor; } }
++        internal static Int32 HarnessCensusW { get { return _cW; } }
++        internal static Int32 HarnessCensusH { get { return _cH; } }
++        internal static Single HarnessCensusScale { get { return _cScale; } }
++        internal static Int32 HarnessCensusColliders { get { return _cColliders; } }
++        internal static String HarnessCensusPanelClip { get { return _cPanelClip; } }
++        internal static Int32 HarnessCensusDotDepth { get { return _cDotDepth == NoDepth ? -1 : _cDotDepth; } }
++        internal static Boolean HarnessCensusOverDonor { get { return _overDonor; } }
++        internal static Int32 HarnessCensusStripped { get { return _cStripped; } }
++
++        // ================================================================ THE PROOF ("world dot selftest: OK (N rows, M mutants)", the selftest
++        // proof block's line after "world follow selftest"). This file's call-site rules as a table through a rule set; each mutant a plausible
++        // wrong rule the rows must catch. Touches no live state.
++
++        private delegate Boolean WhoFn(Boolean live, String role, Boolean followHost, Boolean benchGates);
++        private delegate Int32 DepthFn(Int32 donor, Int32 cone, Int32 image, out Boolean overDonor);
++        private delegate Single AlphaFn(Boolean edge, Boolean overDonor);
++        private delegate Vector3 ScaleFn(Vector3 donor);
++        private delegate Boolean HintFn(Boolean hudNoMiniMap, Int32 why);
++
++        private sealed class Rules
++        {
++            public WhoFn Who = WhoRule;
++            public DepthFn Depth = DepthSlotRule;
++            public AlphaFn Alpha = AlphaRule;
++            public ScaleFn Scale = ScaleOf;
++            public HintFn Hint = HintRule;
++        }
++
++        internal static String SelfTestVerdict;            // the last proof (null = not run): "ok" or "fail: <row>"
++
++        private static Boolean Near(Single a, Single b)
++        {
++            return Math.Abs(a - b) <= 0.0001f;
++        }
++
++        private static Int32 Rows(Rules r, List<String> fails)
++        {
++            Int32 n = 0;
++            Action<Boolean, String> row = (ok, name) => { n++; if (!ok) fails.Add(name); };
++            Boolean over;
++            Int32 d;
++            Vector3 v;
++
++            // ---- WHO: a following client or the bench -- never a host, a free roamer, a plain selftest, or co-op off
++            row(r.Who(true, "client", true, false), "who.following_guest");
++            row(!r.Who(true, "client", false, true), "who.free_roamer");
++            row(!r.Who(true, "host", true, true), "who.host_never");
++            row(r.Who(true, "selftest", false, true), "who.bench");
++            row(!r.Who(true, "selftest", true, false), "who.selftest_without_the_bench");
++            row(!r.Who(false, "client", true, true), "who.coop_off");
++
++            // ---- THE DEPTH SLOT: under the arrow, above the image and the cone; no free slot -> above all three
++            d = r.Depth(12, 10, 8, out over);
++            row(d == 11 && !over, "depth.under_the_arrow");
++            d = r.Depth(12, 11, 8, out over);
++            row(d == 13 && over, "depth.cone_adjacent_no_slot");
++            d = r.Depth(12, 5, 11, out over);
++            row(d == 13 && over, "depth.image_adjacent_no_slot");
++            d = r.Depth(12, 13, 8, out over);
++            row(d == 14 && over, "depth.cone_above_the_arrow");
++            d = r.Depth(12, NoDepth, NoDepth, out over);
++            row(d == 11 && !over, "depth.no_cone_no_image");
++
++            // ---- THE ALPHA: opaque; dimmed at the edge; see-through above the arrow
++            row(r.Alpha(false, false) == 1f, "alpha.opaque");
++            row(Near(r.Alpha(true, false), EdgeAlpha), "alpha.edge");
++            row(Near(r.Alpha(false, true), NoSlotAlpha), "alpha.above_the_arrow");
++            row(Near(r.Alpha(true, true), EdgeAlpha * NoSlotAlpha), "alpha.both");
++
++            // ---- THE SCALE: the donor's OWN scale times DotScale (AddChild's reset one is never the base)
++            v = r.Scale(new Vector3(2f, 2f, 1f));
++            row(Near(v.x, 2.5f) && Near(v.y, 2.5f) && Near(v.z, 1.25f), "scale.donor_prefab_scale");
++            v = r.Scale(Vector3.one);
++            row(Near(v.x, DotScale) && Near(v.y, DotScale), "scale.unit_donor");
++
++            // ---- THE HINT: a dot that would be drawn, with the minimap off -- and only then (R2's lever silences it with the dot)
++            row(r.Hint(true, NetSyncWorldFollow.DotShow), "hint.minimap_off");
++            row(!r.Hint(true, NetSyncWorldFollow.DotLever), "hint.lever_silences_it");
++            row(!r.Hint(false, NetSyncWorldFollow.DotShow), "hint.minimap_on_says_nothing");
++            row(!r.Hint(true, NetSyncWorldFollow.DotStale), "hint.stale_host_says_nothing");
++            row(!r.Hint(true, NetSyncWorldFollow.DotRole), "hint.not_following_says_nothing");
++            row(!r.Hint(true, NetSyncWorldFollow.DotOtherWorld), "hint.other_world_says_nothing");
++
++            // ---- THE CENSUS COLOUR (the stand-in's spelling)
++            row(ColorHex(Color.white) == "ffffffff" && ColorHex(Tint) == "ff9e2eff" && ColorHex(new Color(0f, 0f, 0f, 0f)) == "00000000",
++                "census.colour");
++            return n;
++        }
++
++        private static Rules Mutant(String name)
++        {
++            Rules m = new Rules();
++            switch (name)
++            {
++                // a host draws its own guest's dot; the bench term without the field-gate bench
++                case "who_host_draws": m.Who = (live, role, follow, bench) => live && (role == "selftest" ? bench : follow); break;
++                case "who_bench_blind": m.Who = (live, role, follow, bench) => live && (role == "client" ? follow : role == "selftest"); break;
++                // donor - 1 always (lands ON the cone's depth); the fallback blind to a cone above the arrow
++                case "depth_unclamped": m.Depth = (Int32 dn, Int32 cn, Int32 im, out Boolean o) => { o = false; return dn - 1; }; break;
++                case "depth_over_blind": m.Depth = (Int32 dn, Int32 cn, Int32 im, out Boolean o) => { Int32 k = DepthSlotRule(dn, cn, im, out o); return o ? dn + 1 : k; }; break;
++                // the fallback drawn opaque (the arrow hidden under it); the edge never dimmed
++                case "alpha_fallback_opaque": m.Alpha = (e, o) => AlphaRule(e, false); break;
++                case "alpha_edge_bright": m.Alpha = (e, o) => AlphaRule(false, o); break;
++                // the scale from the clone (AddChild's Vector3.one)
++                case "scale_from_clone": m.Scale = dn => ScaleOf(Vector3.one); break;
++                // the hint whatever the HUD; the hint on a WANTED dot (DotWanted: the lever's calibration would no longer give s164's line back)
++                case "hint_minimap_blind": m.Hint = (off, w) => HintRule(true, w); break;
++                case "hint_lever_blind": m.Hint = (off, w) => off && NetSyncWorldFollow.DotWanted(w); break;
++            }
++            return m;
++        }
++
++        private static readonly String[] MutantNames = { "who_host_draws", "who_bench_blind", "depth_unclamped", "depth_over_blind",
++                                                         "alpha_fallback_opaque", "alpha_edge_bright", "scale_from_clone", "hint_minimap_blind",
++                                                         "hint_lever_blind" };
++
++        /// <summary>[ff9mapkit netsync s165] THE PROOF: every row against the real rules, then every mutant against the same rows (each must fail
++        /// one). `detail` = "N rows, M mutants" on success, else the first failing row or the mutant that passed.</summary>
++        internal static Boolean SelfTest(out String detail)
++        {
++            try
++            {
++                List<String> fails = new List<String>();
++                Int32 rows = Rows(new Rules(), fails);
++                if (fails.Count > 0)
++                {
++                    detail = "row " + fails[0] + " failed (" + fails.Count + " of " + rows + ")";
++                    SelfTestVerdict = "fail: " + fails[0];
++                    return false;
++                }
++                Int32 caught = 0;
++                for (Int32 k = 0; k < MutantNames.Length; k++)
++                {
++                    List<String> mf = new List<String>();
++                    Rows(Mutant(MutantNames[k]), mf);
++                    if (mf.Count == 0)
++                    {
++                        detail = "mutant " + MutantNames[k] + " was not caught";
++                        SelfTestVerdict = "fail: mutant " + MutantNames[k];
++                        return false;
++                    }
++                    caught++;
++                }
++                detail = rows + " rows, " + caught + " mutants";
++                SelfTestVerdict = "ok";
++                return true;
++            }
++            catch (Exception err)
++            {
++                detail = "threw: " + err.GetType().Name + ": " + err.Message;
++                SelfTestVerdict = "fail: threw";
++                return false;
++            }
++        }
++    }
++}
+diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs
+index 4a19327..359369f 100644
+--- a/Assembly-CSharp/Global/SaveLoadUI.cs
++++ b/Assembly-CSharp/Global/SaveLoadUI.cs
+@@ -173,6 +173,17 @@ public class SaveLoadUI : UIScene
+                 this.currentFile = go.GetComponent<ScrollItemKeyNavigation>().ID;
+                 if (this.type == SaveLoadUI.SerializeType.Save)
+                 {
++                    // [ff9mapkit netsync s165] R4, THE SAVE GUARD AT ITS CALL SITE (studies/world-coop/S165-DESIGN.md decision 14), AHEAD of the
++                    // s38 / diorama guard below, which stays as it was (the floor: this one is a superset, never weaker). A manual save is refused
++                    // while NetSyncField.ManualSaveRefusedNow's terms say so -- a live followed session, the story mirror, the selftest bench, a
++                    // booted diorama or the co-op encounter pause (it holds through the link stall) -- with the stock deny beep; the line and the
++                    // counter are its own. The pairing autosave never comes here (Serializer.Autosave); Load keeps s38's gate; a host is never
++                    // refused. Inert in normal play: every term is false then.
++                    if (Memoria.Netsync.NetSyncField.ManualSaveRefusedNow(Memoria.Netsync.NetSyncField.SaveSiteNew))   // [ff9mapkit netsync s165]
++                    {
++                        FF9Sfx.FF9SFX_Play(102);   // [ff9mapkit netsync s165] deny beep; the button group stays active so the player can cancel out
++                        return true;
++                    }
+                     // The second disjunct is NOT redundant: while a diorama is up the party dict holds
+                     // SCRATCH PLAYERs (the host's mirrored party), and every OTHER save guard keys on
+                     // IsMirroringStory -- which needs a live socket, so Role=selftest (the mode the
+@@ -228,6 +239,12 @@ public class SaveLoadUI : UIScene
+                 this.OverWriteDialog.SetActive(false);
+                 if (go.transform.GetSiblingIndex() == 1)
+                 {
++                    if (Memoria.Netsync.NetSyncField.ManualSaveRefusedNow(Memoria.Netsync.NetSyncField.SaveSiteOverwrite))   // [ff9mapkit netsync s165] R4 again before the overwrite's Save (the session can change while the dialog is up)
++                    {
++                        FF9Sfx.FF9SFX_Play(102);   // [ff9mapkit netsync s165] deny beep, and back to the file list as the dialog's No does (nothing started yet)
++                        ButtonGroupState.ActiveGroup = SaveLoadUI.FileGroupButton;
++                        return true;
++                    }
+                     FF9Sfx.FF9SFX_Play(103);
+                     ButtonGroupState.DisableAllGroup(true);
+                     FF9UIDataTool.DisplayTextLocalize(this.HelpTitleLabel, "SaveHelpSave");

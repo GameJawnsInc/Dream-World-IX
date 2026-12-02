@@ -1,20 +1,3 @@
-diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-index b989dd7..6dbfa08 100644
---- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-+++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
-@@ -651,6 +651,12 @@ public abstract class SFXDataMesh
-                 // with the VIEW/PROJ rows above -- the offline reprojection check joins them on frame.
-                 // Self-gated on [SfxProbe] CaptureRoot=1 (off by default); no-op on non-summon casts.
-                 SfxMeshProbe.LogSummonRoot();
-+                // s53 -- the full per-frame model census (all 32 eff slots + the summon slot, each with its
-+                // identity flags + COMPOSED world matrix) + the native GTE camera (PSXCAM: the world->view
-+                // matrix M + OFX/OFY/H). Read here, after this frame's native Draw has run, so every row
-+                // shares this SFX.frameIndex with the VIEW/PROJ rows above -- the offline reprojection joins
-+                // on frame. Self-gated on [SfxProbe] CaptureModels=1 (off by default); no-op otherwise.
-+                SfxMeshProbe.LogModels();
-             }
-             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
-             {
 diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs b/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
 index bcf4423..1a45fbb 100644
 --- a/Assembly-CSharp/Memoria/Battle/SFX/SfxMeshProbe.cs
@@ -378,3 +361,20 @@ index bcf4423..1a45fbb 100644
          // s48 -- raw native-primitive capture (Memoria.ini [SfxProbe] CapturePrims=1). Hooked at
          // the TOP of SFXRender.Add() (Global/SFXRender/SFXRender.cs:208) -- the single funnel
          // every decoded PS1 GPU primitive returned by the native SFX_GetPrim loop
+diff --git a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+index b989dd7..6dbfa08 100644
+--- a/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
++++ b/Assembly-CSharp/Memoria/Battle/SFX/SFXDataMesh.cs
+@@ -651,6 +651,12 @@ public abstract class SFXDataMesh
+                 // with the VIEW/PROJ rows above -- the offline reprojection check joins them on frame.
+                 // Self-gated on [SfxProbe] CaptureRoot=1 (off by default); no-op on non-summon casts.
+                 SfxMeshProbe.LogSummonRoot();
++                // s53 -- the full per-frame model census (all 32 eff slots + the summon slot, each with its
++                // identity flags + COMPOSED world matrix) + the native GTE camera (PSXCAM: the world->view
++                // matrix M + OFX/OFY/H). Read here, after this frame's native Draw has run, so every row
++                // shares this SFX.frameIndex with the VIEW/PROJ rows above -- the offline reprojection joins
++                // on frame. Self-gated on [SfxProbe] CaptureModels=1 (off by default); no-op otherwise.
++                SfxMeshProbe.LogModels();
+             }
+             for (Int32 i = 0; i < SFXRender.commandBuffer.Count; i++)
+             {

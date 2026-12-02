@@ -1,219 +1,3 @@
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index e3431ff..4c8657b 100644
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1409,6 +1409,7 @@
-     <Compile Include="Memoria\Netsync\NetSyncDiorama.Replay.cs" />
-     <Compile Include="Memoria\Netsync\NetSyncField.cs" />
-     <Compile Include="Memoria\Netsync\NetSyncDialog.cs" />
-+    <Compile Include="Memoria\Netsync\NetSyncSelfDress.cs" /> <!-- [ff9mapkit netsync s140] the guest dresses itself -->
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
-index ee41271..e51fe35 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
-@@ -22,8 +22,13 @@ public partial class EventEngine
-                 this.fieldmap.walkMesh.BGI_animGetFrame((UInt32)this.eBin.getv(), ref result);
-                 break;
-             case EBin.op_binary.B_FRAME:
--                result = EventEngineUtils.GetCharAnimFrame(this.gCur.go, this.eBin.getv());
-+            {
-+                Int32 frameAnim = this.eBin.getv();
-+                PosObj framePo = this.gCur as PosObj; // [ff9mapkit netsync s140] THE B_FRAME LAW: a dressed body's loco family answers its NATIVE clip (field 2705's frame-wait)
-+                result = framePo != null && framePo.netSelfDress != 0 ? Memoria.Netsync.NetSyncSelfDress.BFrame(framePo, frameAnim)
-+                                                                       : EventEngineUtils.GetCharAnimFrame(this.gCur.go, frameAnim);
-                 break;
-+            }
-             case EBin.op_binary.B_SPS:
-                 this.eBin.getv();
-                 this.eBin.getv();
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 3194e72..cd31a5a 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -1022,6 +1022,8 @@ public partial class EventEngine
-                 if (this.gMode == 3 && this._context.controlUID != this.gExec.uid)
-                     SmoothFrameUpdater_World.Skip = 1;
-                 this._context.controlUID = this.gExec.uid;
-+                if (Memoria.Netsync.NetSyncSelfDress.LoadHasDress && this.gMode == 1)
-+                    Memoria.Netsync.NetSyncSelfDress.NoteControl(this.gExec); // [ff9mapkit netsync s140] NoteControl: confirmed (control on the dressed body) / ctl_elsewhere (a co-actor binder, with the field id)
-                 return 0;
-             }
-             case EBin.event_code_binary.UCOFF: // 0x2D, "DisableMove", "Disable the player's movement control"
-@@ -1069,6 +1071,8 @@ public partial class EventEngine
-                 po.eye = (Int16)(-4 * this.getv1()); // arg2: head's height
-                 if (this.gMode == 1)
-                 {
-+                    if (po.netSelfDress != 0 || Memoria.Netsync.NetSyncSelfDress.Armed)
-+                        Memoria.Netsync.NetSyncSelfDress.AtSetModel(this, po); // [ff9mapkit netsync s140] the guest dresses itself: rewrites po.model / po.eye BEFORE the GEO lookup (the body's byte first, then the static)
-                     String str = FF9BattleDB.GEO.GetValue(po.model);
- 
-                     po.go = ModelFactory.CreateModel(str, false, true, Configuration.Graphics.ElementsSmoothTexture);
-@@ -1080,6 +1084,8 @@ public partial class EventEngine
-                     }
-                     if (po.go != null)
-                     {
-+                        if (po.netSelfDress != 0)
-+                            Memoria.Netsync.NetSyncSelfDress.AttachDress(po, false); // [ff9mapkit netsync s140] amendment 2 site (a): the source list + the rig's set, the slots stored mapped (attach_cold)
-                         Int32 length = 0;
-                         foreach (UnityEngine.Object child in po.go.transform)
-                             if (child.name.Contains("mesh"))
-@@ -1155,18 +1161,24 @@ public partial class EventEngine
-                     else if (actor.idle == 816)
-                         this._geoTexAnim.geoTexAnimPlay(2);
-                 }
-+                if (actor.netSelfDress != 0)
-+                    actor.idle = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.idle, Memoria.Netsync.NetSyncSelfDress.SiteIdle); // [ff9mapkit netsync s140] mapped AFTER the stock code (its checks keep the raw id)
-                 return 0;
-             }
-             case EBin.event_code_binary.AWALK: // 0x34, "SetWalkAnimation", "Change the walking animation"
-             {
-                 actor.walk = (UInt16)this.getv2(); // arg1: animation ID
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.walk));
-+                if (actor.netSelfDress != 0)
-+                    actor.walk = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.walk, Memoria.Netsync.NetSyncSelfDress.SiteWalk); // [ff9mapkit netsync s140]
-                 return 0;
-             }
-             case EBin.event_code_binary.ARUN: // 0x34, "SetWalkAnimation", "Change the walking animation"
-             {
-                 actor.run = (UInt16)this.getv2(); // arg1: animation ID
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.run));
-+                if (actor.netSelfDress != 0)
-+                    actor.run = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.run, Memoria.Netsync.NetSyncSelfDress.SiteRun); // [ff9mapkit netsync s140]
-                 return 0;
-             }
-             case EBin.event_code_binary.DIRE: // 0x36, "TurnInstant", "Make the character face an angle"
-@@ -1324,11 +1336,14 @@ public partial class EventEngine
-                         anim = 973;
-                 }
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue(anim));
-+                Int32 dressPlay = actor.netSelfDress != 0 ? Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, anim, Memoria.Netsync.NetSyncSelfDress.SitePlay) : anim; // [ff9mapkit netsync s140] the dressed body plays its rig's clip (the raw clip stays attached: the source timeline)
-                 if (this.gMode == 1)
-                 {
-                     if (effMapNo == 800 && scCounter == 3740 && anim == 13158) // S. Gate/Bohden Gate, Steiner's Shoulder_1 (inFrame set to 18 right before)
-                         actor.inFrame = 19;
--                    this.ExecAnim(actor, anim);
-+                    this.ExecAnim(actor, dressPlay); // [ff9mapkit netsync s140] was `anim` (== dressPlay on every undressed body); every check below keeps the RAW anim
-+                    if (dressPlay != anim)
-+                        Memoria.Netsync.NetSyncSelfDress.KeepSourceTimeline(actor, anim); // [ff9mapkit netsync s140] a GESTURE keeps the source frame count; a loco family plays native
-                     if (effMapNo == 307 && actor.uid == 13 && anim == 10328) // Ice Cavern/Ice Path, Dagger, Cold_Sleep
-                     {
-                         this._geoTexAnim = actor.go.GetComponent<GeoTexAnim>();
-@@ -1653,6 +1668,8 @@ public partial class EventEngine
-             {
-                 actor.sleep = (UInt16)this.getv2(); // arg1: animation ID
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.sleep));
-+                if (actor.netSelfDress != 0)
-+                    actor.sleep = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.sleep, Memoria.Netsync.NetSyncSelfDress.SiteSleep); // [ff9mapkit netsync s140] the rig's break clip, or 0 = none
-                 return 0;
-             }
-             case EBin.event_code_binary.MROT: // 0x55, "SetWalkTurnSpeed", "Change the turn speed of the object when it walks or runs (default is 16).."
-@@ -1942,12 +1959,16 @@ public partial class EventEngine
-             {
-                 actor.turnl = (UInt16)this.getv2(); // arg1: animation ID
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.turnl));
-+                if (actor.netSelfDress != 0)
-+                    actor.turnl = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.turnl, Memoria.Netsync.NetSyncSelfDress.SiteTurnL); // [ff9mapkit netsync s140]
-                 return 0;
-             }
-             case EBin.event_code_binary.ATURNR: // 0x7B, "SetRightAnimation", "Change the right turning animation"
-             {
-                 actor.turnr = (UInt16)this.getv2(); // arg1: animation ID
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.turnr));
-+                if (actor.netSelfDress != 0)
-+                    actor.turnr = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.turnr, Memoria.Netsync.NetSyncSelfDress.SiteTurnR); // [ff9mapkit netsync s140]
-                 return 0;
-             }
-             case EBin.event_code_binary.CHOOSEPARAM: // 0x7C, "EnableDialogChoices", "Define choices availability in dialogs using the [INIT_MULTICHOICE] text opcode"
-@@ -2076,6 +2097,8 @@ public partial class EventEngine
-                 actor.jump0 = (Byte)this.getv1(); // arg2: unknown
-                 actor.jump1 = (Byte)this.getv1(); // arg3: unknown
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.jump));
-+                if (actor.netSelfDress != 0)
-+                    actor.jump = (UInt16)Memoria.Netsync.NetSyncSelfDress.AtJumpSlot(actor, actor.jump); // [ff9mapkit netsync s140] the idle alias (amendment 10), the raw id kept in netJumpSrc (its timeline); jump0 / jump1 kept
-                 return 0;
-             }
-             case EBin.event_code_binary.JUMP3: // 0xDC, "Jump", "Perform a jumping animation. Must be used after a SetupJump call."
-@@ -2098,6 +2121,8 @@ public partial class EventEngine
-                 actor.inFrame = (Byte)0;
-                 actor.outFrame = (Byte)((UInt32)actor.jump0 - 1U);
-                 this.ExecAnim(actor, (Int32)actor.jump);
-+                if (actor.netSelfDress != 0)
-+                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the jump runs on its SOURCE clip's frame count (never the idle alias's)
-                 return 0;
-             }
-             case EBin.event_code_binary.POSTJUMP: // 0x9D, "RunLandAnimation", "Make the character play its landing animation (inverted jumping animation)."
-@@ -2107,6 +2132,8 @@ public partial class EventEngine
-                 actor.inFrame = (Byte)((UInt32)actor.jump1 + 1U);
-                 actor.outFrame = Byte.MaxValue;
-                 this.ExecAnim(actor, (Int32)actor.jump);
-+                if (actor.netSelfDress != 0)
-+                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the landing ends at the SOURCE clip's last frame
-                 return 0;
-             }
-             case EBin.event_code_binary.DRET: // 0x97, "ReturnEntryFunctions", "Make all the currently executed functions return for a given entry"
-@@ -2950,6 +2977,8 @@ public partial class EventEngine
-                 actor.inFrame = actor.jump0;
-                 actor.outFrame = actor.jump1;
-                 this.ExecAnim(actor, (Int32)actor.jump);
-+                if (actor.netSelfDress != 0)
-+                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the airborne window on the SOURCE clip's frame count
-                 actor.aspeed = (Byte)(((Int32)actor.outFrame - (Int32)actor.inFrame << 4) / steps);
-                 if (this.gMode == 1 && (Int32)po.model != (Int32)UInt16.MaxValue)
-                 {
-@@ -3214,6 +3243,8 @@ public partial class EventEngine
-                     case 6: actor.jump = anim; break;
-                 }
-                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)anim));
-+                if (actor.netSelfDress != 0)
-+                    Memoria.Netsync.NetSyncSelfDress.AtLogicalAnim(actor, kind, anim); // [ff9mapkit netsync s140] the kind's slot re-written mapped (kind 5 = sleep: the break clip or 0)
-                 return 0;
-             }
-             case EBin.event_code_binary.VECTOR_CLEAR: // "ClearMemoriaVector" Empty a vector in the vector system provided by Memoria
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
-index 4f34f36..940ce98 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
-@@ -25,6 +25,8 @@ public partial class EventEngine
-                             posObj.go = ModelFactory.CreateModel(FF9BattleDB.GEO.GetValue(posObj.model), false, true, Configuration.Graphics.ElementsSmoothTexture);
-                             GeoTexAnim.addTexAnim(posObj.go, FF9BattleDB.GEO.GetValue(posObj.model));
-                             this.ReassignBasicAnimationForField((Actor)posObj);
-+                            if (posObj.netSelfDress != 0)
-+                                Memoria.Netsync.NetSyncSelfDress.AttachDress(posObj, true); // [ff9mapkit netsync s140] amendment 2 site (b): the warm return re-attaches the source list + the rig's set, the slots re-stored (attach_warm)
-                         }
-                         else if (this.gMode == 3)
-                         {
-diff --git a/Assembly-CSharp/Global/PosObj.cs b/Assembly-CSharp/Global/PosObj.cs
-index 434637a..5ce7497 100644
---- a/Assembly-CSharp/Global/PosObj.cs
-+++ b/Assembly-CSharp/Global/PosObj.cs
-@@ -67,6 +67,9 @@ public class PosObj : Obj
-         this.meshflags = po.meshflags;
-         this.garnet = po.garnet;
-         this.shortHair = po.shortHair;
-+        this.netSelfDress = po.netSelfDress; // [ff9mapkit netsync s140] the dress rides the warm battle return (updateModelsToBeAdded rebuilds from po.model)
-+        this.netDressSrc = po.netDressSrc;   // [ff9mapkit netsync s140]
-+        this.netJumpSrc = po.netJumpSrc;     // [ff9mapkit netsync s140] the jump slot's source clip rides the warm return too
-         this.attachTargetUid = po.attachTargetUid;
-         this.attachTargetBoneIndex = po.attachTargetBoneIndex;
-         this.isShadowOff = po.isShadowOff;
-@@ -201,4 +204,14 @@ public class PosObj : Obj
-     public Int32 attachTargetBoneIndex = -1;
- 
-     public Boolean isShadowOff;
-+
-+    // [ff9mapkit netsync s140] THE GUEST'S OWN DRESS (Memoria.Netsync.NetSyncSelfDress): netSelfDress = the worn rig + 1 (0 = not
-+    // dressed: vanilla never sets it, and every s140 hook is gated on it); netDressSrc = the model the script asked for (98).
-+    public Byte netSelfDress;
-+
-+    public UInt16 netDressSrc;
-+
-+    // [ff9mapkit netsync s140] the RAW SetJumpAnimation id on a dressed body (its jump slot stores the idle alias): PREJUMP /
-+    // POSTJUMP / SETVY3 keep its frame count (NetSyncSelfDress.KeepJumpTimeline); 0 = none. Vanilla never sets it.
-+    public UInt16 netJumpSrc;
- }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index 1d98e3e..74febc3 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
@@ -964,6 +748,266 @@ index 4d6ef3f..6bbf8ba 100644
 +
          // The type-5 frame codec a peer's transport runs (NetSyncWire.BuildFrame / TryParseHeader), as NetSyncState.SelfTest does it.
          private static Byte[] WireRoundTrip(Byte[] payload)
+         {
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
+index a922d46..a375f77 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
+@@ -18,6 +18,9 @@ namespace Memoria.Netsync
+     //     named slot, the moogle for a spectator or an all-empty mask) behind GhostGuard, and the host's state frame carries the
+     //     dress as section 8; a client keeps the s138 rule (ResolveDress). `moogle` is a name too -- on the host only: a client's
+     //     s138 rule caps every name at the mains (owner D2: "the host will never be a moogle").
++    //     [ff9mapkit netsync s140] OWNER (2026-10-17): Cinna, Marcus, Blank and Beatrix (CharacterId 8-11) get "their own models" --
++    //     rig rows 9-12; the host's "auto" dresses them (CharToRig), its section 8 carries charId 8-11, and the names cinna / marcus /
++    //     blank / beatrix dress on the host. A client's s138 rule is unchanged byte for byte (party and names capped at the mains).
+     //   - SuppressEncounters, read by the SettingsState.IsNoEncounter hook: while FOLLOWING the
+     //     host, the guest's own random encounters pause (only the host's battles exist; the guest
+     //     assists through the battle lanes)
+@@ -25,7 +28,7 @@ namespace Memoria.Netsync
+     {
+         // --- config mirrors (written by NetSyncClient on every config [re]load; main thread) ---
+         public static Boolean Enabled;
+-        public static String GhostAs = "";     // [Netsync] GhostAs = "" | auto | zidane..amarant (+aliases) | moogle ([ff9mapkit netsync s139])
++        public static String GhostAs = "";     // [Netsync] GhostAs = "" | auto | zidane..amarant (+aliases) | moogle ([ff9mapkit netsync s139]) | cinna | marcus | blank | beatrix ([ff9mapkit netsync s140])
+         public static Boolean FollowHost;      // [Netsync] FollowHost = 0/1 (guest side)
+ 
+         // Read by the SettingsState.IsNoEncounter engine hook -- must be cheap, never throws.
+@@ -36,11 +39,30 @@ namespace Memoria.Netsync
+         // Field player rigs for the 8 mains, index == CharacterId (0 Zidane .. 7 Amarant). The data is
+         // the kit's proven home-field extraction (model id + the 5 movement clips); characters beyond
+         // the 8 (Cinna/Marcus/Blank/Beatrix/customs) have no row -> dressing/classification fall back.
++        // [ff9mapkit netsync s140] ...until s140: Cinna..Beatrix are rows 9-12 (below); only a custom character (12+) has no row.
+         // [ff9mapkit netsync s139] THE FULL RIG TABLE (studies/battle-coop/R3-DESIGN.md 3.4.3 as amended by R3-FIELD-MODEL-AUDIT.md 2.2
+         // amendment 2: every value checked against all 817 field-script exports and the clips in p0data5) -- the columns s140 and s141
+         // read, filled now so there is ONE table -- and ROW 8, THE MOOGLE (GEO_NPC_F0_MOG; no stock footsteps: fields 115/150/206).
+-        // THE RIG SPACE: 0-7 = the CharacterId rows, 8 = the moogle. Rig 8 is NOT CharacterId 8 (Cinna): the PARTY path guards on
+-        // MainRigCount (a party member 8+ never reaches the moogle row), the NAMED path on Rigs.Length (`GhostAs = moogle` dresses).
++        // THE RIG SPACE: 0-7 = the CharacterId rows, 8 = the moogle. Rig 8 is NOT CharacterId 8 (Cinna): [s139] the PARTY path guards
++        // on MainRigCount (a party member 8+ never reaches the moogle row) -- SUPERSEDED in s140 by CharToRig (below) --, the NAMED
++        // path on Rigs.Length (`GhostAs = moogle` dresses).
++        // [ff9mapkit netsync s140] THE RIG SPACE GROWS (owner, 2026-10-17: Blank, Marcus, Cinna and Beatrix get "their own models"):
++        // 0-7 = CharacterId 0-7, 8 = the moogle (unchanged), 9-12 = CharacterId 8-11 IN CHARACTERID ORDER (9 Cinna, 10 Marcus, 11 Blank,
++        // 12 Beatrix). A rig index is NEVER compared with a CharacterId: the HOST's party path maps through CharToRig (a member 12+ or an
++        // unreadable slot stays undressed, never the moogle) and section 8's charId through RigToChar (rigs 9-12 ship 8-11, the moogle
++        // 0xFF). MainRigCount now means only "the 8 mains" -- the CLIENT's s138 rule, byte for byte (its party AND its names cap there).
++        // Rows 9-12 come ONLY from the install's census (studies/battle-coop/dress-census/rigs_8_11.py -> rigs_8_11.json, read-only over
++        // the 817 HW exports' first language block, FF9DBAll.Animation / FF9BattleDB.GEO and p0data5 through the kit's readers): the
++        // modal SetModel(model, eye) and the modal Init loco setters after it, each clip checked by NAME (ANH_SUB_F0_<tok>_IDLE / WALK /
++        // RUN / TURN_L / TURN_R, FolderOf == the model's own GEO), the idle alias = the other AnimationDB id naming the idle clip, the
++        // RunModelCode(16) footfall census, R_hand / R_hand_end off the skeleton (geometry-checked; Cinna's and Marcus's from the kit's
++        // label_skeleton heuristic -- labels_for names no R_hand for their family, so s141's prop remap reads THIS table, never
++        // labels_for). The model is each character's plain
++        // GEO_SUB_F0 body (the one worn in the most AddParty fields), created through the same CheckUpscale -> revert round trip the
++        // moogle's ghost takes (GEO_SUB_UP0_* -> its own prefab), with every slot clip on disc at Animations/<model>/<reverse key>; the
++        // prefabs carry a field_model subtree and NO battle_model, so field-mode CreateModel hides nothing (the rest mask is all-on). No
++        // row has a stock break clip (Inactive 0); Cinna has no stock footstep registration (-1, like Quina and the moogle). Each walk /
++        // run / turn id is the SECOND AnimationDB id of its name (the engine attaches and plays by name, so the pair is one clip).
+         //   Eye        SetModel's eye byte (po.eye = -4 * Eye) -- the census: 98->93 (1173 of 1173 inits) .. 220->50 (209 of 209).
+         //   Inactive   the idle-break clip; 0 = NONE -- the engine's own `p.sleep == 0` test (EventEngine CheckSleep: no break anim),
+         //              never "fall back to idle" (Freya, Quina, Amarant and the moogle set none in stock; Zidane's is moot).
+@@ -81,12 +103,22 @@ namespace Memoria.Netsync
+             new Rig(443,  7503, 7518, 7506, 7516, 7514,  63,  9590,  1,  13,     0,  9,     0,    7504,  14, 15),   // 6 Eiko
+             new Rig(509,  8307, 8316, 8312, 8310, 8314,  122, 0,     6,  23,     10, 21,    0,    8308,  15, 16),   // 7 Amarant
+             new Rig(220,  2904, 2927, 2907, 2923, 2911,  50,  0,     -1, -1,     -1, -1,    0,    2905,  19, 19),   // 8 the MOOGLE [ff9mapkit netsync s139]
++            // [ff9mapkit netsync s140] CharacterId 8-11, each its census row (rigs_8_11.json; "model eye" = SetModel's modal pair)
++            new Rig(107,  470,  761,  105,  104,  107,   87,  0,     -1, -1,     -1, -1,    0,    101,   24, 25),   // 9  Cinna   (CharacterId 8)  GEO_SUB_F0_CNA: SetModel(107, 87) 24 of 24; no stock footsteps; R_hand 24 / 25 (the hammer bone)
++            new Rig(109,  474,  367,  365,  368,  364,   100, 0,     4,  18,     0,  10,    0,    363,   5,  6),    // 10 Marcus  (CharacterId 9)  GEO_SUB_F0_MRC: SetModel(109, 100) 41 of 41; footfalls from 12 fields
++            new Rig(5467, 462,  5225, 5222, 5223, 5224,  87,  0,     7,  18,     6,  16,    0,    5221,  13, 14),   // 11 Blank   (CharacterId 10) GEO_SUB_F0_BLN: SetModel(5467, 87) 36 of 36 (his plain body, not the Pluto Knight 190)
++            new Rig(204,  2978, 2975, 2981, 2980, 2974,  100, 0,     7,  18,     6,  16,    0,    2977,  15, 16),   // 12 Beatrix (CharacterId 11) GEO_SUB_F0_BTX: SetModel(204, 100) 34 of 34
+         };
+ 
+         // [ff9mapkit netsync s139] the rig space's bounds and the moogle row (see the table's comment).
+-        internal const Int32 MainRigCount = 8;          // the CharacterId rows 0-7: the PARTY path's guard (CharacterId 8 = Cinna)
+-        public const Int32 RigRowCount = 9;             // Rigs.Length (the moogle included) -- `netsync.dress.rig_idle_frames` has one per row
++        // [ff9mapkit netsync s140] MainRigCount now means only "the 8 mains" (the CLIENT's s138 rule); the host's party path and section
++        // 8 go through CharToRig / RigToChar. RigRowCount 13 (was 9): `netsync.dress.rig_idle_frames` publishes 13 entries on s140+.
++        internal const Int32 MainRigCount = 8;          // the 8 mains, CharacterId 0-7 == rig 0-7: the CLIENT's s138 cap (party and names)
++        public const Int32 RigRowCount = 13;            // Rigs.Length (the moogle and Cinna..Beatrix included) -- `netsync.dress.rig_idle_frames` has one per row
+         internal const Int32 MoogleRig = 8;
++        internal const Int32 SubRigFirst = 9;           // [ff9mapkit netsync s140] rig 9 = CharacterId 8 (Cinna) .. rig 12 = CharacterId 11 (Beatrix)
++        internal const Int32 SubCharFirst = 8;          // [ff9mapkit netsync s140] CharacterId 8 (Cinna), the first non-main with a rig
++        internal const Int32 SubRigCount = 4;           // [ff9mapkit netsync s140] Cinna, Marcus, Blank, Beatrix
+         internal const UInt16 MoogleModel = 220;        // GEO_NPC_F0_MOG
+         internal const UInt16 PlainZidaneModel = 98;    // GEO_MAIN_F0_ZDN: the body an undressed (s117) guest sends
+         internal const Byte CharNone = 0xFF;            // CharacterId.NONE: section 8's charId for the moogle and for no dress
+@@ -103,13 +135,48 @@ namespace Memoria.Netsync
+             return true;
+         }
+ 
++        // [ff9mapkit netsync s140] THE CHARACTERID <-> RIG MAP (pure; the selftest rows in NetSyncClient.DressSelfTest pin both, and the
++        // repo harness twins them). The ONLY bridge between the two spaces -- a rig index is never compared with a CharacterId:
++        //   CharToRig: CharacterId 0-7 -> rig 0-7; 8-11 (Cinna, Marcus, Blank, Beatrix) -> rig 9-12; anything else (a custom character
++        //              12+, CharacterId.NONE, a negative read) -> -1. Never the moogle (rig 8): CharacterId 8 is Cinna.
++        //   RigToChar: rig 0-7 -> CharacterId 0-7; 9-12 -> 8-11; the moogle (8) and anything else -> 0xFF (CharNone).
++        internal static Int32 CharToRig(Int32 charId)
++        {
++            if (charId >= 0 && charId < MainRigCount)
++                return charId;
++            if (charId >= SubCharFirst && charId < SubCharFirst + SubRigCount)
++                return charId - SubCharFirst + SubRigFirst;
++            return -1;
++        }
++
++        internal static Byte RigToChar(Int32 rigIdx)
++        {
++            if (rigIdx >= 0 && rigIdx < MainRigCount)
++                return (Byte)rigIdx;
++            if (rigIdx >= SubRigFirst && rigIdx < SubRigFirst + SubRigCount)
++                return (Byte)(rigIdx - SubRigFirst + SubCharFirst);
++            return CharNone;
++        }
++
++        // [ff9mapkit netsync s140] A section-8 charId the GUEST accepts: CharNone (the moogle / no dress) or a CharacterId with a rig
++        // (0-11). Anything else (12-254) is MALFORMED -- the guest's "charid" disarm reason: "charId outside 0-11 and not 0xFF".
++        internal static Boolean DressCharIdValid(Byte charId)
++        {
++            return charId == CharNone || CharToRig(charId) >= 0;
++        }
++
+         private static readonly Dictionary<String, Int32> NameToRig = new Dictionary<String, Int32>
+         {
+             { "zidane", 0 }, { "vivi", 1 }, { "garnet", 2 }, { "dagger", 2 }, { "steiner", 3 },
+             { "freya", 4 }, { "quina", 5 }, { "eiko", 6 }, { "amarant", 7 }, { "salamander", 7 },
+             { "moogle", 8 },   // [ff9mapkit netsync s139] the named path keeps `< Rigs.Length`: GhostAs = moogle dresses (charId 0xFF)
++            { "cinna", 9 }, { "marcus", 10 }, { "blank", 11 }, { "beatrix", 12 },   // [ff9mapkit netsync s140] the HOST's named path (`< Rigs.Length`) dresses them (charId 8-11); a client's s138 cap at the mains refuses them
+         };
+ 
++        // [ff9mapkit netsync s140] how many names the named path knows: NetSyncSelfDress.SelfTest pins its `self` names (SelfNames, the
++        // list the kit's coop.GHOST_NAMES and the harness op list follow) to exactly these keys.
++        internal static Int32 DressNameCount { get { return NameToRig.Count; } }
++
+         private static Dictionary<Int32, Int32> _modelToRig;   // built lazily from Rigs
+ 
+         internal static Int32 RigForModel(UInt16 model)          // [ff9mapkit netsync s139] internal: the selftest's `wire` lever reads it
+@@ -127,6 +194,10 @@ namespace Memoria.Netsync
+ 
+         // SENDER side: which rig-neutral locomotion is my current anim? Unknown model or a
+         // non-movement clip (a gesture) -> Other; the receiver plays the dressed rig's idle for it.
++        // [ff9mapkit netsync s140] rows 9-12 classify too: a body wearing 107 / 109 / 5467 / 204 (a dressed s140 guest, or a stock field
++        // whose CONTROLLED body is Cinna..Beatrix: 206, 152, 1109, ...) now sends its real loco byte, where s139 sent Other (idle).
++        // By id, as s139's rows: the slot ids are the modal ids stock's Init setters write (a loco clip's OTHER AnimationDB id -- the
++        // same clip by NAME, e.g. Marcus's walk 479, set once in the census -- still classifies as Other, exactly as on rows 0-8).
+         public static Byte ClassifyLoco(UInt16 model, UInt16 anim)
+         {
+             Int32 idx = RigForModel(model);
+@@ -165,6 +236,7 @@ namespace Memoria.Netsync
+         // GhostAs value: the party path AND the named path cap at MainRigCount (== the old Rigs.Length, 8), so the new name
+         // `moogle` dresses nothing here, exactly as on s138 (owner D2: "the host will never be a moogle"). The mode is checked
+         // FIRST and the party read only for `auto`, as s138 did: an idle co-op client pays nothing on this path.
++        // [ff9mapkit netsync s140] still byte for byte: the names cinna..beatrix (rows 9-12) dress nothing here either.
+         public static UInt16 ResolveDress(Int32 guestSlots, out Int32 rigIdx)
+         {
+             rigIdx = -1;
+@@ -192,10 +264,12 @@ namespace Memoria.Netsync
+         //   ResolveAuto(mask, moogleWhenEmpty, slotChar) -- "auto": the guest's ghost wears the party member it puppets:
+         //     1. mask == 0 (a SPECTATING guest: GuestSlots 0) -> the MOOGLE (220, charId 0xFF) when moogleWhenEmpty (OWNER D2: "moogle.
+         //        2 zidanes just looks weird, and the host will never be a moogle."); undressed (0) without it -- a client;
+-        //     2. else the FIRST OCCUPIED named slot decides: a main (0-7) -> its row; Cinna..Beatrix (8-11) or a custom character
+-        //        (12+) -> 0 (no proven rig: the wire body); an EMPTY named slot is skipped to the next named one; an UNREADABLE
+-        //        named slot (its read threw, or no party read at all: SlotUnreadable) -> 0 -- a party-read FAULT never wears the
+-        //        moogle (nor ships DC 00 FF);
++        //     2. else the FIRST OCCUPIED named slot decides: a main (0-7) -> its row; [s139, superseded in s140 below] Cinna..Beatrix
++        //        (8-11) or a custom character (12+) -> 0 (no proven rig: the wire body); an EMPTY named slot is skipped to the
++        //        next named one; an UNREADABLE named slot (its read threw, or no party read at all: SlotUnreadable) -> 0 -- a
++        //        party-read FAULT never wears the moogle (nor ships DC 00 FF);
++        //        [ff9mapkit netsync s140] OWNER (2026-10-17): Cinna..Beatrix (8-11) now DRESS as their own rows 9-12 (CharToRig); only a
++        //        custom character (12+) or an unreadable slot stays undressed, and the moogle stays the empty puppet's alone;
+         //     3. every named slot empty -> the moogle when moogleWhenEmpty, else 0.
+         //   moogleWhenEmpty = MoogleWhenEmpty(role, IsSelfTestRole): host OR the selftest role, written POSITIVELY and read at CALL
+         //     time (the selftest branch runs for any role but host / client: `role != "client"` would hand a typo'd Role=guest the moogle).
+@@ -208,7 +282,10 @@ namespace Memoria.Netsync
+         //     break clips (Vivi's 912) are never flattened to idle.
+         //   Section 8 (SectionDress, the host's type-5 state frame, after section 7): [model u16 LE][charId u8], ALWAYS 3 bytes on every
+         //     host frame -- no dress 00 00 FF, the moogle DC 00 FF, a main [model][0..7] (charId 0xFF unless a main is dressed; the guest,
+-        //     from s140, resolves the rig by MODEL and reads charId only for the Zidane disarm). Never an EMPTY body: AppendSection drops
++        //     from s140, resolves the rig by MODEL and reads charId for the Zidane and the charid (0-11 / 0xFF) disarms).
++        //     [ff9mapkit netsync s140] Cinna..Beatrix
++        //     ship [model][8..11] (6B 00 08 .. CC 00 0B): charId = RigToChar(rig); a guest refuses any charId outside 0-11 but 0xFF
++        //     (DressCharIdValid). The same 3 bytes and the same v14 wire -- s140 adds no wire bytes. Never an EMPTY body: AppendSection drops
+         //     one, and "section absent" (an old host) must stay distinct from "model 0". A reader refuses fewer than 3 bytes and reads the
+         //     first 3 of a longer body (the forward rule). An OLD guest skips it by id and length: ApplyStoryTo applies id 0 only,
+         //     ParseSections consumes 1-3 only, TryReadSection returns the first match of the id asked -- NetSyncState.cs and
+@@ -268,12 +345,19 @@ namespace Memoria.Netsync
+ 
+         public static UInt16 ResolveAuto(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx)
+         {
+-            return ResolveAutoCore(mask, moogleWhenEmpty, slotChar, MainRigCount, out rigIdx);
++            return ResolveAutoCore(mask, moogleWhenEmpty, slotChar, CharToRigMap, out rigIdx);   // [ff9mapkit netsync s140] was the MainRigCount cap
+         }
+ 
+-        // ResolveAuto's body; `partyCap` is MainRigCount in production -- the selftest's mutant row passes Rigs.Length (Cinna would
+-        // wear the moogle row) to prove the Cinna row catches it.
+-        internal static UInt16 ResolveAutoCore(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, Int32 partyCap, out Int32 rigIdx)
++        // [ff9mapkit netsync s140] the party path's CharacterId -> rig map, a parameter so the selftest's mutants can swap it: production
++        // passes CharToRig (cached once: the host calls this every state frame); the mutants pass "the CharacterId IS the rig" (Cinna
++        // in the moogle suit, Blank wearing Marcus) and s139's cap at the mains (Cinna..Beatrix undressed again), and the auto table
++        // must catch both.
++        internal delegate Int32 CharRigMap(Int32 charId);
++        private static readonly CharRigMap CharToRigMap = CharToRig;
++
++        // ResolveAuto's body. [ff9mapkit netsync s140] s139's `partyCap` (MainRigCount) is now `charToRig`, the party path's map
++        // (CharToRig in production); a null map or a rig outside the table reads as "no rig": undressed, never the moogle.
++        internal static UInt16 ResolveAutoCore(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, CharRigMap charToRig, out Int32 rigIdx)
+         {
+             rigIdx = -1;
+             mask &= 0x0F;                                // party slots 0-3 only
+@@ -288,10 +372,11 @@ namespace Memoria.Netsync
+                         return 0;                        // a read that threw: undressed, NEVER the moogle
+                     if (charId < 0)
+                         continue;                        // an EMPTY named slot: the next named one
+-                    if (charId >= partyCap || charId >= Rigs.Length)
+-                        return 0;                        // Cinna..Beatrix / a custom character: no proven rig -> the wire body
+-                    rigIdx = charId;
+-                    return Rigs[charId].Model;
++                    Int32 rig = charToRig != null ? charToRig(charId) : -1;   // [ff9mapkit netsync s140] through the map, never `charId` as a rig
++                    if (rig < 0 || rig >= Rigs.Length)
++                        return 0;                        // [ff9mapkit netsync s140] a custom character (12+): no rig -> the wire body
++                    rigIdx = rig;
++                    return Rigs[rig].Model;
+                 }
+             }
+             // mask 0 (OWNER D2: a spectating guest) or every named slot empty
+@@ -304,6 +389,8 @@ namespace Memoria.Netsync
+         // The named path: a NameToRig name whose row is below `cap` -> its row; anything else -> 0. The s139 host rule passes
+         // Rigs.Length (`GhostAs = moogle` dresses the host's ghost of its guest); the s138 rule passes MainRigCount (a client, and the
+         // `rule s138` lever: `moogle` dresses nothing, exactly as on s138 -- the host is never a moogle).
++        // [ff9mapkit netsync s140] cinna / marcus / blank / beatrix are rows 9-12: the host's Rigs.Length cap dresses them, the s138
++        // MainRigCount cap refuses them (a client never dresses its ghost of the host as Cinna..Beatrix by name).
+         internal static UInt16 ResolveNamed(String mode, Int32 cap, out Int32 rigIdx)
+         {
+             rigIdx = -1;
+@@ -332,6 +419,8 @@ namespace Memoria.Netsync
+         // THE s138 RULE (a client's dress; the selftest's `selfdress rule s138` calibration lever): "auto" = the FIRST named bit,
+         // no skip, no moogle -- an empty first named slot or a member 8+ -> 0; a name -> ResolveNamed capped at the mains (no
+         // moogle by name either: byte for byte s138, whose table had no moogle row).
++        // [ff9mapkit netsync s140] UNCHANGED, byte for byte: here MainRigCount means "the 8 mains" (CharacterId 0-7 == rig 0-7), so
++        // Cinna..Beatrix stay undressed on a client by party and by name -- the owner's 8-11 rows are the HOST's dress of its guest.
+         public static UInt16 ResolveDressS138(String ghostAs, Int32 mask, Int32[] slotChar, out Int32 rigIdx)
+         {
+             rigIdx = -1;
+@@ -369,9 +458,11 @@ namespace Memoria.Netsync
+         }
+ 
+         // Section 8's charId for a dress: the row for a MAIN (0-7), else 0xFF (the moogle, no dress).
++        // [ff9mapkit netsync s140] through RigToChar: a main's rig 0-7 -> 0-7, Cinna..Beatrix's rig 9-12 -> CharacterId 8-11, the moogle
++        // (rig 8), no dress and anything outside the table -> 0xFF. Never the rig index itself (rig 9 is Cinna, CharacterId 9 Marcus).
+         public static Byte DressCharId(UInt16 model, Int32 rigIdx)
+         {
+-            return model != 0 && rigIdx >= 0 && rigIdx < MainRigCount ? (Byte)rigIdx : CharNone;
++            return model != 0 && rigIdx >= 0 ? RigToChar(rigIdx) : CharNone;
+         }
+ 
+         // Section 8's body: [model u16 LE][charId u8] -- (192, 4) = C0 00 04, (220, 0xFF) = DC 00 FF, (0, 0xFF) = 00 00 FF.
+@@ -399,7 +490,9 @@ namespace Memoria.Netsync
+         // the GO, and the ghost loads only its worn model's folder). -1 = not measured yet, or the row's clip did not resolve or load.
+         // Measured ONCE per process, by the selftest proof block (the selftest role only): the bench judges it against the oracle the
+         // kit reads offline, never the engine's answer alone. Main thread.
+-        internal static readonly Int32[] RigIdleFrames = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
++        // [ff9mapkit netsync s140] one per row of the grown table (13): the oracle is [60, 45, 30, 60, 50, 40, 30, 45, 72, 40, 30, 40, 45]
++        // (rows 9-12 Cinna 40, Marcus 30, Blank 40, Beatrix 45: the census's p0data5 read, round(length x rate) + 1).
++        internal static readonly Int32[] RigIdleFrames = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+ 
+         public static Int32 HarnessRigIdleFrame(Int32 rig)
          {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs
 new file mode 100644
@@ -2693,263 +2737,219 @@ index e69de29..a964da3 100644
 +        }
 +    }
 +}
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-index a922d46..a375f77 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-@@ -18,6 +18,9 @@ namespace Memoria.Netsync
-     //     named slot, the moogle for a spectator or an all-empty mask) behind GhostGuard, and the host's state frame carries the
-     //     dress as section 8; a client keeps the s138 rule (ResolveDress). `moogle` is a name too -- on the host only: a client's
-     //     s138 rule caps every name at the mains (owner D2: "the host will never be a moogle").
-+    //     [ff9mapkit netsync s140] OWNER (2026-10-17): Cinna, Marcus, Blank and Beatrix (CharacterId 8-11) get "their own models" --
-+    //     rig rows 9-12; the host's "auto" dresses them (CharToRig), its section 8 carries charId 8-11, and the names cinna / marcus /
-+    //     blank / beatrix dress on the host. A client's s138 rule is unchanged byte for byte (party and names capped at the mains).
-     //   - SuppressEncounters, read by the SettingsState.IsNoEncounter hook: while FOLLOWING the
-     //     host, the guest's own random encounters pause (only the host's battles exist; the guest
-     //     assists through the battle lanes)
-@@ -25,7 +28,7 @@ namespace Memoria.Netsync
-     {
-         // --- config mirrors (written by NetSyncClient on every config [re]load; main thread) ---
-         public static Boolean Enabled;
--        public static String GhostAs = "";     // [Netsync] GhostAs = "" | auto | zidane..amarant (+aliases) | moogle ([ff9mapkit netsync s139])
-+        public static String GhostAs = "";     // [Netsync] GhostAs = "" | auto | zidane..amarant (+aliases) | moogle ([ff9mapkit netsync s139]) | cinna | marcus | blank | beatrix ([ff9mapkit netsync s140])
-         public static Boolean FollowHost;      // [Netsync] FollowHost = 0/1 (guest side)
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index e3431ff..4c8657b 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1409,6 +1409,7 @@
+     <Compile Include="Memoria\Netsync\NetSyncDiorama.Replay.cs" />
+     <Compile Include="Memoria\Netsync\NetSyncField.cs" />
+     <Compile Include="Memoria\Netsync\NetSyncDialog.cs" />
++    <Compile Include="Memoria\Netsync\NetSyncSelfDress.cs" /> <!-- [ff9mapkit netsync s140] the guest dresses itself -->
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
+diff --git a/Assembly-CSharp/Global/PosObj.cs b/Assembly-CSharp/Global/PosObj.cs
+index 434637a..5ce7497 100644
+--- a/Assembly-CSharp/Global/PosObj.cs
++++ b/Assembly-CSharp/Global/PosObj.cs
+@@ -67,6 +67,9 @@ public class PosObj : Obj
+         this.meshflags = po.meshflags;
+         this.garnet = po.garnet;
+         this.shortHair = po.shortHair;
++        this.netSelfDress = po.netSelfDress; // [ff9mapkit netsync s140] the dress rides the warm battle return (updateModelsToBeAdded rebuilds from po.model)
++        this.netDressSrc = po.netDressSrc;   // [ff9mapkit netsync s140]
++        this.netJumpSrc = po.netJumpSrc;     // [ff9mapkit netsync s140] the jump slot's source clip rides the warm return too
+         this.attachTargetUid = po.attachTargetUid;
+         this.attachTargetBoneIndex = po.attachTargetBoneIndex;
+         this.isShadowOff = po.isShadowOff;
+@@ -201,4 +204,14 @@ public class PosObj : Obj
+     public Int32 attachTargetBoneIndex = -1;
  
-         // Read by the SettingsState.IsNoEncounter engine hook -- must be cheap, never throws.
-@@ -36,11 +39,30 @@ namespace Memoria.Netsync
-         // Field player rigs for the 8 mains, index == CharacterId (0 Zidane .. 7 Amarant). The data is
-         // the kit's proven home-field extraction (model id + the 5 movement clips); characters beyond
-         // the 8 (Cinna/Marcus/Blank/Beatrix/customs) have no row -> dressing/classification fall back.
-+        // [ff9mapkit netsync s140] ...until s140: Cinna..Beatrix are rows 9-12 (below); only a custom character (12+) has no row.
-         // [ff9mapkit netsync s139] THE FULL RIG TABLE (studies/battle-coop/R3-DESIGN.md 3.4.3 as amended by R3-FIELD-MODEL-AUDIT.md 2.2
-         // amendment 2: every value checked against all 817 field-script exports and the clips in p0data5) -- the columns s140 and s141
-         // read, filled now so there is ONE table -- and ROW 8, THE MOOGLE (GEO_NPC_F0_MOG; no stock footsteps: fields 115/150/206).
--        // THE RIG SPACE: 0-7 = the CharacterId rows, 8 = the moogle. Rig 8 is NOT CharacterId 8 (Cinna): the PARTY path guards on
--        // MainRigCount (a party member 8+ never reaches the moogle row), the NAMED path on Rigs.Length (`GhostAs = moogle` dresses).
-+        // THE RIG SPACE: 0-7 = the CharacterId rows, 8 = the moogle. Rig 8 is NOT CharacterId 8 (Cinna): [s139] the PARTY path guards
-+        // on MainRigCount (a party member 8+ never reaches the moogle row) -- SUPERSEDED in s140 by CharToRig (below) --, the NAMED
-+        // path on Rigs.Length (`GhostAs = moogle` dresses).
-+        // [ff9mapkit netsync s140] THE RIG SPACE GROWS (owner, 2026-10-17: Blank, Marcus, Cinna and Beatrix get "their own models"):
-+        // 0-7 = CharacterId 0-7, 8 = the moogle (unchanged), 9-12 = CharacterId 8-11 IN CHARACTERID ORDER (9 Cinna, 10 Marcus, 11 Blank,
-+        // 12 Beatrix). A rig index is NEVER compared with a CharacterId: the HOST's party path maps through CharToRig (a member 12+ or an
-+        // unreadable slot stays undressed, never the moogle) and section 8's charId through RigToChar (rigs 9-12 ship 8-11, the moogle
-+        // 0xFF). MainRigCount now means only "the 8 mains" -- the CLIENT's s138 rule, byte for byte (its party AND its names cap there).
-+        // Rows 9-12 come ONLY from the install's census (studies/battle-coop/dress-census/rigs_8_11.py -> rigs_8_11.json, read-only over
-+        // the 817 HW exports' first language block, FF9DBAll.Animation / FF9BattleDB.GEO and p0data5 through the kit's readers): the
-+        // modal SetModel(model, eye) and the modal Init loco setters after it, each clip checked by NAME (ANH_SUB_F0_<tok>_IDLE / WALK /
-+        // RUN / TURN_L / TURN_R, FolderOf == the model's own GEO), the idle alias = the other AnimationDB id naming the idle clip, the
-+        // RunModelCode(16) footfall census, R_hand / R_hand_end off the skeleton (geometry-checked; Cinna's and Marcus's from the kit's
-+        // label_skeleton heuristic -- labels_for names no R_hand for their family, so s141's prop remap reads THIS table, never
-+        // labels_for). The model is each character's plain
-+        // GEO_SUB_F0 body (the one worn in the most AddParty fields), created through the same CheckUpscale -> revert round trip the
-+        // moogle's ghost takes (GEO_SUB_UP0_* -> its own prefab), with every slot clip on disc at Animations/<model>/<reverse key>; the
-+        // prefabs carry a field_model subtree and NO battle_model, so field-mode CreateModel hides nothing (the rest mask is all-on). No
-+        // row has a stock break clip (Inactive 0); Cinna has no stock footstep registration (-1, like Quina and the moogle). Each walk /
-+        // run / turn id is the SECOND AnimationDB id of its name (the engine attaches and plays by name, so the pair is one clip).
-         //   Eye        SetModel's eye byte (po.eye = -4 * Eye) -- the census: 98->93 (1173 of 1173 inits) .. 220->50 (209 of 209).
-         //   Inactive   the idle-break clip; 0 = NONE -- the engine's own `p.sleep == 0` test (EventEngine CheckSleep: no break anim),
-         //              never "fall back to idle" (Freya, Quina, Amarant and the moogle set none in stock; Zidane's is moot).
-@@ -81,12 +103,22 @@ namespace Memoria.Netsync
-             new Rig(443,  7503, 7518, 7506, 7516, 7514,  63,  9590,  1,  13,     0,  9,     0,    7504,  14, 15),   // 6 Eiko
-             new Rig(509,  8307, 8316, 8312, 8310, 8314,  122, 0,     6,  23,     10, 21,    0,    8308,  15, 16),   // 7 Amarant
-             new Rig(220,  2904, 2927, 2907, 2923, 2911,  50,  0,     -1, -1,     -1, -1,    0,    2905,  19, 19),   // 8 the MOOGLE [ff9mapkit netsync s139]
-+            // [ff9mapkit netsync s140] CharacterId 8-11, each its census row (rigs_8_11.json; "model eye" = SetModel's modal pair)
-+            new Rig(107,  470,  761,  105,  104,  107,   87,  0,     -1, -1,     -1, -1,    0,    101,   24, 25),   // 9  Cinna   (CharacterId 8)  GEO_SUB_F0_CNA: SetModel(107, 87) 24 of 24; no stock footsteps; R_hand 24 / 25 (the hammer bone)
-+            new Rig(109,  474,  367,  365,  368,  364,   100, 0,     4,  18,     0,  10,    0,    363,   5,  6),    // 10 Marcus  (CharacterId 9)  GEO_SUB_F0_MRC: SetModel(109, 100) 41 of 41; footfalls from 12 fields
-+            new Rig(5467, 462,  5225, 5222, 5223, 5224,  87,  0,     7,  18,     6,  16,    0,    5221,  13, 14),   // 11 Blank   (CharacterId 10) GEO_SUB_F0_BLN: SetModel(5467, 87) 36 of 36 (his plain body, not the Pluto Knight 190)
-+            new Rig(204,  2978, 2975, 2981, 2980, 2974,  100, 0,     7,  18,     6,  16,    0,    2977,  15, 16),   // 12 Beatrix (CharacterId 11) GEO_SUB_F0_BTX: SetModel(204, 100) 34 of 34
-         };
- 
-         // [ff9mapkit netsync s139] the rig space's bounds and the moogle row (see the table's comment).
--        internal const Int32 MainRigCount = 8;          // the CharacterId rows 0-7: the PARTY path's guard (CharacterId 8 = Cinna)
--        public const Int32 RigRowCount = 9;             // Rigs.Length (the moogle included) -- `netsync.dress.rig_idle_frames` has one per row
-+        // [ff9mapkit netsync s140] MainRigCount now means only "the 8 mains" (the CLIENT's s138 rule); the host's party path and section
-+        // 8 go through CharToRig / RigToChar. RigRowCount 13 (was 9): `netsync.dress.rig_idle_frames` publishes 13 entries on s140+.
-+        internal const Int32 MainRigCount = 8;          // the 8 mains, CharacterId 0-7 == rig 0-7: the CLIENT's s138 cap (party and names)
-+        public const Int32 RigRowCount = 13;            // Rigs.Length (the moogle and Cinna..Beatrix included) -- `netsync.dress.rig_idle_frames` has one per row
-         internal const Int32 MoogleRig = 8;
-+        internal const Int32 SubRigFirst = 9;           // [ff9mapkit netsync s140] rig 9 = CharacterId 8 (Cinna) .. rig 12 = CharacterId 11 (Beatrix)
-+        internal const Int32 SubCharFirst = 8;          // [ff9mapkit netsync s140] CharacterId 8 (Cinna), the first non-main with a rig
-+        internal const Int32 SubRigCount = 4;           // [ff9mapkit netsync s140] Cinna, Marcus, Blank, Beatrix
-         internal const UInt16 MoogleModel = 220;        // GEO_NPC_F0_MOG
-         internal const UInt16 PlainZidaneModel = 98;    // GEO_MAIN_F0_ZDN: the body an undressed (s117) guest sends
-         internal const Byte CharNone = 0xFF;            // CharacterId.NONE: section 8's charId for the moogle and for no dress
-@@ -103,13 +135,48 @@ namespace Memoria.Netsync
-             return true;
-         }
- 
-+        // [ff9mapkit netsync s140] THE CHARACTERID <-> RIG MAP (pure; the selftest rows in NetSyncClient.DressSelfTest pin both, and the
-+        // repo harness twins them). The ONLY bridge between the two spaces -- a rig index is never compared with a CharacterId:
-+        //   CharToRig: CharacterId 0-7 -> rig 0-7; 8-11 (Cinna, Marcus, Blank, Beatrix) -> rig 9-12; anything else (a custom character
-+        //              12+, CharacterId.NONE, a negative read) -> -1. Never the moogle (rig 8): CharacterId 8 is Cinna.
-+        //   RigToChar: rig 0-7 -> CharacterId 0-7; 9-12 -> 8-11; the moogle (8) and anything else -> 0xFF (CharNone).
-+        internal static Int32 CharToRig(Int32 charId)
-+        {
-+            if (charId >= 0 && charId < MainRigCount)
-+                return charId;
-+            if (charId >= SubCharFirst && charId < SubCharFirst + SubRigCount)
-+                return charId - SubCharFirst + SubRigFirst;
-+            return -1;
-+        }
+     public Boolean isShadowOff;
 +
-+        internal static Byte RigToChar(Int32 rigIdx)
-+        {
-+            if (rigIdx >= 0 && rigIdx < MainRigCount)
-+                return (Byte)rigIdx;
-+            if (rigIdx >= SubRigFirst && rigIdx < SubRigFirst + SubRigCount)
-+                return (Byte)(rigIdx - SubRigFirst + SubCharFirst);
-+            return CharNone;
-+        }
++    // [ff9mapkit netsync s140] THE GUEST'S OWN DRESS (Memoria.Netsync.NetSyncSelfDress): netSelfDress = the worn rig + 1 (0 = not
++    // dressed: vanilla never sets it, and every s140 hook is gated on it); netDressSrc = the model the script asked for (98).
++    public Byte netSelfDress;
 +
-+        // [ff9mapkit netsync s140] A section-8 charId the GUEST accepts: CharNone (the moogle / no dress) or a CharacterId with a rig
-+        // (0-11). Anything else (12-254) is MALFORMED -- the guest's "charid" disarm reason: "charId outside 0-11 and not 0xFF".
-+        internal static Boolean DressCharIdValid(Byte charId)
-+        {
-+            return charId == CharNone || CharToRig(charId) >= 0;
-+        }
++    public UInt16 netDressSrc;
 +
-         private static readonly Dictionary<String, Int32> NameToRig = new Dictionary<String, Int32>
-         {
-             { "zidane", 0 }, { "vivi", 1 }, { "garnet", 2 }, { "dagger", 2 }, { "steiner", 3 },
-             { "freya", 4 }, { "quina", 5 }, { "eiko", 6 }, { "amarant", 7 }, { "salamander", 7 },
-             { "moogle", 8 },   // [ff9mapkit netsync s139] the named path keeps `< Rigs.Length`: GhostAs = moogle dresses (charId 0xFF)
-+            { "cinna", 9 }, { "marcus", 10 }, { "blank", 11 }, { "beatrix", 12 },   // [ff9mapkit netsync s140] the HOST's named path (`< Rigs.Length`) dresses them (charId 8-11); a client's s138 cap at the mains refuses them
-         };
- 
-+        // [ff9mapkit netsync s140] how many names the named path knows: NetSyncSelfDress.SelfTest pins its `self` names (SelfNames, the
-+        // list the kit's coop.GHOST_NAMES and the harness op list follow) to exactly these keys.
-+        internal static Int32 DressNameCount { get { return NameToRig.Count; } }
-+
-         private static Dictionary<Int32, Int32> _modelToRig;   // built lazily from Rigs
- 
-         internal static Int32 RigForModel(UInt16 model)          // [ff9mapkit netsync s139] internal: the selftest's `wire` lever reads it
-@@ -127,6 +194,10 @@ namespace Memoria.Netsync
- 
-         // SENDER side: which rig-neutral locomotion is my current anim? Unknown model or a
-         // non-movement clip (a gesture) -> Other; the receiver plays the dressed rig's idle for it.
-+        // [ff9mapkit netsync s140] rows 9-12 classify too: a body wearing 107 / 109 / 5467 / 204 (a dressed s140 guest, or a stock field
-+        // whose CONTROLLED body is Cinna..Beatrix: 206, 152, 1109, ...) now sends its real loco byte, where s139 sent Other (idle).
-+        // By id, as s139's rows: the slot ids are the modal ids stock's Init setters write (a loco clip's OTHER AnimationDB id -- the
-+        // same clip by NAME, e.g. Marcus's walk 479, set once in the census -- still classifies as Other, exactly as on rows 0-8).
-         public static Byte ClassifyLoco(UInt16 model, UInt16 anim)
-         {
-             Int32 idx = RigForModel(model);
-@@ -165,6 +236,7 @@ namespace Memoria.Netsync
-         // GhostAs value: the party path AND the named path cap at MainRigCount (== the old Rigs.Length, 8), so the new name
-         // `moogle` dresses nothing here, exactly as on s138 (owner D2: "the host will never be a moogle"). The mode is checked
-         // FIRST and the party read only for `auto`, as s138 did: an idle co-op client pays nothing on this path.
-+        // [ff9mapkit netsync s140] still byte for byte: the names cinna..beatrix (rows 9-12) dress nothing here either.
-         public static UInt16 ResolveDress(Int32 guestSlots, out Int32 rigIdx)
-         {
-             rigIdx = -1;
-@@ -192,10 +264,12 @@ namespace Memoria.Netsync
-         //   ResolveAuto(mask, moogleWhenEmpty, slotChar) -- "auto": the guest's ghost wears the party member it puppets:
-         //     1. mask == 0 (a SPECTATING guest: GuestSlots 0) -> the MOOGLE (220, charId 0xFF) when moogleWhenEmpty (OWNER D2: "moogle.
-         //        2 zidanes just looks weird, and the host will never be a moogle."); undressed (0) without it -- a client;
--        //     2. else the FIRST OCCUPIED named slot decides: a main (0-7) -> its row; Cinna..Beatrix (8-11) or a custom character
--        //        (12+) -> 0 (no proven rig: the wire body); an EMPTY named slot is skipped to the next named one; an UNREADABLE
--        //        named slot (its read threw, or no party read at all: SlotUnreadable) -> 0 -- a party-read FAULT never wears the
--        //        moogle (nor ships DC 00 FF);
-+        //     2. else the FIRST OCCUPIED named slot decides: a main (0-7) -> its row; [s139, superseded in s140 below] Cinna..Beatrix
-+        //        (8-11) or a custom character (12+) -> 0 (no proven rig: the wire body); an EMPTY named slot is skipped to the
-+        //        next named one; an UNREADABLE named slot (its read threw, or no party read at all: SlotUnreadable) -> 0 -- a
-+        //        party-read FAULT never wears the moogle (nor ships DC 00 FF);
-+        //        [ff9mapkit netsync s140] OWNER (2026-10-17): Cinna..Beatrix (8-11) now DRESS as their own rows 9-12 (CharToRig); only a
-+        //        custom character (12+) or an unreadable slot stays undressed, and the moogle stays the empty puppet's alone;
-         //     3. every named slot empty -> the moogle when moogleWhenEmpty, else 0.
-         //   moogleWhenEmpty = MoogleWhenEmpty(role, IsSelfTestRole): host OR the selftest role, written POSITIVELY and read at CALL
-         //     time (the selftest branch runs for any role but host / client: `role != "client"` would hand a typo'd Role=guest the moogle).
-@@ -208,7 +282,10 @@ namespace Memoria.Netsync
-         //     break clips (Vivi's 912) are never flattened to idle.
-         //   Section 8 (SectionDress, the host's type-5 state frame, after section 7): [model u16 LE][charId u8], ALWAYS 3 bytes on every
-         //     host frame -- no dress 00 00 FF, the moogle DC 00 FF, a main [model][0..7] (charId 0xFF unless a main is dressed; the guest,
--        //     from s140, resolves the rig by MODEL and reads charId only for the Zidane disarm). Never an EMPTY body: AppendSection drops
-+        //     from s140, resolves the rig by MODEL and reads charId for the Zidane and the charid (0-11 / 0xFF) disarms).
-+        //     [ff9mapkit netsync s140] Cinna..Beatrix
-+        //     ship [model][8..11] (6B 00 08 .. CC 00 0B): charId = RigToChar(rig); a guest refuses any charId outside 0-11 but 0xFF
-+        //     (DressCharIdValid). The same 3 bytes and the same v14 wire -- s140 adds no wire bytes. Never an EMPTY body: AppendSection drops
-         //     one, and "section absent" (an old host) must stay distinct from "model 0". A reader refuses fewer than 3 bytes and reads the
-         //     first 3 of a longer body (the forward rule). An OLD guest skips it by id and length: ApplyStoryTo applies id 0 only,
-         //     ParseSections consumes 1-3 only, TryReadSection returns the first match of the id asked -- NetSyncState.cs and
-@@ -268,12 +345,19 @@ namespace Memoria.Netsync
- 
-         public static UInt16 ResolveAuto(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, out Int32 rigIdx)
-         {
--            return ResolveAutoCore(mask, moogleWhenEmpty, slotChar, MainRigCount, out rigIdx);
-+            return ResolveAutoCore(mask, moogleWhenEmpty, slotChar, CharToRigMap, out rigIdx);   // [ff9mapkit netsync s140] was the MainRigCount cap
-         }
- 
--        // ResolveAuto's body; `partyCap` is MainRigCount in production -- the selftest's mutant row passes Rigs.Length (Cinna would
--        // wear the moogle row) to prove the Cinna row catches it.
--        internal static UInt16 ResolveAutoCore(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, Int32 partyCap, out Int32 rigIdx)
-+        // [ff9mapkit netsync s140] the party path's CharacterId -> rig map, a parameter so the selftest's mutants can swap it: production
-+        // passes CharToRig (cached once: the host calls this every state frame); the mutants pass "the CharacterId IS the rig" (Cinna
-+        // in the moogle suit, Blank wearing Marcus) and s139's cap at the mains (Cinna..Beatrix undressed again), and the auto table
-+        // must catch both.
-+        internal delegate Int32 CharRigMap(Int32 charId);
-+        private static readonly CharRigMap CharToRigMap = CharToRig;
-+
-+        // ResolveAuto's body. [ff9mapkit netsync s140] s139's `partyCap` (MainRigCount) is now `charToRig`, the party path's map
-+        // (CharToRig in production); a null map or a rig outside the table reads as "no rig": undressed, never the moogle.
-+        internal static UInt16 ResolveAutoCore(Int32 mask, Boolean moogleWhenEmpty, Int32[] slotChar, CharRigMap charToRig, out Int32 rigIdx)
-         {
-             rigIdx = -1;
-             mask &= 0x0F;                                // party slots 0-3 only
-@@ -288,10 +372,11 @@ namespace Memoria.Netsync
-                         return 0;                        // a read that threw: undressed, NEVER the moogle
-                     if (charId < 0)
-                         continue;                        // an EMPTY named slot: the next named one
--                    if (charId >= partyCap || charId >= Rigs.Length)
--                        return 0;                        // Cinna..Beatrix / a custom character: no proven rig -> the wire body
--                    rigIdx = charId;
--                    return Rigs[charId].Model;
-+                    Int32 rig = charToRig != null ? charToRig(charId) : -1;   // [ff9mapkit netsync s140] through the map, never `charId` as a rig
-+                    if (rig < 0 || rig >= Rigs.Length)
-+                        return 0;                        // [ff9mapkit netsync s140] a custom character (12+): no rig -> the wire body
-+                    rigIdx = rig;
-+                    return Rigs[rig].Model;
-                 }
++    // [ff9mapkit netsync s140] the RAW SetJumpAnimation id on a dressed body (its jump slot stores the idle alias): PREJUMP /
++    // POSTJUMP / SETVY3 keep its frame count (NetSyncSelfDress.KeepJumpTimeline); 0 = none. Vanilla never sets it.
++    public UInt16 netJumpSrc;
+ }
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+index 3194e72..cd31a5a 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+@@ -1022,6 +1022,8 @@ public partial class EventEngine
+                 if (this.gMode == 3 && this._context.controlUID != this.gExec.uid)
+                     SmoothFrameUpdater_World.Skip = 1;
+                 this._context.controlUID = this.gExec.uid;
++                if (Memoria.Netsync.NetSyncSelfDress.LoadHasDress && this.gMode == 1)
++                    Memoria.Netsync.NetSyncSelfDress.NoteControl(this.gExec); // [ff9mapkit netsync s140] NoteControl: confirmed (control on the dressed body) / ctl_elsewhere (a co-actor binder, with the field id)
+                 return 0;
              }
-             // mask 0 (OWNER D2: a spectating guest) or every named slot empty
-@@ -304,6 +389,8 @@ namespace Memoria.Netsync
-         // The named path: a NameToRig name whose row is below `cap` -> its row; anything else -> 0. The s139 host rule passes
-         // Rigs.Length (`GhostAs = moogle` dresses the host's ghost of its guest); the s138 rule passes MainRigCount (a client, and the
-         // `rule s138` lever: `moogle` dresses nothing, exactly as on s138 -- the host is never a moogle).
-+        // [ff9mapkit netsync s140] cinna / marcus / blank / beatrix are rows 9-12: the host's Rigs.Length cap dresses them, the s138
-+        // MainRigCount cap refuses them (a client never dresses its ghost of the host as Cinna..Beatrix by name).
-         internal static UInt16 ResolveNamed(String mode, Int32 cap, out Int32 rigIdx)
-         {
-             rigIdx = -1;
-@@ -332,6 +419,8 @@ namespace Memoria.Netsync
-         // THE s138 RULE (a client's dress; the selftest's `selfdress rule s138` calibration lever): "auto" = the FIRST named bit,
-         // no skip, no moogle -- an empty first named slot or a member 8+ -> 0; a name -> ResolveNamed capped at the mains (no
-         // moogle by name either: byte for byte s138, whose table had no moogle row).
-+        // [ff9mapkit netsync s140] UNCHANGED, byte for byte: here MainRigCount means "the 8 mains" (CharacterId 0-7 == rig 0-7), so
-+        // Cinna..Beatrix stay undressed on a client by party and by name -- the owner's 8-11 rows are the HOST's dress of its guest.
-         public static UInt16 ResolveDressS138(String ghostAs, Int32 mask, Int32[] slotChar, out Int32 rigIdx)
-         {
-             rigIdx = -1;
-@@ -369,9 +458,11 @@ namespace Memoria.Netsync
-         }
+             case EBin.event_code_binary.UCOFF: // 0x2D, "DisableMove", "Disable the player's movement control"
+@@ -1069,6 +1071,8 @@ public partial class EventEngine
+                 po.eye = (Int16)(-4 * this.getv1()); // arg2: head's height
+                 if (this.gMode == 1)
+                 {
++                    if (po.netSelfDress != 0 || Memoria.Netsync.NetSyncSelfDress.Armed)
++                        Memoria.Netsync.NetSyncSelfDress.AtSetModel(this, po); // [ff9mapkit netsync s140] the guest dresses itself: rewrites po.model / po.eye BEFORE the GEO lookup (the body's byte first, then the static)
+                     String str = FF9BattleDB.GEO.GetValue(po.model);
  
-         // Section 8's charId for a dress: the row for a MAIN (0-7), else 0xFF (the moogle, no dress).
-+        // [ff9mapkit netsync s140] through RigToChar: a main's rig 0-7 -> 0-7, Cinna..Beatrix's rig 9-12 -> CharacterId 8-11, the moogle
-+        // (rig 8), no dress and anything outside the table -> 0xFF. Never the rig index itself (rig 9 is Cinna, CharacterId 9 Marcus).
-         public static Byte DressCharId(UInt16 model, Int32 rigIdx)
-         {
--            return model != 0 && rigIdx >= 0 && rigIdx < MainRigCount ? (Byte)rigIdx : CharNone;
-+            return model != 0 && rigIdx >= 0 ? RigToChar(rigIdx) : CharNone;
-         }
- 
-         // Section 8's body: [model u16 LE][charId u8] -- (192, 4) = C0 00 04, (220, 0xFF) = DC 00 FF, (0, 0xFF) = 00 00 FF.
-@@ -399,7 +490,9 @@ namespace Memoria.Netsync
-         // the GO, and the ghost loads only its worn model's folder). -1 = not measured yet, or the row's clip did not resolve or load.
-         // Measured ONCE per process, by the selftest proof block (the selftest role only): the bench judges it against the oracle the
-         // kit reads offline, never the engine's answer alone. Main thread.
--        internal static readonly Int32[] RigIdleFrames = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
-+        // [ff9mapkit netsync s140] one per row of the grown table (13): the oracle is [60, 45, 30, 60, 50, 40, 30, 45, 72, 40, 30, 40, 45]
-+        // (rows 9-12 Cinna 40, Marcus 30, Blank 40, Beatrix 45: the census's p0data5 read, round(length x rate) + 1).
-+        internal static readonly Int32[] RigIdleFrames = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
- 
-         public static Int32 HarnessRigIdleFrame(Int32 rig)
-         {
+                     po.go = ModelFactory.CreateModel(str, false, true, Configuration.Graphics.ElementsSmoothTexture);
+@@ -1080,6 +1084,8 @@ public partial class EventEngine
+                     }
+                     if (po.go != null)
+                     {
++                        if (po.netSelfDress != 0)
++                            Memoria.Netsync.NetSyncSelfDress.AttachDress(po, false); // [ff9mapkit netsync s140] amendment 2 site (a): the source list + the rig's set, the slots stored mapped (attach_cold)
+                         Int32 length = 0;
+                         foreach (UnityEngine.Object child in po.go.transform)
+                             if (child.name.Contains("mesh"))
+@@ -1155,18 +1161,24 @@ public partial class EventEngine
+                     else if (actor.idle == 816)
+                         this._geoTexAnim.geoTexAnimPlay(2);
+                 }
++                if (actor.netSelfDress != 0)
++                    actor.idle = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.idle, Memoria.Netsync.NetSyncSelfDress.SiteIdle); // [ff9mapkit netsync s140] mapped AFTER the stock code (its checks keep the raw id)
+                 return 0;
+             }
+             case EBin.event_code_binary.AWALK: // 0x34, "SetWalkAnimation", "Change the walking animation"
+             {
+                 actor.walk = (UInt16)this.getv2(); // arg1: animation ID
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.walk));
++                if (actor.netSelfDress != 0)
++                    actor.walk = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.walk, Memoria.Netsync.NetSyncSelfDress.SiteWalk); // [ff9mapkit netsync s140]
+                 return 0;
+             }
+             case EBin.event_code_binary.ARUN: // 0x34, "SetWalkAnimation", "Change the walking animation"
+             {
+                 actor.run = (UInt16)this.getv2(); // arg1: animation ID
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.run));
++                if (actor.netSelfDress != 0)
++                    actor.run = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.run, Memoria.Netsync.NetSyncSelfDress.SiteRun); // [ff9mapkit netsync s140]
+                 return 0;
+             }
+             case EBin.event_code_binary.DIRE: // 0x36, "TurnInstant", "Make the character face an angle"
+@@ -1324,11 +1336,14 @@ public partial class EventEngine
+                         anim = 973;
+                 }
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue(anim));
++                Int32 dressPlay = actor.netSelfDress != 0 ? Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, anim, Memoria.Netsync.NetSyncSelfDress.SitePlay) : anim; // [ff9mapkit netsync s140] the dressed body plays its rig's clip (the raw clip stays attached: the source timeline)
+                 if (this.gMode == 1)
+                 {
+                     if (effMapNo == 800 && scCounter == 3740 && anim == 13158) // S. Gate/Bohden Gate, Steiner's Shoulder_1 (inFrame set to 18 right before)
+                         actor.inFrame = 19;
+-                    this.ExecAnim(actor, anim);
++                    this.ExecAnim(actor, dressPlay); // [ff9mapkit netsync s140] was `anim` (== dressPlay on every undressed body); every check below keeps the RAW anim
++                    if (dressPlay != anim)
++                        Memoria.Netsync.NetSyncSelfDress.KeepSourceTimeline(actor, anim); // [ff9mapkit netsync s140] a GESTURE keeps the source frame count; a loco family plays native
+                     if (effMapNo == 307 && actor.uid == 13 && anim == 10328) // Ice Cavern/Ice Path, Dagger, Cold_Sleep
+                     {
+                         this._geoTexAnim = actor.go.GetComponent<GeoTexAnim>();
+@@ -1653,6 +1668,8 @@ public partial class EventEngine
+             {
+                 actor.sleep = (UInt16)this.getv2(); // arg1: animation ID
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.sleep));
++                if (actor.netSelfDress != 0)
++                    actor.sleep = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.sleep, Memoria.Netsync.NetSyncSelfDress.SiteSleep); // [ff9mapkit netsync s140] the rig's break clip, or 0 = none
+                 return 0;
+             }
+             case EBin.event_code_binary.MROT: // 0x55, "SetWalkTurnSpeed", "Change the turn speed of the object when it walks or runs (default is 16).."
+@@ -1942,12 +1959,16 @@ public partial class EventEngine
+             {
+                 actor.turnl = (UInt16)this.getv2(); // arg1: animation ID
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.turnl));
++                if (actor.netSelfDress != 0)
++                    actor.turnl = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.turnl, Memoria.Netsync.NetSyncSelfDress.SiteTurnL); // [ff9mapkit netsync s140]
+                 return 0;
+             }
+             case EBin.event_code_binary.ATURNR: // 0x7B, "SetRightAnimation", "Change the right turning animation"
+             {
+                 actor.turnr = (UInt16)this.getv2(); // arg1: animation ID
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.turnr));
++                if (actor.netSelfDress != 0)
++                    actor.turnr = (UInt16)Memoria.Netsync.NetSyncSelfDress.MapAndAttach(actor, actor.turnr, Memoria.Netsync.NetSyncSelfDress.SiteTurnR); // [ff9mapkit netsync s140]
+                 return 0;
+             }
+             case EBin.event_code_binary.CHOOSEPARAM: // 0x7C, "EnableDialogChoices", "Define choices availability in dialogs using the [INIT_MULTICHOICE] text opcode"
+@@ -2076,6 +2097,8 @@ public partial class EventEngine
+                 actor.jump0 = (Byte)this.getv1(); // arg2: unknown
+                 actor.jump1 = (Byte)this.getv1(); // arg3: unknown
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)actor.jump));
++                if (actor.netSelfDress != 0)
++                    actor.jump = (UInt16)Memoria.Netsync.NetSyncSelfDress.AtJumpSlot(actor, actor.jump); // [ff9mapkit netsync s140] the idle alias (amendment 10), the raw id kept in netJumpSrc (its timeline); jump0 / jump1 kept
+                 return 0;
+             }
+             case EBin.event_code_binary.JUMP3: // 0xDC, "Jump", "Perform a jumping animation. Must be used after a SetupJump call."
+@@ -2098,6 +2121,8 @@ public partial class EventEngine
+                 actor.inFrame = (Byte)0;
+                 actor.outFrame = (Byte)((UInt32)actor.jump0 - 1U);
+                 this.ExecAnim(actor, (Int32)actor.jump);
++                if (actor.netSelfDress != 0)
++                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the jump runs on its SOURCE clip's frame count (never the idle alias's)
+                 return 0;
+             }
+             case EBin.event_code_binary.POSTJUMP: // 0x9D, "RunLandAnimation", "Make the character play its landing animation (inverted jumping animation)."
+@@ -2107,6 +2132,8 @@ public partial class EventEngine
+                 actor.inFrame = (Byte)((UInt32)actor.jump1 + 1U);
+                 actor.outFrame = Byte.MaxValue;
+                 this.ExecAnim(actor, (Int32)actor.jump);
++                if (actor.netSelfDress != 0)
++                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the landing ends at the SOURCE clip's last frame
+                 return 0;
+             }
+             case EBin.event_code_binary.DRET: // 0x97, "ReturnEntryFunctions", "Make all the currently executed functions return for a given entry"
+@@ -2950,6 +2977,8 @@ public partial class EventEngine
+                 actor.inFrame = actor.jump0;
+                 actor.outFrame = actor.jump1;
+                 this.ExecAnim(actor, (Int32)actor.jump);
++                if (actor.netSelfDress != 0)
++                    Memoria.Netsync.NetSyncSelfDress.KeepJumpTimeline(actor); // [ff9mapkit netsync s140] the airborne window on the SOURCE clip's frame count
+                 actor.aspeed = (Byte)(((Int32)actor.outFrame - (Int32)actor.inFrame << 4) / steps);
+                 if (this.gMode == 1 && (Int32)po.model != (Int32)UInt16.MaxValue)
+                 {
+@@ -3214,6 +3243,8 @@ public partial class EventEngine
+                     case 6: actor.jump = anim; break;
+                 }
+                 AnimationFactory.AddAnimWithAnimatioName(actor.go, FF9DBAll.AnimationDB.GetValue((Int32)anim));
++                if (actor.netSelfDress != 0)
++                    Memoria.Netsync.NetSyncSelfDress.AtLogicalAnim(actor, kind, anim); // [ff9mapkit netsync s140] the kind's slot re-written mapped (kind 5 = sleep: the break clip or 0)
+                 return 0;
+             }
+             case EBin.event_code_binary.VECTOR_CLEAR: // "ClearMemoriaVector" Empty a vector in the vector system provided by Memoria
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
+index ee41271..e51fe35 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
+@@ -22,8 +22,13 @@ public partial class EventEngine
+                 this.fieldmap.walkMesh.BGI_animGetFrame((UInt32)this.eBin.getv(), ref result);
+                 break;
+             case EBin.op_binary.B_FRAME:
+-                result = EventEngineUtils.GetCharAnimFrame(this.gCur.go, this.eBin.getv());
++            {
++                Int32 frameAnim = this.eBin.getv();
++                PosObj framePo = this.gCur as PosObj; // [ff9mapkit netsync s140] THE B_FRAME LAW: a dressed body's loco family answers its NATIVE clip (field 2705's frame-wait)
++                result = framePo != null && framePo.netSelfDress != 0 ? Memoria.Netsync.NetSyncSelfDress.BFrame(framePo, frameAnim)
++                                                                       : EventEngineUtils.GetCharAnimFrame(this.gCur.go, frameAnim);
+                 break;
++            }
+             case EBin.op_binary.B_SPS:
+                 this.eBin.getv();
+                 this.eBin.getv();
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
+index 4f34f36..940ce98 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.updateModelsToBeAdded.cs
+@@ -25,6 +25,8 @@ public partial class EventEngine
+                             posObj.go = ModelFactory.CreateModel(FF9BattleDB.GEO.GetValue(posObj.model), false, true, Configuration.Graphics.ElementsSmoothTexture);
+                             GeoTexAnim.addTexAnim(posObj.go, FF9BattleDB.GEO.GetValue(posObj.model));
+                             this.ReassignBasicAnimationForField((Actor)posObj);
++                            if (posObj.netSelfDress != 0)
++                                Memoria.Netsync.NetSyncSelfDress.AttachDress(posObj, true); // [ff9mapkit netsync s140] amendment 2 site (b): the warm return re-attaches the source list + the rig's set, the slots re-stored (attach_warm)
+                         }
+                         else if (this.gMode == 3)
+                         {

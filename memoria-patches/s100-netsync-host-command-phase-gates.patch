@@ -1,173 +1,3 @@
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 77beee5..76765c5 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -67,6 +67,10 @@ namespace Memoria.Harness
-         // `key_reader`/`keys[]`/`key_served`/`key_expired`/`key_gaveup`/`key_taps`/`tap_record`/`tape`/`replay_left`,
-         // the verbs `netsync tap-record 1|0` and `netsync replay [[paced] 1|0]`, and `netsync host key` is now SERVED (not
-         // ignored). A driver checks for `key_hold` -- absent = an engine whose guest ignores KEY.
-+        // [ff9mapkit netsync B4] stage 1 (the host command-phase gates), also additive under 5: `netsync.battle`
-+        // (host / peer / menu -- see AppendNetsyncBattle) and the selftest verbs `netsync guestslots <mask>`,
-+        // `netsync bcmd <hex>` and `netsync hostgates 1|0`. A driver checks for `netsync.battle` -- absent = an engine
-+        // whose host advertises a Ready bit and takes commands outside the command phase.
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1153,8 +1157,43 @@ namespace Memoria.Harness
-                             // Booted reads false): a Leave the swirl overwrites must still be retried by a later release.
-                             break;
-                         }
-+                        case "guestslots":
-+                        {
-+                            // [ff9mapkit netsync B4] stage 1: `guestslots <mask>` (0-15, decimal or 0x hex) hands those party
-+                            // slots of a selftest OWN battle to the loopback guest -- a process-local override of the
-+                            // GuestSlots = 0 pin `selftest 1` sets (Memoria.ini untouched; released on disarm/fault/reset,
-+                            // a forced role or an ini-configured selftest alike).
-+                            Int32 gmask = ArgMask(s, 1);
-+                            if (gmask < 0)
-+                                throw new ArgumentOutOfRangeException("netsync guestslots", "needs a slot mask 0-15 (decimal or 0x hex)");
-+                            if (!Memoria.Netsync.NetSyncClient.HarnessGuestSlots(gmask, out why))
-+                                throw new InvalidOperationException(why ?? "netsync guestslots refused");
-+                            break;
-+                        }
-+                        case "bcmd":
-+                        {
-+                            // [ff9mapkit netsync B4] stage 1: `bcmd <hex>` queues a raw type-2 command frame on the selftest
-+                            // loopback, drained through the REAL HandleCommandPayload inside an own battle (the intake guard,
-+                            // ownership, the validator). Hex as one token or several ("01 01 00 00 00 00 10 00 00" = slot 1
-+                            // Attack at enemy slot 4). `netsync.battle.host.cmd_refused/cmd_dropped/cmd_queued` count the outcome.
-+                            // A frame still parked at disarm/fault/reset is discarded (NetSyncBattle.HarnessReleaseBench).
-+                            Byte[] frame = ArgHex(s, 1);
-+                            if (frame == null)
-+                                throw new ArgumentOutOfRangeException("netsync bcmd", "needs hex bytes, e.g. `netsync bcmd 01 01 00 00 00 00 10 00 00`");
-+                            if (!Memoria.Netsync.NetSyncBattle.HarnessQueueCommand(frame, out why))
-+                                throw new InvalidOperationException(why ?? "netsync bcmd refused");
-+                            break;
-+                        }
-+                        case "hostgates":
-+                            // [ff9mapkit netsync B4] stage 1: the calibration lever -- `hostgates 0` = the pre-stage host (no
-+                            // command-phase gate, no caps bit 1, the plain roster cadence), `hostgates 1` (default) = the gates.
-+                            // Selftest role only; released on disarm/fault/reset (forced role or ini selftest alike).
-+                            // `netsync.battle.host.gates_off` reads it back.
-+                            if (!Memoria.Netsync.NetSyncBattle.HarnessHostGates(Arg(s, 1, 1) != 0, out why))
-+                                throw new InvalidOperationException(why ?? "netsync hostgates refused");
-+                            break;
-                         default:
--                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay)");
-+                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates)");
-                     }
-                     Block(2);
-                     break;
-@@ -1663,6 +1702,46 @@ namespace Memoria.Harness
-             return fallback;
-         }
- 
-+        // [ff9mapkit netsync B4] a slot mask 0-15 as decimal or 0x hex; -1 = absent or malformed (never a silent 0).
-+        private static Int32 ArgMask(Step s, Int32 i)
-+        {
-+            if (s.Args.Length <= i)
-+                return -1;
-+            String a = s.Args[i].Trim();
-+            Int32 v;
-+            Boolean ok = a.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-+                ? Int32.TryParse(a.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v)
-+                : Int32.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
-+            return ok && v >= 0 && v <= 0x0F ? v : -1;
-+        }
-+
-+        // [ff9mapkit netsync B4] the args from index i joined as hex bytes ("01 01 00" or "010100"); null = none or
-+        // malformed (an odd digit count or a non-hex character is refused, never half-parsed).
-+        private static Byte[] ArgHex(Step s, Int32 i)
-+        {
-+            if (s.Args.Length <= i)
-+                return null;
-+            StringBuilder hex = new StringBuilder(32);
-+            for (Int32 k = i; k < s.Args.Length; k++)
-+            {
-+                String a = s.Args[k].Trim();
-+                if (a.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-+                    a = a.Substring(2);
-+                hex.Append(a);
-+            }
-+            if (hex.Length == 0 || (hex.Length & 1) != 0)
-+                return null;
-+            Byte[] bytes = new Byte[hex.Length / 2];
-+            for (Int32 b = 0; b < bytes.Length; b++)
-+            {
-+                Int32 v;
-+                if (!Int32.TryParse(hex.ToString(b * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v))
-+                    return null;
-+                bytes[b] = (Byte)v;
-+            }
-+            return bytes;
-+        }
-+
-         // Accepts the Control enum names plus the aliases a human (or a scenario author) actually types.
-         private static Control ParseControl(String name)
-         {
-@@ -2476,11 +2555,12 @@ namespace Memoria.Harness
-                 Num(sb, "orphan_closes", Memoria.Netsync.NetSyncClient.HarnessOrphanCloses); sb.Append(",");
-                 Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip); sb.Append(",");
-                 AppendRing(sb); sb.Append(",");
--                AppendDiorama(sb);
-+                AppendDiorama(sb); sb.Append(",");
-+                AppendNetsyncBattle(sb);
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[]}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -2601,6 +2681,47 @@ namespace Memoria.Harness
-             sb.Append("}");
-         }
- 
-+        // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
-+        // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
-+        // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
-+        //   host -- MY own battle as I stream it: `gates_off` (the selftest calibration lever `hostgates 0`), `guest_slots`
-+        //     (the battle lane's GuestSlots, incl. a `guestslots` override), `cmd_phase` (the pumps' last read of "the
-+        //     battle is asking": PHASE_NORMAL && FF9BMenu_IsEnable), `caps` / `ready_mask` (the header flags byte and the
-+        //     Ready bits of the last own-battle sample; -1 = no own battle; caps bit 1 = command-phase-gated host),
-+        //     `cmd_refused` (intake-guard refusals), `cmd_dropped` (every other decline), `cmd_queued` (frames queued
-+        //     through SendNetCommand) -- all three monotonic per process, read DELTAS -- `refused_why` / `dropped_why`
-+        //     (the last reasons, null = none yet), `roster_lag` (frames from the command phase opening to its first
-+        //     roster; -1 = none yet this opening) and `loop_cmds` (bcmd frames still waiting on the loopback);
-+        //   peer -- the battle view I parsed (the selftest loopback's own battle, or a real peer's): `live`, `seq`, `nonce`,
-+        //     `caps` (its whole header flags byte), `ready_mask` (its Ready bits); -1 whenever the lane is not live;
-+        //   menu -- `roster_slots` (the slots the parsed roster carries menus for; [] = no live lane or no roster).
-+        // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
-+        private static void AppendNetsyncBattle(StringBuilder sb)
-+        {
-+            sb.Append("\"battle\":{\"host\":{");
-+            Bool(sb, "gates_off", Memoria.Netsync.NetSyncBattle.HarnessGatesOff); sb.Append(",");
-+            Num(sb, "guest_slots", Memoria.Netsync.NetSyncBattle.GuestSlots); sb.Append(",");
-+            Bool(sb, "cmd_phase", Memoria.Netsync.NetSyncBattle.HarnessHostCommandPhase); sb.Append(",");
-+            Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessHostCaps); sb.Append(",");
-+            Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessHostReadyMask); sb.Append(",");
-+            Num(sb, "cmd_refused", Memoria.Netsync.NetSyncBattle.HarnessCmdRefused); sb.Append(",");
-+            Num(sb, "cmd_dropped", Memoria.Netsync.NetSyncBattle.HarnessCmdDropped); sb.Append(",");
-+            Num(sb, "cmd_queued", Memoria.Netsync.NetSyncBattle.HarnessCmdQueued); sb.Append(",");
-+            Str(sb, "refused_why", Memoria.Netsync.NetSyncBattle.HarnessRefusedWhy); sb.Append(",");
-+            Str(sb, "dropped_why", Memoria.Netsync.NetSyncBattle.HarnessDroppedWhy); sb.Append(",");
-+            Num(sb, "roster_lag", Memoria.Netsync.NetSyncBattle.HarnessRosterLag); sb.Append(",");
-+            Num(sb, "loop_cmds", Memoria.Netsync.NetSyncBattle.HarnessLoopCommands);
-+            sb.Append("},\"peer\":{");
-+            Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
-+            Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
-+            Num(sb, "nonce", Memoria.Netsync.NetSyncBattle.HarnessPeerNonce); sb.Append(",");
-+            Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessPeerCaps); sb.Append(",");
-+            Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessPeerReadyMask);
-+            sb.Append("},\"menu\":{");
-+            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots());
-+            sb.Append("}}");
-+        }
-+
-         // The F3 lockstep keys a rev-5 driver may still read, pinned to "nothing" (see ProtocolVersion), plus
-         // the contract tag that tells a new driver the F3.2 keys are live.
-         private const String NetsyncF3Retired = "\"dialogue\":\"authority\",\"l1_pinned\":false,\"l1_forced_control\":false,"
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 index 4158007..e4a9f1c 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
@@ -872,3 +702,173 @@ index b709987..bc1b857 100644
          // The lockstep observables the harness publishes each frame (HarnessAgent.AppendNetsync). All
          // instance-null-safe: on a vanilla launch nothing exists and every value reads as "absent".
          public static Boolean HarnessEnabled { get { return _enabled; } }
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 77beee5..76765c5 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -67,6 +67,10 @@ namespace Memoria.Harness
+         // `key_reader`/`keys[]`/`key_served`/`key_expired`/`key_gaveup`/`key_taps`/`tap_record`/`tape`/`replay_left`,
+         // the verbs `netsync tap-record 1|0` and `netsync replay [[paced] 1|0]`, and `netsync host key` is now SERVED (not
+         // ignored). A driver checks for `key_hold` -- absent = an engine whose guest ignores KEY.
++        // [ff9mapkit netsync B4] stage 1 (the host command-phase gates), also additive under 5: `netsync.battle`
++        // (host / peer / menu -- see AppendNetsyncBattle) and the selftest verbs `netsync guestslots <mask>`,
++        // `netsync bcmd <hex>` and `netsync hostgates 1|0`. A driver checks for `netsync.battle` -- absent = an engine
++        // whose host advertises a Ready bit and takes commands outside the command phase.
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1153,8 +1157,43 @@ namespace Memoria.Harness
+                             // Booted reads false): a Leave the swirl overwrites must still be retried by a later release.
+                             break;
+                         }
++                        case "guestslots":
++                        {
++                            // [ff9mapkit netsync B4] stage 1: `guestslots <mask>` (0-15, decimal or 0x hex) hands those party
++                            // slots of a selftest OWN battle to the loopback guest -- a process-local override of the
++                            // GuestSlots = 0 pin `selftest 1` sets (Memoria.ini untouched; released on disarm/fault/reset,
++                            // a forced role or an ini-configured selftest alike).
++                            Int32 gmask = ArgMask(s, 1);
++                            if (gmask < 0)
++                                throw new ArgumentOutOfRangeException("netsync guestslots", "needs a slot mask 0-15 (decimal or 0x hex)");
++                            if (!Memoria.Netsync.NetSyncClient.HarnessGuestSlots(gmask, out why))
++                                throw new InvalidOperationException(why ?? "netsync guestslots refused");
++                            break;
++                        }
++                        case "bcmd":
++                        {
++                            // [ff9mapkit netsync B4] stage 1: `bcmd <hex>` queues a raw type-2 command frame on the selftest
++                            // loopback, drained through the REAL HandleCommandPayload inside an own battle (the intake guard,
++                            // ownership, the validator). Hex as one token or several ("01 01 00 00 00 00 10 00 00" = slot 1
++                            // Attack at enemy slot 4). `netsync.battle.host.cmd_refused/cmd_dropped/cmd_queued` count the outcome.
++                            // A frame still parked at disarm/fault/reset is discarded (NetSyncBattle.HarnessReleaseBench).
++                            Byte[] frame = ArgHex(s, 1);
++                            if (frame == null)
++                                throw new ArgumentOutOfRangeException("netsync bcmd", "needs hex bytes, e.g. `netsync bcmd 01 01 00 00 00 00 10 00 00`");
++                            if (!Memoria.Netsync.NetSyncBattle.HarnessQueueCommand(frame, out why))
++                                throw new InvalidOperationException(why ?? "netsync bcmd refused");
++                            break;
++                        }
++                        case "hostgates":
++                            // [ff9mapkit netsync B4] stage 1: the calibration lever -- `hostgates 0` = the pre-stage host (no
++                            // command-phase gate, no caps bit 1, the plain roster cadence), `hostgates 1` (default) = the gates.
++                            // Selftest role only; released on disarm/fault/reset (forced role or ini selftest alike).
++                            // `netsync.battle.host.gates_off` reads it back.
++                            if (!Memoria.Netsync.NetSyncBattle.HarnessHostGates(Arg(s, 1, 1) != 0, out why))
++                                throw new InvalidOperationException(why ?? "netsync hostgates refused");
++                            break;
+                         default:
+-                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay)");
++                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay|guestslots|bcmd|hostgates)");
+                     }
+                     Block(2);
+                     break;
+@@ -1663,6 +1702,46 @@ namespace Memoria.Harness
+             return fallback;
+         }
+ 
++        // [ff9mapkit netsync B4] a slot mask 0-15 as decimal or 0x hex; -1 = absent or malformed (never a silent 0).
++        private static Int32 ArgMask(Step s, Int32 i)
++        {
++            if (s.Args.Length <= i)
++                return -1;
++            String a = s.Args[i].Trim();
++            Int32 v;
++            Boolean ok = a.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
++                ? Int32.TryParse(a.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v)
++                : Int32.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
++            return ok && v >= 0 && v <= 0x0F ? v : -1;
++        }
++
++        // [ff9mapkit netsync B4] the args from index i joined as hex bytes ("01 01 00" or "010100"); null = none or
++        // malformed (an odd digit count or a non-hex character is refused, never half-parsed).
++        private static Byte[] ArgHex(Step s, Int32 i)
++        {
++            if (s.Args.Length <= i)
++                return null;
++            StringBuilder hex = new StringBuilder(32);
++            for (Int32 k = i; k < s.Args.Length; k++)
++            {
++                String a = s.Args[k].Trim();
++                if (a.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
++                    a = a.Substring(2);
++                hex.Append(a);
++            }
++            if (hex.Length == 0 || (hex.Length & 1) != 0)
++                return null;
++            Byte[] bytes = new Byte[hex.Length / 2];
++            for (Int32 b = 0; b < bytes.Length; b++)
++            {
++                Int32 v;
++                if (!Int32.TryParse(hex.ToString(b * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v))
++                    return null;
++                bytes[b] = (Byte)v;
++            }
++            return bytes;
++        }
++
+         // Accepts the Control enum names plus the aliases a human (or a scenario author) actually types.
+         private static Control ParseControl(String name)
+         {
+@@ -2476,11 +2555,12 @@ namespace Memoria.Harness
+                 Num(sb, "orphan_closes", Memoria.Netsync.NetSyncClient.HarnessOrphanCloses); sb.Append(",");
+                 Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip); sb.Append(",");
+                 AppendRing(sb); sb.Append(",");
+-                AppendDiorama(sb);
++                AppendDiorama(sb); sb.Append(",");
++                AppendNetsyncBattle(sb);
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1},\"menu\":{\"roster_slots\":[]}}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -2601,6 +2681,47 @@ namespace Memoria.Harness
+             sb.Append("}");
+         }
+ 
++        // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
++        // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
++        // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
++        //   host -- MY own battle as I stream it: `gates_off` (the selftest calibration lever `hostgates 0`), `guest_slots`
++        //     (the battle lane's GuestSlots, incl. a `guestslots` override), `cmd_phase` (the pumps' last read of "the
++        //     battle is asking": PHASE_NORMAL && FF9BMenu_IsEnable), `caps` / `ready_mask` (the header flags byte and the
++        //     Ready bits of the last own-battle sample; -1 = no own battle; caps bit 1 = command-phase-gated host),
++        //     `cmd_refused` (intake-guard refusals), `cmd_dropped` (every other decline), `cmd_queued` (frames queued
++        //     through SendNetCommand) -- all three monotonic per process, read DELTAS -- `refused_why` / `dropped_why`
++        //     (the last reasons, null = none yet), `roster_lag` (frames from the command phase opening to its first
++        //     roster; -1 = none yet this opening) and `loop_cmds` (bcmd frames still waiting on the loopback);
++        //   peer -- the battle view I parsed (the selftest loopback's own battle, or a real peer's): `live`, `seq`, `nonce`,
++        //     `caps` (its whole header flags byte), `ready_mask` (its Ready bits); -1 whenever the lane is not live;
++        //   menu -- `roster_slots` (the slots the parsed roster carries menus for; [] = no live lane or no roster).
++        // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
++        private static void AppendNetsyncBattle(StringBuilder sb)
++        {
++            sb.Append("\"battle\":{\"host\":{");
++            Bool(sb, "gates_off", Memoria.Netsync.NetSyncBattle.HarnessGatesOff); sb.Append(",");
++            Num(sb, "guest_slots", Memoria.Netsync.NetSyncBattle.GuestSlots); sb.Append(",");
++            Bool(sb, "cmd_phase", Memoria.Netsync.NetSyncBattle.HarnessHostCommandPhase); sb.Append(",");
++            Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessHostCaps); sb.Append(",");
++            Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessHostReadyMask); sb.Append(",");
++            Num(sb, "cmd_refused", Memoria.Netsync.NetSyncBattle.HarnessCmdRefused); sb.Append(",");
++            Num(sb, "cmd_dropped", Memoria.Netsync.NetSyncBattle.HarnessCmdDropped); sb.Append(",");
++            Num(sb, "cmd_queued", Memoria.Netsync.NetSyncBattle.HarnessCmdQueued); sb.Append(",");
++            Str(sb, "refused_why", Memoria.Netsync.NetSyncBattle.HarnessRefusedWhy); sb.Append(",");
++            Str(sb, "dropped_why", Memoria.Netsync.NetSyncBattle.HarnessDroppedWhy); sb.Append(",");
++            Num(sb, "roster_lag", Memoria.Netsync.NetSyncBattle.HarnessRosterLag); sb.Append(",");
++            Num(sb, "loop_cmds", Memoria.Netsync.NetSyncBattle.HarnessLoopCommands);
++            sb.Append("},\"peer\":{");
++            Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
++            Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
++            Num(sb, "nonce", Memoria.Netsync.NetSyncBattle.HarnessPeerNonce); sb.Append(",");
++            Num(sb, "caps", Memoria.Netsync.NetSyncBattle.HarnessPeerCaps); sb.Append(",");
++            Num(sb, "ready_mask", Memoria.Netsync.NetSyncBattle.HarnessPeerReadyMask);
++            sb.Append("},\"menu\":{");
++            AppendIntList(sb, "roster_slots", Memoria.Netsync.NetSyncBattle.HarnessRosterSlots());
++            sb.Append("}}");
++        }
++
+         // The F3 lockstep keys a rev-5 driver may still read, pinned to "nothing" (see ProtocolVersion), plus
+         // the contract tag that tells a new driver the F3.2 keys are live.
+         private const String NetsyncF3Retired = "\"dialogue\":\"authority\",\"l1_pinned\":false,\"l1_forced_control\":false,"

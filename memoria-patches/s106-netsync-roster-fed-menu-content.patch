@@ -1,3 +1,78 @@
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
+index e70f7a6..5f704db 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
+@@ -483,12 +483,24 @@ public partial class BattleHUD : UIScene
+         {
+             commands[i] = CharacterCommands.CommandSets[presetId].Get(_isTranceMenu, CharacterCommandSet.SupportedMenus[i]);
+             commands[i] = BattleCommandHelper.Patch(commands[i], CharacterCommandSet.SupportedMenus[i], btl.Player, btl);
++            commands[i] = NetResolveMenuCommand(CharacterCommandSet.SupportedMenus[i], CurrentPlayerIndex, btl, presetId, commands[i]);   // [ff9mapkit netsync B4] stage 7
+             _commandEnabledState[CharacterCommandSet.SupportedMenus[i]] = BattleCommandHelper.GetCommandEnabledState(commands[i], CharacterCommandSet.SupportedMenus[i], btl.Player, btl);
++            // [ff9mapkit netsync B4] stage 7 -- ClampMenuState: on a co-op diorama's mirrored slot a command outside the v1 scope
++            // (Change, Throw-type, Mix) draws greyed (owner decision 2). One Boolean read outside a diorama.
++            if (Memoria.Netsync.NetSyncDiorama.Active)
++                _commandEnabledState[CharacterCommandSet.SupportedMenus[i]] = Memoria.Netsync.NetSyncBattle.ClampMenuState(CurrentPlayerIndex,
++                    (Int32)CharacterCommandSet.SupportedMenus[i], (Int32)commands[i], _commandEnabledState[CharacterCommandSet.SupportedMenus[i]]);
+         }
+         BattleCommandId accessMenuCommand = BattleCommandHelper.Patch(BattleCommandId.AccessMenu, BattleCommandMenu.AccessMenu, btl.Player, btl);
+         _commandEnabledState[BattleCommandMenu.AccessMenu] = BattleCommandHelper.GetCommandEnabledState(accessMenuCommand, BattleCommandMenu.AccessMenu, btl.Player, btl);
++        if (Memoria.Netsync.NetSyncDiorama.Active)   // [ff9mapkit netsync B4] stage 7: ...and AccessMenu (the in-battle main menu)
++            _commandEnabledState[BattleCommandMenu.AccessMenu] = Memoria.Netsync.NetSyncBattle.ClampMenuState(CurrentPlayerIndex,
++                (Int32)BattleCommandMenu.AccessMenu, (Int32)accessMenuCommand, _commandEnabledState[BattleCommandMenu.AccessMenu]);
+ 
+-        if (Configuration.Battle.NoAutoTrance && btl.Trance == Byte.MaxValue && !_isTranceMenu)
++        // [ff9mapkit netsync B4] stage 7: manual Trance is never offered on a mirrored slot -- the host's Trance is the host's
++        // (owner decision 8); Change is set up (greyed) by the else branch instead.
++        if (Configuration.Battle.NoAutoTrance && btl.Trance == Byte.MaxValue && !_isTranceMenu
++            && !(Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.SkipManualTrance(CurrentPlayerIndex)))
+         {
+             if (!_isManualTrance)
+             {
+@@ -713,7 +725,10 @@ public partial class BattleHUD : UIScene
+         _itemIdList.Clear();
+         List<ListDataTypeBase> inDataList = new List<ListDataTypeBase>();
+         Boolean isThrow = ff9Command.Type == CharacterCommandType.Throw;
+-        foreach (FF9ITEM ff9Item in FF9StateSystem.Common.FF9.item)
++        // [ff9mapkit netsync B4] stage 7 -- RosterBag: a co-op diorama's mirrored slot lists the HOST's bag (the type-4 roster),
++        // never the guest's own; null everywhere else (one Boolean read outside a diorama) = the stock bag.
++        List<FF9ITEM> netBag = Memoria.Netsync.NetSyncDiorama.Active ? Memoria.Netsync.NetSyncBattle.RosterBag(CurrentPlayerIndex) : null;
++        foreach (FF9ITEM ff9Item in netBag ?? FF9StateSystem.Common.FF9.item)
+         {
+             if (ff9Item.count <= 0)
+                 continue;
+@@ -879,6 +894,12 @@ public partial class BattleHUD : UIScene
+             {
+                 BattleAbilityId patchedID = PatchAbility(ff9abil.GetActiveAbilityFromAbilityId(battleAbilityListData.Id));
+                 mp = GetActionMpCost(FF9StateSystem.Battle.FF9Battle.aa_data[patchedID], curUnit, patchedID);
++                if (Memoria.Netsync.NetSyncDiorama.Active)   // [ff9mapkit netsync B4] stage 7: a mirrored slot's MP column is the HOST's cost (the roster)
++                {
++                    Int32 rosterMp = Memoria.Netsync.NetSyncBattle.RosterAbilityMp(CurrentPlayerIndex, (Int32)_currentCommandIndex, battleAbilityListData.Id);
++                    if (rosterMp >= 0)
++                        mp = rosterMp;
++                }
+                 itemListDetailHud.NameLabel.rawText = FF9TextTool.ActionAbilityName(patchedID);
+                 itemListDetailHud.Button.Help.Text = FF9TextTool.ActionAbilityHelpDescription(patchedID);
+             }
+@@ -1360,6 +1381,19 @@ public partial class BattleHUD : UIScene
+         Boolean checkCurrentPlayer = playerIndex < 0;
+         if (checkCurrentPlayer)
+             playerIndex = CurrentPlayerIndex;
++        // [ff9mapkit netsync B4] stage 7 -- RosterAbilityState: on a co-op diorama's mirrored slot the stand-in's pa[] is all
++        // zero (every AP-learned row would draw blank), so the HOST's roster answers -- listed: Enable / Disable by its flag;
++        // not listed: None (a blank row, exactly stock). One hook for the list rows, the confirm check (CheckAbilityStatus) and
++        // the realtime repaint. Keyed to the open command's menu (and the command its list was built for, so a trance list the
++        // roster has not caught up with reads its normal counterpart) when it is the current slot's. One Boolean read outside a diorama.
++        if (Memoria.Netsync.NetSyncDiorama.Active)
++        {
++            Boolean netCurrent = playerIndex == CurrentPlayerIndex;
++            Int32 rosterState = Memoria.Netsync.NetSyncBattle.RosterAbilityState(playerIndex, netCurrent ? (Int32)_currentCommandIndex : -1, abilId,
++                netCurrent ? (Int32)_currentCommandId : -1);
++            if (rosterState >= 0)
++                return (AbilityStatus)rosterState;
++        }
+         AbilityPlayerDetail abilityPlayerDetail = _abilityDetailDict[playerIndex];
+         BattleUnit unit = FF9StateSystem.Battle.FF9Battle.GetUnit(playerIndex);
+         BattleAbilityId patchedId = BattleAbilityHelper.Patch(ff9abil.GetActiveAbilityFromAbilityId(abilId), unit.Player);
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Const.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Const.cs
 index a6c8b63..9e0e2f3 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Const.cs
@@ -43,38 +118,6 @@ index a6c8b63..9e0e2f3 100644
      private static Int32 GetFirstAlivePlayerIndex()
      {
          Int32 index = 0;
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 49b41f4..95d2bba 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -20,8 +20,12 @@ public partial class BattleHUD : UIScene
-     public Boolean BtlWorkPeep => _currentPeepingMessageCount > 0;
-     public GameObject PlayerTargetPanel => TargetPanel.GetChild(0);
-     public GameObject EnemyTargetPanel => TargetPanel.GetChild(1);
--    public Boolean IsDoubleCast => DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId);
--    public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId);
-+    // [ff9mapkit netsync B4] stage 7 -- single cast: a co-op diorama's mirrored slot makes ONE pick for a double-cast or Mix
-+    // command (the v1 frame carries one; B4.2's v2 frame the pair). Evaluated only for such a command, and then one Boolean
-+    // read outside a diorama.
-+    public Boolean IsDoubleCast => (DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId)) && !NetSingleCast();
-+    public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId) && !NetSingleCast();
-+    private Boolean NetSingleCast() => Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.SingleCastSlot(CurrentPlayerIndex);
-     public Boolean CanForceNextTurn => Configuration.Battle.Speed == 2 && UIManager.Battle.FF9BMenu_IsEnable() && !ForceNextTurn
-         && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null
-         && !Memoria.Netsync.NetSyncDiorama.Active;   // [ff9mapkit netsync B4] stage 3: a diorama's turn is the host's to force
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-index 625926d..5a07dd5 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-@@ -203,6 +203,8 @@ public partial class BattleHUD : UIScene
-             TryMemorizeCommand();
-             if (!triggerManualTrance && IsDoubleCast)
-                 _doubleCastCount = 1;
-+            else if (Memoria.Netsync.NetSyncDiorama.Active)
-+                _doubleCastCount = 0;   // [ff9mapkit netsync B4] stage 7: IsDoubleCast can change under a diorama (single cast follows the roster), so a single-cast pick never inherits a raised count
- 
-             if (triggerManualTrance)
-             {
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 index 9927f6b..e7d1239 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
@@ -225,81 +268,38 @@ index 9927f6b..e7d1239 100644
          try { v.CanForceNextTurn = CanForceNextTurn; }
          catch (Exception) { v.CanForceNextTurn = false; }
          Boolean target = TargetPanel != null && TargetPanel.activeSelf;
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-index e70f7a6..5f704db 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-@@ -483,12 +483,24 @@ public partial class BattleHUD : UIScene
-         {
-             commands[i] = CharacterCommands.CommandSets[presetId].Get(_isTranceMenu, CharacterCommandSet.SupportedMenus[i]);
-             commands[i] = BattleCommandHelper.Patch(commands[i], CharacterCommandSet.SupportedMenus[i], btl.Player, btl);
-+            commands[i] = NetResolveMenuCommand(CharacterCommandSet.SupportedMenus[i], CurrentPlayerIndex, btl, presetId, commands[i]);   // [ff9mapkit netsync B4] stage 7
-             _commandEnabledState[CharacterCommandSet.SupportedMenus[i]] = BattleCommandHelper.GetCommandEnabledState(commands[i], CharacterCommandSet.SupportedMenus[i], btl.Player, btl);
-+            // [ff9mapkit netsync B4] stage 7 -- ClampMenuState: on a co-op diorama's mirrored slot a command outside the v1 scope
-+            // (Change, Throw-type, Mix) draws greyed (owner decision 2). One Boolean read outside a diorama.
-+            if (Memoria.Netsync.NetSyncDiorama.Active)
-+                _commandEnabledState[CharacterCommandSet.SupportedMenus[i]] = Memoria.Netsync.NetSyncBattle.ClampMenuState(CurrentPlayerIndex,
-+                    (Int32)CharacterCommandSet.SupportedMenus[i], (Int32)commands[i], _commandEnabledState[CharacterCommandSet.SupportedMenus[i]]);
-         }
-         BattleCommandId accessMenuCommand = BattleCommandHelper.Patch(BattleCommandId.AccessMenu, BattleCommandMenu.AccessMenu, btl.Player, btl);
-         _commandEnabledState[BattleCommandMenu.AccessMenu] = BattleCommandHelper.GetCommandEnabledState(accessMenuCommand, BattleCommandMenu.AccessMenu, btl.Player, btl);
-+        if (Memoria.Netsync.NetSyncDiorama.Active)   // [ff9mapkit netsync B4] stage 7: ...and AccessMenu (the in-battle main menu)
-+            _commandEnabledState[BattleCommandMenu.AccessMenu] = Memoria.Netsync.NetSyncBattle.ClampMenuState(CurrentPlayerIndex,
-+                (Int32)BattleCommandMenu.AccessMenu, (Int32)accessMenuCommand, _commandEnabledState[BattleCommandMenu.AccessMenu]);
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
+index 625926d..5a07dd5 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
+@@ -203,6 +203,8 @@ public partial class BattleHUD : UIScene
+             TryMemorizeCommand();
+             if (!triggerManualTrance && IsDoubleCast)
+                 _doubleCastCount = 1;
++            else if (Memoria.Netsync.NetSyncDiorama.Active)
++                _doubleCastCount = 0;   // [ff9mapkit netsync B4] stage 7: IsDoubleCast can change under a diorama (single cast follows the roster), so a single-cast pick never inherits a raised count
  
--        if (Configuration.Battle.NoAutoTrance && btl.Trance == Byte.MaxValue && !_isTranceMenu)
-+        // [ff9mapkit netsync B4] stage 7: manual Trance is never offered on a mirrored slot -- the host's Trance is the host's
-+        // (owner decision 8); Change is set up (greyed) by the else branch instead.
-+        if (Configuration.Battle.NoAutoTrance && btl.Trance == Byte.MaxValue && !_isTranceMenu
-+            && !(Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.SkipManualTrance(CurrentPlayerIndex)))
-         {
-             if (!_isManualTrance)
+             if (triggerManualTrance)
              {
-@@ -713,7 +725,10 @@ public partial class BattleHUD : UIScene
-         _itemIdList.Clear();
-         List<ListDataTypeBase> inDataList = new List<ListDataTypeBase>();
-         Boolean isThrow = ff9Command.Type == CharacterCommandType.Throw;
--        foreach (FF9ITEM ff9Item in FF9StateSystem.Common.FF9.item)
-+        // [ff9mapkit netsync B4] stage 7 -- RosterBag: a co-op diorama's mirrored slot lists the HOST's bag (the type-4 roster),
-+        // never the guest's own; null everywhere else (one Boolean read outside a diorama) = the stock bag.
-+        List<FF9ITEM> netBag = Memoria.Netsync.NetSyncDiorama.Active ? Memoria.Netsync.NetSyncBattle.RosterBag(CurrentPlayerIndex) : null;
-+        foreach (FF9ITEM ff9Item in netBag ?? FF9StateSystem.Common.FF9.item)
-         {
-             if (ff9Item.count <= 0)
-                 continue;
-@@ -879,6 +894,12 @@ public partial class BattleHUD : UIScene
-             {
-                 BattleAbilityId patchedID = PatchAbility(ff9abil.GetActiveAbilityFromAbilityId(battleAbilityListData.Id));
-                 mp = GetActionMpCost(FF9StateSystem.Battle.FF9Battle.aa_data[patchedID], curUnit, patchedID);
-+                if (Memoria.Netsync.NetSyncDiorama.Active)   // [ff9mapkit netsync B4] stage 7: a mirrored slot's MP column is the HOST's cost (the roster)
-+                {
-+                    Int32 rosterMp = Memoria.Netsync.NetSyncBattle.RosterAbilityMp(CurrentPlayerIndex, (Int32)_currentCommandIndex, battleAbilityListData.Id);
-+                    if (rosterMp >= 0)
-+                        mp = rosterMp;
-+                }
-                 itemListDetailHud.NameLabel.rawText = FF9TextTool.ActionAbilityName(patchedID);
-                 itemListDetailHud.Button.Help.Text = FF9TextTool.ActionAbilityHelpDescription(patchedID);
-             }
-@@ -1360,6 +1381,19 @@ public partial class BattleHUD : UIScene
-         Boolean checkCurrentPlayer = playerIndex < 0;
-         if (checkCurrentPlayer)
-             playerIndex = CurrentPlayerIndex;
-+        // [ff9mapkit netsync B4] stage 7 -- RosterAbilityState: on a co-op diorama's mirrored slot the stand-in's pa[] is all
-+        // zero (every AP-learned row would draw blank), so the HOST's roster answers -- listed: Enable / Disable by its flag;
-+        // not listed: None (a blank row, exactly stock). One hook for the list rows, the confirm check (CheckAbilityStatus) and
-+        // the realtime repaint. Keyed to the open command's menu (and the command its list was built for, so a trance list the
-+        // roster has not caught up with reads its normal counterpart) when it is the current slot's. One Boolean read outside a diorama.
-+        if (Memoria.Netsync.NetSyncDiorama.Active)
-+        {
-+            Boolean netCurrent = playerIndex == CurrentPlayerIndex;
-+            Int32 rosterState = Memoria.Netsync.NetSyncBattle.RosterAbilityState(playerIndex, netCurrent ? (Int32)_currentCommandIndex : -1, abilId,
-+                netCurrent ? (Int32)_currentCommandId : -1);
-+            if (rosterState >= 0)
-+                return (AbilityStatus)rosterState;
-+        }
-         AbilityPlayerDetail abilityPlayerDetail = _abilityDetailDict[playerIndex];
-         BattleUnit unit = FF9StateSystem.Battle.FF9Battle.GetUnit(playerIndex);
-         BattleAbilityId patchedId = BattleAbilityHelper.Patch(ff9abil.GetActiveAbilityFromAbilityId(abilId), unit.Player);
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
+index 49b41f4..95d2bba 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
+@@ -20,8 +20,12 @@ public partial class BattleHUD : UIScene
+     public Boolean BtlWorkPeep => _currentPeepingMessageCount > 0;
+     public GameObject PlayerTargetPanel => TargetPanel.GetChild(0);
+     public GameObject EnemyTargetPanel => TargetPanel.GetChild(1);
+-    public Boolean IsDoubleCast => DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId);
+-    public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId);
++    // [ff9mapkit netsync B4] stage 7 -- single cast: a co-op diorama's mirrored slot makes ONE pick for a double-cast or Mix
++    // command (the v1 frame carries one; B4.2's v2 frame the pair). Evaluated only for such a command, and then one Boolean
++    // read outside a diorama.
++    public Boolean IsDoubleCast => (DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId)) && !NetSingleCast();
++    public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId) && !NetSingleCast();
++    private Boolean NetSingleCast() => Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.SingleCastSlot(CurrentPlayerIndex);
+     public Boolean CanForceNextTurn => Configuration.Battle.Speed == 2 && UIManager.Battle.FF9BMenu_IsEnable() && !ForceNextTurn
+         && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null
+         && !Memoria.Netsync.NetSyncDiorama.Active;   // [ff9mapkit netsync B4] stage 3: a diorama's turn is the host's to force
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index a8ab4aa..d3ddcef 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs

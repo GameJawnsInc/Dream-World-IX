@@ -1,713 +1,3 @@
-diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 6fe2e57..597c839 100644
---- a/Assembly-CSharp/Global/EBin.cs
-+++ b/Assembly-CSharp/Global/EBin.cs
-@@ -1060,7 +1060,13 @@ public class EBin
-                 VoicePlayer.scriptRequestedButtonPress = true;
-                 // [ff9mapkit netsync F1] a spectator guest's free-walk Confirm/Special never reaches
-                 // a script poll (stock loot/chest bodies); control-off reads pass (cutscene waits).
--                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
-+                // [ff9mapkit netsync F3.3] R5 the script-key relay: HOISTED so the filter also sees the poll's MASK and
-+                // its READER (gExec = the executing object; gCur is not, for a STARTSEQ). Same left-first order (the mask
-+                // expression is read before the keys, as C# evaluated the old one-liner) and the same Int32 & UInt32 ->
-+                // Mathf.Abs type chain, so a vanilla read behaves byte-identically (the filter returns the keys unchanged).
-+                Int32 keyMask = EvaluateValueExpression();
-+                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, false);
-+                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
-                 expr_Push_v0_Int24();
-                 break;
-             }
-@@ -1086,7 +1092,10 @@ public class EBin
-             {
-                 // [ff9mapkit netsync F1] same spectator mask as B_KEYON -- the held-state variant
-                 // (loot idioms use either; the mask covers both, B_KEYOFF stays vanilla).
--                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
-+                // [ff9mapkit netsync F3.3] R5: the same hoist (held = true: the host relays only a held read's PRESS tick).
-+                Int32 keyMask = EvaluateValueExpression();
-+                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, true);
-+                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
-                 expr_Push_v0_Int24();
-                 break;
-             }
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 1a08931..27f5b28 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -118,6 +118,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
-         if (!this._noEvents)
-         {
-             ETb.ProcessKeyEvents();
-+            Memoria.Netsync.NetSyncField.KeyTick++;   // [ff9mapkit netsync F3.3] R5: the script key tick (an inert counter -- only the co-op key relay reads it)
-             this.CheckSleep();
-             codeFlowState = this.ProcessEvents();
-             EIcon.ProcessFIcon();
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 4e2e0d4..77beee5 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -63,6 +63,10 @@ namespace Memoria.Harness
-         // `cursor`/`key_ignored` (the guest's view of section 7) and `host_frozen`/`host_menu`/`host_battle` (the bench
-         // host's levers), plus the verb `netsync host <op>` (the bench host). A driver checks for `wire` first -- absent =
-         // a pre-C3 engine (type-7 delivery).
-+        // [ff9mapkit netsync F3.3] R5 (the script-key relay), also additive under 5: `netsync.key_tick`/`key_hold`/
-+        // `key_reader`/`keys[]`/`key_served`/`key_expired`/`key_gaveup`/`key_taps`/`tap_record`/`tape`/`replay_left`,
-+        // the verbs `netsync tap-record 1|0` and `netsync replay [[paced] 1|0]`, and `netsync host key` is now SERVED (not
-+        // ignored). A driver checks for `key_hold` -- absent = an engine whose guest ignores KEY.
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1114,6 +1118,28 @@ namespace Memoria.Harness
-                                 throw new InvalidOperationException(why ?? "netsync host refused");
-                             break;
-                         }
-+                        case "tap-record":
-+                            // [ff9mapkit netsync F3.3] R9: record THIS copy's real host taps (dialog confirms, voice closes,
-+                            // control-off script-key hits) onto a fresh tape -- they record only while the bench lock is OFF.
-+                            // Selftest role + bench. Additive -- protocol stays 5.
-+                            if (!Memoria.Netsync.NetSyncClient.HarnessTapRecord(Arg(s, 1, 1) != 0, out why))
-+                                throw new InvalidOperationException(why ?? "netsync tap-record refused");
-+                            break;
-+                        case "replay":
-+                        {
-+                            // [ff9mapkit netsync F3.3] R9: feed the tape into the bench host's ring (`replay 0` = all at once,
-+                            // default = at the recorded pace). Selftest role + bench + the bench lock. Additive.
-+                            // C3KEYS-6: `replay`, `replay 1|0` and `replay paced 1|0` are one verb (the documented `[paced 1|0]`
-+                            // form names its token); anything else is REFUSED -- an unparsed token used to fall back to paced.
-+                            Int32 ri = s.Args.Length > 1 && String.Equals(s.Args[1], "paced", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
-+                            Int32 paced = s.Args.Length > ri ? Arg(s, ri, Int32.MinValue) : 1;
-+                            if ((paced != 0 && paced != 1) || s.Args.Length > ri + 1)
-+                                throw new ArgumentOutOfRangeException("netsync replay", "expected `netsync replay [[paced] 1|0]`, got '"
-+                                                                      + String.Join(" ", s.Args, 1, s.Args.Length - 1) + "'");
-+                            if (!Memoria.Netsync.NetSyncClient.HarnessReplay(paced != 0, out why))
-+                                throw new InvalidOperationException(why ?? "netsync replay refused");
-+                            break;
-+                        }
-                         case "dioleave":
-                         {
-                             // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's "Leave diorama" -- request-only, teardown on arrival;
-@@ -1128,7 +1154,7 @@ namespace Memoria.Harness
-                             break;
-                         }
-                         default:
--                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host)");
-+                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay)");
-                     }
-                     Block(2);
-                     break;
-@@ -2454,7 +2480,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -2479,7 +2505,7 @@ namespace Memoria.Harness
-         // detected (each logged once), `heartbeat` / `host_stalled` = the hung-host detector (R6), `host_flags` = section
-         // 7's flags byte (b0 scene, b1 control, b2 input line, b3 on field, b4 menu, b5 battle), `host_open[]` = the
-         // host's open windows (cursor -1 = not a ready choice), `cursor` = the host cursor the mirror enforced last tick
--        // (-1 = none), `key_ignored` = KEY events this guest ignored (the key relay is the next stage), and
-+        // (-1 = none), `key_ignored` = KEY events this guest ignored ([ff9mapkit netsync F3.3] R5: no host-owned bits), and
-         // `host_frozen` / `host_menu` / `host_battle` = the bench host's levers. -1 = absent. The catch line in
-         // AppendNetsync carries the same keys at their sentinels, inside its SECOND literal.
-         private static void AppendRing(StringBuilder sb)
-@@ -2512,7 +2538,50 @@ namespace Memoria.Harness
-             Num(sb, "key_ignored", Memoria.Netsync.NetSyncClient.HarnessKeyIgnored); sb.Append(",");
-             Bool(sb, "host_frozen", Memoria.Netsync.NetSyncClient.DebugHostFrozen); sb.Append(",");
-             Bool(sb, "host_menu", Memoria.Netsync.NetSyncClient.DebugHostMenu); sb.Append(",");
--            Bool(sb, "host_battle", Memoria.Netsync.NetSyncClient.DebugHostBattle);
-+            Bool(sb, "host_battle", Memoria.Netsync.NetSyncClient.DebugHostBattle); sb.Append(",");
-+            AppendKeys(sb);
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R5 -- the script-key relay's keys, additive under protocol 5 (an engine without them
-+        // publishes no `key_hold`: read absence as "this guest ignores KEY", never as "no key pending"). `key_tick` = the
-+        // event engine's script key tick (one per ServiceEvents), `key_hold` = the script-key lock on this field (its host
-+        // half or a KEY waiting -- whatever the guest's control; the poll itself also needs control OFF), `key_reader` =
-+        // the last reader uid whose host-owned bits a locked guest masked (-1 = none), `keys[]` = the KEY list (seq, field,
-+        // uid, compact bits, cursor -1 = none, age_ms, state pending|stored|active), `key_served`/`key_expired`/
-+        // `key_gaveup` = served to a poll / dropped unserved / released past the ordering guard's limit, `key_taps` = KEY
-+        // taps this process made (a host's ring, or the tape), and the R9 tap-record bench: `tap_record` (the lever),
-+        // `tape` (events recorded) and `replay_left` (taped events a running `replay` has yet to feed). The catch line
-+        // in AppendNetsync carries the same keys at their sentinels, inside its SECOND literal.
-+        private static void AppendKeys(StringBuilder sb)
-+        {
-+            Num(sb, "key_tick", Memoria.Netsync.NetSyncField.KeyTick); sb.Append(",");
-+            Bool(sb, "key_hold", Memoria.Netsync.NetSyncClient.HarnessKeyHold); sb.Append(",");
-+            Num(sb, "key_reader", Memoria.Netsync.NetSyncField.LastMaskedReader); sb.Append(",");
-+            sb.Append("\"keys\":[");
-+            List<Memoria.Netsync.NetSyncDialog.KeyView> keys = Memoria.Netsync.NetSyncClient.HarnessKeys(8);
-+            for (Int32 k = 0; k < keys.Count; k++)
-+            {
-+                Memoria.Netsync.NetSyncDialog.KeyView e = keys[k];
-+                if (k > 0)
-+                    sb.Append(",");
-+                sb.Append("{");
-+                Num(sb, "seq", e.Seq); sb.Append(",");
-+                Num(sb, "field", e.Field); sb.Append(",");
-+                Num(sb, "uid", e.Uid); sb.Append(",");
-+                Num(sb, "bits", e.Bits); sb.Append(",");
-+                Num(sb, "cursor", e.Cursor); sb.Append(",");
-+                Num(sb, "age_ms", e.AgeMs); sb.Append(",");
-+                Str(sb, "state", e.State);
-+                sb.Append("}");
-+            }
-+            sb.Append("],");
-+            Num(sb, "key_served", Memoria.Netsync.NetSyncClient.HarnessKeyServed); sb.Append(",");
-+            Num(sb, "key_expired", Memoria.Netsync.NetSyncClient.HarnessKeyExpired); sb.Append(",");
-+            Num(sb, "key_gaveup", Memoria.Netsync.NetSyncClient.HarnessKeyGaveUp); sb.Append(",");
-+            Num(sb, "key_taps", Memoria.Netsync.NetSyncClient.HarnessKeyTaps); sb.Append(",");
-+            Bool(sb, "tap_record", Memoria.Netsync.NetSyncClient.DebugTapRecord); sb.Append(",");
-+            Num(sb, "tape", Memoria.Netsync.NetSyncClient.HarnessTapeCount); sb.Append(",");
-+            Num(sb, "replay_left", Memoria.Netsync.NetSyncClient.HarnessReplayLeft);
-         }
- 
-         private static void AppendDiorama(StringBuilder sb)
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index 9011632..b709987 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-@@ -246,6 +246,35 @@ namespace Memoria.Netsync
-         public static Boolean DebugHostFrozen;           // F3.3 bench: the bench host's heartbeat stops (a hung host -- R6)
-         public static Boolean DebugHostMenu;             // F3.3 bench: section 7 b4 (the host is in a menu -- R7)
-         public static Boolean DebugHostBattle;           // F3.3 bench: section 7 b5, b3 off (the host is in a battle -- R7)
-+        // [ff9mapkit netsync F3.3] R5 HOST KEY TAP: one KEY per (key tick, reader) -- the reader uids already tapped on
-+        // _keyTapTick, as a 256-bit set (Obj.uid is a Byte). Main thread (EBin).
-+        private Boolean _keyTapArmed;                    // guards _keyTapTick (it holds a real key tick)
-+        private Int32 _keyTapTick;
-+        private readonly UInt64[] _keyTapUids = new UInt64[4];
-+        private Int32 _keyTaps;                          // KEY taps this process made (host ring or the bench tape) -- telemetry
-+        // [ff9mapkit netsync F3.3] R9 TAP-RECORD / REPLAY (harness `netsync tap-record 1|0`, `netsync replay [paced]`): the
-+        // ONLY solo exercise of the REAL host taps (EmitDialogAdvanceIfHost / EmitDialogCloseIfHost / TapScriptKeyIfHost).
-+        // Under selftest role + field-gate bench + DebugTapRecord with the bench lock OFF (this copy plays the host, real
-+        // presses), the taps bypass their role gate on that path only and record into the TAPE; `replay` (bench lock ON)
-+        // feeds the tape into the bench host's ring -- at the recorded pace, or all at once -- so the guest half drives
-+        // the same talk from the host's own events. The VA close records off the main thread: the tape has its own lock.
-+        public static Boolean DebugTapRecord;
-+        private const Int32 TapeCap = 256;
-+        private struct TapRec
-+        {
-+            public Byte Kind;
-+            public Int32 Fld, A, B;
-+            public Byte C, X;
-+            public Int32 Tick;                           // record tick (a real tick; read by delta only)
-+        }
-+        private readonly System.Object _tapeLock = new System.Object();
-+        private readonly System.Collections.Generic.List<TapRec> _tape = new System.Collections.Generic.List<TapRec>(32);
-+        private Boolean _tapeFullLogged;
-+        private readonly System.Collections.Generic.List<TapRec> _replay = new System.Collections.Generic.List<TapRec>(32);
-+        private Int32 _replayNext;                       // the next _replay entry to feed (== Count: idle)
-+        private Boolean _replayPaced;
-+        private Int32 _replayStart;                      // replay start tick (read only while a replay runs)
-+        private Int32 _replayBase;                       // the first replayed record's own tick (the pace's origin)
- 
-         // F3.1 TALK RELAY (wire v13, state-lane section 6). A press-fired tag-3 start -- an NPC talk, a
-         // chest, a save moogle, a shop, through EITHER EventCollision funnel -- was invisible to L1: the
-@@ -596,6 +625,8 @@ namespace Memoria.Netsync
-         // scene flag or co-location, so a flapping or lost flag can never unlock anything. FlagButtonInh is
-         // excluded (confirm is a no-op on it, and a persistent [NFOC] HUD strip must not swallow Pause). Cheap
-         // static gates first: on a vanilla install _instance is null, and a disabled client fails on _enabled.
-+        // [ff9mapkit netsync F3.3] C3KEYS-2: ...except a polled CHOICE while the script-key lock holds -- its branch is the
-+        // host's relayed press + cursor, so the guest's own Confirm/Cancel must not reach it (NetSyncDialog.AnyLockedLine).
-         public static Boolean SuppressLocalDialogInput
-         {
-             get
-@@ -628,9 +659,57 @@ namespace Memoria.Netsync
-         // FlagButtonInh (script-polled) ones. In C2 a polled window's confirm/cancel stay the guest's own (design D,
-         // the KEY relay is C3), so freezing only its cursor would let the guest's poll commit nothing but the
-         // default -- the cursor lock (NetSyncDialog.CursorLock) skips them for the same reason. Main thread.
-+        // [ff9mapkit netsync F3.3] R5: ...UNLESS the script-key lock holds -- then the polled choice's confirm IS the host's
-+        // relayed press (it carries the host's cursor), so the guest's arrows/hover/drag are held off it too, exactly as
-+        // the cursor lock now holds it. The hold dropping hands both back together.
-         public static Boolean IsGuestLockedChoice(Dialog d)
-         {
--            return IsGuestLockedDialog(d) && !d.FlagButtonInh;
-+            if (!IsGuestLockedDialog(d))
-+                return false;
-+            if (!d.FlagButtonInh)
-+                return true;
-+            try
-+            {
-+                NetSyncClient i = _instance;
-+                return !ReferenceEquals(i, null) && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo);
-+            }
-+            catch { return false; }
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R5 THE SCRIPT-KEY LOCK (NetSyncField.FilterScriptButtons, a guest's control-OFF script
-+        // poll -- the caller already checked the control): the dialogue lock is engaged AND the host is busy (not settled
-+        // for OrphanGraceMs, or standing here with its control off) or a relayed KEY for my field is still waiting. While
-+        // it holds, the poll's host-owned bits come from the host only. Cheap static gates first: false on vanilla
-+        // (_instance null) and on a disabled client. Main thread (the event engine).
-+        public static Boolean ScriptKeyLockActive
-+        {
-+            get
-+            {
-+                try
-+                {
-+                    NetSyncClient i = _instance;
-+                    return !ReferenceEquals(i, null) && _enabled && i._lockEngaged && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo);
-+                }
-+                catch { return false; }
-+            }
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R5: the host's relayed press for THIS reader's control-off poll (EventInput bits; 0 =
-+        // none), served once per reader per key tick -- NetSyncDialog.TakeKey. Main thread (the event engine); never throws.
-+        public static UInt32 TakeRelayedScriptKey(Obj reader, UInt32 readMask)
-+        {
-+            try
-+            {
-+                NetSyncClient i = _instance;
-+                if (ReferenceEquals(i, null) || reader == null)
-+                    return 0;
-+                return i._dlg.TakeKey(reader.uid, readMask, FF9StateSystem.Common.FF9.fldMapNo, NetSyncField.KeyTick, Environment.TickCount);
-+            }
-+            catch (Exception err)
-+            {
-+                Log.Error(err, "[NetSync] key relay serve failed");
-+                return 0;
-+            }
-         }
- 
-         // HOT-RELOAD: re-read [Netsync] whenever Memoria.ini CHANGES (mtime-gated -- one file stat; the
-@@ -2102,15 +2181,26 @@ namespace Memoria.Netsync
-         // the VA thread) and marks the state frame dirty; the next host Update rebuilds + pushes it on the main thread.
-         // Type 7 is retired here (SendDialog stays compiled -- the lane is untouched). The CLOSES bit is Hide()'s own test
-         // (Dialog.cs:621), read BEFORE the caller's Hide -- the guest uses it to catch up a lost page turn (R4).
-+        // [ff9mapkit netsync F3.3] R5: an input-inhibited ([NFOC]/[TIME]) window is REFUSED here, explicitly -- memory LAW
-+        // :1369 at the call site, not only by the caller's placement (Dialog.OnKeyConfirm's VA-choice branch taps before
-+        // its ignoreInputFlag test). Such a line advances by its SCRIPT's poll, and the host's real press for that poll
-+        // travels as a KEY (TapScriptKeyIfHost) -- so the guest never receives a confirm-advance for one.
-+        // R9: under the tap-record bench (TapRecording) the role gate is bypassed on THIS path only and the event goes
-+        // to the tape instead of a ring.
-         private static void EmitDialogTap(Dialog d, Boolean voiceClose)
-         {
-             try
-             {
-                 NetSyncClient i = _instance;         // managed null test: this may be the VA thread
--                if (!_enabled || _role != "host" || ReferenceEquals(i, null) || i._socket == null)
--                    return;                          // gate FIRST -> zero side effects on a guest/vanilla install
-+                if (!_enabled || ReferenceEquals(i, null))
-+                    return;                          // gate FIRST -> zero side effects on a vanilla install
-+                Boolean rec = TapRecording;          // [ff9mapkit netsync F3.3] R9: the bench plays the host
-+                if (!rec && (_role != "host" || i._socket == null))
-+                    return;                          // ...and on a guest
-                 if (!NetSyncDialog.IsLockable(d) || d.IsClosedByScript)
-                     return;                          // DLG-8 / S5: a scripted close self-syncs on both machines
-+                if (d.FlagButtonInh)
-+                    return;                          // [ff9mapkit netsync F3.3] LAW :1369: never a confirm-advance for an input-inhibited line
-                 if (!_tapFieldMode)
-                     return;                          // gMode 1 only (no battle/world-map text)
-                 Boolean hasChoices = !voiceClose && d.HasChoices;   // the VA dismiss never runs on a choice window
-@@ -2123,6 +2213,16 @@ namespace Memoria.Netsync
-                 Byte kind = hasChoices ? NetSyncDialog.KindCho : NetSyncDialog.KindAdv;
-                 Byte choiceIndex = (Byte)(hasChoices ? (d.SelectChoice & 0xFF) : 0xFF);  // committed at Dialog.cs:770
-                 Byte closeBit = closes ? NetSyncDialog.ClosesBit : (Byte)0;
-+                if (rec)
-+                {
-+                    // [ff9mapkit netsync F3.3] R9: onto the tape (no ring, no frame) -- `netsync replay` feeds it to the bench host
-+                    Int32 n = hasChoices
-+                        ? i.RecordTap(kind, fld, winnum, textId, choiceIndex, closeBit)
-+                        : i.RecordTap(kind, fld, winnum, textId, (Byte)((page & 0x7F) | closeBit), 0);
-+                    Log.Message("[NetSync] dialog tap" + (voiceClose ? " (voice close)" : "") + " RECORDED: win " + winnum + " text " + textId
-+                                + " kind " + kind + " idx " + choiceIndex + " page " + page + (closes ? " closes" : "") + " (tape #" + n + ")");
-+                    return;
-+                }
-                 UInt16 seq = hasChoices
-                     ? i._hostRing.Append(kind, scene, fld, winnum, textId, choiceIndex, closeBit)
-                     : i._hostRing.Append(kind, scene, fld, winnum, textId, (Byte)((page & 0x7F) | closeBit), 0);
-@@ -2136,6 +2236,155 @@ namespace Memoria.Netsync
-             }
-         }
- 
-+        // [ff9mapkit netsync F3.3] R5 THE HOST KEY TAP (NetSyncField.FilterScriptButtons, every B_KEYON/B_KEY read on a
-+        // non-spectator -- so its FIRST test is the cheap static gate a vanilla install fails on). A host's script poll
-+        // that HIT with its control OFF -- an [NFOC]/[TIME] page's `while(!IsButton(Confirm))`, the save moogle's IsButton
-+        // + GetDialogChoice, a "press Confirm" beat, a polled choice -- appends a KEY ring event: the reading object's uid
-+        // (gExec), the host-owned bits the poll hit (compact), and the host's ready-choice cursor (or NoCursor). Gates:
-+        //   * host role with a socket (or the R9 tap-record bench), field mode (gMode 1), user control OFF -- a free-walk
-+        //     loot/dig poll (control on) is never relayed (the guest's own free-walk mask owns that);
-+        //   * a non-zero hit = keys & readMask & HostOwnedKeys;
-+        //   * a HELD read (B_KEY) relays only its PRESS tick (the hit must be in this tick's KeyOn), so a held key does not
-+        //     flood the ring;
-+        //   * one KEY per (key tick, reader): every further read by that reader in the tick is the same press on the guest.
-+        // Main thread (the event engine); appends + marks the frame dirty (the next host Update pushes it). Never throws.
-+        internal static void TapScriptKeyIfHost(UInt32 keys, UInt32 readMask, Obj reader, Boolean held)
-+        {
-+            if (!_enabled)
-+                return;                              // vanilla / disabled: one static read on the hot path
-+            try
-+            {
-+                NetSyncClient i = _instance;
-+                if (ReferenceEquals(i, null))
-+                    return;
-+                Boolean rec = TapRecording;
-+                if (!rec && (_role != "host" || i._socket == null))
-+                    return;
-+                UInt32 hit = keys & readMask & NetSyncField.HostOwnedKeys;
-+                if (hit == 0 || reader == null)
-+                    return;
-+                EventEngine ee = PersistenSingleton<EventEngine>.Instance;
-+                if (ee == null || ee.gMode != 1 || ee.GetUserControl())
-+                    return;                          // control-off reads only
-+                if (held && (ETb.KeyOn(Memoria.Assets.Localization.CurrentSymbol == "JP") & hit) == 0)
-+                    return;                          // a held read: its press tick only
-+                Int32 tick = NetSyncField.KeyTick;
-+                Int32 uid = reader.uid;
-+                if (!i._keyTapArmed || i._keyTapTick != tick)
-+                {
-+                    i._keyTapArmed = true;
-+                    i._keyTapTick = tick;
-+                    i._keyTapUids[0] = i._keyTapUids[1] = i._keyTapUids[2] = i._keyTapUids[3] = 0;
-+                }
-+                UInt64 bit = 1UL << (uid & 63);
-+                Int32 slot = (uid >> 6) & 3;
-+                if ((i._keyTapUids[slot] & bit) != 0)
-+                    return;                          // this reader already tapped this key tick
-+                i._keyTapUids[slot] |= bit;
-+                Byte cursor = HostChoiceCursor();
-+                Int32 fld = FF9StateSystem.Common.FF9.fldMapNo;
-+                UInt16 bits = NetSyncField.CompactKeys(hit);
-+                i._keyTaps++;
-+                if (rec)
-+                {
-+                    Int32 n = i.RecordTap(NetSyncDialog.KindKey, fld, uid, bits, cursor, 0);
-+                    Log.Message("[NetSync] key tap RECORDED: uid " + uid + " bits " + bits + (cursor != NetSyncDialog.NoCursor ? " cursor " + cursor : "")
-+                                + (held ? " (held read)" : "") + " (tape #" + n + ")");
-+                    return;
-+                }
-+                UInt16 seq = i._hostRing.Append(NetSyncDialog.KindKey, i._hostScene.Nonce, fld, uid, bits, cursor, 0);
-+                i._dlgDirty = true;
-+                Log.Message("[NetSync] key tap: uid " + uid + " bits " + bits + (cursor != NetSyncDialog.NoCursor ? " cursor " + cursor : "")
-+                            + (held ? " (held read)" : "") + " seq " + seq);
-+            }
-+            catch (Exception err)
-+            {
-+                Log.Error(err, "[NetSync] key tap failed");
-+            }
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R5: the host's frontmost READY choice (any lockable ETb window, input-inhibited ones
-+        // included -- a polled choice is exactly where it matters): its SelectChoice, else NoCursor. Main thread.
-+        // [ff9mapkit netsync F3.3] C3KEYS-SEM-2: ...the frontmost lockable choice window in ANY live state (opening, printing
-+        // or ready -- not one already closing), and the value is what this poll's branch will READ: GetChoose = the static
-+        // DialogManager.SelectChoice (ETb.GetChoose). A press during the open/print tween has already set it -- Dialog
-+        // .OnKeyConfirm -> defaultChoice, OnKeyCancel -> cancelChoice, Memoria's fast-input fix for script-closed windows
-+        // (the save moogle backed out of with a quick Cancel) -- so a ready-only read sent no cursor for exactly the press
-+        // that committed one. The guest lands it once its own window is ready (NetSyncDialog's cursor wait). No choice
-+        // window open = NoCursor (a "press Confirm" beat carries none).
-+        private static Byte HostChoiceCursor()
-+        {
-+            System.Collections.Generic.List<Dialog> list = NetSyncDialog.LiveList();
-+            if (list == null)
-+                return NetSyncDialog.NoCursor;
-+            for (Int32 k = list.Count - 1; k >= 0; k--)
-+            {
-+                Dialog d = list[k];
-+                if (!NetSyncDialog.IsLockable(d))
-+                    continue;
-+                Dialog.State st = d.CurrentState;
-+                if (st == Dialog.State.StartHide || st == Dialog.State.CloseAnimation || st == Dialog.State.Idle || !d.HasChoices)
-+                    continue;
-+                Int32 sel = DialogManager.SelectChoice;
-+                return sel >= 0 && sel < NetSyncDialog.NoCursor ? (Byte)sel : NetSyncDialog.NoCursor;
-+            }
-+            return NetSyncDialog.NoCursor;
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R9: is THIS process recording its own host taps? Selftest role + the field-gate bench +
-+        // the tap-record lever, with the bench lock OFF (lock on = the replay/guest half: its applied events must never
-+        // record themselves). Plain static reads -- the VA close asks off the main thread.
-+        internal static Boolean TapRecording
-+        {
-+            get { return DebugTapRecord && IsSelfTestRole && NetSyncField.BenchGates && !DebugDialogLock; }
-+        }
-+
-+        // R9: one host event onto the tape (any thread). Returns its 1-based index, or 0 when the tape is full (logged once).
-+        private Int32 RecordTap(Byte kind, Int32 fld, Int32 a, Int32 b, Byte c, Byte x)
-+        {
-+            lock (_tapeLock)
-+            {
-+                if (_tape.Count >= TapeCap)
-+                {
-+                    if (!_tapeFullLogged)
-+                    {
-+                        _tapeFullLogged = true;
-+                        Log.Message("[NetSync] tap-record: the tape is full (" + TapeCap + " events) -- further taps are not recorded");
-+                    }
-+                    return 0;
-+                }
-+                TapRec t = new TapRec();
-+                t.Kind = kind;
-+                t.Fld = fld;
-+                t.A = a;
-+                t.B = b;
-+                t.C = c;
-+                t.X = x;
-+                t.Tick = Environment.TickCount;
-+                _tape.Add(t);
-+                return _tape.Count;
-+            }
-+        }
-+
-+        // R9: feed the due replay entries into the bench host's ring (BenchHostTick, main thread). Paced = each at its
-+        // recorded offset from the first one; else all at once. Stamped with the bench scene NOW (the relay-accept purge
-+        // keys on it) and the recorded field.
-+        private void ServiceReplay(Int32 now)
-+        {
-+            while (_replayNext < _replay.Count)
-+            {
-+                TapRec t = _replay[_replayNext];
-+                if (_replayPaced && now - _replayStart < t.Tick - _replayBase)
-+                    return;
-+                UInt16 seq = _benchRing.Append(t.Kind, _benchSceneNonce, t.Fld, t.A, t.B, t.C, t.X);
-+                _replayNext++;
-+                Log.Message("[NetSync] replay: tape #" + _replayNext + " -> bench host seq " + seq + " (kind " + t.Kind
-+                            + (t.Kind == NetSyncDialog.KindKey ? " uid " + t.A + " bits " + t.B : " win " + t.A + " text " + t.B) + ")");
-+                if (_replayNext == _replay.Count)
-+                    Log.Message("[NetSync] replay: done (" + _replay.Count + " event(s))");
-+            }
-+        }
-+
-         // [ff9mapkit netsync F3.3] a fresh random host epoch (1..65535, never `avoid` -- the previous one). Guid bytes, not a
-         // TickCount-seeded Random: two Randoms built in the same tick share a seed.
-         internal static UInt16 NewEpoch(UInt16 avoid)
-@@ -2309,6 +2558,16 @@ namespace Memoria.Netsync
-                     v.HostOffField = !bench && rs.Valid && rs.Field == 0 && !NetSyncBattle.PeerBattleLive;
-                 v.HostMenu = hv != null && hostOnFieldBit && !hostBattleBit && (hf & NetSyncDialog.HfMenu) != 0;
-                 v.HostBattle = hostBattleBit;
-+                // [ff9mapkit netsync F3.3] R5: the key relay's two idle reads -- the host stands HERE with its control off
-+                // (section 7 b1 clear: a windowless "press Confirm" beat raises no scene, so the settle clock alone would
-+                // call it idle), and my own control (an unserved KEY expires only once both sides are idle).
-+                v.HostHoldsInput = v.HostHere && hv != null && (hf & NetSyncDialog.HfControl) == 0;
-+                try
-+                {
-+                    EventEngine ee = PersistenSingleton<EventEngine>.Instance;
-+                    v.GuestControl = ee != null && ee.GetUserControl();
-+                }
-+                catch { v.GuestControl = false; }
-                 Int32 acceptAge = now - _relayAcceptTick;
-                 v.RelayOwned = _relayAcceptArmed && acceptAge >= 0 && acceptAge < NetSyncDialog.RelayOwnMs;
-                 v.Now = now;
-@@ -2381,6 +2640,7 @@ namespace Memoria.Netsync
-                 _benchRing.Reset(NewEpoch(0));   // first use (epochs are never 0)
-             if (DebugHostFrozen && _benchState != null)
-                 return;
-+            ServiceReplay(Environment.TickCount);   // [ff9mapkit netsync F3.3] R9: a running `netsync replay` feeds the ring (a hung host feeds nothing)
-             _benchHeartbeat = (UInt16)(_benchHeartbeat + 1);
-             Byte f = DebugHostEventFlag != 0 ? NetSyncDialog.HfScene : NetSyncDialog.HfControl;
-             for (Int32 k = 0; k < _benchOpenN; k++)
-@@ -2489,6 +2749,14 @@ namespace Memoria.Netsync
-             _benchRing.Reset(NewEpoch(_benchRing.Epoch, _benchRing.PrevEpoch));
-             _benchOpenN = 0;
-             _benchState = null;
-+            _keyTapArmed = false;                // [ff9mapkit netsync F3.3] R5/R9: the host key-tap dedup, the tape and a running replay
-+            lock (_tapeLock)
-+            {
-+                _tape.Clear();
-+                _tapeFullLogged = false;
-+            }
-+            _replay.Clear();
-+            _replayNext = 0;
-         }
- 
-         // [ff9mapkit netsync F3.2] S7: the ~ menu panic unlock ("Co-op: release dialogue lock (this field)", shown
-@@ -2539,9 +2807,27 @@ namespace Memoria.Netsync
-                 Log.Message("[NetSync] dialog bench: needs Role=selftest + the field-gate bench ON + the dialogue lock (bench) ON");
-                 return;
-             }
-+            String inh = InhibitedRefusal(winnum, textId);
-+            if (inh != null)
-+            {
-+                Log.Message("[NetSync] dialog bench: " + inh);
-+                return;
-+            }
-             i.DebugInjectDialogAdvanceImpl(winnum, textId, kind, choiceIndex);
-         }
- 
-+        // [ff9mapkit netsync F3.3] R5 -- memory LAW :1369 on the bench too: the bench host stands in for a real host, and a
-+        // real host never emits a confirm-advance for an input-inhibited ([NFOC]/[TIME]) window (EmitDialogTap refuses it),
-+        // so no bench verb may fabricate one either. Its script's poll is driven by a KEY instead. Null = allowed.
-+        private static String InhibitedRefusal(Int32 winnum, Int32 textId)
-+        {
-+            Dialog d = FindLiveDialog(winnum, textId);
-+            if (d == null || !d.FlagButtonInh)
-+                return null;
-+            return "win " + winnum + " text " + textId + " is input-inhibited ([NFOC]/[TIME]) -- no host ever emits a confirm for it "
-+                   + "(LAW :1369); drive its script's poll with `netsync host key <uid> <bits>` (the polling uid is `key_reader`)";
-+        }
-+
-         private void DebugInjectDialogAdvanceImpl(Int32 winnum, Int32 textId, Int32 kind, Int32 choiceIndex)
-         {
-             try
-@@ -2621,7 +2907,9 @@ namespace Memoria.Netsync
-         //   shut                                           the host's open set empties
-         //   adv [closes 0|1]                               an ADV for the frontmost window (closes = its own test unless forced)
-         //   choice <i>                                     a CHO committing <i> on the frontmost window
--        //   key <uid> <bits> [cursor]                      a KEY event (the codec's kind 2) -- IGNORED by this guest (R5 is next)
-+        //   key <uid> <bits> [cursor]                      a KEY event (the codec's kind 2; bits = the compact b0 Select ..
-+        //                                                  b6 Confirm .. b9 Menu) -- [ff9mapkit netsync F3.3] R5: served
-+        //                                                  to reader <uid>'s next control-off poll it overlaps
-         //   gap <n>                                        n events emitted and LOST (the ring retains none of them)
-         //   epoch                                          a host relaunch: a new epoch, an empty ring, no windows
-         //   freeze [1|0]                                   the heartbeat stops / restarts (a hung host, R6)
-@@ -2730,6 +3018,12 @@ namespace Memoria.Netsync
-                         why = "netsync host " + op + ": no dialogue window is open";
-                         return false;
-                     }
-+                    String inh = InhibitedRefusal(fw, ft);   // [ff9mapkit netsync F3.3] R5: LAW :1369
-+                    if (inh != null)
-+                    {
-+                        why = "netsync host " + op + ": " + inh;
-+                        return false;
-+                    }
-                     Boolean closes;
-                     Int32 page;
-                     UInt16 seq = BenchAppend(fld, fw, ft, cho ? NetSyncDialog.KindCho : NetSyncDialog.KindAdv, cho ? a1 : 0xFF,
-@@ -2747,7 +3041,8 @@ namespace Memoria.Netsync
-                     }
-                     UInt16 seq = _benchRing.Append(NetSyncDialog.KindKey, _benchSceneNonce, fld, a1, a2,
-                                                    argc >= 3 ? (Byte)a3 : NetSyncDialog.NoCursor, 0);
--                    Log.Message("[NetSync] bench host: KEY seq " + seq + " (uid " + a1 + " bits " + a2 + ") -- this build's guest ignores KEY (the key relay is next)");
-+                    Log.Message("[NetSync] bench host: KEY seq " + seq + " (uid " + a1 + " bits " + a2 + (argc >= 3 ? " cursor " + a3 : "")
-+                                + ") -- delivered through section 7 to uid " + a1 + "'s next control-off poll");
-                     return true;
-                 }
-                 case "gap":
-@@ -3275,6 +3570,7 @@ namespace Memoria.Netsync
-                 DebugHostFrozen = false;                              // [ff9mapkit netsync F3.3] and the bench host's
-                 DebugHostMenu = false;
-                 DebugHostBattle = false;
-+                DebugTapRecord = false;                               // [ff9mapkit netsync F3.3] R9 (the tape clears with the reconfigure below)
-                 _enabled = false;
-                 NetSyncBattle.Enabled = false;
-                 NetSyncVisitor.Enabled = false;
-@@ -3346,6 +3642,110 @@ namespace Memoria.Netsync
-             NetSyncClient i = _instance;
-             return i == null ? new System.Collections.Generic.List<NetSyncDialog.OpenWin>() : i._dlg.SnapshotHostOpen();
-         }
-+        // [ff9mapkit netsync F3.3] R5/R9 observables (still ADDED under protocol 5): the script-key lock on this field (its
-+        // host half or a KEY waiting -- whatever the guest's control), the KEY list (pending its guard / stored / active
-+        // this key tick), the serve/expiry/guard-give-up counters, the KEY taps this process made, and the tap-record
-+        // bench (lever, tape length, replay entries still to feed).
-+        public static Boolean HarnessKeyHold
-+        {
-+            get
-+            {
-+                NetSyncClient i = _instance;
-+                try { return i != null && _enabled && i._lockEngaged && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo); }
-+                catch { return false; }
-+            }
-+        }
-+        public static Int32 HarnessKeyServed { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyServed; } }
-+        public static Int32 HarnessKeyExpired { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyExpired; } }
-+        public static Int32 HarnessKeyGaveUp { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyGaveUp; } }
-+        public static Int32 HarnessKeyTaps { get { NetSyncClient i = _instance; return i == null ? 0 : i._keyTaps; } }
-+        public static Int32 HarnessTapeCount
-+        {
-+            get
-+            {
-+                NetSyncClient i = _instance;
-+                if (i == null)
-+                    return 0;
-+                lock (i._tapeLock)
-+                    return i._tape.Count;
-+            }
-+        }
-+        public static Int32 HarnessReplayLeft { get { NetSyncClient i = _instance; return i == null ? 0 : i._replay.Count - i._replayNext; } }
-+        internal static System.Collections.Generic.List<NetSyncDialog.KeyView> HarnessKeys(Int32 max)
-+        {
-+            NetSyncClient i = _instance;
-+            return i == null ? new System.Collections.Generic.List<NetSyncDialog.KeyView>() : i._dlg.SnapshotKeys(Environment.TickCount, max);
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R9: the harness `netsync tap-record 1|0`. ON clears the tape and starts recording THIS
-+        // process's real host taps (dialog confirms, voice closes, control-off script-key hits) -- they record only while
-+        // the bench lock is OFF (TapRecording). OFF stops; the tape is kept for `netsync replay`. Selftest role + bench.
-+        public static Boolean HarnessTapRecord(Boolean on, out String why)
-+        {
-+            why = null;
-+            NetSyncClient i = _instance;
-+            if (i == null)
-+                why = "netsync tap-record: no co-op client in this process (netsync selftest 1 first)";
-+            else if (!IsSelfTestRole)
-+                why = "netsync tap-record: role is '" + _role + "' -- the tap bench needs the selftest role";
-+            else if (!NetSyncField.BenchGates)
-+                why = "netsync tap-record: the field-gate bench is OFF (netsync bench 1)";
-+            if (why != null)
-+                return false;
-+            if (on)
-+            {
-+                lock (i._tapeLock)
-+                {
-+                    i._tape.Clear();
-+                    i._tapeFullLogged = false;
-+                }
-+                i._keyTapArmed = false;
-+            }
-+            DebugTapRecord = on;
-+            Log.Message("[NetSync] tap-record " + (on ? "ON -- this copy's real host taps record onto a fresh tape"
-+                                                        + (DebugDialogLock ? " (paused while the bench lock is ON)" : "")
-+                                                   : "OFF (" + HarnessTapeCount + " event(s) on the tape)") + " (harness)");
-+            return true;
-+        }
-+
-+        // [ff9mapkit netsync F3.3] R9: the harness `netsync replay [[paced] 1|0]` -- feed the tape into the bench HOST's ring
-+        // (the guest half reads it through section 7, exactly as a real host's taps). Paced (default) = at the recorded
-+        // intervals from now; 0 = all at once. Needs the bench lock ON (the bench host's lane) and a non-empty tape;
-+        // recording stops (it never records while the lock is on anyway). A replay already running is restarted.
-+        public static Boolean HarnessReplay(Boolean paced, out String why)
-+        {
-+            why = null;
-+            NetSyncClient i = _instance;
-+            if (i == null)
-+                why = "netsync replay: no co-op client in this process (netsync selftest 1 first)";
-+            else if (!IsSelfTestRole)
-+                why = "netsync replay: role is '" + _role + "' -- the replay bench needs the selftest role";
-+            else if (!NetSyncField.BenchGates)
-+                why = "netsync replay: the field-gate bench is OFF (netsync bench 1)";
-+            else if (!DebugDialogLock)
-+                why = "netsync replay: the bench dialogue lock is OFF (netsync lock 1) -- the replay feeds the bench host's lane";
-+            if (why != null)
-+                return false;
-+            i._replay.Clear();
-+            lock (i._tapeLock)
-+                i._replay.AddRange(i._tape);
-+            if (i._replay.Count == 0)
-+            {
-+                why = "netsync replay: the tape is empty (netsync tap-record 1, play the scene with the lock OFF, then tap-record 0)";
-+                return false;
-+            }
-+            if (DebugTapRecord)
-+            {
-+                DebugTapRecord = false;
-+                Log.Message("[NetSync] tap-record OFF (a replay started)");
-+            }
-+            i._replayNext = 0;
-+            i._replayPaced = paced;
-+            i._replayStart = Environment.TickCount;      // tick-baseline law: read only while the replay runs
-+            i._replayBase = i._replay[0].Tick;
-+            Log.Message("[NetSync] replay: " + i._replay.Count + " taped event(s) into the bench host's ring, " + (paced ? "at the recorded pace" : "all at once"));
-+            return true;
-+        }
- 
-         // Bench injection WITH a reason on refusal. The menu button logs and returns void, which is
-         // right for a human reading the log; the harness must throw so the driver blames this step
-@@ -3365,6 +3765,12 @@ namespace Memoria.Netsync
-                 why = "netsync: the field-gate bench is OFF (netsync bench 1)";
-             else if (!DebugDialogLock)
-                 why = "netsync: the bench dialogue lock is OFF (netsync lock 1) -- host events feed the locked inbox";
-+            else
-+            {
-+                String inh = InhibitedRefusal(winnum, textId);   // [ff9mapkit netsync F3.3] R5: LAW :1369
-+                if (inh != null)
-+                    why = "netsync: " + inh;
-+            }
-             if (why != null)
-                 return false;
-             i.DebugInjectDialogAdvanceImpl(winnum, textId, kind, choiceIndex);
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs
 index cf887f5..e776392 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDialog.cs
@@ -2184,3 +1474,713 @@ index 89cbb0a..6195288 100644
          // TELEPORT-TO-HOST hotkey: F11 tap OR held L3 (~0.7s). Evaluated every UIKeyTrigger.Update
          // pass -- the L3 hold accumulator only advances while this is called each frame, so the
          // call itself must be unconditional at the intercept (the FieldHUD/session checks live
+diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
+index 6fe2e57..597c839 100644
+--- a/Assembly-CSharp/Global/EBin.cs
++++ b/Assembly-CSharp/Global/EBin.cs
+@@ -1060,7 +1060,13 @@ public class EBin
+                 VoicePlayer.scriptRequestedButtonPress = true;
+                 // [ff9mapkit netsync F1] a spectator guest's free-walk Confirm/Special never reaches
+                 // a script poll (stock loot/chest bodies); control-off reads pass (cutscene waits).
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
++                // [ff9mapkit netsync F3.3] R5 the script-key relay: HOISTED so the filter also sees the poll's MASK and
++                // its READER (gExec = the executing object; gCur is not, for a STARTSEQ). Same left-first order (the mask
++                // expression is read before the keys, as C# evaluated the old one-liner) and the same Int32 & UInt32 ->
++                // Mathf.Abs type chain, so a vanilla read behaves byte-identically (the filter returns the keys unchanged).
++                Int32 keyMask = EvaluateValueExpression();
++                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, false);
++                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
+                 expr_Push_v0_Int24();
+                 break;
+             }
+@@ -1086,7 +1092,10 @@ public class EBin
+             {
+                 // [ff9mapkit netsync F1] same spectator mask as B_KEYON -- the held-state variant
+                 // (loot idioms use either; the mask covers both, B_KEYOFF stays vanilla).
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
++                // [ff9mapkit netsync F3.3] R5: the same hoist (held = true: the host relays only a held read's PRESS tick).
++                Int32 keyMask = EvaluateValueExpression();
++                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, true);
++                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
+                 expr_Push_v0_Int24();
+                 break;
+             }
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+index 1a08931..27f5b28 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+@@ -118,6 +118,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+         if (!this._noEvents)
+         {
+             ETb.ProcessKeyEvents();
++            Memoria.Netsync.NetSyncField.KeyTick++;   // [ff9mapkit netsync F3.3] R5: the script key tick (an inert counter -- only the co-op key relay reads it)
+             this.CheckSleep();
+             codeFlowState = this.ProcessEvents();
+             EIcon.ProcessFIcon();
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index 9011632..b709987 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -246,6 +246,35 @@ namespace Memoria.Netsync
+         public static Boolean DebugHostFrozen;           // F3.3 bench: the bench host's heartbeat stops (a hung host -- R6)
+         public static Boolean DebugHostMenu;             // F3.3 bench: section 7 b4 (the host is in a menu -- R7)
+         public static Boolean DebugHostBattle;           // F3.3 bench: section 7 b5, b3 off (the host is in a battle -- R7)
++        // [ff9mapkit netsync F3.3] R5 HOST KEY TAP: one KEY per (key tick, reader) -- the reader uids already tapped on
++        // _keyTapTick, as a 256-bit set (Obj.uid is a Byte). Main thread (EBin).
++        private Boolean _keyTapArmed;                    // guards _keyTapTick (it holds a real key tick)
++        private Int32 _keyTapTick;
++        private readonly UInt64[] _keyTapUids = new UInt64[4];
++        private Int32 _keyTaps;                          // KEY taps this process made (host ring or the bench tape) -- telemetry
++        // [ff9mapkit netsync F3.3] R9 TAP-RECORD / REPLAY (harness `netsync tap-record 1|0`, `netsync replay [paced]`): the
++        // ONLY solo exercise of the REAL host taps (EmitDialogAdvanceIfHost / EmitDialogCloseIfHost / TapScriptKeyIfHost).
++        // Under selftest role + field-gate bench + DebugTapRecord with the bench lock OFF (this copy plays the host, real
++        // presses), the taps bypass their role gate on that path only and record into the TAPE; `replay` (bench lock ON)
++        // feeds the tape into the bench host's ring -- at the recorded pace, or all at once -- so the guest half drives
++        // the same talk from the host's own events. The VA close records off the main thread: the tape has its own lock.
++        public static Boolean DebugTapRecord;
++        private const Int32 TapeCap = 256;
++        private struct TapRec
++        {
++            public Byte Kind;
++            public Int32 Fld, A, B;
++            public Byte C, X;
++            public Int32 Tick;                           // record tick (a real tick; read by delta only)
++        }
++        private readonly System.Object _tapeLock = new System.Object();
++        private readonly System.Collections.Generic.List<TapRec> _tape = new System.Collections.Generic.List<TapRec>(32);
++        private Boolean _tapeFullLogged;
++        private readonly System.Collections.Generic.List<TapRec> _replay = new System.Collections.Generic.List<TapRec>(32);
++        private Int32 _replayNext;                       // the next _replay entry to feed (== Count: idle)
++        private Boolean _replayPaced;
++        private Int32 _replayStart;                      // replay start tick (read only while a replay runs)
++        private Int32 _replayBase;                       // the first replayed record's own tick (the pace's origin)
+ 
+         // F3.1 TALK RELAY (wire v13, state-lane section 6). A press-fired tag-3 start -- an NPC talk, a
+         // chest, a save moogle, a shop, through EITHER EventCollision funnel -- was invisible to L1: the
+@@ -596,6 +625,8 @@ namespace Memoria.Netsync
+         // scene flag or co-location, so a flapping or lost flag can never unlock anything. FlagButtonInh is
+         // excluded (confirm is a no-op on it, and a persistent [NFOC] HUD strip must not swallow Pause). Cheap
+         // static gates first: on a vanilla install _instance is null, and a disabled client fails on _enabled.
++        // [ff9mapkit netsync F3.3] C3KEYS-2: ...except a polled CHOICE while the script-key lock holds -- its branch is the
++        // host's relayed press + cursor, so the guest's own Confirm/Cancel must not reach it (NetSyncDialog.AnyLockedLine).
+         public static Boolean SuppressLocalDialogInput
+         {
+             get
+@@ -628,9 +659,57 @@ namespace Memoria.Netsync
+         // FlagButtonInh (script-polled) ones. In C2 a polled window's confirm/cancel stay the guest's own (design D,
+         // the KEY relay is C3), so freezing only its cursor would let the guest's poll commit nothing but the
+         // default -- the cursor lock (NetSyncDialog.CursorLock) skips them for the same reason. Main thread.
++        // [ff9mapkit netsync F3.3] R5: ...UNLESS the script-key lock holds -- then the polled choice's confirm IS the host's
++        // relayed press (it carries the host's cursor), so the guest's arrows/hover/drag are held off it too, exactly as
++        // the cursor lock now holds it. The hold dropping hands both back together.
+         public static Boolean IsGuestLockedChoice(Dialog d)
+         {
+-            return IsGuestLockedDialog(d) && !d.FlagButtonInh;
++            if (!IsGuestLockedDialog(d))
++                return false;
++            if (!d.FlagButtonInh)
++                return true;
++            try
++            {
++                NetSyncClient i = _instance;
++                return !ReferenceEquals(i, null) && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo);
++            }
++            catch { return false; }
++        }
++
++        // [ff9mapkit netsync F3.3] R5 THE SCRIPT-KEY LOCK (NetSyncField.FilterScriptButtons, a guest's control-OFF script
++        // poll -- the caller already checked the control): the dialogue lock is engaged AND the host is busy (not settled
++        // for OrphanGraceMs, or standing here with its control off) or a relayed KEY for my field is still waiting. While
++        // it holds, the poll's host-owned bits come from the host only. Cheap static gates first: false on vanilla
++        // (_instance null) and on a disabled client. Main thread (the event engine).
++        public static Boolean ScriptKeyLockActive
++        {
++            get
++            {
++                try
++                {
++                    NetSyncClient i = _instance;
++                    return !ReferenceEquals(i, null) && _enabled && i._lockEngaged && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo);
++                }
++                catch { return false; }
++            }
++        }
++
++        // [ff9mapkit netsync F3.3] R5: the host's relayed press for THIS reader's control-off poll (EventInput bits; 0 =
++        // none), served once per reader per key tick -- NetSyncDialog.TakeKey. Main thread (the event engine); never throws.
++        public static UInt32 TakeRelayedScriptKey(Obj reader, UInt32 readMask)
++        {
++            try
++            {
++                NetSyncClient i = _instance;
++                if (ReferenceEquals(i, null) || reader == null)
++                    return 0;
++                return i._dlg.TakeKey(reader.uid, readMask, FF9StateSystem.Common.FF9.fldMapNo, NetSyncField.KeyTick, Environment.TickCount);
++            }
++            catch (Exception err)
++            {
++                Log.Error(err, "[NetSync] key relay serve failed");
++                return 0;
++            }
+         }
+ 
+         // HOT-RELOAD: re-read [Netsync] whenever Memoria.ini CHANGES (mtime-gated -- one file stat; the
+@@ -2102,15 +2181,26 @@ namespace Memoria.Netsync
+         // the VA thread) and marks the state frame dirty; the next host Update rebuilds + pushes it on the main thread.
+         // Type 7 is retired here (SendDialog stays compiled -- the lane is untouched). The CLOSES bit is Hide()'s own test
+         // (Dialog.cs:621), read BEFORE the caller's Hide -- the guest uses it to catch up a lost page turn (R4).
++        // [ff9mapkit netsync F3.3] R5: an input-inhibited ([NFOC]/[TIME]) window is REFUSED here, explicitly -- memory LAW
++        // :1369 at the call site, not only by the caller's placement (Dialog.OnKeyConfirm's VA-choice branch taps before
++        // its ignoreInputFlag test). Such a line advances by its SCRIPT's poll, and the host's real press for that poll
++        // travels as a KEY (TapScriptKeyIfHost) -- so the guest never receives a confirm-advance for one.
++        // R9: under the tap-record bench (TapRecording) the role gate is bypassed on THIS path only and the event goes
++        // to the tape instead of a ring.
+         private static void EmitDialogTap(Dialog d, Boolean voiceClose)
+         {
+             try
+             {
+                 NetSyncClient i = _instance;         // managed null test: this may be the VA thread
+-                if (!_enabled || _role != "host" || ReferenceEquals(i, null) || i._socket == null)
+-                    return;                          // gate FIRST -> zero side effects on a guest/vanilla install
++                if (!_enabled || ReferenceEquals(i, null))
++                    return;                          // gate FIRST -> zero side effects on a vanilla install
++                Boolean rec = TapRecording;          // [ff9mapkit netsync F3.3] R9: the bench plays the host
++                if (!rec && (_role != "host" || i._socket == null))
++                    return;                          // ...and on a guest
+                 if (!NetSyncDialog.IsLockable(d) || d.IsClosedByScript)
+                     return;                          // DLG-8 / S5: a scripted close self-syncs on both machines
++                if (d.FlagButtonInh)
++                    return;                          // [ff9mapkit netsync F3.3] LAW :1369: never a confirm-advance for an input-inhibited line
+                 if (!_tapFieldMode)
+                     return;                          // gMode 1 only (no battle/world-map text)
+                 Boolean hasChoices = !voiceClose && d.HasChoices;   // the VA dismiss never runs on a choice window
+@@ -2123,6 +2213,16 @@ namespace Memoria.Netsync
+                 Byte kind = hasChoices ? NetSyncDialog.KindCho : NetSyncDialog.KindAdv;
+                 Byte choiceIndex = (Byte)(hasChoices ? (d.SelectChoice & 0xFF) : 0xFF);  // committed at Dialog.cs:770
+                 Byte closeBit = closes ? NetSyncDialog.ClosesBit : (Byte)0;
++                if (rec)
++                {
++                    // [ff9mapkit netsync F3.3] R9: onto the tape (no ring, no frame) -- `netsync replay` feeds it to the bench host
++                    Int32 n = hasChoices
++                        ? i.RecordTap(kind, fld, winnum, textId, choiceIndex, closeBit)
++                        : i.RecordTap(kind, fld, winnum, textId, (Byte)((page & 0x7F) | closeBit), 0);
++                    Log.Message("[NetSync] dialog tap" + (voiceClose ? " (voice close)" : "") + " RECORDED: win " + winnum + " text " + textId
++                                + " kind " + kind + " idx " + choiceIndex + " page " + page + (closes ? " closes" : "") + " (tape #" + n + ")");
++                    return;
++                }
+                 UInt16 seq = hasChoices
+                     ? i._hostRing.Append(kind, scene, fld, winnum, textId, choiceIndex, closeBit)
+                     : i._hostRing.Append(kind, scene, fld, winnum, textId, (Byte)((page & 0x7F) | closeBit), 0);
+@@ -2136,6 +2236,155 @@ namespace Memoria.Netsync
+             }
+         }
+ 
++        // [ff9mapkit netsync F3.3] R5 THE HOST KEY TAP (NetSyncField.FilterScriptButtons, every B_KEYON/B_KEY read on a
++        // non-spectator -- so its FIRST test is the cheap static gate a vanilla install fails on). A host's script poll
++        // that HIT with its control OFF -- an [NFOC]/[TIME] page's `while(!IsButton(Confirm))`, the save moogle's IsButton
++        // + GetDialogChoice, a "press Confirm" beat, a polled choice -- appends a KEY ring event: the reading object's uid
++        // (gExec), the host-owned bits the poll hit (compact), and the host's ready-choice cursor (or NoCursor). Gates:
++        //   * host role with a socket (or the R9 tap-record bench), field mode (gMode 1), user control OFF -- a free-walk
++        //     loot/dig poll (control on) is never relayed (the guest's own free-walk mask owns that);
++        //   * a non-zero hit = keys & readMask & HostOwnedKeys;
++        //   * a HELD read (B_KEY) relays only its PRESS tick (the hit must be in this tick's KeyOn), so a held key does not
++        //     flood the ring;
++        //   * one KEY per (key tick, reader): every further read by that reader in the tick is the same press on the guest.
++        // Main thread (the event engine); appends + marks the frame dirty (the next host Update pushes it). Never throws.
++        internal static void TapScriptKeyIfHost(UInt32 keys, UInt32 readMask, Obj reader, Boolean held)
++        {
++            if (!_enabled)
++                return;                              // vanilla / disabled: one static read on the hot path
++            try
++            {
++                NetSyncClient i = _instance;
++                if (ReferenceEquals(i, null))
++                    return;
++                Boolean rec = TapRecording;
++                if (!rec && (_role != "host" || i._socket == null))
++                    return;
++                UInt32 hit = keys & readMask & NetSyncField.HostOwnedKeys;
++                if (hit == 0 || reader == null)
++                    return;
++                EventEngine ee = PersistenSingleton<EventEngine>.Instance;
++                if (ee == null || ee.gMode != 1 || ee.GetUserControl())
++                    return;                          // control-off reads only
++                if (held && (ETb.KeyOn(Memoria.Assets.Localization.CurrentSymbol == "JP") & hit) == 0)
++                    return;                          // a held read: its press tick only
++                Int32 tick = NetSyncField.KeyTick;
++                Int32 uid = reader.uid;
++                if (!i._keyTapArmed || i._keyTapTick != tick)
++                {
++                    i._keyTapArmed = true;
++                    i._keyTapTick = tick;
++                    i._keyTapUids[0] = i._keyTapUids[1] = i._keyTapUids[2] = i._keyTapUids[3] = 0;
++                }
++                UInt64 bit = 1UL << (uid & 63);
++                Int32 slot = (uid >> 6) & 3;
++                if ((i._keyTapUids[slot] & bit) != 0)
++                    return;                          // this reader already tapped this key tick
++                i._keyTapUids[slot] |= bit;
++                Byte cursor = HostChoiceCursor();
++                Int32 fld = FF9StateSystem.Common.FF9.fldMapNo;
++                UInt16 bits = NetSyncField.CompactKeys(hit);
++                i._keyTaps++;
++                if (rec)
++                {
++                    Int32 n = i.RecordTap(NetSyncDialog.KindKey, fld, uid, bits, cursor, 0);
++                    Log.Message("[NetSync] key tap RECORDED: uid " + uid + " bits " + bits + (cursor != NetSyncDialog.NoCursor ? " cursor " + cursor : "")
++                                + (held ? " (held read)" : "") + " (tape #" + n + ")");
++                    return;
++                }
++                UInt16 seq = i._hostRing.Append(NetSyncDialog.KindKey, i._hostScene.Nonce, fld, uid, bits, cursor, 0);
++                i._dlgDirty = true;
++                Log.Message("[NetSync] key tap: uid " + uid + " bits " + bits + (cursor != NetSyncDialog.NoCursor ? " cursor " + cursor : "")
++                            + (held ? " (held read)" : "") + " seq " + seq);
++            }
++            catch (Exception err)
++            {
++                Log.Error(err, "[NetSync] key tap failed");
++            }
++        }
++
++        // [ff9mapkit netsync F3.3] R5: the host's frontmost READY choice (any lockable ETb window, input-inhibited ones
++        // included -- a polled choice is exactly where it matters): its SelectChoice, else NoCursor. Main thread.
++        // [ff9mapkit netsync F3.3] C3KEYS-SEM-2: ...the frontmost lockable choice window in ANY live state (opening, printing
++        // or ready -- not one already closing), and the value is what this poll's branch will READ: GetChoose = the static
++        // DialogManager.SelectChoice (ETb.GetChoose). A press during the open/print tween has already set it -- Dialog
++        // .OnKeyConfirm -> defaultChoice, OnKeyCancel -> cancelChoice, Memoria's fast-input fix for script-closed windows
++        // (the save moogle backed out of with a quick Cancel) -- so a ready-only read sent no cursor for exactly the press
++        // that committed one. The guest lands it once its own window is ready (NetSyncDialog's cursor wait). No choice
++        // window open = NoCursor (a "press Confirm" beat carries none).
++        private static Byte HostChoiceCursor()
++        {
++            System.Collections.Generic.List<Dialog> list = NetSyncDialog.LiveList();
++            if (list == null)
++                return NetSyncDialog.NoCursor;
++            for (Int32 k = list.Count - 1; k >= 0; k--)
++            {
++                Dialog d = list[k];
++                if (!NetSyncDialog.IsLockable(d))
++                    continue;
++                Dialog.State st = d.CurrentState;
++                if (st == Dialog.State.StartHide || st == Dialog.State.CloseAnimation || st == Dialog.State.Idle || !d.HasChoices)
++                    continue;
++                Int32 sel = DialogManager.SelectChoice;
++                return sel >= 0 && sel < NetSyncDialog.NoCursor ? (Byte)sel : NetSyncDialog.NoCursor;
++            }
++            return NetSyncDialog.NoCursor;
++        }
++
++        // [ff9mapkit netsync F3.3] R9: is THIS process recording its own host taps? Selftest role + the field-gate bench +
++        // the tap-record lever, with the bench lock OFF (lock on = the replay/guest half: its applied events must never
++        // record themselves). Plain static reads -- the VA close asks off the main thread.
++        internal static Boolean TapRecording
++        {
++            get { return DebugTapRecord && IsSelfTestRole && NetSyncField.BenchGates && !DebugDialogLock; }
++        }
++
++        // R9: one host event onto the tape (any thread). Returns its 1-based index, or 0 when the tape is full (logged once).
++        private Int32 RecordTap(Byte kind, Int32 fld, Int32 a, Int32 b, Byte c, Byte x)
++        {
++            lock (_tapeLock)
++            {
++                if (_tape.Count >= TapeCap)
++                {
++                    if (!_tapeFullLogged)
++                    {
++                        _tapeFullLogged = true;
++                        Log.Message("[NetSync] tap-record: the tape is full (" + TapeCap + " events) -- further taps are not recorded");
++                    }
++                    return 0;
++                }
++                TapRec t = new TapRec();
++                t.Kind = kind;
++                t.Fld = fld;
++                t.A = a;
++                t.B = b;
++                t.C = c;
++                t.X = x;
++                t.Tick = Environment.TickCount;
++                _tape.Add(t);
++                return _tape.Count;
++            }
++        }
++
++        // R9: feed the due replay entries into the bench host's ring (BenchHostTick, main thread). Paced = each at its
++        // recorded offset from the first one; else all at once. Stamped with the bench scene NOW (the relay-accept purge
++        // keys on it) and the recorded field.
++        private void ServiceReplay(Int32 now)
++        {
++            while (_replayNext < _replay.Count)
++            {
++                TapRec t = _replay[_replayNext];
++                if (_replayPaced && now - _replayStart < t.Tick - _replayBase)
++                    return;
++                UInt16 seq = _benchRing.Append(t.Kind, _benchSceneNonce, t.Fld, t.A, t.B, t.C, t.X);
++                _replayNext++;
++                Log.Message("[NetSync] replay: tape #" + _replayNext + " -> bench host seq " + seq + " (kind " + t.Kind
++                            + (t.Kind == NetSyncDialog.KindKey ? " uid " + t.A + " bits " + t.B : " win " + t.A + " text " + t.B) + ")");
++                if (_replayNext == _replay.Count)
++                    Log.Message("[NetSync] replay: done (" + _replay.Count + " event(s))");
++            }
++        }
++
+         // [ff9mapkit netsync F3.3] a fresh random host epoch (1..65535, never `avoid` -- the previous one). Guid bytes, not a
+         // TickCount-seeded Random: two Randoms built in the same tick share a seed.
+         internal static UInt16 NewEpoch(UInt16 avoid)
+@@ -2309,6 +2558,16 @@ namespace Memoria.Netsync
+                     v.HostOffField = !bench && rs.Valid && rs.Field == 0 && !NetSyncBattle.PeerBattleLive;
+                 v.HostMenu = hv != null && hostOnFieldBit && !hostBattleBit && (hf & NetSyncDialog.HfMenu) != 0;
+                 v.HostBattle = hostBattleBit;
++                // [ff9mapkit netsync F3.3] R5: the key relay's two idle reads -- the host stands HERE with its control off
++                // (section 7 b1 clear: a windowless "press Confirm" beat raises no scene, so the settle clock alone would
++                // call it idle), and my own control (an unserved KEY expires only once both sides are idle).
++                v.HostHoldsInput = v.HostHere && hv != null && (hf & NetSyncDialog.HfControl) == 0;
++                try
++                {
++                    EventEngine ee = PersistenSingleton<EventEngine>.Instance;
++                    v.GuestControl = ee != null && ee.GetUserControl();
++                }
++                catch { v.GuestControl = false; }
+                 Int32 acceptAge = now - _relayAcceptTick;
+                 v.RelayOwned = _relayAcceptArmed && acceptAge >= 0 && acceptAge < NetSyncDialog.RelayOwnMs;
+                 v.Now = now;
+@@ -2381,6 +2640,7 @@ namespace Memoria.Netsync
+                 _benchRing.Reset(NewEpoch(0));   // first use (epochs are never 0)
+             if (DebugHostFrozen && _benchState != null)
+                 return;
++            ServiceReplay(Environment.TickCount);   // [ff9mapkit netsync F3.3] R9: a running `netsync replay` feeds the ring (a hung host feeds nothing)
+             _benchHeartbeat = (UInt16)(_benchHeartbeat + 1);
+             Byte f = DebugHostEventFlag != 0 ? NetSyncDialog.HfScene : NetSyncDialog.HfControl;
+             for (Int32 k = 0; k < _benchOpenN; k++)
+@@ -2489,6 +2749,14 @@ namespace Memoria.Netsync
+             _benchRing.Reset(NewEpoch(_benchRing.Epoch, _benchRing.PrevEpoch));
+             _benchOpenN = 0;
+             _benchState = null;
++            _keyTapArmed = false;                // [ff9mapkit netsync F3.3] R5/R9: the host key-tap dedup, the tape and a running replay
++            lock (_tapeLock)
++            {
++                _tape.Clear();
++                _tapeFullLogged = false;
++            }
++            _replay.Clear();
++            _replayNext = 0;
+         }
+ 
+         // [ff9mapkit netsync F3.2] S7: the ~ menu panic unlock ("Co-op: release dialogue lock (this field)", shown
+@@ -2539,9 +2807,27 @@ namespace Memoria.Netsync
+                 Log.Message("[NetSync] dialog bench: needs Role=selftest + the field-gate bench ON + the dialogue lock (bench) ON");
+                 return;
+             }
++            String inh = InhibitedRefusal(winnum, textId);
++            if (inh != null)
++            {
++                Log.Message("[NetSync] dialog bench: " + inh);
++                return;
++            }
+             i.DebugInjectDialogAdvanceImpl(winnum, textId, kind, choiceIndex);
+         }
+ 
++        // [ff9mapkit netsync F3.3] R5 -- memory LAW :1369 on the bench too: the bench host stands in for a real host, and a
++        // real host never emits a confirm-advance for an input-inhibited ([NFOC]/[TIME]) window (EmitDialogTap refuses it),
++        // so no bench verb may fabricate one either. Its script's poll is driven by a KEY instead. Null = allowed.
++        private static String InhibitedRefusal(Int32 winnum, Int32 textId)
++        {
++            Dialog d = FindLiveDialog(winnum, textId);
++            if (d == null || !d.FlagButtonInh)
++                return null;
++            return "win " + winnum + " text " + textId + " is input-inhibited ([NFOC]/[TIME]) -- no host ever emits a confirm for it "
++                   + "(LAW :1369); drive its script's poll with `netsync host key <uid> <bits>` (the polling uid is `key_reader`)";
++        }
++
+         private void DebugInjectDialogAdvanceImpl(Int32 winnum, Int32 textId, Int32 kind, Int32 choiceIndex)
+         {
+             try
+@@ -2621,7 +2907,9 @@ namespace Memoria.Netsync
+         //   shut                                           the host's open set empties
+         //   adv [closes 0|1]                               an ADV for the frontmost window (closes = its own test unless forced)
+         //   choice <i>                                     a CHO committing <i> on the frontmost window
+-        //   key <uid> <bits> [cursor]                      a KEY event (the codec's kind 2) -- IGNORED by this guest (R5 is next)
++        //   key <uid> <bits> [cursor]                      a KEY event (the codec's kind 2; bits = the compact b0 Select ..
++        //                                                  b6 Confirm .. b9 Menu) -- [ff9mapkit netsync F3.3] R5: served
++        //                                                  to reader <uid>'s next control-off poll it overlaps
+         //   gap <n>                                        n events emitted and LOST (the ring retains none of them)
+         //   epoch                                          a host relaunch: a new epoch, an empty ring, no windows
+         //   freeze [1|0]                                   the heartbeat stops / restarts (a hung host, R6)
+@@ -2730,6 +3018,12 @@ namespace Memoria.Netsync
+                         why = "netsync host " + op + ": no dialogue window is open";
+                         return false;
+                     }
++                    String inh = InhibitedRefusal(fw, ft);   // [ff9mapkit netsync F3.3] R5: LAW :1369
++                    if (inh != null)
++                    {
++                        why = "netsync host " + op + ": " + inh;
++                        return false;
++                    }
+                     Boolean closes;
+                     Int32 page;
+                     UInt16 seq = BenchAppend(fld, fw, ft, cho ? NetSyncDialog.KindCho : NetSyncDialog.KindAdv, cho ? a1 : 0xFF,
+@@ -2747,7 +3041,8 @@ namespace Memoria.Netsync
+                     }
+                     UInt16 seq = _benchRing.Append(NetSyncDialog.KindKey, _benchSceneNonce, fld, a1, a2,
+                                                    argc >= 3 ? (Byte)a3 : NetSyncDialog.NoCursor, 0);
+-                    Log.Message("[NetSync] bench host: KEY seq " + seq + " (uid " + a1 + " bits " + a2 + ") -- this build's guest ignores KEY (the key relay is next)");
++                    Log.Message("[NetSync] bench host: KEY seq " + seq + " (uid " + a1 + " bits " + a2 + (argc >= 3 ? " cursor " + a3 : "")
++                                + ") -- delivered through section 7 to uid " + a1 + "'s next control-off poll");
+                     return true;
+                 }
+                 case "gap":
+@@ -3275,6 +3570,7 @@ namespace Memoria.Netsync
+                 DebugHostFrozen = false;                              // [ff9mapkit netsync F3.3] and the bench host's
+                 DebugHostMenu = false;
+                 DebugHostBattle = false;
++                DebugTapRecord = false;                               // [ff9mapkit netsync F3.3] R9 (the tape clears with the reconfigure below)
+                 _enabled = false;
+                 NetSyncBattle.Enabled = false;
+                 NetSyncVisitor.Enabled = false;
+@@ -3346,6 +3642,110 @@ namespace Memoria.Netsync
+             NetSyncClient i = _instance;
+             return i == null ? new System.Collections.Generic.List<NetSyncDialog.OpenWin>() : i._dlg.SnapshotHostOpen();
+         }
++        // [ff9mapkit netsync F3.3] R5/R9 observables (still ADDED under protocol 5): the script-key lock on this field (its
++        // host half or a KEY waiting -- whatever the guest's control), the KEY list (pending its guard / stored / active
++        // this key tick), the serve/expiry/guard-give-up counters, the KEY taps this process made, and the tap-record
++        // bench (lever, tape length, replay entries still to feed).
++        public static Boolean HarnessKeyHold
++        {
++            get
++            {
++                NetSyncClient i = _instance;
++                try { return i != null && _enabled && i._lockEngaged && i._dlg.KeyHold(FF9StateSystem.Common.FF9.fldMapNo); }
++                catch { return false; }
++            }
++        }
++        public static Int32 HarnessKeyServed { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyServed; } }
++        public static Int32 HarnessKeyExpired { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyExpired; } }
++        public static Int32 HarnessKeyGaveUp { get { NetSyncClient i = _instance; return i == null ? 0 : i._dlg.KeyGaveUp; } }
++        public static Int32 HarnessKeyTaps { get { NetSyncClient i = _instance; return i == null ? 0 : i._keyTaps; } }
++        public static Int32 HarnessTapeCount
++        {
++            get
++            {
++                NetSyncClient i = _instance;
++                if (i == null)
++                    return 0;
++                lock (i._tapeLock)
++                    return i._tape.Count;
++            }
++        }
++        public static Int32 HarnessReplayLeft { get { NetSyncClient i = _instance; return i == null ? 0 : i._replay.Count - i._replayNext; } }
++        internal static System.Collections.Generic.List<NetSyncDialog.KeyView> HarnessKeys(Int32 max)
++        {
++            NetSyncClient i = _instance;
++            return i == null ? new System.Collections.Generic.List<NetSyncDialog.KeyView>() : i._dlg.SnapshotKeys(Environment.TickCount, max);
++        }
++
++        // [ff9mapkit netsync F3.3] R9: the harness `netsync tap-record 1|0`. ON clears the tape and starts recording THIS
++        // process's real host taps (dialog confirms, voice closes, control-off script-key hits) -- they record only while
++        // the bench lock is OFF (TapRecording). OFF stops; the tape is kept for `netsync replay`. Selftest role + bench.
++        public static Boolean HarnessTapRecord(Boolean on, out String why)
++        {
++            why = null;
++            NetSyncClient i = _instance;
++            if (i == null)
++                why = "netsync tap-record: no co-op client in this process (netsync selftest 1 first)";
++            else if (!IsSelfTestRole)
++                why = "netsync tap-record: role is '" + _role + "' -- the tap bench needs the selftest role";
++            else if (!NetSyncField.BenchGates)
++                why = "netsync tap-record: the field-gate bench is OFF (netsync bench 1)";
++            if (why != null)
++                return false;
++            if (on)
++            {
++                lock (i._tapeLock)
++                {
++                    i._tape.Clear();
++                    i._tapeFullLogged = false;
++                }
++                i._keyTapArmed = false;
++            }
++            DebugTapRecord = on;
++            Log.Message("[NetSync] tap-record " + (on ? "ON -- this copy's real host taps record onto a fresh tape"
++                                                        + (DebugDialogLock ? " (paused while the bench lock is ON)" : "")
++                                                   : "OFF (" + HarnessTapeCount + " event(s) on the tape)") + " (harness)");
++            return true;
++        }
++
++        // [ff9mapkit netsync F3.3] R9: the harness `netsync replay [[paced] 1|0]` -- feed the tape into the bench HOST's ring
++        // (the guest half reads it through section 7, exactly as a real host's taps). Paced (default) = at the recorded
++        // intervals from now; 0 = all at once. Needs the bench lock ON (the bench host's lane) and a non-empty tape;
++        // recording stops (it never records while the lock is on anyway). A replay already running is restarted.
++        public static Boolean HarnessReplay(Boolean paced, out String why)
++        {
++            why = null;
++            NetSyncClient i = _instance;
++            if (i == null)
++                why = "netsync replay: no co-op client in this process (netsync selftest 1 first)";
++            else if (!IsSelfTestRole)
++                why = "netsync replay: role is '" + _role + "' -- the replay bench needs the selftest role";
++            else if (!NetSyncField.BenchGates)
++                why = "netsync replay: the field-gate bench is OFF (netsync bench 1)";
++            else if (!DebugDialogLock)
++                why = "netsync replay: the bench dialogue lock is OFF (netsync lock 1) -- the replay feeds the bench host's lane";
++            if (why != null)
++                return false;
++            i._replay.Clear();
++            lock (i._tapeLock)
++                i._replay.AddRange(i._tape);
++            if (i._replay.Count == 0)
++            {
++                why = "netsync replay: the tape is empty (netsync tap-record 1, play the scene with the lock OFF, then tap-record 0)";
++                return false;
++            }
++            if (DebugTapRecord)
++            {
++                DebugTapRecord = false;
++                Log.Message("[NetSync] tap-record OFF (a replay started)");
++            }
++            i._replayNext = 0;
++            i._replayPaced = paced;
++            i._replayStart = Environment.TickCount;      // tick-baseline law: read only while the replay runs
++            i._replayBase = i._replay[0].Tick;
++            Log.Message("[NetSync] replay: " + i._replay.Count + " taped event(s) into the bench host's ring, " + (paced ? "at the recorded pace" : "all at once"));
++            return true;
++        }
+ 
+         // Bench injection WITH a reason on refusal. The menu button logs and returns void, which is
+         // right for a human reading the log; the harness must throw so the driver blames this step
+@@ -3365,6 +3765,12 @@ namespace Memoria.Netsync
+                 why = "netsync: the field-gate bench is OFF (netsync bench 1)";
+             else if (!DebugDialogLock)
+                 why = "netsync: the bench dialogue lock is OFF (netsync lock 1) -- host events feed the locked inbox";
++            else
++            {
++                String inh = InhibitedRefusal(winnum, textId);   // [ff9mapkit netsync F3.3] R5: LAW :1369
++                if (inh != null)
++                    why = "netsync: " + inh;
++            }
+             if (why != null)
+                 return false;
+             i.DebugInjectDialogAdvanceImpl(winnum, textId, kind, choiceIndex);
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 4e2e0d4..77beee5 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -63,6 +63,10 @@ namespace Memoria.Harness
+         // `cursor`/`key_ignored` (the guest's view of section 7) and `host_frozen`/`host_menu`/`host_battle` (the bench
+         // host's levers), plus the verb `netsync host <op>` (the bench host). A driver checks for `wire` first -- absent =
+         // a pre-C3 engine (type-7 delivery).
++        // [ff9mapkit netsync F3.3] R5 (the script-key relay), also additive under 5: `netsync.key_tick`/`key_hold`/
++        // `key_reader`/`keys[]`/`key_served`/`key_expired`/`key_gaveup`/`key_taps`/`tap_record`/`tape`/`replay_left`,
++        // the verbs `netsync tap-record 1|0` and `netsync replay [[paced] 1|0]`, and `netsync host key` is now SERVED (not
++        // ignored). A driver checks for `key_hold` -- absent = an engine whose guest ignores KEY.
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1114,6 +1118,28 @@ namespace Memoria.Harness
+                                 throw new InvalidOperationException(why ?? "netsync host refused");
+                             break;
+                         }
++                        case "tap-record":
++                            // [ff9mapkit netsync F3.3] R9: record THIS copy's real host taps (dialog confirms, voice closes,
++                            // control-off script-key hits) onto a fresh tape -- they record only while the bench lock is OFF.
++                            // Selftest role + bench. Additive -- protocol stays 5.
++                            if (!Memoria.Netsync.NetSyncClient.HarnessTapRecord(Arg(s, 1, 1) != 0, out why))
++                                throw new InvalidOperationException(why ?? "netsync tap-record refused");
++                            break;
++                        case "replay":
++                        {
++                            // [ff9mapkit netsync F3.3] R9: feed the tape into the bench host's ring (`replay 0` = all at once,
++                            // default = at the recorded pace). Selftest role + bench + the bench lock. Additive.
++                            // C3KEYS-6: `replay`, `replay 1|0` and `replay paced 1|0` are one verb (the documented `[paced 1|0]`
++                            // form names its token); anything else is REFUSED -- an unparsed token used to fall back to paced.
++                            Int32 ri = s.Args.Length > 1 && String.Equals(s.Args[1], "paced", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
++                            Int32 paced = s.Args.Length > ri ? Arg(s, ri, Int32.MinValue) : 1;
++                            if ((paced != 0 && paced != 1) || s.Args.Length > ri + 1)
++                                throw new ArgumentOutOfRangeException("netsync replay", "expected `netsync replay [[paced] 1|0]`, got '"
++                                                                      + String.Join(" ", s.Args, 1, s.Args.Length - 1) + "'");
++                            if (!Memoria.Netsync.NetSyncClient.HarnessReplay(paced != 0, out why))
++                                throw new InvalidOperationException(why ?? "netsync replay refused");
++                            break;
++                        }
+                         case "dioleave":
+                         {
+                             // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's "Leave diorama" -- request-only, teardown on arrival;
+@@ -1128,7 +1154,7 @@ namespace Memoria.Harness
+                             break;
+                         }
+                         default:
+-                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host)");
++                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave|host|tap-record|replay)");
+                     }
+                     Block(2);
+                     break;
+@@ -2454,7 +2480,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -2479,7 +2505,7 @@ namespace Memoria.Harness
+         // detected (each logged once), `heartbeat` / `host_stalled` = the hung-host detector (R6), `host_flags` = section
+         // 7's flags byte (b0 scene, b1 control, b2 input line, b3 on field, b4 menu, b5 battle), `host_open[]` = the
+         // host's open windows (cursor -1 = not a ready choice), `cursor` = the host cursor the mirror enforced last tick
+-        // (-1 = none), `key_ignored` = KEY events this guest ignored (the key relay is the next stage), and
++        // (-1 = none), `key_ignored` = KEY events this guest ignored ([ff9mapkit netsync F3.3] R5: no host-owned bits), and
+         // `host_frozen` / `host_menu` / `host_battle` = the bench host's levers. -1 = absent. The catch line in
+         // AppendNetsync carries the same keys at their sentinels, inside its SECOND literal.
+         private static void AppendRing(StringBuilder sb)
+@@ -2512,7 +2538,50 @@ namespace Memoria.Harness
+             Num(sb, "key_ignored", Memoria.Netsync.NetSyncClient.HarnessKeyIgnored); sb.Append(",");
+             Bool(sb, "host_frozen", Memoria.Netsync.NetSyncClient.DebugHostFrozen); sb.Append(",");
+             Bool(sb, "host_menu", Memoria.Netsync.NetSyncClient.DebugHostMenu); sb.Append(",");
+-            Bool(sb, "host_battle", Memoria.Netsync.NetSyncClient.DebugHostBattle);
++            Bool(sb, "host_battle", Memoria.Netsync.NetSyncClient.DebugHostBattle); sb.Append(",");
++            AppendKeys(sb);
++        }
++
++        // [ff9mapkit netsync F3.3] R5 -- the script-key relay's keys, additive under protocol 5 (an engine without them
++        // publishes no `key_hold`: read absence as "this guest ignores KEY", never as "no key pending"). `key_tick` = the
++        // event engine's script key tick (one per ServiceEvents), `key_hold` = the script-key lock on this field (its host
++        // half or a KEY waiting -- whatever the guest's control; the poll itself also needs control OFF), `key_reader` =
++        // the last reader uid whose host-owned bits a locked guest masked (-1 = none), `keys[]` = the KEY list (seq, field,
++        // uid, compact bits, cursor -1 = none, age_ms, state pending|stored|active), `key_served`/`key_expired`/
++        // `key_gaveup` = served to a poll / dropped unserved / released past the ordering guard's limit, `key_taps` = KEY
++        // taps this process made (a host's ring, or the tape), and the R9 tap-record bench: `tap_record` (the lever),
++        // `tape` (events recorded) and `replay_left` (taped events a running `replay` has yet to feed). The catch line
++        // in AppendNetsync carries the same keys at their sentinels, inside its SECOND literal.
++        private static void AppendKeys(StringBuilder sb)
++        {
++            Num(sb, "key_tick", Memoria.Netsync.NetSyncField.KeyTick); sb.Append(",");
++            Bool(sb, "key_hold", Memoria.Netsync.NetSyncClient.HarnessKeyHold); sb.Append(",");
++            Num(sb, "key_reader", Memoria.Netsync.NetSyncField.LastMaskedReader); sb.Append(",");
++            sb.Append("\"keys\":[");
++            List<Memoria.Netsync.NetSyncDialog.KeyView> keys = Memoria.Netsync.NetSyncClient.HarnessKeys(8);
++            for (Int32 k = 0; k < keys.Count; k++)
++            {
++                Memoria.Netsync.NetSyncDialog.KeyView e = keys[k];
++                if (k > 0)
++                    sb.Append(",");
++                sb.Append("{");
++                Num(sb, "seq", e.Seq); sb.Append(",");
++                Num(sb, "field", e.Field); sb.Append(",");
++                Num(sb, "uid", e.Uid); sb.Append(",");
++                Num(sb, "bits", e.Bits); sb.Append(",");
++                Num(sb, "cursor", e.Cursor); sb.Append(",");
++                Num(sb, "age_ms", e.AgeMs); sb.Append(",");
++                Str(sb, "state", e.State);
++                sb.Append("}");
++            }
++            sb.Append("],");
++            Num(sb, "key_served", Memoria.Netsync.NetSyncClient.HarnessKeyServed); sb.Append(",");
++            Num(sb, "key_expired", Memoria.Netsync.NetSyncClient.HarnessKeyExpired); sb.Append(",");
++            Num(sb, "key_gaveup", Memoria.Netsync.NetSyncClient.HarnessKeyGaveUp); sb.Append(",");
++            Num(sb, "key_taps", Memoria.Netsync.NetSyncClient.HarnessKeyTaps); sb.Append(",");
++            Bool(sb, "tap_record", Memoria.Netsync.NetSyncClient.DebugTapRecord); sb.Append(",");
++            Num(sb, "tape", Memoria.Netsync.NetSyncClient.HarnessTapeCount); sb.Append(",");
++            Num(sb, "replay_left", Memoria.Netsync.NetSyncClient.HarnessReplayLeft);
+         }
+ 
+         private static void AppendDiorama(StringBuilder sb)

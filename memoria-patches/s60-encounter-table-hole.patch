@@ -1,17 +1,3 @@
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 765636f..5cbae9d 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -192,6 +192,9 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
-     {
-         EncountData encountData = this.gMode != 1 ? ff9.w_worldGetBattleScenePtr() : this._enCountData;
- 
-+        if (encountData == null)
-+            return 0;   // s60: a world-table (zone, topograph, fog) hole = no encounter
-+
-         if (SettingsState.IsFriendlyBattleOnly == 1)
-         {
-             for (Int32 i = 0; i < encountData.scene.Length; i++)
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
 index 047e245..775e5be 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
@@ -31,3 +17,17 @@ index 047e245..775e5be 100644
      }
  
      public static void w_worldPos2Cell(Single x, Single z, out Int32 cell)
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+index 765636f..5cbae9d 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+@@ -192,6 +192,9 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+     {
+         EncountData encountData = this.gMode != 1 ? ff9.w_worldGetBattleScenePtr() : this._enCountData;
+ 
++        if (encountData == null)
++            return 0;   // s60: a world-table (zone, topograph, fog) hole = no encounter
++
+         if (SettingsState.IsFriendlyBattleOnly == 1)
+         {
+             for (Int32 i = 0; i < encountData.scene.Length; i++)

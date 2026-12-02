@@ -46,11 +46,13 @@ def worktree_bytes(rev, f):
     return r.stdout if r.returncode == 0 else None
 
 
-def house_patch(sha, scratch) -> bytes:
+def house_patch(sha, scratch, prior=()) -> bytes:
     """One commit as a patch in THE HOUSE FORM: the replay tool's own emitter (git diff of the two working-tree
     copies, canonical a/ b/ headers), so content lines carry the checkout's CRLF and the pre-marker rule holds."""
     out = b""
     names = git("diff", "--no-renames", "--name-status", f"{sha}^", sha).stdout.decode().splitlines()
+    rank = {f: i for i, f in enumerate(prior)}             # keep the patch's ORIGINAL file order (tests read it)
+    names.sort(key=lambda line: rank.get(line.split(chr(9), 1)[1], len(rank)))
     for line in names:
         status, f = line.split("\t", 1)
         if status == "D":
@@ -81,8 +83,9 @@ def regenerate() -> None:
     retired, total = [], 0
     scratch = Path(tempfile.mkdtemp(prefix="dwix-emit-"))
     for sha, subj in commits:
-        raw = house_patch(sha, scratch)
         dst = R.PATCHES / (port if subj == PORT else subj)
+        prior = [f for f, _ in R.sections(dst.read_bytes()) if f] if dst.is_file() else []
+        raw = house_patch(sha, scratch, prior)
         if not raw:
             retired.append(dst.name)
             dst.unlink()

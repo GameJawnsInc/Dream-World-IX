@@ -25,6 +25,31 @@ index 0a75908..f2e278c 100644
          BattleUnit caster = cmd.regist == null ? null : new BattleUnit(cmd.regist);
          BattleCommandId commandId = cmd.cmd_no;
          Int32 tranceDelta = 0;
+diff --git a/Assembly-CSharp/Global/btlseq.cs b/Assembly-CSharp/Global/btlseq.cs
+index 4a4e5cc..43e6e79 100644
+--- a/Assembly-CSharp/Global/btlseq.cs
++++ b/Assembly-CSharp/Global/btlseq.cs
+@@ -106,6 +106,10 @@ public class btlseq
+         if (Configuration.Battle.SFXRework)
+         {
+             UnifiedBattleSequencer.BattleAction action = new UnifiedBattleSequencer.BattleAction(UnifiedBattleSequencer.EffectType.EnemySequence, pSeqNo);
++            // [ff9mapkit netsync s133] THE SCRIPTED ACTION START (host only): a battle script's enemy sequence on cmd[0] -- never ENDed;
++            // one that takes over an open command ENDs the displaced id first. Right before Execute, which always registers the action
++            // (SeqData[pSeqNo] != 0 above). One static read when netsync is off.
++            Memoria.Netsync.NetSyncBattle.QueueActionStart(cmd_DATA, true);
+             action.Execute(cmd_DATA);
+         }
+         else
+@@ -113,6 +117,9 @@ public class btlseq
+             SEQ_WORK seq_WORK;
+             if ((seq_WORK = btlseq.EntrySequence(cmd_DATA)) == null)
+                 return;
++            // [ff9mapkit netsync s133] THE SCRIPTED ACTION START on the old engine: only once a sequence slot was taken (with all four
++            // busy the sequence never runs, so no START); EntrySequence emits no impact, so it still precedes them all on the FIFO.
++            Memoria.Netsync.NetSyncBattle.QueueActionStart(cmd_DATA, true);
+             seq_WORK.Flags.EventMode = true;
+         }
+     }
 diff --git a/Assembly-CSharp/Global/btl_vfx.cs b/Assembly-CSharp/Global/btl_vfx.cs
 index f0815c1..e12064d 100644
 --- a/Assembly-CSharp/Global/btl_vfx.cs
@@ -106,31 +131,6 @@ index f0815c1..e12064d 100644
      public static void SetTranceModel(BTL_DATA btl, Boolean isTrance)
      {
          CharacterSerialNumber serialNo = btl_util.getSerialNumber(btl);
-diff --git a/Assembly-CSharp/Global/btlseq.cs b/Assembly-CSharp/Global/btlseq.cs
-index 4a4e5cc..43e6e79 100644
---- a/Assembly-CSharp/Global/btlseq.cs
-+++ b/Assembly-CSharp/Global/btlseq.cs
-@@ -106,6 +106,10 @@ public class btlseq
-         if (Configuration.Battle.SFXRework)
-         {
-             UnifiedBattleSequencer.BattleAction action = new UnifiedBattleSequencer.BattleAction(UnifiedBattleSequencer.EffectType.EnemySequence, pSeqNo);
-+            // [ff9mapkit netsync s133] THE SCRIPTED ACTION START (host only): a battle script's enemy sequence on cmd[0] -- never ENDed;
-+            // one that takes over an open command ENDs the displaced id first. Right before Execute, which always registers the action
-+            // (SeqData[pSeqNo] != 0 above). One static read when netsync is off.
-+            Memoria.Netsync.NetSyncBattle.QueueActionStart(cmd_DATA, true);
-             action.Execute(cmd_DATA);
-         }
-         else
-@@ -113,6 +117,9 @@ public class btlseq
-             SEQ_WORK seq_WORK;
-             if ((seq_WORK = btlseq.EntrySequence(cmd_DATA)) == null)
-                 return;
-+            // [ff9mapkit netsync s133] THE SCRIPTED ACTION START on the old engine: only once a sequence slot was taken (with all four
-+            // busy the sequence never runs, so no START); EntrySequence emits no impact, so it still precedes them all on the FIFO.
-+            Memoria.Netsync.NetSyncBattle.QueueActionStart(cmd_DATA, true);
-             seq_WORK.Flags.EventMode = true;
-         }
-     }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index d7d9e03..6a1a76b 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs

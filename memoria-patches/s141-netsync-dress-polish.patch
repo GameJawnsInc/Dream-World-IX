@@ -1,82 +1,3 @@
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index cd31a5a..d75846f 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -1264,6 +1264,8 @@ public partial class EventEngine
-             {
-                 po = (PosObj)this.GetObj1(); // arg1: object
-                 Int32 mesh = this.getv1(); // arg2: mesh list to show
-+                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.KeepMeshOp(po, mesh, true)) // [ff9mapkit netsync s141] a mesh op on the dressed body is dropped (a Zidane mesh index means nothing on the rig)
-+                    return 0;
-                 if (po != null)
-                     po.geoMeshShow(mesh);
-                 return 0;
-@@ -1272,6 +1274,8 @@ public partial class EventEngine
-             {
-                 po = (PosObj)this.GetObj1(); // arg1: object
-                 Int32 mesh = this.getv1(); // arg2: mesh list to hide
-+                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.KeepMeshOp(po, mesh, false)) // [ff9mapkit netsync s141] a mesh op on the dressed body is dropped (a Zidane mesh index means nothing on the rig)
-+                    return 0;
-                 if (po != null)
-                     po.geoMeshHide(mesh);
-                 return 0;
-@@ -1561,6 +1565,9 @@ public partial class EventEngine
-                         {
-                             if (this.gCur.sid == 8 && effMapNo == 62 || this.gCur.sid == 2 && effMapNo == 3010) // Theater, King Leo's sword attached to bone 19 instead of 14
-                                 bone_index = 19;
-+                            PosObj dressCarrier = carryingObj as PosObj; // [ff9mapkit netsync s141]
-+                            if (dressCarrier != null && dressCarrier.netSelfDress != 0) // [ff9mapkit netsync s141] D3: a DRESSED carrier's bone 12 / 13 -> its rig's R_hand / R_hand_end (the rig table), BEFORE geoAttach stores attachTargetBoneIndex (the dressed index; stock restores it only on 1508 -- elsewhere a warm return re-attaches only through a re-run AttachObject, which passes this hook again)
-+                                bone_index = Memoria.Netsync.NetSyncSelfDress.AtAttach(attachedObj, dressCarrier, bone_index);
-                             geo.geoAttach(attachedGo, carryingGo, bone_index);
-                         }
-                         else
-@@ -2019,6 +2026,8 @@ public partial class EventEngine
-                 Int32 arg2 = this.getv2();
-                 Int32 arg3 = this.getv2();
-                 Int32 arg4 = this.getv2();
-+                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.MapFootstep(po, param, ref arg2, ref arg3, ref arg4)) // [ff9mapkit netsync s141] MapFootstep: codes 16-19 on the dressed TARGET body move to its rig's walk / run footfalls (Steiner's 925); a rig with none drops them (false = nothing dispatched)
-+                    return 0;
-                 fldchar.FF9FieldCharDispatch((Int32)po.uid, param, arg2, arg3, arg4);
-                 return 0;
-             }
-diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-index 3a682c5..99b34aa 100644
---- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-+++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-@@ -76,6 +76,7 @@ public class HonoluluFieldMain : HonoBehavior
-         Single loadStartTime = Time.realtimeSinceStartup;
-         FF9StateFieldMap map = this.FF9Field.loc.map;
-         map.ff9ResetStateFieldMap();
-+        Memoria.Netsync.NetSyncSelfDress.OnSoundTableReset(); // [ff9mapkit netsync s141] the dress-polish counters reset with the stock footstep table: one field load each (a warm return re-registers, never doubles)
-         this.FF9Sys.attr &= 0xFFFFFCF0u;
-         this.FF9Field.attr |= 4u;
-         this.FF9Field.playerID = 0;
-diff --git a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
-index 16a8d34..fe64262 100644
---- a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
-+++ b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
-@@ -1342,6 +1342,8 @@ public static class FF9Snd
-                         {
-                             if (ff9FieldCharSound.uid == ff9Char.evt.uid && ff9FieldCharSound.anmID == ff9Char.evt.anim && ff9FieldCharSound.frame == (Int16)ff9Char.evt.animFrame)
-                             {
-+                                if (Memoria.Netsync.NetSyncClient.IsClientOrSelfTestRole) // [ff9mapkit netsync s141] the footstep witness: a step FIRED on the controlled body -- steps_fired dressed, steps_fired_player not (vanilla: one static read per matched record)
-+                                    Memoria.Netsync.NetSyncSelfDress.NoteStepFired(ff9Char.evt);
-                                 Int16 num = 0;
-                                 Int16 num2 = 0;
-                                 UInt16 num3 = 0;
-diff --git a/Assembly-CSharp/Global/fldmcf.cs b/Assembly-CSharp/Global/fldmcf.cs
-index dfde756..90d00c8 100644
---- a/Assembly-CSharp/Global/fldmcf.cs
-+++ b/Assembly-CSharp/Global/fldmcf.cs
-@@ -64,6 +64,8 @@ public static class fldmcf
-             {
-                 FF9FieldCharState charState = FF9StateSystem.Field.FF9Field.loc.map.charStateArray[charUID];
-                 DMSMapChar charLight = fldmcf.GetCharLightByModelID(lightConfig, charActor.model);
-+                if (charActor.netDressSrc != 0) // [ff9mapkit netsync s141] a DRESSED body's own (rig) model has no row here: its SOURCE row before the default row
-+                    charLight = Memoria.Netsync.NetSyncSelfDress.DressedCharRow(lightConfig, charActor, charLight);
-                 DMSMapLight floorLight = fldmcf.GetLightByCharFloor(lightConfig, charUID, out Int16 charFloor);
-                 UInt32 isUsingLadder = character.attr & 4u;
-                 Boolean applyLight = (charState.floor & 0xFF) != (charFloor & 0xFF) || (isUsingLadder ^ (charState.attr & 4u)) != 0 || FF9Char.ff9charptr_attr_test(character, 0x100) == 0;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index 74febc3..a1b7bc6 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
@@ -1760,3 +1681,82 @@ index a375f77..7a62c48 100644
              new Rig(220,  2904, 2927, 2907, 2923, 2911,  50,  0,     -1, -1,     -1, -1,    0,    2905,  19, 19),   // 8 the MOOGLE [ff9mapkit netsync s139]
              // [ff9mapkit netsync s140] CharacterId 8-11, each its census row (rigs_8_11.json; "model eye" = SetModel's modal pair)
              new Rig(107,  470,  761,  105,  104,  107,   87,  0,     -1, -1,     -1, -1,    0,    101,   24, 25),   // 9  Cinna   (CharacterId 8)  GEO_SUB_F0_CNA: SetModel(107, 87) 24 of 24; no stock footsteps; R_hand 24 / 25 (the hammer bone)
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+index cd31a5a..d75846f 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+@@ -1264,6 +1264,8 @@ public partial class EventEngine
+             {
+                 po = (PosObj)this.GetObj1(); // arg1: object
+                 Int32 mesh = this.getv1(); // arg2: mesh list to show
++                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.KeepMeshOp(po, mesh, true)) // [ff9mapkit netsync s141] a mesh op on the dressed body is dropped (a Zidane mesh index means nothing on the rig)
++                    return 0;
+                 if (po != null)
+                     po.geoMeshShow(mesh);
+                 return 0;
+@@ -1272,6 +1274,8 @@ public partial class EventEngine
+             {
+                 po = (PosObj)this.GetObj1(); // arg1: object
+                 Int32 mesh = this.getv1(); // arg2: mesh list to hide
++                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.KeepMeshOp(po, mesh, false)) // [ff9mapkit netsync s141] a mesh op on the dressed body is dropped (a Zidane mesh index means nothing on the rig)
++                    return 0;
+                 if (po != null)
+                     po.geoMeshHide(mesh);
+                 return 0;
+@@ -1561,6 +1565,9 @@ public partial class EventEngine
+                         {
+                             if (this.gCur.sid == 8 && effMapNo == 62 || this.gCur.sid == 2 && effMapNo == 3010) // Theater, King Leo's sword attached to bone 19 instead of 14
+                                 bone_index = 19;
++                            PosObj dressCarrier = carryingObj as PosObj; // [ff9mapkit netsync s141]
++                            if (dressCarrier != null && dressCarrier.netSelfDress != 0) // [ff9mapkit netsync s141] D3: a DRESSED carrier's bone 12 / 13 -> its rig's R_hand / R_hand_end (the rig table), BEFORE geoAttach stores attachTargetBoneIndex (the dressed index; stock restores it only on 1508 -- elsewhere a warm return re-attaches only through a re-run AttachObject, which passes this hook again)
++                                bone_index = Memoria.Netsync.NetSyncSelfDress.AtAttach(attachedObj, dressCarrier, bone_index);
+                             geo.geoAttach(attachedGo, carryingGo, bone_index);
+                         }
+                         else
+@@ -2019,6 +2026,8 @@ public partial class EventEngine
+                 Int32 arg2 = this.getv2();
+                 Int32 arg3 = this.getv2();
+                 Int32 arg4 = this.getv2();
++                if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.MapFootstep(po, param, ref arg2, ref arg3, ref arg4)) // [ff9mapkit netsync s141] MapFootstep: codes 16-19 on the dressed TARGET body move to its rig's walk / run footfalls (Steiner's 925); a rig with none drops them (false = nothing dispatched)
++                    return 0;
+                 fldchar.FF9FieldCharDispatch((Int32)po.uid, param, arg2, arg3, arg4);
+                 return 0;
+             }
+diff --git a/Assembly-CSharp/Global/fldmcf.cs b/Assembly-CSharp/Global/fldmcf.cs
+index dfde756..90d00c8 100644
+--- a/Assembly-CSharp/Global/fldmcf.cs
++++ b/Assembly-CSharp/Global/fldmcf.cs
+@@ -64,6 +64,8 @@ public static class fldmcf
+             {
+                 FF9FieldCharState charState = FF9StateSystem.Field.FF9Field.loc.map.charStateArray[charUID];
+                 DMSMapChar charLight = fldmcf.GetCharLightByModelID(lightConfig, charActor.model);
++                if (charActor.netDressSrc != 0) // [ff9mapkit netsync s141] a DRESSED body's own (rig) model has no row here: its SOURCE row before the default row
++                    charLight = Memoria.Netsync.NetSyncSelfDress.DressedCharRow(lightConfig, charActor, charLight);
+                 DMSMapLight floorLight = fldmcf.GetLightByCharFloor(lightConfig, charUID, out Int16 charFloor);
+                 UInt32 isUsingLadder = character.attr & 4u;
+                 Boolean applyLight = (charState.floor & 0xFF) != (charFloor & 0xFF) || (isUsingLadder ^ (charState.attr & 4u)) != 0 || FF9Char.ff9charptr_attr_test(character, 0x100) == 0;
+diff --git a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
+index 16a8d34..fe64262 100644
+--- a/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
++++ b/Assembly-CSharp/Global/ff9/Snd/FF9Snd.cs
+@@ -1342,6 +1342,8 @@ public static class FF9Snd
+                         {
+                             if (ff9FieldCharSound.uid == ff9Char.evt.uid && ff9FieldCharSound.anmID == ff9Char.evt.anim && ff9FieldCharSound.frame == (Int16)ff9Char.evt.animFrame)
+                             {
++                                if (Memoria.Netsync.NetSyncClient.IsClientOrSelfTestRole) // [ff9mapkit netsync s141] the footstep witness: a step FIRED on the controlled body -- steps_fired dressed, steps_fired_player not (vanilla: one static read per matched record)
++                                    Memoria.Netsync.NetSyncSelfDress.NoteStepFired(ff9Char.evt);
+                                 Int16 num = 0;
+                                 Int16 num2 = 0;
+                                 UInt16 num3 = 0;
+diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
+index 3a682c5..99b34aa 100644
+--- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
++++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
+@@ -76,6 +76,7 @@ public class HonoluluFieldMain : HonoBehavior
+         Single loadStartTime = Time.realtimeSinceStartup;
+         FF9StateFieldMap map = this.FF9Field.loc.map;
+         map.ff9ResetStateFieldMap();
++        Memoria.Netsync.NetSyncSelfDress.OnSoundTableReset(); // [ff9mapkit netsync s141] the dress-polish counters reset with the stock footstep table: one field load each (a warm return re-registers, never doubles)
+         this.FF9Sys.attr &= 0xFFFFFCF0u;
+         this.FF9Field.attr |= 4u;
+         this.FF9Field.playerID = 0;

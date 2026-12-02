@@ -31,6 +31,357 @@ index 95d2bba..55bdf81 100644
      public void GoToGameOver()
      {
          if (!_oneTime)
+diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+index a1ada82..75e17af 100644
+--- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
++++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
+@@ -23,6 +23,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+         SceneDirector.FF9Wipe_FadeInEx(12);
+         PersistenSingleton<UIManager>.Instance.SetGameCameraEnable(false);
+         this.isTimerDisplay = TimerUI.GetDisplay();
++        if (this.NetBeginReplay())   // [ff9mapkit netsync B5] stage 10 seam a: inside a battle diorama -- the write-nothing replay (InitialNormal only)
++            return;
+         if (FF9StateSystem.Common.FF9.btl_result == FF9StateGlobal.BTL_RESULT_ESCAPE)
+         {
+             if (battle.btl_bonus.escape_gil)
+@@ -45,8 +47,11 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     public override void Hide(UIScene.SceneVoidDelegate afterFinished = null)
+     {
++        Boolean netReplay = this._netReplay;   // [ff9mapkit netsync B5] stage 10: decided at THIS hide, not when the fade ends
+         UIScene.SceneVoidDelegate afterHidz = delegate
+         {
++            if (this.NetReplayHidden(netReplay))   // [ff9mapkit netsync B5] stage 10 seam b: the replay's own hide tail (no prevMode, no Replace)
++                return;
+             SceneDirector.FF9Wipe_FadeInEx(256);
+             battle.ff9ShutdownStateBattleResult();
+             this.ItemListPanel.SetActive(false);
+@@ -78,43 +83,70 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+     {
+         if (base.OnKeyConfirm(go))
+         {
+-            switch (this.currentState)
++            // [ff9mapkit netsync B5] stage 10 seam c: a replay's own Confirm (key, pad, mouse) is inert -- the host steps it
++            // (NetFollow -> StepConfirm); the guest's quit prompt still gets the guest's press (base routed it above)
++            if (this.NetSwallowLocalConfirm())
++                return true;
++            this.StepConfirm();
++        }
++        return true;
++    }
++
++    // [ff9mapkit netsync B5] stage 10: OnKeyConfirm's state machine, moved verbatim -- the one writer of every ResultState
++    // step; the replay's chase driver (BattleResultUI.Net.cs NetFollow) calls it directly, never through OnKeyConfirm, so a
++    // host step can never answer the guest's quit prompt.
++    private void StepConfirm()
++    {
++        switch (this.currentState)
++        {
++            case BattleResultUI.ResultState.Start:
++                FF9Sfx.FF9SFX_PlayLoop(105);
++                this.currentState = BattleResultUI.ResultState.EXPAndAPTick;
++                break;
++            case BattleResultUI.ResultState.EXPAndAPTick:
+             {
+-                case BattleResultUI.ResultState.Start:
+-                    FF9Sfx.FF9SFX_PlayLoop(105);
+-                    this.currentState = BattleResultUI.ResultState.EXPAndAPTick;
+-                    break;
+-                case BattleResultUI.ResultState.EXPAndAPTick:
++                FF9Sfx.FF9SFX_StopLoop(105);
++                this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
++                for (Int32 i = 0; i < this.expValue.Length; i++)
+                 {
+-                    FF9Sfx.FF9SFX_StopLoop(105);
+-                    this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
+-                    for (Int32 i = 0; i < this.expValue.Length; i++)
+-                    {
+-                        BattleEndValue endValue = this.expValue[i];
+-                        endValue.step = endValue.value;
+-                    }
+-                    this.UpdateExp();
+-                    for (Int32 i = 0; i < this.apValue.Length; i++)
+-                    {
+-                        BattleEndValue endValue = this.apValue[i];
+-                        endValue.step = endValue.value;
+-                    }
+-                    this.UpdateAp();
+-                    this.DisplayEXPAndAPInfo();
+-                    this.DisplayCharacterInfo();
+-                    this.ApplyTweenAndFade();
+-                    break;
++                    BattleEndValue endValue = this.expValue[i];
++                    endValue.step = endValue.value;
+                 }
+-                case BattleResultUI.ResultState.EndEXPAndAP:
+-                    this.ApplyTweenAndFade();
+-                    break;
+-                case BattleResultUI.ResultState.StartGilAndItem:
+-                    if (!this.UpdateItem())
+-                    {
+-                        this.ItemOverflowPanelTween.TweenIn(null);
+-                        this.currentState = BattleResultUI.ResultState.ItemFullDialog;
+-                    }
+-                    else if (this.gilValue.value == 0u)
++                this.UpdateExp();
++                for (Int32 i = 0; i < this.apValue.Length; i++)
++                {
++                    BattleEndValue endValue = this.apValue[i];
++                    endValue.step = endValue.value;
++                }
++                this.UpdateAp();
++                this.DisplayEXPAndAPInfo();
++                this.DisplayCharacterInfo();
++                this.ApplyTweenAndFade();
++                break;
++            }
++            case BattleResultUI.ResultState.EndEXPAndAP:
++                this.ApplyTweenAndFade();
++                break;
++            case BattleResultUI.ResultState.StartGilAndItem:
++                if (!this.UpdateItem())
++                {
++                    this.ItemOverflowPanelTween.TweenIn(null);
++                    this.currentState = BattleResultUI.ResultState.ItemFullDialog;
++                }
++                else if (this.gilValue.value == 0u)
++                {
++                    this.currentState = BattleResultUI.ResultState.End;
++                }
++                else
++                {
++                    FF9Sfx.FF9SFX_PlayLoop(109);
++                    this.currentState = BattleResultUI.ResultState.GilTick;
++                }
++                break;
++            case BattleResultUI.ResultState.ItemFullDialog:
++                this.ItemOverflowPanelTween.TweenOut(delegate
++                {
++                    if (this.gilValue.value == 0u)
+                     {
+                         this.currentState = BattleResultUI.ResultState.End;
+                     }
+@@ -123,35 +155,20 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+                         FF9Sfx.FF9SFX_PlayLoop(109);
+                         this.currentState = BattleResultUI.ResultState.GilTick;
+                     }
+-                    break;
+-                case BattleResultUI.ResultState.ItemFullDialog:
+-                    this.ItemOverflowPanelTween.TweenOut(delegate
+-                    {
+-                        if (this.gilValue.value == 0u)
+-                        {
+-                            this.currentState = BattleResultUI.ResultState.End;
+-                        }
+-                        else
+-                        {
+-                            FF9Sfx.FF9SFX_PlayLoop(109);
+-                            this.currentState = BattleResultUI.ResultState.GilTick;
+-                        }
+-                    });
+-                    break;
+-                case BattleResultUI.ResultState.GilTick:
+-                    this.currentState = BattleResultUI.ResultState.End;
+-                    this.gilValue.step = this.gilValue.value;
+-                    FF9Sfx.FF9SFX_StopLoop(109);
+-                    this.UpdateGil();
+-                    this.DisplayGilAndItemInfo();
+-                    break;
+-                case BattleResultUI.ResultState.End:
+-                    this.currentState = BattleResultUI.ResultState.Hide;
+-                    this.Hide(null);
+-                    break;
+-            }
++                });
++                break;
++            case BattleResultUI.ResultState.GilTick:
++                this.currentState = BattleResultUI.ResultState.End;
++                this.gilValue.step = this.gilValue.value;
++                FF9Sfx.FF9SFX_StopLoop(109);
++                this.UpdateGil();
++                this.DisplayGilAndItemInfo();
++                break;
++            case BattleResultUI.ResultState.End:
++                this.currentState = BattleResultUI.ResultState.Hide;
++                this.Hide(null);
++                break;
+         }
+-        return true;
+     }
+ 
+     public override void OnKeyQuit()
+@@ -174,7 +191,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+         this.EXPAndAPPhrasePanel.SetActive(false);
+         this.GilAndItemPhrasePanel.SetActive(true);
+         this.receiveGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", (this.gilValue.value - this.gilValue.current).ToString());
+-        this.currentGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", Mathf.Min(FF9StateSystem.Common.FF9.party.gil, 9999999f).ToString());
++        this.currentGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", Mathf.Min(this.NetPartyGil, 9999999f).ToString());   // [ff9mapkit netsync B5] stage 10 seam k
+         FF9UIDataTool.DisplayTextLocalize(this.infoLabelGameObject, "BattleResultInfoGilItem");
+         if (this.itemList.Count > 0)
+         {
+@@ -203,6 +220,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private void DisplayCharacterInfo()
+     {
++        if (this.NetDisplayCharacterInfo())   // [ff9mapkit netsync B5] stage 10 seam e: valid rows only, level/exp/status from the shadows
++            return;
+         for (Int32 i = 0; i < 4; i++)
+         {
+             PLAYER player = FF9StateSystem.Common.FF9.party.member[i];
+@@ -249,6 +268,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private void DisplayLevelup(Int32 index)
+     {
++        if (this.NetDisplayLevelup(index))   // [ff9mapkit netsync B5] stage 10 seam g: the shadow level + the animation, never GrowLevel
++            return;
+         PLAYER player = FF9StateSystem.Common.FF9.party.member[index];
+         ff9play.FF9Play_GrowLevel(player, player.level + 1);
+         this.totalLevelUp[index]++;
+@@ -326,6 +347,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private Boolean IsEnableDraw(PLAYER play, Int32 id)
+     {
++        if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam f: the host's draw flag (its manifest row), never the guest's bonus
++            return this.NetRowDraw(id);
+         return this.IsEnable(play) && (battle.btl_bonus.member_flag & 1 << id) != 0;
+     }
+ 
+@@ -402,6 +425,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private void InitialInfo()
+     {
++        if (this.NetFillReplay())   // [ff9mapkit netsync B5] stage 10 seam d: the model from the HOST's manifest (the stock step math)
++            return;
+         this.AnalyzeBonusItem();
+         PLAYER[] party = FF9StateSystem.Common.FF9.party.member;
+         HashSet<SupportingAbilityFeature> triggeredSA = new HashSet<SupportingAbilityFeature>();
+@@ -436,21 +461,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+                 {
+                     BattleEndValue battleEndValue = new BattleEndValue();
+                     battleEndValue.value = individualBonus.exp;
+-                    if (battleEndValue.value < (UInt64)EXPMinTick)
+-                    {
+-                        battleEndValue.step = 1u;
+-                    }
+-                    else if (battleEndValue.value < (UInt64)(EXPMinTick * EXPDefaultAdd))
+-                    {
+-                        battleEndValue.step = (UInt32)((battleEndValue.value + (UInt64)EXPMinTick - 1UL) / (UInt64)EXPMinTick);
+-                    }
+-                    else
+-                    {
+-                        battleEndValue.step = (UInt32)BattleResultUI.EXPDefaultAdd;
+-                        UInt32 expTick = battleEndValue.value / battleEndValue.step;
+-                        if (expTick > BattleResultUI.EXPTickMax)
+-                            battleEndValue.step = (UInt32)((battleEndValue.value + (UInt64)BattleResultUI.EXPTickMax - 1UL) / (UInt64)BattleResultUI.EXPTickMax);
+-                    }
++                    battleEndValue.step = BattleResultUI.ExpTickStep(battleEndValue.value);   // [ff9mapkit netsync B5] stage 10: extracted (shared with the replay)
+                     battleEndValue.current = 0u;
+                     this.expValue[i] = battleEndValue;
+                 }
+@@ -465,16 +476,35 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+             }
+         }
+         this.gilValue.value = (UInt32)this.defaultGil;
+-        if (this.gilValue.value < (UInt64)BattleResultUI.GilCountTick)
+-            this.gilValue.step = 1u;
+-        else if ((UInt64)this.gilValue.value < (UInt64)(BattleResultUI.GilCountTick * BattleResultUI.GilDefaultAdd))
+-            this.gilValue.step = (UInt32)((this.gilValue.value + (UInt64)BattleResultUI.GilCountTick - 1UL) / (UInt64)BattleResultUI.GilCountTick);
+-        else
+-            this.gilValue.step = (UInt32)BattleResultUI.GilDefaultAdd;
++        this.gilValue.step = BattleResultUI.GilTickStep(this.gilValue.value);   // [ff9mapkit netsync B5] stage 10: extracted (shared with the replay)
+         this.gilValue.current = 0u;
+         this.PostProcessItems();
+     }
+ 
++    // [ff9mapkit netsync B5] stage 10: InitialInfo's two tick-step formulas, extracted verbatim so the guest's replay
++    // (BattleResultUI.Net.cs NetFillReplay) ticks the HOST's exp and gil at exactly the stock pace.
++    private static UInt32 ExpTickStep(UInt32 value)
++    {
++        if (value < (UInt64)EXPMinTick)
++            return 1u;
++        if (value < (UInt64)(EXPMinTick * EXPDefaultAdd))
++            return (UInt32)((value + (UInt64)EXPMinTick - 1UL) / (UInt64)EXPMinTick);
++        UInt32 step = (UInt32)BattleResultUI.EXPDefaultAdd;
++        UInt32 expTick = value / step;
++        if (expTick > BattleResultUI.EXPTickMax)
++            step = (UInt32)((value + (UInt64)BattleResultUI.EXPTickMax - 1UL) / (UInt64)BattleResultUI.EXPTickMax);
++        return step;
++    }
++
++    private static UInt32 GilTickStep(UInt32 value)
++    {
++        if (value < (UInt64)BattleResultUI.GilCountTick)
++            return 1u;
++        if ((UInt64)value < (UInt64)(BattleResultUI.GilCountTick * BattleResultUI.GilDefaultAdd))
++            return (UInt32)((value + (UInt64)BattleResultUI.GilCountTick - 1UL) / (UInt64)BattleResultUI.GilCountTick);
++        return (UInt32)BattleResultUI.GilDefaultAdd;
++    }
++
+     public void ShutdownBattleResultUI()
+     {
+         base.StartCoroutine(this.InitialNone_delay());
+@@ -536,6 +566,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private void UpdateExp()
+     {
++        if (this.NetUpdateExp())   // [ff9mapkit netsync B5] stage 10 seam h: the same math on the shadows (capped, then forced, to levelAfter)
++            return;
+         this.expEndTick = true;
+         for (Int32 i = 0; i < 4; i++)
+         {
+@@ -594,6 +626,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private void AddAp(Int32 id, UInt32 ap)
+     {
++        if (this.NetAddAp(id, ap))   // [ff9mapkit netsync B5] stage 10 seam i: apValue only; the host's scheduled learns fire, pa[] untouched
++            return;
+         PLAYER player = FF9StateSystem.Common.FF9.party.member[id];
+         if (ap == 0u || player == null || !ff9abil.FF9Abil_HasAp(player))
+             return;
+@@ -638,7 +672,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+         this.isAbilityLearnSoundPlayed = true;
+         this.abilityLearned[id].Add(abilId);
+         this.NetHostNoteLearned(id, abilId);   // [ff9mapkit netsync B5] stage 9: the harness's learn receipt (host-only)
+-        BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
++        if (!this.NetReplayLearned(id, abilId))   // [ff9mapkit netsync B5] stage 10 seam j: a replay records the learn, never the achievement
++            BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
+     }
+ 
+     private void DisplayApWin()
+@@ -692,12 +727,12 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+             {
+                 keepUpdate = false;
+                 this.gilValue.current += gilAdd;
+-                if (9999999u < FF9StateSystem.Common.FF9.party.gil + gilAdd)
++                if (9999999u < this.NetPartyGil + gilAdd)   // [ff9mapkit netsync B5] stage 10 seam k: party.gil, shadowed in a replay
+                 {
+-                    gilAdd = 9999999u - FF9StateSystem.Common.FF9.party.gil;
++                    gilAdd = 9999999u - this.NetPartyGil;
+                     this.gilValue.current = this.gilValue.value;
+                 }
+-                FF9StateSystem.Common.FF9.party.gil += gilAdd;
++                this.NetPartyGil += gilAdd;
+             }
+         }
+         if (keepUpdate)
+@@ -709,6 +744,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+ 
+     private Boolean UpdateItem()
+     {
++        if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam l: no FF9Item_Add, no MiniGame_SetCard -- the HOST's overflow answers
++            return this.NetUpdateItem();
+         Boolean gainedItem = false;
+         for (Int32 i = 0; i < this.itemList.Count; i++)
+         {
+@@ -757,6 +794,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
+         {
+             this.isLevelUpSoundPlayed = false;
+             this.isAbilityLearnSoundPlayed = false;
++            if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam m: the chase driver steps the replay when the HOST's state steps
++                this.NetFollow();
+             BattleResultUI.ResultState resultState = this.currentState;
+             if (resultState == BattleResultUI.ResultState.GilTick)
+             {
 diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs
 index 3771beb..8abdf73 100644
 --- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.Net.cs
@@ -795,357 +1146,6 @@ index 3771beb..8abdf73 100644
          return v;
      }
  }
-diff --git a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-index a1ada82..75e17af 100644
---- a/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-+++ b/Assembly-CSharp/Global/battle/Result/BattleResultUI.cs
-@@ -23,6 +23,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-         SceneDirector.FF9Wipe_FadeInEx(12);
-         PersistenSingleton<UIManager>.Instance.SetGameCameraEnable(false);
-         this.isTimerDisplay = TimerUI.GetDisplay();
-+        if (this.NetBeginReplay())   // [ff9mapkit netsync B5] stage 10 seam a: inside a battle diorama -- the write-nothing replay (InitialNormal only)
-+            return;
-         if (FF9StateSystem.Common.FF9.btl_result == FF9StateGlobal.BTL_RESULT_ESCAPE)
-         {
-             if (battle.btl_bonus.escape_gil)
-@@ -45,8 +47,11 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     public override void Hide(UIScene.SceneVoidDelegate afterFinished = null)
-     {
-+        Boolean netReplay = this._netReplay;   // [ff9mapkit netsync B5] stage 10: decided at THIS hide, not when the fade ends
-         UIScene.SceneVoidDelegate afterHidz = delegate
-         {
-+            if (this.NetReplayHidden(netReplay))   // [ff9mapkit netsync B5] stage 10 seam b: the replay's own hide tail (no prevMode, no Replace)
-+                return;
-             SceneDirector.FF9Wipe_FadeInEx(256);
-             battle.ff9ShutdownStateBattleResult();
-             this.ItemListPanel.SetActive(false);
-@@ -78,43 +83,70 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-     {
-         if (base.OnKeyConfirm(go))
-         {
--            switch (this.currentState)
-+            // [ff9mapkit netsync B5] stage 10 seam c: a replay's own Confirm (key, pad, mouse) is inert -- the host steps it
-+            // (NetFollow -> StepConfirm); the guest's quit prompt still gets the guest's press (base routed it above)
-+            if (this.NetSwallowLocalConfirm())
-+                return true;
-+            this.StepConfirm();
-+        }
-+        return true;
-+    }
-+
-+    // [ff9mapkit netsync B5] stage 10: OnKeyConfirm's state machine, moved verbatim -- the one writer of every ResultState
-+    // step; the replay's chase driver (BattleResultUI.Net.cs NetFollow) calls it directly, never through OnKeyConfirm, so a
-+    // host step can never answer the guest's quit prompt.
-+    private void StepConfirm()
-+    {
-+        switch (this.currentState)
-+        {
-+            case BattleResultUI.ResultState.Start:
-+                FF9Sfx.FF9SFX_PlayLoop(105);
-+                this.currentState = BattleResultUI.ResultState.EXPAndAPTick;
-+                break;
-+            case BattleResultUI.ResultState.EXPAndAPTick:
-             {
--                case BattleResultUI.ResultState.Start:
--                    FF9Sfx.FF9SFX_PlayLoop(105);
--                    this.currentState = BattleResultUI.ResultState.EXPAndAPTick;
--                    break;
--                case BattleResultUI.ResultState.EXPAndAPTick:
-+                FF9Sfx.FF9SFX_StopLoop(105);
-+                this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
-+                for (Int32 i = 0; i < this.expValue.Length; i++)
-                 {
--                    FF9Sfx.FF9SFX_StopLoop(105);
--                    this.currentState = BattleResultUI.ResultState.EndEXPAndAP;
--                    for (Int32 i = 0; i < this.expValue.Length; i++)
--                    {
--                        BattleEndValue endValue = this.expValue[i];
--                        endValue.step = endValue.value;
--                    }
--                    this.UpdateExp();
--                    for (Int32 i = 0; i < this.apValue.Length; i++)
--                    {
--                        BattleEndValue endValue = this.apValue[i];
--                        endValue.step = endValue.value;
--                    }
--                    this.UpdateAp();
--                    this.DisplayEXPAndAPInfo();
--                    this.DisplayCharacterInfo();
--                    this.ApplyTweenAndFade();
--                    break;
-+                    BattleEndValue endValue = this.expValue[i];
-+                    endValue.step = endValue.value;
-                 }
--                case BattleResultUI.ResultState.EndEXPAndAP:
--                    this.ApplyTweenAndFade();
--                    break;
--                case BattleResultUI.ResultState.StartGilAndItem:
--                    if (!this.UpdateItem())
--                    {
--                        this.ItemOverflowPanelTween.TweenIn(null);
--                        this.currentState = BattleResultUI.ResultState.ItemFullDialog;
--                    }
--                    else if (this.gilValue.value == 0u)
-+                this.UpdateExp();
-+                for (Int32 i = 0; i < this.apValue.Length; i++)
-+                {
-+                    BattleEndValue endValue = this.apValue[i];
-+                    endValue.step = endValue.value;
-+                }
-+                this.UpdateAp();
-+                this.DisplayEXPAndAPInfo();
-+                this.DisplayCharacterInfo();
-+                this.ApplyTweenAndFade();
-+                break;
-+            }
-+            case BattleResultUI.ResultState.EndEXPAndAP:
-+                this.ApplyTweenAndFade();
-+                break;
-+            case BattleResultUI.ResultState.StartGilAndItem:
-+                if (!this.UpdateItem())
-+                {
-+                    this.ItemOverflowPanelTween.TweenIn(null);
-+                    this.currentState = BattleResultUI.ResultState.ItemFullDialog;
-+                }
-+                else if (this.gilValue.value == 0u)
-+                {
-+                    this.currentState = BattleResultUI.ResultState.End;
-+                }
-+                else
-+                {
-+                    FF9Sfx.FF9SFX_PlayLoop(109);
-+                    this.currentState = BattleResultUI.ResultState.GilTick;
-+                }
-+                break;
-+            case BattleResultUI.ResultState.ItemFullDialog:
-+                this.ItemOverflowPanelTween.TweenOut(delegate
-+                {
-+                    if (this.gilValue.value == 0u)
-                     {
-                         this.currentState = BattleResultUI.ResultState.End;
-                     }
-@@ -123,35 +155,20 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-                         FF9Sfx.FF9SFX_PlayLoop(109);
-                         this.currentState = BattleResultUI.ResultState.GilTick;
-                     }
--                    break;
--                case BattleResultUI.ResultState.ItemFullDialog:
--                    this.ItemOverflowPanelTween.TweenOut(delegate
--                    {
--                        if (this.gilValue.value == 0u)
--                        {
--                            this.currentState = BattleResultUI.ResultState.End;
--                        }
--                        else
--                        {
--                            FF9Sfx.FF9SFX_PlayLoop(109);
--                            this.currentState = BattleResultUI.ResultState.GilTick;
--                        }
--                    });
--                    break;
--                case BattleResultUI.ResultState.GilTick:
--                    this.currentState = BattleResultUI.ResultState.End;
--                    this.gilValue.step = this.gilValue.value;
--                    FF9Sfx.FF9SFX_StopLoop(109);
--                    this.UpdateGil();
--                    this.DisplayGilAndItemInfo();
--                    break;
--                case BattleResultUI.ResultState.End:
--                    this.currentState = BattleResultUI.ResultState.Hide;
--                    this.Hide(null);
--                    break;
--            }
-+                });
-+                break;
-+            case BattleResultUI.ResultState.GilTick:
-+                this.currentState = BattleResultUI.ResultState.End;
-+                this.gilValue.step = this.gilValue.value;
-+                FF9Sfx.FF9SFX_StopLoop(109);
-+                this.UpdateGil();
-+                this.DisplayGilAndItemInfo();
-+                break;
-+            case BattleResultUI.ResultState.End:
-+                this.currentState = BattleResultUI.ResultState.Hide;
-+                this.Hide(null);
-+                break;
-         }
--        return true;
-     }
- 
-     public override void OnKeyQuit()
-@@ -174,7 +191,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-         this.EXPAndAPPhrasePanel.SetActive(false);
-         this.GilAndItemPhrasePanel.SetActive(true);
-         this.receiveGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", (this.gilValue.value - this.gilValue.current).ToString());
--        this.currentGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", Mathf.Min(FF9StateSystem.Common.FF9.party.gil, 9999999f).ToString());
-+        this.currentGilLabel.rawText = Localization.GetWithDefault("GilSymbol").Replace("%", Mathf.Min(this.NetPartyGil, 9999999f).ToString());   // [ff9mapkit netsync B5] stage 10 seam k
-         FF9UIDataTool.DisplayTextLocalize(this.infoLabelGameObject, "BattleResultInfoGilItem");
-         if (this.itemList.Count > 0)
-         {
-@@ -203,6 +220,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private void DisplayCharacterInfo()
-     {
-+        if (this.NetDisplayCharacterInfo())   // [ff9mapkit netsync B5] stage 10 seam e: valid rows only, level/exp/status from the shadows
-+            return;
-         for (Int32 i = 0; i < 4; i++)
-         {
-             PLAYER player = FF9StateSystem.Common.FF9.party.member[i];
-@@ -249,6 +268,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private void DisplayLevelup(Int32 index)
-     {
-+        if (this.NetDisplayLevelup(index))   // [ff9mapkit netsync B5] stage 10 seam g: the shadow level + the animation, never GrowLevel
-+            return;
-         PLAYER player = FF9StateSystem.Common.FF9.party.member[index];
-         ff9play.FF9Play_GrowLevel(player, player.level + 1);
-         this.totalLevelUp[index]++;
-@@ -326,6 +347,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private Boolean IsEnableDraw(PLAYER play, Int32 id)
-     {
-+        if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam f: the host's draw flag (its manifest row), never the guest's bonus
-+            return this.NetRowDraw(id);
-         return this.IsEnable(play) && (battle.btl_bonus.member_flag & 1 << id) != 0;
-     }
- 
-@@ -402,6 +425,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private void InitialInfo()
-     {
-+        if (this.NetFillReplay())   // [ff9mapkit netsync B5] stage 10 seam d: the model from the HOST's manifest (the stock step math)
-+            return;
-         this.AnalyzeBonusItem();
-         PLAYER[] party = FF9StateSystem.Common.FF9.party.member;
-         HashSet<SupportingAbilityFeature> triggeredSA = new HashSet<SupportingAbilityFeature>();
-@@ -436,21 +461,7 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-                 {
-                     BattleEndValue battleEndValue = new BattleEndValue();
-                     battleEndValue.value = individualBonus.exp;
--                    if (battleEndValue.value < (UInt64)EXPMinTick)
--                    {
--                        battleEndValue.step = 1u;
--                    }
--                    else if (battleEndValue.value < (UInt64)(EXPMinTick * EXPDefaultAdd))
--                    {
--                        battleEndValue.step = (UInt32)((battleEndValue.value + (UInt64)EXPMinTick - 1UL) / (UInt64)EXPMinTick);
--                    }
--                    else
--                    {
--                        battleEndValue.step = (UInt32)BattleResultUI.EXPDefaultAdd;
--                        UInt32 expTick = battleEndValue.value / battleEndValue.step;
--                        if (expTick > BattleResultUI.EXPTickMax)
--                            battleEndValue.step = (UInt32)((battleEndValue.value + (UInt64)BattleResultUI.EXPTickMax - 1UL) / (UInt64)BattleResultUI.EXPTickMax);
--                    }
-+                    battleEndValue.step = BattleResultUI.ExpTickStep(battleEndValue.value);   // [ff9mapkit netsync B5] stage 10: extracted (shared with the replay)
-                     battleEndValue.current = 0u;
-                     this.expValue[i] = battleEndValue;
-                 }
-@@ -465,16 +476,35 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-             }
-         }
-         this.gilValue.value = (UInt32)this.defaultGil;
--        if (this.gilValue.value < (UInt64)BattleResultUI.GilCountTick)
--            this.gilValue.step = 1u;
--        else if ((UInt64)this.gilValue.value < (UInt64)(BattleResultUI.GilCountTick * BattleResultUI.GilDefaultAdd))
--            this.gilValue.step = (UInt32)((this.gilValue.value + (UInt64)BattleResultUI.GilCountTick - 1UL) / (UInt64)BattleResultUI.GilCountTick);
--        else
--            this.gilValue.step = (UInt32)BattleResultUI.GilDefaultAdd;
-+        this.gilValue.step = BattleResultUI.GilTickStep(this.gilValue.value);   // [ff9mapkit netsync B5] stage 10: extracted (shared with the replay)
-         this.gilValue.current = 0u;
-         this.PostProcessItems();
-     }
- 
-+    // [ff9mapkit netsync B5] stage 10: InitialInfo's two tick-step formulas, extracted verbatim so the guest's replay
-+    // (BattleResultUI.Net.cs NetFillReplay) ticks the HOST's exp and gil at exactly the stock pace.
-+    private static UInt32 ExpTickStep(UInt32 value)
-+    {
-+        if (value < (UInt64)EXPMinTick)
-+            return 1u;
-+        if (value < (UInt64)(EXPMinTick * EXPDefaultAdd))
-+            return (UInt32)((value + (UInt64)EXPMinTick - 1UL) / (UInt64)EXPMinTick);
-+        UInt32 step = (UInt32)BattleResultUI.EXPDefaultAdd;
-+        UInt32 expTick = value / step;
-+        if (expTick > BattleResultUI.EXPTickMax)
-+            step = (UInt32)((value + (UInt64)BattleResultUI.EXPTickMax - 1UL) / (UInt64)BattleResultUI.EXPTickMax);
-+        return step;
-+    }
-+
-+    private static UInt32 GilTickStep(UInt32 value)
-+    {
-+        if (value < (UInt64)BattleResultUI.GilCountTick)
-+            return 1u;
-+        if ((UInt64)value < (UInt64)(BattleResultUI.GilCountTick * BattleResultUI.GilDefaultAdd))
-+            return (UInt32)((value + (UInt64)BattleResultUI.GilCountTick - 1UL) / (UInt64)BattleResultUI.GilCountTick);
-+        return (UInt32)BattleResultUI.GilDefaultAdd;
-+    }
-+
-     public void ShutdownBattleResultUI()
-     {
-         base.StartCoroutine(this.InitialNone_delay());
-@@ -536,6 +566,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private void UpdateExp()
-     {
-+        if (this.NetUpdateExp())   // [ff9mapkit netsync B5] stage 10 seam h: the same math on the shadows (capped, then forced, to levelAfter)
-+            return;
-         this.expEndTick = true;
-         for (Int32 i = 0; i < 4; i++)
-         {
-@@ -594,6 +626,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private void AddAp(Int32 id, UInt32 ap)
-     {
-+        if (this.NetAddAp(id, ap))   // [ff9mapkit netsync B5] stage 10 seam i: apValue only; the host's scheduled learns fire, pa[] untouched
-+            return;
-         PLAYER player = FF9StateSystem.Common.FF9.party.member[id];
-         if (ap == 0u || player == null || !ff9abil.FF9Abil_HasAp(player))
-             return;
-@@ -638,7 +672,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-         this.isAbilityLearnSoundPlayed = true;
-         this.abilityLearned[id].Add(abilId);
-         this.NetHostNoteLearned(id, abilId);   // [ff9mapkit netsync B5] stage 9: the harness's learn receipt (host-only)
--        BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
-+        if (!this.NetReplayLearned(id, abilId))   // [ff9mapkit netsync B5] stage 10 seam j: a replay records the learn, never the achievement
-+            BattleAchievement.UpdateAbilitiesAchievement(abilId, true);
-     }
- 
-     private void DisplayApWin()
-@@ -692,12 +727,12 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-             {
-                 keepUpdate = false;
-                 this.gilValue.current += gilAdd;
--                if (9999999u < FF9StateSystem.Common.FF9.party.gil + gilAdd)
-+                if (9999999u < this.NetPartyGil + gilAdd)   // [ff9mapkit netsync B5] stage 10 seam k: party.gil, shadowed in a replay
-                 {
--                    gilAdd = 9999999u - FF9StateSystem.Common.FF9.party.gil;
-+                    gilAdd = 9999999u - this.NetPartyGil;
-                     this.gilValue.current = this.gilValue.value;
-                 }
--                FF9StateSystem.Common.FF9.party.gil += gilAdd;
-+                this.NetPartyGil += gilAdd;
-             }
-         }
-         if (keepUpdate)
-@@ -709,6 +744,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
- 
-     private Boolean UpdateItem()
-     {
-+        if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam l: no FF9Item_Add, no MiniGame_SetCard -- the HOST's overflow answers
-+            return this.NetUpdateItem();
-         Boolean gainedItem = false;
-         for (Int32 i = 0; i < this.itemList.Count; i++)
-         {
-@@ -757,6 +794,8 @@ public partial class BattleResultUI : UIScene   // [ff9mapkit netsync B5] stage
-         {
-             this.isLevelUpSoundPlayed = false;
-             this.isAbilityLearnSoundPlayed = false;
-+            if (this._netReplay)   // [ff9mapkit netsync B5] stage 10 seam m: the chase driver steps the replay when the HOST's state steps
-+                this.NetFollow();
-             BattleResultUI.ResultState resultState = this.currentState;
-             if (resultState == BattleResultUI.ResultState.GilTick)
-             {
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index 8a9dc26..543e4f1 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs

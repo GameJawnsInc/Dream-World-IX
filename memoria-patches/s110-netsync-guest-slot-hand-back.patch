@@ -1,138 +1,3 @@
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 543e4f1..04d79a0 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -123,6 +123,11 @@ namespace Memoria.Harness
-         // on|off|local` and the quit-guard op `netsync endbench quit on|off` join, and NetSyncEnd.SelfTest gains its `replay`
-         // section. A driver checks for
-         // `netsync.battle.end.replay` -- absent = an engine whose guest holds black through the host's reward screen.
-+        // [ff9mapkit netsync B4] stage 11 (the guest-slot hand-back, BTL-1), also additive under 5: `netsync.battle.host` gains
-+        // `handback` (see AppendHandback), and the selftest verb `netsync bench` gains two named ops -- `bench lapse
-+        // <ms>|hold|end` (the selftest guest STALL) and `bench handback 1|0` (the calibration lever); no new sub-verb. A driver
-+        // checks for `netsync.battle.host.handback` -- absent = an engine whose host never hands a captured guest slot back
-+        // (and which reads `bench lapse` as `bench 1`).
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -1045,6 +1050,39 @@ namespace Memoria.Harness
-                         case "bench":
-                             if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
-                                 throw new InvalidOperationException("netsync bench: needs the selftest role (netsync selftest 1)");
-+                            {
-+                                // [ff9mapkit netsync B4] stage 11 -- two NAMED ops under `bench` (no new sub-verb; any other argument
-+                                // keeps `bench <1|0>`, the field-gate bench, exactly as before):
-+                                //   `bench lapse <1-600000 ms>|hold|end`  THE SELFTEST STALL: the own battle's loopback guest sends no
-+                                //       control frame (ParseControl(null), a stale socket's call), so its GuestSlots fall back to the
-+                                //       host's local menu after ~2.5 s; at the end the hand-back is due (`end`/`0` ends it now);
-+                                //   `bench handback 1|0`  the stage's calibration lever (0 = the pre-stage host: no G6, no hand-back).
-+                                // Read back: `battle.turn.slot`, `battle.hud.group|panel`, `netsync.battle.host.ready_mask` and
-+                                // `netsync.battle.host.handback`. Both are released on disarm/fault/reset.
-+                                // CAUTION: an engine before stage 11 parses `bench lapse`/`bench handback` as `bench 1` (the field-gate
-+                                // bench ON): probe `netsync.battle.host.handback` first -- absent = do not send them.
-+                                String bnop = s.Args.Length > 1 ? s.Args[1].ToLowerInvariant() : "";
-+                                if (bnop == "lapse")
-+                                {
-+                                    String la = s.Args.Length > 2 ? s.Args[2].ToLowerInvariant() : "";
-+                                    Int32 lms = Arg(s, 2, Int32.MinValue);
-+                                    Boolean lhold = la == "hold", lend = la == "end" || lms == 0;
-+                                    if (s.Args.Length != 3 || (!lhold && !lend && (lms < 1 || lms > 600000)))
-+                                        throw new ArgumentOutOfRangeException("netsync bench lapse", "expected `netsync bench lapse <1-600000 ms>|hold|end`");
-+                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchLapse(lend ? 0 : lhold ? -1 : lms, out why))
-+                                        throw new InvalidOperationException(why ?? "netsync bench lapse refused");
-+                                    break;
-+                                }
-+                                if (bnop == "handback")
-+                                {
-+                                    Int32 hb = Arg(s, 2, -1);
-+                                    if (s.Args.Length != 3 || (hb != 0 && hb != 1))
-+                                        throw new ArgumentOutOfRangeException("netsync bench handback", "expected `netsync bench handback 1|0`");
-+                                    if (!Memoria.Netsync.NetSyncBattle.HarnessHandback(hb != 0, out why))
-+                                        throw new InvalidOperationException(why ?? "netsync bench handback refused");
-+                                    break;
-+                                }
-+                            }
-                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
-                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
-                             break;
-@@ -2920,7 +2958,7 @@ namespace Memoria.Harness
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[]},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -3041,6 +3079,51 @@ namespace Memoria.Harness
-             sb.Append("}");
-         }
- 
-+        // [ff9mapkit netsync B4] stage 11 -- `netsync.battle.host.handback` (the guest-slot hand-back, BTL-1; design 4.7): the HOST
-+        // side of a guest stall, MY own battle. `off` (the selftest calibration lever `netsync bench handback 0`), `held` (the
-+        // GuestSlots slot my own command window holds, as the pumps last read it -- PHASE_NORMAL only, and a hand-back clears it
-+        // the tick it fires; -1 = none / between battles), `held_ms`,
-+        // `owed` (the held slot is guest-owned again -- a hand-back is due: it fires at the command root, waits in a submenu,
-+        // and never fires under the lever), `g6_mask` (Ready bits G6 withheld in the last own-battle sample; -1 = no sample),
-+        // the monotonic `captures` / `returns` / `deferred` / `faults` (holds of a guest slot by my window / hand-backs fired /
-+        // holds whose hand-back waited / attempts that threw -- read DELTAS), `last` (the last hand-back or deferral: slot,
-+        // frame = Time.frameCount, held_ms, why = "handed back" | "deferred: ..."; null = none yet) and `lapse` (the selftest
-+        // stall `netsync bench lapse`: active, hold, left_ms -- -1 = none or hold -- count, end_frame = the frame it ended,
-+        // -1 = not yet). A hand-back's latency is `last.frame - lapse.end_frame`.
-+        private static void AppendHandback(StringBuilder sb)
-+        {
-+            sb.Append("\"handback\":{");
-+            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessHandbackOff); sb.Append(",");
-+            Num(sb, "held", Memoria.Netsync.NetSyncBattle.HarnessHeldSlot); sb.Append(",");
-+            Num(sb, "held_ms", Memoria.Netsync.NetSyncBattle.HarnessHeldMs); sb.Append(",");
-+            Bool(sb, "owed", Memoria.Netsync.NetSyncBattle.HarnessHandbackOwed); sb.Append(",");
-+            Num(sb, "g6_mask", Memoria.Netsync.NetSyncBattle.HarnessG6Mask); sb.Append(",");
-+            Num(sb, "captures", Memoria.Netsync.NetSyncBattle.HarnessHandbackCaptures); sb.Append(",");
-+            Num(sb, "returns", Memoria.Netsync.NetSyncBattle.HarnessHandbackReturns); sb.Append(",");
-+            Num(sb, "deferred", Memoria.Netsync.NetSyncBattle.HarnessHandbackDeferred); sb.Append(",");
-+            Num(sb, "faults", Memoria.Netsync.NetSyncBattle.HarnessHandbackFaults); sb.Append(",");
-+            if (Memoria.Netsync.NetSyncBattle.HarnessLastHandbackSlot < 0)
-+            {
-+                sb.Append("\"last\":null,");
-+            }
-+            else
-+            {
-+                sb.Append("\"last\":{");
-+                Num(sb, "slot", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackSlot); sb.Append(",");
-+                Num(sb, "frame", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackFrame); sb.Append(",");
-+                Num(sb, "held_ms", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackHeldMs); sb.Append(",");
-+                Str(sb, "why", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackWhy);
-+                sb.Append("},");
-+            }
-+            sb.Append("\"lapse\":{");
-+            Bool(sb, "active", Memoria.Netsync.NetSyncBattle.HarnessLapseActive); sb.Append(",");
-+            Bool(sb, "hold", Memoria.Netsync.NetSyncBattle.HarnessLapseHold); sb.Append(",");
-+            Num(sb, "left_ms", Memoria.Netsync.NetSyncBattle.HarnessLapseLeftMs); sb.Append(",");
-+            Num(sb, "count", Memoria.Netsync.NetSyncBattle.HarnessLapseCount); sb.Append(",");
-+            Num(sb, "end_frame", Memoria.Netsync.NetSyncBattle.HarnessLapseEndFrame);
-+            sb.Append("}}");
-+        }
-+
-         // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
-         // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
-         // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
-@@ -3103,6 +3186,7 @@ namespace Memoria.Harness
-         //     `manifest_rx` (distinct manifests stored -- monotonic; the bench seam never stores one, so a bench manifest
-         //     shows only on `peer.end.manifest`), `bench_manifest` (the `endbench manifest` preset in the template; 0 =
-         //     none) and `bench_manifest_note` (a marker that preset could not choose; null = every one).
-+        // [ff9mapkit netsync B4] stage 11 adds to `host` the guest-slot hand-back (BTL-1): `handback` (see AppendHandback).
-         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
-         private static void AppendNetsyncBattle(StringBuilder sb)
-         {
-@@ -3144,7 +3228,8 @@ namespace Memoria.Harness
-                 Num(sb, "ap_at", learned[i][2]);
-                 sb.Append("}");
-             }
--            sb.Append("]");
-+            sb.Append("],");
-+            AppendHandback(sb);                                                                      // [ff9mapkit netsync B4] stage 11
-             sb.Append("},\"peer\":{");
-             Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
-             Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
 index ccf3368..5ddf924 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
@@ -619,3 +484,138 @@ index ccf3368..5ddf924 100644
          // ============================================================================ the assist panel
          public static void DrawGUI()
          {
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index 543e4f1..04d79a0 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -123,6 +123,11 @@ namespace Memoria.Harness
+         // on|off|local` and the quit-guard op `netsync endbench quit on|off` join, and NetSyncEnd.SelfTest gains its `replay`
+         // section. A driver checks for
+         // `netsync.battle.end.replay` -- absent = an engine whose guest holds black through the host's reward screen.
++        // [ff9mapkit netsync B4] stage 11 (the guest-slot hand-back, BTL-1), also additive under 5: `netsync.battle.host` gains
++        // `handback` (see AppendHandback), and the selftest verb `netsync bench` gains two named ops -- `bench lapse
++        // <ms>|hold|end` (the selftest guest STALL) and `bench handback 1|0` (the calibration lever); no new sub-verb. A driver
++        // checks for `netsync.battle.host.handback` -- absent = an engine whose host never hands a captured guest slot back
++        // (and which reads `bench lapse` as `bench 1`).
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -1045,6 +1050,39 @@ namespace Memoria.Harness
+                         case "bench":
+                             if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
+                                 throw new InvalidOperationException("netsync bench: needs the selftest role (netsync selftest 1)");
++                            {
++                                // [ff9mapkit netsync B4] stage 11 -- two NAMED ops under `bench` (no new sub-verb; any other argument
++                                // keeps `bench <1|0>`, the field-gate bench, exactly as before):
++                                //   `bench lapse <1-600000 ms>|hold|end`  THE SELFTEST STALL: the own battle's loopback guest sends no
++                                //       control frame (ParseControl(null), a stale socket's call), so its GuestSlots fall back to the
++                                //       host's local menu after ~2.5 s; at the end the hand-back is due (`end`/`0` ends it now);
++                                //   `bench handback 1|0`  the stage's calibration lever (0 = the pre-stage host: no G6, no hand-back).
++                                // Read back: `battle.turn.slot`, `battle.hud.group|panel`, `netsync.battle.host.ready_mask` and
++                                // `netsync.battle.host.handback`. Both are released on disarm/fault/reset.
++                                // CAUTION: an engine before stage 11 parses `bench lapse`/`bench handback` as `bench 1` (the field-gate
++                                // bench ON): probe `netsync.battle.host.handback` first -- absent = do not send them.
++                                String bnop = s.Args.Length > 1 ? s.Args[1].ToLowerInvariant() : "";
++                                if (bnop == "lapse")
++                                {
++                                    String la = s.Args.Length > 2 ? s.Args[2].ToLowerInvariant() : "";
++                                    Int32 lms = Arg(s, 2, Int32.MinValue);
++                                    Boolean lhold = la == "hold", lend = la == "end" || lms == 0;
++                                    if (s.Args.Length != 3 || (!lhold && !lend && (lms < 1 || lms > 600000)))
++                                        throw new ArgumentOutOfRangeException("netsync bench lapse", "expected `netsync bench lapse <1-600000 ms>|hold|end`");
++                                    if (!Memoria.Netsync.NetSyncBattle.HarnessBenchLapse(lend ? 0 : lhold ? -1 : lms, out why))
++                                        throw new InvalidOperationException(why ?? "netsync bench lapse refused");
++                                    break;
++                                }
++                                if (bnop == "handback")
++                                {
++                                    Int32 hb = Arg(s, 2, -1);
++                                    if (s.Args.Length != 3 || (hb != 0 && hb != 1))
++                                        throw new ArgumentOutOfRangeException("netsync bench handback", "expected `netsync bench handback 1|0`");
++                                    if (!Memoria.Netsync.NetSyncBattle.HarnessHandback(hb != 0, out why))
++                                        throw new InvalidOperationException(why ?? "netsync bench handback refused");
++                                    break;
++                                }
++                            }
+                             Memoria.Netsync.NetSyncField.BenchGates = Arg(s, 1, 1) != 0;
+                             Memoria.Prime.Log.Message("[NetSync] field-gate bench " + (Memoria.Netsync.NetSyncField.BenchGates ? "ON" : "OFF") + " (harness)");
+                             break;
+@@ -2920,7 +2958,7 @@ namespace Memoria.Harness
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[]},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"wire\":-1,\"epoch\":-1,\"head_seq\":-1,\"last_seen\":-1,\"gaps\":0,\"heartbeat\":-1,\"host_stalled\":false,\"host_flags\":-1,\"host_open\":[],\"cursor\":-1,\"key_ignored\":0,\"host_frozen\":false,\"host_menu\":false,\"host_battle\":false,\"key_tick\":-1,\"key_hold\":false,\"key_reader\":-1,\"keys\":[],\"key_served\":0,\"key_expired\":0,\"key_gaveup\":0,\"key_taps\":0,\"tap_record\":false,\"tape\":0,\"replay_left\":0,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false},\"battle\":{\"host\":{\"gates_off\":false,\"guest_slots\":0,\"cmd_phase\":false,\"caps\":-1,\"ready_mask\":-1,\"cmd_refused\":0,\"cmd_dropped\":0,\"cmd_queued\":0,\"refused_why\":null,\"dropped_why\":null,\"roster_lag\":-1,\"loop_cmds\":0,\"end\":null,\"end_trail\":[],\"end_edges\":0,\"end_changes\":0,\"end_mode\":null,\"end_cmd\":null,\"manifest\":null,\"manifest_bytes\":0,\"manifest_captures\":0,\"manifest_skipped\":0,\"manifest_why\":null,\"manifest_mode\":null,\"overflow\":false,\"learned\":[],\"handback\":{\"off\":false,\"held\":-1,\"held_ms\":-1,\"owed\":false,\"g6_mask\":-1,\"captures\":0,\"returns\":0,\"deferred\":0,\"faults\":0,\"last\":null,\"lapse\":{\"active\":false,\"hold\":false,\"left_ms\":-1,\"count\":0,\"end_frame\":-1}}},\"peer\":{\"live\":false,\"seq\":-1,\"nonce\":-1,\"caps\":-1,\"ready_mask\":-1,\"end\":null,\"end_trail\":[],\"trailer_bad\":0,\"trailer_skipped\":0,\"trailer_why\":null,\"manifest_bad\":0,\"manifest_bad_why\":null,\"manifest_nonce\":-1,\"manifest_rx\":0,\"bench_manifest\":0,\"bench_manifest_note\":null},\"menu\":{\"roster_slots\":[],\"r9_refused\":0,\"r9_total\":0,\"r9_cmd\":-1,\"r9_site\":null,\"guest_owned\":0,\"contained\":false,\"containment_off\":false,\"captures\":0,\"capture_refused\":0,\"capture_why\":null,\"capture_off\":false,\"outbox\":0,\"bench_open\":0,\"side_refused\":0,\"side_why\":null,\"captured\":null,\"mirrored\":[],\"roster_src\":null,\"roster_sig\":null,\"roster_gen\":0,\"roster_painted\":0,\"content_off\":0,\"content_hits\":{\"command\":0,\"grey\":0,\"ability\":0,\"bag\":0,\"count\":0,\"cast\":0,\"refresh\":0},\"content_faults\":0,\"content_why\":null,\"mute_held\":false,\"roster\":null,\"bench_roster\":null,\"stock_owns\":false,\"why\":null,\"knob\":-1,\"knob_bench\":-1,\"assist_slot\":-1,\"stranded\":[],\"pending\":null,\"pending_mask\":0,\"refused\":0,\"sent\":0,\"mirror\":{\"serving\":false,\"open\":0,\"fed\":0,\"accepted\":0,\"obsolete\":0,\"closed\":0,\"no_roster\":0,\"faulted\":false,\"fault_why\":null},\"feed\":null},\"end\":{\"injected\":false,\"held\":false,\"kind\":-1,\"kind_name\":null,\"action\":null,\"inject_phase\":-1,\"inject_seq\":-1,\"inject_ms\":-1,\"r8_hits\":0,\"r8_first_ms\":-1,\"w1_armed\":false,\"watchdog\":null,\"blocker\":null,\"why\":null,\"faulted\":false,\"hud_reasserts\":0,\"guest_mode\":null,\"ach_held\":0,\"ach_enemy_no\":-1,\"music\":-1,\"btl_flag\":-1,\"exit_mode\":null,\"end_leave\":{\"trigger\":null,\"latched_ms\":-1,\"tries\":0,\"deferred\":0,\"requested\":false,\"request_ms\":-1,\"why\":null,\"settled\":false,\"via\":null,\"stamp\":-1,\"stamp_host\":-1,\"stamped\":-1,\"stamped_was\":-1,\"music_shut\":false,\"music_why\":null,\"wipe_lifted\":false},\"declined\":{\"count\":0,\"nonce\":-1,\"why\":null},\"replay\":{\"mode\":null,\"armed\":false,\"pending\":false,\"opened\":false,\"live\":false,\"closed\":false,\"aborted\":false,\"abort_why\":null,\"refused\":false,\"verdict\":-1,\"why\":null,\"row_mask\":0,\"seated_mask\":0,\"manifest_rows\":0,\"host_state_at_arm\":-1,\"bench\":false,\"arm_ms\":-1,\"open_ms\":-1,\"close_ms\":-1,\"exit_waited\":false,\"exit_wait_ms\":-1,\"screen\":null,\"fp\":null}}}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+@@ -3041,6 +3079,51 @@ namespace Memoria.Harness
+             sb.Append("}");
+         }
+ 
++        // [ff9mapkit netsync B4] stage 11 -- `netsync.battle.host.handback` (the guest-slot hand-back, BTL-1; design 4.7): the HOST
++        // side of a guest stall, MY own battle. `off` (the selftest calibration lever `netsync bench handback 0`), `held` (the
++        // GuestSlots slot my own command window holds, as the pumps last read it -- PHASE_NORMAL only, and a hand-back clears it
++        // the tick it fires; -1 = none / between battles), `held_ms`,
++        // `owed` (the held slot is guest-owned again -- a hand-back is due: it fires at the command root, waits in a submenu,
++        // and never fires under the lever), `g6_mask` (Ready bits G6 withheld in the last own-battle sample; -1 = no sample),
++        // the monotonic `captures` / `returns` / `deferred` / `faults` (holds of a guest slot by my window / hand-backs fired /
++        // holds whose hand-back waited / attempts that threw -- read DELTAS), `last` (the last hand-back or deferral: slot,
++        // frame = Time.frameCount, held_ms, why = "handed back" | "deferred: ..."; null = none yet) and `lapse` (the selftest
++        // stall `netsync bench lapse`: active, hold, left_ms -- -1 = none or hold -- count, end_frame = the frame it ended,
++        // -1 = not yet). A hand-back's latency is `last.frame - lapse.end_frame`.
++        private static void AppendHandback(StringBuilder sb)
++        {
++            sb.Append("\"handback\":{");
++            Bool(sb, "off", Memoria.Netsync.NetSyncBattle.HarnessHandbackOff); sb.Append(",");
++            Num(sb, "held", Memoria.Netsync.NetSyncBattle.HarnessHeldSlot); sb.Append(",");
++            Num(sb, "held_ms", Memoria.Netsync.NetSyncBattle.HarnessHeldMs); sb.Append(",");
++            Bool(sb, "owed", Memoria.Netsync.NetSyncBattle.HarnessHandbackOwed); sb.Append(",");
++            Num(sb, "g6_mask", Memoria.Netsync.NetSyncBattle.HarnessG6Mask); sb.Append(",");
++            Num(sb, "captures", Memoria.Netsync.NetSyncBattle.HarnessHandbackCaptures); sb.Append(",");
++            Num(sb, "returns", Memoria.Netsync.NetSyncBattle.HarnessHandbackReturns); sb.Append(",");
++            Num(sb, "deferred", Memoria.Netsync.NetSyncBattle.HarnessHandbackDeferred); sb.Append(",");
++            Num(sb, "faults", Memoria.Netsync.NetSyncBattle.HarnessHandbackFaults); sb.Append(",");
++            if (Memoria.Netsync.NetSyncBattle.HarnessLastHandbackSlot < 0)
++            {
++                sb.Append("\"last\":null,");
++            }
++            else
++            {
++                sb.Append("\"last\":{");
++                Num(sb, "slot", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackSlot); sb.Append(",");
++                Num(sb, "frame", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackFrame); sb.Append(",");
++                Num(sb, "held_ms", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackHeldMs); sb.Append(",");
++                Str(sb, "why", Memoria.Netsync.NetSyncBattle.HarnessLastHandbackWhy);
++                sb.Append("},");
++            }
++            sb.Append("\"lapse\":{");
++            Bool(sb, "active", Memoria.Netsync.NetSyncBattle.HarnessLapseActive); sb.Append(",");
++            Bool(sb, "hold", Memoria.Netsync.NetSyncBattle.HarnessLapseHold); sb.Append(",");
++            Num(sb, "left_ms", Memoria.Netsync.NetSyncBattle.HarnessLapseLeftMs); sb.Append(",");
++            Num(sb, "count", Memoria.Netsync.NetSyncBattle.HarnessLapseCount); sb.Append(",");
++            Num(sb, "end_frame", Memoria.Netsync.NetSyncBattle.HarnessLapseEndFrame);
++            sb.Append("}}");
++        }
++
+         // [ff9mapkit netsync B4] stage 1 -- `netsync.battle`, additive under protocol 5 (an engine without it publishes
+         // no key: read absence as "this engine has no command-phase gates", never as "nothing there"). The B4/B5 arc
+         // grows it (studies/battle-coop/B4-B5-DESIGN.md section 6.4); stage 1 publishes:
+@@ -3103,6 +3186,7 @@ namespace Memoria.Harness
+         //     `manifest_rx` (distinct manifests stored -- monotonic; the bench seam never stores one, so a bench manifest
+         //     shows only on `peer.end.manifest`), `bench_manifest` (the `endbench manifest` preset in the template; 0 =
+         //     none) and `bench_manifest_note` (a marker that preset could not choose; null = every one).
++        // [ff9mapkit netsync B4] stage 11 adds to `host` the guest-slot hand-back (BTL-1): `handback` (see AppendHandback).
+         // AppendNetsync's catch line carries the same keys at their sentinels, inside its SECOND literal.
+         private static void AppendNetsyncBattle(StringBuilder sb)
+         {
+@@ -3144,7 +3228,8 @@ namespace Memoria.Harness
+                 Num(sb, "ap_at", learned[i][2]);
+                 sb.Append("}");
+             }
+-            sb.Append("]");
++            sb.Append("],");
++            AppendHandback(sb);                                                                      // [ff9mapkit netsync B4] stage 11
+             sb.Append("},\"peer\":{");
+             Bool(sb, "live", Memoria.Netsync.NetSyncBattle.HarnessPeerLive); sb.Append(",");
+             Num(sb, "seq", Memoria.Netsync.NetSyncBattle.HarnessPeerSeq); sb.Append(",");

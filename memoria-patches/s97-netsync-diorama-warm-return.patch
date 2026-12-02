@@ -1,264 +1,3 @@
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 0fc23c7..1a08931 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -637,11 +637,13 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
-         if (this.gMode == 1 && this.sEventContext1.inited == 1 && this.sEventContext1.lastmap == this._ff9.fldMapNo || this.gMode == 3 && this.sEventContext1.inited == 3 && this.sEventContext1.lastmap == this._ff9.wldMapNo || this._ff9Sys.prevMode == 9 && this.sEventContext1.inited != 0)
-         {
-             this.sEventContext0.copy(this.sEventContext1);
--            this.Request(this.FindObjByUID(0), 0, 10, false);
-+            Boolean reinitCalled = this.Request(this.FindObjByUID(0), 0, 10, false); // [ff9mapkit netsync F3.3] kept: false = no Main_Reinit call, nothing will un-suspend the field
-             this.EnterBattleEnd();
-+            Memoria.Netsync.NetSyncDiorama.NoteFieldEventsStart(this.gMode, true, reinitCalled); // a co-op diorama return resumed in place (Main_Reinit) -- a static no-op unless one is in flight [ff9mapkit netsync F3.3]
-         }
-         else
-         {
-+            Memoria.Netsync.NetSyncDiorama.NoteFieldEventsStart(this.gMode, false, false); // ...or re-entered cold (Main_Init) [ff9mapkit netsync F3.3]
-             if (this.gMode != 2 && this.gMode != 4)
-             {
-                 Int32 scCounterSvr = this.eBin.getVarManually(EBin.SC_COUNTER_SVR);
-diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index b824daf..8dfbd6d 100644
---- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-+++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -55,6 +55,9 @@ namespace Memoria.Harness
-         // `windows[]`, `inbox`, `host_settled_ms`, `orphan_closes`, `chip`, and the verbs `lock`/`hostscene`
-         // (alias `l1`)/`stale`/`unlock`/`click`/`drag`; `advance`/`choice`/`unmatched` now feed the guest's
-         // inbox (they need `lock 1`). A driver checks `dialogue` before asserting on the new keys.
-+        // [ff9mapkit netsync F3.3] DIO-1, also additive under 5: `netsync.diorama` (the warm/cold battle-return
-+        // observables) and the verbs `dioboot`/`dioleave` (the ~ menu's diorama Boot/Leave). A driver checks for the
-+        // `diorama` key -- absent = an engine without the warm return -- before using either.
-         public const Int32 ProtocolVersion = 5;
- 
-         // ---- arming ----------------------------------------------------------------------------
-@@ -318,6 +321,8 @@ namespace Memoria.Harness
-             try
-             {
-                 PollArm();
-+                if (_dioramaByHarness)
-+                    ServiceHarnessDiorama();    // [ff9mapkit netsync F3.3] armed or not: a deferred release must finish
-                 if (!Active)
-                     return;
-                 // RETRY THE SANDBOX until it takes. The arm transition can land before
-@@ -967,6 +972,10 @@ namespace Memoria.Harness
-                         case "selftest":
-                             if (!Memoria.Netsync.NetSyncClient.HarnessSelfTest(Arg(s, 1, 1) != 0, out why))
-                                 throw new InvalidOperationException(why ?? "netsync selftest refused");
-+                            // [ff9mapkit netsync F3.3] an explicit role call supersedes a release still waiting on an
-+                            // earlier diorama's teardown (it must not yank the role from this run later); the
-+                            // diorama itself stays ours, so the next release still Leaves it.
-+                            _dioramaReleasePending = false;
-                             break;
-                         case "bench":
-                             if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
-@@ -1061,8 +1070,45 @@ namespace Memoria.Harness
-                                 throw new InvalidOperationException(why ?? "netsync talk refused");
-                             break;
-                         }
-+                        case "dioboot":
-+                        {
-+                            // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's diorama "Boot" button (IMGUI -- no injected input
-+                            // reaches it), so the warm-return proof runs unattended: `dioboot <scene> [pattern]` from a
-+                            // free-standing field -> `netsync.diorama.boot` reads warm|cold. Selftest role only (the
-+                            // sanctioned bench; a live guest's dioramas belong to the watcher). Additive -- protocol stays 5.
-+                            if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
-+                                throw new InvalidOperationException("netsync dioboot: needs the selftest role (netsync selftest 1)");
-+                            if (Memoria.Netsync.NetSyncDiorama.Booted)
-+                                throw new InvalidOperationException("netsync dioboot: a diorama is already booted");
-+                            // ...a LIVE field: the watcher's own onField gate (fieldmap set), so a dioboot can never land in
-+                            // a return's pre-init frame, where the old map is destroyed and the next init has not run.
-+                            if (!Try(() => PersistenSingleton<EventEngine>.Instance.gMode == 1 && SceneDirector.IsFieldScene()
-+                                           && PersistenSingleton<EventEngine>.Instance.fieldmap != null, false))
-+                                throw new InvalidOperationException("netsync dioboot: boots from a live field only (the ~ menu offers it nowhere else)");
-+                            Int32 dioScene = Arg(s, 1, -1);
-+                            if (dioScene < 0 || !Try(() => FF9StateSystem.Battle.mapName.ContainsKey(dioScene), false))
-+                                throw new ArgumentOutOfRangeException("netsync dioboot", "needs a battle scene id registered on this install");
-+                            Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
-+                            if (!Memoria.Netsync.NetSyncDiorama.Booted)
-+                                throw new InvalidOperationException("netsync dioboot: refused (Memoria.log names why: [NetSync] diorama boot REFUSED)");
-+                            _dioramaByHarness = true;
-+                            break;
-+                        }
-+                        case "dioleave":
-+                        {
-+                            // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's "Leave diorama" -- request-only, teardown on arrival;
-+                            // `netsync.diorama.returns` bumps when the field's StartEvents reports its branch.
-+                            if (!Memoria.Netsync.NetSyncDiorama.Booted)
-+                                throw new InvalidOperationException("netsync dioleave: no diorama is booted");
-+                            Memoria.Netsync.NetSyncDiorama.Leave();
-+                            if (!Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)
-+                                throw new InvalidOperationException("netsync dioleave: deferred -- a scene fade is in flight; retry");
-+                            // _dioramaByHarness STAYS set until the teardown lands (ServiceHarnessDiorama clears it once
-+                            // Booted reads false): a Leave the swirl overwrites must still be retried by a later release.
-+                            break;
-+                        }
-                         default:
--                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk)");
-+                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave)");
-                     }
-                     Block(2);
-                     break;
-@@ -1079,8 +1125,37 @@ namespace Memoria.Harness
-         // [ff9mapkit netsync F3.2] a bench dialogue lock swallowing their Confirm (HarnessSelfTest(false)
-         // clears the lock + link-dead levers too). A session the harness did NOT force (a human's own
-         // ini-configured selftest) is left alone.
-+        private static Boolean _dioramaByHarness;   // [ff9mapkit netsync F3.3] `netsync dioboot` booted the live diorama
-+        // [ff9mapkit netsync F3.3] a release found the harness diorama still up: the role release waits for its teardown
-+        private static Boolean _dioramaReleasePending;
-+        private static Int32 _dioramaRetryTick = Environment.TickCount - 3600000;   // TICK-BASELINE LAW: a real tick, never 0
-         private static void ReleaseNetsyncOverride()
-         {
-+            try
-+            {
-+                // [ff9mapkit netsync F3.3] DIO-1: a diorama THIS harness booted is a leak too -- request its exit
-+                // (teardown lands on arrival). A human's own ~ menu diorama is left alone.
-+                // Leave is REQUEST-ONLY (deferred mid-fade; overwritten by the swirl's own Replace in SwirlScene's
-+                // idle window), and releasing the role here would switch off the watcher fences that could still
-+                // end it -- stranding a BattleMapDebug nobody owns. So the role stays until Booted reads false:
-+                // ServiceHarnessDiorama retries the Leave each second and releases the role on the teardown.
-+                if (_dioramaByHarness && Memoria.Netsync.NetSyncDiorama.Booted)
-+                {
-+                    if (!Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)   // a `dioleave` already in flight is not re-issued
-+                        Memoria.Netsync.NetSyncDiorama.Leave();
-+                    _dioramaRetryTick = Environment.TickCount;
-+                    if (!_dioramaReleasePending)
-+                        Memoria.Prime.Log.Message("[ff9mk harness] release: the harness diorama is still up -- the selftest role is held until it tears down");
-+                    _dioramaReleasePending = true;
-+                    return;
-+                }
-+                _dioramaByHarness = false;
-+                _dioramaReleasePending = false;
-+            }
-+            catch (Exception err)
-+            {
-+                Memoria.Prime.Log.Message("[ff9mk harness] diorama release failed: " + err.Message);
-+            }
-             try
-             {
-                 String why;
-@@ -1092,6 +1167,40 @@ namespace Memoria.Harness
-             }
-         }
- 
-+        // [ff9mapkit netsync F3.3] DIO-1 -- per frame, armed or not (one Boolean read unless the harness booted a
-+        // diorama). Forgets the diorama once its teardown lands (so a human's later ~ diorama is never taken for
-+        // ours), finishes a deferred release, and until then re-requests the Leave once a second (Leave itself
-+        // defers mid-fade; LeaveRequestedRecently keeps an in-flight one from being re-issued). Never throws.
-+        private static void ServiceHarnessDiorama()
-+        {
-+            try
-+            {
-+                if (!Memoria.Netsync.NetSyncDiorama.Booted)
-+                {
-+                    _dioramaByHarness = false;
-+                    if (_dioramaReleasePending)
-+                    {
-+                        _dioramaReleasePending = false;
-+                        String why;
-+                        Memoria.Netsync.NetSyncClient.HarnessSelfTest(false, out why);
-+                        Memoria.Prime.Log.Message("[ff9mk harness] the harness diorama tore down -- the deferred selftest release ran");
-+                    }
-+                    return;
-+                }
-+                if (_dioramaReleasePending && Environment.TickCount - _dioramaRetryTick >= 1000
-+                    && !Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)
-+                {
-+                    _dioramaRetryTick = Environment.TickCount;
-+                    Memoria.Netsync.NetSyncDiorama.Leave();
-+                }
-+            }
-+            catch (Exception err)
-+            {
-+                _dioramaReleasePending = false;             // one line, not one per frame
-+                Memoria.Prime.Log.Message("[ff9mk harness] diorama release service failed: " + err.Message);
-+            }
-+        }
-+
-         /// <summary>Close the game the way the game closes itself.</summary>
-         /// <remarks>
-         /// ⚠ `Application.Quit()` DOES NOT QUIT THIS GAME. `UIKeyTrigger.OnApplicationQuit` calls
-@@ -2319,16 +2428,46 @@ namespace Memoria.Harness
-                 sb.Append("]},");
-                 Num(sb, "host_settled_ms", Memoria.Netsync.NetSyncClient.HarnessHostSettledMs); sb.Append(",");
-                 Num(sb, "orphan_closes", Memoria.Netsync.NetSyncClient.HarnessOrphanCloses); sb.Append(",");
--                Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip);
-+                Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip); sb.Append(",");
-+                AppendDiorama(sb);
-             }
-             catch (Exception)
-             {
--                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null}");
-+                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
-                 return;
-             }
-             outer.Append("\"netsync\":{").Append(sb).Append("}");
-         }
- 
-+        // [ff9mapkit netsync F3.3] DIO-1 -- `netsync.diorama`, additive under protocol 5 (an engine without it publishes
-+        // no key: read absence as "cannot", never as "cold"). `boot` = the last boot's return decision (warm = the
-+        // stock battle-return slot was primed; `boot_why` = the cold reason), `boot_x`/`boot_z` = the controlled
-+        // actor at a WARM boot (PosObj.pos -- the same source as `player.x/z`), `primed` = our copy still sits in
-+        // the slot, `returns` counts diorama returns this process and `last_return` is the branch the return's
-+        // StartEvents REPORTED (warm = Main_Reinit called, cold = Main_Init, reinit-missing = the reinit branch ran
-+        // with NO Main_Reinit call -- a frozen field). `returns` bumps at StartEvents, before the actors are placed:
-+        // compare positions only once `player.control` is back. `resuming` = a battle-return bracket is open on the
-+        // live field right now (Main_Reinit still running / objects suspended) -- a warm proof asserts it false
-+        // once control is back, so a frozen field cannot pass on position alone. AppendNetsync's catch line
-+        // carries the same keys at their sentinels, inside its SECOND literal (test_harness_netsync.py reads that
-+        // line as exactly two literals around NetsyncF3Retired).
-+        private static void AppendDiorama(StringBuilder sb)
-+        {
-+            sb.Append("\"diorama\":{");
-+            Bool(sb, "booted", Memoria.Netsync.NetSyncDiorama.Booted); sb.Append(",");
-+            Str(sb, "boot", Memoria.Netsync.NetSyncDiorama.LastBootMode); sb.Append(",");
-+            Str(sb, "boot_why", Memoria.Netsync.NetSyncDiorama.LastBootWhy); sb.Append(",");
-+            Num(sb, "boot_field", Memoria.Netsync.NetSyncDiorama.LastBootField); sb.Append(",");
-+            Num(sb, "boot_x", Memoria.Netsync.NetSyncDiorama.LastBootX); sb.Append(",");
-+            Num(sb, "boot_z", Memoria.Netsync.NetSyncDiorama.LastBootZ); sb.Append(",");
-+            Bool(sb, "primed", Memoria.Netsync.NetSyncDiorama.WarmPrimed); sb.Append(",");
-+            Num(sb, "returns", Memoria.Netsync.NetSyncDiorama.ReturnCount); sb.Append(",");
-+            Str(sb, "last_return", Memoria.Netsync.NetSyncDiorama.LastReturnMode); sb.Append(",");
-+            Num(sb, "last_return_field", Memoria.Netsync.NetSyncDiorama.LastReturnField); sb.Append(",");
-+            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming);
-+            sb.Append("}");
-+        }
-+
-         // The F3 lockstep keys a rev-5 driver may still read, pinned to "nothing" (see ProtocolVersion), plus
-         // the contract tag that tells a new driver the F3.2 keys are live.
-         private const String NetsyncF3Retired = "\"dialogue\":\"authority\",\"l1_pinned\":false,\"l1_forced_control\":false,"
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index 4c9acb8..1e3354b 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-@@ -442,6 +442,8 @@ namespace Memoria.Netsync
-         // No-op unless enabled + following + linked; selftest has no socket, so it never mirrors.
-         public static void ApplyStoryBeforeEvents()
-         {
-+            NetSyncDiorama.BeforeFieldEvents();   // [ff9mapkit netsync F3.3] DIO-1: a primed warm copy reaches StartEvents's
-+                                                  // reinit test only on the diorama's own return (one Boolean read otherwise)
-             OwnSaveReloadInFlight = false;   // F1: any field load ends the ramp's async window -- the
-                                              // autoload's own load runs through here, and a load that
-                                              // beat it to the boundary makes the flag moot either way
-@@ -919,13 +921,18 @@ namespace Memoria.Netsync
-                     // (gMode 3) has no FieldHUD to wait for and was never the crash seam -- keep its
-                     // old immediate fire. Bounded below so a FIELD that never returns control can't
-                     // wedge the ramp forever.
-+                    // [ff9mapkit netsync F3.3] DIO-1: control alone no longer means "settled" -- a WARM diorama
-+                    // return restores usercontrol=1 from its copy INSIDE StartEvents, on the very first frame,
-+                    // while Main_Reinit still runs and every object is suspended. Also wait for that bracket
-+                    // to close (a cold load never opens one, so its timing is unchanged).
-                     if (safeToLoad)
-                     {
-                         settled = e2.gMode == 3;
-                         if (!settled)
-                         {
-                             UIManager ui = PersistenSingleton<UIManager>.Instance;
--                            settled = e2.GetUserControl() && ui != null && ui.State == UIManager.UIState.FieldHUD;
-+                            settled = e2.GetUserControl() && ui != null && ui.State == UIManager.UIState.FieldHUD
-+                                      && !NetSyncDiorama.BattleReturnInFlight(e2);
-                         }
-                     }
-                 }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index 0e0d85f..314f0fe 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
@@ -834,6 +573,58 @@ index 0e0d85f..314f0fe 100644
              }
              catch (Exception ex)
              {
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+index 0fc23c7..1a08931 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+@@ -637,11 +637,13 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+         if (this.gMode == 1 && this.sEventContext1.inited == 1 && this.sEventContext1.lastmap == this._ff9.fldMapNo || this.gMode == 3 && this.sEventContext1.inited == 3 && this.sEventContext1.lastmap == this._ff9.wldMapNo || this._ff9Sys.prevMode == 9 && this.sEventContext1.inited != 0)
+         {
+             this.sEventContext0.copy(this.sEventContext1);
+-            this.Request(this.FindObjByUID(0), 0, 10, false);
++            Boolean reinitCalled = this.Request(this.FindObjByUID(0), 0, 10, false); // [ff9mapkit netsync F3.3] kept: false = no Main_Reinit call, nothing will un-suspend the field
+             this.EnterBattleEnd();
++            Memoria.Netsync.NetSyncDiorama.NoteFieldEventsStart(this.gMode, true, reinitCalled); // a co-op diorama return resumed in place (Main_Reinit) -- a static no-op unless one is in flight [ff9mapkit netsync F3.3]
+         }
+         else
+         {
++            Memoria.Netsync.NetSyncDiorama.NoteFieldEventsStart(this.gMode, false, false); // ...or re-entered cold (Main_Init) [ff9mapkit netsync F3.3]
+             if (this.gMode != 2 && this.gMode != 4)
+             {
+                 Int32 scCounterSvr = this.eBin.getVarManually(EBin.SC_COUNTER_SVR);
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index 4c9acb8..1e3354b 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -442,6 +442,8 @@ namespace Memoria.Netsync
+         // No-op unless enabled + following + linked; selftest has no socket, so it never mirrors.
+         public static void ApplyStoryBeforeEvents()
+         {
++            NetSyncDiorama.BeforeFieldEvents();   // [ff9mapkit netsync F3.3] DIO-1: a primed warm copy reaches StartEvents's
++                                                  // reinit test only on the diorama's own return (one Boolean read otherwise)
+             OwnSaveReloadInFlight = false;   // F1: any field load ends the ramp's async window -- the
+                                              // autoload's own load runs through here, and a load that
+                                              // beat it to the boundary makes the flag moot either way
+@@ -919,13 +921,18 @@ namespace Memoria.Netsync
+                     // (gMode 3) has no FieldHUD to wait for and was never the crash seam -- keep its
+                     // old immediate fire. Bounded below so a FIELD that never returns control can't
+                     // wedge the ramp forever.
++                    // [ff9mapkit netsync F3.3] DIO-1: control alone no longer means "settled" -- a WARM diorama
++                    // return restores usercontrol=1 from its copy INSIDE StartEvents, on the very first frame,
++                    // while Main_Reinit still runs and every object is suspended. Also wait for that bracket
++                    // to close (a cold load never opens one, so its timing is unchanged).
+                     if (safeToLoad)
+                     {
+                         settled = e2.gMode == 3;
+                         if (!settled)
+                         {
+                             UIManager ui = PersistenSingleton<UIManager>.Instance;
+-                            settled = e2.GetUserControl() && ui != null && ui.State == UIManager.UIState.FieldHUD;
++                            settled = e2.GetUserControl() && ui != null && ui.State == UIManager.UIState.FieldHUD
++                                      && !NetSyncDiorama.BattleReturnInFlight(e2);
+                         }
+                     }
+                 }
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
 index 69b875a..12108cd 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
@@ -861,3 +652,212 @@ index 69b875a..12108cd 100644
                  if (frame == null || !ParseSections(frame))  // the REAL decoder -> Slots + MirrorActive
                  {
                      detail = "codec round-trip failed";
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index b824daf..8dfbd6d 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -55,6 +55,9 @@ namespace Memoria.Harness
+         // `windows[]`, `inbox`, `host_settled_ms`, `orphan_closes`, `chip`, and the verbs `lock`/`hostscene`
+         // (alias `l1`)/`stale`/`unlock`/`click`/`drag`; `advance`/`choice`/`unmatched` now feed the guest's
+         // inbox (they need `lock 1`). A driver checks `dialogue` before asserting on the new keys.
++        // [ff9mapkit netsync F3.3] DIO-1, also additive under 5: `netsync.diorama` (the warm/cold battle-return
++        // observables) and the verbs `dioboot`/`dioleave` (the ~ menu's diorama Boot/Leave). A driver checks for the
++        // `diorama` key -- absent = an engine without the warm return -- before using either.
+         public const Int32 ProtocolVersion = 5;
+ 
+         // ---- arming ----------------------------------------------------------------------------
+@@ -318,6 +321,8 @@ namespace Memoria.Harness
+             try
+             {
+                 PollArm();
++                if (_dioramaByHarness)
++                    ServiceHarnessDiorama();    // [ff9mapkit netsync F3.3] armed or not: a deferred release must finish
+                 if (!Active)
+                     return;
+                 // RETRY THE SANDBOX until it takes. The arm transition can land before
+@@ -967,6 +972,10 @@ namespace Memoria.Harness
+                         case "selftest":
+                             if (!Memoria.Netsync.NetSyncClient.HarnessSelfTest(Arg(s, 1, 1) != 0, out why))
+                                 throw new InvalidOperationException(why ?? "netsync selftest refused");
++                            // [ff9mapkit netsync F3.3] an explicit role call supersedes a release still waiting on an
++                            // earlier diorama's teardown (it must not yank the role from this run later); the
++                            // diorama itself stays ours, so the next release still Leaves it.
++                            _dioramaReleasePending = false;
+                             break;
+                         case "bench":
+                             if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
+@@ -1061,8 +1070,45 @@ namespace Memoria.Harness
+                                 throw new InvalidOperationException(why ?? "netsync talk refused");
+                             break;
+                         }
++                        case "dioboot":
++                        {
++                            // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's diorama "Boot" button (IMGUI -- no injected input
++                            // reaches it), so the warm-return proof runs unattended: `dioboot <scene> [pattern]` from a
++                            // free-standing field -> `netsync.diorama.boot` reads warm|cold. Selftest role only (the
++                            // sanctioned bench; a live guest's dioramas belong to the watcher). Additive -- protocol stays 5.
++                            if (!Memoria.Netsync.NetSyncClient.IsSelfTestRole)
++                                throw new InvalidOperationException("netsync dioboot: needs the selftest role (netsync selftest 1)");
++                            if (Memoria.Netsync.NetSyncDiorama.Booted)
++                                throw new InvalidOperationException("netsync dioboot: a diorama is already booted");
++                            // ...a LIVE field: the watcher's own onField gate (fieldmap set), so a dioboot can never land in
++                            // a return's pre-init frame, where the old map is destroyed and the next init has not run.
++                            if (!Try(() => PersistenSingleton<EventEngine>.Instance.gMode == 1 && SceneDirector.IsFieldScene()
++                                           && PersistenSingleton<EventEngine>.Instance.fieldmap != null, false))
++                                throw new InvalidOperationException("netsync dioboot: boots from a live field only (the ~ menu offers it nowhere else)");
++                            Int32 dioScene = Arg(s, 1, -1);
++                            if (dioScene < 0 || !Try(() => FF9StateSystem.Battle.mapName.ContainsKey(dioScene), false))
++                                throw new ArgumentOutOfRangeException("netsync dioboot", "needs a battle scene id registered on this install");
++                            Memoria.Netsync.NetSyncDiorama.Boot(dioScene, Arg(s, 2, 0));
++                            if (!Memoria.Netsync.NetSyncDiorama.Booted)
++                                throw new InvalidOperationException("netsync dioboot: refused (Memoria.log names why: [NetSync] diorama boot REFUSED)");
++                            _dioramaByHarness = true;
++                            break;
++                        }
++                        case "dioleave":
++                        {
++                            // [ff9mapkit netsync F3.3] DIO-1: the ~ menu's "Leave diorama" -- request-only, teardown on arrival;
++                            // `netsync.diorama.returns` bumps when the field's StartEvents reports its branch.
++                            if (!Memoria.Netsync.NetSyncDiorama.Booted)
++                                throw new InvalidOperationException("netsync dioleave: no diorama is booted");
++                            Memoria.Netsync.NetSyncDiorama.Leave();
++                            if (!Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)
++                                throw new InvalidOperationException("netsync dioleave: deferred -- a scene fade is in flight; retry");
++                            // _dioramaByHarness STAYS set until the teardown lands (ServiceHarnessDiorama clears it once
++                            // Booted reads false): a Leave the swirl overwrites must still be retried by a later release.
++                            break;
++                        }
+                         default:
+-                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk)");
++                            throw new NotSupportedException("netsync: unknown sub-verb '" + sub + "' (selftest|bench|l1|hostscene|lock|stale|unlock|click|drag|advance|choice|unmatched|talk|dioboot|dioleave)");
+                     }
+                     Block(2);
+                     break;
+@@ -1079,8 +1125,37 @@ namespace Memoria.Harness
+         // [ff9mapkit netsync F3.2] a bench dialogue lock swallowing their Confirm (HarnessSelfTest(false)
+         // clears the lock + link-dead levers too). A session the harness did NOT force (a human's own
+         // ini-configured selftest) is left alone.
++        private static Boolean _dioramaByHarness;   // [ff9mapkit netsync F3.3] `netsync dioboot` booted the live diorama
++        // [ff9mapkit netsync F3.3] a release found the harness diorama still up: the role release waits for its teardown
++        private static Boolean _dioramaReleasePending;
++        private static Int32 _dioramaRetryTick = Environment.TickCount - 3600000;   // TICK-BASELINE LAW: a real tick, never 0
+         private static void ReleaseNetsyncOverride()
+         {
++            try
++            {
++                // [ff9mapkit netsync F3.3] DIO-1: a diorama THIS harness booted is a leak too -- request its exit
++                // (teardown lands on arrival). A human's own ~ menu diorama is left alone.
++                // Leave is REQUEST-ONLY (deferred mid-fade; overwritten by the swirl's own Replace in SwirlScene's
++                // idle window), and releasing the role here would switch off the watcher fences that could still
++                // end it -- stranding a BattleMapDebug nobody owns. So the role stays until Booted reads false:
++                // ServiceHarnessDiorama retries the Leave each second and releases the role on the teardown.
++                if (_dioramaByHarness && Memoria.Netsync.NetSyncDiorama.Booted)
++                {
++                    if (!Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)   // a `dioleave` already in flight is not re-issued
++                        Memoria.Netsync.NetSyncDiorama.Leave();
++                    _dioramaRetryTick = Environment.TickCount;
++                    if (!_dioramaReleasePending)
++                        Memoria.Prime.Log.Message("[ff9mk harness] release: the harness diorama is still up -- the selftest role is held until it tears down");
++                    _dioramaReleasePending = true;
++                    return;
++                }
++                _dioramaByHarness = false;
++                _dioramaReleasePending = false;
++            }
++            catch (Exception err)
++            {
++                Memoria.Prime.Log.Message("[ff9mk harness] diorama release failed: " + err.Message);
++            }
+             try
+             {
+                 String why;
+@@ -1092,6 +1167,40 @@ namespace Memoria.Harness
+             }
+         }
+ 
++        // [ff9mapkit netsync F3.3] DIO-1 -- per frame, armed or not (one Boolean read unless the harness booted a
++        // diorama). Forgets the diorama once its teardown lands (so a human's later ~ diorama is never taken for
++        // ours), finishes a deferred release, and until then re-requests the Leave once a second (Leave itself
++        // defers mid-fade; LeaveRequestedRecently keeps an in-flight one from being re-issued). Never throws.
++        private static void ServiceHarnessDiorama()
++        {
++            try
++            {
++                if (!Memoria.Netsync.NetSyncDiorama.Booted)
++                {
++                    _dioramaByHarness = false;
++                    if (_dioramaReleasePending)
++                    {
++                        _dioramaReleasePending = false;
++                        String why;
++                        Memoria.Netsync.NetSyncClient.HarnessSelfTest(false, out why);
++                        Memoria.Prime.Log.Message("[ff9mk harness] the harness diorama tore down -- the deferred selftest release ran");
++                    }
++                    return;
++                }
++                if (_dioramaReleasePending && Environment.TickCount - _dioramaRetryTick >= 1000
++                    && !Memoria.Netsync.NetSyncDiorama.LeaveRequestedRecently)
++                {
++                    _dioramaRetryTick = Environment.TickCount;
++                    Memoria.Netsync.NetSyncDiorama.Leave();
++                }
++            }
++            catch (Exception err)
++            {
++                _dioramaReleasePending = false;             // one line, not one per frame
++                Memoria.Prime.Log.Message("[ff9mk harness] diorama release service failed: " + err.Message);
++            }
++        }
++
+         /// <summary>Close the game the way the game closes itself.</summary>
+         /// <remarks>
+         /// ⚠ `Application.Quit()` DOES NOT QUIT THIS GAME. `UIKeyTrigger.OnApplicationQuit` calls
+@@ -2319,16 +2428,46 @@ namespace Memoria.Harness
+                 sb.Append("]},");
+                 Num(sb, "host_settled_ms", Memoria.Netsync.NetSyncClient.HarnessHostSettledMs); sb.Append(",");
+                 Num(sb, "orphan_closes", Memoria.Netsync.NetSyncClient.HarnessOrphanCloses); sb.Append(",");
+-                Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip);
++                Str(sb, "chip", Memoria.Netsync.NetSyncClient.HarnessDialogChip); sb.Append(",");
++                AppendDiorama(sb);
+             }
+             catch (Exception)
+             {
+-                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null}");
++                outer.Append("\"netsync\":{\"enabled\":false,\"role\":null,\"instance\":false,\"selftest\":false,\"forced\":false,\"bench\":false,\"l1\":false,\"lock\":false,\"stale\":false,\"lock_engaged\":false,\"unlocked\":false,\"suppress\":false,").Append(NetsyncF3Retired).Append(",\"windows\":[],\"inbox\":{\"count\":0,\"heads\":[]},\"host_settled_ms\":-1,\"orphan_closes\":0,\"chip\":null,\"diorama\":{\"booted\":false,\"boot\":null,\"boot_why\":null,\"boot_field\":-1,\"boot_x\":null,\"boot_z\":null,\"primed\":false,\"returns\":0,\"last_return\":null,\"last_return_field\":-1,\"resuming\":false}}");
+                 return;
+             }
+             outer.Append("\"netsync\":{").Append(sb).Append("}");
+         }
+ 
++        // [ff9mapkit netsync F3.3] DIO-1 -- `netsync.diorama`, additive under protocol 5 (an engine without it publishes
++        // no key: read absence as "cannot", never as "cold"). `boot` = the last boot's return decision (warm = the
++        // stock battle-return slot was primed; `boot_why` = the cold reason), `boot_x`/`boot_z` = the controlled
++        // actor at a WARM boot (PosObj.pos -- the same source as `player.x/z`), `primed` = our copy still sits in
++        // the slot, `returns` counts diorama returns this process and `last_return` is the branch the return's
++        // StartEvents REPORTED (warm = Main_Reinit called, cold = Main_Init, reinit-missing = the reinit branch ran
++        // with NO Main_Reinit call -- a frozen field). `returns` bumps at StartEvents, before the actors are placed:
++        // compare positions only once `player.control` is back. `resuming` = a battle-return bracket is open on the
++        // live field right now (Main_Reinit still running / objects suspended) -- a warm proof asserts it false
++        // once control is back, so a frozen field cannot pass on position alone. AppendNetsync's catch line
++        // carries the same keys at their sentinels, inside its SECOND literal (test_harness_netsync.py reads that
++        // line as exactly two literals around NetsyncF3Retired).
++        private static void AppendDiorama(StringBuilder sb)
++        {
++            sb.Append("\"diorama\":{");
++            Bool(sb, "booted", Memoria.Netsync.NetSyncDiorama.Booted); sb.Append(",");
++            Str(sb, "boot", Memoria.Netsync.NetSyncDiorama.LastBootMode); sb.Append(",");
++            Str(sb, "boot_why", Memoria.Netsync.NetSyncDiorama.LastBootWhy); sb.Append(",");
++            Num(sb, "boot_field", Memoria.Netsync.NetSyncDiorama.LastBootField); sb.Append(",");
++            Num(sb, "boot_x", Memoria.Netsync.NetSyncDiorama.LastBootX); sb.Append(",");
++            Num(sb, "boot_z", Memoria.Netsync.NetSyncDiorama.LastBootZ); sb.Append(",");
++            Bool(sb, "primed", Memoria.Netsync.NetSyncDiorama.WarmPrimed); sb.Append(",");
++            Num(sb, "returns", Memoria.Netsync.NetSyncDiorama.ReturnCount); sb.Append(",");
++            Str(sb, "last_return", Memoria.Netsync.NetSyncDiorama.LastReturnMode); sb.Append(",");
++            Num(sb, "last_return_field", Memoria.Netsync.NetSyncDiorama.LastReturnField); sb.Append(",");
++            Bool(sb, "resuming", Memoria.Netsync.NetSyncDiorama.HarnessFieldResuming);
++            sb.Append("}");
++        }
++
+         // The F3 lockstep keys a rev-5 driver may still read, pinned to "nothing" (see ProtocolVersion), plus
+         // the contract tag that tells a new driver the F3.2 keys are live.
+         private const String NetsyncF3Retired = "\"dialogue\":\"authority\",\"l1_pinned\":false,\"l1_forced_control\":false,"

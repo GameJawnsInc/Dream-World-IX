@@ -10,56 +10,127 @@ index 7671d75..5f1763c 100644
      <Compile Include="Memoria\Netsync\NetSyncVisitor.cs" />
      <Compile Include="Memoria\Netsync\NetSyncState.cs" />
      <Compile Include="Memoria\Netsync\NetSyncParty.cs" />
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-index 756cd9f..49b41f4 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
-@@ -23,7 +23,8 @@ public partial class BattleHUD : UIScene
-     public Boolean IsDoubleCast => DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId);
-     public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId);
-     public Boolean CanForceNextTurn => Configuration.Battle.Speed == 2 && UIManager.Battle.FF9BMenu_IsEnable() && !ForceNextTurn
--        && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null;
-+        && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null
-+        && !Memoria.Netsync.NetSyncDiorama.Active;   // [ff9mapkit netsync B4] stage 3: a diorama's turn is the host's to force
-     public List<Int32> ReadyQueue { get; }
-     public List<Int32> InputFinishList { get; }
-     public Int32 CurrentPlayerIndex { get; private set; }
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-index 2aba760..625926d 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
-@@ -190,6 +190,14 @@ public partial class BattleHUD : UIScene
-             FF9Sfx.FF9SFX_Play(103);
-             _currentCommandIndex = (BattleCommandMenu)go.transform.GetSiblingIndex();
-             Boolean triggerManualTrance = _isManualTrance && _currentCommandIndex == BattleCommandMenu.Change;
-+            // [ff9mapkit netsync B4] stage 3 -- manual Trance writes the caster directly (Trance = 255, AlterStatus) with no
-+            // Send* to capture. Inside a diorama it is the host's to trigger: the press falls through to the Change
-+            // command, which the capture refuses (outside the v1 scope). Design 4.3: triggerManualTrance &= !Active.
-+            if (triggerManualTrance && Memoria.Netsync.NetSyncDiorama.Active)
-+            {
-+                triggerManualTrance = false;
-+                Memoria.Netsync.NetSyncBattle.NoteSideRefused("manual Trance (NoAutoTrance)");
-+            }
-             _currentCommandId = triggerManualTrance ? BattleCommandId.None : GetCommandFromCommandIndex(_currentCommandIndex, CurrentPlayerIndex);
-             ResetSlidingButton();
-             TryMemorizeCommand();
-@@ -575,6 +583,16 @@ public partial class BattleHUD : UIScene
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
+index 556e41a..e70f7a6 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
+@@ -1643,6 +1643,15 @@ public partial class BattleHUD : UIScene
+         if (target.IsPlayer)
+             return;
  
-     private void OpenMainMenu(PLAYER singlePlayerMenu = null)
-     {
-+        // [ff9mapkit netsync B4] stage 3 -- the in-battle main menu writes party.member and the seated PLAYERs
-+        // (UpdatePlayersForMainMenu) and swaps the party afterwards: inside a diorama none of that is the guest's. One gate
-+        // here covers every way in (the AccessMenu command button, OnKeyMenu, the main-menu party swap) -- SFX 102 and
-+        // out, before any state write.
++        // [ff9mapkit netsync B4] stage 3 -- a side path that mutates without a Send*: ProcessCommand runs this BEFORE any
++        // commit, and it writes cmd[0].info.IsZeroMP on the caster. Inside a diorama the pick stays a plain Attack (the
++        // capture forwards it; the host decides its own Vivi), and nothing is written.
 +        if (Memoria.Netsync.NetSyncDiorama.Active)
 +        {
-+            FF9Sfx.FF9SFX_Play(102);
-+            Memoria.Netsync.NetSyncBattle.NoteSideRefused("the in-battle main menu (AccessMenu / OnKeyMenu)");
++            Memoria.Netsync.NetSyncBattle.NoteSideRefused("the Vivi auto-magic swap (ViviAutoAttack)");
 +            return;
 +        }
-         _usingMainMenu = true;
-         _mainMenuSinglePlayer = singlePlayerMenu;
-         _isFromPause = true;
++
+         CMD_DATA testCommand = new CMD_DATA
+         {
+             regist = caster.Data,
+@@ -1691,8 +1700,70 @@ public partial class BattleHUD : UIScene
+         }
+     }
+ 
++    // [ff9mapkit netsync B4] stage 3 -- THE CAPTURE (studies/battle-coop/B4-B5-DESIGN.md 4.3). Inside a co-op battle diorama
++    // the fight is the HOST's: a stock commit is forwarded as one v1 command frame (NetSyncBattle.ForwardStockCommand)
++    // and NEVER enqueued locally -- btl_cmd.SetCommand mutates the caster before it enqueues, and the ungated
++    // CommandEngine would re-simulate the fight on the guest's real bag. Taken at the TOP of each commit site, before any
++    // write. Forwarded = the stock bookkeeping a SendCommand does after its SetCommand (the slot is done this turn, the
++    // blink stops), so the stock SetIdle / SFX 103 flow continues unchanged; refused (outside the v1 scope, a slot with
++    // no wire unit) = SFX 102 and nothing committed, the panel stays where it was. The capture keys on
++    // NetSyncDiorama.Active (false in every real battle), plus a selftest-only calibration lever (StockCaptureOn).
++    private Boolean NetCaptureCommit(CommandDetail c, String site)
++    {
++        Int32 cmdType = -1;
++        Int32 id = 0;
++        try
++        {
++            CharacterCommand cc;
++            if (c != null && CharacterCommands.Commands.TryGetValue(c.CommandId, out cc))
++            {
++                cmdType = (Int32)cc.Type;
++                if (cc.Type == CharacterCommandType.Ability)
++                    id = (Int32)NetUnpatchedAbility(cc, c.SubId);   // UNPATCHED: the host patches per slot (SendNetCommand's validator)
++                else if (cc.Type == CharacterCommandType.Item)
++                    id = c.SubId;                                   // the item id
++            }
++        }
++        catch (Exception)
++        {
++            cmdType = -1;
++        }
++        if (c == null || !Memoria.Netsync.NetSyncBattle.ForwardStockCommand(site, CurrentPlayerIndex, (Int32)c.Menu, (Int32)c.CommandId,
++                                                                              cmdType, id, c.TargetId, c.TargetType))
++        {
++            FF9Sfx.FF9SFX_Play(102);
++            return false;
++        }
++        SetPartySwapButtonActive(false);
++        InputFinishList.Add(CurrentPlayerIndex);
++        _partyDetail.SetBlink(CurrentPlayerIndex, false);
++        return true;
++    }
++
++    // [ff9mapkit netsync B4] stage 3: ProcessCommand stores an Ability-type pick PATCHED (PatchAbility); the wire carries
++    // the command's own, UNPATCHED id. The current pick's source first (ProcessCommand's: GetAbilityId of the current
++    // sub-menu index), else the command's list searched for the entry that patches to it (a double cast's FIRST pick,
++    // made at an earlier index). No match: the patched id itself -- the host re-validates it and refuses.
++    private BattleAbilityId NetUnpatchedAbility(CharacterCommand cc, Int32 patchedSub)
++    {
++        PLAYER player = FF9StateSystem.Battle.FF9Battle.GetUnit(CurrentPlayerIndex).Player;
++        if (_currentSubMenuIndex >= 0)
++        {
++            BattleAbilityId current = cc.GetAbilityId(_currentSubMenuIndex);
++            if (current != BattleAbilityId.Void && (Int32)BattleAbilityHelper.Patch(current, player) == patchedSub)
++                return current;
++        }
++        foreach (BattleAbilityId active in cc.EnumerateAbilities())
++            if ((Int32)BattleAbilityHelper.Patch(active, player) == patchedSub)
++                return active;
++        return (BattleAbilityId)patchedSub;
++    }
++
+     private Boolean SendCommand(CommandDetail command)
+     {
++        // [ff9mapkit netsync B4] stage 3: the capture (see NetCaptureCommit)
++        if (Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.StockCaptureOn)
++            return NetCaptureCommit(command, "SendCommand");
+         BTL_DATA btl = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex];
+         CMD_DATA cmd = btl.cmd[0];
+         cmd.regist.sel_mode = 1;
+@@ -1706,6 +1777,10 @@ public partial class BattleHUD : UIScene
+ 
+     private Boolean SendDoubleCastCommand(CommandDetail first, CommandDetail second)
+     {
++        // [ff9mapkit netsync B4] stage 3: the capture -- the FIRST detail only, so a double cast casts ONCE (as the digit
++        // panel does today; the true cmd[3] + cmd[0] pair rides the v2 frame of B4.2)
++        if (Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.StockCaptureOn)
++            return NetCaptureCommit(first, "SendDoubleCastCommand");
+         CMD_DATA cmd1 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[3];
+         CMD_DATA cmd2 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[0]; // The second command sent/performed is the main one (it resets the ATB correctly amongst other things)
+         cmd1.regist.sel_mode = 1;
+@@ -1720,6 +1795,18 @@ public partial class BattleHUD : UIScene
+ 
+     private Boolean SendMixCommand(CommandDetail[] allInputs)
+     {
++        // [ff9mapkit netsync B4] stage 3: Mix is outside the v1 command scope (B4.2) -- refused inside the diorama BEFORE
++        // anything below, whose fail path consumes the guest's REAL ingredients (ItemUse) ahead of any SetCommand. Keyed on
++        // Active ALONE: a containment gate, not a forward -- R9 (SetCommand's head) cannot see that ItemUse, so the
++        // selftest calibration lever (StockCaptureOn) must never lift it.
++        if (Memoria.Netsync.NetSyncDiorama.Active)
++        {
++            CommandDetail mixLast = allInputs != null && allInputs.Length > 0 ? allInputs[allInputs.Length - 1] : null;
++            Memoria.Netsync.NetSyncBattle.RefuseStockCommit("SendMixCommand", CurrentPlayerIndex,
++                mixLast != null ? (Int32)mixLast.CommandId : -1, "Mix is outside the v1 command scope (B4.2)");
++            FF9Sfx.FF9SFX_Play(102);
++            return false;
++        }
+         CommandDetail lastInput = allInputs[allInputs.Length - 1];
+         CharacterCommand charCmd = CharacterCommands.Commands[lastInput.CommandId];
+         MixItems mixRequest = new MixItems()
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 index ce147ae..9927f6b 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
@@ -414,127 +485,56 @@ index ce147ae..9927f6b 100644
      private Boolean SelectViviMagicInsteadOfAttack_AutoAttack(BattleUnit caster, BattleUnit target)
      {
          CMD_DATA testCommand = new CMD_DATA
-diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-index 556e41a..e70f7a6 100644
---- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-+++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.cs
-@@ -1643,6 +1643,15 @@ public partial class BattleHUD : UIScene
-         if (target.IsPlayer)
-             return;
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
+index 2aba760..625926d 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Scene.cs
+@@ -190,6 +190,14 @@ public partial class BattleHUD : UIScene
+             FF9Sfx.FF9SFX_Play(103);
+             _currentCommandIndex = (BattleCommandMenu)go.transform.GetSiblingIndex();
+             Boolean triggerManualTrance = _isManualTrance && _currentCommandIndex == BattleCommandMenu.Change;
++            // [ff9mapkit netsync B4] stage 3 -- manual Trance writes the caster directly (Trance = 255, AlterStatus) with no
++            // Send* to capture. Inside a diorama it is the host's to trigger: the press falls through to the Change
++            // command, which the capture refuses (outside the v1 scope). Design 4.3: triggerManualTrance &= !Active.
++            if (triggerManualTrance && Memoria.Netsync.NetSyncDiorama.Active)
++            {
++                triggerManualTrance = false;
++                Memoria.Netsync.NetSyncBattle.NoteSideRefused("manual Trance (NoAutoTrance)");
++            }
+             _currentCommandId = triggerManualTrance ? BattleCommandId.None : GetCommandFromCommandIndex(_currentCommandIndex, CurrentPlayerIndex);
+             ResetSlidingButton();
+             TryMemorizeCommand();
+@@ -575,6 +583,16 @@ public partial class BattleHUD : UIScene
  
-+        // [ff9mapkit netsync B4] stage 3 -- a side path that mutates without a Send*: ProcessCommand runs this BEFORE any
-+        // commit, and it writes cmd[0].info.IsZeroMP on the caster. Inside a diorama the pick stays a plain Attack (the
-+        // capture forwards it; the host decides its own Vivi), and nothing is written.
+     private void OpenMainMenu(PLAYER singlePlayerMenu = null)
+     {
++        // [ff9mapkit netsync B4] stage 3 -- the in-battle main menu writes party.member and the seated PLAYERs
++        // (UpdatePlayersForMainMenu) and swaps the party afterwards: inside a diorama none of that is the guest's. One gate
++        // here covers every way in (the AccessMenu command button, OnKeyMenu, the main-menu party swap) -- SFX 102 and
++        // out, before any state write.
 +        if (Memoria.Netsync.NetSyncDiorama.Active)
 +        {
-+            Memoria.Netsync.NetSyncBattle.NoteSideRefused("the Vivi auto-magic swap (ViviAutoAttack)");
++            FF9Sfx.FF9SFX_Play(102);
++            Memoria.Netsync.NetSyncBattle.NoteSideRefused("the in-battle main menu (AccessMenu / OnKeyMenu)");
 +            return;
 +        }
-+
-         CMD_DATA testCommand = new CMD_DATA
-         {
-             regist = caster.Data,
-@@ -1691,8 +1700,70 @@ public partial class BattleHUD : UIScene
-         }
-     }
- 
-+    // [ff9mapkit netsync B4] stage 3 -- THE CAPTURE (studies/battle-coop/B4-B5-DESIGN.md 4.3). Inside a co-op battle diorama
-+    // the fight is the HOST's: a stock commit is forwarded as one v1 command frame (NetSyncBattle.ForwardStockCommand)
-+    // and NEVER enqueued locally -- btl_cmd.SetCommand mutates the caster before it enqueues, and the ungated
-+    // CommandEngine would re-simulate the fight on the guest's real bag. Taken at the TOP of each commit site, before any
-+    // write. Forwarded = the stock bookkeeping a SendCommand does after its SetCommand (the slot is done this turn, the
-+    // blink stops), so the stock SetIdle / SFX 103 flow continues unchanged; refused (outside the v1 scope, a slot with
-+    // no wire unit) = SFX 102 and nothing committed, the panel stays where it was. The capture keys on
-+    // NetSyncDiorama.Active (false in every real battle), plus a selftest-only calibration lever (StockCaptureOn).
-+    private Boolean NetCaptureCommit(CommandDetail c, String site)
-+    {
-+        Int32 cmdType = -1;
-+        Int32 id = 0;
-+        try
-+        {
-+            CharacterCommand cc;
-+            if (c != null && CharacterCommands.Commands.TryGetValue(c.CommandId, out cc))
-+            {
-+                cmdType = (Int32)cc.Type;
-+                if (cc.Type == CharacterCommandType.Ability)
-+                    id = (Int32)NetUnpatchedAbility(cc, c.SubId);   // UNPATCHED: the host patches per slot (SendNetCommand's validator)
-+                else if (cc.Type == CharacterCommandType.Item)
-+                    id = c.SubId;                                   // the item id
-+            }
-+        }
-+        catch (Exception)
-+        {
-+            cmdType = -1;
-+        }
-+        if (c == null || !Memoria.Netsync.NetSyncBattle.ForwardStockCommand(site, CurrentPlayerIndex, (Int32)c.Menu, (Int32)c.CommandId,
-+                                                                              cmdType, id, c.TargetId, c.TargetType))
-+        {
-+            FF9Sfx.FF9SFX_Play(102);
-+            return false;
-+        }
-+        SetPartySwapButtonActive(false);
-+        InputFinishList.Add(CurrentPlayerIndex);
-+        _partyDetail.SetBlink(CurrentPlayerIndex, false);
-+        return true;
-+    }
-+
-+    // [ff9mapkit netsync B4] stage 3: ProcessCommand stores an Ability-type pick PATCHED (PatchAbility); the wire carries
-+    // the command's own, UNPATCHED id. The current pick's source first (ProcessCommand's: GetAbilityId of the current
-+    // sub-menu index), else the command's list searched for the entry that patches to it (a double cast's FIRST pick,
-+    // made at an earlier index). No match: the patched id itself -- the host re-validates it and refuses.
-+    private BattleAbilityId NetUnpatchedAbility(CharacterCommand cc, Int32 patchedSub)
-+    {
-+        PLAYER player = FF9StateSystem.Battle.FF9Battle.GetUnit(CurrentPlayerIndex).Player;
-+        if (_currentSubMenuIndex >= 0)
-+        {
-+            BattleAbilityId current = cc.GetAbilityId(_currentSubMenuIndex);
-+            if (current != BattleAbilityId.Void && (Int32)BattleAbilityHelper.Patch(current, player) == patchedSub)
-+                return current;
-+        }
-+        foreach (BattleAbilityId active in cc.EnumerateAbilities())
-+            if ((Int32)BattleAbilityHelper.Patch(active, player) == patchedSub)
-+                return active;
-+        return (BattleAbilityId)patchedSub;
-+    }
-+
-     private Boolean SendCommand(CommandDetail command)
-     {
-+        // [ff9mapkit netsync B4] stage 3: the capture (see NetCaptureCommit)
-+        if (Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.StockCaptureOn)
-+            return NetCaptureCommit(command, "SendCommand");
-         BTL_DATA btl = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex];
-         CMD_DATA cmd = btl.cmd[0];
-         cmd.regist.sel_mode = 1;
-@@ -1706,6 +1777,10 @@ public partial class BattleHUD : UIScene
- 
-     private Boolean SendDoubleCastCommand(CommandDetail first, CommandDetail second)
-     {
-+        // [ff9mapkit netsync B4] stage 3: the capture -- the FIRST detail only, so a double cast casts ONCE (as the digit
-+        // panel does today; the true cmd[3] + cmd[0] pair rides the v2 frame of B4.2)
-+        if (Memoria.Netsync.NetSyncDiorama.Active && Memoria.Netsync.NetSyncBattle.StockCaptureOn)
-+            return NetCaptureCommit(first, "SendDoubleCastCommand");
-         CMD_DATA cmd1 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[3];
-         CMD_DATA cmd2 = FF9StateSystem.Battle.FF9Battle.btl_data[CurrentPlayerIndex].cmd[0]; // The second command sent/performed is the main one (it resets the ATB correctly amongst other things)
-         cmd1.regist.sel_mode = 1;
-@@ -1720,6 +1795,18 @@ public partial class BattleHUD : UIScene
- 
-     private Boolean SendMixCommand(CommandDetail[] allInputs)
-     {
-+        // [ff9mapkit netsync B4] stage 3: Mix is outside the v1 command scope (B4.2) -- refused inside the diorama BEFORE
-+        // anything below, whose fail path consumes the guest's REAL ingredients (ItemUse) ahead of any SetCommand. Keyed on
-+        // Active ALONE: a containment gate, not a forward -- R9 (SetCommand's head) cannot see that ItemUse, so the
-+        // selftest calibration lever (StockCaptureOn) must never lift it.
-+        if (Memoria.Netsync.NetSyncDiorama.Active)
-+        {
-+            CommandDetail mixLast = allInputs != null && allInputs.Length > 0 ? allInputs[allInputs.Length - 1] : null;
-+            Memoria.Netsync.NetSyncBattle.RefuseStockCommit("SendMixCommand", CurrentPlayerIndex,
-+                mixLast != null ? (Int32)mixLast.CommandId : -1, "Mix is outside the v1 command scope (B4.2)");
-+            FF9Sfx.FF9SFX_Play(102);
-+            return false;
-+        }
-         CommandDetail lastInput = allInputs[allInputs.Length - 1];
-         CharacterCommand charCmd = CharacterCommands.Commands[lastInput.CommandId];
-         MixItems mixRequest = new MixItems()
+         _usingMainMenu = true;
+         _mainMenuSinglePlayer = singlePlayerMenu;
+         _isFromPause = true;
+diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
+index 756cd9f..49b41f4 100644
+--- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
++++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Public.cs
+@@ -23,7 +23,8 @@ public partial class BattleHUD : UIScene
+     public Boolean IsDoubleCast => DoubleCastSet.Contains(_currentCommandId) || MixCommandSet.ContainsKey(_currentCommandId);
+     public Boolean IsMixCast => MixCommandSet.ContainsKey(_currentCommandId);
+     public Boolean CanForceNextTurn => Configuration.Battle.Speed == 2 && UIManager.Battle.FF9BMenu_IsEnable() && !ForceNextTurn
+-        && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null;
++        && ReadyQueue.Count > 0 && FF9StateSystem.Battle.FF9Battle.cur_cmd == null && btl_cmd.GetFirstCommandReadyToDequeue(FF9StateSystem.Battle.FF9Battle) == null
++        && !Memoria.Netsync.NetSyncDiorama.Active;   // [ff9mapkit netsync B4] stage 3: a diorama's turn is the host's to force
+     public List<Int32> ReadyQueue { get; }
+     public List<Int32> InputFinishList { get; }
+     public Int32 CurrentPlayerIndex { get; private set; }
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index f25eccd..69cc1f0 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
@@ -767,6 +767,123 @@ index f25eccd..69cc1f0 100644
          // The F3 lockstep keys a rev-5 driver may still read, pinned to "nothing" (see ProtocolVersion), plus
          // the contract tag that tells a new driver the F3.2 keys are live.
          private const String NetsyncF3Retired = "\"dialogue\":\"authority\",\"l1_pinned\":false,\"l1_forced_control\":false,"
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index 4b95fc0..74cd5a5 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -28,7 +28,8 @@ namespace Memoria.Netsync
+     // to local control); any exception is swallowed into a log line and the vanilla battle continues.
+     //
+     // [ff9mapkit netsync B4] stage 2: PARTIAL -- the B4 guest stock-menu lane (studies/battle-coop/B4-B5-DESIGN.md
+-    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on.
++    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on (stage 3: the capture, the
++    // outbox, StockMenuCloseAll and the selftest bench opener; this file keeps the shared v1 codec).
+     public static partial class NetSyncBattle
+     {
+         // --- config mirror (written by NetSyncClient on every config [re]load; main thread) ---
+@@ -166,6 +167,7 @@ namespace Memoria.Netsync
+             _r9Refused = 0;
+             _r9LastCmd = -1;
+             _r9LastSite = null;
++            NoteStockMenuBoot();                   // [ff9mapkit netsync B4] stage 3: the stock-menu lane's per-boot state
+         }
+ 
+         // ================================================================== incoming (the peer's battle)
+@@ -1162,6 +1164,8 @@ namespace Memoria.Netsync
+             public UInt32 HpCur, HpMax, MpCur, MpMax;
+             public UInt16 AtbCur, AtbMax;
+             public Byte TranceGauge;           // v9: live gauge byte (players; reconciler writes d.trance)
++            public Boolean Ready;              // [ff9mapkit netsync B4] stage 3: the host's per-unit Ready bit (info bit 2) --
++                                               // the stage-8 ready mirror's input; command-phase gated on a caps-bit-1 host
+         }
+ 
+         /// <summary>
+@@ -1189,6 +1193,7 @@ namespace Memoria.Netsync
+                 dst[i].MpCur = u.MpCur; dst[i].MpMax = u.MpMax;
+                 dst[i].AtbCur = u.AtbCur; dst[i].AtbMax = u.AtbMax;
+                 dst[i].TranceGauge = u.TranceGauge;
++                dst[i].Ready = u.Ready;        // [ff9mapkit netsync B4] stage 3
+             }
+             return n;
+         }
+@@ -1750,6 +1755,15 @@ namespace Memoria.Netsync
+             _pendingSlot = slot;
+             ResetUi();
+             _uiSlot = slot;   // keep serving this slot (panel shows "sent...")
++            return EncodeCommand(slot, action, menu, id, mask, cursor);
++        }
++
++        // [ff9mapkit netsync B4] stage 3 -- THE v1 COMMAND CODEC, extracted UNCHANGED from BuildCommand (the encoder, byte
++        // for byte) and HandleCommandPayload (the decoder's acceptance test and field reads, in their order), so the
++        // digit panel, the stock-menu capture (NetSyncBattle.StockMenu.cs) and the host's intake share ONE codec. Pure:
++        // no UI state, no logging. The wire stays the 9-byte type-2 frame of v14.
++        internal static Byte[] EncodeCommand(Int32 slot, Int32 action, Int32 menu, Int32 id, UInt16 mask, Int32 cursor)
++        {
+             Byte[] p = new Byte[9];
+             p[0] = 1;
+             p[1] = (Byte)slot;
+@@ -1763,6 +1777,29 @@ namespace Memoria.Netsync
+             return p;
+         }
+ 
++        // One decoded v1 command frame (the host's view of a guest's pick).
++        internal struct NetCommand
++        {
++            public Int32 Slot, Action, Menu, Id;
++            public UInt16 Mask;
++            public UInt32 Cursor;
++        }
++
++        // The host's decoder: false = malformed (null, short, or not ver 1) -- HandleCommandPayload's own acceptance test.
++        internal static Boolean TryDecodeCommand(Byte[] p, out NetCommand c)
++        {
++            c = default(NetCommand);
++            if (p == null || p.Length < 9 || p[0] != 1)
++                return false;
++            c.Slot = p[1];
++            c.Action = p[2];
++            c.Menu = p[3];
++            c.Id = p[4] | (p[5] << 8);
++            c.Mask = (UInt16)(p[6] | (p[7] << 8));
++            c.Cursor = p[8];
++            return true;
++        }
++
+         private static Byte[] BuildControl(Boolean menuOpen)
+         {
+             return new Byte[] { 0, menuOpen ? (Byte)1 : (Byte)0 };
+@@ -1790,17 +1827,18 @@ namespace Memoria.Netsync
+         // is silently dropped there, btl_cmd.cs CheckCommandCondition), so the worst case is a no-op.
+         private static void HandleCommandPayload(Byte[] p)
+         {
+-            if (p == null || p.Length < 9 || p[0] != 1)
++            NetCommand frame;                      // [ff9mapkit netsync B4] stage 3: the shared codec (TryDecodeCommand)
++            if (!TryDecodeCommand(p, out frame))
+             {
+                 // [ff9mapkit netsync B4] stage 1: every decline names itself (design 3.8 item 4)
+                 Drop("malformed command frame: " + (p == null ? "null" :
+                      "len " + p.Length + (p.Length > 0 ? ", ver " + p[0] : "") + " (want 9 bytes, ver 1)"));
+                 return;
+             }
+-            Int32 slot = p[1], action = p[2], menu = p[3];
+-            Int32 id = p[4] | (p[5] << 8);
+-            UInt16 mask = (UInt16)(p[6] | (p[7] << 8));
+-            UInt32 cursor = p[8];
++            Int32 slot = frame.Slot, action = frame.Action, menu = frame.Menu;
++            Int32 id = frame.Id;
++            UInt16 mask = frame.Mask;
++            UInt32 cursor = frame.Cursor;
+             BattleHUD hud = UIManager.Battle;
+             FF9StateBattleSystem btlsys = FF9StateSystem.Battle.FF9Battle;
+             // [ff9mapkit netsync B4] stage 1 -- THE INTAKE GUARD: a command lands only while the battle is asking
+@@ -2101,6 +2139,7 @@ namespace Memoria.Netsync
+                 _remoteMenuFlag = false;
+                 _assistTick = Environment.TickCount - 60000;   // "long ago", never MinValue (see the declaration)
+             }
++            HarnessReleaseStockMenu();             // [ff9mapkit netsync B4] stage 3: the capture lever back on
+         }
+ 
+         // ============================================================================ harness surface (B4 stage 2)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.StockMenu.cs
 new file mode 100644
 index e69de29..b04e7fb 100644
@@ -1378,123 +1495,6 @@ index e69de29..b04e7fb 100644
 +        }
 +    }
 +}
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index 4b95fc0..74cd5a5 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -28,7 +28,8 @@ namespace Memoria.Netsync
-     // to local control); any exception is swallowed into a log line and the vanilla battle continues.
-     //
-     // [ff9mapkit netsync B4] stage 2: PARTIAL -- the B4 guest stock-menu lane (studies/battle-coop/B4-B5-DESIGN.md
--    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on.
-+    // section 4) lands beside this file as NetSyncBattle.StockMenu.cs from stage 3 on (stage 3: the capture, the
-+    // outbox, StockMenuCloseAll and the selftest bench opener; this file keeps the shared v1 codec).
-     public static partial class NetSyncBattle
-     {
-         // --- config mirror (written by NetSyncClient on every config [re]load; main thread) ---
-@@ -166,6 +167,7 @@ namespace Memoria.Netsync
-             _r9Refused = 0;
-             _r9LastCmd = -1;
-             _r9LastSite = null;
-+            NoteStockMenuBoot();                   // [ff9mapkit netsync B4] stage 3: the stock-menu lane's per-boot state
-         }
- 
-         // ================================================================== incoming (the peer's battle)
-@@ -1162,6 +1164,8 @@ namespace Memoria.Netsync
-             public UInt32 HpCur, HpMax, MpCur, MpMax;
-             public UInt16 AtbCur, AtbMax;
-             public Byte TranceGauge;           // v9: live gauge byte (players; reconciler writes d.trance)
-+            public Boolean Ready;              // [ff9mapkit netsync B4] stage 3: the host's per-unit Ready bit (info bit 2) --
-+                                               // the stage-8 ready mirror's input; command-phase gated on a caps-bit-1 host
-         }
- 
-         /// <summary>
-@@ -1189,6 +1193,7 @@ namespace Memoria.Netsync
-                 dst[i].MpCur = u.MpCur; dst[i].MpMax = u.MpMax;
-                 dst[i].AtbCur = u.AtbCur; dst[i].AtbMax = u.AtbMax;
-                 dst[i].TranceGauge = u.TranceGauge;
-+                dst[i].Ready = u.Ready;        // [ff9mapkit netsync B4] stage 3
-             }
-             return n;
-         }
-@@ -1750,6 +1755,15 @@ namespace Memoria.Netsync
-             _pendingSlot = slot;
-             ResetUi();
-             _uiSlot = slot;   // keep serving this slot (panel shows "sent...")
-+            return EncodeCommand(slot, action, menu, id, mask, cursor);
-+        }
-+
-+        // [ff9mapkit netsync B4] stage 3 -- THE v1 COMMAND CODEC, extracted UNCHANGED from BuildCommand (the encoder, byte
-+        // for byte) and HandleCommandPayload (the decoder's acceptance test and field reads, in their order), so the
-+        // digit panel, the stock-menu capture (NetSyncBattle.StockMenu.cs) and the host's intake share ONE codec. Pure:
-+        // no UI state, no logging. The wire stays the 9-byte type-2 frame of v14.
-+        internal static Byte[] EncodeCommand(Int32 slot, Int32 action, Int32 menu, Int32 id, UInt16 mask, Int32 cursor)
-+        {
-             Byte[] p = new Byte[9];
-             p[0] = 1;
-             p[1] = (Byte)slot;
-@@ -1763,6 +1777,29 @@ namespace Memoria.Netsync
-             return p;
-         }
- 
-+        // One decoded v1 command frame (the host's view of a guest's pick).
-+        internal struct NetCommand
-+        {
-+            public Int32 Slot, Action, Menu, Id;
-+            public UInt16 Mask;
-+            public UInt32 Cursor;
-+        }
-+
-+        // The host's decoder: false = malformed (null, short, or not ver 1) -- HandleCommandPayload's own acceptance test.
-+        internal static Boolean TryDecodeCommand(Byte[] p, out NetCommand c)
-+        {
-+            c = default(NetCommand);
-+            if (p == null || p.Length < 9 || p[0] != 1)
-+                return false;
-+            c.Slot = p[1];
-+            c.Action = p[2];
-+            c.Menu = p[3];
-+            c.Id = p[4] | (p[5] << 8);
-+            c.Mask = (UInt16)(p[6] | (p[7] << 8));
-+            c.Cursor = p[8];
-+            return true;
-+        }
-+
-         private static Byte[] BuildControl(Boolean menuOpen)
-         {
-             return new Byte[] { 0, menuOpen ? (Byte)1 : (Byte)0 };
-@@ -1790,17 +1827,18 @@ namespace Memoria.Netsync
-         // is silently dropped there, btl_cmd.cs CheckCommandCondition), so the worst case is a no-op.
-         private static void HandleCommandPayload(Byte[] p)
-         {
--            if (p == null || p.Length < 9 || p[0] != 1)
-+            NetCommand frame;                      // [ff9mapkit netsync B4] stage 3: the shared codec (TryDecodeCommand)
-+            if (!TryDecodeCommand(p, out frame))
-             {
-                 // [ff9mapkit netsync B4] stage 1: every decline names itself (design 3.8 item 4)
-                 Drop("malformed command frame: " + (p == null ? "null" :
-                      "len " + p.Length + (p.Length > 0 ? ", ver " + p[0] : "") + " (want 9 bytes, ver 1)"));
-                 return;
-             }
--            Int32 slot = p[1], action = p[2], menu = p[3];
--            Int32 id = p[4] | (p[5] << 8);
--            UInt16 mask = (UInt16)(p[6] | (p[7] << 8));
--            UInt32 cursor = p[8];
-+            Int32 slot = frame.Slot, action = frame.Action, menu = frame.Menu;
-+            Int32 id = frame.Id;
-+            UInt16 mask = frame.Mask;
-+            UInt32 cursor = frame.Cursor;
-             BattleHUD hud = UIManager.Battle;
-             FF9StateBattleSystem btlsys = FF9StateSystem.Battle.FF9Battle;
-             // [ff9mapkit netsync B4] stage 1 -- THE INTAKE GUARD: a command lands only while the battle is asking
-@@ -2101,6 +2139,7 @@ namespace Memoria.Netsync
-                 _remoteMenuFlag = false;
-                 _assistTick = Environment.TickCount - 60000;   // "long ago", never MinValue (see the declaration)
-             }
-+            HarnessReleaseStockMenu();             // [ff9mapkit netsync B4] stage 3: the capture lever back on
-         }
- 
-         // ============================================================================ harness surface (B4 stage 2)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index 1986a0f..ddf656a 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs

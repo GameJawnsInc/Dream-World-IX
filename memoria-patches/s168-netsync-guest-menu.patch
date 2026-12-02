@@ -1,205 +1,3 @@
-diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 163a912..15d84ea 100644
---- a/Assembly-CSharp/Assembly-CSharp.csproj
-+++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1423,6 +1423,8 @@
-     <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
-     <Compile Include="Memoria\Netsync\NetSyncWorldWalk.cs" /> <!-- [ff9mapkit netsync s166] world-map co-op rung 2's pure core: A0 the control-off kit-cell close over the stock-last-entry table; A1 the world trailer codec, the place byte, the lane, the host lines and the ghost's rules; A2 wire v15's books; A3 the sender, the receiver cache, the lane's end length, the world line and the bench host; A4 the ghost's call-site rules and the dot's source; W3b the pull's landing, the ghost's body model and mint world; its proof -->
-     <Compile Include="Memoria\Netsync\NetSyncWorldGhost.cs" /> <!-- [ff9mapkit netsync s166] A4: the world ghost (both roles): the lazy mint behind the strict gate and the walk set (W3b), the body my walker's model unless the peer's valid sample stands on my world, on foot, a world walker, the canonical ease and render map in its driver's LateUpdate, the ground probe, the shadow, the frame-follow clip, the backstops, its harness -->
-+    <Compile Include="Memoria\Netsync\NetSyncSeatBracket.cs" /> <!-- [ff9mapkit netsync s168] W1a: the seat bracket, an instance per seat owner (the diorama's; the guest menu's from W1f): the reference record a seat displaces, its restore and clear, and its proof (GM0-BRACKET-CLEAR's two-instance rows) -->
-+    <Compile Include="Memoria\Netsync\NetSyncGuestMenu.cs" /> <!-- [ff9mapkit netsync s168] W1c: the guest menu's pure core, inert until W1d-W1h wire it: the key step, the open predicate, the doors, section 12's codec and its order-keeping readers, the content witness, the frame-cap guard, the close triggers and order, the restore identity, the words, and its proof line -->
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
-diff --git a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-index 8415f31..d9f453f 100644
---- a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-+++ b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
-@@ -113,6 +113,8 @@ namespace Assets.Scripts.Common
- 
-         public static void Replace(String nextScene, SceneTransition transition = SceneTransition.FadeOutToBlack_FadeIn, Boolean needFade = true)
-         {
-+            if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: THE REPLACE BACKSTOP, keyed on the guest menu's seat FIRST -- restores at once and ends the session (Replace("Title"), the soft reset, quietly; any other target with the "should never happen" line) [ff9mapkit netsync s168]
-+                Memoria.Netsync.NetSyncClient.GuestMenuBackstopReplace(nextScene);
-             if (String.IsNullOrEmpty(nextScene))
-                 Log.Error($"[{nameof(SceneDirector)}] Someone tried to change the current scene [{Instance.CurrentScene}] to the invalid scene: [{nextScene}]. Stack: " + Environment.NewLine + Environment.StackTrace);
- 
-diff --git a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-index 9e9f14d..97f5174 100644
---- a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-+++ b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
-@@ -77,7 +77,8 @@ namespace Assets.SiliconSocial
-             // SetAchievementStatus(ReadyToUnlock) below writes a SYSTEM achievement's status (CompleteGame, Blackjack) straight into the save
-             // metadata on disk, which a later title / launch resync reports once the mirror is gone -- so the gate in
-             // ProcessAchievementReport alone held the report but not the write that re-sends it. Same two terms, one read each.
--            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
-+            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory
-+                || Memoria.Netsync.NetSyncGuestMenu.HoldAchievement((Int32)key)) // co-op: ...and a seated guest menu (a bench seat is neither mirroring nor booted; false at once with no seat) [ff9mapkit netsync s168]
-                 return;
-             AchievementStatusesEnum achievementStatus = AchievementManager.GetAchievementStatus(key);
-             if (FF9StateSystem.Settings.IsFastTrophyMode)
-@@ -116,7 +117,8 @@ namespace Assets.SiliconSocial
-             // [ff9mapkit netsync B5] stage 5: widened to a BOOTED battle diorama -- a selftest bench or a live followed session
-             // may boot one without IsMirroringStory, and its injected victory must never reach the platform (HoldAchievement
-             // counts and logs the hold; one Boolean read on every other machine).
--            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
-+            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory
-+                || Memoria.Netsync.NetSyncGuestMenu.HoldAchievement((Int32)key)) // co-op: ...and a seated guest menu (a bench seat is neither mirroring nor booted; false at once with no seat) [ff9mapkit netsync s168]
-                 return;
-             if (!Social.IsSocialPlatformAuthenticated())
-                 return;
-diff --git a/Assembly-CSharp/Global/AbilityUI.cs b/Assembly-CSharp/Global/AbilityUI.cs
-index be92ec6..a16099d 100644
---- a/Assembly-CSharp/Global/AbilityUI.cs
-+++ b/Assembly-CSharp/Global/AbilityUI.cs
-@@ -416,6 +416,11 @@ public class AbilityUI : UIScene
-                     AbilityType abilityType = this.CheckSAType(abilityId, player);
-                     CharacterAbilityGems saData = ff9abil.GetSupportAbilityGem(abilityId);
-                     SupportAbility supportId = ff9abil.GetSupportAbilityFromAbilityId(abilityId);
-+                    if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA1, (Int32)abilityType, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A1, OnKeyConfirm: an Enable or Selected support ability refused with the CantSpell branch's own buzz, nothing written [ff9mapkit netsync s168]
-+                    {
-+                        FF9Sfx.FF9SFX_Play(102);
-+                        return true;
-+                    }
-                     if (abilityType == AbilityType.Enable)
-                     {
-                         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-@@ -501,6 +506,11 @@ public class AbilityUI : UIScene
-         }
-         else if (ButtonGroupState.ActiveGroup == TargetGroupButton && (ButtonGroupState.ContainButtonInGroup(go, TargetGroupButton) || go == this.allTargetHitArea))
-         {
-+            if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA3, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A3, view only: the no-effect branch's own buzz, before FieldCalcMain (no target HP or status, no MP, no AA usage counter, no whtMag_no) [ff9mapkit netsync s168]
-+            {
-+                FF9Sfx.FF9SFX_Play(102);
-+                return true;
-+            }
-             Boolean canUseAbility = false;
-             Int32 memberIndex = go.transform.GetSiblingIndex();
-             PLAYER caster = FF9StateSystem.Common.FF9.party.member[this.currentPartyIndex];
-@@ -625,6 +635,11 @@ public class AbilityUI : UIScene
-                     AbilityType abilityType = this.CheckSAType(abilityId, player);
-                     CharacterAbilityGems saData = ff9abil.GetSupportAbilityGem(abilityId);
-                     SupportAbility supportId = ff9abil.GetSupportAbilityFromAbilityId(abilityId);
-+                    if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA2, (Int32)abilityType, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A2, OnKeySpecial (the second support write path): an Enable or Selected support ability refused with its CantSpell branch's own buzz, nothing written [ff9mapkit netsync s168]
-+                    {
-+                        FF9Sfx.FF9SFX_Play(102);
-+                        return true;
-+                    }
-                     if (abilityType == AbilityType.Enable)
-                     {
-                         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-diff --git a/Assembly-CSharp/Global/EquipUI.cs b/Assembly-CSharp/Global/EquipUI.cs
-index a3b2a2e..e39e533 100644
---- a/Assembly-CSharp/Global/EquipUI.cs
-+++ b/Assembly-CSharp/Global/EquipUI.cs
-@@ -180,6 +180,11 @@ public class EquipUI : UIScene
-             FF9Sfx.FF9SFX_Play(102);
-             return;
-         }
-+        if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE1, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E1, the seated copy is view only: the NoItem branch's own refusal above, nothing written [ff9mapkit netsync s168]
-+        {
-+            FF9Sfx.FF9SFX_Play(102);
-+            return;
-+        }
- 
-         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-         FF9Sfx.FF9SFX_Play(107);
-@@ -224,6 +229,14 @@ public class EquipUI : UIScene
-             Boolean equipChanged = false;
-             if (this.currentEquipPart != 0)
-             {
-+                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE2, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E2, view only: the weapon slot's own refusal below (the buzz, then its read-only redraws; equipChanged false), nothing written [ff9mapkit netsync s168]
-+                {
-+                    FF9Sfx.FF9SFX_Play(102);
-+                    this.DisplayParameter();
-+                    this.DisplayEquipment();
-+                    this.DisplayHelp();
-+                    return;
-+                }
-                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-                 PLAYER player = FF9StateSystem.Common.FF9.party.member[this.currentPartyIndex];
-                 RegularItem itemId = player.equip[this.currentEquipPart];
-@@ -313,6 +326,11 @@ public class EquipUI : UIScene
-                 this.DisplayParameter();
-                 break;
-             case EquipUI.SubMenu.Optimize:
-+                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE3, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E3, view only: the buzz, the sub-menu group kept, neither EquipStrongest nor EquipForAbilityLearning runs [ff9mapkit netsync s168]
-+                {
-+                    FF9Sfx.FF9SFX_Play(102);
-+                    break;
-+                }
-                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-                 if (_equipForAbilityLearning)
-                     this.EquipForAbilityLearning();
-diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 302e385..077a3e2 100644
---- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-+++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -673,6 +673,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
-                 Memoria.Netsync.NetSyncClient.NoteColdEntry(this.gMode, noSave); // the co-op pairing autosave's place record: statics only, inert with co-op off [ff9mapkit netsync s154]
-                 noSave |= Memoria.Netsync.NetSyncVisitor.SuppressEncounters || Memoria.Netsync.NetSyncClient.IsMirroringStory; // a FOLLOWING co-op guest never autosaves -- neither the host's mirrored story nor the followed-to field may reach the guest's Continue slot [ff9mapkit netsync spectator-save]
-                 noSave |= Memoria.Netsync.NetSyncDiorama.Booted; // while a diorama is up the party dict holds SCRATCH PLAYERs (the host's mirrored party), so a save would persist someone else's characters as yours. This is its OWN gate on purpose: every other save guard keys on IsMirroringStory, which needs a live socket -- so Role=selftest, the mode the diorama is BENCHED in, has NO save guard at all. [ff9mapkit netsync diorama]
-+                noSave |= Memoria.Netsync.NetSyncGuestMenu.AutosaveSeatTerm; // co-op: while the guest menu is seated the dictionary, the party, the bag, the key items and gil are the HOST's copy -- its OWN term, as Booted's: a bench seat (not mirroring, not booted) has no other [ff9mapkit netsync s168]
-                 if (!noSave)
-                 {
-                     FF9StateSystem.Settings.UpdateTickTime();
-diff --git a/Assembly-CSharp/Global/ItemUI.cs b/Assembly-CSharp/Global/ItemUI.cs
-index 60b669d..6a6152e 100644
---- a/Assembly-CSharp/Global/ItemUI.cs
-+++ b/Assembly-CSharp/Global/ItemUI.cs
-@@ -320,6 +320,11 @@ public class ItemUI : UIScene
-                     {
-                         if (itemId == RegularItem.GysahlGreens)
-                         {
-+                            if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusI2, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- I2, view only: the refused-Vegetable branch's own buzz, before FF9FItem_Vegetable (no gEventGlobal write, no dialog, no close) [ff9mapkit netsync s168]
-+                            {
-+                                FF9Sfx.FF9SFX_Play(102);
-+                                return true;
-+                            }
-                             if (PersistenSingleton<UIManager>.Instance.ItemScene.FF9FItem_Vegetable())
-                             {
-                                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
-@@ -407,6 +412,11 @@ public class ItemUI : UIScene
-         {
-             if (ButtonGroupState.ContainButtonInGroup(go, TargetGroupButton))
-             {
-+                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusI1, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- I1, view only: the no-effect branch's own buzz, before FieldCalcMain (no target HP or status, no item removed), the target list kept [ff9mapkit netsync s168]
-+                {
-+                    FF9Sfx.FF9SFX_Play(102);
-+                    return true;
-+                }
-                 Int32 siblingIndex = go.transform.GetSiblingIndex();
-                 RegularItem itemId = _itemIdList[_currentItemIndex];
-                 Boolean canUseAbility = false;
-diff --git a/Assembly-CSharp/Global/JsonParser.cs b/Assembly-CSharp/Global/JsonParser.cs
-index 80f46aa..3663fc3 100644
---- a/Assembly-CSharp/Global/JsonParser.cs
-+++ b/Assembly-CSharp/Global/JsonParser.cs
-@@ -250,6 +250,8 @@ public class JsonParser : ISharedDataParser
- 
-     public void ParseToFF9StateSystem(JSONNode rootNode)
-     {
-+        if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: the load epoch -- a load while the guest menu is seated writes through the installed objects, so that seat's record DROPS, never restores over the loaded data [ff9mapkit netsync s168]
-+            Memoria.Netsync.NetSyncGuestMenu.NoteDeserialize();
-         Boolean hasTime = false;
-         JSONNode rootMainClass = rootNode["Data"];
-         if (rootMainClass == null)
-diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
-index 4351f51..935f7ca 100644
---- a/Assembly-CSharp/Global/MainMenuUI.cs
-+++ b/Assembly-CSharp/Global/MainMenuUI.cs
-@@ -46,7 +46,10 @@ public class MainMenuUI : UIScene
-         SceneDirector.FadeEventSetColor(FadeMode.Sub, Color.black);
-         base.Show(afterShowAction);
-         PersistenSingleton<UIManager>.Instance.MenuOpenEvent();
--        FF9StateSystem.Settings.SetMasterSkill();
-+        if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: keyed on the guest menu's seat FIRST -- SetMasterSkill writes pa[] on the guest's REAL benched characters, which no seat brackets: skipped on every Show while seated (everyone else: the stock line below) [ff9mapkit netsync s168]
-+            Memoria.Netsync.NetSyncGuestMenu.NoteMasterSkipped();
-+        else
-+            FF9StateSystem.Settings.SetMasterSkill();
-         this.DisplayWindowBackground(this.SubMenuPanel, null);
-         this.DisplayCharacter();
-         this.DisplayGeneralInfo();
 diff --git a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs b/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
 index f66b755..9c3b391 100644
 --- a/Assembly-CSharp/Global/UI/UIKey/UIKeyTrigger.cs
@@ -225,28 +23,6 @@ index f66b755..9c3b391 100644
                  else if (PersistenSingleton<UIManager>.Instance.IsMenuControlEnable && !Memoria.Netsync.NetSyncClient.IsMirroringStory) // co-op: a FOLLOWING guest has no menu [ff9mapkit netsync spectator-field]
                      sceneFromState.OnKeyMenu(activeButton);
                  else if (PersistenSingleton<UIManager>.Instance.IsMenuControlEnable && Memoria.Netsync.NetSyncClient.IsMirroringStory) // co-op: ...but its refusal speaks -- SFX 102 + one line on FieldHUD/WorldHUD, silent elsewhere [ff9mapkit netsync R3 s121]
-diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
-index d1408e3..18cb2d4 100644
---- a/Assembly-CSharp/Global/UI/UIManager.cs
-+++ b/Assembly-CSharp/Global/UI/UIManager.cs
-@@ -233,6 +233,8 @@ public class UIManager : PersistenSingleton<UIManager>
- 
-     public void OnLevelWasLoaded(Int32 sceneNo)
-     {
-+        if (Memoria.Netsync.NetSyncGuestMenu.SeatedOrClosing) // co-op: a scene load ends the guest menu's session -- its record restored or dropped (a backstop normally got there first) -- and a forced close's record (W1h) [ff9mapkit netsync s168]
-+            Memoria.Netsync.NetSyncClient.GuestMenuEndAt(Memoria.Netsync.NetSyncGuestMenu.SiteLevelLoaded, Application.loadedLevelName);
-         this.WorldHUDScene.gameObject.SetActive(false);
-         this.FieldHUDScene.gameObject.SetActive(false);
-         this.BattleHUDScene.gameObject.SetActive(false);
-@@ -604,6 +606,8 @@ public class UIManager : PersistenSingleton<UIManager>
-         {
-             try
-             {
-+                if (Memoria.Netsync.NetSyncGuestMenu.DoorKeyed(this.state, uiState) && Memoria.Netsync.NetSyncClient.GuestMenuDoor(this, uiState)) // co-op: the guest menu's ONE door, keyed FIRST on its seat record or a guest session's FieldHUD/WorldHUD -> MainMenu entry (vanilla, a host, an unfollowed client: false, the stock body below byte for byte); true = refused, this HUD re-shown, prevState and State untouched [ff9mapkit netsync s168]
-+                    return;
-                 this.prevState = this.state;
-                 this.State = uiState;
-                 UICamera.selectedObject = null;
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 index 4ee0088..ed2e65f 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
@@ -744,31 +520,6 @@ index 4ee0088..ed2e65f 100644
          private static void AppendMenuRefusal(StringBuilder sb)
          {
              sb.Append("\"menu_refusal\":{");
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
-index 22be04e..110f585 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
-@@ -1001,6 +1001,8 @@ namespace Memoria.Netsync
-                         Drop("the host's ATE is over: it left field " + _pField + " and came back");
-                     else
-                     {
-+                        if (onField && fld == _pField)
-+                            NetSyncClient.CoopCloseGuestMenuIfDue(NetSyncGuestMenu.CauseScene);   // [ff9mapkit netsync s168] W1h decision 18 `scene`: a relayed ATE press pending for my field closes a seated guest menu first (a menu leaves control on: the press would otherwise expire under it)
-                         if (onField && fld == _pField && myCtl && !_pLiveArmed)
-                         {
-                             _pLiveArmed = true;
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-index bc4d661..83dfd72 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
-@@ -6841,6 +6841,7 @@ namespace Memoria.Netsync
-             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
-             NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
-             NetSyncClient.HarnessReleaseWorldWalk();    // [ff9mapkit netsync s166] the worldwalk levers back (A0: the kit-cell close acts)
-+            NetSyncGuestMenu.HarnessReleaseGuestMenu(); // [ff9mapkit netsync s168] W1i the guestmenu levers back (`guestmenu act`; decision 31's release list grows with each piece)
-         }
- 
-         // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 617c0ad..2bcdac7 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
@@ -2634,6 +2385,241 @@ index 617c0ad..2bcdac7 100644
          // Spawn (or RE-DRESS) the ghost as the given GEO model, using AddPlayer's proven model setup
          // (CreateModel + AddAnim + the field-character shader), but without the controller/FieldMapActor
          // (see class comment). The peer's model id resolves through FF9BattleDB.GEO exactly like the
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+index c60c0dc..478631e 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
+@@ -56,6 +56,14 @@ namespace Memoria.Netsync
+                                                 //      stays right after 7 and last -- only on the host's live world map with its digest ready and
+                                                 //      only to a guest whose caps carry b1 (FpSectionSendRule: an s166 guest reads s166's bytes). The
+                                                 //      guest names the first differing component from it; an older guest skips it by length.
++        public const Byte SectionGuestMenu = 12;  // [ff9mapkit netsync s168] W1d (S168-DESIGN.md decisions 3 and 5): THE GUEST MENU'S BLOCK, host to
++                                                //      guest -- [fmt u8 = 1][policy u8][applyMask u8][gil u32 LE][usedN u16 LE][rare_item_used u16 x
++                                                //      usedN][memberN u8 <= 4][per member: charId, presetId, category u8, exp u32, basisCapa u32, paN u8,
++                                                //      pa u16 x paN] (NetSyncGuestMenu.WriteMenuBlock), between 11 and 7 -- the order becomes
++                                                //      [0,1,2,3,(4),5,(6|9),10,(11),(12),7,8], so 8 stays right after 7 and last -- only to a FOLLOWING
++                                                //      guest whose caps carry b3, the peer live (NetSyncGuestMenu.GmSectionSendRule), and only while the
++                                                //      frame-cap guard holds (Sec12FitsRule: the section drops, never the frame). An older guest skips it
++                                                //      by length. Section 13 (the menu answers, host to guest) is s169's: RESERVED here, no constant yet.
+         private const Int32 StoryLen = 2048;    // FF9StateSystem.EventState.gEventGlobal is Byte[2048]
+         private const Int32 MaskLo = 2032;      // coop cells 2032-2039 + reserved 2033/2038-2039 + scratch 2040
+         private const Int32 MaskHi = 2041;      // ... never carried; the guest keeps its own
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
+index a313d99..8a3bca1 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
+@@ -606,6 +606,7 @@ namespace Memoria.Netsync
+                 _walkFree = false;
+                 NetSyncWorldWalk.VisitStep(ref _visit, true, false);
+                 NetSyncClient.ClearEntryLine();
++                NetSyncClient.ClearGuestMenuLine();      // [ff9mapkit netsync s168] W1e decision 10: a field load is a scene change (the refusal line ends)
+             }
+             catch { }
+         }
+@@ -987,6 +988,8 @@ namespace Memoria.Netsync
+         public const Int32 MenuKeyRefuseAudible = 2;   // a mirroring guest on FieldHUD / WorldHUD: refused, SFX 102 + the line
+         public const Int32 MenuKeyRefuseSilent = 3;    // a mirroring guest anywhere else (BattleHUD, Pause, ...): s38's silent drop
+         public const Int32 MenuKeyDialogPath = 4;      // harness only (MenuKeyRoute): the press takes the DIALOGUE path, unseen by s121
++        public const Int32 MenuKeyGuestOpen = NetSyncGuestMenu.KeyGuestOpen;     // [ff9mapkit netsync s168] W1e a guest press opens: stock OnKeyMenu (the door decides)
++        public const Int32 MenuKeyGuestQuiet = NetSyncGuestMenu.KeyGuestQuiet;   // [ff9mapkit netsync s168] W1e ...inside the HUD's hide fade: stock OnKeyMenu, silent
+ 
+         /// <summary>[ff9mapkit netsync R3 s121] THE MENU KEY'S VERDICT at UIKeyTrigger's s38 gate (pure; the truth table is
+         /// MenuRefusalSelfTest). `menuControlEnable` = UIManager.IsMenuControlEnable, `mirroring` = NetSyncClient.IsMirroringStory,
+@@ -1030,6 +1033,8 @@ namespace Memoria.Netsync
+ 
+         // what a Menu press would do right now: "open" | "off" | "audible" | "silent" | "dialog" (the dialogue path: s121 never
+         // sees it -- MenuKeyRoute); null = no UIManager
++        // [ff9mapkit netsync s168] W1e: ...| "guest" -- a guest press that opens (GuestOpen: stock OnKeyMenu, the door decides) or a second press
++        // inside the HUD's hide fade (GuestQuiet: silent); a refused guest press reads "audible". Only while a guest press is in play.
+         public static String HarnessMenuKeyNow
+         {
+             get
+@@ -1040,7 +1045,9 @@ namespace Memoria.Netsync
+                     if (ui == null)
+                         return null;
+                     UIManager.UIState state = ui.State;
+-                    Int32 verdict = MenuKeyStep(ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
++                    String gmWhy;                // [ff9mapkit netsync s168] W1e: a guest press reads GuestMenuKeyStep's ONE verdict (`guest` when it opens)
++                    Int32 verdict = GuestMenuPressInPlay ? GuestMenuVerdict(ui.IsMenuControlEnable, state, out gmWhy)   // [ff9mapkit netsync s168]
++                                                         : MenuKeyStep(ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
+                     return MenuKeyName(MenuKeyRoute(ui.GetSceneFromState(state) != null,
+                         ui.Dialogs != null && ui.Dialogs.Activate, ui.IsPause, verdict));
+                 }
+@@ -1057,6 +1064,8 @@ namespace Memoria.Netsync
+                 case MenuKeyRefuseAudible: return "audible";
+                 case MenuKeyRefuseSilent: return "silent";
+                 case MenuKeyDialogPath: return "dialog";
++                case MenuKeyGuestOpen:                       // [ff9mapkit netsync s168] W1e
++                case MenuKeyGuestQuiet: return "guest";      // [ff9mapkit netsync s168] W1e
+                 default: return null;
+             }
+         }
+@@ -1102,6 +1111,153 @@ namespace Memoria.Netsync
+             }
+         }
+ 
++        // [ff9mapkit netsync s168] W1e THE GATE SEAM (studies/field-coop/S168-DESIGN.md decisions 6-10; "The engine pieces" W1e). UIKeyTrigger's
++        // scene-branch Menu arm keys on GuestMenuPressInPlay FIRST: false (vanilla, a host, an unfollowed client -- every conjunct reads false
++        // with co-op off) leaves s38's and s121's two lines to run exactly as in s167. True: the press takes ONE verdict, NetSyncGuestMenu.
++        // GuestMenuKeyStep over the live reads (the predicate lazily, through NetSyncClient.GuestMenuWhyNow), and its act (PressActRule): stock
++        // OnKeyMenu (GuestOpen with the press deadline stamped; GuestQuiet silent inside the HUD's hide fade; s121's Open), a guest refusal through
++        // RefuseMainMenu(verdict, why, ...) -- the verdict AS GIVEN -- or s121's own entry for s121's own refusals (`guestmenu old`, off the HUD, a
++        // fault before guestSession was known). The press arms nothing else: the door (W1f) is the one open verdict. The dialogue path's Menu
++        // read (UIKeyTrigger :889) is untouched.
++        private static readonly Func<Boolean> GuestSessionRead = ReadGuestSession;
++        private static readonly Func<Boolean> GuestLoadingRead = ReadGuestLoading;
++        private static readonly Func<String> GuestWhyRead = NetSyncClient.GuestMenuWhyNow;
++        private static readonly Func<Boolean> GuestPairOnRead = NetSyncClient.GuestMenuPairOnNow;   // [ff9mapkit netsync s168] W1 review: GuestQuiet's pair term
++        private static Boolean _guestRefusalErrLogged;
++
++        private static Boolean ReadGuestSession()
++        {
++            return NetSyncGuestMenu.GuestSessionNow;
++        }
++
++        private static Boolean ReadGuestLoading()
++        {
++            return PersistenSingleton<UIManager>.Instance.IsLoading;
++        }
++
++        /// <summary>[ff9mapkit netsync s168] W1e decision 6/7's guestSession, the gate seam's FIRST read: WorldSessionHeld || IsMirroringStory ||
++        /// (the selftest role && the field-gate bench). Three static reads that never touch the guest menu's own class; never throws -- a fault
++        /// reads false, so s121's own read stands (a fault before guestSession is known never costs the menu).</summary>
++        public static Boolean GuestMenuPressInPlay
++        {
++            get
++            {
++                try
++                {
++                    return NetSyncClient.WorldSessionHeld || NetSyncClient.IsMirroringStory || (NetSyncClient.IsSelfTestRole && BenchGates);
++                }
++                catch { return false; }
++            }
++        }
++
++        // a guest press's verdict over the live reads (the press and the harness `now` read it); may throw
++        private static Int32 GuestMenuVerdict(Boolean menuControlEnable, UIManager.UIState state, out String why)
++        {
++            return NetSyncGuestMenu.GuestMenuKeyStep(menuControlEnable, NetSyncGuestMenu.LeverOld, GuestSessionRead, NetSyncClient.IsMirroringStory,
++                                                     GuestLoadingRead, GuestPairOnRead, state, GuestWhyRead, out why);   // [ff9mapkit netsync s168] W1 review: + pairOn
++        }
++
++        /// <summary>[ff9mapkit netsync s168] W1e THE PRESS (decision 6, decision 9's press half), reached only while GuestMenuPressInPlay holds:
++        /// the verdict, then its act. True = the caller runs stock sceneFromState.OnKeyMenu. A fault outside GuestMenuKeyStep's own guards is
++        /// inside a guest press, so it fails closed (an audible `fault`, never an open); MENUOFF stays stock's silence. Never throws.</summary>
++        public static Boolean GuestMenuPress(Boolean menuControlEnable)
++        {
++            Int32 verdict;
++            String why;
++            try
++            {
++                verdict = GuestMenuVerdict(menuControlEnable, PersistenSingleton<UIManager>.Instance.State, out why);
++            }
++            catch
++            {
++                verdict = menuControlEnable ? MenuKeyRefuseAudible : MenuKeyStockOff;
++                why = menuControlEnable ? NetSyncGuestMenu.WhyFault : null;
++            }
++            Int32 act = 0;
++            try
++            {
++                act = NetSyncGuestMenu.PressActRule(verdict, why);
++                if ((act & NetSyncGuestMenu.PaDeadline) != 0)
++                    NetSyncGuestMenu.StampPressDeadline(Environment.TickCount, NetSyncClient.GuestMenuFadeMsNow);   // decision 9: the ramp's settle reads it
++            }
++            catch
++            {
++                act &= NetSyncGuestMenu.PaStock;   // the deadline is the ramp's term: its fault never costs the open (the ramp's own fail-safe bounds it)
++            }
++            if ((act & NetSyncGuestMenu.PaRefuseGiven) != 0)
++                RefuseMainMenu(verdict, why, NetSyncClient.GuestMenuMemberNow, NetSyncClient.GuestMenuComponentNow);
++            else if ((act & NetSyncGuestMenu.PaRefuseS121) != 0)
++                RefuseMainMenu();
++            return (act & NetSyncGuestMenu.PaStock) != 0;
++        }
++
++        /// <summary>[ff9mapkit netsync s168] W1e decision 6: RefuseMainMenu with the verdict AS GIVEN (NetSyncGuestMenu.RefuseEffectRule) -- never
++        /// s121's MenuKeyStep re-run, which reads Open for the bench and an unmirrored guest (neither is mirroring) and would drop their refusal
++        /// silently. Audible: SFX 102, `menu_refusal.count` +1, one log line per place per why class (the DeclineOnce books; `older` and `lever`
++        /// write s121's own "main menu" line), the why on `netsync.guestmenu.why`, and decision 10's 4 s line (overlay state 29; none for `lever`).
++        /// Silent: counted under `silent`, as s121's silent path counts. `member` and `component` name a `data_differs` refusal (the line the
++        /// member, the log both). Never throws into the engine.</summary>
++        public static void RefuseMainMenu(Int32 verdict, String why, String member, String component)
++        {
++            try
++            {
++                UIManager ui = PersistenSingleton<UIManager>.Instance;
++                if (ui == null)
++                    return;
++                UIManager.UIState state = ui.State;
++                Int32 eff = NetSyncGuestMenu.RefuseEffectRule(verdict, ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
++                if (eff == 0)
++                    return;
++                Boolean world = state == UIManager.UIState.WorldHUD;   // review S121-R2: fldMapNo there is the field LEFT
++                Int32 place = world ? FF9StateSystem.Common.FF9.wldMapNo : FF9StateSystem.Common.FF9.fldMapNo;
++                HarnessMenuRefusalState = state.ToString();
++                HarnessMenuRefusalField = place;
++                _menuRefusedTick = Environment.TickCount;
++                _menuRefusedArmed = true;
++                if ((eff & NetSyncGuestMenu.EffSilent) != 0)
++                    HarnessMenuRefusalsSilent++;
++                if ((eff & NetSyncGuestMenu.EffCount) != 0)
++                    HarnessMenuRefusals++;
++                if ((eff & NetSyncGuestMenu.EffBuzz) != 0)
++                {
++                    HarnessMenuRefusalMuted = FF9Sfx.muteSfx;
++                    FF9Sfx.FF9SFX_Play(102);    // the stock refusal buzz, s121's own
++                }
++                if ((eff & NetSyncGuestMenu.EffLine) == 0)
++                    return;
++                NetSyncGuestMenu.NoteRefusal(why);
++                if (GuestMenuDeclineOnce(why, member, component, world, place))
++                    HarnessMenuRefusalLines++;
++                NetSyncClient.ArmGuestMenuLine(NetSyncGuestMenu.LineWordsRule(eff, why, member));   // decision 10: shown only past the enabled gate
++            }
++            catch (Exception ex)
++            {
++                if (!_guestRefusalErrLogged)
++                {
++                    _guestRefusalErrLogged = true;   // once per process: never per-press error spam
++                    Log.Error("[NetSync] guest menu: the press's refusal failed (the menu stays closed): " + ex);
++                }
++            }
++        }
++
++        // decision 10's log line: once per place per why class. `older` and `lever` (no class of their own) write s121's own line; a field's class
++        // latches in the field book, a world's in the world book (s167 decision 20 re-arms it whole at a new world-map visit)
++        private static Boolean GuestMenuDeclineOnce(String why, String member, String component, Boolean world, Int32 place)
++        {
++            String cls = NetSyncGuestMenu.DeclineClassRule(why);
++            if (cls == null)
++                return world ? DeclineOnceAt(MainMenuWorldClass, "main menu", place, "world map " + place) : DeclineOnce("main menu");
++            String what = why == NetSyncGuestMenu.WhyDataDiffers ? cls + " -- " + (member ?? "?") + ", component " + (component ?? "?") : cls;
++            if (!world)
++                return DeclineOnceAt(cls, what, place, "field " + place);
++            Int32 last;
++            if (_lastDeclineWorld.TryGetValue(cls, out last) && last == place)
++                return false;
++            _lastDeclineWorld[cls] = place;
++            Log.Message("[NetSync] " + what + " suppressed (following guest) on world map " + place);
++            return true;
++        }
++
+         /// <summary>[ff9mapkit netsync R3 s121] THE MENU REFUSAL SELFTEST (NetSyncClient's selftest proof block: "main menu refusal
+         /// selftest: OK|FAIL (...)"): MenuKeyStep as a truth table -- vanilla opens everywhere it opened, a scene's own MENUOFF
+         /// stays stock's silent refusal, a mirroring guest is refused audibly on exactly FieldHUD and WorldHUD and silently
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+index bc4d661..83dfd72 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncBattle.cs
+@@ -6841,6 +6841,7 @@ namespace Memoria.Netsync
+             NetSyncSwap.HarnessRelease();               // [ff9mapkit netsync s164] the field-swap levers back to act (stamps on, delay 0), the bench host's control on, bench state forgotten, a pin bench's party mirror cleared
+             NetSyncClient.HarnessReleaseWorldFollow();  // [ff9mapkit netsync s165] the worldfollow levers back (the follow-out on and released), the world bench host off
+             NetSyncClient.HarnessReleaseWorldWalk();    // [ff9mapkit netsync s166] the worldwalk levers back (A0: the kit-cell close acts)
++            NetSyncGuestMenu.HarnessReleaseGuestMenu(); // [ff9mapkit netsync s168] W1i the guestmenu levers back (`guestmenu act`; decision 31's release list grows with each piece)
+         }
+ 
+         // ============================================================================ harness surface (s143)
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
 index abfc303..10c5e29 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
@@ -3133,210 +3119,229 @@ index abfc303..10c5e29 100644
              }
          }
      }
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-index a313d99..8a3bca1 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncField.cs
-@@ -606,6 +606,7 @@ namespace Memoria.Netsync
-                 _walkFree = false;
-                 NetSyncWorldWalk.VisitStep(ref _visit, true, false);
-                 NetSyncClient.ClearEntryLine();
-+                NetSyncClient.ClearGuestMenuLine();      // [ff9mapkit netsync s168] W1e decision 10: a field load is a scene change (the refusal line ends)
-             }
-             catch { }
-         }
-@@ -987,6 +988,8 @@ namespace Memoria.Netsync
-         public const Int32 MenuKeyRefuseAudible = 2;   // a mirroring guest on FieldHUD / WorldHUD: refused, SFX 102 + the line
-         public const Int32 MenuKeyRefuseSilent = 3;    // a mirroring guest anywhere else (BattleHUD, Pause, ...): s38's silent drop
-         public const Int32 MenuKeyDialogPath = 4;      // harness only (MenuKeyRoute): the press takes the DIALOGUE path, unseen by s121
-+        public const Int32 MenuKeyGuestOpen = NetSyncGuestMenu.KeyGuestOpen;     // [ff9mapkit netsync s168] W1e a guest press opens: stock OnKeyMenu (the door decides)
-+        public const Int32 MenuKeyGuestQuiet = NetSyncGuestMenu.KeyGuestQuiet;   // [ff9mapkit netsync s168] W1e ...inside the HUD's hide fade: stock OnKeyMenu, silent
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
+index 03a6caa..b24dec1 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
+@@ -81,6 +81,15 @@ namespace Memoria.Netsync
+         /// </summary>
+         internal static Func<Int32, PLAYER> SlotSource = i => FF9StateSystem.Common.FF9.party.member[i];
  
-         /// <summary>[ff9mapkit netsync R3 s121] THE MENU KEY'S VERDICT at UIKeyTrigger's s38 gate (pure; the truth table is
-         /// MenuRefusalSelfTest). `menuControlEnable` = UIManager.IsMenuControlEnable, `mirroring` = NetSyncClient.IsMirroringStory,
-@@ -1030,6 +1033,8 @@ namespace Memoria.Netsync
- 
-         // what a Menu press would do right now: "open" | "off" | "audible" | "silent" | "dialog" (the dialogue path: s121 never
-         // sees it -- MenuKeyRoute); null = no UIManager
-+        // [ff9mapkit netsync s168] W1e: ...| "guest" -- a guest press that opens (GuestOpen: stock OnKeyMenu, the door decides) or a second press
-+        // inside the HUD's hide fade (GuestQuiet: silent); a refused guest press reads "audible". Only while a guest press is in play.
-         public static String HarnessMenuKeyNow
-         {
-             get
-@@ -1040,7 +1045,9 @@ namespace Memoria.Netsync
-                     if (ui == null)
-                         return null;
-                     UIManager.UIState state = ui.State;
--                    Int32 verdict = MenuKeyStep(ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
-+                    String gmWhy;                // [ff9mapkit netsync s168] W1e: a guest press reads GuestMenuKeyStep's ONE verdict (`guest` when it opens)
-+                    Int32 verdict = GuestMenuPressInPlay ? GuestMenuVerdict(ui.IsMenuControlEnable, state, out gmWhy)   // [ff9mapkit netsync s168]
-+                                                         : MenuKeyStep(ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
-                     return MenuKeyName(MenuKeyRoute(ui.GetSceneFromState(state) != null,
-                         ui.Dialogs != null && ui.Dialogs.Activate, ui.IsPause, verdict));
++        // [ff9mapkit netsync s168] W1f the guest menu's bench `frame` (S168-DESIGN.md decision 31): sections 2 and 3 read their sources through
++        // seams in SlotSource's idiom (production = the live sets: the bytes are unchanged; a bench frame substitutes its own and restores them in a
++        // finally), and each seam's production source is kept so the harness release can put it back.
++        internal static readonly Func<Int32, PLAYER> LiveSlotSource = SlotSource;
++        internal static readonly Func<HashSet<Int32>> LiveKeyItemSource = () => FF9StateSystem.Common.FF9.rare_item_obtained;
++        internal static readonly Func<List<FF9ITEM>> LiveBagSource = () => FF9StateSystem.Common.FF9.item;
++        internal static Func<HashSet<Int32>> KeyItemSource = LiveKeyItemSource;
++        internal static Func<List<FF9ITEM>> BagSource = LiveBagSource;
++
+         /// <summary>[ff9mapkit netsync F3.3] DIO-6 -- the B3.2 BENCH armed the current mirror (SelfTestMirror), so
+         /// the diorama teardown owns clearing it whatever the role reads at teardown. Cleared with the mirror.</summary>
+         internal static Boolean BenchMirrorArmed;
+@@ -166,7 +175,7 @@ namespace Memoria.Netsync
+                 body = new List<Byte>(128);
+                 Int32 n = 0;
+                 List<Byte> ids = new List<Byte>(128);
+-                foreach (Int32 rare in ff9.rare_item_obtained)
++                foreach (Int32 rare in KeyItemSource())     // [ff9mapkit netsync s168] W1f: the bench frame's seam (production: ff9.rare_item_obtained)
+                 {
+                     W16(ids, (UInt16)rare);
+                     n++;
+@@ -179,7 +188,7 @@ namespace Memoria.Netsync
+                 body = new List<Byte>(512);
+                 n = 0;
+                 ids = new List<Byte>(512);
+-                foreach (FF9ITEM item in ff9.item)
++                foreach (FF9ITEM item in BagSource())       // [ff9mapkit netsync s168] W1f: the bench frame's seam (production: ff9.item)
+                 {
+                     if (item == null || item.count <= 0)
+                         continue;
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
+index 29d6ab8..6b1220a 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
+@@ -332,7 +332,8 @@ namespace Memoria.Netsync
+                     continue;
+                 try
+                 {
+-                    PLAYER member = FF9StateSystem.Common.FF9.party.member[slot];
++                    PLAYER member = NetSyncGuestMenu.Seated ? NetSyncGuestMenu.SeatRecordMember(slot)   // [ff9mapkit netsync s168] W1f decision 14: the guest's OWN
++                                                            : FF9StateSystem.Common.FF9.party.member[slot];  // party while the guest menu is seated (never the copy)
+                     chars[slot] = member == null ? -1 : (Int32)member.Index;
                  }
-@@ -1057,6 +1064,8 @@ namespace Memoria.Netsync
-                 case MenuKeyRefuseAudible: return "audible";
-                 case MenuKeyRefuseSilent: return "silent";
-                 case MenuKeyDialogPath: return "dialog";
-+                case MenuKeyGuestOpen:                       // [ff9mapkit netsync s168] W1e
-+                case MenuKeyGuestQuiet: return "guest";      // [ff9mapkit netsync s168] W1e
-                 default: return null;
-             }
-         }
-@@ -1102,6 +1111,153 @@ namespace Memoria.Netsync
-             }
+                 catch
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index 163a912..15d84ea 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1423,6 +1423,8 @@
+     <Compile Include="Memoria\Netsync\NetSyncWorldDot.cs" /> <!-- [ff9mapkit netsync s165] E4: the partner dot on the guest's minimap: the DisplayMinimap hook, the lazy mint and its census, the placement, the backstops, the minimap-off hint, its proof -->
+     <Compile Include="Memoria\Netsync\NetSyncWorldWalk.cs" /> <!-- [ff9mapkit netsync s166] world-map co-op rung 2's pure core: A0 the control-off kit-cell close over the stock-last-entry table; A1 the world trailer codec, the place byte, the lane, the host lines and the ghost's rules; A2 wire v15's books; A3 the sender, the receiver cache, the lane's end length, the world line and the bench host; A4 the ghost's call-site rules and the dot's source; W3b the pull's landing, the ghost's body model and mint world; its proof -->
+     <Compile Include="Memoria\Netsync\NetSyncWorldGhost.cs" /> <!-- [ff9mapkit netsync s166] A4: the world ghost (both roles): the lazy mint behind the strict gate and the walk set (W3b), the body my walker's model unless the peer's valid sample stands on my world, on foot, a world walker, the canonical ease and render map in its driver's LateUpdate, the ground probe, the shadow, the frame-follow clip, the backstops, its harness -->
++    <Compile Include="Memoria\Netsync\NetSyncSeatBracket.cs" /> <!-- [ff9mapkit netsync s168] W1a: the seat bracket, an instance per seat owner (the diorama's; the guest menu's from W1f): the reference record a seat displaces, its restore and clear, and its proof (GM0-BRACKET-CLEAR's two-instance rows) -->
++    <Compile Include="Memoria\Netsync\NetSyncGuestMenu.cs" /> <!-- [ff9mapkit netsync s168] W1c: the guest menu's pure core, inert until W1d-W1h wire it: the key step, the open predicate, the doors, section 12's codec and its order-keeping readers, the content witness, the frame-cap guard, the close triggers and order, the restore identity, the words, and its proof line -->
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
+     <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
+index 22be04e..110f585 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncAte.cs
+@@ -1001,6 +1001,8 @@ namespace Memoria.Netsync
+                         Drop("the host's ATE is over: it left field " + _pField + " and came back");
+                     else
+                     {
++                        if (onField && fld == _pField)
++                            NetSyncClient.CoopCloseGuestMenuIfDue(NetSyncGuestMenu.CauseScene);   // [ff9mapkit netsync s168] W1h decision 18 `scene`: a relayed ATE press pending for my field closes a seated guest menu first (a menu leaves control on: the press would otherwise expire under it)
+                         if (onField && fld == _pField && myCtl && !_pLiveArmed)
+                         {
+                             _pLiveArmed = true;
+diff --git a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
+index 8415f31..d9f453f 100644
+--- a/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
++++ b/Assembly-CSharp/Assets/Scripts/Common/SceneDirector.cs
+@@ -113,6 +113,8 @@ namespace Assets.Scripts.Common
+ 
+         public static void Replace(String nextScene, SceneTransition transition = SceneTransition.FadeOutToBlack_FadeIn, Boolean needFade = true)
+         {
++            if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: THE REPLACE BACKSTOP, keyed on the guest menu's seat FIRST -- restores at once and ends the session (Replace("Title"), the soft reset, quietly; any other target with the "should never happen" line) [ff9mapkit netsync s168]
++                Memoria.Netsync.NetSyncClient.GuestMenuBackstopReplace(nextScene);
+             if (String.IsNullOrEmpty(nextScene))
+                 Log.Error($"[{nameof(SceneDirector)}] Someone tried to change the current scene [{Instance.CurrentScene}] to the invalid scene: [{nextScene}]. Stack: " + Environment.NewLine + Environment.StackTrace);
+ 
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
+index 50db71c..cc510f3 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
+@@ -116,6 +116,8 @@ namespace Memoria.Netsync
+     //                      MinimapHintQuietRule + HintLatchStep (decision 28: quiet for the rest of the VISIT after a Select close).
+     //         THE CAPS     OwnCapsRule (caps b1 spoken; `fp off` speaks s166's word), CapsLineStep / CapsLineText (W3A-T4 / W3C-1: one line
+     //                      per process and caps pair naming what the peer switches off).
++    //                      [ff9mapkit netsync s168] W1d (S168-DESIGN.md decision 2): OwnCapsRule(fpOff, menuOff) -- s168 speaks b3, 0x0B;
++    //                      `guestmenu caps off` speaks s167's 0x03 exactly; `worldwalk fp off` stays s166's 0x01 (the guest menu off too).
+     //   B1-B3 [ff9mapkit netsync s167] THE WIRING's pure halves (the live seams: NetSyncField.WorldFreezeHold / FilterScriptButtons / the three stall
+     //       reads / the world and field loads; NetSyncClient.WorldWalkWhyNow / the hold / the sender / the world chain / the world line):
+     //       WalkTransitionRule (decision 14 term 6: the shared latch's cheap terms, no string, plus my follow-out pending); WalkEdgeStep (one FREE /
+@@ -2510,9 +2512,12 @@ namespace Memoria.Netsync
+         internal const Int32 CapsBookMax = 16;                          // distinct caps pairs remembered per process (the oldest leaves first)
+         private static readonly String[] CapsNames = { "world pose", "world fingerprint", "comms", "guest menu", "v2 command frame" };
+ 
+-        internal static Int32 OwnCapsRule(Boolean fpOff)
++        /// <summary>[ff9mapkit netsync s168] W1d (pure) my caps word (S168-DESIGN.md decision 2): `worldwalk fp off` speaks s166's word exactly
++        /// (0x01: no b1, so no b3 either -- the guest menu goes off with it); otherwise s167's walk word, plus b3 (the guest menu, 0x0B) unless
++        /// `guestmenu caps off` (`menuOff`), which speaks s167's 0x03 exactly. NetSyncWorldFpArmed.OwnCapsNow is the one live caller.</summary>
++        internal static Int32 OwnCapsRule(Boolean fpOff, Boolean menuOff)
+         {
+-            return fpOff ? OwnCaps : OwnCapsWalk;
++            return fpOff ? OwnCaps : (OwnCapsWalk | (menuOff ? 0 : CapGuestMenu));   // [ff9mapkit netsync s168] W1d: b3 spoken
          }
  
-+        // [ff9mapkit netsync s168] W1e THE GATE SEAM (studies/field-coop/S168-DESIGN.md decisions 6-10; "The engine pieces" W1e). UIKeyTrigger's
-+        // scene-branch Menu arm keys on GuestMenuPressInPlay FIRST: false (vanilla, a host, an unfollowed client -- every conjunct reads false
-+        // with co-op off) leaves s38's and s121's two lines to run exactly as in s167. True: the press takes ONE verdict, NetSyncGuestMenu.
-+        // GuestMenuKeyStep over the live reads (the predicate lazily, through NetSyncClient.GuestMenuWhyNow), and its act (PressActRule): stock
-+        // OnKeyMenu (GuestOpen with the press deadline stamped; GuestQuiet silent inside the HUD's hide fade; s121's Open), a guest refusal through
-+        // RefuseMainMenu(verdict, why, ...) -- the verdict AS GIVEN -- or s121's own entry for s121's own refusals (`guestmenu old`, off the HUD, a
-+        // fault before guestSession was known). The press arms nothing else: the door (W1f) is the one open verdict. The dialogue path's Menu
-+        // read (UIKeyTrigger :889) is untouched.
-+        private static readonly Func<Boolean> GuestSessionRead = ReadGuestSession;
-+        private static readonly Func<Boolean> GuestLoadingRead = ReadGuestLoading;
-+        private static readonly Func<String> GuestWhyRead = NetSyncClient.GuestMenuWhyNow;
-+        private static readonly Func<Boolean> GuestPairOnRead = NetSyncClient.GuestMenuPairOnNow;   // [ff9mapkit netsync s168] W1 review: GuestQuiet's pair term
-+        private static Boolean _guestRefusalErrLogged;
-+
-+        private static Boolean ReadGuestSession()
-+        {
-+            return NetSyncGuestMenu.GuestSessionNow;
-+        }
-+
-+        private static Boolean ReadGuestLoading()
-+        {
-+            return PersistenSingleton<UIManager>.Instance.IsLoading;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s168] W1e decision 6/7's guestSession, the gate seam's FIRST read: WorldSessionHeld || IsMirroringStory ||
-+        /// (the selftest role && the field-gate bench). Three static reads that never touch the guest menu's own class; never throws -- a fault
-+        /// reads false, so s121's own read stands (a fault before guestSession is known never costs the menu).</summary>
-+        public static Boolean GuestMenuPressInPlay
-+        {
-+            get
-+            {
-+                try
-+                {
-+                    return NetSyncClient.WorldSessionHeld || NetSyncClient.IsMirroringStory || (NetSyncClient.IsSelfTestRole && BenchGates);
-+                }
-+                catch { return false; }
-+            }
-+        }
-+
-+        // a guest press's verdict over the live reads (the press and the harness `now` read it); may throw
-+        private static Int32 GuestMenuVerdict(Boolean menuControlEnable, UIManager.UIState state, out String why)
-+        {
-+            return NetSyncGuestMenu.GuestMenuKeyStep(menuControlEnable, NetSyncGuestMenu.LeverOld, GuestSessionRead, NetSyncClient.IsMirroringStory,
-+                                                     GuestLoadingRead, GuestPairOnRead, state, GuestWhyRead, out why);   // [ff9mapkit netsync s168] W1 review: + pairOn
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s168] W1e THE PRESS (decision 6, decision 9's press half), reached only while GuestMenuPressInPlay holds:
-+        /// the verdict, then its act. True = the caller runs stock sceneFromState.OnKeyMenu. A fault outside GuestMenuKeyStep's own guards is
-+        /// inside a guest press, so it fails closed (an audible `fault`, never an open); MENUOFF stays stock's silence. Never throws.</summary>
-+        public static Boolean GuestMenuPress(Boolean menuControlEnable)
-+        {
-+            Int32 verdict;
-+            String why;
-+            try
-+            {
-+                verdict = GuestMenuVerdict(menuControlEnable, PersistenSingleton<UIManager>.Instance.State, out why);
-+            }
-+            catch
-+            {
-+                verdict = menuControlEnable ? MenuKeyRefuseAudible : MenuKeyStockOff;
-+                why = menuControlEnable ? NetSyncGuestMenu.WhyFault : null;
-+            }
-+            Int32 act = 0;
-+            try
-+            {
-+                act = NetSyncGuestMenu.PressActRule(verdict, why);
-+                if ((act & NetSyncGuestMenu.PaDeadline) != 0)
-+                    NetSyncGuestMenu.StampPressDeadline(Environment.TickCount, NetSyncClient.GuestMenuFadeMsNow);   // decision 9: the ramp's settle reads it
-+            }
-+            catch
-+            {
-+                act &= NetSyncGuestMenu.PaStock;   // the deadline is the ramp's term: its fault never costs the open (the ramp's own fail-safe bounds it)
-+            }
-+            if ((act & NetSyncGuestMenu.PaRefuseGiven) != 0)
-+                RefuseMainMenu(verdict, why, NetSyncClient.GuestMenuMemberNow, NetSyncClient.GuestMenuComponentNow);
-+            else if ((act & NetSyncGuestMenu.PaRefuseS121) != 0)
-+                RefuseMainMenu();
-+            return (act & NetSyncGuestMenu.PaStock) != 0;
-+        }
-+
-+        /// <summary>[ff9mapkit netsync s168] W1e decision 6: RefuseMainMenu with the verdict AS GIVEN (NetSyncGuestMenu.RefuseEffectRule) -- never
-+        /// s121's MenuKeyStep re-run, which reads Open for the bench and an unmirrored guest (neither is mirroring) and would drop their refusal
-+        /// silently. Audible: SFX 102, `menu_refusal.count` +1, one log line per place per why class (the DeclineOnce books; `older` and `lever`
-+        /// write s121's own "main menu" line), the why on `netsync.guestmenu.why`, and decision 10's 4 s line (overlay state 29; none for `lever`).
-+        /// Silent: counted under `silent`, as s121's silent path counts. `member` and `component` name a `data_differs` refusal (the line the
-+        /// member, the log both). Never throws into the engine.</summary>
-+        public static void RefuseMainMenu(Int32 verdict, String why, String member, String component)
-+        {
-+            try
-+            {
-+                UIManager ui = PersistenSingleton<UIManager>.Instance;
-+                if (ui == null)
-+                    return;
-+                UIManager.UIState state = ui.State;
-+                Int32 eff = NetSyncGuestMenu.RefuseEffectRule(verdict, ui.IsMenuControlEnable, NetSyncClient.IsMirroringStory, state);
-+                if (eff == 0)
-+                    return;
-+                Boolean world = state == UIManager.UIState.WorldHUD;   // review S121-R2: fldMapNo there is the field LEFT
-+                Int32 place = world ? FF9StateSystem.Common.FF9.wldMapNo : FF9StateSystem.Common.FF9.fldMapNo;
-+                HarnessMenuRefusalState = state.ToString();
-+                HarnessMenuRefusalField = place;
-+                _menuRefusedTick = Environment.TickCount;
-+                _menuRefusedArmed = true;
-+                if ((eff & NetSyncGuestMenu.EffSilent) != 0)
-+                    HarnessMenuRefusalsSilent++;
-+                if ((eff & NetSyncGuestMenu.EffCount) != 0)
-+                    HarnessMenuRefusals++;
-+                if ((eff & NetSyncGuestMenu.EffBuzz) != 0)
-+                {
-+                    HarnessMenuRefusalMuted = FF9Sfx.muteSfx;
-+                    FF9Sfx.FF9SFX_Play(102);    // the stock refusal buzz, s121's own
-+                }
-+                if ((eff & NetSyncGuestMenu.EffLine) == 0)
-+                    return;
-+                NetSyncGuestMenu.NoteRefusal(why);
-+                if (GuestMenuDeclineOnce(why, member, component, world, place))
-+                    HarnessMenuRefusalLines++;
-+                NetSyncClient.ArmGuestMenuLine(NetSyncGuestMenu.LineWordsRule(eff, why, member));   // decision 10: shown only past the enabled gate
-+            }
-+            catch (Exception ex)
-+            {
-+                if (!_guestRefusalErrLogged)
-+                {
-+                    _guestRefusalErrLogged = true;   // once per process: never per-press error spam
-+                    Log.Error("[NetSync] guest menu: the press's refusal failed (the menu stays closed): " + ex);
-+                }
-+            }
-+        }
-+
-+        // decision 10's log line: once per place per why class. `older` and `lever` (no class of their own) write s121's own line; a field's class
-+        // latches in the field book, a world's in the world book (s167 decision 20 re-arms it whole at a new world-map visit)
-+        private static Boolean GuestMenuDeclineOnce(String why, String member, String component, Boolean world, Int32 place)
-+        {
-+            String cls = NetSyncGuestMenu.DeclineClassRule(why);
-+            if (cls == null)
-+                return world ? DeclineOnceAt(MainMenuWorldClass, "main menu", place, "world map " + place) : DeclineOnce("main menu");
-+            String what = why == NetSyncGuestMenu.WhyDataDiffers ? cls + " -- " + (member ?? "?") + ", component " + (component ?? "?") : cls;
-+            if (!world)
-+                return DeclineOnceAt(cls, what, place, "field " + place);
-+            Int32 last;
-+            if (_lastDeclineWorld.TryGetValue(cls, out last) && last == place)
-+                return false;
-+            _lastDeclineWorld[cls] = place;
-+            Log.Message("[NetSync] " + what + " suppressed (following guest) on world map " + place);
-+            return true;
-+        }
-+
-         /// <summary>[ff9mapkit netsync R3 s121] THE MENU REFUSAL SELFTEST (NetSyncClient's selftest proof block: "main menu refusal
-         /// selftest: OK|FAIL (...)"): MenuKeyStep as a truth table -- vanilla opens everywhere it opened, a scene's own MENUOFF
-         /// stays stock's silent refusal, a mirroring guest is refused audibly on exactly FieldHUD and WorldHUD and silently
+         /// <summary>[ff9mapkit netsync s167] (pure over the caller's book) the missing-caps line, once per PROCESS and (own, peer) caps pair
+@@ -2979,7 +2984,7 @@ namespace Memoria.Netsync
+         private delegate Int32 SelectFn(Boolean stateHud, Boolean frozen, Boolean mapButton, Boolean encount, Boolean lawful, Boolean leverOld);
+         private delegate Boolean HintFn(Boolean hudNoMiniMap, Boolean verdictShow, Boolean closedThisVisit);
+         private delegate void LatchFn(ref Boolean closed, Boolean worldLoad, Boolean newVisit, Boolean selectClose, Boolean leverOld);
+-        private delegate Int32 OwnCapsFn(Boolean fpOff);
++        private delegate Int32 OwnCapsFn(Boolean fpOff, Boolean menuOff);   // [ff9mapkit netsync s168] W1d: two-argument (decision 32's re-key)
+         private delegate Boolean CapsLineFn(List<Int32> said, Int32 ownCaps, Int32 peerCaps);
+         private delegate Int32 WhyClassFn(Int32 why);
+         private delegate Int32 WhyByteFn(Boolean leverOld, String role, Int32 place, Int32 walkWhy, Int32 worldOutWhy);
+@@ -4826,8 +4831,14 @@ namespace Memoria.Netsync
+         private static void CapsWhyRows(Rules r, Action<Boolean, String> row)
+         {
+             // ---- the caps: b1 spoken (`fp off` = s166's word); FeatureOn over BOTH words; the missing-caps line once per process and pair
+-            row(r.OwnCapsOf(false) == (CapWorldPose | CapWorldFp) && OwnCapsWalk == 0x03, "caps.own_s167_word");
+-            row(r.OwnCapsOf(true) == OwnCaps && OwnCaps == CapWorldPose, "caps.fp_off_speaks_s166");
++            // [ff9mapkit netsync s168] W1d re-keyed over the two-argument rule (S168-DESIGN.md decision 32), never weakened: s167's word is now
++            // what `guestmenu caps off` speaks, `fp off` is s166's word whatever the menu lever says, and s168's own word pins all three
++            row(r.OwnCapsOf(false, true) == (CapWorldPose | CapWorldFp) && OwnCapsWalk == 0x03, "caps.own_s167_word");
++            row(r.OwnCapsOf(true, false) == OwnCaps && r.OwnCapsOf(true, true) == OwnCaps && OwnCaps == CapWorldPose, "caps.fp_off_speaks_s166");
++            row(r.OwnCapsOf(true, false) == 0x01 && r.OwnCapsOf(true, true) == 0x01 && r.OwnCapsOf(false, false) == 0x0B
++                && r.OwnCapsOf(false, true) == 0x03 && CapGuestMenu == 0x08, "caps.own_s168_word");   // [ff9mapkit netsync s168] W1d
++            row(CapsLineText(r.OwnCapsOf(false, false), OwnCapsWalk) == "the partner's co-op build lacks my guest menu (its caps 0x0003, mine 0x000B)"
++                + " -- off for this pair: the older behaviour", "caps.line_text_s168");   // [ff9mapkit netsync s168] W1d: decision 2's words
+             row(r.Feature(OwnCapsWalk, OwnCapsWalk, CapWorldFp) && !r.Feature(OwnCapsWalk, CapWorldPose, CapWorldFp)
+                 && !r.Feature(OwnCaps, OwnCapsWalk, CapWorldFp) && !r.Feature(OwnCapsWalk, 0, CapWorldFp), "caps.b1_both_words");
+             List<Int32> said = new List<Int32>();
+@@ -5076,9 +5087,12 @@ namespace Memoria.Netsync
+             WalkFacts fc = WalkFixture();
+             fc.OwnCaps = 0;
+             row(r.Free(fc) == WalkPeerCaps, "capswire.walk_b0_both_words");
+-            row((r.OwnCapsOf(true) & CapWorldPose) != 0 && (r.OwnCapsOf(false) & CapWorldPose) != 0
+-                && r.Feature(r.OwnCapsOf(true), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false), OwnCapsWalk, CapWorldPose)
+-                && !r.Feature(r.OwnCapsOf(false), 0, CapWorldPose), "capswire.own_word_always_b0");
++            // [ff9mapkit netsync s168] W1d rewritten over the two-argument rule (decision 32): b0 in all four lever combinations
++            row((r.OwnCapsOf(true, false) & CapWorldPose) != 0 && (r.OwnCapsOf(false, false) & CapWorldPose) != 0
++                && (r.OwnCapsOf(true, true) & CapWorldPose) != 0 && (r.OwnCapsOf(false, true) & CapWorldPose) != 0
++                && r.Feature(r.OwnCapsOf(true, false), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false, false), OwnCapsWalk, CapWorldPose)
++                && r.Feature(r.OwnCapsOf(true, true), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false, true), OwnCapsWalk, CapWorldPose)
++                && !r.Feature(r.OwnCapsOf(false, false), 0, CapWorldPose), "capswire.own_word_always_b0");
+             // ---- W3C-4 at the sender: the classes only when both words carry b1 and the walk is on; an s166 host reads its own byte
+             row(r.WhyClasses(false, OwnCapsWalk, OwnCapsWalk), "whywire.classes_both_b1");
+             row(!r.WhyClasses(false, OwnCapsWalk, OwnCaps) && !r.WhyClasses(false, OwnCapsWalk, 0), "whywire.s166_peer_gets_raw");
+@@ -5371,7 +5385,7 @@ namespace Memoria.Netsync
+                 case "hint_forgets_latch": m.Hint = (hn, vs, cl) => hn && vs; break;
+                 case "latch_every_load": m.Latch = (ref Boolean cl, Boolean wl, Boolean nv, Boolean sc, Boolean old) => HintLatchStep(ref cl, wl, wl || nv, sc, old); break;
+                 // ---- THE CAPS: `fp off` blind (b1 always spoken); the missing-caps line every frame
+-                case "own_caps_fp_always": m.OwnCapsOf = off => OwnCapsWalk; break;
++                case "own_caps_fp_always": m.OwnCapsOf = (off, menuOff) => OwnCapsRule(false, menuOff); break;   // [ff9mapkit netsync s168] W1d: over the two-argument rule
+                 case "caps_line_every_frame": m.CapsLine = (sd, o, p) => CapsSwitchedOff(o, p) != 0; break;
+                 // ---- THE WHY CLASSES: s166's fold (codes past 14 read 15); the walk's code as its own class; the why byte's lever ignored
+                 case "worldout_class_fold": m.OutClass = c => c <= 0 ? 0 : (c > 15 ? 15 : c); break;
+@@ -5406,7 +5420,7 @@ namespace Memoria.Netsync
+                 case "fp_visit_line_every_tick": m.VisitLine = (ref Int32 s, Int32 v, Boolean c) => { s = v; return c; }; break;
+                 case "fp_fake_digest_only": m.View = (rl, fs, fk, vw) => { UInt32 d = FpViewRule(rl, false, fk, vw); return fs && d != 0u ? d ^ fk : d; }; break;
+                 case "walk_caps_peer_only": m.Free = ff => { WalkFacts g = ff; g.OwnCaps |= CapWorldPose; return WalkFreeRule(g); }; break;
+-                case "own_caps_off_drops_b0": m.OwnCapsOf = off => off ? 0 : OwnCapsWalk; break;
++                case "own_caps_off_drops_b0": m.OwnCapsOf = (off, menuOff) => off ? 0 : OwnCapsRule(false, menuOff); break;   // [ff9mapkit netsync s168] W1d: over the two-argument rule
+                 case "whybyte_peer_blind": m.WhyClasses = (wo, o, p) => !wo && (o & CapWorldFp) != 0; break;
+                 case "whyname_caps_blind": m.WhyName = (b, cl) => WhyByteName(b, true); break;
+                 case "keepalive_caps_dropped": m.KeepCaps = (tps, caps) => NetSyncWire.KeepaliveTrailer(tps); break;
+@@ -5428,6 +5442,10 @@ namespace Memoria.Netsync
+                 // [ff9mapkit netsync s167] review: the s145 boot's map wait
+                 case "bootmap_s166_wait": m.BootMap = (o, d) => o ? BootMapWait : BootMapNone; break;   // s166's wait ahead of the close (the defect)
+                 case "bootmap_decline_blind": m.BootMap = (o, d) => o ? BootMapClose : BootMapNone; break;   // closes a map for a fight it declines
++                // ---- [ff9mapkit netsync s168] W1d THE CAPS' b3 (S168-DESIGN.md decision 2): s167's rule kept (b3 never spoken); the menu lever
++                // ignored (`guestmenu caps off` still speaks b3, so the duo's older-peer row would pair as s168)
++                case "own_caps_menu_never": m.OwnCapsOf = (off, menuOff) => off ? OwnCaps : OwnCapsWalk; break;
++                case "own_caps_menu_lever_blind": m.OwnCapsOf = (off, menuOff) => OwnCapsRule(off, false); break;
+             }
+             return m;
+         }
+@@ -5492,7 +5510,9 @@ namespace Memoria.Netsync
+                                                          "closemap_over_close", "closemap_map_blind", "closemap_wait_blind", "closemap_lever_blind",
+                                                          "fmdot_lever_blind", "fmdot_dot_lever_drawn", "fmdot_minimap_formula", "fmdot_one_image",
+                                                          // [ff9mapkit netsync s167] review
+-                                                         "bootmap_s166_wait", "bootmap_decline_blind" };
++                                                         "bootmap_s166_wait", "bootmap_decline_blind",
++                                                         // [ff9mapkit netsync s168] W1d
++                                                         "own_caps_menu_never", "own_caps_menu_lever_blind" };
+         private static readonly String[] MutantRows = { "ferryman.9011_sid16_closes", "control_on.9011_sid0_passes", "stock.9011_sid1_passes",
+                                                         "released.9011_sid0_passes", "kit_cell.9000_sid0_closes", "stock.9005_sid15_passes",
+                                                         "stock.9011_sid14_passes", "unknown.9099_sid20_passes", "unknown.9099_sid0_closes",
+@@ -5571,7 +5591,9 @@ namespace Memoria.Netsync
+                                                         "closemap.no_wait_quiet", "closemap.lever_old_quiet", "fmdot.lever_old_hides",
+                                                         "fmdot.dot_lever_places_hidden", "fmdot.place_whole_world", "fmdot.place_mist",
+                                                         // [ff9mapkit netsync s167] review
+-                                                        "bootmap.open_asks_the_close", "bootmap.declined_waits" };
++                                                        "bootmap.open_asks_the_close", "bootmap.declined_waits",
++                                                        // [ff9mapkit netsync s168] W1d
++                                                        "caps.own_s168_word", "caps.own_s167_word" };
+ 
+         /// <summary>[ff9mapkit netsync s166] THE PROOF: every row against the real rules, then every mutant against the same rows (each must fail
+         /// its own row). `detail` = "N rows, M mutants" on success, else the first failing row or the mutant its row missed. Pure: touches no
+@@ -5643,7 +5665,9 @@ namespace Memoria.Netsync
+         private static Byte[] _scratch;      // the keys' and texts' bytes (grown once, reused)
+ 
+         // my LIVE caps word (decision 2): every own word carries b0; b1 unless `fp off`. Every sender and the relay keepalive read it.
+-        internal static Int32 OwnCapsNow { get { return NetSyncWorldWalk.OwnCapsRule(Off); } }
++        // [ff9mapkit netsync s168] W1d: b3 (the guest menu) unless `fp off` or `guestmenu caps off` (S168-DESIGN.md decision 2) -- still the ONE
++        // live source, so the trailer, the bench host and the relay keepalive speak b3 with no other edit. Read only by netsync's own senders.
++        internal static Int32 OwnCapsNow { get { return NetSyncWorldWalk.OwnCapsRule(Off, NetSyncGuestMenu.LeverCapsOff); } }
+ 
+         internal static void Reset()
+         {
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs
 new file mode 100644
 index e69de29..f1b6fbd 100644
@@ -10362,44 +10367,6 @@ index e69de29..f1b6fbd 100644
 +        }
 +    }
 +}
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
-index 03a6caa..b24dec1 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncParty.cs
-@@ -81,6 +81,15 @@ namespace Memoria.Netsync
-         /// </summary>
-         internal static Func<Int32, PLAYER> SlotSource = i => FF9StateSystem.Common.FF9.party.member[i];
- 
-+        // [ff9mapkit netsync s168] W1f the guest menu's bench `frame` (S168-DESIGN.md decision 31): sections 2 and 3 read their sources through
-+        // seams in SlotSource's idiom (production = the live sets: the bytes are unchanged; a bench frame substitutes its own and restores them in a
-+        // finally), and each seam's production source is kept so the harness release can put it back.
-+        internal static readonly Func<Int32, PLAYER> LiveSlotSource = SlotSource;
-+        internal static readonly Func<HashSet<Int32>> LiveKeyItemSource = () => FF9StateSystem.Common.FF9.rare_item_obtained;
-+        internal static readonly Func<List<FF9ITEM>> LiveBagSource = () => FF9StateSystem.Common.FF9.item;
-+        internal static Func<HashSet<Int32>> KeyItemSource = LiveKeyItemSource;
-+        internal static Func<List<FF9ITEM>> BagSource = LiveBagSource;
-+
-         /// <summary>[ff9mapkit netsync F3.3] DIO-6 -- the B3.2 BENCH armed the current mirror (SelfTestMirror), so
-         /// the diorama teardown owns clearing it whatever the role reads at teardown. Cleared with the mirror.</summary>
-         internal static Boolean BenchMirrorArmed;
-@@ -166,7 +175,7 @@ namespace Memoria.Netsync
-                 body = new List<Byte>(128);
-                 Int32 n = 0;
-                 List<Byte> ids = new List<Byte>(128);
--                foreach (Int32 rare in ff9.rare_item_obtained)
-+                foreach (Int32 rare in KeyItemSource())     // [ff9mapkit netsync s168] W1f: the bench frame's seam (production: ff9.rare_item_obtained)
-                 {
-                     W16(ids, (UInt16)rare);
-                     n++;
-@@ -179,7 +188,7 @@ namespace Memoria.Netsync
-                 body = new List<Byte>(512);
-                 n = 0;
-                 ids = new List<Byte>(512);
--                foreach (FF9ITEM item in ff9.item)
-+                foreach (FF9ITEM item in BagSource())       // [ff9mapkit netsync s168] W1f: the bench frame's seam (production: ff9.item)
-                 {
-                     if (item == null || item.count <= 0)
-                         continue;
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSeatBracket.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSeatBracket.cs
 new file mode 100644
 index e69de29..fb063af 100644
@@ -10864,168 +10831,201 @@ index e69de29..fb063af 100644
 +        }
 +    }
 +}
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-index c60c0dc..478631e 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncState.cs
-@@ -56,6 +56,14 @@ namespace Memoria.Netsync
-                                                 //      stays right after 7 and last -- only on the host's live world map with its digest ready and
-                                                 //      only to a guest whose caps carry b1 (FpSectionSendRule: an s166 guest reads s166's bytes). The
-                                                 //      guest names the first differing component from it; an older guest skips it by length.
-+        public const Byte SectionGuestMenu = 12;  // [ff9mapkit netsync s168] W1d (S168-DESIGN.md decisions 3 and 5): THE GUEST MENU'S BLOCK, host to
-+                                                //      guest -- [fmt u8 = 1][policy u8][applyMask u8][gil u32 LE][usedN u16 LE][rare_item_used u16 x
-+                                                //      usedN][memberN u8 <= 4][per member: charId, presetId, category u8, exp u32, basisCapa u32, paN u8,
-+                                                //      pa u16 x paN] (NetSyncGuestMenu.WriteMenuBlock), between 11 and 7 -- the order becomes
-+                                                //      [0,1,2,3,(4),5,(6|9),10,(11),(12),7,8], so 8 stays right after 7 and last -- only to a FOLLOWING
-+                                                //      guest whose caps carry b3, the peer live (NetSyncGuestMenu.GmSectionSendRule), and only while the
-+                                                //      frame-cap guard holds (Sec12FitsRule: the section drops, never the frame). An older guest skips it
-+                                                //      by length. Section 13 (the menu answers, host to guest) is s169's: RESERVED here, no constant yet.
-         private const Int32 StoryLen = 2048;    // FF9StateSystem.EventState.gEventGlobal is Byte[2048]
-         private const Int32 MaskLo = 2032;      // coop cells 2032-2039 + reserved 2033/2038-2039 + scratch 2040
-         private const Int32 MaskHi = 2041;      // ... never carried; the guest keeps its own
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-index 29d6ab8..6b1220a 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncVisitor.cs
-@@ -332,7 +332,8 @@ namespace Memoria.Netsync
-                     continue;
-                 try
+diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
+index d1408e3..18cb2d4 100644
+--- a/Assembly-CSharp/Global/UI/UIManager.cs
++++ b/Assembly-CSharp/Global/UI/UIManager.cs
+@@ -233,6 +233,8 @@ public class UIManager : PersistenSingleton<UIManager>
+ 
+     public void OnLevelWasLoaded(Int32 sceneNo)
+     {
++        if (Memoria.Netsync.NetSyncGuestMenu.SeatedOrClosing) // co-op: a scene load ends the guest menu's session -- its record restored or dropped (a backstop normally got there first) -- and a forced close's record (W1h) [ff9mapkit netsync s168]
++            Memoria.Netsync.NetSyncClient.GuestMenuEndAt(Memoria.Netsync.NetSyncGuestMenu.SiteLevelLoaded, Application.loadedLevelName);
+         this.WorldHUDScene.gameObject.SetActive(false);
+         this.FieldHUDScene.gameObject.SetActive(false);
+         this.BattleHUDScene.gameObject.SetActive(false);
+@@ -604,6 +606,8 @@ public class UIManager : PersistenSingleton<UIManager>
+         {
+             try
+             {
++                if (Memoria.Netsync.NetSyncGuestMenu.DoorKeyed(this.state, uiState) && Memoria.Netsync.NetSyncClient.GuestMenuDoor(this, uiState)) // co-op: the guest menu's ONE door, keyed FIRST on its seat record or a guest session's FieldHUD/WorldHUD -> MainMenu entry (vanilla, a host, an unfollowed client: false, the stock body below byte for byte); true = refused, this HUD re-shown, prevState and State untouched [ff9mapkit netsync s168]
++                    return;
+                 this.prevState = this.state;
+                 this.State = uiState;
+                 UICamera.selectedObject = null;
+diff --git a/Assembly-CSharp/Global/MainMenuUI.cs b/Assembly-CSharp/Global/MainMenuUI.cs
+index 4351f51..935f7ca 100644
+--- a/Assembly-CSharp/Global/MainMenuUI.cs
++++ b/Assembly-CSharp/Global/MainMenuUI.cs
+@@ -46,7 +46,10 @@ public class MainMenuUI : UIScene
+         SceneDirector.FadeEventSetColor(FadeMode.Sub, Color.black);
+         base.Show(afterShowAction);
+         PersistenSingleton<UIManager>.Instance.MenuOpenEvent();
+-        FF9StateSystem.Settings.SetMasterSkill();
++        if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: keyed on the guest menu's seat FIRST -- SetMasterSkill writes pa[] on the guest's REAL benched characters, which no seat brackets: skipped on every Show while seated (everyone else: the stock line below) [ff9mapkit netsync s168]
++            Memoria.Netsync.NetSyncGuestMenu.NoteMasterSkipped();
++        else
++            FF9StateSystem.Settings.SetMasterSkill();
+         this.DisplayWindowBackground(this.SubMenuPanel, null);
+         this.DisplayCharacter();
+         this.DisplayGeneralInfo();
+diff --git a/Assembly-CSharp/Global/EquipUI.cs b/Assembly-CSharp/Global/EquipUI.cs
+index a3b2a2e..e39e533 100644
+--- a/Assembly-CSharp/Global/EquipUI.cs
++++ b/Assembly-CSharp/Global/EquipUI.cs
+@@ -180,6 +180,11 @@ public class EquipUI : UIScene
+             FF9Sfx.FF9SFX_Play(102);
+             return;
+         }
++        if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE1, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E1, the seated copy is view only: the NoItem branch's own refusal above, nothing written [ff9mapkit netsync s168]
++        {
++            FF9Sfx.FF9SFX_Play(102);
++            return;
++        }
+ 
+         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+         FF9Sfx.FF9SFX_Play(107);
+@@ -224,6 +229,14 @@ public class EquipUI : UIScene
+             Boolean equipChanged = false;
+             if (this.currentEquipPart != 0)
+             {
++                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE2, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E2, view only: the weapon slot's own refusal below (the buzz, then its read-only redraws; equipChanged false), nothing written [ff9mapkit netsync s168]
++                {
++                    FF9Sfx.FF9SFX_Play(102);
++                    this.DisplayParameter();
++                    this.DisplayEquipment();
++                    this.DisplayHelp();
++                    return;
++                }
+                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+                 PLAYER player = FF9StateSystem.Common.FF9.party.member[this.currentPartyIndex];
+                 RegularItem itemId = player.equip[this.currentEquipPart];
+@@ -313,6 +326,11 @@ public class EquipUI : UIScene
+                 this.DisplayParameter();
+                 break;
+             case EquipUI.SubMenu.Optimize:
++                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusE3, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- E3, view only: the buzz, the sub-menu group kept, neither EquipStrongest nor EquipForAbilityLearning runs [ff9mapkit netsync s168]
++                {
++                    FF9Sfx.FF9SFX_Play(102);
++                    break;
++                }
+                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+                 if (_equipForAbilityLearning)
+                     this.EquipForAbilityLearning();
+diff --git a/Assembly-CSharp/Global/AbilityUI.cs b/Assembly-CSharp/Global/AbilityUI.cs
+index be92ec6..a16099d 100644
+--- a/Assembly-CSharp/Global/AbilityUI.cs
++++ b/Assembly-CSharp/Global/AbilityUI.cs
+@@ -416,6 +416,11 @@ public class AbilityUI : UIScene
+                     AbilityType abilityType = this.CheckSAType(abilityId, player);
+                     CharacterAbilityGems saData = ff9abil.GetSupportAbilityGem(abilityId);
+                     SupportAbility supportId = ff9abil.GetSupportAbilityFromAbilityId(abilityId);
++                    if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA1, (Int32)abilityType, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A1, OnKeyConfirm: an Enable or Selected support ability refused with the CantSpell branch's own buzz, nothing written [ff9mapkit netsync s168]
++                    {
++                        FF9Sfx.FF9SFX_Play(102);
++                        return true;
++                    }
+                     if (abilityType == AbilityType.Enable)
+                     {
+                         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+@@ -501,6 +506,11 @@ public class AbilityUI : UIScene
+         }
+         else if (ButtonGroupState.ActiveGroup == TargetGroupButton && (ButtonGroupState.ContainButtonInGroup(go, TargetGroupButton) || go == this.allTargetHitArea))
+         {
++            if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA3, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A3, view only: the no-effect branch's own buzz, before FieldCalcMain (no target HP or status, no MP, no AA usage counter, no whtMag_no) [ff9mapkit netsync s168]
++            {
++                FF9Sfx.FF9SFX_Play(102);
++                return true;
++            }
+             Boolean canUseAbility = false;
+             Int32 memberIndex = go.transform.GetSiblingIndex();
+             PLAYER caster = FF9StateSystem.Common.FF9.party.member[this.currentPartyIndex];
+@@ -625,6 +635,11 @@ public class AbilityUI : UIScene
+                     AbilityType abilityType = this.CheckSAType(abilityId, player);
+                     CharacterAbilityGems saData = ff9abil.GetSupportAbilityGem(abilityId);
+                     SupportAbility supportId = ff9abil.GetSupportAbilityFromAbilityId(abilityId);
++                    if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusA2, (Int32)abilityType, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- A2, OnKeySpecial (the second support write path): an Enable or Selected support ability refused with its CantSpell branch's own buzz, nothing written [ff9mapkit netsync s168]
++                    {
++                        FF9Sfx.FF9SFX_Play(102);
++                        return true;
++                    }
+                     if (abilityType == AbilityType.Enable)
+                     {
+                         PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+diff --git a/Assembly-CSharp/Global/ItemUI.cs b/Assembly-CSharp/Global/ItemUI.cs
+index 60b669d..6a6152e 100644
+--- a/Assembly-CSharp/Global/ItemUI.cs
++++ b/Assembly-CSharp/Global/ItemUI.cs
+@@ -320,6 +320,11 @@ public class ItemUI : UIScene
+                     {
+                         if (itemId == RegularItem.GysahlGreens)
+                         {
++                            if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusI2, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- I2, view only: the refused-Vegetable branch's own buzz, before FF9FItem_Vegetable (no gEventGlobal write, no dialog, no close) [ff9mapkit netsync s168]
++                            {
++                                FF9Sfx.FF9SFX_Play(102);
++                                return true;
++                            }
+                             if (PersistenSingleton<UIManager>.Instance.ItemScene.FF9FItem_Vegetable())
+                             {
+                                 PersistenSingleton<UIManager>.Instance.MainMenuScene.ImpactfulActionCount++;
+@@ -407,6 +412,11 @@ public class ItemUI : UIScene
+         {
+             if (ButtonGroupState.ContainButtonInGroup(go, TargetGroupButton))
+             {
++                if (Memoria.Netsync.NetSyncGuestMenu.Seated && Memoria.Netsync.NetSyncGuestMenu.CensusRefuses(Memoria.Netsync.NetSyncGuestMenu.CensusI1, 0, PersistenSingleton<UIManager>.Instance.State)) // co-op: keyed on the guest menu's seat FIRST (everyone else: the stock body below) -- I1, view only: the no-effect branch's own buzz, before FieldCalcMain (no target HP or status, no item removed), the target list kept [ff9mapkit netsync s168]
++                {
++                    FF9Sfx.FF9SFX_Play(102);
++                    return true;
++                }
+                 Int32 siblingIndex = go.transform.GetSiblingIndex();
+                 RegularItem itemId = _itemIdList[_currentItemIndex];
+                 Boolean canUseAbility = false;
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+index 302e385..077a3e2 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+@@ -673,6 +673,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+                 Memoria.Netsync.NetSyncClient.NoteColdEntry(this.gMode, noSave); // the co-op pairing autosave's place record: statics only, inert with co-op off [ff9mapkit netsync s154]
+                 noSave |= Memoria.Netsync.NetSyncVisitor.SuppressEncounters || Memoria.Netsync.NetSyncClient.IsMirroringStory; // a FOLLOWING co-op guest never autosaves -- neither the host's mirrored story nor the followed-to field may reach the guest's Continue slot [ff9mapkit netsync spectator-save]
+                 noSave |= Memoria.Netsync.NetSyncDiorama.Booted; // while a diorama is up the party dict holds SCRATCH PLAYERs (the host's mirrored party), so a save would persist someone else's characters as yours. This is its OWN gate on purpose: every other save guard keys on IsMirroringStory, which needs a live socket -- so Role=selftest, the mode the diorama is BENCHED in, has NO save guard at all. [ff9mapkit netsync diorama]
++                noSave |= Memoria.Netsync.NetSyncGuestMenu.AutosaveSeatTerm; // co-op: while the guest menu is seated the dictionary, the party, the bag, the key items and gil are the HOST's copy -- its OWN term, as Booted's: a bench seat (not mirroring, not booted) has no other [ff9mapkit netsync s168]
+                 if (!noSave)
                  {
--                    PLAYER member = FF9StateSystem.Common.FF9.party.member[slot];
-+                    PLAYER member = NetSyncGuestMenu.Seated ? NetSyncGuestMenu.SeatRecordMember(slot)   // [ff9mapkit netsync s168] W1f decision 14: the guest's OWN
-+                                                            : FF9StateSystem.Common.FF9.party.member[slot];  // party while the guest menu is seated (never the copy)
-                     chars[slot] = member == null ? -1 : (Int32)member.Index;
-                 }
-                 catch
-diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
-index 50db71c..cc510f3 100644
---- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
-+++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldWalk.cs
-@@ -116,6 +116,8 @@ namespace Memoria.Netsync
-     //                      MinimapHintQuietRule + HintLatchStep (decision 28: quiet for the rest of the VISIT after a Select close).
-     //         THE CAPS     OwnCapsRule (caps b1 spoken; `fp off` speaks s166's word), CapsLineStep / CapsLineText (W3A-T4 / W3C-1: one line
-     //                      per process and caps pair naming what the peer switches off).
-+    //                      [ff9mapkit netsync s168] W1d (S168-DESIGN.md decision 2): OwnCapsRule(fpOff, menuOff) -- s168 speaks b3, 0x0B;
-+    //                      `guestmenu caps off` speaks s167's 0x03 exactly; `worldwalk fp off` stays s166's 0x01 (the guest menu off too).
-     //   B1-B3 [ff9mapkit netsync s167] THE WIRING's pure halves (the live seams: NetSyncField.WorldFreezeHold / FilterScriptButtons / the three stall
-     //       reads / the world and field loads; NetSyncClient.WorldWalkWhyNow / the hold / the sender / the world chain / the world line):
-     //       WalkTransitionRule (decision 14 term 6: the shared latch's cheap terms, no string, plus my follow-out pending); WalkEdgeStep (one FREE /
-@@ -2510,9 +2512,12 @@ namespace Memoria.Netsync
-         internal const Int32 CapsBookMax = 16;                          // distinct caps pairs remembered per process (the oldest leaves first)
-         private static readonly String[] CapsNames = { "world pose", "world fingerprint", "comms", "guest menu", "v2 command frame" };
+                     FF9StateSystem.Settings.UpdateTickTime();
+diff --git a/Assembly-CSharp/Global/JsonParser.cs b/Assembly-CSharp/Global/JsonParser.cs
+index 80f46aa..3663fc3 100644
+--- a/Assembly-CSharp/Global/JsonParser.cs
++++ b/Assembly-CSharp/Global/JsonParser.cs
+@@ -250,6 +250,8 @@ public class JsonParser : ISharedDataParser
  
--        internal static Int32 OwnCapsRule(Boolean fpOff)
-+        /// <summary>[ff9mapkit netsync s168] W1d (pure) my caps word (S168-DESIGN.md decision 2): `worldwalk fp off` speaks s166's word exactly
-+        /// (0x01: no b1, so no b3 either -- the guest menu goes off with it); otherwise s167's walk word, plus b3 (the guest menu, 0x0B) unless
-+        /// `guestmenu caps off` (`menuOff`), which speaks s167's 0x03 exactly. NetSyncWorldFpArmed.OwnCapsNow is the one live caller.</summary>
-+        internal static Int32 OwnCapsRule(Boolean fpOff, Boolean menuOff)
-         {
--            return fpOff ? OwnCaps : OwnCapsWalk;
-+            return fpOff ? OwnCaps : (OwnCapsWalk | (menuOff ? 0 : CapGuestMenu));   // [ff9mapkit netsync s168] W1d: b3 spoken
-         }
- 
-         /// <summary>[ff9mapkit netsync s167] (pure over the caller's book) the missing-caps line, once per PROCESS and (own, peer) caps pair
-@@ -2979,7 +2984,7 @@ namespace Memoria.Netsync
-         private delegate Int32 SelectFn(Boolean stateHud, Boolean frozen, Boolean mapButton, Boolean encount, Boolean lawful, Boolean leverOld);
-         private delegate Boolean HintFn(Boolean hudNoMiniMap, Boolean verdictShow, Boolean closedThisVisit);
-         private delegate void LatchFn(ref Boolean closed, Boolean worldLoad, Boolean newVisit, Boolean selectClose, Boolean leverOld);
--        private delegate Int32 OwnCapsFn(Boolean fpOff);
-+        private delegate Int32 OwnCapsFn(Boolean fpOff, Boolean menuOff);   // [ff9mapkit netsync s168] W1d: two-argument (decision 32's re-key)
-         private delegate Boolean CapsLineFn(List<Int32> said, Int32 ownCaps, Int32 peerCaps);
-         private delegate Int32 WhyClassFn(Int32 why);
-         private delegate Int32 WhyByteFn(Boolean leverOld, String role, Int32 place, Int32 walkWhy, Int32 worldOutWhy);
-@@ -4826,8 +4831,14 @@ namespace Memoria.Netsync
-         private static void CapsWhyRows(Rules r, Action<Boolean, String> row)
-         {
-             // ---- the caps: b1 spoken (`fp off` = s166's word); FeatureOn over BOTH words; the missing-caps line once per process and pair
--            row(r.OwnCapsOf(false) == (CapWorldPose | CapWorldFp) && OwnCapsWalk == 0x03, "caps.own_s167_word");
--            row(r.OwnCapsOf(true) == OwnCaps && OwnCaps == CapWorldPose, "caps.fp_off_speaks_s166");
-+            // [ff9mapkit netsync s168] W1d re-keyed over the two-argument rule (S168-DESIGN.md decision 32), never weakened: s167's word is now
-+            // what `guestmenu caps off` speaks, `fp off` is s166's word whatever the menu lever says, and s168's own word pins all three
-+            row(r.OwnCapsOf(false, true) == (CapWorldPose | CapWorldFp) && OwnCapsWalk == 0x03, "caps.own_s167_word");
-+            row(r.OwnCapsOf(true, false) == OwnCaps && r.OwnCapsOf(true, true) == OwnCaps && OwnCaps == CapWorldPose, "caps.fp_off_speaks_s166");
-+            row(r.OwnCapsOf(true, false) == 0x01 && r.OwnCapsOf(true, true) == 0x01 && r.OwnCapsOf(false, false) == 0x0B
-+                && r.OwnCapsOf(false, true) == 0x03 && CapGuestMenu == 0x08, "caps.own_s168_word");   // [ff9mapkit netsync s168] W1d
-+            row(CapsLineText(r.OwnCapsOf(false, false), OwnCapsWalk) == "the partner's co-op build lacks my guest menu (its caps 0x0003, mine 0x000B)"
-+                + " -- off for this pair: the older behaviour", "caps.line_text_s168");   // [ff9mapkit netsync s168] W1d: decision 2's words
-             row(r.Feature(OwnCapsWalk, OwnCapsWalk, CapWorldFp) && !r.Feature(OwnCapsWalk, CapWorldPose, CapWorldFp)
-                 && !r.Feature(OwnCaps, OwnCapsWalk, CapWorldFp) && !r.Feature(OwnCapsWalk, 0, CapWorldFp), "caps.b1_both_words");
-             List<Int32> said = new List<Int32>();
-@@ -5076,9 +5087,12 @@ namespace Memoria.Netsync
-             WalkFacts fc = WalkFixture();
-             fc.OwnCaps = 0;
-             row(r.Free(fc) == WalkPeerCaps, "capswire.walk_b0_both_words");
--            row((r.OwnCapsOf(true) & CapWorldPose) != 0 && (r.OwnCapsOf(false) & CapWorldPose) != 0
--                && r.Feature(r.OwnCapsOf(true), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false), OwnCapsWalk, CapWorldPose)
--                && !r.Feature(r.OwnCapsOf(false), 0, CapWorldPose), "capswire.own_word_always_b0");
-+            // [ff9mapkit netsync s168] W1d rewritten over the two-argument rule (decision 32): b0 in all four lever combinations
-+            row((r.OwnCapsOf(true, false) & CapWorldPose) != 0 && (r.OwnCapsOf(false, false) & CapWorldPose) != 0
-+                && (r.OwnCapsOf(true, true) & CapWorldPose) != 0 && (r.OwnCapsOf(false, true) & CapWorldPose) != 0
-+                && r.Feature(r.OwnCapsOf(true, false), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false, false), OwnCapsWalk, CapWorldPose)
-+                && r.Feature(r.OwnCapsOf(true, true), OwnCaps, CapWorldPose) && r.Feature(r.OwnCapsOf(false, true), OwnCapsWalk, CapWorldPose)
-+                && !r.Feature(r.OwnCapsOf(false, false), 0, CapWorldPose), "capswire.own_word_always_b0");
-             // ---- W3C-4 at the sender: the classes only when both words carry b1 and the walk is on; an s166 host reads its own byte
-             row(r.WhyClasses(false, OwnCapsWalk, OwnCapsWalk), "whywire.classes_both_b1");
-             row(!r.WhyClasses(false, OwnCapsWalk, OwnCaps) && !r.WhyClasses(false, OwnCapsWalk, 0), "whywire.s166_peer_gets_raw");
-@@ -5371,7 +5385,7 @@ namespace Memoria.Netsync
-                 case "hint_forgets_latch": m.Hint = (hn, vs, cl) => hn && vs; break;
-                 case "latch_every_load": m.Latch = (ref Boolean cl, Boolean wl, Boolean nv, Boolean sc, Boolean old) => HintLatchStep(ref cl, wl, wl || nv, sc, old); break;
-                 // ---- THE CAPS: `fp off` blind (b1 always spoken); the missing-caps line every frame
--                case "own_caps_fp_always": m.OwnCapsOf = off => OwnCapsWalk; break;
-+                case "own_caps_fp_always": m.OwnCapsOf = (off, menuOff) => OwnCapsRule(false, menuOff); break;   // [ff9mapkit netsync s168] W1d: over the two-argument rule
-                 case "caps_line_every_frame": m.CapsLine = (sd, o, p) => CapsSwitchedOff(o, p) != 0; break;
-                 // ---- THE WHY CLASSES: s166's fold (codes past 14 read 15); the walk's code as its own class; the why byte's lever ignored
-                 case "worldout_class_fold": m.OutClass = c => c <= 0 ? 0 : (c > 15 ? 15 : c); break;
-@@ -5406,7 +5420,7 @@ namespace Memoria.Netsync
-                 case "fp_visit_line_every_tick": m.VisitLine = (ref Int32 s, Int32 v, Boolean c) => { s = v; return c; }; break;
-                 case "fp_fake_digest_only": m.View = (rl, fs, fk, vw) => { UInt32 d = FpViewRule(rl, false, fk, vw); return fs && d != 0u ? d ^ fk : d; }; break;
-                 case "walk_caps_peer_only": m.Free = ff => { WalkFacts g = ff; g.OwnCaps |= CapWorldPose; return WalkFreeRule(g); }; break;
--                case "own_caps_off_drops_b0": m.OwnCapsOf = off => off ? 0 : OwnCapsWalk; break;
-+                case "own_caps_off_drops_b0": m.OwnCapsOf = (off, menuOff) => off ? 0 : OwnCapsRule(false, menuOff); break;   // [ff9mapkit netsync s168] W1d: over the two-argument rule
-                 case "whybyte_peer_blind": m.WhyClasses = (wo, o, p) => !wo && (o & CapWorldFp) != 0; break;
-                 case "whyname_caps_blind": m.WhyName = (b, cl) => WhyByteName(b, true); break;
-                 case "keepalive_caps_dropped": m.KeepCaps = (tps, caps) => NetSyncWire.KeepaliveTrailer(tps); break;
-@@ -5428,6 +5442,10 @@ namespace Memoria.Netsync
-                 // [ff9mapkit netsync s167] review: the s145 boot's map wait
-                 case "bootmap_s166_wait": m.BootMap = (o, d) => o ? BootMapWait : BootMapNone; break;   // s166's wait ahead of the close (the defect)
-                 case "bootmap_decline_blind": m.BootMap = (o, d) => o ? BootMapClose : BootMapNone; break;   // closes a map for a fight it declines
-+                // ---- [ff9mapkit netsync s168] W1d THE CAPS' b3 (S168-DESIGN.md decision 2): s167's rule kept (b3 never spoken); the menu lever
-+                // ignored (`guestmenu caps off` still speaks b3, so the duo's older-peer row would pair as s168)
-+                case "own_caps_menu_never": m.OwnCapsOf = (off, menuOff) => off ? OwnCaps : OwnCapsWalk; break;
-+                case "own_caps_menu_lever_blind": m.OwnCapsOf = (off, menuOff) => OwnCapsRule(off, false); break;
-             }
-             return m;
-         }
-@@ -5492,7 +5510,9 @@ namespace Memoria.Netsync
-                                                          "closemap_over_close", "closemap_map_blind", "closemap_wait_blind", "closemap_lever_blind",
-                                                          "fmdot_lever_blind", "fmdot_dot_lever_drawn", "fmdot_minimap_formula", "fmdot_one_image",
-                                                          // [ff9mapkit netsync s167] review
--                                                         "bootmap_s166_wait", "bootmap_decline_blind" };
-+                                                         "bootmap_s166_wait", "bootmap_decline_blind",
-+                                                         // [ff9mapkit netsync s168] W1d
-+                                                         "own_caps_menu_never", "own_caps_menu_lever_blind" };
-         private static readonly String[] MutantRows = { "ferryman.9011_sid16_closes", "control_on.9011_sid0_passes", "stock.9011_sid1_passes",
-                                                         "released.9011_sid0_passes", "kit_cell.9000_sid0_closes", "stock.9005_sid15_passes",
-                                                         "stock.9011_sid14_passes", "unknown.9099_sid20_passes", "unknown.9099_sid0_closes",
-@@ -5571,7 +5591,9 @@ namespace Memoria.Netsync
-                                                         "closemap.no_wait_quiet", "closemap.lever_old_quiet", "fmdot.lever_old_hides",
-                                                         "fmdot.dot_lever_places_hidden", "fmdot.place_whole_world", "fmdot.place_mist",
-                                                         // [ff9mapkit netsync s167] review
--                                                        "bootmap.open_asks_the_close", "bootmap.declined_waits" };
-+                                                        "bootmap.open_asks_the_close", "bootmap.declined_waits",
-+                                                        // [ff9mapkit netsync s168] W1d
-+                                                        "caps.own_s168_word", "caps.own_s167_word" };
- 
-         /// <summary>[ff9mapkit netsync s166] THE PROOF: every row against the real rules, then every mutant against the same rows (each must fail
-         /// its own row). `detail` = "N rows, M mutants" on success, else the first failing row or the mutant its row missed. Pure: touches no
-@@ -5643,7 +5665,9 @@ namespace Memoria.Netsync
-         private static Byte[] _scratch;      // the keys' and texts' bytes (grown once, reused)
- 
-         // my LIVE caps word (decision 2): every own word carries b0; b1 unless `fp off`. Every sender and the relay keepalive read it.
--        internal static Int32 OwnCapsNow { get { return NetSyncWorldWalk.OwnCapsRule(Off); } }
-+        // [ff9mapkit netsync s168] W1d: b3 (the guest menu) unless `fp off` or `guestmenu caps off` (S168-DESIGN.md decision 2) -- still the ONE
-+        // live source, so the trailer, the bench host and the relay keepalive speak b3 with no other edit. Read only by netsync's own senders.
-+        internal static Int32 OwnCapsNow { get { return NetSyncWorldWalk.OwnCapsRule(Off, NetSyncGuestMenu.LeverCapsOff); } }
- 
-         internal static void Reset()
-         {
+     public void ParseToFF9StateSystem(JSONNode rootNode)
+     {
++        if (Memoria.Netsync.NetSyncGuestMenu.Seated) // co-op: the load epoch -- a load while the guest menu is seated writes through the installed objects, so that seat's record DROPS, never restores over the loaded data [ff9mapkit netsync s168]
++            Memoria.Netsync.NetSyncGuestMenu.NoteDeserialize();
+         Boolean hasTime = false;
+         JSONNode rootMainClass = rootNode["Data"];
+         if (rootMainClass == null)
+diff --git a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
+index 9e9f14d..97f5174 100644
+--- a/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
++++ b/Assembly-CSharp/Assets/SiliconSocial/AchievementManager.cs
+@@ -77,7 +77,8 @@ namespace Assets.SiliconSocial
+             // SetAchievementStatus(ReadyToUnlock) below writes a SYSTEM achievement's status (CompleteGame, Blackjack) straight into the save
+             // metadata on disk, which a later title / launch resync reports once the mirror is gone -- so the gate in
+             // ProcessAchievementReport alone held the report but not the write that re-sends it. Same two terms, one read each.
+-            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
++            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory
++                || Memoria.Netsync.NetSyncGuestMenu.HoldAchievement((Int32)key)) // co-op: ...and a seated guest menu (a bench seat is neither mirroring nor booted; false at once with no seat) [ff9mapkit netsync s168]
+                 return;
+             AchievementStatusesEnum achievementStatus = AchievementManager.GetAchievementStatus(key);
+             if (FF9StateSystem.Settings.IsFastTrophyMode)
+@@ -116,7 +117,8 @@ namespace Assets.SiliconSocial
+             // [ff9mapkit netsync B5] stage 5: widened to a BOOTED battle diorama -- a selftest bench or a live followed session
+             // may boot one without IsMirroringStory, and its injected victory must never reach the platform (HoldAchievement
+             // counts and logs the hold; one Boolean read on every other machine).
+-            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory)
++            if (Memoria.Netsync.NetSyncDiorama.HoldAchievement((Int32)key) || Memoria.Netsync.NetSyncClient.IsMirroringStory
++                || Memoria.Netsync.NetSyncGuestMenu.HoldAchievement((Int32)key)) // co-op: ...and a seated guest menu (a bench seat is neither mirroring nor booted; false at once with no seat) [ff9mapkit netsync s168]
+                 return;
+             if (!Social.IsSocialPlatformAuthenticated())
+                 return;

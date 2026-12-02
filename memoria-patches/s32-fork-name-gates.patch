@@ -1,42 +1,3 @@
-diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-index 9259d1c..10d7e9f 100644
---- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
-+++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
-@@ -1913,7 +1913,7 @@ public class BGSCENE_DEF
-         if (nameWithDepth)
-             meshGo.name += $"_Depth({this.curZ + bgOverlay.curZ + bgSprite.depth:D5})";
-         String shaderName = bgSprite.trans != 0 ? $"abr_{Math.Min(3, (Int32)bgSprite.alpha)}" : "abr_none";
--        if (fieldMap.mapName == "FBG_N39_UUVL_MAP671_UV_DEP_0" && bgOverlay.indnum == 14u) // Oeilvert/Star Display
-+        if (Memoria.DataPatchers.EffectiveFieldName(fieldMap.mapName) == "FBG_N39_UUVL_MAP671_UV_DEP_0" && bgOverlay.indnum == 14u) // Oeilvert/Star Display ([ff9mapkit] fork inherits the shader override)
-             shaderName = "abr_none";
-         meshGo.name += $"_[{shaderName}]";
-         meshRenderer.material = this.materialList[shaderName];
-diff --git a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
-index 20c5c2d..6072c75 100644
---- a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
-+++ b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
-@@ -30,7 +30,7 @@ public class FieldRainRenderer : MonoBehaviour
-         String b = "FBG_N32_IFUG_MAP568_IU_SDV_0";
-         this.isIifaTreeMap = false;
-         this.posOffset = Vector3.zero;
--        if (FF9StateSystem.Field.SceneName == b)
-+        if (Memoria.DataPatchers.EffectiveFieldName(FF9StateSystem.Field.SceneName) == b) // [ff9mapkit] fork inherits the Iifa rain offset
-         {
-             this.isIifaTreeMap = true;
-             this.posOffset = new Vector3(1000f, 0f, 1000f);
-diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index 4cf55bb..c70db22 100644
---- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-+++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-@@ -1353,7 +1353,7 @@ public class FieldMap : HonoBehavior
-                     }
-                 }
-                 cacheLocalPos.y += 16f;
--                if (this.mapName == "FBG_N18_GTRE_MAP360_GT_GRD_0") // map 1000
-+                if (Memoria.DataPatchers.EffectiveFieldName(this.mapName) == "FBG_N18_GTRE_MAP360_GT_GRD_0") // map 1000 ([ff9mapkit] fork inherits the +8px overlay nudge)
-                     cacheLocalPos.x += 8f;
-                 cacheLocalPos.x -= (this.scene.scrX + bgOverlay.curX);
-                 cacheLocalPos.y -= (this.scene.scrY + bgOverlay.curY);
 diff --git a/Assembly-CSharp/Global/UI/UIManager.cs b/Assembly-CSharp/Global/UI/UIManager.cs
 index 4500fa9..fb13ff5 100644
 --- a/Assembly-CSharp/Global/UI/UIManager.cs
@@ -66,3 +27,42 @@ index 4500fa9..fb13ff5 100644
              if (isSpaceScene && this.state == UIManager.UIState.FieldHUD)
              {
                  isEnable = true;
+diff --git a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
+index 20c5c2d..6072c75 100644
+--- a/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
++++ b/Assembly-CSharp/Global/Field/FieldRainRenderer.cs
+@@ -30,7 +30,7 @@ public class FieldRainRenderer : MonoBehaviour
+         String b = "FBG_N32_IFUG_MAP568_IU_SDV_0";
+         this.isIifaTreeMap = false;
+         this.posOffset = Vector3.zero;
+-        if (FF9StateSystem.Field.SceneName == b)
++        if (Memoria.DataPatchers.EffectiveFieldName(FF9StateSystem.Field.SceneName) == b) // [ff9mapkit] fork inherits the Iifa rain offset
+         {
+             this.isIifaTreeMap = true;
+             this.posOffset = new Vector3(1000f, 0f, 1000f);
+diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
+index 9259d1c..10d7e9f 100644
+--- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
++++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
+@@ -1913,7 +1913,7 @@ public class BGSCENE_DEF
+         if (nameWithDepth)
+             meshGo.name += $"_Depth({this.curZ + bgOverlay.curZ + bgSprite.depth:D5})";
+         String shaderName = bgSprite.trans != 0 ? $"abr_{Math.Min(3, (Int32)bgSprite.alpha)}" : "abr_none";
+-        if (fieldMap.mapName == "FBG_N39_UUVL_MAP671_UV_DEP_0" && bgOverlay.indnum == 14u) // Oeilvert/Star Display
++        if (Memoria.DataPatchers.EffectiveFieldName(fieldMap.mapName) == "FBG_N39_UUVL_MAP671_UV_DEP_0" && bgOverlay.indnum == 14u) // Oeilvert/Star Display ([ff9mapkit] fork inherits the shader override)
+             shaderName = "abr_none";
+         meshGo.name += $"_[{shaderName}]";
+         meshRenderer.material = this.materialList[shaderName];
+diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
+index 4cf55bb..c70db22 100644
+--- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
++++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
+@@ -1353,7 +1353,7 @@ public class FieldMap : HonoBehavior
+                     }
+                 }
+                 cacheLocalPos.y += 16f;
+-                if (this.mapName == "FBG_N18_GTRE_MAP360_GT_GRD_0") // map 1000
++                if (Memoria.DataPatchers.EffectiveFieldName(this.mapName) == "FBG_N18_GTRE_MAP360_GT_GRD_0") // map 1000 ([ff9mapkit] fork inherits the +8px overlay nudge)
+                     cacheLocalPos.x += 8f;
+                 cacheLocalPos.x -= (this.scene.scrX + bgOverlay.curX);
+                 cacheLocalPos.y -= (this.scene.scrY + bgOverlay.curY);
