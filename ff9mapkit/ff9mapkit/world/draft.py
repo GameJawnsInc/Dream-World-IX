@@ -275,6 +275,15 @@ def _parse_rel(rel: str):
     return int(m.group(1)), (int(m.group(2)), int(m.group(3))), m.group(4) if m.group(5) else None
 
 
+def _disc4_twin(rel: str):
+    """The same world file's path on disc 4 (what a mirror of it writes), or None for a path that is on disc 4
+    already or is no world file's."""
+    p = _parse_rel(rel)
+    if p is None or p[0] == 4:
+        return None
+    return re.sub(r"Disc\d+/", "Disc4/", rel, count=1)
+
+
 def _ledger_key(rel: str):
     """``(disc, (bx, by), part)`` a world file is ledgered under, or None: a mesh by its part, a ``Donor.txt``
     sidecar as part ``Donor`` (``mesh.deploy_donor_sidecar``'s rows), so Promote ledgers both."""
@@ -445,7 +454,10 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     when any file it edited changed in the live folder since the copy (another session deployed there: promoting
     would overwrite their bytes). Every live file at the edited cells (both discs, every part) is snapshotted first
     into ``<draft>/promotes/<stamp>/``, so :func:`revert` restores them exactly. Afterwards the draft is rebased: it
-    equals the live folder again, with no edits and nothing stale. Returns the promote record."""
+    equals the live folder again, with no edits and nothing stale. Returns the promote record.
+
+    A step whose disc-4 files the draft holds itself (a reshape, a sink or a coast morph: its card made disc 4's own
+    call) is promoted as those files and not mirrored."""
     if not dry_run:
         abort_step(Path(draft))                          # (a failed abort, finished before the draft is copied)
     from . import discmirror as DM
@@ -513,7 +525,8 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
         data = p.read_bytes()
         dst.write_bytes(data)
         before_sha[rel] = hashlib.sha256(data).hexdigest()
-    groups = {}                                    # tag -> the written disc-1 paths it mirrors under
+    groups = {}                                    # tag -> the written paths (draft-relative) it mirrors under
+    carried = set(rels) | set(relabel)             # what the draft holds: its own disc-4 files among them
     with M.ledger_pipeline("world-promote", draft=str(draft)):
         for rel in gone:                           # the deletions first: a moved river's new cells overlap its old
             if (source / rel).is_file():
@@ -523,17 +536,31 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
         for rel in rels:
             with _tagged(tags.get(rel)):
                 _write_live(source / rel, (draft / rel).read_bytes(), source=source)
-            groups.setdefault(json.dumps(tags.get(rel), sort_keys=True), []).append(source / rel)
+            groups.setdefault(json.dumps(tags.get(rel), sort_keys=True), []).append(rel)
             log(f"promoted -> {source / rel}")
         for rel in relabel:
             key = _ledger_key(rel)
             with _tagged(tags[rel]):
                 M.record_ledger_write(source / rel, cell=key[1], part=key[2], write_disc=key[0], mod_root=source)
-            groups.setdefault(json.dumps(tags[rel], sort_keys=True), []).append(source / rel)
+            groups.setdefault(json.dumps(tags[rel], sort_keys=True), []).append(rel)
             log(f"relabelled -> {source / rel} (bytes unchanged, now {tags[rel].get('verb')}'s)")
-        for key, paths in groups.items():
+        for key, grp in groups.items():
+            # THE DRAFT'S OWN DISC 4 (editor rung C25): a card whose verb edits disc 4's own ground (a reshape, a
+            # sink, a coast morph) wrote those files into the draft, and they were promoted above as files. When
+            # EVERY file a mirror would copy has its disc-4 twin in the draft, the mirror has nothing to add: where
+            # the discs' ground is the same it would copy the same bytes over the twin, and where it differs it
+            # refused and said "NOT MIRRORED ... re-run the edit with --disc 4" of an edit disc 4 already had. A
+            # group with any file the draft holds no twin of is mirrored whole, as before
+            twins = [t for t in map(_disc4_twin, grp) if t is not None]
+            if twins and all(t in carried for t in twins):
+                from . import forms as FM                  # (the mirror's first step, which names an edit that
+                for line in FM.note_lines(FM.form_hits([source / rel for rel in grp])):   # lands on one form of a
+                    log(line)                              # switchable cell: kept)
+                log(f"disc 4: the draft holds its own edit of these {len(twins)} file(s) there; promoted as they "
+                    "are, not mirrored from disc 1")
+                continue
             with _tagged(json.loads(key)):
-                DM.auto_mirror(paths, mod_folder=source.name, log=log)
+                DM.auto_mirror([source / rel for rel in grp], mod_folder=source.name, log=log)
     after = _cell_files(source, cells)
     record = {**plan, "utc": time.strftime("%Y-%m-%dT%H:%M:%S"), "record": str(rec_dir),
               "before": before_sha, "tags": tags,

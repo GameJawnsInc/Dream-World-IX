@@ -1,0 +1,9 @@
+# Dream World IX overworld recipe, written by the World tab.
+# Compose it onto a mod folder with:  ff9mapkit world-fuse <this file> --mod-folder <folder>
+
+[[terrain]]
+step = 1
+at = [1136.0, -380.0]
+radius = 14.0
+op = "raise"
+amount = 4.0

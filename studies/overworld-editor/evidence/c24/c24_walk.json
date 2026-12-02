@@ -1,0 +1,17 @@
+{
+ "t": "2026-12-01 08:30",
+ "session": "the owner's own game (attached, one request)",
+ "log": "01.12.2026 08:30:31 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r2/Block[1][2] Terrain' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r2/Block[1][2] Terrain.ff9mesh",
+ "W": {
+  "asked": [
+   96.37,
+   -128.29
+  ],
+  "world_x": 96.367,
+  "world_y": 3.19921875,
+  "world_z": -128.289,
+  "predict_y": 3.2,
+  "D1": true
+ },
+ "run_dir": ".harness-runs/20261201-083041-world-teleport"
+}

@@ -257,7 +257,7 @@ def build_from_obj(obj_path, *, into_block, mod_folder: str, disc: int = 1, part
                    topograph: int = _TOPO_IMPASSABLE, idall: int | None = None, at=None, seat: bool = False,
                    keep_block: bool = False, solid_base: bool = False, texture: bool = False, tile=None, tile_uv=None,
                    stock_bm=None, terrain_bm=None, game=None, skip_mirror: bool = False,
-                   allow_uniform_terrain_idall: bool = False) -> dict:
+                   allow_uniform_terrain_idall: bool = False, dry_run: bool = False) -> dict:
     """Read an edited OBJ, rebuild it as the TARGET block's ``part`` ``.ff9mesh``, and deploy the loose override.
     ``into_block=(x, y)`` picks the block whose local frame + override path the result is written into.
 
@@ -281,7 +281,14 @@ def build_from_obj(obj_path, *, into_block, mod_folder: str, disc: int = 1, part
     per-triangle IDALL, so a rebuilt terrain stamps ONE walk/event id across the block -- a walkability bug no gate
     can see; ``allow_uniform_terrain_idall=True`` is the explicit opt-out for a bench prop), and geometry escaping
     the target block's local frame is refused before the deploy (an out-of-frame vertex is culled or garbage
-    in-game). A degenerate-triangle count rides the summary as a warning -- not a refusal."""
+    in-game). A degenerate-triangle count rides the summary as a warning -- not a refusal.
+
+    ``keep_block`` over a block whose part is only a BLANKING STUB (a minted island's hidden Object,
+    :func:`~ff9mapkit.world.mesh.is_blanking_stub`) keeps nothing: the stub is there so the donor prefab's own part
+    draws nothing, which the new override does as well, and its one triangle lies 0.1u outside the block's frame --
+    merged in, it had the frame gate refuse every building on a minted island (editor rung C26).
+
+    ``dry_run`` builds the mesh and runs every gate, and writes nothing: the summary's ``dest`` is None."""
     if part.lower() == "terrain" and not allow_uniform_terrain_idall:
         raise ValueError(
             "world-mesh-build cannot rebuild TERRAIN: the OBJ round-trip cannot carry the per-triangle "
@@ -319,8 +326,9 @@ def build_from_obj(obj_path, *, into_block, mod_folder: str, disc: int = 1, part
             stock = stock_bm
             if stock is None:
                 stock = W.read_block(into_block[0], into_block[1], disc=disc, lod=lod, part=part, game=game)
-            bm = M.place_building(stock, bm, translate=(0.0, 0.0, 0.0))   # append the new mesh onto the stock
-            merged_with_stock = True
+            if not M.is_blanking_stub(stock):                      # (a hidden placeholder holds nothing to keep)
+                bm = M.place_building(stock, bm, translate=(0.0, 0.0, 0.0))   # append the new mesh onto the stock
+                merged_with_stock = True
         except (ValueError, FileNotFoundError):
             pass                                                   # no stock mesh / channel mismatch -> just the new one
     else:                                                          # a full override REPLACES the block's stock `part` mesh
@@ -370,12 +378,16 @@ def build_from_obj(obj_path, *, into_block, mod_folder: str, disc: int = 1, part
         cx, cy, cz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
         if cx * cx + cy * cy + cz * cz < 1e-12:
             degenerate += 1
+    from .extract import encode_id
+    summary = {"dest": None, "into_block": list(into_block), "verts": bm.vcount, "tris": len(bm.tris),
+               "kept_stock": merged_with_stock, "replaced_stock_tris": replaced_stock_tris,
+               "textured": bool(textured), "degenerate_tris": degenerate,
+               "idall": (int(idall) & 0xFFFF) if idall is not None else encode_id(topograph=topograph),
+               "written": []}
+    if dry_run:
+        return summary
     dest = M.deploy_override(bm, mod_folder=mod_folder, game=game, lod=lod, part=part.capitalize())
     from . import discmirror as DM
     DM.auto_mirror([dest], mod_folder=mod_folder, skip_mirror=skip_mirror)
-    from .extract import encode_id
-    return {"dest": str(dest), "into_block": list(into_block), "verts": bm.vcount, "tris": len(bm.tris),
-            "kept_stock": merged_with_stock, "replaced_stock_tris": replaced_stock_tris, "textured": bool(textured),
-            "degenerate_tris": degenerate,
-            "idall": (int(idall) & 0xFFFF) if idall is not None else encode_id(topograph=topograph),
-            "written": [str(dest)]}
+    summary.update(dest=str(dest), written=[str(dest)])
+    return summary

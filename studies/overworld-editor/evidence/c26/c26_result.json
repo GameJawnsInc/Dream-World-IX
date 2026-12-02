@@ -1,0 +1,275 @@
+{
+ "prep_t": "2026-12-01 14:43:44",
+ "t": "2026-12-01 14:44:13",
+ "game_running": true,
+ "backup": "C:\\gd\\Dream-World-IX\\backups\\c26-landmark-20261201-144413",
+ "backed_up": [
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Terrain.ff9mesh"
+ ],
+ "tool": {
+  "argvs": [
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-landmark",
+    "--mod-folder",
+    "FF9CustomMap-world",
+    "--at",
+    "106,-106",
+    "--enters",
+    "30980",
+    "--name",
+    "Waystation",
+    "--building",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-topography\\southern-ring\\quay_beacon.obj",
+    "--dry-run",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_landmark_pfoa6wrt\\verdict.json"
+   ],
+   [
+    "C:\\Users\\skaki\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+    "-m",
+    "ff9mapkit",
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-landmark",
+    "--mod-folder",
+    "FF9CustomMap-world",
+    "--at",
+    "106,-106",
+    "--enters",
+    "30980",
+    "--name",
+    "Waystation",
+    "--building",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\upbeat-wozniak-31b02c\\studies\\overworld-topography\\southern-ring\\quay_beacon.obj",
+    "--report-json",
+    "C:\\Users\\skaki\\AppData\\Local\\Temp\\ff9_landmark_qtggwwhh\\verdict.json"
+   ]
+  ],
+  "asked": [
+   [
+    "Place the landmark?",
+    "This writes FF9CustomMap-world in the game folder, not a draft: the world's scripts in every language, the name table, and the trigger tiles on the ground. Remove it takes it back out. The game shows it after a relaunch."
+   ]
+  ],
+  "offered": "30980  (FF9CustomMap)",
+  "check": "Ready: \"Waystation\" enters field 30980 on nameplate case 61, 72 trigger tiles; Confirm to enter. Its building is seated and its footprint blocked. Note: POOR SPOT: the entrance cell is 22% BLOCKED terrain (topo not on-foot-walkable -- river/cliff); the player may get trapped. Prefer an open, all-walkable cell.",
+  "plan": "at world (106, -106): cell (3, 3), block (1, 1)\nenters custom field 30980 (registered by FF9CustomMap) under the nameplate \"Waystation\": case 61, the lowest free one; shows \"?\" until the first visit, then the name; Confirm to enter\ntrigger tiles within 10u of (106, -106)\nbuilding quay_beacon.obj: seated on the ground, its footprint blocked, the model render-only (the block rides a donor prefab (FF9CustomMap-world's Donor.txt), so the engine would otherwise walk on the model itself)",
+  "placed": "Placed \"Waystation\" in FF9CustomMap-world: 72 trigger tiles. Relaunch the game to see it (world scripts and names are read at launch). Click its cell again to remove it.",
+  "again": {
+   "says": "Not here: this cell already holds \"Waystation\" into field 30980. Remove it to place another here, or click another cell.",
+   "remove_offered": true,
+   "place_enabled": false
+  },
+  "check_s": 3.8,
+  "place_s": 7.3
+ },
+ "new": [
+  "FF9_Data/EmbeddedAsset/text/es/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/fr/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/gr/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/it/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/jp/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/uk/field/68.mes",
+  "FF9_Data/EmbeddedAsset/text/us/field/68.mes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/es/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/fr/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/gr/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/it/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/jp/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/uk/EVT_WORLD_WORLD11.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD00.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD02.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD03.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD05.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD07.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD08.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD09.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD10.eb.bytes",
+  "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/world/us/EVT_WORLD_WORLD11.eb.bytes"
+ ],
+ "changed": [
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r1/Block[1][1] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Terrain.ff9mesh"
+ ],
+ "differ_from_rehearsal": [],
+ "beyond_rehearsal": [],
+ "disc4_same_as_disc1": {
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Object.ff9mesh": true,
+  "FF9_Data/WorldMap/Disc4/0_1/r1/Block[1][1] Terrain.ff9mesh": true
+ },
+ "deployed": [
+  {
+   "cell": [
+    3,
+    3
+   ],
+   "event": 1,
+   "at": [
+    112,
+    -112
+   ],
+   "block": [
+    1,
+    1
+   ],
+   "worlds": [
+    "world00",
+    "world02",
+    "world03",
+    "world05",
+    "world07",
+    "world08",
+    "world09",
+    "world10",
+    "world11"
+   ],
+   "enters": 30980,
+   "case": 61,
+   "route": "direct",
+   "name": "Waystation"
+  }
+ ],
+ "ground": [
+  {
+   "key": "B",
+   "x": 106.37,
+   "z": -106.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 59,
+   "walkable": false,
+   "event": 0,
+   "idall": 3820
+  },
+  {
+   "key": "A",
+   "x": 96.77,
+   "z": -128.59,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 0,
+   "idall": 3584
+  },
+  {
+   "key": "FAR",
+   "x": 98.37,
+   "z": -124.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 0,
+   "idall": 3584
+  },
+  {
+   "key": "TN",
+   "x": 106.37,
+   "z": -100.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 1,
+   "idall": 19968
+  },
+  {
+   "key": "TE",
+   "x": 112.37,
+   "z": -106.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 1,
+   "idall": 19968
+  },
+  {
+   "key": "TS",
+   "x": 106.37,
+   "z": -112.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 1,
+   "idall": 19968
+  },
+  {
+   "key": "TW",
+   "x": 100.37,
+   "z": -106.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "topograph": 0,
+   "walkable": true,
+   "event": 1,
+   "idall": 19968
+  }
+ ],
+ "ground_as_rehearsed": true,
+ "list": [
+  "1 landmark in FF9CustomMap-world:",
+  "  cell (3, 3) about world (112, -112), block (1, 1): \"Waystation\" -> field 30980 (custom, nameplate case 61; in 9 world states)"
+ ],
+ "drift": "drift: 0 of 882 deployed file(s) whose bytes their last ledger row does not name"
+}

@@ -1432,6 +1432,20 @@ def hidden_block_mesh(*, name, disc: int = 1, x: int = 0, y: int = 0, lod: str =
                      flat_index=[0, 1, 2], tris=[[0, 1, 2]], raw_vbuf=b"", raw_ibuf=b"", use32=True, submeshes=[])
 
 
+#: below this Y a mesh is a below-world blanking stub (:func:`hidden_block_mesh` sits at -80, :func:`stub_terrain_mesh`
+#: at -100); real overworld relief never comes near it (``orphangate.STUB_Y_FLOOR`` is the same number)
+STUB_Y_FLOOR = -50.0
+
+
+def is_blanking_stub(bm) -> bool:
+    """True when ``bm`` is nothing but a blanking stub: every vertex far below the world. A minted block's hidden
+    parts are these (:func:`hidden_block_mesh`): they exist so the donor prefab's own part draws nothing, and hold
+    no geometry worth keeping."""
+    from .extract import CH_POS
+    pos = (getattr(bm, "chan_arrays", None) or {}).get(CH_POS)
+    return bool(pos) and all(float(v[1]) < STUB_Y_FLOOR for v in pos)
+
+
 def fill_missing_grid_quads(bm, *, quad: float = 4.0, x_cells=(0, 16), z_cells=(-16, 0)):
     """Fill holes in a GRID-tiled sub-mesh: any ``quad``-unit cell in the given range with no triangle gets
     a covered neighbour's tris CLONED, translated into place (same tile language; adjacent-repeat reads

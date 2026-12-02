@@ -148,6 +148,27 @@ alone.
   forest Check 6.8 -> 5.2 s, --near 305 -> 28 s); the drag and camera frames (50 / 100 ms -> 5 / 11 ms). Each fix
   held to the old code on real data; six review rounds over the fixes (17, 9, 5, 6, 4, 5 confirmed, all fixed). Not built:
   the warm worker (B3).
+- **C24, AN ISLAND OF A DRAWN COAST (2026-12-01)** -> [`C24.md`](C24.md). The island card's Draw the coast laid a
+  thirteen-corner bay on (1..2, 1..2): card = hand = recipe over 846 files, promoted live with its disc-4 mirror, the
+  live stack read back at seven probes. In game at one point (the owner's session, one teleport): y 3.199 on the west
+  arm, predicted 3.200. **OWNER-WALKED: PASS** ("looks good, walks good"). Bench 6603 (the labs' way to the world)
+  went with the 2026-11-08 reset, so the lab cannot open the game itself: the teleport attached to the owner's.
+- **C25, A HILL RAISED ON STOCK LAND (2026-12-01)** -> [`C25.md`](C25.md). The Reshape the ground card stamped one
+  raise (by 4, radius 14) on the Earth Shrine's plain, across the seam of blocks (17,5) and (17,6): card = hand =
+  recipe over 886 files, 222 corners moved and none sideways, the seam's 13 corners level in both blocks, disc 4's
+  different ground reshaped by the card's own second call. Promoted live, the live stack read back at nine probes.
+  In game at two points (the owner's session): y 3.215 outside the rim (model 3.216), y 5.449 on the north flank
+  (model 5.511). **OWNER-WALKED: PASS** ("looks good, walks good"). Promote's wrong NOT MIRRORED line for such a
+  step: fixed.
+- **C26, AN ENTERABLE LANDMARK WITH A BUILDING (2026-12-01)** -> [`C26.md`](C26.md). The Add a landmark card placed
+  "Waystation", a lantern beacon on the drawn island at 106, -106, entering field 30980 (a copy of the waystation
+  whose exit lands back on the island; 6500's own exit is open sea since the reset). A landmark is no draft, so the
+  lab rehearsed in a copy of the folder first, and the rehearsal found two defects, both fixed: a building on any
+  minted island was refused (the block's hidden Object stub was kept and tripped the frame gate), and the entrance
+  was written before the building was judged (Check passed what Place refused). Card = hand over 72 files, disc 4
+  mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
+  island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
+  the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;

@@ -394,6 +394,62 @@ def test_promote_writes_the_edits_mirrors_and_leaves_the_draft_level(monkeypatch
     assert D.last_promote(d)["utc"] == rec["utc"]
 
 
+def _own_disc4(d, data=b"the forest on disc 4's own ground"):
+    """The draft's second call, as a reshape's Accept makes it: disc 4's own file, ledgered under its own argv."""
+    import hashlib
+    (d / T4).write_bytes(data)
+    with open(d / D.LEDGER, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"cell": [0, 0], "part": "Terrain", "write_disc": 4, "read_disc": 4,
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                            "argv": ["world-forest", "--mod-folder", str(d), "--disc", "4", "--skip-mirror"]}) + "\n")
+    return data
+
+
+def test_promote_leaves_disc_4_to_a_draft_that_edited_it_itself(monkeypatch, tmp_path):
+    """A reshape's draft holds disc 4's own files (the card's second call). Promote writes them as they are and does
+    not mirror disc 1 over them: where the discs' ground differs the mirror refused and told the user to re-run an
+    edit disc 4 already had (editor rung C25), and a copy would stand in for the draft's own bytes."""
+    from ff9mapkit.world import discmirror as DM
+    handed = []
+    monkeypatch.setattr(DM, "auto_mirror", lambda written, **_k: handed.extend(Path(p) for p in written))
+    game, src, d = _edited_draft(tmp_path)
+    own = _own_disc4(d)
+    before = {k: v for k, v in _tree(src).items() if ".bak-" not in k}
+    said = []
+    rec = D.promote(d, game=game, log=said.append)
+    assert handed == [src / T4]                            # the mirror saw disc 4's own file only: nothing to copy
+    assert (src / T1).read_bytes() == b"the forest" and (src / T4).read_bytes() == own
+    assert set(rec["promoted"]) == {T1, T4}
+    assert any("the draft holds its own edit of these 1 file(s)" in s for s in said)
+    assert not any("NOT MIRRORED" in s for s in said)
+    led = [json.loads(ln) for ln in (src / ".ff9world.jsonl").read_text().splitlines()]
+    row4 = [e for e in led if e.get("write_disc") == 4 and e["cell"] == [0, 0]][-1]
+    assert "--disc" in row4["pipeline"]["argv"]            # disc 4's file keeps the call that made it
+    D.revert(d, game=game, log=lambda *a: None)
+    assert {k: v for k, v in _tree(src).items() if ".bak-" not in k} == before
+
+
+def test_promote_mirrors_a_step_whole_when_the_draft_holds_only_part_of_its_disc_4(monkeypatch, tmp_path):
+    """One file of the step has its disc-4 twin in the draft and one does not: the step is mirrored as before (the
+    mirror judges adjacent cells together; taking the carried one out would let the other be copied alone)."""
+    import hashlib
+    from ff9mapkit.world import discmirror as DM
+    handed = []
+    monkeypatch.setattr(DM, "auto_mirror", lambda written, **_k: handed.append([Path(p) for p in written]))
+    game, src, d = _edited_draft(tmp_path)
+    _own_disc4(d)
+    other = "FF9_Data/WorldMap/Disc1/0_1/r0/Block[1][0] Terrain.ff9mesh"
+    (d / other).write_bytes(b"the forest's other block")
+    with open(d / D.LEDGER, "a", encoding="utf-8") as f:   # the same call wrote both disc-1 files
+        f.write(json.dumps({"cell": [1, 0], "part": "Terrain", "write_disc": 1, "read_disc": 1,
+                            "sha256": hashlib.sha256(b"the forest's other block").hexdigest(),
+                            "argv": ["world-forest", "--mod-folder", str(d)]}) + "\n")
+    said = []
+    D.promote(d, game=game, log=said.append)
+    assert sorted([src / T1, src / other]) in [sorted(g) for g in handed]   # the disc-1 step, handed over whole
+    assert not any("the draft holds its own edit" in s for s in said)
+
+
 def test_revert_puts_every_file_back_byte_for_byte_and_keeps_the_edit_in_the_draft(monkeypatch, tmp_path):
     _fake_mirror(monkeypatch)
     game, src, d = _edited_draft(tmp_path)

@@ -1,0 +1,47 @@
+{
+ "t": "2026-12-01 14:30",
+ "how": "the owner's own session; a watcher saw Memoria.log load Block[17][5] Terrain from FF9CustomMap-world (614 s after it started), then ran tools/world_teleport.py twice (the harness armed for each request only; state.json armed=false after)",
+ "world_loaded": "01.12.2026 14:30:28 [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r5/Block[17][5] Terrain' from FF9CustomMap-world",
+ "game": {
+  "world_id": 9011,
+  "scenario": 0,
+  "disc": 1
+ },
+ "readings": [
+  {
+   "key": "OS",
+   "asked": [
+    1136.37,
+    -398.29
+   ],
+   "stood": [
+    1136.367,
+    -398.289
+   ],
+   "y": 3.21484375,
+   "model_y": 3.2160966797,
+   "predicted": "the plain as it was",
+   "diff": -0.0013,
+   "run_dir": ".harness-runs/20261201-143039-world-teleport"
+  },
+  {
+   "key": "C",
+   "asked": [
+    1136.37,
+    -380.29
+   ],
+   "stood": [
+    1138.465,
+    -373.936
+   ],
+   "y": 5.44921875,
+   "model_y": 5.5109793302,
+   "predicted": "6.616 at the asked point: not read",
+   "diff": -0.0618,
+   "note": "the owner was running north when it landed (input key_up, axis_y 0.99, clip RUN): the settled reading is 6.7u from the top, on the north flank, and is compared with the model at the point he stood",
+   "run_dir": ".harness-runs/20261201-143043-world-teleport"
+  }
+ ],
+ "stills": "c25-OS: the party on the sand south of the rim, the coast beyond; c25-C: the party running on the raised ground, sand and grass unbroken round him, two of the shrine's stones and its roots to the east, no hole or line in frame",
+ "tolerance": 0.15
+}

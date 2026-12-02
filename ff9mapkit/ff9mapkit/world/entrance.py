@@ -999,6 +999,33 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
                         "explored_word": exp_word, "explored_bit": exp_bit,
                         "explored_bit_index": exp_word * 8 + exp_bit})
 
+    def _build_building(ter_bm, dry):
+        """The building as the block's Object override, seated on ``ter_bm``: written, or (``dry``) only built and
+        judged."""
+        from . import blendio as BIO
+        from . import discmirror as DM
+        keep = building.get("keep_block", True)
+        stock = read_block_stacked(mod_folder, bx, by, disc=disc, lod=lod, part="object", game=game,
+                                   missing_ok=True, fresh=fresh) if keep else None
+        return BIO.build_from_obj(
+            building["obj"], into_block=(bx, by), mod_folder=mod_folder, disc=disc, part="object", lod=lod,
+            topograph=building.get("topograph", 59), idall=building.get("idall"),
+            at=tuple(building["at"]) if building.get("at") else (cwx, cwz), seat=building.get("seat", True),
+            keep_block=keep, solid_base=building.get("solid_base", False),
+            texture=building.get("texture", False), tile=building.get("tile"),
+            tile_uv=building.get("tile_uv"), stock_bm=stock, terrain_bm=ter_bm, game=game,
+            skip_mirror=DM.DEFERRED, dry_run=dry)
+
+    # THE BUILDING IS JUDGED FIRST (editor rung C26). Its gates -- the OBJ reads, the mesh fits the block's frame --
+    # ran last, after the dispatchers, the name table and the trigger tiles were written: a refusal there left an
+    # entrance with no building behind an error, and a dry run never ran them at all (Check passed what Place then
+    # refused). So the model is built in memory here, in both modes, against the block as it stands; step (3)
+    # builds it again on the ground step (2) leaves.
+    building_check = None
+    if building:
+        building_check = _build_building(
+            read_block_stacked(mod_folder, bx, by, disc=disc, lod=lod, part="terrain", game=game, fresh=fresh), True)
+
     # (0) a virgin case past 64 needs THE EXTENDED BAND deployed (the func-0xB replacement whose new
     #     range arms read the kit's reserved explored words) -- run it first, idempotently, so the
     #     trigger below patches into already-extended bases. Cases 61-64 ride stock func-0xB's own
@@ -1157,20 +1184,11 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
                                    "keep_block": keep, "topograph": building.get("topograph", 59),
                                    "idall": building.get("idall"),
                                    "texture": bool(building.get("texture") or building.get("tile") is not None
-                                                   or building.get("tile_uv") is not None), "planned": True}
+                                                   or building.get("tile_uv") is not None), "planned": True,
+                                   "verts": building_check["verts"], "tris": building_check["tris"],
+                                   "kept_stock": building_check["kept_stock"]}
         else:
-            from . import blendio as BIO
-            from . import discmirror as DM
-            stock = read_block_stacked(mod_folder, bx, by, disc=disc, lod=lod, part="object", game=game,
-                                       missing_ok=True, fresh=fresh) if keep else None
-            summary["building"] = BIO.build_from_obj(
-                building["obj"], into_block=(bx, by), mod_folder=mod_folder, disc=disc, part="object", lod=lod,
-                topograph=building.get("topograph", 59), idall=building.get("idall"),
-                at=b_at, seat=building.get("seat", True),
-                keep_block=keep, solid_base=building.get("solid_base", False),
-                texture=building.get("texture", False), tile=building.get("tile"),
-                tile_uv=building.get("tile_uv"), stock_bm=stock, terrain_bm=ter, game=game,
-                skip_mirror=DM.DEFERRED)
+            summary["building"] = _build_building(ter, False)
             entrance_written.extend(summary["building"].get("written") or [])
     if not dry_run:
         from . import discmirror as DM
