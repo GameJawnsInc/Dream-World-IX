@@ -189,31 +189,40 @@ engine every other session runs.
 
 Done on it, by `land_patches.py <kit-root>`:
 
-- `memoria-patches/` regenerated from `rel-hotfix..rebased`, written by the replay tool's own emitter in the folder's
-  house form (content lines carry the checkout's CRLF) and in each patch's original file order.
+- **A patch that did not need to change does not change.** 93 of the 125 patches are kept byte for byte: applied as
+  stored to a Windows checkout of the state before them, they give exactly the re-cut commit. Inside the other 32,
+  each file section is kept the same way and only the sections that no longer say the truth are rewritten (47
+  sections, 9 of them the port patch), by the replay tool's own emitter in the folder's house form. The folder
+  differs from the old-base one in 34 files and about 1,400 lines.
 - `s91` retired (empty on the new base); the port commit is `s169-rebase-port-v2026.11.09.patch`; `BASE_COMMIT` is
   `c716e1fa`. The port takes the next free number at regeneration time: if the old-base stack gains a patch first,
   re-run `recut.py` and then this, and it moves up.
-- Verified twice: the 125 files in the replay tool's order rebuild `rebased`'s tree exactly (same tree hash), and
+- Verified three ways: the 125 files in the replay tool's order rebuild `rebased`'s tree exactly (same tree hash);
   plain `git apply --binary` on a Windows checkout of the new base applies all 125 with every touched file
-  byte-equal to `rebased`'s checkout.
+  byte-equal to `rebased`'s checkout; and the patches name all 124 files the stack changes.
+- **Two traps met.** Rewriting every patch from raw blob diffs failed about twenty tests that quote patches hunk by
+  hunk, which is what led to keeping originals. And some older patches are BARE (sections start at `--- a/...`, no
+  `diff --git`): one git-style section among them made the replay tool's splitter fold the kept sections into
+  their neighbours, so `s65` silently lost three files. Only the exact-tree check noticed; the third check exists
+  because the second one could not.
+- **Kit tests that read the folder** (30 files, about 2,530 tests): one test needed a real change
+  (`test_the_s141_hooks_sit_where_the_audit_says` now quotes the ported lighting code, since upstream rewrote
+  `fldmcf`), and one still fails by design (below). Everything else passes.
+- **Eleven fake-game failures were load, not the patches.** `test_coop_world_walk.py` and
+  `test_coop_world_battle.py` failed 11 tests in the first run and a partly DIFFERENT 8 when run alone at `-n 6`;
+  the four that failed both times pass when run serially (49 s). They are real-time tests on a machine other
+  sessions were loading.
 
 Still to do on it, in order:
 
-1. **Kit tests that mirror engine source from the patches.** The 30 test files that read the folder: 2,499 pass, and
-   after the file-order fix about 20 still fail, all of one kind: a test quotes a line or a whole block of a patch's
-   new side, and the re-cut patch shows the ported code or different hunk boundaries. Known: `test_harness_netsync.py`
-   (16: the s140 dress twins, the s141 hook sites, the session-grace and diorama-watch rows read "off the stack"),
-   `test_world_diorama.py` (3, its `_block` capture), `test_build_memoria.py` (1, reads `s91`). Each needs a look,
-   not a search-and-replace: the test is the record of what the engine is supposed to say there.
-2. **Eleven fake-game tests** (`test_coop_world_walk.py` 5, `test_coop_world_battle.py` 6) failed in the same run and
-   were NOT re-run alone. They are real-time tests and the run took 92 minutes on a loaded machine, so they may only
-   have starved; or they may read the patches too. Unclassified.
-3. **`tools/build_memoria.py` for the new deploy** (gap 7), with its tests; `full_build.py` is the model for the
+1. **`tools/build_memoria.py` for the new deploy** (gap 7), with its tests; `full_build.py` is the model for the
    no-deploy half. The deploy half must copy upstream's deploy set, back up first, and verify after.
-4. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
+   `test_s91_gates_exactly_the_two_sibling_afterbuild_targets` fails until then, on purpose: the wrapper still
+   looks for the gate `s91` carried, and the two change together.
+2. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
    `building-the-memoria-engine` skill and `ff9mapkit/docs/ENGINE.md` (the version-match and deploy paragraphs).
-5. Then the move itself, which is the owner's call: the shared clone, the live install, a release.
+3. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
+4. Then the move itself, which is the owner's call: the shared clone, the live install, a release.
 
 ## Known gaps
 
