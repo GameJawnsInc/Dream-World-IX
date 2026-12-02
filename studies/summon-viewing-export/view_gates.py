@@ -521,14 +521,20 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
     print(f"   G5c-p    1 px {_pc(p['p1'])} (need >= {_pc(max(GP.G5C_P_MIN_1PX, pin or 0))}), 2 px {_pc(p['p2'])} "
           f"(need >= {_pc(GP.G5C_P_MIN_2PX)}); front {_pc(p['front_p1'])} / {_pc(p['front_p2'])}, no-cull "
           f"{_pc(p['nc_p1'])} / {_pc(p['nc_p2'])}; divergent {_pc(p['div1'])} / {_pc(p['div2'])} "
-          f"(need <= {_pc(GP.G5C_DIVERGENT_MAX)})  {'PASS' if v['p'] else 'FAIL'}")
+          f"(need <= {_pc(GP.G5C_DIVERGENT_MAX)}); fold split {_pc(p['fold'])} (need <= {_pc(GP.G5C_FOLD_MAX)})"
+          f"  {'PASS' if v['p'] else 'FAIL'}")
+    print(f"            THE FOLD SPLIT set aside {p['fold_n']} culled quads the viewer shows by their second triangle "
+          f"alone ({p['fold_n'] - p['fold_collapsed']} folded -- the first back -- and {p['fold_collapsed']} with the "
+          f"first collapsed on screen): {p['fold_hit1']} of them on a packet (the plugin drew them), the largest "
+          f"second triangle {p['fold_area_max']:g} px^2, {p['fold_200']} of >= 200 px^2 -- shown by any culling viewer,"
+          f" decided by the game on the first triangle (disclosed; no static winding or sidedness follows it)")
     print(f"   G5c-k    {p['k_n']} node-keys with >= {GP.G5C_K_CAND} candidates: min {p['k_min']:.4f} at {p['k_min_at']}"
           f" (need >= {GP.G5C_K_MIN}), {p['k_below_half']} under 0.5  {'PASS' if v['k'] else 'FAIL'}")
     mo, mn = p["o_mirrored"]
     fo, fn = p["o_folded"]
     print(f"   G5c-o    {p['o_n']} written triangles: {_pc(p['o'])} agree (culled {_pc(p['o_cull'])}, no-cull "
-          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); folded culled quads {fo}/{fn} (drawn whole by the "
-          f"plugin, half hidden by a culling viewer: open, R5c)  {'PASS' if v['o'] else 'FAIL'}")
+          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); THE FOLD's drawn half {fo}/{fn} (drawn whole by the "
+          f"plugin, the second triangle hidden by a culling viewer: disclosed)  {'PASS' if v['o'] else 'FAIL'}")
     print(f"            THE MIRROR LAW: {mo}/{mn} triangles agree on {p['mir_node_keys']} mirrored node-keys "
           + (f"= {_pc(p['o_mir'])} (need >= {_pc(GP.G5C_O_MIN)})  {'PASS' if v['o_m'] else 'FAIL'}" if mn else
              "(none scored: n/a)"))
@@ -572,8 +578,7 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
               f"alone -- and {c['wrong_indistinct']} indistinct; faces aliased {_pc(c['wrong_aliased'])})  "
               f"{says(w_ok) if wn else 'n/a (no sibling GEOM shown beside a node)'}")
         for x in c["wrong_past"][:10]:
-            kind = ("DOUBLED" if x[4] == 0 and x[7] <= 0 else "CLUSTERED" if x[5] == 0 and x[7] <= 0
-                    else "SURVIVOR")
+            kind = GP.wrong_class(fresh=x[4], lone=x[5], added=x[7]).upper()
             print(f"              {kind:9s} f{x[0]} {x[1]} worn as {x[2]}: {x[3]}/{x[6]} hit, {x[4]} faces on packets "
                   f"no written face hits ({x[5]} on those alone), G5e-p +{x[7]}")
     ex, ec = p["e_x"], p["e_x_ctl"]
@@ -606,6 +611,12 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
         elif kind == "duplicated_node":
             caught = "e_p" in mr["failed"]
             why = f"G5e-p deficit {mr['e_deficit']}, worst key {mr['e_key_max']}"
+        elif kind == "second_reversed":
+            # G5c-o reads every drawn quad's second triangle against its own class; G5c-p falls too where the viewer
+            # then shows a culled quad's back half -- and THE FOLD SPLIT must never grow (it takes no wrong winding)
+            caught = bool({"o", "p"} & set(mr["failed"])) and not mr["fold"] > p["fold"]
+            why = (f"G5c-o {_pc(mr['o'])}, G5c-p {_pc(mr['p1'])} / {_pc(mr['p2'])}, the fold split {_pc(mr['fold'])} "
+                   f"(the faithful cast's {_pc(p['fold'])}: a wrongly wound half is never set aside)")
         else:
             caught = bool(mr["failed"])
             why = (f"G5c-map {mr['map']} failures, G5c-v {mr['v'][0]}/{mr['v'][1]}, G5c-p {_pc(mr['p1'])}, "
@@ -630,6 +641,19 @@ def _exercised(ef: int, p: dict, GP) -> set:
                                 ("tick-wide claims", ef in GP.G5E_X_CONTROL)) if n}
     out |= {"mutation " + k for k, mr in (p.get("mutations") or {}).items() if mr is not None}
     return out
+
+
+#: the R5b controls a run must exercise on some effect
+R5B_CONTROLS = ("nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM", "tick-wide claims")
+
+
+def _never(rows, exercised: set, GP) -> list:
+    """The controls (and, when any effect ran mutations, the mutations) no effect of the run exercised: a run
+    with any is n/a (exit 2), never a pass."""
+    want = set(R5B_CONTROLS)
+    if any(p.get("mutations") for _ef, p, _g in rows):
+        want |= {"mutation " + k for k in GP.MUTATIONS}
+    return sorted(want - exercised)
 
 
 def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
@@ -692,28 +716,26 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
             exercised |= _exercised(ef, p, GP)
         sys.stdout.flush()
     if rows:
-        want = {"nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM", "tick-wide claims"}
-        if any(p.get("mutations") for _ef, p, _g in rows):
-            want |= {"mutation " + k for k in GP.MUTATIONS}
-        never = sorted(want - exercised)
+        never = _never(rows, exercised, GP)
         if never:
             missing = True
             print(f"G5 R5b  controls never exercised in this run (n/a -- a run must show each fail): {', '.join(never)}")
         else:
-            print(f"G5 R5b  every control exercised on some effect of the run ({len(want)})")
+            print(f"G5 R5b  every control exercised on some effect of the run ({len(exercised)})")
         import json
         GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
         (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
             {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows}, default=str, indent=1),
             encoding="utf-8")
-        print("G5 R5b summary  (G5c-p 1px/2px, divergent, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p deficit/key, G5e-c, "
-              "nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
+        print("G5 R5b summary  (G5c-p 1px/2px, divergent, fold split, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p "
+              "deficit/key, G5e-c, nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
         for ef, p, good_b in rows:
             if "missing" in p:
                 print(f"   ef{ef:03d}  INPUT MISSING")
                 continue
             c = p["ctl"]
-            print(f"   ef{ef:03d}  {_pc(p['p1'])} / {_pc(p['p2'])}  div {_pc(p['div1'])}  k {p['k_min']:.3f}  "
+            print(f"   ef{ef:03d}  {_pc(p['p1'])} / {_pc(p['p2'])}  div {_pc(p['div1'])}  fold {_pc(p['fold'])}  "
+                  f"k {p['k_min']:.3f}  "
                   f"o {_pc(p['o'])}  mir {p['o_mirrored'][0]}/{p['o_mirrored'][1]}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
                   f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
                   f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "

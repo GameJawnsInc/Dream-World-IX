@@ -44,11 +44,19 @@ G5c-v    CLAIM-FREE: each shown node-key's written world vertices equal ``R p + 
          ``p`` the written local vertex (its snapshot, exploded). 100%. CONTROL: the node's TRS 6 keys earlier
          on its current vertices (G5c-v reads the TRS; a morph under a still matrix is no test) finds a window on
          at most ``G5C_V_STALE_MAX`` of the node-keys where it moves a vertex beyond the tolerance.
-G5c-p    the CANDIDATES -- faces a viewer shows: no-cull by the gate's own container read, or FRONT by their
-         WRITTEN winding under glTF's determinant rule (counter-clockwise toward the written camera, clockwise
-         where the node's world determinant is negative); every corner in front, the box meeting the screen,
-         ``|cross| >= INFORMATIVE`` -- matched corner-ordered within 1 / 2 px against ALL of the row's
-         packets (never a window, never a claim). THE DIVERGENCE SPLIT: a face whose floored float corners
+G5c-p    the CANDIDATES -- faces a viewer shows: no-cull by the gate's own container read, or a written triangle
+         of it FRONT by its WRITTEN winding under glTF's determinant rule (counter-clockwise toward the written
+         camera, clockwise where the node's world determinant is negative) -- the first, or a culled quad's second,
+         which a viewer culls apart; every corner in front, the box meeting the screen, that triangle's ``|cross|
+         >= INFORMATIVE`` -- matched corner-ordered within 1 / 2 px against ALL of the row's packets (never a
+         window, never a claim). THE FOLD SPLIT (:func:`fold_split`): a culled quad the viewer shows by its SECOND
+         triangle ALONE -- the first BACK (a fold: ef261's 75, up to 3,293 px^2, none drawn) or COLLAPSED on screen
+         (ef251's 2,991, a third of them drawn: the plugin's integer cross > 0 draws one, 0 culls it) -- is one the
+         plugin decides on a triangle the viewer hides: no static export follows it (double-sided would show every
+         culled fold whole). GEOMETRY-CHECKED (the float classes of ``c0 c1 c2`` / ``c1 c3 c2`` must agree with
+         what the viewer shows), so a wrongly wound half stays a candidate and misses (``second_reversed``: the
+         split never grows, G5c-o falls, and G5c-p where a culled quad's back half comes into view). Scored
+         apart, disclosed, its share at most ``G5C_FOLD_MAX``. THE DIVERGENCE SPLIT: a face whose floored float corners
          depart beyond the tolerance scored from the gate's integer GTE of the same written pose (its TRS
          re-quantised to fp12 words, the captured camera words) is one the float camera cannot reproduce
          (saturation, truncation) -- and so is THE FLIP SPLIT's culled SLIVER: a face at most
@@ -61,13 +69,14 @@ G5c-p    the CANDIDATES -- faces a viewer shows: no-cull by the gate's own conta
 G5c-k    per node-key with at least ``G5C_K_CAND`` candidates, its 2 px rate: the minimum at least ``G5C_K_MIN``.
 G5c-o    every WRITTEN triangle (its index-buffer winding, glTF's determinant rule) of a face matched at 1 px
          agrees with the matched packet's own screen class OF THAT TRIANGLE (y-down cross > 0 = front:
-         ``c0 c1 c2``, or a quad's ``c1 c3 c2``) where its ``|cross| >= G5C_O_CROSS``: at least ``G5C_O_MIN``.
-         THE MIRROR LAW's bar (``o_m``): the triangles of MIRRORED node-keys (a negative world determinant) --
-         counted in G5c-o too -- at least ``G5C_O_MIN`` on their own (ef186 74 of 75, Ark 226 of 226; wound the
-         plain way, S5's file, 1 of 75 and 0 of 226). FOLDED culled quads are reported apart -- drawn (first
-         triangle front) with the second triangle facing away: the GPU draws a quad's second triangle unculled, a
-         viewer that culls hides it (no static winding can match that; measured, disclosed, R5c). Scored on the
-         face's first triangle alone, ef261's 90 folded quads put G5c-o at 0.9591.
+         ``c0 c1 c2``, or a quad's ``c1 c3 c2``) where its ``|cross| >= G5C_O_CROSS``: at least ``G5C_O_MIN``. A
+         face scores only a packet it OWNS (:func:`nearest_owned`: no other written face lies nearer it), so a face
+         in a cluster of tiny faces never scores its neighbour's packet. THE MIRROR LAW's bar (``o_m``): the
+         triangles of MIRRORED node-keys (a negative world determinant) -- counted in G5c-o too -- at least
+         ``G5C_O_MIN`` on their own (ef186 74 of 74, Ark 226 of 226; wound the plain way, S5's file, 0 of 74 and 0
+         of 226). THE FOLD's drawn half is reported here: a quad drawn (first triangle front) whose second triangle
+         faces away -- the GPU draws it unculled, a culling viewer hides it (its culled half is G5c-p's fold split).
+         Scored on the face's first triangle alone, ef261's 90 such quads put G5c-o at 0.9591.
 CONTROLS (each must FAIL), each ALIAS-EXCLUDED (``PropGates._hits``): a perturbed face that hits only packets
          the key's written faces already hit is no test (Leviathan's periodic surface, Ark's repeated copies, a
          far node whose faces all lie within a pixel or two); the rate is hits on other packets over the faces
@@ -280,6 +289,11 @@ G5C_O_REVERSED_MAX = 0.05
 #: at most this HEIGHT (px: |cross| over its longest edge). Measured, every flipped candidate with each corner within
 #: 1 px is at most 1.047 px tall on the nine (ef186 0.894, ef251 0.948, Ark 1.047); 0 taller
 FLIP_HEIGHT_MAX = 2.0
+#: THE FOLD SPLIT may set aside at most this share of the candidates (culled quads the viewer shows by their SECOND
+#: triangle alone, the plugin deciding them on the first). Measured on the nine (the faces set aside over the
+#: candidates plus them): ef261 5.99% (75, all folds, none drawn), ef251 2.53% (3,005: 14 folds, 2,991 collapsed;
+#: 1,036 drawn), ef186 0.59%, ef038 0.39%, Ark 0.17%, ef227 0.01%, ef179 0.01%, ef211 / ef429 0
+G5C_FOLD_MAX = 0.10
 #: the nudge control: +NUDGE_PX px in x matches at most NUDGE_MAX of the non-aliased faces (gate-first <=
 #: 0.0064, ef179); more than ALIAS_MAX of the faces aliased makes it n/a (gate-first <= 0.0828)
 NUDGE_PX, NUDGE_MAX, ALIAS_MAX = 4, 0.01, 0.20
@@ -617,17 +631,24 @@ class MeshMap:
         votes = Counter(int(r) for r in rel if r)
         self.rule = -1 if votes[-1] >= votes[1] else 1          # the mesh's winding rule (THE WINDING RULE: -1)
         self.rule_share = max(votes.values()) / sum(votes.values()) if votes else 0.0
-        # each face's written winding: its first triangle by index order, else the mesh's rule on its corners
-        rep = [None] * len(g.faces)
+        # each face's written winding per Z-order triangle: the written triangle drawing its c0 c1 c2 (``rep``) and,
+        # a quad's, its c1 c3 c2 (``rep2``), first by index order -- else the mesh's rule on the face's corners
+        rep, rep2 = [None] * len(g.faces), [None] * len(g.faces)
         for ti in range(len(mesh.tris)):
             f = self.tri_face[ti]
-            if f >= 0 and rep[f] is None:
-                rep[f] = tuple(int(x) for x in mesh.tris[ti])
-        self.unnamed_faces = sum(1 for r in rep if r is None)
-        self.rep = np.array([r if r is not None else
-                             ((int(self.vert[fi][0]), int(self.vert[fi][2]), int(self.vert[fi][1])) if self.rule < 0
-                              else tuple(int(x) for x in self.vert[fi][:3]))
-                             for fi, r in enumerate(rep)], np.int64).reshape(-1, 3)
+            if f >= 0:
+                slot = rep if self.tri_part[ti] == 0 else rep2
+                if slot[f] is None:
+                    slot[f] = tuple(int(x) for x in mesh.tris[ti])
+        self.unnamed_faces = sum(1 for a, b in zip(rep, rep2) if a is None and b is None)
+
+        def by_rule(t: tuple) -> tuple:
+            return (t[0], t[2], t[1]) if self.rule < 0 else t
+        zts = [_ztris(tuple(int(x) for x in ws)) for ws in self.vert]
+        self.rep = np.array([r if r is not None else by_rule(zt[0]) for r, zt in zip(rep, zts)],
+                            np.int64).reshape(-1, 3)
+        self.rep2 = np.array([r if r is not None else by_rule(zt[-1]) for r, zt in zip(rep2, zts)],
+                             np.int64).reshape(-1, 3)
         self.by_k = {}                                          # corner count -> (face ids, corner vertices)
         for k in (3, 4):
             fids = np.array([fi for fi, f in enumerate(g.faces) if len(f) == k], np.int64)
@@ -705,6 +726,77 @@ def flip_split(ipts: np.ndarray, fpts: np.ndarray, nc: np.ndarray) -> tuple:
     height = np.abs(icross) / np.maximum(np.sqrt((e ** 2).sum(2)).max(1), 1.0)
     turned = ~nc & ((icross > 0) != (_xcross(fpts, 0, 1, 2) > 0))
     return turned, turned & (height <= FLIP_HEIGHT_MAX), height
+
+
+def fold_split(fpts: np.ndarray, shown1: np.ndarray, big1: np.ndarray, shown2: np.ndarray) -> np.ndarray:
+    """THE FOLD SPLIT over culled QUADS' screen corners -- the float camera's unfloored ``fpts`` (corner order) and
+    what the viewer shows: ``shown1`` its first written triangle (informative, ``big1``: floored ``|cross| >=
+    INFORMATIVE``), ``shown2`` its second -> the faces set aside: shown by the SECOND triangle ALONE, where the plugin
+    decides the whole quad on a first triangle the viewer does not show. The plugin culls a quad on ``c0 c1 c2``
+    and the GPU then draws ``c1 c3 c2`` unculled; a viewer culls each triangle. So a quad whose first triangle is
+    BACK and second FRONT (a FOLD: ef261's 75, up to 3,293 px^2) or whose first is COLLAPSED on screen (edge-on or
+    far: ef251's 2,991; the plugin's integer cross 0 culls it, > 0 draws it) shows a triangle the game decides by
+    one the viewer hides. No static winding or sidedness follows that: double-sided would show every culled fold
+    WHOLE. GEOMETRY-CHECKED, so a wrong winding never hides here: the float class of ``c1 c3 c2`` must be front
+    (a second triangle wound wrong is shown where it is back) and an informative first triangle must be back (a
+    first triangle wound wrong is hidden where it is front) -- either stays a candidate."""
+    g1 = _xcross(fpts, 0, 1, 2) > 0
+    g2 = _xcross(fpts, 1, 3, 2) > 0
+    return shown2 & ~shown1 & g2 & (~big1 | ~g1)
+
+
+#: a pair rank no face within 1 px reaches
+_FAR = 1 << 30
+
+
+def pair_rank(face_pts: np.ndarray, packet_pts: np.ndarray, d: np.ndarray) -> np.ndarray:
+    """How near a face lies to a packet, corner for corner in order: the Chebyshev distance ``d`` first, then the
+    L1 sum over the corners (at most 8 per corner count within 1 px, so ``64 d`` keeps the order)."""
+    return d * 64 + np.abs(face_pts - packet_pts).sum(axis=(1, 2))
+
+
+def nearest_owned(fi: np.ndarray, pi: np.ndarray, rank: np.ndarray, near: np.ndarray) -> tuple:
+    """THE PACKET'S OWN FACE, for G5c-o: of the (face, packet) pairs within 1 px (their :func:`pair_rank`), those
+    where the face is the packet's NEAREST written face at this key (``near``: each packet's least rank over every
+    in-view written face, every node's) -> per face its nearest such packet, ``(faces, packets)``. A face in a
+    cluster of tiny faces whose own packet the game never drew never scores a NEIGHBOUR's drawn packet: ef186
+    f285's culled face, 1 px off on five corner words of its neighbour's packet (the neighbour 1 px off on one),
+    read as THE MIRROR LAW's one disagreement of 75."""
+    mine = rank == near[pi]
+    fi, pi, rank = fi[mine], pi[mine], rank[mine]
+    if not len(fi):
+        return fi, pi
+    o = np.lexsort((rank, fi))
+    fs, ps = fi[o], pi[o]
+    first = np.r_[True, fs[1:] != fs[:-1]]
+    return fs[first], ps[first]
+
+
+def packet_nearest(pk, shots, pers) -> dict:
+    """Per corner count, each row packet's least :func:`pair_rank` (within 1 px) over the in-view written faces of
+    ``shots`` (their ``_match`` results ``pers``); ``_FAR`` where none."""
+    near = {k: np.full(len(ix.ids), _FAR, np.int64) for k, ix in pk.k.items()}
+    for s, per in zip(shots, pers):
+        for k, fk in s.f.items():
+            if k not in near:
+                continue
+            _dmin, fi, pi, d = per[k]
+            w = (d <= 1) & fk["seen"][fi]
+            np.minimum.at(near[k], pi[w], pair_rank(fk["pts"][fi[w]], pk.k[k].pts[pi[w]], d[w]))
+    return near
+
+
+def wrong_class(fresh: int, lone: int, added: int) -> str:
+    """A wrong-GEOM swap past G5c-p and G5e-p, by where its hits land: ``doubled`` -- no hit beyond the node's own
+    packets lands on a packet no written face hits (``fresh`` 0), adding no G5e-p deficit: a doubled face the cast
+    writes once; ``clustered`` -- some do, but no face lands on such packets ALONE (``lone`` 0), adding no deficit:
+    tiny faces with 4-9 packets within 1 px; else a ``survivor`` -- a face of it explains packets the written cast
+    leaves, alone, or it pushes the deficit up."""
+    if added > 0:
+        return "survivor"
+    if fresh == 0:
+        return "doubled"
+    return "clustered" if lone == 0 else "survivor"
 
 
 def _enc(x: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -838,12 +930,15 @@ class Shot:
             blocks = PropsWritten.requantise(self.mats)
             pn = np.rint(native(self.local)).astype(np.int64)
             self.iscr, self.iz = GC.gte(crow, blocks, pn, bone)
-        # the viewer's front, per face: its written triangle counter-clockwise toward the eye, clockwise where
-        # the node's world determinant is negative (glTF's rule)
+        # the viewer's front, per face and Z-order triangle: its written triangle counter-clockwise toward the eye,
+        # clockwise where the node's world determinant is negative (glTF's rule)
         V = self.V
-        a, b, c = V[mm.rep[:, 0]], V[mm.rep[:, 1]], V[mm.rep[:, 2]]
-        ccw = (np.cross(b - a, c - a) * (eye[None] - a)).sum(1) > 0
-        self.face_front = ccw ^ (det[bone[mm.rep[:, 0]]] < 0)
+
+        def front_of(rep: np.ndarray) -> np.ndarray:
+            a, b, c = V[rep[:, 0]], V[rep[:, 1]], V[rep[:, 2]]
+            ccw = (np.cross(b - a, c - a) * (eye[None] - a)).sum(1) > 0
+            return ccw ^ (det[bone[rep[:, 0]]] < 0)
+        self.face_front, self.face_front2 = front_of(mm.rep), front_of(mm.rep2)
         self.f = {}
         for k, (fids, cw) in mm.by_k.items():
             pts = self.scr[cw]
@@ -855,7 +950,15 @@ class Shot:
             nc = mm.geom.nc[fids]
             fr = self.face_front[fids]
             seen = ok & box
-            cand = seen & (np.abs(cross) >= INFORMATIVE) & (nc | fr)
+            big = np.abs(cross) >= INFORMATIVE
+            shown = big & (nc | fr)                  # the viewer shows the face's first triangle (a no-cull face whole)
+            if k == 4:                               # ... or a culled quad's second, which the viewer culls apart
+                cross2 = _xcross(pts, 1, 3, 2)
+                shown2 = ~nc & self.face_front2[fids] & (np.abs(cross2) >= INFORMATIVE)
+                fold = seen & fold_split(self.fscr[cw], shown, big, shown2)
+            else:
+                cross2, shown2, fold = cross, np.zeros(len(fids), bool), np.zeros(len(fids), bool)
+            cand = seen & (shown | shown2) & ~fold
             div = flip = flip_height = tall = None
             if self.iscr is not None:
                 ipts = self.iscr[cw]
@@ -869,6 +972,7 @@ class Shot:
                 div[flip] = math.inf
             self.f[k] = {"fids": fids, "cw": cw, "pts": pts, "seen": seen, "cross": cross, "nc": nc,
                          "cand": cand, "div": div, "flip": flip, "flip_height": flip_height, "tall": tall,
+                         "fold": fold, "big": big, "cross2": cross2,
                          # the viewer's front against the float camera's class at the face's corners: a culled
                          # candidate the viewer shows whose float class is back is WOUND the wrong way round
                          "wound_off": ~nc & fr & (cross < 0)}
@@ -1060,8 +1164,9 @@ class PropGates:
                 continue
             groups = []                                     # per shot: candidate packet set S -> faces
             explained = []                                  # per shot: the packets its in-view faces hit at 1 px
-            for s in shots:
-                per = _match(pk, s, 2)
+            pers = [_match(pk, s, 2) for s in shots]
+            near = packet_nearest(pk, shots, pers)          # G5c-o scores a face against packets it OWNS
+            for s, per in zip(shots, pers):
                 nk = _Stat()
                 own = set()
                 best = {}                                   # matched face -> (corner count, nearest packet pos)
@@ -1087,18 +1192,24 @@ class PropGates:
                                                       int(fh.max() * 1000) if len(fh) else 0)
                     st["flip_tall"] += int(fk["tall"].sum())
                     st["wound_off"] += int((cand & fk["wound_off"]).sum())
+                    # THE FOLD SPLIT, scored apart: how many, of which kind, and how many the game drew anyway
+                    fold = fk["fold"]
+                    if fold.any():
+                        st["fold"] += int(fold.sum())
+                        st["fold_collapsed"] += int((fold & ~fk["big"]).sum())
+                        st["fold_hit1"] += int((fold & (dmin <= 1)).sum())
+                        st["fold_area2_max"] = max(st["fold_area2_max"], int(np.abs(fk["cross2"][fold]).max()))
+                        st["fold_area2_200"] += int((np.abs(fk["cross2"][fold]) >= 400).sum())
                     w1 = d <= 1
                     fi1, pi1, d1 = fi[w1], pi[w1], d[w1]
                     own.update(ix.ids[pi1[fk["seen"][fi1]]].tolist())
                     if not len(fi1):
                         continue
-                    # G5c-o: each face in view matched at 1 px, and its nearest packet
-                    o = np.lexsort((d1, fi1))
-                    fs, ps = fi1[o], pi1[o]
-                    first = np.r_[True, fs[1:] != fs[:-1]]
-                    bf, bp = fs[first], ps[first]
-                    use = fk["seen"][bf]
-                    best.update((int(a), (k, int(b))) for a, b in zip(fk["fids"][bf[use]].tolist(), bp[use].tolist()))
+                    # G5c-o: each face in view matched at 1 px, and the nearest packet it OWNS
+                    use = fk["seen"][fi1]
+                    fu, pu = fi1[use], pi1[use]
+                    bf, bp = nearest_owned(fu, pu, pair_rank(fk["pts"][fu], ix.pts[pu], d1[use]), near[k])
+                    best.update((int(a), (k, int(b))) for a, b in zip(fk["fids"][bf].tolist(), bp.tolist()))
                     # G5e-p: the candidate packet set S of each matched candidate face, |cross| >= 4
                     good = cand[fi1] & (div[fi1] <= 1) & (np.abs(fk["cross"][fi1]) >= G5E_P_CROSS)
                     S = defaultdict(set)
@@ -1143,6 +1254,9 @@ class PropGates:
                "div2": st["div2"] / st["cand"] if st["cand"] else math.nan,
                "flip": st["flip"], "flip_kept": st["flip_kept"], "flip_tall": st["flip_tall"],
                "flip_height_max": st["flip_height_max_milli"] / 1000.0, "wound_off": st["wound_off"],
+               "fold": st["fold"] / (st["cand"] + st["fold"]) if st["cand"] + st["fold"] else math.nan,
+               "fold_n": st["fold"], "fold_collapsed": st["fold_collapsed"], "fold_hit1": st["fold_hit1"],
+               "fold_area_max": st["fold_area2_max"] / 2, "fold_200": st["fold_area2_200"],
                "k_min": k_min[0], "k_min_at": k_min[1:], "k_n": len(k_rates),
                "k_below_half": sum(1 for r, _n, _f in k_rates if r < 0.5),
                "o": (st["o_cull_agree"] + st["o_nc_agree"]) / max(st["o_cull"] + st["o_nc"], 1),
@@ -1409,12 +1523,9 @@ class PropGates:
                 # the written faces hit sits in a CLUSTER of coincident packets (Ark f229-231: tiny faces with 4-9
                 # packets within 1 px) and says nothing alone
                 lone = self._lone(pk, q, every)
-                if fresh == 0 and added <= 0:
-                    st["wrong_doubled"] += 1
-                elif lone == 0 and added <= 0:
-                    st["wrong_clustered"] += 1
-                else:
-                    st["wrong_survive"] += 1
+                kind = wrong_class(fresh, lone, added)
+                st[{"doubled": "wrong_doubled", "clustered": "wrong_clustered"}.get(kind, "wrong_survive")] += 1
+                if kind == "survivor":
                     st["wrong_survive_rate_milli"] = max(st["wrong_survive_rate_milli"], int(rate * 1000))
                 self.survivors.append((self.pw.frames[i], s.n.name, sib.n.name, hit, fresh, lone, cand, added))
 
@@ -1531,10 +1642,10 @@ def _add_accessor(gltf: dict, blob: bytearray, arr: np.ndarray, comp: int, typ: 
 
 
 MUTATIONS = ("reversed_indices", "negated_scale", "position_shifted", "sibling_mesh", "triangles_dropped",
-             "keys_late", "forced_hidden", "weights_late", "duplicated_node", "mirror_unwound")
+             "keys_late", "forced_hidden", "weights_late", "duplicated_node", "mirror_unwound", "second_reversed")
 
 
-def mutate(glb_path, kind: str, out_path) -> Path:
+def mutate(glb_path, kind: str, out_path, cap=None) -> Path:
     """One MUTATION of a written cast (each must fail a gate) -> the mutated copy, or None where it has no
     target (``weights_late`` on a cast without morph weights):
 
@@ -1548,7 +1659,11 @@ def mutate(glb_path, kind: str, out_path) -> Path:
     * ``weights_late``      -- every morph-weight track one key late (Shiva);
     * ``duplicated_node``   -- G5e-p's control: that node duplicated on 10 of its shown keys;
     * ``mirror_unwound``    -- THE MIRROR LAW undone: every mesh a MIRRORED node wears (a shown key with a negative
-      world determinant, by the gate's own read) wound back the plain way -- the file S5 wrote (ef186, Ark)."""
+      world determinant, by the gate's own read) wound back the plain way -- the file S5 wrote (ef186, Ark);
+    * ``second_reversed``   -- every culled quad's SECOND written triangle (``c1 c3 c2``, by the gate's own map of
+      ``cap``'s container) wound the other way: G5c-o must fall (each drawn quad's second triangle against its own
+      class), and G5c-p wherever the viewer then shows a culled quad's back half; THE FOLD SPLIT never grows (it
+      sets no wrongly wound half aside) -- or None where no written mesh has a culled quad."""
     g, b = _gltf_io.read_glb(glb_path)
     g = copy.deepcopy(g)
     blob = bytearray(b)
@@ -1656,6 +1771,28 @@ def mutate(glb_path, kind: str, out_path) -> Path:
                 ix = accessor(g, bytes(blob), p["indices"]).astype(np.int64).reshape(-1, 3)[:, [0, 2, 1]]
                 p["indices"] = _add_accessor(g, blob, ix.ravel(), g["accessors"][p["indices"]]["componentType"],
                                              "SCALAR")
+    elif kind == "second_reversed":
+        if cap is None:
+            raise ValueError("second_reversed reads the container: pass cap")
+        done = set()
+        for (mi, _named), mm in map_meshes(pw, read_geoms(cap.container), cap).items():
+            second = (mm.tri_face >= 0) & (mm.tri_part == 1) & ~mm.geom.nc[np.maximum(mm.tri_face, 0)] \
+                if mm.geom is not None else None
+            if mi in done or second is None or not second.any():
+                continue
+            done.add(mi)
+            at = 0                                      # PropMesh's triangles: its mode-4 primitives', in order
+            for p in g["meshes"][mi]["primitives"]:
+                if p.get("mode", 4) != 4:
+                    continue
+                ix = accessor(g, bytes(blob), p["indices"]).astype(np.int64).reshape(-1, 3)
+                flip = second[at:at + len(ix)]
+                ix[flip] = ix[flip][:, [0, 2, 1]]
+                at += len(ix)
+                p["indices"] = _add_accessor(g, blob, ix.ravel(), g["accessors"][p["indices"]]["componentType"],
+                                             "SCALAR")
+        if not done:
+            return None
     else:
         raise ValueError(f"no mutation {kind!r}")
     g["buffers"] = [{"byteLength": len(blob)}]
@@ -1672,7 +1809,8 @@ def verdicts(r: dict, ef: int) -> dict:
         "map": r["map"]["failures"] == 0 and r["map"]["nodes"] > 0,
         "v": r["v_n"] > 0 and r["v_found"] == r["v_n"],
         "p": (r["p1"] >= max(G5C_P_MIN_1PX, pin or 0) and r["p2"] >= G5C_P_MIN_2PX
-              and r["div1"] <= G5C_DIVERGENT_MAX and r["div2"] <= G5C_DIVERGENT_MAX),
+              and r["div1"] <= G5C_DIVERGENT_MAX and r["div2"] <= G5C_DIVERGENT_MAX
+              and not r["fold"] > G5C_FOLD_MAX),
         "k": not (r["k_min"] < G5C_K_MIN),
         "o": r["o_n"] > 0 and r["o"] >= G5C_O_MIN,
         # THE MIRROR LAW's own bar: G5c-o on the mirrored node-keys alone (vacuous where none is scored)
@@ -1729,7 +1867,7 @@ def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = 
     if mutations:
         r["mutations"] = {}
         for kind in MUTATIONS:
-            mp = mutate(glb, kind, out / f"ef{ef:03d}" / "mutations" / f"{kind}.glb")
+            mp = mutate(glb, kind, out / f"ef{ef:03d}" / "mutations" / f"{kind}.glb", cap=cap)
             if mp is None:
                 r["mutations"][kind] = None
                 continue
@@ -1739,11 +1877,13 @@ def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = 
                                     "p1": mr["p1"], "v": (mr["v_found"], mr["v_n"]), "map": mr["map"]["failures"],
                                     "e_c": (mr["e_c"]["rate"], mr["e_c"]["unsupported"]),
                                     "o_mirrored": mr["o_mirrored"], "k_min": mr["k_min"], "k_min_at": mr["k_min_at"],
-                                    "wound_off": mr["wound_off"], "flip": mr["flip"]}
+                                    "wound_off": mr["wound_off"], "flip": mr["flip"], "fold": mr["fold"],
+                                    "p2": mr["p2"]}
     r["seconds"] = round(time.time() - t0, 1)
     return r
 
 
 __all__ = ["G5A_CTL_MAX", "MUTATIONS", "OUT", "Geom", "Index", "MeshMap", "NoCapture", "Packets", "PropGates",
-           "PropsWritten", "Windows", "deficit", "flip_split", "g5a", "g5b", "gate_cast", "geom_join", "measure",
-           "mutate", "one", "props_one", "retired_faces", "retired_instances", "verdicts"]
+           "PropsWritten", "Windows", "deficit", "flip_split", "fold_split", "g5a", "g5b", "gate_cast", "geom_join",
+           "measure", "mutate", "nearest_owned", "one", "packet_nearest", "props_one", "retired_faces",
+           "retired_instances", "verdicts", "wrong_class"]

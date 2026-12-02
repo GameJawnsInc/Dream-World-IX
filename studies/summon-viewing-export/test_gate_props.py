@@ -144,6 +144,29 @@ def _folded_world():
     return w.cast(lay, n=PLAIN_ROWS)
 
 
+def _culled_fold_world():
+    """THE FOLD's culled half (ef261's shape): a culled ring of 16 FOLDED quads (the fourth corner pulled inside the
+    first triangle), every other one turned round on its own diagonal (corners ``c0 c2 c1 c3``: the first triangle
+    BACK, the second ``c1 c3 c2`` FRONT). The plugin culls those whole on their first triangle; a culling viewer
+    shows their second. One slot draws the ring on rows 1-10."""
+    verts, f0 = PS.ring(16)
+    verts = list(verts)
+    faces = []
+    for i, (kind, v, nc) in enumerate(f0):
+        c0, c1, c2 = (verts[j] for j in v[:3])
+        verts[v[3]] = tuple(round(c0[j] + (c1[j] - c0[j]) / 4 + (c2[j] - c0[j]) / 4) for j in range(3))
+        faces.append((kind, (v[0], v[2], v[1], v[3]) if i % 2 else v, nc))
+    w = TI.World([(verts, faces)])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], verts,
+                                                [w.faces(0)[i] for i in _front(cams[row], IDENT, t, verts, faces)])}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
 def _exploded_still_world():
     """The exploded fan under a STILL matrix for ten rows, its snapshots changing (each row drawing the one its slot
     named a row before): only the morph weights move it, so G5c-v's stale control -- which reads the TRS -- has
@@ -349,6 +372,8 @@ def test_a_subset_written_where_its_superset_was_drawn_leaves_a_wrong_geom_survi
         assert c["wrong"][0] > 0
         assert all(x[5] > 0 for x in c["wrong_past"])                # each survivor lands faces alone on them
 
+
+def test_g5c_v_stale_reads_the_trs_alone_never_the_weights(tmp_path):
     """The exploded fan under a still matrix: STALE-6 (the node's TRS and weights six keys back) sees it move, while
     G5c-v's stale control -- the TRS six keys back on the CURRENT vertices -- moves nothing, so tests nothing."""
     cap = _exploded_still_world()
@@ -372,6 +397,121 @@ def test_g5c_o_scores_a_folded_quads_second_triangle_against_its_own_class(tmp_p
     fo, fn = r["o_folded"]
     assert fo == fn > 0 and fo == r["stat"]["o_cull"] // 2        # every drawn quad folded: its second triangle
     assert r["o"] == 1.0
+
+
+def test_the_fold_split_sets_aside_the_culled_folds_a_viewer_shows_by_their_second_triangle(tmp_path, monkeypatch):
+    """THE FOLD's culled half: the turned folded quads' first triangle is back (the plugin culls them whole), their
+    second front (a culling viewer shows it). G5c-p sets them aside -- scored apart, none on a packet -- under its
+    share bar, which this ring (half of it culled folds) is far past; counted as candidates they would miss (the
+    gate's own reading before the review never saw them)."""
+    cap = _culled_fold_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    assert r["fold_n"] > 0 and r["fold_collapsed"] == 0 and r["fold_hit1"] == 0
+    assert r["p1"] == r["p2"] == 1.0 and r["div1"] == 0 and r["fold"] == 0.5
+    assert not r["verdict"]["p"]                                    # the share bar binds: half the ring set aside
+    assert all(v for k, v in r["verdict"].items() if k != "p"), r["verdict"]
+    fo, fn = r["o_folded"]
+    assert fo == fn > 0                                             # the drawn half: G5c-o's count
+    monkeypatch.setattr(GP, "G5C_FOLD_MAX", 0.5)
+    assert GP.verdicts(r, 999)["p"]
+    monkeypatch.undo()
+    monkeypatch.setattr(GP, "fold_split", lambda fpts, *_a: np.zeros(len(fpts), bool))
+    u = GP.gate_cast(cap, path, pl, controls=False)
+    assert u["fold_n"] == 0 and u["stat"]["cand1"] == r["stat"]["cand1"] + r["fold_n"]
+    assert u["stat"]["hit1"] == r["stat"]["hit1"] and u["p1"] < 1.0
+
+
+def test_a_second_triangle_wound_the_wrong_way_is_never_set_aside_it_misses(plain, tmp_path):
+    """``second_reversed``: every culled quad's second triangle wound the other way. On the turned (culled) faces the
+    viewer now shows a second triangle the geometry calls back -- THE FOLD SPLIT, geometry-checked, keeps it a
+    candidate, and it misses: G5c-p falls, and G5c-o with it (the drawn quads' second triangles now hidden)."""
+    cap, pl, path, r = plain
+    with pytest.raises(ValueError):
+        GP.mutate(path, "second_reversed", tmp_path / "x.glb")
+    mp = GP.mutate(path, "second_reversed", tmp_path / "second.glb", cap=cap)
+    m = GP.gate_cast(cap, mp, pl, controls=False)
+    assert m["map"]["failures"] == 0                                # the same triangles, as position-class sets
+    assert m["fold_n"] == r["fold_n"] == 0 and m["p1"] < 0.9 and not m["verdict"]["p"]
+    assert not m["verdict"]["o"]
+
+
+def test_the_fold_split_takes_a_face_only_where_the_geometry_agrees_with_the_viewer():
+    """:func:`fold_split` per branch: a culled FOLD (first back, second front) and a COLLAPSED first triangle are set
+    aside; a second triangle the viewer shows where the float class of ``c1 c3 c2`` is BACK (wound wrong) is not, nor
+    an informative first triangle the viewer hides where the float class is FRONT (wound wrong), nor a face whose
+    first triangle the viewer shows."""
+    fold = [(0, 0), (10, 10), (10, 0), (8, 2)]                     # c0 c1 c2: back (y-down cross < 0); c1 c3 c2: front
+    flat = [(0, 0), (10, 0), (0, 10), (10, 10)]                     # both front
+    flatback = [(0, 0), (0, 10), (10, 0), (10, 10)]                 # both back
+    collapsed = [(0, 0), (5, -0.2), (10, 0), (5, -9)]               # c0 c1 c2 a sliver (front), c1 c3 c2 front
+    fpts = np.array([fold, collapsed, flatback, flat, flat], float)
+    assert (GP._xcross(fpts, 0, 1, 2) > 0).tolist() == [False, True, False, True, True]
+    assert (GP._xcross(fpts, 1, 3, 2) > 0).tolist() == [True, True, False, True, True]
+    shown1 = np.array([False, False, False, False, True])
+    big1 = np.array([True, False, True, True, True])
+    shown2 = np.array([True, True, True, True, True])
+    assert GP.fold_split(fpts, shown1, big1, shown2).tolist() == [True, True, False, False, False]
+    assert not GP.fold_split(fpts, shown1, big1, ~shown2).any()
+
+
+def test_g5c_o_scores_a_packet_only_by_the_written_face_nearest_it():
+    """THE PACKET'S OWN FACE (ef186 f285): face A lies 1 px off its neighbour's packet P on five corner words, B (P's
+    own face) 1 px off on one -- a tie in Chebyshev distance the L1 rank breaks: P is B's, and A (whose own packet the
+    game never drew) scores nothing. A face nearest its own packet Q scores Q."""
+    a = np.array([[156, 61], [155, 60], [159, 64]])
+    b = np.array([[155, 60], [156, 60], [159, 63]])
+    P_ = np.array([[155, 60], [156, 59], [159, 63]])
+    c = np.array([[20, 20], [30, 20], [20, 30]])
+    Q = np.array([[21, 20], [30, 20], [20, 30]])
+    faces = np.array([a, b, c])
+    packets = np.array([P_, Q])
+    fi, pi = np.array([0, 1, 2]), np.array([0, 0, 1])
+    d = np.abs(faces[fi] - packets[pi]).max(axis=(1, 2))
+    assert d.tolist() == [1, 1, 1]
+    rank = GP.pair_rank(faces[fi], packets[pi], d)
+    near = np.full(2, GP._FAR, np.int64)
+    np.minimum.at(near, pi, rank)
+    bf, bp = GP.nearest_owned(fi, pi, rank, near)
+    assert dict(zip(bf.tolist(), bp.tolist())) == {1: 0, 2: 1}
+    z = np.zeros(0, np.int64)
+    assert [x.tolist() for x in GP.nearest_owned(z, z, z, near)] == [[], []]
+
+
+def test_the_wrong_geom_classes_doubled_and_clustered_add_no_deficit():
+    """:func:`wrong_class`: a swap adding G5e-p deficit is a survivor whatever its hits; with none added, no hit on a
+    packet no written face hits is DOUBLED, some but none alone CLUSTERED, any alone a SURVIVOR."""
+    assert GP.wrong_class(fresh=0, lone=0, added=0) == "doubled"
+    assert GP.wrong_class(fresh=0, lone=0, added=-2) == "doubled"
+    assert GP.wrong_class(fresh=0, lone=0, added=1) == "survivor"
+    assert GP.wrong_class(fresh=3, lone=0, added=0) == "clustered"
+    assert GP.wrong_class(fresh=3, lone=0, added=1) == "survivor"
+    assert GP.wrong_class(fresh=3, lone=2, added=0) == "survivor"
+
+
+def test_a_lone_hit_lands_only_on_packets_no_written_face_hits():
+    """``_lone`` counts the faces whose every hit is a packet outside ``explained``; ``_hits`` marks a face ALIASED
+    when every packet it hits is inside it."""
+    from types import SimpleNamespace
+    pk = SimpleNamespace(k={3: GP.Index(np.array([[(0, 0), (10, 0), (0, 10)], [(0, 0), (10, 0), (0, 11)],
+                                                  [(50, 50), (60, 50), (50, 60)]], np.int64), np.array([7, 8, 9]))})
+    q = {3: np.array([[(0, 0), (10, 0), (0, 10)],                    # hits 7 (explained) and 8 (not): clustered
+                      [(50, 50), (60, 50), (50, 60)],                # hits 9 alone: LONE
+                      [(0, 0), (10, 0), (0, 9)],                     # hits 7 alone: aliased
+                      [(90, 90), (99, 90), (90, 99)]], np.int64)}    # hits nothing
+    assert GP.PropGates._lone(pk, q, {7}) == 1
+    hit, al = GP.PropGates._hits(pk, q, {7})[3]
+    assert hit.tolist() == [True, True, True, False] and al.tolist() == [False, False, True, False]
+
+
+def test_the_flip_split_sets_its_faces_aside_from_the_candidates(plain, monkeypatch):
+    """The wiring: whatever :func:`flip_split` flags is set aside (scored as divergent), never a candidate."""
+    cap, pl, path, r = plain
+    flip = GP.flip_split
+    monkeypatch.setattr(GP, "flip_split", lambda ipts, fpts, nc: (~nc, ~nc, flip(ipts, fpts, nc)[2]))
+    u = GP.gate_cast(cap, path, pl, controls=False)
+    assert u["flip"] == r["stat"]["cand1"] - r["stat"]["nc_cand1"] > 0
+    assert u["stat"]["cand1"] == u["stat"]["nc_cand1"] == r["stat"]["nc_cand1"] and u["div1"] > 0
 
 
 def test_the_flip_split_sets_aside_turned_slivers_only_never_reading_the_winding():
@@ -514,3 +654,57 @@ def test_a_multi_bone_prop_is_gated_through_its_skin(tmp_path):
     for part in ("map", "v", "p", "e_c"):
         assert r["verdict"][part], (part, r["verdict"], r["map"])
     assert r["v_found"] == r["v_n"] == 1 and r["p1"] == 1.0 and r["e_c"]["found"] == r["e_c"]["claims"] > 0
+
+
+# ================================================================ view_gates g5: the R5b verdicts and the run's n/a
+def _view_gates():
+    import view_gates
+    return view_gates
+
+
+def _p_of(plain) -> dict:
+    """``props_one``'s result for the plain world (its export and tick-wide audit stand-ins: report only at ef 999)."""
+    _cap, pl, path, r = plain
+    audit = P.claim_audit(pl)
+    return dict(r, ef=999, glb=str(path), export_s=0.0, e_x=audit, e_x_ctl=dict(audit, double=1), e_x_ctl_s=0.0)
+
+
+_MR = {"failed": [], "o": 1.0, "e_deficit": 0, "e_key_max": 0, "p1": 1.0, "p2": 1.0, "v": (1, 1), "map": 0,
+       "e_c": (1.0, 0), "o_mirrored": (0, 0), "k_min": 1.0, "k_min_at": (None, None), "wound_off": 0, "flip": 0,
+       "fold": 0.0}
+
+
+def test_view_gates_passes_a_faithful_cast_and_fails_a_survivor_a_passing_control_or_an_uncaught_mutation(plain):
+    VG = _view_gates()
+    p = _p_of(plain)
+    assert VG._r5b(999, p, GP) == (True, False)
+    c = p["ctl"]
+    assert VG._r5b(999, dict(p, ctl=dict(c, wrong=(1, c["wrong"][1]))), GP) == (False, False)   # the bar is 0
+    assert VG._r5b(999, dict(p, ctl=dict(c, wrong_aliased=GP.ALIAS_MAX + 0.01)), GP)[1]        # n/a, never a pass
+    assert VG._r5b(999, dict(p, ctl=dict(c, nudge=GP.NUDGE_MAX + 0.01)), GP)[0] is False
+    assert VG._r5b(38, dict(p, e_x_ctl=dict(p["e_x"], double=0)), GP)[0] is False             # tick-wide must double
+    for kind in GP.MUTATIONS:                                       # a mutation that fails nothing is not caught
+        assert VG._r5b(999, dict(p, mutations={kind: _MR}), GP)[0] is False, kind
+    for failed in (["p"], ["o"], ["o", "p"]):                      # G5c-o or G5c-p, the fold split never grown
+        assert VG._r5b(999, dict(p, mutations={"second_reversed": dict(_MR, failed=failed)}), GP)[0], failed
+        grown = dict(_MR, failed=failed, fold=p["fold"] + 0.01)
+        assert VG._r5b(999, dict(p, mutations={"second_reversed": grown}), GP)[0] is False, failed
+    assert VG._r5b(999, dict(p, mutations={"second_reversed": dict(_MR, failed=["v"])}), GP)[0] is False
+    assert VG._r5b(999, dict(p, mutations={"weights_late": None}), GP)[0]                      # nothing to mutate
+
+
+def test_view_gates_a_run_must_exercise_every_control_and_mutation_somewhere(plain):
+    VG = _view_gates()
+    p = _p_of(plain)
+    ex = VG._exercised(999, p, GP)
+    assert {"nudge", "stale-6", "G5c-v stale", "wrong GEOM"} <= ex
+    assert "retired link" not in ex and "tick-wide claims" not in ex     # no retired link here; 999 reports only
+    assert "tick-wide claims" in VG._exercised(38, p, GP)
+    assert VG._never([(999, p, True)], ex, GP) == ["retired link", "tick-wide claims"]
+    assert VG._never([(999, p, True)], ex | {"retired link", "tick-wide claims"}, GP) == []
+    pa = dict(p, ctl=dict(p["ctl"], nudge_aliased=GP.ALIAS_MAX + 0.01))   # a nudge left n/a exercises nothing
+    assert "nudge" not in VG._exercised(999, pa, GP)
+    pm = dict(p, mutations={"reversed_indices": _MR, "weights_late": None})
+    never = VG._never([(999, pm, True)], VG._exercised(999, pm, GP) | {"retired link", "tick-wide claims"}, GP)
+    assert "mutation weights_late" in never and "mutation reversed_indices" not in never
+    assert len(never) == len(GP.MUTATIONS) - 1
