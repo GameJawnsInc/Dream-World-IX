@@ -27,7 +27,12 @@ again here, a VRAM log of synthetic pages):
 """
 from __future__ import annotations
 
+import functools
+import hashlib
 import importlib.util
+import io
+import json
+import math
 import random
 import struct
 import sys
@@ -36,14 +41,24 @@ from types import SimpleNamespace
 
 import pytest
 
+from ff9mapkit import cli
+from ff9mapkit.models import _gltf_io
+from ff9mapkit.models import gltf as G
+from ff9mapkit.sfxhost import capture as CAP
 from ff9mapkit.sfxhost import core
 from ff9mapkit.summons import render_target as RT
 from ff9mapkit.summons import texture as T
 from ff9mapkit.summons.view import camera as CAM
+from ff9mapkit.summons.view import cast as CAST
+from ff9mapkit.summons.view import creature as CR
+from ff9mapkit.summons.view import frame as F
+from ff9mapkit.summons.view import glb as GLB
 from ff9mapkit.summons.view import look as L
+from ff9mapkit.summons.view import manifest as MAN
 from ff9mapkit.summons.view import props as P
 from ff9mapkit.summons.view import vram as V
 from tests import _props_synth as PS
+from tests import test_summon_view_props_export as TX
 from tests import test_summon_view_props_identify as TI
 
 W, H = 1024, 512
@@ -359,9 +374,15 @@ class World:
         self.layout[row] += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(g + 1, g)]}, {"packets": out}]
         return self
 
-    def cap(self, *, effect=211, emit="arena", ops=BASE_OPS):
+    def creature(self, *rows):
+        """The summon's creature block (``nb`` identity bones) in front of ``rows``' draws."""
+        for row in rows:
+            self.layout[row][:0] = [{"gap": PS.SEPARATOR}, {"creature": True}]
+        return self
+
+    def cap(self, *, effect=211, emit="arena", ops=BASE_OPS, nb=0):
         return _set_vram(PS.arena_cast(self.w.blob, self.w.records, dict(self.layout), n=ROWS, effect=effect,
-                                       emit=emit), ops)
+                                       emit=emit, nb=nb), ops)
 
 
 def _plan(cap, *, effect=211, mod=L):
@@ -728,6 +749,51 @@ def test_the_alias_rule_a_culled_face_turned_away_is_never_bound_by_another_face
     check_alias(L)
 
 
+def _world_collapsed(live_row=True):
+    """A ring of six quads on page A and a seventh quad whose four vertices COINCIDE in the pool (record 0) and spread in
+    record 1. Rows 1-2 draw record 0 -- the seventh face COLLAPSED onto one screen point, its packet on the 15bpp page
+    -- and row 3 (``live_row``) record 1, the face LIVE on page B."""
+    rv, rf = _ring(6)
+    n = len(rv)
+    w = World([(rv + [(0, 0, -300)] * 4, rf + [("FT4", (n, n + 1, n + 2, n + 3), True)])])
+    blob, base = w.w.blob, w.w.bases[0]
+    pool = PS.container_positions(blob, base)
+    spread = pool[:n] + [(-150, -150, -300), (150, -150, -300), (-150, 150, -300), (150, 150, -300)]
+    recs = [w.w.records[0], PS.record(blob, base, enc=PS.enc_of(blob, base), positions=spread)]
+    lay = {}
+    for row, rec, pos in ((1, 0, pool), (2, 0, pool)) + (((3, 1, spread),) if live_row else ()):
+        out = []
+        for k, b in enumerate(PS.draw_packets(CAMS[row], [(IDENT, (0, 0, 0))], pos, w.w.faces(0))):
+            pts = _corners(b)
+            out.append(_pk(0x2C, pts, uv=_uv(k), clut=CLB if rec else CLA, tpage=TPB if rec else TP15,
+                           rgb=(_col(0, k),)) if k == 6 else _tex()(k, pts, row))
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TX.M(), "slots": [(4, rec)]}, {"packets": out}]
+    return _set_vram(PS.arena_cast(blob, recs, lay, n=ROWS))
+
+
+def check_collapsed(M):
+    """THE COLLAPSED-DRAW RULE: two collapsed 15bpp face-draws (rows 1-2, the earliest) against one live one on page B:
+    the face wears page B (the modal over its LIVE draws), the collapsed ones counted and off-modal; a face drawn only
+    collapsed keeps its look from them (``collapsed_only``)."""
+    cap = _world_collapsed()
+    pl, _trs, lp = _plan(cap, mod=M)
+    d1 = next(d for d in pl.draws if d.row == 1)
+    assert 6 in d1.ties and not M._live(P.packet_corners(cap.prims[d1.ties[6]][2])), "tied, and collapsed"
+    (fls,) = lp.faces.values()
+    assert fls[6].kind == "vram" and fls[6].binding == (TPB & 0x19F, CLB) and fls[6].uv == _uv(6)
+    c = lp.counts
+    assert c["face_draws"]["collapsed"] == 2 and c["faces"]["collapsed_only"] == 0 and c["faces"]["15bpp"] == 0
+    assert c["face_draws"]["off_modal"]["binding"] == 2
+    _pl2, _t2, lp2 = _plan(_world_collapsed(live_row=False), mod=M)
+    (fls2,) = lp2.faces.values()
+    assert fls2[6].kind == "15bpp" and lp2.counts["faces"]["collapsed_only"] == 1
+    assert any("drawn only collapsed" in s for s in lp2.disclosures)
+
+
+def test_the_collapsed_draw_rule_a_face_wears_the_look_it_was_seen_in():
+    check_collapsed(L)
+
+
 # ---------------------------------------------------------------------------------------------- item 5
 def _stream(*rows):
     """A capture-like prim stream: ``rows`` of prim bodies -> an object with ``prims`` [(row, otz, body)]."""
@@ -1066,16 +1132,644 @@ def test_the_block_holds_every_section():
     assert set(blk["faces"]) >= {"vram", "none", "unbound", "inexact_only", "15bpp"}
     assert set(blk["face_draws"]) >= {"exact", "inexact", "15bpp", "off_modal", "classes", "arity_mismatch", "knee"}
     assert blk["face_draws"]["classes"] == {"OPA": 36}
-    import json
     assert json.loads(json.dumps(blk)) == blk, "plain JSON"
     with pytest.raises(L.LookError, match="S8"):
         L.plan(None, None, (), (), effect=211, fade=True)
 
 
+# ============================================================================ R5c S4: THE GLB (the writer)
+@pytest.fixture
+def no_install(monkeypatch, tmp_path):
+    """NEVER THE REAL INSTALL, NEVER THE REAL PER-USER FOLDER: a game path resolves from nothing and summon-view's
+    per-user folder is under ``tmp_path`` (``export_cast`` guards its output through them)."""
+    from ff9mapkit import config, provision
+    monkeypatch.delenv("FF9_GAME_PATH", raising=False)
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, name, lambda: [])
+    monkeypatch.setattr(provision, "_user_dir", lambda sub: tmp_path / "user" / sub)
+
+
+def _band(count=6, *, r0=600, r1=1200, no_cull=True, extra=0):
+    """A closed band of ``count`` FT4 quads SHARING their edges -- vertex 2k inner and 2k + 1 outer at angle k, quad k
+    on vertices 2k .. 2k + 3 (mod): every vertex in two faces -- plus ``extra`` vertices no face uses."""
+    verts = []
+    for k in range(count):
+        a = 2 * math.pi * k / count
+        verts += [(round(r0 * math.cos(a)), round(r0 * math.sin(a)), 0),
+                  (round(r1 * math.cos(a)), round(r1 * math.sin(a)), 50)]
+    n = 2 * count
+    faces = [("FT4", (2 * k, 2 * k + 1, (2 * k + 2) % n, (2 * k + 3) % n), no_cull) for k in range(count)]
+    return verts + [(40 * i, -40 * i, 900) for i in range(extra)], faces
+
+
+def _band_world(*, never=(), rows=range(1, 5), extra=0, dress=None):
+    """The band drawn on ``rows``, every face textured on page A at its own uv (``_uv(k)``: a vertex two faces share
+    carries two uv -- THE FIRST-KEY LAW's copy), its stored colour; faces in ``never`` never drawn (grey)."""
+    w = World([_band(extra=extra)])
+    for row in rows:
+        w.draw(row, 0, lambda k, pts, r: None if k in never else (dress or _tex())(k, pts, r))
+    return w
+
+
+def _look_doc(cap, *, effect=211, creature=None, look=True, mod=L):
+    """``cap`` placed, planned and written through ``glb.cast_document``: (placement, tracks, plan, keys, gltf, blob)."""
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    lp = mod.plan(cap, pl, trs, frames, effect=effect) if look else None
+    gltf, blob = GLB.cast_document(keys, effect=effect, creature=creature, props=functools.partial(
+        P.attach, pl=pl, trs=trs, key_frames=frames, **({"look": lp.look()} if lp is not None else {})))
+    return pl, trs, lp, keys, gltf, blob
+
+
+def _dec(g, blob, acc):
+    return _gltf_io.decode_accessor(g, blob, acc)
+
+
+def _mesh_of(g, name):
+    """The mesh a track node (by its unstamped name) wears."""
+    node = next(n for n in g["nodes"] if n.get("name", "").replace(G.VIEW_NAME_MARK, "") == name)
+    return g["meshes"][node["mesh"]]
+
+
+def _corner_writes(g, blob, mesh, fam, keys):
+    """Each face's WRITTEN vertex per corner, read off the triangles: the mesh's primitives are its material keys in
+    sorted order, each holding its faces' triangles (THE WINDING RULE: ``(c0, c2, c1)``, ``(c1, c2, c3)``; a triangle
+    ``(a, c, b)``) in face order. ``keys``: each face's material key."""
+    order = sorted(set(keys))
+    its = {}
+    for k, prim in zip(order, mesh["primitives"]):
+        flat = [v[0] for v in _dec(g, blob, prim["indices"])]
+        its[k] = iter([tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)])
+    out = []
+    for fi, cs in enumerate(fam.corners):
+        if len(cs) == 3:
+            a, c, b = next(its[keys[fi]])
+            out.append((a, b, c))
+        else:
+            t0, t1 = next(its[keys[fi]]), next(its[keys[fi]])
+            out.append((t0[0], t0[2], t0[1], t1[2]))
+    return out
+
+
+# ---- CI item 8: THE FIRST-KEY LAW
+def _r5b_casts():
+    """R5b's synthetic casts, one per shape a vertex key could touch: both cull classes (``mixed``), MIRRORED and
+    FLATTENED draws (``poses``), an exploded family with morph targets on both primitives (``exploded``), THE TWIN
+    LAW's copies with a target (``twin_targets``), a two-bone skin (``two_bone``) and a textured band whose vertices
+    two faces share (``band``)."""
+    return {"mixed": TX._mixed_world()[1], "poses": TX._poses_world()[1], "exploded": _exploded_cast(),
+            "twin_targets": _twin_targets()[1], "two_bone": _two_bone_cast(), "band": _band_world().cap()}
+
+
+def _two_bone_cast():
+    bw, _verts, block, bones = TX._two_bone_world()
+    return bw.cast({2: [{"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(4, 0)]},
+                        {"packets": bw.packets(0, row=2, block=block, bones=bones)}]})
+
+
+def _twin_targets():
+    """THE TWIN LAW's shape (``TX._twin_world``) with a morph target: row 1 draws the pool, row 2 a moved record."""
+    tw, _c = TX._twin_world()
+    base = tw.bases[0]
+    pool = PS.container_positions(tw.blob, base)
+    moved = [(x + 150, round(y * 1.25), z - 40) for x, y, z in pool]
+    recs = [tw.records[0], PS.record(tw.blob, base, enc=PS.enc_of(tw.blob, base), positions=moved)]
+    cams = PS.cams(4)
+    return moved, PS.arena_cast(tw.blob, recs, {row: [
+        {"gap": PS.SEPARATOR}, {"matrix": TX.M(), "slots": [(4, rec)]},
+        {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], pos, tw.faces(0))}]
+        for row, (rec, pos) in {1: (0, pool), 2: (1, moved)}.items()})
+
+
+def _glb_sha(cap, path, *, attach=None) -> str:
+    """The cast ``.glb`` of ``cap`` with the DEFAULT look (``attach``: an ``attach`` to write it with), written to
+    ``path`` -> its sha256."""
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(
+        attach or P.attach, pl=pl, trs=trs, key_frames=frames))
+    GLB.write(gltf, blob, path)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+#: R5b's bytes: :func:`_r5b_casts` written by the BASE commit's kit (R5c S3, 4b177344 -- before THE FIRST-KEY LAW and
+#: the seam's widening), each ``.glb``'s sha256. The default ``props.Look`` must write them byte for byte.
+R5B_PINS = {
+    "mixed": "0070dae47be9e72b0821e094158029af5193d927fa4476718a3ab3a1294d6144",
+    "poses": "e7e8aa1535727657fece6449751c890cf556ac96417f7a7371e3ab98278112f6",
+    "exploded": "66f794c34afe6692a9bfcd1a85885f5a77624c0b477c675eb8c9056dee3b62af",
+    "twin_targets": "2cf39dcd849ad8b2159034ce3774336c7c724e04b05390692793e71f8f79e493",
+    "two_bone": "793cbec47b74a11145c79de428cf3dfdcfcd985133c7bb86eec7c601c95f111e",
+    "band": "0ce176784ba69658ce2809cac03062c7760a49a23d1c2098d17726d34df18329",
+}
+
+
+def check_r5b_bytes(tmp_path, attach=None):
+    got = {name: _glb_sha(cap, tmp_path / (name + ".glb"), attach=attach) for name, cap in _r5b_casts().items()}
+    assert got == R5B_PINS
+
+
+def test_the_default_look_writes_r5bs_bytes(tmp_path):
+    check_r5b_bytes(tmp_path)
+
+
+class _ByFace(P.Look):
+    """Every corner keyed by its face: a vertex two faces share is written twice."""
+
+    def corner_key(self, fam, face_i, corner):
+        return (face_i,)
+
+
+def check_first_key(PM):
+    """THE FIRST-KEY LAW on the band (``PM``: the props module whose ``attach`` writes): the first ``n_vert`` written
+    positions ARE the pool, in order; a vertex keys IN PLACE for the first corner using it and copies for each later
+    key; the copies sit at their vertices' rest positions."""
+    cap = _band_world().cap()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    (t,) = P.tracks(pl, frames)
+    gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(
+        PM.attach, pl=pl, trs=[t], key_frames=frames, look=_ByFace()))
+    fam = pl.families[t.family]
+    mesh = _mesh_of(gltf, t.name)
+    pos = _dec(gltf, blob, mesh["primitives"][0]["attributes"]["POSITION"])
+    base = [F.view_point(v) for v in pl.bases[t.family]]
+    uses = sum(len(cs) for cs in fam.corners)
+    assert fam.n_vert == 12 and uses == 24
+    assert len(pos) == fam.n_vert + uses - fam.n_vert, "each vertex in two faces: one copy each"
+    assert TX._close(pos[:fam.n_vert], base, 1e-6), "the pool first, in order"
+    cw = _corner_writes(gltf, blob, mesh, fam, ["nocull"] * len(fam.corners))
+    first = {}
+    for fi, (cs, ws) in enumerate(zip(fam.corners, cw)):
+        for v, wv in zip(cs, ws):
+            assert TX._close([pos[wv]], [base[v]], 1e-6)
+            if v not in first:
+                first[v] = fi
+                assert wv == v, "the first corner using a vertex keys it in place"
+            else:
+                assert wv >= fam.n_vert, "a later key: a copy"
+
+
+def test_the_first_key_law_keys_a_vertex_in_place_and_copies_it_for_another_key(tmp_path):
+    check_first_key(P)
+
+
+def test_a_first_key_copy_moves_with_its_vertex_in_every_target():
+    """A plain family with a morph target (THE TWIN LAW's shape, a moved record): every written vertex -- the pool,
+    THE FIRST-KEY LAW's copies, THE TWIN LAW's copies -- lands on its family vertex's drawn position (base + delta)."""
+    moved, cap = _twin_targets()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    (t,) = P.tracks(pl, frames)
+    fam = pl.families[t.family]
+    gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(
+        P.attach, pl=pl, trs=[t], key_frames=frames, look=_ByFace()))
+    (prim,) = _mesh_of(gltf, t.name)["primitives"]
+    pos, (target,) = _dec(gltf, blob, prim["attributes"]["POSITION"]), prim["targets"]
+    delta = _dec(gltf, blob, target["POSITION"])
+    of = TX._written_vertex_of(TX._tris(TX.Doc(gltf, blob), prim), fam)
+    assert sum(1 for wi in of if wi >= fam.n_vert) == 4 * 4 + 2 * 3 + 3, \
+        "every repeat keyed apart (its face): a FIRST-KEY copy where THE TWIN LAW's stood"
+    assert len(pos) == len(of) == len(delta)
+    for wi, fv in of.items():
+        assert TX._close([[pos[wi][i] + delta[wi][i] for i in range(3)]], [F.view_point(moved[fv])], 1e-5)
+
+
+def _exploded_cast():
+    w, recs, snaps = TX._mixed_exploded_world()
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    cams = PS.cams(5)
+    named, shows = {1: 1, 2: 2, 3: 3, 4: 3}, {1: 0, 2: 0, 3: 1, 4: 2}
+    return PS.arena_cast(w.blob, recs, {row: [
+        {"gap": PS.SEPARATOR}, {"matrix": TX.M(), "slots": [(4, named[row])]},
+        {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], snaps[shows[row]], faces)}] for row in named}, n=5)
+
+
+def test_an_exploded_family_keeps_its_corner_total():
+    """An EXPLODED family's corners are its vertices one for one: keyed per face, every corner keys its own slot in
+    place -- no copy, the vertex count the corner total -- and the targets are untouched."""
+    cap = _exploded_cast()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    (t,) = P.tracks(pl, frames)
+    fam = pl.families[t.family]
+    assert fam.exploded and fam.n_vert == sum(len(cs) for cs in fam.corners)
+    gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(
+        P.attach, pl=pl, trs=[t], key_frames=frames, look=_ByFace()))
+    prims = _mesh_of(gltf, t.name)["primitives"]
+    assert len(prims) == 2
+    for p in prims:
+        assert len(_dec(gltf, blob, p["attributes"]["POSITION"])) == fam.n_vert and len(p["targets"]) == 2
+
+
+class _Rec(P.Look):
+    """Keys every corner by its family vertex mod 3 (a twin face shares its original's keys, so THE TWIN LAW copies
+    it) and writes TEXCOORD_0 = (key / 4, 0.5): what each written vertex was keyed with, read back."""
+
+    def corner_key(self, fam, face_i, corner):
+        return (fam.corners[face_i][corner] % 3,)
+
+    def attributes(self, keys):
+        self.keys = list(keys)
+        return {"TEXCOORD_0": ([c for k in keys for c in ((k[0] / 4.0 if k else -1.0), 0.5)], _gltf_io.FLOAT, "VEC2")}
+
+
+def test_twin_copies_keep_their_slots_key():
+    _w, cap = TX._twin_world()
+    look = _Rec()
+    pl, (t,), _k, gltf, blob = TX._document(cap, look=look)
+    fam = pl.families[t.family]
+    (prim,) = _mesh_of(gltf, t.name)["primitives"]
+    of = TX._written_vertex_of(TX._tris(TX.Doc(gltf, blob), prim), fam)
+    twins = [wi for wi in of if wi >= fam.n_vert]
+    assert len(twins) == 4 * 4 + 2 * 3 + 3, "THE TWIN LAW's copies (no FIRST-KEY copy: the keys follow the vertex)"
+    assert all(look.keys[wi] == (of[wi] % 3,) for wi in of), "every copy wears its slot's key, the suffix stripped"
+    uv = _dec(gltf, blob, prim["attributes"]["TEXCOORD_0"])
+    assert all(uv[wi][0] == (of[wi] % 3) / 4.0 for wi in of)
+
+
+def test_a_look_attribute_that_does_not_fit_is_a_look_refusal():
+    class Short(P.Look):
+        def attributes(self, keys):
+            return {"COLOR_0": ([1.0] * (4 * len(keys) - 4), _gltf_io.FLOAT, "VEC4")}
+
+    class Clash(P.Look):
+        def attributes(self, keys):
+            return {"POSITION": ([0.0] * (3 * len(keys)), _gltf_io.FLOAT, "VEC3")}
+    _w, cap = TX._mixed_world()
+    for bad, why in ((Short(), "holds"), (Clash(), "overwrite")):
+        with pytest.raises(P.LookRefusal, match=why):
+            TX._document(cap, look=bad)
+
+
+def test_the_two_bone_familys_copies_keep_their_joints():
+    """A MULTI-bone family: each FIRST-KEY copy is skinned to its vertex's bone (JOINTS_0), weight 1."""
+    pl, (t,), _k, gltf, blob = TX._document(_two_bone_cast(), look=_ByFace())
+    fam = pl.families[t.family]
+    (prim,) = _mesh_of(gltf, t.name)["primitives"]
+    of = TX._written_vertex_of(TX._tris(TX.Doc(gltf, blob), prim), fam)
+    jts = _dec(gltf, blob, prim["attributes"]["JOINTS_0"])
+    wts = _dec(gltf, blob, prim["attributes"]["WEIGHTS_0"])
+    assert len(jts) == len(wts) == len(_dec(gltf, blob, prim["attributes"]["POSITION"]))
+    assert all(jts[wi][0] == fam.bone_of[fv] and wts[wi] == (1.0, 0.0, 0.0, 0.0) for wi, fv in of.items())
+
+
+# ---- CI item 9: the glb read back
+def _texels(g, blob, im):
+    from PIL import Image
+    bv = g["bufferViews"][im["bufferView"]]
+    data = bytes(blob[bv["byteOffset"]:bv["byteOffset"] + bv["byteLength"]])
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return Image.open(io.BytesIO(data)).convert("RGBA").tobytes()
+
+
+def _two_page_band():
+    """The band on pages A (faces 0-3, OPA) and B (faces 4-5, ADD127 semi: abr 1)."""
+    def dress(k, pts, r):
+        if k < 4:
+            return _tex()(k, pts, r)
+        return _pk(0x2E, pts, uv=_uv(k), clut=CLB, tpage=_tpage(9, 0, 0, abr=1), rgb=(_col(0, k),))
+    return _band_world(dress=dress)
+
+
+def check_glb(M, tmp_path=None, *, creature=False):
+    """CI item 9 on a two-page band: the page images, the sampler, the textures, the materials, TEXCOORD_0 and
+    COLOR_0 per corner, read back."""
+    w = _two_page_band()
+    mdl = None
+    if creature:
+        from tests import test_summon_view_creature as TCR
+        w.creature(*range(1, 5))
+        mdl, _owner = TCR.model()
+    cap = w.cap(nb=3 if creature else 0)
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    lp = M.plan(cap, pl, trs, frames, effect=211)
+    part = (lambda: CR.attach(mdl, CR.bake(cap, frames, mdl))) if creature else (lambda: None)
+    bare, _bb = GLB.cast_document(keys, effect=211, creature=part())
+    g, blob = GLB.cast_document(keys, effect=211, creature=part(), props=functools.partial(
+        P.attach, pl=pl, trs=trs, key_frames=frames, look=lp.look()))
+    (t,) = trs
+    fam = pl.families[t.family]
+    fls = lp.faces[t.family]
+    # ---- images: one PNG bufferView per binding, after the creature's, with complete extras
+    n_img = len(bare.get("images") or ())
+    assert (bare.get("images") or []) == g.get("images", [])[:n_img], "the creature's images hold"
+    assert (bare.get("textures") or []) == g.get("textures", [])[:len(bare.get("textures") or ())]
+    assert (bare.get("samplers") or []) == g.get("samplers", [])[:len(bare.get("samplers") or ())]
+    assert (bare.get("materials") or []) == g.get("materials", [])[:len(bare.get("materials") or ())]
+    assert g["nodes"][:len(bare["nodes"])] == bare["nodes"] and g["meshes"][:len(bare.get("meshes", []))] == \
+        bare.get("meshes", [])
+    props_imgs = g["images"][n_img:]
+    assert [im["name"] for im in props_imgs] == [M.IMAGE_NAME % (TPA & 0x19F, CLA), M.IMAGE_NAME % (TPB & 0x19F, CLB)]
+    for im, b in zip(props_imgs, lp.bindings):
+        assert im["mimeType"] == "image/png" and "uri" not in im
+        assert im["extras"] == {"ff9_tpage": "%#x" % b.tpage, "ff9_clut": "%#06x" % b.clut, "ff9_depth": 4,
+                                "ff9_frame": b.frame}
+        assert _texels(g, blob, im) == lp.images[im["name"]], "the PNG holds the decoded page, row 0 VRAM line TY"
+    # ---- the sampler: appended at len(samplers); the textures name it
+    si = len(bare.get("samplers") or ())
+    assert g["samplers"][si:] == [{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]
+    texs = g["textures"][len(bare.get("textures") or ()):]
+    assert texs == [{"source": n_img + i, "sampler": si} for i in range(2)]
+    # ---- materials: per key, doubleSided the no-cull flag, THE CUTOUT, the extras complete
+    mesh = _mesh_of(g, t.name)
+    mkeys = [fl.material_key(bool(f.get("no_cull"))) for fl, f in zip(fls, fam.faces)]
+    mats = {g["materials"][p["material"]]["name"]: g["materials"][p["material"]] for p in mesh["primitives"]}
+    assert sorted(mats) == sorted({"ff9_prop_" + k.replace("|", "_") for k in mkeys})
+    for k in set(mkeys):
+        m = mats["ff9_prop_" + k.replace("|", "_")]
+        ex = m["extras"]
+        assert list(ex)[:len(M.MATERIAL_EXTRAS)] == list(M.MATERIAL_EXTRAS) and ex["ff9_look"] == 1
+        assert ex["ff9_colour_space"] == "gamma" and m["doubleSided"] is k.startswith("nocull|")
+        assert m["pbrMetallicRoughness"]["metallicFactor"] == 0.0 and m["pbrMetallicRoughness"]["roughnessFactor"] == 1.0
+        kind = k.split("|")[1]
+        assert ex["ff9_texture"] == kind
+        if kind == "vram":
+            tex = m["pbrMetallicRoughness"]["baseColorTexture"]
+            img = g["images"][g["textures"][tex["index"]]["source"]]
+            assert tex["texCoord"] == 0 and k.split("|")[4:6] == [img["extras"]["ff9_tpage"][2:].zfill(4),
+                                                                  img["extras"]["ff9_clut"][2:]]
+            assert ex["ff9_textured"] is True and ex["ff9_raw"] is False and ex["ff9_sub"] is None
+            if ex["ff9_blend"] == "OPA":
+                assert (m["alphaMode"], m["alphaCutoff"], ex["ff9_alpha"]) == ("MASK", 0.5, 128)
+                assert ex["ff9_alpha_cut"] == 0.0295 and ex["ff9_vscale"] == pytest.approx(2.0)
+            else:
+                assert (m["alphaMode"], ex["ff9_blend"], ex["ff9_alpha"]) == ("BLEND", "ADD", 127)
+                assert ex["ff9_alpha_cut"] is None and ex["ff9_vscale"] == pytest.approx(2.0 * 254 / 255)
+        else:
+            assert kind == "unbound" and ex["ff9_placeholder"] is True and "baseColorTexture" not in \
+                m["pbrMetallicRoughness"] and m["pbrMetallicRoughness"]["baseColorFactor"] == list(P.GREY)
+    # ---- TEXCOORD_0 and COLOR_0 per corner, on the copy each corner uses; one shared vertex buffer
+    attrs = [p["attributes"] for p in mesh["primitives"]]
+    assert all(a == attrs[0] for a in attrs) and set(attrs[0]) == {"POSITION", "TEXCOORD_0", "COLOR_0"}
+    for a in ("TEXCOORD_0", "COLOR_0"):
+        acc = g["accessors"][attrs[0][a]]
+        assert acc["componentType"] == _gltf_io.FLOAT and acc["type"] == ("VEC2" if a == "TEXCOORD_0" else "VEC4")
+    uv = _dec(g, blob, attrs[0]["TEXCOORD_0"])
+    col = _dec(g, blob, attrs[0]["COLOR_0"])
+    cw = _corner_writes(g, blob, mesh, fam, mkeys)
+    for fi, (fl, ws) in enumerate(zip(fls, cw)):
+        for j, wv in enumerate(ws):
+            if fl.grey:
+                assert uv[wv] == (0.0, 0.0) and col[wv] == (1.0, 1.0, 1.0, 1.0), "grey: white at uv 0"
+                continue
+            u, v = fl.uv[j]
+            assert uv[wv] == ((u + 0.5) / 256, (v + 0.5) / 256)
+            assert col[wv] == pytest.approx(tuple(c / 255 for c in lp.stored[t.family][fi][j]) + (1.0,), abs=1e-7)
+            assert col[wv][3] == 1.0
+    # ---- still one animation; the view-only stamp holds
+    assert len(g["animations"]) == 1 and F.is_view_only(g)
+    assert all(G.VIEW_NAME_MARK in m["name"] for m in g["meshes"])
+    return lp, g
+
+
+def test_the_glb_read_back_on_a_camera_only_cast():
+    _lp, g = check_glb(L)
+    assert g["samplers"] == [L.SAMPLER], "no creature: the prop sampler is sampler 0"
+
+
+def test_the_glb_read_back_beside_the_creature():
+    lp, g = check_glb(L, creature=True)
+    assert len(g["samplers"]) == 2 and g["samplers"][0] != L.SAMPLER, "the creature's NEAREST / REPEAT holds index 0"
+
+
+def check_grey_white(M):
+    """Never-drawn faces (grey, ``()``) and a vertex no face uses: white at uv 0; a vertex a grey face and a bound
+    face share is copied (two keys)."""
+    w = _band_world(never=(2,), extra=1)
+    pl, (t,), lp, _keys, g, blob = _look_doc(w.cap(), mod=M)
+    fam = pl.families[t.family]
+    fls = lp.faces[t.family]
+    assert fls[2].kind == "unbound" and fam.n_vert == 13
+    mesh = _mesh_of(g, t.name)
+    attrs = mesh["primitives"][0]["attributes"]
+    uv, col = _dec(g, blob, attrs["TEXCOORD_0"]), _dec(g, blob, attrs["COLOR_0"])
+    assert uv[12] == (0.0, 0.0) and col[12] == (1.0, 1.0, 1.0, 1.0), "the unused vertex: white at uv 0"
+    mkeys = [fl.material_key(True) for fl in fls]
+    cw = _corner_writes(g, blob, mesh, fam, mkeys)
+    for ws in cw[2]:
+        assert uv[ws] == (0.0, 0.0) and col[ws] == (1.0, 1.0, 1.0, 1.0), "the grey face: white at uv 0"
+    assert len(uv) == 13 + 12, "every vertex in two faces of distinct keys: one copy each (the unused one none)"
+
+
+def test_grey_and_unused_vertices_are_white_at_uv_0():
+    check_grey_white(L)
+
+
+def check_glb_colours(M):
+    """COLOR_0 is the STORED colour (THE ARITY RULE), whatever colour the packets were drawn at."""
+    w = _world_arity()
+    cap = w.cap()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    lp = M.plan(cap, pl, trs, frames, effect=211)
+    g, blob = GLB.cast_document(keys, effect=211, props=functools.partial(P.attach, pl=pl, trs=trs,
+                                                                          key_frames=frames, look=lp.look()))
+    for t in trs:
+        fam = pl.families[t.family]
+        mesh = _mesh_of(g, t.name)
+        fls = lp.faces[t.family]
+        col = _dec(g, blob, mesh["primitives"][0]["attributes"]["COLOR_0"])
+        mkeys = [fl.material_key(bool(f.get("no_cull"))) for fl, f in zip(fls, fam.faces)]
+        for fi, ws in enumerate(_corner_writes(g, blob, mesh, fam, mkeys)):
+            want = [c for rgb in L.stored_colours(cap.container, fam)[fi] for c in (*(x / 255 for x in rgb), 1.0)]
+            assert [c for wv in ws for c in col[wv]] == pytest.approx(want, abs=1e-7)
+
+
+def test_color_0_is_the_stored_colour_never_the_packets():
+    check_glb_colours(L)
+
+
+def check_mirrored_keys(M):
+    """A MIRRORED track's mesh takes the same keys: its attributes equal the plain mesh's, vertex for vertex."""
+    w = World([_band()])
+    mir = (-4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+    for row, r9 in ((1, IDENT), (2, mir), (3, IDENT)):
+        pos = [v[:3] for v in P.record_positions(w.w.records[0])]
+        bodies = PS.draw_packets(CAMS[row], [(r9, (0, 0, 0))], pos, w.w.faces(0))
+        out = [_tex()(k, _corners(b), row) for k, b in enumerate(bodies)]
+        w.layout[row] += [{"gap": PS.SEPARATOR}, {"matrix": TX.M((0, 0, 0), r9), "slots": [(1, 0)]},
+                          {"packets": out}]
+    pl, trs, lp, _keys, g, blob = _look_doc(w.cap(), mod=M)
+    assert [t.mirrored for t in trs] == [False, True]
+    a, b = (_mesh_of(g, t.name)["primitives"][0]["attributes"] for t in trs)
+    for name in ("POSITION", "TEXCOORD_0", "COLOR_0"):
+        assert _dec(g, blob, a[name]) == _dec(g, blob, b[name])
+
+
+def test_a_mirrored_mesh_takes_the_same_keys():
+    check_mirrored_keys(L)
+
+
+def test_every_kind_writes_its_material_and_its_extras():
+    """Face 0 untextured opaque (F4: ``none``, OPAQUE), face 1 untextured semi before any DR_TPAGE (``none``, ADD63,
+    BLEND), face 2 on a 15bpp page (grey ``15bpp``, its route), face 3 never drawn (grey ``unbound``), faces 4-5 on page
+    A: every look material's extras complete, the grey ones R5b's grey body; the ``none`` corners their stored colour
+    at uv 0, the grey ones white at uv 0."""
+    def dress(k, pts, r):
+        if k == 0:
+            return _pk(0x28, pts, rgb=(_col(0, k),))
+        if k == 1:
+            return _pk(0x2A, pts, rgb=(_col(0, k),))
+        if k == 2:
+            return _pk(0x2C, pts, uv=_uv(k), clut=CLA, tpage=TP15, rgb=(_col(0, k),))
+        return None if k == 3 else _tex()(k, pts, r)
+    pl, (t,), lp, _keys, g, blob = _look_doc(_band_world(dress=dress).cap())
+    fam = pl.families[t.family]
+    fls = lp.faces[t.family]
+    assert [f.kind for f in fls] == ["none", "none", "15bpp", "unbound", "vram", "vram"]
+    assert [f.cls for f in fls[:2]] == ["OPA", "ADD63"] and lp.counts["guards"]["untextured_before_e1"] == 4
+    mesh = _mesh_of(g, t.name)
+    mkeys = [fl.material_key(True) for fl in fls]
+    mats = [g["materials"][mesh["primitives"][sorted(set(mkeys)).index(k)]["material"]] for k in mkeys]
+    for m, fl in zip(mats, fls):
+        ex = m["extras"]
+        assert tuple(ex)[:len(L.MATERIAL_EXTRAS)] == L.MATERIAL_EXTRAS and ex["ff9_texture"] == fl.kind
+        assert m["doubleSided"] is True and ex["ff9_look"] == 1 and ex["ff9_colour_space"] == "gamma"
+    none_opa, none_add, g15, unb = mats[:4]
+    assert none_opa["alphaMode"] == "OPAQUE" and "baseColorTexture" not in none_opa["pbrMetallicRoughness"]
+    assert none_opa["pbrMetallicRoughness"]["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]
+    assert (none_opa["extras"]["ff9_textured"], none_opa["extras"]["ff9_alpha"], none_opa["extras"]["ff9_alpha_cut"]) \
+        == (False, 128, None) and none_opa["extras"]["ff9_vscale"] == pytest.approx(2.0 * 128 / 255)
+    assert none_add["alphaMode"] == "BLEND" and none_add["extras"]["ff9_blend"] == "ADD"
+    assert none_add["extras"]["ff9_vscale"] == pytest.approx(2.0 * 63 / 255), "untextured: the alpha not doubled"
+    for grey in (g15, unb):
+        assert grey["pbrMetallicRoughness"]["baseColorFactor"] == list(P.GREY) and grey["extras"]["ff9_placeholder"]
+        assert "alphaMode" not in grey and "baseColorTexture" not in grey["pbrMetallicRoughness"]
+    assert g15["extras"]["ff9_route"] == fls[2].route and fls[2].route in g15["name"]
+    assert g15["extras"]["ff9_textured"] is True and g15["extras"]["ff9_blend"] == "OPA"
+    assert all(unb["extras"][k] is None for k in L.MATERIAL_EXTRAS[2:-1]), "unbound: no class, no route"
+    attrs = mesh["primitives"][0]["attributes"]
+    uv, col = _dec(g, blob, attrs["TEXCOORD_0"]), _dec(g, blob, attrs["COLOR_0"])
+    for fi, ws in enumerate(_corner_writes(g, blob, mesh, fam, mkeys)[:4]):
+        for j, wv in enumerate(ws):
+            want = (1.0, 1.0, 1.0, 1.0) if fls[fi].grey else (*(c / 255 for c in lp.stored[t.family][fi][j]), 1.0)
+            assert uv[wv] == (0.0, 0.0) and col[wv] == pytest.approx(want, abs=1e-7)
+    assert lp.view_transform == "Raw"
+
+
+def test_double_sided_follows_each_faces_cull_class():
+    """Culled faces (single-sided) and no-cull faces (double-sided), whatever they wear."""
+    _w, cap = TX._mixed_world()
+    pl, (t,), lp, _keys, g, _blob = _look_doc(cap, effect=999)
+    fam = pl.families[t.family]
+    mesh = _mesh_of(g, t.name)
+    mkeys = [fl.material_key(bool(f.get("no_cull"))) for fl, f in zip(lp.faces[t.family], fam.faces)]
+    order = sorted(set(mkeys))
+    for k, f in zip(mkeys, fam.faces):
+        m = g["materials"][mesh["primitives"][order.index(k)]["material"]]
+        assert m["doubleSided"] is bool(f.get("no_cull"))
+    assert {k.split("|")[0] for k in mkeys} == {"cull", "nocull"}
+
+
+# ---- CI item 12: --no-look, the look line, the look's refusals
+def _cli_capture(tmp_path):
+    """The textured band as a capture on disk (the CLI reads a file): its VRAM log's table counts set to the log
+    :func:`_set_vram` laid in."""
+    cap = _two_page_band().cap(effect=211)
+    tab = cap.manifest["tables"]
+    tab["vram_ops"]["rows"], tab["uploads"]["rows"] = len(cap.vram_ops), len(cap.uploads)
+    return CAP.write(cap, tmp_path / "cap" / "ef211_r0_player.ff9cast")
+
+
+#: the CLI's export of :func:`_cli_capture` by the BASE commit's kit (R5c S3, 4b177344): the ``.glb`` and the
+#: ``.view.json`` sha256 -- ``--no-look`` must write them byte for byte
+CLI_PINS = {"glb": "97ffcc55d04d5d9472fa35444a5fca2053bbc4ff4620acaa8bc14c67f01e55fb",
+            "view": "4f89cf3f62a2260109b474742a6cd3deaedc69e46435c91641d87cfbd1e76a94"}
+
+
+def _sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def test_no_look_writes_r5bs_bytes_and_says_so(tmp_path, no_install, capsys):
+    path = _cli_capture(tmp_path)
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o"), "--no-look"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    stem = tmp_path / "o" / "ef211_r0_player_cast"
+    assert {"glb": _sha(stem.with_suffix(".glb")), "view": _sha(stem.with_name(stem.name + ".view.json"))} == CLI_PINS
+    assert "  look: off (--no-look): R5b's grey placeholder props" in out.splitlines()
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "d")])
+    assert rc == 0 and _sha(tmp_path / "d" / "ef211_r0_player_cast.glb") == CLI_PINS["glb"], \
+        "the default stays off until R5c S6"
+
+
+def test_the_look_line_prints_what_the_export_wrote(tmp_path, no_install, capsys):
+    path = _cli_capture(tmp_path)
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o"), "--look"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("  look: ")]
+    side = json.loads((tmp_path / "o" / "ef211_r0_player_cast.view.json").read_text(encoding="utf-8"))
+    lk = side["props"]["look"]
+    fro = sum(i["frozen"] for i in lk["images"].values())
+    tot = sum(i["face_draws"] for i in lk["images"].values())
+    assert line == ("  look: 2 page image(s), 2 look material(s); %d of %d textured face-draw(s) drew other texels "
+                    "than the page's frame (%.1f%%, shown frozen); grey faces: none; view transform Raw"
+                    % (fro, tot, 100.0 * fro / tot))
+    assert side["view_transform"] == "Raw" and MAN.loads(json.dumps(side))
+    g, _blob = _gltf_io.read_glb(tmp_path / "o" / "ef211_r0_player_cast.glb")
+    assert sum(1 for m in g["materials"] if m["extras"].get("ff9_look") == 1) == 2
+    assert cli.build_parser().parse_args(["summon-view", "make", "--no-look"]).no_look is True
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["summon-view", "export", "--look", "--no-look"])
+
+
+def test_a_look_refusal_names_no_look(tmp_path, no_install, monkeypatch):
+    path = _cli_capture(tmp_path)
+
+    def refused(*_a, **_k):
+        raise L.LookError("a refused plan")
+    with monkeypatch.context() as m:
+        m.setattr(L, "plan", refused)
+        with pytest.raises(CAST.CastError, match="a refused plan -- export with --no-look"):
+            CAST.export_cast(path, out=tmp_path / "a", look=True)
+        CAST.export_cast(path, out=tmp_path / "b", look=False)          # --no-look never plans
+
+    def material(self, key):
+        raise L.LookError("a refused material")
+    with monkeypatch.context() as m:
+        m.setattr(L.PropLook, "material", material)
+        with pytest.raises(CAST.CastError, match="a refused material -- export with --no-look"):
+            CAST.export_cast(path, out=tmp_path / "c", look=True)
+
+    def broken(*_a, **_kw):
+        raise ValueError("a broken table")
+    monkeypatch.setattr(P, "place", broken)
+    with pytest.raises(CAST.CastError, match="a broken table -- export without props"):
+        CAST.export_cast(path, out=tmp_path / "d", look=True)
+
+
+def test_a_cli_look_refusal_exits_1_naming_no_look(tmp_path, no_install, monkeypatch, capsys):
+    path = _cli_capture(tmp_path)
+
+    def begin(self, gltf, buf):
+        raise L.LookError("no pages")
+    monkeypatch.setattr(L.PropLook, "begin", begin)
+    rc = cli.main(["summon-view", "export", "--capture", str(path), "--out", str(tmp_path / "o"), "--look"])
+    err = capsys.readouterr().err
+    assert rc == 1 and "no pages -- export with --no-look for R5b's grey props, or --no-props" in err
+
+
 # ---------------------------------------------------------------------------------------------- item 15
 #: THE MUTATION SWEEP: copies of look.py with one rule broken -> (the text replaced, its replacement); each is caught
-#: by its check (:data:`CHECKS`). The design's mutations on the WRITER's surface (uv without +0.5, v flipped, COLOR_0
-#: from packets, grey with stored colour, FIRST-KEY off) are S4's, swept when the writer exists.
+#: by its check (:data:`CHECKS`). The writer's (S4: uv without +0.5, v flipped, COLOR_0 from packets, grey with stored
+#: colour, the sampler at a fixed index, textured OPA blended) close the list; FIRST-KEY off is props.py's
+#: (:data:`PROPS_MUTANTS`).
 MUTANTS = {
     "no_exact_filter": ("            if P.packet_corners(cap.prims[pi][2]) != corners:\n                inexact.add",
                         "            if False:\n                inexact.add"),
@@ -1126,6 +1820,26 @@ MUTANTS = {
     "sub_off_modal_uncounted": ('                        sub["off_face_draws"] += 1\n',
                                 '                        sub["off_face_draws"] += 0\n'),
     "arity_uncounted": ('                fd["arity_mismatch"] += 1\n', '                fd["arity_mismatch"] += 0\n'),
+    # ---- S4: the writer's (THE GLB)
+    "uv_without_half": ("                uv += T.uv_texcoord(k[0] | k[1] << 8, page_w=256, page_h=256)\n",
+                        "                uv += (k[0] / 256.0, k[1] / 256.0)\n"),
+    "v_flipped": ("                uv += T.uv_texcoord(k[0] | k[1] << 8, page_w=256, page_h=256)\n",
+                  "                uv += (lambda s, t: (s, 1.0 - t))(*T.uv_texcoord(k[0] | k[1] << 8, page_w=256, "
+                  "page_h=256))\n"),
+    "colour_from_packets": (
+        "    stored = {fi: stored_colours(cap.container, pl.families[fi]) for fi in fams_written}\n",
+        "    stored = {fi: stored_colours(cap.container, pl.families[fi]) for fi in fams_written}\n"
+        "    for _d in shown:\n"
+        "        for _f, _p in _d.ties.items():\n"
+        "            _lk = packet_look(cap.prims[_p][2])\n"
+        "            if _lk is not None and len(_lk.colours) == len(stored[_d.family][_f]):\n"
+        "                stored[_d.family][_f] = _lk.colours\n"),
+    "grey_with_stored_colour": ("        if fl.grey:\n            return ()\n",
+                                "        if fl.grey and False:\n            return ()\n"),
+    "sampler_at_index_0": ("        si = len(samplers)\n", "        si = 0\n"),
+    "cutout_blended": ('            mat["alphaMode"], mat["alphaCutoff"] = "MASK", 0.5\n',
+                       '            mat["alphaMode"] = "BLEND"\n'),
+    "collapsed_rule_off": ("            live = [r for r in recs if r[4]] or recs\n", "            live = recs\n"),
 }
 
 
@@ -1148,18 +1862,25 @@ CHECKS = {
     "ark_swap_dropped": check_ark_swap, "fire_multi_clamp_dropped": check_settings,
     "decode_error_uncaught": check_decode_error, "sub_off_modal_uncounted": check_sub_off_modal,
     "arity_uncounted": check_arity,
+    "uv_without_half": check_glb, "v_flipped": check_glb, "colour_from_packets": check_glb_colours,
+    "grey_with_stored_colour": check_grey_white, "sampler_at_index_0": lambda M: check_glb(M, creature=True),
+    "cutout_blended": check_glb, "collapsed_rule_off": check_collapsed,
 }
 
 
 def _mutant(tmp_path, kind):
     """A copy of ``look.py`` with one rule broken (:data:`MUTANTS`), loaded as a sibling module of the real one (its
-    relative imports resolve) -> the module."""
-    src = open(L.__file__, encoding="utf-8").read()
-    old, new = MUTANTS[kind]
+    relative imports resolve) -> the module. ``of`` / ``table``: another module of the package and its mutants."""
+    return _sibling(tmp_path, L, MUTANTS, kind, "look")
+
+
+def _sibling(tmp_path, of, table, kind, tag):
+    src = open(of.__file__, encoding="utf-8").read()
+    old, new = table[kind]
     assert src.count(old) == 1, (kind, src.count(old))
-    path = tmp_path / ("_look_mutant_%s.py" % kind)
+    path = tmp_path / ("_%s_mutant_%s.py" % (tag, kind))
     path.write_text(src.replace(old, new), encoding="utf-8")
-    name = "ff9mapkit.summons.view._look_mutant_%s" % kind
+    name = "ff9mapkit.summons.view._%s_mutant_%s" % (tag, kind)
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod                             # dataclasses resolve their module while it executes
@@ -1180,3 +1901,26 @@ def test_each_look_mutant_is_caught(tmp_path, kind):
     M = _mutant(tmp_path, kind)
     with pytest.raises(Exception):                      # ... and fails on the mutant (an AssertionError, or a crash)
         CHECKS[kind](M)
+
+
+#: THE FIRST-KEY LAW's mutants: copies of props.py -> each caught by its check, which writes through the copy's own
+#: ``attach``
+PROPS_MUTANTS = {
+    "first_key_off": ("            if verts[v][1] is None:                     # the first corner using v keys it in "
+                      "place\n", "            if False:\n"),
+    "first_key_slot_copied": ("                verts[v] = (v, k)\n                where[(v, k)] = w = v\n",
+                              "                verts.append((v, k))\n                where[(v, k)] = w = len(verts) - 1\n"),
+}
+PROPS_CHECKS = {"first_key_off": lambda PM, tp: check_first_key(PM),
+                "first_key_slot_copied": lambda PM, tp: check_first_key(PM)}
+
+
+@pytest.mark.parametrize("kind", sorted(PROPS_MUTANTS))
+def test_each_first_key_mutant_is_caught(tmp_path, kind):
+    PROPS_CHECKS[kind](P, tmp_path)
+    PM = _sibling(tmp_path, P, PROPS_MUTANTS, kind, "props")
+    with pytest.raises(Exception):
+        PROPS_CHECKS[kind](PM, tmp_path)
+    if kind == "first_key_off":                         # ... and R5b's own bytes would move: the pool orphaned
+        with pytest.raises(AssertionError):
+            check_r5b_bytes(tmp_path, attach=PM.attach)

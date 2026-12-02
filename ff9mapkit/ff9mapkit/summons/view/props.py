@@ -258,7 +258,12 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   one's corner expansion (the first record of every exploded address); indices by THE WINDING RULE
   (:func:`winding`), UNSIGNED_SHORT; no NORMAL; one primitive per material key (THE LOOK SEAM, :class:`Look`:
   culled faces on ``ff9_prop_cull``, single-sided; no-cull faces on ``ff9_prop_nocull``, double-sided; both a
-  grey placeholder, ``extras.ff9_placeholder``). One MORPH TARGET per distinct snapshot the family's draws place
+  grey placeholder, ``extras.ff9_placeholder`` -- R5c's ``look.PropLook`` keys materials, vertex attributes and
+  page images through the same seam). THE FIRST-KEY LAW (R5c): a family vertex takes the attribute key of the
+  FIRST corner that uses it, in place; a corner of another key goes on a copy at its rest position that moves
+  with it in every target (unused vertices keyed None) -- with the default :class:`Look` every key is ``()``, so
+  the bytes are R5b's. Without it the pool would be orphaned and an exploded mesh doubled, which the gate's
+  reading would then misread. One MORPH TARGET per distinct snapshot the family's draws place
   that is not the base (Shiva: 200 -- 86 on 0x29dcc, 19 on each of six more -- of its 214 exploded draws, 14
   drawing the base), the node's weights one-hot on the snapshot drawn (all 0: the base). Blender's importer
   copies a mesh per node with animated weights, keys STEP weights CONSTANT, and welds no vertex (``merge_vertices``
@@ -354,7 +359,7 @@ __all__ = [
     "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW", "WHOLE_CHALLENGE",
     "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
-    "PropTrack", "Look", "PropsPart",
+    "PropTrack", "Look", "LookRefusal", "PropsPart",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
     "join_records", "families", "family_index", "family_positions",
     "relaxed", "strict", "heads", "pre_packets",
@@ -1834,16 +1839,28 @@ def pose(words: Sequence[int], s: float = F.SCALE) -> Tuple[List[float], List[fl
     return F.view_point(words[9:12], s), F.view_quat(quat_from_matrix(q)), list(sc), err
 
 
+class LookRefusal(ValueError):
+    """A refusal from the LOOK's half of :func:`attach` (THE LOOK SEAM: what a :class:`Look` hands back, or a
+    ``look.LookError``) -- ``cast.export_cast`` names ``--no-look`` for it, never "export without props"."""
+
+
 class Look:
     """THE LOOK SEAM: what a written vertex carries besides its position, and which material a face wears. The
-    texture binding (bindings, texels, colours, blend classes) overrides it; R5b spends the default -- no vertex
-    key (a written vertex IS its family vertex, so the vertex count is the family's -- but for THE TWIN LAW's
-    copies) and the face's cull class, worn as a grey placeholder: culled faces single-sided, no-cull faces
-    double-sided."""
+    texture binding (R5c's ``look.PropLook``: bindings, texels, colours, blend classes) overrides it; R5b spends
+    the default -- every corner keyed ``()`` (a written vertex IS its family vertex, so the vertex count is the
+    family's -- but for THE TWIN LAW's copies), no attribute, no image, and the face's cull class, worn as a grey
+    placeholder: culled faces single-sided, no-cull faces double-sided. :func:`attach` calls :meth:`begin` once,
+    before the families; :func:`_family_mesh` keys each corner (THE FIRST-KEY LAW), names each face's material and
+    asks :meth:`attributes` for its vertices'."""
+
+    def begin(self, gltf: dict, buf: GltfBuffer) -> None:
+        """Once per document, before any family mesh: what the look appends besides meshes (images, textures,
+        samplers). The default appends nothing."""
+        return None
 
     def corner_key(self, fam: Family, face_i: int, corner: int) -> tuple:
         """Face ``face_i``'s corner ``corner``'s attribute key: one family vertex under two keys is written as
-        two vertices."""
+        two vertices (THE FIRST-KEY LAW)."""
         return ()
 
     def material_key(self, fam: Family, face_i: int) -> str:
@@ -1853,6 +1870,23 @@ class Look:
         return {"name": "ff9_prop_" + key, "doubleSided": key == "nocull",
                 "pbrMetallicRoughness": {"baseColorFactor": list(GREY), "metallicFactor": 0.0, "roughnessFactor": 1.0},
                 "extras": {"ff9_placeholder": True}}
+
+    def attributes(self, keys: Sequence[Optional[tuple]]) -> Dict[str, Tuple[list, int, str]]:
+        """The vertex attributes beside POSITION (and JOINTS_0 / WEIGHTS_0): ``keys`` per WRITTEN vertex, its key
+        with THE TWIN LAW's ``("twin", n)`` suffix stripped, None for a vertex no corner uses -> name -> (flat
+        values, component type, glTF type), one element per written vertex. The default writes none."""
+        return {}
+
+    def fold(self, fam_index: int, mirrored: bool):
+        """R5c S9's fold plan for one family mesh; None (the default, and every look before S9): no fold."""
+        return None
+
+
+def _untwinned(k: Optional[tuple]) -> Optional[tuple]:
+    """A written vertex's key with THE TWIN LAW's ``("twin", n)`` suffix stripped (a copy wears its slot's key)."""
+    if k and isinstance(k[-1], tuple) and len(k[-1]) == 2 and k[-1][0] == "twin":
+        return k[:-1]
+    return k
 
 
 class PropsPart:
@@ -1891,22 +1925,31 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
     per distinct snapshot ``records`` place that is not the base, its faces by THE WINDING RULE in one
     primitive per material key -- wound the other way for ``mirrored`` tracks (THE MIRROR LAW), a vertex set a
     primitive repeats on copies of its vertices (THE TWIN LAW) -- and, multi-bone, each vertex on its bone
-    (JOINTS_0 / WEIGHTS_0)."""
+    (JOINTS_0 / WEIGHTS_0). THE FIRST-KEY LAW: each corner's attribute key (``look.corner_key``) fills its family
+    vertex's slot in place when that slot is still unkeyed, reuses the vertex (or the copy) holding its key, or
+    appends a COPY of the vertex -- at its rest position, moving with it in every target, on its bone -- so the
+    first ``n_vert`` written vertices are the family's own, in order (the pool, or the corner expansion), whatever
+    the keys; a vertex no corner uses keeps key None. The look's ``attributes`` come per written vertex."""
     fam = pl.families[fi]
     base = pl.bases[fi]
     if len(base) != fam.n_vert:
         raise ValueError("family %#x has %d base positions for %d vertices" % (fam.geom, len(base), fam.n_vert))
-    verts: List[Tuple[int, tuple]] = [(v, ()) for v in range(fam.n_vert)]     # (family vertex, attribute key)
-    where = {vk: i for i, vk in enumerate(verts)}
+    # (family vertex, attribute key): THE FIRST-KEY LAW -- slot v is vertex v, keyed by the first corner using it
+    verts: List[Tuple[int, Optional[tuple]]] = [(v, None) for v in range(fam.n_vert)]
+    where: Dict[Tuple[int, tuple], int] = {}
     tris: Dict[str, List[Tuple[int, int, int]]] = defaultdict(list)
     for face_i, cs in enumerate(fam.corners):
         ws = []
         for j, v in enumerate(cs):
-            vk = (v, tuple(look.corner_key(fam, face_i, j)))
-            w = where.get(vk)
-            if w is None:
-                w = where[vk] = len(verts)
-                verts.append(vk)
+            k = tuple(look.corner_key(fam, face_i, j))
+            if verts[v][1] is None:                     # the first corner using v keys it in place
+                verts[v] = (v, k)
+                where[(v, k)] = w = v
+            else:
+                w = where.get((v, k))
+                if w is None:                           # another key: a copy of v
+                    w = where[(v, k)] = len(verts)
+                    verts.append((v, k))
             ws.append(w)
         tris[look.material_key(fam, face_i)].extend((a, c, b) if mirrored else (a, b, c) for a, b, c in winding(ws))
     if not tris:
@@ -1952,6 +1995,24 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
                                     "VEC4", target=ARRAY_BUFFER)
         attrs["WEIGHTS_0"] = buf.add([c for _v in verts for c in (1.0, 0.0, 0.0, 0.0)], FLOAT, "VEC4",
                                      target=ARRAY_BUFFER)
+    # the look's attributes, per written vertex (a copy THE TWIN LAW made wears its slot's key), on the mesh's one
+    # shared vertex buffer: every primitive of the mesh lists the same accessors
+    for name, got in look.attributes([_untwinned(k) for _v, k in verts]).items():
+        try:
+            values, comp, typ = got
+            per = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[typ]
+        except (TypeError, ValueError, KeyError) as e:
+            raise LookRefusal("the look's attribute %r is not (values, component type, VEC type): %s" % (name, e)) \
+                from e
+        if name in attrs:
+            raise LookRefusal("the look's attribute %r would overwrite the mesh's own" % name)
+        if len(values) != per * len(verts):
+            raise LookRefusal("the look's attribute %r holds %d values for %d written vertices of %s"
+                              % (name, len(values), len(verts), typ))
+        try:
+            attrs[name] = buf.add(list(values), comp, typ, target=ARRAY_BUFFER)
+        except (KeyError, TypeError, struct.error) as e:
+            raise LookRefusal("the look's attribute %r cannot be packed: %s" % (name, e)) from e
     targets = []
     for _rec, p in snaps:
         delta: List[float] = []
@@ -1988,7 +2049,9 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
     the first and the last key frame; hidden = scale 0 with T, R and weights held; the node's static scale is 0 (a
     multi-bone track's 1: THE ARMATURE LAW). A placement with no track writes the root alone, without ``children``. The
     channels come back through :meth:`PropsPart.channels` for the cast's ONE animation; ``glb.cast_document``
-    stamps the document view-only afterwards, so read the names after it (:func:`manifest_block`)."""
+    stamps the document view-only afterwards, so read the names after it (:func:`manifest_block`). ``look`` is THE
+    LOOK SEAM (default :class:`Look`: R5b's grey placeholders, byte for byte): it appends its images once
+    (:meth:`Look.begin`) before the families, then keys their corners, materials and attributes."""
     look = look if look is not None else Look()
     n = len(key_frames)
     if n == 0:
@@ -2014,6 +2077,7 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
             ms.append(look.material(key))
         return mats[key]
 
+    look.begin(gltf, buf)                              # once, before the families: the look's images (THE LOOK SEAM)
     fams: Dict[Tuple[int, bool], _Mesh] = {}
     for fk in sorted({(t.family, t.mirrored) for t in trs}):
         recs = [d.record for t in trs if (t.family, t.mirrored) == fk for d in t.draws if d is not None]

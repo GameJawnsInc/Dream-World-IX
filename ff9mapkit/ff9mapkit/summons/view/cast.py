@@ -5,7 +5,8 @@ r"""``summon-view``'s two halves: CAPTURE a stock summon through the user's own 
   (``sfxhost.child``), and write ``<run>.ff9cast`` (``sfxhost.capture``). An existing capture of the same
   container, plugin build, roll and caster is reused.
 * :func:`export_cast` -- any OS, no DLL: read a capture and write ``<run>_cast.glb`` + ``<run>_cast.view.json``
-  -- the camera, the creature, and the props wherever the capture holds the prop tables (``props.py``).
+  -- the camera, the creature, and the props wherever the capture holds the prop tables (``props.py``), with
+  their LOOK on request (``look.py``: their pages, uv, colours and drawn classes; ``--no-look`` R5b's grey props).
 
 Everything written is derived from a stock container, so every path goes through
 ``summons.export.assert_local_only`` (never the repo, a mod folder or the install). The default folder is
@@ -26,11 +27,12 @@ from .. import export as X
 from . import camera as CAM
 from . import creature as CR
 from . import glb as GLB
+from . import look as L
 from . import manifest as MAN
 from . import props as P
 
 __all__ = ["CastError", "run_name", "default_out", "creature_bone_count", "creature_pinned", "camera_only_note",
-           "has_props", "props_note", "capture_effect", "export_cast"]
+           "has_props", "props_note", "capture_effect", "look_refused", "look_summary", "export_cast"]
 
 
 class CastError(RuntimeError):
@@ -181,16 +183,38 @@ def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = 
     return path, cap, False
 
 
-def _attach_props(gltf: dict, buf, *, pl, trs, key_frames) -> "P.PropsPart":
-    """``props.attach`` for ``glb.cast_document``, its refusals a :class:`CastError` like placing's."""
+def look_refused(cause) -> str:
+    """A look refusal's message: what failed, and the two ways out (R5b's grey props, or no props at all)."""
+    return ("the props' look could not be written: %s -- export with --no-look for R5b's grey props, or --no-props "
+            "for the rest" % cause)
+
+
+def _attach_props(gltf: dict, buf, *, pl, trs, key_frames, look=None) -> "P.PropsPart":
+    """``props.attach`` for ``glb.cast_document``, its refusals a :class:`CastError` like placing's -- the LOOK's
+    half (``props.LookRefusal``: what the look's seam refused) naming ``--no-look``, the rest "export without
+    props"."""
     try:
-        return P.attach(gltf, buf, pl, trs, key_frames)
+        return P.attach(gltf, buf, pl, trs, key_frames, look=look)
+    except P.LookRefusal as e:
+        raise CastError(look_refused(e)) from e
     except (ValueError, IndexError, KeyError, struct.error) as e:
         raise CastError("the capture's props could not be written: %s -- export without props to write the "
                         "rest" % e) from e
 
 
-def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dict:
+def look_summary(plan, gltf: dict) -> dict:
+    """What the CLI's look line prints of a written look: page ``images``, look ``materials`` written (``ff9_look``
+    extras), the ``frozen`` face-draws of the textured ones (THE REFERENCE-FRAME LAW's price), the grey ``faces`` by
+    kind and the 15bpp ``routes``, the ``view_transform``."""
+    lk = plan.counts
+    return {"images": len(plan.bindings),
+            "materials": sum(1 for m in gltf.get("materials") or () if (m.get("extras") or {}).get("ff9_look") == 1),
+            "frozen": [sum(b.frozen for b in plan.bindings), sum(b.face_draws for b in plan.bindings)],
+            "faces": {k: lk["faces"][k] for k in ("vram", "none", "unbound", "inexact_only", "15bpp")},
+            "routes": dict(lk["routes"]), "view_transform": plan.view_transform}
+
+
+def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: Optional[bool] = None) -> dict:
     """Write the cast ``.glb`` and its ``.view.json`` from a capture. Returns what was written. ``game`` is
     an install the output must also stay out of (the one a command was pointed at). ``props``: place the
     capture's props (``props.place`` / ``tracks`` / ``attach``) and describe them in the sidecar's ``props``
@@ -198,7 +222,14 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
     The result's ``props`` is None (no props written) or what the CLI's props line prints: the ``nodes`` (tracks)
     and GEOM ``families`` written, the draws ``written`` on the keys, ``identified`` of the ``heads`` (and of the
     ``with_polys`` heads that emitted polygons), the ``unidentified`` heads and the sidecar's ``disclosures``
-    count."""
+    count.
+
+    ``look`` (R5c, ``look.py``): True writes the props' LOOK -- their pages, uv, stored colours and drawn classes
+    (``look.plan`` -> ``PropLook`` through ``props.attach``), the sidecar's ``props.look`` block (R5c S5 validates
+    it) and THE GAMMA CAST's view transform ("Raw" only with at least one look material); False (``--no-look``)
+    and None (the default until R5c S6 turns it on) write R5b's grey props, byte for byte. A look refusal -- the
+    plan's, or the look's half of ``attach`` -- is a :class:`CastError` naming ``--no-look``. The result's ``look``
+    is None or :func:`look_summary`'s."""
     cap_path = Path(capture_path)
     try:
         cap = CAP.read(cap_path)
@@ -227,7 +258,7 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
                     "drawn_frames": sum(track.shown)}
     else:
         notes = notes + [camera_only_note(cap)]
-    pl = trs = attach = None
+    pl = trs = attach = plan = None
     if props and has_props(cap):
         frames = [k.frame for k in keys]
         try:
@@ -236,8 +267,14 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
         except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:
             raise CastError("the capture's props could not be placed: %s -- export without props to write the "
                             "rest" % e) from e
-        attach = functools.partial(_attach_props, pl=pl, trs=trs, key_frames=frames)
-        notes = notes + pl.notes
+        if look:                                       # R5c: the props' look (None: off until S6; False: --no-look)
+            try:
+                plan = L.plan(cap, pl, trs, frames, effect=cap.effect)
+            except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:
+                raise CastError(look_refused(e)) from e
+        attach = functools.partial(_attach_props, pl=pl, trs=trs, key_frames=frames,
+                                   look=plan.look() if plan is not None else None)
+        notes = notes + pl.notes + (list(plan.notes) if plan is not None else [])
     elif props:
         notes = notes + [props_note(cap)]
     gltf, blob = GLB.cast_document(keys, effect=cap.effect, creature=part, props=attach)
@@ -247,19 +284,26 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dic
     if creature is not None:
         extra["creature"] = creature
         extra["mesh_visibility"] = {gltf["nodes"][part.meshes[mi]]["name"]: runs for mi, runs in sorted(vis.items())}
-    summary = None
+    summary = looked = None
     if pl is not None:
         extra["props"] = P.manifest_block(pl, trs, gltf)
+        if plan is not None:
+            # the look's block rides along in the props block (R5c S5 makes it props v2 and validates it)
+            extra["props"]["look"] = plan.block()
+            looked = look_summary(plan, gltf)
         d = extra["props"]["draws"]
         summary = {"nodes": len(trs), "families": len({t.family for t in trs}), "written": d["written"],
                    "identified": d["identified"], "heads": d["heads"], "with_polys": d["with_polys"],
                    "unidentified": extra["props"]["unidentified"]["heads"],
                    "disclosures": len(extra["props"]["disclosures"])}
+    # THE GAMMA CAST: "Raw" only on a look cast with at least one look material; every other cast "Standard"
     doc = MAN.make(effect=cap.effect, glb=glb_path.name, frame_start=keys[0].frame, frame_end=keys[-1].frame,
                    camera_node=GLB.CAMERA_NODE, notes=notes, roll=m.get("roll"), caster=m.get("caster"),
                    container_sha256=m.get("container_sha256"), plugin_sha256=m.get("plugin_sha256"),
-                   capture=cap_path.name, **extra)
+                   capture=cap_path.name, view_transform=plan.view_transform if plan is not None else "Standard",
+                   **extra)
     view_path.write_text(MAN.dumps(doc), encoding="utf-8", newline="\n")
     return {"glb": glb_path, "view": view_path, "frames": (keys[0].frame, keys[-1].frame), "keys": len(keys),
             "notes": notes, "self_checks": m.get("self_checks", {}), "effect": cap.effect,
-            "creature": creature, "mesh_visibility": extra.get("mesh_visibility", {}), "props": summary}
+            "creature": creature, "mesh_visibility": extra.get("mesh_visibility", {}), "props": summary,
+            "look": looked}

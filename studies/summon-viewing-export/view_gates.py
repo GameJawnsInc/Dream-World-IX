@@ -923,6 +923,20 @@ def _props_version(glb) -> int:
     return p.get("version", 0) if isinstance(p, dict) else 0
 
 
+def _look_cast(glb) -> bool:
+    """A cast that writes the props' LOOK: its sidecar holds props v2 (R5c S5), or -- S4, before the sidecar's v2 --
+    a ``props.look`` block riding in props v1 (the kit's ``export_cast(look=True)``: ``--look``). A ``--no-look`` /
+    R5b cast holds neither."""
+    import json
+    if _props_version(glb) == 2:
+        return True
+    try:
+        p = json.loads(_sidecar(glb).read_text(encoding="utf-8")).get("props")
+    except (OSError, ValueError):
+        return False
+    return isinstance(p, dict) and isinstance(p.get("look"), dict)
+
+
 def _look_line(name: str, r: dict) -> str:
     v = r.get("verdict")
     bits = []
@@ -973,8 +987,8 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
 
 
 #: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population AND
-#: a non-empty G5c-b population -- its ``--no-look`` cast (until S4 adds the flag, R5b's written grey cast: the v1
-#: cast this run wrote) -- judged by gate_look must FAIL these parts and PASS those; passing a look part fails the run
+#: a non-empty G5c-b population -- its ``--no-look`` cast (the v1 cast this run wrote: the kit's export with the
+#: look off, R5b's bytes, S4) -- judged by gate_look must FAIL these parts and PASS those; passing a look part fails the run
 #: (exit 1), never running is n/a (exit 2). ef429 (all 72 faces 15bpp-native: an empty look population) can never be
 #: its effect, nor ef227 (no single-sided face shown back that is seen, informative and not divergent: G5c-b n/a, so
 #: its required PASS could not fail) -- under the default ``--ef`` and mutation effects the control runs on ef186
@@ -994,9 +1008,9 @@ def _look_verdict(r: dict) -> tuple[bool, bool]:
 
 def _look_control(ef: int, p: dict, cap, GL) -> dict | None:
     """LOOK_CONTROL on one effect -> its gate_look record, or None where it cannot run here (no props, a refused
-    mesh, an empty look population, an empty G5c-b population, no grey cast: a v2 cast before the kit writes
-    ``--no-look``)."""
-    if "missing" in p or p["map"].get("refused") or _props_version(p["glb"]) != 1:
+    mesh, an empty look population, an empty G5c-b population, no grey cast: a look cast, :func:`_look_cast`,
+    in its place)."""
+    if "missing" in p or p["map"].get("refused") or _props_version(p["glb"]) != 1 or _look_cast(p["glb"]):
         return None
     r = GL.run(cap, p["glb"], mode="control")
     if r["empty_look"]:
@@ -1041,7 +1055,7 @@ def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
     (no images, extras, uv, COLOR_0; the populations are native, so they score 0, never n/a), but ef429's bind / uv /
     class (an empty look population: n/a) -- G5c-b and G5d-a PASS (G5c-b n/a where its own population is empty, never
     a pass: ef227, ef429; it must pass on another effect); and THE GATE'S OWN CAST judged on each (every part
-    passes: the bars' basis) with every control, which must fail. A v2 cast (S4 on) is judged as written instead.
+    passes: the bars' basis) with every control, which must fail. A LOOK cast (:func:`_look_cast`: props v2, or S4's ``--look`` block) is judged as written instead.
     The captures are reused, never made (exit 2 without one). Output ``g5_look.json``."""
     import json
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1061,8 +1075,7 @@ def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
             continue
         from ff9mapkit.sfxhost import capture as CAP
         cap = CAP.read(cap_path)
-        version = _props_version(glb)
-        mode = "look" if version == 2 else "grey"
+        mode = "look" if _look_cast(glb) else "grey"
         r = GL.run(cap, glb, mode=mode)
         _look_print(ef, r, GL, what="R5b's grey cast" if mode == "grey" else "the written look cast")
         if mode == "grey":
@@ -1202,7 +1215,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
                         bl_ctl = rec
                     p["blender_control"] = rec
             # ---- R5c: the look gates on a look cast (props v2), and LOOK_CONTROL once per run
-            if "missing" not in p and _props_version(p["glb"]) == 2:
+            if "missing" not in p and _look_cast(p["glb"]):
                 lr = GL.run(r["cap"], p["glb"], mode="look")
                 _look_print(ef, lr, GL)
                 good_l, na_l = _look_verdict(lr)          # the instrument enforced: drifted FAILS, none n/a

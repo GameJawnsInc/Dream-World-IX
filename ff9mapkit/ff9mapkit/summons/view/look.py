@@ -2,8 +2,8 @@ r"""THE LOOK -- what each prop face WEARS in the cast: its texture page and CLUT
 class Memoria draws it in, read off the packets the game drew. R5c of ``studies/summon-viewing-export/PLAN.md``.
 
 This module is the look's PLAN (:func:`plan` -> :class:`LookPlan`): per written prop face what it wears, per binding
-its page decoded once, the counts, guards and disclosures. The WRITER that spends the plan in the cast ``.glb``
-(``PropLook``: images, materials, TEXCOORD_0 / COLOR_0 on FIRST-KEY copies) is R5c S4's.
+its page decoded once, the counts, guards and disclosures -- and its WRITER (:class:`PropLook`, ``LookPlan.look()``),
+which spends the plan in the cast ``.glb`` through ``props.Look``'s seam (THE GLB below).
 
 THE EXACT-TIE LAW (:func:`exact_ties`)
 -------------------------------------
@@ -29,6 +29,18 @@ A face wears the modal ``(tpage & 0x19F, CLUT, depth, uv per corner, raw, drawn 
 (the fallback's where it has none). Ties break by the earliest key row, then the lowest arena offset. Off-modal
 face-draws are counted per attribute (``face_draws.off_modal``) and disclosed. Measured on the gate's instrument,
 grey faces set apart: binding 99.839-100%, uv 99.839-100%, drawn class 96.870-100%; raw 0 on the nine.
+
+THE COLLAPSED-DRAW RULE (R5c S4, :func:`_live`): a COLLAPSED face-draw -- every triangle the GPU draws of it of zero
+area, so it draws no pixel (the GTE's clamp folds a face far off screen onto one point) -- equals the projection of
+any face collapsed there, so its exactness vouches for nothing. The modal is taken over a face's LIVE face-draws; only
+a face with none falls back to its collapsed ones (``faces.collapsed_only``, disclosed: ef186 4, Ark 19 -- 6 on
+exact ties, 13 bound by THE GATE-EXACT FALLBACK -- 0 elsewhere). Collapsed exact face-draws are counted
+(``face_draws.collapsed``: 984 / 375 / 0 / 300 / 828 / 264 / 1,729 / 0 / 23,829 in the nine's order, ef211 ... Ark)
+and still count as off-modal where they differ. Measured: it moves ONE face's modal on the nine -- Ark 0x113c30's
+face 19, drawn once collapsed on the 15bpp page 0x116 (row 1071, all four corners on (1023, -1024)) and once live
+on 0x96 / 0x3f00 (row 1072): the earliest-row tie-break wrote it 15bpp, which no gate-exact sighting backs (S3's
+open item: Ark's 15bpp faces 65 on the writer's basis against 64 on the gate's); it now wears the page it was
+SEEN on, and Ark writes the gate's 64.
 
 THE DRAWN-CLASS LAW and THE WALK STATE (:func:`drawn_classes`, the Memoria port)
 ------------------------------------------------------------------------------
@@ -64,7 +76,8 @@ by ``+``); READS_VRAM: ``VRAM``; ``MIXED``, ``UNREAD``, ``UNPORTED``, ``UNMEASUR
 here: a VRAM or MIXED route stays grey and says so (R6 decodes it). A binding whose decode raises
 :class:`~ff9mapkit.summons.texture.TextureError` (Memoria's IndexOutOfRange) greys its faces as ``unbound`` and counts
 them (``guards.decode_error``). On the nine every 15bpp face is GENERATED: ef227 64 faces / 4,522 exact face-draws,
-ef429 72 / 4,176, ef251 143 / 9,295, Ark 65 / 2,956.
+ef429 72 / 4,176, ef251 143 / 9,295, Ark 64 / 2,956 (one of Ark's 15bpp face-draws collapsed, on a face THE
+COLLAPSED-DRAW RULE wears on the 8bpp page it was seen on).
 
 THE PAGE IMAGE and THE REFERENCE-FRAME LAW
 ------------------------------------------
@@ -100,8 +113,9 @@ ef186 645, ef179 140, ef251 24,196, ef261 651, Ark 48,052; 0 on ef038 and ef429.
 THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
 ---------------------------------------------------------------
 ``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
-failed decode's faces); ``routes`` (15bpp faces by route); ``face_draws`` on the exact ties of shown draws (``exact``,
-``inexact``, ``15bpp`` packets, ``classes`` drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own) and
+failed decode's faces; ``collapsed_only``: THE COLLAPSED-DRAW RULE's); ``routes`` (15bpp faces by route);
+``face_draws`` on the exact ties of shown draws (``exact``, ``inexact``, ``collapsed``, ``15bpp`` packets, ``classes``
+drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own) and
 ``off_modal`` per attribute on the look materials (vram / none), the fallback's included (``off_modal_fallback`` its
 part: never under-disclose); ``sub`` (SUB-modal faces first / after, their ``minority``, and the ``off_modal`` SUB
 face-draws); ``lacking`` (textured packets in unidentified windows on key rows, on a binding no written face wears,
@@ -112,6 +126,25 @@ batch overflow keeps from being drawn), ``misfit_draws`` (shown draws none of wh
 wear that face's binding: ef211 row 151, ef038 row 246, Ark row 587 and 40 more), ``decode_error`` (faces greyed by
 a failed decode), ``blur_point`` (exact ties on the blur / point-filtered quads 0x44 / 0x48 / 0x4C, left out: none on
 the nine), ``replay_diverged`` (pages decoded on a row where the replay's sha is not the run's: G5b holds it 0).
+
+THE GLB (:class:`PropLook`, the writer: R5c S4)
+----------------------------------------------
+``props.attach`` spends the plan through THE LOOK SEAM. :meth:`PropLook.begin` appends, AFTER the creature's (its
+image, texture, material and sampler indices hold), one whole-page PNG per binding (Pillow, the creature's path),
+named :data:`IMAGE_NAME` with extras ``ff9_tpage`` / ``ff9_clut`` / ``ff9_depth`` / ``ff9_frame``, one texture
+each, and ONE sampler, :data:`SAMPLER` (LINEAR / CLAMP_TO_EDGE: Memoria filters every prop code bilinearly), at
+``len(samplers)`` -- never a fixed index: a camera-only cast has no sampler 0. Each corner is keyed ``(u, v, r, g,
+b)`` (``vram``), ``(r, g, b)`` (``none``) or ``()`` (grey), so THE FIRST-KEY LAW copies a vertex only where its
+corners differ; its TEXCOORD_0 is ``((u + 0.5) / 256, (v + 0.5) / 256)`` (``texture.uv_texcoord``; Memoria's
+TexParam), its COLOR_0 the STORED colour / 255 with alpha 1 (FLOAT VEC4), and a grey or unused vertex white at uv
+0 (the importer multiplies COLOR_0 into Base Color). One material per :meth:`FaceLook.material_key`, named
+``ff9_prop_`` + the key: ``doubleSided`` the no-cull flag; metallic 0, roughness 1, the page as
+``baseColorTexture``; alphaMode by THE CUTOUT (textured OPA MASK 0.5 -- depth order for plain viewers; the add-on
+rebuilds alpha-over with ``ff9_alpha_cut`` -- untextured OPA OPAQUE, ADD / SUB BLEND); a grey face R5b's grey body
+(``ff9_placeholder``); extras ``ff9_look`` 1, ``ff9_texture``, ``ff9_route``, ``ff9_blend``, ``ff9_alpha``,
+``ff9_textured``, ``ff9_raw``, ``ff9_vscale``, ``ff9_alpha_cut``, ``ff9_sub``, ``ff9_colour_space`` "gamma" (every
+key on every look material, None where it does not apply). Every refusal is a :class:`LookError`, which
+``cast.export_cast`` names ``--no-look`` for.
 
 THE MEMORIA PORT (the owner's decision 1: "Port with MIT notice")
 ----------------------------------------------------------------
@@ -159,6 +192,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from ...models._gltf_io import FLOAT
 from .. import container as EC
 from .. import render_target as RT
 from .. import texture as T
@@ -168,9 +202,9 @@ from . import vram as V
 __all__ = [
     "ABR_ALPHA", "OPA_ALPHA", "COLOR_DATA", "THRESHOLD", "PLAY_PARAM", "PLAY_PARAM_LEN", "PLAY_BITS", "FIRE_MULTI",
     "DEFAULT_SUB_ORDER", "DEFAULT_COL_INTENSITY", "EF_ARK", "EF_STOP", "ARK_SUB_SWAP", "MESH_MAX", "KNEE_MAX",
-    "IMAGE_NAME", "KINDS", "GREY_FACE", "LookError", "play_settings", "sub_order_at", "PacketLook", "packet_look",
-    "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee", "stored_colours", "Binding",
-    "LookPlan", "plan",
+    "IMAGE_NAME", "KINDS", "GREY_FACE", "SAMPLER", "MATERIAL_EXTRAS", "LookError", "play_settings", "sub_order_at",
+    "PacketLook", "packet_look", "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee",
+    "stored_colours", "Binding", "LookPlan", "PropLook", "plan",
 ]
 
 # ================================================================ the Memoria constants (THE MEMORIA PORT)
@@ -271,14 +305,20 @@ IMAGE_NAME = "ff9_prop_page_%04x_%04x"
 KINDS = ("vram", "none", "15bpp", "unbound")
 #: the classes' names (``Drawn.name``) the counts use
 CLASS_NAMES = ("OPA", "ADD63", "ADD127", "ADD31", "SUB")
+#: THE PAGE IMAGE's sampler: LINEAR / CLAMP_TO_EDGE (Memoria filters every prop code bilinearly but the point-filtered
+#: 0x4C, which no tied prop packet uses), appended at ``len(samplers)`` (the creature's NEAREST / REPEAT is untouched)
+SAMPLER = {"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}
+#: every look material's extras, in order (each present on every look material, None where it does not apply)
+MATERIAL_EXTRAS = ("ff9_look", "ff9_texture", "ff9_route", "ff9_blend", "ff9_alpha", "ff9_textured", "ff9_raw",
+                   "ff9_vscale", "ff9_alpha_cut", "ff9_sub", "ff9_colour_space")
 #: the route words of a NEVER_VRAM cell's census reads, in the order a route joins them
 _ROUTE_KINDS = ("GENERATED", "BACKGROUND", "BLUR")
 _VERDICT_ROUTE = {RT.READS_VRAM: "VRAM", RT.MIXED: "MIXED", RT.UNREAD: "UNREAD", RT.UNPORTED_VERDICT: "UNPORTED",
                   RT.UNMEASURED: "UNMEASURED"}
 
 
-class LookError(ValueError):
-    """Every refusal of the look (``cast.py`` re-raises it naming ``--no-look``)."""
+class LookError(P.LookRefusal):
+    """Every refusal of the look (a ``ValueError``; ``cast.py`` re-raises it naming ``--no-look``)."""
 
 
 # ================================================================ the settings (SFX.Play)
@@ -629,7 +669,8 @@ class LookPlan:
     """THE PLAN (:func:`plan`): per written family (``Placement.families`` index) each face's :class:`FaceLook` and
     its stored colour per corner; the decoded :class:`Binding` list and their pages (``images``: name -> 256 * 256 *
     4 RGBA bytes, row 0 = VRAM line TY); the effect's ``settings``; the ``counts`` (:meth:`block`'s sections);
-    the ``disclosures`` (one sentence per count this cast has) and ``notes``."""
+    the ``disclosures`` (one sentence per count this cast has) and ``notes``; ``families``: each written family's
+    ``Family.key`` (GEOM base, exploded) -> its index, how :class:`PropLook` finds a family's faces."""
     faces: Dict[int, List[FaceLook]]
     stored: Dict[int, List[Tuple[Tuple[int, int, int], ...]]]
     bindings: List[Binding]
@@ -640,6 +681,11 @@ class LookPlan:
     notes: List[str] = field(default_factory=list)
     fade: Optional[Dict[str, List[Tuple[int, int]]]] = None      # S8
     folds: Optional[dict] = None                                 # S9
+    families: Dict[Tuple[int, bool], int] = field(default_factory=dict)
+
+    def look(self) -> "PropLook":
+        """The writer of this plan: ``props.attach(..., look=plan.look())`` (THE GLB)."""
+        return PropLook(self)
 
     @property
     def look_materials(self) -> int:
@@ -664,6 +710,156 @@ class LookPlan:
                 "face_draws": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["face_draws"].items()},
                 "sub": {k: (dict(v) if isinstance(v, dict) else v) for k, v in c["sub"].items()},
                 "lacking": dict(c["lacking"]), "guards": dict(c["guards"])}
+
+
+# ================================================================ THE GLB: the writer (props.Look's seam)
+def _png(rgba: bytes) -> bytes:
+    """A 256 x 256 RGBA page -> PNG bytes through Pillow's default ``save(format="PNG")`` (the creature's path,
+    ``models/gltf.py``); row 0 is the page's v 0 (glTF's v runs down: no flip)."""
+    import io
+
+    from PIL import Image
+    bio = io.BytesIO()
+    Image.frombytes("RGBA", (256, 256), bytes(rgba)).save(bio, format="PNG")
+    return bio.getvalue()
+
+
+def _class_of(name: str) -> Tuple[str, int]:
+    """A class name (:data:`CLASS_NAMES`) -> (blend, the mesh alpha): OPA 128, ADD<alpha>, SUB at abr 2's 127."""
+    if name == "OPA":
+        return "OPA", OPA_ALPHA
+    if name == "SUB":
+        return "SUB", ABR_ALPHA[2]
+    if name.startswith("ADD") and name[3:].isdigit():
+        return "ADD", int(name[3:])
+    raise LookError("a look material key names no drawn class: %r" % name)
+
+
+class PropLook(P.Look):
+    """THE GLB (module docstring): ``props.Look``'s seam spent on a :class:`LookPlan` -- its page images (once,
+    :meth:`begin`), each corner's key (``(u, v, r, g, b)`` / ``(r, g, b)`` / ``()``: THE FIRST-KEY LAW copies a
+    vertex only where its corners differ), each face's material (:meth:`FaceLook.material_key`; the material is a
+    function of the key alone) and the vertices' TEXCOORD_0 and COLOR_0. Every refusal is a :class:`LookError`."""
+
+    def __init__(self, lp: LookPlan):
+        self.lp = lp
+        self.color = float(lp.settings["color"])
+        self.threshold = float(lp.settings["threshold"])
+        self._tex: Dict[Tuple[int, int], int] = {}          # binding -> its texture index in this document
+        self._fam: Dict[int, int] = {}                      # id(Family) -> its index in the plan
+
+    # ---- the plan's faces, by the Family object props hands the seam
+    def _index(self, fam: P.Family) -> int:
+        fi = self._fam.get(id(fam))
+        if fi is None:
+            fi = self.lp.families.get(fam.key)
+            if fi is None or fi not in self.lp.faces:
+                raise LookError("the look holds no plan for family %#x%s" % (fam.geom, " (exploded)" if fam.exploded
+                                                                            else ""))
+            if len(self.lp.faces[fi]) != len(fam.faces) or len(self.lp.stored[fi]) != len(fam.faces):
+                raise LookError("the look's plan of family %#x holds %d faces; the family has %d"
+                                % (fam.geom, len(self.lp.faces[fi]), len(fam.faces)))
+            self._fam[id(fam)] = fi
+        return fi
+
+    def begin(self, gltf: dict, buf) -> None:
+        """THE PAGE IMAGE: one PNG bufferView per binding, appended AFTER every image already there (the creature's),
+        one texture each, and ONE :data:`SAMPLER` at ``len(samplers)``. A plan without a binding appends nothing (no
+        empty array: glTF's ``images`` / ``textures`` / ``samplers`` hold at least one item)."""
+        self._tex = {}
+        if not self.lp.bindings:
+            return
+        try:
+            pngs = [(b, _png(self.lp.images[b.name])) for b in self.lp.bindings]
+        except (KeyError, OSError, ValueError) as e:
+            raise LookError("a prop page image could not be written: %s" % e) from e
+        images = gltf.setdefault("images", [])
+        textures = gltf.setdefault("textures", [])
+        samplers = gltf.setdefault("samplers", [])
+        si = len(samplers)
+        samplers.append(dict(SAMPLER))
+        for b, png in pngs:
+            images.append({"name": b.name, "bufferView": buf._view(png), "mimeType": "image/png",
+                           "extras": {"ff9_tpage": "%#x" % b.tpage, "ff9_clut": "%#06x" % b.clut,
+                                      "ff9_depth": b.depth, "ff9_frame": b.frame}})
+            textures.append({"source": len(images) - 1, "sampler": si})
+            self._tex[(b.tpage, b.clut)] = len(textures) - 1
+
+    def corner_key(self, fam: P.Family, face_i: int, corner: int) -> tuple:
+        """``(u, v, r, g, b)`` on a ``vram`` face, ``(r, g, b)`` on a ``none`` face (its stored colour), ``()`` on a
+        grey one (white at uv 0 whatever its stored colour)."""
+        fi = self._index(fam)
+        fl = self.lp.faces[fi][face_i]
+        if fl.grey:
+            return ()
+        rgb = tuple(self.lp.stored[fi][face_i][corner])
+        if fl.kind == "vram":
+            return tuple(fl.uv[corner]) + rgb
+        return rgb
+
+    def material_key(self, fam: P.Family, face_i: int) -> str:
+        return self.lp.faces[self._index(fam)][face_i].material_key(bool(fam.faces[face_i].get("no_cull")))
+
+    def material(self, key: str) -> dict:
+        """The material of a :meth:`FaceLook.material_key` (module docstring, THE GLB)."""
+        parts = key.split("|")
+        if len(parts) != 7:
+            raise LookError("not a look material key: %r" % key)
+        cull, kind, cls, raw, tpage, clut, sub = parts
+        if cull not in ("cull", "nocull") or kind not in KINDS:
+            raise LookError("not a look material key: %r" % key)
+        ex: Dict[str, object] = dict.fromkeys(MATERIAL_EXTRAS)
+        ex.update(ff9_look=1, ff9_texture=kind, ff9_colour_space="gamma")
+        mat = {"name": "ff9_prop_" + key.replace("|", "_"), "doubleSided": cull == "nocull"}
+        if kind != "unbound":
+            blend, alpha = _class_of(cls)
+            textured, is_raw = kind in ("vram", "15bpp"), raw == "raw"
+            ex.update(ff9_blend=blend, ff9_alpha=alpha, ff9_textured=textured, ff9_raw=is_raw,
+                      ff9_vscale=vscale(self.color, textured, alpha, is_raw),
+                      ff9_alpha_cut=self.threshold if textured and blend == "OPA" else None,
+                      ff9_sub=None if sub == "-" else sub)
+        if kind in ("unbound", "15bpp"):                        # THE GREY LAW: R5b's grey body
+            if kind == "15bpp":
+                ex["ff9_route"] = clut
+            mat["pbrMetallicRoughness"] = {"baseColorFactor": list(P.GREY), "metallicFactor": 0.0,
+                                           "roughnessFactor": 1.0}
+            mat["extras"] = dict(ex, ff9_placeholder=True)
+            return mat
+        pbr = {"baseColorFactor": [1.0, 1.0, 1.0, 1.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}
+        if kind == "vram":
+            try:
+                t = self._tex[(int(tpage, 16), int(clut, 16))]
+            except (KeyError, ValueError) as e:
+                raise LookError("no page image for the look material %r (begin() first)" % key) from e
+            pbr["baseColorTexture"] = {"index": t, "texCoord": 0}
+        mat["pbrMetallicRoughness"] = pbr
+        if ex["ff9_blend"] != "OPA":                            # THE CUTOUT: ADD / SUB blend
+            mat["alphaMode"] = "BLEND"
+        elif kind == "vram":                                    # textured OPA: alpha-over with depth -> MASK 0.5
+            mat["alphaMode"], mat["alphaCutoff"] = "MASK", 0.5
+        else:
+            mat["alphaMode"] = "OPAQUE"
+        mat["extras"] = ex
+        return mat
+
+    def attributes(self, keys: Sequence[Optional[tuple]]) -> Dict[str, Tuple[list, int, str]]:
+        """TEXCOORD_0 (FLOAT VEC2) and COLOR_0 (FLOAT VEC4, alpha 1) per written vertex: a ``vram`` key's texel
+        centre and stored colour, a ``none`` key's uv 0 and stored colour, a grey or unused vertex's uv 0 and white."""
+        uv: List[float] = []
+        col: List[float] = []
+        for k in keys:
+            if not k:                                           # grey (()) or unused (None): white at uv 0
+                uv += (0.0, 0.0)
+                col += (1.0, 1.0, 1.0, 1.0)
+            elif len(k) == 5:
+                uv += T.uv_texcoord(k[0] | k[1] << 8, page_w=256, page_h=256)
+                col += (k[2] / 255.0, k[3] / 255.0, k[4] / 255.0, 1.0)
+            elif len(k) == 3:
+                uv += (0.0, 0.0)
+                col += (k[0] / 255.0, k[1] / 255.0, k[2] / 255.0, 1.0)
+            else:
+                raise LookError("not a look vertex key: %r" % (k,))
+        return {"TEXCOORD_0": (uv, FLOAT, "VEC2"), "COLOR_0": (col, FLOAT, "VEC4")}
 
 
 # ================================================================ the plan
@@ -723,6 +919,16 @@ def _source(mem, tpage: int, clut: int) -> bytes:
     base = 2 * (((clut >> 6) & 0x1FF) * T.VRAM_W + (clut & 0x3F) * 16)
     h.update(mv[base:base + 2 * (16 if depth == 0 else 256)])
     return h.digest()
+
+
+def _live(corners: Sequence[Tuple[int, int]]) -> bool:
+    """THE COLLAPSED-DRAW RULE's test: whether a face-draw at these screen corners draws a pixel -- some triangle the
+    GPU draws of it (``c0 c1 c2``, and a quad's ``c1 c2 c3``) has a non-zero area. A COLLAPSED one (every triangle
+    of zero area: Ark's 15bpp face-draw on row 1071 has all four corners on the GTE's clamp point, (1023, -1024))
+    equals the projection of ANY face collapsed there, so an exact tie cannot vouch for its look."""
+    tris = [(0, 1, 2)] if len(corners) == 3 else [(0, 1, 2), (1, 2, 3)]
+    return any((corners[b][0] - corners[a][0]) * (corners[c][1] - corners[a][1])
+               != (corners[b][1] - corners[a][1]) * (corners[c][0] - corners[a][0]) for a, b, c in tris)
 
 
 def _tri_texels(uv: Sequence[Tuple[int, int]]) -> Set[Tuple[int, int]]:
@@ -845,8 +1051,10 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
             if dr is None:
                 fd["overflow"] += 1
                 continue
-            ev[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di))
+            live = _live(corners)
+            ev[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di, live))
             fd["exact"] += 1
+            fd["collapsed"] += not live
             classes[dr.name] += 1
             if lk.textured and lk.depth in (2, 3):
                 fd["15bpp"] += 1
@@ -896,11 +1104,11 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                     continue
                 lk, dr = look_of(pi), drawn.get(pi)
                 if lk is not None and dr is not None:
-                    evx[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di))
+                    evx[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di, _live(corners)))
 
     # ---- the faces: THE MODAL LAW, THE GREY LAW, THE SUB LAW
     faces: Dict[int, List[FaceLook]] = {}
-    evidence: Dict[Tuple[int, int], List[Tuple[int, int, int, int]]] = {}
+    evidence: Dict[Tuple[int, int], List[Tuple[int, int, int, int, bool]]] = {}
     nf = Counter()
     routes = Counter()
     sub = Counter()
@@ -922,9 +1130,12 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                 nf["unbound"] += 1
                 nf["inexact_only"] += key in inexact
                 continue
+            # THE COLLAPSED-DRAW RULE: a face-draw that draws no pixel is evidence only for a face with no other
+            live = [r for r in recs if r[4]] or recs
+            nf["collapsed_only"] += live is recs and not recs[0][4]
             cnt: Counter = Counter()
             first: Dict[int, Tuple[int, int]] = {}
-            for row, aoff, mi, _di in recs:
+            for row, aoff, mi, _di, _lv in live:
                 cnt[mi] += 1
                 if mi not in first or (row, aoff) < first[mi]:
                     first[mi] = (row, aoff)
@@ -939,7 +1150,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                 kind = "vram"
             s = None
             if dr.blend == "SUB":                       # THE SUB LAW
-                n0 = sum(1 for row, _o, _m, _d in recs if first_of[row])
+                n0 = sum(1 for row, _o, _m, _d, _lv in recs if first_of[row])
                 s = "first" if 2 * n0 > len(recs) else "after"
                 sub["faces_" + s] += 1
             route = route_of(effect, b[0]) if kind == "15bpp" else None
@@ -951,7 +1162,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
             nf["fallback"] += fallback
             # off-modal face-draws, per attribute, on the look materials (vram / none)
             tally = off_x if fallback else off
-            for row, _o, mi, _d in recs:
+            for row, _o, mi, _d, _lv in recs:
                 b2, _dp, uv2, _r2, dr2 = mks[mi]
                 if kind in ("vram", "none"):
                     tally["binding"] += b2 != b
@@ -974,7 +1185,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         fl = faces[key[0]][key[1]]
         if fl.kind != "vram":
             continue
-        for _row, _o, mi, di in recs:
+        for _row, _o, mi, di, _lv in recs:
             a = agree[di]
             a[0] += 1
             a[1] += mks[mi][0] == fl.binding
@@ -995,7 +1206,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         for fk in wear[b]:
             fl = faces[fk[0]][fk[1]]
             boxes[fk] = _box(fl.uv)
-            for row, _o, mi, _d in evidence[fk]:
+            for row, _o, mi, _d, _lv in evidence[fk]:
                 if mks[mi][0] == b:
                     fdr[row].append(boxes[fk])
         rows_fd = sorted(fdr)
@@ -1083,9 +1294,11 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
 
     counts = {
         "faces": {"vram": nf["vram"], "none": nf["none"], "unbound": nf["unbound"],
-                  "inexact_only": nf["inexact_only"], "15bpp": nf["15bpp"], "fallback": nf["fallback"]},
+                  "inexact_only": nf["inexact_only"], "15bpp": nf["15bpp"], "fallback": nf["fallback"],
+                  "collapsed_only": nf["collapsed_only"]},
         "routes": dict(sorted(routes.items())),
         "face_draws": {"exact": fd["exact"], "inexact": fd["inexact"], "fallback": fd["fallback"],
+                       "collapsed": fd["collapsed"],
                        "15bpp": fd["15bpp"],
                        "off_modal": {"binding": off["binding"] + off_x["binding"], "uv": off["uv"] + off_x["uv"],
                                      "class": off["class"] + off_x["class"]},
@@ -1112,7 +1325,8 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         notes.append("misfit draws on rows %s" % ", ".join(str(r) for r in misfit_rows[:12]))
     notes.extend("page %s not decoded at row %d: %s" % (IMAGE_NAME % bp["b"], bp["row"], bp["error"])
                  for bp in bplans if bp["image"] is None and bp["error"])
-    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes)
+    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes,
+                  families={pl.families[fi].key: fi for fi in fams_written})
     lp.disclosures = _disclosures(lp)
     return lp
 
@@ -1149,6 +1363,9 @@ def _disclosures(lp: LookPlan) -> List[str]:
                    "blend class (R8)" % (om["binding"], om["uv"], om["class"]))
     if g["misfit_draws"]:
         say.append("%d draw(s) wear another GEOM's page as drawn (misfit draws)" % g["misfit_draws"])
+    if f["collapsed_only"]:
+        say.append("%d face(s) were drawn only collapsed (no pixel: folded onto one screen point): their look rests "
+                   "on packets that drew nothing" % f["collapsed_only"])
     so = sub["off_modal"]
     if so["face_draws"]:
         say.append("%d subtractive face-draw(s) on %d face(s) whose most-drawn class is another are drawn in that class "

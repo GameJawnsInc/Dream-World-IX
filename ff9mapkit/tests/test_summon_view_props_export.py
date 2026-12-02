@@ -937,8 +937,10 @@ def test_the_props_must_be_placed_on_the_cameras_frames():
 
 
 def test_the_look_seam_splits_a_vertex_by_its_corner_key():
-    """THE LOOK SEAM: a corner keyed apart from its vertex's other corners is written as its own vertex (the
-    texture binding's UV / colour split), at the same position; R5b's default keys nothing."""
+    """THE LOOK SEAM under THE FIRST-KEY LAW (R5c): a vertex takes the key of the FIRST corner using it, in place, and
+    only a later corner of another key goes on a copy (the texture binding's uv / colour split). The mixed world's
+    faces share no vertex, so keyed per face nothing is copied: every corner keeps its family vertex, as R5b's default
+    writes it. A vertex two faces share -- the copy -- is ``test_summon_view_look``'s CI item 8."""
     class ByFace(P.Look):
         def corner_key(self, fam, face_i, corner):
             return (face_i,)
@@ -948,9 +950,10 @@ def test_the_look_seam_splits_a_vertex_by_its_corner_key():
     doc = Doc(gltf, blob)
     pos = doc.dec(doc.prims(doc.node(t.name))[0]["attributes"]["POSITION"])
     fam = pl.families[t.family]
-    assert len(pos) == fam.n_vert + sum(len(cs) for cs in fam.corners)
+    assert len({v for cs in fam.corners for v in cs}) == fam.n_vert == sum(len(cs) for cs in fam.corners)
+    assert len(pos) == fam.n_vert
     idx = sorted({v[0] for p in doc.prims(doc.node(t.name)) for v in doc.dec(p["indices"])})
-    assert idx == list(range(fam.n_vert, len(pos)))         # every corner its own vertex
+    assert idx == list(range(fam.n_vert))                   # every corner its own family vertex, in place
     _pl, (t2,), _k2, g2, b2 = _document(cap)
     doc2 = Doc(g2, b2)
     assert len(doc2.dec(doc2.prims(doc2.node(t2.name))[0]["attributes"]["POSITION"])) == fam.n_vert
