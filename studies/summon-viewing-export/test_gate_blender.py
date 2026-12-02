@@ -445,10 +445,14 @@ _APPLIES = {227: set(GP.MUTATIONS) - {"mirror_unwound"}, 38: set(GP.MUTATIONS) -
             186: set(GP.MUTATIONS) - {"mirror_unwound"}, 381: {"mirror_unwound"}}
 
 
-def _look_ctl(passed=True):
-    """A LOOK_CONTROL record (R5c, ``view_gates._look_control``): the grey cast failed the look parts as it must."""
-    return lambda ef, p, cap, GL: {"ef": ef, "passed": passed, "not_failed": [] if passed else ["G5f"],
-                                   "not_passed": [], "parts": {}, "seconds": 0.0}
+def _look_ctl(passed=True, drifted=False):
+    """A LOOK_CONTROL record (R5c, ``view_gates._look_control``): the grey cast failed the look parts as it must
+    (``passed``); ``drifted``: its parts as they must be, but THE INSTRUMENT under its pin -- the gate itself FAILS."""
+    gate = {"ok": not drifted, "na": False, "problems": ["instrument"] if drifted else [], "parts_ok": passed}
+    return lambda ef, p, cap, GL: {"ef": ef, "passed": passed and not drifted,
+                                   "not_failed": [] if passed else ["G5f"],
+                                   "not_passed": ["instrument"] if drifted else [], "parts": {}, "gate": gate,
+                                   "seconds": 0.0}
 
 
 #: the default LOOK_CONTROL of the fakes: it ran, and the grey cast failed the look parts as it must
@@ -557,12 +561,14 @@ def _ctl(failed, ran=True):
 
 
 @pytest.mark.parametrize("look_control, code", [(_look_ctl(True), 0), (_look_ctl(False), 1),
+                                                (_look_ctl(True, drifted=True), 1),
                                                 (lambda ef, p, cap, GL: None, 2)])
 def test_look_control_runs_once_per_run_and_must_fail_the_look_parts(look_control, code, monkeypatch, tmp_path,
                                                                       capsys):
     """R5c's LOOK_CONTROL: once, on the run's first effect with a grey cast and a non-empty look population; the grey
-    cast failing the look parts (and passing G5c-b / G5d-a) passes the run, one that does not fails it (exit 1), and
-    one that never ran -- tried on each later effect -- is n/a (exit 2)."""
+    cast failing the look parts (and passing G5c-b / G5d-a) passes the run, one that does not fails it (exit 1) -- as
+    does one judged by a DRIFTED instrument, its parts notwithstanding -- and one that never ran -- tried on each later
+    effect -- is n/a (exit 2)."""
     seen = []
 
     def lc(ef, p, cap, GL):

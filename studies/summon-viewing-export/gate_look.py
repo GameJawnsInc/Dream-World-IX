@@ -36,7 +36,10 @@ ef179 335, ef038 52, ef251 242, ef261 23, Ark 994, ef211 / ef429 0.
 THE PARTS (each with its must-fail controls, :data:`CONTROLS`; bars are per-effect regression pins with their
 measured basis beside them, never oracles -- the owner's check is the look's only oracle):
 
-instrument  the exact share of G5c-p candidates >= its pin (G1 - 1 pp, floor 90%); +1 px in x <= 1%.
+instrument  the exact share of G5c-p candidates >= its pin (G1 - 1 pp, floor 90%); +1 px in x <= 1%. It judges
+            the GATE: a drifted instrument only shrinks the populations, so every verdict takes it
+            (:func:`gate_problems`) -- under its pin or with the +1 px control matching, the cast FAILS whatever its
+            parts say (a drift is loud); with no candidate at all the cast is n/a, never a pass.
 G5g-bind    the written binding (material -> texture -> image extras; "none" for an untextured material) in S's
             bindings, on the look population: >= 99.5%. Controls: CLUT one row down; the grey cast.
 G5g-uv      TEXCOORD_0 -> round(s * 256 - 0.5) (integral within 1e-3) per corner in S's uv tuples, on the
@@ -56,7 +59,8 @@ G5g-colour-p THE ANCHOR: per NODE-KEY the gate's own k = the median of packet / 
             fall >= 10 pp below the pin on >= 1 effect.
 G5g-grey    (a) faces written unbound (or R5b's placeholder) with any GATE-EXACT face-draw (an alias none) <= 0.1% of
             them; (b) 15bpp-native (THE GATE-EXACT FALLBACK included) <=> written ``15bpp``, and every 15bpp exact
-            face-draw's raster kind (:func:`raster_route`, decided as raster's renderer decides it: page x < 384
+            face-draw's (the instrument's; a fallback face's gate-exact ones, :meth:`Native.routes_x`) raster kind
+            (:func:`raster_route`, decided as raster's renderer decides it: page x < 384
             BLUR; once an ``rt_end`` has run GENERATED; else IMAGE) in its face's written route: 100%. Controls: a
             15bpp face bound to an image; a GENERATED face's route written BLUR.
 G5g-dev     the sidecar's off-modal counts (binding, uv, class; SUB face-draws drawn in another class) >= the gate's
@@ -75,7 +79,9 @@ G5f         per written image: (a) its extras = the modal binding over its weari
 G5f-anim    per image: changes and versions over the declared span inside the union of the uv boxes EQUAL, the span
             covers the gate's exact span, the frozen share within 1 pp. Controls: span cut short; changes + 1.
 G5c-b       per shown node-key, faces whose FIRST written triangle (the one the plugin culls on) is on a
-            single-sided primitive and shown BACK by the written winding, in view, informative, not divergent:
+            single-sided primitive and shown BACK by the written winding, in view, informative, not divergent
+            (``C_B_DIV_MAX``: the gate's own filter, its basis beside it -- a FLIP is front to the game's integer
+            winding; the set-aside faces are reported by class, never scored):
             those with a gate-exact packet <= 0.1% -- a packet another written face explains there (a no-cull face, or
             one shown front) is an ALIAS, never a hit (S1: ef038's 1,035 of 1,041 such faces lie exactly on a
             co-located no-cull shard's drawn back face; 6 of 11,669 left, [B]'s per-draw count 3). An empty population
@@ -173,6 +179,17 @@ GREY_A_MAX = 0.001
 #: G5c-b: culled faces shown back by the written winding that the game drew exactly ([B]: 0 on eight effects,
 #: ef038 3 of 11,817; the doubleSided-flipped control 2,224/2,224 ... 121,380/121,581)
 C_B_MAX = 0.001
+#: G5c-b's population is the faces NOT DIVERGENT: every integer corner within this many px of the floored float one
+#: (``Shot``'s ``div``; inf where the integer winding turns -- the FLIP class -- or a corner falls behind the eye).
+#: The design's population names no such filter; it is the gate's, and load-bearing: a FLIP face shown back by the
+#: float winding is front in the integer GTE the game culls by, so the game draws it while the plugin culls it --
+#: R5b's own G5c-p candidacy exclusion, and S9's territory, never a back face the writer wound wrong. Measured on the
+#: nine grey casts (S1 review, re-measured by :func:`part_cb`'s own ``set_aside``; hits / n, the alias rule kept):
+#: WITHOUT it ef211 2/403, ef227 0/5, ef186 41/5,271, ef179 4/1,076, ef038 86/11,813, ef251 636/66,480, ef261 0/321,
+#: Ark 812/130,644 -- over the 0.1% bar on six; WITH it 0/380, n/a, 0/5,228, 0/1,068, 6/11,669 (1,035 aliased),
+#: 0/65,586, 0/321, 0/129,364 (4,329 aliased). Set aside, faces / would-be hits: FLIP 2/2, -, 41/41, 4/4, 101/80,
+#: 651/636, -, 986/812; finite > 1 px 21/0, 5/0, 2/0, 4/0, 43/0, 243/0, -, 294/0 -- every would-be hit is a FLIP.
+C_B_DIV_MAX = 1
 #: G5f-anim: the frozen share, the sidecar's against the gate's ([T]: 94.9 / 17.4 / 0 / 70.9 / 42.6 / 78.2 / 9.1 /
 #: 0 / 66.3%)
 FROZEN_TOL = 0.01
@@ -188,7 +205,8 @@ CI_ONLY_CONTROLS = ("G5g-class.sub_swapped", "G5g-class.vscale_raw_as_mod", "G5g
 
 PARTS = ("instrument", "G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-colour-p", "G5g-grey", "G5g-dev",
          "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c")
-#: the parts a look cast is judged by (``instrument`` judges the gate itself)
+#: the parts a look cast is judged by (``instrument`` judges the gate itself: :func:`gate_problems`, which EVERY
+#: verdict -- :func:`look_passes`, :func:`look_control_verdict`, :func:`grey_expect` -- takes and enforces)
 LOOK_PARTS = PARTS[1:]
 #: LOOK_CONTROL: the grey (``--no-look``) cast must FAIL these and PASS those -- on an effect whose look population
 #: AND G5c-b population are both non-empty (a PASS there must be able to fail: never ef227 or ef429, S1)
@@ -451,8 +469,10 @@ class Native:
         #: key -> [(node-key, (mesh, face), packets, front)]: every GATE-EXACT face (no candidacy), with whether the
         #: written winding shows it front
         self.allx = defaultdict(list)
-        #: G5c-b: per back-shown face (seen, informative, not divergent) -> ((mesh, face), node-key, per exact packet
-        #: the OTHER written faces matching it exactly at that key ((mesh, face), front))
+        #: G5c-b: per back-shown face (seen, informative) -> ((mesh, face), node-key, per exact packet the OTHER
+        #: written faces matching it exactly at that key ((mesh, face), front), its divergence ``div`` (px; inf for a
+        #: FLIP or a corner behind the eye), its class: "" / "flip" / "behind" / "div") -- :func:`part_cb` scores
+        #: ``div <= C_B_DIV_MAX`` and reports the rest
         self.back = []
         self.unexplained = {}                 # key -> textured packets no written prop or creature face explains
         self.creature_bindings = set()        # the bindings of packets the creature's written faces explain
@@ -490,9 +510,11 @@ class Native:
                         self.allx[i].append((nki, mf, tuple(sorted(ps)), front))
                         for q in ps:
                             owners[q].append((nki, mf, front))
-                    back = fk["seen"] & fk["big"] & (fk["div"] <= 1) & ~s.face_front[fids]
+                    back = fk["seen"] & fk["big"] & ~s.face_front[fids]
                     for a in np.nonzero(back)[0].tolist():
-                        backs.append(((mi, int(fids[a])), nki, tuple(sall.get(a, ()))))
+                        d = float(fk["div"][a])
+                        why = ("flip" if fk["flip"][a] else "behind" if math.isinf(d) else "div" if d > 1 else "")
+                        backs.append(((mi, int(fids[a])), nki, tuple(sall.get(a, ())), d, why))
                     cand = fk["cand"] & (fk["div"] <= 1)
                     sel = np.nonzero(cand)[0]
                     if not len(sel):
@@ -515,9 +537,9 @@ class Native:
                         self.fd_nk.append(nki)
                         self.fd_mf.append((mi, int(fids[sel[a]])))
                         self.fd_S.append(tuple(ps))
-            for mf, nki, ps in backs:
+            for mf, nki, ps, d, why in backs:
                 self.back.append((mf, nki, tuple((q, tuple((omf, ofr) for onk, omf, ofr in owners[q]
-                                                           if (onk, omf) != (nki, mf))) for q in ps)))
+                                                           if (onk, omf) != (nki, mf))) for q in ps), d, why))
             # G5d-c: textured key-row polygon packets no written prop face explains exactly, nor a creature face
             lack = [p for p in pg.prims_of.get(row, ()) if p not in explained and (self.pk(p) or _NOPK).textured]
             if lack and cre.ok:
@@ -740,6 +762,31 @@ class Native:
         fk = self.fkey(mf)
         m = self.modal.get(fk)
         return m if m is not None else self.modal_x(view).get(fk)
+
+    def routes_x(self, view) -> dict:
+        """THE GATE-EXACT FALLBACK's routes: per face with NO instrument face-draw (``mf`` not in :attr:`g`), a Counter
+        of its gate-exact, non-alias face-draws' 15bpp raster kinds (as sets) -- the face-draws G5g-grey (b) checks
+        against the face's written route where the instrument has none (S1 review: ef227's 8 and Ark's 20 15bpp
+        faces that enter 15bpp-native through the fallback)."""
+        c = self._ds_cache(view)
+        if "routes_x" not in c:
+            walk = self.walk
+            out = defaultdict(Counter)
+            for recs in self.allx.values():
+                for _nki, mf, ps, front in recs:
+                    if mf in self.g or not self.seen(view, mf, front):
+                        continue
+                    ks = tuple(dict.fromkeys(walk.route[p] for p in ps if p in walk.route
+                                             and is_15bpp((self.pk(p) or _NOPK).binding)))
+                    if ks:
+                        out[mf][frozenset(ks)] += 1
+            c["routes_x"] = dict(out)
+        return c["routes_x"]
+
+    def face_routes(self, mf, view) -> dict:
+        """A face's 15bpp face-draws' raster kinds -> Counter of kind sets: the instrument's face-draws where it has
+        any, else its gate-exact ones (:meth:`routes_x`)."""
+        return self.g[mf]["route"] if mf in self.g else self.routes_x(view).get(mf, {})
 
     # -------------------------------------------------- helpers over the face keys
     def look_mfs(self, kinds=LOOK_KINDS):
@@ -1386,12 +1433,17 @@ def part_grey(N, view) -> dict:
     iff = sum(1 for mf in pop if (mf in native15) == (mf in written15) or
               (nat.get(mf) is not None and "grey15" in nat[mf]["kinds"]
                and written_kind(view.faces.get(mf)) in nat[mf]["kinds"]))
-    rt_hit = rt_tot = 0
+    # the routes: a face's instrument face-draws, else (THE GATE-EXACT FALLBACK) its gate-exact ones
+    rt_hit = rt_tot = rt_x = 0
+    kinds_n = Counter()
     for mf in pop:
         wf = view.faces.get(mf)
-        for kinds, n in (N.g[mf]["route"].items() if mf in N.g else ()):
+        for kinds, n in N.face_routes(mf, view).items():
             rt_tot += n
+            rt_x += n * (mf not in N.g)
             rt_hit += n * (wf is not None and wf.kind == "15bpp" and all(route_holds(k, wf.route) for k in kinds))
+            for k in kinds:
+                kinds_n[k] += n
     b_ok = iff == len(pop) and rt_hit == rt_tot
     va = _verdict(len(unb), a_ok)
     vb = _verdict(len(pop), b_ok)
@@ -1400,9 +1452,7 @@ def part_grey(N, view) -> dict:
             "a": {"verdict": va, "unbound": len(unb), "drawn": drawn,
                   "share": drawn / len(unb) if unb else math.nan, "bar": GREY_A_MAX},
             "b": {"verdict": vb, "faces": len(pop), "iff": iff, "native": len(native15), "written": len(written15),
-                  "routes": rt_tot, "routes_hit": rt_hit,
-                  "kinds": dict(Counter(k for mf in pop if mf in N.g for ks, n in N.g[mf]["route"].items()
-                                        for k in ks for _ in range(n)))}}
+                  "routes": rt_tot, "routes_hit": rt_hit, "routes_fallback": rt_x, "kinds": dict(kinds_n)}}
 
 
 def gate_dev(N, view) -> dict:
@@ -1462,15 +1512,21 @@ def part_cb(N, view, flip: bool = False) -> dict:
         wf = view.faces.get(mf)
         return None if wf is None or wf.ds is None else wf.ds != flip
     tot = hit = aliased = 0
-    for mf, _nki, packets in N.back:
+    aside = defaultdict(lambda: [0, 0])                 # the divergent faces set aside: class -> [faces, would-be hits]
+    for mf, _nki, packets, d, why in N.back:
         if ds(mf) is not False:              # double-sided (written; flipped by the control): not this population
             continue
-        tot += 1
         own = [q for q, others in packets if not any(ofr or ds(omf) for omf, ofr in others)]
+        if not d <= C_B_DIV_MAX:             # DIVERGENT (a FLIP, behind the eye, or > C_B_DIV_MAX px): set aside
+            aside[why or "div"][0] += 1
+            aside[why or "div"][1] += bool(own)
+            continue
+        tot += 1
         hit += bool(own)
         aliased += bool(packets) and not own
     return {"verdict": _verdict(tot, hit <= C_B_MAX * tot), "n": tot, "hit": hit, "aliased": aliased,
-            "rate": hit / tot if tot else math.nan, "bar": C_B_MAX}
+            "rate": hit / tot if tot else math.nan, "bar": C_B_MAX,
+            "set_aside": {k: {"faces": v[0], "hits": v[1]} for k, v in sorted(aside.items())}}
 
 
 def part_da(N, view, *, drop_node: bool = False, identified_plus: int = 0) -> dict:
@@ -1812,30 +1868,52 @@ def summary(parts: dict) -> dict:
     return {k: r["verdict"] for k, r in parts.items()}
 
 
-def look_passes(parts: dict, ctl: dict) -> tuple[bool, list, list]:
-    """A look cast's verdict: every part with a population passes and no control passes -> (ok, failed parts,
-    controls that passed)."""
-    bad = [k for k, r in parts.items() if r["verdict"] == FAIL]
+#: :func:`gate_problems`' word for an instrument with no G5c-p candidate: the cast is n/a, never a pass
+INSTRUMENT_NA = "instrument n/a"
+
+
+def gate_problems(ins: dict) -> list:
+    """THE INSTRUMENT judges the gate itself, so every verdict on a cast stands on it -> what is wrong ([] = it
+    holds): ``instrument`` (the exact share under its pin: the gate went blind), ``instrument.nudge`` (the +1 px
+    control matched more than ``NUDGE_EXACT_MAX``: the tolerance drifted loose), :data:`INSTRUMENT_NA` (no candidate
+    at all: nothing to calibrate on). A drifted instrument only SHRINKS the populations -- every part would still say
+    pass on what is left -- so it is enforced HERE, at every verdict, never left to a printed line."""
+    if ins.get("verdict") == NA:
+        return [INSTRUMENT_NA]
+    out = []
+    if ins.get("verdict") != PASS:
+        out.append("instrument")
+    if ins.get("nudge_verdict") != "fails":
+        out.append("instrument.nudge")
+    return out
+
+
+def look_passes(parts: dict, ctl: dict, *, ins: dict) -> tuple[bool, list, list]:
+    """A look cast's verdict: the instrument holds (:func:`gate_problems`), every part with a population passes and
+    no control passes -> (ok, failed parts -- the instrument's problems first -- controls that passed)."""
+    bad = gate_problems(ins) + [k for k, r in parts.items() if r["verdict"] == FAIL]
     passed = [k for k, r in ctl.items() if r["verdict"] == "PASSES"]
     return not bad and not passed, bad, passed
 
 
-def look_control_verdict(parts: dict) -> tuple[bool, list, list]:
+def look_control_verdict(parts: dict, *, ins: dict) -> tuple[bool, list, list]:
     """LOOK_CONTROL's grey cast -> (as it must be, look parts that did NOT fail, LOOK_CONTROL_PASS parts that did
-    not pass). G5g-grey must fail by its part (a) -- faces written unbound (R5b's placeholders) drawn exactly."""
+    not pass -- the instrument's problems among them: a control judged by a drifted gate proves nothing). G5g-grey
+    must fail by its part (a) -- faces written unbound (R5b's placeholders) drawn exactly."""
     not_failed = [k for k in LOOK_CONTROL_FAIL if parts[k]["verdict"] != FAIL]
     if "G5g-grey" not in not_failed and parts["G5g-grey"].get("a", {}).get("verdict") != FAIL:
         not_failed.append("G5g-grey(a)")
-    not_passed = [k for k in LOOK_CONTROL_PASS if parts[k]["verdict"] != PASS]
+    not_passed = gate_problems(ins) + [k for k in LOOK_CONTROL_PASS if parts[k]["verdict"] != PASS]
     return not not_failed and not not_passed, not_failed, not_passed
 
 
-def grey_expect(parts: dict, effect: int, empty_look: bool) -> tuple[bool, list]:
-    """S1's control on a grey (R5b) cast: every look part FAILS (bind/uv/class n/a only where the look population is
-    empty, G5f / G5f-anim n/a where no look vram face exists, G5d-b n/a until a --no-look sidecar exists), and
-    G5c-b and G5d-a PASS -- G5c-b n/a only where its own population is empty (n/a, never a pass: the run must show
-    it pass on another effect) -> (as it must be, the parts that are not)."""
-    off = []
+def grey_expect(parts: dict, effect: int, empty_look: bool, *, ins: dict) -> tuple[bool, list]:
+    """S1's control on a grey (R5b) cast: the instrument holds (:func:`gate_problems`), every look part FAILS
+    (bind/uv/class n/a only where the look population is empty, G5f / G5f-anim n/a where no look vram face exists,
+    G5d-b n/a until a --no-look sidecar exists), and G5c-b and G5d-a PASS -- G5c-b n/a only where its own population
+    is empty (n/a, never a pass: the run must show it pass on another effect) -> (as it must be, the parts that are
+    not)."""
+    off = gate_problems(ins)
     for k, r in parts.items():
         v = r["verdict"]
         if k in LOOK_CONTROL_PASS:
@@ -1860,7 +1938,10 @@ def run(cap, glb_path, *, sidecar=None, no_look_sidecar=None, mode: str = "look"
     sidecar = Path(sidecar) if sidecar is not None else glb_path.with_name(glb_path.stem + ".view.json")
     N = Native(cap, glb_path, progress=progress)
     W = read_view(N, glb_path, sidecar, no_look_sidecar)
-    out = {"ef": N.effect, "mode": mode, "glb": str(glb_path), "instrument": N.instrument(),
+    ins = N.instrument()
+    gp = gate_problems(ins)
+    out = {"ef": N.effect, "mode": mode, "glb": str(glb_path), "instrument": ins,
+           "gate": {"ok": not gp, "na": gp == [INSTRUMENT_NA], "problems": gp},
            "populations": N.pop, "refused": N.refused, "walk_faults": N.walk.faults,
            "settings": N.settings, "threshold": N.threshold}
     empty_look = not N.look_mfs()
@@ -1869,26 +1950,32 @@ def run(cap, glb_path, *, sidecar=None, no_look_sidecar=None, mode: str = "look"
         prod = products(N, W)
         parts = judge(N, W, prod)
         ctl = controls(N, W, prod)
-        ok, bad, passed = look_passes(parts, ctl)
+        ok, bad, passed = look_passes(parts, ctl, ins=ins)
         out.update(parts=parts, controls=ctl, passed=ok, failed=bad, controls_passed=passed)
+        lists = (bad, passed)
     elif mode == "control":
         parts = judge(N, W, None)
-        ok, nf, np_ = look_control_verdict(parts)
+        ok, nf, np_ = look_control_verdict(parts, ins=ins)
         out.update(parts=parts, passed=ok, not_failed=nf, not_passed=np_)
+        lists = (nf, np_)
     else:
         parts = judge(N, W, None)
-        ok_g, off = grey_expect(parts, N.effect, empty_look)
+        ok_g, off = grey_expect(parts, N.effect, empty_look, ins=ins)
         S = standin(N, W)
         prod = products(N, S)
         fill_standin_sidecar(N, S, prod)
         sparts = judge(N, S, prod)
         ctl = controls(N, S, prod)
-        ok_s, bad, passed = look_passes(sparts, ctl)
+        ok_s, bad, passed = look_passes(sparts, ctl, ins=ins)
         out.update(parts=parts, grey_ok=ok_g, grey_off=off, standin=sparts, standin_ok=ok_s, standin_failed=bad,
                    controls=ctl, controls_passed=passed, replay_s=prod.get("_seconds"),
                    anchor_every=anchor(N, lambda mf: N.stored_mf(mf), every=True),
                    anchor_look=anchor(N, lambda mf: N.stored_mf(mf) if N.kind_of_mf.get(mf) in LOOK_KINDS else None))
         out["passed"] = ok_g and ok_s
+        lists = (off, bad, passed)
+    # the verdict WITHOUT the instrument's own problems: what an n/a instrument leaves (view_gates: n/a, exit 2, where
+    # this holds -- never a pass)
+    out["gate"]["parts_ok"] = not any(x for lst in lists for x in lst if x not in gp)
     out["seconds"] = round(time.time() - t0, 1)
     out["native_s"] = N.seconds
     return out
@@ -1928,6 +2015,7 @@ __all__ = [
     "controls",
     "exact_pairs",
     "fill_standin_sidecar",
+    "gate_problems",
     "judge",
     "packet",
     "products",

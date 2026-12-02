@@ -941,7 +941,9 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
     print(f"   LOOK  ef{ef:03d} ({what}, {r['mode']}; {r['seconds']}s, native {r['native_s']}s)")
     print(f"   instrument    {ins['verdict']:7s} exact {ins['exact']}/{ins['cand']} G5c-p candidates = "
           f"{_pc(ins['share'])} (pin {_pc(ins['pin'])}); control +1 px {_pc(ins['nudge'])} (need <= "
-          f"{_pc(GL.NUDGE_EXACT_MAX)})  {ins['nudge_verdict']}")
+          f"{_pc(GL.NUDGE_EXACT_MAX)})  {ins['nudge_verdict']}  -> the gate "
+          + ("holds" if r["gate"]["ok"] else "n/a (no candidate): this cast is n/a, never a pass" if r["gate"]["na"]
+             else f"DRIFTED ({', '.join(r['gate']['problems'])}): this cast FAILS"))
     print(f"   populations   look {pop['look_face_draws']} / grey {pop['grey_face_draws']} face-draws; faces "
           f"{pop['faces']}")
     for label, parts in (("written", r.get("parts")), ("gate's own", r.get("standin"))):
@@ -956,12 +958,16 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
             if k == "G5g-grey":
                 print(f"                 (a) {v['a']['verdict']} {v['a']['drawn']}/{v['a']['unbound']} unbound faces "
                       f"drawn; (b) {v['b']['verdict']} iff {v['b']['iff']}/{v['b']['faces']}, routes "
-                      f"{v['b']['routes_hit']}/{v['b']['routes']} {v['b']['kinds']}")
+                      f"{v['b']['routes_hit']}/{v['b']['routes']} {v['b']['kinds']} (gate-exact, the fallback's: "
+                      f"{v['b'].get('routes_fallback', 0)})")
             if k == "G5g-dev" and "gate" in v:
                 print(f"                 gate {v['gate']} sidecar {v.get('sidecar')}")
             if k == "G5f":
                 print(f"                 {v.get('judged', 0)} images judged, {v.get('na', 0)} n/a, "
                       f"{v.get('n_missing', 0)} gate-modal bindings without an image {v.get('missing') or ''}")
+            if k == "G5c-b" and v.get("set_aside"):
+                print(f"                 set aside, divergent (C_B_DIV_MAX {GL.C_B_DIV_MAX} px; faces / would-be hits): "
+                      + ", ".join(f"{c} {a['faces']}/{a['hits']}" for c, a in v["set_aside"].items()))
     if r.get("controls"):
         print("   -- controls (each must fail): " + "  ".join(f"{k} {v['verdict']}" for k, v in r["controls"].items()))
 
@@ -974,6 +980,16 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
 #: its required PASS could not fail) -- under the default ``--ef`` and mutation effects the control runs on ef186
 #: (G5c-b 0 / 5,228, S1).
 LOOK_CONTROL = ("G5g-bind/uv/class/colour/grey(a), G5f must FAIL", "G5c-b, G5d-a must PASS")
+
+
+def _look_verdict(r: dict) -> tuple[bool, bool]:
+    """One gate_look record -> (good, n/a). THE INSTRUMENT judges the gate: drifted (under its pin, or its +1 px
+    control matching) the record is NOT good whatever its parts say -- exit 1, loud; with no candidate at all it is
+    n/a (exit 2) where its parts hold, never a pass."""
+    g = r["gate"]
+    if g["na"]:
+        return g["parts_ok"], True
+    return bool(r["passed"]) and g["ok"], False
 
 
 def _look_control(ef: int, p: dict, cap, GL) -> dict | None:
@@ -1050,13 +1066,12 @@ def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
         r = GL.run(cap, glb, mode=mode)
         _look_print(ef, r, GL, what="R5b's grey cast" if mode == "grey" else "the written look cast")
         if mode == "grey":
-            good = r["grey_ok"] and r["standin_ok"]
             print(f"   grey cast: every look part fails (n/a only as the populations allow), G5c-b and G5d-a pass "
                   f"-> {'as it must' if r['grey_ok'] else 'NOT: ' + ', '.join(r['grey_off'])}")
             print(f"   the gate's own cast: every part passes -> {'yes' if not r['standin_failed'] else 'NO: ' + ', '.join(r['standin_failed'])}"
                   f"; controls that PASSED {r['controls_passed'] or 'none'}")
-        else:
-            good = r["passed"]
+        good, na = _look_verdict(r)                   # the instrument enforced: drifted FAILS, none n/a
+        missing |= na
         ok &= good
         rows.append((ef, r))
         look_rows.append((ef, r))
@@ -1190,10 +1205,13 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             if "missing" not in p and _props_version(p["glb"]) == 2:
                 lr = GL.run(r["cap"], p["glb"], mode="look")
                 _look_print(ef, lr, GL)
-                print(f"   LOOK  {'PASS' if lr['passed'] else 'FAIL'}"
+                good_l, na_l = _look_verdict(lr)          # the instrument enforced: drifted FAILS, none n/a
+                print(f"   LOOK  {'n/a' if na_l and good_l else 'PASS' if good_l else 'FAIL'}"
                       + (f" (failed {lr['failed']}, controls that passed {lr['controls_passed']})" if not lr["passed"]
                          else ""))
-                good_b &= lr["passed"]
+                good_b &= good_l
+                na |= na_l
+                p["na"] = na
                 look_rows.append((ef, lr))
                 p["look"] = {"passed": lr["passed"], "parts": GL.summary(lr["parts"])}
             if look_ctl is None:
@@ -1225,7 +1243,9 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             missing = True
             print("G5 LOOK_CONTROL  n/a -- no effect of the run with a grey cast and a non-empty look population ran it")
         else:
-            ok &= look_ctl["passed"]
+            good_lc, na_lc = _look_verdict(look_ctl)                 # the instrument enforced here too
+            ok &= good_lc
+            missing |= na_lc
             print(f"G5 LOOK_CONTROL  on ef{look_ctl['ef']:03d}: "
                   + ("every named look part fails and G5c-b / G5d-a pass (good)" if look_ctl["passed"] else
                      f"NOT AS IT MUST BE: {look_ctl['not_failed']} did not fail, {look_ctl['not_passed']} did not pass"))

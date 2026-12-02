@@ -17,9 +17,11 @@ import functools
 import importlib.util
 import io
 import json
+import math
 import random
 import struct
 import sys
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -79,7 +81,6 @@ def _strip(count: int, r0: float = 600.0, r1: float = 1200.0):
     """A closed strip of ``count`` FT4 quads round a ring, each SHARING its edge with the next (quad k: inner k,
     outer k, inner k + 1, outer k + 1): 2 x count pool vertices for 4 x count corners -- the shape whose FIRST-KEY
     copies (a per-corner uv) reach the corner total exactly (a FULLY SPLIT plain mesh: THE EVIDENCE READING's case)."""
-    import math
     verts = []
     for k in range(count):
         a = 2 * math.pi * k / count
@@ -542,9 +543,9 @@ def test_every_control_fails_on_the_faithful_look_cast(look):
 def test_the_grey_cast_fails_every_look_part_and_passes_g5c_b_and_g5d_a(look):
     N, grey = look["N"], look["grey"]
     parts = GL.judge(N, grey, None)
-    ok, off = GL.grey_expect(parts, N.effect, empty_look=False)
+    ok, off = GL.grey_expect(parts, N.effect, empty_look=False, ins=N.instrument())
     assert ok, (off, _v(parts))
-    good, nf, np_ = GL.look_control_verdict(parts)
+    good, nf, np_ = GL.look_control_verdict(parts, ins=N.instrument())
     assert good, (nf, np_)
     # the populations are native: the grey faces score 0, never n/a
     assert parts["G5g-bind"]["n"] > 0 and parts["G5g-bind"]["hit"] == 0
@@ -572,8 +573,8 @@ def test_an_all_15bpp_native_cast_is_n_a_for_bind_uv_and_class(tmp_path):
     assert parts["G5g-bind"]["verdict"] == parts["G5g-uv"]["verdict"] == parts["G5g-class"]["verdict"] == GL.NA
     # G2 is written no-cull: G5c-b's population (single-sided faces shown back) is EMPTY -- n/a, never a pass (ef429)
     assert parts["G5c-b"]["n"] == 0 and parts["G5c-b"]["verdict"] == GL.NA
-    assert GL.grey_expect(parts, N.effect, empty_look=True)[0]
-    assert not GL.look_control_verdict(parts)[0]                        # ... so LOOK_CONTROL cannot run here
+    assert GL.grey_expect(parts, N.effect, empty_look=True, ins=N.instrument())[0]
+    assert not GL.look_control_verdict(parts, ins=N.instrument())[0]    # ... so LOOK_CONTROL cannot run here
     S = GL.standin(N, grey)
     sp = GL.judge(N, S, None)
     assert sp["G5g-bind"]["verdict"] == GL.NA and sp["G5g-grey"]["verdict"] == GL.PASS
@@ -590,12 +591,14 @@ def test_g5c_b_on_an_empty_population_is_n_a_never_a_pass(look):
     assert r["n"] == 0 and r["verdict"] == GL.NA
     grey = GL.judge(look["N"], look["grey"], None)
     assert grey["G5c-b"]["verdict"] == GL.PASS and grey["G5c-b"]["n"] > 0
-    assert GL.grey_expect(dict(grey, **{"G5c-b": r}), N.effect, empty_look=False)[0]
+    ins = N.instrument()
+    assert GL.grey_expect(dict(grey, **{"G5c-b": r}), N.effect, empty_look=False, ins=ins)[0]
     failed = dict(grey["G5c-b"], verdict=GL.FAIL)
-    assert GL.grey_expect(dict(grey, **{"G5c-b": failed}), N.effect, empty_look=False)[1] == ["G5c-b"]
+    assert GL.grey_expect(dict(grey, **{"G5c-b": failed}), N.effect, empty_look=False, ins=ins)[1] == ["G5c-b"]
     na_but_populated = dict(grey["G5c-b"], verdict=GL.NA)
-    assert "G5c-b" in GL.grey_expect(dict(grey, **{"G5c-b": na_but_populated}), N.effect, empty_look=False)[1]
-    good, _nf, not_passed = GL.look_control_verdict(dict(grey, **{"G5c-b": r}))
+    assert "G5c-b" in GL.grey_expect(dict(grey, **{"G5c-b": na_but_populated}), N.effect, empty_look=False,
+                                      ins=ins)[1]
+    good, _nf, not_passed = GL.look_control_verdict(dict(grey, **{"G5c-b": r}), ins=ins)
     assert not good and not_passed == ["G5c-b"]
 
 
@@ -714,6 +717,243 @@ def test_a_15bpp_prim_drawn_into_the_first_target_routes_image_as_raster_renders
         ["IMAGE", "GENERATED", "BLUR", "BLUR"]
 
 
+# ================================================================ the natives PINNED to the world's own answer
+# THE GATE'S OWN CAST is built from the gate's natives, so a symmetric error on the native side (a uv read (v, u), a
+# CLUT read a row off, an own class from the walk state) would pass on it by construction. These pin the gate's reads
+# to what :func:`_world` built -- its numbers, never the gate's.
+def _packet_reads(M) -> list:
+    """``M.packet`` on hand-built bodies in this file's own layout -> one tuple per body (None for no polygon): an
+    FT4 semi + raw on an 8bpp page with abr 1, a GT4 on a 15bpp page, an untextured G4, a blur quad, a short body."""
+    def word(*rgb):
+        return rgb[0] | rgb[1] << 8 | rgb[2] << 16
+    ft4 = struct.pack("<9I", 0x2F << 24 | word(10, 20, 30), 0x00050004, 1 | 2 << 8 | 0x7801 << 16, 0x00070006,
+                      3 | 4 << 8 | 0x00A5 << 16, 0x00090008, 5 | 6 << 8, 0x000B000A, 7 | 8 << 8)
+    gt4 = struct.pack("<12I", 0x3C << 24 | word(1, 2, 3), 0x00050004, 9 | 10 << 8 | 0x7840 << 16, word(4, 5, 6),
+                      0x00070006, 11 | 12 << 8 | 0x010A << 16, word(7, 8, 9), 0x00090008, 13 | 14 << 8,
+                      word(10, 11, 12), 0x000B000A, 15 | 16 << 8)
+    g4 = struct.pack("<8I", 0x38 << 24 | word(21, 22, 23), 0x00050004, word(24, 25, 26), 0x00070006,
+                     word(27, 28, 29), 0x00090008, word(30, 31, 32), 0x000B000A)
+    blur = struct.pack("<9I", 0x44 << 24, *([0] * 8))
+    out = []
+    for body in (ft4, gt4, g4, blur, b"\x00\x00"):
+        p = M.packet(body)
+        out.append(None if p is None else (p.code, p.n, p.textured, p.gouraud, p.semi, p.raw, p.tpage, p.clut,
+                                           p.depth, p.binding, p.uv, p.colours))
+    return out
+
+
+#: what those bodies hold: uv = xy + 1 (u the low byte), CLUT the first uv word's high half, tpage the second's, the
+#: binding (tpage & 0x19F -- the abr bits outside it -- and the CLUT, 0 at 15bpp), colour = word 0 (flat) or xy - 1
+PACKETS = [
+    (0x2F, 4, True, False, True, True, 0xA5, 0x7801, 1, (0x85, 0x7801), ((1, 2), (3, 4), (5, 6), (7, 8)),
+     ((10, 20, 30),) * 4),
+    (0x3C, 4, True, True, False, False, 0x10A, 0x7840, 2, (0x10A, 0), ((9, 10), (11, 12), (13, 14), (15, 16)),
+     ((1, 2, 3), (4, 5, 6), (7, 8, 9), (10, 11, 12))),
+    (0x38, 4, False, True, False, False, 0, 0, -1, "none", (), ((21, 22, 23), (24, 25, 26), (27, 28, 29),
+                                                               (30, 31, 32))),
+    None, None]
+
+
+def test_packet_reads_the_gates_own_layout():
+    assert _packet_reads(GL) == PACKETS
+
+
+def _geom_of(N) -> dict:
+    """GEOM base -> its index in :func:`_world` (G0 8 faces, G1 6, G2 4)."""
+    return {mm.geom.base: {8: 0, 6: 1, 4: 2}[len(mm.geom.faces)] for mm in N.mm_of.values()}
+
+
+def _gate_natives(N) -> dict:
+    """The gate's own per-face reads: (GEOM, face) -> (modal binding, modal uv, stored colour per corner)."""
+    gi = _geom_of(N)
+    return {(gi[b], fid): (m["binding"], m["uv"], N.stored(b, fid)) for (b, _e, fid), m in N.modal.items()}
+
+
+def _want_natives() -> dict:
+    """THE WORLD'S OWN ANSWER (:func:`_world`, never the gate): every face the cams show -- G0's even faces (the odd
+    ones turned away and culled), on TP4 (abr bits outside the binding) with CLUT_B on face 6 and CLUT_A else, uv
+    ``_uv(k)``; G1's six untextured; G2's four on TP15 (15bpp: no CLUT), uv ``_uv(k)[:3]`` -- and each face's stored
+    colour (:func:`_colour`: a flat face's one colour at every corner, G1's gouraud pool per corner)."""
+    out = {}
+    for k in (0, 2, 4, 6):
+        out[(0, k)] = ((TP4 & 0x19F, CLUT_B if k in (6, 7) else CLUT_A), _uv(k), (_colour(0, k),) * 4)
+    for k in range(6):
+        out[(1, k)] = ("none", None, tuple(_colour(1, k, j) for j in range(4)))
+    for k in range(4):
+        out[(2, k)] = ((TP15 & 0x19F, 0), _uv(k)[:3], (_colour(2, k),) * 3)
+    return out
+
+
+def _gate_own(N) -> Counter:
+    """The Walk's OWN class per (GEOM, face) over the instrument's face-draws -> Counter of (GEOM, face, own class)."""
+    gi = _geom_of(N)
+    out = Counter()
+    for mf, S in zip(N.fd_mf, N.fd_S):
+        b, _e, fid = N.fkey(mf)
+        for p in S:
+            out[(gi[b], fid, N.walk.own.get(p))] += 1
+    return out
+
+
+def _want_own() -> Counter:
+    """Each face-draw's OWN class from how the world drew it: G0 faces 0 / 2 their tpage's abr (0 -> ADD 63, 1 -> ADD
+    127, whatever the DR_TPAGE walk state), 4 / 6 opaque; G1 untextured semi at the walk state's abr 1 (ADD 127) but
+    face 0 on rows 3 and 4 (abr 2: SUB 127); G2 opaque. Rows 1-10, one face-draw each."""
+    rows = ROWS - 2
+    out = Counter({(0, 0, (True, "ADD", 63)): rows, (0, 2, (True, "ADD", 127)): rows,
+                   (0, 4, (True, "OPA", 128)): rows, (0, 6, (True, "OPA", 128)): rows,
+                   (1, 0, (False, "ADD", 127)): rows - 2, (1, 0, (False, "SUB", 127)): 2})
+    for k in range(1, 6):
+        out[(1, k, (False, "ADD", 127))] = rows
+    for k in range(4):
+        out[(2, k, (True, "OPA", 128))] = rows
+    return out
+
+
+def test_the_gates_natives_are_the_worlds(look):
+    """The gate's modal binding, uv and stored colour per face, and each face-draw's OWN class, equal what the world
+    built -- so THE GATE'S OWN CAST cannot hide a native read that is wrong both ways."""
+    N = look["N"]
+    assert _gate_natives(N) == _want_natives()
+    assert _gate_own(N) == _want_own()
+
+
+def _anim(M, N, view, prod) -> dict:
+    return {im.binding: M.anim_numbers(N, im, prod[name], view) for name, im in view.images.items()}
+
+
+def _want_anim() -> dict:
+    """G5f-anim's gate numbers from the world: frames are rows + 1, rows 1-10 drawn, every image framed on row 1 (its
+    first key, before the row-2 patch). CLUT_A's image is worn by G0 faces 0 / 2 / 4 (30 face-draws); the patch on row
+    2 rewrites face 0's uv box alone -- 1 change, 2 versions, and face 0's 9 later face-draws no longer the image
+    (frozen 9). CLUT_B's (face 6, 10 face-draws) never changes."""
+    rows = ROWS - 2
+    span = [2, rows + 1]
+    return {(TP4, CLUT_A): {"gate_span": span, "changes": 1, "versions": 2, "fd": 3 * rows, "frozen": rows - 1},
+            (TP4, CLUT_B): {"gate_span": span, "changes": 0, "versions": 1, "fd": rows, "frozen": 0}}
+
+
+def test_g5f_anims_gate_numbers_are_the_worlds(look):
+    assert _anim(GL, look["N2"], look["W"], look["prod"]) == _want_anim()
+
+
+def _anim_off(M, N, view, prod) -> dict:
+    """G5f-anim with the sidecar's versions, frozen or changes off by one -> each verdict (each must FAIL)."""
+    out = {}
+    name = next(n for n, im in view.images.items() if im.binding == (TP4, CLUT_A))
+    for key in ("versions", "frozen", "changes"):
+        lk = json.loads(json.dumps(view.look))
+        lk["images"][name][key] += 1 if key != "frozen" else -lk["images"][name][key]
+        out[key] = M.part_anim(N, replace(view, props=dict(view.props, look=lk)), prod)["verdict"]
+    return out
+
+
+def test_g5f_anim_fails_a_sidecar_whose_versions_frozen_or_changes_are_off(look):
+    assert _anim_off(GL, look["N2"], look["W"], look["prod"]) == {"versions": GL.FAIL, "frozen": GL.FAIL,
+                                                                  "changes": GL.FAIL}
+
+
+def _corner_colours(M, look) -> list:
+    """G5g-colour with ONE corner of a gouraud face's COLOR_0 one byte off, each corner in turn -> the verdicts."""
+    N, W = look["N2"], look["W"]
+    mf = next(mf for mf in N.look_mfs(("none",)))
+    out = []
+    for j in range(N.corners(mf)):
+        v = GL._with_faces(W, lambda f, wf, j=j: replace(wf, col=tuple(((c[0] + 1,) + tuple(c[1:])) if i == j else c
+                                                                       for i, c in enumerate(wf.col)))
+                           if f == mf else wf)
+        out.append(M.part_colour(N, v)["verdict"])
+    return out
+
+
+def test_g5g_colour_compares_every_corner(look):
+    assert _corner_colours(GL, look) == [GL.FAIL] * 4
+
+
+# ================================================================ THE INSTRUMENT judges the gate: every verdict takes it
+def test_the_instrument_under_its_pin_fails_every_verdict(look, monkeypatch):
+    """The exact share under its pin (G1 2.0: pin 1.99, out of reach): every mode's cast FAILS -- the look cast, the
+    LOOK_CONTROL grey cast and S1's grey + own cast -- however its parts read, and view_gates counts it a failure
+    (exit 1), never n/a. A drifted instrument only shrinks the populations, so nothing else would notice."""
+    VG = _view_gates()
+    cap = look["N2"].cap
+    monkeypatch.setitem(GL.INSTRUMENT_G1, cap.effect, 2.0)
+    side = look["path"].with_name(look["path"].stem + ".view.json")
+    runs = {"look": GL.run(cap, look["path"], sidecar=side, no_look_sidecar=look["grey_side"], mode="look"),
+            "control": GL.run(cap, look["grey_glb"], mode="control"),
+            "grey": GL.run(cap, look["grey_glb"], mode="grey")}
+    for mode, r in runs.items():
+        assert r["instrument"]["verdict"] == GL.FAIL and r["instrument"]["share"] == 1.0, mode
+        assert r["gate"] == {"ok": False, "na": False, "problems": ["instrument"], "parts_ok": True}, (mode, r["gate"])
+        assert r["passed"] is False and VG._look_verdict(r) == (False, False), mode
+    assert runs["look"]["failed"] == ["instrument"] and runs["control"]["not_passed"] == ["instrument"]
+    assert runs["grey"]["grey_off"] == ["instrument"] and runs["grey"]["standin_failed"] == ["instrument"]
+
+
+def test_a_loose_tolerance_fails_the_gate_by_its_nudge(look, monkeypatch):
+    """EXACT_TOL 1: the share still 100%, but the +1 px control now matches -- the gate drifted, LOOK_CONTROL fails."""
+    monkeypatch.setattr(GL, "EXACT_TOL", 1)
+    r = GL.run(look["N2"].cap, look["grey_glb"], mode="control")
+    assert r["instrument"]["verdict"] == GL.PASS and r["instrument"]["nudge_verdict"] == "PASSES"
+    assert r["gate"]["problems"] == ["instrument.nudge"] and not r["passed"] and "instrument.nudge" in r["not_passed"]
+
+
+def test_an_instrument_without_a_candidate_leaves_the_cast_n_a(look, monkeypatch):
+    """No G5c-p candidate (``INFORMATIVE`` out of reach): the instrument n/a, the cast n/a -- never a pass (view_gates:
+    n/a, exit 2, where its parts hold)."""
+    VG = _view_gates()
+    monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)
+    side = look["path"].with_name(look["path"].stem + ".view.json")
+    r = GL.run(look["N2"].cap, look["path"], sidecar=side, no_look_sidecar=look["grey_side"], mode="look")
+    assert r["instrument"]["verdict"] == GL.NA and r["gate"]["na"] and r["gate"]["problems"] == [GL.INSTRUMENT_NA]
+    assert r["passed"] is False and GL.INSTRUMENT_NA in r["failed"]
+    assert VG._look_verdict(r) == (r["gate"]["parts_ok"], True)
+    assert GL.gate_problems({"verdict": GL.PASS, "nudge_verdict": "fails"}) == []
+
+
+# ================================================================ G5g-grey (b): a fallback face's routes
+def test_g5g_grey_b_checks_a_fallback_faces_gate_exact_routes(look, monkeypatch):
+    """No face a G5c-p candidate: every 15bpp face is 15bpp-native through THE GATE-EXACT FALLBACK, and its gate-exact
+    face-draws' routes are checked against its written route -- G2's 40 GENERATED; written BLUR, (b) fails (read
+    from the instrument's face-draws alone it would check none and pass on the iff)."""
+    monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)
+    path = look["path"]
+    N = GL.Native(look["N2"].cap, path)
+    assert not N.g
+    W = GL.read_view(N, path, path.with_name(path.stem + ".view.json"), look["grey_side"])
+    b = GL.part_grey(N, W)["b"]
+    rows = ROWS - 2
+    assert b["verdict"] == GL.PASS and b["routes"] == b["routes_fallback"] == b["routes_hit"] == 4 * rows
+    assert b["kinds"] == {"GENERATED": 4 * rows}
+    v = GL._with_faces(W, lambda mf, wf: replace(wf, route="BLUR") if wf.kind == "15bpp" else wf)
+    assert GL.part_grey(N, v)["b"]["verdict"] == GL.FAIL
+
+
+# ================================================================ G5c-b: the divergent faces set aside, reported
+def _cb_with_a_flip(M, look) -> tuple:
+    """G5c-b with a FLIP back face the game drew exactly (no other written face explains its packet) inserted ->
+    (its result, the result without it)."""
+    N, W = look["N2"], look["W"]
+    base = M.part_cb(N, W)
+    mf, nki, _p, _d, _w = next(b for b in N.back if W.faces[b[0]].ds is False and not b[4])
+    N.back.insert(0, (mf, nki, ((10 ** 9, ()),), math.inf, "flip"))
+    try:
+        return M.part_cb(N, W), base
+    finally:
+        N.back.pop(0)
+
+
+def test_g5c_b_sets_a_flip_aside_and_reports_it(look, monkeypatch):
+    """A FLIP (the integer winding turned: front to the game) is no back face the writer wound wrong: set aside, its
+    would-be hit reported, never scored. With the filter off (``C_B_DIV_MAX`` inf) it would count as a hit."""
+    r, base = _cb_with_a_flip(GL, look)
+    assert base["set_aside"] == {} and base["n"] > 0
+    assert (r["n"], r["hit"]) == (base["n"], base["hit"]) and r["set_aside"] == {"flip": {"faces": 1, "hits": 1}}
+    monkeypatch.setattr(GL, "C_B_DIV_MAX", math.inf)
+    r, base = _cb_with_a_flip(GL, look)
+    assert (r["n"], r["hit"]) == (base["n"] + 1, base["hit"] + 1)
+
+
 # ================================================================ the anchor: the face-draw's FIRST packet
 def test_the_anchor_reads_each_face_draws_first_packet():
     """Two face-draws on one node-key, both faces written W: the first's packets (capture order) are W then W / 2, the
@@ -791,8 +1031,8 @@ def test_g5c_b_sees_a_culled_face_the_game_drew_and_sets_aside_a_coincident_no_c
     f = GL.part_cb(N, W, flip=True)
     assert f["verdict"] == GL.FAIL and f["hit"] > 0                     # no-cull back faces drew, now single-sided
     # a back face whose packet another written face explains (no-cull there) is an ALIAS, never a hit
-    mf, nki, _packets = next(b for b in N.back if W.faces[b[0]].ds is False)
-    N.back.insert(0, (mf, nki, ((10 ** 9, ((("x", 0), False),)),)))
+    mf, nki, _packets, _d, _why = next(b for b in N.back if W.faces[b[0]].ds is False)
+    N.back.insert(0, (mf, nki, ((10 ** 9, ((("x", 0), False),)),), 0.0, ""))
     try:
         W2 = GL._with_faces(W, lambda m, wf: wf)
         W2.faces[("x", 0)] = GL.WFace("none", ds=True)
@@ -1035,6 +1275,28 @@ MUTANTS = {
                          '    return {"verdict": PASS if hit <= C_B_MAX * tot else FAIL, "n": tot'),
     "grey_a_instrument": ("    drawn = sum(1 for mf in unb if seen.get(mf, 0))\n",
                           '    drawn = sum(1 for mf in unb if N.g.get(mf, {}).get("n", 0))\n'),
+    # the second review's survivors (symmetric native errors THE GATE'S OWN CAST hid, and the instrument unenforced),
+    # each now caught by a pin to the world's own numbers
+    "uv_swap": ("        uv = tuple((w[i] & 0xFF, (w[i] >> 8) & 0xFF) for i in uvw)",
+                "        uv = tuple(((w[i] >> 8) & 0xFF, w[i] & 0xFF) for i in uvw)"),
+    "colour_first_corner": ("        ok = got is not None and got == want\n",
+                            "        ok = got is not None and got[:1] == want[:1]\n"),
+    "frozen_zero": ("            frozen += dg is None or ref is None or dg != _digest(ref[b[0]:b[1] + 1, b[2]:b[3] + 1])",
+                    "            frozen += 0"),
+    "changes_zero": ("    changes = sum(1 for a, b in itertools.pairwise(dg) if a != b)", "    changes = 0"),
+    "anim_versions_unchecked": (
+        '        ok = (covers and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]',
+        '        ok = (covers and e.get("changes") == a["changes"]'),
+    "own_abr_textured_walk": ("                        abr = (pk.tpage >> 5) & 3 if pk is not None else 0",
+                              "                        abr = keys.cur_abr"),
+    "instrument_unenforced": ('    if ins.get("verdict") != PASS:\n        out.append("instrument")\n',
+                              '    if False:\n        out.append("instrument")\n'),
+    "control_ignores_instrument": (
+        "    not_passed = gate_problems(ins) + [k for k in LOOK_CONTROL_PASS if parts[k][\"verdict\"] != PASS]",
+        "    not_passed = [k for k in LOOK_CONTROL_PASS if parts[k][\"verdict\"] != PASS]"),
+    "grey_b_routes_instrument_only": ("        for kinds, n in N.face_routes(mf, view).items():",
+                                      '        for kinds, n in (N.g[mf]["route"].items() if mf in N.g else ()):'),
+    "cb_div_unfiltered": ("        if not d <= C_B_DIV_MAX:", "        if False:"),
 }
 
 
@@ -1126,11 +1388,46 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
         finally:
             N.cap.vram_sha = saved
         return
+    if kind == "uv_swap":
+        assert _packet_reads(M) != PACKETS                               # the uv read (v, u)
+        assert _gate_natives(M.Native(look["N"].cap, look["grey_glb"])) != _want_natives()
+        return
+    if kind == "colour_first_corner":
+        assert _corner_colours(M, look) != [M.FAIL] * 4                  # a later corner's colour no longer read
+        return
+    if kind in ("frozen_zero", "changes_zero", "anim_versions_unchecked"):
+        N, v, prod = _judged(M, look)
+        if kind == "anim_versions_unchecked":
+            assert _anim_off(M, N, v, prod)["versions"] == M.PASS
+        else:
+            assert _anim(M, N, v, prod) != _want_anim()
+        return
+    if kind == "own_abr_textured_walk":
+        assert _gate_own(M.Native(look["N"].cap, look["grey_glb"])) != _want_own()
+        return
+    if kind in ("instrument_unenforced", "control_ignores_instrument"):
+        cap = look["N2"].cap
+        monkeypatch.setitem(M.INSTRUMENT_G1, cap.effect, 2.0)
+        r = M.run(cap, look["grey_glb"], mode="control")
+        assert r["instrument"]["verdict"] == M.FAIL and r["passed"] is True  # LOOK_CONTROL holds on a blind gate
+        return
+    if kind == "grey_b_routes_instrument_only":
+        monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)
+        path = look["path"]
+        NM = M.Native(look["N2"].cap, path)
+        W2 = GL.read_view(NM, path, path.with_name(path.stem + ".view.json"), look["grey_side"])
+        v = GL._with_faces(W2, lambda mf, wf: replace(wf, route="BLUR") if wf.kind == "15bpp" else wf)
+        assert M.part_grey(NM, v)["b"]["verdict"] == M.PASS               # no fallback route read
+        return
+    if kind == "cb_div_unfiltered":
+        r, base = _cb_with_a_flip(M, look)
+        assert r["hit"] == base["hit"] + 1                                # the FLIP scored as a hit
+        return
     if kind == "population_written_kind":
         N, v, _ = _judged(M, look, grey=True)
         parts = M.judge(N, v, None)
         assert parts["G5g-bind"]["verdict"] == M.NA                     # the grey cast's look faces left out: n/a
-        assert not M.look_control_verdict(parts)[0]                     # ... so LOOK_CONTROL no longer holds
+        assert not M.look_control_verdict(parts, ins=N.instrument())[0]  # ... so LOOK_CONTROL no longer holds
         return
     N, v, prod = _judged(M, look)
     if kind in ("g5f_codec",):
