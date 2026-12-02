@@ -26,16 +26,31 @@ i.e. the bake and the block's own VRAM placement cancel, and a **pre-bake** ``ra
 cancellation, so a package whose block placement ever stops matching its V-offset is caught by the
 bounds check instead of silently sampling the wrong rows.
 
+THE PROP PAGE (the viewing export's R5c, :func:`vram_page_rgba`) is a second, separate decode: a summon
+cast's PROPS sample the run's whole VRAM the way Memoria's texture cache does, not one id-4 block. It keeps
+two Memoria laws the creature path does not:
+
+* THE PAGE IMAGE -- one 256x256 texel page per (tpage, CLUT) binding, read with Memoria's FLAT halfword
+  addressing ``(TY + y) * 1024 + TX + x`` (``PSXTexture.CreateBufferColor32``), so an 8bpp page at TX 960
+  spills into the next VRAM line instead of wrapping, and a page or a used CLUT entry past VRAM's end is
+  :class:`TextureError` (Memoria's ``IndexOutOfRange``). The CLUT word is read as Memoria's texture key
+  reads it: ``x = (clut & 0x3F) * 16``, ``y = (clut >> 6) & 0x1FF`` (the key ORs its has-texture flag into
+  bit 15, so that bit never moves the palette).
+* THE MEMORIA CODEC -- a texel is each 5-bit channel ``<< 3`` (white reads 248) and alpha 0 ONLY for the
+  halfword ``0x0000`` (``PSXTexture.ConvertABGR16toABGR32``; the form of :func:`direct15_split`). The
+  creature keeps :func:`bgr555_rgba`'s ``* 255 // 31`` display scale, which differs from it by up to 7/255.
+
 Provenance: committable CODE. It reads a caller-supplied local blob (a stock ``ef###.bytes`` from the
-user's OWN install), embeds no game bytes and writes nothing -- the only writer is ``summons/export.py``,
-behind :func:`~ff9mapkit.summons.export.assert_local_only`. Decoded pixels are Square-Enix content and may
-only reach a LOCAL-ONLY output.
+user's OWN install, or the VRAM a capture of the user's own run replays to), embeds no game bytes and
+writes nothing -- the only writers are ``summons/export.py``, behind
+:func:`~ff9mapkit.summons.export.assert_local_only`, and the viewing export's local cast. Decoded pixels
+are Square-Enix content and may only reach a LOCAL-ONLY output.
 """
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 __all__ = [
     "TextureError", "PAGE_W", "PAGE_H", "PAGE_BYTES", "PALETTE_LEN", "CLUT_ROW_BYTES",
@@ -44,6 +59,7 @@ __all__ = [
     "PartTexture", "tpage_mode", "tpage_origin", "clut_row", "clut_entry0", "bgr555_rgba",
     "page_row", "uv_texcoord", "part_textures", "texture_check", "read_palette",
     "decode_page_rgba", "decode_pages",
+    "VRAM_W", "VRAM_H", "VRAM_BYTES", "PROP_PAGE", "memoria_rgba", "vram_page_rgba",
 ]
 
 # --- the 8bpp page geometry (one 0x4000 block == 64 VRAM halfwords x 128 lines == 128x128 texels) ---------
@@ -308,3 +324,85 @@ def summary(blob: bytes, mp) -> str:
     for r in chk["reasons"]:
         lines.append(f"    ! {r}")
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- the prop page (viewing R5c)
+VRAM_W = 1024                       # halfwords per VRAM line
+VRAM_H = 512                        # VRAM lines
+VRAM_BYTES = VRAM_W * VRAM_H * 2    # one whole VRAM, the size of ``sfxhost.core.Vram.mem``
+PROP_PAGE = 256                     # a Memoria texture-cache page is 256x256 texels at every depth
+
+_LO_NIBBLE = bytes(i & 0x0F for i in range(256))
+_HI_NIBBLE = bytes(i >> 4 for i in range(256))
+
+
+def memoria_rgba(word: int) -> Tuple[int, int, int, int]:
+    """One 16-bit VRAM colour word -> ``(r, g, b, a)`` as Memoria's texture cache decodes it
+    (``PSXTexture.ConvertABGR16toABGR32``): each 5-bit channel ``<< 3`` and alpha 0 ONLY for ``0x0000``.
+
+    So white (``0x7FFF``) reads 248, not :func:`bgr555_rgba`'s 255, and ``0x8000`` (STP set, RGB 0) is an
+    opaque black texel, not a hole. A value outside one halfword is a caller error (ValueError)."""
+    if not 0 <= word <= 0xFFFF:
+        raise ValueError("a VRAM colour word is one 16-bit halfword; got %r" % (word,))
+    return ((word & 0x1F) << 3, ((word >> 5) & 0x1F) << 3, ((word >> 10) & 0x1F) << 3,
+            255 if word else 0)
+
+
+def vram_page_rgba(vram: bytes, tpage: int, clut: int) -> bytes:
+    """The 256x256 RGBA page Memoria's texture cache makes for ``(tpage, clut)`` from a whole VRAM ->
+    ``256 * 256 * 4`` bytes, row-major, row 0 = VRAM line TY (glTF's v runs down: no flip).
+
+    THE PAGE IMAGE and THE MEMORIA CODEC (module docstring): the page origin is the tpage's own
+    ``TX = (tpage & 0xF) * 64``, ``TY = ((tpage >> 4) & 1) * 256``, its depth ``(tpage >> 7) & 3`` (the abr
+    bits 5-6 and every bit past 8 are not part of Memoria's texture key and are ignored). Texel ``(u, v)``
+    reads halfword ``(TY + v) * 1024 + TX + u // n`` FLAT -- ``n`` 4 at 4bpp (nibbles low first), 2 at 8bpp
+    (low byte first) -- and its colour word is CLUT entry ``index`` at ``(clut >> 6 & 0x1FF) * 1024 +
+    (clut & 0x3F) * 16 + index``, flat too.
+
+    ``vram`` is the run's whole VRAM (``1024 * 512`` little-endian halfwords; ``bytes``, ``bytearray`` or a
+    buffer -- ``sfxhost.core.Vram.mem`` as ``summons.view.vram.replay`` hands it over). Raises
+    :class:`TextureError` where Memoria's decode would throw IndexOutOfRange: a page whose texels run past
+    VRAM's end (an 8bpp page at TX 960, TY 256), or a texel whose CLUT entry does (only the entries the page
+    USES are read, as Memoria reads them). Raises ValueError on a contract the caller broke: a VRAM of the
+    wrong size, a tpage or CLUT outside one halfword, or a depth of 2 (15bpp direct) or 3 (reserved) -- no
+    15bpp image is ever written; a 15bpp face is a grey placeholder named by its route."""
+    if not 0 <= tpage <= 0xFFFF or not 0 <= clut <= 0xFFFF:
+        raise ValueError("tpage %r / clut %r: each is one 16-bit halfword" % (tpage, clut))
+    depth = (tpage >> 7) & 3
+    if depth not in (0, 1):
+        raise ValueError("tpage %#06x is depth %d (%s): a prop page image is 4bpp or 8bpp only -- a 15bpp "
+                         "face is a grey placeholder named by its route, never decoded"
+                         % (tpage, depth, "15bpp direct" if depth == 2 else "reserved"))
+    mem = memoryview(vram).cast("B")
+    if mem.nbytes != VRAM_BYTES:
+        raise ValueError("a VRAM is %d bytes (%dx%d halfwords); got %d" % (VRAM_BYTES, VRAM_W, VRAM_H,
+                                                                          mem.nbytes))
+    tx, ty = (tpage & 0x0F) * 64, ((tpage >> 4) & 1) * PROP_PAGE
+    per = 4 if depth == 0 else 2                              # texels per halfword
+    row_hw = PROP_PAGE // per
+    last = (ty + PROP_PAGE - 1) * VRAM_W + tx + row_hw        # one past the page's last halfword
+    if last > VRAM_W * VRAM_H:
+        raise TextureError("IndexOutOfRange: the %dbpp page at VRAM (%d, %d) reads halfword %d, past VRAM's "
+                           "end (%d)" % (4 * (depth + 1), tx, ty, last - 1, VRAM_W * VRAM_H))
+    raw = b"".join(mem[2 * ((ty + v) * VRAM_W + tx):2 * ((ty + v) * VRAM_W + tx + row_hw)]
+                   for v in range(PROP_PAGE))
+    if depth == 0:
+        idx = bytearray(PROP_PAGE * PROP_PAGE)
+        idx[0::2] = raw.translate(_LO_NIBBLE)
+        idx[1::2] = raw.translate(_HI_NIBBLE)
+        idx = bytes(idx)
+        entries = 16
+    else:
+        idx = raw
+        entries = 256
+    base = ((clut >> 6) & 0x1FF) * VRAM_W + (clut & 0x3F) * 16
+    have = max(0, min(entries, VRAM_W * VRAM_H - base))
+    if have < entries and max(idx) >= have:
+        raise TextureError("IndexOutOfRange: CLUT %#06x (VRAM %d, %d) entry %d lies past VRAM's end"
+                           % (clut, (clut & 0x3F) * 16, (clut >> 6) & 0x1FF, max(idx)))
+    words = struct.unpack_from("<%dH" % have, mem, 2 * base) if have else ()
+    rgba = [memoria_rgba(w) for w in words] + [(0, 0, 0, 0)] * (256 - have)
+    out = bytearray(PROP_PAGE * PROP_PAGE * 4)
+    for ch in range(4):
+        out[ch::4] = idx.translate(bytes(c[ch] for c in rgba))
+    return bytes(out)
