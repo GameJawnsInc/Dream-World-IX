@@ -2814,7 +2814,8 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
 
 
 def _cmd_summon_view(args: argparse.Namespace) -> int:
-    """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb.
+    """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb -- the camera,
+    the creature and (unless --no-props) the props, with one props line after the export.
     VIEWING ONLY and LOCAL-ONLY (studies/summon-viewing-export/PLAN.md; summons/view/cast.py)."""
     from pathlib import Path
 
@@ -2828,6 +2829,9 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else None
     cap_path = Path(args.capture) if getattr(args, "capture", None) else None
     game = getattr(args, "game", None)                     # export: an install named is still kept out of
+    # the props are recorded and written unless --no-props; whether the plugin build CAN record them stays
+    # capture_effect's decision alone (cast.props_pinned: it downgrades, with a note) -- never re-decided here
+    props = not getattr(args, "no_props", False)
     try:
         if action in ("capture", "make"):
             if args.ef is None:
@@ -2845,12 +2849,13 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
                 source = str(args.from_file)
             cap_path, cap, reused = cast.capture_effect(
                 args.ef, game=game, out=out, container=container, container_source=source, roll=args.roll,
-                caster=args.caster, timeout=args.timeout, reuse=not args.recapture, progress=say)
+                caster=args.caster, timeout=args.timeout, reuse=not args.recapture, props=props, progress=say)
             run = cap.manifest["run"]
             chk = cap.manifest["self_checks"]["f13_next_row"]
             print("captured ef%03d -> %s (%s)" % (cap.effect, cap_path, "reused" if reused else "new"))
-            print("  %s frames, primitives on frames %s, camera self-check %d/%d"
-                  % (run.get("frames"), run.get("prim_frames"), chk["agree"], chk["of"]))
+            print("  %s frames, primitives on frames %s, camera self-check %d/%d; props %s"
+                  % (run.get("frames"), run.get("prim_frames"), chk["agree"], chk["of"],
+                     "recorded" if cast.has_props(cap) else "not recorded" + ("" if props else " (--no-props)")))
             if action == "capture":
                 return 0
             out = out or cap_path.parent
@@ -2866,8 +2871,8 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
                 print("no capture at %s -- make one first: ff9mapkit summon-view capture --ef N" % cap_path,
                       file=sys.stderr)
                 return 2
-        say("writing the cast .glb")
-        res = cast.export_cast(cap_path, out=out, game=game)
+        say("writing the cast .glb" + (" (placing the props)" if props else ""))
+        res = cast.export_cast(cap_path, out=out, game=game, props=props)
     except stage.HostRefused as e:
         print("summon-view refused: %s" % e, file=sys.stderr)
         return 2
@@ -2885,6 +2890,16 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
         print("  creature: %d bones, %d meshes, drawn on %d frames%s"
               % (cre["bones"], cre["meshes"], cre["drawn_frames"],
                  "; %d mesh(es) hidden on some frames" % len(res["mesh_visibility"]) if res["mesh_visibility"] else ""))
+    pr = res.get("props")                                  # export_cast's summary of what it wrote, or None
+    if pr:
+        print("  props: %d node(s) of %d GEOM famil(ies) showing %d draw(s); identified %d of the %d prop draw(s) "
+              "that emitted polygons; %d disclosure(s) in %s"
+              % (pr["nodes"], pr["families"], pr["written"], pr["identified"], pr["with_polys"],
+                 pr["disclosures"], res["view"].name))
+    elif not props:
+        print("  props: off (--no-props)")
+    else:
+        print("  props: none -- the capture holds no prop tables (the note below says why)")
     for n in res["notes"]:
         print("  ! " + n)
     print("VIEW ONLY: the kit's importers refuse this file. LOCAL-ONLY: it is derived from a stock summon.")
@@ -10395,8 +10410,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sv = sub.add_parser("summon-view",
                         help="view a stock summon CAST in Blender: play it through YOUR OWN effect plugin "
-                             "(Windows x64), capture what it emits, export a .glb with the game's camera and "
-                             "the summoned creature where it was drawn. View only, local only")
+                             "(Windows x64), capture what it emits, export a .glb with the game's camera, the "
+                             "summoned creature and the effect's props where they were drawn. View only, local only")
     sv.add_argument("action", choices=["make", "capture", "export"],
                     help="make = capture + export; capture = play the effect and save a .ff9cast (needs "
                          "Windows x64 and the install); export = write the cast .glb from a capture (any OS)")
@@ -10413,6 +10428,9 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--caster", choices=["player", "enemy"], default="player", help="who casts (default player)")
     sv.add_argument("--timeout", type=float, default=300.0, help="seconds before a run is given up (default 300)")
     sv.add_argument("--recapture", action="store_true", help="capture again even if a matching capture exists")
+    sv.add_argument("--no-props", dest="no_props", action="store_true",
+                    help="leave the effect's props out: make/capture record the camera and the creature only, "
+                         "export writes no props (by default a capture records them and an export places them)")
     sv.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
     sv.set_defaults(func=_cmd_summon_view)
 

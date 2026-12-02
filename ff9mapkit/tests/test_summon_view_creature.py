@@ -23,6 +23,17 @@ from tests import _sfxcast_synth as SY
 S = F.SCALE
 
 
+@pytest.fixture(autouse=True)
+def _no_real_install(monkeypatch):
+    """NEVER THE REAL INSTALL: ``export_cast`` guards its output through ``summons.export.assert_local_only``,
+    which resolves the game folder -- with this, from nothing (no user config, no registry, no Steam library)."""
+    from ff9mapkit import config
+    monkeypatch.delenv("FF9_GAME_PATH", raising=False)
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, name, lambda: [])
+
+
 # ------------------------------------------------------------------ small matrix helpers
 def mul(a, b):
     return [[sum(a[i][k] * b[k][j] for k in range(len(b))) for j in range(len(b[0]))] for i in range(len(a))]

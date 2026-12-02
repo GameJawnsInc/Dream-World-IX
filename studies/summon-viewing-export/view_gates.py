@@ -21,6 +21,7 @@ import argparse
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -274,14 +275,12 @@ def g2_one(ef, cache):
             "glb_sha": hashlib.sha256(res_a["glb"].read_bytes()).hexdigest()[:16]}
 
 
-def g2_blender(row) -> dict:
-    """Import the written cast through the add-on in Blender 5.1; project probe points with Blender's camera."""
-    import json
-    import subprocess
+def _camera_probes(cap, frames) -> list:
+    """G2's Blender probes: on six written key frames spread over the cast (never a degenerate one), world points in
+    front of the native camera (Blender coordinates) and where the plugin's exact float projection puts them."""
     from ff9mapkit.summons.view import frame as F
-    cap = row["capture"]
     rows = {r["frame"]: r for r in cap.camera}
-    frames = [f for f in sorted(_written_camera(row["glb"])) if not _degenerate(rows[f])]
+    frames = [f for f in frames if not _degenerate(rows[f])]
     pick = [frames[int(i * (len(frames) - 1) / 5)] for i in range(6)]
     probes = []
     for f in pick:
@@ -291,6 +290,27 @@ def g2_blender(row) -> dict:
             pts.append([p[0], -p[2], p[1]])                     # glTF Y-up -> Blender Z-up
             exp.append([ex, ey])
         probes.append({"frame": f, "points": pts, "expect": exp})
+    return probes
+
+
+def _g2_blender_ok(b, view, n_keys) -> tuple:
+    """G2's Blender verdict on one report -> (the add-on's import is right, the plain import's control differs)."""
+    a, pr, pl = b["addon"], b["projection"], b["plain_import"]
+    k = a["keys"] or {}
+    good = (a["fps"] == 15 and a["frame_range"] == list(view) and bool(a["camera"])
+            and a["camera_det"] > 0 and k.get("non_integer_frames") == 0
+            and k.get("interpolations") == ["CONSTANT"] and a["lens_keys"] == n_keys
+            and pr["points"] > 0 and pr["p99"] <= 0.5)
+    pk = pl["keys"] or {}
+    control = pl["fps"] != 15 and (pk.get("non_integer_frames", 0) > 0 or pl["frame_range"] != list(view))
+    return good, control
+
+
+def g2_blender(row) -> dict:
+    """Import the written cast through the add-on in Blender 5.1; project probe points with Blender's camera."""
+    import json
+    import subprocess
+    probes = _camera_probes(row["capture"], sorted(_written_camera(row["glb"])))
     work = G2_OUT / ("ef%03d_blender" % row["ef"])
     work.mkdir(parents=True, exist_ok=True)
     pj, rj = work / "probes.json", work / "report.json"
@@ -343,12 +363,8 @@ def g2(efs, blender: bool) -> int:
             a, pr, pl = b["addon"], b["projection"], b["plain_import"]
             view = r["frames"]
             k = a["keys"] or {}
-            good = (a["fps"] == 15 and a["frame_range"] == list(view) and bool(a["camera"])
-                    and a["camera_det"] > 0 and k.get("non_integer_frames") == 0
-                    and k.get("interpolations") == ["CONSTANT"] and a["lens_keys"] == r["keys"]
-                    and pr["points"] > 0 and pr["p99"] <= 0.5)
+            good, control = _g2_blender_ok(b, view, r["keys"])
             pk = pl["keys"] or {}
-            control = pl["fps"] != 15 and (pk.get("non_integer_frames", 0) > 0 or pl["frame_range"] != list(view))
             ok &= good and control
             print("G2 Blender ef%03d: add-on fps %s range %s camera %s det %.3f keys %s (%s non-integer) lens keys %s; "
                   "projection median %.3f p99 %.3f max %.3f px over %d points -> %s"
@@ -364,6 +380,21 @@ def g2(efs, blender: bool) -> int:
 
 # ================================================================ G3 (R3): the creature (gate_creature.py)
 G3_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\g3")
+
+
+def _g3_blender_ok(c, span, GC) -> bool:
+    """G3's Blender verdict on one report's ``creature``: Blender's armature-deformed vertices within ``G3A_REST`` of
+    the rest span of the plugin's, the hide keys read back, the armature found by name, every mesh compared on at
+    least one sampled key (neither keyed hidden nor collapsed at scale 0), a mirrored key's determinant negative, the
+    flight at scale 0 where the plugin did not draw it and not where it did."""
+    hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
+    return (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
+            and c.get("armature") is not None
+            and all(isinstance(m, dict) and m["skipped_hidden"] + m.get("skipped_scale0", 0) < m["frames"]
+                    for m in c["meshes"].values())
+            and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
+            and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
+            and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
 
 
 def g3(efs, blender: bool) -> int:
@@ -462,34 +493,433 @@ def g3(efs, blender: bool) -> int:
             c = b["creature"]
             span = r["span"]
             hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
-            good = (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
-                    and all(isinstance(m, dict) and m["skipped_hidden"] < m["frames"] for m in c["meshes"].values())
-                    and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
-                    and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
-                    and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
+            good = _g3_blender_ok(c, span, GC)
             ok &= good
             skipped = sum(m["skipped_hidden"] for m in c["meshes"].values() if isinstance(m, dict))
-            print("G3 Blender ef%03d: armature %s; %d vertices (%d unmatched), worst %.4f%% of the rest span "
-                  "(%d mesh-frames keyed hidden, not evaluated); mirrored det %s; flight scale where not drawn %s, "
-                  "where drawn %s; hide keys %s -> %s"
-                  % (r["ef"], c["armature"], c["vertices"], c["unmatched"], 100 * c["worst"] / span, skipped,
-                     c.get("mirrored_det"), c.get("hidden_scale"), c.get("shown_scale"),
-                     "ok" if hide_ok else c["hide"], "PASS" if good else "FAIL"))
+            skipped0 = sum(m.get("skipped_scale0", 0) for m in c["meshes"].values() if isinstance(m, dict))
+            print("G3 Blender ef%03d: armature %s (of %s); %d vertices (%d unmatched), worst %.4f%% of the rest span "
+                  "(%d mesh-frames keyed hidden, %d at scale 0, not compared); mirrored det %s; flight scale where "
+                  "not drawn %s, where drawn %s; hide keys %s; %d prop object(s) -> %s"
+                  % (r["ef"], c["armature"], c.get("armatures"), c["vertices"], c["unmatched"],
+                     100 * c["worst"] / span, skipped, skipped0, c.get("mirrored_det"), c.get("hidden_scale"),
+                     c.get("shown_scale"), "ok" if hide_ok else c["hide"], (b.get("props") or {}).get("objects", 0),
+                     "PASS" if good else "FAIL"))
     print("G3", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
 
 # ================================================================ G5 (R5): the props (gate_props.py)
-def g5(efs, recapture: bool = False) -> int:
+def _nan(x) -> bool:
+    import math
+    return x is None or math.isnan(x)
+
+
+def _pc(x) -> str:
+    return "n/a" if _nan(x) else f"{100 * x:.3f}%"
+
+
+def _r5b(ef: int, p: dict, GP) -> tuple:
+    """Print R5b's G5c / G5e on one effect -> (every gate passed and every control failed, a control was n/a)."""
+    if "missing" in p:
+        print(f"   R5b  INPUT MISSING -- {p['missing']}")
+        return False, True
+    v, m, c = p["verdict"], p["map"], p["ctl"]
+    ok, na = all(v.values()), False
+    for why in m.get("refused") or ():
+        print(f"   R5b  INPUT REFUSED -- an ambiguous written mesh, read by no gate (gate_props.mesh_reading): {why}")
+
+    def says(failed: bool) -> str:
+        return "fails (good)" if failed else "PASSES (bad)"
+    print(f"   R5b  exported in {p['export_s']}s, gated in {p['seconds']}s ({p['node_keys']} node-keys on {p['keys']} keys)"
+          f" -> {p['glb']}")
+    print(f"   G5c-map  {m['meshes']} meshes / {m['nodes']} nodes ({m['exploded']} exploded, {m['targets']} morph targets):"
+          f" {m['failures']} failures {m['by_kind'] if m['failures'] else ''}; winding rule share min "
+          f"{m['rule_share_min']:.4f}, {m['unnamed_faces']} container triangles no written one names (each a "
+          f"failure)  {'PASS' if v['map'] else 'FAIL'}")
+    print(f"   G5c-v    {p['v_found']}/{p['v_n']} node-keys on a raw gap window, worst {_pc(p['v_worst'])} of the posed"
+          f" span (need <= {_pc(GP.G5C_V_TOL)}) at {p['v_worst_at']}  {'PASS' if v['v'] else 'FAIL'}")
+    vs_f, vs_n = c["v_stale"]
+    vs_ok = vs_n == 0 or vs_f <= GP.G5C_V_STALE_MAX * vs_n
+    ok &= vs_ok
+    print(f"            control, the TRS {GP.STALE_KEYS} keys earlier: {vs_f}/{vs_n} found  "
+          f"{says(vs_ok) if vs_n else 'n/a (nothing moved)'}")
+    pin = GP.G5C_P_PINS.get(ef)
+    print(f"   G5c-p    1 px {_pc(p['p1'])} (need >= {_pc(max(GP.G5C_P_MIN_1PX, pin or 0))}), 2 px {_pc(p['p2'])} "
+          f"(need >= {_pc(GP.G5C_P_MIN_2PX)}); front {_pc(p['front_p1'])} / {_pc(p['front_p2'])}, no-cull "
+          f"{_pc(p['nc_p1'])} / {_pc(p['nc_p2'])}; divergent {_pc(p['div1'])} / {_pc(p['div2'])} "
+          f"(need <= {_pc(GP.G5C_DIVERGENT_MAX)}); fold split {_pc(p['fold'])} (need <= {_pc(GP.G5C_FOLD_MAX)})"
+          f"  {'PASS' if v['p'] else 'FAIL'}")
+    print(f"            THE FOLD SPLIT set aside {p['fold_n']} culled quads the viewer shows by their second triangle "
+          f"alone ({p['fold_n'] - p['fold_collapsed']} folded -- the first back -- and {p['fold_collapsed']} with the "
+          f"first collapsed on screen): {p['fold_hit1']} of them on a packet (the plugin drew them), the largest "
+          f"second triangle {p['fold_area_max']:g} px^2, {p['fold_200']} of >= 200 px^2 -- shown by any culling viewer,"
+          f" decided by the game on the first triangle (disclosed; no static winding or sidedness follows it)")
+    h1, c1, h2, c2 = p.get("nc_second_n", (0, 0, 0, 0))
+    print(f"            no-cull quads a candidate by their second triangle alone (the first collapsed on screen; drawn "
+          f"whole by the game, shown double-sided): {p.get('nc_second', 0)}, {h1}/{c1} on a packet at 1 px, {h2}/{c2} "
+          f"at 2 px, the largest {p.get('nc_second_area_max', 0):g} px^2; G5c-p without them "
+          f"{_pc(p.get('p1_before'))} / {_pc(p.get('p2_before'))}")
+    print(f"   G5c-k    {p['k_n']} node-keys with >= {GP.G5C_K_CAND} candidates: min {p['k_min']:.4f} at {p['k_min_at']}"
+          f" (need >= {GP.G5C_K_MIN}), {p['k_below_half']} under 0.5  {'PASS' if v['k'] else 'FAIL'}")
+    mo, mn = p["o_mirrored"]
+    fo, fn = p["o_folded"]
+    print(f"   G5c-o    {p['o_n']} written triangles: {_pc(p['o'])} agree (culled {_pc(p['o_cull'])}, no-cull "
+          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); THE FOLD's drawn half {fo}/{fn} (drawn whole by the "
+          f"plugin, the second triangle hidden by a culling viewer: disclosed)  {'PASS' if v['o'] else 'FAIL'}")
+    print(f"            THE MIRROR LAW: {mo}/{mn} triangles agree on {p['mir_node_keys']} mirrored node-keys "
+          + (f"= {_pc(p['o_mir'])} (need >= {_pc(GP.G5C_O_MIN)})  {'PASS' if v['o_m'] else 'FAIL'}" if mn else
+             "(none scored: n/a)"))
+    print(f"            the flip split set aside {p['flip']} culled slivers (the integer and float cameras' classes "
+          f"differ at the same corners; height <= {GP.FLIP_HEIGHT_MAX} px): {p['flip_kept']} with every corner "
+          f"within 1 px, the tallest {p['flip_height_max']:.3f} px; {p['flip_tall']} taller turned faces kept as "
+          f"candidates; {p['wound_off']} culled candidates the viewer shows whose float class is back")
+    nud, al = c["nudge"], c["nudge_aliased"]
+    if not _nan(al) and al > GP.ALIAS_MAX:
+        na = True
+        print(f"            control, nudged {GP.NUDGE_PX} px: aliased share {_pc(al)} > {_pc(GP.ALIAS_MAX)} -- n/a")
+    else:
+        n_ok = not (nud > GP.NUDGE_MAX)
+        ok &= n_ok
+        print(f"            control, nudged {GP.NUDGE_PX} px: {_pc(nud)} of {c['nudge_n']} non-aliased faces (need <= "
+              f"{_pc(GP.NUDGE_MAX)}; aliased {_pc(al)}, all {_pc(c['nudge_all'])})  {says(n_ok)}")
+    st = c["stale"]
+    s_ok = c["stale_n"] == 0 or not (st > GP.STALE_MAX)
+    ok &= s_ok
+    print(f"            control, stale-{GP.STALE_KEYS}: {_pc(st)} of {c['stale_n']} non-aliased faces on "
+          f"{c['stale_moved']} moved node-keys ({c['stale_still']} still; aliased {_pc(c['stale_aliased'])}, all "
+          f"{_pc(c['stale_all'])}; need <= {_pc(GP.STALE_MAX)})  {says(s_ok) if c['stale_n'] else 'n/a'}")
+    rt, rl = c["retired"], c["retired_last"]
+    r_ok = all(x["faces"] == 0 or x["hit"] <= GP.RETIRED_MAX * x["faces"] for x in (rt, rl))
+    ok &= r_ok
+    print(f"            control, retired links ({rt['draws']} admitted): as read {rt['hit']}/{rt['faces']} non-aliased "
+          f"faces on packets ({rt['aliased']} aliased), as last drawn ({rl['draws']}) {rl['hit']}/{rl['faces']} "
+          f"({rl['aliased']} aliased; need <= {_pc(GP.RETIRED_MAX)})  "
+          f"{says(r_ok) if rt['faces'] or rl['faces'] else 'n/a (no face in view)'}")
+    sv, wn = c["wrong"]
+    if not _nan(c["wrong_aliased"]) and c["wrong_aliased"] > GP.ALIAS_MAX:
+        na = True
+        print(f"            control, wrong GEOM: aliased share {_pc(c['wrong_aliased'])} > {_pc(GP.ALIAS_MAX)} -- n/a")
+    else:
+        w_ok = sv <= GP.WRONG_SURVIVE_MAX
+        ok &= w_ok
+        print(f"            control, wrong GEOM: {sv}/{wn} swaps survive (need <= {GP.WRONG_SURVIVE_MAX}; "
+              f"{c['wrong_by_p']} under {GP.WRONG_P} at 1 px, {c['wrong_by_e']} by G5e-p; apart: "
+              f"{c['wrong_doubled']} DOUBLED -- every hit past the node's own packets on another node's, adding no "
+              f"G5e-p deficit -- {c['wrong_clustered']} CLUSTERED -- no face of it on packets no written face hits "
+              f"alone -- and {c['wrong_indistinct']} indistinct; faces aliased {_pc(c['wrong_aliased'])})  "
+              f"{says(w_ok) if wn else 'n/a (no sibling GEOM shown beside a node)'}")
+        for x in c["wrong_past"][:10]:
+            kind = GP.wrong_class(fresh=x[4], lone=x[5], added=x[7]).upper()
+            print(f"              {kind:9s} f{x[0]} {x[1]} worn as {x[2]}: {x[3]}/{x[6]} hit, {x[4]} faces on packets "
+                  f"no written face hits ({x[5]} on those alone), G5e-p +{x[7]}")
+    ex, ec = p["e_x"], p["e_x_ctl"]
+    ex_ok = ex["double"] == ex["outside"] == ex["creature"] == ex["pre"] == 0 and ex["ties"] > 0
+    ctl_need = ef in GP.G5E_X_CONTROL
+    ex_ctl = ec["double"] > 0
+    ok &= ex_ok and (ex_ctl or not ctl_need)
+    print(f"   G5e-x    {ex['ties']} ties on {ex['packets']} packets: double {ex['double']}, outside {ex['outside']}, "
+          f"creature {ex['creature']}, pre {ex['pre']}  {'PASS' if ex_ok else 'FAIL'}")
+    print(f"            control, tick-wide claims: {ec['double']} double-claimed ({p['e_x_ctl_s']}s)  "
+          + (says(ex_ctl) if ctl_need else "(report only)"))
+    print(f"   G5e-p    deficit {p['e_deficit']} over {p['e_matched']} matched prop faces (need <= "
+          f"{GP.G5E_P_SHARE:g} of them), worst key {p['e_key_max']} (need <= {GP.G5E_P_KEY}){'' if p['creature_in_e'] else ', no creature'}"
+          f" {p['e_keys'][:3] if p['e_keys'] else ''}  {'PASS' if v['e_p'] else 'FAIL'}")
+    e = p["e_c"]
+    print(f"   G5e-c    {e['found']}/{e['claims']} claimed packets re-found = {_pc(e['rate'])} (need >= "
+          f"{_pc(GP.G5E_C_MIN)}), {e['unsupported']} draws with none {e['unsupported_at'] or ''}, {e['off_keys']} draws"
+          f" off the keys  {'PASS' if v['e_c'] else 'FAIL'}")
+    for kind, mr in (p.get("mutations") or {}).items():
+        if mr is None:
+            print(f"   mutation {kind:18s} n/a (nothing to mutate)")
+            continue
+        if kind == "reversed_indices":
+            caught = mr["o"] <= GP.G5C_O_REVERSED_MAX and "o" in mr["failed"]
+            why = f"G5c-o {_pc(mr['o'])} (need <= {_pc(GP.G5C_O_REVERSED_MAX)})"
+        elif kind == "mirror_unwound":
+            caught = "o_m" in mr["failed"]
+            why = (f"THE MIRROR LAW's G5c-o {mr['o_mirrored'][0]}/{mr['o_mirrored'][1]}, G5c-k min {mr['k_min']:.3f} "
+                   f"at {mr['k_min_at']}")
+        elif kind == "duplicated_node":
+            caught = "e_p" in mr["failed"]
+            why = f"G5e-p deficit {mr['e_deficit']}, worst key {mr['e_key_max']}"
+        elif kind == "second_reversed":
+            # G5c-o reads every drawn quad's second triangle against its own class; G5c-p falls too where the viewer
+            # then shows a culled quad's back half -- and THE FOLD SPLIT must never grow (it takes no wrong winding)
+            caught = bool({"o", "p"} & set(mr["failed"])) and not mr["fold"] > p["fold"]
+            why = (f"G5c-o {_pc(mr['o'])}, G5c-p {_pc(mr['p1'])} / {_pc(mr['p2'])}, the fold split {_pc(mr['fold'])} "
+                   f"(the faithful cast's {_pc(p['fold'])}: a wrongly wound half is never set aside)")
+        else:
+            caught = bool(mr["failed"])
+            why = (f"G5c-map {mr['map']} failures, G5c-v {mr['v'][0]}/{mr['v'][1]}, G5c-p {_pc(mr['p1'])}, "
+                   f"G5e-c {_pc(mr['e_c'][0])} ({mr['e_c'][1]} draws with none)")
+        ok &= caught
+        print(f"   mutation {kind:18s} fails {','.join(mr['failed']) or 'NOTHING'} -- {why}  {says(caught)}")
+    if m.get("refused"):
+        # a mesh no gate could read leaves the effect unjudged: n/a (exit 2), never a pass. Only the refusal's OWN
+        # consequences are excused -- its draws (G5e-c sets them apart) and the parts it left with nothing to score
+        # (gate_props.verdicts) -- so any other failure, a control that passes or a mutation not caught, still fails
+        # the run (exit 1): it is no missing input
+        print(f"   R5b  n/a -- {len(m['refused'])} written mesh(es) refused as ambiguous"
+              f" ({p['e_c'].get('refused', 0)} of their draws set apart from G5e-c)"
+              + ("" if ok else "; and a gate, control or mutation FAILED beside them"))
+        return ok, True
+    return ok, na
+
+
+def _exercised(ef: int, p: dict, GP) -> set:
+    """The R5b controls (and mutations) this effect's run could fail -- a non-empty denominator. One effect may
+    leave a control n/a (ef429 draws one prop: no sibling GEOM to swap, no retired link); a RUN must exercise
+    every control somewhere, or it is n/a (exit 2), never a pass."""
+    if "missing" in p:
+        return set()
+    c = p["ctl"]
+    rt, rl = c["retired"], c["retired_last"]
+    al = c["nudge_aliased"]
+    out = {name for name, n in (("nudge", c["nudge_n"] if _nan(al) or al <= GP.ALIAS_MAX else 0),
+                                ("stale-6", c["stale_n"]), ("G5c-v stale", c["v_stale"][1]),
+                                ("retired link", rt["faces"] + rl["faces"]), ("wrong GEOM", c["wrong"][1]),
+                                ("tick-wide claims", ef in GP.G5E_X_CONTROL)) if n}
+    out |= {"mutation " + k for k, mr in (p.get("mutations") or {}).items() if mr is not None}
+    return out
+
+
+#: the R5b controls a run must exercise on some effect
+R5B_CONTROLS = ("nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM", "tick-wide claims")
+
+
+def _fill(exercised: set, GP) -> list:
+    """THE MUTATION FILL: the mutations the run's mutation effects left unexercised (n/a on each: ``mirror_unwound``
+    wants a MIRRORED node, which ef227 and ef038 never draw) -- run alone on the run's other effects, in
+    :func:`_schedule`'s order, until one applies (Ark draws 13 mirrored). A run where none applies is still n/a
+    (``_never``)."""
+    return [k for k in GP.MUTATIONS if "mutation " + k not in exercised]
+
+
+def _schedule(efs, mutations) -> list:
+    """THE MUTATION FILL is ORDER-FREE: ``g5`` gates the run's mutation effects first (in the order given), then the
+    rest (in the order given) -- so a mutation every mutation effect left n/a runs on the FIRST other effect of the run
+    where it applies, wherever ``--ef`` lists it (S7's fill reached only the effects after the last mutation effect:
+    ``--ef 381,38,227`` exited 2). The summary still lists the effects in the order given."""
+    return [ef for ef in efs if ef in mutations] + [ef for ef in efs if ef not in mutations]
+
+
+# ---------------------------------------------------------------- S7: BLENDER-P (blender_cast_check.py, blender_props)
+def _g5_blender(ef: int, p: dict, cap, GP, *, glb=None, work=None) -> dict:
+    """Import the WRITTEN cast (``p["glb"]``) through the add-on in Blender 5.1 and read back the camera (G2's
+    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P).
+    ``glb``: import THAT file instead -- every payload still the written cast's (the per-run control's mutated
+    file is judged against the faithful one)."""
+    import json
+    import gate_creature as GC
+    from ff9mapkit.summons.view import creature as CR
+    t0 = time.time()
+    pw = GP.PropsWritten(p["glb"])
+    W = pw.W
+    r3 = {"ef": ef, "glb": str(glb or p["glb"]), "W": W, "cap": cap, "span": 1.0}
+    # a cast that writes NO creature (camera only: ef429, whose capture holds none the kit reads) is checked as such:
+    # Blender must make no armature and no creature mesh of it (``_no_creature_ok``)
+    creature = W.skin is not None
+    if creature:
+        nat = GC.Native(cap.container)
+        model, _tn, _mc = CR.creature_model(cap.container, ef)
+        vis = json.loads(Path(p["view"]).read_text(encoding="utf-8")).get("mesh_visibility") or {}
+        r3.update(nat=nat, map=GC.VertexMap(W, nat, model), span=GC.rest_span(nat, model), mesh_visibility=vis)
+    payload = GP.blender_payload(pw)
+    t1 = time.time()
+    b = GC.run_blender(r3, BLENDER, Path(__file__).with_name("blender_cast_check.py"), _REPO / "ff9mapkit" / "blender",
+                       work or GP.R5B_OUT / f"ef{ef:03d}" / "blender", probes=_camera_probes(cap, W.frames),
+                       props=payload, creature=None if creature else GC.NO_CREATURE)
+    return {"report": b, "expect": payload["expect"], "span": r3["span"], "view": (W.frames[0], W.frames[-1]),
+            "keys": len(W.frames), "payload_s": round(t1 - t0, 1), "blender_s": round(time.time() - t1, 1),
+            "creature": creature, "capture_creature": bool(getattr(cap, "bone_count", 0))}
+
+
+def _no_creature_ok(c: dict, bl: dict) -> bool:
+    """A cast that writes no creature, from a capture holding none: Blender made no armature and no MESH object but
+    the props' -- both read from Blender's scene (``blender_cast_check``: ``armatures``, ``other_meshes``; a report
+    without the latter is no proof). The payload-driven counts (``vertices``, ``meshes``) walk a camera-only
+    payload's empty mesh list, so they could not fail here and are not read."""
+    return (not bl.get("capture_creature") and not c.get("armatures") and c.get("other_meshes") == []
+            and c.get("armature") is None)
+
+
+def _blender_parts(bl: dict) -> dict:
+    """{part: passed} of one Blender run (``_g5_blender``): BLENDER-P's parts (``blender_props.verdict``), G2's
+    ``camera`` (its control included) and G3's ``creature``; ``{"run": False}`` where Blender reported nothing."""
+    import blender_props as BP
+    import gate_creature as GC
+    b = bl["report"]
+    if "error" in b:
+        return {"run": False}
+    g2, control = _g2_blender_ok(b, bl["view"], bl["keys"])
+    x = b.get("props_check")
+    pv = BP.verdict(x, bl["expect"]) if x is not None else {"props_check": False}
+    cre = (_g3_blender_ok(b["creature"], bl["span"], GC) if bl.get("creature", True)
+           else _no_creature_ok(b["creature"], bl))
+    return dict(pv, camera=g2 and control, creature=cre)
+
+
+# ---------------------------------------------------------------- S8: BLENDER-P's per-run control
+#: BLENDER-P's CONTROL, once per run with Blender: the cheapest decisive mutation of a written cast -- every prop
+#: triangle wound the other way -- imported by the add-on and judged against the FAITHFUL file's payload, must fail
+#: this part (S7's offline calibration: ef038 2,956 of 2,956 polygons reversed, Ark 23,509). It runs on the first
+#: effect Blender checks whose cast has props, and costs that effect one more Blender import.
+BLENDER_CONTROL = ("reversed_indices", "polygons")
+
+
+def _blender_control(ef: int, p: dict, cap, GP) -> dict:
+    """BLENDER-P's per-run CONTROL on one effect -> ``{"ef", "kind", "part", "ran", "failed", "seconds"}``: ``ran``
+    False where it could not (nothing to mutate, Blender reported nothing) -- n/a, never a pass."""
+    kind, part = BLENDER_CONTROL
+    t0 = time.time()
+    work = GP.R5B_OUT / f"ef{ef:03d}" / "blender_control"
+    mp = GP.mutate(p["glb"], kind, work / f"{kind}.glb", cap=cap)
+    rec = {"ef": ef, "kind": kind, "part": part, "ran": False, "failed": [], "seconds": 0.0}
+    if mp is not None:
+        # Import Cast reads the sidecar beside the file (``<stem>.view.json``): the faithful cast's, unchanged
+        shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
+        parts = _blender_parts(_g5_blender(ef, p, cap, GP, glb=mp, work=work))
+        rec.update(ran="run" not in parts, failed=sorted(k for k, ok in parts.items() if not ok))
+    rec["seconds"] = round(time.time() - t0, 1)
+    return rec
+
+
+def _blender_control_verdict(rec) -> tuple:
+    """-> (the control FAILED its part, as it must; it is n/a: never run, or it could not run)."""
+    if rec is None or not rec["ran"]:
+        return False, True
+    return rec["part"] in rec["failed"], False
+
+
+def _blender_summary(rec: dict) -> str:
+    """S7's part of a g5 summary row."""
+    if "error" in rec or "objects" not in rec:
+        return "Blender FAILED  "
+    v = rec["verdict"]
+    return (f"Blender {'ok' if all(v.values()) else 'FAIL ' + ','.join(k for k, x in v.items() if not x)} "
+            f"({rec['objects']}/{rec['nodes']} objects, world {rec['world_worst']:.1e}, mirrored "
+            f"{rec['mirrored'][0]}/{rec['mirrored'][1]})  ")
+
+
+def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
+    """Print S7's Blender verdict on one effect -> (every part passed, a compact record for g5_props.json)."""
+    import blender_props as BP
+    import gate_creature as GC
+    b = bl["report"]
+    if "error" in b:
+        print(f"   Blender  FAILED to run: {b['error']}")
+        return False, {"error": b["error"]}
+    a, pr, pl = b["addon"], b["projection"], b["plain_import"]
+    k = a["keys"] or {}
+    g2, control = _g2_blender_ok(b, bl["view"], bl["keys"])
+    c = b["creature"]
+    x, ex = b.get("props_check"), bl["expect"]
+    parts = _blender_parts(bl)
+    g3 = parts["creature"]
+    pv = {kk: v for kk, v in parts.items() if kk not in ("camera", "creature")}
+    good = all(parts.values())
+    print(f"   Blender  {'PASS' if good else 'FAIL'}  (payload {bl['payload_s']}s, Blender {bl['blender_s']}s)")
+    print(f"     camera   add-on fps {a['fps']} range {a['frame_range']} camera {a['camera']} det {a['camera_det']:.3f}; "
+          f"{k.get('keys')} keys in the action {k.get('interpolations')} ({k.get('non_integer_frames')} off integer "
+          f"frames), lens keys {a['lens_keys']}/{bl['keys']}; projection p99 {pr['p99']:.3f} max {pr['max']:.3f} px "
+          f"over {pr['points']} points; plain import fps {pl['fps']} range {pl['frame_range']} "
+          f"{'differs (good)' if control else 'SAME (bad)'}  {'ok' if g2 and control else 'FAIL'}")
+    m = [v for v in c["meshes"].values() if isinstance(v, dict)]
+    if not bl.get("creature", True):
+        print(f"     creature none written (camera only; the capture holds {'one' if bl.get('capture_creature') else 'none'}"
+              f"): Blender made armatures {c.get('armatures')}, other meshes {c.get('other_meshes')}  "
+              f"{'ok' if g3 else 'FAIL'}")
+    else:
+        print(f"     creature armature {c.get('armature')} (of {c.get('armatures')}); {c['vertices']} vertices "
+              f"({c['unmatched']} unmatched), worst {100 * c['worst'] / bl['span']:.4f}% of the rest span (need <= "
+              f"{100 * GC.G3A_REST:.2f}%; {sum(v['skipped_hidden'] for v in m)} mesh-frames keyed hidden, "
+              f"{sum(v.get('skipped_scale0', 0) for v in m)} at scale 0); mirrored det {c.get('mirrored_det')}; flight "
+              f"scale undrawn {c.get('hidden_scale')}  {'ok' if g3 else 'FAIL'}")
+    if x is None:
+        print("     props    NO props_check in the report  FAIL")
+        return False, {"verdict": pv}
+    v, pg, kk, sk, w = x["vertices"], x["polygons"], x["keys"], x["shape_keys"], x["sweep"]
+
+    def says(part):
+        return "ok" if pv[part] else "FAIL"
+    print(f"     props    {x['objects']} ff9_prop_ objects for {x['written']} written nodes ({x['n_missing']} missing, "
+          f"{x['n_extra']} extra; payload {ex['nodes']})  {says('objects')}")
+    print(f"              vertices {v['blender']} = the importer's {v['importer']} (no weld, no drop; written "
+          f"{v['written']}), {v['n_off']} nodes off {v['off'][:2] if v['off'] else ''}; rest worst {v['rest_worst']:.2e} "
+          f"of the span  {says('vertices')}")
+    print(f"              polygons {pg.get('blender', 0)} of {pg.get('written', 0)} written triangles: {pg.get('kept', 0)} "
+          f"wound as written, {pg.get('reversed', 0)} reversed, {pg.get('invented', 0)} invented; dropped "
+          f"{pg.get('degenerate', 0)} degenerate (no area), {pg.get('duplicate', 0)} repeats and {pg.get('twin', 0)} "
+          f"TWINS (Mesh.validate: a side lost), {pg.get('other', 0)} other  {says('polygons')}")
+    print(f"              keys     {kk['keys']} on {kk['nodes']} nodes' own slots {kk['interpolations']}, "
+          f"{kk['non_integer']} off integer frames, {kk['n_off']} nodes with a channel's count not its own written "
+          f"count {kk['off'][:1] if kk['off'] else ''}  {says('keys')}")
+    print(f"              shape keys {sk['keys']} on {sk['nodes']} exploded nodes (payload {ex['morph_nodes']}) "
+          f"{sk['interpolations']}, {sk['non_integer']} off integer, {sk['n_off']} off  {says('shape_keys')}")
+    print(f"              sweep    {w['frames']} key frames x {x['written'] - x['multi_bone']} nodes "
+          f"= {w['node_keys']} node-keys ({w['seconds']}s): hidden at scale 0 {w['hidden'][0]}/{w['hidden'][1]}, "
+          f"shown {w['shown'][0]}/{w['shown'][1]}  {says('hidden')}")
+    print(f"                       det > 0 {w['front'][0]}/{w['front'][1]}, MIRRORED det < 0 {w['mirrored'][0]}/"
+          f"{w['mirrored'][1]} (payload {ex['mirrored']}), FLATTENED det 0 {w['flattened'][0]}/{w['flattened'][1]} "
+          f"(payload {ex['flattened']})  {says('det')}")
+    print(f"                       shape keys on the written target {w['weights'][0]}/{w['weights'][1]}, one-hot "
+          f"{w['one_hot'][0]}/{w['one_hot'][1]} (payload {ex['weight_keys']})  {says('weights')}")
+    kinds = ", ".join(f"{kd} {n} worst {wst:.2e}" for kd, (n, wst) in w["world_by_kind"].items())
+    print(f"              world    {w['samples']} sampled node-keys (payload {ex['samples']}): worst {w['world_worst']:.2e}"
+          f" of the posed span (need <= {BP.TOL:g}) at {w['world_worst_at']}; {kinds}; {w['world_count_off']} with "
+          f"another vertex count; multi-bone {x['multi_bone']} (payload {ex['multi_bone']})  {says('world')}")
+    for bad in w["bad"][:4]:
+        print(f"                       off: {bad}")
+    rec = {"verdict": dict(pv, camera=g2 and control, creature=g3), "objects": x["objects"], "nodes": ex["nodes"],
+           "vertices": [v["blender"], v["importer"], v["written"]], "rest_worst": v["rest_worst"],
+           "polygons": pg, "keys": kk["keys"], "interpolations": kk["interpolations"], "shape_keys": sk["keys"],
+           "hidden": w["hidden"], "shown": w["shown"], "mirrored": w["mirrored"], "flattened": w["flattened"],
+           "weights": w["weights"], "samples": w["samples"], "world_worst": w["world_worst"],
+           "world_by_kind": w["world_by_kind"], "projection_p99": pr["p99"],
+           "creature_worst": c["worst"] / bl["span"] if bl.get("creature", True) else None,
+           "seconds": bl["blender_s"]}
+    return good, rec
+
+
+def _never(rows, exercised: set, GP) -> list:
+    """The controls (and, when any effect ran mutations, the mutations) no effect of the run exercised: a run
+    with any is n/a (exit 2), never a pass."""
+    want = set(R5B_CONTROLS)
+    if any(p.get("mutations") for _ef, p, _g in rows):
+        want |= {"mutation " + k for k in GP.MUTATIONS}
+    return sorted(want - exercised)
+
+
+def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender: bool = True) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_props as GP
     if not GAME.is_dir():
         print("G5: no FF9 install at %s -- MISSING" % GAME)
         return 2
+    blender = blender and props
+    if blender and not BLENDER.is_file():
+        print(f"G5 Blender: no Blender at {BLENDER} -- MISSING")
+        return 2
     cache = G2_OUT / "plugin-cache"
-    ok = True
-    for ef in efs:
-        r = GP.one(ef, GAME, cache, recapture)
+    mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
+    efs = list(efs)
+    order = _schedule(efs, mutations)
+    filling = any(ef in mutations for ef in efs)                 # THE MUTATION FILL: only where mutations run
+    if props and order != efs:
+        print(f"G5 gates the run's mutation effects first ({', '.join(str(e) for e in order if e in mutations)}), "
+              f"then the rest as given: THE MUTATION FILL is order-free")
+    ok, missing = True, False
+    rows = []
+    exercised: set = set()
+    bl_ctl = None                                                # BLENDER-P's per-run control, once it has run
+    t_all = time.time()
+    for ef in order:
+        try:
+            r = GP.one(ef, GAME, cache, recapture)
+        except GP.NoCapture as e:
+            print(f"G5 ef{ef:03d}: INPUT MISSING -- {e}")
+            missing = True
+            continue
         a, b, j, m = r["g5a"], r["g5b"], r["geom_join"], r["measure"]
         ctl_share = a["ctl_in"] / max(a["ctl_n"], 1)
         ga = a["n"] > 0 and a["inside"] == a["n"] and a["unknown"] == 0 and a["no_start_rows"] == 0 \
@@ -498,9 +928,8 @@ def g5(efs, recapture: bool = False) -> int:
         # the slot reads are real: some slot drew a GEOM, and every GEOM read joins a container GEOM's header
         gr = m["slots_with_geom"] > 0 and j.get("records", 0) > 0 and j.get("sig_none", 0) == 0
         good = ga and gb and gr
-        ok &= good
-        print("G5 ef%03d  %s  (%s)" % (ef, "PASS" if good else "FAIL", "capture reused" if r["reused"] else
-                                       "captured in %ss, %.1f MB" % (m["seconds"], m["bytes"] / 1e6)))
+        print("G5 ef%03d  R5a %s  (%s)" % (ef, "PASS" if good else "FAIL", "capture reused" if r["reused"] else
+                                           "captured in %ss, %.1f MB" % (m["seconds"], m["bytes"] / 1e6)))
         print("   G5a  %d/%d packets inside their tick's arena (%d unknown, %d rows with no arena, %d halves)  %s"
               % (a["inside"], a["n"], a["unknown"], a["no_start_rows"], a["halves"], "PASS" if ga else "FAIL"))
         print("        control, the other half: %d/%d inside (%.2f%%)  %s"
@@ -522,8 +951,78 @@ def g5(efs, recapture: bool = False) -> int:
               % (m["rows"], m["prims"], m["gap_bytes"], m["effslot_rows"], m["max_active"], m["slots_with_geom"],
                  m["m_in_arena"], m["uploads"], m["upload_bytes"], m["views"], m["view_moved_in_tick"]))
         print("   VRAM   %s" % m["vram_ops"])
-    print("G5", "PASS" if ok else "FAIL")
-    return 0 if ok else 1
+        ok &= good
+        if props:
+            kinds = ef in mutations
+            if not kinds and filling:                            # every mutation effect has run (``_schedule``)
+                kinds = _fill(exercised, GP)
+                if kinds:
+                    print(f"   R5b  THE MUTATION FILL: {', '.join(kinds)} -- n/a on every mutation effect of the run, "
+                          f"tried here")
+            p = GP.props_one(ef, r["path"], r["cap"], mutations=kinds)
+            good_b, na = _r5b(ef, p, GP)
+            p["na"] = na                                          # an effect left n/a is never a PASS row
+            if blender and "missing" not in p:
+                good_bl, p["blender"] = _g5_blender_print(ef, _g5_blender(ef, p, r["cap"], GP), GP)
+                good_b &= good_bl
+                if bl_ctl is None and p["map"]["nodes"] > 0 and not p["map"].get("refused") \
+                        and "error" not in p["blender"]:
+                    rec = _blender_control(ef, p, r["cap"], GP)
+                    caught, ctl_na = _blender_control_verdict(rec)
+                    print(f"   Blender  CONTROL ({rec['kind']} imported, judged against the faithful file's payload): "
+                          + ("could not run -- tried on the next effect" if ctl_na else
+                             f"fails {','.join(rec['failed']) or 'NOTHING'} -- {rec['part']} "
+                             f"{'among them, ' + 'fails (good)' if caught else 'NOT among them, PASSES (bad)'}")
+                          + f"  (+{rec['seconds']}s)")
+                    if not ctl_na:
+                        bl_ctl = rec
+                    p["blender_control"] = rec
+            ok &= good_b
+            missing |= na
+            rows.append((ef, p, good_b))
+            exercised |= _exercised(ef, p, GP)
+        sys.stdout.flush()
+    if props and blender:
+        caught, ctl_na = _blender_control_verdict(bl_ctl)
+        if ctl_na:
+            missing = True
+            print("G5 BLENDER-P  control n/a -- no effect with props ran it (a run with Blender must show it fail)")
+        else:
+            ok &= caught
+            print(f"G5 BLENDER-P  control on ef{bl_ctl['ef']:03d}: {bl_ctl['kind']} fails "
+                  f"{','.join(bl_ctl['failed']) or 'NOTHING'}  {'fails (good)' if caught else 'PASSES (bad)'}  "
+                  f"(+{bl_ctl['seconds']}s)")
+    if rows:
+        rows.sort(key=lambda x: efs.index(x[0]))                 # the summary in the order given
+        never = _never(rows, exercised, GP)
+        if never:
+            missing = True
+            print(f"G5 R5b  controls never exercised in this run (n/a -- a run must show each fail): {', '.join(never)}")
+        else:
+            print(f"G5 R5b  every control exercised on some effect of the run ({len(exercised)})")
+        import json
+        GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
+            {f"ef{ef:03d}": dict(p, passed=good_b and not p.get("na")) for ef, p, good_b in rows}
+            | {"blender_control": bl_ctl},
+            default=str, indent=1), encoding="utf-8")
+        print("G5 R5b summary  (G5c-p 1px/2px, divergent, fold split, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p "
+              "deficit/key, G5e-c, nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
+        for ef, p, good_b in rows:
+            if "missing" in p:
+                print(f"   ef{ef:03d}  INPUT MISSING")
+                continue
+            c = p["ctl"]
+            print(f"   ef{ef:03d}  {_pc(p['p1'])} / {_pc(p['p2'])}  div {_pc(p['div1'])}  fold {_pc(p['fold'])}  "
+                  f"k {p['k_min']:.3f}  "
+                  f"o {_pc(p['o'])}  mir {p['o_mirrored'][0]}/{p['o_mirrored'][1]}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
+                  f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
+                  f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "
+                  + (_blender_summary(p["blender"]) if "blender" in p else "")
+                  + ("FAIL" if not good_b else "n/a" if p.get("na") else "PASS"))
+    verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
+    print(f"G5 {verdict} in {time.time() - t_all:.0f}s")
+    return 0 if ok and not missing else 1 if not ok else 2
 
 
 def main(argv=None) -> int:
@@ -537,9 +1036,16 @@ def main(argv=None) -> int:
     p3 = sub.add_parser("g3", help="R3: the creature (G3a-d on the written cast) + Blender, end to end")
     p3.add_argument("--ef", default="227,186,179,38,251,381")
     p3.add_argument("--no-blender", action="store_true")
-    p5 = sub.add_parser("g5", help="R5: the props (R5a: G5a the arena, G5b the VRAM replay, the GEOM reads)")
-    p5.add_argument("--ef", default="211,227,429,186,179")
-    p5.add_argument("--recapture", action="store_true")
+    p5 = sub.add_parser("g5", help="R5: the props (R5a: G5a the arena, G5b the VRAM replay, the GEOM reads; "
+                                   "R5b: G5c / G5e on the written cast, their controls and mutations)")
+    p5.add_argument("--ef", default="211,227,429,186,179,38,251,261,381")
+    p5.add_argument("--recapture", action="store_true",
+                    help="capture again (never done otherwise: a missing capture is an input missing)")
+    p5.add_argument("--mutations", default=None,
+                    help="the effects the written-file mutations run on (default 227,38,186; '' for none)")
+    p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
+    p5.add_argument("--no-blender", action="store_true",
+                    help="skip S7's BLENDER-P (the written cast imported by the add-on in Blender 5.1, per effect)")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -548,7 +1054,9 @@ def main(argv=None) -> int:
     if a.gate == "g3":
         return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     if a.gate == "g5":
-        return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture)
+        muts = None if a.mutations is None else [int(t) for t in a.mutations.split(",") if t.strip()]
+        return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
+                  props=not a.no_props, blender=not a.no_blender)
     return 2
 
 

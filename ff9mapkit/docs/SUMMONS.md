@@ -46,10 +46,11 @@
 >
 > - **View a stock summon's cast in Blender (`summon-view`)** — view only, never a source for a mod.
 >   Plays a stock summon through your own game's effect plugin, outside the game, and writes a `.glb`
->   that Blender plays as the cast: the game's own battle camera on every frame, and the summoned
->   creature, textured and skinned, wherever the plugin drew it. Its left-right handedness is
->   confirmed against the game; the effect's props and particles, the battle background and the
->   party are not in it yet. From the command line or the Workspace's Summons tab. See
+>   that Blender plays as the cast: the game's own battle camera on every frame, the summoned
+>   creature, textured and skinned, wherever the plugin drew it, and the effect's props, each placed
+>   where the plugin drew it (grey placeholders for now; `--no-props` leaves them out). Its left-right
+>   handedness is confirmed against the game; the props' textures, the particles, the battle
+>   background and the party are not in it yet. From the command line or the Workspace's Summons tab. See
 >   [View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
 >
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
@@ -273,14 +274,16 @@ below writes the frame without that flip, and its handedness was checked blind a
 
 `summon-view` plays a stock summon through **your own** effect plugin, outside the game, and writes a
 `.glb` that Blender plays as the cast. The `.glb` carries the **camera** (the game's own camera, frame by
-frame, with its zoom) and the **creature**: textured, skinned, and on every frame exactly where the plugin
-drew it. The set (props), the particles and the moving textures are the next rungs of
-`studies/summon-viewing-export/PLAN.md`.
+frame, with its zoom), the **creature** (textured, skinned, and on every frame exactly where the plugin
+drew it) and the **props**: the other models the effect draws, each placed where the plugin drew it, on
+the frames it drew it, as grey placeholders for now. The props' textures, the particles and the moving
+textures are the next rungs of `studies/summon-viewing-export/PLAN.md`.
 
 ```
 ff9mapkit summon-view make --ef 227          # Bahamut: capture, then export
 ff9mapkit summon-view capture --ef 186       # just the capture (.ff9cast)
 ff9mapkit summon-view export --ef 186        # just the .glb, from that capture -- runs on any OS
+ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature only
 ```
 
 - **Capturing needs Windows x64 and the install** (it runs the game's `FF9SpecialEffectPlugin.dll`, a
@@ -294,8 +297,8 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
   card below *Camera shots*. It is outside *Spec and build*, so it shows for every effect.
   - **Export cast** runs `ff9mapkit summon-view make --ef N` for the effect shown, through the
     Workspace's job runner: the command's own report streams into the Output panel, and it runs one job
-    at a time with the tab's Plan/Build/Verify/Deploy/Revert buttons. A capture that still matches is
-    reused; the cast is rewritten. The files land in
+    at a time with the tab's Plan/Build/Verify/Deploy/Revert buttons. Like `make`, it records and writes
+    the props. A capture that still matches is reused; the cast is rewritten. The files land in
     `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\`: `ef###_r0_player.ff9cast` (the capture),
     `ef###_r0_player_cast.glb` and `ef###_r0_player_cast.view.json`.
   - **Open folder** shows that folder in Explorer once this effect's `_cast.glb` is in it. Until then it
@@ -303,9 +306,10 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
   - **Choose folder…** writes the cast somewhere else (passed as `--out`). The repo, a mod folder and
     the install are refused by the kit's local-only guard, and the refusal shows in the Output panel.
     **Default folder** appears after a choice and goes back to the per-user folder.
-  - An export can take a minute. **Stop** in the Output panel ends the command, and the effect host
-    with it (the host runs inside the command's kill-on-close Windows job). Capturing needs Windows x64;
-    elsewhere the card is greyed out and says why (importing a cast in Blender works on any OS).
+  - An export can take a minute or two (see *The props* below). **Stop** in the Output panel ends the
+    command, and the effect host with it (the host runs inside the command's kill-on-close Windows job).
+    Capturing needs Windows x64; elsewhere the card is greyed out and says why (importing a cast in
+    Blender works on any OS).
 - **In Blender**, use the add-on's *Summon Cast > Import Cast* on the `_cast.glb`. It first sets 15 frames
   per second, the cast's frame range and 320x240 (the glTF importer would otherwise convert the keys at
   24 fps and stop at frame 250), then imports and looks through the game's camera (Numpad 0). One plugin
@@ -320,7 +324,52 @@ ff9mapkit summon-view export --ef 186        # just the .glb, from that capture 
   and negative on the frames the plugin draws it mirrored (Bahamut 153-177). Parts the summon hides on
   some frames (Ramuh hides pieces of himself) are keyed hidden by Import Cast. Faces are single-sided,
   as the plugin draws them; the cast's `.view.json` lists anything unusual about the run as notes.
-- **Not in the cast (yet):** the effect props, particles, the battle background and the party; widescreen.
+- **The props** are the other models the effect draws (Bahamut's rings, Shiva's shards), each placed with
+  the matrix the plugin drew it with, on the frames it drew it.
+  - In Blender they hang under an empty, `ff9_cast_props`: one object per prop *track*, named
+    `ff9_prop_<geom>_<k>` (plus the cast's view-only mark), where `<geom>` is the model's address in the
+    effect's container (hex) and `<k>` counts that model's tracks. A track follows one copy of a model
+    from frame to frame (the copy its effect slot names, else the nearest one). Its scale is 0 on the
+    frames it is not drawn, with Constant keys of its own.
+  - A model the effect redraws with its corners pulled apart, a new shape every frame (Shiva's shards),
+    is one object with a shape key per shape it takes, at most one of them on at a time.
+  - A draw the plugin makes **mirrored** (a negative scale: Ramuh 2, Ark 13) goes on an object of its own
+    whose mesh is named `_mirrored` and wound the other way, so it shows the faces the game draws rather
+    than their backs. A draw flattened on one axis (Bahamut's rings) keeps its zero scale.
+  - A prop drawn on several bones (none of the nine measured casts has one) imports as an armature named
+    for its track, with its mesh under it; a mirrored bone needs no separate object there. Its armature
+    keeps a scale of 1 when the animation is not playing (Blender's importer cannot build an armature at
+    scale 0), so a viewer that does not play the cast shows it at its first draw.
+  - Faces the plugin culls when they face away are single-sided (material `ff9_prop_cull`); faces it never
+    culls are double-sided (`ff9_prop_nocull`). Both are grey placeholders until the textures rung.
+  - A surface the game builds from two single-sided faces back to back on the same corners is written on
+    copies of those corners, because Blender's importer deletes a face whose corners another face already
+    uses (Ark has 434 such triangles). So both sides import.
+  - **How much is placed:** on the nine casts measured, the kit identifies 74-100% of the prop draws that
+    emitted polygons (Bahamut 98%, Shiva 96%, Ark 91%, Ramuh 89%, Leviathan 80%, Odin 74%). Of the
+    placed props' faces a viewer shows, 98.5% or more land on the game's own pixels within 1 px. Ramuh's
+    disc is placed on only 4 frames: 24 more draws whose best match is the disc are not identified (the
+    `.view.json` counts them).
+  - **The `.view.json`** gains a `props` block (Import Cast checks it): each prop object's model, the
+    draws it shows, its effect slots and whether it is mirrored or exploded; counts of how the draws were
+    placed; and **disclosures**, plain sentences about this cast (draws not identified and their
+    polygons, mirrored or flattened draws, stacked copies, packets left unplaced, a matrix that is not a
+    clean rotation and scale). After an export the command prints one props line: the objects written,
+    the draws identified of those that emitted polygons, and how many disclosures there are.
+  - **`--no-props`** (on `make`, `capture` and `export`) leaves the props out: the camera and the
+    creature only. A capture made with props still serves an export without them. Exporting a capture
+    made without props says so, and how to capture it again with them; `make` (and the Workspace's
+    **Export cast**) captures again by itself.
+  - **The cost:** props make the capture bigger and the export slower (placing the props is the slow
+    part). The nine measured captures take 0.3-11 MB, Ark (the longest cast) 32.6 MB, captured in about
+    25 s. Exporting Bahamut takes about 16 s (11 s without props), Ark 40-60 s (10 s without).
+  - **Where a viewer differs from the game:** the plugin decides whether to draw a four-cornered face on
+    its first triangle, then draws both halves; a viewer decides per triangle. So a culled face folded
+    along its diagonal, or whose first triangle is seen edge-on, can show its second triangle in a viewer
+    that hides back faces where the game drew nothing (Odin: 75 faces), and a face the game drew whole
+    can show one triangle. No single mesh can follow that decision; it is disclosed, not fixed.
+- **Not in the cast (yet):** the props' textures (grey placeholders for now), particles, the battle
+  background and the party; widescreen.
   Fenrir's second copy is not the summoned creature's draw and is missing. The colours are the
   creature's decoded texture pages; they have not been compared with the game by eye yet. Close to the
   camera the game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.

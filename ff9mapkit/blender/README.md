@@ -262,6 +262,10 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    (`ff9_cast_flight`) is the creature's flight: scaled to 0 on the frames the game does not draw it, and
    negative where the game draws it mirrored. Parts the summon hides on some frames (Ramuh) get their
    visibility keyed from the `.view.json` (add-on 0.9.34 or later).
+4. The effect's **props** come in as grey placeholder objects under the empty `ff9_cast_props`, one per
+   prop track (`ff9_prop_<geom>_<k>`), each scaled to 0 on the frames the game does not draw it. Import
+   Cast checks the `.view.json`'s `props` block (add-on 0.9.35 or later); `summon-view ... --no-props`
+   writes a cast without them.
 
 The add-on never runs the kit: the capture needs the game's own effect plugin, outside Blender. The
 file is view only; the kit's importers refuse it.

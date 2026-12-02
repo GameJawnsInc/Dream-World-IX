@@ -4,7 +4,8 @@ r"""``summon-view``'s two halves: CAPTURE a stock summon through the user's own 
   stock container from ``resources.assets`` (or take an edited one), play it in a throw-away child
   (``sfxhost.child``), and write ``<run>.ff9cast`` (``sfxhost.capture``). An existing capture of the same
   container, plugin build, roll and caster is reused.
-* :func:`export_cast` -- any OS, no DLL: read a capture and write ``<run>_cast.glb`` + ``<run>_cast.view.json``.
+* :func:`export_cast` -- any OS, no DLL: read a capture and write ``<run>_cast.glb`` + ``<run>_cast.view.json``
+  -- the camera, the creature, and the props wherever the capture holds the prop tables (``props.py``).
 
 Everything written is derived from a stock container, so every path goes through
 ``summons.export.assert_local_only`` (never the repo, a mod folder or the install). The default folder is
@@ -12,6 +13,7 @@ per-user: ``%LOCALAPPDATA%\ff9mapkit\summon-view\<run>\`` on Windows.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import struct
 from pathlib import Path
@@ -19,14 +21,16 @@ from typing import Callable, Optional, Tuple
 
 from ... import provision
 from ...sfxhost import capture as CAP
+from .. import container as EC
 from .. import export as X
 from . import camera as CAM
 from . import creature as CR
 from . import glb as GLB
 from . import manifest as MAN
+from . import props as P
 
 __all__ = ["CastError", "run_name", "default_out", "creature_bone_count", "creature_pinned", "camera_only_note",
-           "capture_effect", "export_cast"]
+           "has_props", "props_note", "capture_effect", "export_cast"]
 
 
 class CastError(RuntimeError):
@@ -91,9 +95,28 @@ def camera_only_note(cap) -> str:
     return "camera only: the capture read the summon slot but no bones"
 
 
+def has_props(cap) -> bool:
+    """Whether a capture holds what placing its props reads: the prop tables (a props run, minor 2), the
+    primitives they index, and the container."""
+    return (cap.container is not None and cap.prims is not None and
+            all(getattr(cap, t) is not None for t in ("arena", "prim_off", "gaps", "effslots", "geoms")))
+
+
+def props_note(cap) -> str:
+    """Why an export wrote no props, and whether capturing again would add them (with the command: ``make``
+    records the props by default, and a capture without them never matches a props run, so it captures again).
+    A plugin build with no measured prop offsets records none however often it runs (:func:`capture_effect`
+    downgrades it), so its note names no command."""
+    if not props_pinned(cap.manifest.get("plugin_sha256") or ""):
+        return "no props: the plugin build that made it has no measured prop offsets"
+    if (cap.manifest.get("minor") or 0) < 2:
+        return ("no props: an older capture, made before props were recorded -- %s captures it again with them"
+                % remake_command(cap))
+    return "no props: the capture was made without props -- %s captures it again with them" % remake_command(cap)
+
+
 def creature_bone_count(container: bytes) -> Optional[int]:
     """The bone count of the container's summoned creature, or None when it has no creature package."""
-    from .. import container as EC
     try:
         mp = EC.creature_package(container)
         return EC.creature_geom(container, mp).bone_count if mp is not None else None
@@ -158,9 +181,24 @@ def capture_effect(effect: int, *, game, out=None, container: Optional[bytes] = 
     return path, cap, False
 
 
-def export_cast(capture_path, *, out=None, game=None) -> dict:
+def _attach_props(gltf: dict, buf, *, pl, trs, key_frames) -> "P.PropsPart":
+    """``props.attach`` for ``glb.cast_document``, its refusals a :class:`CastError` like placing's."""
+    try:
+        return P.attach(gltf, buf, pl, trs, key_frames)
+    except (ValueError, IndexError, KeyError, struct.error) as e:
+        raise CastError("the capture's props could not be written: %s -- export without props to write the "
+                        "rest" % e) from e
+
+
+def export_cast(capture_path, *, out=None, game=None, props: bool = True) -> dict:
     """Write the cast ``.glb`` and its ``.view.json`` from a capture. Returns what was written. ``game`` is
-    an install the output must also stay out of (the one a command was pointed at)."""
+    an install the output must also stay out of (the one a command was pointed at). ``props``: place the
+    capture's props (``props.place`` / ``tracks`` / ``attach``) and describe them in the sidecar's ``props``
+    block -- when the capture holds the prop tables; otherwise a note says how to get them (:func:`props_note`).
+    The result's ``props`` is None (no props written) or what the CLI's props line prints: the ``nodes`` (tracks)
+    and GEOM ``families`` written, the draws ``written`` on the keys, ``identified`` of the ``heads`` (and of the
+    ``with_polys`` heads that emitted polygons), the ``unidentified`` heads and the sidecar's ``disclosures``
+    count."""
     cap_path = Path(capture_path)
     try:
         cap = CAP.read(cap_path)
@@ -189,13 +227,34 @@ def export_cast(capture_path, *, out=None, game=None) -> dict:
                     "drawn_frames": sum(track.shown)}
     else:
         notes = notes + [camera_only_note(cap)]
-    gltf, blob = GLB.cast_document(keys, effect=cap.effect, creature=part)
+    pl = trs = attach = None
+    if props and has_props(cap):
+        frames = [k.frame for k in keys]
+        try:
+            pl = P.place(cap)
+            trs = P.tracks(pl, frames)
+        except (ValueError, IndexError, KeyError, struct.error, EC.ContainerError) as e:
+            raise CastError("the capture's props could not be placed: %s -- export without props to write the "
+                            "rest" % e) from e
+        attach = functools.partial(_attach_props, pl=pl, trs=trs, key_frames=frames)
+        notes = notes + pl.notes
+    elif props:
+        notes = notes + [props_note(cap)]
+    gltf, blob = GLB.cast_document(keys, effect=cap.effect, creature=part, props=attach)
     GLB.write(gltf, blob, glb_path)
     m = cap.manifest
     extra = {}
     if creature is not None:
         extra["creature"] = creature
         extra["mesh_visibility"] = {gltf["nodes"][part.meshes[mi]]["name"]: runs for mi, runs in sorted(vis.items())}
+    summary = None
+    if pl is not None:
+        extra["props"] = P.manifest_block(pl, trs, gltf)
+        d = extra["props"]["draws"]
+        summary = {"nodes": len(trs), "families": len({t.family for t in trs}), "written": d["written"],
+                   "identified": d["identified"], "heads": d["heads"], "with_polys": d["with_polys"],
+                   "unidentified": extra["props"]["unidentified"]["heads"],
+                   "disclosures": len(extra["props"]["disclosures"])}
     doc = MAN.make(effect=cap.effect, glb=glb_path.name, frame_start=keys[0].frame, frame_end=keys[-1].frame,
                    camera_node=GLB.CAMERA_NODE, notes=notes, roll=m.get("roll"), caster=m.get("caster"),
                    container_sha256=m.get("container_sha256"), plugin_sha256=m.get("plugin_sha256"),
@@ -203,4 +262,4 @@ def export_cast(capture_path, *, out=None, game=None) -> dict:
     view_path.write_text(MAN.dumps(doc), encoding="utf-8", newline="\n")
     return {"glb": glb_path, "view": view_path, "frames": (keys[0].frame, keys[-1].frame), "keys": len(keys),
             "notes": notes, "self_checks": m.get("self_checks", {}), "effect": cap.effect,
-            "creature": creature, "mesh_visibility": extra.get("mesh_visibility", {})}
+            "creature": creature, "mesh_visibility": extra.get("mesh_visibility", {}), "props": summary}
