@@ -445,11 +445,17 @@ _APPLIES = {227: set(GP.MUTATIONS) - {"mirror_unwound"}, 38: set(GP.MUTATIONS) -
             186: set(GP.MUTATIONS) - {"mirror_unwound"}, 381: {"mirror_unwound"}}
 
 
-def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control=None):
+def _look_ctl(passed=True):
+    """A LOOK_CONTROL record (R5c, ``view_gates._look_control``): the grey cast failed the look parts as it must."""
+    return lambda ef, p, cap, GL: {"ef": ef, "passed": passed, "not_failed": [] if passed else ["G5f"],
+                                   "not_passed": [], "parts": {}, "seconds": 0.0}
+
+
+def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control=None, look_control=_look_ctl()):
     """``view_gates.g5`` over fakes: ``gate_props`` (R5a's reads and ``props_one``) answers from tables, every R5b
     gate passes and every control fails as it must (``_r5b`` faked), and -- ``blender`` -- every Blender import
-    passes; ``control(ef)`` is BLENDER-P's control record there. -> (the calls to ``props_one`` in order, the
-    control's calls)."""
+    passes; ``control(ef)`` is BLENDER-P's control record there, ``look_control`` R5c's LOOK_CONTROL on an effect
+    (the casts are v1: no look cast is judged). -> (the calls to ``props_one`` in order, the control's calls)."""
     VG = _view_gates()
     import types
     calls, ctl_calls = [], []
@@ -487,6 +493,7 @@ def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control
     monkeypatch.setattr(VG, "_g5_blender", lambda ef, p, cap, _GP, **_kw: {"ef": ef})
     monkeypatch.setattr(VG, "_g5_blender_print", lambda ef, bl, _GP: (True, {"verdict": {"polygons": True}}))
     monkeypatch.setattr(VG, "_blender_summary", lambda rec: "")
+    monkeypatch.setattr(VG, "_look_control", look_control)
 
     def blender_control(ef, p, cap, _GP):
         ctl_calls.append(ef)
@@ -543,6 +550,25 @@ def test_a_mutation_no_effect_of_the_run_applies_is_still_n_a(monkeypatch, tmp_p
 def _ctl(failed, ran=True):
     return lambda ef: {"ef": ef, "kind": "reversed_indices", "part": "polygons", "ran": ran, "failed": failed,
                        "seconds": 1.0}
+
+
+@pytest.mark.parametrize("look_control, code", [(_look_ctl(True), 0), (_look_ctl(False), 1),
+                                                (lambda ef, p, cap, GL: None, 2)])
+def test_look_control_runs_once_per_run_and_must_fail_the_look_parts(look_control, code, monkeypatch, tmp_path,
+                                                                      capsys):
+    """R5c's LOOK_CONTROL: once, on the run's first effect with a grey cast and a non-empty look population; the grey
+    cast failing the look parts (and passing G5c-b / G5d-a) passes the run, one that does not fails it (exit 1), and
+    one that never ran -- tried on each later effect -- is n/a (exit 2)."""
+    seen = []
+
+    def lc(ef, p, cap, GL):
+        seen.append(ef)
+        return look_control(ef, p, cap, GL)
+    VG, _calls, _ctl_calls = _fake_run(monkeypatch, tmp_path, look_control=lc)
+    assert VG.g5([381, 38, 227], blender=False) == code
+    assert seen == ([38, 227, 381] if code == 2 else [38])
+    out = capsys.readouterr().out
+    assert "G5 LOOK_CONTROL" in out and "no cast of this run writes a look" in out
 
 
 @pytest.mark.parametrize("control, code", [(_ctl(["polygons", "world"]), 0), (_ctl([]), 1), (_ctl(["world"]), 1),

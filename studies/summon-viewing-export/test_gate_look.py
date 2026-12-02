@@ -1,0 +1,894 @@
+"""R5c's look gates (``gate_look``: G5f / G5g / G5c-b / G5d) on synthetic casts -- no game byte.
+
+A capture is built by the kit's own synthetic builder (``tests/_props_synth``: packets where the plugin's integer GTE
+puts each draw's faces), its packets then given textures, colours, blend bits, a DR_TPAGE walk state, a DR_AREA
+target and a VRAM log of synthetic pages; the kit places and writes R5b's grey cast (``props.place`` / ``tracks`` /
+``attach``). A LOOK cast is then written from a look view by this file's own writer (:func:`write_look`: the format
+the design gives -- one PNG per binding, materials keyed with extras, TEXCOORD_0 / COLOR_0 on FIRST-KEY copies), its
+images decoded by this file's own Memoria decoder, never the gate's. Every gate part passes on the faithful look
+cast, fails on R5b's grey cast, and each must-fail control fails; the CI-ONLY parts (``gate_look.CI_ONLY``) run here
+on worlds that give them a population; and the gate's mutants -- copies of ``gate_look.py`` with one rule broken --
+each turn their part red. Run apart from the kit's summon tests (they share SCRATCH stagings).
+"""
+from __future__ import annotations
+
+import copy
+import functools
+import importlib.util
+import io
+import json
+import random
+import struct
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("PIL")
+
+_REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO / "ff9mapkit"))
+import ff9mapkit  # noqa: E402
+
+# study tests silently import the MAIN repo's kit unless pinned (memory: project-ff9-study-scripts-pin-main-repo)
+assert Path(ff9mapkit.__file__).resolve().is_relative_to(_REPO), ff9mapkit.__file__
+
+from ff9mapkit.models import _gltf_io  # noqa: E402
+from ff9mapkit.summons import container as EC  # noqa: E402
+from ff9mapkit.summons.view import camera as CAM  # noqa: E402
+from ff9mapkit.summons.view import glb as GLB  # noqa: E402
+from ff9mapkit.summons.view import props as P  # noqa: E402
+from ff9mapkit.summons.view import vram as V  # noqa: E402
+from tests import _props_synth as PS  # noqa: E402
+from tests import test_summon_view_props_identify as TI  # noqa: E402
+
+_STUDY = Path(__file__).resolve().parent
+sys.path.insert(0, str(_STUDY))
+import gate_look as GL  # noqa: E402
+import gate_props as GP  # noqa: E402
+
+#: every CI-ONLY part and control (``gate_look.CI_ONLY`` / ``CI_ONLY_CONTROLS``) a test here runs with a population
+#: -- ``view_gates`` reads this literal and fails a run whose CI-ONLY names it does not hold
+CI_CASES = ("G5g-class.sub", "G5g-class.vscale_raw", "G5g-class.alpha_cut_005", "G5g-class.sub_swapped",
+            "G5g-class.vscale_raw_as_mod", "G5g-class.alpha_cut_005_as_0295")
+
+IDENT = PS.IDENT
+ROWS = 12
+#: a 4bpp page at VRAM (512, 0), abr 0 / abr 1 (the abr bits sit outside the binding: tpage & 0x19F)
+TP4, TP4_ABR1 = 0x008, 0x028
+#: a 15bpp page at VRAM x 640: past BLUR_X, so GENERATED once the cast's DR_AREA target began
+TP15 = 0x10A
+#: two CLUTs on VRAM row 480: x 0 and x 16
+CLUT_A, CLUT_B = 480 << 6, (480 << 6) | 1
+#: the packets carry a fade on the rows before this one (the anchor's k per node-key; a first packet that is not the
+#: stored colour, the G5g-colour first-packet control's case)
+FADE_UNTIL, FADE = 6, 0.75
+
+
+# ================================================================ the synthetic look world
+def _strip(count: int, r0: float = 600.0, r1: float = 1200.0):
+    """A closed strip of ``count`` FT4 quads round a ring, each SHARING its edge with the next (quad k: inner k,
+    outer k, inner k + 1, outer k + 1): 2 x count pool vertices for 4 x count corners -- the shape whose FIRST-KEY
+    copies (a per-corner uv) reach the corner total exactly (a FULLY SPLIT plain mesh: THE EVIDENCE READING's case)."""
+    import math
+    verts = []
+    for k in range(count):
+        a = 2 * math.pi * k / count
+        verts += [(round(r0 * math.cos(a)), round(r0 * math.sin(a)), 0),
+                  (round(r1 * math.cos(a)), round(r1 * math.sin(a)), 50)]
+    n = 2 * count
+    return verts, [("FT4", (2 * k, 2 * k + 1, (2 * k + 2) % n, (2 * k + 3) % n), False) for k in range(count)]
+
+
+def _alternating(faces):
+    return [(k, (v[1], v[0], v[3], v[2]) if len(v) == 4 else (v[1], v[0], v[2]), nc) if i % 2 else (k, v, nc)
+            for i, (k, v, nc) in enumerate(faces)]
+
+
+def _front(cam, r9, t, verts, faces):
+    scr = P.project(cam, ((*r9, *t),), [0] * len(verts), verts)
+    return [i for i, (_k, v, nc) in enumerate(faces) if nc or P._cross([scr[c] for c in v]) > 0]
+
+
+def _colour(g: int, k: int, j: int = 0) -> tuple:
+    """GEOM ``g``'s face ``k`` corner ``j``: the stored colour the container holds (flat faces use corner 0)."""
+    return ((37 * k + 11 * j + 60 * g + 40) % 200 + 30, (53 * k + 29 * j + 20) % 180 + 40, (71 * k + 7 * j + 9 * g) % 160 + 60)
+
+
+def _colour_blob(blob: bytes, bases) -> bytes:
+    """The container with each face's stored colour set (:func:`_colour`): a flat face's ``rgb``, a gouraud face's
+    colour-pool words, in ``iter_primitives`` order (the gate's face index)."""
+    out = bytearray(blob)
+    for gi, base in enumerate(bases):
+        g = EC.parse_geom(bytes(out), base)
+        k = 0
+        for m in g.meshes:
+            off = g.base + m.p_primitives
+            for t, (name, _code, stride, _c, _nv, _nuv, ncol, has_rgb) in enumerate(EC.PRIM_TYPES):
+                f = EC.PRIM_FIELDS[name]
+                for _ in range(m.counts[t]):
+                    if has_rgb:
+                        out[off + f["rgb"]:off + f["rgb"] + 3] = bytes(_colour(gi, k))
+                    if ncol:
+                        for j, o in enumerate(f["col"]):
+                            idx = struct.unpack_from("<H", out, off + o)[0]
+                            at = g.base + m.p_colors + 4 * idx
+                            out[at:at + 3] = bytes(_colour(gi, k, j))
+                    k += 1
+                    off += stride
+    return bytes(out)
+
+
+def _tex(body: bytes, uvs, clut: int, tpage: int, cols, *, semi=False, raw=False) -> bytes:
+    """A packet body given its look: uv per corner with the CLUT / tpage halves, its colour words, its code bits."""
+    w = list(struct.unpack("<%dI" % (len(body) // 4), body))
+    code = body[3] | (2 if semi else 0) | (1 if raw else 0)
+    xy = GP.XY[code & 0xFC]
+    if code & 4:
+        for j, x in enumerate(xy):
+            u, v = uvs[j]
+            w[x + 1] = u | v << 8 | (clut if j == 0 else tpage if j == 1 else 0) << 16
+    if code & 0x10:
+        for j, x in enumerate(xy):
+            r, gg, b = cols[j]
+            w[x - 1] = r | gg << 8 | b << 16
+    else:
+        r, gg, b = cols[0]
+        w[0] = r | gg << 8 | b << 16
+    w[0] = (w[0] & 0xFFFFFF) | code << 24
+    return struct.pack("<%dI" % len(w), *w)
+
+
+def _dr(code: int, *words) -> bytes:
+    return struct.pack("<%dI" % (1 + len(words)), code << 24, *words)
+
+
+def _tpage_prim(abr: int) -> bytes:
+    """A DR_TPAGE (0xE1): the walk state an untextured semi prim takes its abr from."""
+    return struct.pack("<I", 0xE1 << 24 | (abr << 5))
+
+
+def _area_prim() -> bytes:
+    """A DR_AREA (0xE4) beginning a render target (word 1's high half non-zero): later 15bpp reads are GENERATED."""
+    return _dr(0xE4, 256 << 16 | 384)
+
+
+def _uv(k: int) -> tuple:
+    u, v = 16 * (k % 8), 32 * (k // 8)
+    return ((u, v), (u + 15, v), (u, v + 15), (u + 15, v + 15))
+
+
+def _faded(c: tuple, row: int) -> tuple:
+    return tuple(min(255, round(x * FADE)) for x in c) if row < FADE_UNTIL else c
+
+
+def _world(*, effect: int = 999, sub_modal: bool = False, raw: bool = False, only15: bool = False,
+           tied_sub: bool = False):
+    """THE LOOK WORLD: G0 a culled closed strip of 8 FT4 quads (:func:`_strip`, every other turned away) on page TP4 --
+    faces 0-3 semi (0, 1 abr 0; 2, 3 abr 1: batched into face 0's mesh, so drawn at 63 against their own 127), 6 and 7
+    on CLUT_B, the rest CLUT_A -- G1 a no-cull ring of 6 untextured G4 quads, every other turned away (the game draws
+    them anyway: G5c-b's flipped control), semi at the walk state's abr 1, face 0 drawn SUB on rows 3 and 4 (every row
+    with ``sub_modal``) -- G2 a no-cull ring of 4 FT3 faces on the 15bpp page TP15 after a DR_AREA target (GENERATED).
+    The packets carry each face's stored colour, faded x 0.75 before row 6. VRAM: page A, both CLUTs, and a patch of
+    page A rewritten on row 2 (face 0's texels animate). ``raw``: G0 face 4 raw. ``only15``: G2 alone. ``tied_sub``:
+    G1 face 1's packet emitted twice on every row, once ADD and once SUB (a coincident pair, Ark's kind). -> the capture
+    (its VRAM sha the replay's)."""
+    v0, f0 = _strip(8)
+    f0 = _alternating(f0)
+    v1, f1 = PS.ring(6, kind="G4", no_cull=True, r0=300, r1=900)
+    f1 = _alternating(f1)
+    v2, f2 = PS.ring(4, kind="FT3", no_cull=True, r0=1300, r1=1700)
+    geoms = [(v2, f2)] if only15 else [(v0, f0), (v1, f1), (v2, f2)]
+    w = TI.World(geoms)
+    blob = _colour_blob(w.blob, w.bases)
+    w.blob = blob
+    w.records = [PS.record(blob, b, enc=PS.enc_of(blob, b)) for b in w.bases]
+    cams = PS.cams(ROWS)
+    lay = {}
+    gi15 = 0 if only15 else 2
+    for row in range(1, ROWS - 1):
+        items = []
+        if not only15:
+            t0, t1 = (60 * row, 0, 0), (-900, 80 * row, 40)
+            front = _front(cams[row], IDENT, t0, v0, f0)
+            faces0 = w.faces(0)
+            bodies = PS.draw_packets(cams[row], [(IDENT, t0)], v0, [faces0[i] for i in front])
+            pk0 = [_tex(b, _uv(k), CLUT_B if k in (6, 7) else CLUT_A, TP4_ABR1 if k in (2, 3) else TP4,
+                        [_faded(_colour(0, k), row)], semi=k < 4, raw=raw and k == 4)
+                   for k, b in zip(front, bodies)]
+            items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t0), "slots": [(4, 0)]}, {"packets": pk0}]
+            bodies = PS.draw_packets(cams[row], [(IDENT, t1)], v1, w.faces(1))
+            pk1 = [_tpage_prim(1)]
+            for k, b in enumerate(bodies):
+                body = _tex(b, (), 0, 0, [_faded(_colour(1, k, j), row) for j in range(4)], semi=True)
+                if k == 0 and (sub_modal or row in (3, 4)):
+                    pk1 += [_tpage_prim(2), body, _tpage_prim(1)]
+                elif k == 1 and tied_sub:
+                    pk1 += [body, _tpage_prim(2), body, _tpage_prim(1)]
+                else:
+                    pk1.append(body)
+            items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t1), "slots": [(5, 1)]}, {"packets": pk1}]
+        t2 = (40, -60 * row, 20)
+        bodies = PS.draw_packets(cams[row], [(IDENT, t2)], v2, w.faces(gi15))
+        pk2 = [_area_prim()] + [_tex(b, _uv(k)[:3], 0, TP15, [_faded(_colour(gi15, k), row)])
+                                for k, b in enumerate(bodies)]
+        items += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t2), "slots": [(6, gi15)]}, {"packets": pk2}]
+        lay[row] = items
+    cap = w.cast(lay, n=ROWS, effect=effect)
+    _vram(cap)
+    return cap
+
+
+def _page(seed: int, n: int) -> bytes:
+    rnd = random.Random(seed)
+    return struct.pack("<%dH" % n, *(rnd.randrange(1, 0x10000) for _ in range(n)))
+
+
+def _clut(seed: int) -> bytes:
+    rnd = random.Random(seed)
+    return struct.pack("<16H", 0, *(rnd.randrange(1, 0x8000) | (0x8000 if i % 5 == 0 else 0) for i in range(15)))
+
+
+def _vram(cap) -> None:
+    """THE SYNTHETIC VRAM LOG: page A (64 x 64 halfwords at (512, 0)), CLUT A and B on row 480, the 15bpp page's
+    corner, and on row 2 a 4 x 16 patch of page A (face 0's texels) -- each as an upload; the capture's sha per row
+    set to the replay's (what a real capture's G5b holds)."""
+    up = [_page(1, 64 * 64), _clut(2), _clut(3), _page(4, 64 * 16), _page(5, 4 * 16)]
+    cap.uploads = up
+    cap.vram_ops = [(0, -1, "init", "load", (512, 0, 64, 64, 0, 0), -1, 0),
+                    (1, -1, "init", "load", (0, 480, 16, 1, 0, 0), -1, 1),
+                    (2, -1, "init", "load", (16, 480, 16, 1, 0, 0), -1, 2),
+                    (3, -1, "init", "load", (640, 0, 64, 16, 0, 0), -1, 3),
+                    (4, 2, "update", "load", (512, 0, 4, 16, 0, 0), -1, 4)]
+    cap.vram_sha = V.replay(cap)
+
+
+def memoria_decode(mem: bytes, tpage: int, clut: int) -> np.ndarray:
+    """THIS FILE'S OWN decode of a 4/8bpp page (the test's truth, never the gate's): Memoria's flat ``(TY + y) * 1024
+    + TX + x`` halfword addressing, the CLUT entry's 5-bit channels << 3, alpha 0 only for 0x0000."""
+    flat = struct.unpack("<%dH" % (len(mem) // 2), mem)
+    tx, ty, depth = (tpage & 0xF) * 64, ((tpage >> 4) & 1) * 256, (tpage >> 7) & 3
+    cx, cy = (clut & 0x3F) * 16, clut >> 6
+    out = np.zeros((256, 256, 4), np.uint8)
+    for v in range(256):
+        for u in range(256):
+            if depth == 0:
+                idx = (flat[(ty + v) * 1024 + tx + u // 4] >> (4 * (u & 3))) & 0xF
+            else:
+                idx = (flat[(ty + v) * 1024 + tx + u // 2] >> (8 * (u & 1))) & 0xFF
+            c = flat[cy * 1024 + cx + idx]
+            out[v, u] = ((c & 0x1F) << 3, ((c >> 5) & 0x1F) << 3, ((c >> 10) & 0x1F) << 3, 255 if c else 0)
+    return out
+
+
+def _vram_at(cap, row: int) -> bytes:
+    got = {}
+
+    def on_row(r, vram):
+        if r == row:
+            got["mem"] = bytes(vram.mem)
+    V.replay(cap, on_row=on_row)
+    return got["mem"]
+
+
+def _written(cap, tmp: Path, name: str = "grey"):
+    """R5b's grey cast, written by the kit (``props.attach``), with its sidecar's props block."""
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    gltf, blob = GLB.cast_document(keys, effect=999, props=functools.partial(P.attach, pl=pl, trs=trs,
+                                                                               key_frames=frames))
+    path = GLB.write(gltf, blob, tmp / f"{name}.glb")
+    side = tmp / f"{name}.view.json"
+    block = P.manifest_block(pl, trs, gltf)
+    # one draw whose window holds packets but no polygon (as five of the nine do): with_packets > with_polys, so the
+    # G5d-b control that writes with_packets in place of with_polys has something to move
+    block["draws"]["with_packets"] = block["draws"].get("with_polys", 0) + 1
+    side.write_text(json.dumps({"props": block}), encoding="utf-8")
+    return pl, path, side
+
+
+# ---------------------------------------------------------------- this file's own look writer
+def write_look(N, view, src: Path, out: Path, pngs: dict) -> Path:
+    """A LOOK cast from a look ``view`` (the design's format): R5b's grey glb ``src`` given, per written prop mesh,
+    FIRST-KEY copies (a vertex takes the first corner key that uses it; a corner of another key appends a copy at its
+    rest position, moving with it in every target), TEXCOORD_0 ((u + 0.5) / 256) and COLOR_0 (bytes / 255, alpha 1)
+    on every vertex -- grey and unused ones white at uv 0 -- one primitive per material, one material per face look
+    keyed with its extras, one PNG image per binding (``pngs``: this file's own decode), a LINEAR / CLAMP sampler
+    appended; the sidecar's props block the view's."""
+    from PIL import Image
+    g, b = _gltf_io.read_glb(src)
+    g = copy.deepcopy(g)
+    blob = bytearray(b)
+
+    def add(arr, comp, typ):
+        return GP._add_accessor(g, blob, arr, comp, typ)
+    tex_of = {}
+    if view.images:
+        g.setdefault("samplers", []).append({"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071})
+        samp = len(g["samplers"]) - 1
+        for name, im in view.images.items():
+            buf = io.BytesIO()
+            Image.fromarray(pngs[name], "RGBA").save(buf, format="PNG")
+            data = buf.getvalue()
+            blob.extend(b"\x00" * (-len(blob) % 4))
+            g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+            blob.extend(data)
+            g.setdefault("images", []).append({
+                "name": name, "bufferView": len(g["bufferViews"]) - 1, "mimeType": "image/png",
+                "extras": {"ff9_tpage": "0x%x" % im.tpage, "ff9_clut": "0x%04x" % im.clut, "ff9_depth": im.depth,
+                           "ff9_frame": im.frame}})
+            g.setdefault("textures", []).append({"source": len(g["images"]) - 1, "sampler": samp})
+            tex_of[name] = len(g["textures"]) - 1
+    mats = {}
+
+    def material(wf, ds) -> int:
+        key = (ds, wf.kind, wf.cls, wf.raw, wf.binding, wf.image, wf.sub, wf.route, wf.vscale, wf.alpha_cut)
+        if key in mats:
+            return mats[key]
+        ex = {"ff9_look": 1, "ff9_texture": wf.kind, "ff9_colour_space": "gamma"}
+        m = {"name": "ff9_prop_%d" % len(mats), "doubleSided": bool(ds),
+             "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 1.0}}
+        if wf.kind in GL.LOOK_KINDS:
+            tex, blend, alpha = wf.cls
+            ex.update(ff9_blend=blend, ff9_alpha=alpha, ff9_textured=tex, ff9_raw=bool(wf.raw), ff9_vscale=wf.vscale,
+                      ff9_alpha_cut=wf.alpha_cut, ff9_sub=wf.sub)
+            if wf.kind == "vram":
+                m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": tex_of[wf.image], "texCoord": 0}
+            m["alphaMode"] = "MASK" if (tex and blend == "OPA") else "OPAQUE" if blend == "OPA" else "BLEND"
+            if m["alphaMode"] == "MASK":
+                m["alphaCutoff"] = 0.5
+        else:
+            ex.update(ff9_placeholder=True, ff9_route=wf.route)
+        m["extras"] = ex
+        g["materials"].append(m)
+        mats[key] = len(g["materials"]) - 1
+        return mats[key]
+
+    for mi, mm in sorted(N.mm_of.items()):
+        mesh = N.pw.meshes[mi]
+        gm = g["meshes"][mi]
+        base = mesh.base
+        targets = mesh.targets
+        n = len(base)
+        orig, keys = list(range(n)), [None] * n
+        copies = {}
+        tris = []
+        for t, tri in enumerate(mesh.tris.tolist()):
+            fid = int(mm.tri_face[t])
+            wf = view.faces[(mi, fid)]
+            k = int(mm.face_k[fid])
+            corner_of = {int(mm.corner_vertex[fid, j]): j for j in range(k)}
+            uvs = wf.uvf or ((0.5 / 256, 0.5 / 256),) * k
+            cols = wf.col or ((255.0,) * 4,) * k
+            out_t = []
+            for v in tri:
+                j = corner_of[v]
+                key = (tuple(uvs[j]), tuple(cols[j]))
+                if keys[v] is None:
+                    keys[v] = key
+                    out_t.append(v)
+                elif keys[v] == key:
+                    out_t.append(v)
+                else:
+                    if (v, key) not in copies:
+                        copies[(v, key)] = len(orig)
+                        orig.append(v)
+                        keys.append(key)
+                    out_t.append(copies[(v, key)])
+            tris.append((material(wf, bool(mesh.double_sided[t])), out_t))
+        idx = np.array(orig, np.int64)
+        white = ((0.5 / 256, 0.5 / 256), (255.0, 255.0, 255.0, 255.0))
+        uv = np.array([(k or white)[0] for k in keys], float)
+        col = np.array([(k or white)[1] for k in keys], float) / 255.0
+        pos = add(base[idx], 5126, "VEC3")
+        tgt = [{"POSITION": add(t[idx], 5126, "VEC3")} for t in targets]
+        a_uv, a_col = add(uv, 5126, "VEC2"), add(col, 5126, "VEC4")
+        prims = []
+        for mat in sorted({m for m, _t in tris}):
+            ix = np.array([t for m, t in tris if m == mat], np.int64).ravel()
+            p = {"attributes": {"POSITION": pos, "TEXCOORD_0": a_uv, "COLOR_0": a_col}, "mode": 4,
+                 "material": mat, "indices": GP._add_accessor(g, blob, ix, 5125, "SCALAR")}
+            if tgt:
+                p["targets"] = tgt
+            prims.append(p)
+        gm["primitives"] = prims
+    g["buffers"] = [{"byteLength": len(blob)}]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _gltf_io.write_glb(g, bytes(blob), out)
+    side = out.with_name(out.stem + ".view.json")
+    side.write_text(json.dumps({"props": view.props}), encoding="utf-8")
+    return out
+
+
+def _pngs(cap, N, view) -> dict:
+    """This file's own decode of each image of ``view`` at its frame (the faithful look's PNGs)."""
+    out = {}
+    for name, im in view.images.items():
+        out[name] = memoria_decode(_vram_at(cap, N.rows[N.pw.W.key_of[im.frame]]), im.tpage, im.clut)
+    return out
+
+
+def _look(cap, tmp: Path, *, name="look", fn=None):
+    """THE FAITHFUL LOOK CAST: R5b's grey cast written by the kit, THE GATE'S OWN CAST built on it (its sidecar the
+    gate's own counts), written to a look glb by :func:`write_look` with this file's PNGs (``fn`` perturbs the view
+    first), read back and judged."""
+    _pl, grey_glb, grey_side = _written(cap, tmp, "grey")
+    N = GL.Native(cap, grey_glb)
+    grey = GL.read_view(N, grey_glb, grey_side)
+    S = GL.standin(N, grey)
+    prod = GL.products(N, S)
+    GL.fill_standin_sidecar(N, S, prod)
+    if fn is not None:
+        S = fn(N, S)
+    path = write_look(N, S, grey_glb, tmp / f"{name}.glb", _pngs(cap, N, S))
+    N2 = GL.Native(cap, path)
+    W2 = GL.read_view(N2, path, path.with_name(path.stem + ".view.json"), grey_side)
+    prod2 = GL.products(N2, W2)
+    return {"N": N, "grey": grey, "S": S, "path": path, "N2": N2, "W": W2, "prod": prod2, "grey_glb": grey_glb,
+            "grey_side": grey_side, "parts": GL.judge(N2, W2, prod2), "controls": GL.controls(N2, W2, prod2)}
+
+
+@pytest.fixture(scope="module")
+def world():
+    return _world()
+
+
+@pytest.fixture(scope="module")
+def look(world, tmp_path_factory):
+    return _look(world, tmp_path_factory.mktemp("look"))
+
+
+def _v(parts) -> dict:
+    return {k: r["verdict"] for k, r in parts.items()}
+
+
+# ================================================================ the faithful look cast passes, the grey one fails
+def test_the_world_exercises_every_population(look):
+    N = look["N2"]
+    pop = N.pop
+    assert pop["faces"]["none"] == 6 and pop["faces"]["grey15"] == 4 and pop["faces"]["vram"] >= 4
+    assert pop["face_draws"]["vram"] > 0 and pop["face_draws"]["none"] > 0 and pop["face_draws"]["grey15"] > 0
+    assert N.instrument()["share"] == 1.0 and N.instrument()["nudge"] == 0.0
+    assert N.walk.faults == 0
+    # the walk saw the batching (own class 127 drawn at 63), the walk state's abr, the off-modal SUB and GENERATED
+    drawn = set(N.walk.drawn.values())
+    assert (True, "ADD", 63) in drawn and (False, "ADD", 127) in drawn and (False, "SUB", 127) in drawn
+    assert any(N.walk.own[p] != d for p, d in N.walk.drawn.items() if p in N.walk.own)
+    assert set(N.walk.route.values()) == {"GENERATED"}
+
+
+def test_a_faithful_look_cast_passes_every_part(look):
+    v = _v(look["parts"])
+    assert v == {"G5g-bind": "pass", "G5g-uv": "pass", "G5g-class": "pass", "G5g-colour": "pass",
+                 "G5g-colour-p": "pass", "G5g-grey": "pass", "G5g-dev": "pass", "G5f": "pass", "G5f-anim": "pass",
+                 "G5c-b": "pass", "G5d-a": "pass", "G5d-b": "pass", "G5d-c": "pass"}, v
+    p = look["parts"]
+    assert p["G5g-bind"]["rate"] == p["G5g-uv"]["rate"] == 1.0
+    assert p["G5f"]["judged"] == 2 and p["G5g-grey"]["b"]["routes"] > 0 and p["G5c-b"]["n"] > 0
+
+
+def test_the_written_look_reads_back_as_the_view_it_was_written_from(look):
+    """read_view's every face equals the view the writer took (its kind, binding, uv, colour, class, extras), and its
+    meshes still read plain (THE EVIDENCE READING) with 0 map failures, the copies moving with their vertices."""
+    S, W = look["S"], look["W"]
+    for mf, wf in S.faces.items():
+        got = W.faces[mf]
+        assert (got.kind, got.binding, got.cls, got.vscale, got.alpha_cut, got.sub, got.route) == \
+            (wf.kind, wf.binding, wf.cls, wf.vscale, wf.alpha_cut, wf.sub, wf.route), mf
+        assert GL.face_uv(got) == GL.face_uv(wf) and GL.face_col(got) == GL.face_col(wf), mf
+    m = GP.gate_cast(look["N2"].cap, look["path"], None, controls=False)
+    assert m["map"]["failures"] == 0 and m["map"]["readings"].get("exploded", 0) == 0
+    assert all(m["verdict"][k] for k in ("map", "p", "o")), m["verdict"]
+    # G0's strip is written FULLY SPLIT -- its pool, then a FIRST-KEY copy per further corner use: the corner total
+    split = [mm for mm in look["N2"].mm_of.values() if len(mm.mesh.base) == mm.geom.n_corners != mm.geom.n_vert]
+    assert len(split) == 1 and split[0].reading == "plain"
+
+
+def test_r5bs_count_shortcut_would_fail_the_fully_split_look_mesh(look, monkeypatch):
+    """The control on THE EVIDENCE READING: R5b's reading (the corner total exploded by count) fails the look cast's
+    fully split strip in the vertex map; the evidence reading passes it."""
+    monkeypatch.setattr(GP, "mesh_reading", _r5b_reading)
+    m = GP.gate_cast(look["N2"].cap, look["path"], None, controls=False)
+    assert m["map"]["readings"].get("exploded", 0) == 1 and m["map"]["by_kind"].get("exploded_base", 0) > 0
+    assert not m["verdict"]["map"]
+
+
+def test_every_control_fails_on_the_faithful_look_cast(look):
+    c = look["controls"]
+    assert set(c) >= set(GL.CONTROLS) - set(GL.CI_ONLY_CONTROLS)
+    bad = {k: r["verdict"] for k, r in c.items() if r["verdict"] in ("PASSES", "holds")}
+    assert not bad, bad
+    must = {"instrument.nudge", "G5g-bind.clut_down", "G5g-uv.rotated", "G5g-uv.no_half", "G5g-uv.v_flipped",
+            "G5g-class.own_class", "G5g-class.add_opa", "G5g-class.alpha_cut_mask", "G5g-colour.first_packet",
+            "G5g-colour.bytes_plus_one", "G5g-colour-p.pool_shift", "G5g-grey.bound_15bpp",
+            "G5g-grey.generated_as_blur", "G5g-dev.zeroed", "G5g-dev.sub_zeroed", "G5f.clut_down", "G5f.page_right",
+            "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.changes_plus_one",
+            "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
+            "G5d-c.plus_one"}
+    assert {k for k, r in c.items() if r["verdict"] == "fails"} >= must, {k: c[k]["verdict"] for k in must}
+
+
+def test_the_grey_cast_fails_every_look_part_and_passes_g5c_b_and_g5d_a(look):
+    N, grey = look["N"], look["grey"]
+    parts = GL.judge(N, grey, None)
+    ok, off = GL.grey_expect(parts, N.effect, empty_look=False)
+    assert ok, (off, _v(parts))
+    good, nf, np_ = GL.look_control_verdict(parts)
+    assert good, (nf, np_)
+    # the populations are native: the grey faces score 0, never n/a
+    assert parts["G5g-bind"]["n"] > 0 and parts["G5g-bind"]["hit"] == 0
+    assert parts["G5g-class"]["n"] > 0 and parts["G5g-class"]["hit"] == 0
+
+
+def test_a_written_grey_face_inside_the_look_population_scores_zero(look):
+    N, S = look["N"], look["S"]
+    mf = next(mf for mf in N.look_mfs(("vram",)))
+    n = N.g[mf]["n"]
+    G = GL._with_faces(S, lambda f, wf: replace(wf, kind="unbound") if f == mf else wf)
+    a, b = GL.part_bind(N, S), GL.part_bind(N, G)
+    assert a["n"] == b["n"] and a["hit"] - b["hit"] == n > 0
+    assert GL.part_class(N, G)["hit"] == GL.part_class(N, S)["hit"] - n
+    assert GL.part_uv(N, G)["n"] == GL.part_uv(N, S)["n"]
+
+
+def test_an_all_15bpp_native_cast_is_n_a_for_bind_uv_and_class(tmp_path):
+    cap = _world(only15=True)
+    _pl, glb, side = _written(cap, tmp_path)
+    N = GL.Native(cap, glb)
+    assert not N.look_mfs() and N.pop["grey_face_draws"] > 0
+    grey = GL.read_view(N, glb, side)
+    parts = GL.judge(N, grey, None)
+    assert parts["G5g-bind"]["verdict"] == parts["G5g-uv"]["verdict"] == parts["G5g-class"]["verdict"] == GL.NA
+    assert GL.grey_expect(parts, N.effect, empty_look=True)[0]
+    S = GL.standin(N, grey)
+    sp = GL.judge(N, S, None)
+    assert sp["G5g-bind"]["verdict"] == GL.NA and sp["G5g-grey"]["verdict"] == GL.PASS
+    assert sp["G5f"]["verdict"] == GL.NA                                # no image, never a pass
+
+
+# ================================================================ each part's must-fail mutations of the written look
+@pytest.mark.parametrize("what, part", [
+    ("binding", "G5g-bind"), ("uv", "G5g-uv"), ("class", "G5g-class"), ("colour", "G5g-colour"),
+    ("vscale", "G5g-class"), ("alpha_cut", "G5g-class"), ("unbound_drawn", "G5g-grey"), ("route", "G5g-grey")])
+def test_each_wrong_written_value_fails_its_part(look, what, part):
+    N, W = look["N2"], look["W"]
+    look_mf = next(mf for mf in N.look_mfs(("vram",)))
+    fns = {
+        "binding": lambda mf, wf: replace(wf, binding=(wf.binding[0], wf.binding[1] ^ 0x3)) if wf.kind == "vram" else wf,
+        "uv": lambda mf, wf: replace(wf, uvf=tuple((s + 1 / 256, t) for s, t in wf.uvf)) if wf.kind == "vram" else wf,
+        "class": lambda mf, wf: replace(wf, cls=(wf.cls[0], wf.cls[1], 31)) if wf.cls else wf,
+        "colour": lambda mf, wf: replace(wf, col=((wf.col[0][0] + 1,) + tuple(wf.col[0][1:]),) + wf.col[1:])
+        if mf == look_mf else wf,
+        "vscale": lambda mf, wf: replace(wf, vscale=wf.vscale * 0.9) if wf.vscale else wf,
+        "alpha_cut": lambda mf, wf: replace(wf, alpha_cut=0.05) if wf.alpha_cut else wf,
+        "unbound_drawn": lambda mf, wf: replace(wf, kind="unbound") if mf in set(N.look_mfs()) else wf,
+        "route": lambda mf, wf: replace(wf, route="VRAM") if wf.kind == "15bpp" else wf}
+    v = GL._with_faces(W, fns[what])
+    assert GL.judge(N, v, look["prod"])[part]["verdict"] == GL.FAIL
+
+
+def test_g5g_dev_and_g5d_c_read_the_sidecar_never_under_disclosing(look):
+    N, W = look["N2"], look["W"]
+    gate = GL.gate_dev(N, W)
+    assert gate["class"] > 0 and gate["sub"] > 0          # the batched faces and the off-modal SUB face-draws
+    lk = json.loads(json.dumps(W.look))
+    lk["face_draws"]["off_modal"]["class"] -= 1
+    assert GL.part_dev(N, replace(W, props=dict(W.props, look=lk)))["verdict"] == GL.FAIL
+    lk = json.loads(json.dumps(W.look))
+    lk["face_draws"]["off_modal"]["class"] += 5                       # over-disclosing is no failure
+    assert GL.part_dev(N, replace(W, props=dict(W.props, look=lk)))["verdict"] == GL.PASS
+    assert GL.part_dev(N, replace(W, props={k: v for k, v in W.props.items() if k != "look"}))["verdict"] == GL.FAIL
+    assert GL.part_lacking(N, replace(W, props={k: v for k, v in W.props.items() if k != "look"}))["verdict"] == GL.FAIL
+
+
+# ================================================================ the anchor
+def test_the_anchor_finds_each_node_keys_fade_and_its_pool_shift_falls(look, monkeypatch):
+    N, W = look["N2"], look["W"]
+    a = GL.part_colour_p(N, W)
+    assert a["share"] == 1.0 and a["node_keys"] > 0                  # k per node-key: 1, then 0.75 from row 6
+    monkeypatch.setitem(GL.ANCHOR_SHARE, N.effect, a["share"])
+    c = GL.controls(N, W, look["prod"])["G5g-colour-p.pool_shift"]
+    assert c["verdict"] == "fails" and c["share"] <= GL.anchor_pin(N.effect) - GL.ANCHOR_CTL_DROP
+    # k must be per NODE-KEY: the same instrument with every face-draw on one node-key (one k for the whole cast)
+    # cannot meet both the faded and the unfaded rows
+    saved = N.fd_nk
+    N.fd_nk = [0] * len(saved)
+    try:
+        whole = GL.anchor(N, lambda mf: GL.face_col(W.faces[mf]))
+    finally:
+        N.fd_nk = saved
+    assert whole["share"] < 0.9 * a["share"], whole
+
+
+# ================================================================ G5c-b
+def test_g5c_b_sees_a_culled_face_the_game_drew_and_sets_aside_a_coincident_no_cull_packet(look):
+    N, W = look["N2"], look["W"]
+    r = GL.part_cb(N, W)
+    assert r["verdict"] == GL.PASS and r["n"] > 0 and r["hit"] == 0
+    f = GL.part_cb(N, W, flip=True)
+    assert f["verdict"] == GL.FAIL and f["hit"] > 0                     # no-cull back faces drew, now single-sided
+    # a back face whose packet another written face explains (no-cull there) is an ALIAS, never a hit
+    mf, nki, packets = next(b for b in N.back if W.faces[b[0]].ds is False)
+    N.back.insert(0, (mf, nki, ((10 ** 9, ((("x", 0), False),)),)))
+    try:
+        W2 = GL._with_faces(W, lambda m, wf: wf)
+        W2.faces[("x", 0)] = GL.WFace("none", ds=True)
+        assert GL.part_cb(N, W2)["aliased"] == 1 + GL.part_cb(N, W)["aliased"]
+    finally:
+        N.back.pop(0)
+
+
+# ================================================================ G5f: THE FRAME RULE, both directions
+def _img(view, name=None):
+    return view.images[name or sorted(view.images)[0]]
+
+
+def test_g5f_membership_is_the_gate_exact_test_never_candidacy(look, monkeypatch):
+    """With NO face a G5c-p candidate (``INFORMATIVE`` out of reach: the instrument's population empty), the gate-exact
+    test -- integer GTE, 0 px, no candidacy -- still finds every image's wearing faces on its frame's row: membership
+    holds, (a) falls back to the gate-exact bindings, and every image passes."""
+    monkeypatch.setattr(GP, "INFORMATIVE", 10 ** 9)
+    path = look["path"]
+    N = GL.Native(look["N2"].cap, path)
+    assert N.stat["cand"] == 0 and not N.fd_S
+    W = GL.read_view(N, path, path.with_name(path.stem + ".view.json"), look["grey_side"])
+    prod = GL.products(N, W)
+    for im in W.images.values():
+        r = GL.g5f_image(N, W, im, prod[im.name])
+        assert r["member"] and r["a_basis"] == "gate-exact" and r["verdict"] == GL.PASS, r
+
+
+def test_g5f_an_earlier_gate_exact_key_passes_with_the_same_texels_and_fails_with_changed_ones(look, world):
+    N, W, prod = look["N2"], look["W"], look["prod"]
+    later = N.frames[4]                                         # a key after the row-2 rewrite
+    for clut, animated in ((CLUT_B, False), (CLUT_A, True)):
+        im = next(im for im in W.images.values() if im.binding == (TP4, clut))
+        rgba = memoria_decode(_vram_at(world, N.rows[4]), im.tpage, im.clut)
+        im2 = replace(im, frame=later, rgba=rgba)
+        p = dict(prod[im.name], dec={i: memoria_decode(_vram_at(world, N.rows[i]), im.tpage, im.clut)
+                                     for i in range(5)},
+                 sha_ok_at={i: True for i in range(5)})      # the world's VRAM sha IS the replay's (_vram)
+        r = GL.g5f_image(N, W, im2, p)
+        assert r["b"] and r["member"]
+        assert (r["verdict"] == GL.FAIL) == animated and bool(r["texel_bad"]) == animated, (clut, r)
+
+
+def test_g5f_an_image_without_gate_exact_evidence_is_n_a(look):
+    N, W, prod = look["N2"], look["W"], look["prod"]
+    im = _img(W)
+    assert GL.g5f_image(N, W, replace(im, wearing=frozenset()), prod[im.name])["verdict"] == GL.NA
+
+
+def test_g5f_reads_the_png_at_8_bits_and_names_the_frame(look):
+    N, W, prod = look["N2"], look["W"], look["prod"]
+    im = _img(W)
+    off = im.rgba.copy()
+    off[0, 0, 0] ^= 8                                           # one channel of one texel, one 5-bit step
+    assert not GL.g5f_image(N, W, im, prod[im.name], rgba=off)["b"]
+    assert GL.g5f_image(N, W, replace(im, frame=None), prod[im.name])["verdict"] == GL.FAIL
+    assert GL.g5f_image(N, W, replace(im, binding=(im.binding[0], im.binding[1] + 1)), prod[im.name])["verdict"] \
+        == GL.FAIL                                              # extras naming another binding: (a)
+
+
+# ================================================================ the CI-ONLY parts, each with a population here
+def test_ci_only_parts_are_ci_only_without_a_population(look):
+    cp = look["parts"]["G5g-class"]["parts"]
+    assert cp["sub"]["verdict"] == cp["vscale_raw"]["verdict"] == cp["alpha_cut_005"]["verdict"] == GL.CI
+    for name in GL.CI_ONLY_CONTROLS:
+        assert look["controls"][name]["verdict"] == GL.CI
+
+
+def test_ci_the_sub_law_first_and_after_and_its_swap(tmp_path, monkeypatch):
+    """G5g-class.sub: a SUB-MODAL face (G1 face 0 drawn SUB on every row) carries ``ff9_sub`` by its face-draws'
+    frames -- the effect's sub order 0 (ef227: flushed first) -> "first", the default order -> "after"; swapped,
+    the part fails (G5g-class.sub_swapped)."""
+    for effect, want in ((227, "first"), (999, "after")):
+        cap = _world(sub_modal=True, effect=effect)
+        L = _look(cap, tmp_path / str(effect), name="sub")
+        W = L["W"]
+        sub = L["parts"]["G5g-class"]["parts"]["sub"]
+        assert sub["verdict"] == GL.PASS and sub["n"] > 0
+        assert {wf.sub for wf in W.faces.values() if wf.cls and wf.cls[1] == "SUB"} == {want}
+        assert L["controls"]["G5g-class.sub_swapped"]["verdict"] == "fails"
+
+
+def test_a_face_tied_between_add_and_sub_is_not_sub_modal(tmp_path):
+    """A face whose every face-draw holds a coincident ADD and SUB packet (Ark's 264 faces, 8,110 face-draws) is TIED,
+    not SUB-modal: the gate reports the tied non-SUB class, THE SUB LAW's population stays empty (ci_only), and a writer
+    choosing either class passes G5g-class."""
+    cap = _world(tied_sub=True)
+    _pl, glb, side = _written(cap, tmp_path)
+    N = GL.Native(cap, glb)
+    tied = [m for m in N.modal.values() if len(m["cls_tied"]) > 1]
+    assert tied and all(m["cls"][1] == "ADD" and {c[1] for c in m["cls_tied"]} == {"ADD", "SUB"} for m in tied)
+    S = GL.standin(N, GL.read_view(N, glb, side))
+    assert GL.part_class(N, S)["parts"]["sub"]["verdict"] == GL.CI
+    mf = next(mf for mf in N.look_mfs() if len(N.modal[N.fkey(mf)]["cls_tied"]) > 1)
+    as_sub = GL._with_faces(S, lambda f, wf: replace(wf, cls=(False, "SUB", 127), sub=N.modal[N.fkey(f)]["sub_law"])
+                            if f == mf else wf)
+    r = GL.part_class(N, as_sub)
+    assert r["parts"]["class"]["hit"] == GL.part_class(N, S)["parts"]["class"]["hit"]
+    assert r["parts"]["sub"]["verdict"] == GL.PASS and r["parts"]["sub"]["n"] > 0
+
+
+def test_ci_the_raw_half_of_the_scale_and_its_control(tmp_path):
+    """G5g-class.vscale_raw: a RAW textured face (G0 face 4) keeps the mesh alpha (2.0 x 128 / 255 = 1.004 at OPA, not
+    2.0); written as if modulated, the raw half fails (G5g-class.vscale_raw_as_mod)."""
+    L = _look(_world(raw=True), tmp_path, name="raw")
+    raw = L["parts"]["G5g-class"]["parts"]["vscale_raw"]
+    assert raw["verdict"] == GL.PASS and raw["n"] > 0
+    assert any(wf.raw and abs(wf.vscale - 2.0 * 128 / 255) < 1e-9 for wf in L["W"].faces.values() if wf.raw)
+    assert L["controls"]["G5g-class.vscale_raw_as_mod"]["verdict"] == "fails"
+
+
+def test_ci_the_005_cutout_branch_and_its_control(tmp_path):
+    """G5g-class.alpha_cut_005: effect 86 runs at _Threshold 0.05 (col_threshold): every textured OPA face carries
+    0.05; written 0.0295, the branch fails (G5g-class.alpha_cut_005_as_0295)."""
+    L = _look(_world(effect=86), tmp_path, name="cut")
+    cut = L["parts"]["G5g-class"]["parts"]["alpha_cut_005"]
+    assert L["N2"].threshold == 0.05 and cut["verdict"] == GL.PASS and cut["n"] > 0
+    assert L["controls"]["G5g-class.alpha_cut_005_as_0295"]["verdict"] == "fails"
+
+
+def test_every_ci_only_name_has_a_case_here():
+    assert set(GL.CI_ONLY) | set(GL.CI_ONLY_CONTROLS) <= set(CI_CASES)
+    VG = _view_gates()
+    assert VG._ci_cases() == set(CI_CASES) and VG._ci_uncovered(GL) == []
+
+
+# ================================================================ THE EVIDENCE READING (gate_props.mesh_reading)
+def _r5b_reading(ints, tris, g) -> str:
+    """R5b's reading, kept here as the control: the corner total read EXPLODED by count unless the GEOM repeats."""
+    n = len(ints)
+    if not n == g.n_corners != g.n_vert:
+        return "plain"
+    if not g.repeats:
+        return "exploded"
+    return GP.mesh_reading(ints, tris, g)
+
+
+def test_the_evidence_reading_reads_a_fully_split_plain_mesh_plain():
+    """Two quads on a shared edge (6 pool vertices, 8 corners, no repeated set): written FULLY SPLIT -- the pool, then
+    a copy for each further corner use -- the mesh holds the corner total. R5b's count shortcut read it exploded;
+    THE EVIDENCE READING reads it plain, and an exploded mesh exploded."""
+    verts = [(0, 0, 0), (400, 0, 0), (0, 400, 0), (400, 400, 0), (0, 800, 0), (400, 800, 0)]
+    (g,) = GP.read_geoms(TI.World([(verts, [("FT4", (0, 1, 2, 3), False), ("FT4", (2, 3, 4, 5), False)])]).blob).values()
+    assert (g.n_vert, g.n_corners, g.repeats) == (6, 8, False)
+    split = np.concatenate([g.v, g.v[[2, 3]]])                          # the pool, then copies of 2 and 3
+    tris = np.array([(0, 2, 1), (1, 2, 3), (6, 4, 7), (7, 4, 5)])
+    assert _r5b_reading(split, tris, g) == "exploded"
+    assert GP.mesh_reading(split, tris, g) == "plain"
+    exploded = g.v[g.corner_pool]
+    runs = np.array([(c[0], c[2], c[1]) for c in g.corners])
+    assert GP.mesh_reading(exploded, runs, g) == "exploded"
+    assert GP.mesh_reading(split[:5], tris, g) == "plain"
+
+
+def test_corner_vertex_names_each_corners_written_copy():
+    """MeshMap.corner_vertex: a face whose second triangle wears copies of c1 and c2 still names corners 0-2 by its
+    first triangle and corner 3 by its second; a face repeating a corner position is counted ambiguous, set apart."""
+    verts = [(0, 0, 0), (400, 0, 0), (0, 400, 0), (400, 400, 0), (0, 800, 0), (400, 800, 0)]
+    blob = TI.World([(verts, [("FT4", (0, 1, 2, 3), False), ("FT4", (2, 3, 4, 5), False)])]).blob
+    geoms = GP.read_geoms(blob)
+    (g,) = geoms.values()
+
+    class _M:                               # a written mesh: the pool, then copies of 2 and 3 for face 1
+        joints = None
+        shared = True
+        base = GP.native(np.concatenate([g.v, g.v[[2, 3]]]).astype(float), 1.0 / P.F.SCALE) * 0 + \
+            np.concatenate([g.v, g.v[[2, 3]]]).astype(float) * P.F.SCALE * GP.RX
+        tris = np.array([(0, 2, 1), (1, 2, 3), (6, 4, 7), (7, 4, 5)])
+        double_sided = np.zeros(4, bool)
+        targets = []
+        n_vert = 8
+        name = "m"
+        index = 0
+    sigs = {}
+    for base, gg in geoms.items():
+        sigs.setdefault((gg.signature(False), False), []).append(base)
+    mm = GP.MeshMap(_M, g.base, geoms, sigs, {})
+    assert mm.geom is not None and mm.failures == 0, mm.fail
+    assert mm.corner_vertex[0].tolist() == [0, 1, 2, 3] and mm.corner_vertex[1].tolist() == [6, 7, 4, 5]
+    assert mm.corner_ambiguous == 0
+
+
+# ================================================================ THE GATE MUTANTS: copies of gate_look.py, one rule broken
+MUTANTS = {
+    "g5f_codec": ("        return tc.decode((tpage >> 7) & 3, (tpage >> 4) & 1, tpage & 0xF, (clut >> 6) & 0x1FF, clut & 0x3F)",
+                  "        return decode_kit_codec(tc.vram.tobytes(), tpage, clut)"),
+    "texel_test_skipped": ("        if d is None or rgba is None or not bool((d[mask] == rgba[mask]).all()):",
+                           "        if False:"),
+    "clut_read_shifted": ("        clut = w[uvw[0]] >> 16\n", "        clut = (w[uvw[0]] >> 16) + 0x40\n"),
+    "population_written_kind": ('    hit, tot = _score(N, "bind", N.look_mfs(), _bind_of(view))',
+                                '    hit, tot = _score(N, "bind", [m for m in N.look_mfs() if view.faces.get(m) is not '
+                                'None and view.faces[m].kind in LOOK_KINDS], _bind_of(view))'),
+    "own_abr_oracle": ("                self.drawn[gi] = (bool(tex), BLENDS[min(R.blend_mode(key), 2)], "
+                       "m.alpha if code & 2 else 128)",
+                       "                self.drawn[gi] = self.own.get(gi) or (bool(tex), "
+                       "BLENDS[min(R.blend_mode(key), 2)], m.alpha if code & 2 else 128)"),
+    "alpha_cut_unchecked": ("            ac[0] += isinstance(wf.alpha_cut, (int, float)) and abs(wf.alpha_cut - "
+                            "N.threshold) <= ALPHA_CUT_TOL", "            ac[0] += 1"),
+    "g5d_b_with_polys_plus_one": ("if look.get(k) != view.no_look_draws.get(k))",
+                                  "if look.get(k) != (view.no_look_draws.get(k) + 1 if k == 'with_polys' else "
+                                  "view.no_look_draws.get(k)))"),
+    "g5c_b_container_flag": ("        return None if wf is None or wf.ds is None else wf.ds != flip",
+                             "        return bool(N.mm_of[mf[0]].geom.nc[mf[1]])"),
+}
+
+
+def _mutant(tmp_path: Path, kind: str):
+    """A copy of ``gate_look.py`` with one rule broken (``MUTANTS``), imported apart -> the module."""
+    src = (_STUDY / "gate_look.py").read_text(encoding="utf-8")
+    old, new = MUTANTS[kind]
+    assert src.count(old) == 1, (kind, src.count(old))
+    src = src.replace(old, new).replace("_REPO = Path(__file__).resolve().parents[2]", f"_REPO = Path(r'{_REPO}')")
+    path = tmp_path / f"gate_look_{kind}.py"
+    path.write_text(src, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location(f"gate_look_{kind}", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod                       # dataclasses resolve their module while it executes
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _judged(M, look, *, grey=False):
+    cap = look["N2"].cap
+    if grey:
+        N = M.Native(cap, look["grey_glb"])
+        v = M.read_view(N, look["grey_glb"], look["grey_side"])
+        return N, v, None
+    N = M.Native(cap, look["path"])
+    v = M.read_view(N, look["path"], look["path"].with_name(look["path"].stem + ".view.json"), look["grey_side"])
+    return N, v, M.products(N, v)
+
+
+@pytest.mark.parametrize("kind", sorted(MUTANTS))
+def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind):
+    M = _mutant(tmp_path, kind)
+    if kind == "population_written_kind":
+        N, v, _ = _judged(M, look, grey=True)
+        parts = M.judge(N, v, None)
+        assert parts["G5g-bind"]["verdict"] == M.NA                     # the grey cast's look faces left out: n/a
+        assert not M.look_control_verdict(parts)[0]                     # ... so LOOK_CONTROL no longer holds
+        return
+    N, v, prod = _judged(M, look)
+    if kind in ("g5f_codec",):
+        assert M.part_g5f(N, v, prod)["verdict"] == M.FAIL              # the faithful image now fails its texels
+    elif kind == "texel_test_skipped":
+        assert M.controls(N, v, prod)["G5f.frame_late"]["verdict"] == "PASSES"
+    elif kind == "clut_read_shifted":
+        assert M.part_bind(N, v)["verdict"] == M.FAIL
+    elif kind == "own_abr_oracle":
+        assert M.part_class(N, v)["parts"]["class"]["verdict"] == M.FAIL
+    elif kind == "alpha_cut_unchecked":
+        assert M.controls(N, v, prod)["G5g-class.alpha_cut_mask"]["verdict"] == "PASSES"
+    elif kind == "g5d_b_with_polys_plus_one":
+        assert M.part_db(N, v)["verdict"] == M.FAIL
+    elif kind == "g5c_b_container_flag":
+        assert M.controls(N, v, prod)["G5c-b.flipped"]["verdict"] in ("PASSES", M.NA)
+    # ... and the unmutated gate reads the same cast as it must
+    assert _v(look["parts"])["G5g-bind"] == GL.PASS
+
+
+# ================================================================ view_gates' look run rules
+def _view_gates():
+    sys.path.insert(0, str(_STUDY))
+    import view_gates as VG
+    return VG
+
+
+def test_the_look_run_rules_want_every_part_scored_and_every_control_failed(look):
+    VG = _view_gates()
+    r = {"parts": look["parts"], "controls": look["controls"]}
+    ok, na, why = VG._look_run_checks([(999, r)], GL)
+    assert ok and not na, why
+    c = dict(look["controls"], **{"G5f.codec": {"verdict": GL.NA}})
+    ok, na, why = VG._look_run_checks([(999, {"parts": look["parts"], "controls": c})], GL)
+    assert ok and na and any("G5f.codec" in w for w in why)
+    p = dict(look["parts"], **{"G5f": {"verdict": GL.NA}})
+    ok, na, why = VG._look_run_checks([(999, {"parts": p, "controls": look["controls"]})], GL)
+    assert na and any("G5f" in w for w in why)

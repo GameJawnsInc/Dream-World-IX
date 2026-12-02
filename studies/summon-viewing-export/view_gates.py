@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Optional, Tuple
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "ff9mapkit"))
@@ -881,6 +882,196 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     return good, rec
 
 
+# ---------------------------------------------------------------- R5c: the look gates (gate_look.py)
+#: the study tests that run every CI-ONLY part and its must-fail control (``gate_look.CI_ONLY``): a name their
+#: ``CI_CASES`` does not hold fails the run -- the parts are excused from "every control exercised" only because they run
+LOOK_TESTS = Path(__file__).with_name("test_gate_look.py")
+
+
+def _ci_cases() -> set:
+    """The CI-ONLY names ``test_gate_look.py`` covers: its module-level ``CI_CASES`` literal, read without importing
+    pytest (``ast.literal_eval``)."""
+    import ast
+    try:
+        tree = ast.parse(LOOK_TESTS.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CI_CASES" for t in node.targets):
+            try:
+                return set(ast.literal_eval(node.value))
+            except ValueError:
+                return set()
+    return set()
+
+
+def _ci_uncovered(GL) -> list:
+    return sorted((set(GL.CI_ONLY) | set(GL.CI_ONLY_CONTROLS)) - _ci_cases())
+
+
+def _sidecar(glb) -> Path:
+    glb = Path(glb)
+    return glb.with_name(glb.stem + ".view.json")
+
+
+def _props_version(glb) -> int:
+    import json
+    try:
+        doc = json.loads(_sidecar(glb).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    p = doc.get("props")
+    return p.get("version", 0) if isinstance(p, dict) else 0
+
+
+def _look_line(name: str, r: dict) -> str:
+    v = r.get("verdict")
+    bits = []
+    for k in ("rate", "share"):
+        if isinstance(r.get(k), float) and not _nan(r[k]):
+            bits.append(f"{_pc(r[k])}")
+    for k in ("n", "hit", "bar", "pin"):
+        if k in r and r[k] is not None:
+            bits.append(f"{k} {r[k]:.4g}" if isinstance(r[k], float) else f"{k} {r[k]}")
+    return f"   {name:13s} {v:7s} " + ", ".join(bits)
+
+
+def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None:
+    """Print one gate_look result."""
+    ins, pop = r["instrument"], r["populations"]
+    print(f"   LOOK  ef{ef:03d} ({what}, {r['mode']}; {r['seconds']}s, native {r['native_s']}s)")
+    print(f"   instrument    {ins['verdict']:7s} exact {ins['exact']}/{ins['cand']} G5c-p candidates = "
+          f"{_pc(ins['share'])} (pin {_pc(ins['pin'])}); control +1 px {_pc(ins['nudge'])} (need <= "
+          f"{_pc(GL.NUDGE_EXACT_MAX)})  {ins['nudge_verdict']}")
+    print(f"   populations   look {pop['look_face_draws']} / grey {pop['grey_face_draws']} face-draws; faces "
+          f"{pop['faces']}")
+    for label, parts in (("written", r.get("parts")), ("gate's own", r.get("standin"))):
+        if not parts:
+            continue
+        print(f"   -- {label}: " + "  ".join(f"{k} {v['verdict']}" for k, v in parts.items()))
+        for k, v in parts.items():
+            print(_look_line(k, v))
+            if k == "G5g-class":
+                print("                 " + ", ".join(f"{a} {b['verdict']} ({b.get('hit')}/{b.get('n')})"
+                                                      for a, b in v["parts"].items()))
+            if k == "G5g-grey":
+                print(f"                 (a) {v['a']['verdict']} {v['a']['drawn']}/{v['a']['unbound']} unbound faces "
+                      f"drawn; (b) {v['b']['verdict']} iff {v['b']['iff']}/{v['b']['faces']}, routes "
+                      f"{v['b']['routes_hit']}/{v['b']['routes']} {v['b']['kinds']}")
+            if k == "G5g-dev" and "gate" in v:
+                print(f"                 gate {v['gate']} sidecar {v.get('sidecar')}")
+            if k == "G5f":
+                print(f"                 {v.get('judged', 0)} images judged, {v.get('na', 0)} n/a, "
+                      f"{v.get('n_missing', 0)} gate-modal bindings without an image {v.get('missing') or ''}")
+    if r.get("controls"):
+        print("   -- controls (each must fail): " + "  ".join(f"{k} {v['verdict']}" for k, v in r["controls"].items()))
+
+
+#: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population --
+#: its ``--no-look`` cast (until S4 adds the flag, R5b's written grey cast: the v1 cast this run wrote) -- judged by
+#: gate_look must FAIL these parts and PASS those; passing a look part fails the run (exit 1), never running is n/a
+#: (exit 2). ef429 (all 72 faces 15bpp-native: an empty look population) can never be its effect.
+LOOK_CONTROL = ("G5g-bind/uv/class/colour/grey(a), G5f must FAIL", "G5c-b, G5d-a must PASS")
+
+
+def _look_control(ef: int, p: dict, cap, GL) -> Optional[dict]:
+    """LOOK_CONTROL on one effect -> its gate_look record, or None where it cannot run here (no props, a refused
+    mesh, an empty look population, no grey cast: a v2 cast before the kit writes ``--no-look``)."""
+    if "missing" in p or p["map"].get("refused") or _props_version(p["glb"]) != 1:
+        return None
+    r = GL.run(cap, p["glb"], mode="control")
+    if r["empty_look"]:
+        print(f"   LOOK_CONTROL ef{ef:03d}: an empty look population -- tried on the next effect")
+        return None
+    return r
+
+
+def _look_run_checks(look_rows, GL) -> Tuple[bool, bool, list]:
+    """R5b's run rules on the look casts judged (v2): every part scored (not n/a) and every control exercised (it
+    failed) on some effect -- the run-level controls fail on >= 1 effect -- and every CI-ONLY name covered by the
+    study tests. -> (ok, n/a, the reasons)."""
+    why = []
+    if not look_rows:
+        return True, False, []
+    def parts_of(r):                        # a grey-mode row (S1) is judged by THE GATE'S OWN CAST
+        return r.get("standin") or r.get("parts") or {}
+    scored = {k for _ef, r in look_rows for k, v in parts_of(r).items() if v["verdict"] in (GL.PASS, GL.FAIL)}
+    fails = {k for _ef, r in look_rows for k, v in r["controls"].items() if v["verdict"] == "fails"}
+    ci = {k for _ef, r in look_rows for k, v in r["controls"].items() if v["verdict"] == GL.CI}
+    never_parts = sorted(set(GL.LOOK_PARTS) - scored)
+    never_ctl = sorted(set(GL.CONTROLS) - fails - ci)
+    unc = _ci_uncovered(GL)
+    na = False
+    if never_parts:
+        why.append("parts never scored (n/a on every effect): " + ", ".join(never_parts))
+        na = True
+    if never_ctl:
+        why.append("controls never exercised: " + ", ".join(never_ctl))
+        na = True
+    if unc:
+        why.append("CI-ONLY names test_gate_look.py's CI_CASES do not cover: " + ", ".join(unc))
+    return not unc, na, why
+
+
+def g5look(efs, casts: Optional[Path] = None, out: Optional[Path] = None) -> int:
+    """S1 (``view_gates g5look``): R5b's WRITTEN grey casts judged by gate_look -- every look part must FAIL on them
+    (no images, extras, uv, COLOR_0; the populations are native, so they score 0, never n/a), but ef429's bind / uv /
+    class (an empty look population: n/a) -- G5c-b and G5d-a PASS; and THE GATE'S OWN CAST judged on each (every part
+    passes: the bars' basis) with every control, which must fail. A v2 cast (S4 on) is judged as written instead.
+    The captures are reused, never made (exit 2 without one). Output ``g5_look.json``."""
+    import json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gate_look as GL
+    import gate_props as GP
+    casts = Path(casts) if casts else GP.R5B_OUT
+    out = Path(out) if out else casts
+    ok, missing = True, False
+    rows, look_rows = [], []
+    t0 = time.time()
+    for ef in efs:
+        cap_path = GP.OUT / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player.ff9cast"
+        glb = casts / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player_cast.glb"
+        if not cap_path.is_file() or not glb.is_file():
+            print(f"G5look ef{ef:03d}: INPUT MISSING -- {cap_path if not cap_path.is_file() else glb}")
+            missing = True
+            continue
+        from ff9mapkit.sfxhost import capture as CAP
+        cap = CAP.read(cap_path)
+        version = _props_version(glb)
+        mode = "look" if version == 2 else "grey"
+        r = GL.run(cap, glb, mode=mode)
+        _look_print(ef, r, GL, what="R5b's grey cast" if mode == "grey" else "the written look cast")
+        if mode == "grey":
+            good = r["grey_ok"] and r["standin_ok"]
+            print(f"   grey cast: every look part fails (n/a only as the populations allow), G5c-b and G5d-a pass "
+                  f"-> {'as it must' if r['grey_ok'] else 'NOT: ' + ', '.join(r['grey_off'])}")
+            print(f"   the gate's own cast: every part passes -> {'yes' if not r['standin_failed'] else 'NO: ' + ', '.join(r['standin_failed'])}"
+                  f"; controls that PASSED {r['controls_passed'] or 'none'}")
+        else:
+            good = r["passed"]
+        ok &= good
+        rows.append((ef, r))
+        look_rows.append((ef, r))
+        sys.stdout.flush()
+    rc_ok, rc_na, why = _look_run_checks(look_rows, GL)
+    # the run-level controls: each must fail on >= 1 effect
+    for name in GL.RUN_LEVEL_CONTROLS:
+        hits = [ef for ef, r in rows if r["controls"].get(name, {}).get("verdict") == "fails"]
+        print(f"G5look run-level control {name}: fails on {hits or 'NO effect'}")
+        if rows and not hits:
+            missing = True
+    for w in why:
+        print("G5look " + w)
+    ok &= rc_ok
+    missing |= rc_na
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "g5_look.json").write_text(json.dumps({f"ef{ef:03d}": GL.jsonable(r) for ef, r in rows}, indent=1),
+                                      encoding="utf-8")
+    verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
+    print(f"G5look {verdict} in {time.time() - t0:.0f}s -> {out / 'g5_look.json'}")
+    return 0 if ok and not missing else 1 if not ok else 2
+
+
 def _never(rows, exercised: set, GP) -> list:
     """The controls (and, when any effect ran mutations, the mutations) no effect of the run exercised: a run
     with any is n/a (exit 2), never a pass."""
@@ -912,6 +1103,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
     rows = []
     exercised: set = set()
     bl_ctl = None                                                # BLENDER-P's per-run control, once it has run
+    import gate_look as GL
+    look_ctl, look_rows = None, []                               # R5c: LOOK_CONTROL and the look casts judged
     t_all = time.time()
     for ef in order:
         try:
@@ -977,6 +1170,25 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
                     if not ctl_na:
                         bl_ctl = rec
                     p["blender_control"] = rec
+            # ---- R5c: the look gates on a look cast (props v2), and LOOK_CONTROL once per run
+            if "missing" not in p and _props_version(p["glb"]) == 2:
+                lr = GL.run(r["cap"], p["glb"], mode="look")
+                _look_print(ef, lr, GL)
+                print(f"   LOOK  {'PASS' if lr['passed'] else 'FAIL'}"
+                      + (f" (failed {lr['failed']}, controls that passed {lr['controls_passed']})" if not lr["passed"]
+                         else ""))
+                good_b &= lr["passed"]
+                look_rows.append((ef, lr))
+                p["look"] = {"passed": lr["passed"], "parts": GL.summary(lr["parts"])}
+            if look_ctl is None:
+                lc = _look_control(ef, p, r["cap"], GL)
+                if lc is not None:
+                    look_ctl = lc
+                    good_lc, nf, np_ = lc["passed"], lc["not_failed"], lc["not_passed"]
+                    print(f"   LOOK_CONTROL ({LOOK_CONTROL[0]}; {LOOK_CONTROL[1]}) on R5b's grey cast: "
+                          + "  ".join(f"{k} {v['verdict']}" for k, v in lc["parts"].items())
+                          + ("  as it must" if good_lc else
+                             f"  NOT: {nf} did not fail, {np_} did not pass") + f"  ({lc['seconds']}s)")
             ok &= good_b
             missing |= na
             rows.append((ef, p, good_b))
@@ -992,6 +1204,32 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             print(f"G5 BLENDER-P  control on ef{bl_ctl['ef']:03d}: {bl_ctl['kind']} fails "
                   f"{','.join(bl_ctl['failed']) or 'NOTHING'}  {'fails (good)' if caught else 'PASSES (bad)'}  "
                   f"(+{bl_ctl['seconds']}s)")
+    if props:
+        if look_ctl is None:
+            missing = True
+            print("G5 LOOK_CONTROL  n/a -- no effect of the run with a grey cast and a non-empty look population ran it")
+        else:
+            ok &= look_ctl["passed"]
+            print(f"G5 LOOK_CONTROL  on ef{look_ctl['ef']:03d}: "
+                  + ("every named look part fails and G5c-b / G5d-a pass (good)" if look_ctl["passed"] else
+                     f"NOT AS IT MUST BE: {look_ctl['not_failed']} did not fail, {look_ctl['not_passed']} did not pass"))
+        if look_rows:
+            lr_ok, lr_na, why = _look_run_checks(look_rows, GL)
+            for name in GL.RUN_LEVEL_CONTROLS:
+                hits = [ef for ef, lr in look_rows if lr["controls"].get(name, {}).get("verdict") == "fails"]
+                print(f"G5 LOOK  run-level control {name}: fails on {hits or 'NO effect'}")
+                lr_na |= not hits
+            for w in why:
+                print("G5 LOOK  " + w)
+            ok &= lr_ok
+            missing |= lr_na
+        else:
+            print("G5 LOOK  no cast of this run writes a look (props v1): the look gates judged LOOK_CONTROL alone")
+        import json as _json
+        GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.R5B_OUT / "g5_look.json").write_text(_json.dumps(
+            {"look_control": GL.jsonable(look_ctl)} | {f"ef{ef:03d}": GL.jsonable(lr) for ef, lr in look_rows},
+            indent=1), encoding="utf-8")
     if rows:
         rows.sort(key=lambda x: efs.index(x[0]))                 # the summary in the order given
         never = _never(rows, exercised, GP)
@@ -1046,6 +1284,13 @@ def main(argv=None) -> int:
     p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
     p5.add_argument("--no-blender", action="store_true",
                     help="skip S7's BLENDER-P (the written cast imported by the add-on in Blender 5.1, per effect)")
+    p5.add_argument("--out", default=None,
+                    help="where the run writes its casts, Blender reports and JSON (default: R5b's r5b folder)")
+    pl = sub.add_parser("g5look", help="R5c S1: R5b's written grey casts judged by gate_look (every look part must "
+                                       "fail), the gate's own cast judged (every part passes) and every control")
+    pl.add_argument("--ef", default="211,227,429,186,179,38,251,261,381")
+    pl.add_argument("--casts", default=None, help="the folder of written casts (default: R5b's r5b folder)")
+    pl.add_argument("--out", default=None, help="where g5_look.json goes (default: the casts folder)")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -1055,8 +1300,14 @@ def main(argv=None) -> int:
         return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     if a.gate == "g5":
         muts = None if a.mutations is None else [int(t) for t in a.mutations.split(",") if t.strip()]
+        if a.out:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import gate_props as GP
+            GP.R5B_OUT = Path(a.out)
         return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
                   props=not a.no_props, blender=not a.no_blender)
+    if a.gate == "g5look":
+        return g5look([int(t) for t in a.ef.split(",") if t.strip()], casts=a.casts, out=a.out)
     return 2
 
 

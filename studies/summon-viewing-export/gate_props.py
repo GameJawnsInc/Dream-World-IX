@@ -33,9 +33,10 @@ vertices that stand for its corners, projected through the written camera and fl
 
 G5c-map  every written prop mesh is a container GEOM, by the gate's own read. THE VERTEX MAP: a plain mesh's
          every vertex sits on one of its GEOM's pool vertices (glTF 1e-4: an integer native position; on its
-         own bone when skinned); an EXPLODED mesh (vertex count = the GEOM's corner total != its vertex count;
-         where the GEOM has twin faces, decided by :func:`mesh_reading` against the container, an undecidable
-         one REFUSED: exit 2) is the GEOM's corner expansion vertex for vertex, and base + each morph target
+         own bone when skinned); an EXPLODED mesh (vertex count = the GEOM's corner total != its vertex count,
+         decided by :func:`mesh_reading` against the container -- THE EVIDENCE READING, R5c S1: a plain mesh's
+         copies reach that count too -- an undecidable one REFUSED: exit 2) is the GEOM's corner expansion vertex
+         for vertex, and base + each morph target
          equals one capture record exactly (a plain mesh's pool part; THE TWIN LAW's copies moving with the
          vertex each copies). CONNECTIVITY: the written triangles equal the GEOM's faces as position-class sets
          (a Z-order quad = its two triangles), each on a primitive whose ``doubleSided`` is the face's no-cull
@@ -384,7 +385,7 @@ class PropMesh:
         self.targets = [accessor(g, blob, t["POSITION"]) for t in prims[0].get("targets", ())]
         self.joints = accessor(g, blob, a0["JOINTS_0"])[:, 0].astype(np.int64) if "JOINTS_0" in a0 else None
         self.default_weights = tuple(mesh.get("weights") or [0.0] * len(self.targets))
-        tris, ds = [], []
+        tris, ds, mt = [], [], []
         for p in prims:
             if p.get("mode", 4) != 4:
                 continue
@@ -392,8 +393,11 @@ class PropMesh:
             mat = g["materials"][p["material"]] if "material" in p else {}
             tris.append(ix)
             ds.append(np.full(len(ix), bool(mat.get("doubleSided", False))))
+            mt.append(np.full(len(ix), int(p.get("material", -1)), np.int64))
         self.tris = np.concatenate(tris) if tris else np.zeros((0, 3), np.int64)
         self.double_sided = np.concatenate(ds) if ds else np.zeros(0, bool)
+        #: each triangle's material index (-1: none) -- the look gates read a face's material off its first triangle
+        self.tri_material = np.concatenate(mt) if mt else np.zeros(0, np.int64)
 
     @property
     def n_vert(self) -> int:
@@ -577,22 +581,24 @@ def _corner_tris(tris: np.ndarray, g) -> bool:
 def mesh_reading(ints: np.ndarray, tris: np.ndarray, g) -> str:
     """THE READING of a written prop mesh (``ints``: its base at integer native positions; ``tris``: its triangles) as
     container GEOM ``g`` (the gate's own read) -> ``"exploded"`` (vertex ``c`` is corner ``c`` of the corner
-    expansion), ``"plain"`` (the pool, then THE TWIN LAW's copies) or ``"ambiguous"``.
+    expansion), ``"plain"`` (the pool, then copies: THE TWIN LAW's, and R5c's FIRST-KEY copies) or ``"ambiguous"``.
 
-    By count: a mesh holding the GEOM's corner total (not its vertex count) is exploded -- unless the GEOM repeats a
-    triangle's vertex set (``Geom.repeats``), where a PLAIN mesh's twin copies could reach the same count (Ark's 16 twin
-    GEOMs; measured none of its 72 meshes does). There the written mesh decides, against the CONTAINER, never by the
-    export's own word (its ``ff9_exploded`` extras: THE GATE LESSON): EXPLODED evidence -- every vertex at its corner's
-    pool position, vertex for vertex, and every triangle one face's corner triangle by index; PLAIN evidence -- the
-    first pool-count vertices the pool, vertex for vertex. One holds: that reading. Both: ``"ambiguous"``, refused
-    (``view_gates`` exits 2 naming the mesh). Neither: the count's reading, whose failures the map counts."""
+    THE EVIDENCE READING (R5c S1): a mesh holding any count but the GEOM's corner total is plain. AT the corner total
+    the written mesh decides, against the CONTAINER, never by the export's own word (its ``ff9_exploded`` extras: THE
+    GATE LESSON) and never by the count alone -- R5b read every such mesh exploded unless the GEOM repeated a vertex set
+    (``Geom.repeats``), but a plain mesh's copies reach the corner total whenever every corner carries a key of its own
+    (a FULLY SPLIT plain mesh: the pool, then one copy per further corner use -- R5c's FIRST-KEY LAW writes exactly
+    that once uv and colour differ per corner), and the count's shortcut read it exploded and failed it. EXPLODED
+    evidence -- every vertex at its corner's pool position, vertex for vertex, and every triangle one face's corner
+    triangle by index; PLAIN evidence -- the first pool-count vertices the pool, vertex for vertex. One holds: that
+    reading. Both: ``"ambiguous"``, refused (``view_gates`` exits 2 naming the mesh). Neither: exploded, the count's
+    reading, whose failures the map counts. Measured on R5b's nine casts: every reading equals the count's (ef038's 7
+    exploded), none refused."""
     n = len(ints)
     if not n == g.n_corners != g.n_vert:
         return "plain"
-    if not g.repeats:
-        return "exploded"
     exp = bool((ints == g.v[g.corner_pool]).all()) and _corner_tris(tris, g)
-    plain = bool((ints[:g.n_vert] == g.v).all())
+    plain = n >= g.n_vert and bool((ints[:g.n_vert] == g.v).all())       # fewer corners than pool vertices: no pool
     if exp and plain:
         return "ambiguous"
     return "plain" if plain else "exploded"
@@ -615,6 +621,11 @@ class MeshMap:
         self.fail = Counter()
         self.geom, self.exploded, self.reading, self.refused, self.refused_geom = None, False, None, None, None
         self.twins, self.target_record, self.unnamed_faces, self.rule_share, self.by_k = [], [], 0, 0.0, {}
+        #: R5c (S1): each face corner's WRITTEN vertex (faces x 4, -1 where none: :meth:`_corner_vertices`), each face's
+        #: first / second named triangle (indices into ``mesh.tris``, -1 unnamed) and the faces whose corners repeat a
+        #: position (set apart: no position tells their corners' copies apart)
+        self.corner_vertex, self.rep_tri, self.rep2_tri = None, None, None
+        self.corner_ambiguous, self.ambiguous_faces = 0, np.zeros(0, bool)
         skinned = mesh.joints is not None
         nat = native(mesh.base, s)
         ints = np.rint(nat).astype(np.int64)
@@ -747,12 +758,15 @@ class MeshMap:
         # each face's written winding per Z-order triangle: the written triangle drawing its c0 c1 c2 (``rep``) and,
         # a quad's, its c1 c3 c2 (``rep2``), first by index order -- else the mesh's rule on the face's corners
         rep, rep2 = [None] * len(g.faces), [None] * len(g.faces)
+        rep_t, rep2_t = np.full(len(g.faces), -1, np.int64), np.full(len(g.faces), -1, np.int64)
         for ti in range(len(mesh.tris)):
             f = self.tri_face[ti]
             if f >= 0:
-                slot = rep if self.tri_part[ti] == 0 else rep2
+                slot, at = (rep, rep_t) if self.tri_part[ti] == 0 else (rep2, rep2_t)
                 if slot[f] is None:
                     slot[f] = tuple(int(x) for x in mesh.tris[ti])
+                    at[f] = ti
+        self.rep_tri, self.rep2_tri = rep_t, rep2_t
         # EVERY container triangle is named by a written triangle of its own (G5c-p reads its winding, G5c-o scores
         # it): one no written triangle names -- left to the rule on the gate's own corners -- is a failure
         self.unnamed_faces = sum((a is None) + (len(f) == 4 and b is None) for a, b, f in zip(rep, rep2, g.faces))
@@ -771,6 +785,35 @@ class MeshMap:
         self.vert_pad = np.full((len(g.faces), 4), 0, np.int64)  # each face's written vertices, padded to 4
         for fi, ws in enumerate(self.vert):
             self.vert_pad[fi, :len(ws)] = ws
+        self.corner_vertex = self._corner_vertices(g, rep, rep2, key, skinned)
+
+    def _corner_vertices(self, g, rep, rep2, key, skinned) -> np.ndarray:
+        """``corner_vertex`` (faces x 4; -1 where none): each face corner's WRITTEN vertex, as the face's OWN named
+        triangles use it -- the copy that corner wears (THE TWIN LAW's, R5c's FIRST-KEY copies), never merely the first
+        written vertex at its position (``vert``, which stands for positions). An exploded face's corner ``c`` is written
+        vertex ``c``. A plain face's corners 0-2 come from its first Z-order triangle (``rep``: ``c0 c1 c2``), corner 3
+        from its second (``rep2``: ``c1 c3 c2``), each matched BY POSITION inside that triangle. A face whose corners
+        repeat a position (a degenerate face) cannot be matched so: it is counted ``corner_ambiguous`` and set apart
+        (its row stays -1), as is a corner whose triangle no written triangle names (``face_unnamed``: a failure)."""
+        cv = np.full((len(g.faces), 4), -1, np.int64)
+        amb = np.zeros(len(g.faces), bool)
+        for fi, f in enumerate(g.faces):
+            if self.exploded:
+                cv[fi, :len(f)] = g.corners[fi]
+                continue
+            keys = [g.key(v, skinned) for v in f]
+            if len(set(keys)) < len(keys):
+                amb[fi] = True
+                continue
+            for tri, corners in ((rep[fi], (0, 1, 2)), (rep2[fi] if len(f) == 4 else None, (3,))):
+                if tri is None:
+                    continue
+                at = {key(w): w for w in tri}
+                for j in corners:
+                    cv[fi, j] = at.get(keys[j], -1)
+        self.ambiguous_faces = amb
+        self.corner_ambiguous = int(amb.sum())
+        return cv
 
     @property
     def failures(self) -> int:
@@ -2168,12 +2211,13 @@ def _recording_place():
         P.place = place
 
 
-def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path = R5B_OUT) -> dict:
+def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path = None) -> dict:
     """R5b's gates on one effect: export the cast WITH props (the kit's own ``export_cast``, the CLI's path) to
     ``out``, then G5e-x (and its tick-wide control), G5c, G5e-p/c with their controls, the retired-link control
     and -- ``mutations`` -- the mutations of the written file: True every one, or the kinds named (``view_gates``'
     MUTATION FILL)."""
     t0 = time.time()
+    out = R5B_OUT if out is None else out                        # read at call time: ``view_gates g5 --out`` moves it
     with _recording_place() as got:
         res = cast.export_cast(path, out=out / f"ef{ef:03d}")
     t_export = time.time() - t0
