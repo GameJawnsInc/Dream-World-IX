@@ -305,6 +305,8 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   object's largest static scale, so a static 0 failed Import Cast for the whole cast (ZeroDivisionError, the R5b
   review); at 1 it imports, each key's skinned vertices where glTF puts them and the hidden keys at world scale
   0. A viewer that does not play the animation shows a multi-bone prop at its first draw's pose.
+  The sidecar's ``props`` block (:func:`manifest_block`) is version 1 for R5b's grey props and version 2 with R5c's
+  look (``look``: the look's block; its disclosures in place of :data:`PLACEHOLDER_LINE`).
   A placement with NO track (an empty arena, or no head identified) writes the root alone, without ``children``
   (glTF 2.0: ``node.children`` has at least one item), and its sidecar says the cast holds no prop.
 * THE TWIN LAW (:func:`_family_mesh`, S7): a GEOM may hold a two-sided surface as PAIRS of single-sided faces on the
@@ -357,7 +359,7 @@ __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
     "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
     "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW", "WHOLE_CHALLENGE",
-    "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION",
+    "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION", "PROPS_VERSION_LOOK", "PLACEHOLDER_LINE",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
     "PropTrack", "Look", "LookRefusal", "PropsPart",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
@@ -1610,8 +1612,12 @@ ROOT_NODE = "ff9_cast_props"
 NODE_NAME = "ff9_prop_%05x_%02d"
 #: the placeholder every prop wears until its texture is bound: a plain grey (THE LOOK SEAM's default)
 GREY = (0.6, 0.6, 0.6, 1.0)
-#: the ``.view.json`` ``props`` block's version (``manifest.validate`` reads 1)
+#: the ``.view.json`` ``props`` block's version without a look (R5b's grey props; ``manifest.PROPS_VERSIONS``)
 PROPS_VERSION = 1
+#: ... and with one (R5c: ``manifest_block(..., look=plan)``)
+PROPS_VERSION_LOOK = 2
+#: R5b's first disclosure, which a LOOK cast's grey-kinds line replaces (THE DISCLOSURE SWAP)
+PLACEHOLDER_LINE = "the props are untextured grey placeholders: their textures are not bound yet"
 
 
 @dataclass
@@ -2170,12 +2176,17 @@ def _flat(words: Sequence[int]) -> bool:
     return any(not (words[j] or words[3 + j] or words[6 + j]) for j in range(3))
 
 
-def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
+def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict, look=None) -> dict:
     """The ``.view.json`` ``props`` block (``manifest.validate`` checks it): per written node -- named as the
     document names it AFTER ``frame.stamp_view_only`` (what Blender shows) -- its GEOM, twins, bones, whether it
     is exploded, its morph targets, its draws and linked slots; the placement's counts (``draws`` adds how many
     are ``written`` and how many lie ``off_keys``, on a row that is no key: the plugin's repeated last row, or a
-    row the camera skipped); the view word; and the disclosures, each a count this cast has."""
+    row the camera skipped); the view word; and the disclosures, each a count this cast has.
+
+    ``look`` (R5c): None writes version 1, R5b's block byte for byte (``--no-look``); the look's plan
+    (``look.LookPlan``: its ``block()`` and ``disclosures``) writes version 2 -- ``look`` holds its block, and THE
+    DISCLOSURE SWAP: the look's disclosures (the grey-kinds line first, each only where its count is > 0) take the
+    place of R5b's first line, :data:`PLACEHOLDER_LINE`, which a look cast no longer tells."""
     by_base: Dict[str, Tuple[str, dict]] = {}
     for nd in gltf.get("nodes") or ():
         nm = str(nd.get("name") or "")
@@ -2205,8 +2216,12 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
     un = counts["unidentified"]
     blind = un["by_class"].get("no_packets", 0)
     lost = un["heads"] - blind
-    say = (["the props are untextured grey placeholders: their textures are not bound yet"] if trs else
-           ["no prop draw is placed on a key frame: the cast holds no prop"])
+    if not trs:
+        say = ["no prop draw is placed on a key frame: the cast holds no prop"]
+    elif look is None:
+        say = [PLACEHOLDER_LINE]
+    else:                                               # THE DISCLOSURE SWAP: the look tells what each face wears
+        say = list(look.disclosures)
     if lost:
         top = sorted(((v, k) for k, v in un["by_geom"].items()), reverse=True)[:3]
         say.append("%d prop draw(s) that emitted polygons were not identified (%d polygons unplaced; most: %s)"
@@ -2249,6 +2264,10 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
     if rough:
         say.append("%d node(s) hold a draw whose matrix is not a rotation and axis scale (off by up to %.3f of its "
                    "size): written as the nearest" % (len(rough), max(rough)))
-    return {"version": PROPS_VERSION, "nodes": nodes, "draws": draws,
-            "unidentified": {k: (dict(v) if isinstance(v, dict) else v) for k, v in un.items()},
-            "claims": dict(cl), "view_word": dict(counts.get("view_word") or {"values": 0}), "disclosures": say}
+    block = {"version": PROPS_VERSION, "nodes": nodes, "draws": draws,
+             "unidentified": {k: (dict(v) if isinstance(v, dict) else v) for k, v in un.items()},
+             "claims": dict(cl), "view_word": dict(counts.get("view_word") or {"values": 0}), "disclosures": say}
+    if look is not None:
+        block["version"] = PROPS_VERSION_LOOK
+        block["look"] = look.block()
+    return block

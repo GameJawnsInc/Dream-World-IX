@@ -83,11 +83,20 @@ THE PAGE IMAGE and THE REFERENCE-FRAME LAW
 ------------------------------------------
 One whole 256x256 RGBA page per binding ``(tpage & 0x19F, CLUT)``, decoded by :func:`texture.vram_page_rgba`
 (Memoria's flat addressing and its ``<< 3`` codec) ONCE, from :func:`vram.replay`'s end-of-row VRAM at the row of
-the binding's FIRST exact face-draw on a face wearing it (its frame is declared on the image). Per binding: its
-``span`` (first to last such face-draw), and over the key rows of the span, inside the union of the wearing faces'
+the binding's FIRST exact face-draw on a face wearing it (its frame is declared on the image). Per binding, over its
+SIGHTINGS: its ``span`` (first to last), and over the key rows of the span, inside the union of the wearing faces'
 uv boxes, how often the page ``changes`` and how many ``versions`` it shows; its ``face_draws`` and how many of them
-are ``frozen`` (the replay at their row differs from the image inside their face's uv box). Animated texels are
-shown frozen (R8): 54.4% of the nine's face-draws overall.
+are ``frozen`` (the replay at their row differs from the image inside their face's uv box; a sighting before the
+frame is judged once the page is decoded). Animated texels are shown frozen (R8): 54.4% of the nine's face-draws
+overall.
+
+THE SIGHTINGS (R5c S5, :func:`_sightings`): a binding's face-draws are every shown draw's face WEARING it whose
+integer corners EQUAL a textured packet of the row carrying the binding -- the WHOLE row, as the look gate's exact
+test reads it, so a coincident packet another face claimed in Draw.ties counts -- every corner in front of the eye,
+never an ALIAS; its exact ties are among them. Measured: the exact ties alone started Ark's 0097_3d80 / 0097_3d40 at
+frames 228 / 230 where the game drew them on a wearing face's corners from 226 (G5f-anim's span not covered: S4); on
+the sightings both start at 226, and 16 images of the nine count more face-draws (ef251 0x9a_3e00 76,795 -> 81,034;
+Ark 0x97_3d40 20,155 -> 20,637) -- no frame, frozen share past 0.6 pp, or other count moves.
 
 THE STORED COLOUR and THE ARITY RULE
 ------------------------------------
@@ -115,7 +124,9 @@ THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
 ``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
 failed decode's faces; ``collapsed_only``: THE COLLAPSED-DRAW RULE's); ``routes`` (15bpp faces by route);
 ``face_draws`` on the exact ties of shown draws (``exact``, ``inexact``, ``collapsed``, ``15bpp`` packets, ``classes``
-drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own) and
+drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own; ``nocull_back_undrawn``, THE FLAG RULE's no-cull
+faces in view shown back by their integer winding and tied to no packet: [B]'s 234 / 11 / 63 on ef179 / ef251 /
+Ark) and
 ``off_modal`` per attribute on the look materials (vram / none), the fallback's included (``off_modal_fallback`` its
 part: never under-disclose); ``sub`` (SUB-modal faces first / after, their ``minority``, and the ``off_modal`` SUB
 face-draws); ``lacking`` (textured packets in unidentified windows on key rows, on a binding no written face wears,
@@ -202,8 +213,8 @@ from . import vram as V
 __all__ = [
     "ABR_ALPHA", "OPA_ALPHA", "COLOR_DATA", "THRESHOLD", "PLAY_PARAM", "PLAY_PARAM_LEN", "PLAY_BITS", "FIRE_MULTI",
     "DEFAULT_SUB_ORDER", "DEFAULT_COL_INTENSITY", "EF_ARK", "EF_STOP", "ARK_SUB_SWAP", "MESH_MAX", "KNEE_MAX",
-    "IMAGE_NAME", "KINDS", "GREY_FACE", "SAMPLER", "MATERIAL_EXTRAS", "LookError", "play_settings", "sub_order_at",
-    "PacketLook", "packet_look", "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee",
+    "PLANE", "SCOPE", "IMAGE_NAME", "KINDS", "GREY_FACE", "SAMPLER", "MATERIAL_EXTRAS", "LookError", "play_settings",
+    "sub_order_at", "PacketLook", "packet_look", "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee",
     "stored_colours", "Binding", "LookPlan", "PropLook", "plan",
 ]
 
@@ -298,6 +309,10 @@ _DR_TPAGE, _DR_AREA, _DR_MOVE = 0xE1, 0xE4, 0xE7
 # ================================================================ the look's own constants
 #: THE KNEE: a gouraud face-draw is counted when its centroid differs by more than this many /255
 KNEE_MAX = 16
+#: the PSX plane the plugin draws on (px): THE FLAG RULE's count reads a face in view on it ([B]'s survey)
+PLANE = (320, 240)
+#: the look's measured scope (disclosure 15): the casts its laws and bars were measured on
+SCOPE = {"roll": 0, "caster": "player"}
 #: a prop page image's name: its binding (tpage & 0x19F, CLUT)
 IMAGE_NAME = "ff9_prop_page_%04x_%04x"
 #: a face's look kinds (``FaceLook.kind``): ``vram`` (a decoded page), ``none`` (untextured), ``15bpp`` and
@@ -647,10 +662,10 @@ def stored_colours(container: bytes, fam: P.Family) -> List[Tuple[Tuple[int, int
 @dataclass(frozen=True)
 class Binding:
     """One decoded page (THE PAGE IMAGE): ``(tpage, clut)`` with its ``depth`` in bits per texel (4 / 8), the ``row``
-    and ``frame`` it was decoded at (THE REFERENCE-FRAME LAW), its ``span`` (first and last frame of an exact
-    face-draw on a face wearing it), and over the span's keys inside the wearing faces' uv boxes how often the page
-    ``changes`` and how many ``versions`` it shows; its ``face_draws`` and how many are ``frozen``; its image
-    ``name``."""
+    and ``frame`` it was decoded at (THE REFERENCE-FRAME LAW: its first exact face-draw on a face wearing it), its
+    ``span`` (first and last frame of its SIGHTINGS), and over the span's keys inside the wearing faces' uv boxes how
+    often the page ``changes`` and how many ``versions`` it shows; its ``face_draws`` (sightings) and how many are
+    ``frozen``; its image ``name``."""
     tpage: int
     clut: int
     depth: int
@@ -903,6 +918,92 @@ def _crop_equal(a: bytes, b: bytes, box) -> bool:
                for v in range(v0, v1 + 1))
 
 
+def _crop(a: bytes, box) -> bytes:
+    """A page's texels inside a uv box ``(v0, v1, u0, u1)``, row by row."""
+    v0, v1, u0, u1 = box
+    return b"".join(a[4 * (v * 256 + u0):4 * (v * 256 + u1 + 1)] for v in range(v0, v1 + 1))
+
+
+def _row_index(cap, prims: Sequence[int]) -> Dict[Tuple[int, int, int], List[Tuple[tuple, int]]]:
+    """A row's polygon packets by their first corner and corner count: the whole row, as the gate's exact test reads
+    it."""
+    out: Dict[Tuple[int, int, int], List[Tuple[tuple, int]]] = defaultdict(list)
+    for pi in prims:
+        c = P.packet_corners(cap.prims[pi][2])
+        if c is not None:
+            out[(c[0][0], c[0][1], len(c))].append((c, pi))
+    return out
+
+
+def _flag_back(scr, cs) -> bool:
+    """THE FLAG RULE's test ([B]'s survey): a face in view (a corner in front of the eye, its box on the PSX plane, no
+    corner on the GTE clamp), informative, and shown BACK by its integer screen winding."""
+    pts = [scr[v] for v in cs]
+    if all(p[2] <= 0 for p in pts):
+        return False
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    if max(xs) < 0 or min(xs) >= PLANE[0] or max(ys) < 0 or min(ys) >= PLANE[1]:
+        return False
+    c = P._informative_cross(pts)
+    return c is not None and c < 0
+
+
+def _sightings(cap, pl, shown, faces, evidence, mks, by_row, look_of) -> Tuple[Dict[tuple, list], Dict[str, int]]:
+    """THE SIGHTINGS (R5c S5): per binding, every face-draw at which the game drew the binding's page at a face
+    WEARING it -- on a shown draw, the face's integer corners EQUAL a textured packet of the row carrying the binding
+    (the WHOLE row, as the gate's exact test reads it: a coincident packet another face claimed counts), every corner
+    in front of the eye, never an ALIAS (a single-sided face whose screen winding is back) -- one per shown draw and
+    face, its exact ties and THE GATE-EXACT FALLBACK's matches included. A binding's span, face_draws and frozen count
+    are taken over them. The same projection counts THE FLAG RULE's no-cull faces shown back that the game did not
+    draw (:func:`_flag_back`, untied) -> (binding -> [(row, (family, face))] in shown order, {"whole_row",
+    "ties_only", "nocull_back_undrawn"} counts)."""
+    wearing: Dict[int, List[int]] = defaultdict(list)       # family -> its vram faces
+    for fi, fls in faces.items():
+        for k, fl in enumerate(fls):
+            if fl.kind == "vram":
+                wearing[fi].append(k)
+    no_cull = {fi: [k for k, f in enumerate(pl.families[fi].faces) if f.get("no_cull")] for fi in faces}
+    got: Dict[tuple, Set[Tuple[int, int, int]]] = defaultdict(set)   # binding -> {(shown index, family, face)}
+    flag = 0
+    cur_row, memo, rows = None, {}, {}
+    for di, d in enumerate(shown):
+        ks, ncs = wearing.get(d.family), no_cull.get(d.family)
+        if not ks and not ncs:
+            continue
+        if d.row != cur_row:
+            cur_row, memo, rows = d.row, {}, None
+        fam = pl.families[d.family]
+        scr = _scr(cap, pl, d, memo)
+        for k in ncs or ():                             # THE FLAG RULE: double-sided where the game drew nothing
+            flag += k not in d.ties and _flag_back(scr, fam.corners[k])
+        if ks and rows is None:
+            rows = _row_index(cap, by_row.get(d.row, ()))
+        for k in ks or ():
+            cs = fam.corners[k]
+            if any(scr[v][2] <= 0 for v in cs):
+                continue
+            corners = tuple((scr[v][0], scr[v][1]) for v in cs)
+            hits = rows.get((corners[0][0], corners[0][1], len(cs)))
+            if not hits or (not fam.faces[k].get("no_cull") and P._cross(corners) <= 0):
+                continue                                    # nothing there, or THE ALIAS RULE: the plugin culls it
+            b = faces[d.family][k].binding
+            for c, pi in hits:
+                lk = look_of(pi) if c == corners else None
+                if lk is not None and lk.textured and lk.binding == b:
+                    got[b].add((di, d.family, k))
+                    break
+    whole = sum(len(v) for v in got.values())
+    for fi, ks in wearing.items():                         # the exact ties (and fallback matches) are sightings too
+        for k in ks:
+            b = faces[fi][k].binding
+            for _row, _o, mi, di, _lv in evidence[(fi, k)]:
+                if mks[mi][0] == b:
+                    got[b].add((di, fi, k))
+    out = {b: [(shown[di].row, (fi, k)) for di, fi, k in sorted(s)] for b, s in got.items()}
+    return out, {"whole_row": whole, "ties_only": sum(len(v) for v in got.values()) - whole,
+                 "nocull_back_undrawn": flag}
+
+
 def _source(mem, tpage: int, clut: int) -> bytes:
     """What :func:`texture.vram_page_rgba` reads for ``(tpage, clut)``, digested: the page's halfword rows (flat, as
     Memoria addresses them) and its CLUT run -- equal sources decode equal pages, so a page is decoded only when they
@@ -1081,12 +1182,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         if not ks:
             continue
         if d.row != cur_row:
-            cur_row, memo = d.row, {}
-            row_index = defaultdict(list)
-            for pi in by_row.get(d.row, ()):
-                c = P.packet_corners(cap.prims[pi][2])
-                if c is not None:
-                    row_index[(c[0][0], c[0][1], len(c))].append((c, pi))
+            cur_row, memo, row_index = d.row, {}, _row_index(cap, by_row.get(d.row, ()))
         fam = pl.families[d.family]
         scr = _scr(cap, pl, d, memo)
         for fi in ks:
@@ -1198,24 +1294,23 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         for k, fl in enumerate(fls):
             if fl.kind == "vram":
                 wear[fl.binding].append((fi, k))
+    sight, sight_n = _sightings(cap, pl, shown, faces, evidence, mks, by_row, look_of)
     key_row_set = set(rk)
     bplans = []
     for b in sorted(wear):
-        fdr: Dict[int, List[Tuple[int, int, int, int]]] = defaultdict(list)   # row -> boxes of its face-draws
-        boxes = {}
-        for fk in wear[b]:
-            fl = faces[fk[0]][fk[1]]
-            boxes[fk] = _box(fl.uv)
-            for row, _o, mi, _d, _lv in evidence[fk]:
-                if mks[mi][0] == b:
-                    fdr[row].append(boxes[fk])
+        boxes = {fk: _box(faces[fk[0]][fk[1]].uv) for fk in wear[b]}
+        # THE REFERENCE-FRAME LAW: the page's row is its first exact face-draw's (the fallback's, for a face with none)
+        r_f = min(row for fk in wear[b] for row, _o, mi, _d, _lv in evidence[fk] if mks[mi][0] == b)
+        fdr: Dict[int, List[Tuple[int, int, int, int]]] = defaultdict(list)   # row -> boxes of its SIGHTINGS
+        for row, fk in sight[b]:
+            fdr[row].append(boxes[fk])
         rows_fd = sorted(fdr)
         r0, r1 = rows_fd[0], rows_fd[-1]
-        bplans.append({"b": b, "faces": wear[b], "fdr": fdr, "row": r0, "span_rows": (r0, r1),
+        bplans.append({"b": b, "faces": wear[b], "fdr": fdr, "row": r_f, "span_rows": (r0, r1),
                        "rows": [r for r in range(r0, r1 + 1) if r in key_row_set],
                        "runs": _runs(boxes.values()), "image": None, "src_f": None, "error": None, "digests": [],
-                       "frozen": 0, "fd": sum(len(v) for v in fdr.values()), "last": None, "last_src": None,
-                       "last_rgba": None, "stp": 0,
+                       "frozen": 0, "fd": len(sight[b]), "last": None, "last_src": None, "last_rgba": None,
+                       "stp": 0, "early": [],
                        "semi": [faces[fk[0]][fk[1]].uv for fk in wear[b] if faces[fk[0]][fk[1]].blend != "OPA"]})
     at_row: Dict[int, List[dict]] = defaultdict(list)
     for bp in bplans:
@@ -1254,9 +1349,17 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
             bp["digests"].append(_masked(rgba, bp["runs"]))
             img = bp["image"]
             for box in bp["fdr"].get(row, ()):
+                if row < bp["row"]:                     # a sighting before the page's frame: judged once it is decoded
+                    bp["early"].append((box, src, None if rgba is None else _crop(rgba, box)))
+                    continue
                 bp["frozen"] += not (src == bp["src_f"] or (rgba is not None and img is not None
                                                             and _crop_equal(rgba, img, box)))
     shas = V.replay(cap, on_row=on_row) if bplans else []
+    for bp in bplans:
+        img = bp["image"]
+        for box, src, crop in bp["early"]:
+            bp["frozen"] += not (src == bp["src_f"] or (crop is not None and img is not None
+                                                        and crop == _crop(img, box)))
     bindings: List[Binding] = []
     images: Dict[str, bytes] = {}
     decode_error = 0
@@ -1275,7 +1378,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
         dg = bp["digests"]
         name = IMAGE_NAME % (tp, cl)
         r0, r1 = bp["span_rows"]
-        bindings.append(Binding(tp, cl, 4 if (tp >> 7) & 3 == 0 else 8, r0, frame_of[r0],
+        bindings.append(Binding(tp, cl, 4 if (tp >> 7) & 3 == 0 else 8, bp["row"], frame_of[bp["row"]],
                                 (frame_of[r0], frame_of[r1]), sum(1 for a, c in zip(dg, dg[1:]) if a != c),
                                 len(set(dg)), bp["fd"], bp["frozen"], name))
         images[name] = bp["image"]
@@ -1304,7 +1407,8 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                                      "class": off["class"] + off_x["class"]},
                        "off_modal_fallback": dict(off_x),
                        "classes": {c: classes[c] for c in sorted(classes)},
-                       "arity_mismatch": fd["arity_mismatch"], "knee": fd["knee"]},
+                       "arity_mismatch": fd["arity_mismatch"], "knee": fd["knee"],
+                       "nocull_back_undrawn": sight_n["nocull_back_undrawn"]},
         "sub": {"faces_first": sub["faces_first"], "faces_after": sub["faces_after"], "minority": sub["minority"],
                 "off_modal": {"face_draws": sub["off_face_draws"], "faces": len(sub_off_faces),
                               "first": sub["off_first"], "after": sub["off_after"]}},
@@ -1327,13 +1431,22 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                  for bp in bplans if bp["image"] is None and bp["error"])
     lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes,
                   families={pl.families[fi].key: fi for fi in fams_written})
-    lp.disclosures = _disclosures(lp)
+    pc = pl.counts
+    m = cap.manifest or {}
+    lp.disclosures = _disclosures(lp, {
+        "with_polys": pc["draws"].get("with_polys", 0), "identified": pc["draws"]["identified"],
+        "placed": pc["claims"]["props"], "unplaced": pc["unidentified"]["window_prims"],
+        "roll": int(m.get("roll") or 0), "caster": m.get("caster") or "player",
+        "multi_bone": sum(1 for fi in fams_written if pl.families[fi].bones > 1)})
     return lp
 
 
-def _disclosures(lp: LookPlan) -> List[str]:
-    """The look's disclosures, each only when its count is > 0; the grey-kinds line first (it takes R5b's placeholder
-    line's place on a look cast)."""
+def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
+    """The look's disclosures (the design's 1-15; 11, THE FOLD, is R5c S9's), each only when its count is > 0; the
+    grey-kinds line first (THE DISCLOSURE SWAP: on a look cast it takes R5b's placeholder line's place,
+    ``props.manifest_block``). ``ctx``: what the plan read beside the look -- the placement's coverage counts
+    (``with_polys``, ``identified``, the ``placed`` / ``unplaced`` polygon packets), the capture's ``roll`` and
+    ``caster``, the written ``multi_bone`` families."""
     c = lp.counts
     f, fd, sub, g = c["faces"], c["face_draws"], c["sub"], c["guards"]
     say = []
@@ -1374,17 +1487,51 @@ def _disclosures(lp: LookPlan) -> List[str]:
     if sub["faces_first"] or sub["faces_after"]:
         say.append("subtractive faces: %d drawn first are hidden (they subtract from the battle scene alone), %d drawn "
                    "after other effects use the B(1-F) stand-in" % (sub["faces_first"], sub["faces_after"]))
+    looks = f["vram"] + f["none"]                      # faces wearing a look material
+    if looks and lp.fade is None:                       # 7: the stored colour, unfaded (S8 writes the fade)
+        say.append("each of the %d look face(s) shows its stored colour on every key: the game fades and flashes it per "
+                   "draw, which the cast does not show (R5c S8); Blender keeps COLOR_0 as bytes, up to about one byte "
+                   "off on 33 of 256 values" % looks)
     if fd["arity_mismatch"]:
         say.append("%d face-draw(s) are drawn at another colour arity than their face (flat as gouraud or back): the "
                    "face's own stored colours are shown" % fd["arity_mismatch"])
     if fd["knee"]:
         say.append("THE KNEE: %d gouraud face-draw(s) saturate differently at their centre (the game clips each vertex "
                    "before interpolating, the viewer after)" % fd["knee"])
-    if lp.bindings:
+    if lp.bindings:                                     # 8
         say.append("prop pages use Memoria's codec (5-bit << 3, white 248); the creature keeps its * 255 // 31")
-    if c["lacking"]["packets"]:
+    if f["vram"]:                                       # 9: the viewer
+        say.append("viewer differences on the %d textured face(s): Blender maps textures perspective-correct where the "
+                   "game draws them affine; EEVEE averages a texture drawn smaller than its texels over mipmaps Memoria's "
+                   "PSX textures do not have (THE MIP); Cycles ignores backface culling" % f["vram"])
+    plain = sum(1 for fls in lp.faces.values() for fl in fls
+                if fl.kind in ("vram", "none") and (fl.blend != "OPA" or fl.textured))
+    if plain:
+        say.append("%d face(s) blend as only the add-on draws them: a plain glTF viewer cuts textured opaque props at "
+                   "alpha 0.5 and draws additive and subtractive ones as alpha blends" % plain)
+    if lp.view_transform == "Raw":                      # 10: THE GAMMA CAST
+        say.append("the cast is gamma-space (THE GAMMA CAST): shown under Blender's Raw view with its images Non-Color, "
+                   "which changes the creature's lit look away from unit lighting; another view transform breaks the "
+                   "blends' fidelity")
+    if c["lacking"]["packets"]:                         # 12
         say.append("%d textured packet(s) in unidentified draws use %d page(s) no written prop wears (R7)"
                    % (c["lacking"]["packets"], c["lacking"]["bindings"]))
+    if fd.get("nocull_back_undrawn"):                   # 13: THE FLAG RULE
+        say.append("%d no-cull face-draw(s) shown back were not drawn by the game: the face flag writes no-cull faces "
+                   "double-sided, so the viewer shows them (unexplained)" % fd["nocull_back_undrawn"])
+    wp, ide, placed, unplaced = ctx["with_polys"], ctx["identified"], ctx["placed"], ctx["unplaced"]
+    if wp and (ide < wp or unplaced):                   # 14: coverage
+        say.append("coverage: %d of %d prop draws that emitted polygons are identified (%.1f%%; THE SPLIT LAW's own "
+                   "count of heads with a polygon packet, carried from R5b and not recounted natively: R7), %d of %d "
+                   "of their polygon packets placed (%.1f%%)"
+                   % (ide, wp, 100.0 * ide / wp, placed, placed + unplaced,
+                      100.0 * placed / (placed + unplaced) if placed + unplaced else 100.0))
+    if (ctx["roll"], ctx["caster"]) != (SCOPE["roll"], SCOPE["caster"]):    # 15: the measured scope
+        say.append("the look's laws were measured on roll %d with the %s caster only; this cast is roll %d, %s caster"
+                   % (SCOPE["roll"], SCOPE["caster"], ctx["roll"], ctx["caster"]))
+    if ctx["multi_bone"]:
+        say.append("%d multi-bone prop(s): their look is exercised by synthetic tests only (no multi-bone prop on the "
+                   "nine measured effects)" % ctx["multi_bone"])
     if g["stp_clear"]:
         say.append("%d texel(s) of semi-transparent props have STP clear: a PSX draws them opaque, Memoria blends "
                    "them" % g["stp_clear"])

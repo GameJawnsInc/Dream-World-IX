@@ -225,8 +225,9 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: 
     count.
 
     ``look`` (R5c, ``look.py``): True writes the props' LOOK -- their pages, uv, stored colours and drawn classes
-    (``look.plan`` -> ``PropLook`` through ``props.attach``), the sidecar's ``props.look`` block (R5c S5 validates
-    it) and THE GAMMA CAST's view transform ("Raw" only with at least one look material); False (``--no-look``)
+    (``look.plan`` -> ``PropLook`` through ``props.attach``), the sidecar's props version 2 with its ``look`` block
+    and the look's disclosures (``props.manifest_block``; ``manifest.validate`` checks them) and THE GAMMA CAST's
+    view transform ("Raw" only with at least one look material, which the validator holds); False (``--no-look``)
     and None (the default until R5c S6 turns it on) write R5b's grey props, byte for byte. A look refusal -- the
     plan's, or the look's half of ``attach`` -- is a :class:`CastError` naming ``--no-look``. The result's ``look``
     is None or :func:`look_summary`'s."""
@@ -286,10 +287,10 @@ def export_cast(capture_path, *, out=None, game=None, props: bool = True, look: 
         extra["mesh_visibility"] = {gltf["nodes"][part.meshes[mi]]["name"]: runs for mi, runs in sorted(vis.items())}
     summary = looked = None
     if pl is not None:
-        extra["props"] = P.manifest_block(pl, trs, gltf)
+        # props v1 (R5b's grey props) without a look; v2 with one: its block, and its disclosures in R5b's first line's
+        # place (THE DISCLOSURE SWAP)
+        extra["props"] = P.manifest_block(pl, trs, gltf, look=plan)
         if plan is not None:
-            # the look's block rides along in the props block (R5c S5 makes it props v2 and validates it)
-            extra["props"]["look"] = plan.block()
             looked = look_summary(plan, gltf)
         d = extra["props"]["draws"]
         summary = {"nodes": len(trs), "families": len({t.family for t in trs}), "written": d["written"],

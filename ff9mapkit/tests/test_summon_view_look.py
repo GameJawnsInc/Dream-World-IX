@@ -24,6 +24,15 @@ again here, a VRAM log of synthetic pages):
 * item 7, THE SUB LAW (its only exercise besides BLENDER-R: no face on the nine is SUB-modal);
 * item 10, the frozen counts;
 * item 15, the mutation sweep: copies of ``look.py`` with one rule broken, each caught by the check named for it.
+
+R5c S4, THE GLB: items 8 (THE FIRST-KEY LAW), 9 (the glb read back) and 12 (the CLI, ``--no-look``).
+
+R5c S5, THE SIDECAR (item 11): props v1 and v2 validate; v2 requires its look and ``draws.with_polys`` / ``written`` /
+``off_keys``; a newer props or look version says "update the add-on", a v1 block holding a look is refused; every
+malformed ``props.look`` field is refused, ``fade`` / ``fold`` validated when present; THE GAMMA CAST's view
+transform is the validator's; THE DISCLOSURE SWAP and the look's disclosures each only where its count is; THE
+SIGHTINGS (a binding's span, face-draws and frozen count over every face-draw the game drew it on, a sighting before
+the frame judged once decoded); THE FLAG RULE's count; the sweep's mutants of look.py, props.py and manifest.py.
 """
 from __future__ import annotations
 
@@ -1765,6 +1774,289 @@ def test_a_cli_look_refusal_exits_1_naming_no_look(tmp_path, no_install, monkeyp
     assert rc == 1 and "no pages -- export with --no-look for R5b's grey props, or --no-props" in err
 
 
+# ============================================================================ R5c S5: THE SIDECAR (CI item 11)
+def _v2(cap=None, *, effect=211):
+    """A look cast's sidecar pieces: (plan, the props block v2, ``MAN.make``'s keywords for the whole document)."""
+    pl, trs, lp, keys, g, _blob = _look_doc(cap if cap is not None else _two_page_band().cap(effect=effect),
+                                             effect=effect)
+    block = P.manifest_block(pl, trs, g, look=lp)
+    kw = dict(effect=effect, glb="x_cast.glb", frame_start=keys[0].frame, frame_end=keys[-1].frame,
+              camera_node=GLB.CAMERA_NODE, view_transform=lp.view_transform)
+    return lp, block, kw
+
+
+def _doc(block, kw, MM=MAN, **over):
+    return MM.make(**dict(kw, props=block, **over))
+
+
+def test_v1_and_v2_validate_and_round_trip():
+    lp, block, kw = _v2()
+    assert block["version"] == 2 == P.PROPS_VERSION_LOOK and block["look"] == lp.block()
+    assert MAN.PROPS_VERSIONS == (1, 2) and MAN.loads(MAN.dumps(_doc(block, kw)))["props"] == block
+    assert kw["view_transform"] == "Raw"
+    v1 = TX._block()
+    assert v1["version"] == 1 and "look" not in v1
+    assert MAN.loads(MAN.dumps(_doc(v1, dict(kw, view_transform="Standard"))))["props"] == json.loads(json.dumps(v1))
+
+
+def check_v2_counts(MM):
+    """Version 2 requires its look and ``draws.with_polys`` / ``written`` / ``off_keys``; version 1 never did."""
+    _lp, block, kw = _v2()
+    for sec, key in (("draws", "with_polys"), ("draws", "written"), ("draws", "off_keys"), (None, "look")):
+        b = json.loads(json.dumps(block))
+        del (b[sec] if sec else b)[key]
+        with pytest.raises(ValueError, match="props.*missing %r|props: version 2 is missing its look" % key):
+            _doc(b, kw, MM)
+    v1 = TX._block()
+    for k in ("with_polys", "written", "off_keys"):
+        v1["draws"].pop(k, None)
+    MM.make(effect=999, glb="x.glb", frame_start=1, frame_end=4, camera_node="c", props=v1)
+
+
+def test_v2_requires_its_look_and_its_counts():
+    check_v2_counts(MAN)
+
+
+def check_versions(MM):
+    """A props or look version newer than the reader's says "update the add-on"; another one "re-export the cast"; a
+    version-1 block holding a look is refused."""
+    _lp, block, kw = _v2()
+    for path, v in ((("version",), 3), (("look", "version"), 2)):
+        b = json.loads(json.dumps(block))
+        (b["look"] if path[0] == "look" else b)[path[-1]] = v
+        with pytest.raises(ValueError, match="version %d; this reader knows .* -- update the add-on" % v):
+            _doc(b, kw, MM)
+    for v in (0, True, "2"):
+        with pytest.raises(ValueError, match="re-export the cast"):
+            _doc(dict(block, version=v), kw, MM)
+    with pytest.raises(ValueError, match="a look block needs props version 2"):
+        _doc(dict(block, version=1), kw, MM)
+
+
+def test_a_newer_version_says_update_the_add_on_and_a_v1_look_is_refused():
+    check_versions(MAN)
+
+
+#: a ``_LOOK_BAD`` value: delete the key
+_GONE = object()
+#: malformed ``props.look`` fields: (path, value), each refused; ``<img>`` the first image, ``_GONE`` deletes
+_LOOK_BAD = [
+    (("settings",), _GONE), (("settings", "color"), 0), (("settings", "col_intensity"), 3),
+    (("settings", "sub_order"), 3), (("settings", "add_order"), 2), (("settings", "threshold"), 1.5),
+    (("settings", "sub_swaps"), [[1004]]), (("images",), []), (("images", "<img>", "tpage"), "9a"),
+    (("images", "<img>", "clut"), 7), (("images", "<img>", "depth"), 2), (("images", "<img>", "depth"), True),
+    (("images", "<img>", "span"), [5]), (("images", "<img>", "frozen"), 10 ** 9),
+    (("images", "<img>", "frame"), 10 ** 6), (("images", "<img>", "versions"), 0),
+    (("images", "<img>", "changes"), -1), (("faces", "vram"), -1), (("faces", "15bpp"), _GONE),
+    (("faces",), []), (("routes",), {"NOWHERE": 0}), (("routes",), {"GENERATED": 1}), (("routes",), {"": 0}),
+    (("face_draws", "off_modal"), {"binding": 0, "uv": 0}), (("face_draws", "classes"), {"ADD64": 1}),
+    (("face_draws", "knee"), 1.5), (("face_draws", "exact"), _GONE), (("face_draws", "off_modal_fallback"), [1]),
+    (("sub", "off_modal", "first"), 1), (("sub", "minority"), -2), (("lacking", "packets"), "3"),
+    (("guards", "decode_error"), _GONE), (("guards", "raw"), None), (("extra",), 1),
+    (("fade",), {"n": [[3, 5000]]}), (("fade",), {"n": [[3, 100], [3, 200]]}), (("fade",), {"n": []}),
+    (("fade",), {"": [[3, 100]]}), (("fade",), {"n": [[True, 100]]}), (("fade",), []), (("fold",), {"quads": 0}),
+    (("fold",), {k: 0 for k in ("quads", "targets", "weighted_tracks", "refused_families")}),
+]
+
+
+def _look_refused(MM, block, kw, path, value) -> bool:
+    """``block`` with ``props.look`` at ``path`` set to ``value`` (``_GONE``: deleted) -> whether ``MM`` refuses it."""
+    b = json.loads(json.dumps(block))
+    holder = b["look"]
+    for k in path[:-1]:
+        holder = holder[next(iter(holder)) if k == "<img>" else k]
+    if value is _GONE:
+        del holder[path[-1]]
+    else:
+        holder[path[-1]] = value
+    try:
+        _doc(b, kw, MM)
+    except ValueError as e:
+        return "props" in str(e)
+    return False
+
+
+@pytest.mark.parametrize("path, value", _LOOK_BAD, ids=[".".join(p) + "=" + repr(v)[:20] for p, v in _LOOK_BAD])
+def test_each_malformed_look_field_is_refused(path, value):
+    _lp, block, kw = _v2()
+    assert _look_refused(MAN, block, kw, path, value)
+
+
+def check_look_refusals(MM):
+    _lp, block, kw = _v2()
+    assert all(_look_refused(MM, block, kw, path, value) for path, value in _LOOK_BAD)
+
+
+def test_an_image_named_for_another_binding_is_refused_and_fade_and_fold_validate_when_present():
+    _lp, block, kw = _v2()
+    b = json.loads(json.dumps(block))
+    ims = b["look"]["images"]
+    name = next(iter(ims))
+    ims[name.replace("ff9_prop_page_", "ff9_prop_page_1")] = ims.pop(name)
+    with pytest.raises(ValueError, match="not named for its binding"):
+        _doc(b, kw)
+    good = dict(block, look=dict(block["look"], fade={"ff9_prop_00001_00": [[1, 1000], [2, 640], [5, 4000]]},
+                                 fold={k: 0 for k in ("quads", "targets", "weighted_tracks", "refused_families",
+                                                      "refused_quads")}))
+    assert MAN.loads(MAN.dumps(_doc(good, kw)))["props"]["look"]["fade"]["ff9_prop_00001_00"][1] == [2, 640]
+
+
+def _all_15bpp():
+    """A ring every face of which is drawn on the 15bpp page: an all-grey look cast (no look material)."""
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=TP15, clut=CLA))
+    return _v2(w.cap(), effect=999)
+
+
+def check_gamma(MM):
+    """THE GAMMA CAST: a v2 sidecar is Raw exactly when its look writes a look material -- Standard with one, or Raw on
+    an all-grey look cast (all 15bpp), is refused; version 1 is left as R5b wrote it."""
+    lp, block, kw = _v2()
+    assert lp.look_materials > 0
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        _doc(block, kw, MM, view_transform="Standard")
+    glp, gblock, gkw = _all_15bpp()
+    assert glp.look_materials == 0 and gkw["view_transform"] == "Standard"
+    _doc(gblock, gkw, MM)
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        _doc(gblock, gkw, MM, view_transform="Raw")
+    MM.make(effect=999, glb="x.glb", frame_start=1, frame_end=4, camera_node="c", props=TX._block(),
+            view_transform="Raw")
+
+
+def test_the_gamma_cast_rule_is_the_validators():
+    check_gamma(MAN)
+
+
+def check_swap(PM):
+    """THE DISCLOSURE SWAP through ``PM.manifest_block``: on a look cast the look's lines take the place of R5b's
+    placeholder line, its grey-kinds line first with its zero terms left out (an all-15bpp cast names only its kind);
+    ``--no-look`` (no look) keeps R5b's line first, and the block is R5b's."""
+    def block_of(cap, effect=211, look=True):
+        pl, trs, lp, _k, g, _b = _look_doc(cap, effect=effect, look=look)
+        return lp, PM.manifest_block(pl, trs, g, look=lp), (pl, trs, g)
+    lp, block, _x = block_of(_band_world(never=(2,)).cap())
+    say = block["disclosures"]
+    assert P.PLACEHOLDER_LINE not in say and say[:len(lp.disclosures)] == lp.disclosures
+    assert say[0] == "1 prop face(s) stay grey placeholders: 1 never drawn exactly"
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=TP15, clut=CLA))
+    _glp, gblock, _x = block_of(w.cap(), effect=999)
+    assert gblock["disclosures"][0].startswith("6 prop face(s) stay grey placeholders: 6 15bpp (they sample ")
+    assert "never drawn" not in gblock["disclosures"][0] and P.PLACEHOLDER_LINE not in gblock["disclosures"]
+    _lp, nblock, _x = block_of(_two_page_band().cap(effect=211))
+    assert not any("stay grey" in s for s in nblock["disclosures"]), "no grey face: no grey line"
+    _l, r5b, (pl, trs, g) = block_of(_two_page_band().cap(effect=211), look=False)
+    assert r5b["disclosures"][0] == P.PLACEHOLDER_LINE and r5b["version"] == 1 and "look" not in r5b
+    assert r5b == P.manifest_block(pl, trs, g), "--no-look: R5b's block"
+
+
+def test_the_disclosure_swap():
+    check_swap(P)
+
+
+def test_the_looks_disclosures_each_only_where_its_count_is(tmp_path):
+    """Disclosures 7 (the unfaded stored colour), 9 (the viewer), 10 (THE GAMMA CAST), 13 (THE FLAG RULE), 14
+    (coverage) and 15 (the scope): each where its count is > 0, never elsewhere."""
+    lp, _b, _kw = _v2()
+    say = lp.disclosures
+    for start in ("each of the 6 look face(s) shows its stored colour", "viewer differences on the 6 textured",
+                  "6 face(s) blend as only the add-on draws them", "the cast is gamma-space (THE GAMMA CAST)"):
+        assert any(s.startswith(start) for s in say), start
+    assert not any(s.startswith(("the look's laws were measured", "coverage:")) or "no-cull face-draw" in s
+                   or "multi-bone" in s for s in say)
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=TP15, clut=CLA))
+    grey = _plan(w.cap(), effect=999)[2].disclosures
+    assert not any(s.startswith(("each of the", "viewer differences", "the cast is gamma-space")) or "blend as only"
+                   in s for s in grey), "an all-grey look writes no look material"
+    cap = _two_page_band().cap(effect=211)
+    cap.manifest["roll"], cap.manifest["caster"] = 1, "enemy"
+    assert "the look's laws were measured on roll 0 with the player caster only; this cast is roll 1, enemy caster" \
+        in _plan(cap)[2].disclosures
+
+
+def check_flag_rule(M):
+    """THE FLAG RULE's count: a no-cull face shown BACK on every key that the game never draws (face 5) -- the face flag
+    writes it double-sided, so the viewer shows what the game did not draw; drawn (the alias world as built), it is
+    tied and not counted, and a culled face shown back (face 6) never is."""
+    v, f = _ring(5)
+    q = f[0][1]
+    back = q if _turned_away(v, q, 1) else (q[1], q[0], q[3], q[2])
+    w = World([(v, f + [("FT4", back, True), ("FT4", back, False)])])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: None if k in (5, 6) else _tex()(k, pts, r))
+    lp = _plan(w.cap(), mod=M)[2]
+    assert lp.counts["face_draws"]["nocull_back_undrawn"] == 4
+    assert any(s.startswith("4 no-cull face-draw(s) shown back were not drawn") for s in lp.disclosures)
+    assert _plan(_world_alias().cap(), mod=M)[2].counts["face_draws"]["nocull_back_undrawn"] == 0
+
+
+def test_the_flag_rule_counts_no_cull_faces_shown_back_the_game_did_not_draw():
+    check_flag_rule(L)
+
+
+def test_coverage_is_the_split_laws_own_count(monkeypatch):
+    """Disclosure 14 reads the placement's own counts: identified of with_polys, and the polygon packets placed of
+    placed + unplaced ([F]'s face coverage)."""
+    cap = _two_page_band().cap(effect=211)
+    pl = P.place(cap)
+    frames = [k.frame for k in CAM.camera_track(cap.camera)[0]]
+    trs = P.tracks(pl, frames)
+    pl.counts["draws"]["with_polys"] = pl.counts["draws"]["identified"] + 2
+    pl.counts["unidentified"]["window_prims"] = 30
+    say = L.plan(cap, pl, trs, frames, effect=211).disclosures
+    ide, placed = pl.counts["draws"]["identified"], pl.counts["claims"]["props"]
+    want = ("coverage: %d of %d prop draws that emitted polygons are identified (%.1f%%; THE SPLIT LAW's own count of "
+            "heads with a polygon packet, carried from R5b and not recounted natively: R7), %d of %d of their polygon "
+            "packets placed (%.1f%%)" % (ide, ide + 2, 100.0 * ide / (ide + 2), placed, placed + 30,
+                                         100.0 * placed / (placed + 30)))
+    assert want in say
+
+
+# ---- THE SIGHTINGS: a binding's span, face_draws and frozen count over every face-draw the game drew it on
+def _world_sighted():
+    """Face 5 is face 0 again (co-located). Row 1 draws ONE packet there, on page B: face 0 claims it (Draw.ties claims
+    each packet once). Rows 2-4 draw two, page A then page B: face 0 ties A (its modal), face 5 B (its modal). So page
+    B's exact ties on a face WEARING it start on row 2 -- its frame -- while the game drew page B at face 5's corners
+    from row 1 (a SIGHTING, before the frame). Row 2's DR_MOVE rewrites face 5's uv box on page B."""
+    v, f = _ring(5)
+    w = World([(v, f + [("FT4", f[0][1], True)])])
+
+    def dress(row):
+        def d(k, pts, r):
+            if k == 5:
+                return None
+            if k == 0:
+                b = _pk(0x2C, pts, uv=_uv(0), clut=CLB, tpage=TPB, rgb=(_col(0, 0),))
+                return [b] if row == 1 else [_tex()(0, pts, r), b]
+            return _tex()(k, pts, r)
+        return d
+    for row in range(1, 5):
+        w.draw(row, 0, dress(row))
+    return w, w.cap(ops=BASE_OPS + ((2, "dr_move", (700, 100, 4, 16, 576, 0), None),))
+
+
+def check_sightings(M):
+    w, cap = _world_sighted()
+    pl, _trs, lp = _plan(cap, mod=M)
+    d1 = next(d for d in pl.draws if d.row == 1)
+    assert 0 in d1.ties and 5 not in d1.ties
+    fs = _faces(w, pl, lp, 0)
+    assert (fs[0].binding, fs[5].binding) == ((TPA & 0x19F, CLA), (TPB & 0x19F, CLB))
+    b = next(b for b in lp.bindings if b.clut == CLB)
+    assert (b.row, b.frame) == (2, 3), "THE REFERENCE-FRAME LAW: the first exact face-draw on a face wearing it"
+    assert b.span == (2, 5) and b.face_draws == 4, "the row-1 sighting counts: span from frame 2"
+    assert b.frozen == 1 and (b.changes, b.versions) == (1, 2), "row 1 drew texels the page at its frame no longer has"
+
+
+def test_the_sightings_a_bindings_span_and_frozen_count_read_every_face_draw_the_game_drew_it_on():
+    check_sightings(L)
+
+
 # ---------------------------------------------------------------------------------------------- item 15
 #: THE MUTATION SWEEP: copies of look.py with one rule broken -> (the text replaced, its replacement); each is caught
 #: by its check (:data:`CHECKS`). The writer's (S4: uv without +0.5, v flipped, COLOR_0 from packets, grey with stored
@@ -1788,7 +2080,7 @@ MUTANTS = {
                    "        uv = tuple(((w[i] >> 8) & 0xFF, w[i] & 0xFF) for i in uvw)\n"),
     "modal_first_draw": ("            top = max(cnt.items(), key=lambda kv: (kv[1], (-first[kv[0]][0], "
                          "-first[kv[0]][1])))[0]\n", "            top = recs[0][2]\n"),
-    "frame_last_draw": ('"fdr": fdr, "row": r0,', '"fdr": fdr, "row": r1,'),
+    "frame_last_draw": ("        r_f = min(row for fk in wear[b]", "        r_f = max(row for fk in wear[b]"),
     "stored_pool_shift": ("            out.append(tuple(tuple(container[o + 4 * k:o + 4 * k + 3]) for k in f[\"col\"]))",
                           "            out.append(tuple(tuple(container[o + 4 * k + 4:o + 4 * k + 7]) "
                           "for k in f[\"col\"]))"),
@@ -1840,6 +2132,15 @@ MUTANTS = {
     "cutout_blended": ('            mat["alphaMode"], mat["alphaCutoff"] = "MASK", 0.5\n',
                        '            mat["alphaMode"] = "BLEND"\n'),
     "collapsed_rule_off": ("            live = [r for r in recs if r[4]] or recs\n", "            live = recs\n"),
+    # ---- S5: THE SIGHTINGS and THE FLAG RULE's count
+    "sightings_off": ("                    got[b].add((di, d.family, k))\n                    break\n",
+                      "                    break\n"),
+    "early_sighting_unjudged": ('                    bp["early"].append((box, src, None if rgba is None else '
+                                '_crop(rgba, box)))\n', "                    pass\n"),
+    "flag_rule_uncounted": ("            flag += k not in d.ties and _flag_back(scr, fam.corners[k])\n",
+                            "            flag += 0\n"),
+    "flag_rule_tied_counted": ("            flag += k not in d.ties and _flag_back(scr, fam.corners[k])\n",
+                               "            flag += _flag_back(scr, fam.corners[k])\n"),
 }
 
 
@@ -1865,6 +2166,8 @@ CHECKS = {
     "uv_without_half": check_glb, "v_flipped": check_glb, "colour_from_packets": check_glb_colours,
     "grey_with_stored_colour": check_grey_white, "sampler_at_index_0": lambda M: check_glb(M, creature=True),
     "cutout_blended": check_glb, "collapsed_rule_off": check_collapsed,
+    "sightings_off": check_sightings, "early_sighting_unjudged": check_sightings,
+    "flag_rule_uncounted": check_flag_rule, "flag_rule_tied_counted": check_flag_rule,
 }
 
 
@@ -1910,9 +2213,13 @@ PROPS_MUTANTS = {
                       "place\n", "            if False:\n"),
     "first_key_slot_copied": ("                verts[v] = (v, k)\n                where[(v, k)] = w = v\n",
                               "                verts.append((v, k))\n                where[(v, k)] = w = len(verts) - 1\n"),
+    # S5: THE DISCLOSURE SWAP
+    "disclosure_not_swapped": ("        say = list(look.disclosures)\n",
+                               "        say = [PLACEHOLDER_LINE] + list(look.disclosures)\n"),
 }
 PROPS_CHECKS = {"first_key_off": lambda PM, tp: check_first_key(PM),
-                "first_key_slot_copied": lambda PM, tp: check_first_key(PM)}
+                "first_key_slot_copied": lambda PM, tp: check_first_key(PM),
+                "disclosure_not_swapped": lambda PM, tp: check_swap(PM)}
 
 
 @pytest.mark.parametrize("kind", sorted(PROPS_MUTANTS))
@@ -1924,3 +2231,44 @@ def test_each_first_key_mutant_is_caught(tmp_path, kind):
     if kind == "first_key_off":                         # ... and R5b's own bytes would move: the pool orphaned
         with pytest.raises(AssertionError):
             check_r5b_bytes(tmp_path, attach=PM.attach)
+
+
+#: THE SIDECAR's mutants (R5c S5): copies of manifest.py with one rule broken -> each caught by its check
+MANIFEST_MUTANTS = {
+    "gamma_rule_unchecked": ('            if doc["view_transform"] != want:\n', "            if False:\n"),
+    "look_unvalidated": ('        _check_look(p["look"])\n', "        pass\n"),
+    "v2_counts_optional": ('                    bad("%s is missing %r (version %d)" % (sec, k, version))\n',
+                           "                    pass\n"),
+    "newer_says_re_export": ('        bad("version %d; this reader knows %s -- update the add-on" % (v, ", ".join(map('
+                             'str, known))))\n', "        pass\n"),
+    "v1_look_allowed": ('    if version == 1 and "look" in p:\n', "    if False:\n"),
+    "routes_sum_unchecked": ('    if sum(r.values()) != lk["faces"]["15bpp"]:\n', "    if False:\n"),
+    "image_name_unchecked": ('        if name != _IMAGE_NAME % (int(e["tpage"], 16), int(e["clut"], 16)):\n',
+                             "        if False:\n"),
+}
+MANIFEST_CHECKS = {"gamma_rule_unchecked": check_gamma, "look_unvalidated": check_look_refusals,
+                   "v2_counts_optional": check_v2_counts, "newer_says_re_export": check_versions,
+                   "v1_look_allowed": check_versions, "routes_sum_unchecked": check_look_refusals,
+                   "image_name_unchecked": lambda MM: check_image_name(MM)}
+
+
+def check_image_name(MM):
+    _lp, block, kw = _v2()
+    b = json.loads(json.dumps(block))
+    ims = b["look"]["images"]
+    name = next(iter(ims))
+    ims[name.replace("ff9_prop_page_", "ff9_prop_page_1")] = ims.pop(name)
+    with pytest.raises(ValueError, match="not named for its binding"):
+        _doc(b, kw, MM)
+
+
+def test_the_manifest_sweep_names_a_check_for_every_mutant():
+    assert set(MANIFEST_CHECKS) == set(MANIFEST_MUTANTS) and set(PROPS_CHECKS) == set(PROPS_MUTANTS)
+
+
+@pytest.mark.parametrize("kind", sorted(MANIFEST_MUTANTS))
+def test_each_manifest_mutant_is_caught(tmp_path, kind):
+    MANIFEST_CHECKS[kind](MAN)
+    MM = _sibling(tmp_path, MAN, MANIFEST_MUTANTS, kind, "manifest")
+    with pytest.raises((Exception, pytest.fail.Exception)):     # an inner pytest.raises that did not raise is Failed
+        MANIFEST_CHECKS[kind](MM)

@@ -81,6 +81,47 @@ def test_an_imported_mesh_is_found_through_blenders_rename():
     assert castplan.find_named(names, "mesh2__ff9_view_only") is None
 
 
+def _props(version: int, vram: int = 0) -> dict:
+    """A minimal ``props`` block of ``version`` (2: with a look whose faces hold ``vram`` textured ones)."""
+    p = {"version": version, "nodes": {},
+         "draws": {k: 0 for k in ("heads", "with_packets", "identified", "linked", "link_overruled", "lag1",
+                                  "stacked", "twin_unresolved", "with_polys", "written", "off_keys")} | {"by_tier": {}},
+         "unidentified": {"heads": 0, "window_prims": 0, "by_class": {}, "by_geom": {}},
+         "claims": {k: 0 for k in ("props", "creature_window", "window_unclaimed", "pre")},
+         "view_word": {"values": 0}, "disclosures": []}
+    if version == 2:
+        p["look"] = {
+            "version": 1, "images": {}, "routes": {}, "lacking": {"packets": 0, "bindings": 0},
+            "settings": {"color": 2.0, "col_intensity": 2, "sub_order": 2, "add_order": 0, "threshold": 0.0295,
+                         "sub_swaps": []},
+            "faces": {"vram": vram, "none": 0, "unbound": 0, "inexact_only": 0, "15bpp": 0},
+            "face_draws": {"exact": 0, "inexact": 0, "15bpp": 0, "arity_mismatch": 0, "knee": 0,
+                           "off_modal": {"binding": 0, "uv": 0, "class": 0}, "classes": {}},
+            "sub": {"faces_first": 0, "faces_after": 0, "minority": 0,
+                    "off_modal": {"face_draws": 0, "faces": 0, "first": 0, "after": 0}},
+            "guards": {k: 0 for k in ("raw", "stp_clear", "untextured_before_e1", "mesh_overflow", "misfit_draws",
+                                      "decode_error")}}
+    return p
+
+
+def test_the_plan_reads_a_props_v2_look_sidecar_as_it_reads_v1(tmp_path):
+    """The vendored sidecar reader takes props version 2 (R5c's look) beside version 1 (R5b's grey props): the scene
+    plan is the same keys, its view transform the sidecar's (THE GAMMA CAST: Raw with a look material, Standard on an
+    all-grey look) -- the add-on's look handling is R5c S6's. A newer props version says "update the add-on"."""
+    want = set(castplan.load_plan(_sidecar(tmp_path)))
+    for props, vt in ((_props(1), "Standard"), (_props(2, vram=3), "Raw"), (_props(2), "Standard")):
+        plan = castplan.load_plan(_sidecar(tmp_path, props=props, view_transform=vt))
+        assert set(plan) == want and plan["view_transform"] == vt
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        _sidecar(tmp_path, props=_props(2, vram=3), view_transform="Standard")
+    glb = _sidecar(tmp_path, props=_props(2, vram=3), view_transform="Raw")
+    doc = __import__("json").loads(castplan.sidecar_for(glb).read_text(encoding="utf-8"))
+    doc["props"]["version"] = 3
+    castplan.sidecar_for(glb).write_text(__import__("json").dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="update the add-on"):
+        castplan.load_plan(glb)
+
+
 def test_the_reported_command_makes_a_cast():
     assert castplan.summon_view_argv(186) == ["summon-view", "make", "--ef", "186"]
     assert bridge.quote_cmd(castplan.summon_view_argv(227, out="C:/my casts")) == \

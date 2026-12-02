@@ -535,7 +535,7 @@ def test_every_control_fails_on_the_faithful_look_cast(look):
             "G5g-colour.bytes_plus_one", "G5g-colour-p.pool_shift", "G5g-grey.bound_15bpp",
             "G5g-grey.generated_as_blur", "G5g-dev.zeroed", "G5g-dev.sub_zeroed", "G5f.clut_down", "G5f.page_right",
             "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.changes_plus_one",
-            "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
+            "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all", "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
             "G5d-c.plus_one"}
     assert {k for k, r in c.items() if r["verdict"] == "fails"} >= must, {k: c[k]["verdict"] for k in must}
 
@@ -851,6 +851,47 @@ def _anim_off(M, N, view, prod) -> dict:
 def test_g5f_anim_fails_a_sidecar_whose_versions_frozen_or_changes_are_off(look):
     assert _anim_off(GL, look["N2"], look["W"], look["prod"]) == {"versions": GL.FAIL, "frozen": GL.FAIL,
                                                                   "changes": GL.FAIL}
+
+
+def _anim_blind(M, look) -> dict:
+    """G5f-anim with CLUT_A's sidecar entry (30 face-draws the gate sees, 9 frozen) moved by (face-draws, frozen):
+    the writer counting face-draws the gate's instrument is BLIND to (unfrozen, or frozen), a frozen count past every
+    blind one, under the gate's own, and fewer face-draws than the gate sees -> each verdict."""
+    N, view, prod = look["N2"], look["W"], look["prod"]
+    name = next(n for n, im in view.images.items() if im.binding == (TP4, CLUT_A))
+
+    def verdict(dfd, dfz):
+        lk = json.loads(json.dumps(view.look))
+        lk["images"][name]["face_draws"] += dfd
+        lk["images"][name]["frozen"] += dfz
+        return M.part_anim(N, replace(view, props=dict(view.props, look=lk)), prod)["verdict"]
+    return {"blind_unfrozen": verdict(10, 0), "blind_frozen": verdict(10, 10), "past_blind": verdict(10, 11),
+            "under_gate": verdict(0, -1), "fewer_draws": verdict(-10, 0)}
+
+
+def test_g5f_anim_the_blind_interval(look):
+    """THE BLIND INTERVAL (R5c S5): face-draws the writer sees that the gate cannot pass whether frozen or not; a frozen
+    count past them, under the gate's own, or a population smaller than the gate's fails. The 1 pp share rule it
+    replaced failed the first (9 / 40 against 9 / 30: 7.5 pp), as it failed Ark's writer at S4."""
+    assert _anim_blind(GL, look) == {"blind_unfrozen": GL.PASS, "blind_frozen": GL.PASS, "past_blind": GL.FAIL,
+                                     "under_gate": GL.FAIL, "fewer_draws": GL.FAIL}
+    assert abs(9 / 40 - 9 / 30) > GL.FROZEN_TOL, "the share rule would have failed the blind writer"
+    r = GL.blind_interval(30, 9, 40, 9)
+    assert r["ok"] and r["blind"] == 10 and r["range"] == (8.6, 19.4)
+    assert GL.blind_interval(30, 9, 30, 9)["range"] == (8.7, 9.3), "equal populations: the 1 pp share rule"
+
+
+def test_the_frozen_controls_are_n_a_where_they_move_nothing(look):
+    """G5f-anim's frozen controls perturb the sidecar: zeroing a frozen count already 0 everywhere (ef261: 0 of 2,689),
+    or freezing every face-draw where all already are, moves nothing -- n/a natively, never a PASS."""
+    N, view, prod = look["N2"], look["W"], look["prod"]
+    for fill, na, fails in ((lambda e: 0, "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all"),
+                            (lambda e: e["face_draws"], "G5f-anim.frozen_all", "G5f-anim.frozen_zeroed")):
+        lk = json.loads(json.dumps(view.look))
+        for e in lk["images"].values():
+            e["frozen"] = fill(e)
+        c = GL.controls(N, replace(view, props=dict(view.props, look=lk)), prod)
+        assert c[na]["verdict"] == GL.NA and c[fails]["verdict"] == "fails", (na, c[na], c[fails])
 
 
 def _corner_colours(M, look) -> list:
@@ -1297,6 +1338,9 @@ MUTANTS = {
     "grey_b_routes_instrument_only": ("        for kinds, n in N.face_routes(mf, view).items():",
                                       '        for kinds, n in (N.g[mf]["route"].items() if mf in N.g else ()):'),
     "cb_div_unfiltered": ("        if not d <= C_B_DIV_MAX:", "        if False:"),
+    # R5c S5: THE BLIND INTERVAL's two ends
+    "blind_zero": ("    blind = max(0, fd_side - fd_gate)\n", "    blind = 0\n"),
+    "blind_fd_unchecked": ("    ok_fd = fd_side >= fd_gate - slack\n", "    ok_fd = True\n"),
 }
 
 
@@ -1394,6 +1438,9 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
         return
     if kind == "colour_first_corner":
         assert _corner_colours(M, look) != [M.FAIL] * 4                  # a later corner's colour no longer read
+        return
+    if kind in ("blind_zero", "blind_fd_unchecked"):
+        assert _anim_blind(M, look) != _anim_blind(GL, look)
         return
     if kind in ("frozen_zero", "changes_zero", "anim_versions_unchecked"):
         N, v, prod = _judged(M, look)

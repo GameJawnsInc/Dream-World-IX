@@ -77,7 +77,10 @@ G5f         per written image: (a) its extras = the modal binding over its weari
             CLUT one row down; page one column right; the kit codec ``bgr555_rgba``; F one key late on an animated
             binding; F = key 0.
 G5f-anim    per image: changes and versions over the declared span inside the union of the uv boxes EQUAL, the span
-            covers the gate's exact span, the frozen share within 1 pp. Controls: span cut short; changes + 1.
+            covers the gate's exact span, and the frozen count in THE BLIND INTERVAL (:func:`blind_interval`: at
+            least the gate's face-draws, frozen between the gate's and the gate's plus the face-draws it cannot see,
+            1% slack -- the 1 pp share rule where the populations are equal; R5c S5). Controls: span cut short;
+            changes + 1; frozen zeroed; every face-draw frozen.
 G5c-b       per shown node-key, faces whose FIRST written triangle (the one the plugin culls on) is on a
             single-sided primitive and shown BACK by the written winding, in view, informative, not divergent
             (``C_B_DIV_MAX``: the gate's own filter, its basis beside it -- a FLIP is front to the game's integer
@@ -190,8 +193,9 @@ C_B_MAX = 0.001
 #: 0/65,586, 0/321, 0/129,364 (4,329 aliased). Set aside, faces / would-be hits: FLIP 2/2, -, 41/41, 4/4, 101/80,
 #: 651/636, -, 986/812; finite > 1 px 21/0, 5/0, 2/0, 4/0, 43/0, 243/0, -, 294/0 -- every would-be hit is a FLIP.
 C_B_DIV_MAX = 1
-#: G5f-anim: the frozen share, the sidecar's against the gate's ([T]: 94.9 / 17.4 / 0 / 70.9 / 42.6 / 78.2 / 9.1 /
-#: 0 / 66.3%)
+#: G5f-anim: THE BLIND INTERVAL's slack, a share of the larger population ([T]'s frozen shares: 94.9 / 17.4 / 0 /
+#: 70.9 / 42.6 / 78.2 / 9.1 / 0 / 66.3%; S4's per-image gaps under 0.11 pp on eight effects, Ark 12.7 pp from the
+#: instrument's blindness alone -- :func:`blind_interval`)
 FROZEN_TOL = 0.01
 
 #: THE CI-ONLY PARTS: a native population EMPTY on the nine ([R][X]: no face is SUB-modal, no exact face-draw is raw,
@@ -223,6 +227,7 @@ CONTROLS = {
     "G5g-dev.zeroed": "G5g-dev", "G5g-dev.sub_zeroed": "G5g-dev",
     "G5f.clut_down": "G5f", "G5f.page_right": "G5f", "G5f.codec": "G5f", "G5f.frame_late": "G5f",
     "G5f.frame_zero": "G5f", "G5f-anim.span_short": "G5f-anim", "G5f-anim.changes_plus_one": "G5f-anim",
+    "G5f-anim.frozen_zeroed": "G5f-anim", "G5f-anim.frozen_all": "G5f-anim",
     "G5c-b.flipped": "G5c-b", "G5d-a.node_deleted": "G5d-a", "G5d-a.identified_plus_one": "G5d-a",
     "G5d-b.with_polys_plus_one": "G5d-b", "G5d-b.with_packets": "G5d-b", "G5d-c.plus_one": "G5d-c",
 }
@@ -1626,6 +1631,21 @@ def part_g5f(N: Native, view: View, prod: dict | None) -> dict:
             "judged": len(judged), "na": len(per) - len(judged)}
 
 
+def blind_interval(fd_gate: int, frozen_gate: int, fd_side: int, frozen_side: int) -> dict:
+    """G5f-anim's frozen count, THE BLIND INTERVAL (R5c S5): the gate's instrument is BLIND to face-draws the writer
+    sees exactly (the re-quantised written pose; S5's probe on Ark 0019_3d00: 8,398 of the writer's 32,618 sightings,
+    every one unfrozen, while the frozen ones agree 12,000 / 11,991 -- the 1 pp share rule read 36.8% against 49.5%
+    and failed a writer that was right). So the sidecar must count at least the gate's face-draws, and its frozen
+    count must lie between the gate's and the gate's plus every face-draw the gate cannot see -- each end widened by
+    FROZEN_TOL of the larger population. Where the two populations are equal this is the 1 pp share rule."""
+    slack = FROZEN_TOL * max(fd_gate, fd_side)
+    blind = max(0, fd_side - fd_gate)
+    lo, hi = frozen_gate - slack, frozen_gate + blind + slack
+    ok_fd = fd_side >= fd_gate - slack
+    return {"ok": bool(ok_fd and lo <= frozen_side <= hi), "fd": (fd_side, fd_gate), "frozen": (frozen_side,
+            frozen_gate), "blind": blind, "range": (round(lo, 2), round(hi, 2)), "fd_ok": ok_fd}
+
+
 def anim_numbers(N: Native, im: Img, p: dict | None, view: View | None = None) -> dict:
     nsight, _ax = N.sightings(view)
     sight = sorted(i for i, mfs in nsight.get(im.binding, {}).items() if mfs & im.wearing)
@@ -1656,17 +1676,23 @@ def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
             e["span"] = [e["span"][0], N.frames[max(0, N.pw.W.key_of[a["gate_span"][1]] - 1)]]
         elif mutate == "changes_plus_one" and isinstance(e.get("changes"), int):
             e["changes"] += 1
+        elif mutate == "frozen_zeroed" and isinstance(e.get("frozen"), int):
+            e["frozen"] = 0
+        elif mutate == "frozen_all" and isinstance(e.get("face_draws"), int):
+            e["frozen"] = e["face_draws"]
         sp = e.get("span")
         covers = (a["gate_span"] is None or isinstance(sp, list) and len(sp) == 2
                   and sp[0] <= a["gate_span"][0] and sp[1] >= a["gate_span"][1])
+        fd_s, fz_s = e.get("face_draws"), e.get("frozen")
+        counts_ok = all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in (fd_s, fz_s)) \
+            and fz_s <= fd_s
         fr_gate = a["frozen"] / a["fd"] if a["fd"] else 0.0
-        fr_side = (e["frozen"] / e["face_draws"] if isinstance(e.get("face_draws"), int) and e["face_draws"]
-                   and isinstance(e.get("frozen"), int) else (0.0 if e.get("face_draws") == 0 else None))
-        ok = (covers and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]
-              and fr_side is not None and abs(fr_side - fr_gate) <= FROZEN_TOL)
+        fr_side = (fz_s / fd_s if fd_s else 0.0) if counts_ok else None
+        frozen = blind_interval(a["fd"], a["frozen"], fd_s, fz_s) if counts_ok else {"ok": False}
+        ok = (covers and e.get("changes") == a["changes"] and e.get("versions") == a["versions"] and frozen["ok"])
         per[name] = {"verdict": PASS if ok else FAIL, "covers": covers, "changes": (e.get("changes"), a["changes"]),
                      "versions": (e.get("versions"), a["versions"]), "frozen": (fr_side, fr_gate),
-                     "span": (sp, a["gate_span"])}
+                     "interval": frozen, "span": (sp, a["gate_span"])}
     ok = all(r["verdict"] == PASS for r in per.values())
     return {"verdict": PASS if ok else FAIL, "images": per,
             "frozen_share": (sum(prod[n]["frozen"] for n in per if prod and prod.get(n)) /
@@ -1808,8 +1834,11 @@ def controls(N: Native, view: View, prod: dict | None) -> dict:
     # ---- G5f: the image's texels re-decoded wrong, or framed wrong
     out.update(_g5f_controls(N, view, prod))
     # ---- G5f-anim
-    for name in ("span_short", "changes_plus_one"):
-        r = part_anim(N, view, prod, mutate=name) if view.images else {"verdict": NA}
+    ents = [e for e in ((lk or {}).get("images") or {}).values() if isinstance(e, dict)] if isinstance(lk, dict) else []
+    moves = {"frozen_zeroed": any(e.get("frozen") for e in ents),            # n/a natively where nothing is frozen
+             "frozen_all": any(e.get("frozen") != e.get("face_draws") for e in ents)}    # ... or everything is
+    for name in ("span_short", "changes_plus_one", "frozen_zeroed", "frozen_all"):
+        r = part_anim(N, view, prod, mutate=name) if view.images and moves.get(name, True) else {"verdict": NA}
         out["G5f-anim." + name] = {"verdict": _ctl(r["verdict"])}
     # ---- G5c-b: every primitive's doubleSided flipped
     r = part_cb(N, view, flip=True)

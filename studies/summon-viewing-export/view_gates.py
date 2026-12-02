@@ -1050,13 +1050,15 @@ def _look_run_checks(look_rows, GL) -> tuple[bool, bool, list]:
     return not unc, na, why
 
 
-def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
+def g5look(efs, casts: Path | None = None, out: Path | None = None, nolook: Path | None = None) -> int:
     """S1 (``view_gates g5look``): R5b's WRITTEN grey casts judged by gate_look -- every look part must FAIL on them
     (no images, extras, uv, COLOR_0; the populations are native, so they score 0, never n/a), but ef429's bind / uv /
     class (an empty look population: n/a) -- G5c-b and G5d-a PASS (G5c-b n/a where its own population is empty, never
     a pass: ef227, ef429; it must pass on another effect); and THE GATE'S OWN CAST judged on each (every part
     passes: the bars' basis) with every control, which must fail. A LOOK cast (:func:`_look_cast`: props v2, or S4's ``--look`` block) is judged as written instead.
-    The captures are reused, never made (exit 2 without one). Output ``g5_look.json``."""
+    ``nolook``: the folder of the same casts' ``--no-look`` re-exports, whose sidecars G5d-b (carry) holds a look
+    cast's ``draws`` block equal to (without it G5d-b is n/a, never a pass). The captures are reused, never made
+    (exit 2 without one). Output ``g5_look.json``."""
     import json
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_look as GL
@@ -1076,7 +1078,10 @@ def g5look(efs, casts: Path | None = None, out: Path | None = None) -> int:
         from ff9mapkit.sfxhost import capture as CAP
         cap = CAP.read(cap_path)
         mode = "look" if _look_cast(glb) else "grey"
-        r = GL.run(cap, glb, mode=mode)
+        nl = Path(nolook) / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player_cast.view.json" if nolook else None
+        if mode == "look" and nl is not None and not nl.is_file():
+            print(f"G5look ef{ef:03d}: no --no-look sidecar at {nl} -- G5d-b n/a")
+        r = GL.run(cap, glb, mode=mode, no_look_sidecar=nl if mode == "look" else None)
         _look_print(ef, r, GL, what="R5b's grey cast" if mode == "grey" else "the written look cast")
         if mode == "grey":
             print(f"   grey cast: every look part fails (n/a only as the populations allow), G5c-b and G5d-a pass "
@@ -1340,6 +1345,7 @@ def main(argv=None) -> int:
     pl.add_argument("--ef", default="211,227,429,186,179,38,251,261,381")
     pl.add_argument("--casts", default=None, help="the folder of written casts (default: R5b's r5b folder)")
     pl.add_argument("--out", default=None, help="where g5_look.json goes (default: the casts folder)")
+    pl.add_argument("--nolook", default=None, help="the folder of the casts' --no-look re-exports (G5d-b's carry)")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -1356,7 +1362,7 @@ def main(argv=None) -> int:
         return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
                   props=not a.no_props, blender=not a.no_blender)
     if a.gate == "g5look":
-        return g5look([int(t) for t in a.ef.split(",") if t.strip()], casts=a.casts, out=a.out)
+        return g5look([int(t) for t in a.ef.split(",") if t.strip()], casts=a.casts, out=a.out, nolook=a.nolook)
     return 2
 
 
