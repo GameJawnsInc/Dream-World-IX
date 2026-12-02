@@ -222,16 +222,50 @@ Done on it, by `land_patches.py <kit-root>`:
   rebased clone left all 12 live engine files unchanged, and a full build + deploy + verify was aimed at the
   rebased game copy (6 files, verified, the live install untouched).
 
-Still to do on it, in order:
+- **`tools/deploy_memoria_full.py plan|apply|restore` moves a WHOLE install.** It copies upstream's full deploy
+  set, read from the clone's own `Memoria.MSBuild/DeploymentFileSet.cs` (27 entries, about 1,430 files), backs up
+  every pre-image with a manifest first, probes every destination before the first copy, rolls back on a failure
+  midway, refuses to write through a junction, refuses a listed source the build lacks unless it is named, and
+  wants `--i-mean-the-live-install` for the Steam install. 8 tests; each protection fails its test when removed.
+- **Rehearsed for real on an old-base game copy** (`engine_root.py ensure --from-install`: the install's own files,
+  none shared). 49 files copied and verified. By CONTENT the result holds all 1,535 files of a clean new-base copy,
+  none missing or different. It boots with its 40 leftover old files in place (37 are the old script-compiler
+  binaries): harness checks pass, 1014 u walked, a lit frame, no exceptions. `restore` put 1,547 of 1,547 old-base
+  files back byte for byte and left nothing behind. The copy is torn down again.
+- **The live install was only ever PLANNED, read-only:** 10 new and 47 changed files of 1,427, with 1,370 already
+  identical and 45 left-alone leftovers. While a game was running from it, the same plan named the three plugin
+  files it had locked and said it would be refused.
+- **Two entries of upstream's list are not produced where the list expects them**, and the rehearsal named both
+  with `--allow-missing`: `Launcher/Memoria.SteamFix.exe` (it builds to `Launcher/net48/`, gap 9) and
+  `Launcher/ZstdSharp.dll`. Neither is read by the engine; both belong to the launcher. Not checked: whether
+  upstream's own release has them.
 
-1. **A full-deploy tool for the FIRST move of an install.** `build_memoria.py` copies three DLLs and refuses an
-   install still on the old base, on purpose: that install also needs the new base's tables, scripts, shaders and
-   plugins (upstream's deploy list). `engine_root.py`'s plan already lays that set out for a game COPY; the live
-   install needs the same set with a full backup first. This is the tool the move itself runs.
-2. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
+## The move, step by step (the owner's call; nothing below has been run on the live install)
+
+Every other session shares the clone and the install, so pick a moment when none is building or playing.
+
+1. Merge `claude/memoria-rebase-landing` to master (a full kit test run on a quiet machine first).
+2. Bring the shared clone `C:\gd\FFIX\Memoria` to `c716e1fa` and apply `memoria-patches/` in the replay tool's
+   order (plain `git apply --binary`; `land_patches.py --verify-only` is the check that the files are the stack).
+3. `py studies/memoria-rebase/full_build.py` pointed at that clone: the WHOLE solution, deploy switched off, the
+   install fingerprinted before and after.
+4. `py tools/deploy_memoria_full.py plan --game <install> --clone <clone>`, read it, then `apply` with
+   `--i-mean-the-live-install` (and `--allow-missing` for the two launcher files, if still absent). It prints the
+   backup set and the `restore` line.
+5. Launch once, by hand. Then `py tools/build_memoria.py` is the everyday engine build again (it refuses an
+   old-base install, so it will only work after step 4).
+6. Rebuild any mod whose `BattlePatch.txt` sets an element or category field (none deployed today), cut the
+   engine bundle and a release.
+
+Way back at any point after step 4: `py tools/deploy_memoria_full.py restore <backup set>`, then the old clone
+state.
+
+Still to do on the branch, in order:
+
+1. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
    `building-the-memoria-engine` skill and `ff9mapkit/docs/ENGINE.md` (the version-match and deploy paragraphs).
-3. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
-4. Then the move itself, which is the owner's call: the shared clone, the live install, a release.
+2. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
+3. Then the move above.
 
 ## Known gaps
 

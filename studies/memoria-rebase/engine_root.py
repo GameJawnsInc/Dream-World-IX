@@ -107,6 +107,31 @@ class EngineRoot(Instance):
         return pl
 
 
+class InstallRoot(EngineRoot):
+    """The same layout (real, owned engine folders; junctions only for the big shared ones) filled from the INSTALL
+    itself: a game copy on the install's OWN base. It is what tools/deploy_memoria_full.py is rehearsed on: a real
+    old-base install's files, none of them shared with the install. ``--from-install`` on the command line."""
+
+    def plan(self):
+        out, inst, root = self.output, self.install, self.root
+        pl = Instance.plan(self)
+        for rel in OWN_LINKS:
+            pl.links.pop(root / rel, None)
+        own = {p.name for p in (out / "StreamingAssets").iterdir() if p.is_dir()}
+        for p in sorted((inst / "StreamingAssets").iterdir()):
+            if p.is_dir() and p.name not in own:
+                pl.links[root / "StreamingAssets" / p.name] = p
+            elif p.is_dir():
+                for src in _files(p):
+                    pl.copies[root / "StreamingAssets" / src.relative_to(inst / "StreamingAssets")] = src
+            elif p.is_file():
+                pl.copies[root / "StreamingAssets" / p.name] = p
+        for sub in ("FF9_Data", "x64/FF9_Data/Managed", "x64/FF9_Data/Plugins"):
+            for src in _files(inst / sub):
+                pl.copies[root / sub / src.relative_to(inst / sub)] = src
+        return pl
+
+
 def boot(er: EngineRoot, field) -> int:
     from harness import Session
     from play import smoke
@@ -161,6 +186,7 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--output", default=str(OUTPUT))
     ap.add_argument("--mods", action="store_true")
+    ap.add_argument("--from-install", action="store_true", help="fill the owned folders from the INSTALL (its own base)")
     ap.add_argument("--field", type=int, default=None)
     a, rest = ap.parse_known_args(argv)
     if a.verb == "play":
@@ -169,7 +195,7 @@ def main(argv=None) -> int:
         return duo(a.root, a.output, a.mods, [x for x in rest if x != "--"])
     if rest:
         ap.error(f"unrecognised arguments: {rest}")
-    er = EngineRoot(a.root, a.output, mods=a.mods)
+    er = (InstallRoot if a.from_install else EngineRoot)(a.root, a.output, mods=a.mods)
     if a.verb == "plan":
         pl = er.plan()
         size = sum(s.stat().st_size for s in pl.copies.values())
