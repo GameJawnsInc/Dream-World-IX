@@ -124,9 +124,9 @@ THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
 ``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
 failed decode's faces; ``collapsed_only``: THE COLLAPSED-DRAW RULE's); ``routes`` (15bpp faces by route);
 ``face_draws`` on the exact ties of shown draws (``exact``, ``inexact``, ``collapsed``, ``15bpp`` packets, ``classes``
-drawn, ``arity_mismatch``, ``knee``; ``fallback`` the fallback's own; ``nocull_back_undrawn``, THE FLAG RULE's no-cull
-faces in view shown back by their integer winding and tied to no packet: [B]'s 234 / 11 / 63 on ef179 / ef251 /
-Ark) and
+drawn -- every one of :data:`CLASS_NAMES`, zeros included --, ``arity_mismatch``, ``knee``; ``fallback`` the
+fallback's own; ``nocull_back_undrawn``, THE FLAG RULE's no-cull faces in view shown back by their integer winding and
+tied to no packet: [B]'s 234 / 11 / 63 on ef179 / ef251 / Ark) and
 ``off_modal`` per attribute on the look materials (vram / none), the fallback's included (``off_modal_fallback`` its
 part: never under-disclose); ``sub`` (SUB-modal faces first / after, their ``minority``, and the ``off_modal`` SUB
 face-draws); ``lacking`` (textured packets in unidentified windows on key rows, on a binding no written face wears,
@@ -1406,7 +1406,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = F
                        "off_modal": {"binding": off["binding"] + off_x["binding"], "uv": off["uv"] + off_x["uv"],
                                      "class": off["class"] + off_x["class"]},
                        "off_modal_fallback": dict(off_x),
-                       "classes": {c: classes[c] for c in sorted(classes)},
+                       "classes": dict({c: 0 for c in CLASS_NAMES}, **classes),     # all five, zeros included
                        "arity_mismatch": fd["arity_mismatch"], "knee": fd["knee"],
                        "nocull_back_undrawn": sight_n["nocull_back_undrawn"]},
         "sub": {"faces_first": sub["faces_first"], "faces_after": sub["faces_after"], "minority": sub["minority"],

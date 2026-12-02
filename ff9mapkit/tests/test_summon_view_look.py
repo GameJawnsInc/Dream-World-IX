@@ -33,6 +33,10 @@ malformed ``props.look`` field is refused, ``fade`` / ``fold`` validated when pr
 transform is the validator's; THE DISCLOSURE SWAP and the look's disclosures each only where its count is; THE
 SIGHTINGS (a binding's span, face-draws and frozen count over every face-draw the game drew it on, a sighting before
 the frame judged once decoded); THE FLAG RULE's count; the sweep's mutants of look.py, props.py and manifest.py.
+S5's review pinned what that left open: each clause of THE SIGHTINGS (a packet of ANOTHER binding at a wearing face's
+corners is no sighting, THE ALIAS RULE, the exact ties only the union keeps), THE FLAG RULE's view test (a face behind
+the eye, a face off the plane), THE GAMMA CAST's untextured half, disclosures 14 and 15's second branches, every drawn
+class named, and the look block's counts held against each other -- each with its mutant.
 """
 from __future__ import annotations
 
@@ -62,6 +66,7 @@ from ff9mapkit.summons.view import cast as CAST
 from ff9mapkit.summons.view import creature as CR
 from ff9mapkit.summons.view import frame as F
 from ff9mapkit.summons.view import glb as GLB
+from ff9mapkit.summons.view import gte
 from ff9mapkit.summons.view import look as L
 from ff9mapkit.summons.view import manifest as MAN
 from ff9mapkit.summons.view import props as P
@@ -373,14 +378,14 @@ class World:
         self.w.records = [PS.record(self.w.blob, b, enc=PS.enc_of(self.w.blob, b)) for b in self.w.bases]
         self.layout = defaultdict(list)
 
-    def draw(self, row, g, dress, *, t=(0, 0, 0), pre=()):
+    def draw(self, row, g, dress, *, t=(0, 0, 0), r9=IDENT, pre=()):
         pos = [v[:3] for v in P.record_positions(self.w.records[g])]
-        bodies = PS.draw_packets(CAMS[row], [(IDENT, t)], pos, self.w.faces(g))
+        bodies = PS.draw_packets(CAMS[row], [(r9, t)], pos, self.w.faces(g))
         out = list(pre)
         for k, b in enumerate(bodies):
             got = dress(k, _corners(b), row)
             out.extend(got if isinstance(got, list) else [got] if got is not None else [])
-        self.layout[row] += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(g + 1, g)]}, {"packets": out}]
+        self.layout[row] += [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t, r9), "slots": [(g + 1, g)]}, {"packets": out}]
         return self
 
     def creature(self, *rows):
@@ -729,8 +734,8 @@ def test_the_gate_exact_fallback_binds_a_face_whose_twin_claimed_the_packet():
     check_fallback(L)
 
 
-def _turned_away(v, quad, row, t=(0, 0, 0)):
-    scr = P.project(CAMS[row], ((*IDENT, *t),), [0] * len(v), v)
+def _turned_away(v, quad, row, t=(0, 0, 0), r9=IDENT):
+    scr = P.project(CAMS[row], ((*r9, *t),), [0] * len(v), v)
     return P._cross([scr[c] for c in quad]) < 0
 
 
@@ -1117,9 +1122,24 @@ def test_the_page_is_decoded_once_at_its_first_exact_face_draw():
     check_reference_frame(L)
 
 
+def _world_untextured():
+    """A ring every face of which is drawn UNTEXTURED (F4, its stored colour): a look cast whose only look material
+    is ``none`` -- no page, no image."""
+    w = World([_ring()])
+    for row in range(1, 5):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x28, pts, rgb=(_col(0, k),)))
+    return w
+
+
 def check_view_transform(M):
+    """THE GAMMA CAST: Raw where the look writes a look material -- a textured (``vram``) face, or an untextured
+    (``none``) one alone -- Standard on an all-15bpp cast."""
     _pl, _trs, lp = _plan(_world_15().cap(), effect=999, mod=M)
     assert lp.look_materials == 3 and lp.view_transform == "Raw"
+    _pl, _trs, un = _plan(_world_untextured().cap(), effect=999, mod=M)
+    f = un.counts["faces"]
+    assert (f["vram"], f["none"], un.look_materials, un.view_transform) == (0, 6, 6, "Raw") and not un.images, \
+        "an untextured-only look cast is Raw: its colours are gamma-space too"
     w = World([_ring()])
     for row in range(1, 5):
         w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), tpage=TP15, clut=CLA))
@@ -1140,7 +1160,10 @@ def test_the_block_holds_every_section():
                                   "decode_error"}
     assert set(blk["faces"]) >= {"vram", "none", "unbound", "inexact_only", "15bpp"}
     assert set(blk["face_draws"]) >= {"exact", "inexact", "15bpp", "off_modal", "classes", "arity_mismatch", "knee"}
-    assert blk["face_draws"]["classes"] == {"OPA": 36}
+    assert blk["face_draws"]["classes"] == {"OPA": 36, "ADD63": 0, "ADD127": 0, "ADD31": 0, "SUB": 0}, \
+        "every drawn class named, zeros included"
+    assert list(blk["face_draws"]["classes"]) == list(L.CLASS_NAMES) == list(MAN._CLASSES)
+    assert MAN._COLOR_DATA == L.COLOR_DATA and MAN._THRESHOLDS == L.THRESHOLD, "the validator's copies are look's"
     assert json.loads(json.dumps(blk)) == blk, "plain JSON"
     with pytest.raises(L.LookError, match="S8"):
         L.plan(None, None, (), (), effect=211, fade=True)
@@ -1849,7 +1872,8 @@ _LOOK_BAD = [
     (("images", "<img>", "frame"), 10 ** 6), (("images", "<img>", "versions"), 0),
     (("images", "<img>", "changes"), -1), (("faces", "vram"), -1), (("faces", "15bpp"), _GONE),
     (("faces",), []), (("routes",), {"NOWHERE": 0}), (("routes",), {"GENERATED": 1}), (("routes",), {"": 0}),
-    (("face_draws", "off_modal"), {"binding": 0, "uv": 0}), (("face_draws", "classes"), {"ADD64": 1}),
+    (("face_draws", "off_modal"), {"binding": 0, "uv": 0}),
+    (("face_draws", "classes"), dict.fromkeys(("OPA", "ADD63", "ADD127", "ADD31", "SUB", "ADD64"), 1)),
     (("face_draws", "knee"), 1.5), (("face_draws", "exact"), _GONE), (("face_draws", "off_modal_fallback"), [1]),
     (("sub", "off_modal", "first"), 1), (("sub", "minority"), -2), (("lacking", "packets"), "3"),
     (("guards", "decode_error"), _GONE), (("guards", "raw"), None), (("extra",), 1),
@@ -1857,6 +1881,70 @@ _LOOK_BAD = [
     (("fade",), {"": [[3, 100]]}), (("fade",), {"n": [[True, 100]]}), (("fade",), []), (("fold",), {"quads": 0}),
     (("fold",), {k: 0 for k in ("quads", "targets", "weighted_tracks", "refused_families")}),
 ]
+#: S5's review: look blocks each section of which is well formed but whose counts contradict another's -> (changes:
+#: path -> value, applied in order; ``<img>`` the first image), each refused
+_LOOK_INCONSISTENT = {
+    "colour_inf": {("settings", "color"): float("inf")},
+    "colour_7": {("settings", "color"): 7.0},
+    "colour_off_its_intensity": {("settings", "col_intensity"): 0, ("settings", "color"): 2.0},
+    "threshold_half": {("settings", "threshold"): 0.5},
+    "swaps_decreasing": {("settings", "sub_swaps"): [[1193, 0], [1004, 2]]},
+    "class_unnamed": {("face_draws", "classes"): {"OPA": 36}},
+    "inexact_over_unbound": {("faces", "unbound"): 0, ("faces", "inexact_only"): 1},
+    "decode_error_over_unbound": {("faces", "unbound"): 0, ("guards", "decode_error"): 1},
+    "sub_faces_over_draws": {("sub", "off_modal"): {"face_draws": 2, "faces": 3, "first": 2, "after": 0}},
+    "sub_faces_without_draws": {("sub", "off_modal"): {"face_draws": 0, "faces": 1, "first": 0, "after": 0}},
+    "sub_draws_without_faces": {("sub", "off_modal"): {"face_draws": 2, "faces": 0, "first": 2, "after": 0}},
+    "lacking_bindings_over_packets": {("lacking",): {"packets": 2, "bindings": 3}},
+    "lacking_packets_unbound": {("lacking",): {"packets": 2, "bindings": 0}},
+    "lacking_bindings_unpacketed": {("lacking",): {"packets": 0, "bindings": 1}},
+    "route_word_twice": {("routes",): {"GENERATED+GENERATED": 0}},
+    "images_without_vram": {("images",): {}},
+    "more_images_than_vram": {("faces", "vram"): 1},
+    "image_never_drawn": {("images", "<img>", "face_draws"): 0, ("images", "<img>", "frozen"): 0},
+}
+#: ... and the sound variants beside them, each accepted (the checks refuse no consistent block)
+_LOOK_CONSISTENT = {
+    "sub_off_modal": {("sub", "off_modal"): {"face_draws": 2, "faces": 2, "first": 1, "after": 1}},
+    "lacking": {("lacking",): {"packets": 3, "bindings": 2}},
+    "routes": {("faces", "15bpp"): 3, ("faces", "unbound"): 3, ("faces", "inexact_only"): 1,
+               ("guards", "decode_error"): 2, ("routes",): {"GENERATED+BACKGROUND": 2, "BLUR": 1}},
+    "swaps": {("settings", "sub_swaps"): [[1004, 2], [1193, 0]]},
+}
+
+
+def _with(block, changes):
+    b = json.loads(json.dumps(block))
+    for path, value in changes.items():
+        holder = b["look"]
+        for k in path[:-1]:
+            holder = holder[next(iter(holder)) if k == "<img>" else k]
+        holder[path[-1]] = value
+    return b
+
+
+def check_consistency(MM):
+    """Every inconsistent look block refused, every sound variant accepted."""
+    _lp, block, kw = _v2()
+    s = block["look"]["settings"]
+    assert s["color"] == L.COLOR_DATA[s["col_intensity"]] != 1.0, "the base block's colour is its scale, not 1.0"
+    assert len(block["look"]["images"]) == 2 and block["look"]["faces"]["vram"] > 1
+    for name, changes in _LOOK_INCONSISTENT.items():
+        with pytest.raises(ValueError, match="props"):
+            _doc(_with(block, changes), kw, MM)
+    for name, changes in _LOOK_CONSISTENT.items():
+        _doc(_with(block, changes), kw, MM)
+
+
+@pytest.mark.parametrize("name", sorted(_LOOK_INCONSISTENT))
+def test_a_look_block_whose_counts_contradict_each_other_is_refused(name):
+    _lp, block, kw = _v2()
+    with pytest.raises(ValueError, match="props"):
+        _doc(_with(block, _LOOK_INCONSISTENT[name]), kw)
+
+
+def test_the_consistency_checks_accept_every_sound_block():
+    check_consistency(MAN)
 
 
 def _look_refused(MM, block, kw, path, value) -> bool:
@@ -1910,8 +1998,9 @@ def _all_15bpp():
 
 
 def check_gamma(MM):
-    """THE GAMMA CAST: a v2 sidecar is Raw exactly when its look writes a look material -- Standard with one, or Raw on
-    an all-grey look cast (all 15bpp), is refused; version 1 is left as R5b wrote it."""
+    """THE GAMMA CAST: a v2 sidecar is Raw exactly when its look writes a look material -- Standard with one (a
+    textured face, or untextured ones alone), or Raw on an all-grey look cast (all 15bpp), is refused; version 1 is
+    left as R5b wrote it."""
     lp, block, kw = _v2()
     assert lp.look_materials > 0
     with pytest.raises(ValueError, match="THE GAMMA CAST"):
@@ -1921,6 +2010,12 @@ def check_gamma(MM):
     _doc(gblock, gkw, MM)
     with pytest.raises(ValueError, match="THE GAMMA CAST"):
         _doc(gblock, gkw, MM, view_transform="Raw")
+    ulp, ublock, ukw = _v2(_world_untextured().cap(), effect=999)
+    f = ublock["look"]["faces"]
+    assert (f["vram"], f["none"]) == (0, 6) and ublock["look"]["images"] == {} and ukw["view_transform"] == "Raw"
+    _doc(ublock, ukw, MM)
+    with pytest.raises(ValueError, match="THE GAMMA CAST"):
+        _doc(ublock, ukw, MM, view_transform="Standard")
     MM.make(effect=999, glb="x.glb", frame_start=1, frame_end=4, camera_node="c", props=TX._block(),
             view_transform="Raw")
 
@@ -1979,17 +2074,47 @@ def test_the_looks_disclosures_each_only_where_its_count_is(tmp_path):
         in _plan(cap)[2].disclosures
 
 
+def _world_point(row, m):
+    """The world point (draw matrix the identity) whose VIEW position at ``row``'s camera is ``m`` -- the camera's
+    rotation transposed (``P.project``'s ``compose`` then ``>> 12``, run backwards)."""
+    mr, mt = gte.matrix_from_words(CAMS[row]["M"])
+    return tuple(round(sum(mr[i][j] * (m[i] - mt[i]) for i in range(3)) / 4096.0) for j in range(3))
+
+
+def _back_quad(row, corners):
+    """Four VIEW corners -> world vertices of a quad shown BACK at ``row`` (its corner order flipped if needed)."""
+    pts = [_world_point(row, c) for c in corners]
+    scr = P.project(CAMS[row], ((*IDENT, 0, 0, 0),), [0] * 4, pts)
+    return pts if P._cross(scr) < 0 else [pts[1], pts[0], pts[3], pts[2]]
+
+
 def check_flag_rule(M):
     """THE FLAG RULE's count: a no-cull face shown BACK on every key that the game never draws (face 5) -- the face flag
     writes it double-sided, so the viewer shows what the game did not draw; drawn (the alias world as built), it is
-    tied and not counted, and a culled face shown back (face 6) never is."""
+    tied and not counted, and a culled face shown back (face 6) never is. Nor is a face out of view: a second ring
+    drawn on row 1 alone holds two undrawn no-cull quads shown back by their integer winding, informative, one wholly
+    BEHIND the eye (its corners project small, never to the clamp: the GTE's saturated divide) and one in front but
+    off the PSX plane (x 416-467)."""
     v, f = _ring(5)
     q = f[0][1]
     back = q if _turned_away(v, q, 1) else (q[1], q[0], q[3], q[2])
-    w = World([(v, f + [("FT4", back, True), ("FT4", back, False)])])
+    v2, f2 = _ring(6)
+    n = len(v2)
+    behind = _back_quad(1, [(-50, -50, -300), (50, -50, -300), (-50, 50, -300), (50, 50, -300)])
+    off = _back_quad(1, [(1000, -100, 1000), (1200, -100, 1000), (1000, 100, 1000), (1200, 100, 1000)])
+    w = World([(v, f + [("FT4", back, True), ("FT4", back, False)]),
+               (v2 + behind + off, f2 + [("FT4", (n, n + 1, n + 2, n + 3), True),
+                                         ("FT4", (n + 4, n + 5, n + 6, n + 7), True)])])
     for row in range(1, 5):
         w.draw(row, 0, lambda k, pts, r: None if k in (5, 6) else _tex()(k, pts, r))
-    lp = _plan(w.cap(), mod=M)[2]
+    w.draw(1, 1, lambda k, pts, r: None if k >= 6 else _tex()(k, pts, r))
+    scr = P.project(CAMS[1], ((*IDENT, 0, 0, 0),), [0] * 8, behind + off)
+    b_scr, o_scr = scr[:4], scr[4:]
+    assert all(p[2] <= 0 for p in b_scr) and P._informative_cross(b_scr) < 0
+    assert all(0 <= p[0] < 320 and 0 <= p[1] < 240 for p in b_scr), "behind the eye, yet ON the plane"
+    assert all(p[2] > 0 and 320 <= p[0] < 1023 for p in o_scr) and P._informative_cross(o_scr) < 0
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    assert sum(1 for d in pl.draws if d.row == 1) == 2, "both rings shown on row 1"
     assert lp.counts["face_draws"]["nocull_back_undrawn"] == 4
     assert any(s.startswith("4 no-cull face-draw(s) shown back were not drawn") for s in lp.disclosures)
     assert _plan(_world_alias().cap(), mod=M)[2].counts["face_draws"]["nocull_back_undrawn"] == 0
@@ -1999,22 +2124,44 @@ def test_the_flag_rule_counts_no_cull_faces_shown_back_the_game_did_not_draw():
     check_flag_rule(L)
 
 
-def test_coverage_is_the_split_laws_own_count(monkeypatch):
+def check_coverage(M):
     """Disclosure 14 reads the placement's own counts: identified of with_polys, and the polygon packets placed of
-    placed + unplaced ([F]'s face coverage)."""
+    placed + unplaced ([F]'s face coverage) -- said where either falls short: draws unidentified, or every draw
+    identified but polygon packets left unplaced; never where both are whole."""
     cap = _two_page_band().cap(effect=211)
     pl = P.place(cap)
     frames = [k.frame for k in CAM.camera_track(cap.camera)[0]]
     trs = P.tracks(pl, frames)
-    pl.counts["draws"]["with_polys"] = pl.counts["draws"]["identified"] + 2
-    pl.counts["unidentified"]["window_prims"] = 30
-    say = L.plan(cap, pl, trs, frames, effect=211).disclosures
     ide, placed = pl.counts["draws"]["identified"], pl.counts["claims"]["props"]
+
+    def said(extra_draws, unplaced):
+        pl.counts["draws"]["with_polys"] = ide + extra_draws
+        pl.counts["unidentified"]["window_prims"] = unplaced
+        return [x for x in M.plan(cap, pl, trs, frames, effect=211).disclosures if x.startswith("coverage:")]
     want = ("coverage: %d of %d prop draws that emitted polygons are identified (%.1f%%; THE SPLIT LAW's own count of "
             "heads with a polygon packet, carried from R5b and not recounted natively: R7), %d of %d of their polygon "
-            "packets placed (%.1f%%)" % (ide, ide + 2, 100.0 * ide / (ide + 2), placed, placed + 30,
-                                         100.0 * placed / (placed + 30)))
-    assert want in say
+            "packets placed (%.1f%%)")
+    assert said(2, 30) == [want % (ide, ide + 2, 100.0 * ide / (ide + 2), placed, placed + 30,
+                                   100.0 * placed / (placed + 30))]
+    assert said(0, 30) == [want % (ide, ide, 100.0, placed, placed + 30, 100.0 * placed / (placed + 30))], \
+        "every draw identified, packets unplaced: still said"
+    assert said(0, 0) == [], "whole coverage: nothing to say"
+
+
+def test_coverage_is_the_split_laws_own_count():
+    check_coverage(L)
+
+
+def check_scope(M):
+    """Disclosure 15's multi-bone line: a written family of more than one bone is said (the nine hold none), a cast
+    of single-bone families never."""
+    say = _plan(_two_bone_cast(), mod=M)[2].disclosures
+    assert any(x.startswith("1 multi-bone prop(s): their look is exercised by synthetic tests only") for x in say)
+    assert not any("multi-bone" in x for x in _plan(_two_page_band().cap(), mod=M)[2].disclosures)
+
+
+def test_a_multi_bone_family_is_disclosed():
+    check_scope(L)
 
 
 # ---- THE SIGHTINGS: a binding's span, face_draws and frozen count over every face-draw the game drew it on
@@ -2022,7 +2169,9 @@ def _world_sighted():
     """Face 5 is face 0 again (co-located). Row 1 draws ONE packet there, on page B: face 0 claims it (Draw.ties claims
     each packet once). Rows 2-4 draw two, page A then page B: face 0 ties A (its modal), face 5 B (its modal). So page
     B's exact ties on a face WEARING it start on row 2 -- its frame -- while the game drew page B at face 5's corners
-    from row 1 (a SIGHTING, before the frame). Row 2's DR_MOVE rewrites face 5's uv box on page B."""
+    from row 1 (a SIGHTING, before the frame). Row 5 draws page A alone there: a packet of ANOTHER binding at face 5's
+    corners (and row 1's page B one at face 0's) is no sighting of the face's own. Row 2's DR_MOVE rewrites face 5's
+    uv box on page B."""
     v, f = _ring(5)
     w = World([(v, f + [("FT4", f[0][1], True)])])
 
@@ -2032,10 +2181,10 @@ def _world_sighted():
                 return None
             if k == 0:
                 b = _pk(0x2C, pts, uv=_uv(0), clut=CLB, tpage=TPB, rgb=(_col(0, 0),))
-                return [b] if row == 1 else [_tex()(0, pts, r), b]
+                return [b] if row == 1 else [_tex()(0, pts, r)] if row == 5 else [_tex()(0, pts, r), b]
             return _tex()(k, pts, r)
         return d
-    for row in range(1, 5):
+    for row in range(1, 6):
         w.draw(row, 0, dress(row))
     return w, w.cap(ops=BASE_OPS + ((2, "dr_move", (700, 100, 4, 16, 576, 0), None),))
 
@@ -2049,12 +2198,61 @@ def check_sightings(M):
     assert (fs[0].binding, fs[5].binding) == ((TPA & 0x19F, CLA), (TPB & 0x19F, CLB))
     b = next(b for b in lp.bindings if b.clut == CLB)
     assert (b.row, b.frame) == (2, 3), "THE REFERENCE-FRAME LAW: the first exact face-draw on a face wearing it"
-    assert b.span == (2, 5) and b.face_draws == 4, "the row-1 sighting counts: span from frame 2"
+    assert b.span == (2, 5) and b.face_draws == 4, "the row-1 sighting counts, row 5's page A at face 5 does not"
     assert b.frozen == 1 and (b.changes, b.versions) == (1, 2), "row 1 drew texels the page at its frame no longer has"
+    a = next(b for b in lp.bindings if b.clut == CLA and (b.tpage, b.clut) == fs[0].binding)
+    assert a.span == (2, 6) and a.face_draws == 24 and a.frozen == 0, \
+        "page A: faces 1-4 on row 1, faces 0-4 on rows 2-5 -- row 1's page B packet at face 0 is no sighting of A"
 
 
 def test_the_sightings_a_bindings_span_and_frozen_count_read_every_face_draw_the_game_drew_it_on():
     check_sightings(L)
+
+
+def _world_sight_alias():
+    """A ring of five (no-cull, page A) and three faces on page B: Y (5, no-cull) and X (6, CULLED) on one quad, the
+    same corners in the same order, and Z (7, CULLED) on its own. Rows 1-3 draw the ring as built (Y, X, Z front), rows 4-5
+    turned half a turn (Y, X, Z shown BACK). Each row draws ONE packet at Y / X's corners, Y's (Y claims it: X binds by
+    THE GATE-EXACT FALLBACK on rows 1-3 alone), and Z's own packet on every row -- tied exactly on rows 4-5 too, where
+    the plugin culls Z (the game drew it here; an ALIAS for the whole-row test, which only THE EXACT TIES keep)."""
+    v, f = _ring(7)
+    q, q2 = (c if not _turned_away(v, c, 1) else (c[1], c[0], c[3], c[2]) for c in (f[5][1], f[6][1]))
+    half = TI._rot(math.pi)
+    for c in (q, q2):
+        assert all(not _turned_away(v, c, row) for row in (1, 2, 3))
+        assert all(_turned_away(v, c, row, r9=half) for row in (4, 5))
+    w = World([(v, f[:5] + [("FT4", q, True), ("FT4", q, False), ("FT4", q2, False)])])
+
+    def dress(k, pts, r):
+        if k == 6:
+            return None
+        if k in (5, 7):
+            return _pk(0x2C, pts, uv=_uv(k), clut=CLB, tpage=TPB, rgb=(_col(0, k),))
+        return _tex()(k, pts, r)
+    for row in range(1, 6):
+        w.draw(row, 0, dress, r9=IDENT if row < 4 else half)
+    return w
+
+
+def check_sightings_alias(M):
+    """THE SIGHTINGS' ALIAS RULE and its EXACT TIES: page B's sightings are Y's five, X's three (rows 1-3: on rows 4-5
+    the plugin culls X, so Y's packet at its corners is no sighting of X) and Z's five (rows 4-5 its exact ties, which
+    the whole-row test, culling Z there, does not find)."""
+    w = _world_sight_alias()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs = _faces(w, pl, lp, 0)
+    bb = (TPB & 0x19F, CLB)
+    assert [fl.binding for fl in fs[5:]] == [bb] * 3 and (fs[5].fallback, fs[6].fallback, fs[7].fallback) == \
+        (False, True, False)
+    for row in (4, 5):
+        d = next(d for d in pl.draws if d.row == row)
+        assert 5 in d.ties and 6 not in d.ties and 7 in d.ties, "Y claims the shared packet, Z its own, though culled"
+    (b,) = [b for b in lp.bindings if (b.tpage, b.clut) == bb]
+    assert b.span == (2, 6) and b.face_draws == 13, "Y 5 + X 3 + Z 5"
+
+
+def test_the_sightings_alias_rule_and_the_exact_ties_it_misses():
+    check_sightings_alias(L)
 
 
 # ---------------------------------------------------------------------------------------------- item 15
@@ -2141,6 +2339,22 @@ MUTANTS = {
                             "            flag += 0\n"),
     "flag_rule_tied_counted": ("            flag += k not in d.ties and _flag_back(scr, fam.corners[k])\n",
                                "            flag += _flag_back(scr, fam.corners[k])\n"),
+    # S5's review: each clause of THE SIGHTINGS, THE FLAG RULE's view test, THE GAMMA CAST's untextured half, the
+    # coverage and scope disclosures' second branches, every drawn class named
+    "sight_binding_unchecked": ("                if lk is not None and lk.textured and lk.binding == b:\n",
+                                "                if lk is not None and lk.textured:\n"),
+    "sight_alias_rule_off": ('            if not hits or (not fam.faces[k].get("no_cull") and P._cross(corners) <= 0):\n',
+                             "            if not hits:\n"),
+    "sight_union_off": ("                if mks[mi][0] == b:\n                    got[b].add((di, fi, k))\n",
+                        "                if False:\n                    got[b].add((di, fi, k))\n"),
+    "flag_plane_off": ("    if max(xs) < 0 or min(xs) >= PLANE[0] or max(ys) < 0 or min(ys) >= PLANE[1]:\n"
+                       "        return False\n", ""),
+    "flag_behind_eye": ("    if all(p[2] <= 0 for p in pts):\n        return False\n", ""),
+    "gamma_none_dropped": ('        return f["vram"] + f["none"]\n', '        return f["vram"]\n'),
+    "disc14_unplaced_dropped": ("    if wp and (ide < wp or unplaced):", "    if wp and ide < wp:"),
+    "disc15_multibone_off": ('    if ctx["multi_bone"]:\n', "    if False:\n"),
+    "classes_sparse": ('                       "classes": dict({c: 0 for c in CLASS_NAMES}, **classes),',
+                       '                       "classes": dict(classes),'),
 }
 
 
@@ -2168,7 +2382,17 @@ CHECKS = {
     "cutout_blended": check_glb, "collapsed_rule_off": check_collapsed,
     "sightings_off": check_sightings, "early_sighting_unjudged": check_sightings,
     "flag_rule_uncounted": check_flag_rule, "flag_rule_tied_counted": check_flag_rule,
+    "sight_binding_unchecked": check_sightings, "sight_alias_rule_off": check_sightings_alias,
+    "sight_union_off": check_sightings_alias, "flag_plane_off": check_flag_rule, "flag_behind_eye": check_flag_rule,
+    "gamma_none_dropped": check_view_transform, "disc14_unplaced_dropped": check_coverage,
+    "disc15_multibone_off": check_scope, "classes_sparse": lambda M: check_classes(M),
 }
+
+
+def check_classes(M):
+    """``face_draws.classes`` names every drawn class, zeros included (the design's JSON)."""
+    _pl, _trs, lp = _plan(_frozen_world()[1], mod=M)
+    assert lp.block()["face_draws"]["classes"] == {"OPA": 36, "ADD63": 0, "ADD127": 0, "ADD31": 0, "SUB": 0}
 
 
 def _mutant(tmp_path, kind):
@@ -2245,11 +2469,39 @@ MANIFEST_MUTANTS = {
     "routes_sum_unchecked": ('    if sum(r.values()) != lk["faces"]["15bpp"]:\n', "    if False:\n"),
     "image_name_unchecked": ('        if name != _IMAGE_NAME % (int(e["tpage"], 16), int(e["clut"], 16)):\n',
                              "        if False:\n"),
+    # S5's review: THE GAMMA CAST's untextured half, and the sections' counts held against each other
+    "gamma_none_dropped": ('            want = "Raw" if f["vram"] + f["none"] > 0 else "Standard"\n',
+                           '            want = "Raw" if f["vram"] > 0 else "Standard"\n'),
+    "colour_scale_unchecked": ('            and _num(s.get("color")) and s["color"] == _COLOR_DATA[s["col_intensity"]]\n',
+                               '            and _num(s.get("color"))\n'),
+    "threshold_unchecked": ('            and _num(s.get("threshold")) and s["threshold"] in _THRESHOLDS\n',
+                            '            and _num(s.get("threshold"))\n'),
+    "swaps_order_unchecked": ('            and all(b[0] > a[0] for a, b in zip(s["sub_swaps"], s["sub_swaps"][1:]))):\n',
+                              "            ):\n"),
+    "classes_sparse_allowed": ('("face_draws", "classes"): _CLASSES,', '("face_draws", "classes"): (),'),
+    "unbound_subsets_unchecked": ('    if f["inexact_only"] + lk["guards"]["decode_error"] > f["unbound"]:\n',
+                                  "    if False:\n"),
+    "sub_faces_unchecked": ('    if so["faces"] > so["face_draws"] or (so["faces"] == 0) != (so["face_draws"] == 0):\n',
+                            "    if False:\n"),
+    "lacking_bindings_unchecked": ('    if la["bindings"] > la["packets"] or (la["bindings"] == 0) != '
+                                   '(la["packets"] == 0):\n', "    if False:\n"),
+    "route_words_repeat": (' or len(set(w.split("+"))) != len(w.split("+"))', ""),
+    "images_unworn_unchecked": ('    if len(ims) > f["vram"] or bool(ims) != (f["vram"] > 0):\n', "    if False:\n"),
+    "image_undrawn_allowed": ('                and e["face_draws"] >= 1 and 1 <= e["versions"]',
+                              '                and 1 <= e["versions"]'),
+    "class_names_unchecked": ('    if set(lk["face_draws"]["classes"]) - set(_CLASSES):\n', "    if False:\n"),
 }
+#: the S5 review's consistency mutants: each caught by :func:`check_consistency`
+_CONSISTENCY_MUTANTS = ("colour_scale_unchecked", "threshold_unchecked", "swaps_order_unchecked",
+                        "classes_sparse_allowed", "unbound_subsets_unchecked", "sub_faces_unchecked",
+                        "lacking_bindings_unchecked", "route_words_repeat", "images_unworn_unchecked",
+                        "image_undrawn_allowed")
 MANIFEST_CHECKS = {"gamma_rule_unchecked": check_gamma, "look_unvalidated": check_look_refusals,
                    "v2_counts_optional": check_v2_counts, "newer_says_re_export": check_versions,
                    "v1_look_allowed": check_versions, "routes_sum_unchecked": check_look_refusals,
-                   "image_name_unchecked": lambda MM: check_image_name(MM)}
+                   "image_name_unchecked": lambda MM: check_image_name(MM), "gamma_none_dropped": check_gamma,
+                   "class_names_unchecked": check_look_refusals,
+                   **{k: (lambda MM: check_consistency(MM)) for k in _CONSISTENCY_MUTANTS}}
 
 
 def check_image_name(MM):

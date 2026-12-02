@@ -77,10 +77,12 @@ G5f         per written image: (a) its extras = the modal binding over its weari
             CLUT one row down; page one column right; the kit codec ``bgr555_rgba``; F one key late on an animated
             binding; F = key 0.
 G5f-anim    per image: changes and versions over the declared span inside the union of the uv boxes EQUAL, the span
-            covers the gate's exact span, and the frozen count in THE BLIND INTERVAL (:func:`blind_interval`: at
-            least the gate's face-draws, frozen between the gate's and the gate's plus the face-draws it cannot see,
-            1% slack -- the 1 pp share rule where the populations are equal; R5c S5). Controls: span cut short;
-            changes + 1; frozen zeroed; every face-draw frozen.
+            covers the gate's exact span, each of its ends past the gate's on a key whose row draws the page (THE
+            DRAWN-END RULE, :func:`undrawn_ends`; R5c S5's review), and the frozen count in THE BLIND INTERVAL
+            (:func:`blind_interval`: at least the gate's face-draws, frozen between the gate's and the gate's plus the
+            face-draws it cannot see, 1% slack -- the 1 pp share rule where the populations are equal; R5c S5).
+            Controls: span cut short; span stretched to a key that draws no packet of the page; changes + 1; frozen
+            zeroed; every face-draw frozen (the frozen ones n/a natively: the gate's own count within the slack).
 G5c-b       per shown node-key, faces whose FIRST written triangle (the one the plugin culls on) is on a
             single-sided primitive and shown BACK by the written winding, in view, informative, not divergent
             (``C_B_DIV_MAX``: the gate's own filter, its basis beside it -- a FLIP is front to the game's integer
@@ -92,7 +94,8 @@ G5c-b       per shown node-key, faces whose FIRST written triangle (the one the 
 G5d-a       sum ff9_draws = shown node-keys = draws.written; identified = written + off_keys. Controls: a node
             deleted; identified + 1.
 G5d-b       (carry) the look sidecar's ``draws`` block = the ``--no-look`` sidecar's: a labelled REGRESSION PIN, n/a
-            until a ``--no-look`` sidecar exists. Controls: with_polys + 1; with_packets in place of with_polys.
+            until a ``--no-look`` sidecar exists; one that is no R5b block (props version 2, or a look) FAILS.
+            Controls: with_polys + 1; with_packets in place of with_polys.
 G5d-c       textured key-row polygon packets explained exactly by no written prop face nor (within 1 px) a creature
             face, on a binding no written material carries: sidecar ``lacking.packets`` <= the gate's. Control:
             sidecar = gate + 1.
@@ -226,8 +229,8 @@ CONTROLS = {
     "G5g-grey.bound_15bpp": "G5g-grey", "G5g-grey.generated_as_blur": "G5g-grey",
     "G5g-dev.zeroed": "G5g-dev", "G5g-dev.sub_zeroed": "G5g-dev",
     "G5f.clut_down": "G5f", "G5f.page_right": "G5f", "G5f.codec": "G5f", "G5f.frame_late": "G5f",
-    "G5f.frame_zero": "G5f", "G5f-anim.span_short": "G5f-anim", "G5f-anim.changes_plus_one": "G5f-anim",
-    "G5f-anim.frozen_zeroed": "G5f-anim", "G5f-anim.frozen_all": "G5f-anim",
+    "G5f.frame_zero": "G5f", "G5f-anim.span_short": "G5f-anim", "G5f-anim.span_undrawn": "G5f-anim",
+    "G5f-anim.changes_plus_one": "G5f-anim", "G5f-anim.frozen_zeroed": "G5f-anim", "G5f-anim.frozen_all": "G5f-anim",
     "G5c-b.flipped": "G5c-b", "G5d-a.node_deleted": "G5d-a", "G5d-a.identified_plus_one": "G5d-a",
     "G5d-b.with_polys_plus_one": "G5d-b", "G5d-b.with_packets": "G5d-b", "G5d-c.plus_one": "G5d-c",
 }
@@ -858,6 +861,7 @@ class View:
     nodes: list                                # (name, ff9_draws, shown node-keys)
     source: str = "glb"
     no_look_draws: dict | None = None       # G5d-b: the --no-look sidecar's draws block
+    no_look_why: str | None = None          # ... and why it is no --no-look sidecar (a props v2 block, or a look)
 
     @property
     def look(self) -> dict | None:
@@ -992,12 +996,17 @@ def read_view(N: Native, glb_path, sidecar_path=None, no_look_sidecar=None) -> V
             wearing[wf.image].add(mf)
     for name, im in images.items():
         im.wearing = frozenset(wearing.get(name, ()))
-    props = no_look = None
+    props = no_look = no_look_why = None
     if sidecar_path is not None and Path(sidecar_path).is_file():
         props = json.loads(Path(sidecar_path).read_text(encoding="utf-8")).get("props")
     if no_look_sidecar is not None and Path(no_look_sidecar).is_file():
-        no_look = (json.loads(Path(no_look_sidecar).read_text(encoding="utf-8")).get("props") or {}).get("draws")
-    return View(faces=faces, images=images, props=props, nodes=_nodes(N), source="glb", no_look_draws=no_look)
+        nlp = json.loads(Path(no_look_sidecar).read_text(encoding="utf-8")).get("props") or {}
+        no_look = nlp.get("draws")
+        if nlp.get("version") != 1 or "look" in nlp:      # a look cast's own sidecar carries nothing: G5d-b FAILS
+            no_look_why = (f"the --no-look sidecar is props version {nlp.get('version')!r}"
+                           f"{' holding a look' if 'look' in nlp else ''}, not R5b's version 1 without one")
+    return View(faces=faces, images=images, props=props, nodes=_nodes(N), source="glb", no_look_draws=no_look,
+                no_look_why=no_look_why)
 
 
 def _nodes(N: Native) -> list:
@@ -1549,7 +1558,11 @@ def part_da(N, view, *, drop_node: bool = False, identified_plus: int = 0) -> di
 
 def part_db(N, view, *, mutate=None) -> dict:
     """G5d-b (carry): a labelled REGRESSION PIN -- the look sidecar's ``draws`` block equal, key for key, to the
-    ``--no-look`` sidecar's (itself sha-pinned to R5b's at S4). n/a until a ``--no-look`` sidecar exists."""
+    ``--no-look`` sidecar's (itself sha-pinned to R5b's at S4). n/a until a ``--no-look`` sidecar exists; a "--no-look"
+    sidecar that is no R5b block (props version 2, or holding a look: the look cast's own, carried from itself)
+    FAILS."""
+    if view.no_look_why:
+        return {"verdict": FAIL, "why": view.no_look_why}
     if view.no_look_draws is None:
         return {"verdict": NA, "why": "no --no-look sidecar to carry from (S4 writes one)"}
     look = dict((view.props or {}).get("draws") or {})
@@ -1646,6 +1659,48 @@ def blind_interval(fd_gate: int, frozen_gate: int, fd_side: int, frozen_side: in
             frozen_gate), "blind": blind, "range": (round(lo, 2), round(hi, 2)), "fd_ok": ok_fd}
 
 
+def bindings_drawn(N: Native, i: int) -> frozenset:
+    """The bindings of every textured polygon packet the game drew on key ``i``'s row (anywhere on it), memoised."""
+    c = N.__dict__.setdefault("_drawn_bindings", {})
+    if i not in c:
+        c[i] = frozenset(q.binding for q in (N.pk(p) for p in N.pg.prims_of.get(N.rows[i], ()))
+                         if q is not None and q.textured)
+    return c[i]
+
+
+def undrawn_ends(N: Native, im: Img, span, gate_span) -> list:
+    """THE DRAWN-END RULE (R5c S5's review): each end of a declared ``span`` past the gate's own exact span (the
+    ends are the writer's first and last SIGHTINGS) must fall on a key whose row holds a textured packet of the
+    image's binding -- a sighting needs the game to have drawn the page there, whatever the gate's instrument can see
+    (THE BLIND INTERVAL lets the writer count face-draws the gate is blind to; this bounds where they can lie). The
+    measured case: a writer that took ANOTHER binding's packet at a wearing face's corners for a sighting stretched
+    ef211's 0019_3d08 span from [47, 122] to [47, 152], and its row 151 draws no packet of 0019_3d08 at all
+    (build/S5fix span_probe: 69 wearing faces seen exactly there, every one on 0019_3d0d); BLIND INTERVAL and
+    ``covers`` both passed it. -> the offending ends (frames), empty where the rule holds."""
+    if not (isinstance(span, list) and len(span) == 2):
+        return []
+    out = []
+    for f in dict.fromkeys(span):
+        if gate_span is not None and isinstance(f, int) and gate_span[0] <= f <= gate_span[1]:
+            continue
+        i = N.pw.W.key_of.get(f) if isinstance(f, int) and not isinstance(f, bool) else None
+        if i is None or im.binding not in bindings_drawn(N, i):
+            out.append(f)
+    return out
+
+
+def undrawn_after(N: Native, im: Img, frame) -> int | None:
+    """The first key frame after ``frame`` whose row draws no textured packet of ``im``'s binding (G5f-anim's
+    ``span_undrawn`` control stretches a declared span to it), or None."""
+    i0 = N.pw.W.key_of.get(frame) if isinstance(frame, int) else None
+    if i0 is None:
+        return None
+    for i in range(i0 + 1, len(N.frames)):
+        if im.binding not in bindings_drawn(N, i):
+            return N.frames[i]
+    return None
+
+
 def anim_numbers(N: Native, im: Img, p: dict | None, view: View | None = None) -> dict:
     nsight, _ax = N.sightings(view)
     sight = sorted(i for i, mfs in nsight.get(im.binding, {}).items() if mfs & im.wearing)
@@ -1674,6 +1729,10 @@ def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
             continue
         if mutate == "span_short" and a["gate_span"]:
             e["span"] = [e["span"][0], N.frames[max(0, N.pw.W.key_of[a["gate_span"][1]] - 1)]]
+        elif mutate == "span_undrawn" and isinstance(e.get("span"), list) and len(e["span"]) == 2:
+            f = undrawn_after(N, im, e["span"][1])
+            if f is not None:
+                e["span"] = [e["span"][0], f]
         elif mutate == "changes_plus_one" and isinstance(e.get("changes"), int):
             e["changes"] += 1
         elif mutate == "frozen_zeroed" and isinstance(e.get("frozen"), int):
@@ -1689,10 +1748,12 @@ def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
         fr_gate = a["frozen"] / a["fd"] if a["fd"] else 0.0
         fr_side = (fz_s / fd_s if fd_s else 0.0) if counts_ok else None
         frozen = blind_interval(a["fd"], a["frozen"], fd_s, fz_s) if counts_ok else {"ok": False}
-        ok = (covers and e.get("changes") == a["changes"] and e.get("versions") == a["versions"] and frozen["ok"])
-        per[name] = {"verdict": PASS if ok else FAIL, "covers": covers, "changes": (e.get("changes"), a["changes"]),
-                     "versions": (e.get("versions"), a["versions"]), "frozen": (fr_side, fr_gate),
-                     "interval": frozen, "span": (sp, a["gate_span"])}
+        undrawn = undrawn_ends(N, im, sp, a["gate_span"])          # THE DRAWN-END RULE
+        ok = (covers and not undrawn and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]
+              and frozen["ok"])
+        per[name] = {"verdict": PASS if ok else FAIL, "covers": covers, "undrawn_ends": undrawn,
+                     "changes": (e.get("changes"), a["changes"]), "versions": (e.get("versions"), a["versions"]),
+                     "frozen": (fr_side, fr_gate), "interval": frozen, "span": (sp, a["gate_span"])}
     ok = all(r["verdict"] == PASS for r in per.values())
     return {"verdict": PASS if ok else FAIL, "images": per,
             "frozen_share": (sum(prod[n]["frozen"] for n in per if prod and prod.get(n)) /
@@ -1834,10 +1895,24 @@ def controls(N: Native, view: View, prod: dict | None) -> dict:
     # ---- G5f: the image's texels re-decoded wrong, or framed wrong
     out.update(_g5f_controls(N, view, prod))
     # ---- G5f-anim
-    ents = [e for e in ((lk or {}).get("images") or {}).values() if isinstance(e, dict)] if isinstance(lk, dict) else []
-    moves = {"frozen_zeroed": any(e.get("frozen") for e in ents),            # n/a natively where nothing is frozen
-             "frozen_all": any(e.get("frozen") != e.get("face_draws") for e in ents)}    # ... or everything is
-    for name in ("span_short", "changes_plus_one", "frozen_zeroed", "frozen_all"):
+    # n/a NATIVELY where the perturbation has nothing to move past THE BLIND INTERVAL's slack: the gate's own frozen
+    # count within the slack of none (zeroed) or of every face-draw (all) on every image -- read off the gate's
+    # products, never the sidecar's numbers (the slack is the interval's, the larger population's share); and
+    # span_undrawn where no image has a key past its declared span whose row lacks its page
+    ents = (lk or {}).get("images") if isinstance(lk, dict) else None
+    ents = ents if isinstance(ents, dict) else {}
+    gp = []
+    for name, im in view.images.items():
+        q = (prod or {}).get(name)
+        fd_s = (ents.get(name) or {}).get("face_draws") if isinstance(ents.get(name), dict) else None
+        if q is not None:
+            gp.append((q["fd"], q["frozen"], FROZEN_TOL * max(q["fd"], fd_s if isinstance(fd_s, int) else 0)))
+    ends = [(im, (ents.get(n) or {}).get("span")) for n, im in view.images.items() if isinstance(ents.get(n), dict)]
+    moves = {"frozen_zeroed": any(fz > slack for _fd, fz, slack in gp),
+             "frozen_all": any(fd - fz > slack for fd, fz, slack in gp),
+             "span_undrawn": any(isinstance(sp, list) and len(sp) == 2 and undrawn_after(N, im, sp[1]) is not None
+                                 for im, sp in ends)}
+    for name in ("span_short", "span_undrawn", "changes_plus_one", "frozen_zeroed", "frozen_all"):
         r = part_anim(N, view, prod, mutate=name) if view.images and moves.get(name, True) else {"verdict": NA}
         out["G5f-anim." + name] = {"verdict": _ctl(r["verdict"])}
     # ---- G5c-b: every primitive's doubleSided flipped

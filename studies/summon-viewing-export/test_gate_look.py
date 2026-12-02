@@ -534,7 +534,8 @@ def test_every_control_fails_on_the_faithful_look_cast(look):
             "G5g-class.own_class", "G5g-class.add_opa", "G5g-class.alpha_cut_mask", "G5g-colour.first_packet",
             "G5g-colour.bytes_plus_one", "G5g-colour-p.pool_shift", "G5g-grey.bound_15bpp",
             "G5g-grey.generated_as_blur", "G5g-dev.zeroed", "G5g-dev.sub_zeroed", "G5f.clut_down", "G5f.page_right",
-            "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.changes_plus_one",
+            "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.span_undrawn",
+            "G5f-anim.changes_plus_one",
             "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all", "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
             "G5d-c.plus_one"}
     assert {k for k, r in c.items() if r["verdict"] == "fails"} >= must, {k: c[k]["verdict"] for k in must}
@@ -881,17 +882,75 @@ def test_g5f_anim_the_blind_interval(look):
     assert GL.blind_interval(30, 9, 30, 9)["range"] == (8.7, 9.3), "equal populations: the 1 pp share rule"
 
 
-def test_the_frozen_controls_are_n_a_where_they_move_nothing(look):
-    """G5f-anim's frozen controls perturb the sidecar: zeroing a frozen count already 0 everywhere (ef261: 0 of 2,689),
-    or freezing every face-draw where all already are, moves nothing -- n/a natively, never a PASS."""
-    N, view, prod = look["N2"], look["W"], look["prod"]
-    for fill, na, fails in ((lambda e: 0, "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all"),
-                            (lambda e: e["face_draws"], "G5f-anim.frozen_all", "G5f-anim.frozen_zeroed")):
+def _frozen_ctl(N, view, prod, *, gate=None, side=None) -> dict:
+    """G5f-anim's frozen controls with the GATE's own frozen counts set by ``gate(p)`` and / or the sidecar's by
+    ``side(entry)`` -> {control: verdict}."""
+    if gate is not None:
+        prod = {n: (dict(q, frozen=gate(q)) if isinstance(q, dict) else q) for n, q in prod.items()}
+    if side is not None:
         lk = json.loads(json.dumps(view.look))
         for e in lk["images"].values():
-            e["frozen"] = fill(e)
-        c = GL.controls(N, replace(view, props=dict(view.props, look=lk)), prod)
-        assert c[na]["verdict"] == GL.NA and c[fails]["verdict"] == "fails", (na, c[na], c[fails])
+            e["frozen"] = side(e)
+        view = replace(view, props=dict(view.props, look=lk))
+    c = GL.controls(N, view, prod)
+    return {k: c["G5f-anim." + k]["verdict"] for k in ("frozen_zeroed", "frozen_all")}
+
+
+def test_the_frozen_controls_are_n_a_natively_where_they_move_nothing(look):
+    """G5f-anim's frozen controls are n/a NATIVELY -- where the GATE's own frozen count leaves nothing to move past THE
+    BLIND INTERVAL's slack: none frozen (ef261: 0 of 2,689) or every face-draw -- read off the gate's products, never
+    the sidecar's numbers: a sidecar that writes 0 (or all) where the gate counts 9 of 30 frozen still FAILS both."""
+    N, view, prod = look["N2"], look["W"], look["prod"]
+    assert _frozen_ctl(N, view, prod) == {"frozen_zeroed": "fails", "frozen_all": "fails"}
+    assert _frozen_ctl(N, view, prod, gate=lambda q: 0) == {"frozen_zeroed": GL.NA, "frozen_all": "fails"}
+    assert _frozen_ctl(N, view, prod, gate=lambda q: q["fd"]) == {"frozen_zeroed": "fails", "frozen_all": GL.NA}
+    for side in (lambda e: 0, lambda e: e["face_draws"]):
+        assert _frozen_ctl(N, view, prod, side=side) == {"frozen_zeroed": "fails", "frozen_all": "fails"}, \
+            "never n/a from the sidecar's own numbers"
+
+
+def _drawn_end(M, look) -> dict:
+    """THE DRAWN-END RULE on CLUT_A's image (drawn on rows 1-10: frames 2-11 of 12) -> each case's verdict: the faithful
+    span; its end stretched to frame 12 (row 11 draws nothing) or its start to frame 1 (row 0); and the rule alone on a
+    gate span narrowed to [2, 6] (the writer's end 11 past it on a row that draws the page: allowed)."""
+    N, view, prod = look["N2"], look["W"], look["prod"]
+    name, im = next((n, im) for n, im in view.images.items() if im.binding == (TP4, CLUT_A))
+
+    def verdict(span):
+        lk = json.loads(json.dumps(view.look))
+        lk["images"][name]["span"] = span
+        r = M.part_anim(N, replace(view, props=dict(view.props, look=lk)), prod)["images"][name]
+        return r["verdict"], r.get("undrawn_ends")
+    return {"faithful": verdict([2, 11]), "end_undrawn": verdict([2, 12]), "start_undrawn": verdict([1, 11]),
+            "past_gate_drawn": M.undrawn_ends(N, im, [2, 11], [2, 6]),
+            "past_gate_undrawn": M.undrawn_ends(N, im, [2, 12], [2, 6])}
+
+
+def test_g5f_anim_the_drawn_end_rule(look):
+    """THE DRAWN-END RULE (R5c S5's review): a declared span's end past the gate's own lies on a key whose row draws
+    the page, whatever the instrument sees there -- a span stretched to a row that draws no packet of it FAILS though
+    it covers the gate's span and its counts sit in THE BLIND INTERVAL (the binding-blind writer's ef211 case)."""
+    assert _drawn_end(GL, look) == {"faithful": (GL.PASS, []), "end_undrawn": (GL.FAIL, [12]),
+                                    "start_undrawn": (GL.FAIL, [1]), "past_gate_drawn": [],
+                                    "past_gate_undrawn": [12]}
+    assert look["controls"]["G5f-anim.span_undrawn"]["verdict"] == "fails"
+
+
+def test_g5d_b_fails_a_no_look_sidecar_that_is_no_r5b_block(look, tmp_path):
+    """G5d-b carries the look sidecar's draws from R5b's v1 block: pointed at the look cast's own sidecar (props
+    version 2, with its look: its draws equal by construction) it FAILS, never passes trivially; a v1 block holding a
+    look FAILS too; the grey cast's v1 sidecar is the carry."""
+    N, path = look["N2"], look["path"]
+    side = path.with_name(path.stem + ".view.json")
+    own = GL.read_view(N, path, side, side)
+    assert own.no_look_draws == (own.props or {}).get("draws") and GL.part_db(N, own)["verdict"] == GL.FAIL
+    assert "props version 2" in GL.part_db(N, own)["why"]
+    doc = json.loads(Path(look["grey_side"]).read_text(encoding="utf-8"))
+    doc["props"]["look"] = {}
+    v1_look = tmp_path / "v1_look.view.json"
+    v1_look.write_text(json.dumps(doc), encoding="utf-8")
+    assert GL.part_db(N, GL.read_view(N, path, side, v1_look))["verdict"] == GL.FAIL
+    assert GL.part_db(N, look["W"])["verdict"] == GL.PASS
 
 
 def _corner_colours(M, look) -> list:
@@ -1326,8 +1385,8 @@ MUTANTS = {
                     "            frozen += 0"),
     "changes_zero": ("    changes = sum(1 for a, b in itertools.pairwise(dg) if a != b)", "    changes = 0"),
     "anim_versions_unchecked": (
-        '        ok = (covers and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]',
-        '        ok = (covers and e.get("changes") == a["changes"]'),
+        '        ok = (covers and not undrawn and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]',
+        '        ok = (covers and not undrawn and e.get("changes") == a["changes"]'),
     "own_abr_textured_walk": ("                        abr = (pk.tpage >> 5) & 3 if pk is not None else 0",
                               "                        abr = keys.cur_abr"),
     "instrument_unenforced": ('    if ins.get("verdict") != PASS:\n        out.append("instrument")\n',
@@ -1341,6 +1400,12 @@ MUTANTS = {
     # R5c S5: THE BLIND INTERVAL's two ends
     "blind_zero": ("    blind = max(0, fd_side - fd_gate)\n", "    blind = 0\n"),
     "blind_fd_unchecked": ("    ok_fd = fd_side >= fd_gate - slack\n", "    ok_fd = True\n"),
+    # R5c S5's review: THE DRAWN-END RULE, G5d-b's --no-look check, the frozen controls' native n/a
+    "drawn_end_unchecked": ("        ok = (covers and not undrawn and ", "        ok = (covers and "),
+    "no_look_any_block": ('    if view.no_look_why:\n        return {"verdict": FAIL, "why": view.no_look_why}\n', ""),
+    "frozen_na_from_sidecar": ('            gp.append((q["fd"], q["frozen"], FROZEN_TOL * max(q["fd"], fd_s if '
+                               'isinstance(fd_s, int) else 0)))',
+                               '            gp.append((q["fd"], (ents.get(name) or {}).get("frozen", 0), 0))'),
 }
 
 
@@ -1441,6 +1506,23 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
         return
     if kind in ("blind_zero", "blind_fd_unchecked"):
         assert _anim_blind(M, look) != _anim_blind(GL, look)
+        return
+    if kind == "drawn_end_unchecked":
+        assert _drawn_end(M, look)["end_undrawn"][0] == M.PASS               # the stretched span passes
+        return
+    if kind == "no_look_any_block":
+        path = look["path"]
+        side = path.with_name(path.stem + ".view.json")
+        NM = M.Native(look["N2"].cap, path)
+        assert M.part_db(NM, M.read_view(NM, path, side, side))["verdict"] == M.PASS   # carried from itself
+        return
+    if kind == "frozen_na_from_sidecar":
+        N, v, prod = _judged(M, look)
+        lk = json.loads(json.dumps(v.look))
+        for e in lk["images"].values():
+            e["frozen"] = 0
+        c = M.controls(N, replace(v, props=dict(v.props, look=lk)), prod)
+        assert c["G5f-anim.frozen_zeroed"]["verdict"] == M.NA                # n/a off the sidecar's own zeros
         return
     if kind in ("frozen_zero", "changes_zero", "anim_versions_unchecked"):
         N, v, prod = _judged(M, look)
