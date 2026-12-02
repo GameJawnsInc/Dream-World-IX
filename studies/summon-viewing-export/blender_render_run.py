@@ -5,7 +5,11 @@ materials, THE Q TABLE (built in this session), the settings rendered with -- th
 
 * ``standard``     -- the Standard view with every image sRGB (THE GAMMA CAST undone);
 * ``novscale``     -- every rebuilt material's vertex scale set to 1 (the recipe without ``ff9_vscale``);
-* ``negemission``  -- each SUB-after material drawn as a NEGATIVE emission over a clear surface (B - F asked of EEVEE).
+* ``negemission``  -- each SUB-after material drawn as a NEGATIVE emission over a clear surface (B - F asked of EEVEE);
+* ``opa_blended``  -- every textured OPA look material BLENDED in place of the add-on's DITHERED (the same graph,
+  sorted per object: THE EQUATION RENDER, and the occluder's must-fail control);
+* ``opa_prepass``  -- the same, with the transparent depth prepass (``use_transparency_overlap`` off): the glow's
+  must-fail control.
 
     blender -b --factory-startup --python blender_render_run.py -- <cast.glb> <addon dir> <out dir> <frame> <variants> <percent> <samples> <filter>
 """
@@ -143,6 +147,19 @@ for v in variants:
         render(v)
         for n, val in saved:
             n.inputs[0].default_value = val
+    elif v in ("opa_blended", "opa_prepass"):
+        saved = []
+        for m in look_mats():
+            if m.get("ff9_blend") == "OPA" and m.get("ff9_texture") == "vram":
+                saved.append((m, m.surface_render_method, m.use_transparency_overlap))
+                m.surface_render_method = "BLENDED"
+                if v == "opa_prepass":                      # the transparent depth prepass: "Show Backface" off
+                    m.use_transparency_overlap = False
+        rep[v + "_materials"] = len(saved)
+        render(v)
+        for m, meth, overlap in saved:
+            m.surface_render_method = meth
+            m.use_transparency_overlap = overlap
     elif v == "negemission":
         saved = []
         for m in look_mats():

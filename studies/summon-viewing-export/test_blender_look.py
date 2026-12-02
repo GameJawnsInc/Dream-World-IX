@@ -107,7 +107,7 @@ def graph(kind, textured=True, vs=2.0, cut=0.0295, fade=False, method=None):
             _link(d, "over", "Shader", "Material Output", "Surface")
         else:
             _link(d, em, "Emission", "Material Output", "Surface")
-        d["method"] = method or ("BLENDED" if textured else "DITHERED")
+        d["method"] = method or "DITHERED"
     elif kind == "add":
         if textured:
             _mix(d, "ta", False, a=c, b=("Image Texture", "Alpha"))
@@ -176,8 +176,8 @@ def _broken(name):
                 lk[3] = "Shader_001" if lk[3] == "Shader" else "Shader"
     elif name == "emission_2":
         d["nodes"]["emission"]["in"]["Strength"] = 2.0
-    elif name == "dithered":
-        d["method"] = "DITHERED"
+    elif name == "blended":                                   # THE DEPTH LAW broken: an object sort
+        d["method"] = "BLENDED"
     elif name == "untextured":
         d["links"] = [lk for lk in d["links"] if lk[0] != "texel"]
         _link(d, "vfac", "Result_Color", "emission", "Color")
@@ -187,13 +187,37 @@ def _broken(name):
         del d["nodes"]["Principled BSDF"]
     elif name == "vertex_colour_gone":
         d["links"] = [lk for lk in d["links"] if lk[0] != "Color Attribute"]
+    elif name == "clear_black":                               # an opaque black "clear": covers what lies behind
+        d["nodes"]["clear"]["in"]["Color"] = [0.0, 0.0, 0.0, 1.0]
+    elif name == "cut_reads_colour":                          # the cut tests the vertex alpha, not the texel's
+        for lk in d["links"]:
+            if lk[2] == "below" and lk[3] == "Value":
+                lk[0], lk[1] = "Color Attribute", "Alpha"
+    elif name == "cut_linked":                                # the cut's threshold driven, not the written constant
+        _link(d, "Image Texture", "Alpha", "below", "Value_001")
     return d
 
 
 @pytest.mark.parametrize("name", ["vscale", "no_clamp", "cut_half", "no_cut", "shaders_swapped", "emission_2",
-                                  "dithered", "untextured", "fade", "cleared", "vertex_colour_gone"])
+                                  "blended", "untextured", "fade", "cleared", "vertex_colour_gone", "clear_black",
+                                  "cut_reads_colour", "cut_linked"])
 def test_each_broken_premise_fails_the_graph_part(name):
     assert BL.graph_ok(BL.graph_kind(_broken(name)), BL.expect(_ex()), "MASK") != [], name
+
+
+def test_a_clear_that_is_not_white_transparent_is_no_clear():
+    """``_clear``: the Transparent BSDF each kind blends over must be WHITE (passes the background unchanged) and
+    unlinked -- an add over a black one, or a sub drawn first as a black one, is no such graph."""
+    add = graph("add", True, vs=1.992)
+    add["nodes"]["clear"]["in"]["Color"] = [0.0, 0.0, 0.0, 1.0]
+    assert BL.graph_kind(add)["kind"] == "unknown"
+    hidden = graph("sub_hidden")
+    assert BL.graph_kind(hidden)["kind"] == "sub_hidden"
+    hidden["nodes"]["clear"]["in"]["Color"] = [0.5, 0.5, 0.5, 1.0]
+    assert BL.graph_kind(hidden)["kind"] != "sub_hidden"
+    linked = graph("sub_hidden")
+    _link(linked, "Color Attribute", "Color", "clear", "Color")
+    assert BL.graph_kind(linked)["kind"] != "sub_hidden"
 
 
 def test_a_kind_swapped_fails_and_add_and_opa_are_told_apart():
@@ -278,6 +302,8 @@ def test_the_v1_check():
     assert BL.v1_verdict(dict(old), old) == (True, [])
     forced = dict(old, images={"ff9_creature_tex0": ["Non-Color", True, [256, 256], "ab"]})
     assert BL.v1_verdict(forced, old)[0] is False                                          # its control
+    raw = dict(old, view_transform="Raw")
+    assert BL.v1_verdict(dict(raw), raw)[0] is False, "Standard is the v1 check's own clause, not only 0.9.35's"
     assert BL.v1_verdict(dict(old, view_transform="Raw"), old)[0] is False
     assert BL.v1_verdict(dict(old, materials={"m": {"surface": "ShaderNodeEmission"}}), old)[0] is False
     assert BL.v1_verdict(dict(old, images={}), dict(old, images={}))[0] is False           # nothing to compare
@@ -292,6 +318,9 @@ def test_the_filter_precision_rounds_the_sub_texel_weights():
     s = np.array([(1.0 + 0.5 + 0.3011) / 4])
     assert BR.bilinear(img, s, np.array([0.5]), 256)[0, 0] == pytest.approx(1 - 77 / 256)   # 0.3011 -> 77/256
     assert BR.bilinear(img, np.array([0.0]), np.array([0.5]))[0, 0] == 0.0              # EXTEND at the edge
+    # the DEFAULT is THE FILTER PRECISION (the truth's every sample): 1/256 steps, never exact float weights
+    assert BR.FILTER_STEPS == 256
+    assert BR.bilinear(img, s, np.array([0.5]))[0, 0] == pytest.approx(1 - 77 / 256)
 
 
 def test_each_class_is_memorias_equation():
@@ -340,6 +369,181 @@ def test_the_page_holds_the_cells_texels():
     block = p[v0:v0 + h, u0:u0 + w, :3].astype(float)
     assert block.mean() == pytest.approx(124.0) and set(np.unique(block)) == {0.0, 248.0}
     assert (p[..., :3] % 8 == 0).all()                                # Memoria's codec: 5-bit << 3
+
+
+# ================================================================ BLENDER-R: THE DEPTH LAW, THE DITHER, raster's vertex scale
+def _scene(tmp_path, quads, order):
+    """A BLENDER-R report / cast info / look payload of hand-placed quads, no Blender: ``quads`` (cell, group, spec,
+    (x, y, w, h) on a 320 x 240 render -- the spec's plane rectangle -- z, uv corners or None); ``order`` the groups in
+    the report's OBJECT order (one object, one mesh per group) -- which need not be their depth order."""
+    quads = [(c, g, list(s[:7]) + [list(r)] + list(s[8:]), r, z, u) for c, g, s, r, z, u in quads]
+    objs, meshes, nodes = {}, {}, {}
+    for gi, g in enumerate(order):
+        scr, polys, col, uv = [], [], [], []
+        for cell, grp, spec, (x, y, w, h), z, uvc in quads:
+            if grp != g:
+                continue
+            b = len(scr)
+            scr += [[x, y, z], [x + w, y, z], [x, y + h, z], [x + w, y + h, z]]
+            polys += [{"v": [b, b + 1, b + 2], "mat": "m"}, {"v": [b + 1, b + 3, b + 2], "mat": "m"}]
+            col += [list(np.asarray(c, float) / 255.0) + [1.0] for c in spec[6]]
+            uv += uvc or [[0.0, 0.0]] * 4
+        objs["node_" + g] = {"parent": None, "screen": scr, "polys": polys}
+        meshes[str(gi)] = {"col": col, "uv": uv}
+        nodes["node_" + g] = str(gi)
+    np.save(tmp_path / "page.npy", BR.page())
+    rep = {"size": [320, 240], "q": list(np.arange(256) / 255.0), "objects": objs, "materials": {}}
+    info = {"cells": {c: list(s) for c, _g, s, *_r in quads if c != "background"},
+            "groups": {g: [c for c, gg, *_r in quads if gg == g and c != "background"] for g in order},
+            "nodes": {g: "node_" + g for g in order}, "threshold": 0.0295, "col_intensity": 2}
+    look = {"images": {"page": {"npy": str(tmp_path / "page.npy")}}, "meshes": meshes, "nodes": nodes}
+    return rep, info, look
+
+
+def _uv(u0, v0, u1, v1):
+    return [[(u + 0.5) / 256, (v + 0.5) / 256] for u, v in ((u0, v0), (u1, v0), (u0, v1), (u1, v1))]
+
+
+def _flat(kind, blend, alpha, rgb, judge="memoria"):
+    return (kind, blend, alpha, None, None, None, [rgb] * 4, (0, 0, 0, 0), judge)
+
+
+def _occlusion(tmp_path):
+    bg = ("background", "cells", list(BR.BACKGROUND), (-40, -40, 400, 320), 30.0, None)
+    far = ("far", "cells", _flat("none", "OPA", 128, (40, 200, 120)), (20, 20, 120, 80), 10.0, None)
+    near = ("near", "front", _flat("none", "OPA", 128, (216, 64, 176)), (50, 40, 30, 30), 5.0, None)
+    glow = ("glow", "front", _flat("none", "ADD", 127, (60, 30, 40)), (100, 40, 30, 30), 5.0, None)
+    hid = ("hid", "front", _flat("none", "OPA", 128, (255, 0, 0), "hidden"), (200, 150, 30, 30), 40.0, None)
+    shown = ("shown", "front", _flat("none", "OPA", 128, (0, 255, 0), "hidden"), (250, 150, 30, 30), 5.0, None)
+    return _scene(tmp_path, [bg, far, near, glow, hid, shown], order=["front", "cells"])   # the nearer group FIRST
+
+
+def test_the_truth_composites_far_to_near_and_each_pixel_is_its_nearest_cells(tmp_path):
+    """THE DEPTH LAW in the truth: faces composited far to near whatever the report's object order; a pixel is judged
+    in the nearest cell that drew it (the far cell gives up the occluder's pixels), never beside one another cell owns
+    (OWN_SEAM); an ADD in front adds over the cell behind it; a face the background covers is never scored."""
+    rep, info, look = _occlusion(tmp_path)
+    tr = BR.truth(rep, info, look)
+    assert set(tr) == {"far", "near", "glow"}, "a face judged hidden is no cell of the score, covered or not"
+    far, near, glow = tr["far"], tr["near"], tr["glow"]
+    px = {(int(r), int(c)) for r, c in zip(far["rows"], far["cols"])}
+    assert not px & {(int(r), int(c)) for r, c in zip(near["rows"], near["cols"])}, "the occluder's pixels are its own"
+    s_opa = 2.0 * 128 / 255
+    assert near["truth"] == pytest.approx(np.tile(np.array([216, 64, 176]) / 255 * s_opa, (len(near["rows"]), 1)).clip(0, 1))
+    fcol = np.clip(np.array([40, 200, 120]) / 255 * s_opa, 0, 1)
+    gl = np.clip(np.array([60, 30, 40]) / 255 * (2.0 * 127 / 255), 0, 1)
+    assert glow["truth"] == pytest.approx(np.tile(np.clip(fcol + gl, 0, 1), (len(glow["rows"]), 1)))
+    i = int(np.flatnonzero((far["rows"] == 55) & (far["cols"] == 48))[0])     # 2 px left of the occluder's edge
+    assert not far["judged"][i] and far["owned_seam"] > 0
+    i = int(np.flatnonzero((far["rows"] == 55) & (far["cols"] == 44))[0])     # 6 px left: judged
+    assert far["judged"][i]
+
+
+def test_the_cover_marks_the_dithered_pixels(tmp_path):
+    """A textured OPA cell's coverage is its kept texel alpha: strictly between 0 and 1 across THE CUTOUT RAMP's
+    bilinear edge (THE DITHER's pixels), 1 on its opaque texels; an untextured cell never dithers."""
+    bg = ("background", "cells", list(BR.BACKGROUND), (-40, -40, 400, 320), 30.0, None)
+    ramp = ("ramp", "cells", list(BR.CELLS["ramp"]), (20, 20, 192, 96), 10.0, _uv(48, 0, 50, 2))
+    flat = ("flat", "cells", _flat("none", "OPA", 128, (100, 100, 100)), (230, 20, 60, 60), 10.0, None)
+    tr = BR.truth(*_scene(tmp_path, [bg, ramp, flat], order=["cells"]))
+    cov, dz = tr["ramp"]["cover"], tr["ramp"]["dither"]
+    assert dz.any() and (cov[dz] > 0).all() and (cov[dz] < 1).all()
+    assert (cov[~dz] == 1).sum() > 0 and set(np.unique(cov[~dz])) <= {0.0, 1.0}
+    assert not tr["flat"]["dither"].any()
+
+
+def _dither_tr(n=40):
+    rows, cols = np.zeros(n, int), np.arange(n)
+    return {"cell": {"rows": rows, "cols": cols, "truth": np.full((n, 3), 0.5), "judged": np.ones(n, bool),
+                     "dither": np.arange(n) < n // 2, "straddle": 0}}
+
+
+def test_the_dithers_bars_are_pinned_on_their_measured_basis():
+    """THE DITHER's bars are regression pins on EEVEE 5.1.1 at 64 samples: DITHER_BAR above the measured worst
+    dithered pixel (the ramp's 0.0269) and no looser than 1.5x it; DITHER_BIAS_BAR above the measured worst channel
+    mean (0.0004) and no looser than BAR; rendered at the samples and filter they were measured at."""
+    assert 0.0269 < BR.DITHER_BAR <= 0.04 and 0.0004 < BR.DITHER_BIAS_BAR <= BR.BAR
+    assert (BR.SAMPLES, BR.FILTER) == (64, 0.0)
+
+
+def test_the_dithers_two_tiers():
+    """The add-on's render: a dithered pixel within DITHER_BAR passes where the bar fails it, while their mean stays
+    within DITHER_BIAS_BAR (noise, not a bias); THE EQUATION RENDER (dither=False) holds every pixel to BAR."""
+    tr = _dither_tr()
+    img = np.full((1, 40, 4), 0.5)
+    noise = np.where(np.arange(20) % 2 == 0, 0.03, -0.03)
+    img[0, :20, :3] += noise[:, None]
+    got = BR.score(img, tr)["cell"]
+    assert got["over"] == 0 and got["dither_px"] == 20 and got["dither_worst"] == pytest.approx(0.03)
+    assert BR.score(img, tr, dither=False)["cell"]["over"] == 20
+    img[0, 0, 0] = 0.5 + BR.DITHER_BAR + 0.005                         # one dithered pixel past THE DITHER's bar
+    assert BR.score(img, tr)["cell"]["over"] >= 1
+    img = np.full((1, 40, 4), 0.5)
+    img[0, :20, 1] += 0.005                                            # every dithered pixel within the bar, biased
+    got = BR.score(img, tr)["cell"]
+    assert got["dither_over"] == 0 and got["dither_biased"] and got["over"] == 1
+    img[0, 25, 0] += 0.003                                             # an undithered pixel holds BAR
+    assert BR.score(img, tr)["cell"]["over"] == 2
+
+
+def test_the_vertex_scale_is_rasters_never_the_written_one():
+    """The truth's s: raster's COLOR_DATA[col_intensity] x a_eff / 255, a modulated textured prim's alpha doubled
+    (``raster.Mesh.shade_alpha``), a raw or untextured one's kept; the written extras only compared, reported."""
+    assert BR.vscale_of(("vram", "OPA", 128)) == pytest.approx(2.0)
+    assert BR.vscale_of(("vram", "ADD", 127)) == pytest.approx(2.0 * 254 / 255)
+    assert BR.vscale_of(("vram", "ADD", 127), raw=True) == pytest.approx(2.0 * 127 / 255)
+    assert BR.vscale_of(("none", "ADD", 127)) == pytest.approx(2.0 * 127 / 255)
+    assert BR.vscale_of(("none", "OPA", 128), 0) == pytest.approx(128 / 255)
+    rep = {"materials": {"a": {"ff9_look": 1, "ff9_texture": "vram", "ff9_blend": "ADD", "ff9_alpha": 63,
+                               "ff9_vscale": 2.0 * 126 / 255},
+                         "b": {"ff9_look": 1, "ff9_texture": "none", "ff9_blend": "OPA", "ff9_alpha": 128,
+                               "ff9_vscale": 1.0},
+                         "grey": {"ff9_look": 1, "ff9_texture": "15bpp"}}}
+    got = BR.vscale_written(rep)
+    assert got["agree"] == 1 and [o[0] for o in got["off"]] == ["b"]
+
+
+def test_the_occlusion_cells_sort_wrong_and_lie_in_front():
+    """THE OCCLUSION CELLS' geometry, which their controls rest on: the occluders' prop has its origin AND its bounds'
+    centre farther than the cells' prop's (an object sort draws it first, by either), its front faces nearer than the
+    ``occluded`` cell and inside it, its evidence faces behind the background, and the glow over the occluded cell
+    unsaturated (the float render is not clipped)."""
+    assert BR.OCC_DEPTH < BR.DEPTH < BR.BG_DEPTH < BR.OCC_HIDDEN_DEPTH and BR.OCC_ORIGIN > BR.DEPTH
+    assert (BR.OCC_DEPTH + BR.OCC_HIDDEN_DEPTH) / 2 > (BR.DEPTH + BR.BG_DEPTH) / 2
+    x, y, w, h = BR.CELLS["occluded"][7]
+    for name in BR.OCCLUSION_CELLS:
+        ox, oy, ow, oh = BR.OCCLUDER[name][7]
+        assert x < ox and ox + ow < x + w and y < oy and oy + oh < y + h, name
+    assert BR.OCCLUDER["occluder"][:2] == ("vram", "OPA") and BR.OCCLUDER["glow"][:2] == ("none", "ADD")
+    assert [n for n, s in BR.OCCLUDER.items() if s[8] == "hidden"] == [n for n in BR.OCCLUDER
+                                                                       if n not in BR.OCCLUSION_CELLS]
+    assert len(BR.OCCLUDER) == len(BR.OCCLUDER_DEPTHS) and len(BR.OCCLUDER) >= 3        # identification's E_MIN
+    back = np.array(BR.COL_OBACK) / 255 * min(1.0, 128 / 255 * BR.vscale_of(BR.CELLS["occluded"]))
+    glow = np.clip(np.array(BR.OCCLUDER["glow"][6][0]) / 255 * BR.vscale_of(BR.OCCLUDER["glow"]), 0, 1)
+    assert (back + glow).max() < 1.0
+    assert set(BR.CONTROLS) >= {"opa_blended", "opa_prepass", "exact_weights", "cut05"}
+
+
+def test_the_synthetic_cast_places_all_three_props(tmp_path):
+    """``write_cast``: the kit's writer places the cells', the skinned and the occluders' props (identification's
+    evidence floor met by each), every look written; the cut-0.5 copy rewrites only textured OPA's ``ff9_alpha_cut``."""
+    import json
+
+    from ff9mapkit.models import _gltf_io
+    info = BR.write_cast(tmp_path / "c")
+    assert set(info["groups"]) == {"cells", "skin", "occluder"} and len(set(info["nodes"].values())) == 3
+    assert info["groups"]["occluder"] == list(BR.OCCLUDER)
+    g, _blob = _gltf_io.read_glb(Path(info["glb"]))
+    mats = [m.get("extras") or {} for m in g["materials"]]
+    assert any(m.get("ff9_blend") == "OPA" and m.get("ff9_texture") == "vram" for m in mats)
+    cut = BR.write_cast(tmp_path / "x", alpha_cut=0.5)
+    g2, _b = _gltf_io.read_glb(Path(cut["glb"]))
+    for a, b in zip(mats, [m.get("extras") or {} for m in g2["materials"]]):
+        if a.get("ff9_blend") == "OPA" and a.get("ff9_texture") == "vram":
+            assert b["ff9_alpha_cut"] == 0.5
+        else:
+            assert a == b
+    assert json.loads(Path(info["view"]).read_text(encoding="utf-8"))["view_transform"] == "Raw"
 
 
 # ================================================================ THE BUILD and the run's rules

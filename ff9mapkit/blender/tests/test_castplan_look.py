@@ -212,3 +212,21 @@ def test_a_v2_sidecar_written_raw_without_a_look_material_is_refused_before_any_
     castplan.sidecar_for(glb).write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ValueError, match="THE GAMMA CAST"):
         castplan.load_plan(glb)
+
+
+def test_the_depth_law_every_opa_recipe_renders_dithered():
+    """THE DEPTH LAW (the S6 review): ``summon_ops.rebuild_material`` renders the ``opa`` recipe DITHERED, textured or
+    not -- EEVEE's only method that keeps a depth buffer and draws before every blend, as Memoria's opaque pass does
+    (BLENDED sorts whole objects: textured props vanished behind an opaque backdrop on the real casts). Read off the
+    source (bpy is Blender's), its every ``method`` binding in the ``opa`` branch; Blender proves the render
+    (``view_gates.py g5``: BLENDER-P's graph part, BLENDER-R's occlusion cells)."""
+    import ast
+    tree = ast.parse((HERE.parent / "ff9mapkit_blender" / "summon_ops.py").read_text(encoding="utf-8"))
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "rebuild_material")
+    branch = next(n for n in ast.walk(fn) if isinstance(n, ast.If) and isinstance(n.test, ast.Compare)
+                  and isinstance(n.test.left, ast.Name) and n.test.left.id == "kind"
+                  and getattr(n.test.comparators[0], "value", None) == "opa")
+    bound = [n.value for stmt in branch.body for n in ast.walk(stmt)
+             if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "method" for t in n.targets)]
+    assert bound and all(isinstance(v, ast.Constant) and v.value == "DITHERED" for v in bound), \
+        [ast.unparse(v) for v in bound]

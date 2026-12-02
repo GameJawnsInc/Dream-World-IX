@@ -1501,9 +1501,18 @@ def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
     if lp.bindings:                                     # 8
         say.append("prop pages use Memoria's codec (5-bit << 3, white 248); the creature keeps its * 255 // 31")
     if f["vram"]:                                       # 9: the viewer
-        say.append("viewer differences on the %d textured face(s): Blender maps textures perspective-correct where the "
-                   "game draws them affine; EEVEE averages a texture drawn smaller than its texels over mipmaps Memoria's "
-                   "PSX textures do not have (THE MIP); Cycles ignores backface culling" % f["vram"])
+        text = ("viewer differences on the %d textured face(s): Blender maps textures perspective-correct where the "
+                "game draws them affine; EEVEE averages a texture drawn smaller than its texels over mipmaps Memoria's "
+                "PSX textures do not have (THE MIP); Cycles ignores backface culling" % f["vram"])
+        # THE DITHER: a textured opaque face renders DITHERED (the add-on's THE DEPTH LAW: the only EEVEE method that
+        # keeps its depth and draws before every blend, as Memoria's opaque pass does), so a cutout edge's fractional
+        # bilinear alpha is dithered where Memoria blends it -- BLENDER-R measured noise within 0.027 at 64 samples
+        dither = sum(1 for fls in lp.faces.values() for fl in fls if fl.kind == "vram" and fl.blend == "OPA")
+        if dither:
+            text += ("; EEVEE dithers the partly transparent edge texels of the %d textured opaque face(s) where the "
+                     "game blends them (THE DITHER: the only render method that keeps their depth), noise of up to "
+                     "about 0.03 at 64 render samples and more at fewer" % dither)
+        say.append(text)
     plain = sum(1 for fls in lp.faces.values() for fl in fls
                 if fl.kind in ("vram", "none") and (fl.blend != "OPA" or fl.textured))
     if plain:

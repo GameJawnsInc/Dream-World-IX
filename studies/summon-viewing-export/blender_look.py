@@ -19,8 +19,8 @@ g5`` -- reads what Blender made into plain arrays and node-graph descriptions an
   ``opa`` (textured: Mix Shader of Transparent and Emission by texel alpha x (alpha >= ff9_alpha_cut); untextured:
   Emission), ``add`` (Add Shader of white Transparent and Emission x texel alpha), ``sub_hidden`` (white
   Transparent), ``sub_standin`` (Transparent of 1 - F), ``keep`` (the importer's Principled BSDF); the vertex factor
-  a clamped MULTIPLY of the Color Attribute by ``ff9_vscale``; the surface method (:data:`METHOD`: BLENDED for a
-  textured opa, add and sub_standin, DITHERED for an untextured opa; a kept material the importer's own); the
+  a clamped MULTIPLY of the Color Attribute by ``ff9_vscale``; the surface method (:data:`METHOD`: DITHERED for an
+  opa, textured or not -- THE DEPTH LAW -- BLENDED for add and sub_standin; a kept material the importer's own); the
   importer's Principled BSDF, Color Attribute and (textured)
   Image Texture still in the tree. Read structurally from the Material Output back (:func:`graph_kind`), never by the
   add-on's node names.
@@ -39,10 +39,11 @@ UV_TOL, COLOUR_TOL = 1e-6, 1e-6
 VALUE_TOL = 1e-6
 #: the look's parts
 PARTS = ("images", "uv", "colour", "cull", "graph", "view")
-#: the surface method each (kind, textured) must have -- textured OPA BLENDED (S6, measured: EEVEE's DITHERED renders a
-#: cutout edge's fractional texel alpha as noise, 0.024-0.084 off at 64-1024 samples; BLENDED 0.0006), untextured OPA
-#: DITHERED (no fractional alpha: depth kept); a kept material the importer's, by the written alphaMode
-METHOD = {("opa", True): "BLENDED", ("opa", False): "DITHERED", ("add", True): "BLENDED", ("add", False): "BLENDED",
+#: the surface method each (kind, textured) must have -- THE DEPTH LAW: an opa DITHERED, textured or not (Memoria's
+#: opaque pass writes depth; only EEVEE's DITHERED keeps a depth buffer -- a BLENDED textured OPA, sorted per object,
+#: hid props behind an opaque backdrop on the real casts, the S6 review: Ark f1164 60% of pixels, ef251 f99 10%; its
+#: price, THE DITHER, is BLENDER-R's); add and sub_standin BLENDED; a kept material the importer's, by its alphaMode
+METHOD = {("opa", True): "DITHERED", ("opa", False): "DITHERED", ("add", True): "BLENDED", ("add", False): "BLENDED",
           ("sub_standin", True): "BLENDED", ("sub_standin", False): "BLENDED"}
 IMPORTER_METHOD = {"OPAQUE": "DITHERED", "MASK": "DITHERED", "BLEND": "BLENDED"}
 

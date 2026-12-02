@@ -14,10 +14,11 @@ all-grey look) imports exactly as 0.9.35 imported it. :func:`material_recipe` tu
 the shading Memoria's per-FRAGMENT equation asks for (``summon_ops`` builds it by ADDING nodes):
 
 * ``opa``         -- alpha-over: textured, the texel alpha where it reaches ``ff9_alpha_cut`` (Memoria's _Threshold
-  discard), else nothing -- BLENDED, because the bilinear alpha at a cutout's edge is fractional and EEVEE's DITHERED
-  method renders a fraction as noise more samples do not settle; untextured, the colour itself, DITHERED (depth
-  kept). Memoria's opaque shader blends AND writes depth; no EEVEE method does both, so textured OPA props sort by
-  object as blended ones do.
+  discard), else nothing; untextured, the colour itself. DITHERED either way (THE DEPTH LAW): Memoria's opaque pass
+  writes depth and every later draw tests it, and only EEVEE's DITHERED method keeps a depth buffer -- BLENDED sorts
+  whole objects, and on the real casts hid textured props behind an opaque backdrop. Memoria's opaque shader blends
+  AND writes depth; no EEVEE method does both, so a cutout edge's fractional bilinear alpha is dithered rather than
+  blended (THE DITHER, disclosed by the kit and measured by BLENDER-R).
 * ``add``         -- the background plus colour x texel alpha. BLENDED.
 * ``sub_hidden``  -- a SUB face drawn sub-FIRST subtracts only from the battle scene the cast lacks: nothing shown.
 * ``sub_standin`` -- a SUB face drawn after other SFX: the background x (1 - colour), the stand-in for B - F (EEVEE

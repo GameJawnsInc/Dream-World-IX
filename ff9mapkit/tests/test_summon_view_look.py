@@ -2086,6 +2086,21 @@ def test_the_looks_disclosures_each_only_where_its_count_is(tmp_path):
         in _plan(cap)[2].disclosures
 
 
+def test_the_dither_is_disclosed_only_on_textured_opaque_faces():
+    """THE DITHER (disclosure 9's last clause): the add-on renders a textured OPA face DITHERED (THE DEPTH LAW), so a
+    cast with textured opaque faces names them; one whose textured faces are all additive does not."""
+    say = _v2()[0].disclosures
+    nine = [s for s in say if s.startswith("viewer differences on the 6 textured")]
+    assert len(nine) == 1 and "EEVEE dithers the partly transparent edge texels of the 4 textured opaque face(s)" \
+        in nine[0] and "(THE DITHER: " in nine[0]
+
+    def add_only(k, pts, r):
+        return _pk(0x2E, pts, uv=_uv(k), clut=CLB, tpage=_tpage(9, 0, 0, abr=1), rgb=(_col(0, k),))
+    say = _plan(_band_world(dress=add_only).cap(effect=211))[2].disclosures
+    nine = [s for s in say if s.startswith("viewer differences on the 6 textured")]
+    assert len(nine) == 1 and "THE DITHER" not in nine[0], "no textured opaque face: nothing dithered"
+
+
 def _world_point(row, m):
     """The world point (draw matrix the identity) whose VIEW position at ``row``'s camera is ``m`` -- the camera's
     rotation transposed (``P.project``'s ``compose`` then ``>> 12``, run backwards)."""

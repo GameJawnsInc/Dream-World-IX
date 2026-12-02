@@ -111,10 +111,12 @@ def rebuild_material(mat, recipe: dict) -> None:
             link(clear.outputs[0], mix.inputs[1])
             link(em.outputs[0], mix.inputs[2])
             surface = mix.outputs[0]
-        # textured: BLENDED -- the fractional texel alpha at a cutout's edge (bilinear) must blend exactly; EEVEE's
-        # DITHERED renders it as per-pixel noise that more samples do not settle (measured, R5c S6: 0.024-0.084 off
-        # Memoria's alpha-over at 64-1024 samples; BLENDED 0.0006). Untextured: no fractional alpha, DITHERED (depth)
-        method = "BLENDED" if tex is not None else "DITHERED"
+        # THE DEPTH LAW: DITHERED, textured or not -- Memoria's opaque pass WRITES DEPTH and every later draw tests it,
+        # and only EEVEE's DITHERED (deferred) method keeps a depth buffer. BLENDED sorts whole objects by origin:
+        # measured on the real casts (R5c S6 review), textured props vanished behind an opaque backdrop or a dome
+        # drew its back over its front (Ark f1164 60% of pixels, ef251 f99 10%). The price, disclosed (THE DITHER):
+        # a cutout edge's fractional bilinear alpha is dithered, not blended (BLENDER-R measures it)
+        method = "DITHERED"
     elif kind == "add":
         if tex is not None:                                                 # F x texel alpha
             fa = node("ShaderNodeMix", "texel_alpha", data_type="RGBA", blend_type="MULTIPLY", clamp_result=False)

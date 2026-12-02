@@ -273,8 +273,10 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    game does (the creature looks a little different from an untextured cast for the same reason). Keep
    Raw while you look: changing the view transform breaks the blends. What the viewer still shows
    differently -- texels frozen at one frame, a prop's most-drawn look on every frame, gradients that
-   saturate after blending, minified textures blurred -- is listed in the `.view.json`'s `props`
-   disclosures. Import Cast checks that `props` block: an older add-on refuses a textured cast ("re-export
+   saturate after blending, minified textures blurred, the soft edge of a cut-out opaque prop dithered
+   (opaque props render Dithered so that they hide what is behind them, as in the game; past Blender's
+   default 64 render samples, more samples do not smooth that edge) -- is listed in the `.view.json`'s
+   `props` disclosures. Import Cast checks that `props` block: an older add-on refuses a textured cast ("re-export
    the cast" -- update the add-on instead). `summon-view ... --no-look` writes the props as grey
    placeholders (the cast add-on 0.9.35 imported, kept on Standard and sRGB); `--no-props` writes a cast
    without them.

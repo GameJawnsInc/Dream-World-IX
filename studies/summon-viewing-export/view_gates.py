@@ -1355,10 +1355,18 @@ def blender_r(work: Path) -> dict:
     print(f"G5 BLENDER-R  {'PASS' if rr['passed'] else 'FAIL'}: the synthetic cast through add-on {rr.get('addon')} "
           f"({st.get('engine')} {st.get('size')}, {st.get('samples')} samples, filter {st.get('filter_size')}, "
           f"{st.get('view_transform')}; {rr.get('seconds')}s) -- worst |render - truth| on non-seam pixels "
-          f"(bar {BR.BAR:g}; knee and minified against the viewer's own truth):")
+          f"(bar {BR.BAR:g}; knee and minified against the viewer's own truth; THE DITHER's pixels within "
+          f"{BR.DITHER_BAR:g}, their mean within {BR.BAR:g}):")
     print("              " + ", ".join(f"{c} {v['worst']:.5f} ({v['over']} over / {v['judged']})"
                                       for c, v in rr["cells"].items() if v["worst"] is not None))
-    print(f"              magnified px per texel {rr.get('magnification')}")
+    print("              THE DITHER (dithered px: worst, p99, worst channel mean): " + ", ".join(
+        f"{c} {v['dither_px']} px {v['dither_worst']:.4f} / {v['dither_p99']:.4f} / {v['dither_bias']:.5f}"
+        for c, v in rr["cells"].items() if v.get("dither_px")))
+    print("              THE EQUATION RENDER (textured OPA BLENDED, every pixel at the bar): " + ", ".join(
+        f"{c} {v['worst']:.5f} ({v['over']} over)" for c, v in (rr.get("equation") or {}).items()
+        if c in ("ramp", "opa_cutout", "knee", "occluded") and v["worst"] is not None))
+    print(f"              magnified px per texel {rr.get('magnification')}; materials' written vscale against "
+          f"raster's: {rr.get('vscale_written')}")
     for k, v in rr["controls"].items():
         print(f"G5 BLENDER-R  control {k} ({BR.CONTROLS.get(k, '')}): {'fails (good)' if v['failed'] else 'PASSES (bad)'}"
               f"  {({kk: vv for kk, vv in v.items() if kk != 'failed'})}")
