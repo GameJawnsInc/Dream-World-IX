@@ -120,7 +120,7 @@ mod folders. Re-verify git and deploy state before any destructive action.
 4. Ask the human to verify. Each change = one commit + one in-game check.
 
 **Relaunch only for:** the FIRST deploy of a *new* id (registers its DictionaryPatch line), a BattlePatch
-change, or an engine-DLL rebuild (**AUTO-DEPLOYS over the live install with no backup — DANGEROUS**).
+change, or an engine-DLL rebuild (only via `tools/build_memoria.py`; a bare `Memoria.sln` build overwrites the install).
 Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
 
 ---

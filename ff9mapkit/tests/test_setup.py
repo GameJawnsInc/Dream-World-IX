@@ -307,10 +307,13 @@ def test_engine_report_memoria_absent(tmp_path):
 
 def test_engine_report_stock_fresh(tmp_path, monkeypatch):
     from datetime import date
-    monkeypatch.setattr(memoria, "read_assembly_version", lambda p: "1.1.9325.29463")   # 2025-07-13
+    # a stock engine compiled ON the base's date: the BUILD field is days since 2000-01-01, so derive it from the pin
+    on_base = f"1.1.{(memoria.BASE_COMMIT_DATE - date(2000, 1, 1)).days}.29463"
+    monkeypatch.setattr(memoria, "read_assembly_version", lambda p: on_base)
     rep = memoria.engine_report(_make_game(tmp_path))
     assert rep["memoria_installed"] is True and rep["dwix_bundle_applied"] is False
-    assert rep["assembly_build_date"] == date(2025, 7, 13) == rep["base_commit_date"]
+    assert rep["assembly_build_date"] == memoria.BASE_COMMIT_DATE == rep["base_commit_date"]
+    assert memoria.BASE_COMMIT_DATE == date(2026, 11, 9) and memoria.BASE_COMMIT == "c716e1fa"   # Memoria v2026.11.09
 
 
 def test_engine_report_stock_stale(tmp_path, monkeypatch):
@@ -356,7 +359,9 @@ def test_doctor_reports_patched_engine(tmp_path, monkeypatch, capsys):
 
 
 def test_doctor_reports_stock_engine_with_reassurance(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(memoria, "read_assembly_version", lambda p: "1.1.9325.29463")   # on-base date
+    from datetime import date
+    on_base = f"1.1.{(memoria.BASE_COMMIT_DATE - date(2000, 1, 1)).days}.29463"       # on-base date
+    monkeypatch.setattr(memoria, "read_assembly_version", lambda p: on_base)
     rc, out = _doctor(_make_game(tmp_path), monkeypatch, capsys)
     assert rc == 0 and "no Dream World IX patches detected" in out
     assert "novel from-scratch fields" in out              # the reassurance: most pillars already work

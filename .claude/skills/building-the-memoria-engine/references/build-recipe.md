@@ -21,7 +21,14 @@ from those sources; where they conflict, the memory file wins.
   SDK needed (Framework v3.5 target).
 - Source clone: `C:\gd\FFIX\Memoria\` (gitignored; shared, not per-worktree).
 
-## Version matching — commit `6b8bb2d5`
+> **BASE NOTE (December 2026).** The stack now sits on Memoria **v2026.11.09** (`c716e1fa`). What changed for this
+> recipe: the per-project `AfterBuild` deploy is GONE (the wrapper copies the DLLs itself), `s91` is retired and
+> `DWIXNoDeploy` no longer exists, a bare `Memoria.sln` build deploys the whole `Output` tree unless `CI=true`, and
+> the build needs the .NET 10 SDK, MSVC v143, the .NET Framework 4.8 pack and Build Tools' .NET SDK component.
+> Sections below that describe `AfterBuild`, `DWIXNoDeploy` or `6b8bb2d5` are the OLD base's history; the current
+> procedure is `SKILL.md` and `studies/memoria-rebase/PLAN.md`.
+
+## Version matching — commit `6b8bb2d5` (the old base)
 
 The installed engine's `Memoria.log` line `[Initialization] Memoria version: YYYY-MM-DD` is the
 assembly **compile date**, not a tag. Installed here = **2025-07-13** → build from the `main`

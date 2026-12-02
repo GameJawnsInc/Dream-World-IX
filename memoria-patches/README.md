@@ -9,6 +9,28 @@ source clone — apply the *live* set and compile `Assembly-CSharp`, or just gra
 This README is the per-file status map (which patches are live, which ship in the bundle, which are dead
 history) so a reader isn't left guessing what each file is for.
 
+## The base: Memoria v2026.11.09
+
+Every patch here is cut against upstream `c716e1fa` (the `v2026.11.09` release plus its one-commit hotfix; the pin is
+in `BASE_COMMIT`). The stack was re-cut onto it from the July 2025 base `6b8bb2d5` in December 2026: how, and what
+was verified, is in [`../studies/memoria-rebase/PLAN.md`](../studies/memoria-rebase/PLAN.md).
+
+- **Apply** the live set in the replay tool's order (`tools/memoria_stack_replay.py`: by number, with its tie and
+  position rules) with plain `git apply --binary` on a Windows checkout of the base.
+  `py studies/memoria-rebase/land_patches.py <kit root> --verify-only` proves the files rebuild the stack.
+- **`s169-rebase-port-v2026.11.09.patch` comes LAST of the re-cut set** and holds the compile fixes the new base
+  needed (upstream renamed and reshaped code our patches call). Later patches are authored on top of it.
+- **`s91` is retired.** It gated the per-project `AfterBuild` deploy of `Memoria.Prime` and `UnityEngine.UI`;
+  upstream removed that deploy, and the patch is empty on this base. `s45`'s own deploy gate went the same way.
+- **`s32` lost one hunk:** its edit to `FieldMapSPSExtraOffset.cs`, a file upstream deleted.
+- **Building:** `py tools/build_memoria.py` (the engine DLLs, deployed by the wrapper itself, all or nothing).
+  A plain build of `Memoria.sln` on this base copies the WHOLE output tree over the game unless `CI=true`; use
+  `studies/memoria-rebase/full_build.py` for that. Moving an install that is still on the older base is
+  `py tools/deploy_memoria_full.py plan|apply|restore`.
+- Rows below that say "built", "deployed" or "proven" with a date before December 2026 describe the patch on the
+  OLD base. On this base the whole stack was re-proven together by bench (the core harness suite, a fork A/B, the
+  world map, six co-op benches, the story trace), not patch by patch.
+
 ## Live fork-fidelity set — SHIPPED in the engine bundle
 
 These wrap the hardcoded `fldMapNo == N` engine gates with an *effective field id* so a custom fork inherits
