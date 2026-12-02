@@ -260,12 +260,28 @@ Every other session shares the clone and the install, so pick a moment when none
 Way back at any point after step 4: `py tools/deploy_memoria_full.py restore <backup set>`, then the old clone
 state.
 
+- **The docs say v2026.11.09** (on the branch): `memoria-patches/README.md` has a section on the base; the
+  `building-the-memoria-engine` skill describes the wrapper that deploys itself, the bare-solution trap, the
+  toolchain and the install-move tool; `ENGINE.md` tells users to install Memoria v2026.11.09 first; the kit's own
+  `memoria.BASE_COMMIT` / `BASE_COMMIT_DATE` (the install-time notice) moved with the pin. The replay tool's
+  `DEFAULT_FILES` needed nothing: it is a 72-file subset for diagnosis, and every entry is still named by a patch.
+- **The kit's engine-derived tables are valid on the new base.** All ten generated ones (script opcodes, effect
+  names, the two animation databases, field table, field text, model alias, model db, battle scenes, the narrow-map
+  list) regenerate from the rebased source with NO change but the stamp line. Of the hand-written ones, the
+  expression operators (123), the variable sources and types, and the battle-unit member selectors are identical
+  between the bases.
+- **What the kit does NOT know yet (additive, nothing we ship uses it):** upstream added four script opcodes
+  (`MCF_DEFAULT`, `MCF_FLOOR`, `MCF_MODEL`, `ELEMENT_AFFINITY`) and three expression functions
+  (`CATEGORY_KILL_COUNT`, `MODEL_KILL_COUNT`, `ABILITY_USE_COUNT`). The opcode generator did not pick the four up
+  (its tables still count 287), so `disasm` / `eb-src` will not name them in another mod's script. Not checked:
+  the system-variable selector (upstream added sysvar 5).
+
 Still to do on the branch, in order:
 
-1. `tools/memoria_stack_replay.py`'s file list and `memoria-patches/README.md`'s status table; the
-   `building-the-memoria-engine` skill and `ff9mapkit/docs/ENGINE.md` (the version-match and deploy paragraphs).
-2. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
-3. Then the move above.
+1. A full kit test run on the branch on a QUIET machine (the 30 patch-reading files alone took 92 minutes loaded).
+2. Then the move above.
+3. After the move: teach the kit the new opcodes and expression functions; examine the release notes' other
+   format changes (gap 8).
 
 ## Known gaps
 
