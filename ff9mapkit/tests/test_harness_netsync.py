@@ -24576,9 +24576,10 @@ S141_STOCK_ADDED = {
         "bone_index = Memoria.Netsync.NetSyncSelfDress.AtAttach(attachedObj, dressCarrier, bone_index);",
         "if (po != null && po.netSelfDress != 0 && !Memoria.Netsync.NetSyncSelfDress.MapFootstep(po, param, ref arg2, ref "
         "arg3, ref arg4))", "return 0;"),
-    "fldmcf.cs": ("if (activeActorByUID.netDressSrc != 0)",
-                  "dmsmapChar3 = Memoria.Netsync.NetSyncSelfDress.DressedCharRow(mcfPtr.Value, activeActorByUID, "
-                  "dmsmapChar3);"),
+    # [memoria-rebase] Memoria v2026.11.09 rewrote fldmcf: the row lookup is GetCharLightByModelID over a lightConfig, and
+    # the row is a class (charLight), so the hook reads and replaces those names. Same site: right after the own-row lookup.
+    "fldmcf.cs": ("if (charActor.netDressSrc != 0)",
+                  "charLight = Memoria.Netsync.NetSyncSelfDress.DressedCharRow(lightConfig, charActor, charLight);"),
     "FF9Snd.cs": ("if (Memoria.Netsync.NetSyncClient.IsClientOrSelfTestRole)",
                   "Memoria.Netsync.NetSyncSelfDress.NoteStepFired(ff9Char.evt);"),
     "HonoluluFieldMain.cs": ("Memoria.Netsync.NetSyncSelfDress.OnSoundTableReset();",),
@@ -24612,8 +24613,8 @@ def test_the_s141_hooks_sit_where_the_audit_says():
     assert [new[i + 2] for i in km] == ["if (po != null)", "if (po != null)"] and \
         [new[i + 3] for i in km] == ["po.geoMeshShow(mesh);", "po.geoMeshHide(mesh);"]
     fm = _s141_new("fldmcf.cs")
-    k = next(i for i, t in enumerate(fm) if t.startswith("if (activeActorByUID.netDressSrc != 0)"))
-    assert fm[k - 1] == "DMSMapChar? dmsmapChar3 = fldmcf.ff9fieldMCFGetCharByID(mcfPtr.Value, (Int32)activeActorByUID.model);"
+    k = next(i for i, t in enumerate(fm) if t.startswith("if (charActor.netDressSrc != 0)"))
+    assert fm[k - 1] == "DMSMapChar charLight = fldmcf.GetCharLightByModelID(lightConfig, charActor.model);"
     hf = _s141_new("HonoluluFieldMain.cs")
     k = next(i for i, t in enumerate(hf) if "OnSoundTableReset" in t)
     assert hf[k - 1] == "map.ff9ResetStateFieldMap();"
