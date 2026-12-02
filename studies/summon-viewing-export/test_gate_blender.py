@@ -407,10 +407,13 @@ def test_view_gates_prints_the_blender_verdict_and_fails_any_part(exploded, caps
 
 def test_a_camera_only_cast_passes_blender_when_blender_makes_no_creature_of_it(exploded, capsys):
     """A cast that writes no creature (ef429, camera only) from a capture holding none: the creature part passes when
-    Blender made no armature and no creature mesh -- one it invents fails, and so does a capture that held one."""
+    Blender's SCENE holds no armature and no mesh object but the props' -- one it invents fails (an armature, or a
+    stray unskinned mesh: the payload-driven counts walk an empty mesh list and never see it), a report that does not
+    read the scene's meshes proves nothing, and a capture that held a creature fails."""
     VG = _view_gates()
     _pl, _pw, pay = exploded
-    none = {"meshes": {}, "worst": 0.0, "unmatched": 0, "vertices": 0, "hide": {}, "armature": None, "armatures": []}
+    none = {"meshes": {}, "worst": 0.0, "unmatched": 0, "vertices": 0, "hide": {}, "armature": None, "armatures": [],
+            "other_meshes": []}
     rep = dict(_report(pay), creature=none)
     bl = {"report": rep, "expect": pay["expect"], "span": 1.0, "view": (1, 6), "keys": 6, "payload_s": 0,
           "blender_s": 0, "creature": False, "capture_creature": False}
@@ -420,7 +423,10 @@ def test_a_camera_only_cast_passes_blender_when_blender_makes_no_creature_of_it(
     assert VG._blender_parts(dict(bl, report=_set(rep, ("creature", "armatures"), ["ff9_cast_flight"])))[
         "creature"] is False
     assert VG._blender_parts(dict(bl, capture_creature=True))["creature"] is False
-    assert VG._blender_parts(dict(bl, report=_set(rep, ("creature", "vertices"), 3)))["creature"] is False
+    stray = _set(rep, ("creature", "other_meshes"), ["ff9_cast_flight_mesh"])          # an unskinned stray mesh
+    assert VG._blender_parts(dict(bl, report=stray))["creature"] is False
+    unread = dict(rep, creature={k: v for k, v in none.items() if k != "other_meshes"})   # the scene never read
+    assert VG._blender_parts(dict(bl, report=unread))["creature"] is False
 
 
 def test_the_mutation_fill_names_what_the_run_left_unexercised():
@@ -502,6 +508,21 @@ def test_the_mutation_fill_is_order_free(order, monkeypatch, tmp_path, capsys):
     summary = out[out.index("G5 R5b summary"):]
     assert [int(line.split()[0][2:]) for line in summary.splitlines()[1:] if line.startswith("   ef")] == order
     assert "every control exercised" in out
+
+
+@pytest.mark.parametrize("r5b, code, row", [((True, True), 2, "n/a"), ((False, True), 1, "FAIL")])
+def test_an_effect_left_n_a_is_never_a_pass_row_and_a_failure_beside_it_fails_the_run(r5b, code, row, monkeypatch,
+                                                                                        tmp_path, capsys):
+    """An effect ``_r5b`` leaves n/a (a refused mesh, say) is never a PASS row nor ``passed`` in g5_props.json: alone it
+    is n/a (exit 2); with a gate, control or mutation failing beside it, it fails the run (exit 1)."""
+    VG, _calls, _ctl = _fake_run(monkeypatch, tmp_path)
+    monkeypatch.setattr(VG, "_r5b", lambda ef, p, _GP: r5b if ef == 38 else (True, False))
+    assert VG.g5([38, 227, 381], blender=False) == code
+    out = capsys.readouterr().out
+    line = next(x for x in out[out.index("G5 R5b summary"):].splitlines() if x.startswith("   ef038"))
+    assert line.endswith(row)
+    rows = json.loads((tmp_path / "r5b" / "g5_props.json").read_text())
+    assert rows["ef038"]["passed"] is False and rows["ef227"]["passed"] is True
 
 
 def test_a_run_without_mutation_effects_fills_nothing(monkeypatch, tmp_path):

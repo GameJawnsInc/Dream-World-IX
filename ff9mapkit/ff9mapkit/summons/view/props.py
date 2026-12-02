@@ -193,15 +193,16 @@ iteration: a packet 1 px left or up before an exact one. Measured against that o
 or front share 0.5 exactly), the 4 lost the prototype's (its matcher read the S4 order). Read ACROSS draws
 instead -- a packet another draw claimed taken last -- the rule changes nothing split (draws and ties
 identical on ef038, ef186, ef211, ef227) and un-does the control below: ef038's tick-wide double claims fall
-from 6,795 to 1,801.
+from 6,795 to 1,801 (measured at S4b, before THE PARTIAL LAW and THE WHOLE CHALLENGE; the control reads 9,128 now).
 
 The winner CLAIMS its matched packets, uninformative ones too: its ``ties`` (face -> packet) are R5c's
 binding truth. Windows partition a row's packets, so no packet is claimed twice -- G5e-x
 (:func:`claim_audit`), on the nine: 0 double claims, 0 ties outside their own window, 0 in a creature window
 or ``pre``. Its control, ``tick_wide`` -- claims WITHOUT THE SPLIT: every window the whole row, the creature's
-window and ``pre`` included -- double-claims: ef038 6,795, ef186 150, Ark 27,686 packets (S6). A STALE link -- a
-slot pointer that never moved, on another draw's block -- is overruled by content: its record is refused
-there and a later tier's accepted (ef251 42, Ark 96, ef227 2).
+window and ``pre`` included -- double-claims: ef038 9,128, ef186 150, Ark 29,139 packets (after THE WHOLE
+CHALLENGE; S6's first cut read 6,795 and 27,686). A STALE link -- a slot pointer that never moved, on another
+draw's block -- is overruled by content: its record is refused there and a later tier's accepted (Ark 107: 96,
+and the 11 links THE WHOLE CHALLENGE moved; ef251 42, ef227 2, ef211 1, ef179 1).
 
 A MISS is an unidentified head, classed (``MISS_CLASSES``): ``no_packets`` -- no polygon in its window (no
 coverage lost); ``clamp_only`` -- none of its polygon packets informative (the window is still scored: a
@@ -287,11 +288,20 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   front faces are the ones the game draws. Every track that held a mirrored draw held plain ones too (ef186 1
   of 1, Ark 3 of 3), so one flipped mesh per track could not. Measured after: G5c-o on mirrored node-keys 74 of
   75 triangles (ef186) and 226 of 226 (Ark) agree, against 1 of 75 before; ef186 writes 9 nodes (+1), Ark 167
-  (+3).
+  (+3). ONE-bone draws only: a MULTI-bone draw's mirror is in its joints, while the skinned mesh's own node keeps
+  a positive determinant (Blender 5.1: the mesh object's det +1.0), so nothing turns its faces round and the plain
+  winding already follows the plugin's screen cull; rewound, it showed 0 of 8 of the faces the game drew (the R5b
+  review, a two-bone prop with bone 0 mirrored). Such draws are disclosed, never split.
   HIDDEN = scale 0 with T, R and weights held; the node's static scale is 0, so a viewer that does not play the
   animation shows nothing. A MULTI-bone family (CI only: none on the nine) is a skin of flat joints under its
   track node (each joint keyed with its bone's pose, identity inverse binds, bone-local positions, each vertex
-  on its run's bone); its track node keys only its scale.
+  on its run's bone); its track node keys only its scale. THE ARMATURE LAW: that track node's STATIC scale is 1,
+  not 0 -- Blender 5.1's importer puts the prop's armature object there and divides each bone's length by the
+  object's largest static scale, so a static 0 failed Import Cast for the whole cast (ZeroDivisionError, the R5b
+  review); at 1 it imports, each key's skinned vertices where glTF puts them and the hidden keys at world scale
+  0. A viewer that does not play the animation shows a multi-bone prop at its first draw's pose.
+  A placement with NO track (an empty arena, or no head identified) writes the root alone, without ``children``
+  (glTF 2.0: ``node.children`` has at least one item), and its sidecar says the cast holds no prop.
 * THE TWIN LAW (:func:`_family_mesh`, S7): a GEOM may hold a two-sided surface as PAIRS of single-sided faces on the
   same vertices, one turned each way -- the plugin draws whichever faces the camera (Ark: 434 culled triangles of 16
   GEOMs, 487 over its 167 nodes; none on the other eight). Blender's glTF importer calls ``Mesh.validate``, which
@@ -1651,8 +1661,11 @@ def _at(d: Draw) -> Tuple[int, ...]:
 
 
 def mirrored(d: Draw) -> bool:
-    """THE MIRROR LAW's test: the draw's (first) matrix has a negative determinant."""
-    return _det(d.block[0]) < 0
+    """THE MIRROR LAW's test: a ONE-bone draw whose matrix has a negative determinant. Never a multi-bone draw: its
+    mirror is in its JOINTS, the skinned mesh's own node keeps a positive determinant, so no viewer flips its front
+    face, and the plain winding already follows the plugin's screen cull under any per-vertex transform (a rewound
+    skin would show the back of every culled face the game drew)."""
+    return len(d.block) == 1 and _det(d.block[0]) < 0
 
 
 def tracks(pl: Placement, key_frames: Sequence[int]) -> List[PropTrack]:
@@ -1972,7 +1985,8 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
     ``ff9_cast_props`` in scene 0 AFTER every node already there (the creature's node, mesh and skin indices
     hold), one mesh per family, one node per track (:func:`tracks`, made on ``key_frames``). Each track keys
     STEP on its OWN time input -- the keys where its translation, rotation, scale or morph weights change, plus
-    the first and the last key frame; hidden = scale 0 with T, R and weights held; the node's static scale is 0. The
+    the first and the last key frame; hidden = scale 0 with T, R and weights held; the node's static scale is 0 (a
+    multi-bone track's 1: THE ARMATURE LAW). A placement with no track writes the root alone, without ``children``. The
     channels come back through :meth:`PropsPart.channels` for the cast's ONE animation; ``glb.cast_document``
     stamps the document view-only afterwards, so read the names after it (:func:`manifest_block`)."""
     look = look if look is not None else Look()
@@ -1987,7 +2001,8 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
     nodes = gltf.setdefault("nodes", [])
     scenes = gltf.setdefault("scenes", [{"nodes": []}])
     part = PropsPart(len(nodes), key_frames)
-    nodes.append({"name": ROOT_NODE, "children": [],
+    # glTF 2.0's node.children has minItems 1: a placement with no track writes the root bare (no ``children``)
+    nodes.append({"name": ROOT_NODE, **({"children": []} if trs else {}),
                   "extras": {"ff9_what": "every prop the cast draws, one child per track; scale 0 = not drawn"}})
     scenes[0].setdefault("nodes", []).append(part.root)
     mats: Dict[str, int] = {}
@@ -2037,7 +2052,10 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
         keep = [k for k in range(n) if k == 0 or k == n - 1 or rows[k] != rows[k - 1]]
         ni = len(nodes)
         b0 = rows[0][0]
-        node = {"name": t.name, "mesh": mm.index, "scale": list(zero),
+        # THE ARMATURE LAW: a multi-bone track node is where Blender 5.1's importer puts the prop's ARMATURE object,
+        # and it divides each bone's length by that object's largest static scale (``imp/node.py``): a static 0
+        # fails Import Cast for the WHOLE cast (ZeroDivisionError). Its static scale is 1 -- its keyed scale hides it
+        node = {"name": t.name, "mesh": mm.index, "scale": list(zero) if bc == 1 else [1.0, 1.0, 1.0],
                 "extras": {"ff9_geom": "%#x" % fam.geom, "ff9_twins": ["%#x" % b for b in fam.twins],
                            "ff9_exploded": fam.exploded, "ff9_mirrored": t.mirrored, "ff9_slots": list(t.slots),
                            "ff9_draws": t.shown, "ff9_decomp_max": round(worst, 6)}}
@@ -2118,11 +2136,13 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
                  off_keys=len(pl.draws) - written)
     shown = [d for t in trs for d in t.draws if d is not None]
     n_mirrored = sum(1 for d in shown if mirrored(d))
+    skin_mirrored = sum(1 for d in shown if len(d.block) > 1 and any(_det(m) < 0 for m in d.block))
     flat = sum(1 for d in shown if any(_flat(m) for m in d.block))
     un = counts["unidentified"]
     blind = un["by_class"].get("no_packets", 0)
     lost = un["heads"] - blind
-    say = ["the props are untextured grey placeholders: their textures are not bound yet"]
+    say = (["the props are untextured grey placeholders: their textures are not bound yet"] if trs else
+           ["no prop draw is placed on a key frame: the cast holds no prop"])
     if lost:
         top = sorted(((v, k) for k, v in un["by_geom"].items()), reverse=True)[:3]
         say.append("%d prop draw(s) that emitted polygons were not identified (%d polygons unplaced; most: %s)"
@@ -2138,6 +2158,10 @@ def manifest_block(pl: Placement, trs: Sequence[PropTrack], gltf: dict) -> dict:
         say.append("%d draw(s) are MIRRORED, as the plugin draws them (a negative scale): each on a node of its own "
                    "whose mesh is wound the other way, so the faces it shows are the ones the game draws"
                    % n_mirrored)
+    if skin_mirrored:
+        say.append("%d multi-bone draw(s) hold a MIRRORED bone, as the plugin draws them: skinned as drawn, on the "
+                   "plain winding (a skin's mirror is in its joints, which no viewer turns the faces round for)"
+                   % skin_mirrored)
     if flat:
         say.append("%d draw(s) are flattened on an axis, as the plugin draws them (a zero scale)" % flat)
     if draws["stacked"]:

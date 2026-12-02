@@ -662,6 +662,117 @@ def test_a_multi_bone_family_is_a_skin_of_flat_joints_under_its_track_node():
             assert doc.value(j, path, keys[1].frame) == pytest.approx(doc.value(j, path, f))
 
 
+def test_a_multi_bone_track_nodes_static_scale_is_one_and_its_keyed_scale_hides_it():
+    """THE ARMATURE LAW: Blender 5.1's importer puts a skinned prop's armature object on its track node and divides
+    each bone's length by that object's largest STATIC scale -- at 0, Import Cast failed for the whole cast
+    (ZeroDivisionError). So a multi-bone track node's static scale is 1 while a one-bone node's stays 0, and the
+    multi-bone node is still hidden where it is not drawn: its keyed scale is 0 there, every skinned vertex at one
+    point of the world, and 1 where it is drawn."""
+    w, verts, block, bones = _two_bone_world()
+    cap = w.cast({2: [{"gap": PS.SEPARATOR}, {"block": block, "at": 0, "slots": [(4, 0)]},
+                      {"packets": w.packets(0, row=2, block=block, bones=bones)}]})
+    _pl, (t,), keys, gltf, blob = _document(cap)
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    assert gltf["nodes"][node]["scale"] == [1.0, 1.0, 1.0]
+    joints = gltf["skins"][gltf["nodes"][node]["skin"]]["joints"]
+    (prim,) = doc.prims(node)
+    pos = doc.dec(prim["attributes"]["POSITION"])
+    jts = [j[0] for j in doc.dec(prim["attributes"]["JOINTS_0"])]
+
+    def skinned(frame):
+        """glTF's skinning: each vertex through its joint's world, the track node (the joints' parent) included."""
+        return [_apply(doc.world(joints[j], frame), p) for p, j in zip(pos, jts)]
+    hidden, shown = keys[1].frame, keys[2].frame
+    assert doc.value(node, "scale", hidden) == [0.0, 0.0, 0.0] and doc.value(node, "scale", shown) == [1, 1, 1]
+    assert len({tuple(round(c, 9) for c in p) for p in skinned(hidden)}) == 1          # collapsed: not drawn
+    assert len({tuple(round(c, 6) for c in p) for p in skinned(shown)}) == len(verts)
+    _w, one = _poses_world()                                              # CONTROL: a one-bone node keeps static 0
+    _pl, trs1, _k, g1, _b = _document(one)
+    assert all(next(n for n in g1["nodes"] if n.get("name") == x.name + G.VIEW_NAME_MARK)["scale"] == [0.0, 0.0, 0.0]
+               for x in trs1)
+
+
+def _culled_two_bone_world():
+    """A two-bone GEOM of CULLED quads, four a bone, every other one wound the other way (16 vertices a bone)."""
+    quads = [p for x, y in ((0, 0), (150, -60), (-200, 90), (60, 200)) for p in TI._quad(x, y, 100)]
+    verts = quads + quads
+    faces = [("FT4", (4 * f + 1, 4 * f, 4 * f + 3, 4 * f + 2) if f % 2 else tuple(range(4 * f, 4 * f + 4)), False)
+             for f in range(8)]
+    w = TI.World([(verts, faces, [16, 16])], bones={0: 2})
+    return w, verts, faces, [0] * 16 + [1] * 16
+
+
+def test_a_multi_bone_draw_with_a_mirrored_bone_stays_on_its_track_and_keeps_the_plain_winding():
+    """THE MIRROR LAW is for ONE-bone draws. A two-bone prop drawn plain on row 1 and with bone 0 MIRRORED (x negated)
+    on row 2; the plugin emits only the faces whose y-down screen cross is > 0 under the joints it draws with. The
+    mirror is in the joint: the skinned mesh's node keeps a positive determinant, so no viewer turns its faces round,
+    and the plain winding already follows the plugin's screen cull. Both draws are on ONE track, its mesh unwound, and
+    under glTF's rule (counter-clockwise toward the eye, clockwise where the MESH node's world determinant is
+    negative) the viewer's front faces are exactly the ones the game drew on each key -- which a rewound mesh turns
+    round (the R5b review: 0 of 8). The draw is disclosed."""
+    w, verts, faces, bones = _culled_two_bone_world()
+    mirx = (-4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+    blocks = {1: [(IDENT, (-400, 0, 0)), (IDENT, (500, 120, 0))], 2: [(mirx, (-380, 10, 0)), (IDENT, (520, 120, 0))]}
+    lay, drawn = {}, {}
+    for row, blk in blocks.items():
+        scr = P.project(TI.CAMS[row], tuple((*r9, *t) for r9, t in blk), bones, verts)
+        drawn[row] = [i for i, (_k, v, _nc) in enumerate(faces) if P._cross([scr[c] for c in v]) > 0]
+        assert 3 <= len(drawn[row]) < len(faces)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"block": blk, "at": 0, "slots": [(4, 0)]},
+                    {"packets": w.packets(0, row=row, block=blk, bones=bones, only=drawn[row])}]
+    bone1 = {row: [i for i in drawn[row] if i >= 4] for row in drawn}               # faces 4-7 ride bone 1
+    assert bone1[1] == bone1[2] and drawn[1] != drawn[2]                               # bone 0's mirror swaps its own
+    pl, trs, keys, gltf, blob = _document(w.cast(lay))
+    assert [(d.row, len(d.block), P.mirrored(d)) for d in pl.draws] == [(1, 2, False), (2, 2, False)]
+    assert P._det(pl.draws[1].block[0]) < 0
+    (t,) = trs
+    assert not t.mirrored and [d.row for d in t.draws if d is not None] == [1, 2]
+    doc = Doc(gltf, blob)
+    node = doc.node(t.name)
+    mesh = gltf["meshes"][gltf["nodes"][node]["mesh"]]
+    assert "_mirrored" not in mesh["name"] and gltf["nodes"][node]["extras"]["ff9_mirrored"] is False
+    joints = gltf["skins"][gltf["nodes"][node]["skin"]]["joints"]
+    (prim,) = mesh["primitives"]
+    pos = doc.dec(prim["attributes"]["POSITION"])
+    jts = [j[0] for j in doc.dec(prim["attributes"]["JOINTS_0"])]
+    idx = [i[0] for i in doc.dec(prim["indices"])]
+    tris = [idx[k:k + 3] for k in range(0, len(idx), 3)]
+    for row in (1, 2):
+        f = keys[row].frame
+        world = [_apply(doc.world(joints[j], f), p) for p, j in zip(pos, jts)]
+        m = doc.world(node, f)
+        det = (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+               + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+        eye = doc.value(doc.node(GLB.CAMERA_NODE), "translation", f)
+        front = []
+        for a, b, c in tris:
+            u = [world[b][i] - world[a][i] for i in range(3)]
+            v = [world[c][i] - world[a][i] for i in range(3)]
+            nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+            front.append((sum(nrm[i] * (eye[i] - world[a][i]) for i in range(3)) > 0) != (det < 0))
+        assert det > 0 and front == [k in drawn[row] for k in range(len(faces)) for _ in (0, 1)], row
+    say = P.manifest_block(pl, trs, gltf)["disclosures"]
+    assert any(s.startswith("1 multi-bone draw(s) hold a MIRRORED bone") for s in say)
+    assert not any(" draw(s) are MIRRORED" in s for s in say)
+
+
+def test_a_placement_with_no_track_writes_the_props_root_without_children(tmp_path):
+    """glTF 2.0's ``node.children`` has at least one item: a capture whose props place nothing on a key (here a slot
+    linked to a matrix on rows 1-2 that emitted no packet) writes the root ``ff9_cast_props`` bare, no node carries
+    an empty ``children``, and the sidecar says the cast holds no prop -- never that its props are placeholders."""
+    w = TI.World([TI.ring()])
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": M((0, 0, 0)), "slots": [(4, 0)]}] for row in (1, 2)}
+    res = CAST.export_cast(CAP.write(w.cast(lay), tmp_path / "ef999_r0_player.ff9cast"))
+    gltf, _blob = _gltf_io.read_glb(res["glb"])
+    (root,) = [n for n in gltf["nodes"] if n.get("name", "").replace(G.VIEW_NAME_MARK, "") == P.ROOT_NODE]
+    assert "children" not in root and all(n.get("children", [0]) for n in gltf["nodes"])
+    assert res["props"]["nodes"] == 0 and res["props"]["heads"] == 2
+    side = MAN.loads(res["view"].read_text(encoding="utf-8"))["props"]
+    assert side["nodes"] == {} and side["disclosures"][0] == "no prop draw is placed on a key frame: the cast holds no prop"
+    assert not any("placeholder" in s for s in side["disclosures"])
+
+
 def test_a_multi_bone_prop_beside_the_creature_appends_its_skin_after_the_creatures():
     """With the creature, a multi-bone prop's skin comes AFTER the creature's: ``skins[0]`` (and every skin and
     node before the props) is the creature's still, the prop's track node naming the appended skin."""

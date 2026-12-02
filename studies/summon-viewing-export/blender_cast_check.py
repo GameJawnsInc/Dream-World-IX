@@ -7,7 +7,8 @@ report what Blender made of it, plus the CONTROL -- the same .glb through a plai
 projection puts them; the report says where Blender's camera puts them (``world_to_camera_view``).
 <creature json> (R3, ``gate_creature.blender_payload``): per mesh node, every vertex's bind position and
 bone and its native position on sampled frames (Blender coordinates); the report gives the worst distance
-of Blender's evaluated (armature-deformed) vertices from them, and reads the hide-mask keys back.
+of Blender's evaluated (armature-deformed) vertices from them, and reads the hide-mask keys back; from the SCENE it
+reports every armature and every MESH object that is no prop's (``other_meshes``: a camera-only cast must make none).
 <props json> (R5b S7, ``gate_props.blender_payload``): what the WRITTEN prop nodes are; the report's
 ``props_check`` is BLENDER-P (``blender_props``: the objects, vertices, winding, keys, the sweep of every key
 frame and the world vertices at sampled keys), which ``blender_props.verdict`` judges.
@@ -187,6 +188,11 @@ if len(args) > 4:
     aname = castplan.find_named(arma_names, cj.get("armature") or FLIGHT_NODE)
     arm = bpy.data.objects[aname] if aname else None
     cre["armature"], cre["armatures"] = aname, arma_names
+    # every MESH object Import Cast made that is no prop's (``ff9_prop_...``), read from the SCENE -- the creature's
+    # meshes, or, for a cast that writes none (camera only), what must be nothing: the loop above walks the
+    # PAYLOAD's meshes, so on a camera-only payload it reads no object at all
+    cre["other_meshes"] = sorted(o.name for o in bpy.data.objects if o.type == "MESH"
+                                 and not o.name.startswith(PROP_PREFIX))
     if arm and cj.get("mirrored_frame") is not None:
         scene.frame_set(cj["mirrored_frame"])
         cre["mirrored_det"] = arm.matrix_world.to_3x3().determinant()

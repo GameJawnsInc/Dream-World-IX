@@ -183,12 +183,19 @@ and recorded without launching FF9. It is opt-in, Windows x64 only, and has thre
   (view matrix, focal distance, screen offsets), and the summon slot. The viewing export goes one
   step past the engine probes above: it reads the creature's **per-bone** world matrices (not just its
   root), its anchor, and where this tick's packet buffer begins and ends (to tell a bone block drawn now
-  from a stale one), because a view of the cast needs the pose the plugin drew. That is the same class
-  of data `summon-export` already decodes from the container (the creature's clips), and it has the same
-  destination: files on your machine only, written through `summons.export.assert_local_only` (never
-  the repo, a mod folder or the install). A capture also embeds the container it played (a stock one is
-  your game's data), so an export needs nothing else; it stays on your machine with the rest. Captures
-  (`.ff9cast`) and staged DLLs are tripwire classes in `tests/test_provenance_tripwire.py`.
+  from a stale one), because a view of the cast needs the pose the plugin drew. To place the effect's
+  **props** (recorded by default since they joined the cast; `--no-props` leaves these out) it also
+  reads, per frame: the packet arena (where it starts, where each polygon packet lies in it, the view word,
+  and the bytes between the packets, where the plugin leaves each prop's matrix), the active effect slots
+  (their fields, anchor and last-draw matrices), each model the plugin draws
+  as it sits in memory (its header, mesh descriptors and vertex positions), and the plugin's VRAM work:
+  a log of its texture uploads and moves, the raw bytes of each upload, and a hash of the emulated VRAM
+  per frame. That is the same class of data `summon-export` already decodes from the container (the
+  creature's clips, the models, the texture pages), and it has the same destination: files on your
+  machine only, written through `summons.export.assert_local_only` (never the repo, a mod folder or the
+  install). A capture also embeds the container it played (a stock one is your game's data), so an export
+  needs nothing else; it stays on your machine with the rest. Captures (`.ff9cast`) and staged DLLs are
+  tripwire classes in `tests/test_provenance_tripwire.py`.
 
 ## What about the co-op guest-traversal table?
 

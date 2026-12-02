@@ -39,16 +39,23 @@ G5c-map  every written prop mesh is a container GEOM, by the gate's own read. TH
          equals one capture record exactly (a plain mesh's pool part; THE TWIN LAW's copies moving with the
          vertex each copies). CONNECTIVITY: the written triangles equal the GEOM's faces as position-class sets
          (a Z-order quad = its two triangles), each on a primitive whose ``doubleSided`` is the face's no-cull
-         flag. The node's ``ff9_geom`` names that GEOM (or a twin: a GEOM with the same faces), and the node is
-         shown on exactly its ``ff9_draws`` keys. 0 failures.
+         flag. EVERY container triangle is named by a written triangle of its own (:class:`MeshMap`): by its position
+         set, or -- on a set faces share, THE TWIN LAW's two-sided pairs (Ark 438) -- by its ORIENTED cycle under the
+         mesh's winding rule; an exploded one by its corners' INDICES. A triangle wound otherwise on a shared set, an
+         exploded one on no face's corners, or a container triangle left unnamed is a failure (the R5b review: Ark's
+         pairs written one-sided, Shiva's shards on each other's corners, passed every gate). The node's
+         ``ff9_geom`` names that GEOM (or a twin: a GEOM with the same faces), and the node is shown on exactly its
+         ``ff9_draws`` keys. 0 failures (on the nine: every written triangle named, Ark's 13,830 included).
 G5c-v    CLAIM-FREE: each shown node-key's written world vertices equal ``R p + t`` for some raw 32-byte window
          of that row's gaps (4-aligned, outside the creature's block) within ``G5C_V_TOL`` of the posed span --
          ``p`` the written local vertex (its snapshot, exploded). 100%. CONTROL: the node's TRS 6 keys earlier
          on its current vertices (G5c-v reads the TRS; a morph under a still matrix is no test) finds a window on
          at most ``G5C_V_STALE_MAX`` of the node-keys where it moves a vertex beyond the tolerance.
 G5c-p    the CANDIDATES (:func:`candidacy`) -- faces a viewer shows: no-cull by the gate's own container read, or a
-         written triangle of it FRONT by its WRITTEN winding under glTF's determinant rule (counter-clockwise toward
-         the written camera, clockwise where the node's world determinant is negative) -- the first, or a quad's
+         written triangle of it FRONT by its WRITTEN winding (the triangle G5c-map names it by) under glTF's
+         determinant rule (counter-clockwise toward the written camera, clockwise where the MESH node's world
+         determinant is negative -- a skinned node's own, never a joint's: its mirror is in the joints, and no
+         viewer turns its faces round for it) -- the first, or a quad's
          second (a culled quad's, which a viewer culls apart; a NO-CULL quad's whose first triangle is collapsed on
          screen, drawn whole by the game and shown double-sided by the viewer: scored since S8, Ark 7,708); every
          corner in front, the box meeting the screen, that triangle's ``|cross| >= INFORMATIVE`` -- matched
@@ -71,7 +78,8 @@ G5c-p    the CANDIDATES (:func:`candidacy`) -- faces a viewer shows: no-cull by 
          share at most ``G5C_DIVERGENT_MAX``. Thresholds:
          ``G5C_P_PINS`` at 1 px; every effect ``G5C_P_MIN_1PX`` at 1 px and ``G5C_P_MIN_2PX`` at 2 px.
 G5c-k    per node-key with at least ``G5C_K_CAND`` candidates, its 2 px rate: the minimum at least ``G5C_K_MIN``.
-G5c-o    every WRITTEN triangle (its index-buffer winding, glTF's determinant rule) of a face matched at 1 px
+G5c-o    every WRITTEN triangle (its index-buffer winding, glTF's determinant rule; G5c-map names each one's face,
+         or fails) of a face matched at 1 px
          agrees with the matched packet's own screen class OF THAT TRIANGLE (y-down cross > 0 = front:
          ``c0 c1 c2``, or a quad's ``c1 c3 c2``) where its ``|cross| >= G5C_O_CROSS``: at least ``G5C_O_MIN``. A
          face scores only a packet it OWNS (:func:`nearest_owned`: no other written face lies nearer it), so a face
@@ -594,13 +602,18 @@ class MeshMap:
     """G5c-map for one written prop mesh, as node ``named`` names it: which container GEOM it is, by the gate's
     own read (THE VERTEX MAP, CONNECTIVITY, the doubleSided flags, the morph targets), and -- for the gates --
     each face's written vertex per corner, which face each written triangle draws, and each face's written
-    winding (its first triangle; a face no triangle names alone takes the mesh's rule). ``fail`` counts every
-    failure by kind."""
+    winding (its first triangle). A triangle names its face by its position set where no other face has that set;
+    on a set faces share (THE SHARED SETS), by its oriented cycle; an exploded one by its corners' INDICES. Every
+    container triangle must be named by a written one of its own -- one left unnamed (``face_unnamed``), a written
+    triangle wound otherwise on a shared set (``shared_winding``) or an exploded one on no face's corners
+    (``tri_off_corners``) is a failure, so G5c-p and G5c-o read the written winding of every face (R5b review: Ark's
+    438 twin pairs were named by no triangle, a one-sided rewrite passed every gate). ``fail`` counts every failure
+    by kind; ``refused_geom`` is the GEOM a REFUSED mesh read as (:func:`mesh_reading`)."""
 
     def __init__(self, mesh: PropMesh, named, geoms: dict, sigs: dict, records: dict, s: float = F.SCALE):
         self.mesh, self.named = mesh, named
         self.fail = Counter()
-        self.geom, self.exploded, self.reading, self.refused = None, False, None, None
+        self.geom, self.exploded, self.reading, self.refused, self.refused_geom = None, False, None, None, None
         self.twins, self.target_record, self.unnamed_faces, self.rule_share, self.by_k = [], [], 0, 0.0, {}
         skinned = mesh.joints is not None
         nat = native(mesh.base, s)
@@ -637,6 +650,7 @@ class MeshMap:
             self.refused = (f"{mesh.name or f'mesh {mesh.index}'}: {mesh.n_vert} vertices, the corner total of GEOM "
                             f"{g.base:#x} ({g.n_vert} pool vertices, twin faces), read both as its corner expansion and "
                             f"as its pool with twin copies")
+            self.refused_geom = g.base                           # its draws are no gate's (G5e-c sets them apart)
             self.geom = None                                     # refused: no gate reads it (view_gates: exit 2)
             return
         self.exploded = self.reading == "exploded"
@@ -678,6 +692,7 @@ class MeshMap:
         self.tri_face = np.full(len(mesh.tris), -1, np.int64)
         self.tri_part = np.zeros(len(mesh.tris), np.int64)     # which of its face's Z-order triangles it draws
         rel = np.zeros(len(mesh.tris), np.int8)                 # +1 the face's order, -1 reversed, 0 neither
+        shared = {}                                             # a position set faces share -> their Z-order triangles
         if self.exploded:
             cf = g.corner_face
             for ti, (a, b, c) in enumerate(mesh.tris.tolist()):
@@ -687,12 +702,16 @@ class MeshMap:
                     if part is not None:
                         self.tri_face[ti], self.tri_part[ti] = cf[a], part
                         rel[ti] = _winding(zt[part], (a, b, c))
+            # an exploded triangle is ONE face's corner triangle BY INDEX: one on other corners at the same rest
+            # positions (another shard's) passes every position test and tears as the shards' targets play
+            self.fail["tri_off_corners"] += int((self.tri_face < 0).sum())
         else:
-            owner = {}
+            sets = defaultdict(list)
             for fi, f in enumerate(g.faces):
                 for part, t in enumerate(_ztris(f)):
-                    ks = frozenset(g.key(v, skinned) for v in t)
-                    owner[ks] = (fi, t, part) if ks not in owner else None    # a set two faces share: no owner
+                    sets[frozenset(g.key(v, skinned) for v in t)].append((fi, t, part))
+            owner = {ks: e[0] for ks, e in sets.items() if len(e) == 1}
+            shared = {ks: e for ks, e in sets.items() if len(e) > 1}   # a set two faces share: no owner by itself
             for ti, (a, b, c) in enumerate(mesh.tris.tolist()):
                 got = owner.get(frozenset((key(a), key(b), key(c))))
                 if got is not None:
@@ -701,6 +720,30 @@ class MeshMap:
         votes = Counter(int(r) for r in rel if r)
         self.rule = -1 if votes[-1] >= votes[1] else 1          # the mesh's winding rule (THE WINDING RULE: -1)
         self.rule_share = max(votes.values()) / sum(votes.values()) if votes else 0.0
+
+        def by_rule(t: tuple) -> tuple:
+            return (t[0], t[2], t[1]) if self.rule < 0 else t
+        # THE SHARED SETS (a plain mesh): a position set several container triangles share -- THE TWIN LAW's two-sided
+        # pairs (Ark's 438), a repeat -- names no face by itself. Its written triangles name those faces by ORIENTED
+        # cycle (position keys), each face's triangle wound by the mesh's rule: the two multisets must be equal. A
+        # written triangle wound otherwise fails ``shared_winding`` (a twin pair written one way round is one-sided,
+        # drawn twice), and the face it leaves fails as unnamed below
+        if shared:
+            on = defaultdict(list)
+            for ti, (a, b, c) in enumerate(mesh.tris.tolist()):
+                ks = frozenset((key(a), key(b), key(c)))
+                if self.tri_face[ti] < 0 and ks in shared:
+                    on[ks].append((ti, (key(a), key(b), key(c))))
+            for ks, entries in shared.items():
+                want = defaultdict(list)
+                for fi, t, part in entries:
+                    want[_cycle(by_rule(tuple(g.key(v, skinned) for v in t)))].append((fi, part))
+                for ti, kt in on.get(ks, ()):
+                    got = want.get(_cycle(kt))
+                    if got:
+                        self.tri_face[ti], self.tri_part[ti] = got.pop(0)
+                    else:
+                        self.fail["shared_winding"] += 1
         # each face's written winding per Z-order triangle: the written triangle drawing its c0 c1 c2 (``rep``) and,
         # a quad's, its c1 c3 c2 (``rep2``), first by index order -- else the mesh's rule on the face's corners
         rep, rep2 = [None] * len(g.faces), [None] * len(g.faces)
@@ -710,10 +753,10 @@ class MeshMap:
                 slot = rep if self.tri_part[ti] == 0 else rep2
                 if slot[f] is None:
                     slot[f] = tuple(int(x) for x in mesh.tris[ti])
-        self.unnamed_faces = sum(1 for a, b in zip(rep, rep2) if a is None and b is None)
-
-        def by_rule(t: tuple) -> tuple:
-            return (t[0], t[2], t[1]) if self.rule < 0 else t
+        # EVERY container triangle is named by a written triangle of its own (G5c-p reads its winding, G5c-o scores
+        # it): one no written triangle names -- left to the rule on the gate's own corners -- is a failure
+        self.unnamed_faces = sum((a is None) + (len(f) == 4 and b is None) for a, b, f in zip(rep, rep2, g.faces))
+        self.fail["face_unnamed"] += self.unnamed_faces
         zts = [_ztris(tuple(int(x) for x in ws)) for ws in self.vert]
         self.rep = np.array([r if r is not None else by_rule(zt[0]) for r, zt in zip(rep, zts)],
                             np.int64).reshape(-1, 3)
@@ -732,6 +775,12 @@ class MeshMap:
     @property
     def failures(self) -> int:
         return sum(self.fail.values())
+
+
+def _cycle(t: tuple) -> tuple:
+    """A triangle's ORIENTED cycle: its rotation that starts at its least corner (``(b, c, a)`` is ``(a, b, c)``'s,
+    ``(a, c, b)`` is not)."""
+    return min((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1]))
 
 
 def _winding(face_tri, tri) -> int:
@@ -1018,19 +1067,25 @@ class Shot:
         self.front = front
         det = np.linalg.det(self.mats[:, :3, :3])
         self.mirrored = bool((det < 0).any())
+        # the viewer turns a node's faces round where THE MESH NODE's world determinant is negative (glTF's rule): a
+        # one-bone node IS its matrix; a SKINNED node's mirror is in its joints while the mesh node keeps its own
+        # (Blender 5.1: the skinned mesh object's det +1.0 on a bone-mirrored key) -- never a joint's
+        self.flip = (det < 0) if n.joints is None else np.full(
+            len(det), bool(np.linalg.det(pw.W.world(n.index, i, {})[:3, :3]) < 0))
+        flip = self.flip
         self.iscr = self.iz = None
         if crow is not None:
             blocks = PropsWritten.requantise(self.mats)
             pn = np.rint(native(self.local)).astype(np.int64)
             self.iscr, self.iz = GC.gte(crow, blocks, pn, bone)
         # the viewer's front, per face and Z-order triangle: its written triangle counter-clockwise toward the eye,
-        # clockwise where the node's world determinant is negative (glTF's rule)
+        # clockwise where the node's world determinant is negative (glTF's rule; ``flip``)
         V = self.V
 
         def front_of(rep: np.ndarray) -> np.ndarray:
             a, b, c = V[rep[:, 0]], V[rep[:, 1]], V[rep[:, 2]]
             ccw = (np.cross(b - a, c - a) * (eye[None] - a)).sum(1) > 0
-            return ccw ^ (det[bone[rep[:, 0]]] < 0)
+            return ccw ^ flip[bone[rep[:, 0]]]
         self.face_front, self.face_front2 = front_of(mm.rep), front_of(mm.rep2)
         self.f = {}
         for k, (fids, cw) in mm.by_k.items():
@@ -1065,12 +1120,11 @@ class Shot:
                          "wound_off": ~nc & fr & (cross < 0)}
 
     def tri_front(self) -> np.ndarray:
-        """Every WRITTEN triangle's viewer front (index-buffer winding, glTF's determinant rule)."""
+        """Every WRITTEN triangle's viewer front (index-buffer winding, glTF's determinant rule: ``flip``)."""
         t = self.mm.mesh.tris
         V = self.V
         a, b, c = V[t[:, 0]], V[t[:, 1]], V[t[:, 2]]
-        det = np.linalg.det(self.mats[:, :3, :3])
-        return ((np.cross(b - a, c - a) * (self.eye[None] - a)).sum(1) > 0) ^ (det[self.bone[t[:, 0]]] < 0)
+        return ((np.cross(b - a, c - a) * (self.eye[None] - a)).sum(1) > 0) ^ self.flip[self.bone[t[:, 0]]]
 
 
 def _match(pk: Packets, s: Shot, tol: int) -> dict:
@@ -1176,6 +1230,8 @@ class PropGates:
         self.pw = PropsWritten(glb_path, self.W)
         self.geoms = read_geoms(cap.container)
         self.maps = map_meshes(self.pw, self.geoms, cap)
+        #: the GEOMs a REFUSED mesh read as: their draws are no gate's (G5e-c counts them apart, never unsupported)
+        self.refused_geoms = {m.refused_geom for m in self.maps.values() if m.refused}
         self.controls, self.pl = controls, pl
         self.row_of = GC._rows(cap)
         self.prims_of = defaultdict(list)
@@ -1227,7 +1283,7 @@ class PropGates:
         cre = CreatureFaces(W, cap)
         draws_of = defaultdict(list)
         key_rows = {self.row_of[f] for f in pw.frames}
-        ec = {"claims": 0, "found": 0, "off_keys": 0, "unsupported": []}
+        ec = {"claims": 0, "found": 0, "off_keys": 0, "unsupported": [], "refused": 0}
         if pl is not None:
             for d in pl.draws:
                 if d.row in key_rows:
@@ -1376,7 +1432,7 @@ class PropGates:
                "e_c": {"claims": ec["claims"], "found": ec["found"],
                        "rate": ec["found"] / ec["claims"] if ec["claims"] else math.nan,
                        "unsupported": len(ec["unsupported"]), "unsupported_at": ec["unsupported"][:4],
-                       "off_keys": ec["off_keys"]},
+                       "off_keys": ec["off_keys"], "refused": ec["refused"]},
                "seconds": round(time.time() - t0, 1)}
         if self.controls:
             out["ctl"] = {
@@ -1403,6 +1459,9 @@ class PropGates:
         every corner within 1 px, in order."""
         for d in draws:
             fam = pl.families[d.family]
+            if fam.geom in self.refused_geoms:            # a refused mesh's draw: its own consequence, n/a
+                ec["refused"] += 1
+                continue
             fids = np.array(list(d.ties.keys()), np.int64)
             pids = list(d.ties.values())
             ec["claims"] += len(pids)
@@ -2060,20 +2119,26 @@ def blender_payload(pw: PropsWritten, digits: int = 7) -> dict:
 
 
 def verdicts(r: dict, ef: int) -> dict:
-    """Each G5c/G5e part's pass on one gate result (``PropGates.run`` + ``g5c_map`` + ``g5e_c``)."""
+    """Each G5c/G5e part's pass on one gate result (``PropGates.run`` + ``g5c_map`` + ``g5e_c``). Where a written mesh
+    was REFUSED (:func:`mesh_reading`), a part left with NOTHING to score -- every node refused, say -- is that refusal's
+    own consequence, not a failure: it passes VACUOUSLY, and ``view_gates`` calls the effect n/a (exit 2). A part that
+    scored anything is judged as ever, so a failure beside a refused mesh still fails the run (exit 1)."""
     pin = G5C_P_PINS.get(ef)
+    empty = bool(r["map"].get("refused"))                 # nothing to score is the refusal's, never a failure
     return {
         "map": r["map"]["failures"] == 0 and r["map"]["nodes"] > 0,
-        "v": r["v_n"] > 0 and r["v_found"] == r["v_n"],
-        "p": (r["p1"] >= max(G5C_P_MIN_1PX, pin or 0) and r["p2"] >= G5C_P_MIN_2PX
-              and r["div1"] <= G5C_DIVERGENT_MAX and r["div2"] <= G5C_DIVERGENT_MAX
-              and not r["fold"] > G5C_FOLD_MAX),
+        "v": (r["v_n"] > 0 or empty) and r["v_found"] == r["v_n"],
+        "p": (empty and r["stat"].get("cand1", 0) == 0) or (
+            r["p1"] >= max(G5C_P_MIN_1PX, pin or 0) and r["p2"] >= G5C_P_MIN_2PX
+            and r["div1"] <= G5C_DIVERGENT_MAX and r["div2"] <= G5C_DIVERGENT_MAX
+            and not r["fold"] > G5C_FOLD_MAX),
         "k": not (r["k_min"] < G5C_K_MIN),
-        "o": r["o_n"] > 0 and r["o"] >= G5C_O_MIN,
+        "o": (empty and r["o_n"] == 0) or (r["o_n"] > 0 and r["o"] >= G5C_O_MIN),
         # THE MIRROR LAW's own bar: G5c-o on the mirrored node-keys alone (vacuous where none is scored)
         "o_m": r["o_mirrored"][1] == 0 or r["o_mir"] >= G5C_O_MIN,
         "e_p": r["e_deficit"] <= G5E_P_SHARE * max(r["e_matched"], 1) and r["e_key_max"] <= G5E_P_KEY,
-        "e_c": (r["e_c"]["claims"] > 0 and r["e_c"]["rate"] >= G5E_C_MIN and r["e_c"]["unsupported"] == 0),
+        "e_c": ((empty and r["e_c"]["claims"] == 0) or (r["e_c"]["claims"] > 0 and r["e_c"]["rate"] >= G5E_C_MIN))
+               and r["e_c"]["unsupported"] == 0,
     }
 
 

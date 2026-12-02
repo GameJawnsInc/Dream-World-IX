@@ -862,6 +862,116 @@ def test_a_plain_mesh_whose_twin_copies_reach_the_corner_total_is_read_plain_and
     p = dict(ref, ef=999, glb=str(path), export_s=0.0, e_x=audit, e_x_ctl=dict(audit, double=1), e_x_ctl_s=0.0,
              ctl=_p_of_ctl())
     assert VG._r5b(999, p, GP) == (True, True)
+    # only the refusal's OWN consequences are n/a: its draws are set apart from G5e-c (never "unsupported"), the parts
+    # it left with nothing to score pass vacuously -- and any other failure beside it still FAILS the effect (exit 1)
+    assert ref["e_c"]["refused"] == len(pl.draws) > 0 and ref["e_c"]["unsupported"] == 0
+    assert all(ref["verdict"].values()), ref["verdict"]
+    assert VG._r5b(999, dict(p, verdict=dict(p["verdict"], p=False)), GP) == (False, True)
+    assert VG._r5b(999, dict(p, mutations={"reversed_indices": _MR}), GP) == (False, True)   # a mutation not caught
+    assert VG._r5b(999, dict(p, ctl=dict(p["ctl"], wrong=(1, 1))), GP) == (False, True)     # a control that passes
+
+
+def _flip_one_of_each_twin_pair(path, out):
+    """The written file with ONE triangle of each two-sided pair (two written triangles on one position set, wound
+    opposite ways: THE TWIN LAW's) turned round, so both run the same way -- one-sided, drawn twice. -> the count
+    turned."""
+    from ff9mapkit.models import _gltf_io
+    g, b = _gltf_io.read_glb(path)
+    blob = bytearray(b)
+    turned = 0
+    for mesh in g["meshes"]:
+        if not str(mesh.get("name", "")).startswith("ff9_prop_"):
+            continue
+        for prim in mesh["primitives"]:
+            pos = np.round(GP.accessor(g, bytes(blob), prim["attributes"]["POSITION"]), 5)
+            ix = GP.accessor(g, bytes(blob), prim["indices"]).astype(np.int64).reshape(-1, 3)
+            seen = {}
+            for t, tri in enumerate(ix.tolist()):
+                ks = frozenset(tuple(pos[v]) for v in tri)
+                if ks in seen and len(ks) == 3:
+                    ix[t] = ix[t][[0, 2, 1]]
+                    turned += 1
+                seen.setdefault(ks, t)
+            prim["indices"] = GP._add_accessor(g, blob, ix.ravel(), g["accessors"][prim["indices"]]["componentType"],
+                                               "SCALAR")
+    g["buffers"] = [{"byteLength": len(blob)}]
+    _gltf_io.write_glb(g, bytes(blob), out)
+    return turned
+
+
+def test_every_twin_pair_is_named_by_its_oriented_cycle_and_a_one_sided_pair_fails_the_map(tmp_path):
+    """THE SHARED SETS. A twin GEOM's pairs (a face and itself turned round, on ONE position set) name no face by their
+    set: the map names them by ORIENTED cycle, each face's triangle wound by the mesh's rule, so every container
+    triangle is named by a written one of its own -- G5c-p reads its written winding and G5c-o scores it. The pair
+    written ONE way round (one-sided, drawn twice: the R5b review's Ark rewrite, every gate's number unchanged) fails
+    G5c-map: its leftover triangle (``shared_winding``) and the face it leaves unnamed (``face_unnamed``)."""
+    cap = _twin_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    (mm,) = GP.map_meshes(GP.PropsWritten(path), GP.read_geoms(cap.container), cap).values()
+    assert mm.unnamed_faces == 0 and (mm.tri_face >= 0).all() and mm.failures == 0
+    assert r["map"]["unnamed_faces"] == 0 and all(r["verdict"].values()), r["verdict"]
+    bad = tmp_path / "one_sided.glb"
+    assert _flip_one_of_each_twin_pair(path, bad) == 4
+    rb = GP.gate_cast(cap, bad, pl, controls=False)
+    assert rb["map"]["by_kind"].get("shared_winding") == 4 and rb["map"]["by_kind"].get("face_unnamed") == 4
+    assert not rb["verdict"]["map"]
+
+
+def test_an_exploded_triangle_on_another_shards_corners_fails_the_map(exploded, tmp_path):
+    """An EXPLODED mesh's triangle is one face's corner triangle BY INDEX. Written on other faces' corners at the same
+    rest positions (the R5b review's Shiva rewrite: every position test unchanged, the shards tearing as their targets
+    play), it fails G5c-map (``tri_off_corners``), and the face it leaves is unnamed."""
+    from ff9mapkit.models import _gltf_io
+    cap, pl, path, r = exploded
+    assert r["map"]["failures"] == 0 and r["map"]["unnamed_faces"] == 0
+    g, b = _gltf_io.read_glb(path)
+    blob = bytearray(b)
+    (mm,) = [m for m in GP.map_meshes(GP.PropsWritten(path), GP.read_geoms(cap.container), cap).values() if m.exploded]
+    geom = mm.geom
+    prim = g["meshes"][mm.mesh.index]["primitives"][0]
+    pos = np.round(GP.accessor(g, bytes(blob), prim["attributes"]["POSITION"]), 5)
+    assert len(pos) == geom.n_corners
+    ix = GP.accessor(g, bytes(blob), prim["indices"]).astype(np.int64).reshape(-1, 3)
+    moved = 0
+    for t, tri in enumerate(ix.tolist()):
+        alt = [next((w for w in range(len(pos)) if geom.corner_face[w] != geom.corner_face[v]
+                     and (pos[w] == pos[v]).all()), v) for v in tri]
+        if alt != tri:
+            ix[t] = alt
+            moved += 1
+            break
+    assert moved == 1
+    prim["indices"] = GP._add_accessor(g, blob, ix.ravel(), g["accessors"][prim["indices"]]["componentType"], "SCALAR")
+    g["buffers"] = [{"byteLength": len(blob)}]
+    bad = tmp_path / "off_corners.glb"
+    _gltf_io.write_glb(g, bytes(blob), bad)
+    rb = GP.gate_cast(cap, bad, pl, controls=False)
+    assert rb["map"]["by_kind"].get("tri_off_corners") == 1 and rb["map"]["by_kind"].get("face_unnamed", 0) >= 1
+    assert not rb["verdict"]["map"]
+
+
+def test_a_skinned_prop_with_a_mirrored_bone_is_fronted_by_its_mesh_nodes_determinant(tmp_path):
+    """A two-bone prop of culled quads drawn plain, then with bone 0 MIRRORED: the plugin emits only its front faces.
+    The kit keeps the skin on the plain winding (THE MIRROR LAW is one-bone), and the gate fronts a skinned node's
+    faces by its MESH node's world determinant -- never a joint's, as glTF viewers and Blender 5.1 do (the mesh object
+    det +1.0) -- so every face the game drew is a candidate on its packet: G5c-p and G5c-o 100%."""
+    from tests import test_summon_view_props_export as TE
+    w, verts, faces, bones = TE._culled_two_bone_world()
+    mirx = (-4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+    blocks = {1: [(IDENT, (-400, 0, 0)), (IDENT, (500, 120, 0))], 2: [(mirx, (-380, 10, 0)), (IDENT, (520, 120, 0))]}
+    lay = {}
+    for row, blk in blocks.items():
+        scr = P.project(TI.CAMS[row], tuple((*r9, *t) for r9, t in blk), bones, verts)
+        drawn = [i for i, (_k, v, _nc) in enumerate(faces) if P._cross([scr[c] for c in v]) > 0]
+        lay[row] = [{"gap": PS.SEPARATOR}, {"block": blk, "at": 0, "slots": [(4, 0)]},
+                    {"packets": w.packets(0, row=row, block=blk, bones=bones, only=drawn)}]
+    cap = w.cast(lay)
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    assert [len(d.block) for d in pl.draws] == [2, 2] and r["mir_node_keys"] == 1
+    assert r["p1"] == 1.0 and r["o"] == 1.0 and r["o_mirrored"][0] == r["o_mirrored"][1] > 0
+    assert all(r["verdict"].values()), r["verdict"]
 
 
 def test_a_plain_meshs_twin_copies_move_with_the_vertices_they_copy_in_its_morph_targets(tmp_path):

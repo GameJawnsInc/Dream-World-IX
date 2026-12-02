@@ -534,7 +534,8 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
           f" -> {p['glb']}")
     print(f"   G5c-map  {m['meshes']} meshes / {m['nodes']} nodes ({m['exploded']} exploded, {m['targets']} morph targets):"
           f" {m['failures']} failures {m['by_kind'] if m['failures'] else ''}; winding rule share min "
-          f"{m['rule_share_min']:.4f}, {m['unnamed_faces']} faces no triangle names alone  {'PASS' if v['map'] else 'FAIL'}")
+          f"{m['rule_share_min']:.4f}, {m['unnamed_faces']} container triangles no written one names (each a "
+          f"failure)  {'PASS' if v['map'] else 'FAIL'}")
     print(f"   G5c-v    {p['v_found']}/{p['v_n']} node-keys on a raw gap window, worst {_pc(p['v_worst'])} of the posed"
           f" span (need <= {_pc(GP.G5C_V_TOL)}) at {p['v_worst_at']}  {'PASS' if v['v'] else 'FAIL'}")
     vs_f, vs_n = c["v_stale"]
@@ -654,10 +655,14 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
         ok &= caught
         print(f"   mutation {kind:18s} fails {','.join(mr['failed']) or 'NOTHING'} -- {why}  {says(caught)}")
     if m.get("refused"):
-        # a mesh no gate could read leaves the effect unjudged: n/a (exit 2), never a pass -- nor a failure the
-        # gates' own numbers report without the refused node (its draws re-found by no written node, say)
-        print(f"   R5b  n/a -- {len(m['refused'])} written mesh(es) refused as ambiguous")
-        return True, True
+        # a mesh no gate could read leaves the effect unjudged: n/a (exit 2), never a pass. Only the refusal's OWN
+        # consequences are excused -- its draws (G5e-c sets them apart) and the parts it left with nothing to score
+        # (gate_props.verdicts) -- so any other failure, a control that passes or a mutation not caught, still fails
+        # the run (exit 1): it is no missing input
+        print(f"   R5b  n/a -- {len(m['refused'])} written mesh(es) refused as ambiguous"
+              f" ({p['e_c'].get('refused', 0)} of their draws set apart from G5e-c)"
+              + ("" if ok else "; and a gate, control or mutation FAILED beside them"))
+        return ok, True
     return ok, na
 
 
@@ -730,9 +735,12 @@ def _g5_blender(ef: int, p: dict, cap, GP, *, glb=None, work=None) -> dict:
 
 
 def _no_creature_ok(c: dict, bl: dict) -> bool:
-    """A cast that writes no creature, from a capture holding none: Blender made no armature and no creature mesh."""
-    return (not bl.get("capture_creature") and c["vertices"] == 0 and c["unmatched"] == 0 and not c.get("armatures")
-            and not c.get("meshes"))
+    """A cast that writes no creature, from a capture holding none: Blender made no armature and no MESH object but
+    the props' -- both read from Blender's scene (``blender_cast_check``: ``armatures``, ``other_meshes``; a report
+    without the latter is no proof). The payload-driven counts (``vertices``, ``meshes``) walk a camera-only
+    payload's empty mesh list, so they could not fail here and are not read."""
+    return (not bl.get("capture_creature") and not c.get("armatures") and c.get("other_meshes") == []
+            and c.get("armature") is None)
 
 
 def _blender_parts(bl: dict) -> dict:
@@ -952,6 +960,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
                           f"tried here")
             p = GP.props_one(ef, r["path"], r["cap"], mutations=kinds)
             good_b, na = _r5b(ef, p, GP)
+            p["na"] = na                                          # an effect left n/a is never a PASS row
             if blender and "missing" not in p:
                 good_bl, p["blender"] = _g5_blender_print(ef, _g5_blender(ef, p, r["cap"], GP), GP)
                 good_b &= good_bl
@@ -993,7 +1002,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
         import json
         GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
         (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
-            {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows} | {"blender_control": bl_ctl},
+            {f"ef{ef:03d}": dict(p, passed=good_b and not p.get("na")) for ef, p, good_b in rows}
+            | {"blender_control": bl_ctl},
             default=str, indent=1), encoding="utf-8")
         print("G5 R5b summary  (G5c-p 1px/2px, divergent, fold split, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p "
               "deficit/key, G5e-c, nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
@@ -1007,7 +1017,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
                   f"o {_pc(p['o'])}  mir {p['o_mirrored'][0]}/{p['o_mirrored'][1]}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
                   f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
                   f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "
-                  + (_blender_summary(p["blender"]) if "blender" in p else "") + f"{'PASS' if good_b else 'FAIL'}")
+                  + (_blender_summary(p["blender"]) if "blender" in p else "")
+                  + ("FAIL" if not good_b else "n/a" if p.get("na") else "PASS"))
     verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
     print(f"G5 {verdict} in {time.time() - t_all:.0f}s")
     return 0 if ok and not missing else 1 if not ok else 2

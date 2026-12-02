@@ -46,10 +46,11 @@
 >
 > - **View a stock summon's cast in Blender (`summon-view`)** — view only, never a source for a mod.
 >   Plays a stock summon through your own game's effect plugin, outside the game, and writes a `.glb`
->   that Blender plays as the cast: the game's own battle camera on every frame, and the summoned
->   creature, textured and skinned, wherever the plugin drew it. Its left-right handedness is
->   confirmed against the game; the effect's props and particles, the battle background and the
->   party are not in it yet. From the command line or the Workspace's Summons tab. See
+>   that Blender plays as the cast: the game's own battle camera on every frame, the summoned
+>   creature, textured and skinned, wherever the plugin drew it, and the effect's props, each placed
+>   where the plugin drew it (grey placeholders for now; `--no-props` leaves them out). Its left-right
+>   handedness is confirmed against the game; the props' textures, the particles, the battle
+>   background and the party are not in it yet. From the command line or the Workspace's Summons tab. See
 >   [View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
 >
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
@@ -335,6 +336,10 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
   - A draw the plugin makes **mirrored** (a negative scale: Ramuh 2, Ark 13) goes on an object of its own
     whose mesh is named `_mirrored` and wound the other way, so it shows the faces the game draws rather
     than their backs. A draw flattened on one axis (Bahamut's rings) keeps its zero scale.
+  - A prop drawn on several bones (none of the nine measured casts has one) imports as an armature named
+    for its track, with its mesh under it; a mirrored bone needs no separate object there. Its armature
+    keeps a scale of 1 when the animation is not playing (Blender's importer cannot build an armature at
+    scale 0), so a viewer that does not play the cast shows it at its first draw.
   - Faces the plugin culls when they face away are single-sided (material `ff9_prop_cull`); faces it never
     culls are double-sided (`ff9_prop_nocull`). Both are grey placeholders until the textures rung.
   - A surface the game builds from two single-sided faces back to back on the same corners is written on
@@ -343,7 +348,8 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
   - **How much is placed:** on the nine casts measured, the kit identifies 74-100% of the prop draws that
     emitted polygons (Bahamut 98%, Shiva 96%, Ark 91%, Ramuh 89%, Leviathan 80%, Odin 74%). Of the
     placed props' faces a viewer shows, 98.5% or more land on the game's own pixels within 1 px. Ramuh's
-    disc is not placed.
+    disc is placed on only 4 frames: 24 more draws whose best match is the disc are not identified (the
+    `.view.json` counts them).
   - **The `.view.json`** gains a `props` block (Import Cast checks it): each prop object's model, the
     draws it shows, its effect slots and whether it is mirrored or exploded; counts of how the draws were
     placed; and **disclosures**, plain sentences about this cast (draws not identified and their

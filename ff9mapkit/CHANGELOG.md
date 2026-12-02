@@ -11,8 +11,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   Blender they hang under `ff9_cast_props`, one object per prop track (`ff9_prop_<geom>_<k>`), scaled to 0
   on the frames it is not drawn. On the nine casts measured, 74-100% of the prop draws that emitted
   polygons are identified (Bahamut 98%, Ark 91%), and 98.5% or more of the faces a viewer shows land on
-  the game's own pixels within 1 px (`studies/summon-viewing-export/view_gates.py g5`; imported and checked
-  in Blender 5.1 on Shiva, Bahamut and Ark).
+  the game's own pixels within 1 px (`studies/summon-viewing-export/view_gates.py g5`; each of the nine
+  imported and checked in Blender 5.1).
 - They are grey placeholders until the textures rung: faces the plugin culls single-sided, the rest
   double-sided. Shiva's shards are shape keys. A mirrored draw gets an object of its own, wound the other
   way, so it shows the faces the game draws. A surface built from two faces back to back is written on
@@ -26,8 +26,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - In a viewer that hides back faces, a culled four-cornered face folded along its diagonal, or seen
   edge-on, can show its second triangle where the game drew nothing (Odin: 75 faces). It is disclosed;
   no single mesh can follow the plugin's per-face decision.
-- Blender add-on **0.9.35**: *Import Cast* checks the new `props` block; the props themselves import as
-  ordinary glTF objects.
+- A prop the effect draws on several bones (none of the nine) imports as an armature with its mesh, on the
+  plain winding even where a bone is mirrored; it keeps a scale of 1 while the animation is not playing,
+  since Blender's importer cannot build an armature at scale 0 (proven on synthetic casts only).
+- Blender add-on **0.9.35**: *Import Cast* checks the new `props` block; the props themselves need no add-on
+  code, Blender's own glTF import brings them in.
 
 ### Fixed — Workspace: a job whose program cannot start no longer leaves every tab busy
 - When a job's program could not even start (missing, not executable, or an interpreter that vanished
