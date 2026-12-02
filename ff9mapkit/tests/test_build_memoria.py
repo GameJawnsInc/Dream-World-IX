@@ -1,14 +1,13 @@
-"""``tools/build_memoria.py`` -- the enforcement call site for the engine build's four laws.
+"""``tools/build_memoria.py`` -- the enforcement call site for the engine build's laws.
 
-The build AUTO-DEPLOYS over the live install (csproj AfterBuild), and until Lane H (2026-08-24)
-its safety was four PROCEDURAL rules with no call site: snapshot first, dash-style switches (MSYS
-mangles ``/t:``), the SolutionDir trailing backslash, and a by-hand post-deploy sha comparison.
-These tests pin that the wrapper (a) refuses to build without the full pre-build backup,
-(b) assembles the exact mandated msbuild invocation as a LIST (no shell => no MSYS class),
-(c) refuses --no-deploy unless every Deploy task in the ProjectReference closure honors it (s45
-gated only Assembly-CSharp; the sibling Memoria.Prime + UnityEngine.UI deployed on every
-"compile-check" until s91), then sha-compares every live DLL + .mdb around the build and exits 4
-on any drift, and (d) verifies the deploy landed on BOTH arches, flagging a mixed/partial deploy.
+Written for Memoria v2026.11.09: the engine project's build copies NOTHING into the game any more (upstream removed
+the per-project AfterBuild Deploy), and what upstream kept is a solution-level deploy of the whole Output tree that
+only ``CI=true`` switches off. So these tests pin that the wrapper (a) refuses to build without the full pre-build
+backup, (b) assembles the exact mandated msbuild invocation as a LIST, always with ``-p:CI=true`` (no shell => no
+MSYS class), (c) refuses to build AT ALL when any project in the reference closure carries a Deploy that CI does not
+switch off, in either mode, (d) does the deploy ITSELF, all or nothing, and never across engine generations, (e)
+under --no-deploy sha-compares every live DLL + .mdb around the build and exits 4 on any drift, and (f) verifies the
+deploy landed on BOTH arches.
 
 Every fixture install is built under tmp_path; the fake runner never touches msbuild or the game.
 """
@@ -16,6 +15,7 @@ Every fixture install is built under tmp_path; the fake runner never touches msb
 import importlib.util
 import os
 import pathlib
+import stat
 import types
 
 import pytest
@@ -28,7 +28,7 @@ _spec.loader.exec_module(bm)
 
 # ---------------------------------------------------------------- fixtures
 
-_GATE = "Condition=\"'$(DWIXNoDeploy)' != 'true'\""
+_GATE = "Condition=\"'$(CI)' != 'true'\""
 _SIBLINGS = ["Memoria.Prime", "Memoria.XInputDotNetPure", "UnityEngine.UI"]
 
 
@@ -45,14 +45,15 @@ def _csproj(path, *, gated, refs=(), deploy=True):
         f"<ItemGroup>{items}</ItemGroup>{target}</Project>").encode())
 
 
-def _clone(tmp_path, *, dwix=True, siblings=True):
-    """A fake Memoria clone: Assembly-CSharp.csproj (s45 gate: `dwix`) referencing the sibling
-    projects (s91 gate: `siblings`) the real build compiles -- and deploys -- first, + Output DLLs."""
+def _clone(tmp_path, *, dwix=True, siblings=True, deploy=True):
+    """A fake Memoria clone: Assembly-CSharp.csproj referencing the sibling projects the real build compiles first,
+    + Output DLLs. ``deploy=False`` is the v2026.11.09 shape (no Deploy task anywhere in the closure); with a Deploy,
+    ``dwix`` / ``siblings`` say whether the root's / the siblings' is gated on CI."""
     clone = tmp_path / "Memoria"
-    _csproj(clone / "Assembly-CSharp" / "Assembly-CSharp.csproj", gated=dwix,
+    _csproj(clone / "Assembly-CSharp" / "Assembly-CSharp.csproj", gated=dwix, deploy=deploy,
             refs=[f"..\\{s}\\{s}.csproj" for s in _SIBLINGS])
     for s in _SIBLINGS:
-        _csproj(clone / s / f"{s}.csproj", gated=siblings, deploy=(s != "Memoria.XInputDotNetPure"))
+        _csproj(clone / s / f"{s}.csproj", gated=siblings, deploy=(deploy and s != "Memoria.XInputDotNetPure"))
     out = clone / "Output"
     out.mkdir()
     for dll in bm.DLLS:
@@ -114,13 +115,18 @@ def _wire(monkeypatch, tmp_path, runner, *, live=True):
 
 def test_msbuild_args_are_the_mandated_recipe_as_a_list():
     args = bm.msbuild_args(r"C:\mb\MSBuild.exe", r"C:\c\A.csproj", r"C:\gd\FFIX\Memoria")
-    assert args == [r"C:\mb\MSBuild.exe", r"C:\c\A.csproj", "-t:Build",
-                    "-p:Configuration=Release", "-p:SolutionDir=C:\\gd\\FFIX\\Memoria\\", "-m"]
+    assert args == [r"C:\mb\MSBuild.exe", r"C:\c\A.csproj", "-restore", "-t:Build",
+                    "-p:Configuration=Release", "-p:SolutionDir=C:\\gd\\FFIX\\Memoria\\", "-p:CI=true", "-m",
+                    "-nr:false", "-p:UseSharedCompilation=false"]
     # dash-style throughout -- a list-args subprocess also sidesteps MSYS /t: mangling entirely
     assert not any(a.startswith("/") for a in args[2:])
     # the trailing backslash is load-bearing and normalized whatever the caller passed
-    assert bm.msbuild_args("m", "c", "C:\\clone\\")[4] == "-p:SolutionDir=C:\\clone\\"
-    assert bm.msbuild_args("m", "c", "C:\\clone", no_deploy=True)[-1] == "-p:DWIXNoDeploy=true"
+    assert bm.msbuild_args("m", "c", "C:\\clone\\")[5] == "-p:SolutionDir=C:\\clone\\"
+    # the deploy off-switch is not optional: there is no way to ask for an invocation without it
+    assert "-p:CI=true" in bm.msbuild_args("m", "c", "C:\\clone")
+    env = bm.build_env({"PATH": "X"})
+    assert env["CI"] == "true" and env["MSBUILDFAILONDRIVEENUMERATINGWILDCARD"] == "1"
+    assert env["PATH"].endswith("X") and bm.DOTNET_DIR in env["PATH"] and bm.VS_INSTALLER_DIR in env["PATH"]
 
 
 def test_no_deploy_supported_reads_the_csproj_condition(tmp_path):
@@ -193,14 +199,18 @@ def test_an_argv_without_the_program_name_is_refused(tmp_path, capsys, monkeypat
     assert list(pathlib.Path(bkp).iterdir()) == []             # and no deploy-path backup taken
 
 
-def test_no_deploy_refused_when_the_csproj_cannot_honor_it(tmp_path, capsys, monkeypatch):
+def test_a_build_that_would_deploy_by_itself_is_refused_in_both_modes(tmp_path, capsys, monkeypatch):
+    """On this base a Deploy the CI switch does not reach copies the WHOLE Output tree over the install, so the
+    refusal no longer belongs to --no-deploy alone: nothing is built, and no backup is spent on it."""
     runner = _Runner()
-    _wire(monkeypatch, tmp_path, runner)
+    _, bkp, _ = _wire(monkeypatch, tmp_path, runner)
     plain = _clone(tmp_path / "plain", dwix=False)             # csproj WITHOUT the condition
-    rc = bm.main(["build_memoria.py", "--clone", str(plain), "--no-deploy"])
-    assert rc == 2
-    assert "--no-deploy REFUSED" in capsys.readouterr().out
+    for extra in (["--no-deploy"], []):
+        rc = bm.main(["build_memoria.py", "--clone", str(plain), *extra])
+        assert rc == 2
+        assert "REFUSED: the build reaches a Deploy task" in capsys.readouterr().out
     assert runner.msbuild_calls() == []
+    assert list(pathlib.Path(bkp).iterdir()) == []
 
 
 def test_no_deploy_refused_when_a_sibling_deploy_is_ungated(tmp_path, capsys, monkeypatch):
@@ -214,10 +224,10 @@ def test_no_deploy_refused_when_a_sibling_deploy_is_ungated(tmp_path, capsys, mo
     rc = bm.main(["build_memoria.py", "--clone", str(pre_s91), "--no-deploy"])
     out = capsys.readouterr().out
     assert rc == 2 and runner.msbuild_calls() == []
-    assert "--no-deploy REFUSED" in out
+    assert "REFUSED: the build reaches a Deploy task" in out
     assert "ungated  Memoria.Prime/Memoria.Prime.csproj: AfterBuild" in out
     assert "ungated  UnityEngine.UI/UnityEngine.UI.csproj: AfterBuild" in out
-    assert "Assembly-CSharp.csproj" not in out.split("REFUSED", 1)[1].split("Apply", 1)[0]  # s45's is fine
+    assert "Assembly-CSharp.csproj" not in out.split("REFUSED", 1)[1].split("Nothing built", 1)[0]  # the root's is gated
 
 
 def test_gate_audit_walks_the_reference_closure(tmp_path):
@@ -232,10 +242,14 @@ def test_gate_audit_walks_the_reference_closure(tmp_path):
     _, _, problems = bm.deploy_gate_audit(str(csproj))
     assert [p for p in problems if p.startswith("UnityEngine.UI/UnityEngine.UI.csproj: unreadable")]
     assert not bm.no_deploy_supported(str(csproj))
-    # a parse that finds NO Deploy at all cannot promise anything (the check must be able to fail)
+    # NO Deploy anywhere is the v2026.11.09 engine project's real shape: the build copies nothing, which is fine
+    # (the wrapper does the copying). The check can still fail: the ungated and unreadable cases above and below.
     bare = tmp_path / "bare" / "A" / "A.csproj"
     _csproj(bare, gated=True, deploy=False)
-    assert bm.deploy_gate_audit(str(bare))[2] and not bm.no_deploy_supported(str(bare))
+    assert bm.deploy_gate_audit(str(bare)) == ([], [], []) and bm.no_deploy_supported(str(bare))
+    loose = tmp_path / "loose" / "A" / "A.csproj"
+    _csproj(loose, gated=False)
+    assert bm.deploy_gate_audit(str(loose))[1] == ["A/A.csproj: AfterBuild"] and not bm.no_deploy_supported(str(loose))
     # the gate may sit on the Deploy element itself instead of its Target
     own = tmp_path / "own" / "A" / "A.csproj"
     own.parent.mkdir(parents=True)
@@ -249,7 +263,7 @@ def test_no_deploy_builds_without_backup_and_passes_the_property(tmp_path, capsy
     rc = bm.main(["build_memoria.py", "--clone", str(clone), "--no-deploy"])
     assert rc == 0
     (call,) = runner.msbuild_calls()
-    assert call[-1] == "-p:DWIXNoDeploy=true"
+    assert "-p:CI=true" in call and "-p:DWIXNoDeploy=true" not in call
     out = capsys.readouterr().out
     n = len(bm.DLLS) * 2 * len(bm.ARCHES)                      # each DLL + its .mdb, every arch
     assert f"NOTHING deployed -- verified: all {n} live engine files" in out
@@ -303,30 +317,37 @@ def test_no_deploy_tripwire_also_runs_when_the_build_fails(tmp_path, capsys, mon
     assert "DEPLOYED ANYWAY" in out and "build FAILED" in out
 
 
-def test_s91_gates_exactly_the_two_sibling_afterbuild_targets():
-    """Pin the capture: s91 changes one line in each sibling csproj -- its AfterBuild gains the
-    s45 condition -- and nothing else."""
-    patch = (REPO / "memoria-patches" / "s91-sibling-afterbuild-nodeploy.patch").read_bytes().decode("utf-8")
-    heads = [ln[6:] for ln in patch.splitlines() if ln.startswith("+++ b/")]
-    assert heads == ["Memoria.Prime/Memoria.Prime.csproj", "UnityEngine.UI/UnityEngine.UI.csproj"]
-    minus = [ln for ln in patch.splitlines() if ln.startswith("-") and not ln.startswith("---")]
-    plus = [ln for ln in patch.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
-    assert [m.strip() for m in minus] == ['-  <Target Name="AfterBuild">'] * 2
-    assert len(plus) == 2 and all(bm.NO_DEPLOY_GATE.search(p) and 'Target Name="AfterBuild"' in p for p in plus)
-    assert "\r\n" in patch                                     # CRLF kept, like the csprojs
+def test_the_stack_no_longer_carries_a_per_project_deploy_gate():
+    """Memoria v2026.11.09 removed the per-project AfterBuild Deploy that s45 and s91 gated. s91 is retired (it is
+    empty on that base) and no patch mentions the old lever: a wrapper or a doc that still asks for it is stale."""
+    patches = REPO / "memoria-patches"
+    assert not list(patches.glob("s91-*.patch"))
+    assert [p.name for p in patches.glob("s*.patch") if b"DWIXNoDeploy" in p.read_bytes()] == []
 
 
-def test_the_shared_clone_gates_every_deploy_it_builds():
-    """The real clone (when present) must carry s45 + s91: a clone without them makes every
-    `build_memoria.py --no-deploy` refuse, and every raw -p:DWIXNoDeploy=true build deploy."""
+def test_the_shared_clone_cannot_deploy_by_itself():
+    """The real clone (when present, and once it is on this base) must hold no Deploy that CI=true leaves on."""
     csproj = pathlib.Path(bm.DEFAULT_CLONE) / "Assembly-CSharp" / "Assembly-CSharp.csproj"
     if not csproj.is_file():
         pytest.skip(f"no Memoria clone at {bm.DEFAULT_CLONE}")
-    gated, ungated, problems = bm.deploy_gate_audit(str(csproj))
+    if "DWIXNoDeploy" in csproj.read_text(encoding="utf-8-sig", errors="replace"):
+        pytest.skip(f"the clone at {bm.DEFAULT_CLONE} is still on the old base (it carries the s45 lever)")
+    _gated, ungated, problems = bm.deploy_gate_audit(str(csproj))
     assert ungated == [] and problems == []
-    assert {g.split(":")[0] for g in gated} >= {"Assembly-CSharp/Assembly-CSharp.csproj",
-                                                "Memoria.Prime/Memoria.Prime.csproj",
-                                                "UnityEngine.UI/UnityEngine.UI.csproj"}
+
+
+def test_a_missing_sdk_resolver_refuses_before_msbuild_runs(tmp_path, capsys, monkeypatch):
+    """Build Tools without Microsoft.NetCore.Component.SDK: an SDK-style project half-loads and the build hangs."""
+    runner = _Runner()
+    clone, _, _ = _wire(monkeypatch, tmp_path, runner)
+    resolvers = pathlib.Path(bm.DEFAULT_MSBUILD).parent / "SdkResolvers"
+    (resolvers / "Microsoft.Build.NuGetSdkResolver").mkdir(parents=True)
+    assert bm.sdk_resolver_missing(bm.DEFAULT_MSBUILD) == str(resolvers)
+    rc = bm.main(["build_memoria.py", "--clone", str(clone), "--no-deploy"])
+    assert rc == 2 and runner.msbuild_calls() == []
+    assert "no .NET SDK resolver" in capsys.readouterr().out
+    (resolvers / "Microsoft.DotNet.MSBuildSdkResolver").mkdir()
+    assert bm.sdk_resolver_missing(bm.DEFAULT_MSBUILD) is None
 
 
 # ---------------------------------------------------------------- deploy verification
@@ -344,34 +365,65 @@ def test_verify_deploy_classifies_ok_mismatch_absent(tmp_path):
     assert all("[x86]" in lbl for lbl in absent if "[x86]" in lbl)     # empty x86 arch all absent
 
 
-def test_a_mixed_deploy_is_loud_and_nonzero(tmp_path, capsys, monkeypatch):
-    """The realistic partial-deploy: FF9 running locks the loaded arch mid-copy. The build 'worked'
-    (rc 0 here) but one live copy differs from Output -- the wrapper must not call that success."""
+def test_a_blocked_destination_copies_nothing_at_all(tmp_path, capsys, monkeypatch):
+    """FF9 running maps the DLLs of the arch it runs. The deploy is the wrapper's own step now, and it is ALL OR
+    NOTHING: every destination is probed before the first copy, so one locked file leaves the install untouched
+    instead of mixed."""
     runner = _Runner()
     clone, _, managed = _wire(monkeypatch, tmp_path, runner)
-    for arch, mgd in managed.items():
-        for dll in bm.DLLS:
-            (pathlib.Path(mgd) / dll).write_bytes(b"BUILT-" + dll.encode())
-    (pathlib.Path(managed["x64"]) / bm.DLLS[0]).write_bytes(b"OLD")    # one target kept the old build
-    rc = bm.main(["build_memoria.py", "--clone", str(clone)])
+    locked = pathlib.Path(managed["x64"]) / bm.DLLS[1]
+    before = {(arch, dll): (pathlib.Path(mgd) / dll).read_bytes() for arch, mgd in managed.items() for dll in bm.DLLS}
+    locked.chmod(stat.S_IREAD)
+    try:
+        rc = bm.main(["build_memoria.py", "--clone", str(clone)])
+    finally:
+        locked.chmod(stat.S_IWRITE | stat.S_IREAD)
     out = capsys.readouterr().out
     assert rc == 3
-    assert "MISMATCH" in out and "MIXED" in out
-    assert "restore_memoria_dll.py" in out                     # the way back is printed
+    assert "NOTHING was copied" in out and f"BLOCKED  {bm.DLLS[1]} [x64]" in out
+    assert {(arch, dll): (pathlib.Path(mgd) / dll).read_bytes()
+            for arch, mgd in managed.items() for dll in bm.DLLS} == before
+    assert "restore_memoria_dll.py" in out                     # the snapshot it took is named
 
 
-def test_the_green_path_backs_up_builds_verifies_and_prints_the_restore_line(tmp_path, capsys, monkeypatch):
+def test_a_dll_only_deploy_never_crosses_engine_generations(tmp_path, capsys, monkeypatch):
+    """This tool copies three DLLs. Over an install still on the OLD base that leaves old tables, scripts and
+    plugins behind a new engine: refused, nothing copied."""
+    runner = _Runner()
+    clone, _, managed = _wire(monkeypatch, tmp_path, runner)
+    (clone / "Output" / bm.DLLS[0]).write_bytes(b"BUILT-" + bm.GENERATION_MARK)     # a v2026.11.09 build
+    assert bm.generation(str(clone / "Output" / bm.DLLS[0])) == "new"
+    assert bm.generation(str(pathlib.Path(managed["x64"]) / bm.DLLS[0])) == "old"
+    rc = bm.main(["build_memoria.py", "--clone", str(clone)])
+    out = capsys.readouterr().out
+    assert rc == 3 and "GENERATION" in out and "NOTHING was copied" in out
+    assert all((pathlib.Path(mgd) / dll).read_bytes() == b"LIVE-" + dll.encode()
+               for mgd in managed.values() for dll in bm.DLLS)
+
+
+def test_the_green_path_backs_up_builds_deploys_verifies_and_prints_the_restore_line(tmp_path, capsys, monkeypatch):
     runner = _Runner()
     clone, bkp, managed = _wire(monkeypatch, tmp_path, runner)
-    for arch, mgd in managed.items():                          # live == Output -> verification green
-        for dll in bm.DLLS:
-            (pathlib.Path(mgd) / dll).write_bytes(b"BUILT-" + dll.encode())
     rc = bm.main(["build_memoria.py", "--clone", str(clone), "--label", "pre-s81"])
     out = capsys.readouterr().out
     assert rc == 0
     snaps = list(pathlib.Path(bkp).iterdir())
     assert len(snaps) == len(bm.DLLS) * len(bm.ARCHES)         # the full 3x2 snapshot exists
     assert all(".pre-s81." in p.name for p in snaps)
+    assert all(p.read_bytes().startswith(b"LIVE-") for p in snaps)     # ...and it holds the PRE-build bytes
     assert len(runner.msbuild_calls()) == 1
+    for mgd in managed.values():                               # the wrapper itself copied the build in
+        for dll in bm.DLLS:
+            assert (pathlib.Path(mgd) / dll).read_bytes() == b"BUILT-" + dll.encode()
     assert "built + deployed + verified" in out and "RELAUNCH" in out
     assert "restore_memoria_dll.py" in out
+
+
+def test_the_new_base_shape_with_no_deploy_task_anywhere_builds_and_deploys(tmp_path, capsys, monkeypatch):
+    runner = _Runner()
+    _, _, managed = _wire(monkeypatch, tmp_path, runner)
+    clone = _clone(tmp_path / "v2026", deploy=False)
+    assert bm.deploy_gate_audit(str(clone / "Assembly-CSharp" / "Assembly-CSharp.csproj")) == ([], [], [])
+    rc = bm.main(["build_memoria.py", "--clone", str(clone)])
+    assert rc == 0 and "built + deployed + verified" in capsys.readouterr().out
+    assert (pathlib.Path(managed["x86"]) / bm.DLLS[2]).read_bytes() == b"BUILT-" + bm.DLLS[2].encode()
