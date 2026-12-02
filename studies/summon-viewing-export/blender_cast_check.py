@@ -336,6 +336,13 @@ def check_props(pj):
                 vals = np.empty(len(kb), np.float32)
                 kb.foreach_get("value", vals)
                 sw.weights(name, f, vals[1:].tolist(), nd["target"][i])
+            elif nd.get("fold_runs") is not None:          # R5c S9: a FOLD node's written weights, value for value
+                kb = o.data.shape_keys.key_blocks if o.data.shape_keys is not None else []
+                vals = np.empty(len(kb), np.float32)
+                if len(kb):
+                    kb.foreach_get("value", vals)
+                want = next(w for k, w in reversed(nd["fold_runs"]) if k <= i)
+                sw.fold_weights(name, f, vals[1:].tolist(), want)
         for name, o, s in at.get(i, ()):
             ev = o.evaluated_get(dg)
             me = ev.to_mesh()
@@ -593,6 +600,27 @@ def check_look(lp):
             fcs = [fc for fc in own_curves(bpy.data.objects[t]) if fc.data_path == BL.FADE_PATH]
             evals[t] = [[f, float(fcs[0].evaluate(f)) if len(fcs) == 1 else None] for f, _p in rr]
     rep["fade"] = BL.fade_tally(rows, runs, evals)
+    # ---- [S9] the fold: each written fold node's shape keys, their own curves' keys (frame, value, interpolation)
+    fold = lp.get("fold") or {}
+    frows = {}
+    for node, spec in fold.items():
+        bn = castplan.find_named(names, node)
+        o = every.get(bn) if bn else None
+        if o is None or o.type != "MESH":
+            frows[node] = None
+            continue
+        sk = o.data.shape_keys
+        blocks = {kb.name for kb in sk.key_blocks} if sk is not None else set()
+        curves = {fc.data_path: fc for fc in own_curves(sk)} if sk is not None else {}
+        got = {}
+        for t in spec["targets"]:
+            fc = curves.get(BL.FOLD_PATH % t)
+            got[t] = {"block": t in blocks,
+                      "keys": [[float(kp.co[0]), float(kp.co[1]), kp.interpolation] for kp in fc.keyframe_points]
+                      if fc is not None else None}
+        frows[node] = {"targets": got, "stray": sorted(b for b in blocks if b.startswith(BL.FOLD_PREFIX)
+                                                       and b not in spec["targets"])}
+    rep["fold"] = BL.fold_tally(frows, fold)
     rep["seconds"] = round(time.time() - t0, 1)
     return rep
 

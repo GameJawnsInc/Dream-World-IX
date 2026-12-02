@@ -5,7 +5,7 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
-### Added — `summon-view`: the props wear the game's textures, colours and fades
+### Added — `summon-view`: the props wear the game's textures, colours and fades, and fold as the game draws them
 - The cast's props are now **textured** by default: each face wears the texture page, uv and colour the game
   drew it with most often, decoded from the capture's own VRAM, and Blender add-on **0.9.36**'s *Import Cast*
   rebuilds its material the way Memoria blends it (alpha-cut opaque, additive, subtractive). Faces the game
@@ -20,6 +20,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   elsewhere; each cast's `props` disclosures give its own figure). A plain glTF viewer shows the unfaded
   colour.
 - The look line after an export now names the fade's keys.
+- **The fold.** The game culls a four-cornered prop face on its first triangle and then draws the second whatever
+  way it faces, so where a face folds on screen a viewer that culls each triangle showed half a face the game did not
+  draw, or hid half of one it did. Now such a face's second triangle is written two-sided on a shape key of its own
+  (`fold_q<face>`), collapsed on the frames the game did not draw the face: 470 faces on `ef251`'s prop meshes,
+  330 on Ark's, 7-33 on five other casts. A prop whose mesh also morphs keeps the old per-triangle culling (none
+  on the nine), as do the frames the game drew while the face's first triangle is turned away (1,390 on `ef251`,
+  263 on Ark); each cast's disclosures count them. The look line names the fold's shape keys.
 - Add-on 0.9.35 refuses a textured cast with "re-export the cast": update the add-on instead.
 
 ### Added — `summon-view`: the effect's props join the cast

@@ -9,6 +9,13 @@ images decoded by this file's own Memoria decoder, never the gate's. Every gate 
 cast, fails on R5b's grey cast, and each must-fail control fails; the CI-ONLY parts (``gate_look.CI_ONLY``) run here
 on worlds that give them a population; and the gate's mutants -- copies of ``gate_look.py`` with one rule broken --
 each turn their part red. Run apart from the kit's summon tests (they share SCRATCH stagings).
+
+R5c S9, THE FOLD: the kit's own FOLD WORLD (``tests/test_summon_view_look``: a culled bowtie quad the plugin draws
+where its first triangle is front and culls where it turns away) written by the KIT (``look.plan`` -> ``props.attach``:
+the writer under test is the kit's, as G5h reads it in ``view_gates g5``) -- gate_props' FOLD READING reads its fold
+target (0 map failures, the fold split empty), G5h passes and each of its controls fails, the reading's own controls
+(the fold triangle single-sided, the target landing elsewhere, the reading switched off) fail G5c-map, and the G5h
+mutants turn it red.
 """
 from __future__ import annotations
 
@@ -50,6 +57,8 @@ _STUDY = Path(__file__).resolve().parent
 sys.path.insert(0, str(_STUDY))
 import gate_look as GL
 import gate_props as GP
+
+from tests import test_summon_view_look as TL                                   # noqa: E402  (THE FOLD WORLD)
 
 #: every CI-ONLY part and control (``gate_look.CI_ONLY`` / ``CI_ONLY_CONTROLS``) -> the test here that runs it with a
 #: population (and its must-fail control) -- ``view_gates`` reads this literal and fails a run whose CI-ONLY names it
@@ -493,7 +502,8 @@ def test_a_faithful_look_cast_passes_every_part(look):
     v = _v(look["parts"])
     assert v == {"G5g-bind": "pass", "G5g-uv": "pass", "G5g-class": "pass", "G5g-colour": "pass",
                  "G5g-colour-p": "pass", "G5g-fade": "pass", "G5g-grey": "pass", "G5g-dev": "pass", "G5f": "pass",
-                 "G5f-anim": "pass", "G5c-b": "pass", "G5d-a": "pass", "G5d-b": "pass", "G5d-c": "pass"}, v
+                 "G5f-anim": "pass", "G5c-b": "pass", "G5d-a": "pass", "G5d-b": "pass", "G5d-c": "pass",
+                 "G5h": "n/a"}, v
     p = look["parts"]
     assert p["G5g-bind"]["rate"] == p["G5g-uv"]["rate"] == 1.0
     assert p["G5g-fade"]["share"] == 1.0 and p["G5g-fade"]["keys"] > p["G5g-fade"]["nodes"] > 0, \
@@ -1485,6 +1495,13 @@ MUTANTS = {
                                 '        moves = r["n"]\n'),
     "fade_earlier_ignored": ("N.frames[max(0, i - back)])", "N.frames[i])"),
     "fade_margin_dropped": ('"fails" if not margin or s <= pin - margin', '"fails" if True'),
+    # R5c S9: G5h reads the weight AT the key (never the key before) and the second triangle's sidedness
+    "g5h_weights_late": ("        w = r[weight]\n", '        w = r["w_prev"]\n'),
+    "g5h_side_unchecked": ('            ok = (r["ds2"] and not single_sided) or r["front2"]\n', "            ok = True\n"),
+    "g5h_alias_off": ("    return None, len(matched), len(others)\n", "    return True, len(matched), len(others)\n"),
+    "instrument_fold_second": ("                    cand = fk[\"cand\"] & (fk[\"div\"] <= 1) & ~fk.get(\"fold_second\", "
+                               "np.zeros(len(fids), bool))\n",
+                               "                    cand = fk[\"cand\"] & (fk[\"div\"] <= 1)\n"),
 }
 
 
@@ -1631,6 +1648,28 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
         r, base = _cb_with_a_flip(M, look)
         assert r["hit"] == base["hit"] + 1                                # the FLIP scored as a hit
         return
+    if kind == "g5h_alias_off":
+        for matched, cover, me, want in ALIAS_SHAPES:
+            assert GL.fold_drawn(matched, cover, me)[0] is want
+        assert any(M.fold_drawn(m, c, me)[0] is not w for m, c, me, w in ALIAS_SHAPES)  # an alias read as drawn
+        return
+    if kind == "instrument_fold_second":
+        cap, path, _q = _leftover_cast(tmp_path)
+        r = GP.gate_cast(cap, path, None, controls=False)
+        assert r["fold_second_n"][1] > 0
+        assert GL.Native(cap, path).stat["cand"] == r["stat"]["cand1"] - r["fold_second_n"][1]
+        assert M.Native(cap, path).stat["cand"] == r["stat"]["cand1"]      # the second-triangle-alone quads scored
+        return
+    if kind.startswith("g5h_"):
+        cap, path, _q = _fold_cast(tmp_path)
+        N, NM = GL.Native(cap, path), M.Native(cap, path)
+        assert GL.part_fold(N)["verdict"] == GL.PASS
+        if kind == "g5h_weights_late":
+            assert M.part_fold(NM)["verdict"] == M.FAIL                   # the faithful weights read a key late
+        else:
+            v = M.read_view(NM, path, path.with_name(path.stem + ".view.json"))
+            assert M.controls(NM, v, None)["G5h.single_sided"]["verdict"] == "PASSES"
+        return
     if kind.startswith("fade_"):
         N, v, prod = _judged(M, look)
         if kind == "fade_sidecar_ignored":
@@ -1675,6 +1714,200 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
     assert _v(look["parts"])["G5g-bind"] == GL.PASS
 
 
+# ================================================================ R5c S9: THE FOLD -- the reading, G5h and its controls
+#: the fold world's rows: the bowtie drawn where it faces the camera (B: tied, its second triangle back), culled where
+#: it is turned round (A: untied, its second triangle front), twice -- so its weights change from key to key
+FOLD_ROWS = ((1, IDENT), (2, TL.TURNED), (3, IDENT), (4, TL.TURNED), (5, IDENT))
+
+
+def _fold_cast(tmp: Path, *, rows=FOLD_ROWS, name="fold"):
+    """THE FOLD WORLD written by the KIT's look (``look.plan`` -> ``props.attach``) -> (capture, glb, the bowtie's
+    face); its sidecar the kit's props block."""
+    w, q = TL._fold_world(rows)
+    cap = w.cap()
+    pl, trs, lp, _keys, g, blob = TL._look_doc(cap)
+    assert lp.counts["fold"]["quads"] == 1, lp.counts["fold"]
+    path = GLB.write(g, blob, tmp / f"{name}.glb")
+    path.with_name(f"{name}.view.json").write_text(json.dumps({"props": P.manifest_block(pl, trs, g, look=lp)}),
+                                                   encoding="utf-8")
+    return cap, path, q
+
+
+def _fold_glb(src: Path, out: Path, fn) -> Path:
+    """A copy of a fold cast with its glTF changed by ``fn(gltf, blob)`` (its sidecar copied beside it)."""
+    g, b = _gltf_io.read_glb(src)
+    g = copy.deepcopy(g)
+    blob = bytearray(b)
+    fn(g, blob)
+    g["buffers"] = [{"byteLength": len(blob)}]
+    _gltf_io.write_glb(g, bytes(blob), out)
+    out.with_name(out.stem + ".view.json").write_bytes(src.with_name(src.stem + ".view.json").read_bytes())
+    return out
+
+
+@pytest.fixture(scope="module")
+def fold(tmp_path_factory):
+    return _fold_cast(tmp_path_factory.mktemp("fold"))
+
+
+def test_the_fold_reading_reads_the_kits_fold_and_the_split_takes_none(fold):
+    """gate_props' FOLD READING on the kit's fold cast: one fold target -- moving ONE copy from the bowtie's c3 onto its
+    c1, used by its second triangle alone on a doubleSided primitive -- read as a fold (CONNECTIVITY counts that
+    triangle with the face's own cull flag, exempt from the snapshot reading): 0 map failures, the face's c3' its
+    corner 3's written copy, and the fold split takes no fold quad."""
+    cap, path, q = fold
+    r = GP.gate_cast(cap, path, None, controls=False)
+    assert r["map"]["failures"] == 0, r["map"]["by_kind"]
+    assert r["fold_n"] == 0 and r["fold_quads"]["seen"] > 0
+    pg = GP.PropGates(cap, path, controls=False)
+    (mm,) = pg.maps.values()
+    assert mm.fold_face == {q: 0} and mm.fold_c3[q] >= mm.geom.n_vert
+    assert mm.corner_vertex[q][3] == mm.fold_c3[q] and mm.fold_tri_mask.sum() == 1
+    assert bool(mm.mesh.double_sided[mm.rep2_tri[q]]) and not bool(mm.geom.nc[q])
+
+
+def _fold_prim(g, glb_path):
+    """The fold primitive's index in its mesh and its material (the one written ``ff9_fold``)."""
+    for m in g["meshes"]:
+        for i, p in enumerate(m["primitives"]):
+            if (g["materials"][p["material"]].get("extras") or {}).get("ff9_fold"):
+                return m, i, p
+    raise AssertionError("no fold primitive in %s" % glb_path)
+
+
+def test_the_fold_readings_controls_fail_the_vertex_map(fold, tmp_path, monkeypatch):
+    """Each must FAIL G5c-map: the fold triangle on a SINGLE-SIDED primitive (``fold_single_sided``; still read as a fold,
+    G5h's single-sided control judges it); the target landing on c2, not c1 (``fold_unmatched``); a target moving two
+    vertices (no fold mesh: every target read as a snapshot, so CONNECTIVITY sees the culled quad's second triangle
+    double-sided); the reading switched off (the same)."""
+    cap, path, q = fold
+
+    def single(g, blob):
+        _m, _i, p = _fold_prim(g, path)
+        g["materials"].append(dict(copy.deepcopy(g["materials"][p["material"]]), doubleSided=False))
+        p["material"] = len(g["materials"]) - 1
+
+    def retarget(onto):
+        def fn(g, blob):
+            m, _i, p = _fold_prim(g, path)
+            base = GP.accessor(g, bytes(blob), p["attributes"]["POSITION"])
+            ix = GP.accessor(g, bytes(blob), p["indices"]).astype(int).ravel()
+            t = GP.accessor(g, bytes(blob), p["targets"][0]["POSITION"]).copy()
+            moved = int(np.nonzero(np.abs(t).max(1) > 0)[0][0])
+            if onto == "c2":
+                t[moved] = base[ix[1]] - base[moved]
+            else:
+                t[ix[0]] = (5.0 * GP.F.SCALE, 0.0, 0.0)
+            acc = GP._add_accessor(g, blob, t, 5126, "VEC3")
+            for pp in m["primitives"]:
+                pp["targets"] = [{"POSITION": acc}]
+        return fn
+    cases = {"fold_single_sided": single, "fold_unmatched": retarget("c2"), "double_sided": retarget("two")}
+    for kind, fn in cases.items():
+        r = GP.gate_cast(cap, _fold_glb(path, tmp_path / f"{kind}.glb", fn), None, controls=False)
+        assert r["map"]["by_kind"].get(kind, 0) > 0 and not r["verdict"]["map"], (kind, r["map"]["by_kind"])
+    monkeypatch.setattr(GP.MeshMap, "_fold_candidates", staticmethod(lambda *a: {}))
+    r = GP.gate_cast(cap, path, None, controls=False)
+    assert not r["verdict"]["map"] and r["map"]["by_kind"].get("connectivity", 0) > 0, r["map"]["by_kind"]
+
+
+def test_g5h_passes_the_kits_fold_and_each_control_fails(fold):
+    """G5h on the kit's fold cast: every informative quad-key's written weight collapsed exactly where the gate finds
+    the quad undrawn (1 px against ALL the row's packets), the drawn second triangle shown -- 100%; its controls (the
+    weights one key late, inverted, the fold triangle single-sided) each FAIL; the whole look judged passes."""
+    cap, path, q = fold
+    r = GL.run(cap, path, mode="look")
+    h = r["parts"]["G5h"]
+    assert h["verdict"] == GL.PASS and h["rate"] == 1.0 and h["n"] >= 5 and h["quads"] == 1, h
+    assert 0 < h["drawn"] < h["n"] and h["drawn_second_back"] > 0 and h["moved_late"] > 0
+    assert {k: r["controls"][k]["verdict"] for k in ("G5h.weights_late", "G5h.inverted", "G5h.single_sided")} ==         dict.fromkeys(("G5h.weights_late", "G5h.inverted", "G5h.single_sided"), "fails")
+    assert not r["controls_passed"], r["controls_passed"]
+
+
+def test_g5h_controls_are_n_a_natively_where_they_move_nothing(tmp_path):
+    """On a B-only fold (the bowtie drawn on every key: weight 0 throughout) the weights-late control moves nothing
+    (n/a, never a pass); on a cast whose drawn second triangles are all front the single-sided control is n/a."""
+    cap, path, _q = _fold_cast(tmp_path, rows=((1, IDENT), (2, IDENT), (3, IDENT)), name="b_only")
+    N = GL.Native(cap, path)
+    c = GL.controls(N, GL.read_view(N, path, path.with_name(path.stem + ".view.json")), None)
+    assert GL.part_fold(N)["verdict"] == GL.PASS
+    assert c["G5h.weights_late"]["verdict"] == GL.NA and c["G5h.inverted"]["verdict"] == "fails"
+    N.fold_recs = [dict(r, front2=True) for r in N.fold_recs]
+    assert GL.controls(N, GL.read_view(N, path, path.with_name(path.stem + ".view.json")), None)[
+        "G5h.single_sided"]["verdict"] == GL.NA
+
+
+#: THE ALIAS COUNT's shapes, measured on the real casts -> (packets within 1 px, cover, the quad, drawn -- None:
+#: CONTESTED): Shiva's culled crystal on its no-cull twin's one packet (ef038: whose, the gate cannot say); the crystal
+#: front, both drawn (two packets for two faces: one is the quad's); a draw STACKED on another (one packet, two nodes'
+#: quads: contested either way); two faces of one GEOM within a pixel of one packet (ef251); a packet no other face is
+#: near (the quad's); none (not drawn)
+ALIAS_SHAPES = (
+    ([7], {7: [(("n", 2), False), (("twin", 2), True)]}, ("n", 2), None),
+    ([7, 8], {7: [(("n", 2), True), (("twin", 2), True)], 8: [(("n", 2), True), (("twin", 2), True)]}, ("n", 2), True),
+    ([7], {7: [(("n93", 0), False), (("n94", 0), True)]}, ("n93", 0), None),
+    ([7], {7: [(("n93", 0), False), (("n94", 0), True)]}, ("n94", 0), None),
+    ([7], {7: [(("n", 16), True), (("n", 6), False)]}, ("n", 16), None),
+    ([7], {7: [(("n", 16), True)]}, ("n", 16), True),
+    ([], {}, ("n", 2), False))
+
+
+def test_the_alias_count_reads_whose_packet_it_is():
+    """THE ALIAS COUNT (:func:`gate_look.fold_drawn`): a fold quad is DRAWN where its spot holds more packets than the
+    other written faces within 1 px of them could claim, NOT drawn with none, CONTESTED (None: set apart) between --
+    each shape above as measured on the real casts; G5h sets a contested quad-key apart."""
+    for matched, cover, me, want in ALIAS_SHAPES:
+        got = GL.fold_drawn(matched, cover, me)
+        assert got[0] is want and got[1] == len(matched), (matched, cover, me, got)
+
+
+def _leftover_cast(tmp: Path):
+    """THE FOLD WORLD with the bowtie drawn on its TURNED row too (the plugin's cull overridden): R1's leftover -- the kit
+    ties the quad while its first triangle is back, so a viewer shows it by its second triangle alone."""
+    v, f, q = TL._bowtie_geom()
+    w = TL.World([(v, f)])
+    plug = TL._plugin_dress(q)
+
+    def every(k, pts, r):
+        return TL._pk(0x2C, pts, uv=TL._uv(k), clut=TL.CLA, tpage=TL.TPA, rgb=(TL._col(0, k),))
+    for row, r9, dress in ((1, IDENT, plug), (2, TL.TURNED, every), (3, IDENT, plug), (4, TL.TURNED, plug)):
+        w.draw(row, 0, dress, r9=r9)
+    cap = w.cap()
+    pl, trs, lp, _keys, g, blob = TL._look_doc(cap)
+    path = GLB.write(g, blob, tmp / "leftover.glb")
+    path.with_name("leftover.view.json").write_text(json.dumps({"props": P.manifest_block(pl, trs, g, look=lp)}),
+                                                    encoding="utf-8")
+    return cap, path, q
+
+
+def test_r1s_leftover_is_a_g5c_p_candidate_but_no_sighting_of_the_look(tmp_path):
+    """A fold quad the game drew while its first triangle is back (R1's leftover) is shown by its second triangle alone:
+    G5c-p scores it (``fold_second``, on its packet), THE ALIAS RULE keeps it out of the look's instrument (its first
+    triangle single-sided and back: its packets may be another face's), and G5h reads it drawn, weight 0."""
+    cap, path, _q = _leftover_cast(tmp_path)
+    r = GP.gate_cast(cap, path, None, controls=False)
+    assert r["fold_second_n"][:2] == (1, 1) and r["map"]["failures"] == 0
+    assert r["p1_before_fold"] == r["p1"] == 1.0
+    N = GL.Native(cap, path)
+    assert N.stat["cand"] == r["stat"]["cand1"] - 1
+    h = GL.part_fold(N)
+    assert h["verdict"] == GL.PASS and any(x["drawn"] and x["c1"] < 0 and x["w"] == 0.0 for x in N.fold_recs)
+
+
+def test_g5h_is_n_a_without_a_fold(look):
+    """A look cast without a fold quad (this file's writer folds nothing) leaves G5h n/a -- never a pass -- and its
+    controls n/a: ``view_gates`` holds the run to scoring it on some effect."""
+    assert look["parts"]["G5h"]["verdict"] == GL.NA
+    assert all(look["controls"][k]["verdict"] == GL.NA for k in GL.CONTROLS if k.startswith("G5h."))
+
+
+def test_weights_late_leaves_a_folds_weights_to_g5h(fold, tmp_path):
+    """gate_props' ``weights_late`` mutation shifts SNAPSHOT weights only: a fold cast has none for it (no target),
+    the fold's weights being G5h's (its own weights-late control)."""
+    _cap, path, _q = fold
+    assert GP.mutate(path, "weights_late", tmp_path / "wl.glb") is None
+
+
 # ================================================================ view_gates' look run rules
 def _view_gates():
     sys.path.insert(0, str(_STUDY))
@@ -1682,10 +1915,13 @@ def _view_gates():
     return VG
 
 
-def test_the_look_run_rules_want_every_part_scored_and_every_control_failed(look):
+def test_the_look_run_rules_want_every_part_scored_and_every_control_failed(look, fold):
     VG = _view_gates()
     r = {"parts": look["parts"], "controls": look["controls"]}
     ok, na, why = VG._look_run_checks([(999, r)], GL)
+    assert ok and na and any("G5h" in w for w in why), "a run without a fold leaves G5h never scored: n/a"
+    fr = GL.run(fold[0], fold[1], mode="look")
+    ok, na, why = VG._look_run_checks([(999, r), (998, fr)], GL)
     assert ok and not na, why
     c = dict(look["controls"], **{"G5f.codec": {"verdict": GL.NA}})
     ok, na, why = VG._look_run_checks([(999, {"parts": look["parts"], "controls": c})], GL)

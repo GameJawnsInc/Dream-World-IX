@@ -34,6 +34,12 @@ malformed ``props.look`` field is refused, ``fade`` / ``fold`` validated when pr
 transform is the validator's; THE DISCLOSURE SWAP and the look's disclosures each only where its count is; THE
 SIGHTINGS (a binding's span, face-draws and frozen count over every face-draw the game drew it on, a sighting before
 the frame judged once decoded); THE FLAG RULE's count; the sweep's mutants of look.py, props.py and manifest.py.
+
+R5c S8, THE FADE LAW (item 13); R5c S9, THE FOLD WEIGHT LAW (item 14): a culled bowtie the plugin draws where it faces
+the camera and culls where it turns away is a fold quad -- its second triangle on a double-sided ``|fold`` twin on a
+copy of c3, one target collapsing it onto c1, weights STEP 0 / 1 by the draw's tie; a B-only quad weight 0 throughout; a
+mirrored track folds on its own mesh; an exploded family and a plain one with snapshot targets plan no fold (counted,
+disclosed, the cast written) and ``_family_mesh`` handed one directly names its refusal; their mutants.
 S5's review pinned what that left open: each clause of THE SIGHTINGS (a packet of ANOTHER binding at a wearing face's
 corners is no sighting, THE ALIAS RULE, the exact ties only the union keeps), THE FLAG RULE's view test (a face behind
 the eye, a face off the plane), THE GAMMA CAST's untextured half, disclosures 14 and 15's second branches, every drawn
@@ -1163,7 +1169,9 @@ def test_the_block_holds_every_section():
     _pl, _trs, lp = _plan(_frozen_world()[1])
     blk = lp.block()
     assert set(blk) == {"version", "settings", "images", "faces", "routes", "face_draws", "sub", "lacking", "guards",
-                        "fade"}, "THE FADE LAW is on by default (R5c S8)"
+                        "fade", "fold"}, "THE FADE LAW (R5c S8) and THE FOLD WEIGHT LAW (S9) are on by default"
+    assert blk["fold"] == dict.fromkeys(L.FOLD_COUNTS, 0), "no culled quad to fold: the five counts, each 0"
+    assert L.FOLD_COUNTS == MAN._FOLD_COUNTS, "the validator's copy is look's"
     assert set(blk["guards"]) >= {"raw", "stp_clear", "untextured_before_e1", "mesh_overflow", "misfit_draws",
                                   "decode_error"}
     assert set(blk["faces"]) >= {"vram", "none", "unbound", "inexact_only", "15bpp"}
@@ -1175,8 +1183,9 @@ def test_the_block_holds_every_section():
     assert json.loads(json.dumps(blk)) == blk, "plain JSON"
     assert "fade" not in L.plan(*_plan_args(_frozen_world()[1]), effect=211, fade=False).block(), \
         "a plan made without the fade writes none"
-    with pytest.raises(L.LookError, match="S9"):
-        L.plan(None, None, (), (), effect=211, fold=True)
+    lp0 = L.plan(*_plan_args(_frozen_world()[1]), effect=211, fold=False)
+    assert "fold" not in lp0.block() and lp0.folds is None and "fold" not in lp0.counts, \
+        "a plan made without the fold writes none"
 
 
 # ============================================================================ R5c S4: THE GLB (the writer)
@@ -1214,15 +1223,16 @@ def _band_world(*, never=(), rows=range(1, 5), extra=0, dress=None):
     return w
 
 
-def _look_doc(cap, *, effect=211, creature=None, look=True, mod=L):
-    """``cap`` placed, planned and written through ``glb.cast_document``: (placement, tracks, plan, keys, gltf, blob)."""
+def _look_doc(cap, *, effect=211, creature=None, look=True, mod=L, PM=P):
+    """``cap`` placed, planned and written through ``glb.cast_document`` (``PM``: the props module whose ``attach``
+    writes it -- a mutant's, in the sweep): (placement, tracks, plan, keys, gltf, blob)."""
     keys = CAM.camera_track(cap.camera)[0]
     frames = [k.frame for k in keys]
     pl = P.place(cap)
     trs = P.tracks(pl, frames)
     lp = mod.plan(cap, pl, trs, frames, effect=effect) if look else None
     gltf, blob = GLB.cast_document(keys, effect=effect, creature=creature, props=functools.partial(
-        P.attach, pl=pl, trs=trs, key_frames=frames, **({"look": lp.look()} if lp is not None else {})))
+        PM.attach, pl=pl, trs=trs, key_frames=frames, **({"look": lp.look()} if lp is not None else {})))
     return pl, trs, lp, keys, gltf, blob
 
 
@@ -1784,6 +1794,21 @@ def test_the_look_line_prints_what_the_export_wrote(tmp_path, no_install, capsys
     assert cli.build_parser().parse_args(["summon-view", "make"]).no_look is False
     with pytest.raises(SystemExit):                                     # S4's temporary --look is gone (S6)
         cli.build_parser().parse_args(["summon-view", "export", "--look"])
+
+
+def test_the_look_line_names_the_folds_shape_keys():
+    """R5c S9: the look line names THE FOLD's quads and shape keys (``cast.look_summary``'s ``fold``), and the quads it
+    refused; nothing where the plan folded nothing."""
+    w, _q = _fold_world()
+    pl, trs, lp, _keys, g, _blob = _look_doc(w.cap())
+    lk = CAST.look_summary(lp, g)
+    assert lk["fold"] == {"quads": 1, "targets": 1, "weighted_tracks": 1, "refused": 0}
+    assert cli._summon_look_text(lk, None).endswith("; fold: 1 quad(s), 1 shape key(s) on 1 node(s)")
+    assert "fold" not in cli._summon_look_text(dict(lk, fold={"quads": 0, "targets": 0, "weighted_tracks": 0,
+                                                               "refused": 0}), None)
+    assert cli._summon_look_text(dict(lk, fold={"quads": 0, "targets": 0, "weighted_tracks": 0, "refused": 2}),
+                                 None).endswith("; fold: 0 quad(s), 0 shape key(s) on 0 node(s), 2 quad(s) refused "
+                                                "(THE FOLD SPLIT stands)")
 
 
 def test_a_look_refusal_names_no_look(tmp_path, no_install, monkeypatch):
@@ -2410,6 +2435,283 @@ def test_the_fade_is_keyed_by_the_stamped_node_names():
         lp.block(names={})
 
 
+# ============================================================================ R5c S9: THE FOLD WEIGHT LAW (CI item 14)
+#: a culled FT4 BOWTIE in the plane z = 0 (its c3 across the c1 c2 diagonal from c0): its two Z-order triangles are
+#: wound opposite ways from ANY view -- the plugin draws it where its first triangle is front (its second then back: a
+#: B event) and culls it where the first is back (its second front: an A event)
+BOWTIE = ((0, 0, 0), (400, 0, 0), (0, 400, 0), (-200, -200, 0))
+#: half a turn about y (det +1: no mirror): every face's screen winding turned round
+TURNED = (-PS.ONE, 0, 0, 0, PS.ONE, 0, 0, 0, -PS.ONE)
+#: a mirror in x (det -1: THE MIRROR LAW's own track, wound the other way)
+MIRROR_X = (-PS.ONE, 0, 0, 0, PS.ONE, 0, 0, 0, PS.ONE)
+
+
+def _bowtie_geom(shared=False):
+    """A no-cull ring (the GEOM's identification, drawn whatever the view) and the culled bowtie, its last face;
+    ``shared``: a no-cull BAND in the ring's place (its faces share their vertices: the corner total is no vertex
+    count, so the GEOM can be EXPLODED)."""
+    v, f = _band() if shared else _ring(6)
+    at = len(v)
+    return v + list(BOWTIE), f + [("FT4", (at, at + 1, at + 2, at + 3), False)], len(f)
+
+
+def _plugin_dress(q):
+    """The plugin's cull, as the test writes it: the bowtie's packet only where its first triangle is front."""
+    def dress(k, pts, r):
+        if k == q and P._cross(pts) <= 0:
+            return None
+        return _pk(0x2C, pts, uv=_uv(k), clut=CLA, tpage=TPA, rgb=(_col(0, k),))
+    return dress
+
+
+def _fold_world(rows=((1, IDENT), (2, TURNED)), q_on=True):
+    """THE FOLD WORLD: the bowtie GEOM drawn on ``rows`` (row -> its draw's rotation words), the bowtie culled as the
+    plugin culls it (``q_on`` False: never drawn at all, an A event alone where it turns away)."""
+    v, f, q = _bowtie_geom()
+    w = World([(v, f)])
+    dress = _plugin_dress(q)
+    for row, r9 in rows:
+        w.draw(row, 0, dress if q_on else (lambda k, pts, r: None if k == q else dress(k, pts, r)), r9=r9)
+    return w, q
+
+
+def _shown_ties(t, q):
+    """Per SHOWN key of track ``t``: whether its draw ties quad ``q``."""
+    return [q in d.ties for d in t.draws if d is not None]
+
+
+def _shown_keys(t):
+    return [k for k, d in enumerate(t.draws) if d is not None]
+
+
+def check_fold(M, PM=P):
+    """CI item 14, THE FOLD WEIGHT LAW on THE FOLD WORLD: the bowtie drawn (tied, its second triangle back: B) on the
+    first key and culled (untied, its second front: A) on the second is a fold quad -- its first triangle on its own
+    material, its SECOND on that material's double-sided ``|fold`` twin on a COPY c3' of c3 (c3's attributes, at c3's
+    rest), one POSITION target ``fold_q<face>`` moving c3' onto c1 and nothing else, its weight STEP 0 then 1; the
+    sidecar's ``props.look.fold`` counts; disclosure 11."""
+    w, q = _fold_world()
+    cap = w.cap()
+    pl, trs, lp, keys, g, blob = _look_doc(cap, mod=M, PM=PM)
+    (t,) = trs
+    assert _shown_ties(t, q) == [True, False], "the plugin's cull: drawn on the first key, culled on the second"
+    k0, k1 = _shown_keys(t)
+    fi = t.family
+    fam = pl.families[fi]
+    assert lp.folds == {(fi, False): M.FoldPlan((q,))}
+    assert M.FoldPlan((q,)).weights(t.draws[k0]) == (0.0,) and M.FoldPlan((q,)).weights(t.draws[k1]) == (1.0,)
+    fo = lp.counts["fold"]
+    assert {k: fo[k] for k in L.FOLD_COUNTS} == {"quads": 1, "targets": 1, "weighted_tracks": 1, "refused_families": 0,
+                                                 "refused_quads": 0}
+    assert fo["events_A"] == 1 and fo["events_B"] == 1
+    mesh = _mesh_of(g, t.name)
+    prims = mesh["primitives"]
+    mats = [g["materials"][p["material"]] for p in prims]
+    fold_prims = [p for p, m in zip(prims, mats) if (m.get("extras") or {}).get("ff9_fold")]
+    assert len(fold_prims) == 1 and len(prims) == 3, "the no-cull ring, the bowtie's first triangle, its fold twin"
+    fm = g["materials"][fold_prims[0]["material"]]
+    base_m = next(m for m in mats if m["name"] + "_fold" == fm["name"])
+    assert fm["doubleSided"] is True and base_m["doubleSided"] is False
+    assert {k: v for k, v in fm["extras"].items() if k != "ff9_fold"} == base_m["extras"], "the twin's every extra"
+    (tri,) = [tuple(x[0] for x in _dec(g, blob, fold_prims[0]["indices"]))[i:i + 3] for i in range(0, 3, 3)]
+    pos = [tuple(p) for p in _dec(g, blob, prims[0]["attributes"]["POSITION"])]
+    assert len(pos) > fam.n_vert
+    c1, c2, c3 = fam.corners[q][1], fam.corners[q][2], fam.corners[q][3]
+    copy = tri[2]
+    assert copy >= fam.n_vert and tri[:2] == (c1, c2), "THE WINDING RULE's (c1, c2, c3), c3 on its copy"
+    assert TX._close([pos[copy]], [pos[c3]], 1e-6), "c3' at c3's rest"
+    uv = _dec(g, blob, prims[0]["attributes"]["TEXCOORD_0"])
+    col = _dec(g, blob, prims[0]["attributes"]["COLOR_0"])
+    assert uv[copy] == uv[c3] and col[copy] == col[c3], "c3' wears c3's key"
+    for p in prims:
+        assert len(p["targets"]) == 1 and p["targets"][0] == prims[0]["targets"][0], "on every primitive"
+    delta = _dec(g, blob, prims[0]["targets"][0]["POSITION"])
+    moved = [i for i, d in enumerate(delta) if any(x != 0.0 for x in d)]
+    assert moved == [copy] and TX._close([[pos[copy][i] + delta[copy][i] for i in range(3)]], [pos[c1]], 1e-5)
+    assert mesh["extras"]["targetNames"] == [P.FOLD_TARGET % q] and mesh["weights"] == [0.0]
+    assert mesh["extras"]["ff9_fold"] == 1
+    # the weights: STEP, on the node's own input, 0 where the draw ties the quad, 1 where it does not
+    doc = TX.Doc(g, blob)
+    node = doc.node(t.name)
+    assert [doc.value(node, "weights", keys[k].frame) for k in (k0, k1)] == [[0.0], [1.0]]
+    assert doc.value(node, "weights", keys[0].frame) == [0.0], "a hidden key before the first holds the first's"
+    # the sidecar and disclosure 11
+    block = P.manifest_block(pl, trs, g, look=lp)
+    assert block["look"]["fold"] == {k: fo[k] for k in L.FOLD_COUNTS}
+    MAN.validate(_doc(block, dict(effect=211, glb="x_cast.glb", frame_start=keys[0].frame, frame_end=keys[-1].frame,
+                                  camera_node=GLB.CAMERA_NODE, view_transform=lp.view_transform)))
+    assert any(s.startswith("THE FOLD: 1 culled quad(s)") and "(1 on 1 node(s))" in s for s in lp.disclosures)
+
+
+def test_the_fold_weight_law():
+    check_fold(L)
+
+
+def check_fold_b_only(M):
+    """A quad the plugin draws on every key with its second triangle back (B events alone) is a fold quad whose weight is
+    0 throughout: the second triangle never collapsed, shown either side as the GPU draws it."""
+    w, q = _fold_world(rows=((1, IDENT), (2, IDENT), (3, IDENT)))
+    pl, (t,), lp, keys, g, blob = _look_doc(w.cap(), mod=M)
+    assert _shown_ties(t, q) == [True, True, True] and lp.counts["fold"]["events_B"] == 3
+    assert lp.counts["fold"]["events_A"] == 0 and lp.folds == {(t.family, False): M.FoldPlan((q,))}
+    doc = TX.Doc(g, blob)
+    assert [doc.value(doc.node(t.name), "weights", k.frame) for k in keys] == [[0.0]] * len(keys)
+
+
+def test_a_b_only_quad_is_shown_double_sided_on_every_key():
+    check_fold_b_only(L)
+
+
+def test_a_quad_never_folded_keeps_r5bs_primitives():
+    """A plan made without the fold writes every culled quad as R5b did -- both triangles on the face's material,
+    no target, no weights -- and a cast without a fold event folds nothing."""
+    w, q = _fold_world()
+    pl, (t,), lp, keys, g, blob = _look_doc(w.cap())
+    cap = w.cap()
+    _c, pl0, trs0, frames = _plan_args(cap)
+    lp0 = L.plan(cap, pl0, trs0, frames, effect=211, fold=False)
+    g0, _b0 = GLB.cast_document(CAM.camera_track(cap.camera)[0], effect=211, props=functools.partial(
+        P.attach, pl=pl0, trs=trs0, key_frames=frames, look=lp0.look()))
+    m0 = _mesh_of(g0, trs0[0].name)
+    assert len(m0["primitives"]) == 2 and "targets" not in m0["primitives"][0] and "weights" not in m0
+    assert not any(c["target"]["path"] == "weights" for c in g0["animations"][0]["channels"])
+    assert not any(s.startswith("THE FOLD") for s in lp0.disclosures)
+
+
+def test_a_mirrored_track_folds_on_its_own_mesh():
+    """THE MIRROR LAW's track (a negative determinant) is its own mesh, wound the other way: its fold quad is planned
+    on (family, True) and written there, its weights its own draws'."""
+    w, q = _fold_world(rows=((1, IDENT), (2, MIRROR_X), (3, IDENT), (4, MIRROR_X)))
+    pl, trs, lp, keys, g, blob = _look_doc(w.cap())
+    by = {t.mirrored: t for t in trs}
+    assert set(by) == {False, True}
+    fi = by[False].family
+    assert set(lp.folds) == {(fi, False), (fi, True)}
+    assert lp.counts["fold"]["quads"] == 1 and lp.counts["fold"]["targets"] == 2
+    doc = TX.Doc(g, blob)
+    for mir, t in by.items():
+        mesh = _mesh_of(g, t.name)
+        assert mesh["extras"]["ff9_mirrored"] is mir and mesh["extras"]["targetNames"] == [P.FOLD_TARGET % q]
+        node = doc.node(t.name)
+        for k, d in enumerate(t.draws):
+            if d is not None:
+                assert doc.value(node, "weights", keys[k].frame) == [0.0 if q in d.ties else 1.0]
+    # the mirror turns the screen round: where the plain track's draw is tied, the mirrored one's is not
+    assert {_shown_ties(by[False], q)[0], _shown_ties(by[True], q)[0]} == {True, False}
+
+
+def _bowtie_moved_world():
+    """THE FOLD WORLD's GEOM drawn by its pool on rows 1-2 and by a MOVED record (every vertex 150 units along x: a
+    snapshot target) on rows 3-4, turned round on the even rows."""
+    v, f, q = _bowtie_geom()
+    w = World([(v, f)])
+    base = w.w.bases[0]
+    pool = PS.container_positions(w.w.blob, base)
+    moved = [(x + 150, y, z) for x, y, z in pool]
+    recs = [w.w.records[0], PS.record(w.w.blob, base, enc=PS.enc_of(w.w.blob, base), positions=moved)]
+    dress = _plugin_dress(q)
+    lay = {}
+    for row, (rec, pos, r9) in {1: (0, pool, IDENT), 2: (0, pool, TURNED), 3: (1, moved, IDENT),
+                                4: (1, moved, TURNED)}.items():
+        bodies = PS.draw_packets(CAMS[row], [(r9, (0, 0, 0))], pos, w.w.faces(0))
+        out = [x for k, b in enumerate(bodies) if (x := dress(k, _corners(b), row)) is not None]
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M((0, 0, 0), r9), "slots": [(4, rec)]}, {"packets": out}]
+    return _set_vram(PS.arena_cast(w.w.blob, recs, lay, n=ROWS, effect=211)), q
+
+
+def _bowtie_exploded_world():
+    """THE FOLD WORLD's GEOM, its ring a shared band, EXPLODED (its record the corner expansion: 28 corners, not its 16
+    vertices), drawn on rows 1-3, turned round on row 2."""
+    v, f, q = _bowtie_geom(shared=True)
+    w = World([(v, f)])
+    base = w.w.bases[0]
+    first = PS.container_positions(w.w.blob, base, exploded=True)
+    rec = PS.record(w.w.blob, base, enc=PS.enc_of(w.w.blob, base), positions=first, exploded=True)
+    faces = PS.geom_faces(w.w.blob, base, True)
+    dress = _plugin_dress(q)
+    lay = {}
+    for row, r9 in ((1, IDENT), (2, TURNED), (3, IDENT)):
+        bodies = PS.draw_packets(CAMS[row], [(r9, (0, 0, 0))], first, faces)
+        out = [x for k, b in enumerate(bodies) if (x := dress(k, _corners(b), row)) is not None]
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M((0, 0, 0), r9), "slots": [(4, 0)]}, {"packets": out}]
+    return _set_vram(PS.arena_cast(w.w.blob, [rec], lay, n=ROWS, effect=211)), q
+
+
+def check_fold_refused(M, world="snapshot"):
+    """THE FOLD WEIGHT LAW plans NO fold in a family whose mesh carries snapshot targets (plain: a moved record) or that
+    is exploded: R5b's fold split stands there -- both triangles on the face's material, no fold target --, counted in
+    ``fold.refused_families`` / ``refused_quads``, disclosed, and the cast is written."""
+    cap, q = _bowtie_moved_world() if world == "snapshot" else _bowtie_exploded_world()
+    pl, trs, lp, keys, g, blob = _look_doc(cap, mod=M)
+    (t,) = trs
+    fam = pl.families[t.family]
+    assert fam.exploded is (world == "exploded")
+    fo = lp.counts["fold"]
+    assert lp.folds == {} and fo["quads"] == fo["targets"] == fo["weighted_tracks"] == 0
+    assert fo["refused_families"] == 1 and fo["refused_quads"] == 1, fo
+    mesh = _mesh_of(g, t.name)
+    assert not any((g["materials"][p["material"]].get("extras") or {}).get("ff9_fold") for p in mesh["primitives"])
+    assert not any(n.startswith("fold_q") for n in (mesh.get("extras") or {}).get("targetNames") or ())
+    if world == "snapshot":
+        assert mesh["extras"]["targetNames"] == ["rec1"], "the snapshot's own target, as R5b writes it"
+    assert any("1 culled quad(s) of 1 mesh(es) with snapshot targets, exploded or skinned across two bones keep a "
+               "viewer's per-triangle culling" in s for s in lp.disclosures)
+    assert P.manifest_block(pl, trs, g, look=lp)["look"]["fold"]["refused_quads"] == 1
+
+
+@pytest.mark.parametrize("world", ("snapshot", "exploded"))
+def test_no_fold_in_a_family_with_snapshot_targets_or_exploded(world):
+    check_fold_refused(L, world)
+
+
+class _ForcedFold(P.Look):
+    """A look that hands EVERY family mesh a fold of ``quads``: what no planner path does (THE FOLD WEIGHT LAW refuses
+    a snapshot or exploded family) -- ``_family_mesh``'s internal assertion must name it."""
+
+    def __init__(self, quads):
+        self.quads = quads
+
+    def fold(self, fam_index, mirrored):
+        return L.FoldPlan(self.quads)
+
+
+@pytest.mark.parametrize("world, match", (("snapshot", "snapshot target"), ("exploded", "exploded family")))
+def test_family_mesh_refuses_a_fold_handed_to_a_snapshot_or_exploded_family(world, match):
+    cap, q = _bowtie_moved_world() if world == "snapshot" else _bowtie_exploded_world()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    with pytest.raises(ValueError, match=match):
+        GLB.cast_document(keys, effect=211, props=functools.partial(P.attach, pl=pl, trs=trs, key_frames=frames,
+                                                                     look=_ForcedFold((q,))))
+
+
+def test_family_mesh_refuses_a_fold_quad_that_is_no_culled_quad():
+    w, q = _fold_world()
+    cap = w.cap()
+    keys = CAM.camera_track(cap.camera)[0]
+    frames = [k.frame for k in keys]
+    pl = P.place(cap)
+    trs = P.tracks(pl, frames)
+    with pytest.raises(ValueError, match="no culled quad"):
+        GLB.cast_document(keys, effect=211, props=functools.partial(P.attach, pl=pl, trs=trs, key_frames=frames,
+                                                                     look=_ForcedFold((0,))))
+
+
+def test_fold_event():
+    """The event of one quad at one draw: A (untied; second triangle front by >= 2; first back or edge-on), B (tied;
+    second back by >= 2), else None -- out of view (behind the eye, off the plane) none."""
+    bow = [(10, 10, 5), (50, 10, 5), (10, 50, 5), (-10, -10, 5)]           # first front, second back
+    turned = [(x, -y + 60, z) for x, y, z in bow]                          # first back, second front
+    assert L.fold_event(bow, True) == "B" and L.fold_event(bow, False) is None
+    assert L.fold_event(turned, False) == "A" and L.fold_event(turned, True) is None
+    flat = [(10, 10, 5), (50, 10, 5), (10, 50, 5), (50, 50, 5)]            # a plain quad: neither
+    assert L.fold_event(flat, True) is None and L.fold_event(flat, False) is None
+    assert L.fold_event([(x, y, -1) for x, y, _z in bow], True) is None, "behind the eye"
+    assert L.fold_event([(x + 1000, y, z) for x, y, z in bow], True) is None, "off the plane"
+
+
 # ---------------------------------------------------------------------------------------------- item 15
 #: THE MUTATION SWEEP: copies of look.py with one rule broken -> (the text replaced, its replacement); each is caught
 #: by its check (:data:`CHECKS`). The writer's (S4: uv without +0.5, v flipped, COLOR_0 from packets, grey with stored
@@ -2519,6 +2821,15 @@ MUTANTS = {
     "fade_unclamped": ("    return max(0, min(FADE_MAX, int(round(1000.0 * k))))", "    return int(round(1000.0 * k))"),
     "fade_hold_resets": ("                    pm = held\n", "                    pm = FADE_ONE\n"),
     "fade_not_change_only": ("        if not out or pm != out[-1][1]:\n", "        if True:\n"),
+    # S9: THE FOLD WEIGHT LAW
+    "fold_tied_collapsed": ("        return tuple(0.0 if q in d.ties else 1.0 for q in self.quads)",
+                            "        return tuple(1.0 if q in d.ties else 0.0 for q in self.quads)"),
+    "fold_b_dropped": ('        return "B" if c2 <= -P.INFORMATIVE_CROSS else None', "        return None"),
+    "fold_snapshot_unrefused": ("            if fam.exploded or any(tuple(pl.positions[r]) != base for r in recs_of[fk]):",
+                                "            if fam.exploded:"),
+    "fold_exploded_unrefused": ("            if fam.exploded or any(tuple(pl.positions[r]) != base for r in recs_of[fk]):",
+                                "            if any(tuple(pl.positions[r]) != base for r in recs_of[fk]):"),
+    "fold_twin_single_sided": ('            mat["doubleSided"] = True\n', '            mat["doubleSided"] = False\n'),
     "fade_inexact_ties_read": ("            if P.packet_corners(cap.prims[pi][2]) != corners:\n"
                                "                inexact.add((d.family, fi))\n",
                                "            if fade and P.packet_corners(cap.prims[pi][2]) != corners and "
@@ -2560,6 +2871,10 @@ CHECKS = {
     "disc15_multibone_off": check_scope, "classes_sparse": lambda M: check_classes(M),
     **{k: check_fade for k in ("fade_mean", "fade_dark_channels", "fade_first_corner", "fade_unclamped",
                                "fade_hold_resets", "fade_not_change_only", "fade_inexact_ties_read")},
+    "fold_tied_collapsed": check_fold, "fold_b_dropped": check_fold_b_only,
+    "fold_snapshot_unrefused": lambda M: check_fold_refused(M, "snapshot"),
+    "fold_exploded_unrefused": lambda M: check_fold_refused(M, "exploded"),
+    "fold_twin_single_sided": check_fold,
 }
 
 
@@ -2617,11 +2932,17 @@ PROPS_MUTANTS = {
     # S8: THE FADE LAW's runs keyed by the stamped node names
     "fade_names_unstamped": ('        block["look"] = look.block(names={t.name: by_base[t.name][0] for t in trs})\n',
                              '        block["look"] = look.block()\n'),
+    # S9: THE FOLD -- the target moving nothing; the second triangle left on c3, the copy unused
+    "fold_target_still": ("        delta[3 * c3c:3 * c3c + 3] = [vb[c1w][i] - vb[c3c][i] for i in range(3)]\n",
+                          "        delta[3 * c3c:3 * c3c + 3] = [0.0, 0.0, 0.0]\n"),
+    "fold_on_c3": ("            tris[key + FOLD_SUFFIX].append(wound((tw[1][0], tw[1][1], c3c)))\n",
+                   "            tris[key + FOLD_SUFFIX].append(wound(tw[1]))\n"),
 }
 PROPS_CHECKS = {"first_key_off": lambda PM, tp: check_first_key(PM),
                 "first_key_slot_copied": lambda PM, tp: check_first_key(PM),
                 "disclosure_not_swapped": lambda PM, tp: check_swap(PM),
-                "fade_names_unstamped": lambda PM, tp: check_fade_names(PM)}
+                "fade_names_unstamped": lambda PM, tp: check_fade_names(PM),
+                "fold_target_still": lambda PM, tp: check_fold(L, PM), "fold_on_c3": lambda PM, tp: check_fold(L, PM)}
 
 
 @pytest.mark.parametrize("kind", sorted(PROPS_MUTANTS))

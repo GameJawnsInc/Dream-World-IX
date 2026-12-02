@@ -551,8 +551,8 @@ def test_a_no_cull_quad_whose_first_triangle_is_collapsed_is_a_candidate_scored_
     assert r["stat"]["cand1"] == r["stat"]["nc_cand1"] == 160          # the ring's 80, and the 80 new
     s7 = GP.candidacy
 
-    def s7_rule(k, seen, cross, cross2, nc, front1, front2, fpts):
-        got = s7(k, seen, cross, cross2, nc, front1, front2, fpts)
+    def s7_rule(k, seen, cross, cross2, nc, front1, front2, fpts, *fold):
+        got = s7(k, seen, cross, cross2, nc, front1, front2, fpts, *fold)
         cand = got["cand"] & ~got["nc_second"]                        # shown2 culled only: no-cull earned by nothing
         return dict(got, cand=cand, nc_second=np.zeros_like(cand))
     monkeypatch.setattr(GP, "candidacy", s7_rule)

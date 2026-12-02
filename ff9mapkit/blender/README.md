@@ -269,7 +269,9 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    or (a subtractive prop) hidden or darkening what is behind it. Each prop's colour also follows the
    game's draw-by-draw fade and flash: Import Cast keys an `ff9_fade` property on the prop's object (for a
    prop drawn on several bones, on the mesh its armature skins), and its materials multiply it in; a plain
-   glTF viewer shows the unfaded colour. Faces the game never drew exactly, and
+   glTF viewer shows the unfaded colour. A face the game draws whole although it folds on screen carries
+   its second half two-sided on a shape key of its own (`fold_q<face>`), keyed to collapse on the frames
+   the game did not draw it. Faces the game never drew exactly, and
    faces that sample the effect's own render target (15bpp), stay grey placeholders. A textured cast
    switches the scene to the **Raw** view transform and marks its images **Non-Color**, the creature's
    too: the game blends in gamma space, and that is the only way Blender adds the colours the way the

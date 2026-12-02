@@ -322,11 +322,15 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   change, plus the first and the last key frame -- Ark writes 7,756 prop keys where dense would be 286,344
   (1,746 keys x 164 tracks). Names are read from the document AFTER ``frame.stamp_view_only`` -- the sidecar
   names what Blender shows.
-* OPEN -- a FOLDED quad. The GPU draws a quad's second triangle (``c1 c2 c3``) unculled once the plugin
-  passes its first; where a non-planar culled-class quad folds on screen that triangle faces away, and a viewer
-  that culls back faces hides it. No static winding can follow a fold that depends on the view: measured by S6's
-  G5c-o, 90 of ef261's 1,033 drawn culled quads (Ark 356 of 74,545, ef251 157 of 38,659, ef186 13, ef038 10,
-  ef179 4); disclosed, and R5c's look may make such GEOMs double-sided.
+* THE FOLD (R5c S9, ``look.FoldPlan``; :meth:`Look.fold`). The GPU draws a quad's second triangle (``c1 c2 c3``)
+  unculled once the plugin passes its first; where a non-planar culled-class quad folds on screen that triangle
+  faces away, and a viewer that culls back faces hides it -- or, the quad culled, shows the half the game did not
+  draw. No static winding can follow a fold that depends on the view (measured by S6's G5c-o: 90 of ef261's 1,033
+  drawn culled quads, Ark 356 of 74,545, ef251 157 of 38,659, ef186 13, ef038 10, ef179 4). THE FOLD WEIGHT LAW
+  (``look.py``) writes such a quad's second triangle on its material's ``|fold`` double-sided twin, on a copy c3'
+  of its c3, with one morph target (``fold_q<face>``) collapsing c3' onto c1 where the game did not draw the quad
+  (:func:`_family_mesh`; the weights per draw in :func:`attach`); never in an exploded family or one whose mesh
+  carries snapshot targets, where R5b's fold split stands.
 
 Measured, the nine exported (``cast.export_cast``): Ark's cast is 4.61 MB, its prop part 0.52 MB (meshes
 181 KB, keys 341 KB), in 37.5-45 s at S5, 53 s at S6 (THE PARTIAL LAW's challenges) and 77-91 s after THE WHOLE CHALLENGE on a
@@ -359,7 +363,8 @@ __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
     "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
     "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW", "WHOLE_CHALLENGE",
-    "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION", "PROPS_VERSION_LOOK", "PLACEHOLDER_LINE",
+    "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION", "PROPS_VERSION_LOOK", "PLACEHOLDER_LINE", "FOLD_SUFFIX",
+    "FOLD_TARGET",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
     "PropTrack", "Look", "LookRefusal", "PropsPart",
     "geom_signature", "corner_total", "packet_corners", "informative", "record_positions",
@@ -1618,6 +1623,10 @@ PROPS_VERSION = 1
 PROPS_VERSION_LOOK = 2
 #: R5b's first disclosure, which a LOOK cast's grey-kinds line replaces (THE DISCLOSURE SWAP)
 PLACEHOLDER_LINE = "the props are untextured grey placeholders: their textures are not bound yet"
+#: THE FOLD (R5c S9): a fold quad's second triangle wears its material key with this suffix (a double-sided twin) ...
+FOLD_SUFFIX = "|fold"
+#: ... and its morph target is named by its face (``mesh.extras.targetNames``: what Blender names the shape key)
+FOLD_TARGET = "fold_q%d"
 
 
 @dataclass
@@ -1873,9 +1882,15 @@ class Look:
         return "nocull" if fam.faces[face_i].get("no_cull") else "cull"
 
     def material(self, key: str) -> dict:
-        return {"name": "ff9_prop_" + key, "doubleSided": key == "nocull",
-                "pbrMetallicRoughness": {"baseColorFactor": list(GREY), "metallicFactor": 0.0, "roughnessFactor": 1.0},
-                "extras": {"ff9_placeholder": True}}
+        """The grey placeholder of a cull class -- ``cull`` single-sided, ``nocull`` double-sided -- and a ``|fold``
+        twin (THE FOLD, never from this default look) double-sided."""
+        fold = key.endswith(FOLD_SUFFIX)
+        mat = {"name": "ff9_prop_" + key.replace("|", "_"), "doubleSided": key == "nocull" or fold,
+               "pbrMetallicRoughness": {"baseColorFactor": list(GREY), "metallicFactor": 0.0, "roughnessFactor": 1.0},
+               "extras": {"ff9_placeholder": True}}
+        if fold:
+            mat["extras"]["ff9_fold"] = True
+        return mat
 
     def attributes(self, keys: Sequence[Optional[tuple]]) -> Dict[str, Tuple[list, int, str]]:
         """The vertex attributes beside POSITION (and JOINTS_0 / WEIGHTS_0): ``keys`` per WRITTEN vertex, its key
@@ -1884,14 +1899,23 @@ class Look:
         return {}
 
     def fold(self, fam_index: int, mirrored: bool):
-        """R5c S9's fold plan for one family mesh; None (the default, and every look before S9): no fold."""
+        """THE FOLD (R5c S9) of one family mesh -- ``Placement.families`` index ``fam_index``, MIRRORED or not: its fold
+        plan (``look.FoldPlan``: ``quads``, the culled quads whose second triangle :func:`_family_mesh` writes on the
+        quad's material's ``|fold`` twin, and ``weights(draw)``, a shown draw's weight per quad), or None -- the
+        default: no fold, R5b's bytes."""
         return None
 
 
+#: the written-vertex key suffixes that make a COPY of a family vertex wear its slot's key: THE TWIN LAW's
+#: ``("twin", n)`` and THE FOLD's ``("fold", face)`` (an attribute key's own items are ints, never such a pair)
+_COPY_TAGS = ("twin", "fold")
+
+
 def _untwinned(k: Optional[tuple]) -> Optional[tuple]:
-    """A written vertex's key with THE TWIN LAW's ``("twin", n)`` suffix stripped (a copy wears its slot's key)."""
-    if k and isinstance(k[-1], tuple) and len(k[-1]) == 2 and k[-1][0] == "twin":
-        return k[:-1]
+    """A written vertex's key with its copy suffixes stripped -- THE TWIN LAW's ``("twin", n)`` and THE FOLD's
+    ``("fold", face)``: a copy wears its slot's key."""
+    while k and isinstance(k[-1], tuple) and len(k[-1]) == 2 and k[-1][0] in _COPY_TAGS:
+        k = k[:-1]
     return k
 
 
@@ -1917,11 +1941,12 @@ class PropsPart:
 
 
 class _Mesh:
-    """One family's written mesh: its index, and its morph targets (record -> target index, None: the base)."""
-    __slots__ = ("index", "target_of", "n_targets")
+    """One family's written mesh: its index, and its morph targets -- the snapshots' (record -> target index, None:
+    the base), or THE FOLD's (``fold``: its plan, one target per fold quad; a mesh never holds both)."""
+    __slots__ = ("index", "target_of", "n_targets", "fold")
 
-    def __init__(self, index: int, target_of: Dict[int, Optional[int]], n_targets: int):
-        self.index, self.target_of, self.n_targets = index, target_of, n_targets
+    def __init__(self, index: int, target_of: Dict[int, Optional[int]], n_targets: int, fold=None):
+        self.index, self.target_of, self.n_targets, self.fold = index, target_of, n_targets, fold
 
 
 def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: Sequence[int], s: float,
@@ -1935,15 +1960,42 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
     vertex's slot in place when that slot is still unkeyed, reuses the vertex (or the copy) holding its key, or
     appends a COPY of the vertex -- at its rest position, moving with it in every target, on its bone -- so the
     first ``n_vert`` written vertices are the family's own, in order (the pool, or the corner expansion), whatever
-    the keys; a vertex no corner uses keeps key None. The look's ``attributes`` come per written vertex."""
+    the keys; a vertex no corner uses keeps key None. The look's ``attributes`` come per written vertex.
+
+    THE FOLD (R5c S9, ``look.fold(fi, mirrored)``: a plan, or None): each fold quad's SECOND triangle (``c1 c2 c3``)
+    is written on its material's ``|fold`` twin (double-sided) on a COPY ``c3'`` of its ``c3`` (``c3``'s key, at its
+    rest position, on its bone), and one POSITION morph target per fold quad (``fold_q<face>``, in the plan's quad
+    order) moves ``c3'`` onto ``c1`` -- at weight 1 the triangle collapses, at 0 it is the quad's. ``look.plan`` plans
+    no fold in an exploded family nor one whose mesh carries snapshot targets (THE FOLD WEIGHT LAW): a fold handed to
+    one here is refused (a named ValueError: an internal assertion no planner path reaches), as is a fold quad that is
+    no culled quad of the family, or whose ``c1`` and ``c3`` lie on two bones (no morph collapses them there)."""
     fam = pl.families[fi]
     base = pl.bases[fi]
     if len(base) != fam.n_vert:
         raise ValueError("family %#x has %d base positions for %d vertices" % (fam.geom, len(base), fam.n_vert))
+    fold = look.fold(fi, mirrored)
+    quads: Tuple[int, ...] = tuple(fold.quads) if fold is not None else ()
+    if quads:
+        if fam.exploded:
+            raise ValueError("THE FOLD handed to the exploded family %#x: look.plan plans no fold there (THE FOLD WEIGHT "
+                             "LAW)" % fam.geom)
+        for q in quads:
+            if not 0 <= q < len(fam.corners) or len(fam.corners[q]) != 4 or fam.faces[q].get("no_cull"):
+                raise ValueError("THE FOLD's quad %r is no culled quad of family %#x" % (q, fam.geom))
+            v1, v3 = fam.corners[q][1], fam.corners[q][3]
+            if fam.bones > 1 and fam.bone_of[v1] != fam.bone_of[v3]:
+                raise ValueError("THE FOLD's quad %d of family %#x has c1 and c3 on two bones: no morph collapses it"
+                                 % (q, fam.geom))
+    fold_set = set(quads)
     # (family vertex, attribute key): THE FIRST-KEY LAW -- slot v is vertex v, keyed by the first corner using it
     verts: List[Tuple[int, Optional[tuple]]] = [(v, None) for v in range(fam.n_vert)]
     where: Dict[Tuple[int, tuple], int] = {}
     tris: Dict[str, List[Tuple[int, int, int]]] = defaultdict(list)
+    folds: Dict[int, Tuple[int, int]] = {}             # fold quad -> (its c3' copy, its c1's written vertex)
+
+    def wound(t: Tuple[int, int, int]) -> Tuple[int, int, int]:
+        a, b, c = t
+        return (a, c, b) if mirrored else (a, b, c)
     for face_i, cs in enumerate(fam.corners):
         ws = []
         for j, v in enumerate(cs):
@@ -1957,7 +2009,17 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
                     w = where[(v, k)] = len(verts)
                     verts.append((v, k))
             ws.append(w)
-        tris[look.material_key(fam, face_i)].extend((a, c, b) if mirrored else (a, b, c) for a, b, c in winding(ws))
+        key = look.material_key(fam, face_i)
+        tw = winding(ws)
+        if face_i in fold_set:                          # THE FOLD: the second triangle on c3', on the |fold| twin
+            v3, k3 = verts[ws[3]]
+            c3c = len(verts)
+            verts.append((v3, tuple(k3) + (("fold", face_i),)))
+            folds[face_i] = (c3c, ws[1])
+            tris[key].append(wound(tw[0]))
+            tris[key + FOLD_SUFFIX].append(wound((tw[1][0], tw[1][1], c3c)))
+        else:
+            tris[key].extend(wound(t) for t in tw)
     if not tris:
         raise ValueError("family %#x has no face to write" % fam.geom)
 
@@ -1994,6 +2056,9 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
             index_of[key] = len(snaps)
             snaps.append((rec, key))
         target_of[rec] = index_of[key]
+    if quads and snaps:
+        raise ValueError("THE FOLD handed to family %#x, whose mesh carries %d snapshot target(s): look.plan plans no "
+                         "fold there (THE FOLD WEIGHT LAW)" % (fam.geom, len(snaps)))
     vb = [F.view_point(base[v], s) for v, _k in verts]
     attrs = {"POSITION": buf.add([c for p in vb for c in p], FLOAT, "VEC3", target=ARRAY_BUFFER, minmax=True)}
     if fam.bones > 1:
@@ -2026,6 +2091,11 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
             a = F.view_point(p[v], s)
             delta.extend((a[0] - b[0], a[1] - b[1], a[2] - b[2]))
         targets.append({"POSITION": buf.add(delta, FLOAT, "VEC3", target=ARRAY_BUFFER, minmax=True)})
+    for q in quads:                                     # THE FOLD: c3' onto c1, nothing else moves
+        c3c, c1w = folds[q]
+        delta = [0.0] * (3 * len(verts))
+        delta[3 * c3c:3 * c3c + 3] = [vb[c1w][i] - vb[c3c][i] for i in range(3)]
+        targets.append({"POSITION": buf.add(delta, FLOAT, "VEC3", target=ARRAY_BUFFER, minmax=True)})
     comp = UNSIGNED_SHORT if len(verts) <= 0xFFFF else UNSIGNED_INT
     prims = []
     for key in sorted(tris):
@@ -2040,10 +2110,12 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
                                             "ff9_mirrored": mirrored}}
     if targets:
         mesh["weights"] = [0.0] * len(targets)
-        mesh["extras"]["targetNames"] = ["rec%d" % rec for rec, _p in snaps]
+        mesh["extras"]["targetNames"] = ["rec%d" % rec for rec, _p in snaps] + [FOLD_TARGET % q for q in quads]
+    if quads:
+        mesh["extras"]["ff9_fold"] = len(quads)
     meshes = gltf.setdefault("meshes", [])
     meshes.append(mesh)
-    return _Mesh(len(meshes) - 1, target_of, len(targets))
+    return _Mesh(len(meshes) - 1, target_of, len(targets), fold if quads else None)
 
 
 def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack], key_frames: Sequence[int], *,
@@ -2106,8 +2178,10 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
             raise ValueError("prop track %s is never shown" % t.name)
         worst = 0.0
         held = [posed(first.block[b]) for b in range(bc)]
-        weights = mm.target_of.get(first.record)
-        rows = []                                      # per key: (per bone (T, R, S), shown, morph target)
+        # the morph weights: the snapshot drawn (its target index, None: the base) -- or THE FOLD's weight per fold
+        # quad (1.0 collapsed where the draw does not tie the quad, 0.0 where it does), held on hidden keys
+        weights = mm.fold.weights(first) if mm.fold is not None else mm.target_of.get(first.record)
+        rows = []                                      # per key: (per bone (T, R, S), shown, morph weights)
         for d in t.draws:
             if d is not None:
                 if len(d.block) != bc:
@@ -2115,7 +2189,7 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
                                      % (t.name, len(d.block), bc))
                 held = [posed(d.block[b]) for b in range(bc)]
                 worst = max([worst] + [p[3] for p in held])
-                weights = mm.target_of.get(d.record)
+                weights = mm.fold.weights(d) if mm.fold is not None else mm.target_of.get(d.record)
                 rows.append((tuple(p[:3] for p in held), True, weights))
             else:                                      # hidden: scale 0; translation, rotation and weights held
                 rows.append((tuple((p[0], p[1], zero if bc == 1 else p[2]) for p in held), False, weights))
@@ -2160,7 +2234,13 @@ def attach(gltf: dict, buf: GltfBuffer, pl: Placement, trs: Sequence[PropTrack],
             node["skin"] = len(skins)
             part.skins.append(len(skins))
             skins.append({"name": t.name, "joints": joints, "skeleton": ni, "inverseBindMatrices": ibm})
-        if mm.n_targets:                               # one-hot on the snapshot drawn (all 0: the base)
+        if mm.fold is not None:                        # THE FOLD: each fold quad's weight, STEP
+            ws = [float(x) for k in keep for x in rows[k][2]]
+            if len(ws) != len(keep) * mm.n_targets:
+                raise LookRefusal("THE FOLD's weights of %s hold %d values for %d keys of %d targets"
+                                  % (t.name, len(ws), len(keep), mm.n_targets))
+            add(ni, "weights", ws, "SCALAR")
+        elif mm.n_targets:                             # one-hot on the snapshot drawn (all 0: the base)
             add(ni, "weights", [1.0 if rows[k][2] == j else 0.0 for k in keep for j in range(mm.n_targets)],
                 "SCALAR")
     return part

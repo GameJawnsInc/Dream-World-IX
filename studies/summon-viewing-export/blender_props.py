@@ -23,7 +23,8 @@ add-on"), read in the importer's own source (``io_scene_gltf2/blender/imp``, 5.1
   resampled onto a shared input, never densified); the morph weights likewise, one curve per target.
 * THE SWEEP -- at EVERY key frame, every node: HIDDEN where written hidden (every world axis at scale 0), shown
   elsewhere, its determinant's sign the written one's (a MIRRORED key < 0, a FLATTENED key 0, a plain one > 0); the
-  shape-key values ONE-HOT on the written target (all 0 on the base).
+  shape-key values ONE-HOT on the written target (all 0 on the base) -- a FOLD node's (R5c S9: one shape key per fold
+  quad, several collapsed at once) the written weights, value for value.
 * THE WORLD -- at sampled keys per node (shown keys spread over its run, its distinct morph targets, a flattened key,
   the hidden keys around and inside its run), the evaluated world vertices (shape keys applied) within ``TOL`` of the
   node's posed span of the written ones -- the polar TRS rebuilding the draw's matrix, as Blender composes it.
@@ -184,9 +185,20 @@ class Sweep:
         equal, one_hot = weights_read(values, target)
         self.n["weights"] += 1
         self.n["weights_ok"] += equal
+        self.n["one_hot"] += 1
         self.n["one_hot_ok"] += one_hot
         if not equal and len(self.bad) < 12:
             self.bad.append([name, frame, "weights", target, [round(float(v), 6) for v in values][:8]])
+
+    def fold_weights(self, name: str, frame: int, values: Sequence[float], want: Sequence[float]) -> None:
+        """R5c S9: a FOLD node's shape-key values against its written weights, value for value (never one-hot)."""
+        v, w = np.asarray(values, float), np.asarray(want, float)
+        equal = bool(len(v) == len(w) and (len(v) == 0 or np.abs(v - w).max() <= WEIGHT_TOL))
+        self.n["weights"] += 1
+        self.n["weights_ok"] += equal
+        if not equal and len(self.bad) < 12:
+            self.bad.append([name, frame, "fold weights", [round(float(x), 6) for x in w][:8],
+                             [round(float(x), 6) for x in v][:8]])
 
     def world(self, name: str, frame: int, kind: str, err: float | None, span: float) -> None:
         """One sampled node-key: ``err`` None when Blender's evaluated vertex count is not the written one."""
@@ -207,7 +219,7 @@ class Sweep:
         return {"node_keys": n["node_keys"], "hidden": [n["hidden_ok"], n["hidden"]], "shown": [n["shown_ok"], n["shown"]],
                 "front": [n["front_ok"], n["front"]], "mirrored": [n["mirrored_ok"], n["mirrored"]],
                 "flattened": [n["flattened_ok"], n["flattened"]], "weights": [n["weights_ok"], n["weights"]],
-                "one_hot": [n["one_hot_ok"], n["weights"]], "samples": n["samples"],
+                "one_hot": [n["one_hot_ok"], n["one_hot"]], "samples": n["samples"],
                 "world_count_off": n["world_count_off"], "world_worst": worst[0], "world_worst_at": list(worst[1:]),
                 "world_by_kind": {k: [self.world_n[k], self.world_worst[k][0] if k in self.world_worst else None]
                                   for k in KINDS if self.world_n[k]},
@@ -234,7 +246,9 @@ def verdict(rep: dict, expect: dict) -> dict[str, bool]:
                    and w["node_keys"] == expect["hidden"] + expect["shown"]),
         "det": (w["front"][0] == w["front"][1] and mir == [expect["mirrored"]] * 2
                 and flat == [expect["flattened"]] * 2),
-        "weights": w["weights"] == [expect["weight_keys"]] * 2 and w["one_hot"] == [expect["weight_keys"]] * 2,
+        # every morph node's keys read their written weights; a snapshot node's one-hot (a FOLD node's, R5c S9, are not)
+        "weights": (w["weights"] == [expect["weight_keys"]] * 2
+                    and w["one_hot"] == [expect.get("one_hot_keys", expect["weight_keys"])] * 2),
         "world": (w["samples"] == expect["samples"] and w["world_count_off"] == 0 and w["world_worst"] <= TOL
                   and rep["multi_bone"] == expect["multi_bone"]),
     }

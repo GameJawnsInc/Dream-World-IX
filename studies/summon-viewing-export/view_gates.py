@@ -554,6 +554,16 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
           f"first collapsed on screen): {p['fold_hit1']} of them on a packet (the plugin drew them), the largest "
           f"second triangle {p['fold_area_max']:g} px^2, {p['fold_200']} of >= 200 px^2 -- shown by any culling viewer,"
           f" decided by the game on the first triangle (disclosed; no static winding or sidedness follows it)")
+    fq = p.get("fold_quads")
+    if fq and fq.get("seen"):
+        fs_h, fs_n = p.get("fold_second", (0, 0))
+        od_b, od_n = p.get("o_fold_ds", (0, 0))
+        print(f"            THE FOLD (R5c S9, the fold reading): fold quads {fq['seen']} in view, {fq['cand']} candidates, "
+              f"{fq['hit1']} on a packet at 1 px; {fs_n} a candidate by their second triangle alone (R1's leftover: the "
+              f"kit's first triangle back or edge-on), {fs_h} hit (G5c-p without them {_pc(p.get('p1_before_fold'))} / "
+              f"{_pc(p.get('p2_before_fold'))}); never set aside by the fold split. G5c-o: {od_n} drawn "
+              f"fold quads' second triangles doubleSided, {od_b} of them back by the packet (shown, as the GPU draws "
+              f"them)")
     h1, c1, h2, c2 = p.get("nc_second_n", (0, 0, 0, 0))
     print(f"            no-cull quads a candidate by their second triangle alone (the first collapsed on screen; drawn "
           f"whole by the game, shown double-sided): {p.get('nc_second', 0)}, {h1}/{c1} on a packet at 1 px, {h2}/{c2} "
@@ -1016,6 +1026,11 @@ def _look_blender_print(lc: dict | None, parts: dict) -> dict | None:
               f"{fd['nodes']} node(s) ({fd['keys']} keys; nodes without one {fd['n_nodes_missing']}), "
               f"{fd['look_objects'] - fd['n_no_prop']}/{fd['look_objects']} look objects hold ff9_fade, stray curves "
               f"{fd['n_stray']}  {says('fade')}" + (f"  {fd['bad'][:2]}" if fd["bad"] else ""))
+    fo = lc.get("fold") or {}
+    if fo.get("nodes"):
+        print(f"              fold {fo['ok']}/{fo['targets']} fold shape keys keyed CONSTANT at the written weights keys "
+              f"on {fo['nodes']} node(s) ({fo['keys']} keys; nodes without an object {fo['n_nodes_missing']}), stray "
+              f"fold shape keys {fo['stray']}  {says('fold')}" + (f"  {fo['bad'][:2]}" if fo["bad"] else ""))
     return {"images": [im["ok"], im["materials"], im["images_found"], im["images_written"]],
             "uv": [uv["loops"] - uv["off"], uv["loops"], uv["worst"]],
             "colour": [col["loops"] - col["off"], col["loops"], col["worst"]],
@@ -1023,6 +1038,8 @@ def _look_blender_print(lc: dict | None, parts: dict) -> dict | None:
             "graph": [gr["ok"], gr["materials"], gr["kinds"]], "view": [view["view_transform"], view["spaces"]],
             "fade": [fd.get("ok"), fd.get("targets"), fd.get("nodes"), fd.get("keys"), fd.get("n_no_prop"),
                      fd.get("n_stray")] if fd else None,
+            "fold": [fo.get("ok"), fo.get("targets"), fo.get("nodes"), fo.get("keys"), fo.get("n_nodes_missing"),
+                     fo.get("stray")] if fo.get("nodes") else None,
             "q_err217": lc["q_err217"], "seconds": lc["seconds"]}
 
 
@@ -1080,7 +1097,7 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     print(f"              keys     {kk['keys']} on {kk['nodes']} nodes' own slots {kk['interpolations']}, "
           f"{kk['non_integer']} off integer frames, {kk['n_off']} nodes with a channel's count not its own written "
           f"count {kk['off'][:1] if kk['off'] else ''}  {says('keys')}")
-    print(f"              shape keys {sk['keys']} on {sk['nodes']} exploded nodes (payload {ex['morph_nodes']}) "
+    print(f"              shape keys {sk['keys']} on {sk['nodes']} morph nodes -- exploded snapshots, folds (payload {ex['morph_nodes']}) "
           f"{sk['interpolations']}, {sk['non_integer']} off integer, {sk['n_off']} off  {says('shape_keys')}")
     print(f"              sweep    {w['frames']} key frames x {x['written'] - x['multi_bone']} nodes "
           f"= {w['node_keys']} node-keys ({w['seconds']}s): hidden at scale 0 {w['hidden'][0]}/{w['hidden'][1]}, "
@@ -1208,6 +1225,13 @@ def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None
             if k == "G5f":
                 print(f"                 {v.get('judged', 0)} images judged, {v.get('na', 0)} n/a, "
                       f"{v.get('n_missing', 0)} gate-modal bindings without an image {v.get('missing') or ''}")
+            if k == "G5h" and v.get("quads"):
+                print(f"                 {v['quads']} fold quad-nodes: {v['drawn']} of {v['n']} scored quad-keys drawn "
+                      f"({v['drawn_second']} with an informative second triangle, {v['drawn_second_back']} of them "
+                      f"back by the written winding), {v['moved_late']} whose weight changed from the key before; set "
+                      f"aside {v['set_aside']} ({v['sliver_off']} slivers off; contested -- THE ALIAS COUNT -- "
+                      f"{v.get('contested_collapsed', 0)} of them written collapsed)"
+                      + (f"; off {v['off'][:3]}" if v["off"] else ""))
             if k == "G5c-b" and v.get("set_aside"):
                 print(f"                 set aside, divergent (C_B_DIV_MAX {GL.C_B_DIV_MAX} px; faces / would-be hits): "
                       + ", ".join(f"{c} {a['faces']}/{a['hits']}" for c, a in v["set_aside"].items()))
@@ -1273,6 +1297,11 @@ def _look_run_checks(look_rows, GL) -> tuple[bool, bool, list]:
     ci = {k for _ef, r in look_rows for k, v in r["controls"].items() if v["verdict"] == GL.CI}
     never_parts = sorted(set(GL.LOOK_PARTS) - scored)
     never_ctl = sorted(set(GL.CONTROLS) - fails - ci)
+    if look_rows and all(r.get("mode") == "grey" for _ef, r in look_rows):
+        # S1's grey casts (g5look): neither R5b's cast nor THE GATE'S OWN CAST writes a fold (R5c S9's G5h reads the
+        # writer's fold quads) -- G5h is a look cast's part, judged by g5 on the written look casts
+        never_parts = [k for k in never_parts if k != "G5h"]
+        never_ctl = [k for k in never_ctl if not k.startswith("G5h.")]
     unc = _ci_uncovered(GL)
     na = False
     if never_parts:

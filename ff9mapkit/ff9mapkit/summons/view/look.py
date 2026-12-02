@@ -136,6 +136,28 @@ Ark 52.4 -> 66.4%; change-only keys 295 / 1,205 / 55 / 116 / 51 / 168 / 665 / 7 
 held, and over the look faces' exact face-draws how many match their drawn colour within one byte on every channel
 at their draw's written k): disclosure 7 tells them.
 
+THE FOLD WEIGHT LAW (R5c S9, :class:`FoldPlan`; ``plan(..., fold=True)``, the default -- the export writes it)
+------------------------------------------------------------------------------------------------------------
+The plugin culls a quad on its FIRST triangle (``c0 c1 c2``) and the GPU then draws the SECOND (``c1 c3 c2``)
+unculled, so where a non-planar culled quad folds on screen a viewer that culls each triangle shows a half the game
+did not draw (an A event: the quad untied, its second triangle front -- its first back or edge-on) or hides one it
+drew (a B event: the quad tied, its second triangle back). Per shown draw, through the kit's integer GTE, a culled
+quad of its family in view (every corner in front of the eye, its box on the PSX plane) with an A or a B event on
+any key of a track of that family mesh -- (family, MIRRORED) -- is a FOLD QUAD there (``|cross| >=``
+``props.INFORMATIVE_CROSS`` on the second triangle; ``tied`` is ``Draw.ties``, the 1 px tie). ``props._family_mesh``
+writes its second triangle on its material's double-sided ``|fold`` twin on a copy ``c3'`` of ``c3``, with one
+POSITION morph target moving ``c3'`` onto ``c1`` (``fold_q<face>``); each track keys that target's weight STEP: 1 on
+a shown key whose draw does not tie the quad (collapsed: nothing shown), 0 where it ties it (the second triangle
+shown either side, as the GPU draws it); hidden keys hold. NEVER in a family whose mesh carries snapshot targets
+(plain or exploded): a collapse delta is not snapshot-invariant, so R5b's fold split stands there, counted in
+``fold.refused_families`` / ``refused_quads`` (disclosure 11); a multi-bone quad whose ``c1`` and ``c3`` lie on two
+bones is refused the same way (no morph collapses it). Measured ([F], the kit's integer GTE): fold quads -- the
+targets -- 7 / 33 / 8 / 18 / 470 / 19 / 330 on ef227 / 186 / 179 / 038 / 251 / 261 / Ark, at most 70 on one mesh,
+none refused (no exploded family and no plain mesh with snapshot targets holds one). Its price, disclosed: R1'S
+LEFTOVER, quads the game drew while the kit's integer first triangle is back or edge-on (ef251 1,390, Ark 263 [F]) --
+the viewer shows their second triangle alone. ``counts["fold"]`` holds the plan's own numbers; the sidecar's
+``props.look.fold`` its five counts.
+
 THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
 ---------------------------------------------------------------
 ``faces`` by kind (``fallback``: bound by THE GATE-EXACT FALLBACK; ``unbound`` includes ``inexact_only`` and a
@@ -234,7 +256,7 @@ __all__ = [
     "PLANE", "SCOPE", "IMAGE_NAME", "KINDS", "GREY_FACE", "SAMPLER", "MATERIAL_EXTRAS", "LookError", "play_settings",
     "sub_order_at", "PacketLook", "packet_look", "Drawn", "drawn_classes", "exact_ties", "FaceLook", "route_of", "vscale", "knee",
     "stored_colours", "Binding", "LookPlan", "PropLook", "plan", "FADE_MIN_CHANNEL", "FADE_MAX", "FADE_ONE",
-    "fade_ratios", "fade_permille", "fade_fits", "fade_runs",
+    "fade_ratios", "fade_permille", "fade_fits", "fade_runs", "FOLD_COUNTS", "FoldPlan", "fold_event",
 ]
 
 # ================================================================ the Memoria constants (THE MEMORIA PORT)
@@ -337,6 +359,8 @@ FADE_MAX = 4000
 FADE_ONE = 1000
 #: the PSX plane the plugin draws on (px): THE FLAG RULE's count reads a face in view on it ([B]'s survey)
 PLANE = (320, 240)
+#: THE FOLD WEIGHT LAW's sidecar counts (``props.look.fold``; ``manifest._FOLD_COUNTS``)
+FOLD_COUNTS = ("quads", "targets", "weighted_tracks", "refused_families", "refused_quads")
 #: the look's measured scope (disclosure 15): the casts its laws and bars were measured on
 SCOPE = {"roll": 0, "caster": "player"}
 #: a prop page image's name: its binding (tpage & 0x19F, CLUT)
@@ -704,6 +728,41 @@ def fade_runs(keys: Sequence[Tuple[int, Optional[int]]]) -> List[Tuple[int, int]
     return out
 
 
+def _in_view(pts: Sequence[Sequence[int]]) -> bool:
+    """A face in view through the kit's integer GTE (THE FOLD WEIGHT LAW's, [F]'s survey): every corner in front of the
+    eye and its box meeting the PSX plane."""
+    if any(p[2] <= 0 for p in pts):
+        return False
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return not (max(xs) < 0 or min(xs) >= PLANE[0] or max(ys) < 0 or min(ys) >= PLANE[1])
+
+
+def fold_event(pts: Sequence[Sequence[int]], tied: bool) -> Optional[str]:
+    """THE FOLD WEIGHT LAW's event of one culled quad at one shown draw -- its four corners through the kit's integer
+    GTE ``(x, y, z)`` in face order, whether the draw ties it -> ``"A"`` (untied, its second triangle ``c1 c3 c2``
+    front by at least ``props.INFORMATIVE_CROSS``, its first back or edge-on: a culling viewer shows a half the game
+    did not draw), ``"B"`` (tied, its second triangle back by at least that: a culling viewer hides a half the game
+    drew), or None -- also for a quad out of view (:func:`_in_view`)."""
+    if not _in_view(pts):
+        return None
+    c2 = P._cross((pts[1], pts[3], pts[2]))
+    if tied:
+        return "B" if c2 <= -P.INFORMATIVE_CROSS else None
+    return "A" if c2 >= P.INFORMATIVE_CROSS and P._cross(pts) <= 0 else None
+
+
+@dataclass(frozen=True)
+class FoldPlan:
+    """THE FOLD WEIGHT LAW of one family mesh (``Placement.families`` index, MIRRORED or not): its fold ``quads`` (face
+    indices, ascending) -- each one morph target, ``fold_q<face>``, in this order (``props._family_mesh``)."""
+    quads: Tuple[int, ...]
+
+    def weights(self, d) -> Tuple[float, ...]:
+        """A SHOWN draw's weight per fold quad: 1.0 (collapsed) where the draw does not tie the quad, 0.0 where it
+        does (``Draw.ties``)."""
+        return tuple(0.0 if q in d.ties else 1.0 for q in self.quads)
+
+
 def stored_colours(container: bytes, fam: P.Family) -> List[Tuple[Tuple[int, int, int], ...]]:
     """THE STORED COLOUR, per face of ``fam`` per corner, at the FACE's arity (THE ARITY RULE): a flat face's ``rgb``
     at every corner, a gouraud face's colour-pool words (``& 0xFFFFFF``) corner by corner."""
@@ -746,7 +805,8 @@ class LookPlan:
     the ``disclosures`` (one sentence per count this cast has) and ``notes``; ``families``: each written family's
     ``Family.key`` (GEOM base, exploded) -> its index, how :class:`PropLook` finds a family's faces; ``fade`` (THE FADE
     LAW, R5c S8): each track's name (``PropTrack.name``, unstamped) -> its change-only ``(frame, permille)`` runs, None
-    when the plan was made without it."""
+    when the plan was made without it; ``folds`` (THE FOLD WEIGHT LAW, R5c S9): each family mesh ``(Placement.families
+    index, MIRRORED)`` with a fold -> its :class:`FoldPlan`, None when the plan was made without it."""
     faces: Dict[int, List[FaceLook]]
     stored: Dict[int, List[Tuple[Tuple[int, int, int], ...]]]
     bindings: List[Binding]
@@ -756,7 +816,7 @@ class LookPlan:
     disclosures: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
     fade: Optional[Dict[str, List[Tuple[int, int]]]] = None      # S8: THE FADE LAW
-    folds: Optional[dict] = None                                 # S9
+    folds: Optional[Dict[Tuple[int, bool], FoldPlan]] = None     # S9: THE FOLD WEIGHT LAW
     families: Dict[Tuple[int, bool], int] = field(default_factory=dict)
 
     def look(self) -> "PropLook":
@@ -795,6 +855,8 @@ class LookPlan:
                     raise LookError("the fade names node %s, which the document does not hold" % node)
                 fade[names[node] if names is not None else node] = [[int(f), int(p)] for f, p in runs]
             out["fade"] = fade
+        if self.folds is not None:                      # THE FOLD WEIGHT LAW (S9): its five counts
+            out["fold"] = {k: int(c["fold"][k]) for k in FOLD_COUNTS}
         return out
 
 
@@ -886,8 +948,20 @@ class PropLook(P.Look):
     def material_key(self, fam: P.Family, face_i: int) -> str:
         return self.lp.faces[self._index(fam)][face_i].material_key(bool(fam.faces[face_i].get("no_cull")))
 
+    def fold(self, fam_index: int, mirrored: bool) -> Optional[FoldPlan]:
+        """THE FOLD WEIGHT LAW's plan of one family mesh, or None (no fold there, or a plan made without it)."""
+        return (self.lp.folds or {}).get((fam_index, bool(mirrored)))
+
     def material(self, key: str) -> dict:
-        """The material of a :meth:`FaceLook.material_key` (module docstring, THE GLB)."""
+        """The material of a :meth:`FaceLook.material_key` (module docstring, THE GLB); a ``|fold`` twin (THE FOLD
+        WEIGHT LAW: a fold quad's second triangle) is that material double-sided, named ``..._fold``, ``ff9_fold``
+        true -- its every other extra the same."""
+        if key.endswith(P.FOLD_SUFFIX):
+            mat = self.material(key[:-len(P.FOLD_SUFFIX)])
+            mat["name"] += P.FOLD_SUFFIX.replace("|", "_")
+            mat["doubleSided"] = True
+            mat["extras"]["ff9_fold"] = True
+            return mat
         parts = key.split("|")
         if len(parts) != 7:
             raise LookError("not a look material key: %r" % key)
@@ -1152,16 +1226,15 @@ def _route_text(route: str) -> str:
     return " + ".join(words.get(k, k) for k in route.split("+"))
 
 
-def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = True, fold: bool = False,
+def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = True, fold: bool = True,
          progress: Optional[Callable[[int, int], None]] = None) -> LookPlan:
     """THE PLAN of a capture's look (module docstring): ``pl`` its placement (``props.place``), ``trs`` its tracks on
     ``key_frames`` (``props.tracks``), ``effect`` the effect id its settings are read for -> a :class:`LookPlan`. One
     projection of every shown draw, one walk of the prims (THE DRAWN-CLASS LAW), one VRAM replay (THE PAGE IMAGE).
     ``progress(done, total)`` is called per shown draw. ``fade`` (R5c S8, ON by default: the export writes it): THE
-    FADE LAW's per-node runs (``LookPlan.fade``); False plans the stored colour alone. ``fold`` is R5c S9's and refused
-    until built."""
-    if fold:
-        raise LookError("the look's fold (S9) is not built yet")
+    FADE LAW's per-node runs (``LookPlan.fade``); False plans the stored colour alone. ``fold`` (R5c S9, ON by default:
+    the export writes it): THE FOLD WEIGHT LAW's fold quads per family mesh (``LookPlan.folds``); False writes every
+    culled quad as R5b did (THE FOLD SPLIT stands)."""
     effect = int(effect)
     settings = play_settings(effect)
     color = COLOR_DATA[settings["col_intensity"]]
@@ -1214,6 +1287,12 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
             f = fit[key]
             f[0] += fade_fits(st, pc, pm)
             f[1] += 1
+    # THE FOLD WEIGHT LAW: per family mesh (family, MIRRORED) the culled quads with an A or a B event on a shown draw;
+    # R1'S LEFTOVER, quads tied in view while the kit's integer first triangle is back or edge-on (0: edge-on)
+    culled_quads = {fi: [k for k, cs in enumerate(pl.families[fi].corners)
+                         if len(cs) == 4 and not pl.families[fi].faces[k].get("no_cull")] for fi in fams_written}
+    fold_q: Dict[Tuple[int, bool], Set[int]] = defaultdict(set)
+    fz_n: Counter = Counter()
     memo: dict = {}
     cur_row = None
     for di, d in enumerate(shown):
@@ -1221,6 +1300,20 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
             cur_row, memo = d.row, {}
         fam = pl.families[d.family]
         scr = _scr(cap, pl, d, memo)
+        if fold and culled_quads[d.family]:
+            fk = (d.family, P.mirrored(d))
+            for q in culled_quads[d.family]:
+                pts = [scr[v] for v in fam.corners[q]]
+                tied = q in d.ties
+                e = fold_event(pts, tied)
+                if e is not None:
+                    fold_q[fk].add(q)
+                    fz_n["events_" + e] += 1
+                if tied and _in_view(pts):
+                    c1 = P._cross(pts)
+                    if c1 <= 0:
+                        fz_n["leftover"] += 1
+                        fz_n["leftover_edge"] += c1 == 0
         pairs: list = []                                # THE FADE LAW's evidence: (face, stored, packet colours)
         for fi, pi in d.ties.items():
             corners = tuple((scr[v][0], scr[v][1]) for v in fam.corners[fi])
@@ -1520,6 +1613,48 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
               "keys": sum(len(r) for r in fade_out.values()), "held": held_n,
               "face_draws": sum(f[1] for f in on_looks), "within_one": sum(f[0] for f in on_looks)}
 
+    # ---- THE FOLD WEIGHT LAW: each family mesh's fold quads -- never in an exploded family, nor one whose mesh carries
+    # snapshot targets (a record its tracks draw whose positions are not the base: props._family_mesh's snapshots), nor
+    # a multi-bone quad whose c1 and c3 lie on two bones; those keep R5b's fold split, counted (disclosure 11)
+    folds_out: Optional[Dict[Tuple[int, bool], FoldPlan]] = None
+    fo: Optional[dict] = None
+    if fold:
+        folds_out = {}
+        recs_of: Dict[Tuple[int, bool], Set[int]] = defaultdict(set)
+        tracks_of: Counter = Counter()
+        for t in trs:
+            tracks_of[(t.family, t.mirrored)] += 1
+            recs_of[(t.family, t.mirrored)].update(d.record for d in t.draws if d is not None)
+        refused_fams = refused_quads = 0
+        for fk in sorted(fold_q):
+            fam = pl.families[fk[0]]
+            qs = sorted(fold_q[fk])
+            base = tuple(pl.bases[fk[0]])
+            if fam.exploded or any(tuple(pl.positions[r]) != base for r in recs_of[fk]):
+                refused_fams += 1
+                refused_quads += len(qs)
+                continue
+            keep = [q for q in qs if fam.bones == 1 or fam.bone_of[fam.corners[q][1]] == fam.bone_of[fam.corners[q][3]]]
+            if len(keep) < len(qs):
+                refused_fams += 1
+                refused_quads += len(qs) - len(keep)
+            if keep:
+                folds_out[fk] = FoldPlan(tuple(keep))
+        changes = 0
+        for t in trs:                                   # the weights' key changes over the shown keys, per track
+            fp = folds_out.get((t.family, t.mirrored))
+            if fp is None:
+                continue
+            ws = [fp.weights(d) for d in t.draws if d is not None]
+            changes += sum(sum(a != b for a, b in zip(x, y)) for x, y in zip(ws, ws[1:]))
+        fo = {"quads": len({(fk[0], q) for fk, fp in folds_out.items() for q in fp.quads}),
+              "targets": sum(len(fp.quads) for fp in folds_out.values()),
+              "weighted_tracks": sum(tracks_of[fk] for fk in folds_out),
+              "refused_families": refused_fams, "refused_quads": refused_quads,
+              "meshes": len(folds_out), "targets_max": max((len(fp.quads) for fp in folds_out.values()), default=0),
+              "events_A": fz_n["events_A"], "events_B": fz_n["events_B"], "weight_changes": changes,
+              "leftover": fz_n["leftover"], "leftover_edge": fz_n["leftover_edge"]}
+
     counts = {
         "faces": {"vram": nf["vram"], "none": nf["none"], "unbound": nf["unbound"],
                   "inexact_only": nf["inexact_only"], "15bpp": nf["15bpp"], "fallback": nf["fallback"],
@@ -1545,6 +1680,8 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
     }
     if fz is not None:                                  # the plan's own (the sidecar carries the runs alone)
         counts["fade"] = fz
+    if fo is not None:                                  # the plan's own (the sidecar carries FOLD_COUNTS)
+        counts["fold"] = fo
     settings_out = {"color": color, "col_intensity": settings["col_intensity"], "sub_order": settings["sub_order"],
                     "add_order": settings["add_order"], "threshold": threshold,
                     "sub_swaps": [list(s) for s in ARK_SUB_SWAP] if effect == EF_ARK else []}
@@ -1556,7 +1693,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
         notes.append("misfit draws on rows %s" % ", ".join(str(r) for r in misfit_rows[:12]))
     notes.extend("page %s not decoded at row %d: %s" % (IMAGE_NAME % bp["b"], bp["row"], bp["error"])
                  for bp in bplans if bp["image"] is None and bp["error"])
-    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes, fade=fade_out,
+    lp = LookPlan(faces, stored, bindings, images, settings_out, counts, notes=notes, fade=fade_out, folds=folds_out,
                   families={pl.families[fi].key: fi for fi in fams_written})
     pc = pl.counts
     m = cap.manifest or {}
@@ -1569,7 +1706,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
 
 
 def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
-    """The look's disclosures (the design's 1-15; 11, THE FOLD, is R5c S9's), each only when its count is > 0; the
+    """The look's disclosures (the design's 1-15; 11, THE FOLD, from R5c S9), each only when its count is > 0; the
     grey-kinds line first (THE DISCLOSURE SWAP: on a look cast it takes R5b's placeholder line's place,
     ``props.manifest_block``). ``ctx``: what the plan read beside the look -- the placement's coverage counts
     (``with_polys``, ``identified``, the ``placed`` / ``unplaced`` polygon packets), the capture's ``roll`` and
@@ -1658,6 +1795,21 @@ def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
         say.append("the cast is gamma-space (THE GAMMA CAST): shown under Blender's Raw view with its images Non-Color, "
                    "which changes the creature's lit look away from unit lighting; another view transform breaks the "
                    "blends' fidelity")
+    fo = c.get("fold")
+    if fo and (fo["quads"] or fo["refused_quads"]):     # 11: THE FOLD WEIGHT LAW
+        text = []
+        if fo["quads"]:
+            text.append("THE FOLD: %d culled quad(s) the game culls by their first triangle and then draws whole show "
+                        "their second triangle two-sided on a shape key of its own (%d on %d node(s)), collapsed on the "
+                        "keys the game did not draw the quad" % (fo["quads"], fo["targets"], fo["weighted_tracks"]))
+        if fo["refused_quads"]:
+            text.append("%d culled quad(s) of %d mesh(es) with snapshot targets, exploded or skinned across two bones "
+                        "keep a viewer's per-triangle culling (THE FOLD SPLIT: a half shown or hidden apart from the "
+                        "game's)" % (fo["refused_quads"], fo["refused_families"]))
+        if fo["leftover"]:
+            text.append("%d quad-draw(s) the game drew while the kit's integer first triangle is back or edge-on (%d "
+                        "edge-on) show their second triangle alone" % (fo["leftover"], fo["leftover_edge"]))
+        say.append("; ".join(text))
     if c["lacking"]["packets"]:                         # 12
         say.append("%d textured packet(s) in unidentified draws use %d page(s) no written prop wears (R7)"
                    % (c["lacking"]["packets"], c["lacking"]["bindings"]))

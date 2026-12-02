@@ -32,6 +32,11 @@ g5`` -- reads what Blender made into plain arrays and node-graph descriptions an
   node's ARMATURE never, its MESH children instead) hold an ``ff9_fade`` f-curve whose keys are the runs' frames and
   permille / 1000, every one CONSTANT, and which evaluates to them there; no other object holds one
   (:func:`fade_tally`). n/a on a cast without runs.
+* fold    -- [S9] THE FOLD WEIGHT LAW as Blender keys it: each written FOLD node's object (by its stamped name) holds a
+  shape key per written fold target (``mesh.extras.targetNames``, gate_props' FOLD READING of the written mesh), each
+  keyed on its own slot at exactly the node's written weights keys -- the channel's own frames, its values -- every key
+  CONSTANT (one value per written key change); no other ``fold_q`` shape key (:func:`fold_tally`). n/a on a cast
+  without a fold node.
 
 THE v1 CHECK (:func:`v1_verdict`) and BLENDER-R are judged elsewhere (``view_gates``, ``blender_render``).
 """
@@ -44,7 +49,10 @@ UV_TOL, COLOUR_TOL = 1e-6, 1e-6
 #: a scale / cutout written in a node's float socket reads its extra within this (float32 storage)
 VALUE_TOL = 1e-6
 #: the look's parts
-PARTS = ("images", "uv", "colour", "cull", "graph", "view", "fade")
+PARTS = ("images", "uv", "colour", "cull", "graph", "view", "fade", "fold")
+#: [S9] a fold target's (shape key's) name prefix (props.FOLD_TARGET's), and its shape-key f-curve's data path
+FOLD_PREFIX = "fold_q"
+FOLD_PATH = 'key_blocks["%s"].value'
 #: [S8] the custom property a look material reads per object (THE FADE LAW), and its f-curve's data path
 FADE_PROPERTY = "ff9_fade"
 FADE_PATH = '["%s"]' % FADE_PROPERTY
@@ -401,6 +409,66 @@ def fade_tally(rows: dict, runs: dict, evals: dict) -> dict:
     return out
 
 
+# ================================================================ [S9] the fold (THE FOLD WEIGHT LAW as Blender keys it)
+def fold_tally(rows: dict, fold: dict) -> dict:
+    """BLENDER-P's fold part from what Blender made: ``rows`` node -> None (no MESH object found) or {"targets": target
+    name -> {"block": its shape key exists, "keys": its own f-curve's keys ``[frame, value, interpolation]`` or None},
+    "stray": the object's other ``fold_q`` shape keys}; ``fold`` the WRITTEN fold nodes (node -> {"targets": [names],
+    "keys": {name: [[frame, value], ...]}}) -> the counts :func:`verdict` reads."""
+    out = {"nodes": len(fold), "nodes_missing": [], "targets": 0, "ok": 0, "keys": 0, "bad": [], "stray": 0}
+    for node, spec in sorted(fold.items()):
+        got = rows.get(node)
+        if got is None:
+            out["nodes_missing"].append(node)
+            continue
+        out["stray"] += len(got.get("stray") or ())
+        for t in spec["targets"]:
+            out["targets"] += 1
+            want = [(float(f), float(v)) for f, v in spec["keys"][t]]
+            g = (got.get("targets") or {}).get(t) or {}
+            keys = g.get("keys") or []
+            why = []
+            if not g.get("block"):
+                why.append("no shape key %s" % t)
+            if not keys:
+                why.append("no %s curve" % (FOLD_PATH % t))
+            elif len(keys) != len(want) or any(abs(kf - f) > FADE_FRAME_TOL or abs(kv - v) > FADE_VALUE_TOL
+                                               for (kf, kv, _i), (f, v) in zip(keys, want)):
+                why.append("keys %s, written %s" % ([[round(a, 3), round(b, 4)] for a, b, _i in keys[:4]], want[:4]))
+            if any(i != "CONSTANT" for _f, _v, i in keys):
+                why.append("interpolation %s" % sorted({i for _f, _v, i in keys}))
+            out["keys"] += len(keys)
+            if why:
+                out["bad"] = (out["bad"] + [[node, t] + why])[:8]
+            else:
+                out["ok"] += 1
+    out["n_nodes_missing"] = len(out["nodes_missing"])
+    out["nodes_missing"] = out["nodes_missing"][:8]
+    return out
+
+
+def fold_payload(pw) -> dict:
+    """[S9] The WRITTEN fold nodes (gate side): per prop node whose mesh gate_props' FOLD READING reads as folds, its
+    stamped name -> its fold targets' names (``mesh.extras.targetNames``) and each one's written keys -- its weights
+    channel's own frames (as Blender keys them) and that target's value there."""
+    import gate_props as GP
+    out = {}
+    for n in pw.nodes:
+        m = pw.meshes[n.mesh]
+        if not m.targets or not GP.fold_mesh(m):
+            continue
+        names = list((pw.g["meshes"][n.mesh].get("extras") or {}).get("targetNames") or [])
+        tr = pw.W.tracks.get((n.index, "weights"))
+        if tr is None or len(names) != len(m.targets):
+            out[str(pw.g["nodes"][n.index].get("name"))] = {"targets": names, "keys": {t: [] for t in names}}
+            continue
+        frames, vals = tr
+        out[str(pw.g["nodes"][n.index].get("name"))] = {
+            "targets": names, "keys": {t: [[int(f), float(v[j])] for f, v in zip(frames, vals)]
+                                       for j, t in enumerate(names)}}
+    return out
+
+
 # ================================================================ the verdict
 def verdict(rep: dict, pl: dict) -> dict:
     """The look parts of one Blender run (``blender_cast_check``'s ``look_check``) against the payload -> {part: True
@@ -423,6 +491,11 @@ def verdict(rep: dict, pl: dict) -> dict:
     out["fade"] = None if not want_runs else (
         fd is not None and fd["nodes"] > 0 and fd["n_no_prop"] == 0 and fd["n_nodes_missing"] == 0
         and fd["ok"] == fd["targets"] > 0 and fd["n_stray"] == 0)
+    # [S9] the fold: n/a without a written fold node; a report without the part is no proof
+    fo = rep.get("fold")
+    out["fold"] = None if not (pl or {}).get("fold") else (
+        fo is not None and fo["nodes"] > 0 and fo["n_nodes_missing"] == 0 and fo["ok"] == fo["targets"] > 0
+        and fo["stray"] == 0)
     return out
 
 
@@ -524,13 +597,14 @@ def payload(glb_path, sidecar_path, work) -> dict:
     want = look_expected(side)
     nodes = {str(g["nodes"][n.index].get("name")): str(n.mesh) for n in pw.nodes}
     return {"version": 1, "meshes": meshes, "nodes": nodes, "materials": mats, "images": images, "expect": want,
-            "look_materials": sum(1 for v in mats.values() if v["expect"] is not None)}
+            "look_materials": sum(1 for v in mats.values() if v["expect"] is not None), "fold": fold_payload(pw)}
 
 
 # ================================================================ the per-run CONTROL's mutations (gate side)
 #: BLENDER-P look's per-run CONTROL: one mutated cast each, imported beside the FAITHFUL sidecar and judged against
 #: the faithful payload -> the part it must fail
-LOOK_CONTROLS = (("clut_image", "images"), ("blend_swap", "graph"), ("colour_strip", "colour"), ("fade_late", "fade"))
+LOOK_CONTROLS = (("clut_image", "images"), ("blend_swap", "graph"), ("colour_strip", "colour"), ("fade_late", "fade"),
+                 ("fold_late", "fold"))
 #: the mutations that write the SIDECAR (beside an unchanged copy of the glb): the caller keeps their sidecar, never
 #: the faithful one
 SIDECAR_MUTATIONS = ("fade_late",)
@@ -551,7 +625,10 @@ def mutate(glb_path, kind: str, out_path, cap=None):
       effect's cutout);
     * ``colour_strip`` -- COLOR_0 removed from every primitive of the first prop mesh that has it;
     * ``fade_late``    -- [S8] the glb unchanged, its SIDECAR's fade runs each one key late (:func:`fade_late`) beside
-      it (:data:`SIDECAR_MUTATIONS`): no target without a node of two runs or more."""
+      it (:data:`SIDECAR_MUTATIONS`): no target without a node of two runs or more;
+    * ``fold_late``    -- [S9] every FOLD node's weights channel (gate_props' fold reading) keyed one camera key late:
+      each key's time moved to the next key frame's, a key on the last frame dropped -- no target without a fold node
+      whose weights change."""
     import copy
     import io
     import json
@@ -641,6 +718,34 @@ def mutate(glb_path, kind: str, out_path, cap=None):
                 break
         if not hit:
             return None
+    elif kind == "fold_late":
+        an = g["animations"][0]
+        frames = list(pw.frames)
+        nxt = dict(zip(frames, frames[1:]))
+        hit = False
+        for n in pw.nodes:
+            m = pw.meshes[n.mesh]
+            if not m.targets or not GP.fold_mesh(m):
+                continue
+            c = next((c for c in an["channels"] if c["target"].get("node") == n.index
+                      and c["target"].get("path") == "weights"), None)
+            if c is None:
+                continue
+            s = an["samplers"][c["sampler"]]
+            t = GP.accessor(g, bytes(blob), s["input"])[:, 0]
+            vals = GP.accessor(g, bytes(blob), s["output"]).reshape(len(t), -1)
+            if len({tuple(v) for v in vals.tolist()}) < 2:
+                continue
+            fr = [round(x * GP.F.FPS) for x in t]
+            keep = [i for i, f in enumerate(fr) if f in nxt]
+            an["samplers"].append({"input": GP._add_accessor(g, blob, np.array([GP.F.frame_time(nxt[fr[i]])
+                                                                                  for i in keep]), 5126, "SCALAR"),
+                                   "output": GP._add_accessor(g, blob, vals[keep].ravel(), 5126, "SCALAR"),
+                                   "interpolation": "STEP"})
+            c["sampler"] = len(an["samplers"]) - 1
+            hit = True
+        if not hit:
+            return None
     else:
         raise ValueError(f"no look mutation {kind!r}")
     g["buffers"] = [{"byteLength": len(blob)}]
@@ -650,7 +755,7 @@ def mutate(glb_path, kind: str, out_path, cap=None):
     return out_path
 
 
-__all__ = ["COLOUR_TOL", "FADE_PATH", "FADE_PROPERTY", "IMPORTER_METHOD", "LOOK_CONTROLS", "METHOD", "PARTS",
-           "SIDECAR_MUTATIONS", "UV_TOL", "VALUE_TOL", "base_name", "colour_errors", "expect", "fade_late",
-           "fade_tally", "fade_targets", "graph_kind", "graph_ok", "image_differs", "look_expected", "mutate",
-           "payload", "q_of", "uv_errors", "v1_verdict", "verdict"]
+__all__ = ["COLOUR_TOL", "FADE_PATH", "FADE_PROPERTY", "FOLD_PATH", "FOLD_PREFIX", "IMPORTER_METHOD", "LOOK_CONTROLS",
+           "METHOD", "PARTS", "SIDECAR_MUTATIONS", "UV_TOL", "VALUE_TOL", "base_name", "colour_errors", "expect",
+           "fade_late", "fade_tally", "fade_targets", "fold_payload", "fold_tally", "graph_kind", "graph_ok",
+           "image_differs", "look_expected", "mutate", "payload", "q_of", "uv_errors", "v1_verdict", "verdict"]

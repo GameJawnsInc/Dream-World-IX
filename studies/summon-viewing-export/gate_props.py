@@ -47,6 +47,13 @@ G5c-map  every written prop mesh is a container GEOM, by the gate's own read. TH
          pairs written one-sided, Shiva's shards on each other's corners, passed every gate). The node's
          ``ff9_geom`` names that GEOM (or a twin: a GEOM with the same faces), and the node is shown on exactly its
          ``ff9_draws`` keys. 0 failures (on the nine: every written triangle named, Ark's 13,830 included).
+         R5c S9, THE FOLD READING (``MeshMap._fold_candidates`` / ``_fold_verify``): on a mesh whose EVERY morph target
+         moves exactly one vertex, a copy past the pool, from a culled quad's c3 rest position onto the same face's c1,
+         used by that face's second triangle alone, each target is a FOLD target -- CONNECTIVITY counts that triangle
+         with the face's own cull flag (THE FOLD WEIGHT LAW writes it double-sided), the target is exempt from the
+         snapshot reading (``target_unmatched`` / ``twin_copy_target``), Shot and :func:`candidacy` read the second
+         triangle on its written c3' -- and it fails ``fold_unmatched`` (elsewhere), ``fold_single_sided`` or
+         ``fold_repeated``; any other target that moves a copy reads as a snapshot and fails as ever.
 G5c-v    CLAIM-FREE: each shown node-key's written world vertices equal ``R p + t`` for some raw 32-byte window
          of that row's gaps (4-aligned, outside the creature's block) within ``G5C_V_TOL`` of the posed span --
          ``p`` the written local vertex (its snapshot, exploded). 100%. CONTROL: the node's TRS 6 keys earlier
@@ -68,7 +75,10 @@ G5c-p    the CANDIDATES (:func:`candidacy`) -- faces a viewer shows: no-cull by 
          culled fold whole). GEOMETRY-CHECKED (the float classes of ``c0 c1 c2`` / ``c1 c3 c2`` must agree with
          what the viewer shows), so a wrongly wound half stays a candidate and misses (``second_reversed``: the
          split never grows, G5c-o falls, and G5c-p where a culled quad's back half comes into view). Scored
-         apart, disclosed, its share at most ``G5C_FOLD_MAX``. THE DIVERGENCE SPLIT: a face whose floored float corners
+         apart, disclosed, its share at most ``G5C_FOLD_MAX``. R5c S9: a FOLD quad (THE FOLD READING) is never set
+         aside -- its written second triangle collapses where the game did not draw it, so the viewer shows it where
+         the game drew it; one the game drew with the kit's first triangle back or edge-on is a candidate by its
+         second triangle alone (``fold_second``: R1's leftover). THE DIVERGENCE SPLIT: a face whose floored float corners
          depart beyond the tolerance scored from the gate's integer GTE of the same written pose (its TRS
          re-quantised to fp12 words, the captured camera words) is one the float camera cannot reproduce
          (saturation, truncation) -- and so is THE FLIP SPLIT's culled SLIVER: a face at most
@@ -89,7 +99,11 @@ G5c-o    every WRITTEN triangle (its index-buffer winding, glTF's determinant ru
          ``G5C_O_MIN`` on their own (ef186 74 of 74, Ark 226 of 226; wound the plain way, S5's file, 0 of 74 and 0
          of 226). THE FOLD's drawn half is reported here: a quad drawn (first triangle front) whose second triangle
          faces away -- the GPU draws it unculled, a culling viewer hides it (its culled half is G5c-p's fold split).
-         Scored on the face's first triangle alone, ef261's 90 such quads put G5c-o at 0.9591.
+         Scored on the face's first triangle alone, ef261's 90 such quads put G5c-o at 0.9591. R5c S9: the drawn half
+         counts only a second triangle on a SINGLE-SIDED primitive; a fold quad's (doubleSided) is shown, counted apart
+         (``o_fold_ds``), and its winding is read AT REST (c3' on c3) whatever its weight collapses -- G5c-o judges
+         windings, G5h the collapse (a collapsed triangle has none: scored as one, it read co-located faces' packets
+         -- Shiva's crystals on their no-cull twins, ef038 -- as disagreeing: ef038 129, ef251 61, Ark 236).
 CONTROLS (each must FAIL), each ALIAS-EXCLUDED (``PropGates._hits``): a perturbed face that hits only packets
          the key's written faces already hit is no test (Leviathan's periodic surface, Ark's repeated copies, a
          far node whose faces all lie within a pixel or two); the rate is hits on other packets over the faces
@@ -626,6 +640,9 @@ class MeshMap:
         #: position (set apart: no position tells their corners' copies apart)
         self.corner_vertex, self.rep_tri, self.rep2_tri = None, None, None
         self.corner_ambiguous, self.ambiguous_faces = 0, np.zeros(0, bool)
+        #: R5c S9, THE FOLD READING: target index -> its fold (``_fold_candidates``); per face its fold target
+        #: (``fold_face``), its c3' copy (``fold_c3``, faces; -1 none), the fold triangles (``fold_tri_mask``, triangles)
+        self.fold, self.fold_face, self.fold_c3, self.fold_tri_mask = {}, {}, None, None
         skinned = mesh.joints is not None
         nat = native(mesh.base, s)
         ints = np.rint(nat).astype(np.int64)
@@ -637,7 +654,14 @@ class MeshMap:
         def key(w: int) -> tuple:
             p = tuple(int(x) for x in ints[w])
             return (*p, int(bones[w])) if skinned else p
-        wsig = Counter((frozenset(key(w) for w in t), bool(d)) for t, d in zip(mesh.tris.tolist(), mesh.double_sided))
+        # R5c S9, THE FOLD READING (:meth:`_fold_candidates`): the morph targets that each move ONE vertex onto another
+        # vertex of the one triangle using it -- read before the connectivity, which counts each such triangle with
+        # its face's own cull flag (a fold quad's second triangle is written double-sided); held to a culled quad's
+        # c3 -> c1 once the GEOM is known (:meth:`_fold_verify`)
+        self.fold = self._fold_candidates(mesh, nat, ints, s)
+        fold_tri = {f["tri"] for f in self.fold.values()}
+        wsig = Counter((frozenset(key(w) for w in t), bool(d) and ti not in fold_tri)
+                       for ti, (t, d) in enumerate(zip(mesh.tris.tolist(), mesh.double_sided)))
         matched = sigs.get((frozenset(wsig.items()), skinned), [])
         self.twins = matched
         if named in matched:
@@ -687,7 +711,10 @@ class MeshMap:
         # position stands in that target (a copy moves with the vertex it copies)
         self.target_record = []
         n_rec = g.n_vert if not self.exploded and mesh.n_vert > g.n_vert else mesh.n_vert
-        for t in mesh.targets:
+        for j, t in enumerate(mesh.targets):
+            if j in self.fold:                                  # THE FOLD READING: no snapshot, exempt (verified below)
+                self.target_record.append(None)
+                continue
             tn = native(mesh.base + t, s)
             ti = np.rint(tn).astype(np.int64)
             got = records.get(ti[:n_rec].tobytes()) if (np.abs(tn - ti) <= 0.01).all() else None
@@ -786,6 +813,69 @@ class MeshMap:
         for fi, ws in enumerate(self.vert):
             self.vert_pad[fi, :len(ws)] = ws
         self.corner_vertex = self._corner_vertices(g, rep, rep2, key, skinned)
+        self._fold_verify(g, key, skinned)
+
+    @staticmethod
+    def _fold_candidates(mesh: PropMesh, nat: np.ndarray, ints: np.ndarray, s: float) -> dict:
+        """THE FOLD READING's first half, on the written mesh alone: target index -> ``{"vertex", "tri", "onto", "ds"}``
+        for a mesh EVERY one of whose morph targets moves exactly ONE vertex (each its own), used by exactly ONE written
+        triangle, onto the integer native position of another vertex of that triangle on its bone (``onto``); ``ds``
+        that triangle's primitive's doubleSided. Any other target -- a snapshot, one moving two vertices, one landing
+        nowhere -- and the mesh holds no fold: every target is read as a snapshot (THE FOLD WEIGHT LAW writes no fold
+        beside snapshot targets), so a copy moved any other way still fails ``target_unmatched`` / ``twin_copy_target``."""
+        if not mesh.targets:
+            return {}
+        uses = defaultdict(list)
+        for ti, t in enumerate(mesh.tris.tolist()):
+            for w in set(t):
+                uses[w].append(ti)
+        bones = mesh.joints if mesh.joints is not None else np.zeros(mesh.n_vert, np.int64)
+        out, moved_seen = {}, set()
+        for j, t in enumerate(mesh.targets):
+            moved = np.nonzero(np.abs(t).max(1) > 0.0)[0]
+            if len(moved) != 1 or int(moved[0]) in moved_seen:
+                return {}
+            w = int(moved[0])
+            moved_seen.add(w)
+            tis = uses.get(w, [])
+            if len(tis) != 1:
+                return {}
+            ti = tis[0]
+            dest = native(mesh.base[w] + t[w], s)
+            di = np.rint(dest).astype(np.int64)
+            if np.abs(dest - di).max() > 0.01:
+                return {}
+            onto = [int(v) for v in mesh.tris[ti] if int(v) != w and (ints[v] == di).all() and bones[v] == bones[w]]
+            if not onto:
+                return {}
+            out[j] = {"vertex": w, "tri": ti, "onto": onto[0], "ds": bool(mesh.double_sided[ti])}
+        return out
+
+    def _fold_verify(self, g, key, skinned) -> None:
+        """THE FOLD READING's second half, once the GEOM is read: each fold target's copy is a COPY (past the pool) at
+        a CULLED quad's c3 rest position, landing on that face's c1, and its one triangle names that face's SECOND
+        Z-order triangle -- else ``fold_unmatched`` (an exploded mesh holds no fold: THE FOLD WEIGHT LAW plans none).
+        A fold triangle on a single-sided primitive is a failure of its own (``fold_single_sided``), still read as a
+        fold (G5h's single-sided control judges it); one face folded twice fails ``fold_repeated``."""
+        mesh = self.mesh
+        self.fold_c3 = np.full(len(g.faces), -1, np.int64)
+        self.fold_tri_mask = np.zeros(len(mesh.tris), bool)
+        for j, f in sorted(self.fold.items()):
+            ti, w, onto = f["tri"], f["vertex"], f["onto"]
+            fi, part = int(self.tri_face[ti]), int(self.tri_part[ti])
+            ok = (not self.exploded and fi >= 0 and part == 1 and len(g.faces[fi]) == 4 and not g.nc[fi]
+                  and w >= g.n_vert and key(w) == g.key(g.faces[fi][3], skinned)
+                  and key(onto) == g.key(g.faces[fi][1], skinned))
+            if not ok:
+                self.fail["fold_unmatched"] += 1
+                continue
+            if fi in self.fold_face:
+                self.fail["fold_repeated"] += 1
+                continue
+            self.fail["fold_single_sided"] += not f["ds"]
+            self.fold_face[fi] = j
+            self.fold_c3[fi] = w
+            self.fold_tri_mask[ti] = True
 
     def _corner_vertices(self, g, rep, rep2, key, skinned) -> np.ndarray:
         """``corner_vertex`` (faces x 4; -1 where none): each face corner's WRITTEN vertex, as the face's OWN named
@@ -837,6 +927,13 @@ def _winding(face_tri, tri) -> int:
     if tuple(tri) in ((a, c, b), (c, b, a), (b, a, c)):
         return -1
     return 0
+
+
+def fold_mesh(mesh: PropMesh, s: float = F.SCALE) -> bool:
+    """A written mesh whose morph targets THE FOLD READING's first half reads as folds (no GEOM needed): the mutations
+    leave its weights to G5h (``weights_late`` shifts snapshot weights, which G5c reads; a fold's are G5h's)."""
+    nat = native(mesh.base, s)
+    return bool(MeshMap._fold_candidates(mesh, nat, np.rint(nat).astype(np.int64), s))
 
 
 def map_meshes(pw: PropsWritten, geoms: dict, cap) -> dict:
@@ -908,26 +1005,35 @@ def fold_split(fpts: np.ndarray, shown1: np.ndarray, big1: np.ndarray, shown2: n
 
 
 def candidacy(k: int, seen: np.ndarray, cross: np.ndarray, cross2: np.ndarray, nc: np.ndarray, front1: np.ndarray,
-              front2: np.ndarray, fpts: np.ndarray) -> dict:
+              front2: np.ndarray, fpts: np.ndarray, folded: np.ndarray | None = None,
+              ds2: np.ndarray | None = None) -> dict:
     """G5c-p's CANDIDATES among one corner count's faces at one node-key -- what a viewer shows, in view (``seen``):
     a face whose FIRST written triangle it shows (informative: floored ``|cross| >= INFORMATIVE``; no-cull, or front by
     the written winding ``front1``) or whose SECOND it shows (a quad's ``c1 c3 c2``: ``|cross2| >= INFORMATIVE``;
-    no-cull, or ``front2``) -> ``{"cand", "fold", "big", "shown", "shown2", "nc_second"}``.
+    no-cull, or ``front2``) -> ``{"cand", "fold", "big", "shown", "shown2", "nc_second", "fold_second"}``.
 
     THE FOLD SPLIT (:func:`fold_split`) takes the CULLED quads shown by the second triangle alone out of the
     candidates; a NO-CULL quad is drawn whole whatever its first triangle, so one whose first triangle is COLLAPSED on
     screen and whose second the viewer shows (doubleSided) is a candidate, earned by its second triangle (``nc_second``:
     the S6 verifier's count, measured Ark 7,708 faces, 7,679 on a packet at 1 px; ef038 191 / 191; ef251 139 / 139;
-    ef186 74 / 74; ef227 35 / 35; ef429 15 / 15; ef179 14 / 14 -- never scored before S8)."""
+    ef186 74 / 74; ef227 35 / 35; ef429 15 / 15; ef179 14 / 14 -- never scored before S8).
+
+    R5c S9, THE FOLD READING: a ``folded`` quad's second triangle is its WRITTEN one -- ``cross2`` on its c3' copy as
+    posed (collapsed onto c1 where its weight is 1) and shown either side where its primitive is doubleSided
+    (``ds2``) -- so the fold split never takes it: the viewer shows it exactly where the written weights do, and a
+    fold quad shown by its second triangle alone (``fold_second``: the game drew it, the kit's first triangle back or
+    edge-on -- R1'S LEFTOVER) is a candidate like any other. Non-fold culled quads keep the split."""
     big = np.abs(cross) >= INFORMATIVE
     shown = big & (nc | front1)                  # the viewer shows the face's first triangle (a no-cull face whole)
+    folded = np.zeros(len(seen), bool) if folded is None else folded
     if k == 4:                                   # ... or a quad's second: a culled one's the viewer culls apart
-        shown2 = (nc | front2) & (np.abs(cross2) >= INFORMATIVE)
-        fold = seen & ~nc & fold_split(fpts, shown, big, shown2)
+        shown2 = ((nc if ds2 is None else ds2) | front2) & (np.abs(cross2) >= INFORMATIVE)
+        fold = seen & ~nc & ~folded & fold_split(fpts, shown, big, shown2)
     else:
         shown2, fold = np.zeros(len(seen), bool), np.zeros(len(seen), bool)
     cand = seen & (shown | shown2) & ~fold
-    return {"cand": cand, "fold": fold, "big": big, "shown": shown, "shown2": shown2, "nc_second": cand & ~shown & nc}
+    return {"cand": cand, "fold": fold, "big": big, "shown": shown, "shown2": shown2, "nc_second": cand & ~shown & nc,
+            "fold_second": cand & ~shown & folded}
 
 
 #: a pair rank no face within 1 px reaches
@@ -1142,7 +1248,18 @@ class Shot:
             fr = self.face_front[fids]
             seen = ok & box
             cross2 = _xcross(pts, 1, 3, 2) if k == 4 else cross
-            cd = candidacy(k, seen, cross, cross2, nc, fr, self.face_front2[fids], self.fscr[cw])
+            folded = ds2 = None
+            if k == 4 and mm.fold_c3 is not None and (mm.fold_c3[fids] >= 0).any():
+                # THE FOLD READING: a fold quad's second triangle on its WRITTEN c3' (as posed: collapsed onto c1 at
+                # weight 1), shown either side where its primitive is doubleSided
+                fc = mm.fold_c3[fids]
+                folded = fc >= 0
+                p2 = pts.copy()
+                p2[folded, 3] = self.scr[fc[folded]]
+                cross2 = _xcross(p2, 1, 3, 2)
+                ds2 = nc.copy()
+                ds2[folded] = mm.mesh.double_sided[mm.rep2_tri[fids[folded]]]
+            cd = candidacy(k, seen, cross, cross2, nc, fr, self.face_front2[fids], self.fscr[cw], folded, ds2)
             cand, fold, big = cd["cand"], cd["fold"], cd["big"]
             div = flip = flip_height = tall = None
             if self.iscr is not None:
@@ -1157,15 +1274,27 @@ class Shot:
                 div[flip] = math.inf
             self.f[k] = {"fids": fids, "cw": cw, "pts": pts, "seen": seen, "cross": cross, "nc": nc,
                          "cand": cand, "div": div, "flip": flip, "flip_height": flip_height, "tall": tall,
+                         # what the viewer shows of the face: its first triangle, a quad's second (R5c S9: G5h's alias
+                         # count reads which written faces show a packet's spot)
+                         "shown": cd["shown"], "shown2": cd["shown2"],
                          "fold": fold, "big": big, "cross2": cross2, "nc_second": cd["nc_second"],
+                         "folded": folded if folded is not None else np.zeros(len(fids), bool),
+                         "fold_second": cd["fold_second"],
                          # the viewer's front against the float camera's class at the face's corners: a culled
                          # candidate the viewer shows whose float class is back is WOUND the wrong way round
                          "wound_off": ~nc & fr & (cross < 0)}
 
-    def tri_front(self) -> np.ndarray:
-        """Every WRITTEN triangle's viewer front (index-buffer winding, glTF's determinant rule: ``flip``)."""
+    def tri_front(self, fold_rest: bool = False) -> np.ndarray:
+        """Every WRITTEN triangle's viewer front (index-buffer winding, glTF's determinant rule: ``flip``).
+        ``fold_rest``: a fold triangle's (R5c S9) on its c3' AT REST -- its winding, whatever its weight collapses
+        (G5c-o judges windings; the collapse is G5h's)."""
         t = self.mm.mesh.tris
         V = self.V
+        fc = self.mm.fold_c3
+        if fold_rest and fc is not None and (fc >= 0).any():
+            V = V.copy()
+            for fid in np.nonzero(fc >= 0)[0].tolist():
+                V[fc[fid]] = V[self.mm.vert[fid][3]]
         a, b, c = V[t[:, 0]], V[t[:, 1]], V[t[:, 2]]
         return ((np.cross(b - a, c - a) * (self.eye[None] - a)).sum(1) > 0) ^ self.flip[self.bone[t[:, 0]]]
 
@@ -1381,6 +1510,17 @@ class PropGates:
                     if nsec.any():
                         st["nc_second"] += int(nsec.sum())
                         st["nc_second_area2_max"] = max(st["nc_second_area2_max"], int(np.abs(fk["cross2"][nsec]).max()))
+                    # R5c S9, THE FOLD READING: fold quads in view, and those a candidate by their second triangle alone
+                    # (the game drew them with the kit's first triangle back or edge-on: R1'S LEFTOVER)
+                    fsec = fk["fold_second"]
+                    st["fold_quads_seen"] += int((fk["folded"] & fk["seen"]).sum())
+                    st["fold_quads_cand"] += int((fk["folded"] & cand).sum())
+                    st["fold_quads_hit1"] += int((fk["folded"] & cand & (div <= 1) & (dmin <= 1)).sum())
+                    st["fold_second"] += int(fsec.sum())
+                    st["fold_second_hit1"] += int((fsec & (div <= 1) & (dmin <= 1)).sum())
+                    for tol in (1, 2):
+                        st[f"fold_second_cand{tol}"] += int((fsec & (div <= tol)).sum())
+                        st[f"fold_second_hit{tol}x"] += int((fsec & (div <= tol) & (dmin <= tol)).sum())
                     st["cand"] += int(cand.sum())
                     st["flip"] += int((cand & fk["flip"]).sum())
                     fh = fk["flip_height"]
@@ -1460,6 +1600,12 @@ class PropGates:
                # G5c-p as it read before S8 scored them: the same counts less the new candidates
                "p1_before": _rate(st["hit1"] - st["nc_second_hit1"], st["cand1"] - st["nc_second_cand1"]),
                "p2_before": _rate(st["hit2"] - st["nc_second_hit2"], st["cand2"] - st["nc_second_cand2"]),
+               # R5c S9: G5c-p without the fold quads scored by their second triangle alone (S8's population: the fold
+               # split set them aside), and those quads' own hits at 1 / 2 px
+               "p1_before_fold": _rate(st["hit1"] - st["fold_second_hit1x"], st["cand1"] - st["fold_second_cand1"]),
+               "p2_before_fold": _rate(st["hit2"] - st["fold_second_hit2x"], st["cand2"] - st["fold_second_cand2"]),
+               "fold_second_n": (st["fold_second_hit1x"], st["fold_second_cand1"], st["fold_second_hit2x"],
+                                 st["fold_second_cand2"]),
                "k_min": k_min[0], "k_min_at": k_min[1:], "k_n": len(k_rates),
                "k_below_half": sum(1 for r, _n, _f in k_rates if r < 0.5),
                "o": (st["o_cull_agree"] + st["o_nc_agree"]) / max(st["o_cull"] + st["o_nc"], 1),
@@ -1469,6 +1615,11 @@ class PropGates:
                "o_mir": _rate(st["mir_o_cull_agree"] + st["mir_o_nc_agree"], st["mir_o_cull"] + st["mir_o_nc"]),
                "mir_node_keys": st["mir_node_keys"],
                "o_folded": (st["o_folded"], st["o_drawn_quads"]),
+               # R5c S9: the fold quads (THE FOLD READING) -- in view, candidates, hit at 1 px; those a candidate by their
+               # second triangle alone (R1's leftover) and hit; their drawn-half triangles shown either side (G5c-o)
+               "fold_quads": {k: st["fold_quads_" + k] for k in ("seen", "cand", "hit1")},
+               "fold_second": (st["fold_second_hit1"], st["fold_second"]),
+               "o_fold_ds": (st["o_fold_ds_back"], st["o_fold_ds"]),
                "v_n": len(v_errs), "v_found": found, "v_worst": worst_v[0], "v_worst_at": worst_v[1:],
                "e_deficit": sum(d for _f, d in e_def), "e_key_max": max((d for _f, d in e_def), default=0),
                "e_keys": e_def[:6], "e_matched": st["e_matched"], "creature_in_e": cre.ok,
@@ -1578,7 +1729,7 @@ class PropGates:
         with the second triangle facing away -- the plugin shows it, a viewer that culls hides it."""
         mm = s.mm
         tface, tpart = mm.tri_face, mm.tri_part
-        tf = s.tri_front()
+        tf = s.tri_front(fold_rest=True)
         tags = ("", "mir_") if s.mirrored else ("",)
         for ti in np.nonzero(tface >= 0)[0].tolist():
             got = best.get(int(tface[ti]))
@@ -1595,10 +1746,17 @@ class PropGates:
             for tag in tags:                               # a mirrored node-key counts in G5c-o AND in its own bar
                 st[tag + "o_" + cls] += 1
                 st[tag + "o_" + cls + "_agree"] += agree
+            # THE FOLD's drawn half: a culled quad drawn whole (first triangle front) whose second triangle faces away --
+            # hidden by a viewer where it sits on a SINGLE-SIDED primitive; a fold quad's (R5c S9: doubleSided) is shown
+            ds = bool(mm.mesh.double_sided[ti])
             if k == 4 and tpart[ti] == 1 and not nc and ix.cross[pos] > 0 and cr < 0:
-                st["o_folded"] += 1                        # drawn whole by the game, half culled by a viewer
+                if ds:
+                    st["o_fold_ds_back"] += 1
+                else:
+                    st["o_folded"] += 1                    # drawn whole by the game, half culled by a viewer
             if k == 4 and tpart[ti] == 1 and not nc and ix.cross[pos] > 0:
                 st["o_drawn_quads"] += 1
+                st["o_fold_ds"] += ds
 
     def _creature_sets(self, cre, i, row, pk, touched: set) -> Counter:
         """The creature's written faces' candidate packet sets, where they can meet a prop face's set."""
@@ -1862,7 +2020,8 @@ def mutate(glb_path, kind: str, out_path, cap=None) -> Path:
     * ``triangles_dropped`` -- 30% of every prop primitive's triangles dropped;
     * ``keys_late``         -- every prop channel keyed one frame late;
     * ``forced_hidden``     -- one shown key of that node forced to scale 0;
-    * ``weights_late``      -- every morph-weight track one key late (Shiva);
+    * ``weights_late``      -- every SNAPSHOT morph-weight track one key late (Shiva; a FOLD's weights, R5c S9, are
+      G5h's, whose own weights-late control reads them: :func:`fold_mesh`);
     * ``duplicated_node``   -- G5e-p's control: that node duplicated on 10 of its shown keys;
     * ``mirror_unwound``    -- THE MIRROR LAW undone: every mesh a MIRRORED node wears (a shown key with a negative
       world determinant, by the gate's own read) wound back the plain way -- the file S5 wrote (ef186, Ark);
@@ -1943,8 +2102,8 @@ def mutate(glb_path, kind: str, out_path, cap=None) -> Path:
     elif kind == "weights_late":
         hit = False
         for n in pw.nodes:
-            if (n.index, "weights") not in W.anim:
-                continue
+            if (n.index, "weights") not in W.anim or fold_mesh(pw.meshes[n.mesh]):
+                continue                                # a FOLD's weights are G5h's (its own weights-late control)
             vals = [list(W.anim[(n.index, "weights")][i]) for i in range(nkeys)]
             dense(n.index, "weights", [vals[max(i - 1, 0)] for i in range(nkeys)], "SCALAR")
             hit = True
@@ -2125,7 +2284,17 @@ def blender_payload(pw: PropsWritten, digits: int = 7) -> dict:
             nodes[name] = {"mesh": str(n.mesh), "multi_bone": True}
             continue
         codes = [_state(pw, n, i) for i in range(K)]
-        targets = [_target(pw.weights(n, i)) for i in range(K)] if m.targets else None
+        fold = bool(m.targets) and fold_mesh(m)
+        # a snapshot mesh's weights are one-hot (its target per key); a FOLD mesh's (R5c S9) a vector per key, sent as
+        # change-only runs [[key, weights]]
+        targets = [_target(pw.weights(n, i)) for i in range(K)] if m.targets and not fold else None
+        fold_runs = None
+        if fold:
+            fold_runs = []
+            for i in range(K):
+                w = [float(x) for x in pw.weights(n, i)]
+                if not fold_runs or fold_runs[-1][1] != w:
+                    fold_runs.append([i, w])
         keys = {BP.CURVES[path][0]: len(W.tracks[(n.index, path)][0])
                 for path in ("translation", "rotation", "scale") if (n.index, path) in W.tracks}
         samples, spans = [], []
@@ -2142,7 +2311,7 @@ def blender_payload(pw: PropsWritten, digits: int = 7) -> dict:
         nodes[name] = {"mesh": str(n.mesh), "multi_bone": False, "state": codes, "target": targets, "keys": keys,
                        "weight_keys": len(W.tracks[(n.index, "weights")][0]) if (n.index, "weights") in W.tracks else 0,
                        "n_targets": len(m.targets), "mirrored": bool((nd.get("extras") or {}).get("ff9_mirrored")),
-                       "samples": samples}
+                       "samples": samples, "fold_runs": fold_runs}
         expect["samples"] += len(samples)
         expect["hidden"] += sum(c == BP.HIDDEN for c in codes)
         expect["shown"] += sum(c != BP.HIDDEN for c in codes)
@@ -2151,13 +2320,19 @@ def blender_payload(pw: PropsWritten, digits: int = 7) -> dict:
         if targets is not None:
             expect["morph_nodes"] += 1
             expect["weight_keys"] += K
+            expect["one_hot_keys"] += K
             expect["not_one_hot"] += sum(t == -2 for t in targets)
+        elif fold_runs is not None:                    # R5c S9: a fold node's weights, every key, never one-hot
+            expect["morph_nodes"] += 1
+            expect["weight_keys"] += K
+            expect["fold_nodes"] += 1
         for s in samples:
             expect["samples_" + s["kind"]] += 1
     return {"version": 1, "tol": BP.TOL, "frames": list(pw.frames), "meshes": meshes, "nodes": nodes,
             "expect": {k: expect.get(k, 0) for k in ("nodes", "importer_vertices", "written_vertices", "triangles",
                                                      "multi_bone", "samples", "hidden", "shown", "mirrored",
-                                                     "flattened", "morph_nodes", "weight_keys", "not_one_hot")}
+                                                     "flattened", "morph_nodes", "weight_keys", "one_hot_keys",
+                                                     "fold_nodes", "not_one_hot")}
             | {"samples_" + k: expect.get("samples_" + k, 0) for k in BP.KINDS}}
 
 

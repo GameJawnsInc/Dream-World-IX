@@ -6,6 +6,7 @@ passing and a perturbed one failing), THE BUILD's staleness check, and the run's
 Blender (Blender runs in ``view_gates.py g5``)."""
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import zipfile
@@ -265,15 +266,18 @@ def _look_rep(**over):
            "colour": {"loops": 9, "off": 0, "meshes_missing": 0, "not_byte": 0, "q_built": 256},
            "cull": {"polygons": 3, "off": 0, "unmatched": 0}, "graph": {"materials": 3, "ok": 3, "missing": 0},
            "view": {"ok": True},
-           "fade": {"nodes": 1, "n_no_prop": 0, "n_nodes_missing": 0, "ok": 1, "targets": 1, "n_stray": 0}}
+           "fade": {"nodes": 1, "n_no_prop": 0, "n_nodes_missing": 0, "ok": 1, "targets": 1, "n_stray": 0},
+           "fold": {"nodes": 1, "n_nodes_missing": 0, "ok": 2, "targets": 2, "stray": 0}}
     for path, v in over.items():
         sec, key = path.split("__")
         rep[sec] = dict(rep[sec], **{key: v})
     return rep
 
 
-#: a look payload whose sidecar carries fade runs (BLENDER-P's fade part is n/a without them)
-_FADED = {"expect": {"fade_runs": {"n": [[1, 1000], [3, 500]]}}}
+#: a look payload whose sidecar carries fade runs (BLENDER-P's fade part is n/a without them) and a fold node (the fold
+#: part is n/a without one)
+_FADED = {"expect": {"fade_runs": {"n": [[1, 1000], [3, 500]]}},
+          "fold": {"n": {"targets": ["fold_q3", "fold_q5"], "keys": {"fold_q3": [[1, 0.0]], "fold_q5": [[1, 1.0]]}}}}
 
 
 def test_the_verdict_and_its_n_a():
@@ -281,13 +285,17 @@ def test_the_verdict_and_its_n_a():
     for path, part in (("images__ok", "images"), ("uv__off", "uv"), ("colour__off", "colour"),
                        ("colour__meshes_missing", "colour"), ("cull__unmatched", "cull"), ("graph__ok", "graph"),
                        ("view__ok", "view"), ("colour__q_built", "colour"), ("fade__n_no_prop", "fade"),
-                       ("fade__n_nodes_missing", "fade"), ("fade__n_stray", "fade"), ("fade__ok", "fade")):
+                       ("fade__n_nodes_missing", "fade"), ("fade__n_stray", "fade"), ("fade__ok", "fade"),
+                       ("fold__n_nodes_missing", "fold"), ("fold__stray", "fold"), ("fold__ok", "fold")):
         v = BL.verdict(_look_rep(**{path: 1 if not path.endswith("ok") and path != "colour__q_built" else 0}),
                        _FADED)
         assert v[part] is False, path
     na = BL.verdict(_look_rep(images__materials=0, uv__loops=0, graph__materials=0), {})
     assert na["images"] is None and na["uv"] is None and na["graph"] is None             # n/a, never a pass
     assert na["fade"] is None, "no written runs: the fade is n/a"
+    assert na["fold"] is None, "no written fold node: the fold is n/a"
+    assert BL.verdict({k: v for k, v in _look_rep().items() if k != "fold"}, _FADED)["fold"] is False, \
+        "a report without the fold part is no proof"
     assert BL.verdict({k: v for k, v in _look_rep().items() if k != "fade"}, _FADED)["fade"] is False,         "a report without the fade part is no proof"
     assert BL.verdict({"error": "crashed"}, {}) == dict.fromkeys(BL.PARTS, False)
 
@@ -389,6 +397,44 @@ def test_the_fade_tally_holds_the_keyed_runs_and_fails_each_wrong_one():
     # an evaluation that disagrees with the keys
     tt = BL.fade_tally(rows, _RUNS, dict(_evals(rows), ff9_prop_00020=[[5, 1.0]]))
     assert tt["ok"] == 1 and BL.verdict(dict(_look_rep(), fade=tt), pl)["fade"] is False
+
+
+# ---------------------------------------------------------------- [S9] the fold
+_FOLD = {"ff9_prop_00010_00__ff9_view_only": {"targets": ["fold_q3", "fold_q5"],
+                                              "keys": {"fold_q3": [[1, 0.0], [4, 1.0], [9, 1.0]],
+                                                       "fold_q5": [[1, 1.0], [4, 1.0], [9, 0.0]]}}}
+
+
+def _fold_rows(fold=_FOLD, **over):
+    """What Blender made of ``fold``, faithfully: each target a shape key, its own curve's keys the written ones,
+    CONSTANT; ``over`` node -> a replacement row."""
+    rows = {n: {"targets": {t: {"block": True, "keys": [[float(f), float(v), "CONSTANT"] for f, v in spec["keys"][t]]}
+                            for t in spec["targets"]}, "stray": []} for n, spec in fold.items()}
+    rows.update(over)
+    return rows
+
+
+def test_the_fold_tally_holds_the_keyed_weights_and_fails_each_wrong_one():
+    t = BL.fold_tally(_fold_rows(), _FOLD)
+    assert (t["nodes"], t["targets"], t["ok"], t["keys"], t["n_nodes_missing"], t["stray"]) == (1, 2, 2, 6, 0, 0)
+    node = next(iter(_FOLD))
+    good = _fold_rows()[node]
+
+    def with_target(**kw):
+        r = copy.deepcopy(good)
+        r["targets"]["fold_q3"].update(kw)
+        return r
+    late = [[2.0, 0.0, "CONSTANT"], [5.0, 1.0, "CONSTANT"]]
+    for row, why in ((with_target(block=False), "no shape key"), (with_target(keys=None), "no key_blocks"),
+                     (with_target(keys=late), "keys"),
+                     (with_target(keys=[[f, v, "LINEAR"] for f, v, _i in good["targets"]["fold_q3"]["keys"]]),
+                      "interpolation"),
+                     (with_target(keys=[[f, 1.0 - v, i] for f, v, i in good["targets"]["fold_q3"]["keys"]]), "keys")):
+        tt = BL.fold_tally({node: row}, _FOLD)
+        assert tt["ok"] == 1 and any(why in str(b) for b in tt["bad"]), (why, tt["bad"])
+    assert BL.fold_tally({node: None}, _FOLD)["n_nodes_missing"] == 1
+    assert BL.fold_tally({node: dict(good, stray=["fold_q9"])}, _FOLD)["stray"] == 1
+    assert ("fold_late", "fold") in BL.LOOK_CONTROLS and "fold" in BL.PARTS
 
 
 def test_fade_late_moves_each_run_one_key():

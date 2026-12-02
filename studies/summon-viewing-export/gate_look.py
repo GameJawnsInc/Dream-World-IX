@@ -108,6 +108,20 @@ G5d-b       (carry) the look sidecar's ``draws`` block = the ``--no-look`` sidec
 G5d-c       textured key-row polygon packets explained exactly by no written prop face nor (within 1 px) a creature
             face, on a binding no written material carries: sidecar ``lacking.packets`` <= the gate's. Control:
             sidecar = gate + 1.
+G5h         [S9] THE FOLD WEIGHT LAW as the viewer shows it, per fold quad (gate_props' FOLD READING of the WRITTEN
+            mesh: a target moving one copy from a culled quad's c3 onto its c1, used by that face's second triangle
+            alone) and shown node-key: the gate's integer-GTE corners of the quad (its ORIGINAL c3), matched within 1 px
+            corner-ordered against ALL the row's packets, is DRAWN where its spot holds more packets than the other
+            written faces within 1 px of them (THE ALIAS COUNT, :func:`fold_drawn`; CONTESTED, set apart and reported,
+            where it holds no more: the gate reads no claim -- Shiva's culled crystal on its no-cull twin, a stacked
+            draw, two faces of one GEOM on one spot); the written weight is collapsed (>= 0.5) exactly where it is not
+            drawn, and where it is drawn with an informative second triangle the viewer shows that triangle
+            (doubleSided, or its written winding front): 100% of the INFORMATIVE quad-keys (``|cross| >=
+            INFORMATIVE`` on either integer triangle, every corner in front of the eye), SLIVERS (both triangles at
+            most ``FLIP_HEIGHT_MAX`` px tall) set apart and reported. The look's instrument leaves out a fold quad a
+            viewer shows by its second triangle alone (THE ALIAS RULE: its first single-sided and back). n/a without a fold quad (ef211, ef429: none to
+            fold, [F]). Controls: the weights read one key late; inverted; every fold triangle single-sided (where a
+            drawn quad's second triangle is back) -- each n/a NATIVELY where it moves no scored quad-key.
 
 THE GATE'S OWN CAST (:func:`standin`): the look the gate itself would accept -- every face its gate-modal values,
 its stored colour, its images decoded at the first gate-exact key -- built WITHOUT any export. On it every part
@@ -234,7 +248,7 @@ FADE_CTL_DROP = 0.10
 FADE_CAPACITY = 0.10
 
 PARTS = ("instrument", "G5g-bind", "G5g-uv", "G5g-class", "G5g-colour", "G5g-colour-p", "G5g-fade", "G5g-grey",
-         "G5g-dev", "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c")
+         "G5g-dev", "G5f", "G5f-anim", "G5c-b", "G5d-a", "G5d-b", "G5d-c", "G5h")
 #: the parts a look cast is judged by (``instrument`` judges the gate itself: :func:`gate_problems`, which EVERY
 #: verdict -- :func:`look_passes`, :func:`look_control_verdict`, :func:`grey_expect` -- takes and enforces)
 LOOK_PARTS = PARTS[1:]
@@ -256,6 +270,7 @@ CONTROLS = {
     "G5f-anim.changes_plus_one": "G5f-anim", "G5f-anim.frozen_zeroed": "G5f-anim", "G5f-anim.frozen_all": "G5f-anim",
     "G5c-b.flipped": "G5c-b", "G5d-a.node_deleted": "G5d-a", "G5d-a.identified_plus_one": "G5d-a",
     "G5d-b.with_polys_plus_one": "G5d-b", "G5d-b.with_packets": "G5d-b", "G5d-c.plus_one": "G5d-c",
+    "G5h.weights_late": "G5h", "G5h.inverted": "G5h", "G5h.single_sided": "G5h",
 }
 #: the controls judged ACROSS the run: each must fail on >= 1 effect, and where it cannot cross the bar it HOLDS
 #: (reported). The pool shift (>= 10 pp below the pin, the design's own rule) and the packet's OWN class -- n/a
@@ -507,6 +522,8 @@ class Native:
         self.back = []
         self.unexplained = {}                 # key -> textured packets no written prop or creature face explains
         self.creature_bindings = set()        # the bindings of packets the creature's written faces explain
+        #: [S9] G5h: per fold quad (THE FOLD READING, gate_props) and shown node-key, :meth:`_fold_records`' record
+        self.fold_recs = []
         self.stat = Counter()
         cre = GP.CreatureFaces(W, cap)
         for i, f in enumerate(self.frames):
@@ -520,6 +537,10 @@ class Native:
             explained = set()
             owners = defaultdict(list)                       # packet -> [(node-key, (mesh, face), front)]
             backs = []
+            #: [S9] G5h's ALIAS COUNT: each four-corner packet -> the written faces within 1 px of it, corner-ordered
+            #: ((node-key, face), whether the viewer shows the face there) -- read once every shot of the key is in
+            cover = defaultdict(list)
+            folded = []
             for s in shots:
                 nki = len(self.nk)
                 self.nk.append((s.n.index, i))
@@ -531,6 +552,11 @@ class Native:
                     ipts = s.iscr[fk["cw"]]
                     fids = fk["fids"]
                     okz = np.nonzero((s.iz[fk["cw"]] > 0).all(1))[0]
+                    if k == 4 and any(x.mm.fold_face for x in shots):
+                        f1, p1, _d1 = ix.pairs(ipts[okz], 1)
+                        shown = fk["shown"] | fk["shown2"]
+                        for a, b in zip(okz[f1].tolist(), ix.ids[p1].tolist()):
+                            cover[b].append(((nki, int(fids[a])), bool(shown[a])))
                     fa, pa = exact_pairs(ix, ipts[okz])
                     sall = defaultdict(list)
                     for a, b in zip(fa.tolist(), ix.ids[pa].tolist()):
@@ -546,7 +572,10 @@ class Native:
                         d = float(fk["div"][a])
                         why = ("flip" if fk["flip"][a] else "behind" if math.isinf(d) else "div" if d > 1 else "")
                         backs.append(((mi, int(fids[a])), nki, tuple(sall.get(a, ())), d, why))
-                    cand = fk["cand"] & (fk["div"] <= 1)
+                    # THE ALIAS RULE on the instrument (R5c S9): a fold quad a viewer shows by its second triangle
+                    # alone (``fold_second``: its first single-sided and back) is no sighting -- its exact packets may
+                    # be a co-located face's (Shiva's no-cull twins) -- so the look's populations stay S8's
+                    cand = fk["cand"] & (fk["div"] <= 1) & ~fk.get("fold_second", np.zeros(len(fids), bool))
                     sel = np.nonzero(cand)[0]
                     if not len(sel):
                         continue
@@ -568,6 +597,10 @@ class Native:
                         self.fd_nk.append(nki)
                         self.fd_mf.append((mi, int(fids[sel[a]])))
                         self.fd_S.append(tuple(ps))
+                if s.mm.fold_face:                           # [S9] G5h's quad-keys, once the key's cover is in
+                    folded.append((s, nki))
+            for s, nki in folded:
+                self._fold_records(s, nki, i, pk, cover)
             for mf, nki, ps, d, why in backs:
                 self.back.append((mf, nki, tuple((q, tuple((omf, ofr) for onk, omf, ofr in owners[q]
                                                            if (onk, omf) != (nki, mf))) for q in ps), d, why))
@@ -590,6 +623,53 @@ class Native:
         self.t_pass = round(time.time() - t0, 1)
         self._populations()
         self.seconds = round(time.time() - t0, 1)
+
+    # -------------------------------------------------- [S9] G5h: THE FOLD WEIGHT LAW as the gate sees it
+    def _fold_records(self, s, nki: int, i: int, pk, cover: dict) -> None:
+        """G5h's quad-keys of one shot: per fold quad of the node's mesh (gate_props' FOLD READING: the face, its target,
+        its fold triangle), the gate's OWN integer-GTE corners of the quad -- its ORIGINAL c3, the pool vertex (the
+        re-quantised written pose, as the instrument reads it) -- matched corner-ordered within 1 px against ALL the
+        row's packets, DRAWN by THE ALIAS COUNT (:func:`fold_drawn` over ``cover``), each triangle's integer cross and
+        height, the written weight at this key and the key before, the fold triangle's primitive's doubleSided and its
+        written winding's front with c3' at rest (the triangle as drawn at weight 0)."""
+        mm, n = s.mm, s.n
+        mesh = mm.mesh
+        w_now = self.pw.weights(n, i)
+        w_prev = self.pw.weights(n, max(i - 1, 0))
+        ix = pk.k.get(4)
+        V, eye, flip, bone = s.V, s.eye, s.flip, s.bone
+        for fid, j in sorted(mm.fold_face.items()):
+            cw = mm.vert_pad[fid]
+            ipts = s.iscr[cw]
+            behind = bool((s.iz[cw] <= 0).any())
+            matched = []
+            if ix is not None and len(ix.ids) and not behind:
+                _fa, pa, _d = ix.pairs(ipts[None], 1)
+                matched = ix.ids[pa].tolist()
+            drawn, n_pk, n_other = fold_drawn(matched, cover, (nki, int(fid)))
+            c1 = int(GP._xcross(ipts[None], 0, 1, 2)[0])
+            c2 = int(GP._xcross(ipts[None], 1, 3, 2)[0])
+
+            def height(a, b, c, cr):
+                e = [np.hypot(*(ipts[q] - ipts[p]).astype(float)) for p, q in ((a, b), (b, c), (c, a))]
+                return abs(cr) / max(max(e), 1.0)
+            tri = [int(x) for x in mesh.tris[mm.rep2_tri[fid]]]
+            c3c = int(mm.fold_c3[fid])
+            rest = [int(cw[3]) if x == c3c else x for x in tri]        # the fold triangle with c3' at its rest
+            a, b, c = V[rest[0]], V[rest[1]], V[rest[2]]
+            front2 = bool(((np.cross(b - a, c - a) * (eye - a)).sum() > 0) ^ flip[bone[rest[0]]])
+            self.fold_recs.append({
+                "nki": nki, "key": i, "node": n.index, "mf": (n.mesh, int(fid)), "target": int(j),
+                "drawn": drawn, "packets": n_pk, "others": n_other, "behind": behind, "c1": c1, "c2": c2,
+                # off the PSX plane (its box meets no pixel of it), or a corner on the GTE clamp (-1024 / 1023: the
+                # saturated corner no packet need repeat) -- set apart: the viewer shows nothing there worth a verdict
+                "unseen": bool(ipts[:, 0].max() < 0 or ipts[:, 0].min() >= GP.SCREEN_W or ipts[:, 1].max() < 0
+                               or ipts[:, 1].min() >= GP.SCREEN_H),
+                "clamped": bool(((ipts == -1024) | (ipts == 1023)).any()),
+                "sliver": height(0, 1, 2, c1) <= GP.FLIP_HEIGHT_MAX and height(1, 3, 2, c2) <= GP.FLIP_HEIGHT_MAX,
+                "w": float(w_now[j]) if j < len(w_now) else math.nan,
+                "w_prev": float(w_prev[j]) if j < len(w_prev) else math.nan,
+                "ds2": bool(mesh.double_sided[mm.rep2_tri[fid]]), "front2": front2})
 
     # -------------------------------------------------- packets
     def pk(self, p: int) -> Pk | None:
@@ -1586,6 +1666,88 @@ def fade_capacity(N: Native, colour_of, nat: dict, k_of) -> dict:
     return {"face_draws": tot, "moved": moved, "share": moved / tot if tot else 0.0}
 
 
+# ---------------------------------------------------------------- [S9] G5h: THE FOLD WEIGHT LAW as the viewer shows it
+def fold_drawn(matched, cover: dict, me) -> tuple:
+    """THE ALIAS COUNT, G5h's drawn test of one fold quad at one key: ``matched`` the row's four-corner packets within 1
+    px of its integer corners (corner-ordered), ``cover`` each packet -> the written faces within 1 px of it at this key
+    (with whether the viewer shows them: reported), ``me`` the quad's own (node-key, face) -> (DRAWN, packets, other
+    faces): False with no packet; True where the spot holds MORE packets than the OTHER written faces that could claim
+    them (each face owns one: a packet is left for the quad); None -- CONTESTED -- where it holds no more packets than
+    those faces: the gate, reading geometry and no claim, cannot say whose they are, and G5h sets the quad-key apart
+    (reported, with what the writer chose). Measured: Shiva's culled crystal sits exactly on its no-cull twin of another
+    GEOM, drawn whatever the twin's winding (ef038: a bare 1 px test read 319 of 684 quad-keys drawn where the kit's
+    tie and the plugin's cull say not); a draw STACKED on another at the same matrix shares one packet (ef038 row 246);
+    two faces of one GEOM land within a pixel of one packet, the kit's projection and the gate's re-quantised one a
+    pixel apart (ef251 4)."""
+    others = {o for p in matched for o, _shown in cover.get(p, ()) if o != me}
+    if not matched:
+        return False, 0, len(others)
+    if len(matched) > len(others):
+        return True, len(matched), len(others)
+    return None, len(matched), len(others)
+
+
+def fold_score(N: Native, *, weight: str = "w", invert: bool = False, single_sided: bool = False) -> dict:
+    """G5h over the gate's fold quad-keys (:meth:`Native._fold_records`): on every INFORMATIVE quad-key (``|cross| >=
+    INFORMATIVE`` on either of the gate's integer triangles, every corner in front of the eye) that is neither
+    CONTESTED (:func:`fold_drawn`: its spot's packets no more than the other written faces that could claim them) nor a
+    SLIVER (both triangles at most ``FLIP_HEIGHT_MAX`` px tall) -- each set apart, reported, as is a quad-key off the
+    PSX plane or with a corner on the GTE clamp -- the written weight says
+    collapsed (>= 0.5) exactly where the gate finds the quad NOT drawn (no row packet within 1 px of its corners, in
+    order), and where it is drawn with an informative second triangle the viewer SHOWS that triangle (its primitive
+    doubleSided, or its written winding front at rest). ``weight``: the record's ``w`` or ``w_prev`` (the key before: a control),
+    ``invert``: 1 - w (a control), ``single_sided``: every fold triangle read single-sided (a control)."""
+    st = Counter()
+    off = []
+    for r in N.fold_recs:
+        if r["behind"]:
+            st["behind"] += 1
+            continue
+        if r.get("unseen") or r.get("clamped"):
+            st["unseen" if r.get("unseen") else "clamped"] += 1
+            continue
+        if abs(r["c1"]) < GP.INFORMATIVE and abs(r["c2"]) < GP.INFORMATIVE:
+            st["uninformative"] += 1
+            continue
+        if r["drawn"] is None:                                 # CONTESTED: whose packets, the gate cannot say
+            st["contested"] += 1
+            st["contested_collapsed"] += r["w"] >= 0.5
+            continue
+        if r["sliver"]:
+            st["sliver"] += 1
+            st["sliver_off"] += (r["w"] >= 0.5) == r["drawn"]
+            continue
+        w = r[weight]
+        w = 1.0 - w if invert else w
+        ok = (w >= 0.5) == (not r["drawn"])
+        shown_needed = ok and r["drawn"] and abs(r["c2"]) >= GP.INFORMATIVE
+        if shown_needed:
+            st["drawn_second"] += 1
+            st["drawn_second_back"] += not r["front2"]
+            ok = (r["ds2"] and not single_sided) or r["front2"]
+        st["n"] += 1
+        st["hit"] += ok
+        st["drawn"] += r["drawn"]
+        st["moved_late"] += r["w_prev"] != r["w"]
+        if not ok and len(off) < 8:
+            off.append({k: r[k] for k in ("key", "node", "mf", "target", "drawn", "c1", "c2", "w", "ds2", "front2")})
+    n = st["n"]
+    return {"n": n, "hit": st["hit"], "rate": st["hit"] / n if n else math.nan, "drawn": st["drawn"],
+            "drawn_second": st["drawn_second"], "drawn_second_back": st["drawn_second_back"],
+            "moved_late": st["moved_late"],
+            "set_aside": {k: st[k] for k in ("behind", "unseen", "clamped", "uninformative", "contested", "sliver")},
+            "contested_collapsed": st["contested_collapsed"],
+            "sliver_off": st["sliver_off"], "quads": len({(r["mf"], r["node"]) for r in N.fold_recs}),
+            "off": off}
+
+
+def part_fold(N: Native, view=None) -> dict:
+    """[S9] G5h: THE FOLD WEIGHT LAW against the packets, 100% of the scored quad-keys; n/a where the written cast holds
+    no fold quad the gate reads (never a pass: ef211 and ef429 have none to fold, [F])."""
+    r = fold_score(N)
+    return dict(r, verdict=_verdict(r["n"], r["hit"] == r["n"]), bar=1.0)
+
+
 def part_grey(N, view) -> dict:
     # (a) faces written unbound (or carrying no look at all: R5b's placeholder) with ANY gate-exact face-draw -- the
     # gate-exact test, no candidacy (the design's "any gate-exact face-draw"), an alias no sighting
@@ -1926,7 +2088,7 @@ def judge(N: Native, view: View, prod: dict | None = None) -> dict:
         "G5g-grey": part_grey(N, view),
         "G5g-dev": part_dev(N, view), "G5f": part_g5f(N, view, prod), "G5f-anim": part_anim(N, view, prod),
         "G5c-b": part_cb(N, view), "G5d-a": part_da(N, view), "G5d-b": part_db(N, view),
-        "G5d-c": part_lacking(N, view)}
+        "G5d-c": part_lacking(N, view), "G5h": part_fold(N, view)}
 
 
 def _with_faces(view: View, fn) -> View:
@@ -2101,6 +2263,16 @@ def controls(N: Native, view: View, prod: dict | None) -> dict:
         r = part_db(N, view, mutate=name)
         moves = name != "with_packets" or dr.get("with_packets") != dr.get("with_polys")
         out["G5d-b." + name] = {"verdict": _ctl(r["verdict"]) if moves else NA}
+    # ---- [S9] G5h: the written weights read one key late; inverted; every fold triangle single-sided -- each n/a
+    # NATIVELY where it moves no scored quad-key (no weight changes between keys; no drawn quad-key whose second
+    # triangle the written winding shows back)
+    base = fold_score(N)
+    for name, kw, moves in (("weights_late", {"weight": "w_prev"}, base["moved_late"]),
+                            ("inverted", {"invert": True}, base["n"]),
+                            ("single_sided", {"single_sided": True}, base["drawn_second_back"])):
+        r = fold_score(N, **kw)
+        out["G5h." + name] = {"verdict": (NA if not moves else "fails" if r["hit"] < r["n"] else "PASSES"),
+                              "rate": r["rate"], "n": r["n"], "moves": moves}
     return out
 
 
@@ -2198,8 +2370,8 @@ def grey_expect(parts: dict, effect: int, empty_look: bool, *, ins: dict) -> tup
         if k in LOOK_CONTROL_PASS:
             if v != PASS and not (k == "G5c-b" and v == NA and not r.get("n")):
                 off.append(k)
-        elif k == "G5d-b" or (empty_look and k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p", "G5g-fade",
-                                                   "G5f", "G5f-anim")):
+        elif k in ("G5d-b", "G5h") or (empty_look and k in ("G5g-bind", "G5g-uv", "G5g-class", "G5g-colour-p",
+                                                            "G5g-fade", "G5f", "G5f-anim")):
             if v not in (NA, FAIL):
                 off.append(k)
         elif v != FAIL:

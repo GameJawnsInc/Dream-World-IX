@@ -2815,8 +2815,8 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
 
 def _summon_look_text(lk, asked) -> str:
     """The look line after a props export (``cast.look_summary``): page images, look materials, the frozen share,
-    the grey faces by kind and route, the view transform, THE FADE LAW's keys (R5c S8) -- or why the props are
-    grey."""
+    the grey faces by kind and route, the view transform, THE FADE LAW's keys (R5c S8), THE FOLD's shape keys (R5c
+    S9) -- or why the props are grey."""
     if not lk:
         if asked is False:
             return "off (--no-look): R5b's grey placeholder props"
@@ -2832,6 +2832,11 @@ def _summon_look_text(lk, asked) -> str:
     fz = lk.get("fade")
     fade = ("; fade: %d key(s) on %d node(s), %d of %d shown node-key(s) faded"
             % (fz["keys"], fz["nodes"], fz["faded"], fz["node_keys"]) if fz else "")
+    fo = lk.get("fold")
+    if fo and (fo["quads"] or fo["refused"]):
+        fade += "; fold: %d quad(s), %d shape key(s) on %d node(s)%s" % (
+            fo["quads"], fo["targets"], fo["weighted_tracks"],
+            ", %d quad(s) refused (THE FOLD SPLIT stands)" % fo["refused"] if fo["refused"] else "")
     return ("%d page image(s), %d look material(s); %d of %d textured face-draw(s) drew other texels than the page's "
             "frame (%.1f%%, shown frozen); grey faces: %s; view transform %s%s"
             % (lk["images"], lk["materials"], fro, tot, 100.0 * fro / tot if tot else 0.0,
