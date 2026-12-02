@@ -715,15 +715,24 @@ def blender_payload(r, n_keys=6) -> dict:
             "hide_checks": checks, "meshes": meshes, "rest_span": r["span"]}
 
 
-def run_blender(r, blender, script, addon_dir, work) -> dict:
+def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None, timeout=1800) -> dict:
+    """``script`` (``blender_cast_check.py``) in Blender on ``r["glb"]`` -> its report. The creature's payload is
+    always passed (:func:`blender_payload`); ``probes`` -- the camera's (``view_gates`` G2) -- and ``props`` -- the
+    written props' (``gate_props.blender_payload``, R5b S7) -- when given. Blender's own output is kept beside the
+    report (``blender.log``); a previous run's report is never read."""
     work.mkdir(parents=True, exist_ok=True)
     pj, rj, cj = work / "probes.json", work / "report.json", work / "creature.json"
     rj.unlink(missing_ok=True)
-    pj.write_text("[]", encoding="utf-8")
+    pj.write_text(json.dumps(probes or []), encoding="utf-8")
     cj.write_text(json.dumps(blender_payload(r), allow_nan=False), encoding="utf-8")
-    cp = subprocess.run([str(blender), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
-                         str(script), "--", r["glb"], str(pj), str(rj), str(addon_dir), str(cj)],
-                        capture_output=True, text=True, timeout=1800)
+    argv = [str(blender), "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(script), "--",
+            r["glb"], str(pj), str(rj), str(addon_dir), str(cj)]
+    if props is not None:
+        xj = work / "props.json"
+        xj.write_text(json.dumps(props, allow_nan=False), encoding="utf-8")
+        argv.append(str(xj))
+    cp = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    (work / "blender.log").write_text((cp.stdout or "") + (cp.stderr or ""), encoding="utf-8")
     if cp.returncode != 0 or not rj.is_file():
         return {"error": "Blender exited %s: %s" % (cp.returncode, (cp.stderr or cp.stdout)[-800:])}
     return json.loads(rj.read_text(encoding="utf-8"))

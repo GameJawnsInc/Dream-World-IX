@@ -260,8 +260,10 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   grey placeholder, ``extras.ff9_placeholder``). One MORPH TARGET per distinct snapshot the family's draws place
   that is not the base (Shiva: 200 -- 86 on 0x29dcc, 19 on each of six more -- of its 214 exploded draws, 14
   drawing the base), the node's weights one-hot on the snapshot drawn (all 0: the base). Blender's importer
-  copies a mesh per node with animated weights, keys STEP weights CONSTANT, and welds duplicate vertices only
-  where their shape-key positions agree too (its source, 5.1), so exploded corners stay apart.
+  copies a mesh per node with animated weights, keys STEP weights CONSTANT, and welds no vertex (``merge_vertices``
+  is off by default; on, it would weld only where the shape-key positions agree too), so exploded corners stay
+  apart -- confirmed in Blender 5.1 by S7's BLENDER-P (``view_gates g5``): each node's vertex count is the
+  importer's, its keys its own, its shape keys one-hot at every key frame.
 * ONE NODE per track, ``ff9_prop_<GEOM:05x>_<k:02d>`` under the root ``ff9_cast_props`` (identity), appended to
   scene 0 AFTER every node already there: the creature's node, mesh and skin indices hold. Its TRS is the
   draw's matrix (:func:`pose`): ``T = view_point(t)``, ``(Q, S) = polar_decompose(M)``, ``R = view_quat(Q)`` -- a
@@ -290,6 +292,15 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   animation shows nothing. A MULTI-bone family (CI only: none on the nine) is a skin of flat joints under its
   track node (each joint keyed with its bone's pose, identity inverse binds, bone-local positions, each vertex
   on its run's bone); its track node keys only its scale.
+* THE TWIN LAW (:func:`_family_mesh`, S7): a GEOM may hold a two-sided surface as PAIRS of single-sided faces on the
+  same vertices, one turned each way -- the plugin draws whichever faces the camera (Ark: 434 culled triangles of 16
+  GEOMs, 487 over its 167 nodes; none on the other eight). Blender's glTF importer calls ``Mesh.validate``, which
+  deletes a polygon whose vertex set another polygon already has: written on shared vertices, every twin was gone in
+  Blender 5.1 and its side with it (S7's BLENDER-P: 487 of Ark's 23,509 node triangles, each the reversed twin of one
+  kept). So a triangle whose vertices an earlier triangle of its primitive already uses is written on COPIES of them
+  (the n-th repeat on the n-th copies: a twin quad's two triangles stay joined) -- each copy its family vertex, morph
+  targets and bone included. Measured after: Ark writes 628 copies on those 16 meshes (8,310 -> 8,938 vertices) and
+  Blender keeps 23,509 of 23,509.
 * Each track keys STEP in the cast's ONE animation on its OWN input: the keys where its T, R, S or weights
   change, plus the first and the last key frame -- Ark writes 7,756 prop keys where dense would be 286,344
   (1,746 keys x 164 tracks). Names are read from the document AFTER ``frame.stamp_view_only`` -- the sidecar
@@ -1813,8 +1824,9 @@ def pose(words: Sequence[int], s: float = F.SCALE) -> Tuple[List[float], List[fl
 class Look:
     """THE LOOK SEAM: what a written vertex carries besides its position, and which material a face wears. The
     texture binding (bindings, texels, colours, blend classes) overrides it; R5b spends the default -- no vertex
-    key (a written vertex IS its family vertex, so the vertex count is the family's) and the face's cull
-    class, worn as a grey placeholder: culled faces single-sided, no-cull faces double-sided."""
+    key (a written vertex IS its family vertex, so the vertex count is the family's -- but for THE TWIN LAW's
+    copies) and the face's cull class, worn as a grey placeholder: culled faces single-sided, no-cull faces
+    double-sided."""
 
     def corner_key(self, fam: Family, face_i: int, corner: int) -> tuple:
         """Face ``face_i``'s corner ``corner``'s attribute key: one family vertex under two keys is written as
@@ -1864,8 +1876,9 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
     """THE PROP MESH of family ``fi``: its BASE positions (the container's: a plain GEOM's pool, an exploded
     one's corner expansion -- the first record of every exploded address, 7 of 7 on Shiva), one MORPH TARGET
     per distinct snapshot ``records`` place that is not the base, its faces by THE WINDING RULE in one
-    primitive per material key -- wound the other way for ``mirrored`` tracks (THE MIRROR LAW) -- and,
-    multi-bone, each vertex on its bone (JOINTS_0 / WEIGHTS_0)."""
+    primitive per material key -- wound the other way for ``mirrored`` tracks (THE MIRROR LAW), a vertex set a
+    primitive repeats on copies of its vertices (THE TWIN LAW) -- and, multi-bone, each vertex on its bone
+    (JOINTS_0 / WEIGHTS_0)."""
     fam = pl.families[fi]
     base = pl.bases[fi]
     if len(base) != fam.n_vert:
@@ -1885,6 +1898,26 @@ def _family_mesh(gltf: dict, buf: GltfBuffer, pl: Placement, fi: int, records: S
         tris[look.material_key(fam, face_i)].extend((a, c, b) if mirrored else (a, b, c) for a, b, c in winding(ws))
     if not tris:
         raise ValueError("family %#x has no face to write" % fam.geom)
+
+    def twin(w: int, n: int) -> int:
+        v, k = verts[w]
+        vk = (v, tuple(k) + (("twin", n),))
+        got = where.get(vk)
+        if got is None:
+            got = where[vk] = len(verts)
+            verts.append(vk)
+        return got
+    # THE TWIN LAW: a triangle whose vertices an earlier triangle of its primitive already uses goes on copies of
+    # them (the n-th repeat on the n-th copies, so a twin quad's two triangles stay joined)
+    for key in tris:
+        uses: Dict[FrozenSet[int], int] = defaultdict(int)
+        out: List[Tuple[int, int, int]] = []
+        for tri in tris[key]:
+            vset = frozenset(tri)
+            n = uses[vset]
+            uses[vset] += 1
+            out.append(tuple(twin(w, n) for w in tri) if n and len(vset) == 3 else tri)
+        tris[key] = out
     # the snapshots: each distinct record pool the family's draws place, other than the base, lowest record first
     snaps: List[Tuple[int, Tuple[Tuple[int, int, int], ...]]] = []
     index_of: Dict[tuple, Optional[int]] = {tuple(base): None}

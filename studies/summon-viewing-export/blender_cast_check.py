@@ -1,13 +1,16 @@
 r"""Run INSIDE Blender (``view_gates.py g2`` launches it): import a cast through the add-on's Import Cast and
 report what Blender made of it, plus the CONTROL -- the same .glb through a plain glTF import.
 
-    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir> [<creature json>]
+    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir> [<creature json> [<props json>]]
 
 <capture json> lists, per sampled plugin frame, world points (PSX units) and where the plugin's exact float
 projection puts them; the report says where Blender's camera puts them (``world_to_camera_view``).
 <creature json> (R3, ``gate_creature.blender_payload``): per mesh node, every vertex's bind position and
 bone and its native position on sampled frames (Blender coordinates); the report gives the worst distance
 of Blender's evaluated (armature-deformed) vertices from them, and reads the hide-mask keys back.
+<props json> (R5b S7, ``gate_props.blender_payload``): what the WRITTEN prop nodes are; the report's
+``props_check`` is BLENDER-P (``blender_props``: the objects, vertices, winding, keys, the sweep of every key
+frame and the world vertices at sampled keys), which ``blender_props.verdict`` judges.
 
 The creature's armature is chosen BY NAME (the payload's ``armature``: Blender names it after the flight
 node), never the first armature -- a cast with props may import more than one. A key where the object
@@ -16,7 +19,10 @@ PROP objects (MESH objects named ``ff9_prop_...``, R5b) are reported on their ow
 on sampled frames their world scale, determinant and shape-key values.
 """
 import json
+import os
 import sys
+import time
+from collections import defaultdict
 
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
@@ -24,6 +30,7 @@ from mathutils import Vector
 
 glb, probes, report, addon_dir = sys.argv[sys.argv.index("--") + 1:][:4]
 sys.path.insert(0, addon_dir)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # blender_props: bpy-free, numpy + stdlib
 import ff9mapkit_blender  # noqa: E402
 
 #: the creature's armature when the payload does not name it (``creature.FLIGHT_NODE``)
@@ -183,7 +190,148 @@ if len(args) > 4:
         cre["shown_scale"] = list(arm.matrix_world.to_scale())
     out["creature"] = cre
 
+def own_curves(idblock):
+    """The f-curves of the slot ``idblock`` is bound to in its (shared, layered) action (``keys_info``)."""
+    ad = idblock.animation_data
+    act = ad.action if ad else None
+    if act is None:
+        return []
+    try:
+        return [fc for layer in act.layers for strip in layer.strips for bag in strip.channelbags
+                if bag.slot == ad.action_slot for fc in bag.fcurves]
+    except AttributeError:
+        return list(act.fcurves)
+
+
+def curve_tally(curves, tally):
+    """-> {data path: [keys per curve]}; adds each key's interpolation and off-integer frame to ``tally``."""
+    by = defaultdict(list)
+    for fc in curves:
+        by[fc.data_path].append(len(fc.keyframe_points))
+        for kp in fc.keyframe_points:
+            tally["interpolations"].add(kp.interpolation)
+            tally["non_integer"] += abs(kp.co[0] - round(kp.co[0])) > 1e-4
+            tally["keys"] += 1
+    return by
+
+
+def check_props(pj):
+    """BLENDER-P (``blender_props``): the prop objects Import Cast made, against the payload of what was WRITTEN."""
+    import blender_props as BP
+    import numpy as np
+    t0 = time.time()
+    objs = {o.name: o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(PROP_PREFIX)}
+    names = sorted(objs)
+    got, missing = {}, []
+    for name in pj["nodes"]:
+        b = castplan.find_named(names, name)
+        if b is None:
+            missing.append(name)
+        else:
+            got[name] = objs[b]
+    extra = sorted(set(names) - {o.name for o in got.values()})
+    rep = {"objects": len(objs), "written": len(pj["nodes"]), "n_missing": len(missing), "missing": missing[:8],
+           "n_extra": len(extra), "extra": extra[:8]}
+    # ---- THE VERTICES and THE WINDING, per node (plain nodes share a Blender mesh: each is read as it shows)
+    vert = {"blender": 0, "importer": 0, "written": 0, "n_off": 0, "off": [], "rest_worst": 0.0}
+    poly = defaultdict(int)
+    keys = {"nodes": 0, "interpolations": set(), "non_integer": 0, "keys": 0, "n_off": 0, "off": []}
+    sks = {"nodes": 0, "interpolations": set(), "non_integer": 0, "keys": 0, "n_off": 0, "off": []}
+    seen = {}
+    multi = 0
+    for name, o in got.items():
+        nd = pj["nodes"][name]
+        spec = pj["meshes"][nd["mesh"]]
+        me = o.data
+        if me.name not in seen:
+            nv = len(me.vertices)
+            co = np.empty(nv * 3, np.float32)
+            me.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3).astype(float)
+            rest = np.array(spec["rest"], float).reshape(-1, 3)
+            rel = float(np.linalg.norm(co - rest, axis=1).max()) / spec["span"] if nv == len(rest) and nv else None
+            npoly = len(me.polygons)
+            ls, lt = np.empty(npoly, np.int32), np.empty(npoly, np.int32)
+            me.polygons.foreach_get("loop_start", ls)
+            me.polygons.foreach_get("loop_total", lt)
+            lv = np.empty(len(me.loops), np.int32)
+            me.loops.foreach_get("vertex_index", lv)
+            pg = BP.polygons(spec["tris"], (lv[s:s + n].tolist() for s, n in zip(ls.tolist(), lt.tolist())))
+            pg["blender"] = npoly
+            seen[me.name] = (nv, rel, pg)
+        nv, rel, pg = seen[me.name]
+        vert["blender"] += nv
+        vert["importer"] += spec["importer"]
+        vert["written"] += spec["written"]
+        if nv != spec["importer"] or rel is None:
+            vert["n_off"] += 1
+            vert["off"] = (vert["off"] + [[name, nv, spec["importer"], spec["written"]]])[:8]
+        else:
+            vert["rest_worst"] = max(vert["rest_worst"], rel)
+        for k, v in pg.items():
+            poly[k] += v
+        if nd.get("multi_bone"):
+            multi += 1
+            continue
+        # ---- THE KEYS: the node's own slot, each channel its own count
+        keys["nodes"] += 1
+        by = curve_tally(own_curves(o), keys)
+        comps = {p: n for p, n in BP.CURVES.values()}
+        off = BP.key_counts_off(nd["keys"], by, comps)
+        if off:
+            keys["n_off"] += 1
+            keys["off"] = (keys["off"] + [[name, off, {p: by.get(p) for p in off}, {p: nd["keys"].get(p) for p in off}]])[:8]
+        sk = me.shape_keys
+        if nd["target"] is not None or sk is not None:
+            sks["nodes"] += 1
+            by = curve_tally(own_curves(sk), sks) if sk is not None else {}
+            want = {f'key_blocks["{t}"].value': nd["weight_keys"] for t in spec["targets"]}
+            off = BP.key_counts_off(want, by, {})
+            if off or sk is None or len(sk.key_blocks) - 1 != nd["n_targets"]:
+                sks["n_off"] += 1
+                sks["off"] = (sks["off"] + [[name, off[:3], None if sk is None else len(sk.key_blocks) - 1]])[:8]
+    for t in (keys, sks):
+        t["interpolations"] = sorted(t["interpolations"])
+    rep.update(vertices=vert, polygons=dict(poly), keys=keys, shape_keys=sks, multi_bone=multi)
+    # ---- THE SWEEP (every key frame, every node) and THE WORLD (the sampled node-keys)
+    sw = BP.Sweep()
+    live = [(name, o, pj["nodes"][name]) for name, o in got.items() if not pj["nodes"][name].get("multi_bone")]
+    at = defaultdict(list)
+    for name, o, nd in live:
+        for s in nd["samples"]:
+            at[s["key"]].append((name, o, s))
+    t1 = time.time()
+    for i, f in enumerate(pj["frames"]):
+        scene.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        for name, o, nd in live:
+            mw = o.evaluated_get(dg).matrix_world
+            sw.state(name, f, nd["state"][i], scale0(mw), mw.to_3x3().determinant())
+            if nd["target"] is not None and o.data.shape_keys is not None:
+                kb = o.data.shape_keys.key_blocks
+                vals = np.empty(len(kb), np.float32)
+                kb.foreach_get("value", vals)
+                sw.weights(name, f, vals[1:].tolist(), nd["target"][i])
+        for name, o, s in at.get(i, ()):
+            ev = o.evaluated_get(dg)
+            me = ev.to_mesh()
+            co = np.empty(len(me.vertices) * 3, np.float32)
+            me.vertices.foreach_get("co", co)
+            want = s["world"]
+            err = BP.world_error(co, np.array(ev.matrix_world), want) if len(co) == 3 * len(want) else None
+            ev.to_mesh_clear()
+            sw.world(name, f, s["kind"], err, s["span"])
+    rep["sweep"] = sw.report()
+    rep["sweep"]["frames"] = len(pj["frames"])
+    rep["sweep"]["seconds"] = round(time.time() - t1, 1)
+    rep["seconds"] = round(time.time() - t0, 1)
+    return rep
+
+
 # ---- 2c. (R5b) the prop objects: what Blender made of each, on sampled frames
+if len(args) > 5:
+    with open(args[5]) as fh:
+        out["props_check"] = check_props(json.load(fh))
 cj_frames = (cj.get("prop_frames") or cj.get("frames")) if len(args) > 4 else None
 if not cj_frames:
     lo, hi = scene.frame_start, scene.frame_end

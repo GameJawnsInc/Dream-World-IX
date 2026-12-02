@@ -275,14 +275,12 @@ def g2_one(ef, cache):
             "glb_sha": hashlib.sha256(res_a["glb"].read_bytes()).hexdigest()[:16]}
 
 
-def g2_blender(row) -> dict:
-    """Import the written cast through the add-on in Blender 5.1; project probe points with Blender's camera."""
-    import json
-    import subprocess
+def _camera_probes(cap, frames) -> list:
+    """G2's Blender probes: on six written key frames spread over the cast (never a degenerate one), world points in
+    front of the native camera (Blender coordinates) and where the plugin's exact float projection puts them."""
     from ff9mapkit.summons.view import frame as F
-    cap = row["capture"]
     rows = {r["frame"]: r for r in cap.camera}
-    frames = [f for f in sorted(_written_camera(row["glb"])) if not _degenerate(rows[f])]
+    frames = [f for f in frames if not _degenerate(rows[f])]
     pick = [frames[int(i * (len(frames) - 1) / 5)] for i in range(6)]
     probes = []
     for f in pick:
@@ -292,6 +290,27 @@ def g2_blender(row) -> dict:
             pts.append([p[0], -p[2], p[1]])                     # glTF Y-up -> Blender Z-up
             exp.append([ex, ey])
         probes.append({"frame": f, "points": pts, "expect": exp})
+    return probes
+
+
+def _g2_blender_ok(b, view, n_keys) -> tuple:
+    """G2's Blender verdict on one report -> (the add-on's import is right, the plain import's control differs)."""
+    a, pr, pl = b["addon"], b["projection"], b["plain_import"]
+    k = a["keys"] or {}
+    good = (a["fps"] == 15 and a["frame_range"] == list(view) and bool(a["camera"])
+            and a["camera_det"] > 0 and k.get("non_integer_frames") == 0
+            and k.get("interpolations") == ["CONSTANT"] and a["lens_keys"] == n_keys
+            and pr["points"] > 0 and pr["p99"] <= 0.5)
+    pk = pl["keys"] or {}
+    control = pl["fps"] != 15 and (pk.get("non_integer_frames", 0) > 0 or pl["frame_range"] != list(view))
+    return good, control
+
+
+def g2_blender(row) -> dict:
+    """Import the written cast through the add-on in Blender 5.1; project probe points with Blender's camera."""
+    import json
+    import subprocess
+    probes = _camera_probes(row["capture"], sorted(_written_camera(row["glb"])))
     work = G2_OUT / ("ef%03d_blender" % row["ef"])
     work.mkdir(parents=True, exist_ok=True)
     pj, rj = work / "probes.json", work / "report.json"
@@ -344,12 +363,8 @@ def g2(efs, blender: bool) -> int:
             a, pr, pl = b["addon"], b["projection"], b["plain_import"]
             view = r["frames"]
             k = a["keys"] or {}
-            good = (a["fps"] == 15 and a["frame_range"] == list(view) and bool(a["camera"])
-                    and a["camera_det"] > 0 and k.get("non_integer_frames") == 0
-                    and k.get("interpolations") == ["CONSTANT"] and a["lens_keys"] == r["keys"]
-                    and pr["points"] > 0 and pr["p99"] <= 0.5)
+            good, control = _g2_blender_ok(b, view, r["keys"])
             pk = pl["keys"] or {}
-            control = pl["fps"] != 15 and (pk.get("non_integer_frames", 0) > 0 or pl["frame_range"] != list(view))
             ok &= good and control
             print("G2 Blender ef%03d: add-on fps %s range %s camera %s det %.3f keys %s (%s non-integer) lens keys %s; "
                   "projection median %.3f p99 %.3f max %.3f px over %d points -> %s"
@@ -365,6 +380,21 @@ def g2(efs, blender: bool) -> int:
 
 # ================================================================ G3 (R3): the creature (gate_creature.py)
 G3_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\g3")
+
+
+def _g3_blender_ok(c, span, GC) -> bool:
+    """G3's Blender verdict on one report's ``creature``: Blender's armature-deformed vertices within ``G3A_REST`` of
+    the rest span of the plugin's, the hide keys read back, the armature found by name, every mesh compared on at
+    least one sampled key (neither keyed hidden nor collapsed at scale 0), a mirrored key's determinant negative, the
+    flight at scale 0 where the plugin did not draw it and not where it did."""
+    hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
+    return (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
+            and c.get("armature") is not None
+            and all(isinstance(m, dict) and m["skipped_hidden"] + m.get("skipped_scale0", 0) < m["frames"]
+                    for m in c["meshes"].values())
+            and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
+            and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
+            and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
 
 
 def g3(efs, blender: bool) -> int:
@@ -463,14 +493,7 @@ def g3(efs, blender: bool) -> int:
             c = b["creature"]
             span = r["span"]
             hide_ok = all(h == v == w for checks in c["hide"].values() for _f, h, v, w in checks)
-            # every mesh compared on at least one sampled key: neither keyed hidden nor collapsed at scale 0
-            good = (c["vertices"] > 0 and c["unmatched"] == 0 and c["worst"] / span <= GC.G3A_REST and hide_ok
-                    and c.get("armature") is not None
-                    and all(isinstance(m, dict) and m["skipped_hidden"] + m.get("skipped_scale0", 0) < m["frames"]
-                            for m in c["meshes"].values())
-                    and (c.get("mirrored_det") is None or c["mirrored_det"] < 0)
-                    and c.get("hidden_scale") is not None and max(abs(x) for x in c["hidden_scale"]) < 1e-6
-                    and c.get("shown_scale") is not None and max(abs(x) for x in c["shown_scale"]) > 1e-6)
+            good = _g3_blender_ok(c, span, GC)
             ok &= good
             skipped = sum(m["skipped_hidden"] for m in c["meshes"].values() if isinstance(m, dict))
             skipped0 = sum(m.get("skipped_scale0", 0) for m in c["meshes"].values() if isinstance(m, dict))
@@ -647,6 +670,119 @@ def _exercised(ef: int, p: dict, GP) -> set:
 R5B_CONTROLS = ("nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM", "tick-wide claims")
 
 
+def _fill(exercised: set, GP) -> list:
+    """THE MUTATION FILL: the mutations the run's mutation effects left unexercised (n/a on each: ``mirror_unwound``
+    wants a MIRRORED node, which ef227 and ef038 never draw) -- run alone on the effects AFTER the run's last
+    mutation effect, until one applies (Ark draws 13 mirrored). A run where none applies is still n/a (``_never``)."""
+    return [k for k in GP.MUTATIONS if "mutation " + k not in exercised]
+
+
+# ---------------------------------------------------------------- S7: BLENDER-P (blender_cast_check.py, blender_props)
+def _g5_blender(ef: int, p: dict, cap, GP) -> dict:
+    """Import the WRITTEN cast (``p["glb"]``) through the add-on in Blender 5.1 and read back the camera (G2's
+    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P)."""
+    import json
+    import gate_creature as GC
+    from ff9mapkit.summons.view import creature as CR
+    t0 = time.time()
+    pw = GP.PropsWritten(p["glb"])
+    W = pw.W
+    nat = GC.Native(cap.container)
+    model, _tn, _mc = CR.creature_model(cap.container, ef)
+    vis = json.loads(Path(p["view"]).read_text(encoding="utf-8")).get("mesh_visibility") or {}
+    r3 = {"ef": ef, "glb": p["glb"], "W": W, "cap": cap, "nat": nat, "map": GC.VertexMap(W, nat, model),
+          "span": GC.rest_span(nat, model), "mesh_visibility": vis}
+    payload = GP.blender_payload(pw)
+    t1 = time.time()
+    b = GC.run_blender(r3, BLENDER, Path(__file__).with_name("blender_cast_check.py"), _REPO / "ff9mapkit" / "blender",
+                       GP.R5B_OUT / f"ef{ef:03d}" / "blender", probes=_camera_probes(cap, W.frames), props=payload)
+    return {"report": b, "expect": payload["expect"], "span": r3["span"], "view": (W.frames[0], W.frames[-1]),
+            "keys": len(W.frames), "payload_s": round(t1 - t0, 1), "blender_s": round(time.time() - t1, 1)}
+
+
+def _blender_summary(rec: dict) -> str:
+    """S7's part of a g5 summary row."""
+    if "error" in rec or "objects" not in rec:
+        return "Blender FAILED  "
+    v = rec["verdict"]
+    return (f"Blender {'ok' if all(v.values()) else 'FAIL ' + ','.join(k for k, x in v.items() if not x)} "
+            f"({rec['objects']}/{rec['nodes']} objects, world {rec['world_worst']:.1e}, mirrored "
+            f"{rec['mirrored'][0]}/{rec['mirrored'][1]})  ")
+
+
+def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
+    """Print S7's Blender verdict on one effect -> (every part passed, a compact record for g5_props.json)."""
+    import blender_props as BP
+    import gate_creature as GC
+    b = bl["report"]
+    if "error" in b:
+        print(f"   Blender  FAILED to run: {b['error']}")
+        return False, {"error": b["error"]}
+    a, pr, pl = b["addon"], b["projection"], b["plain_import"]
+    k = a["keys"] or {}
+    g2, control = _g2_blender_ok(b, bl["view"], bl["keys"])
+    c = b["creature"]
+    g3 = _g3_blender_ok(c, bl["span"], GC)
+    x, ex = b.get("props_check"), bl["expect"]
+    pv = BP.verdict(x, ex) if x is not None else {"props_check": False}
+    good = g2 and control and g3 and all(pv.values())
+    print(f"   Blender  {'PASS' if good else 'FAIL'}  (payload {bl['payload_s']}s, Blender {bl['blender_s']}s)")
+    print(f"     camera   add-on fps {a['fps']} range {a['frame_range']} camera {a['camera']} det {a['camera_det']:.3f}; "
+          f"{k.get('keys')} keys in the action {k.get('interpolations')} ({k.get('non_integer_frames')} off integer "
+          f"frames), lens keys {a['lens_keys']}/{bl['keys']}; projection p99 {pr['p99']:.3f} max {pr['max']:.3f} px "
+          f"over {pr['points']} points; plain import fps {pl['fps']} range {pl['frame_range']} "
+          f"{'differs (good)' if control else 'SAME (bad)'}  {'ok' if g2 and control else 'FAIL'}")
+    m = [v for v in c["meshes"].values() if isinstance(v, dict)]
+    print(f"     creature armature {c.get('armature')} (of {c.get('armatures')}); {c['vertices']} vertices "
+          f"({c['unmatched']} unmatched), worst {100 * c['worst'] / bl['span']:.4f}% of the rest span (need <= "
+          f"{100 * GC.G3A_REST:.2f}%; {sum(v['skipped_hidden'] for v in m)} mesh-frames keyed hidden, "
+          f"{sum(v.get('skipped_scale0', 0) for v in m)} at scale 0); mirrored det {c.get('mirrored_det')}; flight "
+          f"scale undrawn {c.get('hidden_scale')}  {'ok' if g3 else 'FAIL'}")
+    if x is None:
+        print("     props    NO props_check in the report  FAIL")
+        return False, {"verdict": pv}
+    v, pg, kk, sk, w = x["vertices"], x["polygons"], x["keys"], x["shape_keys"], x["sweep"]
+
+    def says(part):
+        return "ok" if pv[part] else "FAIL"
+    print(f"     props    {x['objects']} ff9_prop_ objects for {x['written']} written nodes ({x['n_missing']} missing, "
+          f"{x['n_extra']} extra; payload {ex['nodes']})  {says('objects')}")
+    print(f"              vertices {v['blender']} = the importer's {v['importer']} (no weld, no drop; written "
+          f"{v['written']}), {v['n_off']} nodes off {v['off'][:2] if v['off'] else ''}; rest worst {v['rest_worst']:.2e} "
+          f"of the span  {says('vertices')}")
+    print(f"              polygons {pg.get('blender', 0)} of {pg.get('written', 0)} written triangles: {pg.get('kept', 0)} "
+          f"wound as written, {pg.get('reversed', 0)} reversed, {pg.get('invented', 0)} invented; dropped "
+          f"{pg.get('degenerate', 0)} degenerate (no area), {pg.get('duplicate', 0)} repeats and {pg.get('twin', 0)} "
+          f"TWINS (Mesh.validate: a side lost), {pg.get('other', 0)} other  {says('polygons')}")
+    print(f"              keys     {kk['keys']} on {kk['nodes']} nodes' own slots {kk['interpolations']}, "
+          f"{kk['non_integer']} off integer frames, {kk['n_off']} nodes with a channel's count not its own written "
+          f"count {kk['off'][:1] if kk['off'] else ''}  {says('keys')}")
+    print(f"              shape keys {sk['keys']} on {sk['nodes']} exploded nodes (payload {ex['morph_nodes']}) "
+          f"{sk['interpolations']}, {sk['non_integer']} off integer, {sk['n_off']} off  {says('shape_keys')}")
+    print(f"              sweep    {w['frames']} key frames x {x['written'] - x['multi_bone']} nodes "
+          f"= {w['node_keys']} node-keys ({w['seconds']}s): hidden at scale 0 {w['hidden'][0]}/{w['hidden'][1]}, "
+          f"shown {w['shown'][0]}/{w['shown'][1]}  {says('hidden')}")
+    print(f"                       det > 0 {w['front'][0]}/{w['front'][1]}, MIRRORED det < 0 {w['mirrored'][0]}/"
+          f"{w['mirrored'][1]} (payload {ex['mirrored']}), FLATTENED det 0 {w['flattened'][0]}/{w['flattened'][1]} "
+          f"(payload {ex['flattened']})  {says('det')}")
+    print(f"                       shape keys on the written target {w['weights'][0]}/{w['weights'][1]}, one-hot "
+          f"{w['one_hot'][0]}/{w['one_hot'][1]} (payload {ex['weight_keys']})  {says('weights')}")
+    kinds = ", ".join(f"{kd} {n} worst {wst:.2e}" for kd, (n, wst) in w["world_by_kind"].items())
+    print(f"              world    {w['samples']} sampled node-keys (payload {ex['samples']}): worst {w['world_worst']:.2e}"
+          f" of the posed span (need <= {BP.TOL:g}) at {w['world_worst_at']}; {kinds}; {w['world_count_off']} with "
+          f"another vertex count; multi-bone {x['multi_bone']} (payload {ex['multi_bone']})  {says('world')}")
+    for bad in w["bad"][:4]:
+        print(f"                       off: {bad}")
+    rec = {"verdict": dict(pv, camera=g2 and control, creature=g3), "objects": x["objects"], "nodes": ex["nodes"],
+           "vertices": [v["blender"], v["importer"], v["written"]], "rest_worst": v["rest_worst"],
+           "polygons": pg, "keys": kk["keys"], "interpolations": kk["interpolations"], "shape_keys": sk["keys"],
+           "hidden": w["hidden"], "shown": w["shown"], "mirrored": w["mirrored"], "flattened": w["flattened"],
+           "weights": w["weights"], "samples": w["samples"], "world_worst": w["world_worst"],
+           "world_by_kind": w["world_by_kind"], "creature_worst": c["worst"] / bl["span"], "projection_p99": pr["p99"],
+           "seconds": bl["blender_s"]}
+    return good, rec
+
+
 def _never(rows, exercised: set, GP) -> list:
     """The controls (and, when any effect ran mutations, the mutations) no effect of the run exercised: a run
     with any is n/a (exit 2), never a pass."""
@@ -656,19 +792,24 @@ def _never(rows, exercised: set, GP) -> list:
     return sorted(want - exercised)
 
 
-def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
+def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender: bool = True) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_props as GP
     if not GAME.is_dir():
         print("G5: no FF9 install at %s -- MISSING" % GAME)
         return 2
+    blender = blender and props
+    if blender and not BLENDER.is_file():
+        print(f"G5 Blender: no Blender at {BLENDER} -- MISSING")
+        return 2
     cache = G2_OUT / "plugin-cache"
     mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
+    last_mut = max((i for i, ef in enumerate(efs) if ef in mutations), default=None)
     ok, missing = True, False
     rows = []
     exercised: set = set()
     t_all = time.time()
-    for ef in efs:
+    for idx, ef in enumerate(efs):
         try:
             r = GP.one(ef, GAME, cache, recapture)
         except GP.NoCapture as e:
@@ -708,8 +849,17 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
         print("   VRAM   %s" % m["vram_ops"])
         ok &= good
         if props:
-            p = GP.props_one(ef, r["path"], r["cap"], mutations=ef in mutations)
+            kinds = ef in mutations
+            if not kinds and last_mut is not None and idx > last_mut:
+                kinds = _fill(exercised, GP)
+                if kinds:
+                    print(f"   R5b  THE MUTATION FILL: {', '.join(kinds)} -- n/a on every mutation effect of the run, "
+                          f"tried here")
+            p = GP.props_one(ef, r["path"], r["cap"], mutations=kinds)
             good_b, na = _r5b(ef, p, GP)
+            if blender and "missing" not in p:
+                good_bl, p["blender"] = _g5_blender_print(ef, _g5_blender(ef, p, r["cap"], GP), GP)
+                good_b &= good_bl
             ok &= good_b
             missing |= na
             rows.append((ef, p, good_b))
@@ -739,7 +889,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
                   f"o {_pc(p['o'])}  mir {p['o_mirrored'][0]}/{p['o_mirrored'][1]}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
                   f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
                   f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "
-                  f"{'PASS' if good_b else 'FAIL'}")
+                  + (_blender_summary(p["blender"]) if "blender" in p else "") + f"{'PASS' if good_b else 'FAIL'}")
     verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
     print(f"G5 {verdict} in {time.time() - t_all:.0f}s")
     return 0 if ok and not missing else 1 if not ok else 2
@@ -764,6 +914,8 @@ def main(argv=None) -> int:
     p5.add_argument("--mutations", default=None,
                     help="the effects the written-file mutations run on (default 227,38,186; '' for none)")
     p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
+    p5.add_argument("--no-blender", action="store_true",
+                    help="skip S7's BLENDER-P (the written cast imported by the add-on in Blender 5.1, per effect)")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -774,7 +926,7 @@ def main(argv=None) -> int:
     if a.gate == "g5":
         muts = None if a.mutations is None else [int(t) for t in a.mutations.split(",") if t.strip()]
         return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
-                  props=not a.no_props)
+                  props=not a.no_props, blender=not a.no_blender)
     return 2
 
 

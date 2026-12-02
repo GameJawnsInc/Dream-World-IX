@@ -13,6 +13,7 @@ import bisect
 import functools
 import json
 import math
+from collections import Counter
 
 import pytest
 
@@ -801,6 +802,59 @@ def test_the_look_seam_splits_a_vertex_by_its_corner_key():
     _pl, (t2,), _k2, g2, b2 = _document(cap)
     doc2 = Doc(g2, b2)
     assert len(doc2.dec(doc2.prims(doc2.node(t2.name))[0]["attributes"]["POSITION"])) == fam.n_vert
+
+
+def _twin_world():
+    """THE TWIN LAW's shape (Ark's 16 GEOMs): a culled ring of 4 quads and 2 triangles, every face also listed TURNED
+    ROUND on its own vertices (a quad ``(c0, c2, c1, c3)``, a triangle ``(a, c, b)``: a two-sided surface of single-sided
+    faces), and the last triangle listed a third time, the same way; drawn by a linked slot on row 1."""
+    quads = PS.ring(4, kind="FT4", r0=300, r1=700)
+    tris = PS.ring(2, kind="FT3", r0=900, r1=1300)
+    n = len(quads[0])
+    verts = quads[0] + tris[0]
+    faces = quads[1] + [(k, tuple(i + n for i in v), nc) for k, v, nc in tris[1]]
+    twins = [(k, (v[0], v[2], v[1], v[3]) if len(v) == 4 else (v[0], v[2], v[1]), nc) for k, v, nc in faces]
+    w = TI.World([(verts, faces + twins + [faces[-1]])])
+    return w, w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(), "slots": [(4, 0)]},
+                          {"packets": w.packets(0, row=1)}]})
+
+
+def test_a_two_sided_pair_of_single_sided_faces_keeps_both_on_copies_of_their_vertices():
+    """THE TWIN LAW: a triangle whose vertices an earlier triangle of its primitive already uses -- a face's twin turned
+    round, or a face repeated -- is written on COPIES of them (the n-th repeat on the n-th copies), so no two written
+    triangles of a primitive share a vertex set: Blender's importer calls ``Mesh.validate``, which deletes such a
+    polygon (measured on Ark in Blender 5.1: 487 node triangles, each a twin, before the law). Every triangle is still
+    THE WINDING RULE's triangle of its face at its family positions; a twin quad's two triangles stay joined."""
+    _w, cap = _twin_world()
+    pl, (t,), _keys, gltf, blob = _document(cap)
+    doc = Doc(gltf, blob)
+    (prim,) = doc.prims(doc.node(t.name))                      # every face culled: one primitive
+    fam = pl.families[t.family]
+    base = [F.view_point(v) for v in pl.bases[t.family]]
+    pos = doc.dec(prim["attributes"]["POSITION"])
+    flat = [v[0] for v in doc.dec(prim["indices"])]
+    tris = [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
+    assert len({frozenset(x) for x in tris}) == len(tris) == 2 * 8 + 5      # 8 quads, 5 triangles: no shared set
+    # 4 twin quads (4 corners each) and 2 twin triangles on their first copies, the repeat on its second
+    assert len(pos) == fam.n_vert + 4 * 4 + 2 * 3 + 3
+    assert all(any(_close([p], [b], 1e-6) for b in base) for p in pos)          # a copy sits on a family vertex
+    want = [(fi, tri) for fi, cs in enumerate(fam.corners) for tri in P.winding(cs)]
+    assert len(want) == len(tris)
+    seen, level = Counter(), []
+    for _fi, w in want:                                          # the n-th use of a family vertex set
+        level.append(seen[frozenset(w)])
+        seen[frozenset(w)] += 1
+    assert sorted(Counter(level).items()) == [(0, 10), (1, 10), (2, 1)]
+    by_face = {}
+    for got, (fi, w), lv in zip(tris, want, level):
+        assert _close([pos[i] for i in got], [base[c] for c in w], 1e-6), (got, w)   # the face's own triangle
+        if lv == 0:
+            assert got == w                                      # the first use keeps the family's own vertices
+        else:
+            assert min(got) >= fam.n_vert                        # a repeat: copies only
+        by_face.setdefault(fi, []).append(got)
+    joined = [fs for fs in by_face.values() if len(fs) == 2 and min(fs[0]) >= fam.n_vert]
+    assert len(joined) == 4 and all(len(set(a) & set(b)) == 2 for a, b in joined)   # each twin quad: one edge
 
 
 def test_a_decomposition_off_a_rotation_and_axis_scale_is_measured():

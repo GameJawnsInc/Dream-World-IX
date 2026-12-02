@@ -112,6 +112,11 @@ G5e-p    (written) every matched candidate face (``|cross| >= 4``, not divergent
 G5e-c    (claims support) each packet a draw claims is re-found -- its face's corners within 1 px, in order --
          by the written node of that draw's GEOM at that key, through the gate's integer GTE of the
          re-quantised written pose: at least ``G5E_C_MIN``, and no written draw with claims left with none.
+S7       BLENDER-P (``view_gates g5``, ``--no-blender`` to skip): :func:`blender_payload` says what the written props
+         are -- read by :class:`PropsWritten`, in Blender's coordinates and THE IMPORTER'S ORDER
+         (:func:`importer_order`) -- and ``blender_cast_check.py`` checks the add-on's import against it inside
+         Blender 5.1 (``blender_props``: the objects, vertices, winding, keys, every key frame's state and shape keys,
+         the world vertices at sampled keys), on the same file as G3's creature and G2's camera checks.
 """
 from __future__ import annotations
 
@@ -141,6 +146,7 @@ from ff9mapkit.summons.view import frame as F
 from ff9mapkit.summons.view import props as P
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blender_props as BP
 import gate_creature as GC
 
 OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\g5")
@@ -1802,6 +1808,159 @@ def mutate(glb_path, kind: str, out_path, cap=None) -> Path:
     return out_path
 
 
+# ================================================================ S7: BLENDER-P -- what Blender must make of the props
+#: per node, the keys THE WORLD samples: shown keys spread over its run, its distinct morph targets (exploded), and
+#: the hidden keys around and inside its run (``blender_props``)
+BLENDER_SHOWN, BLENDER_MORPHS = 3, 4
+
+
+def importer_order(g: dict, blob: bytes, mesh_index: int) -> tuple:
+    """THE IMPORTER'S ORDER -- Blender 5.1's glTF importer (``io_scene_gltf2/blender/imp/mesh.py``, ``merge_vertices``
+    off: its default, and Import Cast passes nothing) builds a mesh primitive by primitive, appending the vertices its
+    indices USE, ascending (``np.unique``): a vertex two primitives share becomes two Blender vertices, one no index uses
+    none. -> (the written vertex of each Blender vertex, the triangles in Blender's vertex indices, in primitive
+    order). Only triangle lists: a prop mesh is nothing else."""
+    order, tris, base = [], [], 0
+    for p in g["meshes"][mesh_index]["primitives"]:
+        if "POSITION" not in p["attributes"]:
+            continue
+        if p.get("mode", 4) != 4:
+            raise ValueError(f"mesh {mesh_index}: a primitive of mode {p.get('mode')} (props are triangle lists)")
+        n = g["accessors"][p["attributes"]["POSITION"]]["count"]
+        ix = accessor(g, blob, p["indices"]).astype(np.int64).ravel() if "indices" in p else np.arange(n)
+        used, inv = np.unique(ix, return_inverse=True)
+        order.append(used)
+        tris.append(inv.reshape(-1, 3) + base)
+        base += len(used)
+    return (np.concatenate(order) if order else np.zeros(0, np.int64),
+            np.concatenate(tris) if tris else np.zeros((0, 3), np.int64))
+
+
+def _state(pw: PropsWritten, n: PropNode, i: int) -> int:
+    """A node-key's state as written (``blender_props``): HIDDEN, FLAT (an axis at scale 0), MIRROR or FRONT by the
+    sign of its world determinant."""
+    s = pw._value(n.index, "scale", i, [1.0, 1.0, 1.0])
+    if not any(v != 0.0 for v in s):
+        return BP.HIDDEN
+    if any(v == 0.0 for v in s):
+        return BP.FLAT
+    return BP.MIRROR if np.linalg.det(pw.mats(n, i)[0][:3, :3]) < 0 else BP.FRONT
+
+
+def _target(w: tuple) -> int:
+    """A key's written morph weights -> the target drawn (one-hot), -1 the base (all 0), -2 neither (never written)."""
+    ones = [j for j, x in enumerate(w) if x == 1.0]
+    if all(x in (0.0, 1.0) for x in w) and len(ones) <= 1:
+        return ones[0] if ones else -1
+    return -2
+
+
+def _kind(code: int, target: int | None) -> str:
+    return ("hidden" if code == BP.HIDDEN else "flattened" if code == BP.FLAT else "mirrored" if code == BP.MIRROR
+            else "morph" if target is not None and target >= 0 else "plain")
+
+
+def _spread(xs: list, k: int) -> list:
+    return sorted({xs[round(j * (len(xs) - 1) / max(k - 1, 1))] for j in range(k)}) if xs else []
+
+
+def blender_samples(codes: list, targets: list | None) -> list:
+    """THE WORLD's keys of one node -> [(key, kind)]: ``BLENDER_SHOWN`` shown keys spread over its run, the first key
+    of each of up to ``BLENDER_MORPHS`` distinct morph targets (spread), its first FLATTENED key, and the HIDDEN keys
+    around its run (before its first shown key, after its last) and the first inside it."""
+    shown = [i for i, c in enumerate(codes) if c != BP.HIDDEN]
+    pick = set(_spread(shown, BLENDER_SHOWN))
+    if targets is not None:
+        first = {}
+        for i in shown:
+            first.setdefault(targets[i], i)
+        pick |= set(_spread(sorted(first.values()), BLENDER_MORPHS))
+    flat = next((i for i in shown if codes[i] == BP.FLAT), None)
+    if flat is not None:
+        pick.add(flat)
+    if shown:
+        lo, hi = shown[0], shown[-1]
+        pick |= {i for i in (lo - 1, hi + 1) if 0 <= i < len(codes)}
+        gap = next((i for i in range(lo, hi + 1) if codes[i] == BP.HIDDEN), None)
+        if gap is not None:
+            pick.add(gap)
+    return [(i, _kind(codes[i], None if targets is None else targets[i])) for i in sorted(pick)]
+
+
+def blender_payload(pw: PropsWritten, digits: int = 7) -> dict:
+    """S7's payload for ``blender_cast_check.py`` (``blender_props``): what the WRITTEN props are, read as a viewer
+    reads them (:class:`PropsWritten`), in Blender's coordinates and vertex order.
+
+    ``meshes``: per written prop mesh, its rest positions and triangles in THE IMPORTER'S ORDER (:func:`importer_order`)
+    and its rest span. ``nodes``: per prop node (its view-only stamped name: what Blender names the object), its mesh,
+    its STATE on every key (``blender_props`` HIDDEN / FRONT / MIRROR / FLAT), its morph TARGET on every key (exploded:
+    -1 the base), each channel's own key count (Blender's data paths), and its SAMPLES (:func:`blender_samples`) --
+    the written world vertices (morph weights applied) at those keys, with the node's posed span (a hidden key: the
+    node's largest shown one). ``expect``: the counts Blender's report must reach. A MULTI-bone node (a skin: none on
+    the nine) is listed and counted, not sampled."""
+    g, blob, W = pw.g, pw.blob, pw.W
+    K = len(pw.frames)
+    meshes, orders = {}, {}
+    expect = Counter()
+    for mi, m in pw.meshes.items():
+        order, tris = importer_order(g, blob, mi)
+        rest = m.base[order] @ BP.TO_BLENDER.T
+        span = float(np.linalg.norm(rest.max(0) - rest.min(0))) if len(rest) else 0.0
+        orders[mi] = order
+        meshes[str(mi)] = {"name": g["meshes"][mi].get("name"), "written": m.n_vert, "importer": len(order),
+                           "rest": np.round(rest, digits).tolist(), "tris": tris.tolist(),
+                           "span": max(span, BP.SPAN_MIN),
+                           "targets": list((g["meshes"][mi].get("extras") or {}).get("targetNames") or [])}
+    nodes = {}
+    for n in pw.nodes:
+        nd = g["nodes"][n.index]
+        name = str(nd.get("name"))
+        m = pw.meshes[n.mesh]
+        expect["nodes"] += 1
+        expect["importer_vertices"] += len(orders[n.mesh])
+        expect["written_vertices"] += m.n_vert
+        expect["triangles"] += len(meshes[str(n.mesh)]["tris"])
+        if n.joints is not None:
+            expect["multi_bone"] += 1
+            nodes[name] = {"mesh": str(n.mesh), "multi_bone": True}
+            continue
+        codes = [_state(pw, n, i) for i in range(K)]
+        targets = [_target(pw.weights(n, i)) for i in range(K)] if m.targets else None
+        keys = {BP.CURVES[path][0]: len(W.tracks[(n.index, path)][0])
+                for path in ("translation", "rotation", "scale") if (n.index, path) in W.tracks}
+        samples, spans = [], []
+        for i, kind in blender_samples(codes, targets):
+            world = pw.pose(pw.mats(n, i), pw.bone_of(n, m), pw.local(n, i)) @ BP.TO_BLENDER.T
+            world = world[orders[n.mesh]]
+            span = float(np.linalg.norm(world.max(0) - world.min(0))) if len(world) else 0.0
+            samples.append({"key": i, "frame": pw.frames[i], "kind": kind, "span": span,
+                            "world": np.round(world, digits).tolist()})
+            if kind != "hidden":
+                spans.append(span)
+        for s in samples:
+            s["span"] = max(max(spans, default=0.0) if s["kind"] == "hidden" else s["span"], BP.SPAN_MIN)
+        nodes[name] = {"mesh": str(n.mesh), "multi_bone": False, "state": codes, "target": targets, "keys": keys,
+                       "weight_keys": len(W.tracks[(n.index, "weights")][0]) if (n.index, "weights") in W.tracks else 0,
+                       "n_targets": len(m.targets), "mirrored": bool((nd.get("extras") or {}).get("ff9_mirrored")),
+                       "samples": samples}
+        expect["samples"] += len(samples)
+        expect["hidden"] += sum(c == BP.HIDDEN for c in codes)
+        expect["shown"] += sum(c != BP.HIDDEN for c in codes)
+        expect["mirrored"] += sum(c == BP.MIRROR for c in codes)
+        expect["flattened"] += sum(c == BP.FLAT for c in codes)
+        if targets is not None:
+            expect["morph_nodes"] += 1
+            expect["weight_keys"] += K
+            expect["not_one_hot"] += sum(t == -2 for t in targets)
+        for s in samples:
+            expect["samples_" + s["kind"]] += 1
+    return {"version": 1, "tol": BP.TOL, "frames": list(pw.frames), "meshes": meshes, "nodes": nodes,
+            "expect": {k: expect.get(k, 0) for k in ("nodes", "importer_vertices", "written_vertices", "triangles",
+                                                     "multi_bone", "samples", "hidden", "shown", "mirrored",
+                                                     "flattened", "morph_nodes", "weight_keys", "not_one_hot")}
+            | {"samples_" + k: expect.get("samples_" + k, 0) for k in BP.KINDS}}
+
+
 def verdicts(r: dict, ef: int) -> dict:
     """Each G5c/G5e part's pass on one gate result (``PropGates.run`` + ``g5c_map`` + ``g5e_c``)."""
     pin = G5C_P_PINS.get(ef)
@@ -1846,10 +2005,11 @@ def _recording_place():
         P.place = place
 
 
-def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = R5B_OUT) -> dict:
+def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path = R5B_OUT) -> dict:
     """R5b's gates on one effect: export the cast WITH props (the kit's own ``export_cast``, the CLI's path) to
     ``out``, then G5e-x (and its tick-wide control), G5c, G5e-p/c with their controls, the retired-link control
-    and -- ``mutations`` -- every mutation of the written file."""
+    and -- ``mutations`` -- the mutations of the written file: True every one, or the kinds named (``view_gates``'
+    MUTATION FILL)."""
     t0 = time.time()
     with _recording_place() as got:
         res = cast.export_cast(path, out=out / f"ef{ef:03d}")
@@ -1858,7 +2018,7 @@ def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = 
         return {"ef": ef, "missing": "the export placed no props ({})".format("; ".join(res["notes"][-2:]))}
     pl = got[-1]
     glb = res["glb"]
-    r = {"ef": ef, "glb": str(glb), "export_s": round(t_export, 1)}
+    r = {"ef": ef, "glb": str(glb), "view": str(res["view"]), "export_s": round(t_export, 1)}
     r["e_x"] = P.claim_audit(pl)
     t1 = time.time()
     r["e_x_ctl"] = P.claim_audit(P.place(cap, tick_wide=True))
@@ -1866,7 +2026,7 @@ def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = 
     r.update(gate_cast(cap, glb, pl))
     if mutations:
         r["mutations"] = {}
-        for kind in MUTATIONS:
+        for kind in (MUTATIONS if mutations is True else tuple(mutations)):
             mp = mutate(glb, kind, out / f"ef{ef:03d}" / "mutations" / f"{kind}.glb", cap=cap)
             if mp is None:
                 r["mutations"][kind] = None
@@ -1884,6 +2044,6 @@ def props_one(ef: int, path: Path, cap, *, mutations: bool = False, out: Path = 
 
 
 __all__ = ["G5A_CTL_MAX", "MUTATIONS", "OUT", "Geom", "Index", "MeshMap", "NoCapture", "Packets", "PropGates",
-           "PropsWritten", "Windows", "deficit", "flip_split", "fold_split", "g5a", "g5b", "gate_cast", "geom_join",
-           "measure", "mutate", "nearest_owned", "one", "packet_nearest", "props_one", "retired_faces",
-           "retired_instances", "verdicts", "wrong_class"]
+           "PropsWritten", "Windows", "blender_payload", "blender_samples", "deficit", "flip_split", "fold_split",
+           "g5a", "g5b", "gate_cast", "geom_join", "importer_order", "measure", "mutate", "nearest_owned", "one",
+           "packet_nearest", "props_one", "retired_faces", "retired_instances", "verdicts", "wrong_class"]
