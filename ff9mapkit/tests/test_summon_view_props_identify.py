@@ -358,7 +358,8 @@ def test_a_partial_winner_yields_only_to_a_candidate_that_dominates_it(rival):
 
 def test_a_linked_partial_winner_keeps_its_draw():
     """THE PARTIAL LAW spares a LINK: the same window, but X's slot points at this head (T1). X claims Y's four
-    packets at front share 0.5, Y (T3) would explain them whole -- and the link keeps the draw X's."""
+    packets at front share 0.5, Y (T3) would explain them whole -- but claims no more (THE WHOLE CHALLENGE wants
+    strictly more), and the link keeps the draw X's."""
     v8, f8 = ring(8)
     w = World([(v8, f8), (v8[:16], f8[:4])])
     t0, t2 = (-1500, 0, 0), (1500, 0, 0)
@@ -367,6 +368,111 @@ def test_a_linked_partial_winner_keeps_its_draw():
     pl, _audit = _place(cap)
     first = min(pl.draws, key=lambda d: d.off)
     assert (pl.families[first.family].geom, first.tier, first.slot, first.front) == (w.bases[0], "T1", 4, 0.5)
+
+
+def _half_sibling(v8, f8):
+    """X: Z's (the 8-face ring's) first four faces and four of its own, far off -- in view, never drawn here."""
+    v4, f4 = PS.ring(4, no_cull=True, r0=2000, r1=2600, twist=0.4)
+    return v8[:16] + v4, f8[:4] + [(k, tuple(16 + c for c in v), nc) for k, v, nc in f4]
+
+
+@pytest.mark.parametrize("challenge", [True, False])
+def test_a_linked_partial_winner_yields_to_a_whole_superset_that_claims_more(monkeypatch, challenge):
+    """THE WHOLE CHALLENGE on a LINK (Ark 0x85e78 under 0x8679c, 0x870c0 under 0x879e4: 11 draws at f272-286). The
+    slot links X at this head, but the game drew Z there: X claims Z's four shared packets at front share 0.5 (its
+    own four faces are missing), Z -- the next link's record, T2 -- claims all eight at 1.0, strictly more claims
+    and evidence, and takes the draw. Without the challenge the link keeps it."""
+    if not challenge:
+        monkeypatch.setattr(P, "WHOLE_CHALLENGE", False)
+    v8, f8 = ring(8)
+    w = World([(v8, f8), _half_sibling(v8, f8)])
+    t0, t2 = (-1500, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0), "slots": [(4, 1)]}, {"packets": w.packets(0, t0)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 0)]}, {"packets": w.packets(0, t2)}]})
+    pl, audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    want = (w.bases[0], "T2", None, 8, 1.0) if challenge else (w.bases[1], "T1", 4, 4, 0.5)
+    assert (pl.families[first.family].geom, first.tier, first.slot, len(first.ties), first.front) == want
+    assert audit["double"] == 0
+    assert pl.counts["draws"]["link_overruled"] == (1 if challenge else 0)
+
+
+@pytest.mark.parametrize("challenge", [True, False])
+def test_an_unlinked_whole_subset_yields_to_the_superset_that_explains_its_window(monkeypatch, challenge):
+    """THE WHOLE CHALLENGE on a WHOLE winner (Ark 0x132d50 inside 0x119b4c: a scanned head's window of 105 packets
+    of which the subset claimed 9, at f1179-1188). Z (eight faces) is drawn unlinked BEFORE a linked copy of Y
+    (Z's first four) and a linked copy of Z: the head's T2 offers Y alone, which claims four of the eight packets
+    at front share 1.0 -- whole, so THE PARTIAL LAW leaves it -- and four stay unclaimed. T3 offers Z, whole too,
+    claiming all eight: it takes the draw. Without the challenge Y keeps it."""
+    if not challenge:
+        monkeypatch.setattr(P, "WHOLE_CHALLENGE", False)
+    v8, f8 = ring(8)
+    w = World([(v8, f8), (v8[:16], f8[:4])])
+    t0, t1, t2 = (-1500, 0, 0), (0, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0)}, {"packets": w.packets(0, t0)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t1), "slots": [(4, 1)]}, {"packets": w.packets(1, t1)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 0)]}, {"packets": w.packets(0, t2)}]})
+    pl, audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    want = (w.bases[0], "T3", 8) if challenge else (w.bases[1], "T2", 4)
+    assert (pl.families[first.family].geom, first.tier, len(first.ties), first.front) == (*want, 1.0)
+    assert len(pl.draws) == 3 and audit["double"] == 0
+    assert pl.counts["claims"]["window_unclaimed"] == (0 if challenge else 4)
+
+
+@pytest.mark.parametrize("rival", ["not_whole", "no_more_evidence"])
+def test_the_whole_challenge_wants_a_whole_rival_with_strictly_more(rival):
+    """THE WHOLE CHALLENGE's bar, on a link X (front 0.5 on Z's four shared packets of an eight-packet window):
+    a rival claiming more but NOT whole (Z with a face of its own the window lacks: front under 1.0 -- Madeen's
+    linked draws at 0.5-0.9 keep their slot's GEOM) or whole but claiming no more EVIDENCE takes nothing, and the
+    link keeps its draw."""
+    v8, f8 = ring(8)
+    if rival == "not_whole":
+        v1, f1 = PS.ring(1, no_cull=True, r0=2000, r1=2600)
+        z = (v8 + v1, f8 + [(k, tuple(32 + c for c in v), nc) for k, v, nc in f1])
+        window = lambda w, t: w.packets(0, t, only=list(range(8)))    # Z's ring, never its extra face
+    else:                                                            # Z's four shared faces + four COLLAPSED
+        pts = [(-2000 + 400 * k, 1800, 0) for k in range(4)]
+        z = (v8[:16] + [p for p in pts for _ in range(4)],
+             f8[:4] + [("FT4", tuple(16 + 4 * k + j for j in range(4)), True) for k in range(4)])
+        window = lambda w, t: w.packets(0, t)
+    w = World([z, _half_sibling(v8, f8)])
+    t0, t2 = (-1500, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0), "slots": [(4, 1)]}, {"packets": window(w, t0)},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 0)]}, {"packets": window(w, t2)}]})
+    pl, _audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    assert (pl.families[first.family].geom, first.tier, first.slot, len(first.ties)) == (w.bases[1], "T1", 4, 4)
+    hs = P.heads(cap, 1, pl.joins, None)
+    rv = P.score(CAMS[1], hs[0], pl.families[0], P.record_positions(w.records[0]), P.WindowIndex.read(cap, hs[0].window))
+    assert rv.claims == 8 and rv.accepted(P.E_MIN, P.FRONT_MIN)
+    if rival == "not_whole":
+        assert rv.front < 1.0 and rv.evidence > first.evidence
+    else:
+        assert rv.front == 1.0 and rv.evidence == first.evidence
+
+
+def test_the_whole_challenge_wants_strictly_more_claims_not_only_more_evidence():
+    """A link X -- Z's first four faces and four COLLAPSED ones -- claims eight of a twelve-packet window (Z's ring
+    and X's collapsed four) on evidence 4, whole. Z, whole, claims its own eight on evidence 8: more evidence, the
+    same claims -- no strictly-more challenger, so the link keeps its draw. (The head links a second slot too, U,
+    drawn by nothing here: X is no lone slot's record taken outright, so the challenge is open.)"""
+    v8, f8 = ring(8)
+    pts = [(-2000 + 400 * k, 1800, 0) for k in range(4)]
+    x = (v8[:16] + [p for p in pts for _ in range(4)],
+         f8[:4] + [("FT4", tuple(16 + 4 * k + j for j in range(4)), True) for k in range(4)])
+    w = World([(v8, f8), x, PS.ring(3, no_cull=True, r0=3000, r1=3400)])
+    t0, t2 = (-1500, 0, 0), (1500, 0, 0)
+    cap = w.cast({1: [{"gap": PS.SEPARATOR}, {"matrix": M(t0), "slots": [(4, 1), (6, 2)]},
+                      {"packets": w.packets(0, t0) + w.packets(1, t0, only=[4, 5, 6, 7])},
+                      {"gap": PS.SEPARATOR}, {"matrix": M(t2), "slots": [(5, 0)]}, {"packets": w.packets(0, t2)}]})
+    pl, _audit = _place(cap)
+    first = min(pl.draws, key=lambda d: d.off)
+    assert (pl.families[first.family].geom, first.tier, len(first.ties), first.evidence, first.front) == \
+        (w.bases[1], "T1", 8, 4, 1.0)
+    hs = P.heads(cap, 1, pl.joins, None)
+    z = P.score(CAMS[1], hs[0], pl.families[0], P.record_positions(w.records[0]), P.WindowIndex.read(cap, hs[0].window))
+    assert (z.claims, z.evidence, z.front) == (8, 8, 1.0)
 
 
 def test_the_first_tier_with_an_accepted_candidate_wins():

@@ -527,8 +527,15 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
     mo, mn = p["o_mirrored"]
     fo, fn = p["o_folded"]
     print(f"   G5c-o    {p['o_n']} written triangles: {_pc(p['o'])} agree (culled {_pc(p['o_cull'])}, no-cull "
-          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); on mirrored node-keys {mo}/{mn}; folded culled quads "
-          f"{fo}/{fn} (drawn whole by the plugin, half hidden by a culling viewer)  {'PASS' if v['o'] else 'FAIL'}")
+          f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); folded culled quads {fo}/{fn} (drawn whole by the "
+          f"plugin, half hidden by a culling viewer: open, R5c)  {'PASS' if v['o'] else 'FAIL'}")
+    print(f"            THE MIRROR LAW: {mo}/{mn} triangles agree on {p['mir_node_keys']} mirrored node-keys "
+          + (f"= {_pc(p['o_mir'])} (need >= {_pc(GP.G5C_O_MIN)})  {'PASS' if v['o_m'] else 'FAIL'}" if mn else
+             "(none scored: n/a)"))
+    print(f"            the flip split set aside {p['flip']} culled slivers (the integer and float cameras' classes "
+          f"differ at the same corners; height <= {GP.FLIP_HEIGHT_MAX} px): {p['flip_kept']} with every corner "
+          f"within 1 px, the tallest {p['flip_height_max']:.3f} px; {p['flip_tall']} taller turned faces kept as "
+          f"candidates; {p['wound_off']} culled candidates the viewer shows whose float class is back")
     nud, al = c["nudge"], c["nudge_aliased"]
     if not _nan(al) and al > GP.ALIAS_MAX:
         na = True
@@ -556,13 +563,19 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
         na = True
         print(f"            control, wrong GEOM: aliased share {_pc(c['wrong_aliased'])} > {_pc(GP.ALIAS_MAX)} -- n/a")
     else:
-        w_ok = sv <= GP.WRONG_SURVIVE_MAX * wn
+        w_ok = sv <= GP.WRONG_SURVIVE_MAX
         ok &= w_ok
-        print(f"            control, wrong GEOM: {sv}/{wn} swaps survive (need <= {_pc(GP.WRONG_SURVIVE_MAX)}; "
-              f"{c['wrong_survive_on_others']} on another node's packets with room, {c['wrong_survive_unexplained']} "
-              f"on packets no written face hits; {c['wrong_by_p']} under {GP.WRONG_P} at 1 px, {c['wrong_by_e']} by "
-              f"G5e-p; {c['wrong_indistinct']} indistinct, faces aliased {_pc(c['wrong_aliased'])})  "
+        print(f"            control, wrong GEOM: {sv}/{wn} swaps survive (need <= {GP.WRONG_SURVIVE_MAX}; "
+              f"{c['wrong_by_p']} under {GP.WRONG_P} at 1 px, {c['wrong_by_e']} by G5e-p; apart: "
+              f"{c['wrong_doubled']} DOUBLED -- every hit past the node's own packets on another node's, adding no "
+              f"G5e-p deficit -- {c['wrong_clustered']} CLUSTERED -- no face of it on packets no written face hits "
+              f"alone -- and {c['wrong_indistinct']} indistinct; faces aliased {_pc(c['wrong_aliased'])})  "
               f"{says(w_ok) if wn else 'n/a (no sibling GEOM shown beside a node)'}")
+        for x in c["wrong_past"][:10]:
+            kind = ("DOUBLED" if x[4] == 0 and x[7] <= 0 else "CLUSTERED" if x[5] == 0 and x[7] <= 0
+                    else "SURVIVOR")
+            print(f"              {kind:9s} f{x[0]} {x[1]} worn as {x[2]}: {x[3]}/{x[6]} hit, {x[4]} faces on packets "
+                  f"no written face hits ({x[5]} on those alone), G5e-p +{x[7]}")
     ex, ec = p["e_x"], p["e_x_ctl"]
     ex_ok = ex["double"] == ex["outside"] == ex["creature"] == ex["pre"] == 0 and ex["ties"] > 0
     ctl_need = ef in GP.G5E_X_CONTROL
@@ -586,6 +599,10 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
         if kind == "reversed_indices":
             caught = mr["o"] <= GP.G5C_O_REVERSED_MAX and "o" in mr["failed"]
             why = f"G5c-o {_pc(mr['o'])} (need <= {_pc(GP.G5C_O_REVERSED_MAX)})"
+        elif kind == "mirror_unwound":
+            caught = "o_m" in mr["failed"]
+            why = (f"THE MIRROR LAW's G5c-o {mr['o_mirrored'][0]}/{mr['o_mirrored'][1]}, G5c-k min {mr['k_min']:.3f} "
+                   f"at {mr['k_min_at']}")
         elif kind == "duplicated_node":
             caught = "e_p" in mr["failed"]
             why = f"G5e-p deficit {mr['e_deficit']}, worst key {mr['e_key_max']}"
@@ -598,6 +615,23 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
     return ok, na
 
 
+def _exercised(ef: int, p: dict, GP) -> set:
+    """The R5b controls (and mutations) this effect's run could fail -- a non-empty denominator. One effect may
+    leave a control n/a (ef429 draws one prop: no sibling GEOM to swap, no retired link); a RUN must exercise
+    every control somewhere, or it is n/a (exit 2), never a pass."""
+    if "missing" in p:
+        return set()
+    c = p["ctl"]
+    rt, rl = c["retired"], c["retired_last"]
+    al = c["nudge_aliased"]
+    out = {name for name, n in (("nudge", c["nudge_n"] if _nan(al) or al <= GP.ALIAS_MAX else 0),
+                                ("stale-6", c["stale_n"]), ("G5c-v stale", c["v_stale"][1]),
+                                ("retired link", rt["faces"] + rl["faces"]), ("wrong GEOM", c["wrong"][1]),
+                                ("tick-wide claims", ef in GP.G5E_X_CONTROL)) if n}
+    out |= {"mutation " + k for k, mr in (p.get("mutations") or {}).items() if mr is not None}
+    return out
+
+
 def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_props as GP
@@ -608,6 +642,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
     mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
     ok, missing = True, False
     rows = []
+    exercised: set = set()
     t_all = time.time()
     for ef in efs:
         try:
@@ -654,14 +689,24 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
             ok &= good_b
             missing |= na
             rows.append((ef, p, good_b))
+            exercised |= _exercised(ef, p, GP)
         sys.stdout.flush()
     if rows:
+        want = {"nudge", "stale-6", "G5c-v stale", "retired link", "wrong GEOM", "tick-wide claims"}
+        if any(p.get("mutations") for _ef, p, _g in rows):
+            want |= {"mutation " + k for k in GP.MUTATIONS}
+        never = sorted(want - exercised)
+        if never:
+            missing = True
+            print(f"G5 R5b  controls never exercised in this run (n/a -- a run must show each fail): {', '.join(never)}")
+        else:
+            print(f"G5 R5b  every control exercised on some effect of the run ({len(want)})")
         import json
         GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
         (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
             {f"ef{ef:03d}": dict(p, passed=good_b) for ef, p, good_b in rows}, default=str, indent=1),
             encoding="utf-8")
-        print("G5 R5b summary  (G5c-p 1px/2px, divergent, G5c-k min, G5c-o, G5c-v worst, G5e-p deficit/key, G5e-c, "
+        print("G5 R5b summary  (G5c-p 1px/2px, divergent, G5c-k min, G5c-o, mirrored, G5c-v worst, G5e-p deficit/key, G5e-c, "
               "nudge, stale-6, wrong GEOM survivors, tick-wide doubles, seconds)")
         for ef, p, good_b in rows:
             if "missing" in p:
@@ -669,7 +714,7 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True) -> int:
                 continue
             c = p["ctl"]
             print(f"   ef{ef:03d}  {_pc(p['p1'])} / {_pc(p['p2'])}  div {_pc(p['div1'])}  k {p['k_min']:.3f}  "
-                  f"o {_pc(p['o'])}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
+                  f"o {_pc(p['o'])}  mir {p['o_mirrored'][0]}/{p['o_mirrored'][1]}  v {_pc(p['v_worst'])}  e-p {p['e_deficit']}/{p['e_key_max']}  "
                   f"e-c {_pc(p['e_c']['rate'])}  nudge {_pc(c['nudge'])}  stale {_pc(c['stale'])}  "
                   f"wrong {c['wrong'][0]}/{c['wrong'][1]}  tick-wide {p['e_x_ctl']['double']}  {p['seconds']}s  "
                   f"{'PASS' if good_b else 'FAIL'}")
@@ -695,7 +740,7 @@ def main(argv=None) -> int:
     p5.add_argument("--recapture", action="store_true",
                     help="capture again (never done otherwise: a missing capture is an input missing)")
     p5.add_argument("--mutations", default=None,
-                    help="the effects the written-file mutations run on (default 227,38; '' for none)")
+                    help="the effects the written-file mutations run on (default 227,38,186; '' for none)")
     p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
     a = ap.parse_args(argv)
     if a.gate == "g0":

@@ -164,9 +164,22 @@ which claimed 0x79af8's 13-14 packets at front share 0.50-0.57 -- 62 draws (S5's
 written as a whole 0x79178 over another node's packets (G5e-p: 402 written faces doubled, 36 on one key).
 Measured: ef038 62 draws change (T2 0x79178 -> T3 0x79af8, front 1.0; 'stacked' 63 -> 1), ef251 4 and Ark 7
 (T2/T3 -> T3/T5, each claiming as much or more at a higher front share), the six others none; identified holds
-on all nine, and G5e-x stays clean. Challenging
-LINKED partial winners too would move 77 ef251 and 5 ef179 draws off their own slot's GEOM (Madeen's linked
-draws are the design's unexplained 0.5-0.9 front shares): a link keeps its draw.
+on all nine, and G5e-x stays clean. Challenging LINKED partial winners the same way would move 77 ef251 and 5
+ef179 draws off their own slot's GEOM (Madeen's linked draws are the design's unexplained 0.5-0.9 front
+shares): a link yields only to THE WHOLE CHALLENGE.
+
+THE WHOLE CHALLENGE (``WHOLE_CHALLENGE``, the S6 review): ANY winner -- linked or not, partial or whole -- that
+leaves a packet of its window unclaimed yields to a later tier's candidate that explains its own in-view faces
+WHOLE (front share 1.0) and claims AND evidences strictly more (a lone slot's record taken outright at
+``EARLY_FRONT`` excepted: no challenge, result-neutral on the nine). A winner claiming every packet of its window
+is never challenged -- each packet is claimed once, so none can claim more: the exact prune that keeps the cost
+in the noise (place() back to back on a shared machine: Ark 59-88 s off, 64-78 s on; ef251 13-15 s off, 15-17 s
+on). Found by S6's wrong-GEOM control, whose survivors were the export's: a SUBSET sibling
+written where its superset was drawn -- Ark's 0x132d50 (whole, T2) on a window of 105 packets of which it
+claimed 9, where 0x119b4c (T3) claims 45 at 1.0; Ark's links 0x85e78 and 0x870c0 (front 0.50-0.65) where
+0x8679c and 0x879e4 claim 21-30 at 1.0. Measured: Ark 43 draws change (0x132d50 -> 0x119b4c 31 at f1158-1188,
+the 11 links, 0x132000 -> 0x1319e4 1), 'stacked' 78 -> 47, claims +1,329 packets; the eight others none;
+identified and G5e-x hold. Madeen's 748 partial links are untouched: none has a whole rival claiming more.
 
 THE TIE ORDER (:func:`_match`): of the packets within ``TOL`` of every corner, a face takes one no earlier
 face claimed -- a claimed packet is never taken, however near (a packet tied twice fails G5e-x; windows
@@ -232,8 +245,8 @@ Not by arena order: one GEOM's copies change places in the arena from tick to ti
 draws, the pairing differs from arena order's on 56 of ef227's 179 transitions (both keys with two or more
 draws), 102 of 309 on ef251, 124 of 791 on Ark, 30 of 34 on Shiva; the p95 jump between a node's keys is 963
 against 1,119 units on ef227, 511 against 1,408 on ef251, 239 against 412 on Ark. Tracks written (S6, after
-THE MIRROR LAW and THE PARTIAL LAW): ef211 13, ef227 37, ef429 1, ef186 9, ef179 19, ef038 45, ef251 103, ef261 7,
-Ark 168 -- at most 20 per family (Ark 0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%). Rule 3 opens a track only when every track
+THE MIRROR LAW, THE PARTIAL LAW and THE WHOLE CHALLENGE): ef211 13, ef227 37, ef429 1, ef186 9, ef179 19, ef038 45,
+ef251 103, ef261 7, Ark 167 -- at most 20 per family (Ark 0xdba00; ef251 19) -- shown on 3.6-12% of their keys (ef429 41%). Rule 3 opens a track only when every track
 is busy on that key, so a family writes exactly its FLOOR (its most draws on any one key) BY CONSTRUCTION: the
 count measures the draw set, never the pairing -- which only the pairing figures above (and CI 8) speak to.
 
@@ -288,7 +301,8 @@ THE PROP NODES (:func:`attach`, :func:`manifest_block`)
   ef179 4); disclosed, and R5c's look may make such GEOMs double-sided.
 
 Measured, the nine exported (``cast.export_cast``): Ark's cast is 4.61 MB, its prop part 0.52 MB (meshes
-181 KB, keys 341 KB), in 37.5-45 s at S5 and 53 s at S6 (THE PARTIAL LAW's challenges); Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
+181 KB, keys 341 KB), in 37.5-45 s at S5, 53 s at S6 (THE PARTIAL LAW's challenges) and 77-91 s after THE WHOLE CHALLENGE on a
+loaded machine (ef211, whose draws it leaves alone, took 1.5x its S6 time in the same run); Shiva's prop part 0.85 MB (meshes and their 200 targets 0.78 MB). Read back -- each node
 held STEP on its own input at every key frame -- every node is shown on exactly its track's draw keys and
 nowhere else (0 mismatches over 19,787 draws), its T, R and S :func:`pose`'s within 1.5e-5 (float32).
 
@@ -316,7 +330,7 @@ from .creature import ROUGH_LIMIT, axis_decompose
 __all__ = [
     "E_MIN", "FRONT_MIN", "TOL", "INFORMATIVE_CROSS", "ORTHO", "T_MAX", "NORM_MIN", "NORM_MAX", "LIVE_NORM",
     "CLAMP", "PACKET_XY", "JOIN_TIERS", "FACE_SCORE_DRAWS", "TIERS", "MISS_CLASSES", "EARLY_FRONT",
-    "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW",
+    "PREFILTER_TIERS", "PREFILTER_SAMPLES", "PREFILTER_SHARE", "PARTIAL_LAW", "WHOLE_CHALLENGE",
     "ROOT_NODE", "NODE_NAME", "GREY", "PROPS_VERSION",
     "Join", "Family", "Head", "Draw", "Placement", "Arena", "WindowIndex", "Score", "Cache",
     "PropTrack", "Look", "PropsPart",
@@ -377,6 +391,10 @@ PREFILTER_SAMPLES = 16
 PREFILTER_SHARE = 0.5
 #: THE PARTIAL LAW (:func:`identify`): a partial winner is challenged by the later tiers
 PARTIAL_LAW = True
+#: THE WHOLE CHALLENGE (:func:`identify`): ANY winner -- linked or not, partial or whole -- yields to a later
+#: tier's candidate explaining the whole of its own faces in view (front share 1.0) that claims AND evidences
+#: strictly more of the window
+WHOLE_CHALLENGE = True
 
 _MATRIX = struct.Struct("<9h2x3i")          # one 32-byte MATRIX: 9 fp12 rotation words, pad, 3 translations
 
@@ -1329,7 +1347,8 @@ def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]],
              e_min: int = E_MIN, front_min: float = FRONT_MIN,
              cache: Optional[Cache] = None) -> Tuple[List[Draw], List[dict]]:
     """THE IDENTIFICATION LAW for capture row ``row`` (module docstring): each non-creature head of ``hs``
-    (:func:`heads`) -> a :class:`Draw` of the first tier's best accepted candidate, or a miss (a dict: the
+    (:func:`heads`) -> a :class:`Draw` of the first tier's best accepted candidate -- unless a later tier's takes
+    it under THE PARTIAL LAW or THE WHOLE CHALLENGE (module docstring) -- or a miss (a dict: the
     head, its class in ``MISS_CLASSES``, its window's packets and polygons, the GEOMs its links name, and the
     best candidate scored -- its GEOM, tier, evidence, front share and claims). ``cache``: the capture's
     :class:`Cache`, built once by a caller that identifies many rows."""
@@ -1388,9 +1407,19 @@ def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]],
         seen: Set[Tuple[int, bytes]] = set()
         best = None
         won = None
+        partial = whole = outright = False
         for tier, cands in tiers:
-            if won is not None and (not PARTIAL_LAW or won[0] == "T1" or won[1].front >= 1.0):
-                break                               # a LINKED winner is never challenged: its link names it
+            if outright:
+                break                                   # a lone slot's record taken outright: no challenge
+            if won is not None:
+                w0 = won[1]
+                # THE PARTIAL LAW: an UNLINKED PARTIAL winner (some in-view front face of it without a packet)
+                partial = PARTIAL_LAW and won[0] != "T1" and w0.front < 1.0
+                # THE WHOLE CHALLENGE: any winner that leaves a packet of its window unclaimed (a candidate can
+                # claim strictly more only then -- each packet is claimed once: the exact prune)
+                whole = WHOLE_CHALLENGE and w0.claims < len(w.polys)
+                if not (partial or whole):
+                    break
             acc = []
             for k, slot, lag in cands:
                 fi = c.fam_of[k]
@@ -1414,13 +1443,19 @@ def identify(cap, row: int, hs: Sequence[Head], joins: Sequence[Optional[Join]],
                 if s.accepted(e_min, front_min):
                     acc.append((s, k, slot, lag))
                     if tier == "T1" and lone and s.front >= EARLY_FRONT:
+                        outright = True
                         break                       # a lone slot's record, accepted outright
             if won is not None:
-                # THE PARTIAL LAW: a PARTIAL winner (some in-view front face of it without a packet) yields to a
-                # later tier's candidate claiming and evidencing at least as much with a higher front share
+                # a later tier's candidate takes the draw: under THE PARTIAL LAW claiming and evidencing at least
+                # as much at a higher front share; under THE WHOLE CHALLENGE explaining its own in-view faces whole
+                # (front share 1.0) and claiming and evidencing strictly more -- a sibling whose faces are a SUBSET
+                # (Ark's 0x132d50 inside 0x119b4c, 0x85e78 inside 0x8679c) is whole or half there, the superset
+                # accounts for the packets it leaves
                 w0 = won[1]
-                acc = [a for a in acc if a[0].claims >= w0.claims and a[0].evidence >= w0.evidence
-                       and a[0].front > w0.front]
+                acc = [a for a in acc
+                       if (partial and a[0].claims >= w0.claims and a[0].evidence >= w0.evidence
+                           and a[0].front > w0.front)
+                       or (whole and a[0].front >= 1.0 and a[0].claims > w0.claims and a[0].evidence > w0.evidence)]
             if acc:
                 s, k, slot, lag = max(acc, key=lambda a: a[0].rank)
                 won = (tier, s, k, slot, lag)

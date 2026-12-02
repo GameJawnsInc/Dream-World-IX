@@ -85,6 +85,80 @@ def _exploded_world():
     return PS.arena_cast(w.blob, recs, lay, n=N_ROWS)
 
 
+def _mirrored_world():
+    """THE MIRROR LAW's shape (Odin, ef186): a CULLED ring of 16 quads, every other one turned away, drawn by one
+    slot plain on most rows and MIRRORED (x negated) on rows 4-6; the plugin emits only the faces whose y-down
+    screen cross is > 0 under the matrix it draws with."""
+    verts, f0 = PS.ring(16)
+    faces = _alternating(f0)
+    w = TI.World([(verts, faces)])
+    cams = PS.cams(PLAIN_ROWS)
+    mir = (-4096, 0, 0, 0, 4096, 0, 0, 0, 4096)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        r9 = mir if row in (4, 5, 6) else IDENT
+        t = (40 * row, -20, 10)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t, r9), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(r9, t)], verts,
+                                                [w.faces(0)[i] for i in _front(cams[row], r9, t, verts, faces)])}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
+def _colocated_world():
+    """Two GEOMs drawn at ONE pose (Shiva's co-located shards): a culled ring and a no-cull fan, each by its own
+    slot, on rows 1-10."""
+    v0, f0 = PS.ring(16)
+    f0 = _alternating(f0)
+    v1, f1 = PS.ring(12, kind="FT3", no_cull=True, r0=300, r1=900)
+    w = TI.World([(v0, f0), (v1, f1)])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], v0,
+                                                [w.faces(0)[i] for i in _front(cams[row], IDENT, t, v0, f0)])},
+                    {"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(5, 1)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], v1, w.faces(1))}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
+def _folded_world():
+    """A culled ring of 16 quads, every other one turned away, each FOLDED: its fourth corner pulled inside the
+    first triangle (``c0 + (c1 - c0) / 4 + (c2 - c0) / 4``), so where the plugin draws a quad (its first triangle
+    front) the second triangle ``c1 c3 c2`` faces away on screen. One slot draws it on rows 1-10."""
+    verts, f0 = PS.ring(16)
+    verts = list(verts)
+    for _k, v, _nc in f0:
+        c0, c1, c2 = (verts[i] for i in v[:3])
+        verts[v[3]] = tuple(round(c0[j] + (c1[j] - c0[j]) / 4 + (c2[j] - c0[j]) / 4) for j in range(3))
+    faces = _alternating(f0)
+    w = TI.World([(verts, faces)])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+    for row in range(1, PLAIN_ROWS - 1):
+        t = (60 * row, 0, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t), "slots": [(4, 0)]},
+                    {"packets": PS.draw_packets(cams[row], [(IDENT, t)], verts,
+                                                [w.faces(0)[i] for i in _front(cams[row], IDENT, t, verts, faces)])}]
+    return w.cast(lay, n=PLAIN_ROWS)
+
+
+def _exploded_still_world():
+    """The exploded fan under a STILL matrix for ten rows, its snapshots changing (each row drawing the one its slot
+    named a row before): only the morph weights move it, so G5c-v's stale control -- which reads the TRS -- has
+    nothing to test, while STALE-6 (TRS and weights) sees the node move."""
+    w, recs, snaps = TI._exploded_world()
+    faces = PS.geom_faces(w.blob, w.bases[1], True)
+    cams = PS.cams(PLAIN_ROWS)
+    named = dict(enumerate((1, 2, 3, 3, 1, 2, 1, 3, 2, 2), start=1))
+    shows = {row: named[max(row - 1, 1)] - 1 for row in named}
+    lay = {row: [{"gap": PS.SEPARATOR}, {"matrix": TI.M(), "slots": [(4, named[row])]},
+                 {"packets": PS.draw_packets(cams[row], [(IDENT, (0, 0, 0))], snaps[shows[row]], faces)}]
+           for row in named}
+    return PS.arena_cast(w.blob, recs, lay, n=PLAIN_ROWS)
+
+
 def _written(cap, tmp_path, name="cast.glb"):
     keys = CAM.camera_track(cap.camera)[0]
     frames = [k.frame for k in keys]
@@ -109,12 +183,22 @@ def exploded(tmp_path_factory):
     return cap, pl, path, GP.gate_cast(cap, path, pl)
 
 
+@pytest.fixture(scope="module")
+def mirrored(tmp_path_factory):
+    cap = _mirrored_world()
+    pl, path = _written(cap, tmp_path_factory.mktemp("mirrored"))
+    return cap, pl, path, GP.gate_cast(cap, path, pl)
+
+
+VERDICT_PARTS = ("map", "v", "p", "k", "o", "o_m", "e_p", "e_c")
+
+
 # ================================================================ a faithful cast passes every part
-@pytest.mark.parametrize("world", ["plain", "exploded"])
+@pytest.mark.parametrize("world", ["plain", "exploded", "mirrored"])
 def test_a_faithful_cast_passes_every_part(world, request):
     _cap, pl, _path, r = request.getfixturevalue(world)
     assert len(pl.draws) >= 5
-    assert r["verdict"] == {k: True for k in ("map", "v", "p", "k", "o", "e_p", "e_c")}, r["verdict"]
+    assert r["verdict"] == {k: True for k in VERDICT_PARTS}, r["verdict"]
     assert r["map"]["failures"] == 0 and r["map"]["nodes"] >= 1
     assert r["p1"] == 1.0 and r["v_found"] == r["v_n"] == len(pl.draws)
     assert r["e_c"]["claims"] == sum(len(d.ties) for d in pl.draws) == r["e_c"]["found"]
@@ -168,6 +252,161 @@ def test_weights_one_key_late_fail_the_exploded_cast(exploded, tmp_path):
 def test_weights_late_has_nothing_to_mutate_without_morph_weights(plain, tmp_path):
     _cap, _pl, path, _r = plain
     assert GP.mutate(path, "weights_late", tmp_path / "w.glb") is None
+    assert GP.mutate(path, "mirror_unwound", tmp_path / "m.glb") is None     # and no mirrored node to wind back
+
+
+# ================================================================ THE MIRROR LAW, gated
+def test_the_mirrored_node_keys_are_scored_under_the_determinant_rule(mirrored):
+    """The faithful mirrored cast: its mirrored node (a negative world determinant) wears the family's mesh wound
+    the other way, and under glTF's determinant rule every written triangle of it agrees with the packet's class --
+    scored in G5c-o AND under THE MIRROR LAW's own bar; its candidates are the faces the plugin drew (p1 1.0)."""
+    _cap, pl, _path, r = mirrored
+    assert sum(1 for d in pl.draws if P.mirrored(d)) == 3 and r["mir_node_keys"] == 3
+    mo, mn = r["o_mirrored"]
+    assert mn > 0 and mo == mn and r["o_mir"] == 1.0
+    assert r["o_n"] > mn                                           # the plain node-keys' triangles are in G5c-o too
+    assert r["stat"]["o_cull"] >= r["stat"]["mir_o_cull"] > 0       # ... and the mirrored ones counted there as well
+    assert r["p1"] == 1.0 and r["wound_off"] == 0
+
+
+def test_a_mirror_wound_back_the_plain_way_fails_the_mirror_bar_and_its_back_faces_miss(mirrored, tmp_path,
+                                                                                         monkeypatch):
+    """The file S5 wrote: the mirrored node's mesh wound the plain way. Under the determinant rule the viewer then
+    shows the faces the plugin culled and hides the ones it drew: THE MIRROR LAW's G5c-o falls to 0, and those back
+    faces are CANDIDATES that miss -- the flip split, winding-free, never sets them aside (it compares the integer
+    camera with the float camera at the same corners, not with the viewer's front)."""
+    cap, pl, path, r = mirrored
+    mp = GP.mutate(path, "mirror_unwound", tmp_path / "unwound.glb")
+    m = GP.gate_cast(cap, mp, pl, controls=False)
+    assert not m["verdict"]["o_m"] and m["o_mirrored"][0] == 0 < m["o_mirrored"][1]
+    assert m["o"] < r["o"]                                          # counted in G5c-o too, never only apart
+    assert not m["verdict"]["p"] and m["p1"] < r["p1"]
+    assert m["flip"] == r["flip"] and m["wound_off"] > 0
+    # winding-free whatever the sliver bound: with no bound at all the back faces still miss
+    monkeypatch.setattr(GP, "FLIP_HEIGHT_MAX", float("inf"))
+    u = GP.gate_cast(cap, mp, pl, controls=False)
+    assert not u["verdict"]["p"] and u["p1"] == m["p1"]
+
+
+def test_the_mirror_bar_is_vacuous_without_a_mirrored_triangle_and_binds_with_one(plain):
+    _cap, _pl, _path, r = plain
+    assert r["o_mirrored"] == (0, 0) and r["verdict"]["o_m"]
+    v = dict(r, o_mirrored=(97, 100), o_mir=0.97)
+    assert not GP.verdicts(v, 999)["o_m"]
+    v = dict(r, o_mirrored=(98, 100), o_mir=0.98)
+    assert GP.verdicts(v, 999)["o_m"]
+
+
+def test_g5e_c_fails_a_written_draw_left_with_no_claim_re_found_whatever_the_rate(plain):
+    _cap, _pl, _path, r = plain
+    v = dict(r, e_c=dict(r["e_c"], rate=0.995, unsupported=1))
+    assert not GP.verdicts(v, 999)["e_c"]
+    assert GP.verdicts(dict(r, e_c=dict(r["e_c"], rate=0.995, unsupported=0)), 999)["e_c"]
+
+
+# ================================================================ the controls' own rules
+def test_a_sibling_at_the_same_pose_is_caught_by_g5e_p_never_aliased_away(tmp_path):
+    """WRONG GEOM aliases a swap against the node's OWN packets only: worn with its co-located sibling's mesh, a
+    node lands on the sibling's packets -- a draw written twice, which G5e-p catches. Aliased against every written
+    packet instead, the swap would vanish as indistinct."""
+    cap = _colocated_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl)
+    assert all(r["verdict"].values()), r["verdict"]
+    c = r["ctl"]
+    assert c["wrong"][1] > 0 and c["wrong_by_e"] == c["wrong"][1] and c["wrong"][0] == 0
+    assert c["wrong_indistinct"] == 0 and c["wrong_doubled"] == 0
+
+
+@pytest.mark.parametrize("challenge", [True, False])
+def test_a_subset_written_where_its_superset_was_drawn_leaves_a_wrong_geom_survivor(tmp_path, monkeypatch, challenge):
+    """THE WRONG-GEOM CONTROL's calibration (Ark's 0x132d50 inside 0x119b4c, found by it): Z (16 no-cull faces) is
+    drawn unlinked before a linked copy of Y (Z's first four) and a linked copy of Z. Without THE WHOLE CHALLENGE
+    the export writes Y there (T2, whole on its four); the node worn as Z then lands, face by face, on Z's other
+    twelve packets -- packets no written face hits, alone: a SURVIVOR. With it, Z is written there and nothing
+    survives."""
+    if not challenge:
+        monkeypatch.setattr(P, "WHOLE_CHALLENGE", False)
+    v, f = PS.ring(16, no_cull=True)
+    w = TI.World([(v, f), (v[:16], f[:4])])
+    cams = PS.cams(PLAIN_ROWS)
+    lay = {}
+
+    def drawn(i, t, row):
+        return PS.draw_packets(cams[row], [(IDENT, t)], v if i == 0 else v[:16], w.faces(i))
+    for row in range(1, PLAIN_ROWS - 1):
+        t0, t1, t2 = (-1500, 60 * row, 0), (0, 60 * row, 0), (1500, 60 * row, 0)
+        lay[row] = [{"gap": PS.SEPARATOR}, {"matrix": TI.M(t0)}, {"packets": drawn(0, t0, row)},
+                    {"gap": PS.SEPARATOR}, {"matrix": TI.M(t1), "slots": [(4, 1)]}, {"packets": drawn(1, t1, row)},
+                    {"gap": PS.SEPARATOR}, {"matrix": TI.M(t2), "slots": [(5, 0)]}, {"packets": drawn(0, t2, row)}]
+    cap = w.cast(lay, n=PLAIN_ROWS)
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl)
+    c = r["ctl"]
+    if challenge:
+        assert c["wrong"][0] == 0 and all(r["verdict"].values()), (c["wrong"], r["verdict"])
+    else:
+        assert c["wrong"][0] > 0
+        assert all(x[5] > 0 for x in c["wrong_past"])                # each survivor lands faces alone on them
+
+    """The exploded fan under a still matrix: STALE-6 (the node's TRS and weights six keys back) sees it move, while
+    G5c-v's stale control -- the TRS six keys back on the CURRENT vertices -- moves nothing, so tests nothing."""
+    cap = _exploded_still_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl)
+    assert all(r["verdict"].values()), r["verdict"]
+    c = r["ctl"]
+    assert c["stale_moved"] > 0
+    assert c["v_stale"] == (0, 0)
+
+
+def test_g5c_o_scores_a_folded_quads_second_triangle_against_its_own_class(tmp_path):
+    """FOLDED culled quads: the plugin draws each whole once its first triangle is front, and the written mesh's
+    second triangle (THE WINDING RULE) faces away there, as the packet's own ``c1 c3 c2`` does -- G5c-o scores that
+    triangle against ITS class, so every written triangle agrees, and the fold is counted apart (a culling viewer
+    hides a triangle the game drew: open, R5c). Against the face's first-triangle class half of them would not."""
+    cap = _folded_world()
+    pl, path = _written(cap, tmp_path)
+    r = GP.gate_cast(cap, path, pl, controls=False)
+    assert all(r["verdict"].values()), r["verdict"]
+    fo, fn = r["o_folded"]
+    assert fo == fn > 0 and fo == r["stat"]["o_cull"] // 2        # every drawn quad folded: its second triangle
+    assert r["o"] == 1.0
+
+
+def test_the_flip_split_sets_aside_turned_slivers_only_never_reading_the_winding():
+    """THE FLIP SPLIT on screen corners alone: a culled sliver the integer camera turns round is set aside; a TALL
+    face that turns stays (no pixel turns it: its height is far past FLIP_HEIGHT_MAX); a no-cull face never; a face
+    both cameras agree on never. It takes no winding: the viewer's front is not an argument."""
+    import inspect
+    sliver_i = [(0, 0), (40, 1), (80, 0)]                           # integer: 1 px of bow, turned one way ...
+    sliver_f = [(0.2, 0.1), (40.0, -0.4), (80.1, 0.3)]               # ... the float camera bows it the other
+    tall_i = [(0, 0), (40, 30), (80, 0)]
+    tall_f = [(0, 0), (40, -30), (80, 0)]
+    same = [(0, 0), (10, 0), (0, 10)]
+    bowed_i = [(0, 1), (40, 0), (80, 1)]                            # front on both cameras -- the float one's
+    bowed_f = [(0.0, 0.9), (40.0, 0.0), (80.0, 0.9)]                 # UNFLOORED corners (floored: collapsed)
+    ipts = np.array([sliver_i, tall_i, sliver_i, same, bowed_i], np.int64)
+    fpts = np.array([sliver_f, tall_f, sliver_f, same, bowed_f], float)
+    nc = np.array([False, False, True, False, False])
+    turned, flip, height = GP.flip_split(ipts, fpts, nc)
+    assert turned.tolist() == [True, True, False, False, False]
+    assert flip.tolist() == [True, False, False, False, False]
+    assert height[0] <= GP.FLIP_HEIGHT_MAX < height[1]
+    assert list(inspect.signature(GP.flip_split).parameters) == ["ipts", "fpts", "nc"]
+
+
+def test_the_index_classes_each_z_order_triangle_of_a_quad_a_fold_included():
+    """A quad's screen class per Z-order triangle: ``c0 c1 c2`` and ``c1 c3 c2``. A FOLDED quad (its fourth corner
+    across the c1-c2 diagonal) is front on the first and back on the second -- the GPU draws both once the plugin
+    passes the first; a triangle's own class is what G5c-o compares."""
+    flat = [(0, 0), (10, 0), (0, 10), (10, 10)]                     # c0 c1 c2 c3: two front triangles (y down)
+    folded = [(0, 0), (10, 0), (0, 10), (2, 2)]                      # c3 pulled back across c1-c2
+    ix = GP.Index(np.array([flat, folded], np.int64), np.array([7, 8]))
+    assert ix.cross.tolist() == [100, 100]
+    assert ix.cross2[0] > 0 > ix.cross2[1]
+    tri = GP.Index(np.array([[(0, 0), (10, 0), (0, 10)]], np.int64), np.array([9]))
+    assert tri.cross2.tolist() == tri.cross.tolist() == [100]
 
 
 # ================================================================ the gate's own pieces
@@ -193,6 +432,7 @@ def test_the_deficit_counts_doubled_draws_never_one_contributors_own_aliases():
     assert GP.deficit([one, Counter({b: 1})]) == 1
     assert GP.deficit([Counter({a: 1}), Counter({a: 1}), Counter({a: 1})]) == 2
     assert GP.deficit([Counter({a: 1}), Counter()]) == 0
+    assert GP.deficit([Counter({a: 2}), Counter()]) == 0            # ANY node's own aliases, not the last one's
     cre = Counter({a: 2})                                           # the creature's own doubles are its own
     assert GP.deficit([Counter(), cre]) == 0 and GP.deficit([Counter({a: 1}), cre]) == 1
 
