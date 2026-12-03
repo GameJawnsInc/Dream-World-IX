@@ -1,0 +1,163 @@
+{
+ "t": "2026-12-03 14:31:19",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c28_lab\\drafts\\FF9CustomMap-world.draft",
+ "at": [
+  288.0,
+  -544.0
+ ],
+ "block": [
+  4,
+  8
+ ],
+ "radius": 14.0,
+ "amount": 4.0,
+ "flag": 8712,
+ "when": "(GetEventGlobalByte(1089) & 1) != 0",
+ "card": [
+  "world-terrain",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c28_lab\\drafts\\FF9CustomMap-world.draft",
+  "--at",
+  "288,-544",
+  "--radius",
+  "14",
+  "--raise",
+  "4",
+  "--form",
+  "2",
+  "--when",
+  "(GetEventGlobalByte(1089) & 1) != 0"
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Form.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r8/Block[4][8] Form.txt",
+  "FF9_Data/WorldMap/Disc4/0_1/r8/Block[4][8] Terrain2.ff9mesh"
+ ],
+ "I2": {
+  "identical": true,
+  "row": {
+   "table": "terrain",
+   "at": [
+    288.0,
+    -544.0
+   ],
+   "radius": 14.0,
+   "form": 2,
+   "when": "(GetEventGlobalByte(1089) & 1) != 0",
+   "op": "raise",
+   "amount": 4.0
+  }
+ },
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "tolerance": 0.15,
+ "targets": [
+  {
+   "key": "C",
+   "x": 288.37,
+   "z": -544.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 6.837904491424567,
+   "rise": 3.869,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "HN",
+   "x": 288.37,
+   "z": -537.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 4.860878377556789,
+   "rise": 1.892,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "ON",
+   "x": 288.37,
+   "z": -526.29,
+   "live_y": 3.233310710760125,
+   "before_y": 3.233310710760125,
+   "after_y": 3.233310710760125,
+   "rise": 0.0,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "HE",
+   "x": 295.37,
+   "z": -544.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 4.909652749896049,
+   "rise": 1.941,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "OE",
+   "x": 306.37,
+   "z": -544.29,
+   "live_y": 3.431640625000001,
+   "before_y": 3.431640625000001,
+   "after_y": 3.431640625000001,
+   "rise": 0.0,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "HS",
+   "x": 288.37,
+   "z": -551.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 4.773835501670851,
+   "rise": 1.805,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "OS",
+   "x": 288.37,
+   "z": -562.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 2.96875,
+   "rise": 0.0,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "HW",
+   "x": 281.37,
+   "z": -544.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 4.983253095118743,
+   "rise": 2.015,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  },
+  {
+   "key": "OW",
+   "x": 270.37,
+   "z": -544.29,
+   "live_y": 2.96875,
+   "before_y": 2.96875,
+   "after_y": 2.96875,
+   "rise": 0.0,
+   "after_walkable": true,
+   "after_part": "Terrain"
+  }
+ ]
+}

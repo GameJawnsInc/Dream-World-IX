@@ -276,7 +276,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-landmark")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -1216,6 +1216,58 @@ def _snap_world_terrain(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_story(ctx: _Ctx, win) -> None:
+    """The story card (rung C28) on the pinned 3D page: a raise in the ground two blocks switch to once story flag
+    8712 is set, passing with the blocks it arms said (the view's Story switch on After); ``-stock``, the same disc
+    over Alexandria's block, refused by the cheap law before any check runs."""
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    cx, cz, y0 = 1215.0, -1184.0, 3.0
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            when = argv[argv.index("--when") + 1]
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [cx, cz], "blocks": [[18, 18], [19, 18]],
+                 "written": [], "refused": None,
+                 "report": {"op": "raise", "radius": 16.0, "moved": 212, "pinned": 14, "max_slope_deg": 19.5,
+                            "flank_warn": False, "flatten_height": None, "stacked_on": 0, "skipped_sea": 0,
+                            "entrances": [], "when": when, "arms": [[18, 18], [19, 18]], "disc4": None}}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    run = Scripted()
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._story_runner = drafts, run
+    doc._story_seams = {"soup_fn": seams["soup_fn"], "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        st = doc.open_story(sync=True)
+        for name, (x, z) in (("", (cx, cz)), ("-stock", (19 * 64.0 + 32.0, -(10 * 64.0 + 32.0)))):
+            st.radius.setValue(16.0)
+            st.place(x, z, y0)
+            st._timer.stop()
+            st._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(cx, cz, dist=120.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 34.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-story{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_world_landmark(ctx: _Ctx, win) -> None:
     """The landmark card on the pinned 3D page: a named custom place planned on the synthetic island (the cell's
     square, the trigger disc, the plan in words, Place it); then ``-held``, a click on a cell that already holds a
@@ -1436,6 +1488,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-terrain":
             _snap_world_terrain(ctx, win)
+            _close(win)
+            return
+        if state == "3d-story":
+            _snap_world_story(ctx, win)
             _close(win)
             return
         if state == "3d-landmark":

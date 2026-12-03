@@ -178,3 +178,160 @@ def test_disc4_replays_a_custom_cell_only_where_it_is_armed(world, capsys):
     F.write_condition(mod, 4, *CELL, COND)
     T.reshape("MOD", at=_at(CELL), radius=12.0, amount=1.0, form=2)
     assert [k["disc"] for _bm, k in written] == [1, 4] and "REPLAYING" in capsys.readouterr().out
+
+
+# ---- story terrain in one call (`--when`, editor rung C28)
+
+
+def test_when_arms_the_cells_it_edits_in_the_same_call(world):
+    mod, written = world
+    s = T.reshape("MOD", at=_at(CELL), radius=12.0, amount=3.0, form=2, when=f"  {COND} ", seam_taper=0.0,
+                  skip_mirror=True)
+    assert s["when"] == COND and s["arms"] == [list(CELL)] and s["custom"]
+    (bm, k), = written
+    assert k["part"] == "Terrain2" and _y(bm, 32.0, -32.0) == [6.0]
+    assert F.custom_condition(mod, 1, *CELL) == COND
+    written.clear()                                              # again: armed already with it, nothing new to arm
+    s = T.reshape("MOD", at=_at(CELL), radius=12.0, amount=1.0, form=2, when=COND, seam_taper=0.0, skip_mirror=True)
+    assert s["arms"] == [] and len(written) == 1
+
+
+def test_a_dry_run_with_when_names_the_cells_and_writes_nothing(world):
+    mod, written = world
+    s = T.reshape("MOD", at=_at(CELL), radius=12.0, amount=3.0, form=2, when=COND, dry_run=True, skip_mirror=True)
+    assert s["arms"] == [list(CELL)] and not written
+    assert F.custom_condition(mod, 1, *CELL) is None and not (mod / F.form_sidecar_relpath(1, *CELL)).exists()
+
+
+def test_when_refuses_another_condition_a_stock_place_and_form1(world):
+    mod, written = world
+    with pytest.raises(ValueError, match="give --form 2 too"):
+        T.reshape("MOD", at=_at(CELL), radius=12.0, amount=1.0, when=COND)
+    with pytest.raises(ValueError, match="stock place's cells switch with that place"):
+        T.reshape("MOD", at=_at(STOCK), radius=12.0, amount=1.0, form=2, when=COND)
+    F.write_condition(mod, 1, *CELL, COND2)
+    with pytest.raises(ValueError, match="give the condition they hold"):
+        T.reshape("MOD", at=_at(CELL), radius=12.0, amount=1.0, form=2, when=COND)
+    with pytest.raises(ValueError, match="do not balance"):
+        T.reshape("MOD", at=_at(CELL2), radius=12.0, amount=1.0, form=2, when="(GetEventGlobalByte(1089) & 1 != 0")
+    assert not written and F.custom_condition(mod, 1, *CELL2) is None
+
+
+def test_when_reaching_a_new_cell_beside_an_armed_one_arms_it_too(world):
+    """The disc straddles an armed cell and a plain one: both switch on the one condition, and their border holds."""
+    mod, written = world
+    F.write_condition(mod, 1, *CELL, COND)
+    border = (CELL[0] * 64.0 + 32.0, -15 * 64.0)
+    s = T.reshape("MOD", at=border, radius=12.0, amount=1.0, form=2, when=COND, skip_mirror=True)
+    assert sorted(tuple(b["block"]) for b in s["blocks"]) == [CELL, CELL2] and s["stitch"]["torn"] == 0
+    assert s["arms"] == [list(CELL2)] and F.custom_condition(mod, 1, *CELL2) == COND
+
+
+def test_when_arms_and_replays_on_disc4_too(world, capsys):
+    mod, written = world
+    s = T.reshape("MOD", at=_at(CELL), radius=12.0, amount=1.0, form=2, when=COND)
+    assert [k["disc"] for _bm, k in written] == [1, 4] and all(k["part"] == "Terrain2" for _bm, k in written)
+    assert F.custom_condition(mod, 4, *CELL) == COND and s["mirror"] == {"replay": {"disc": 4, "arms": True}}
+    assert "ARMING and REPLAYING" in capsys.readouterr().out
+
+
+def test_world_terrain_cli_takes_when(world, capsys):
+    mod, written = world
+    ns = cli.build_parser().parse_args(["world-terrain", "--mod-folder", "MOD", "--at", "1504,-928", "--radius", "12",
+                                        "--raise", "2", "--form", "2", "--when", COND, "--skip-mirror"])
+    assert cli._cmd_world_terrain(ns) == 0
+    out = capsys.readouterr().out
+    assert "armed 1 cell(s) to switch when" in out and "(23, 14)" in out and F.custom_condition(mod, 1, *CELL) == COND
+
+
+# ---- the conditions
+
+
+def test_flag_and_scenario_conditions_spell_and_read_back():
+    assert F.flag_condition(8712) == COND                       # the spelling the terrain study walked
+    for bit in (8712, 8719, 9000, 16143):
+        assert F.condition_flag(F.flag_condition(bit)) == bit
+    for bad in (8711, 16144, 0):
+        with pytest.raises(ValueError, match="outside 8712-16143"):
+            F.flag_condition(bad)
+    assert F.condition_flag("(GetEventGlobalByte(1089) & 3) != 0") is None and F.condition_flag(COND2) is None
+    assert F.scenario_condition(6000) == COND2 and F.condition_scenario(COND2) == 6000
+    assert F.condition_scenario(COND) is None
+    assert F.check_condition("  ScenarioCounter >= 1  ") == "ScenarioCounter >= 1"
+    for bad in ("", "  ", "a\nb", "(1 == 1", "1 == 1)", "'a == 1"):
+        with pytest.raises(ValueError):
+            F.check_condition(bad)
+
+
+# ---- the recipe row and the fuse runner
+
+
+def test_a_story_terrain_row_round_trips_through_the_recipe(world, monkeypatch):
+    from ff9mapkit.world import fuse as FU, recipe as RC
+    mod, _w = world
+    argv = ["world-terrain", "--mod-folder", "MOD", "--at", "1504,-928", "--radius", "12", "--raise", "2",
+            "--form", "2", "--when", COND]
+    row = RC.row_for(argv)
+    assert row == {"table": "terrain", "at": [1504.0, -928.0], "radius": 12.0, "op": "raise", "amount": 2.0,
+                   "form": 2, "when": COND}
+    with pytest.raises(ValueError, match="go together"):
+        RC.row_for(argv[:-4] + ["--form", "2"])
+    with pytest.raises(ValueError, match="go together"):
+        RC.row_for(argv[:-4] + ["--when", COND])
+    mod.mkdir(parents=True, exist_ok=True)
+    seen = []
+    monkeypatch.setattr(T, "reshape", lambda mod_folder, **kw: seen.append(kw) or {"blocks": [{"block": [23, 14]}]})
+    monkeypatch.setattr("ff9mapkit.world.sinkedit.is_draft", lambda *a, **k: True)   # a draft: no extra disc-4 call
+    spec = {k: v for k, v in row.items() if k != "table"}
+    out = FU.compose_layout("MOD", {"terrain": [spec]}, dry_run=False)
+    assert all(g["ok"] for g in out["gates"]), out["gates"]
+    assert len(seen) == 1 and seen[0]["form"] == 2 and seen[0]["when"] == COND and seen[0]["disc"] == 1
+
+
+def test_a_refused_story_edit_arms_nothing(world):
+    """The arm comes after every gate: a reshape the walk gate refuses leaves no Form.txt (C26's law: judge, then write)."""
+    mod, written = world
+    with pytest.raises(ValueError):
+        T.reshape("MOD", at=_at(CELL), radius=4.0, amount=40.0, form=2, when=COND, skip_mirror=True)
+    assert not written and F.custom_condition(mod, 1, *CELL) is None
+
+
+# ---- the 3D view's After (RenderSite.form = 2)
+
+
+def test_the_after_view_draws_a_custom_story_cells_terrain2(tmp_path):
+    from ff9mapkit.world import render as R
+    root = tmp_path / "MOD"
+    for cell in (CELL, STOCK):
+        for part, h in (("Terrain", 3.0), ("Terrain2", 7.0)):
+            rel = f"FF9_Data/WorldMap/Disc1/0_1/r{cell[1]}/Block[{cell[0]}][{cell[1]}] {part}.ff9mesh"
+            M.write_ff9mesh(_terrain(*cell, h=h, part=part), root / rel)
+        F_rel = root / F.form_sidecar_relpath(1, *cell)
+        F_rel.parent.mkdir(parents=True, exist_ok=True)
+        F_rel.write_text(COND + "\n", encoding="utf-8")
+
+    def ground(cell, form, **kw):
+        site = R.RenderSite(cells=(cell,), disc=1, game=tmp_path, stack=(root,), parts=("Terrain",), form=form, **kw)
+        src = {}
+        (part, bm), = R.cell_meshes(site, *cell, sources=src)
+        return part, round(bm.verts[0][1], 3), src["Terrain"].name
+
+    assert ground(CELL, 1) == ("Terrain", 3.0, "Block[23][14] Terrain.ff9mesh")
+    assert ground(CELL, 2) == ("Terrain", 7.0, "Block[23][14] Terrain2.ff9mesh")
+    assert ground(STOCK, 2)[1:] == (3.0, "Block[22][14] Terrain.ff9mesh")    # a stock place's cell: form 1 here
+    (root / F.form_sidecar_relpath(1, *CELL)).unlink()                         # not armed: the engine never switches
+    assert ground(CELL, 2)[1] == 3.0
+    (root / F.form_sidecar_relpath(1, *CELL)).write_text(COND + "\n", encoding="utf-8")
+    import os
+    import time as _time
+    old = _time.time() - 3600                       # past the memo's racy-clean window, so it really reuses a cell
+    for p in root.rglob("*"):
+        if p.is_file():
+            os.utime(p, (old, old))
+    memo = R.CellMemo()                                                         # the long-lived view's memo keys form
+
+    def drawn(form):
+        site = R.RenderSite(cells=(CELL,), disc=1, game=tmp_path, stack=(root,), parts=("Terrain",), form=form)
+        (_p, verts, _uv, _tris), = R.load_batches(site, memo=memo)
+        return round(float(verts[0][1]), 3)
+    assert (drawn(1), drawn(2), drawn(1)) == (3.0, 7.0, 3.0)

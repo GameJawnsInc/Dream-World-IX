@@ -3,6 +3,8 @@
 
     py tools/world_reload.py X Z                # e.g. after `ff9mapkit world-promote <draft>`
     py tools/world_reload.py X Z --shot NAME    # ... and an in-engine still once he has settled
+    py tools/world_reload.py X Z --flag 8712 1  # set (1) or clear (0) a story flag first: the story card's
+                                                # Show after / Show before (rung C28)
 
 The World tab's "Show in game" runs this after a Promote (editor rung C4, ``studies/overworld-editor/PLAN.md``): the
 game follows an edit with no relaunch. The engine reads every block override when the world LOADS, so this reloads
@@ -17,7 +19,12 @@ refused with the way out (rebuild and relaunch, or the ~ menu's button by hand).
 It ATTACHES to the game already running (never launches or quits it) and refuses, with the reason, when no game is
 running, when it is not on the world map, aboard a vehicle, while a world transition is in flight, or when another
 harness run holds this install. The last line of output is one JSON object: ``{"ok", "x", "z", "world_x",
-"world_y", "world_z", "world", "scenario", "seconds": {"reload", "teleport", "total"}, "shot", "run_dir", "error"}``.
+"world_y", "world_z", "world", "scenario", "flag", "seconds": {"reload", "teleport", "total"}, "shot", "run_dir",
+"error"}``.
+
+``--flag BIT 0|1`` sets or clears a story flag in the running game BEFORE the reload, so the engine decides each
+story block's form with it (it decides once per world load: a flag set after the reload would show nothing until
+the next). Memory only, as the ~ menu's Flags tab: the flag is saved only if the game is saved.
 """
 
 from __future__ import annotations
@@ -34,11 +41,13 @@ sys.path.insert(0, str(HERE))                                 # tools/harness
 def blank(x: float, z: float) -> dict:
     """The output record before anything ran."""
     return {"ok": False, "x": x, "z": z, "world_x": None, "world_y": None, "world_z": None, "world": None,
-            "scenario": None, "seconds": {}, "shot": None, "run_dir": None, "error": None}
+            "scenario": None, "flag": None, "seconds": {}, "shot": None, "run_dir": None, "error": None}
 
 
-def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dict | None = None) -> dict:
-    """On an open harness Session ``s``: reload the world where the game stands, teleport to X, Z, settle.
+def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dict | None = None,
+                        flag: tuple | None = None) -> dict:
+    """On an open harness Session ``s``: (``flag`` = ``(bit, on)``: set or clear that story flag first) reload the
+    world where the game stands, teleport to X, Z, settle.
 
     Fills and returns ``out`` (``blank`` when None). Raises on any refusal; the caller turns it into the error line."""
     out = blank(x, z) if out is None else out
@@ -47,6 +56,9 @@ def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dic
     if not st.on_world:
         raise RuntimeError("the game is not on the world map: the reload starts from it")
     out["scenario"], out["world"] = st.scenario, st.world_id
+    if flag is not None:
+        s.flag(int(flag[0]), bool(flag[1]))
+        out["flag"] = [int(flag[0]), 1 if flag[1] else 0]
     s.world_reload()
     out["seconds"]["reload"] = round(time.time() - t0, 2)
     t1 = time.time()
@@ -62,20 +74,31 @@ def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dic
 
 
 def main(argv) -> int:
-    shot = None
-    if len(argv) == 4 and argv[2] == "--shot":
-        shot, argv = argv[3], argv[:2]
-    if len(argv) != 2:
+    shot, flag = None, None
+    argv = list(argv)
+    try:
+        if "--flag" in argv:
+            i = argv.index("--flag")
+            bit, on = int(argv[i + 1]), argv[i + 2]
+            if on not in ("0", "1"):
+                raise ValueError(on)
+            flag, argv = (bit, on == "1"), argv[:i] + argv[i + 3:]
+        if "--shot" in argv:
+            i = argv.index("--shot")
+            shot, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        if len(argv) != 2:
+            raise ValueError(argv)
+        x, z = float(argv[0]), float(argv[1])
+    except (ValueError, IndexError):
         print(__doc__)
         return 2
-    x, z = float(argv[0]), float(argv[1])
     out = blank(x, z)
     t0 = time.time()
     try:
         from harness.session import Session
         with Session(label="world-reload", attach=True, verbose=False) as s:
             out["run_dir"] = str(s.run_dir)
-            reload_and_teleport(s, x, z, shot, out)
+            reload_and_teleport(s, x, z, shot, out, flag=flag)
     except Exception as e:                                    # noqa: BLE001 -- the reason IS the output
         out["error"] = f"{type(e).__name__}: {e}"
         print(f"reload refused: {out['error']}")

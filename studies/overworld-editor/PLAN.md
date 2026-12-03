@@ -169,6 +169,17 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C28, CHANGE WITH THE STORY (2026-12-03)** -> [`C28.md`](C28.md). The story card: the Reshape stamp made in the
+  ground blocks switch to once a condition holds (a story flag, a ScenarioCounter, or typed NCalc).
+  - One call, `world-terrain --form 2 --when`, arms each block it writes and replays on disc 4.
+  - A `[[terrain]]` row holds it as `form = 2` and `when`.
+  - The 3D bar's Story switch draws After.
+  - Show before / Show after set the flag before the in-place reload (C27).
+  - In game, in the harness's own session (block (4, 8), flag 8712):
+    - flag off: 2.969, armed, not switched;
+    - flag set with no reload: 2.969 (the control);
+    - flag on: 6.836, predicted 6.838, switched to form 2;
+    - flag off again: 2.969.
 - **C27, SHOW IN GAME WITH NO BENCH FIELD (2026-12-03)** -> [`C27.md`](C27.md). The original plan's one DLL rung
   (Rung 5 below), built now that the reset has taken the bench route away. memoria-patch s170 gives the harness a
   `worldreload` verb: the `~` menu's own `ArmWorldReload`, aimed at the world state the game is on.

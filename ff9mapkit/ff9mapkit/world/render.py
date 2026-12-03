@@ -100,7 +100,11 @@ class RenderSite:
     folder: ``WorldMeshOverride`` walks ``AssetManager.FolderHighToLow`` -- ``Memoria.ini``'s ``FolderNames`` in
     order, then the base game -- and the first folder holding the file wins, per file (each mesh part, the divert's
     Terrain-exists check and ``Donor.txt`` independently). :func:`game_stack` reads it from an install. With
-    ``stack`` set, ``mod_folder`` and ``mod_root`` are unused."""
+    ``stack`` set, ``mod_folder`` and ``mod_root`` are unused.
+
+    ``form`` 2 draws the ground the story switches to (editor rung C28): on a custom story cell (engine patch s92: a
+    cell outside the 26 stock ones with a ``Form.txt`` and a ``Terrain2`` the site resolves) its ``Terrain2`` stands
+    in for its ``Terrain``, as if every condition held. The 26 stock cells keep their form-1 ground here."""
     cells: tuple                                             # ((bx, by), ...)
     disc: int = 9
     mod_folder: str = "FF9CustomMap-world"
@@ -110,6 +114,7 @@ class RenderSite:
     res: tuple = RES
     mod_root: Path | None = None
     stack: tuple | None = None
+    form: int = 1
 
     def resolved(self) -> "RenderSite":
         game = Path(config.find_game_path(None)) if self.game is None else Path(self.game)
@@ -338,8 +343,11 @@ def cell_meshes(site: RenderSite, bx, by, part_src=None, *, stock: bool = False,
     asks the ground query of it, so what you click is what was drawn."""
     site = site.resolved()
     out = []
+    story = _story_terrain(site, bx, by) if site.form == 2 else None
     for part in site.parts:
         p = live_path(site, bx, by, part)
+        if story is not None and part.lower() == "terrain":
+            p = story                                        # form 2: the custom story cell's Terrain2
         if part_src is not None:
             p = part_src.get((bx, by, part), p)
         err = engine_read_error(p) if _exists(Path(p)) else "absent"
@@ -359,6 +367,18 @@ def cell_meshes(site: RenderSite, bx, by, part_src=None, *, stock: bool = False,
             continue
         out.append((part, bm))
     return out
+
+
+def _story_terrain(site: RenderSite, bx, by):
+    """The ``Terrain2`` a custom story cell switches to (engine patch s92), or None: the cell is not one of the 26
+    stock ones, and the site resolves both its ``Form.txt`` (holding a condition) and its ``Terrain2``."""
+    from .forms import SWITCHABLE, read_condition
+    if (M.wrap_block_col(bx), by) in SWITCHABLE:
+        return None
+    form = resolve_file(site, bx, by, "Form.txt")
+    if form is None or read_condition(form) is None:
+        return None
+    return resolve_file(site, bx, by, "Terrain2.ff9mesh")
 
 
 class CellMemo:
@@ -408,7 +428,7 @@ class CellMemo:
         return tuple(out)
 
     def batches(self, site, bx, by, ox, oz, stock):
-        key = (bx, by, bool(stock), site.disc, str(site.game), tuple(site.parts))
+        key = (bx, by, bool(stock), site.disc, str(site.game), tuple(site.parts), site.form)
         fp = self._fingerprint(site, bx, by)
         hit = self._cells.get(key)
         from .draft import RACY_NS
