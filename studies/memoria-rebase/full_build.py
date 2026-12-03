@@ -1,6 +1,11 @@
 """Build the WHOLE rebased solution (native projects included) without touching the game install.
 
-    py full_build.py [--game <dir>] [--snapshot-only]
+    py full_build.py [--clone <dir>] [--game <dir>] [--snapshot-only]
+
+``--clone`` is the Memoria clone to build (default: the spike clone, which must sit clean on its ``rebased``
+branch). Any OTHER clone carries the stack the way the shared one does, as uncommitted changes on the base commit,
+so it is accepted only when ``move_clone.py``'s check holds: HEAD is the base and the working tree hashes to
+``rebased``'s tree.
 
 On this base the deploy moved: Memoria.Launcher's AfterBuild and Memoria.Patcher's MemoriaPatcherDeployOutput copy
 the entire Output tree over the install (StreamingAssets, FF9_Data, Managed, the launcher, the plugins) unless the
@@ -73,8 +78,29 @@ def drift(a, b):
     return sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
 
 
-def git(*args):
-    return subprocess.run(["git", "-C", str(SPIKE), *args], capture_output=True, text=True, check=True).stdout.strip()
+def git(*args, clone=SPIKE):
+    return subprocess.run(["git", "-C", str(clone), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def refusal(clone):
+    """Why this clone must not be built, or None. The spike: clean on ``rebased``. Any other: the base + the stack."""
+    csproj = (clone / "Assembly-CSharp/Assembly-CSharp.csproj").read_text(encoding="utf-8-sig")
+    missing = [r for r in NATIVE_REFS if r not in csproj]
+    if missing:
+        return f"the engine project lacks its native references {missing}"
+    if clone.resolve() == SPIKE.resolve():
+        branch = git("rev-parse", "--abbrev-ref", "HEAD")
+        dirty = [l for l in git("status", "--porcelain", "--untracked-files=no").splitlines()
+                 if l.split(None, 1)[1] != "References/Memoria.MSBuild.dll"]     # git() strips, so no fixed columns
+        return None if branch == "rebased" and not dirty else f"want a clean 'rebased'; branch={branch!r} dirty={bool(dirty)}"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import move_clone
+    head, base = git("rev-parse", "HEAD", clone=clone), git("rev-parse", "rel-hotfix^{commit}")
+    have, want = move_clone.work_tree(clone, build_file_from_head=True), git("rev-parse", "rebased^{tree}")
+    if head != base or have != want:
+        return (f"want HEAD {base[:12]} with the stack on it (tree {want[:12]}); HEAD is {head[:12]}, the working "
+                f"tree hashes to {have[:12]}")
+    return None
 
 
 def msbuild_exe():
@@ -86,7 +112,8 @@ def msbuild_exe():
 def main():
     argv = sys.argv[1:]
     game = Path(argv[argv.index("--game") + 1]) if "--game" in argv else GAME
-    logs = Path(argv[argv.index("--logs") + 1]) if "--logs" in argv else SPIKE / "build-logs"
+    clone = Path(argv[argv.index("--clone") + 1]) if "--clone" in argv else SPIKE
+    logs = Path(argv[argv.index("--logs") + 1]) if "--logs" in argv else clone / "build-logs"
     logs.mkdir(parents=True, exist_ok=True)
     assert game.is_dir(), game
 
@@ -96,21 +123,16 @@ def main():
     if "--snapshot-only" in argv:
         return 0
 
-    branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    dirty = [l for l in git("status", "--porcelain", "--untracked-files=no").splitlines()
-             if l.split(None, 1)[1] != "References/Memoria.MSBuild.dll"]     # git() strips, so no fixed columns
-    csproj = (SPIKE / "Assembly-CSharp/Assembly-CSharp.csproj").read_text(encoding="utf-8-sig")
-    missing = [r for r in NATIVE_REFS if r not in csproj]
-    if branch != "rebased" or dirty or missing:
-        print(f"REFUSED: want a clean 'rebased' with both native references; branch={branch!r} dirty={bool(dirty)} "
-              f"missing={missing}")
+    why = refusal(clone)
+    if why:
+        print(f"REFUSED ({clone}): {why}")
         return 2
     resolver = Path(msbuild_exe()).parent / "SdkResolvers" / "Microsoft.DotNet.MSBuildSdkResolver"
     if not resolver.is_dir():
         print(f"REFUSED: MSBuild has no .NET SDK resolver ({resolver}); add Microsoft.NetCore.Component.SDK to the "
               "Visual Studio install")
         return 2
-    print("building", git("log", "--oneline", "-1"))
+    print("building", clone, "at", git("log", "--oneline", "-1", clone=clone))
     started = time.time()
 
     env = dict(os.environ)
@@ -129,7 +151,7 @@ def main():
         cmd = [msbuild_exe(), *extra, *common, f"-flp:logfile={logs / (name + '.log')};verbosity=normal",
                f"-flp1:logfile={logs / (name + '.err')};errorsonly", f"-flp2:logfile={logs / (name + '.wrn')};warningsonly"]
         print(">", " ".join(cmd[1:]))
-        code = subprocess.run(cmd, cwd=SPIKE, env=env).returncode
+        code = subprocess.run(cmd, cwd=clone, env=env).returncode
         print(f"{name}: msbuild exit {code}")
         if code:
             break
@@ -145,11 +167,14 @@ def main():
     print(f"tripwire OK: all {len(after)} install files unchanged")
 
     for rel in ARTIFACTS:
-        p = SPIKE / "Output" / rel
+        p = clone / "Output" / rel
         state = "   MISSING" if not p.is_file() else "%10d" % p.stat().st_size
         stale = "  (up to date, not rebuilt this run)" if p.is_file() and p.stat().st_mtime < started else ""
         print(f"  {state}  Output/{rel}{stale}")
-    print("tracked files the build rewrote:", git("status", "--porcelain", "--untracked-files=no") or "none")
+    if clone.resolve() == SPIKE.resolve():
+        print("tracked files the build rewrote:", git("status", "--porcelain", "--untracked-files=no") or "none")
+    else:
+        print("after the build:", refusal(clone) or "the clone still holds exactly the base + the stack")
     return 1 if code else 0
 
 
