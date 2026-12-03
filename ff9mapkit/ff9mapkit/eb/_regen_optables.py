@@ -117,8 +117,9 @@ def parse_enum(ebin_src: str):
         raise RegenError(f"EBin.cs: event_code_binary has no `// {CUSTOM_MARKER}` marker")
     if len(set(members)) != len(members):
         raise RegenError("EBin.cs: event_code_binary has a duplicate member")
-    if members.index("EXT") != 0xFF:
-        raise RegenError(f"EBin.cs: EXT is member {members.index('EXT'):#x}, expected 0xff (the page prefix)")
+    ext = members.index("EXT") if "EXT" in members else -1
+    if ext != 0xFF:
+        raise RegenError(f"EBin.cs: EXT is member {ext:#x}, expected 0xff (the page prefix)")
     return members, custom_start
 
 

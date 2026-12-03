@@ -279,7 +279,9 @@ state.
 - **The script additions: the kit knows them now (2026-12-03), offline only.** Upstream added four script opcodes
   and three expression functions. `disasm`, `eb-src` / `eb-asm`, the linter and the battle-AI view name them, and a
   script using all seven round-trips byte for byte (`tests/test_eb_memoria_2026_11.py`). **No script using any of
-  them has been run in a game.**
+  them has been run in a game.** The standing round-trip gate over the install, run after the change
+  (`eb-src --verify-all`, about 21 minutes): 9753 of 9753 binaries byte-exact, 73 `raw=` entries, which is the
+  stock baseline.
 
   | Engine name | Kit name | Id | Operands (each 3 bytes, or an expression) |
   |---|---|---|---|
