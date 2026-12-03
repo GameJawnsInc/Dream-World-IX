@@ -652,10 +652,11 @@ class WorldDoc(QWidget):
                 ("terrain", "Reshape the ground", "Raise, lower or level the ground under a disc, on any land, stock "
                  "continents included: click the land, set the radius and how much; world-terrain holds every seam "
                  "and judges it."),
-                ("story", "Change with the story", "Ground that changes when the story does: raise, lower or level "
-                 "it under a disc in the ground the blocks switch to once a story flag is set (or the story reaches a "
-                 "point); world-terrain --form 2 --when judges it and arms the blocks, on disc 4 too. Needs the custom "
-                 "engine (patch s92)."),
+                ("story", "Change with the story", "The world changes when the story does: raise, lower or level "
+                 "the ground under a disc, remove a block's building or stand another there, or close or open its "
+                 "entrance, once a story flag is set (or the story reaches a point). world-terrain --form 2 --when or "
+                 "world-forms --building2/--entrance2 --when judges it and arms the blocks, on disc 4 too. Needs the "
+                 "custom engine (patches s92, s93)."),
                 ("landmark", "Add a landmark", "An enterable place where you click -- a town, a tower, a cave mouth: "
                  "the field it enters, its name on the approach nameplate, a building if you have one. "
                  "world-landmark plans it and says each choice; it is written into the folder itself (not a draft), "
@@ -1211,7 +1212,8 @@ class WorldDoc(QWidget):
     # -- a placed step (rung C9) --
     EDIT_CARDS = {"forest": "forest", "mountain": "mountain", "hill": "hill", "island": "island",
                   "transplant": "transplant", "sink": "sink", "morph": "coast",
-                  "river": "river", "prefab": "prefab", "terrain": "terrain"}   # a table -> the card on its rows
+                  "river": "river", "prefab": "prefab", "terrain": "terrain",
+                  "building2": "story", "entrance2": "story"}   # a table -> the card on its rows
 
     def _mark_step(self, step):
         """Mark the picked step's place on the view (a pin at its anchor), or clear the mark; a card's own drawing
@@ -1235,9 +1237,9 @@ class WorldDoc(QWidget):
         which = self.EDIT_CARDS.get(row.get("table"))
         if which == "terrain" and int(row.get("form", 1)) == 2:
             which = "story"                        # a story stamp is a [[terrain]] row with form = 2 (rung C28)
-            if self.story_box.currentData() != 2:
-                self.story_box.setCurrentIndex(self.story_box.findData(2))
-                self._load_view3d()
+        if which == "story" and self.story_box.currentData() != 2:
+            self.story_box.setCurrentIndex(self.story_box.findData(2))
+            self._load_view3d()
         tool = self._open_carry(which, edit=True) if which else None
         if tool is None:
             self._recipe.cancel_edit(f"Not opened: a {row.get('table')} step has no card that opens on it.", "error")

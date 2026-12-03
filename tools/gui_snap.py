@@ -1219,7 +1219,8 @@ def _snap_world_terrain(ctx: _Ctx, win) -> None:
 def _snap_world_story(ctx: _Ctx, win) -> None:
     """The story card (rung C28) on the pinned 3D page: a raise in the ground two blocks switch to once story flag
     8712 is set, passing with the blocks it arms said (the view's Story switch on After); ``-stock``, the same disc
-    over Alexandria's block, refused by the cheap law before any check runs."""
+    over Alexandria's block, refused by the cheap law before any check runs. Rung C29: ``-building``, a block's stock
+    building removed once the flag is set; ``-entrance``, a block's entrance opening only then, disc 4 refusing."""
     import shutil as _sh
     from ff9mapkit.workspace import worldview3d as V
     seams, _runner = _mountain_seams()
@@ -1228,6 +1229,22 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
     class Scripted:
         def start(self, argv, cwd, done):
             when = argv[argv.index("--when") + 1]
+            if "world-forms" in argv:
+                b2 = "--building2" in argv
+                i = argv.index("--building2" if b2 else "--entrance2")
+                bx, by, what = int(argv[i + 1]), int(argv[i + 2]), argv[i + 3]
+                rep = {"when": when, "arms": [1, 4], "disc4": True, "disc4_note": None}
+                if b2:
+                    rep.update(kind="remove", fill_tris=26, hole_u2=117.0, footprint_blocked=0, entrances=[])
+                else:
+                    rep.update(kind=what, tags={"form1": [[37, 24, 1]], "form2": []}, tags_before={}, changed={},
+                               arms=[1], disc4=False, disc4_note="refused on disc 4, which keeps this block as it "
+                               f"is: Block[{bx}][{by}] has no entrance tiles in either form")
+                v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [64.0 * bx + 32.0, -(64.0 * by + 32.0)],
+                     "blocks": [[bx, by]], "written": [], "refused": None, "report": rep}
+                Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+                done(0, "")
+                return
             v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [cx, cz], "blocks": [[18, 18], [19, 18]],
                  "written": [], "refused": None,
                  "report": {"op": "raise", "radius": 16.0, "moved": 212, "pinned": 14, "max_slope_deg": 19.5,
@@ -1260,6 +1277,21 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
             view = doc._view3d.view
             if view is not None:
                 view.focus(cx, cz, dist=120.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 34.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-story{name}", win)
+        bx, bz = 18 * 64.0 + 32.0, -(18 * 64.0 + 32.0)     # the same blocks, so the synthetic scene shows them
+        for name, change, key in (("-building", "building", "none"), ("-entrance", "entrance", "only")):
+            st.change_box.setCurrentIndex(st.change_box.findData(change))
+            box = st.building_box if change == "building" else st.entrance_box
+            box.setCurrentIndex(box.findData(key))
+            st.place(bx, bz, y0)
+            st._timer.stop()
+            st._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(bx, bz, dist=160.0, y=y0)
                 view.camera.yaw, view.camera.pitch = 20.0, 34.0
                 view.update()
             _settle(12)

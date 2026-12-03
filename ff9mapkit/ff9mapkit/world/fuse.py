@@ -234,7 +234,7 @@ def fuse_layout(mod_folder: str, placements, *, disc: int = 1, lod: str = "0_1",
 #: relief (reads the DEPLOYED bytes the base tier wrote) -> navigation stamps (reclassify the
 #: deployed water). Within a tier, rows run in document order.
 COMPOSE_TIERS = (("placement", "island", "river", "sink", "morph", "transplant", "prefab"),
-                 ("mountain", "forest", "hill", "terrain"),
+                 ("mountain", "forest", "hill", "terrain", "building2", "entrance2"),
                  ("coastnav", "rim_retile"))
 COMPOSE_TABLES = tuple(t for tier in COMPOSE_TIERS for t in tier)
 
@@ -702,8 +702,28 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
                   f"{'reshaped' if ok4 else 'refused or no land, disc 4 keeps its ground'}")
         return s
 
+    def _story_runner(table, row):
+        # THE STORY CARD'S BUILDING AND ENTRANCE (rung C29): world-forms --building2/--entrance2 --when, the verb's own
+        # call; it plans disc 4 and arms both discs itself (a draft too), so there is no second call
+        from . import formentrance as FE, formobject as FO
+        if target_disc is not None:
+            raise ValueError(f"[[{table}]] is a disc-1 story change (disc 4 follows it); not on a synthetic world")
+        key = "building" if table == "building2" else "mode"
+        _strict_keys(table, row, {"cell", key, "when"} | ({"at"} if table == "building2" else set()))
+        if "cell" not in row or key not in row or "when" not in row:
+            raise ValueError(f"[[{table}]] needs cell = [x, y], {key} and when")
+        x, y = (int(v) for v in row["cell"])
+        if table == "building2":
+            return FO.apply(mod_folder, x, y, str(row["building"]),
+                            at=tuple(float(v) for v in row["at"]) if row.get("at") else None, disc=disc, game=game,
+                            dry_run=dry_run, replay_disc4=not skip_mirror, when=str(row["when"]))
+        return FE.apply(mod_folder, x, y, str(row["mode"]), disc=disc, game=game, dry_run=dry_run,
+                        replay_disc4=not skip_mirror, when=str(row["when"]))
+
     runners = {"island": _island_runner, "river": _river_runner, "sink": _sink_runner, "morph": _morph_runner,
                "transplant": _transplant_runner, "prefab": _prefab_runner, "terrain": _terrain_runner,
+               "building2": lambda row: _story_runner("building2", row),
+               "entrance2": lambda row: _story_runner("entrance2", row),
                "coastnav": _coastnav_runner, "rim_retile": _rim_runner}
 
     steps = []                                               # (label, table, spec, runner)

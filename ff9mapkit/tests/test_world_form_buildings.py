@@ -339,3 +339,87 @@ def test_real_open_holes_are_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(T, "_mod_root", lambda mod_folder, game=None: tmp_path)
     with pytest.raises(ValueError, match="open to the cell's edge"):
         FO.plan("FF9CustomMap_test_nonexistent", 5, 4, "none")
+
+
+# ---- the story card's one call (`--when`, editor rung C29)
+
+
+def test_when_arms_the_block_on_both_discs_after_every_write(world):
+    root, written = world
+    res = FO.apply("MOD", *CELL, "none", when=COND)
+    assert [p["disc"] for p in res["plans"]] == [1, 4] and all(p["arm"] for p in res["plans"])
+    assert sorted((k["disc"], k["part"]) for _bm, k in written) == [(1, "Object2"), (1, "Terrain2"), (4, "Object2"),
+                                                                     (4, "Terrain2")]
+    assert F.custom_condition(root, 1, *CELL) == COND and F.custom_condition(root, 4, *CELL) == COND
+    assert res["plans"][0]["written"][-1].endswith("Block[23][14] Form.txt")      # the Form.txt comes last
+    written.clear()                                       # again: armed on it already, nothing more to arm
+    res = FO.apply("MOD", *CELL, "none", when=COND)
+    assert not any(p["arm"] for p in res["plans"])
+
+
+def test_a_dry_run_with_when_writes_nothing_and_a_refusal_arms_nothing(world, tmp_path):
+    root, written = world
+    res = FO.apply("MOD", *CELL, "none", when=COND, dry_run=True)
+    assert res["plans"][0]["arm"] and not written and F.custom_condition(root, 1, *CELL) is None
+    with pytest.raises(ValueError):                       # the hole reaches the cell's edge: refused, nothing armed
+        FO.apply("MOD", *EDGE, "none", when=COND)
+    assert not written and F.custom_condition(root, 1, *EDGE) is None
+    with pytest.raises(ValueError, match="'keep' undoes one and arms nothing"):
+        FO.apply("MOD", *CELL, "keep", when=COND)
+    F.write_condition(root, 1, *CELL, "ScenarioCounter >= 6000")
+    with pytest.raises(ValueError, match="already switches when ScenarioCounter >= 6000"):
+        FO.apply("MOD", *CELL, "none", when=COND)
+    with pytest.raises(ValueError, match="switches with BlackMageVillage"):
+        FO.apply("MOD", *STOCK, "none", when=COND)
+    assert not written
+
+
+def test_with_when_a_disc4_refusal_leaves_disc4_and_lands_disc1(world, monkeypatch):
+    root, written = world
+    real = X.read_block
+    monkeypatch.setattr(X, "read_block", lambda bx, by, disc=1, part="terrain", **k:
+                        (_ for _ in ()).throw(ValueError("mesh not found")) if disc == 4 and part == "object"
+                        else real(bx, by, disc=disc, part=part, **k))   # disc 4 has no building there to remove
+    res = FO.apply("MOD", *CELL, "none", when=COND)
+    assert [p["disc"] for p in res["plans"]] == [1] and "refused on disc 4" in res["plans"][0]["disc4"]
+    assert {k["disc"] for _bm, k in written} == {1}
+    assert F.custom_condition(root, 1, *CELL) == COND and F.custom_condition(root, 4, *CELL) is None
+
+
+def test_cli_building2_when_writes_its_verdict(world, tmp_path):
+    import json
+    root, written = world
+    out = tmp_path / "v.json"
+    args = cli.build_parser().parse_args(["world-forms", "--mod-folder", "MOD", "--building2", "23", "14", "none",
+                                          "--when", COND, "--dry-run", "--report-json", str(out)])
+    assert cli._cmd_world_forms(args) == 0 and not written
+    v = json.loads(out.read_text(encoding="utf-8"))
+    assert (v["ok"], v["dry_run"], v["blocks"], v["center"]) == (True, True, [[23, 14]], [1504.0, -928.0])
+    r = v["report"]
+    assert (r["kind"], r["when"], r["arms"], r["disc4"]) == ("remove", COND, [1, 4], True) and r["fill_tris"] > 0
+    args = cli.build_parser().parse_args(["world-forms", "--mod-folder", "MOD", "--building2", "23", "16", "none",
+                                          "--when", COND, "--report-json", str(out)])
+    assert cli._cmd_world_forms(args) == 2
+    v = json.loads(out.read_text(encoding="utf-8"))
+    assert v["ok"] is False and v["refused"]["where"] == [[1504.0, -1056.0]] and v["refused"]["message"]
+
+
+def test_the_building2_row_is_the_command_and_composes(world, monkeypatch):
+    from ff9mapkit.world import fuse as FU, recipe as RC
+    root, written = world
+    argv = ["world-forms", "--mod-folder", "-", "--building2", "23", "14", "none", "--when", COND]
+    row = RC.row_for(argv)
+    assert row == {"table": "building2", "cell": [23, 14], "building": "none", "when": COND}
+    assert RC.label(row) == "remove the building on block (23, 14) once story flag 8712 is set"
+    assert RC.row_cells(row) == [(23, 14)] and RC.anchor(row) == (1504.0, -928.0)
+    assert RC.replay_window({"row": row, "cells": [(23, 14)]}) == {(23, 14)}
+    obj = RC.row_for(["world-forms", "--mod-folder", "-", "--building2", "7", "12", r"C:\art\tower.obj", "--at",
+                      "468", "-796", "--when", COND])
+    assert obj["at"] == [468.0, -796.0] and RC.anchor(obj) == (468.0, -796.0)
+    assert RC.label(obj) == "a building from tower.obj on block (7, 12) once story flag 8712 is set"
+    with pytest.raises(ValueError, match="with --when"):
+        RC.row_for(argv[:-2])
+    assert "building2" in RC.EDITOR_TABLES and "building2" in RC.EDITABLE_TABLES
+    out = FU.compose_layout("MOD", {"building2": [{k: v for k, v in row.items() if k != "table"}]})
+    assert all(g["ok"] for g in out["gates"]), out["gates"]
+    assert F.custom_condition(root, 1, *CELL) == COND and F.custom_condition(root, 4, *CELL) == COND

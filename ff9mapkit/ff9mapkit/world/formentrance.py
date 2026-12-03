@@ -14,7 +14,11 @@ entrance stays open in both forms until this module says otherwise:
 
 Only the event bits change: positions, uvs, topograph and area stay, so nothing else about the ground moves. The world
 script's trigger is untouched (it stays in every dispatcher; with no tile it never fires).
-"""
+
+THE STORY CARD'S ONE CALL (``when``, editor rung C29). ``when`` arms the block in the same call, as ``world-terrain
+--form 2 --when`` does: the plan treats an unarmed block as armed on it, a block armed on another condition refuses, and
+the ``Form.txt`` is written after every mesh (``plan["arm"]``). Disc 4 is planned too and armed the same way; a disc-4
+plan that refuses leaves disc 4 as it is (``plans[0]["disc4"]`` says why) instead of refusing disc 1."""
 from __future__ import annotations
 
 import dataclasses
@@ -104,7 +108,7 @@ def copy_events(dst, src) -> int:
     return n
 
 
-def plan(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=None) -> dict:
+def plan(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=None, when=None) -> dict:
     """What :func:`apply` writes for one disc, nothing written: ``{"writes": {part: bm}, "tags": {...}}``."""
     from . import mesh as M, terrain as T
     from .entrance import read_block_stacked
@@ -116,6 +120,18 @@ def plan(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=None
                          f"-- --entrance2 is for cells armed with world-forms --arm")
     root = T._mod_root(mod_folder, game)
     cond = custom_condition(root, disc, x, y) if root is not None else None
+    arm = False
+    if when is not None:
+        from .forms import check_condition
+        if mode == "both":
+            raise ValueError("--when arms a block for a story change; 'both' undoes one and arms nothing")
+        when = check_condition(when)
+        if root is None:
+            raise ValueError("--when writes the block's Form.txt into the mod folder, and it could not be found")
+        if cond is not None and cond != when:
+            raise ValueError(f"Block[{x}][{y}] already switches when {cond} on disc {disc}: give that condition, or "
+                             f"change it with world-forms --arm {x} {y} --when ...")
+        arm, cond = cond is None, when
     if not cond:
         raise ValueError(f"Block[{x}][{y}] is not armed on disc {disc}: run world-forms --arm {x} {y} --when "
                          f"\"<condition>\"{'' if disc == 1 else f' --disc {disc}'} first (its form 2 needs a "
@@ -146,22 +162,27 @@ def plan(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=None
         writes["Terrain"] = new1
     if n2 or dep2 is None:
         writes["Terrain2"] = new2                          # a cell is armed only once its Terrain2 exists
-    return {"disc": disc, "cell": [x, y], "condition": cond, "mode": mode, "writes": writes,
+    return {"disc": disc, "cell": [x, y], "condition": cond, "mode": mode, "writes": writes, "arm": arm,
             "changed": {"Terrain": n1, "Terrain2": n2},
             "tags": {"form1": sorted(M.entrance_tags(new1)), "form2": sorted(M.entrance_tags(new2))},
             "tags_before": {"form1": tags1, "form2": tags2}}
 
 
 def apply(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=None, dry_run: bool = False,
-          replay_disc4: bool = True) -> dict:
+          replay_disc4: bool = True, when=None) -> dict:
     """Plan (and unless ``dry_run`` write) the form-2 entrance of armed custom cell ``(x, y)``; on disc 1, replayed on
     disc 4's own ground when the cell is armed there too. Every disc is planned before the first write."""
     from . import mesh as M, terrain as T
     from .forms import custom_condition
-    plans = [plan(mod_folder, x, y, mode, disc=disc, game=game)]
+    plans = [plan(mod_folder, x, y, mode, disc=disc, game=game, when=when)]
+    root = T._mod_root(mod_folder, game)
     if disc == 1 and replay_disc4:
-        root = T._mod_root(mod_folder, game)
-        if root is not None and custom_condition(root, 4, x, y):
+        if when is not None:                    # the story card: disc 4 too, armed the same way, or left as it is
+            try:
+                plans.append(plan(mod_folder, x, y, mode, disc=4, game=game, when=when))
+            except ValueError as e:             # (NoEntrance included: disc 4's own ground can lack the entrance)
+                plans[0]["disc4"] = f"refused on disc 4, which keeps this block as it is: {str(e).splitlines()[0]}"
+        elif root is not None and custom_condition(root, 4, x, y):
             try:
                 plans.append(plan(mod_folder, x, y, mode, disc=4, game=game))
             except NoEntrance:                      # disc 4's own ground can lack the entrance: nothing to replay
@@ -172,6 +193,8 @@ def apply(mod_folder: str, x: int, y: int, mode: str, *, disc: int = 1, game=Non
         for p in plans:
             p["written"] = [str(M.deploy_override(bm, mod_folder=mod_folder, game=game, part=part, disc=p["disc"]))
                             for part, bm in p["writes"].items()]
+        from .formobject import _arm
+        _arm(plans, root, x, y, when)
     return {"plans": plans, "dry_run": dry_run}
 
 

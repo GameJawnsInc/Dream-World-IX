@@ -196,3 +196,47 @@ def test_real_ice_cavern_entrance(mode, form1, form2, tmp_path, monkeypatch):
     p = FE.plan("FF9CustomMap_test_nonexistent", 18, 12, mode)
     assert p["tags_before"]["form1"] == [(37, 24, 1)]
     assert p["tags"] == {"form1": form1, "form2": form2} and sum(p["changed"].values()) == 2
+
+
+# ---- the story card's one call (`--when`, editor rung C29)
+
+
+def test_when_arms_and_closes_in_one_call_on_both_discs(world):
+    res = FE.apply("MOD", *CELL, "off", when=COND)
+    assert [p["disc"] for p in res["plans"]] == [1, 4] and all(p["arm"] for p in res["plans"])
+    assert _events(_deployed(world, "Terrain2")) == ([], 0) and _events(_deployed(world, "Terrain2", disc=4)) == ([], 0)
+    assert F.custom_condition(world, 1, *CELL) == COND and F.custom_condition(world, 4, *CELL) == COND
+    with pytest.raises(ValueError, match="'both' undoes one and arms nothing"):
+        FE.apply("MOD", *CELL, "both", when=COND)
+
+
+def test_when_on_a_block_with_no_entrance_arms_nothing(world):
+    with pytest.raises(ValueError, match="no entrance tiles"):
+        FE.apply("MOD", *PLAIN, "off", when=COND)
+    assert F.custom_condition(world, 1, *PLAIN) is None and not list((world / "FF9_Data").rglob("*.ff9mesh"))
+
+
+def test_when_with_a_disc4_without_the_entrance_lands_disc1(world, monkeypatch):
+    real = X.read_block
+    monkeypatch.setattr(X, "read_block", lambda bx, by, disc=1, **k: _ground(bx, by, door=False, disc=4) if disc == 4
+                        else real(bx, by, disc=disc, **k))
+    res = FE.apply("MOD", *CELL, "only", when=COND)
+    assert [p["disc"] for p in res["plans"]] == [1] and "refused on disc 4" in res["plans"][0]["disc4"]
+    assert F.custom_condition(world, 1, *CELL) == COND and F.custom_condition(world, 4, *CELL) is None
+
+
+def test_the_entrance2_row_its_verdict_and_its_compose(world, tmp_path):
+    import json
+    from ff9mapkit.world import fuse as FU, recipe as RC
+    out = tmp_path / "v.json"
+    args = cli.build_parser().parse_args(["world-forms", "--mod-folder", "MOD", "--entrance2", "23", "14", "off",
+                                          "--when", COND, "--dry-run", "--report-json", str(out)])
+    assert cli._cmd_world_forms(args) == 0
+    r = json.loads(out.read_text(encoding="utf-8"))["report"]
+    assert (r["kind"], r["arms"], r["disc4"]) == ("off", [1, 4], True) and r["tags"]["form2"] == []
+    row = RC.row_for(["world-forms", "--mod-folder", "-", "--entrance2", "23", "14", "only", "--when", COND])
+    assert row == {"table": "entrance2", "cell": [23, 14], "mode": "only", "when": COND}
+    assert RC.label(row) == "open the entrance only on block (23, 14) once story flag 8712 is set"
+    out = FU.compose_layout("MOD", {"entrance2": [{k: v for k, v in row.items() if k != "table"}]})
+    assert all(g["ok"] for g in out["gates"]), out["gates"]
+    assert _events(_deployed(world, "Terrain")) == ([], 0) and _events(_deployed(world, "Terrain2"))[1] == 2

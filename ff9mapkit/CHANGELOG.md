@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Change with the story: a block's building and entrance too
+- The **Change with the story** card's new **Change** list adds **The building** and **The entrance** to
+  **The ground**. Click a block, and once the story reaches the condition:
+  - its stock building is **Removed**, and the hole in the ground under it is filled from the ground around it;
+  - or **Another building** stands there instead (an OBJ you pick, placed where you clicked; it is drawn only, and
+    the ground under it is blocked);
+  - its entrance **Closes**, or **Opens only then**.
+- Accept is one command, and the recipe keeps it as one step: `world-forms --building2 X Y none|PATH.obj --when
+  "<condition>"` and `world-forms --entrance2 X Y off|only --when "<condition>"` mark the block to switch on the
+  condition once every check has passed, on disc 1 and on disc 4's own ground. Where disc 4 has no entrance on
+  that block, the check says disc 4 keeps the block as it is. A recipe holds them as `[[building2]]` and
+  `[[entrance2]]` rows.
+- The 3D view's **After the story changes** now draws the block's form-2 building as the engine does: a removed
+  building is gone, another one is drawn, and a block with no `Object2` keeps its building.
+- `world-forms --report-json PATH` writes the verdict as JSON, as the other world verbs do.
+- Needs the custom engine (patches s92 and s93).
+
 ### Changed — up to 52 custom playable characters, and they can change their gear
 - `[[playable]]` ids now run **12–63** instead of 12–15. The old cap was the kit's caution, not an engine
   limit: the roster is a dictionary, and 63 is where the engine's per-character equip bit would wrap onto a

@@ -1,0 +1,324 @@
+{
+ "prep_t": "2026-12-03 15:39:33",
+ "t": "2026-12-03 15:39:45",
+ "steps": {
+  "B0-before": {
+   "reload": {
+    "ok": true,
+    "x": 394.19,
+    "z": -796.8,
+    "world_x": 394.188,
+    "world_y": 8.83203125,
+    "world_z": -796.797,
+    "world": 9000,
+    "scenario": 4000,
+    "flag": [
+     8712,
+     0
+    ],
+    "seconds": {
+     "reload": 2.15,
+     "teleport": 0.15
+    },
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c29-B0-before.png",
+    "run_dir": null,
+    "error": null
+   },
+   "R1": 8.83203125,
+   "R2": 8.27734375,
+   "W": 3.01171875,
+   "ctl": 12.41015625
+  },
+  "B1-after": {
+   "reload": {
+    "ok": true,
+    "x": 394.19,
+    "z": -796.8,
+    "world_x": 394.188,
+    "world_y": 3.33203125,
+    "world_z": -796.797,
+    "world": 9000,
+    "scenario": 4000,
+    "flag": [
+     8712,
+     1
+    ],
+    "seconds": {
+     "reload": 2.23,
+     "teleport": 0.2
+    },
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c29-B1-after.png",
+    "run_dir": null,
+    "error": null
+   },
+   "R1": 3.33203125,
+   "R2": 3.2734375,
+   "W": 3.6171875,
+   "ctl": 12.41015625
+  },
+  "E1-closed": {
+   "reload": {
+    "ok": true,
+    "x": 288.37,
+    "z": -544.29,
+    "world_x": 288.367,
+    "world_y": 2.96875,
+    "world_z": -544.289,
+    "world": 9000,
+    "scenario": 4000,
+    "flag": [
+     8712,
+     1
+    ],
+    "seconds": {
+     "reload": 2.22,
+     "teleport": 0.15
+    },
+    "shot": null,
+    "run_dir": null,
+    "error": null
+   },
+   "outcome": "blocked",
+   "trace": [
+    {
+     "x": 1197.367,
+     "z": -789.629,
+     "y": 3.0234375,
+     "progress": 0.0,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.409,
+     "z": -790.938,
+     "y": 2.9375,
+     "progress": 1.31,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.452,
+     "z": -792.248,
+     "y": 2.8671875,
+     "progress": 2.62,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.494,
+     "z": -793.559,
+     "y": 2.87890625,
+     "progress": 3.93,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.537,
+     "z": -794.871,
+     "y": 2.87890625,
+     "progress": 5.24,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.579,
+     "z": -796.183,
+     "y": 2.87890625,
+     "progress": 6.55,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.622,
+     "z": -797.495,
+     "y": 2.87890625,
+     "progress": 7.87,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.224,
+     "z": -798.468,
+     "y": 2.87890625,
+     "progress": 8.84,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.224,
+     "z": -798.468,
+     "y": 2.87890625,
+     "progress": 8.84,
+     "ui": "WorldHUD"
+    }
+   ],
+   "min_z": -798.468,
+   "prompt_shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c29-E1-closed-tile.png",
+   "end": {
+    "field": 750,
+    "on_world": true,
+    "world": 9000
+   },
+   "entered": false
+  },
+  "E0-control": {
+   "reload": {
+    "ok": true,
+    "x": 288.37,
+    "z": -544.29,
+    "world_x": 288.367,
+    "world_y": 2.96875,
+    "world_z": -544.289,
+    "world": 9000,
+    "scenario": 4000,
+    "flag": [
+     8712,
+     0
+    ],
+    "seconds": {
+     "reload": 2.04,
+     "teleport": 0.18
+    },
+    "shot": null,
+    "run_dir": null,
+    "error": null
+   },
+   "outcome": "blocked",
+   "trace": [
+    {
+     "x": 1197.367,
+     "z": -789.629,
+     "y": 3.0234375,
+     "progress": 0.0,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.378,
+     "z": -790.938,
+     "y": 2.9375,
+     "progress": 1.31,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.389,
+     "z": -792.249,
+     "y": 2.8671875,
+     "progress": 2.62,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.4,
+     "z": -793.561,
+     "y": 2.87890625,
+     "progress": 3.93,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.41,
+     "z": -794.874,
+     "y": 2.87890625,
+     "progress": 5.25,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.418,
+     "z": -795.749,
+     "y": 2.87890625,
+     "progress": 6.12,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.428,
+     "z": -797.061,
+     "y": 2.87890625,
+     "progress": 7.43,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.436,
+     "z": -797.936,
+     "y": 2.87890625,
+     "progress": 8.31,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.011,
+     "z": -798.462,
+     "y": 2.87890625,
+     "progress": 8.83,
+     "ui": "WorldHUD"
+    },
+    {
+     "x": 1197.011,
+     "z": -798.462,
+     "y": 2.87890625,
+     "progress": 8.83,
+     "ui": "WorldHUD"
+    }
+   ],
+   "min_z": -798.462,
+   "prompt_shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c29-E0-control-tile.png",
+   "end": {
+    "field": 300,
+    "on_world": false,
+    "world": 9000
+   },
+   "entered": true,
+   "field_shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c29-E0-control-field.png"
+  }
+ },
+ "logs": {
+  "B0-before": [
+   "03.12.2026 15:40:21 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 15:40:22 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:22 |M| [CustomFormCells] armed Block[18][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:23 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:23 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh",
+   "03.12.2026 15:40:23 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2.ff9mesh"
+  ],
+  "B1-after": [
+   "03.12.2026 15:40:24 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 15:40:25 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:25 |M| [CustomFormCells] armed Block[18][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:25 |M| [CustomFormCells] Block[6][12] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 15:40:25 |M| [CustomFormCells] Block[18][12] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 15:40:26 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:26 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:26 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh"
+  ],
+  "E1-closed": [
+   "03.12.2026 15:40:28 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 15:40:28 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:28 |M| [CustomFormCells] armed Block[18][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:28 |M| [CustomFormCells] Block[6][12] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 15:40:28 |M| [CustomFormCells] Block[18][12] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 15:40:29 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:29 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:29 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh"
+  ],
+  "E0-control": [
+   "03.12.2026 15:40:56 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 15:40:56 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:56 |M| [CustomFormCells] armed Block[18][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 15:40:57 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 15:40:57 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh",
+   "03.12.2026 15:40:58 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2.ff9mesh"
+  ]
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 4.67,
+  "out": "89) & 1) != 0; engine s92): it shows only while the cell has switched\n  note: Block[6][12] Object2 (Disc4) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1089) & 1) != 0; engine s92): it shows only while the cell has switched\n  note: Block[6][12] Terrain2 (Disc4) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1089) & 1) != 0; engine s92): it shows only while the cell has switched\ndisc 4: the draft holds its own edit of these 2 file(s) there; promoted as they are, not mirrored from disc 1\npromoted 8 file(s) at block(s) (6,12), (18,12) in FF9CustomMap-world (8 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-154020-c29-lab",
+ "revert": {
+  "rc": 0,
+  "seconds": 2.42,
+  "out": "rldMap\\Disc1\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Form.txt (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Object2.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh (the promote created it)\nreverted 8 file(s) at block(s) (6,12), (18,12) in FF9CustomMap-world (8 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "quit_rc": 1,
+ "game_closed": true,
+ "verdict": {
+  "B0": true,
+  "B1": true,
+  "E1": true,
+  "E0": true,
+  "revert": true,
+  "quit": true
+ }
+}

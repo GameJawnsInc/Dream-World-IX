@@ -7486,6 +7486,42 @@ def _cmd_world_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forms_report_json(args, cell, *, res=None, refused=None) -> None:
+    """``world-forms --building2/--entrance2 --report-json``: the story change's verdict as data, in the shape the World
+    tab's cards read (``{"ok", "dry_run", "center", "blocks", "written", "report", "refused"}``; the story card, rung
+    C29). The printed receipt is unchanged."""
+    path = getattr(args, "report_json", None)
+    if not path:
+        return
+    import json
+    x, y = cell
+    centre = list(args.at) if getattr(args, "at", None) else [64.0 * x + 32.0, -(64.0 * y + 32.0)]
+    out = {"ok": refused is None, "dry_run": bool(args.dry_run), "center": centre, "blocks": [[x, y]], "written": [],
+           "report": None, "refused": None}
+    if res is not None:
+        plans = res["plans"]
+        first = plans[0]
+        disc4 = True if any(p["disc"] == 4 for p in plans) else (False if "refused" in str(first.get("disc4", ""))
+                                                                  else None)
+        rep = {"kind": first.get("kind") or first.get("mode"), "when": first.get("condition"),
+               "arms": [p["disc"] for p in plans if p.get("arm")], "disc4": disc4,
+               "disc4_note": first.get("disc4")}
+        f = first.get("fill") or {}
+        if "fill" in first:
+            rep.update(fill_tris=f.get("fill_tris", 0), hole_u2=f.get("hole_u2"),
+                       footprint_blocked=first.get("footprint_blocked", 0), entrances=first.get("entrances") or [])
+        if "mode" in first:
+            rep.update(tags=first["tags"], tags_before=first["tags_before"], changed=first["changed"])
+        out["report"] = rep
+        out["written"] = [w for p in plans for w in p.get("written", [])]
+    if refused is not None:
+        gate = "entrance" if isinstance(refused, ValueError) and "entrance" in str(refused) else "story"
+        out["refused"] = {"gate": gate, "message": str(refused).splitlines()[0], "detail": "",
+                          "where": [centre]}
+    from pathlib import Path
+    Path(path).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+
 def _cmd_world_forms(args: argparse.Namespace) -> int:
     """List the 26 overworld cells that switch block form with a place, and with ``--mod-folder``/``--stack`` every
     deployed override that replaces only one form of one (terrain study defect 19). Exit 1 when a live form-1 edit
@@ -7505,10 +7541,13 @@ def _cmd_world_forms(args: argparse.Namespace) -> int:
             print(f"--entrance2 X Y {{{'|'.join(FE.MODES)}}}: X and Y are the cell", file=sys.stderr)
             return 2
         try:
-            res = FE.apply(args.mod_folder, x, y, mode, disc=args.disc, game=args.game, dry_run=args.dry_run)
+            res = FE.apply(args.mod_folder, x, y, mode, disc=args.disc, game=args.game, dry_run=args.dry_run,
+                           when=args.when)
         except (ValueError, ConfigError, FileNotFoundError) as e:
             print(f"refused: {e}", file=sys.stderr)
+            _forms_report_json(args, (x, y), refused=e)
             return 2
+        _forms_report_json(args, (x, y), res=res)
         for line in FE.receipt(res):
             print(line)
         print("(dry run: nothing written)" if args.dry_run else
@@ -7528,10 +7567,12 @@ def _cmd_world_forms(args: argparse.Namespace) -> int:
             return 2
         try:
             res = FO.apply(args.mod_folder, x, y, what, at=tuple(args.at) if args.at else None, disc=args.disc,
-                           game=args.game, dry_run=args.dry_run)
+                           game=args.game, dry_run=args.dry_run, when=args.when)
         except (ValueError, ConfigError, FileNotFoundError) as e:
             print(f"refused: {e}", file=sys.stderr)
+            _forms_report_json(args, (x, y), refused=e)
             return 2
+        _forms_report_json(args, (x, y), res=res)
         for line in FO.receipt(res):
             print(line)
         if args.dry_run:
@@ -12314,7 +12355,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="make ANY other cell switch with the story (needs the custom engine, patch s92): write its "
                           "Form.txt; with --when. Then edit its alternate ground with world-terrain --form 2")
     wfm.add_argument("--when", default=None,
-                     help="with --arm: the NCalc condition (as in Environment.txt), e.g. "
+                     help="with --arm: the NCalc condition (as in Environment.txt); with --building2/--entrance2: arm "
+                          "the block on it in the same call, discs 1 and 4, once the edit has planned (the story card, "
+                          "rung C29). e.g. "
                           "\"(GetEventGlobalByte(1089) & 1) != 0\" or \"ScenarioCounter >= 6000\"")
     wfm.add_argument("--disarm", type=int, nargs=2, metavar=("X", "Y"), help="remove a cell's Form.txt")
     wfm.add_argument("--building2", nargs=3, metavar=("X", "Y", "WHAT"),
@@ -12334,6 +12377,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="with --building2/--entrance2: plan and gate, write nothing")
     wfm.add_argument("--disc", type=int, default=1,
                      help="with --arm/--disarm/--building2/--entrance2: the override namespace (default 1)")
+    wfm.add_argument("--report-json", default=None, metavar="PATH",
+                     help="with --building2/--entrance2: write the verdict as JSON (the World tab's story card reads it)")
     wfm.add_argument("--game", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     wfm.set_defaults(func=_cmd_world_forms)
 
