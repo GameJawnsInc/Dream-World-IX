@@ -219,3 +219,137 @@ def test_a_form_2_row_opens_the_story_card(app, tmp_path, monkeypatch):
     doc._edit_step({"table": "terrain", "at": [1.0, -2.0], "radius": 8.0, "op": "raise", "amount": 1.0, "form": 2,
                     "when": COND}, "story change")
     assert opened == ["terrain", "story"] and doc.story_box.currentData() == 2
+
+
+# ---------------------------------------------------------------- the building and the entrance (rung C29)
+def _answer_forms(kind, argv):
+    """world-forms --building2/--entrance2 --report-json, as the verb writes it (cli._forms_report_json)."""
+    b2 = "--building2" in argv
+    i = argv.index("--building2" if b2 else "--entrance2")
+    x, y, what = argv[i + 1], argv[i + 2], argv[i + 3]
+    rep = {"when": argv[argv.index("--when") + 1], "arms": [1, 4], "disc4": True, "disc4_note": None}
+    if b2:
+        rep.update(kind="remove" if what == "none" else "add", fill_tris=26 if what == "none" else 0, hole_u2=117.0,
+                   footprint_blocked=0 if what == "none" else 12, entrances=[])
+    else:
+        rep.update(kind=what, tags={"form1": [[37, 24, 1]], "form2": []}, tags_before={}, changed={})
+        if what == "only":                             # disc 4's own ground lacks the entrance
+            rep.update(arms=[1], disc4=False, disc4_note="refused on disc 4, which keeps this block as it is: "
+                                                         "Block[18][12] has no entrance tiles in either form")
+    return {"ok": True, "dry_run": kind == "check", "center": [64.0 * int(x) + 32.0, -(64.0 * int(y) + 32.0)],
+            "blocks": [[int(x), int(y)]], "written": [], "refused": None, "report": rep}
+
+
+def _cell_centre(cell):
+    return 64.0 * cell[0] + 32.0, -(64.0 * cell[1] + 32.0)
+
+
+def test_the_building_removed_on_a_block_in_one_call(app, tmp_path):
+    from ff9mapkit.world import storyedit as SE
+    from .test_worldforest import Scripted
+    run = Scripted(_answer_forms)
+    tool, panel = _card(app, tmp_path, run)
+    tool.change_box.setCurrentIndex(tool.change_box.findData("building"))
+    assert tool.op_box.isHidden() and tool.radius.isHidden() and tool.falloff_box.isHidden()
+    assert not tool.building_box.isHidden() and tool.obj_btn.isHidden() and tool.entrance_box.isHidden()
+    tool.place(*_cell_centre((6, 12)), 3.0)
+    _check(tool)
+    (argv,) = run.argvs
+    assert argv[5:] == SE.command(tool.draft(), _cell_centre((6, 12)), change="building", when=COND,
+                                  building="none", dry_run=True, report=argv[-1])
+    assert argv[5:9] == ["world-forms", "--mod-folder", str(tool.draft()), "--building2"]
+    said = ("Passes every gate on block (6,12): the building is removed once story flag 8712 is set, and the hole "
+            "under it filled with 26 tiles from the ground round it. Accept writes it, disc 4 too.")
+    assert tool.verdict_lbl.text() == said
+    tri, rim = SE.ghost((6, 12), 3.0)
+    assert np.allclose(panel._ghost["poly"], rim[:, [0, 2]])       # the ghost is the block, inset
+    tool.accept_btn.click()
+    assert len(run.argvs) == 2 and "--dry-run" not in run.argvs[1]
+    assert D.recipe_rows(tool.draft()) == [{"table": "building2", "cell": [6, 12], "building": "none", "when": COND}]
+
+
+def test_another_building_needs_its_obj_and_stands_where_you_click(app, tmp_path):
+    from .test_worldforest import Scripted
+    run = Scripted(_answer_forms)
+    obj = tmp_path / "beacon.obj"
+    obj.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    tool, _p = _card(app, tmp_path, run)
+    tool._pick_file = lambda: str(obj)
+    tool.change_box.setCurrentIndex(tool.change_box.findData("building"))
+    tool.building_box.setCurrentIndex(tool.building_box.findData("obj"))
+    assert not tool.obj_btn.isHidden() and tool.obj_lbl.text() == "No OBJ picked"
+    tool.place(468.0, -796.0, 3.0)
+    _check(tool)
+    assert not run.argvs and "pick the building's OBJ first" in tool.verdict_lbl.text() and tool.handles() is None
+    tool.obj_btn.click()
+    assert tool.obj_lbl.text() == "beacon.obj"
+    _check(tool)
+    (argv,) = run.argvs
+    assert argv[8:15] == ["--building2", "7", "12", str(obj), "--at", "468", "-796"]
+    assert "beacon.obj stands there once story flag 8712 is set (render only" in tool.verdict_lbl.text()
+    assert tool.row() == {"table": "building2", "cell": [7, 12], "building": str(obj), "at": [468.0, -796.0],
+                          "when": COND}
+
+
+def test_the_entrance_closes_or_opens_and_disc_4_s_refusal_is_said(app, tmp_path):
+    from .test_worldforest import Scripted
+    run = Scripted(_answer_forms)
+    tool, _p = _card(app, tmp_path, run)
+    tool.change_box.setCurrentIndex(tool.change_box.findData("entrance"))
+    assert not tool.entrance_box.isHidden() and tool.building_box.isHidden() and tool.op_box.isHidden()
+    tool.place(*_cell_centre((18, 12)), 3.0)
+    _check(tool)
+    assert run.argvs[0][8:12] == ["--entrance2", "18", "12", "off"]
+    assert "its entrance closes once story flag 8712 is set. Accept writes it, disc 4 too." in tool.verdict_lbl.text()
+    tool.entrance_box.setCurrentIndex(tool.entrance_box.findData("only"))
+    _check(tool)
+    assert run.argvs[1][8:12] == ["--entrance2", "18", "12", "only"]
+    assert ("its entrance opens only once story flag 8712 is set. Accept writes it; disc 4 keeps this block as it is "
+            "(Block[18][12] has no entrance tiles in either form).") in tool.verdict_lbl.text()
+    tool.accept_btn.click()
+    assert tool._disc4 is False
+    assert D.recipe_rows(tool.draft())[-1] == {"table": "entrance2", "cell": [18, 12], "mode": "only", "when": COND}
+
+
+def test_a_stock_story_block_is_refused_for_a_building_too(app, tmp_path):
+    from .test_worldforest import Scripted
+    run = Scripted(_answer_forms)
+    tool, _p = _card(app, tmp_path, run)
+    tool.change_box.setCurrentIndex(tool.change_box.findData("building"))
+    tool.place(*_cell_centre((19, 10)), 3.0)
+    _check(tool)
+    assert not run.argvs and "block (19,10) already changes with Alexandria" in tool.verdict_lbl.text()
+
+
+def test_placed_building_and_entrance_changes_open_again(app, tmp_path):
+    from .test_worldforest import Scripted
+    tool, _p = _card(app, tmp_path, Scripted(_answer_forms))
+    for row, kind in (({"table": "building2", "cell": [6, 12], "building": "none", "when": COND}, "building"),
+                      ({"table": "building2", "cell": [7, 12], "building": r"C:\art\beacon.obj", "at": [468.0, -796.0],
+                        "when": "ScenarioCounter >= 8800"}, "building"),
+                      ({"table": "entrance2", "cell": [18, 12], "mode": "only", "when": COND}, "entrance"),
+                      ({"table": "terrain", "at": [396.0, -478.0], "radius": 9.0, "op": "raise", "amount": 3.0,
+                        "form": 2, "when": COND}, "ground")):
+        tool.edit_row(row, label="story change", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+        assert tool.change() == kind and RC.canon(tool.row()) == RC.canon(row)
+        tool._end_edit()
+
+
+def test_a_building2_or_entrance2_row_opens_the_story_card(app, tmp_path, monkeypatch):
+    from ff9mapkit.editor.theme import pick_palette
+    from ff9mapkit.workspace.worlddoc import WorldDoc
+    doc = WorldDoc(pick_palette("dark"))
+    opened = []
+    monkeypatch.setattr(doc, "_open_carry", lambda which, **k: opened.append(which) or None)
+    monkeypatch.setattr(doc, "_load_view3d", lambda **k: None)
+
+    class Bar:
+        def cancel_edit(self, *a):
+            pass
+    doc._recipe = Bar()
+    for row in ({"table": "building2", "cell": [6, 12], "building": "none", "when": COND},
+                {"table": "entrance2", "cell": [18, 12], "mode": "off", "when": COND}):
+        doc._edit_step(row, "story change")
+    assert opened == ["story", "story"] and doc.story_box.currentData() == 2
+    assert doc.EDIT_CARDS["building2"] == doc.EDIT_CARDS["entrance2"] == "story"
+    assert "remove a block's building" in doc.tool_actions["story"].toolTip()
