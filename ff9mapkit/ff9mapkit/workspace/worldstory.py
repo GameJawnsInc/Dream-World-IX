@@ -21,6 +21,13 @@ the game's own and the engine's), and the story having reached a ScenarioCounter
 script sets a flag (``[[on_entry]]``, a cutscene's ``flag`` step); the ``~`` menu's Flags tab sets one by hand. A block
 switches on ONE condition: every change on it must name the same one (the verbs refuse another).
 
+WHO SETS THE FLAG (rung C30). A flag nothing sets never becomes true, so a change on it is authored and never happens
+in play. Every check says which script the game loads sets the flag (the verbs' ``set_by``, read by
+:mod:`ff9mapkit.flagwriters` from the mod folders' field, world and battle scripts), or warns that none does. The
+**Flags…** button lists the flags the loaded scripts set, by script, to pick one, with the names the open field,
+campaign or journey gives them (``[[flag]]``; the install keeps no names), and the flags the open project names that
+nothing loaded sets yet.
+
 WHAT THE VIEW DRAWS. The 3D view's Story switch draws the ground as it starts (Before) or with every condition held
 (After); the card turns it to After when it opens. The view draws ground only: a story building or entrance shows in
 the game, not in the view.
@@ -36,7 +43,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox, QFileDialog, QLineEdit, QPushButton, QSpinBox
+from PySide6.QtWidgets import QComboBox, QFileDialog, QLineEdit, QMenu, QPushButton, QSpinBox
 
 from . import widgets
 from .worldterrain import TERRAIN_GATES, TerrainTool
@@ -56,9 +63,14 @@ class StoryTool(TerrainTool):
     TITLE, NOUN, PART, VERB = "Change with the story", "story change", "ground", "world-terrain or world-forms"
     GATES = STORY_GATES
 
-    def __init__(self, pal, panel, *, pick_file=None, **kw):
+    def __init__(self, pal, panel, *, pick_file=None, flag_scan=None, flag_names=None, **kw):
         self._obj = None                                 # "Another building": its OBJ path, or None
         self._pick_file = pick_file or self._file_dialog
+        self._flag_scan = flag_scan or self._scan_flags  # game -> flagwriters.scan rows (a seam: tests, gui_snap)
+        self._flag_rows = None                           # the last scan, (game, rows); the menu is built from it
+        self._flag_names = flag_names or dict            # () -> {bit: name}: the open project's [[flag]] names
+        self.flag_menu = None
+        self.flag_submenus = {}
         super().__init__(pal, panel, **kw)
         self.show_before_btn = QPushButton("Show before")
         self.show_after_btn = QPushButton("Show after")
@@ -102,16 +114,14 @@ class StoryTool(TerrainTool):
                                      "and nameplate stay as they are; only the ground's entrance tiles switch.")
         row.addWidget(self.entrance_box)
         row2 = self._extra_rows[0]
-        self.change_lbl = widgets.role_label("Change", "caption")
-        self.change_box = QComboBox()
-        self.change_box.setAccessibleName("Story change kind")
+        self.change_box = QComboBox()                    # no caption: the card's title says "Change with the story",
+        self.change_box.setAccessibleName("Story change kind")   # and the floor needs the room (the Flags button)
         for key, word in CHANGE_WORDS:
             self.change_box.addItem(word, key)
         self.change_box.setToolTip("What changes when the story does: the ground under a disc, a block's building, or "
                                    "a block's entrance. A block switches on one condition, so every change on it "
                                    "names the same one.")
-        row2.insertWidget(0, self.change_lbl)
-        row2.insertWidget(1, self.change_box)
+        row2.insertWidget(0, self.change_box)
         at = row2.count() - 1                            # in front of the Edge row's stretch
 
         def put(w, stretch=0):
@@ -132,6 +142,14 @@ class StoryTool(TerrainTool):
         self.flag_spin.setValue(F.FLAG_RANGE[0])
         self.flag_spin.setAccessibleName("Story flag")
         put(self.flag_spin)
+        self.flags_btn = QPushButton("Flags…")
+        self.flags_btn.setProperty("role", "quiet")
+        self.flags_btn.setAccessibleName("Pick a flag the game sets")
+        self.flags_btn.setToolTip("The story flags the game's own scripts set -- the fields, world scripts and battle "
+                                  "scripts it loads from your mod folders -- by script. Pick one, and the change "
+                                  "happens when that script sets it.")
+        self.flags_btn.clicked.connect(self._pick_flag)
+        put(self.flags_btn)
         self.scenario_spin = QSpinBox()
         self.scenario_spin.setRange(0, 65535)
         self.scenario_spin.setValue(DEFAULT_SCENARIO)
@@ -231,6 +249,7 @@ class StoryTool(TerrainTool):
         from ..world import forms as F
         kind = self.when_kind()
         self.flag_spin.setVisible(kind == "flag")
+        self.flags_btn.setVisible(kind == "flag")
         self.scenario_spin.setVisible(kind == "scenario")
         self.cond_edit.setVisible(kind == "custom")
         cond = self.when()
@@ -244,6 +263,73 @@ class StoryTool(TerrainTool):
     def _when_changed(self):
         self._sync_when()
         self._handles_changed()
+
+    # -- the flags the game sets (rung C30) --
+    @staticmethod
+    def _scan_flags(game):
+        from .. import flagwriters as FW
+        return FW.scan(game, cache=FW.default_cache(game))
+
+    def _pick_flag(self):
+        """Read which flags the loaded scripts set (on a worker; a few seconds the first time, then cached), then show
+        them as a menu under the button."""
+        game = self._game_fn()
+        if self._flag_rows is not None and self._flag_rows[0] == str(game):
+            self._show_flag_menu()
+            return
+        self.flags_btn.setEnabled(False)
+        self.flags_btn.setText("Reading…")
+        self._bg("flags", lambda: (str(game), self._flag_scan(game)))
+
+    def _on_bg(self, what, serial, result, err):
+        if what != "flags":
+            return super()._on_bg(what, serial, result, err)
+        self.flags_btn.setEnabled(True)
+        self.flags_btn.setText("Flags…")
+        if err is not None:
+            self._say(f"Which flags the game's scripts set could not be read: {err}", "error")
+            return
+        self._flag_rows = result
+        self._show_flag_menu()
+
+    def _show_flag_menu(self):
+        from .. import flagwriters as FW
+        from ..world import forms as F
+        rows = self._flag_rows[1]
+        flags = FW.set_flags(rows, *F.FLAG_RANGE)
+        try:
+            names = {int(b): str(n) for b, n in (self._flag_names() or {}).items()}
+        except Exception:                                # noqa: BLE001 -- names are a courtesy, never a blocker
+            names = {}
+        by = {}
+        for bit, ws in flags.items():
+            for w in ws:
+                by.setdefault(w["label"], []).append((bit, len(ws) - 1, bool(w["sets"]), w["whole_byte"]))
+        menu = QMenu(self)
+        menu.setAccessibleName("Story flags the game sets")
+        n = f"{len(rows)} script{'s' if len(rows) != 1 else ''}"
+        head = menu.addAction(f"Story flags, by the script that sets them ({n} read from the mod folders):" if by else
+                              f"None of the {n} the game loads from its mod folders sets a story flag")
+        head.setEnabled(False)
+        self.flag_submenus = {}                          # label -> its submenu (kept: QAction.menu() wrappers die)
+        for label in sorted(by, key=lambda k: (k.split(" ")[0], k)):
+            sub = self.flag_submenus[label] = menu.addMenu(label)
+            for bit, others, sets, whole in by[label]:
+                text = str(bit) + (f" {names[bit]}" if bit in names else "") + ("" if sets else " (computed)")                     + (" (a whole byte)" if whole else "") + (f" (also {others} more)" if others else "")
+                act = sub.addAction(text)
+                act.triggered.connect(lambda _c=False, b=bit: self.flag_spin.setValue(b))
+        own = sorted(b for b in names if F.FLAG_RANGE[0] <= b <= F.FLAG_RANGE[1] and b not in flags)
+        if own:                                          # named in the open project, set by nothing the game loads
+            menu.addSeparator()
+            sub = self.flag_submenus["In your project, not set yet"] = menu.addMenu("In your project, not set yet")
+            sub.setToolTip("Flags the open field, campaign or journey names that nothing the game loads sets yet: "
+                           "deploy the field that sets one, and the change happens when it does.")
+            for bit in own:
+                act = sub.addAction(f"{bit} {names[bit]}")
+                act.triggered.connect(lambda _c=False, b=bit: self.flag_spin.setValue(b))
+        self.flag_menu = menu
+        if not self._sync:                               # tests and gui_snap read the menu, never block on it
+            menu.popup(self.flags_btn.mapToGlobal(self.flags_btn.rect().bottomLeft()))
 
     def _seat_when(self, when: str):
         from ..world import forms as F
@@ -363,11 +449,20 @@ class StoryTool(TerrainTool):
 
     # -- the words --
     def _pass_text(self, v, where):
+        text, state = self._pass_words(v, where)
+        sb = (v.get("report") or {}).get("set_by")
+        if sb:                                           # who sets the flag (rung C30): none = it never happens
+            text = f"{text} {sb.get('short') or sb['text']}"     # short: the verdict has three lines at 150%
+            state = "warn" if sb.get("state") == "warn" else state
+        return text, state
+
+    def _pass_words(self, v, where):
         from ..world import forms as F
         r = v.get("report") or {}
         once = F.describe_condition(r.get("when") or self.when())
         if self.change() == "ground":
-            text, state = super()._pass_text(v, where)
+            text, state = super()._pass_text(v, where)       # the blocks it names say where: the verdict has 3 lines
+            text = text.replace(f"Passes every gate {where}:", "Passes every gate:", 1)
             arms = [f"({a},{b})" for a, b in r.get("arms") or []]
             cells = arms[0] if len(arms) == 1 else ", ".join(arms[:-1]) + " and " + arms[-1] if arms else ""
             tail = (f" Block{'s' if len(arms) != 1 else ''} {cells} switch{'' if len(arms) != 1 else 'es'} to it "
