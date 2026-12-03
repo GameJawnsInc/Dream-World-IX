@@ -98,11 +98,21 @@ path = "studies/test-harness/scenarios/battle_play.py"
 path = "studies/test-harness/scenarios/battle_hud_check.py"
 
 # Running away, which needs a hold with no seam in it. ⚠ THE SLOWEST MEMBER'S WORST CASE: the roll
-# is a few percent per held second and this is willing to wait through three 60s windows, so it can
-# cost three minutes on a bad night. It earns that by being the only check on continuous input --
-# every other press in this suite is short enough that a one-frame hole in it would go unnoticed.
+# is a few percent per held second (2 on this install: a level-5 Goblin against a level-1 Zidane) and
+# this sizes its patience from that rate, up to eight 60s holds on a bad night. The fight runs at a
+# tenth speed while the keys are held, because at full speed the party is dead in about 49 s and four
+# runs in ten lost the fight before any roll landed. It earns its place by being the only check on
+# continuous input -- every other press in this suite is short enough that a one-frame hole in it
+# would go unnoticed.
 [[scenario]]
 path = "studies/test-harness/scenarios/flee_check.py"
+
+# A fight LOST on purpose, and the way back from the Game Over screen. A lost flee_check once left a
+# run of this suite on that screen and poisoned everything after it: the recovery ladder had Cancel
+# and the soft reset, and the screen answers neither -- only Confirm. This measures all three against
+# the game and proves the ladder's own rung. After the other fights, so a red here costs them nothing.
+[[scenario]]
+path = "studies/test-harness/scenarios/gameover_reach.py"
 
 # -- withheld control and field transitions ---------------------------------------------------
 # A scripted scene: the state a naive harness hangs in, made into a condition with a transcript.

@@ -22,11 +22,50 @@ So this holds ONCE, continuously, and records what was on screen when the roll l
 `200 / avgEnemyLevel * avgPlayerLevel / 16` percent per roll, integer division throughout
 (BattleCalculator.cs:358) -- single digits -- which is why it is willing to wait.
 
+THE ODDS, AND WHY THE FIGHT RUNS SLOW WHILE THE KEYS ARE HELD (2026-12-03). The roll is made once per unbroken
+REAL second (`BattleHUD.Update` counts `RealTime.deltaTime`) and not while an enemy is acting; the fight itself
+runs on game time. On this install scene 67 is a level-5 Goblin against a level-1 Zidane alone: 2 percent a roll,
+and at full speed he is dead after about 49 seconds of holding. That is four runs in ten ending in a defeat before
+any roll lands, on any engine -- measured on the day the engine base moved, when this scenario failed once in a
+core suite run and twice in five, and was read as a possible regression until the arithmetic was done. "Three 60s
+windows is ~180 rolls; a red after that is a gate, not luck" was only ever true for a party that lives 180 s.
+
+So the hold runs at `timescale` 0.1 -- the precedent is `coop_follow_race_duo.py` -- which stretches the party's
+life tenfold in real seconds and leaves the roll's clock alone; the fight goes back to full speed the moment the
+roll wins, so the exit is the real one. The number of windows is sized from the published levels to leave under
+half a percent for the dice, and a rate of ZERO (integer division: any enemy thirteen times the party's level) is
+said up front instead of held for. A defeat is still reported, as what it is.
+
     py tools/play.py studies/test-harness/scenarios/flee_check.py --field 30801
 """
+import math
+import time
 
 FIELD = 30801
 SCENE = 67
+SLOW = 0.1              # the fight's clock while the bumpers are held (the agent's floor; the roll stays real-time)
+WINDOW_S = 60.0         # one hold
+ROLLS_PER_WINDOW = 39   # a roll a second, less the stretches an enemy is acting (about a third, measured)
+DICE_BUDGET = 0.005     # the chance left for "it never rolled, by luck" over all windows
+WINDOWS = (3, 8)        # never fewer than the three it always had, never more than eight minutes of holding
+
+
+def roll_percent(st) -> int:
+    """BattleCalculator.TryEscape's rate for the units now in the fight, with its integer divisions."""
+    units = st.battle.get("units") or []
+    foes = [int(u.get("level") or 0) for u in units if not u.get("player")]
+    party = [int(u.get("level") or 0) for u in units if u.get("player")]
+    foe = max(1, sum(foes)) // max(1, len(foes)) or 1
+    own = max(1, sum(party)) // max(1, len(party))
+    return 200 // foe * own // 16
+
+
+def windows_for(rate: int) -> int:
+    """How many holds leave less than DICE_BUDGET for an unlucky streak at ``rate`` percent a roll."""
+    if rate >= 100:
+        return WINDOWS[0]
+    rolls = math.log(DICE_BUDGET) / math.log(1.0 - rate / 100.0)
+    return max(WINDOWS[0], min(WINDOWS[1], math.ceil(rolls / ROLLS_PER_WINDOW)))
 
 
 def run(g, field: int = FIELD):
@@ -47,23 +86,44 @@ def run(g, field: int = FIELD):
     except Exception as err:
         slot, cursor = -1, {}
         print(f"[flee] no turn came up before the hold: {err}")
-    print(f"[flee] holding with turn.slot={slot} cursor={cursor}")
+    rate = roll_percent(g.state)
+    windows = windows_for(rate) if rate > 0 else 0
+    levels = [(u.get("name"), u.get("level")) for u in g.state.battle.get("units") or []]
+    print(f"[flee] holding with turn.slot={slot} cursor={cursor}; the roll is {rate}% a second for {levels}: "
+          f"up to {windows} hold(s) of {WINDOW_S:.0f}s at timescale {SLOW}")
+    if not g.check(rate > 0, "the roll CAN land for this party in this scene",
+                   f"200 / enemy level * party level / 16 is {rate} percent for {levels}: with integer division an "
+                   f"enemy far above the party makes it zero, and holding would only wait for a defeat"):
+        return
 
-    got = False
-    for attempt in range(3):
-        try:
-            got = g.flee(timeout=60.0)
-        except Exception as err:
-            print(f"[flee] attempt {attempt}: {err}")
-            break
-        st = g.state
-        print(f"[flee] attempt {attempt}: escaped={got} escaping={st.escaping} "
-              f"turn.slot={st.turn_slot} result={st.battle_result_name}")
-        if got or not st.in_battle:
-            break
+    got, held, hp0 = False, 0.0, [u.get("hp") for u in g.state.battle.get("units") or [] if u.get("player")]
+    g.timescale(SLOW)
+    try:
+        for attempt in range(windows):
+            t0 = time.time()
+            try:
+                got = g.flee(timeout=WINDOW_S)
+            except Exception as err:
+                print(f"[flee] attempt {attempt}: {err}")
+                break
+            finally:
+                held += time.time() - t0
+            st = g.state
+            print(f"[flee] attempt {attempt}: escaped={got} escaping={st.escaping} "
+                  f"turn.slot={st.turn_slot} result={st.battle_result_name}")
+            if got or not st.in_battle or st.battle_result != 0:
+                break
+    finally:
+        g.timescale(1.0)            # the exit, and everything after this scenario, at the game's own speed
+    st = g.state
+    hp1 = [u.get("hp") for u in st.battle.get("units") or [] if u.get("player")]
+    print(f"[flee] held {held:.0f}s over {attempt + 1} hold(s); party hp {hp0} -> {hp1}")
+    lost = (not got) and st.battle_result_name in ("defeat", "gameover")
     g.check(got, "the party actually runs away (a roll of a few percent per held second)",
-            f"three 60s windows is ~180 rolls; a red after that is a gate, not luck. "
-            f"result={g.state.battle_result_name}")
+            (f"the party was DEFEATED after {held:.0f}s of holding, before a roll landed: the dice and the enemy, "
+             f"not the gate ({rate}% a second; see the odds in this file's header)" if lost else
+             f"{windows} holds of {WINDOW_S:.0f}s at {rate}% a second leave under {DICE_BUDGET:.1%} for luck, so a "
+             f"red here is a gate") + f". held={held:.0f}s result={st.battle_result_name}")
 
     # ⚠ THE CORRECTION, MEASURED RATHER THAN ARGUED. A menu was open when the hold started, and the
     # roll landed anyway -- so the command menu is not what was blocking the escape. Recorded here
