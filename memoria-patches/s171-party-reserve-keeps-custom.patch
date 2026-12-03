@@ -1,0 +1,44 @@
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+index 63b8d15..235dd6a 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+@@ -2391,7 +2391,9 @@ public partial class EventEngine
+                     return 0;
+                 }
+                 foreach (PLAYER p in FF9StateSystem.Common.FF9.PlayerList)
+-                    if ((fixedMembers & (1 << (Int32)p.info.slot_no)) != 0)
++                    // [ff9mapkit s171] `1 << id` wraps at 32 (C# masks the shift count), so ids 32-43 read a canon
++                    // character's lock bit: id 32 was locked whenever Zidane was. No mask can name an id past 31.
++                    if ((Int32)p.info.slot_no < 32 && (fixedMembers & (1 << (Int32)p.info.slot_no)) != 0)
+                         sPartyInfo.fix.Add(p.info.slot_no);
+                 for (Int32 i = 0; i < 4; ++i)
+                 {
+@@ -2800,11 +2802,27 @@ public partial class EventEngine
+                 reserveExtendedList |= (reserveList >> 1) & 0x700; // Cinna/Marcus/Blank -> shift the ID by 1
+                 if ((reserveList & 0x100) != 0)
+                     reserveExtendedList |= 0x800; // Beatrix
++                // [ff9mapkit s171] the reset touches the 12 canon characters only. A custom character (CharacterId 12+,
++                // a `[[playable]]`) keeps whatever bench place it had: every stock mask is a constant below 0x1000
++                // (274 calls in 111 fields), so none can name it, and the old loop dropped it off the Party menu for
++                // good. (`1 << id` also wraps at 32, so ids 32-43 used to follow a canon character's bit.)
++                // Canon ids 0-11 behave exactly as before.
++                Int32 keptCustom = 0;
+                 foreach (PLAYER p in FF9StateSystem.Common.FF9.PlayerList)
++                {
++                    if (p.info.slot_no > CharacterId.Beatrix)
++                    {
++                        if (p.info.party != 0)
++                            keptCustom++;
++                        continue;
++                    }
+                     ff9play.FF9Play_Delete(p);
+-                foreach (PLAYER p in FF9StateSystem.Common.FF9.PlayerList)
+                     if ((reserveExtendedList & (1 << (Int32)p.info.slot_no)) != 0)
+                         ff9play.FF9Play_Add(p);
++                }
++                if (keptCustom > 0)
++                    Log.Message("[ff9mapkit s171] SetPartyReserve 0x" + reserveList.ToString("X")
++                        + " kept " + keptCustom + " custom member(s) on the bench");
+                 return 0;
+             }
+             case EBin.event_code_binary.PARTYDELETE: // 0xDD, "RemoveParty", "Remove a character from the player's team"

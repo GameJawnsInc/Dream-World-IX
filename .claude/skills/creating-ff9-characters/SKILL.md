@@ -95,9 +95,11 @@ recruit` for a custom one — read memory `[[project-ff9-pc-party-system]]`. `im
 - NEVER open the in-game rename screen for a custom id — `NameSettingUI`'s hardcoded `<12` reseed makes
   ids 12-23 rename canon 0-11 (id 12 overwrites Zidane) and 24+ rename another custom id. The name comes
   from the DictionaryPatch.
-- Stock fields drop a custom character from the BENCH: `SetPartyReserve` (0xB4) clears `party` on every
-  PLAYER and re-adds only the mask's bits, and every stock mask is a constant below 0x1000. An active
-  member keeps its slot; once swapped out it is gone until re-recruited. Only an engine patch fixes this.
+- On STOCK Memoria, stock fields drop a custom character from the BENCH: `SetPartyReserve` (0xB4) clears
+  `party` on every PLAYER and re-adds only the mask's bits, and every stock mask is a constant below 0x1000.
+  An active member keeps its slot; once swapped out it is gone until re-recruited. The custom engine's s171
+  skips ids 12+ in that reset (harness-proven with a pre-s171 control: `studies/playable-characters/bench/`).
+  Testing a bench in-game needs `AllCharactersAvailable = 0`: at 1 the Party menu lists everyone.
 - The Playable Character Pack mod uses ids 12-25 the same way; on one install the higher folder's rows win
   and two characters merge. Prefer ids above 25 for a mod players may run beside it.
 - FF9 renders only the party LEADER in the field — a custom member shows in menu/battle, not as a walking
