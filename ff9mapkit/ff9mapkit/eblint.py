@@ -48,7 +48,7 @@ from dataclasses import dataclass
 
 from .eb import disasm
 from .eb.disasm import JUMP_OPS, SWITCH_OPS, TERMINATOR_OPS, decode_switch, jump_target
-from .eb.model import EbScript
+from .eb.model import EbLayoutError, EbScript
 
 _RUNSCRIPT_OPS = frozenset({0x10, 0x12, 0x14})    # RunScript[Async|Sync](level, uid, tag)
 
@@ -353,6 +353,8 @@ def lint_eb(eb_bytes: bytes) -> list:
         return [EbIssue("error", "eb", "empty or missing .eb data")]
     try:
         eb = EbScript.from_bytes(eb_bytes)
+    except EbLayoutError as ex:                               # a well-formed file in a container this lint cannot
+        return [EbIssue("error", "eb", str(ex))]              # walk (Memoria's version 3): named, not "malformed"
     except (ValueError, IndexError, TypeError) as ex:
         return [EbIssue("error", "eb", f"malformed field .eb: {type(ex).__name__}: {ex}")]
     from . import eventscan

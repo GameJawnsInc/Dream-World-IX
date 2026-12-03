@@ -91,6 +91,9 @@ def disasm(path, only_entry=None):
     print(f"=== {os.path.basename(path)}  size={len(raw)} ===")
     if raw[0:2] != b'EV':
         print("  not EV header"); return
+    if raw[2] > 2:      # the container VERSION: above 2 is Memoria's layout (studies/eb-container/PLAN.md)
+        print(f"  header byte 2 is {raw[2]}: not the stock container this tool reads (Memoria's version 3 "
+              f"has 17-byte rows and offsets from the table's end) -- use `py -m ff9mapkit disasm`"); return
     entryCount = raw[3]; base = 128
     tab = []
     p = base

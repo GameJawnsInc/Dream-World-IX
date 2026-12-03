@@ -26,11 +26,18 @@ from __future__ import annotations
 import struct
 
 from ..binutils import EB_ENTRY_SIZE_MAX, EB_FILE_BUDGET, eb_budget_used, set_u16, u16
-from .model import ENTRY_SLOT_SIZE, ENTRY_TABLE_OFF, EbScript, Func
+from .model import ENTRY_SLOT_SIZE, ENTRY_TABLE_OFF, MAGIC, EbScript, Func, require_stock_layout
 
 
 def _as_bytes(data) -> bytes:
-    return data.to_bytes() if isinstance(data, EbScript) else bytes(data)
+    """The bytes an editor is about to splice -- and THE gate that keeps a non-stock container out of
+    them. Every editor below indexes the stock entry table by hand (``ENTRY_TABLE_OFF + i * 8``); on
+    Memoria's version-3 layout that arithmetic lands in the name block, so the edit would be written
+    into the wrong bytes. Refused by name (:class:`~ff9mapkit.eb.model.EbLayoutError`) instead."""
+    b = data.to_bytes() if isinstance(data, EbScript) else bytes(data)
+    if b[:2] == MAGIC:                    # the editors have never asked for the magic, and still do not:
+        require_stock_layout(b, "the .eb editor")      # this refuses a real .eb in ANOTHER container, only
+    return b
 
 
 # --------------------------------------------------------------------------- core relayout

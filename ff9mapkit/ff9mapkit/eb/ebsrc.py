@@ -9,7 +9,12 @@ Grammar v1 — frozen by the Rung-1 census (``studies/eb-roundtrip/FINDINGS.md``
 all 818 field EVTs x 7 languages), hardened by the adversarial review (see git log):
 
     .ebs 1                                 format version (required, first directive)
-    .byte2 N                               header byte [2] (only when != 2; census: always 2)
+    .container 3 mode=M                    the file is in Memoria's version-3 container (see below);
+                                           absent = the stock container (header byte [2] = 2, which
+                                           every stock binary says: 9753 of 9753)
+    .byte2 N                               N = 0 or 1 only: a stock-layout file whose byte [2] is not
+                                           2. No real file is one; hand-built fixtures are. Memoria
+                                           v2026.11.09 would not load it (the writer says so)
     .name <248 hex chars>                  the 124-byte name block [0x04..0x80), STORED VERBATIM
                                            (per-language; jp carries a 2nd name + binary blob)
     .entry I EMPTY [off=N]                 an empty entry-table slot
@@ -27,6 +32,24 @@ all 818 field EVTs x 7 languages), hardened by the adversarial review (see git l
                                            bytes are live code and must survive the round trip
     .func TAG                              a function of the current (non-raw) entry
     <cmdasm source lines>                  the function body (may be absent = zero-length func)
+
+THE VERSION-3 CONTAINER (Memoria v2026.11.09 reads it, Hades Workshop 0.52+ writes it; the layout,
+its sources and what was checked: ``studies/eb-container/PLAN.md``). ``.container 3 mode=M`` comes
+before ``.name`` and the first ``.entry``. ``mode=0`` is a whole script; any other mode is an APPEND
+file -- a patch the engine merges into the field's whole script -- which has no name block, so no
+``.name``. Every ``.entry`` line then also carries the three values each 17-byte row stores:
+
+    id=K        memoria_id (i32): 0-999 names an entry of the stock script, 1000+ one a mod added
+    link=P      the playable character the entry is (i32; negative = none)
+    append=A    bit 0: the row carries a body the merge takes; bit 1: the engine starts the entry
+
+and an ``EMPTY`` row may carry ``loc=``/``flags=``/``pad=`` (a row that only NAMES a base entry still
+stores them). Offsets count from the END of the entry table, bodies are placed in slot order from
+offset 0, and an ``EMPTY`` row's derived ``off`` is where the next body would go -- or 0 for a row
+of an append file whose ``append`` bit 0 is clear. That is what Hades Workshop's writer does; no file
+it wrote was available, so ``off=`` covers any that differ. The stock grammar is unchanged, except
+that ``.byte2 N`` no longer carries byte [2] as an opaque value: that byte is the container version,
+so ``.byte2 3`` and above (stock rows under a header that says otherwise) are refused.
 
 ``#`` starts a comment anywhere; a leading UTF-8 BOM is tolerated. Every slot index
 ``0..slots-1`` must appear exactly once (max index 254 — the header slot count is a u8).
@@ -60,7 +83,8 @@ import re
 from struct import error as struct_error
 
 from . import cmdasm, disasm, edit, exprasm
-from .model import ENTRY_SLOT_SIZE, EbScript, ENTRY_TABLE_OFF, pack_entry
+from .model import (APPEND_INCLUDE, ENTRY_SLOT_SIZE, ENTRY_TABLE_OFF, MEMORIA_SLOT_SIZE, NAME_BLOCK_LEN,
+                    VERSION_MEMORIA, VERSION_STOCK, EbScript, pack_entry, read_layout)
 from ..binutils import set_u16, u16
 from ..eventscan import INIT_OPS, PARTY_UIDS, armed_slot
 
@@ -69,6 +93,11 @@ NAME_LO = 4
 NAME_LEN = NAME_END - NAME_LO               # 124 bytes
 FORMAT_VERSION = 1
 MAX_SLOT = 254                              # slot count lives in a u8: 255 slots -> max index 254
+_STOCK = (VERSION_STOCK, 0)                 # (container version, mode) of a source with no .container
+_I32 = (-(1 << 31), (1 << 31) - 1)
+# the playable characters a version-3 row's link= names (Memoria.Data.CharacterId)
+_CHARACTERS = ("Zidane", "Vivi", "Garnet", "Steiner", "Freya", "Quina", "Eiko", "Amarant", "Cinna",
+               "Marcus", "Blank", "Beatrix")
 
 # error classes the per-function assembler can raise on hand-authored bodies; all are converted
 # to EbSrcError with entry/tag context (exprasm.AssembleError is a ValueError but NOT a
@@ -79,6 +108,10 @@ _BODY_ERRORS = (cmdasm.CmdAsmError, exprasm.AssembleError, ValueError, IndexErro
 
 class EbSrcError(ValueError):
     pass
+
+
+class _NotStock(Exception):
+    """The enrichment's own signal that a naming layer does not apply to this container."""
 
 
 # --------------------------------------------------------------------------- comment enrichment
@@ -153,7 +186,14 @@ class _Enrichment:
         self._lm = _lm
         self.degraded = ""
         try:
+            if not eb.layout.stock:
+                # the logic map (and the scanners under it) index the STOCK entry table by hand; it
+                # refuses this container by name, and that refusal is not a defect to report
+                raise _NotStock("the logic map reads the stock container only")
             self.lm = _lm.build_logic_map(data, entries=mes_entries, field_names=field_names)
+        except _NotStock as ex:
+            self.lm = _lm.LogicMap()
+            self.degraded = f"entry/routine labels are not derived for a version-3 container ({ex})"
         except Exception as ex:      # noqa: BLE001 -- keep the per-instruction half
             # A whole-file scan that fails on a malformed file. (The kit's past-end fpos no longer
             # trips it: the model ends every function at its entry's end.) The per-instruction pass
@@ -420,6 +460,35 @@ def _structured_funcs(data: bytes, e, ctx=None) -> "tuple[list[str] | None, str]
     return lines, ""
 
 
+def _container_comment(mode: int) -> str:
+    """What a ``.container 3`` line means, in one line (Memoria v2026.11.09's loader)."""
+    if mode == 0:
+        return ("Memoria container version 3, a whole script: each row stores its id, player link and "
+                "append bits; the engine ignores the append bits of a whole script")
+    return ("Memoria container version 3, an APPEND file: no name block; the engine merges it into the "
+            "field's whole script row by row -- it is not a script by itself")
+
+
+def _row_comment(mode: int, e) -> str:
+    """What one version-3 row's id / link / append values make the engine do with it
+    (``EventEngineUtils.SetupEventData``)."""
+    bits = []
+    stock_id = 0 <= e.memoria_id < 1000
+    if mode:
+        if e.included:
+            bits.append(f"replaces the whole script's entry with id {e.memoria_id} (a new entry if it has none)"
+                        if stock_id else "added as a new entry")
+            if e.autostart:
+                bits.append("started by the engine after Main_Init")
+        else:
+            bits.append(f"names the whole script's entry with id {e.memoria_id}; carries no body" if stock_id
+                        else "carries no body and names no stock entry: nothing in this file can reach it")
+    if e.player_link >= 0:
+        who = _CHARACTERS[e.player_link] if e.player_link < len(_CHARACTERS) else f"character {e.player_link}"
+        bits.append(f"playable character: {who}")
+    return "; ".join(bits)
+
+
 def write_source(data: bytes, *, title: str = "", enrich: bool = True, mes_entries=None,
                  field_names=None) -> str:
     """Decompile a whole ``.eb`` to ``.ebs`` source. ``title`` becomes a leading comment line.
@@ -432,9 +501,11 @@ def write_source(data: bytes, *, title: str = "", enrich: bool = True, mes_entri
     ``{field_id: friendly}`` map so a ``Field()`` warp can name its destination — both optional,
     both supplied by the CALLER (this module never touches the install)."""
     try:
-        eb = EbScript.from_bytes(data)
+        eb = EbScript.from_bytes(data, memoria=True)     # this reader knows both containers
     except (ValueError, IndexError, struct_error) as ex:
         raise EbSrcError(f"not a parseable .eb: {ex}") from ex
+    lay = eb.layout
+    v3 = not lay.stock
     ctx, note = _build_enrichment(data, eb, mes_entries, field_names) if enrich else (None, "")
     lines: list[str] = []
     if title:
@@ -442,35 +513,46 @@ def write_source(data: bytes, *, title: str = "", enrich: bool = True, mes_entri
     if ctx is not None or note:
         lines.append(f"# {_one_line(note or ctx.header_comment())}")
     lines.append(f".ebs {FORMAT_VERSION}")
-    if data[2] != 2:
-        lines.append(f".byte2 {data[2]}")
-    lines.append(f".name {data[NAME_LO:NAME_END].hex()}")
+    if v3:
+        lines.append(_annot(f".container {lay.version} mode={lay.mode}",
+                            _container_comment(lay.mode) if enrich else ""))
+    elif lay.version != VERSION_STOCK:                  # a fixture's 0 or 1: carried, and said out loud
+        lines.append(_annot(f".byte2 {lay.version}", lay.version_note() if enrich else ""))
+    if lay.name_off is not None:
+        lines.append(f".name {eb.name_block.hex()}")
 
     nonempty = [e for e in eb.entries if not e.empty]
-    if not nonempty:
+    if not nonempty and not v3:
         raise EbSrcError("this .eb has no non-empty entries -- nothing to decompile")
     # the assembler's placement cursor, replayed on the ACTUAL offs: an entry (or empty slot)
     # matching the derived value emits no off=; a deviating one gets an explicit override
-    pos = eb.entry_count * 8
+    pos = 0 if v3 else eb.entry_count * ENTRY_SLOT_SIZE
     for e in eb.entries:
-        slot = data[ENTRY_TABLE_OFF + e.index * 8: ENTRY_TABLE_OFF + (e.index + 1) * 8]
-        pad = int.from_bytes(slot[6:8], "little")
+        row = lay.slot_off(e.index) + lay.slot_size - ENTRY_SLOT_SIZE     # the stock 8 bytes of the row
+        pad = u16(data, row + 6)
+        ids = f" id={e.memoria_id} link={e.player_link} append={e.append_mode}" if v3 else ""
+        row_note = _row_comment(lay.mode, e) if (v3 and enrich) else ""
         if e.empty:
-            nxt = next((n for n in eb.entries[e.index + 1:] if not n.empty), None)
-            want = nxt.off if nxt is not None else nonempty[-1].off
             head = f".entry {e.index} EMPTY"
+            if v3:
+                want = 0 if (lay.mode and not e.included) else pos
+                head += "".join(f" {k}={v}" for k, v in (("loc", e.loc), ("flags", e.flags), ("pad", pad)) if v)
+            else:
+                nxt = next((n for n in eb.entries[e.index + 1:] if not n.empty), None)
+                want = nxt.off if nxt is not None else nonempty[-1].off
             if e.off != want:
                 head += f" off={e.off}"
-            lines.append(head)
+            lines.append(_annot(head + ids, row_note))
             continue
         head = f".entry {e.index} type={e.type} loc={e.loc} flags={e.flags}"
         if pad:
             head += f" pad={pad}"
         if e.off != pos:
             head += f" off={e.off}"
+        head += ids
         pos = max(pos, e.off + e.size)
         funcs, why = _structured_funcs(data, e, ctx)
-        comment = ctx.entry_comment(e.index) if ctx else ""
+        comment = "; ".join(c for c in (ctx.entry_comment(e.index) if ctx else "", row_note) if c)
         if funcs is None:                    # the escape hatch: entry blob verbatim, reason NAMED
             blob = data[e.abs_start:e.abs_end].hex()
             note = f"kept verbatim: {why}" + (f" -- {comment}" if comment else "")
@@ -481,7 +563,7 @@ def write_source(data: bytes, *, title: str = "", enrich: bool = True, mes_entri
 
     # bytes covered by NO entry span (blank-template overhang code, EOF slack) -> .gap records
     covered = bytearray(len(data))
-    covered[:ENTRY_TABLE_OFF + eb.entry_count * 8] = b"\x01" * (ENTRY_TABLE_OFF + eb.entry_count * 8)
+    covered[:lay.table_end] = b"\x01" * min(lay.table_end, len(data))
     for e in nonempty:
         covered[e.abs_start:e.abs_end] = b"\x01" * (e.abs_end - e.abs_start)
     i = 0
@@ -492,7 +574,7 @@ def write_source(data: bytes, *, title: str = "", enrich: bool = True, mes_entri
         j = i
         while j < len(data) and not covered[j]:
             j += 1
-        lines.append(_annot(f".gap off={i - ENTRY_TABLE_OFF} raw={data[i:j].hex()}",
+        lines.append(_annot(f".gap off={i - lay.body_base} raw={data[i:j].hex()}",
                             _GAP_NOTE if ctx else ""))
         i = j
     src = "\n".join(lines) + "\n"
@@ -518,7 +600,29 @@ def _int_attr(lineno: int, k: str, v: str) -> int:
         raise EbSrcError(f"line {lineno}: attribute {k}={v!r} is not an integer") from ex
 
 
-def _parse_entry_attrs(lineno: int, idx: int, tokens) -> dict:
+_ROW_IDS = ("id", "link", "append")         # what a version-3 row stores before the stock 8 bytes
+
+
+def _check_row_ids(lineno: int, idx: int, out: dict, v3: bool) -> None:
+    """A version-3 ``.entry`` line carries id= link= append=; a stock one carries none of them."""
+    have = [k for k in _ROW_IDS if k in out]
+    if not v3:
+        if have:
+            raise EbSrcError(f"line {lineno}: .entry {idx} has {have[0]}=, which only a version-3 container "
+                             f"stores (declare it with '.container 3 mode=M' before the first .entry)")
+        return
+    missing = [k for k in _ROW_IDS if k not in out]
+    if missing:
+        raise EbSrcError(f"line {lineno}: .entry {idx} of a version-3 container needs "
+                         f"{' '.join(k + '=' for k in missing)} (every row stores id, link and append)")
+    for k in ("id", "link"):
+        if not _I32[0] <= out[k] <= _I32[1]:
+            raise EbSrcError(f"line {lineno}: .entry {idx}: {k}={out[k]} out of i32 range")
+    if not 0 <= out["append"] <= 255:
+        raise EbSrcError(f"line {lineno}: .entry {idx}: append={out['append']} out of u8 range")
+
+
+def _parse_entry_attrs(lineno: int, idx: int, tokens, v3: bool = False) -> dict:
     """The key=value tail of a non-EMPTY .entry line -> {ints... , 'raw': bytes|None}."""
     out: dict = {"raw": None}
     seen: set = set()
@@ -534,10 +638,11 @@ def _parse_entry_attrs(lineno: int, idx: int, tokens) -> dict:
                 out["raw"] = bytes.fromhex(v)
             except ValueError as ex:
                 raise EbSrcError(f"line {lineno}: raw= is not valid hex") from ex
-        elif k in ("type", "loc", "flags", "pad", "off"):
+        elif k in ("type", "loc", "flags", "pad", "off") + _ROW_IDS:
             out[k] = _int_attr(lineno, k, v)
         else:
             raise EbSrcError(f"line {lineno}: unknown attribute {k!r}")
+    _check_row_ids(lineno, idx, out, v3)
     if out["raw"] is not None:
         if "type" in out:
             raise EbSrcError(f"line {lineno}: a raw= entry carries no type= "
@@ -550,11 +655,16 @@ def _parse_entry_attrs(lineno: int, idx: int, tokens) -> dict:
 
 
 def _parse(text: str):
-    """Parse ``.ebs`` text -> (byte2, name_bytes, entries): a dense list over slots 0..N-1 of
-    dicts — ``{'empty': True, 'off': int|None}`` or
-    ``{'empty': False, type/loc/flags/pad/off, 'raw': bytes|None, 'funcs': [(tag, [lines])]}``."""
+    """Parse ``.ebs`` text -> (container, name_bytes, entries, gaps). ``container`` is
+    ``(version, mode)`` -- ``(2, 0)`` for the stock layout; ``name_bytes`` is None for a version-3
+    append file. ``entries`` is a dense list over slots 0..N-1 of dicts —
+    ``{'empty': True, 'off': int|None}`` or
+    ``{'empty': False, type/loc/flags/pad/off, 'raw': bytes|None, 'funcs': [(tag, [lines])]}`` —
+    each with ``id``/``link``/``append`` (and, when EMPTY, any ``loc``/``flags``/``pad``) in a
+    version-3 source."""
     text = text.lstrip(chr(0xFEFF))     # tolerate a UTF-8 BOM from Windows editors
-    byte2 = 2
+    container = _STOCK
+    seen_container = False
     name: bytes | None = None
     seen_version = False
     entries: dict[int, dict] = {}
@@ -585,11 +695,41 @@ def _parse(text: str):
         if d == ".ebs":
             raise EbSrcError(f"line {lineno}: duplicate .ebs directive")
         if d == ".byte2":
+            # header byte [2] is the container VERSION. In the stock layout it is 2; a hand-built
+            # fixture may say 0 or 1 (model.Layout.version_note). Above 2 it is another layout.
             if len(tok) != 2:
                 raise EbSrcError(f"line {lineno}: .byte2 takes one integer")
-            byte2 = _int_attr(lineno, ".byte2", tok[1])
-            if not 0 <= byte2 <= 255:
-                raise EbSrcError(f"line {lineno}: .byte2 {byte2} out of u8 range")
+            b2 = _int_attr(lineno, ".byte2", tok[1])
+            if not 0 <= b2 <= VERSION_STOCK:
+                raise EbSrcError(
+                    f"line {lineno}: .byte2 {tok[1]}: header byte 2 is the container version, and a file in "
+                    f"the stock layout says {VERSION_STOCK} (every stock binary does) or less. Memoria's "
+                    f"version-3 container has a different header and 17-byte rows: declare it with "
+                    f"'.container 3 mode=M'")
+            if seen_container:
+                raise EbSrcError(f"line {lineno}: .byte2 in a source that declares its container")
+            container = (b2, 0)
+        elif d == ".container":
+            if seen_container:
+                raise EbSrcError(f"line {lineno}: duplicate .container")
+            if container != _STOCK:
+                raise EbSrcError(f"line {lineno}: .container in a source that says .byte2")
+            if entries or name is not None:
+                raise EbSrcError(f"line {lineno}: .container must come before .name and the first .entry")
+            mode = None
+            if len(tok) == 3 and tok[2].startswith("mode=") and tok[2][5:]:
+                mode = _int_attr(lineno, "mode", tok[2][5:])
+            if mode is None:
+                raise EbSrcError(f"line {lineno}: .container takes a version and mode=M "
+                                 f"('.container {VERSION_MEMORIA} mode=0')")
+            ver = _int_attr(lineno, ".container version", tok[1])
+            if ver != VERSION_MEMORIA:
+                raise EbSrcError(f"line {lineno}: .container {ver}: the only container this directive "
+                                 f"declares is version {VERSION_MEMORIA} (Memoria's); the stock layout, "
+                                 f"version {VERSION_STOCK}, is a source with no .container line")
+            if not 0 <= mode <= 255:
+                raise EbSrcError(f"line {lineno}: .container mode={mode} out of u8 range")
+            container, seen_container = (ver, mode), True
         elif d == ".name":
             if name is not None:
                 raise EbSrcError(f"line {lineno}: duplicate .name")
@@ -602,6 +742,9 @@ def _parse(text: str):
             if len(name) != NAME_LEN:
                 raise EbSrcError(f"line {lineno}: .name must be {NAME_LEN} bytes ({NAME_LEN * 2} hex chars), "
                                  f"got {len(name)}")
+            if container[1]:
+                raise EbSrcError(f"line {lineno}: a version-3 append file (.container mode={container[1]}) "
+                                 f"has no name block -- drop .name, or say mode=0 for a whole script")
         elif d == ".entry":
             if len(tok) < 3:
                 raise EbSrcError(f"line {lineno}: .entry needs an index and EMPTY or attributes")
@@ -611,22 +754,33 @@ def _parse(text: str):
                                  f"(the slot count is a u8, so {MAX_SLOT} is the highest index)")
             if idx in entries:
                 raise EbSrcError(f"line {lineno}: duplicate .entry {idx}")
+            v3 = container[0] == VERSION_MEMORIA
             if tok[2] == "EMPTY":
-                off = None
+                # a stock EMPTY slot is all zeros but its parked off; a version-3 row still stores
+                # its ids, and one that only names a base entry keeps that entry's loc/flags
+                allowed = ("off", "loc", "flags", "pad") + _ROW_IDS if v3 else ("off",)
+                got: dict = {}
                 for t in tok[3:]:
                     k, _, v = t.partition("=")
-                    if k != "off" or not v:
-                        raise EbSrcError(f"line {lineno}: .entry EMPTY takes only an off= override")
-                    if off is not None:
-                        raise EbSrcError(f"line {lineno}: duplicate attribute 'off'")
-                    off = _int_attr(lineno, "off", v)
-                entries[idx] = {"empty": True, "off": off}
+                    if k not in allowed or not v:
+                        raise EbSrcError(
+                            f"line {lineno}: .entry EMPTY takes only "
+                            + ("off= loc= flags= pad= id= link= append=" if v3 else "an off= override")
+                            + (f" ({k}= is what a version-3 container stores: declare it with "
+                               f"'.container 3 mode=M' before the first .entry)"
+                               if (k in _ROW_IDS and not v3) else ""))
+                    if k in got:
+                        raise EbSrcError(f"line {lineno}: duplicate attribute {k!r}")
+                    got[k] = _int_attr(lineno, k, v)
+                _check_row_ids(lineno, idx, got, v3)
+                entries[idx] = {"empty": True, "off": got.pop("off", None), **got}
                 cur, cur_func = None, None
             else:
-                attrs = _parse_entry_attrs(lineno, idx, tok[2:])
+                attrs = _parse_entry_attrs(lineno, idx, tok[2:], v3)
                 e = {"empty": False, "type": attrs.get("type"), "loc": attrs.get("loc", 0),
                      "flags": attrs.get("flags", 0), "pad": attrs.get("pad", 0),
-                     "off": attrs.get("off"), "raw": attrs["raw"], "funcs": []}
+                     "off": attrs.get("off"), "raw": attrs["raw"], "funcs": [],
+                     **{k: attrs[k] for k in _ROW_IDS if k in attrs}}
                 entries[idx] = e
                 if e["raw"] is not None:
                     cur, cur_func = None, None    # a raw entry has no .func blocks
@@ -664,7 +818,7 @@ def _parse(text: str):
 
     if not seen_version:
         raise EbSrcError("empty source (missing .ebs directive)")
-    if name is None:
+    if name is None and not container[1]:
         raise EbSrcError("missing .name directive")
     if not entries:
         raise EbSrcError("no .entry directives")
@@ -672,14 +826,15 @@ def _parse(text: str):
     missing = [i for i in range(slots) if i not in entries]
     if missing:
         raise EbSrcError(f"missing .entry for slot(s) {missing} (every slot 0..{slots - 1} must appear)")
-    return byte2, name, [entries[i] for i in range(slots)], gaps
+    return container, name, [entries[i] for i in range(slots)], gaps
 
 
 def assemble_source(text: str) -> bytes:
     """Assemble ``.ebs`` source -> the complete ``.eb`` bytes (the exact inverse of
     :func:`write_source`). Entry offs/sizes, func-table fpos, and empty-slot offs are derived
     per the census-proven layout rules; explicit ``off=`` / ``raw=`` overrides win where given."""
-    byte2, name, entries, gaps = _parse(text)
+    (version, mode), name, entries, gaps = _parse(text)
+    v3 = version == VERSION_MEMORIA
 
     # -- per-entry blobs --
     blobs: list[bytes | None] = []
@@ -709,39 +864,56 @@ def assemble_source(text: str) -> bytes:
         except ValueError as ex:
             raise EbSrcError(f"entry {idx}: {ex}") from ex
 
-    if all(b is None for b in blobs):
+    if all(b is None for b in blobs) and not v3:
         raise EbSrcError("a .eb needs at least one non-empty entry (the empty-slot off rule "
                          "is undefined with none)")
 
+    # -- the container: where the count, the name block and the table sit, and what an entry's off
+    #    counts from (model.Layout, derived here from the source instead of from bytes) --
+    slots = len(blobs)
+    if not v3:
+        count_at, name_at, table_off, slot_size = 3, NAME_LO, ENTRY_TABLE_OFF, ENTRY_SLOT_SIZE
+        body_base, table_span = ENTRY_TABLE_OFF, slots * ENTRY_SLOT_SIZE     # offs count from the table START
+    else:
+        count_at, name_at = 4, (5 if mode == 0 else None)
+        table_off, slot_size = (5 + NAME_BLOCK_LEN if mode == 0 else 5), MEMORIA_SLOT_SIZE
+        body_base, table_span = table_off + slots * MEMORIA_SLOT_SIZE, 0     # ... from the table END
+
     # -- placement: derived cursor in slot order; an explicit off= wins and the cursor tracks
     #    the furthest end, so out-of-order physical layouts (append_entry) are representable --
-    slots = len(blobs)
     offs: list[int | None] = [None] * slots
-    pos = slots * 8                                       # rel to ENTRY_TABLE_OFF
+    empty_offs: list[int | None] = [None] * slots
+    pos = table_span                                      # rel to body_base
     for i, b in enumerate(blobs):
         if b is None:
+            if v3:      # Hades Workshop's writer: the running cursor, or 0 for a row an append file leaves out
+                explicit = entries[i]["off"]
+                derived = 0 if (mode and not entries[i]["append"] & APPEND_INCLUDE) else pos
+                empty_offs[i] = explicit if explicit is not None else derived
+                if not 0 <= empty_offs[i] <= 0xFFFF:
+                    raise EbSrcError(f"entry {i}: empty-slot off {empty_offs[i]} out of u16 range")
             continue
         off = entries[i]["off"]
         offs[i] = off if off is not None else pos
         if not 0 <= offs[i] <= 0xFFFF:
             raise EbSrcError(f"entry {i}: off {offs[i]} out of the u16 offset space")
-        if offs[i] < slots * 8:
+        if offs[i] < table_span:
             raise EbSrcError(f"entry {i}: off {offs[i]} overlaps the entry table")
         pos = max(pos, offs[i] + len(b))
-    nonempty = [i for i, b in enumerate(blobs) if b is not None]
-    last_off = offs[nonempty[-1]]
-    empty_offs: list[int | None] = [None] * slots
-    for i in range(slots):
-        if offs[i] is not None:
-            continue
-        explicit = entries[i]["off"]
-        if explicit is not None:
-            empty_offs[i] = explicit
-        else:
-            nxt = next((offs[j] for j in range(i + 1, slots) if offs[j] is not None), None)
-            empty_offs[i] = nxt if nxt is not None else last_off
-        if not 0 <= empty_offs[i] <= 0xFFFF:
-            raise EbSrcError(f"entry {i}: empty-slot off {empty_offs[i]} out of u16 range")
+    if not v3:          # the stock rule looks AHEAD: an empty slot parks at the next body, a trailing one at the last
+        nonempty = [i for i, b in enumerate(blobs) if b is not None]
+        last_off = offs[nonempty[-1]]
+        for i in range(slots):
+            if offs[i] is not None:
+                continue
+            explicit = entries[i]["off"]
+            if explicit is not None:
+                empty_offs[i] = explicit
+            else:
+                nxt = next((offs[j] for j in range(i + 1, slots) if offs[j] is not None), None)
+                empty_offs[i] = nxt if nxt is not None else last_off
+            if not 0 <= empty_offs[i] <= 0xFFFF:
+                raise EbSrcError(f"entry {i}: empty-slot off {empty_offs[i]} out of u16 range")
 
     # -- header + name + table + bodies (placed at their offs; derived layouts are contiguous) --
     # A .gap pins an ABSOLUTE position. If a body's length changed, the re-derived layout can
@@ -750,7 +922,7 @@ def assemble_source(text: str) -> bytes:
     # layout cannot be re-derived around its pins.
     spans = [(i, offs[i], offs[i] + len(b)) for i, b in enumerate(blobs) if b is not None]
     for g_off, g_raw in gaps:
-        if g_off < slots * 8:
+        if g_off < table_span:
             raise EbSrcError(f".gap off={g_off} overlaps the entry table")
         g_end = g_off + len(g_raw)
         clash = next((i for i, lo, hi in spans if g_off < hi and lo < g_end), None)
@@ -761,12 +933,15 @@ def assemble_source(text: str) -> bytes:
                 f"cannot re-derive around it. Keep the edit length-preserving (eb-asm --against), "
                 f"or deliberately remove the .gap/off= records and re-derive the layout")
         pos = max(pos, g_end)
-    total = ENTRY_TABLE_OFF + max(pos, slots * 8)
+    total = body_base + max(pos, table_span)
     out = bytearray(total)
     out[0:2] = b"EV"
-    out[2] = byte2
-    out[3] = slots
-    out[NAME_LO:NAME_END] = name
+    out[2] = version
+    if v3:
+        out[3] = mode
+    out[count_at] = slots
+    if name_at is not None:
+        out[name_at:name_at + NAME_LEN] = name
     for i, b in enumerate(blobs):
         e = entries[i]
         off = offs[i] if b is not None else empty_offs[i]
@@ -778,16 +953,21 @@ def assemble_source(text: str) -> bytes:
             hi = 0xFFFF if nm in ("size", "pad") else 0xFF
             if not 0 <= v <= hi:
                 raise EbSrcError(f"entry {i}: {nm} {v} out of range")
-        base = ENTRY_TABLE_OFF + i * 8
+        base = table_off + i * slot_size
+        if v3:                                            # the 9 bytes a version-3 row adds, then the stock 8
+            out[base:base + 4] = e["id"].to_bytes(4, "little", signed=True)
+            out[base + 4:base + 8] = e["link"].to_bytes(4, "little", signed=True)
+            out[base + 8] = e["append"]
+            base += MEMORIA_SLOT_SIZE - ENTRY_SLOT_SIZE
         out[base:base + 2] = off.to_bytes(2, "little")
         out[base + 2:base + 4] = sz.to_bytes(2, "little")
         out[base + 4] = loc
         out[base + 5] = flags
         out[base + 6:base + 8] = pad.to_bytes(2, "little")
         if b is not None:
-            out[ENTRY_TABLE_OFF + off: ENTRY_TABLE_OFF + off + len(b)] = b
+            out[body_base + off: body_base + off + len(b)] = b
     for g_off, g_raw in gaps:
-        out[ENTRY_TABLE_OFF + g_off: ENTRY_TABLE_OFF + g_off + len(g_raw)] = g_raw
+        out[body_base + g_off: body_base + g_off + len(g_raw)] = g_raw
     return bytes(out)
 
 
@@ -815,16 +995,17 @@ def _entry_kind(e: dict) -> str:
 def _require_same_envelope(src, donor) -> None:
     """Refuse unless the edited source describes EXACTLY the donor's envelope: same slot count, same
     per-slot shape and metadata, same func tags in the same order, byte-identical ``raw=``/``.gap``
-    carriers, same ``.name``/``.byte2``. Anything else is a STRUCTURAL edit, which by definition
+    carriers, same ``.name`` and container. Anything else is a STRUCTURAL edit, which by definition
     moves bytes the splice path promises not to touch — and which the full assembler handles fine.
 
     ``off`` is compared as the writer EMITS it (``None`` = derived): an off= override is the writer's
     record that this file deviates from the derived layout, so source and donor must agree on both
     the presence and the value, or the two sides are describing different layouts."""
-    s_b2, s_name, s_entries, s_gaps = src
-    d_b2, d_name, d_entries, d_gaps = donor
-    if s_b2 != d_b2:
-        raise EbSrcError(f".byte2 is {s_b2} here and {d_b2} in the donor {_STRUCTURAL_TAIL}")
+    s_c, s_name, s_entries, s_gaps = src
+    d_c, d_name, d_entries, d_gaps = donor
+    if s_c != d_c:
+        raise EbSrcError(f"the container is version {s_c[0]} mode {s_c[1]} here and version {d_c[0]} mode "
+                         f"{d_c[1]} in the donor {_STRUCTURAL_TAIL}")
     if s_name != d_name:
         raise EbSrcError(f".name differs from the donor's (the 124-byte name block is a verbatim "
                          f"carrier) {_STRUCTURAL_TAIL}")
@@ -935,6 +1116,15 @@ def assemble_against(text: str, donor: bytes) -> "tuple[bytes, list[str]]":
     instead, which relayouts it canonically. With no edits at all the result is the donor byte for
     byte, and (3) then also proves :func:`assemble_source` reproduces the donor."""
     donor = bytes(donor)
+    try:
+        lay = read_layout(donor)
+    except ValueError:
+        lay = None                                          # not an .eb at all: write_source says so below
+    if lay is not None and not lay.stock:
+        # the splice is edit.replace_function_body, which indexes the STOCK entry table by hand
+        raise EbSrcError(f"the --against donor is in {lay.describe()}. --against splices with the "
+                         f"stock-layout editor and cannot touch it; assemble the whole file instead "
+                         f"(drop --against)")
     try:
         donor_src = write_source(donor, enrich=False)      # self-verifying
     except EbSrcError as ex:

@@ -318,12 +318,20 @@ state.
   the read is still pure, so `exprsem.IMPURE_SYSVARS` stands. The `VariableSource`, `VariableType` and `op_binary`
   enums are identical between the bases.
 - **Found on the way, NOT done (each is its own piece of work):**
-  - **A new `.eb` container version.** Header byte 2 is a format version (stock is 2). Above 2, a `mode` byte follows,
-    a file with a non-zero mode has no 124-byte name block, each entry row starts with `memoria_id` (int32), the
-    player link (int32) and `append_mode` (byte), and entry offsets count from the end of the table. Several script
-    files for one field are merged entry by entry (`EventEngineUtils.SetupEventData`). The kit's `EbScript` and
-    `eb-src` keep that byte as an opaque value and assume the stock layout, so they cannot read such a file. The kit
-    writes the stock format, which the engine still reads.
+  - ~~**A new `.eb` container version.**~~ **Done 2026-12-03, offline: `studies/eb-container/PLAN.md`.** Header
+    byte 2 is a format version (stock is 2, in all 9753 stock binaries and every loose script on this machine).
+    Version 3: a `mode` byte follows, a file with a non-zero mode (an append file) has no 124-byte name block, each
+    entry row starts with `memoria_id` (int32), the player link (int32) and `append_mode` (byte), and entry offsets
+    count from the end of the table. Several script files for one field are merged entry by entry
+    (`EventEngineUtils.SetupEventData`). Hades Workshop 0.52+ writes it. The kit used to keep that byte as an
+    opaque value: a whole version-3 script parsed as a stock file with 0 entries and the editors wrote into it
+    without an error. Now `EbScript` and every editor refuse such a file by name, and `eb-src` / `eb-asm` /
+    `disasm` read it and round-trip it byte for byte. The reading is held to the engine's own compiled loader
+    (`studies/eb-container/engine_oracle.py`, 24 of 24 cases); no file in the layout was found, and none was
+    loaded by a game. One more thing that check showed: a stock-layout file whose byte 2 is 0 or 1 (no real file,
+    but about thirty test modules' hand-built fixtures) is NOT loaded by this engine, which reads the stock rows
+    only when the byte is exactly 2. The kit still reads those fixtures, and `eb-src` says so on the line.
+    The kit writes the stock format, which the engine still reads.
   - **Three more Memoria variables:** `TOTAL_BATTLE_COUNT` (11), `TOTAL_ESCAPE_COUNT` (12), `CURRENT_LANGUAGE` (13),
     read as `Null.SBit[n]` like the other eleven. The kit prints them as numbers, as it always has.
   - **The completion journal's "no script can read this" list is out of date on this base.** `journal.py` marks the
@@ -437,8 +445,9 @@ Still to do, in order:
    machine and a real network. Upstream's own changes (sound, pacing, menus, summons, movies) are what no bench
    looked at.
 3. ~~Teach the kit the new opcodes and expression functions~~ done 2026-12-03, offline (see "The script
-   additions" above; no script using them has run in a game). Still open here: the release notes' other format
-   changes (gap 8), and the new `.eb` container version that work found.
+   additions" above; no script using them has run in a game). ~~The new `.eb` container version that work
+   found~~ done 2026-12-03, offline (`studies/eb-container/PLAN.md`; no file in that layout has been loaded by
+   a game). Still open here: the release notes' other format changes (gap 8).
 4. A new engine bundle and a release (confirm-first, separate): the published bundle is still the old base's, and
    a bundle cut from this install only fits a Memoria v2026.11.09 game.
 

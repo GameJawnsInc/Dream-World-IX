@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the script tools tell Memoria's second `.eb` container apart, and read it
+- Memoria v2026.11.09 reads event scripts in a second container layout (header byte 2 = 3), which Hades
+  Workshop 0.52 and later writes: 17-byte entry rows that also store an id, a player link and "append" bits,
+  offsets counted from the end of the table, and "append files" that patch a field's script entry by entry.
+  The kit used to take such a file for a stock one: a whole script read as having no entries, and the editors
+  wrote into it without an error.
+- The script reader the other tools are built on, every script editor, the logic map and `lint-eb` now
+  **refuse** such a file by name instead of misreading it.
+- `eb-src`, `eb-asm` and `disasm` **read** it. `eb-src` writes it as `.container 3 mode=M` with `id=`
+  `link=` `append=` on each entry and says what the engine does with each row; `eb-asm` assembles that
+  source back to the same bytes. `eb-asm --against` does not take such a donor.
+- `eb-src` no longer carries header byte 2 as an opaque `.byte2 N`: it is the container version, and every
+  stock script says 2. `.byte2 3` and above are refused; 0 and 1 (hand-built test fixtures) still pass through,
+  with a note that the new engine would not load such a file.
+- Checked offline only. No file in this layout was available, so the reading is held to the engine's own
+  loader code, run outside the game. No such file has been loaded by the game. The kit still writes the stock
+  layout.
+
 ### Added — the script tools read Memoria v2026.11.09's new opcodes and functions
 - `disasm`, `eb-src` / `eb-asm`, `lint-eb` and the battle-AI view now know the four script opcodes that release
   added: `SetDefaultFieldLight` (`0x11F`), `SetWalkpathLight` (`0x120`), `SetModelLight` (`0x121`) and

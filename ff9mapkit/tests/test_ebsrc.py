@@ -119,10 +119,20 @@ def test_canonical_emission_pins_grammar():
     src = write_source(_demo_eb())
     assert "pad=" not in src                              # all pads are 0 -> omitted
     assert "off=" not in src                              # fully canonical layout -> derived
-    assert ".byte2" not in src                            # byte2 == 2 -> omitted
+    assert ".byte2" not in src and ".container" not in src   # the stock container (byte [2] = 2) is unsaid
     assert "raw=" not in src                              # all entries structured
-    meta = write_source(_demo_eb(byte2=7, slot_meta={2: (3, 1, 9)}))
-    assert ".byte2 7" in meta and "pad=9" in meta and meta.count("pad=") == 1
+    meta = write_source(_demo_eb(slot_meta={2: (3, 1, 9)}))
+    assert "pad=9" in meta and meta.count("pad=") == 1
+
+
+@pytest.mark.parametrize("byte2", [7, 9])
+def test_byte2_is_the_container_version_not_an_opaque_value(byte2):
+    """These two values used to round-trip as `.byte2 N`, on the reading that byte [2] was an unknown.
+    It is the container version (Memoria's EventEngineUtils; every stock binary says 2), so a
+    stock-layout file that says anything else is one no engine reads: refused, by name. The
+    version-3 container itself is tests/test_eb_container.py."""
+    with pytest.raises(EbSrcError, match=f"header byte 2 is {byte2}"):
+        write_source(_demo_eb(byte2=byte2))
 
 
 def test_hand_authored_source_fixpoint():
@@ -145,7 +155,7 @@ def test_hand_authored_source_fixpoint():
 
 
 def test_parse_matches_model_view():
-    data = _demo_eb(name=b"NM", byte2=7, slot_meta={2: (3, 1, 9)})
+    data = _demo_eb(name=b"NM", slot_meta={2: (3, 1, 9)})
     src = write_source(data)
     assert ".entry 2 type=2 loc=3 flags=1 pad=9" in src
     assert src.count(".entry") == 5 and src.count("EMPTY") == 3
@@ -701,7 +711,7 @@ def test_cli_eb_asm_verify_mismatch_exits_1(tmp_path, capsys):
     src_path = tmp_path / "demo.ebs"
     _cmd_eb_src(_ns(target=str(eb_path), lang="us", out=str(src_path), verify_all=False))
     other = tmp_path / "other.eb"
-    other.write_bytes(_demo_eb(byte2=9))
+    other.write_bytes(_demo_eb(name=b"another room"))
     assert _cmd_eb_asm(_ns(src=str(src_path), out=str(tmp_path / "o.eb"),
                            verify_against=str(other))) == 1
     assert "MISMATCH" in capsys.readouterr().err
@@ -1097,8 +1107,7 @@ def _rename_block(src: str) -> str:
     (lambda s: s.replace(".entry 1 EMPTY", ".entry 1 EMPTY off=999"), "off="),
     (lambda s: s + ".entry 4 EMPTY\n", "slot count"),
     (_rename_block, r"\.name differs"),
-    (lambda s: s.replace(".ebs 1", ".ebs 1\n.byte2 7"), r"\.byte2"),
-])
+])      # (a source in another CONTAINER than its donor: tests/test_eb_container.py)
 def test_against_refuses_a_structural_change(mutate, msg):
     """Each of these assembles FINE through the full assembler — it is only the SPLICE that cannot
     honour them, because it promises to touch nothing but function bodies. So each must refuse by

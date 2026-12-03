@@ -21,6 +21,12 @@
 > **KIT-built/edited fields round-trip too (133/133 deployed custom .eb)**, the cmdasm
 > expression-on-flagless-opcode silent-corruption hole is a hard error, the gate refuses a
 > partial corpus, and every failure path is a clean EbSrcError/exit-2.
+>
+> **2026-12-03, a second container.** Memoria v2026.11.09 reads a version-3 `.eb` layout that Hades
+> Workshop 0.52+ writes. The grammar gained `.container 3 mode=M` and, on its entry lines, `id=` `link=`
+> `append=`; such a file round-trips byte for byte. Header byte [2] is the container version, not an
+> opaque value: `.byte2` survives only for a stock-layout fixture that says 0 or 1. The stock grammar and
+> the 9753 gate are otherwise untouched → [`../eb-container/PLAN.md`](../eb-container/PLAN.md).
 
 **Goal:** decompile any of FF9's 818 real field event binaries (`.eb`, × 7 languages) to a
 *readable, re-compilable source file* that round-trips **byte-exact**, proven by a standing

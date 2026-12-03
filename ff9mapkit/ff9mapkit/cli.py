@@ -361,16 +361,25 @@ def _cmd_newgame(args: argparse.Namespace) -> int:
 def _cmd_disasm(args: argparse.Namespace) -> int:
     from .eb import EbScript
 
-    eb = EbScript.from_file(args.file)
+    eb = EbScript.from_file(args.file, memoria=True)      # a pure reader: it walks Entry/Func offsets only
     print(f"=== {args.file}  size={len(eb.data)} entries={eb.entry_count} ===")
+    v3 = not eb.layout.stock
+    if eb.layout.version_note():        # a stock-layout fixture whose byte 2 is not 2
+        print(f"NOTE: {eb.layout.version_note()}")
+    if v3:      # Memoria's second container: say so, and print what each 17-byte row stores
+        print(f"container version {eb.version}, "
+              + ("a whole script" if not eb.is_append_file else
+                 f"an append file (mode {eb.mode}): a patch the engine merges into the field's whole "
+                 f"script, not a script by itself"))
     for e in eb.entries:
+        ids = f" id={e.memoria_id} link={e.player_link} append={e.append_mode}" if v3 else ""
         if e.empty:
             if args.all:
-                print(f"\nENTRY {e.index}: (empty, off={e.off})")
+                print(f"\nENTRY {e.index}: (empty, off={e.off}{ids})")
             continue
         if args.entry is not None and e.index != args.entry:
             continue
-        print(f"\nENTRY {e.index}: off={e.off} sz={e.size} type={e.type} "
+        print(f"\nENTRY {e.index}: off={e.off} sz={e.size} type={e.type}{ids} "
               f"funcs={[f.tag for f in e.funcs]}  [{e.abs_start}..{e.abs_end}]")
         for f in e.funcs:
             print(f"  --- func{f.index} tag={f.tag} [{f.abs_start}..{f.abs_end}]")
@@ -9741,7 +9750,9 @@ def build_parser() -> argparse.ArgumentParser:
     esr = sub.add_parser("eb-src", help="decompile a field .eb to re-assemblable .ebs source "
                                         "(byte-exact round trip, self-verified)")
     esr.add_argument("target", nargs="?", help="a field id/name (extracted from the install) or a "
-                                               ".eb/.eb.bytes path")
+                                               ".eb/.eb.bytes path. A file in Memoria's version-3 "
+                                               "container (a Hades Workshop 0.52+ export, whole or "
+                                               "append) is read too, as '.container 3 mode=M'")
     esr.add_argument("--lang", default="us", help="language when extracting by field id/name "
                                                   "(us uk jp fr gr it es; default us). Bytecode "
                                                   "DIFFERS across languages for 71%% of fields")
