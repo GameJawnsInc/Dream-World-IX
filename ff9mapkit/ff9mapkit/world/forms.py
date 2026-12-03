@@ -198,6 +198,17 @@ def condition_scenario(condition) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def describe_condition(condition) -> str:
+    """A condition in words, for a sentence that ends "once ...": "story flag 8712 is set", "the story reaches
+    ScenarioCounter 6000", or the expression itself "holds"."""
+    flag, scen = condition_flag(condition), condition_scenario(condition)
+    if flag is not None:
+        return f"story flag {flag} is set"
+    if scen is not None:
+        return f"the story reaches ScenarioCounter {scen}"
+    return f"{str(condition).strip()} holds"
+
+
 def dormant(place: str, disc_tag: int) -> bool:
     """True when ``place`` never switches by default in override namespace ``Disc{disc_tag}``: a disc-gated place on
     disc 4, or any place on a Path D namespace (not 1 or 4) in its default BLANK mode."""

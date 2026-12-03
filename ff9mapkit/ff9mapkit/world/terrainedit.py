@@ -110,9 +110,11 @@ def ghost(at, *, op: str, radius: float, amount: float = 2.0, falloff: str = "sm
 
 def command(mod_folder, at, *, op: str, radius: float = 12.0, amount: float = 2.0, height=None,
             falloff: str = "smooth", disc: int = 1, skip_mirror: bool = False, dry_run: bool = True,
-            report=None) -> list:
+            report=None, when=None) -> list:
     """The ``world-terrain`` argv (after ``python -m ff9mapkit``): the centre on the editor's grid, the radius and
-    the amount always given (they are the edit), the falloff only off its default. A flatten names its height."""
+    the amount always given (they are the edit), the falloff only off its default. A flatten names its height.
+    ``when`` (the story card, rung C28) makes it a story stamp: ``--form 2 --when <condition>``, the ground the
+    cells it reaches switch to once the condition holds."""
     if op not in OPS:
         raise ValueError(f"a reshape raises, lowers or flattens, not {op!r}")
     argv = ["world-terrain", "--mod-folder", str(mod_folder),
@@ -126,6 +128,9 @@ def command(mod_folder, at, *, op: str, radius: float = 12.0, amount: float = 2.
         argv += [f"--{op}", fmt_num(abs(amount), 0.1)]
     if falloff != DEFAULTS["falloff"]:
         argv += ["--falloff", falloff]
+    if when is not None:
+        from .forms import check_condition
+        argv += ["--form", "2", "--when", check_condition(when)]
     if disc != 1:
         argv += ["--disc", str(int(disc))]
     if skip_mirror:

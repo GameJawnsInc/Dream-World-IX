@@ -440,8 +440,9 @@ class CarryTool(QWidget):
         brow.addWidget(self.revert_btn)
         self.show_btn = QPushButton("Show in game")
         self.show_btn.setProperty("role", "quiet")
-        self.show_btn.setToolTip("Make the running game re-read the world map (a quick trip through a bench field "
-                                 "and back) and put the party at the edit. The game must be on the world map, on foot.")
+        self.show_btn.setToolTip("Make the running game re-read the world map where it stands (the ~ menu's own "
+                                 "world reload, the custom engine's patch s170) and put the party at the edit. The "
+                                 "game must be on the world map, on foot.")
         self.show_btn.clicked.connect(self._show_in_game)
         brow.addWidget(self.show_btn)
         card.addLayout(brow)

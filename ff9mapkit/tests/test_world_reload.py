@@ -174,3 +174,27 @@ def test_the_tool_refuses_off_the_world_map_before_sending_anything(game):
         with pytest.raises(RuntimeError, match="not on the world map"):
             WR.reload_and_teleport(g, 1136.0, -380.0)
     assert fake.world_reloads == 0
+
+
+def test_the_tool_sets_a_story_flag_before_it_reloads(game):
+    """The story card's Show after (rung C28): the engine decides each story block's form once per world load, so the
+    flag must be set BEFORE the reload or the reload shows nothing new."""
+    fake = FakeGame(game)
+    order = []
+    with session(game, fake) as g:
+        on_world(g, fake)
+        orig = fake._execute
+
+        def execute(step):
+            order.append(step[0].lower())
+            return orig(step)
+        fake._execute = execute
+        out = WR.reload_and_teleport(g, 1136.0, -380.0, flag=(8712, True))
+    assert fake.flags.get(8712) is True and out["flag"] == [8712, 1]
+    assert order.index("flag") < order.index("worldreload")
+
+
+def test_the_tool_s_command_line_refuses_a_bad_flag(capsys):
+    for argv in (["1", "2", "--flag", "8712"], ["1", "2", "--flag", "8712", "on"], ["1", "--flag", "8712", "1"]):
+        assert WR.main(argv) == 2
+    assert "--flag 8712 1" in capsys.readouterr().out          # the usage names the story card's form

@@ -5158,6 +5158,11 @@ def _terrain_report_json(args, at, *, summary=None, refused=None, nothing=False)
                            "stacked_on": len(summary.get("stacked_on") or ()),
                            "skipped_sea": len(summary.get("skipped_sea") or ()),
                            "entrances": summary.get("entrances")})
+        if summary.get("when") is not None:      # story terrain (--when): what switches, and whether disc 4 did too
+            mirror = summary.get("mirror") or {}
+            replay = mirror.get("replay") if isinstance(mirror, dict) else None
+            out["report"].update(when=summary["when"], arms=summary.get("arms") or [],
+                                 disc4=None if replay is None else ("refused" not in replay))
         if nothing:
             out["refused"] = {"gate": "ground", "detail": "", "where": [],
                               "message": "nothing moved: the disc holds no corner of the ground (a reshape moves "
