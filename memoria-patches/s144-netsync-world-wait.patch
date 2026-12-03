@@ -2973,10 +2973,10 @@ index a69e556..5b677f7 100644
                  return;
              }
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 100e646..51ac5b7 100644
+index d75846f..cef860c 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -959,6 +959,12 @@ public partial class EventEngine
+@@ -940,6 +940,12 @@ public partial class EventEngine
                  this.getv1(); // arg1: rush type (unknown)
                  this._ff9.btlSubMapNo = -1;
                  Int32 btlId = this.getv2(); // arg2: gathered battle and Steiner's state (highest bit) informations
@@ -2989,7 +2989,7 @@ index 100e646..51ac5b7 100644
                  // CO-OP SPECTATOR-FIELD: a FOLLOWING guest runs its own copy of the HOST's mirrored script, so a
                  // scripted battle would boot a LOCAL fight the host is not in -- and its result screen writes the
                  // guest's real gil + item drops. The guest spectates the host's battle over the wire instead
-@@ -981,6 +987,8 @@ public partial class EventEngine
+@@ -962,6 +968,8 @@ public partial class EventEngine
                  this.getv1(); // arg1: rush type (unknown)
                  this._ff9.btlSubMapNo = (SByte)this.getv1(); // arg2: group -- the read is fused to the write; it must run (gArgUsed)
                  Int32 btlId = this.getv2(); // arg3: gathered battle and Steiner's state (highest bit) informations
@@ -2998,7 +2998,7 @@ index 100e646..51ac5b7 100644
                  if (Memoria.Netsync.NetSyncClient.IsMirroringStory)
                      return 0; // see ENCOUNT above [ff9mapkit netsync spectator-field]
                  this._ff9.steiner_state = (Byte)(btlId >> 15 & 1);
-@@ -1026,7 +1034,10 @@ public partial class EventEngine
+@@ -1007,7 +1015,10 @@ public partial class EventEngine
                  // only decidably field->field funnel (WMAPJUMP shares SetNextMap but is world-map exit).
                  // Announce the destination so a FOLLOWING guest warps in PARALLEL. No-op unless role==host
                  // + socket (a guest short-circuits; ENDING is excluded inside) -- vanilla + guest untouched.
@@ -3008,9 +3008,9 @@ index 100e646..51ac5b7 100644
 +                // following guest (on a field or on the world map) enters the right one first time. The jump itself is untouched.
 +                Memoria.Netsync.NetSyncClient.EmitFieldIntentIfHost(this.gMode == 3 ? Memoria.DataPatchers.ForkSiblingField(mapJumpDest) : mapJumpDest);   // [ff9mapkit netsync s144]
                  this.SetNextMap(mapJumpDest);
-                 return 4;
+                 return EventEngine.FLOW_STATE_JUMP_FIELD;
              }
-@@ -2362,7 +2373,7 @@ public partial class EventEngine
+@@ -2347,7 +2358,7 @@ public partial class EventEngine
                  // in-opcode precedent for exactly that shape.
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                  {
@@ -3019,7 +3019,7 @@ index 100e646..51ac5b7 100644
                      return 0;
                  }
                  if (Configuration.Hacks.DisableNameChoice && menuId == 1)
-@@ -2391,7 +2402,7 @@ public partial class EventEngine
+@@ -2376,7 +2387,7 @@ public partial class EventEngine
                  // first (gArgUsed trap), then return 0 continues the script inline. SpectatorField is false on vanilla.
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                  {
@@ -3028,7 +3028,7 @@ index 100e646..51ac5b7 100644
                      return 0;
                  }
                  foreach (PLAYER p in FF9StateSystem.Common.FF9.PlayerList)
-@@ -2501,7 +2512,13 @@ public partial class EventEngine
+@@ -2484,7 +2495,13 @@ public partial class EventEngine
              // WorldMap
              case EBin.event_code_binary.WMAPJUMP: // 0xB6, "WorldMap", "Change the scene to a world map"
              {
@@ -3040,7 +3040,7 @@ index 100e646..51ac5b7 100644
 +                if (Memoria.Netsync.NetSyncField.SpectatorField)
 +                    Memoria.Netsync.NetSyncClient.NoteGuestWorldJump(this.gMode, worldMapDest);
 +                this.SetNextMap(worldMapDest);
-                 return 5;
+                 return EventEngine.FLOW_STATE_JUMP_WORLD_MAP;
              }
              case EBin.event_code_binary.EYE: // 0xB7, "0xB7", "Unknown World Map Opcode (EYE)."
 diff --git a/Assembly-CSharp/Global/Event/EventCollision.cs b/Assembly-CSharp/Global/Event/EventCollision.cs
@@ -3109,7 +3109,7 @@ index 426af70..ec32277 100644
                      this.currentState = WorldHUD.State.FullMap;
                      PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(false, delegate
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
-index 674b853..ac536e6 100644
+index 0d5dd61..5ac4621 100644
 --- a/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 +++ b/Assembly-CSharp/Global/WM/WMScriptDirector.cs
 @@ -65,6 +65,11 @@ public class WMScriptDirector : HonoBehavior
@@ -3127,7 +3127,7 @@ index 674b853..ac536e6 100644
 @@ -147,7 +152,15 @@ public class WMScriptDirector : HonoBehavior
              else
              {
-                 flag = true;
+                 validateBattle = true;
 -                switch (ff9.w_frameMainRoutine())
 +                // [ff9mapkit netsync s144] the harness's WORLD BATTLE verb (Ff9mkDebugMenu.StartWorldBattle) rides the native world
 +                // encounter start: its one-shot turns a quiet tick's 0 into 3 HERE, so case 3 below runs exactly as for a real
@@ -3139,5 +3139,5 @@ index 674b853..ac536e6 100644
 +                    frameResult = 3;
 +                switch (frameResult)
                  {
-                     case 3:
+                     case EventEngine.FLOW_STATE_JUMP_BATTLE:
                          this.FF9WorldMap.nextMode = 2;

@@ -34,13 +34,13 @@ PLUGIN_ARCHES = ("x64", "x86")
 # Memoria stamps no commit hash into its DLLs (Assembly-CSharp is AssemblyVersion("1.1.*") -> a
 # build-DATE-derived FileVersion; Memoria.Prime is hardcoded 1.0.0.0), so we can't read the user's
 # commit -- but Assembly-CSharp's FileVersion DOES tell our patched build apart from a stock one.
-BASE_COMMIT = "6b8bb2d5"
+BASE_COMMIT = "c716e1fa"          # Memoria v2026.11.09 + its hotfix (memoria-patches/BASE_COMMIT)
 
 # The calendar date of BASE_COMMIT. Memoria's Assembly-CSharp is AssemblyVersion("1.1.*"), and .NET
 # wildcard versioning fills the BUILD field with days-since-2000-01-01 -- so a DLL's FileVersion IS its
 # compile date, decodable with arithmetic alone (this is the same number Memoria.log prints as
-# "[Initialization] Memoria version: YYYY-MM-DD"). BASE_COMMIT was the main commit nearest this date.
-BASE_COMMIT_DATE = date(2025, 7, 13)
+# "[Initialization] Memoria version: YYYY-MM-DD"). For a tagged base this is the release's own date.
+BASE_COMMIT_DATE = date(2026, 11, 9)
 
 # How far an installed engine's compile date may drift from BASE_COMMIT_DATE before we mention that the
 # prebuilt bundle may not be a clean match. Rough, advisory: the bundle replaces the 3 MANAGED DLLs and

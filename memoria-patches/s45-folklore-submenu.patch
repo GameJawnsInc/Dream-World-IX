@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index c7fe3628..8c1ce87a 100644
+index c023bd6..f42af95 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1107,6 +1107,7 @@
+@@ -1114,6 +1114,7 @@
      <Compile Include="Global\UI\UITweener.cs" />
      <Compile Include="Global\UI\UIViewport.cs" />
      <Compile Include="Global\UI\UIWidget\UIWidget.cs" />
@@ -10,16 +10,6 @@ index c7fe3628..8c1ce87a 100644
      <Compile Include="Global\UI\UIWidget\UIWidgetContainer.cs" />
      <Compile Include="Global\UI\UIWrapContent.cs" />
      <Compile Include="Global\vib.cs" />
-@@ -1494,7 +1495,7 @@
-     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-   </ItemGroup>
-   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
--  <Target Name="AfterBuild">
-+  <Target Name="AfterBuild" Condition="'$(DWIXNoDeploy)' != 'true'">
-     <Deploy SolutionDir="$(SolutionDir)" TargetPath="$(TargetPath)" TargetDir="$(TargetDir)" TargetName="$(TargetName)" />
-   </Target>
- </Project>
-\ No newline at end of file
 diff --git a/Assembly-CSharp/Global/FolkloreUI.cs b/Assembly-CSharp/Global/FolkloreUI.cs
 new file mode 100644
 index 00000000..911282a9

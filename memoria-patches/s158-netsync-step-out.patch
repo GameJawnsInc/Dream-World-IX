@@ -54,18 +54,18 @@ index b7f2c6a..8a43ebf 100644
                              EMinigame.SetQuadmistOpponentId(obj);
                              return true;
 diff --git a/Assembly-CSharp/Global/PosObj.cs b/Assembly-CSharp/Global/PosObj.cs
-index ef885a8..e670dd4 100644
+index 5ce7497..e8d87fc 100644
 --- a/Assembly-CSharp/Global/PosObj.cs
 +++ b/Assembly-CSharp/Global/PosObj.cs
-@@ -74,6 +74,7 @@ public class PosObj : Obj
+@@ -70,6 +70,7 @@ public class PosObj : Obj
          this.netSelfDress = po.netSelfDress; // [ff9mapkit netsync s140] the dress rides the warm battle return (updateModelsToBeAdded rebuilds from po.model)
          this.netDressSrc = po.netDressSrc;   // [ff9mapkit netsync s140]
          this.netJumpSrc = po.netJumpSrc;     // [ff9mapkit netsync s140] the jump slot's source clip rides the warm return too
 +        this.netRawAnims = po.netRawAnims;   // [ff9mapkit netsync s158] the step-out's raw source clips ride the warm return too
-         this.attatchTargetUid = po.attatchTargetUid;
+         this.attachTargetUid = po.attachTargetUid;
          this.attachTargetBoneIndex = po.attachTargetBoneIndex;
          this.isShadowOff = po.isShadowOff;
-@@ -260,4 +261,9 @@ public class PosObj : Obj
+@@ -214,4 +215,9 @@ public class PosObj : Obj
      // [ff9mapkit netsync s140] the RAW SetJumpAnimation id on a dressed body (its jump slot stores the idle alias): PREJUMP /
      // POSTJUMP / SETVY3 keep its frame count (NetSyncSelfDress.KeepJumpTimeline); 0 = none. Vanilla never sets it.
      public UInt16 netJumpSrc;

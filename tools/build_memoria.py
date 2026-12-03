@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
-# Build (and auto-deploy) the local Memoria engine THROUGH the safety rails.
+# Build the local Memoria engine and deploy it, THROUGH the safety rails.
 #
-# WHY: the csproj AfterBuild task deploys the built DLLs straight over the live install, so the
-# raw msbuild invocation carried FOUR hand-enforced laws with no call site (adversarial review
+# THE BASE THIS IS WRITTEN FOR: Memoria v2026.11.09 (memoria-patches/BASE_COMMIT). There the per-project
+# AfterBuild Deploy is GONE from Assembly-CSharp, Memoria.Prime and UnityEngine.UI: building the engine
+# project copies nothing into the game. What remains upstream is a SOLUTION-level deploy (Memoria.Launcher's
+# AfterBuild, Memoria.Patcher's MemoriaPatcherDeployOutput) that copies the WHOLE Output tree over the install
+# -- StreamingAssets, FF9_Data, the launcher, the plugins -- unless the build property CI is "true". So:
+#   * this wrapper builds ONLY Assembly-CSharp.csproj, always with -p:CI=true, and REFUSES to build at all when
+#     any project in its reference closure carries a Deploy task that CI=true does not switch off;
+#   * the deploy is the wrapper's OWN step: the three engine DLLs (+ a fresh .mdb each) copied to both arches,
+#     ALL OR NOTHING (every destination is probed before the first copy), then verified by sha256;
+#   * it deploys DLLs only, so it refuses when the install is on the OTHER engine generation (an old-base
+#     install's tables, scripts and plugins would be left behind a new-base DLL). The first move of an install
+#     onto this base is a full deploy and is not this tool's job.
+#
+# WHY A WRAPPER AT ALL: the build carried FOUR hand-enforced laws with no call site (adversarial review
 # Lane H, 2026-08-24):
 #   1. Snapshot the live DLLs FIRST (tools/backup_memoria_dll.py) -- forgotten once historically;
 #      without it the only way back is re-running Memoria.Patcher.exe.
@@ -24,12 +36,9 @@
 #   py tools/build_memoria.py [--label L] [--no-deploy] [--skip-backup] [--clone PATH]
 #
 #   --label L      label for the pre-build backup set (letters/digits/hyphens, e.g. pre-s81)
-#   --no-deploy    compile-check only: passes -p:DWIXNoDeploy=true (the s45 + s91 csproj lever).
-#                  REFUSED unless EVERY Deploy task in Assembly-CSharp's ProjectReference closure
-#                  is gated on it -- msbuild builds Memoria.Prime + UnityEngine.UI first, and before
-#                  s91 their own AfterBuild deployed them on every "compile-check". Then a TRIPWIRE:
-#                  every live DLL + .mdb is sha-compared before/after the build; any change exits 4,
-#                  names the files, and keeps the drifted DLLs' pre-run bytes for restore_memoria_dll.
+#   --no-deploy    compile-check only: build, copy nothing. Then a TRIPWIRE: every live DLL + .mdb is
+#                  sha-compared before/after the build; any change exits 4, names the files, and keeps
+#                  the drifted DLLs' pre-run bytes for restore_memoria_dll.
 #   --skip-backup  allowed only when a FULL backup set (all 3 DLLs x both arches) newer than
 #                  24h already exists in backups/ -- otherwise refused. Prefer the default.
 #   --clone PATH   the Memoria source clone (default $MEMORIA_CLONE or C:\gd\FFIX\Memoria)
@@ -39,6 +48,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -55,7 +65,12 @@ DEFAULT_MSBUILD = os.environ.get(
 BASE_COMMIT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                 "memoria-patches", "BASE_COMMIT")
 FRESH_BACKUP_MAX_AGE_S = 24 * 3600
-NO_DEPLOY_GATE = re.compile(r"'\$\(DWIXNoDeploy\)'\s*!=\s*'true'")   # the s45/s91 Condition
+NO_DEPLOY_GATE = re.compile(r"'\$\(CI\)'\s*!=\s*'true'")   # upstream's own switch on every Deploy it kept
+GENERATION_MARK = b"ElementSet" + bytes(1)        # a type Memoria v2026.11.09 added (ff9mapkit.memoria probes it too)
+MDB_TOOL = os.path.join("References", "pdb2mdb.exe")
+DOTNET_DIR = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "dotnet")
+VS_INSTALLER_DIR = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                                "Microsoft Visual Studio", "Installer")
 LIVE_FILES = [n for dll in DLLS for n in (dll, dll + ".mdb")]         # what a Deploy task writes
 RUN = subprocess.run                              # seam: tests monkeypatch this
 
@@ -80,18 +95,41 @@ def base_commit(path=BASE_COMMIT_FILE):
     return None
 
 
-def msbuild_args(msbuild, csproj, clone, no_deploy=False):
+def msbuild_args(msbuild, csproj, clone):
     """The exact invocation the recipe mandates, as a LIST (no shell => no MSYS mangling).
 
     The SolutionDir trailing backslash is load-bearing: without it FrameworkPathOverride
-    breaks and the machine's .NET 4.0 mscorlib leaks in (CS1703/CS0433).
+    breaks and the machine's .NET 4.0 mscorlib leaks in (CS1703/CS0433). -p:CI=true is upstream's
+    deploy off-switch and is ALWAYS passed (the wrapper deploys, never the build). -nr:false and
+    UseSharedCompilation=false leave no idle MSBuild / compiler workers: those hold Build Tools files
+    and make the Visual Studio Installer refuse (exit 8006).
     """
     soldir = clone.rstrip("\\/") + "\\"
-    args = [msbuild, csproj, "-t:Build", "-p:Configuration=Release",
-            f"-p:SolutionDir={soldir}", "-m"]
-    if no_deploy:
-        args.append("-p:DWIXNoDeploy=true")
-    return args
+    return [msbuild, csproj, "-restore", "-t:Build", "-p:Configuration=Release",
+            f"-p:SolutionDir={soldir}", "-p:CI=true", "-m", "-nr:false", "-p:UseSharedCompilation=false"]
+
+
+def build_env(base=None):
+    """The environment the build runs in: CI=true again (msbuild reads it as a property too), the .NET SDK and
+    vswhere on PATH (the SFX plugin's NativeAOT link step runs a bare ``vswhere.exe``), and a whole-drive glob
+    made an ERROR -- without the SDK resolver an SDK-style project half-loads and its glob walks the drive."""
+    env = dict(os.environ if base is None else base)
+    env["CI"] = "true"
+    env["MSBUILDFAILONDRIVEENUMERATINGWILDCARD"] = "1"
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["PATH"] = os.pathsep.join([DOTNET_DIR, VS_INSTALLER_DIR, env.get("PATH", "")])
+    return env
+
+
+def sdk_resolver_missing(msbuild):
+    """The SdkResolvers folder beside ``msbuild`` when it exists WITHOUT the .NET SDK resolver (Build Tools'
+    Microsoft.NetCore.Component.SDK): the build would hang or fail inside the SDK's own tasks. None when the
+    resolver is there, or when this is not a recognisable MSBuild layout (a test double)."""
+    here = os.path.dirname(os.path.abspath(msbuild))
+    for d in (os.path.join(here, "SdkResolvers"), os.path.join(os.path.dirname(here), "SdkResolvers")):
+        if os.path.isdir(d):
+            return None if os.path.isdir(os.path.join(d, "Microsoft.DotNet.MSBuildSdkResolver")) else d
+    return None
 
 
 def _local(tag):
@@ -100,14 +138,14 @@ def _local(tag):
 
 def deploy_gate_audit(csproj_path):
     """Every `<Deploy>` task in the ProjectReference closure of `csproj_path`, split by whether
-    -p:DWIXNoDeploy=true switches it off. Returns (gated, ungated, problems), each a list of
+    -p:CI=true switches it off. Returns (gated, ungated, problems), each a list of
     labels like 'Memoria.Prime/Memoria.Prime.csproj: AfterBuild'.
 
-    WHY THE CLOSURE: s45 gated only Assembly-CSharp.csproj, but msbuild BUILDS its
-    ProjectReferences first, and Memoria.Prime + UnityEngine.UI each carry their own AfterBuild
-    Deploy (s91 gates those) -- so every --no-deploy run still copied both siblings' .dll and a
-    fresh .dll.mdb over the live install. A property on the command line reaches the referenced
-    builds too, so a Deploy is off when its own Condition or its Target's names it."""
+    WHY THE CLOSURE: msbuild BUILDS the ProjectReferences first, so a Deploy in ANY of them runs
+    (before the old base's s91, Memoria.Prime + UnityEngine.UI deployed on every "compile-check").
+    A property on the command line reaches the referenced builds too, so a Deploy is off when its own
+    Condition or its Target's names CI. On Memoria v2026.11.09 the engine project's closure holds NO
+    Deploy at all: empty lists are the healthy answer, and the wrapper does the copying itself."""
     gated, ungated, problems = [], [], []
     root = os.path.dirname(os.path.dirname(os.path.abspath(csproj_path)))  # the clone
     todo, seen = [os.path.abspath(csproj_path)], set()
@@ -136,18 +174,15 @@ def deploy_gate_audit(csproj_path):
             if _local(ref.tag) == "ProjectReference" and ref.get("Include"):
                 todo.append(os.path.normpath(os.path.join(os.path.dirname(path),
                                                           ref.get("Include").replace("\\", os.sep))))
-    if not gated and not ungated and not problems:
-        problems.append("no <Deploy> task found anywhere in the reference closure -- cannot tell "
-                        "what the build deploys, so cannot promise it deploys nothing")
     return gated, ungated, problems
 
 
 def no_deploy_supported(csproj_path):
-    """True when EVERY Deploy the build reaches is gated on DWIXNoDeploy (s45 + s91). Otherwise
-    -p:DWIXNoDeploy=true is ignored somewhere and the build DEPLOYS anyway -- so --no-deploy must
-    be refused rather than become a false promise."""
-    gated, ungated, problems = deploy_gate_audit(csproj_path)
-    return bool(gated) and not ungated and not problems
+    """True when the BUILD cannot deploy by itself: every Deploy it reaches (there may be none) is
+    switched off by CI=true, and every project in the closure could be read. Otherwise a build would
+    copy upstream's whole deploy set over the install -- so the wrapper refuses to build at all."""
+    _gated, ungated, problems = deploy_gate_audit(csproj_path)
+    return not ungated and not problems
 
 
 def live_snapshot(managed=None, names=None):
@@ -229,6 +264,65 @@ def preflight_report(clone, runner=None):
         print(pin)
 
 
+def generation(path):
+    """"new" for a Memoria v2026.11.09+ engine DLL, "old" for an earlier one, None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            return "new" if GENERATION_MARK in f.read() else "old"
+    except OSError:
+        return None
+
+
+def blocked_targets(managed, names):
+    """Every destination that cannot be written right now (FF9 maps the arch it runs), probed BEFORE any copy."""
+    blocked = []
+    for arch, mgd in managed.items():
+        if not os.path.isdir(mgd):
+            blocked.append(f"{mgd} (no such folder)")
+            continue
+        for name in names:
+            dst = os.path.join(mgd, name)
+            if os.path.isfile(dst):
+                try:
+                    with open(dst, "r+b"):
+                        pass
+                except OSError as e:
+                    blocked.append(f"{name} [{arch}] ({type(e).__name__})")
+    return blocked
+
+
+def deploy_built(output_dir, clone, managed=None, dlls=DLLS, runner=None):
+    """Copy the built engine DLLs (and the .mdb regenerated beside each) into every arch's Managed folder, ALL OR
+    NOTHING. Returns (copied, blocked): ``blocked`` non-empty means nothing was copied."""
+    managed = MANAGED if managed is None else managed
+    runner = runner or RUN
+    missing = [f"{d} (not in Output)" for d in dlls if not os.path.isfile(os.path.join(output_dir, d))]
+    if missing:
+        return [], missing
+    built = generation(os.path.join(output_dir, dlls[0]))
+    for arch, mgd in managed.items():
+        have = generation(os.path.join(mgd, dlls[0]))
+        if have and built and have != built:
+            return [], [f"GENERATION: the install's {dlls[0]} [{arch}] is {have}-base and the build is {built}-base. This "
+                        f"tool copies DLLs only; the install's tables, scripts and plugins would stay {have}-base. Move "
+                        f"the install with the full deploy set first (studies/memoria-rebase/PLAN.md)."]
+    tool = os.path.join(clone, MDB_TOOL)
+    for d in dlls:
+        src = os.path.join(output_dir, d)
+        if os.path.isfile(tool) and os.path.isfile(os.path.splitext(src)[0] + ".pdb"):
+            runner([tool, src], capture_output=True, text=True, cwd=output_dir)
+    names = [n for d in dlls for n in (d, d + ".mdb") if os.path.isfile(os.path.join(output_dir, n))]
+    blocked = blocked_targets(managed, names)
+    if blocked:
+        return [], blocked
+    copied = []
+    for arch, mgd in managed.items():
+        for n in names:
+            shutil.copy2(os.path.join(output_dir, n), os.path.join(mgd, n))
+            copied.append(f"{n} [{arch}]")
+    return copied, []
+
+
 def verify_deploy(output_dir, managed=MANAGED, dlls=DLLS):
     """Compare each built DLL in Output against both arches' live Managed copies by sha256.
     Returns (ok, mismatched, absent): lists of '<dll> [<arch>]' labels; absent = the live copy
@@ -264,7 +358,7 @@ def main(argv):
                                              "rails (pre-build backup, exact msbuild flags, "
                                              "post-deploy verification).")
     ap.add_argument("--label", default="", help="label for the pre-build backup set")
-    ap.add_argument("--no-deploy", action="store_true", help="compile-check only (DWIXNoDeploy)")
+    ap.add_argument("--no-deploy", action="store_true", help="compile-check only: build, copy nothing")
     ap.add_argument("--skip-backup", action="store_true",
                     help="skip the snapshot -- allowed only when a full set <24h old exists")
     ap.add_argument("--clone", default=DEFAULT_CLONE, help="Memoria source clone")
@@ -283,18 +377,21 @@ def main(argv):
     if err:
         print(f"!!! REFUSED: {err}. Nothing built.")
         return 2
-    if args.no_deploy:
-        gated, ungated, problems = deploy_gate_audit(csproj)
-        if ungated or problems or not gated:
-            print("!!! --no-deploy REFUSED: the build reaches a Deploy task that DWIXNoDeploy does "
-                  "not switch off, so the flag would be ignored there and the build WOULD deploy:")
-            for label in ungated:
-                print(f"      ungated  {label}")
-            for label in problems:
-                print(f"      ??       {label}")
-            print("    Apply the s45 (Assembly-CSharp) + s91 (Memoria.Prime, UnityEngine.UI) csproj "
-                  "hunks, or build without --no-deploy after a backup.")
-            return 2
+    _gated, ungated, problems = deploy_gate_audit(csproj)
+    if ungated or problems:
+        print("!!! REFUSED: the build reaches a Deploy task that -p:CI=true does not switch off (on this base "
+              "such a task copies the WHOLE Output tree over the install), or a project it cannot read:")
+        for label in ungated:
+            print(f"      ungated  {label}")
+        for label in problems:
+            print(f"      ??       {label}")
+        print("    Nothing built. Gate that Deploy on '$(CI)' != 'true' as upstream does.")
+        return 2
+    resolvers = sdk_resolver_missing(DEFAULT_MSBUILD)
+    if resolvers:
+        print(f"!!! REFUSED: MSBuild has no .NET SDK resolver in {resolvers} -- add Microsoft.NetCore.Component.SDK "
+              "to the Visual Studio install. Without it the SFX plugin project half-loads. Nothing built.")
+        return 2
 
     print("Pre-flight:")
     preflight_report(clone)
@@ -324,9 +421,9 @@ def main(argv):
     # live DLL + .mdb is fingerprinted before the build and compared after it, on the failure path
     # too (a sibling deploys BEFORE Assembly-CSharp compiles, so a failed build can still deploy).
     before = live_snapshot(MANAGED) if args.no_deploy else None
-    print(f"\nBuilding ({'compile-check only' if args.no_deploy else 'auto-deploys on success'}):")
-    argv_ms = msbuild_args(DEFAULT_MSBUILD, csproj, clone, args.no_deploy)
-    r = RUN(argv_ms, capture_output=True, text=True)
+    print(f"\nBuilding ({'compile-check only' if args.no_deploy else 'the wrapper deploys on success'}):")
+    argv_ms = msbuild_args(DEFAULT_MSBUILD, csproj, clone)
+    r = RUN(argv_ms, capture_output=True, text=True, env=build_env())
     tail = "\n".join((r.stdout or "").splitlines()[-12:])
     print(tail)
     if args.no_deploy:
@@ -344,22 +441,13 @@ def main(argv):
                 print(f"!!! the pre-run DLL bytes were kept ({len(kept)} file(s)); put them back with: "
                       f"py tools/restore_memoria_dll.py {ts}")
             else:
-                print("!!! no DLL bytes changed -- only .mdb debug symbols (no behavior change); the "
-                      "DWIXNoDeploy gate still leaked and must be fixed.")
+                print("!!! no DLL bytes changed -- only .mdb debug symbols (no behavior change); something "
+                      "still wrote to the install during a compile-check and must be found.")
             if r.returncode:
                 print(f"!!! and the build FAILED (msbuild exit {r.returncode}).")
             return 4
     if r.returncode:
-        print(f"\n!!! BUILD FAILED (msbuild exit {r.returncode}).")
-        if not args.no_deploy:
-            # a failure INSIDE the AfterBuild Deploy task (e.g. FF9 running -> locked DLLs) can
-            # leave a PARTIAL deploy; the verification names exactly which targets took the build
-            ok, mism, absent = verify_deploy(output_dir, MANAGED)   # pass the global so tests can patch it
-            if ok:
-                print(f"!!! {len(ok)} live target(s) already MATCH the new Output (partial "
-                      "deploy?): " + ", ".join(ok))
-                if ts:
-                    print(f"!!! restore the pre-build state: py tools/restore_memoria_dll.py {ts}")
+        print(f"\n!!! BUILD FAILED (msbuild exit {r.returncode}). Nothing was copied to the install.")
         return r.returncode or 1
 
     if args.no_deploy:
@@ -369,6 +457,15 @@ def main(argv):
               "the build" + (f" ({absent} absent both times)." if absent else "."))
         return 0
 
+    copied, blocked = deploy_built(output_dir, clone, MANAGED)   # pass the global so tests can patch it
+    if blocked:
+        print("\n!!! NOTHING was copied to the install -- the deploy is all or nothing, and it is BLOCKED:")
+        for label in blocked:
+            print(f"      BLOCKED  {label}")
+        print("    Close FF9 (it maps the arch it runs) and re-run"
+              + (f"; the pre-build snapshot is set {ts}: py tools/restore_memoria_dll.py {ts}" if ts else "."))
+        return 3
+    print(f"\nDeployed {len(copied)} file(s) to {len(MANAGED)} arch(es).")
     ok, mism, absent = verify_deploy(output_dir, MANAGED)       # pass the global so tests can patch it
     print("\nDeploy verification (Output sha256 == live Managed):")
     for label in ok:
@@ -378,11 +475,11 @@ def main(argv):
     for label in absent:
         print(f"  ABSENT    {label}")
     if mism or absent:
-        print("\n!!! the deploy did NOT fully land (FF9 running? locked DLLs?) -- the live "
+        print("\n!!! the deploy did NOT fully land (a copy failed midway?) -- the live "
               "install may be a MIXED set. Close FF9, rebuild"
               + (f", or restore: py tools/restore_memoria_dll.py {ts}" if ts else "."))
         return 3
-    print("\nDone: built + deployed + verified (both arches). RELAUNCH the game to load it"
+    print(f"\nDone: built + deployed + verified ({len(MANAGED)} arch(es)). RELAUNCH the game to load it"
           + (f"; revert with: py tools/restore_memoria_dll.py {ts}" if ts else "."))
     return 0
 

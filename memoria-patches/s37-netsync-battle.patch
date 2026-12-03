@@ -14,23 +14,23 @@ index fa0a3ee6..2e031464 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index fc3a4335..5efc91ad 100644
+index a66fb72..c2ae595 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -391,7 +391,12 @@ public class EBin
-                 _v0 = (Int32)ff9abil.GetSupportAbilityFromAbilityId(args[0]);
+@@ -375,7 +375,12 @@ public class EBin
+                 _calcValue = (Int32)ff9abil.GetSupportAbilityFromAbilityId(args[0]);
                  break;
              case flexible_varfunc.PARTY_MEMBER:
--                _v0 = (Int32)ff9play.CharacterIDToOldIndex(FF9StateSystem.Common.FF9.party.GetCharacterId(args[0]));
+-                _calcValue = (Int32)ff9play.CharacterIDToOldIndex(FF9StateSystem.Common.FF9.party.GetCharacterId(args[0]));
 +                {
 +                    CharacterId pmId;   // a FOLLOWING co-op guest reads the HOST's party slot [ff9mapkit netsync party-mirror]
 +                    if (!Memoria.Netsync.NetSyncParty.TryPartySlotChar(args[0], out pmId))
 +                        pmId = FF9StateSystem.Common.FF9.party.GetCharacterId(args[0]);
-+                    _v0 = (Int32)ff9play.CharacterIDToOldIndex(pmId);
++                    _calcValue = (Int32)ff9play.CharacterIDToOldIndex(pmId);
 +                }
                  break;
              case flexible_varfunc.ITEM_FULL_COUNT:
-                 _v0 = ff9item.FF9Item_GetAnyCount((RegularItem)args[0]);
+                 _calcValue = ff9item.FF9Item_GetAnyCount((RegularItem)args[0]);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
 index a923a63e..7f57f9ae 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoCalcOperationExt.cs
@@ -71,7 +71,7 @@ index bba476cc..edc5cafb 100644
          {
              PLAYER player = FF9StateSystem.Common.FF9.party.member[index];
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
-index b50b4d89..4a05c256 100644
+index f6aff87..39357e9 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluFieldMain.cs
 @@ -132,6 +132,7 @@ public class HonoluluFieldMain : HonoBehavior
@@ -79,7 +79,7 @@ index b50b4d89..4a05c256 100644
          FF9Snd.BGMFieldSongCounter = 0;
          SFXData.Reinit();
 +        Memoria.Netsync.NetSyncClient.ApplyStoryBeforeEvents();   // [ff9mapkit] co-op: a following guest mirrors the HOST's gEventGlobal before Main_Init reads it
-         this.ee.StartEvents(map.evtPtr);
+         this.ee.StartEvents();
          FF9StateSystem.Field.SetTwistAD(this.ee.GetTwistA(), this.ee.GetTwistD());
          ETb.InitMessage();
 diff --git a/Assembly-CSharp/Global/SaveLoadUI.cs b/Assembly-CSharp/Global/SaveLoadUI.cs

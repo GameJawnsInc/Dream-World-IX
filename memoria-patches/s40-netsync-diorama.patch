@@ -74,7 +74,7 @@ index 88cae5c..4134ea6 100644
                  {
                      FF9StateSystem.Settings.UpdateTickTime();
 diff --git a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
-index 844a184..b9dafaa 100644
+index efb85d7..1de5a65 100644
 --- a/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
 +++ b/Assembly-CSharp/Global/Honolulu/HonoluluBattleMain.cs
 @@ -133,6 +133,21 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
@@ -97,9 +97,9 @@ index 844a184..b9dafaa 100644
 +                    + (benchOk ? "armed (" + benchDetail + ")" : "not armed (" + benchDetail + ")"));
 +            }
              this.cameraController = GameObject.Find("Battle Camera").GetComponent<BattleMapCameraController>();
+             Memoria.Debugging.BattleLaunch.ApplyBattleSeed();
              this.InitBattleScene();
-             FPSManager.SetTargetFPS(Configuration.Graphics.BattleFPS);
-@@ -168,6 +183,12 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
+@@ -169,6 +184,12 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
      public void InitBattleScene()
      {
          FF9StateGlobal FF9 = FF9StateSystem.Common.FF9;
@@ -112,7 +112,7 @@ index 844a184..b9dafaa 100644
          FF9.charArray.Clear();
          attachModel.Clear();
          this.btlScene = FF9StateSystem.Battle.FF9Battle.btl_scene = new BTL_SCENE();
-@@ -844,6 +865,16 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
+@@ -845,6 +866,16 @@ public class HonoluluBattleMain : PersistenSingleton<MonoBehaviour>
  
      private void OnDestroy()
      {
@@ -446,10 +446,10 @@ index 460d79a..b5b669a 100644
                  if (shouldRemove)
                      removeList |= statusId.ToBattleStatus();
 diff --git a/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs b/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
-index 56c6361..47d6218 100644
+index ca2cd47..f312661 100644
 --- a/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
 +++ b/Assembly-CSharp/Memoria/Battle/Calculator/SBattleCalculator.cs
-@@ -140,189 +140,220 @@ namespace Memoria
+@@ -140,193 +140,222 @@ namespace Memoria
  
          public static void CalcResult(BattleCalculator v)
          {
@@ -463,7 +463,9 @@ index 56c6361..47d6218 100644
 -                saFeature.TriggerOnAbility(v, "BattleScriptEnd", true);
 -            v.ConsumeMpAttack();
 -            if ((v.Context.Flags & BattleCalcFlags.Guard) != 0)
+-            {
 -                target.fig.info |= Param.FIG_INFO_GUARD;
+-            }
 -            else if ((v.Context.Flags & BattleCalcFlags.Miss) != 0)
 +            // [ff9mapkit netsync diorama] B3.5 HOST EMIT. Every completed CalcResult ships one action
 +            // frame to a diorama guest at the FrameAppliedEffectList.Add seam (unconditional -- misses
@@ -542,6 +544,8 @@ index 56c6361..47d6218 100644
 +                    if ((v.Command.AbilityCategory & 16) != 0) // Is Magical
 +                        v.Target.RemoveStatus(BattleStatusConst.RemoveOnMagicallyAttacked & ~v.Context.AddedStatuses);
 +
++                    if ((v.Context.AddedStatuses & BattleStatus.Death) != 0)
++                        v.Target.Flags &= ~CalcFlag.HpDamageOrHeal;
 +                    target.fig.info |= (UInt16)v.Target.Flags;
 +                    caster.fig.info |= (UInt16)v.Caster.Flags;
 +                    if (BattleCalculator.DamageModifierScript != null)
@@ -577,6 +581,8 @@ index 56c6361..47d6218 100644
 -                if ((v.Command.AbilityCategory & 16) != 0) // Is Magical
 -                    v.Target.RemoveStatus(BattleStatusConst.RemoveOnMagicallyAttacked & ~v.Context.AddedStatuses);
 -
+-                if ((v.Context.AddedStatuses & BattleStatus.Death) != 0)
+-                    v.Target.Flags &= ~CalcFlag.HpDamageOrHeal;
 -                target.fig.info |= (UInt16)v.Target.Flags;
 -                caster.fig.info |= (UInt16)v.Caster.Flags;
 -                if (BattleCalculator.DamageModifierScript != null)

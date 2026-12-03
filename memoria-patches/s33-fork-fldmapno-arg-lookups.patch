@@ -43,20 +43,20 @@ index adb005bf..80f843b4 100644
              {
                  this.LoadLocalizationInfo(newName, path);
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index d1129706..bba476cc 100644
+index 391c0b7..fbbd54a 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -572,7 +572,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
-         this._ff9Sys = PersistenSingleton<FF9StateSystem>.Instance;
-         BinaryReader br = new BinaryReader(new MemoryStream(ebFileData));
-         this.SetupCodeParam(br);
+@@ -556,7 +556,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+         this.sObjModIndexing = EventEngineUtils.EntryIndexing;
+         this.autoStartEntriesProceed = false;
+         this.autoStartEntriesDone = false;
 -        this._ff9.mapNameStr = FF9TextTool.LocationName(this._ff9.fldMapNo);
 +        this._ff9.mapNameStr = FF9TextTool.FieldLocationName(this._ff9.fldMapNo); // [ff9mapkit] own-id title (authored/override) else donor's (loc_name.mes is field-id-keyed)
          this._defaultMapName = this._ff9.mapNameStr;
          switch (this._ff9Sys.mode)
          {
 diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index 7e8f63cd..3a33ba22 100644
+index c70db22..cd4b0f3 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 +++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 @@ -410,7 +410,7 @@ public class FieldMap : HonoBehavior
@@ -65,10 +65,10 @@ index 7e8f63cd..3a33ba22 100644
          SmoothCamDelay = 4;
 -        SmoothCamActive = (!SmoothCamExcludeMaps.Contains(FF9StateSystem.Common.FF9.fldMapNo));
 +        SmoothCamActive = (!SmoothCamExcludeMaps.Contains(Memoria.DataPatchers.EffectiveFieldId(FF9StateSystem.Common.FF9.fldMapNo))); // [ff9mapkit] fork inherits the donor's smooth-cam exclusion
-         String camIdxIfCam = this.scene.cameraList.Count > 1 ? "-" + this.camIdx : "";
-         PlayerWindow.Instance.SetTitle($"Map: {FF9StateSystem.Common.FF9.fldMapNo}{camIdxIfCam} ({FF9StateSystem.Common.FF9.mapNameStr}) | Index/Counter: {PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.MAP_INDEX_SVR)}/{PersistenSingleton<EventEngine>.Instance.eBin.getVarManually(EBin.SC_COUNTER_SVR)} | Loc: {FF9StateSystem.Common.FF9.fldLocNo}");
+         PlayerWindow.UpdateTitle();
          if (dbug) Log.Message(" |_ SetCurrentCameraIndex | ShaderMulX: " + ShaderMulX + " | bgCamera.depthOffset: " + bgCamera.depthOffset + " | bgCamera.vrpMaxX " + bgCamera.vrpMaxX + " | bgCamera.depthOffset: " + bgCamera.depthOffset + " | this.scene.maxX: " + this.scene.maxX);
-@@ -455,7 +455,7 @@ public class FieldMap : HonoBehavior
+     }
+@@ -454,7 +454,7 @@ public class FieldMap : HonoBehavior
          this.walkMesh.CreateProjectedWalkMesh();
          this.walkMesh.BGI_simInit();
          SmoothCamDelay = 6;

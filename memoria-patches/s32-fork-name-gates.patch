@@ -53,19 +53,6 @@ index 1e42a31d..adb005bf 100644
              shaderName = "abr_none";
          meshGo.name += $"_[{shaderName}]";
          meshRenderer.material = this.materialList[shaderName];
-diff --git a/Assembly-CSharp/Global/Field/Map/FieldMapSPSExtraOffset.cs b/Assembly-CSharp/Global/Field/Map/FieldMapSPSExtraOffset.cs
-index 8aa807e9..79fa4586 100644
---- a/Assembly-CSharp/Global/Field/Map/FieldMapSPSExtraOffset.cs
-+++ b/Assembly-CSharp/Global/Field/Map/FieldMapSPSExtraOffset.cs
-@@ -33,6 +33,8 @@ public class FieldMapSPSExtraOffset
- 
-     public void SetSPSOffset(String name, List<SPSEffect> spsList)
-     {
-+        if (!this.offsetDict.ContainsKey(name)) // [ff9mapkit] a FORK's FBG name isn't in this name-keyed table -> use its donor's
-+            name = Memoria.DataPatchers.EffectiveFieldName(name);
-         if (this.offsetDict.ContainsKey(name))
-         {
-             FieldMapSPSExtraOffset.SPSExtraOffset[] offsetList = this.offsetDict[name];
 diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 index d3e0e55f..7e8f63cd 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs

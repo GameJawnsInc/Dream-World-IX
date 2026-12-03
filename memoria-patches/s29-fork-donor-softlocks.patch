@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/Dialog/Dialog.cs b/Assembly-CSharp/Global/Dialog/Dialog.cs
-index 0e166dc0..a8e1e168 100644
+index 6e28111..db51951 100644
 --- a/Assembly-CSharp/Global/Dialog/Dialog.cs
 +++ b/Assembly-CSharp/Global/Dialog/Dialog.cs
-@@ -817,13 +817,13 @@ public class Dialog : MonoBehaviour
+@@ -817,14 +817,14 @@ public class Dialog : MonoBehaviour
      private IEnumerator AutoHide()
      {
          Single waitTime = (Single)this.endMode / Configuration.Graphics.FieldTPS;
@@ -11,7 +11,8 @@ index 0e166dc0..a8e1e168 100644
          {
              // Epilogue: Stage
              DialogManager.Instance.ForceControlByEvent(false);
-             yield break;
+             if (!this.TypeEffect) // Fix #1237: that dialog in french is the only one that doesn't have [IMME] for some reason
+                 yield break;
          }
 -        else if (FF9StateSystem.Common.FF9.fldMapNo == 3010)
 +        else if (Memoria.DataPatchers.EffectiveFieldId(FF9StateSystem.Common.FF9.fldMapNo) == 3010) // [ff9mapkit fork-fidelity]
@@ -85,7 +86,7 @@ index 427f0795..30b6708e 100644
              // Palace/Hall, when Zidane is summoned "inside the room past the stairs"
              return;
 diff --git a/Assembly-CSharp/Global/Field/Map/FieldMap.cs b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
-index e07646fc..e6d17007 100644
+index 058cfa3..4cf55bb 100644
 --- a/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 +++ b/Assembly-CSharp/Global/Field/Map/FieldMap.cs
 @@ -99,7 +99,7 @@ public class FieldMap : HonoBehavior
@@ -106,7 +107,7 @@ index e07646fc..e6d17007 100644
          {
              FieldMapActorController[] facs = UnityEngine.Object.FindObjectsOfType<FieldMapActorController>();
              for (Int32 i = 0; i < facs.Length; i++)
-@@ -1492,7 +1492,7 @@ public class FieldMap : HonoBehavior
+@@ -1491,7 +1491,7 @@ public class FieldMap : HonoBehavior
          this.startPoint.x = (float)this.curVRP.x;
          this.startPoint.y = (float)this.curVRP.y;
          Vector3 vertex = Vector3.zero;
@@ -114,15 +115,15 @@ index e07646fc..e6d17007 100644
 +        if (Memoria.DataPatchers.EffectiveFieldId(FF9StateSystem.Common.FF9.fldMapNo) == 1656 && this.playerController == null) // [ff9mapkit fork-fidelity]
          {
              // Iifa Tree/Eidolon Moun, select Zidane
-             this.playerController = ((Actor)PersistenSingleton<EventEngine>.Instance.GetObjUID(8)).fieldMapActorController;
-@@ -1963,13 +1963,13 @@ public class FieldMap : HonoBehavior
+             this.playerController = ((Actor)PersistenSingleton<EventEngine>.Instance.GetObjByUID(8)).fieldMapActorController;
+@@ -1962,13 +1962,13 @@ public class FieldMap : HonoBehavior
          if ((this.flags & FieldMapFlags.Generic7) != 0u || !this.IsActive || map == 70 || this.curCamIdx < 0 || this.curCamIdx > this.scene.cameraList.Count)
              return;
  
 -        if (map == 2512 && this.playerController == null) // CrutchForIpsenMap EVT_IPSEN_IP_CNT_2
 +        if (Memoria.DataPatchers.EffectiveFieldId(map) == 2512 && this.playerController == null) // CrutchForIpsenMap EVT_IPSEN_IP_CNT_2 [ff9mapkit fork-fidelity]
          {
-             this.playerController = ((Actor)PersistenSingleton<EventEngine>.Instance.GetObjUID(2)).fieldMapActorController;
+             this.playerController = ((Actor)PersistenSingleton<EventEngine>.Instance.GetObjByUID(2)).fieldMapActorController;
              if (dbug) Log.Message("SceneService3DScroll | CrutchForIpsenMap");
          }
  

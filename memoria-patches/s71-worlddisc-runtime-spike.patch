@@ -167,13 +167,14 @@ diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp
          // [ff9mapkit] Recovery for the overworld 'no controlled actor' BLACK SCREEN (project-ff9-overworld-actor-brick).
          Section("Recovery");
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index aa07c5e..6dd1bfc 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1379,6 +1379,7 @@
+@@ -1386,6 +1386,7 @@
      <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
      <Compile Include="Memoria\World\WorldConfiguration.cs" />
      <Compile Include="Memoria\World\WorldMeshOverride.cs" />
 +    <Compile Include="Memoria\World\WorldDiscSpike.cs" />
      <Compile Include="Memoria\World\WorldEffect.cs" />
      <Compile Include="Memoria\World\WorldPlace.cs" />
-     <Compile Include="Memoria\Netsync\NetSyncClient.cs" />
+     <Compile Include="Memoria\World\WorldSoundPlayer.cs" />

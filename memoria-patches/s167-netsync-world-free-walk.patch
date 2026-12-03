@@ -2400,10 +2400,10 @@ index 63c8d62..a313d99 100644
          // polls take these from the host only. Directions, the shoulders/triggers and Start stay the guest's own.
          public const UInt32 HostOwnedKeys = EventInput.Select | EventInput.Triangle | EventInput.Circle | EventInput.Cross
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 1be9215..1b1931e 100644
+index e56527e..e1f72f8 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -3701,6 +3701,8 @@ public static class ff9
+@@ -3738,6 +3738,8 @@ public static class ff9
              {
                  Boolean loadOnlyInSight = FF9StateSystem.World.LoadingType == WorldState.Loading.SplitAsync;
                  ff9.world.LoadBlocks(false); // loadOnlyInSight
@@ -2412,13 +2412,13 @@ index 1be9215..1b1931e 100644
                  ff9.w_movementChrInitSlice();
                  ff9.w_blockReady = true;
              }
-@@ -9316,6 +9318,8 @@ public static class ff9
-             map.evtPtr = EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.ebSubFolderWorld);
+@@ -9147,6 +9149,8 @@ public static class ff9
+             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
              Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
              Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
 +            if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
 +                Memoria.Netsync.NetSyncClient.FpAtWorldSeam(MapNo, map.evtPtr); // the world fingerprint's seam (decision 21), every role: the loaded language, this dispatcher's effective bytes, the travel controls / environment / weather files the engine took -- one field read unless this load records (co-op on), never throws [ff9mapkit netsync s167]
-             eventEngine.StartEvents(map.evtPtr);
+             eventEngine.StartEvents();
              ETb.InitMessage();
              eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs

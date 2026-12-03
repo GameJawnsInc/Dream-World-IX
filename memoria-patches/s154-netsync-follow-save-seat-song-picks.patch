@@ -2936,10 +2936,10 @@ index 221b760..c4d040a 100644
          {
              Memoria.Netsync.NetSyncBattle.StockCaptureView c = Memoria.Netsync.NetSyncBattle.HarnessLastCapture();
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 682a5a3..94fbb77 100644
+index 27f5b28..302e385 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -567,6 +567,25 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -548,6 +548,25 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
          return this._context != null;
      }
  
@@ -2962,10 +2962,10 @@ index 682a5a3..94fbb77 100644
 +        return noSave;
 +    }
 +
-     public void StartEvents(Byte[] ebFileData)
+     public void StartEvents()
      {
          resyncBGMSignal = 0;
-@@ -679,17 +698,8 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -650,17 +669,8 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
                  Int32 scCounterSvr = this.eBin.getVarManually(EBin.SC_COUNTER_SVR);
                  Int32 mapIndexSvr = this.eBin.getVarManually(EBin.MAP_INDEX_SVR);
  

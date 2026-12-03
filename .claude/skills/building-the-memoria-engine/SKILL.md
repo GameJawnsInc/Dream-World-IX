@@ -1,6 +1,6 @@
 ---
 name: building-the-memoria-engine
-description: Build and patch the local custom Memoria engine -- a rare, DANGEROUS workflow. Confirm a DLL rebuild is truly needed before starting (most tasks need none), then build via `py tools/build_memoria.py` -- it enforces the pre-build DLL backup (the raw build AUTO-DEPLOYS over the live install), the exact msbuild flags, and post-deploy sha verification. Use when the user rebuilds `Assembly-CSharp.dll`, adds/edits a memoria-patch (the `memoria-patches/` stack, s12-s58), works on the fork-donor remap suite (sweeping a hardcoded `fldMapNo` in its four forms -- `==` compare, local alias, name-key, lookup-arg -- via `EffectiveFieldId`/`EffectiveFieldName`/`FieldLocationName`), or runs `verify_fork_gates` / `restore_memoria_dll`. Covers the MSBuild recipe (`/p:SolutionDir=C:\gd\FFIX\Memoria\` trailing slash required, add new `.cs` to the csproj), version-match commit `6b8bb2d5`, the fork-gate census, and why forked fields require the bundle while novel fields run on stock. For deploying mod content (not engine code) see `deploying-ff9-mods`; for USING the fork gates see `forking-ff9-fields`.
+description: Build and patch the local custom Memoria engine -- a rare, DANGEROUS workflow. Confirm a DLL rebuild is truly needed before starting (most tasks need none), then build via `py tools/build_memoria.py` -- it enforces the pre-build DLL backup, the exact msbuild flags, an all-or-nothing copy of the engine DLLs and post-deploy sha verification (a bare `Memoria.sln` build copies the WHOLE output tree over the live install). Use when the user rebuilds `Assembly-CSharp.dll`, adds/edits a memoria-patch (the `memoria-patches/` stack), works on the fork-donor remap suite (sweeping a hardcoded `fldMapNo` in its four forms -- `==` compare, local alias, name-key, lookup-arg -- via `EffectiveFieldId`/`EffectiveFieldName`/`FieldLocationName`), moves an install onto a new Memoria base (`deploy_memoria_full`), or runs `verify_fork_gates` / `restore_memoria_dll`. Covers the MSBuild recipe (`/p:SolutionDir=C:\gd\FFIX\Memoria\` trailing slash required, add new `.cs` to the csproj), version-match commit `c716e1fa` (Memoria v2026.11.09), the fork-gate census, and why forked fields require the bundle while novel fields run on stock. For deploying mod content (not engine code) see `deploying-ff9-mods`; for USING the fork gates see `forking-ff9-fields`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -19,35 +19,46 @@ a human playtest — the agent cannot see the running game.
 
 ## Build through the wrapper — `py tools/build_memoria.py [--label L]`
 
-**The build AUTO-DEPLOYS to the game** (the csproj `AfterBuild` copies the built
-`Assembly-CSharp.dll` + `Memoria.Prime.dll` + `UnityEngine.UI.dll` into BOTH arches' Managed
-folders), and the wrapper is the enforcement call site for the four laws that used to be
-procedural: it **refuses to build until the full 3x2 pre-build snapshot exists** (via
-`backup_memoria_dll.py`; a missed backup is only recoverable by re-running
-`Memoria.Patcher.exe`), invokes msbuild with the exact mandated flags as a **list-args
-subprocess** (no shell → immune to the bash/MSYS `/t:` mangling → MSB1008 class), always
-passes **`-p:SolutionDir=<clone>\`** with the load-bearing trailing backslash (else the
-machine's .NET v4.0 mscorlib leaks in → `CS1703`/`CS0433`), and **verifies post-deploy** that
-Output sha256 == both arches' live copies — a build while FF9 runs can fail the Deploy task
-partway, and a MIXED deploy is flagged loudly with the restore one-liner. `--no-deploy` =
-compile-check only: refused unless EVERY Deploy in Assembly-CSharp's ProjectReference closure is
-gated on `DWIXNoDeploy` (s45 = Assembly-CSharp; s91 = the Memoria.Prime + UnityEngine.UI siblings,
-which msbuild builds first and which each deployed on every "compile-check" before s91), then all
-12 live DLL + `.mdb` files are sha-compared around the build; any drift exits 4 and keeps the
-drifted DLLs' pre-run bytes for `restore_memoria_dll.py`.
-It also reports the shared clone's in-flight edit count first — a build deploys other
-sessions' edits too. Tests: `ff9mapkit/tests/test_build_memoria.py`.
+On this base (Memoria v2026.11.09) **building the engine project copies nothing into the game**: upstream removed
+the per-project `AfterBuild` deploy. The wrapper does the deploy ITSELF and is the enforcement call site for the laws
+that used to be procedural:
 
-New `.cs` files must be added to the csproj `<Compile Include>`. The raw msbuild recipe
-(for debugging the wrapper itself), one-time References setup, and every known gotcha:
+- it **refuses to build until the full 3x2 pre-build snapshot exists** (via `backup_memoria_dll.py`);
+- it invokes msbuild with the exact mandated flags as a **list-args subprocess** (no shell, so immune to the
+  bash/MSYS `/t:` mangling), always with **`-p:SolutionDir=<clone>\`** (the trailing backslash is load-bearing:
+  without it the machine's .NET v4.0 mscorlib leaks in, `CS1703`/`CS0433`) and always with **`-p:CI=true`**;
+- it **refuses to build at all** when any project in the reference closure carries a Deploy task that `CI=true`
+  does not switch off, and when Build Tools has no .NET SDK resolver (the build would hang);
+- it **copies the three engine DLLs (and a fresh `.mdb` each) to both arches, ALL OR NOTHING** (every destination
+  is probed first: a running FF9 blocks the run instead of leaving a mixed install), then verifies Output sha256 ==
+  both arches' live copies;
+- it **refuses to copy across engine generations**: an install still on the older base needs the full deploy set.
+
+`--no-deploy` = compile-check only: build, copy nothing, then all 12 live DLL + `.mdb` files are sha-compared around
+the build; any drift exits 4 and keeps the drifted DLLs' pre-run bytes for `restore_memoria_dll.py`. It also reports
+the shared clone's in-flight edit count first: a build deploys other sessions' edits too. Tests:
+`ff9mapkit/tests/test_build_memoria.py`.
+
+**NEVER build `Memoria.sln` bare.** Its solution-level deploy (`Memoria.Launcher`, `Memoria.Patcher`) copies the
+WHOLE `Output` tree over the live install — `StreamingAssets`, `FF9_Data`, both arches' DLLs, the launcher, the
+plugins — and `CI=true` is the only off switch. For a whole-solution build use
+`studies/memoria-rebase/full_build.py` (it passes the switch and fingerprints the install before and after).
+
+**Moving an install onto a new base** is `py tools/deploy_memoria_full.py plan|apply|restore`: upstream's full
+deploy list read from the clone, backed up with a manifest, all or nothing, reversible. `plan` is read-only.
+
+The toolchain this base needs: the .NET 10 SDK, MSVC v143, the .NET Framework 4.8 targeting pack + SDK, and Build
+Tools' own ".NET SDK" component (the MSBuild SDK resolver). New `.cs` files must be added to the csproj
+`<Compile Include>`. The raw msbuild recipe, one-time References setup, and every known gotcha:
 [`references/build-recipe.md`](references/build-recipe.md).
 
-## Version-match 6b8bb2d5
+## Version-match c716e1fa (Memoria v2026.11.09)
 
-Stay near the installed compile-date's Memoria `main` commit **`6b8bb2d5`**
-(`git checkout 6b8bb2d5` in `C:\gd\FFIX\Memoria\`). Building from a newer HEAD drifts the DLL
-~months against the rest of the install unless the sibling DLLs are rebuilt as a matched set.
-Detail: [`references/build-recipe.md`](references/build-recipe.md).
+The stack is cut against upstream **`c716e1fa`** (`v2026.11.09` plus its hotfix), pinned in
+`memoria-patches/BASE_COMMIT` (`git checkout c716e1fa` in `C:\gd\FFIX\Memoria\`, then apply the patches).
+Building from a different HEAD drifts the engine against the rest of the install's Memoria files. How the stack was
+moved here from `6b8bb2d5`, and how to move it again: `studies/memoria-rebase/PLAN.md` (`recut.py`, then
+`land_patches.py`). Detail: [`references/build-recipe.md`](references/build-recipe.md).
 
 ## The four-form fldMapNo sweep + levers
 

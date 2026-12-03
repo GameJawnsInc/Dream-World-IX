@@ -173,19 +173,6 @@ index 67e68653..12fe6ac3 100644
          //Log.Message("if (MapNo == " + MapNo + " && name == \"" + name + "\" && pos.x == " + pos.x + " && pos.y == " + pos.y + " && pos.z == " + pos.z + ")"); // 3D positions, pos.y calculated from bottom
          if (MapNo == 2215 && name == "SPS_0008" && pos.x == 1330 && pos.y == 1150 && pos.z == 1125) // desert palace flame misaligned
              pos.y = 1025;
-diff --git a/Assembly-CSharp/Global/SPS/SPSEffect.cs b/Assembly-CSharp/Global/SPS/SPSEffect.cs
-index b7f75242..230f9ddf 100644
---- a/Assembly-CSharp/Global/SPS/SPSEffect.cs
-+++ b/Assembly-CSharp/Global/SPS/SPSEffect.cs
-@@ -241,7 +241,7 @@ public class SPSEffect : MonoBehaviour
- 
-             // TODO Check Native: #147
-             // Alexandria Castle/Library (the 3 versions)
--            if ((fldMapNo == 155 || fldMapNo == 1216 || fldMapNo == 1808) && base.name.Equals("SPS_0008"))
-+            if ((Memoria.DataPatchers.EffectiveFieldId(fldMapNo) == 155 || fldMapNo == 1216 || fldMapNo == 1808) && base.name.Equals("SPS_0008")) // [ff9mapkit fork-fidelity]
-                 this.zOffset = 700;
-         }
-     }
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
 index 24d6d401..539faae2 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs

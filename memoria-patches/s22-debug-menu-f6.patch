@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index c0c537ca..538d9432 100644
+index d848419..d67dc34 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1071,6 +1071,7 @@
+@@ -1078,6 +1078,7 @@
      <Compile Include="Global\UI\UIKey\UIKeyBinding.cs" />
      <Compile Include="Global\UI\UIKey\UIKeyNavigation.cs" />
      <Compile Include="Global\UI\UIKey\UIKeyTrigger.cs" />
@@ -10,14 +10,14 @@ index c0c537ca..538d9432 100644
      <Compile Include="Global\UI\UILabel.cs" />
      <Compile Include="Global\UI\UILocalize.cs" />
      <Compile Include="Global\UI\UIManager.cs" />
-@@ -1374,6 +1375,7 @@
+@@ -1381,6 +1382,7 @@
      <Compile Include="Memoria\Test\Values\Unity\Vector3Message.cs" />
      <Compile Include="Memoria\Test\Values\Unity\Vector4Message.cs" />
      <Compile Include="Memoria\World\WorldConfiguration.cs" />
 +    <Compile Include="Memoria\World\WorldMeshOverride.cs" />
      <Compile Include="Memoria\World\WorldEffect.cs" />
      <Compile Include="Memoria\World\WorldPlace.cs" />
-     <Compile Include="NCalc\Evaluant.Calculator\Domain\BinaryExpression.cs" />
+     <Compile Include="Memoria\World\WorldSoundPlayer.cs" />
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 index 7f498a9a..e1650b4d 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs

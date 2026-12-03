@@ -1,5 +1,5 @@
 diff --git a/Assembly-CSharp/Global/Hono/HonoInputManager.cs b/Assembly-CSharp/Global/Hono/HonoInputManager.cs
-index 3c99243..51c2567 100644
+index 4c1bacd..cda1ac7 100644
 --- a/Assembly-CSharp/Global/Hono/HonoInputManager.cs
 +++ b/Assembly-CSharp/Global/Hono/HonoInputManager.cs
 @@ -568,6 +568,15 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
@@ -54,7 +54,7 @@ index 3c99243..51c2567 100644
          Int32 indexInt = (Int32)index;
          if (indexInt >= this.KeyName.Length || indexInt < 0)
              return this.GetDirectionKeyUp(index);
-@@ -915,8 +937,22 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
+@@ -915,6 +937,17 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
          return this.isInputUp[indexInt];
      }
  
@@ -69,6 +69,11 @@ index 3c99243..51c2567 100644
 +    // the actor even ROTATED (that block is gated on movingUp, not on the move vector) -- and the
 +    // character never translated. The engine agreed the key was down at every point a diagnostic
 +    // could ask, while the one value that mattered was quietly zeroed.
+     /// <summary>
+     /// [DV] L3 and R3 are working with XInputDotNetPure if Steam Input is activated ! (need to simulate a XBOX controller)
+     /// </summary>
+@@ -933,6 +966,9 @@ public class HonoInputManager : PersistenSingleton<HonoInputManager>
+ 
      public Vector2 GetAxis()
      {
 +        Vector2 harness;
@@ -78,10 +83,10 @@ index 3c99243..51c2567 100644
      }
  
 diff --git a/Assembly-CSharp/Global/TitleUI.cs b/Assembly-CSharp/Global/TitleUI.cs
-index a8d5031..29f4d15 100644
+index 247440e..2754e2a 100644
 --- a/Assembly-CSharp/Global/TitleUI.cs
 +++ b/Assembly-CSharp/Global/TitleUI.cs
-@@ -954,6 +954,17 @@ public class TitleUI : UIScene
+@@ -957,6 +957,17 @@ public class TitleUI : UIScene
          }
      }
  
@@ -96,27 +101,29 @@ index a8d5031..29f4d15 100644
 +        this.OnNewGameButtonClick();
 +    }
 +
-     private void OnNewGameButtonClick()
+     private void LoadAutosave(Boolean isStartup = false)
      {
-         AutoSplitterPipe.SignalGameStart();
+         FF9StateSystem.Serializer.Autoload(null, delegate (DataSerializerErrorCode errNo, Boolean success)
 diff --git a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
-index ed4d9c2..ad78841 100644
+index 1e1f1a1..aa37f47 100644
 --- a/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
 +++ b/Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs
-@@ -23,7 +23,12 @@ public class BundleSceneSelector : MonoBehaviour
-             fileInfo.Delete();
-         }
+@@ -18,9 +18,14 @@ public class BundleSceneSelector : MonoBehaviour
+         WindowManager.AlignWindow();
+         global::Debug.Log("10 BundleSceneSelector.Awake");
  
--        if (SteamSdkWrapper.SteamAPIRestartAppIfNecessary())
 +        // [ff9mapkit s83] An armed test-harness run starts the game process itself and drives it
 +        // unattended, so it cannot go through the relaunch-via-Steam handoff: that call quits this
 +        // process and asks Steam to start FF9_Launcher.exe, which then waits for a human to click
 +        // Play. Gated on the harness arm file, so a normal launch is completely unaffected -- Steam,
 +        // the launcher and the overlay all behave exactly as before.
-+        if (!Memoria.Harness.HarnessAgent.ArmFileExists() && SteamSdkWrapper.SteamAPIRestartAppIfNecessary())
+         try
          {
-             Application.Quit();
-             return;
+-            if (SteamSdkWrapper.SteamAPIRestartAppIfNecessary(SteamSdkWrapper.ApplicationSteamId))
++            if (!Memoria.Harness.HarnessAgent.ArmFileExists() && SteamSdkWrapper.SteamAPIRestartAppIfNecessary(SteamSdkWrapper.ApplicationSteamId))
+             {
+                 Application.Quit();
+                 return;
 diff --git a/Assembly-CSharp/UnityXInput/Input.cs b/Assembly-CSharp/UnityXInput/Input.cs
 index 8022649..31152a9 100644
 --- a/Assembly-CSharp/UnityXInput/Input.cs

@@ -1,8 +1,8 @@
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index f134b74..b2245a8 100644
+index 63bef90..19f85ee 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -1022,6 +1022,11 @@ public partial class EventEngine
+@@ -1003,6 +1003,11 @@ public partial class EventEngine
                  // vanilla: SpectatorField is false on every stock install and after link death.
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                      Memoria.Netsync.NetSyncClient.RedirectGuestFieldJump(ref mapJumpDest);
@@ -12,7 +12,7 @@ index f134b74..b2245a8 100644
 +                // + socket (a guest short-circuits; ENDING is excluded inside) -- vanilla + guest untouched.
 +                Memoria.Netsync.NetSyncClient.EmitFieldIntentIfHost(mapJumpDest);
                  this.SetNextMap(mapJumpDest);
-                 return 4;
+                 return EventEngine.FLOW_STATE_JUMP_FIELD;
              }
 diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
 index 08becb4..7dc57af 100644

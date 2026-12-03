@@ -11,23 +11,23 @@ index 0327d36..2731b88 100644
      <Compile Include="Memoria\World\WorldMeshOverride.cs" />
      <Compile Include="Memoria\World\WorldDiscSpike.cs" />
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 4581f22..764a6f0 100644
+index 3529a69..da3ff38 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -192,6 +192,9 @@ public class EBin
-             if (_s2 == 0)
+@@ -194,6 +194,9 @@ public class EBin
+             if (_flowState == EventEngine.FLOW_STATE_EXEC)
              {
-                 Int32 a0 = s1.getByteIP();
+                 EBin.event_code_binary opcode = (EBin.event_code_binary)currentObject.getByteIP();
 +                // [ff9mapkit s88] the story trace's opcode-start latch: by the store, `ip` is mid-expression
 +                if (Memoria.Harness.StoryTrace.On)
-+                    Memoria.Harness.StoryTrace.LatchOp(s1);
-                 if (s1.sid == 1 || s1.sid == 0)
++                    Memoria.Harness.StoryTrace.LatchOp(currentObject);
+                 if (opcode > EBin.event_code_binary.PPRINTF)
                  {
-                 }
-@@ -485,7 +488,20 @@ public class EBin
+                     commandDefault();
+@@ -488,7 +491,20 @@ public class EBin
              varArrayIndex |= (varOperation >> 8) & 0xFF00;
          varCode |= varArrayIndex;
-         _s7.push(varCode);
+         _calcStack.push(varCode);
 -        SetVariableValue(value);
 +        // [ff9mapkit s88] the only non-script road into the store: the story trace records it as `cs`.
 +        // Off, the one static bool test; the local keeps the flag's clear paired with its set.
@@ -44,9 +44,9 @@ index 4581f22..764a6f0 100644
 +                Memoria.Harness.StoryTrace.InSetVarManually = false;
 +        }
          varCode |= encodeVarClass(VariableSource.Int26);
-         _s7.push(varCode);
+         _calcStack.push(varCode);
  
-@@ -1990,6 +2006,9 @@ public class EBin
+@@ -1924,6 +1940,9 @@ public class EBin
  
      public Int32 SetVariableValueInternal(Byte[] buffer, Int32 ofs, VariableType type, Int32 value, Int32 bufferOffset = 0)
      {
@@ -56,7 +56,7 @@ index 4581f22..764a6f0 100644
          switch (type)
          {
              case VariableType.SBit:
-@@ -2031,6 +2050,8 @@ public class EBin
+@@ -1965,6 +1984,8 @@ public class EBin
                  buffer[ofs + 1 + bufferOffset] = (Byte)((value >> 8) & 0xFF);
                  break;
          }
