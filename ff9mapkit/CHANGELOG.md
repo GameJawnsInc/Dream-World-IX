@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Change with the story: which script sets the flag
+- A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
+  story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game
+  loads sets it, so this never happens in play."
+- A new **Flags…** button beside the flag number lists the story flags that the game's own scripts set, grouped by
+  the script that sets them. Pick one, and the change happens when that script sets it.
+- The answer comes from reading every field, world and battle script that the game loads from your mod folders
+  (in `Memoria.ini` order, the first folder holding a script winning). Each script's flag writes are kept in a
+  cache until the file changes, so only the first read takes a few seconds.
+- With a field, campaign or journey open in the Workspace, the menu shows the names its `[[flag]]` tables give the
+  flags ("9531 cave_sealed"), and lists the flags it names that nothing the game loads sets yet.
+- A flag inside a byte that a script writes whole (a counter, not a flag) is pointed out.
+- New command: `ff9mapkit flags-writers [FLAG ...]` prints which loaded script sets each flag, or lists every
+  story flag some script sets. `world-terrain --when` and `world-forms --when` print the same line, and their
+  `--report-json` carries it as `set_by`.
+- The "Change" caption before the card's first list is gone (the card's title already says it): that keeps the
+  card inside a 1280-wide window at the 150% text size with the new button.
+
 ### Added — Change with the story: a block's building and entrance too
 - The **Change with the story** card's new **Change** list adds **The building** and **The entrance** to
   **The ground**. Click a block, and once the story reaches the condition:

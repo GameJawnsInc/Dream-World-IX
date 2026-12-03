@@ -5132,6 +5132,8 @@ def _cmd_world_terrain(args: argparse.Namespace) -> int:
         _terrain_report_json(args, at, refused=e)
         return 2
     code = _report_reshape(summary, dry_run=args.dry_run)
+    if code == 0:
+        _print_set_by(_story_set_by(args, summary.get("when")))
     _terrain_report_json(args, at, summary=summary, nothing=code != 0)
     return code
 
@@ -5162,7 +5164,8 @@ def _terrain_report_json(args, at, *, summary=None, refused=None, nothing=False)
             mirror = summary.get("mirror") or {}
             replay = mirror.get("replay") if isinstance(mirror, dict) else None
             out["report"].update(when=summary["when"], arms=summary.get("arms") or [],
-                                 disc4=None if replay is None else ("refused" not in replay))
+                                 disc4=None if replay is None else ("refused" not in replay),
+                                 set_by=_story_set_by(args, summary["when"]))
         if nothing:
             out["refused"] = {"gate": "ground", "detail": "", "where": [],
                               "message": "nothing moved: the disc holds no corner of the ground (a reshape moves "
@@ -7486,6 +7489,35 @@ def _cmd_world_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def _story_set_by(args, when):
+    """For a story change on a FLAG condition: which script the game loads sets that flag (``flagwriters.report``),
+    once per command (the receipt and the report JSON share it); None for another condition or no install. Rung C30:
+    a flag nothing sets never becomes true, so the change would be authored and never happen in play."""
+    if when is None:
+        return None
+    memo = getattr(args, "_story_set_by", None)
+    if memo is not None and memo[0] == when:
+        return memo[1]
+    from . import flagwriters as FW
+    from .config import find_game_path
+    from .world.forms import condition_flag
+    bit, rec = condition_flag(when), None
+    if bit is not None:
+        try:
+            game = find_game_path(getattr(args, "game", None))
+            rec = FW.report(game, bit, cache=FW.default_cache(game))
+        except (ConfigError, OSError, ValueError) as e:
+            rec = {"flag": bit, "writers": [], "text": f"Who sets story flag {bit} could not be read: {e}",
+                   "state": "warn", "scripts": 0, "error": str(e)}
+    args._story_set_by = (when, rec)
+    return rec
+
+
+def _print_set_by(rec) -> None:
+    if rec is not None:
+        print(f"  {rec['text']}")
+
+
 def _forms_report_json(args, cell, *, res=None, refused=None) -> None:
     """``world-forms --building2/--entrance2 --report-json``: the story change's verdict as data, in the shape the World
     tab's cards read (``{"ok", "dry_run", "center", "blocks", "written", "report", "refused"}``; the story card, rung
@@ -7505,7 +7537,7 @@ def _forms_report_json(args, cell, *, res=None, refused=None) -> None:
                                                                   else None)
         rep = {"kind": first.get("kind") or first.get("mode"), "when": first.get("condition"),
                "arms": [p["disc"] for p in plans if p.get("arm")], "disc4": disc4,
-               "disc4_note": first.get("disc4")}
+               "disc4_note": first.get("disc4"), "set_by": _story_set_by(args, getattr(args, "when", None))}
         f = first.get("fill") or {}
         if "fill" in first:
             rep.update(fill_tris=f.get("fill_tris", 0), hole_u2=f.get("hole_u2"),
@@ -7550,6 +7582,7 @@ def _cmd_world_forms(args: argparse.Namespace) -> int:
         _forms_report_json(args, (x, y), res=res)
         for line in FE.receipt(res):
             print(line)
+        _print_set_by(_story_set_by(args, args.when))
         print("(dry run: nothing written)" if args.dry_run else
               "  needs the custom engine (patch s92); the change shows on the next world load")
         return 0
@@ -7575,6 +7608,7 @@ def _cmd_world_forms(args: argparse.Namespace) -> int:
         _forms_report_json(args, (x, y), res=res)
         for line in FO.receipt(res):
             print(line)
+        _print_set_by(_story_set_by(args, args.when))
         if args.dry_run:
             print("(dry run: nothing written)")
         else:
@@ -8882,6 +8916,44 @@ def _cmd_items_set_ap(args: argparse.Namespace) -> int:
     except Exception as e:                                              # noqa: BLE001
         print(f"could not set AP: {e}")
         return 2
+    return 0
+
+
+def _cmd_flags_writers(args: argparse.Namespace) -> int:
+    """``flags-writers [BIT ...]``: which script the game loads sets each story flag (rung C30; ``flagwriters``). With
+    no bit, every flag in the safe band that some loaded script sets, grouped by flag."""
+    import json
+    import time
+    from . import flagwriters as FW
+    from .config import find_game_path
+    from .flags import CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG
+    game = find_game_path(args.game)
+    t0 = time.time()
+    rows = FW.scan(game, cache=FW.default_cache(game))
+    if args.bits:
+        bits = {b: FW.writers(rows, b) for b in args.bits}
+    else:
+        bits = FW.set_flags(rows, FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR - 1)
+    out = {"scripts": len(rows), "unreadable": [r["name"] for r in rows if r["error"]],
+           "seconds": round(time.time() - t0, 2),
+           "flags": {str(b): {"writers": ws, "text": FW.describe(b, ws)[0], "state": FW.describe(b, ws)[1]}
+                     for b, ws in bits.items()}}
+    if args.report_json:
+        from pathlib import Path
+        Path(args.report_json).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    if args.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    print(f"{len(rows)} scripts the game loads from its mod folders, read in {out['seconds']} s"
+          + (f" ({len(out['unreadable'])} unreadable: {', '.join(out['unreadable'][:5])})" if out["unreadable"] else ""))
+    if not bits:
+        print("no loaded script sets a story flag in the safe band")
+    for b, rec in out["flags"].items():
+        print(f"{b}: {rec['text']}")
+        for w in rec["writers"]:
+            how = ", ".join(f"{n} {k}" for k, n in (("sets", w["sets"]), ("clears", w["clears"]),
+                                                     ("computed", w["computed"])) if n)
+            print(f"    {w['label']} [{w['folder']}]: {how}" + (" (a whole byte)" if w["whole_byte"] else ""))
     return 0
 
 
@@ -12622,6 +12694,15 @@ def build_parser() -> argparse.ArgumentParser:
     fl = sub.add_parser("flags", help="browse the FF9 story-flag registry (named vars / reserved regions / milestones)")
     fl.add_argument("filter", nargs="?", default=None, help="substring to filter by name or meaning")
     fl.set_defaults(func=_cmd_flags)
+
+    fw = sub.add_parser("flags-writers",
+                        help="which script the game loads sets a story flag (field, world and battle scripts in the "
+                             "mod folders, read statically)")
+    fw.add_argument("bits", nargs="*", type=int,
+                    help="story flags (gEventGlobal bits); none = every flag in the safe band a loaded script sets")
+    fw.add_argument("--json", action="store_true", help="print JSON instead of lines")
+    fw.add_argument("--report-json", default=None, metavar="PATH", help="also write the JSON to PATH")
+    fw.set_defaults(func=_cmd_flags_writers)
 
     fi = sub.add_parser("flags-inspect",
                         help="decode a save's story state (SavedData_ww.dat per slot, or a save JSON / Base64)")

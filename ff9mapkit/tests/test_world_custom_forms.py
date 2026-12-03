@@ -242,6 +242,7 @@ def test_world_terrain_cli_takes_when(world, capsys):
     assert cli._cmd_world_terrain(ns) == 0
     out = capsys.readouterr().out
     assert "armed 1 cell(s) to switch when" in out and "(23, 14)" in out and F.custom_condition(mod, 1, *CELL) == COND
+    assert "Nothing the game loads sets story flag 8712, so this never happens in play" in out     # rung C30
 
 
 # ---- the conditions
