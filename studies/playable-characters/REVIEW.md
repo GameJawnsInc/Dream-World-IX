@@ -71,8 +71,12 @@ characters (`PartySettingUI.cs:532`), contrary to the memory note, which is abou
 ## Recommended changes, in order
 
 **Status:** 1 and 2 are DONE on branch `claude/character-arc-review-2e134c` (kit only, offline tests green with
-templates extracted, the bundled example builds a correct `ItemEquipPatch.txt`). Neither is in-game proven yet.
-3 and 4 are open.
+templates extracted). **1 is in-game proven by the harness** (bench 30990, `bench/oddjobs_check.py`, 12/12):
+characters at ids 26, 40 and 63 joined a real battle by name, their minted commands 36-40 and **100** were on
+their menus, all 30 custom spells were listed, and Kestrel (63) cast ability **224** through command 100 and paid
+its MP, with no engine exception. Building the bench also caught one more copy of the old band: `deploy_field`
+copied learn files only for presets 20-23 (fixed, tested). 2 (equipment) and the portraits still need a human
+look at the Equip and party menus. 3 and 4 are open.
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay
