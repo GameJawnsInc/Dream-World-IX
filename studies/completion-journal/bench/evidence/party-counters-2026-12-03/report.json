@@ -1,0 +1,543 @@
+{
+  "label": "party_counters_check",
+  "when": "2026-12-03T01:42:25",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8354816,
+    "mtime": "2026-12-02T23:11:04",
+    "sha256": "f6b4e4c23212e44ae30ec9f5489ee48f33061697014cd9ecf9d06a5c9845a2eb"
+  },
+  "checks_recorded": 22,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 320,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 59.716,
+    "fps_lo": 57.251,
+    "fps_hi": 62.377,
+    "tick_hz": 30.0,
+    "per_frame": 0.5024,
+    "source": "mtime",
+    "samples": 45,
+    "frame": 12590,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 61.977,
+        "fps_lo": 53.625,
+        "fps_hi": 65.903,
+        "tick_hz": 30.0,
+        "per_frame": 0.4841,
+        "source": "mtime",
+        "samples": 10,
+        "frame": 1056,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1796279924.866
+    },
+    {
+      "before": {
+        "fps": 61.977,
+        "fps_lo": 53.625,
+        "fps_hi": 65.903,
+        "tick_hz": 30.0,
+        "per_frame": 0.4841,
+        "source": "mtime",
+        "samples": 10,
+        "frame": 1056,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 59.576,
+        "fps_lo": 57.406,
+        "fps_hi": 63.911,
+        "tick_hz": 3.0,
+        "per_frame": 0.0504,
+        "source": "mtime",
+        "samples": 35,
+        "frame": 2020,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1796279961.938
+    },
+    {
+      "before": {
+        "fps": 59.576,
+        "fps_lo": 57.406,
+        "fps_hi": 63.911,
+        "tick_hz": 3.0,
+        "per_frame": 0.0504,
+        "source": "mtime",
+        "samples": 35,
+        "frame": 2020,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 59.532,
+        "fps_lo": 57.107,
+        "fps_hi": 62.457,
+        "tick_hz": 30.0,
+        "per_frame": 0.5039,
+        "source": "mtime",
+        "samples": 30,
+        "frame": 3550,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1796279970.841
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "Battles shows the engine's own battle count (party.battle_no)",
+      "detail": "page 0, the agent's read of party.battle_no 0",
+      "state": {
+        "frame": 2018,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:39:03.507",
+      "seq": 54
+    },
+    {
+      "ok": true,
+      "what": "the party runs away from the first battle",
+      "detail": "result=escape",
+      "state": {
+        "frame": 3236,
+        "ui_state": "BattleHUD",
+        "field": 30801,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:39:25.226",
+      "seq": 59
+    },
+    {
+      "ok": true,
+      "what": "[fled] Battles went up by 1 and still equals party.battle_no",
+      "detail": "0 -> 1, party.battle_no 1",
+      "state": {
+        "frame": 5612,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:40:06.049",
+      "seq": 123
+    },
+    {
+      "ok": true,
+      "what": "[fled] Escapes went up by 1",
+      "detail": "0 -> 1",
+      "state": {
+        "frame": 5612,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:40:06.051",
+      "seq": 123
+    },
+    {
+      "ok": true,
+      "what": "[fled] Category kills went up by 0",
+      "detail": "0 -> 0",
+      "state": {
+        "frame": 5612,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:40:06.053",
+      "seq": 123
+    },
+    {
+      "ok": true,
+      "what": "the party wins the battle against an enemy that has one category",
+      "detail": "result=victory bonus={'exp': 23, 'gil': 90, 'ap': 1, 'items': 1}",
+      "state": {
+        "frame": 7308,
+        "ui_state": "BattleHUD",
+        "field": 30801,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:40:35.048",
+      "seq": 128
+    },
+    {
+      "ok": true,
+      "what": "that enemy carries exactly one category in the scene's data",
+      "detail": "{'kills': 1, 'gil': 90}",
+      "state": {
+        "frame": 7826,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:40:43.930",
+      "seq": 158
+    },
+    {
+      "ok": true,
+      "what": "[category kill] Battles went up by 1 and still equals party.battle_no",
+      "detail": "1 -> 2, party.battle_no 2",
+      "state": {
+        "frame": 9898,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:18.866",
+      "seq": 210
+    },
+    {
+      "ok": true,
+      "what": "[category kill] Escapes went up by 0",
+      "detail": "1 -> 1",
+      "state": {
+        "frame": 9898,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:18.868",
+      "seq": 210
+    },
+    {
+      "ok": true,
+      "what": "[category kill] Category kills went up by 1",
+      "detail": "0 -> 1",
+      "state": {
+        "frame": 9898,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:18.870",
+      "seq": 210
+    },
+    {
+      "ok": true,
+      "what": "[category kill] Gil went up by the battle's 90",
+      "detail": "500 -> 590",
+      "state": {
+        "frame": 9898,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:18.871",
+      "seq": 210
+    },
+    {
+      "ok": true,
+      "what": "the party wins the battle against an enemy that has no category",
+      "detail": "result=victory bonus={'exp': 23, 'gil': 88, 'ap': 1, 'items': 0}",
+      "state": {
+        "frame": 10888,
+        "ui_state": "BattleHUD",
+        "field": 30801,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:35.859",
+      "seq": 213
+    },
+    {
+      "ok": true,
+      "what": "that enemy carries no category in the scene's data",
+      "detail": "{'kills': 0, 'gil': 88}",
+      "state": {
+        "frame": 11422,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:41:45.029",
+      "seq": 243
+    },
+    {
+      "ok": true,
+      "what": "[kill with no category] Battles went up by 1 and still equals party.battle_no",
+      "detail": "2 -> 3, party.battle_no 3",
+      "state": {
+        "frame": 13484,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:19.821",
+      "seq": 295
+    },
+    {
+      "ok": true,
+      "what": "[kill with no category] Escapes went up by 0",
+      "detail": "1 -> 1",
+      "state": {
+        "frame": 13484,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:19.823",
+      "seq": 295
+    },
+    {
+      "ok": true,
+      "what": "[kill with no category] Category kills went up by 0",
+      "detail": "1 -> 1",
+      "state": {
+        "frame": 13484,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:19.824",
+      "seq": 295
+    },
+    {
+      "ok": true,
+      "what": "[kill with no category] Gil went up by the battle's 88",
+      "detail": "590 -> 678",
+      "state": {
+        "frame": 13484,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          180,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:19.826",
+      "seq": 295
+    },
+    {
+      "ok": true,
+      "what": "the field entry wrote the sandbox autosave",
+      "detail": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\save\\SavedData_ww_Memoria_Autosave.dat (looked for a write after 1796280140)",
+      "state": {
+        "frame": 13700,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          0,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:23.804",
+      "seq": 297
+    },
+    {
+      "ok": true,
+      "what": "`journal report` on that save agrees with the page: Battles",
+      "detail": "offline tracked 3 (''), page 3",
+      "state": {
+        "frame": 13706,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          0,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:23.910",
+      "seq": 297
+    },
+    {
+      "ok": true,
+      "what": "`journal report` on that save agrees with the page: Escapes",
+      "detail": "offline tracked 1 (''), page 1",
+      "state": {
+        "frame": 13706,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          0,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:23.912",
+      "seq": 297
+    },
+    {
+      "ok": true,
+      "what": "`journal report` on that save agrees with the page: Category kills",
+      "detail": "offline tracked 1 ('beast 1'), page 1",
+      "state": {
+        "frame": 13706,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          0,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:23.913",
+      "seq": 297
+    },
+    {
+      "ok": true,
+      "what": "and the save holds kills by category as the new engine's one array, not the eight old values",
+      "detail": "kills_per_category present=True, humanoid_no present=False",
+      "state": {
+        "frame": 13706,
+        "ui_state": "FieldHUD",
+        "field": 30801,
+        "pos": [
+          0,
+          -837
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-03T01:42:23.915",
+      "seq": 297
+    }
+  ]
+}

@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the completion journal reads the counters Memoria v2026.11.09 gave scripts
+- Three journal rows that were offline-only now have an in-game read and a line on the dashboard's Party page:
+  **Battles** (`party.battles`, `Null.SBit[11]`), **Escapes** (`party.escapes`, `Null.SBit[12]`) and **Category
+  kills** (`party.kills_by_category`, `B_CATEGORY_KILL_COUNT` summed over the eight enemy categories). On an
+  engine older than Memoria v2026.11.09 the three lines show 0.
+- Successful steals (`party.thefts`) and enemies defeated (`party.kills_total`) still have no in-game read. The
+  reasons `journal rows` prints for them now say why on this engine: no script can read the steal count, and the
+  category counts do not add up to the kill total (an enemy has none, one or several categories).
+- `journal report` reads kills by category from a save written by the new engine, which stores them as one
+  `kills_per_category` array in place of eight separate values. Older saves read as before.
+- `journal lint` now checks every operator's result against the script engine's 26-bit limit where the result is
+  produced, not only the final value, and allows the full 32-bit range for an expression that is a single
+  variable read (the battle count is one).
+- Proven in the game by the test harness on a bench: each of the three lines moved by the amount fixed
+  beforehand across one escape and two won battles, and matched `journal report` on the save written
+  afterwards. The owner has not looked at the page yet.
+
 ### Added — the script tools read Memoria v2026.11.09's new opcodes and functions
 - `disasm`, `eb-src` / `eb-asm`, `lint-eb` and the battle-AI view now know the four script opcodes that release
   added: `SetDefaultFieldLight` (`0x11F`), `SetWalkpathLight` (`0x120`), `SetModelLight` (`0x121`) and
