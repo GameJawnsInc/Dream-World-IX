@@ -137,9 +137,17 @@ COLLECTOR_THRESHOLDS = (0, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 
                         1340, 1350, 1360, 1370, 1380, 1390, 1400, 1420, 1470, 1510, 1550, 1600, 1650,
                         1680, 1690, 1698, 1700)
 
-# The 8 kill categories in `40000_Common` (JsonParser.cs:936-943, `data.categoryKillCount[0..7]`).
+# The 8 kill categories. THE ORDER IS THE ENGINE'S NUMBERING: index i here is `EnemyCategoryToken` i
+# (Humanoid 0 .. Flight 7, Memoria/Data/Battle/EnemyCategory.cs:24-34) -- the id a save entry carries
+# and the id a script passes to B_CATEGORY_KILL_COUNT. The names are the leaves the save used BEFORE
+# Memoria v2026.11.09; :func:`_kill_categories` reads both layouts.
 KILL_CATEGORIES = ("humanoid_no", "beast_no", "devil_no", "dragon_no", "undead_no", "stone_no",
                    "soul_no", "flight_no")
+# Where the engine stops counting one category: both increment sites test `< 9999` first
+# (btl_mot.cs:339-340, and the scripted dragon kill at btl_scrp.cs:848-849). The store is an Int16
+# (FF9StateGlobal.cs:966) and a load takes whatever the save holds ((Int16) cast, JsonParser.cs:1356), so
+# a hand-edited save can exceed this; play cannot.
+KILL_CATEGORY_CAP = 9999
 
 
 # ============================ the schema ============================
@@ -694,16 +702,43 @@ def _r_kills_total(st):
     arr = _sj.get_path(st.common, "kills_per_model")
     if not isinstance(arr, _sj.SJArray):
         return None
-    if len(arr) == 0 and any(_leaf(st.common, k, default=0) for k in KILL_CATEGORIES):
+    if len(arr) == 0 and any(_kill_categories(st.common) or ()):
         return None                                       # migrated save: the per-model store is empty
     return Read(sum(_leaf(e, "count", default=0) for e in arr), f"{len(arr)} model(s)")
 
 
-def _r_kills_by_category(st):
-    # JsonParser.cs:936-943 -- `data.categoryKillCount[0..7]`, extra-only (the `!oldSaveFormat` arm).
-    if st.common is None or _sj.get_path(st.common, KILL_CATEGORIES[0]) is None:
+def _kill_categories(common) -> "list | None":
+    """``[count of category id 0..7]`` from a ``40000_Common`` node, or None when it holds neither layout.
+
+    THE LAYOUT CHANGED WITH THE ENGINE BASE, and a save of either kind can be on disk:
+
+      * before Memoria v2026.11.09 each category was its own leaf, ``humanoid_no`` .. ``flight_no``;
+      * from that base on the engine writes ONE array, ``kills_per_category``, of ``{id, count}``
+        (JsonParser.cs:938-947) holding an entry only for a category that has been counted, and it no
+        longer writes the eight leaves.
+
+    The engine still READS the leaves and then lets the array replace every count (JsonParser.cs:1332-1358),
+    so the array wins when a save carries both -- the same order here. A category with no entry is 0. An
+    entry whose id is outside 0..7 (a mod can give an enemy a category of its own) is not one of this row's
+    eight and is left out, exactly as the in-game expression leaves it out."""
+    if common is None:
         return None
-    per = [(k[:-3], _leaf(st.common, k, default=0)) for k in KILL_CATEGORIES]
+    arr = _sj.get_path(common, "kills_per_category")
+    if isinstance(arr, _sj.SJArray):
+        got = {_leaf(e, "id", default=-1): _leaf(e, "count", default=0) for e in arr}
+        return [got.get(i, 0) for i in range(len(KILL_CATEGORIES))]
+    if _sj.get_path(common, KILL_CATEGORIES[0]) is None:
+        return None
+    return [_leaf(common, k, default=0) for k in KILL_CATEGORIES]
+
+
+def _r_kills_by_category(st):
+    # `FF9StateGlobal.categoryKillCount` for the 8 named categories -- extra-only (the `!oldSaveFormat`
+    # arm), in whichever of the two layouts this save carries (:func:`_kill_categories`).
+    counts = _kill_categories(st.common)
+    if counts is None:
+        return None
+    per = [(k[:-3], v) for k, v in zip(KILL_CATEGORIES, counts)]
     return Read(sum(v for _, v in per), ", ".join(f"{n} {v}" for n, v in per if v))
 
 
@@ -932,10 +967,13 @@ ROWS = [
             note="Sum of 40000_Common/kills_per_model, matching GameState.TotalKillCount. A MIGRATED save "
                  "has an empty array with non-zero category counters -- that downgrades to 'unavailable', "
                  "never to 0."),
-    RowSpec("party.kills_by_category", "party", "Kills by category", None, "", "JsonParser.cs:936-943",
+    RowSpec("party.kills_by_category", "party", "Kills by category", None, "", "JsonParser.cs:938-947",
             "engine-read", "tracked", "extra", _r_kills_by_category,
-            note="The 8 categoryKillCount leaves (humanoid/beast/devil/dragon/undead/stone/soul/flight). "
-                 "Overlaps party.kills_total by construction; no engine maximum."),
+            note="The SUM of the 8 named categoryKillCount entries (humanoid/beast/devil/dragon/undead/"
+                 "stone/soul/flight), read from either save layout: the `kills_per_category` array "
+                 "Memoria v2026.11.09 writes, or the eight `*_no` leaves older saves hold. NOT a kill "
+                 "total: a kill adds 1 to every category the enemy has (btl_mot.cs:338-340), and an enemy "
+                 "has none, one or several. Each category stops at 9999; the sum has no engine maximum."),
 
     # --- combat ------------------------------------------------------------------------------------
     RowSpec("combat.yan_blessing", "combat", "Yan's blessing", 1, "BattleAchievement.cs:51",
@@ -1087,7 +1125,21 @@ def _rank_ladder(value: str, thresholds) -> str:
     return _sum_tokens(f"{value} const({t}) B_GE" for t in thresholds if t)
 
 
-#: row id -> (RPN tokens, engine file:line the expression replicates). 31 of the 48 rows.
+def _category_kill_sum() -> str:
+    """``sum(B_CATEGORY_KILL_COUNT(i))`` over the 8 named categories, ids 0..7 in engine order -- the
+    same eight counts, in the same order, :func:`_kill_categories` reads from a save. The argument is
+    pushed first (``const(3) B_CATEGORY_KILL_COUNT``); the function is Memoria v2026.11.09's
+    ``flexible_varfunc`` 23 (EBin.cs:449-456) and returns 0 for a category nothing has been counted in."""
+    return _sum_tokens(f"const({i}) B_CATEGORY_KILL_COUNT" for i in range(len(KILL_CATEGORIES)))
+
+
+# WHICH ENGINE BASE THE CITATIONS BELOW ARE FROM. The three rows marked "v2026.11.09", the two absent
+# reasons for party.thefts / party.kills_total, _EB_ABSENT_ACHIEVEMENT and _EB_MEMORIA_VAR_BOUNDS were
+# written against Memoria v2026.11.09 (commit c716e1fa, the base since 2026-12-02) and cite ITS lines.
+# Every other file:line in this module was transcribed on the previous base (6b8bb2d5) and has not
+# been re-walked: the code it points at still exists, the line numbers have moved.
+
+#: row id -> (RPN tokens, engine file:line the expression replicates). 35 of the 49 rows.
 EB_EXPRESSIONS = {
     # --- story / treasure ---------------------------------------------------------------------
     "story.scenario": ("Global.UInt16[0]", "EventState.cs:18"),
@@ -1162,6 +1214,20 @@ EB_EXPRESSIONS = {
     # this is one row with two renderers -- which is the whole bet -- and the design's proposed
     # `party.key_items_held` sibling would have shipped a SECOND row for ONE number.
     "party.key_items": (_have_item_sum(ITEM_IMPORTANT_BASE, KEY_ITEM_EB_COUNT), "ff9item.2.cs:343-345"),
+    # THE THREE COUNTERS Memoria v2026.11.09 GAVE SCRIPTS. Until that base these rows carried a reason
+    # instead ("no expression opcode reads it"), which was true of the base it was written on. PROVEN
+    # IN THE GAME BY THE HARNESS, not yet by the owner's eye: on bench 30801 each row moved by the
+    # amount fixed beforehand across one escape and two wins, and matched `journal report` on the
+    # save (studies/completion-journal/bench/party_counters_check.py, 22 of 22, 2026-12-03).
+    #   * memoria_variable 11 TOTAL_BATTLE_COUNT -> party.battle_no, 12 TOTAL_ESCAPE_COUNT ->
+    #     party.escape_no: the same `Null.SBit[n]` lane as the treasure-hunter points above.
+    #   * BARE on purpose. party.battle_no is an Int32 with no ceiling, and only a bare variable read
+    #     comes back at full width (:func:`eb_envelope`); an operator on it would be held to 26 bits.
+    "party.battles": ("Null.SBit[11]", "EBin.cs:1664-1665"),
+    "party.escapes": ("Null.SBit[12]", "EBin.cs:1666-1667"),
+    #   * flexible_varfunc 23 CATEGORY_KILL_COUNT(category id), summed over the 8 named categories --
+    #     the same sum the offline row reports, which is NOT a kill total (see the row's note).
+    "party.kills_by_category": (_category_kill_sum(), "EBin.cs:449-456"),
 
     # --- combat / meta ------------------------------------------------------------------------
     "combat.yan_blessing": (f"Global.Bit[{YAN_BLESSING_BIT}]", "BattleAchievement.cs:50-51"),
@@ -1202,21 +1268,50 @@ EB_SCALE = {
 #: costs a written reason rather than silence. Empty today: :data:`EB_SCALE` covers the only divider.
 EB_DIV_SAME_UNIT = {}
 
-#: row id -> WHY there is no in-game read. 17 of the 48 rows. Nothing is silently dropped: every one
-#: of these still gets a LABELLED line on a page ("--" = offline only, "n/a" = the game keeps nothing).
+#: row id -> WHY there is no in-game read. 14 of the 49 rows. Nothing is silently dropped: every one
+#: keeps its reason here, in `journal rows` and in `journal report`; a row with no live value is on no
+#: page (journalfield.renderable).
+#:
+#: THE TWO SHARED REASONS WERE REWRITTEN FOR Memoria v2026.11.09. On the previous base they said
+#: memoria_variable has exactly 11 codes, that flexible_varfunc is conversions only, and that a counter
+#: saved only in the Memoria extra cannot be read without a DLL change. That base's successor has 14
+#: codes and 26 functions, and three of the five "extra counter" rows became readable (party.battles,
+#: party.escapes, party.kills_by_category -- now in EB_EXPRESSIONS). The two that did not each say why
+#: below, separately, because their reasons are different.
 _EB_ABSENT_ACHIEVEMENT = (
     "AchievementState, the main-block-only 80000_Achievement node. The row is ALREADY status="
     "'untracked' with a blocked_by naming the same obstacle, and lint_rows refuses an eb on an "
-    "untracked row -- so the two facts cannot drift apart. No expression opcode reaches it: "
-    "GetSysvar has no case (EventEngine.GetSysvar.cs:8-106), memoria_variable has exactly 11 codes "
-    "and none of these (EBin.cs:2416-2431), flexible_varfunc is item/ability/player/shop conversions "
-    "only (EBin.cs:2388-2414). IN-GAME: 'n/a'.")
-_EB_ABSENT_EXTRA_COUNTER = (
-    "A GameState counter serialized ONLY into the Memoria extra 40000_Common (JsonParser.cs:925-955). "
-    "No expression opcode reads it -- GetSysvar exposes gil=6, steps=7, frogs=16, cards=19, time=20 "
-    "and nothing else (EventEngine.GetSysvar.cs:8-106), which is exactly why those five rows ARE "
-    "readable and these are not. Unblocking needs a Memoria patch adding memoria_variable codes, "
-    "i.e. a DLL -- which T1b is defined to avoid. IN-GAME: '--'.")
+    "untracked row -- so the two facts cannot drift apart. No expression opcode reaches it, on Memoria "
+    "v2026.11.09 as before: GetSysvar has no case for it (EventEngine.GetSysvar.cs:13-102); none of "
+    "memoria_variable's 14 codes reads it (EBin.cs:2401-2418 -- Tetra Master results, treasure-hunter "
+    "points, the running battle's flags, and the three that base added: battles fought, battles "
+    "escaped, the language); and none of flexible_varfunc's 26 functions does (EBin.cs:2370-2399 -- "
+    "item / ability / player / shop conversions, the script vector and dictionary, and the three "
+    "counters that base added: kills per category, kills per model and uses per active ability, which "
+    "read FF9StateGlobal and EventState, not AchievementState). IN-GAME: 'n/a'.")
+_EB_ABSENT_THEFTS = (
+    "FF9StateGlobal.steal_no -- one per SUCCESSFUL steal (BattleCalculator.StealItem, "
+    "BattleCalculator.cs:800) -- saved in the Memoria extra 40000_Common. No expression opcode reads it "
+    "on Memoria v2026.11.09: GetSysvar has no case (EventEngine.GetSysvar.cs:13-102), the memoria_variable "
+    "codes that base added are the battle and escape counts and not this one (EBin.cs:1664-1667), and no "
+    "flexible_varfunc returns it. B_ABILITY_USE_COUNT (EBin.cs:465-467) is NOT this number: it counts "
+    "each time a party member's command is carried out (btl_cmd.cs:647), so a steal that finds nothing "
+    "counts too, and it is kept per ability. The engine itself reads steal_no only in battle formulas "
+    "(GameState.Thefts, the NCalc name StealCount, NCalcUtility.cs:281). Unblocking needs a Memoria "
+    "patch, i.e. a DLL -- which T1b is defined to avoid. IN-GAME: '--'.")
+_EB_ABSENT_KILLS_TOTAL = (
+    "The total is GameState.TotalKillCount = modelKillCount.Values.Sum() (BattleCalculator.cs:41), a "
+    "helper for battle formulas with no expression opcode behind it. Memoria v2026.11.09 gave scripts "
+    "two kill reads and neither is this number. (1) B_CATEGORY_KILL_COUNT (EBin.cs:449-456): the 8 "
+    "categories do NOT sum to the total, because a kill adds 1 to every category the enemy has and 1 "
+    "to its model (btl_mot.cs:338-342), and an enemy has none, one or several -- of the 727 enemy "
+    "records in the 562 stock battle scenes (read from the install, 2026-12-03, "
+    "studies/completion-journal/research/enemy_category_census.py) 254 have none, 354 one, 118 two "
+    "and 1 three. That sum ships as party.kills_by_category, under its own name. (2) "
+    "B_MODEL_KILL_COUNT (EBin.cs:457-464) reads ONE model's count, and no script can list the models "
+    "that have one. A baked sum over the 182 model ids the stock scenes use (about 1.4 KB) would "
+    "undercount, with no sign of it, on any install whose enemies use another model -- a different "
+    "number under the same name. REFUSED for that reason, not overlooked. IN-GAME: '--'.")
 
 EB_ABSENT = {
     "treasure.chest_atlas":
@@ -1232,11 +1327,8 @@ EB_ABSENT = {
     "meta.ates_seen": _EB_ABSENT_ACHIEVEMENT,
     "meta.synthesis_recipes": _EB_ABSENT_ACHIEVEMENT,
     "meta.achievement_keys": _EB_ABSENT_ACHIEVEMENT,
-    "party.thefts": _EB_ABSENT_EXTRA_COUNTER,
-    "party.escapes": _EB_ABSENT_EXTRA_COUNTER,
-    "party.battles": _EB_ABSENT_EXTRA_COUNTER,
-    "party.kills_total": _EB_ABSENT_EXTRA_COUNTER,
-    "party.kills_by_category": _EB_ABSENT_EXTRA_COUNTER,
+    "party.thefts": _EB_ABSENT_THEFTS,
+    "party.kills_total": _EB_ABSENT_KILLS_TOTAL,
     "party.abilities_mastered":
         "An .eb path EXISTS and is REFUSED ON COST, not overlooked. flex(16,3) PLAYER_ABILITY_LEARNT "
         "is per (character, ability) (EBin.cs:421-435), so a party-wide mastered count is ~8 "
@@ -1276,18 +1368,43 @@ EB_ABSENT = {
 # lint gate runs over every declared expression. An operator or leaf it does not know RAISES -- it may
 # not default to "probably fine", which is the exact defect shape `feedback-a-check-that-cannot-fail`
 # names.
+#
+# WHAT THE 26 BITS APPLY TO, stated once because one row depends on the difference. The limit is on what
+# the expression PUSHES: every operator result and every flexible-function result (expr_Push_v0_Int24),
+# and B_SYSVAR / B_CONST4 (masked). A VARIABLE token pushes only a reference; its value is read at full
+# Int32 width when something pops it (EBin.EvaluateValueExpression, EBin.cs:1570-1636). So:
+#   * a variable used as an OPERAND is read in full, and the operator's RESULT is then held to 26 bits
+#     -- :func:`eb_bounds` checks every such result as it is pushed, not only the last one;
+#   * an expression that is ONE BARE VARIABLE never passes through a push at all: getv2 hands the
+#     Int32 straight to its caller (EventEngine.cs:1323-1338) and SetTextVariable stores it in an Int32
+#     slot (ETb.cs:233-236). Its ceiling is the Int32, which :func:`eb_envelope` returns for exactly
+#     that shape and no other. party.battles (an Int32 counter with no engine ceiling) is the row that
+#     needs it.
+INT32_MIN, INT32_MAX = -(1 << 31), (1 << 31) - 1
 _EB_VARTYPE_BOUNDS = {           # EBin.GetVariableValueInternal, EBin.cs:1847-1876
     "Bit": (0, 1), "SByte": (-128, 127), "Byte": (0, 255),
     "Int16": (-32768, 32767), "UInt16": (0, 65535),
     # ONE case label covers Int24 AND UInt24 and casts the third byte to SByte (EBin.cs:1858-1861).
     "Int24": (-8388608, 8388607), "UInt24": (-8388608, 8388607),
 }
-_EB_MEMORIA_VAR_BOUNDS = {       # memoria_variable, EBin.cs:2416-2431 -> GetMemoriaCustomVariable :1689
+# memoria_variable: 14 codes on Memoria v2026.11.09 (EBin.cs:2401-2418; the previous base had 11) ->
+# GetMemoriaCustomVariable (EBin.cs:1638-1673). ONLY the codes the catalog reads have a bound, on purpose:
+# any other code RAISES in eb_bounds rather than borrowing a range. Unbounded today: 1 / 2 (Tetra Master
+# losses / draws), 6-10 (flags of the battle scene that is running) and 13 (CURRENT_LANGUAGE).
+_EB_MEMORIA_VAR_BOUNDS = {
     0: (0, 65535),               # TETRA_MASTER_WIN   -- SavedData.sWin
     3: (0, 65535),               # TETRA_MASTER_POINTS-- MiniGame_GetPlayerPoints (:185-199)
     4: (0, COLLECTOR_LEVEL_MAX),  # TETRA_MASTER_RANK -- MiniGame_GetCollectorLevel (:202-244)
     # TREASURE_HUNTER_POINTS -- the weighted popcount's arithmetic maximum over flags.TH_POINT_RANGES.
     5: (0, sum(w * 8 * (hi - lo + 1) for lo, hi, w in _flags.TH_POINT_RANGES)),
+    # TOTAL_BATTLE_COUNT (EBin.cs:1664-1665) -- party.battle_no, an Int32 (PARTY_DATA.cs:18). The engine
+    # adds 1 per battle (battle.cs:61) and never clamps it, and from this base a script can also WRITE it
+    # (EBin.cs:1703-1704). There is no ceiling to cite, so the bound is the type -- wider than 26 bits,
+    # which only a bare read may be (see the block comment above and eb_envelope).
+    11: (INT32_MIN, INT32_MAX),
+    # TOTAL_ESCAPE_COUNT (EBin.cs:1666-1667) -- party.escape_no, a UInt16 (PARTY_DATA.cs:15). The type
+    # is the bound: the increment (btl_cmd.cs:1078) has no clamp of its own.
+    12: (0, 65535),
 }
 _EB_SYSVAR_BOUNDS = {            # EventEngine.GetSysvar.cs -- ONLY the codes the catalog uses
     6: (0, GIL_CAP),             # :31-32 party.gil, clamped at BattleCalculator.cs:61
@@ -1310,9 +1427,24 @@ def eb_bounds(tokens: str) -> "tuple[int, int]":
 
     Deliberately NARROW: it knows exactly the leaves and operators this catalog uses and RAISES on
     anything else, so adding a new operator to a row forces a decision here instead of silently
-    widening the envelope. ``tokens`` must NOT carry ``B_EXPR_END``."""
+    widening the envelope. ``tokens`` must NOT carry ``B_EXPR_END``.
+
+    It also RAISES the moment an operator, a function or a sysvar would push a value outside the 26-bit
+    window -- at that push, not only at the end. The engine wraps a result where it is pushed, so an
+    expression that overflows and then divides back into range has already published a wrong number,
+    and a check of the final interval alone would pass it. A bare variable token is the one thing that
+    is not a push (it is a reference, read at full width by whatever pops it): see :func:`eb_envelope`."""
     import re as _re
+    from .eb.opcodes import EXPR_VALUE_MAX as _hi26, EXPR_VALUE_MIN as _lo26
     stack: list = []
+
+    def pushed(lo, hi, tok):
+        if not (_lo26 <= lo and hi <= _hi26):
+            raise EbBoundsError(f"{tok}: pushes {lo}..{hi}, outside the 26-bit expression envelope "
+                                f"{_lo26}..{_hi26} -- the engine wraps a result where it is pushed "
+                                f"(EBin.expr_Push_v0_Int24), whatever a later operator does to it")
+        stack.append((lo, hi))
+
     for tok in tokens.split():
         m = _re.match(r"^const4?\((-?\d+)\)$", tok)
         if m:
@@ -1325,7 +1457,7 @@ def eb_bounds(tokens: str) -> "tuple[int, int]":
             if c not in _EB_SYSVAR_BOUNDS:
                 raise EbBoundsError(f"B_SYSVAR[{c}]: no declared bound (EventEngine.GetSysvar.cs) -- "
                                     f"add one with its file:line rather than assuming a range")
-            stack.append(_EB_SYSVAR_BOUNDS[c])
+            pushed(*_EB_SYSVAR_BOUNDS[c], tok)         # masked to 26 bits where it is pushed
             continue
         m = _re.match(r"^(\w+)\.(\w+)\[(\d+)\]$", tok)
         if m:
@@ -1347,24 +1479,36 @@ def eb_bounds(tokens: str) -> "tuple[int, int]":
             if arg[0] != arg[1]:
                 raise EbBoundsError("B_HAVE_ITEM: the item id must be a CONSTANT to bound it")
             if ITEM_IMPORTANT_BASE <= arg[0] < ITEM_CARD_BASE:
-                stack.append((0, 1))               # -> FF9Item_IsExistImportant (:229), a bool
+                pushed(0, 1, tok)                  # -> FF9Item_IsExistImportant (:229), a bool
             else:
                 # regular -> FF9ITEM.count, a Byte; card -> deck entries of that id, capped by
                 # Configuration.TetraMaster.MaxCardCount (QuadMistGame.cs:759). 255 covers both.
-                stack.append((0, 255))
+                pushed(0, 255, tok)
+            continue
+        if tok == "B_CATEGORY_KILL_COUNT":         # EBin.cs:449-456 -> FF9StateGlobal.categoryKillCount
+            (arg,) = _pop(stack, 1, tok)
+            # Bounded for the 8 NAMED categories only. Another id is legal to the engine (it returns
+            # the count a mod's own category has, or 0) but this catalog has no row for one and no
+            # ceiling to cite for it, so it is refused here rather than given the same range.
+            if arg[0] != arg[1]:
+                raise EbBoundsError("B_CATEGORY_KILL_COUNT: the category id must be a CONSTANT to bound it")
+            if not 0 <= arg[0] < len(KILL_CATEGORIES):
+                raise EbBoundsError(f"B_CATEGORY_KILL_COUNT: category id {arg[0]} is not one of the "
+                                    f"{len(KILL_CATEGORIES)} named categories (EnemyCategory.cs:24-34)")
+            pushed(0, KILL_CATEGORY_CAP, tok)      # an Int16 the engine stops at 9999 (KILL_CATEGORY_CAP)
             continue
         if tok in ("B_GE", "B_GT", "B_LE", "B_LT", "B_EQ", "B_NE"):
             _pop(stack, 2, tok)
-            stack.append((0, 1))
+            pushed(0, 1, tok)
             continue
         if tok == "B_PLUS":
             b, a = _pop(stack, 2, tok)
-            stack.append((a[0] + b[0], a[1] + b[1]))
+            pushed(a[0] + b[0], a[1] + b[1], tok)
             continue
         if tok == "B_MULT":
             b, a = _pop(stack, 2, tok)
             prod = [x * y for x in a for y in b]
-            stack.append((min(prod), max(prod)))
+            pushed(min(prod), max(prod), tok)
             continue
         if tok in ("B_DIV", "B_REM", "B_SHIFT_RIGHT", "B_AND"):
             b, a = _pop(stack, 2, tok)
@@ -1378,21 +1522,43 @@ def eb_bounds(tokens: str) -> "tuple[int, int]":
             if tok == "B_DIV":
                 if k <= 0:
                     raise EbBoundsError(f"B_DIV by {k}")
-                stack.append((a[0] // k, a[1] // k))
+                pushed(a[0] // k, a[1] // k, tok)
             elif tok == "B_REM":
                 if k <= 0:
                     raise EbBoundsError(f"B_REM by {k}")
-                stack.append((0, k - 1))
+                pushed(0, k - 1, tok)
             elif tok == "B_SHIFT_RIGHT":
-                stack.append((a[0] >> k, a[1] >> k))
+                pushed(a[0] >> k, a[1] >> k, tok)
             else:
-                stack.append((0, min(a[1], k if k >= 0 else a[1])))
+                pushed(0, min(a[1], k if k >= 0 else a[1]), tok)
             continue
         raise EbBoundsError(f"{tok!r}: eb_bounds has no rule for this token -- classify it (with the "
                             f"engine file:line) instead of letting the 26-bit gate widen silently")
     if len(stack) != 1:
         raise EbBoundsError(f"expression leaves {len(stack)} value(s), not 1")
     return stack[0]
+
+
+_BARE_VAR_RE = re.compile(r"^\w+\.\w+\[\d+\]$")
+
+
+def eb_envelope(tokens: str) -> "tuple[int, int]":
+    """The range the engine can carry this expression's FINAL value in -- what :func:`lint_rows` holds
+    :func:`eb_bounds` to.
+
+      * ONE BARE VARIABLE TOKEN (``Null.SBit[11]``, ``Global.UInt16[0]``): the Int32. Nothing is pushed
+        as a value, so nothing is cut to 26 bits -- ``getv`` reads the variable and returns it whole
+        (EBin.cs:2036-2043 -> EvaluateValueExpression), and SetTextVariable stores an Int32.
+      * EVERYTHING ELSE: the 26-bit window. The last token is then an operator, a function, a sysvar
+        or a constant, and each of those pushes a value the engine holds in 26 bits.
+
+    The wide case is the shape, never the row: put any operator after a variable that can exceed 26
+    bits and :func:`eb_bounds` raises at that operator."""
+    from .eb.opcodes import EXPR_VALUE_MAX as _hi26, EXPR_VALUE_MIN as _lo26
+    toks = tokens.split()
+    if len(toks) == 1 and _BARE_VAR_RE.match(toks[0]):
+        return (INT32_MIN, INT32_MAX)
+    return (_lo26, _hi26)
 
 
 def _pop(stack: list, n: int, tok: str) -> list:
@@ -1437,8 +1603,8 @@ def eb_eval(tokens: str, read) -> int:
             b, a = st.pop(), st.pop()
             st.append(int({"B_GE": a >= b, "B_GT": a > b, "B_LE": a <= b, "B_LT": a < b,
                            "B_EQ": a == b, "B_NE": a != b}[tok]))
-        elif tok == "B_HAVE_ITEM":
-            st.append(read(f"B_HAVE_ITEM({st.pop()})"))
+        elif tok in ("B_HAVE_ITEM", "B_CATEGORY_KILL_COUNT"):   # one argument each, asked of `read`
+            st.append(read(f"{tok}({st.pop()})"))
         else:
             st.append(read(tok))
     if len(st) != 1:
@@ -1837,11 +2003,13 @@ def lint_rows(rows=None) -> list:
             except EbBoundsError as e:
                 bad.append(f"{r.id}: eb value range is not bounded: {e}")
             else:
-                from .eb.opcodes import EXPR_VALUE_MAX as _EVMAX, EXPR_VALUE_MIN as _EVMIN
+                # eb_envelope: 26 bits for anything computed, the Int32 for one bare variable token.
+                # eb_bounds has already refused any operator whose own result leaves 26 bits.
+                _EVMIN, _EVMAX = eb_envelope(r.eb)
                 if not (_EVMIN <= lo and hi <= _EVMAX):
-                    bad.append(f"{r.id}: eb can produce {lo}..{hi}, outside the 26-bit expression "
-                               f"envelope {_EVMIN}..{_EVMAX} (EBin.cs:1270-1274) -- divide INSIDE "
-                               f"the expression")
+                    bad.append(f"{r.id}: eb can produce {lo}..{hi}, outside the expression envelope "
+                               f"{_EVMIN}..{_EVMAX} this shape is carried in (journal.eb_envelope) "
+                               f"-- divide INSIDE the expression")
             # The Int24 sign-extension bites ONLY at a full field (23 -> 8388607, 24 -> -1), which
             # no playtest can surface. So it is guarded HERE, structurally: a raw Int24/UInt24 read
             # may only be published masked. `_bit_popcount` avoids the read entirely; this rule

@@ -94,19 +94,37 @@ def _minigame(cards=(), win=0, lose=0, draw=0):
     return m
 
 
+def _kill_entry(i, n):
+    e = SJ.SJClass()
+    e.add("id", _int(i)); e.add("count", _int(n))
+    return e
+
+
 def _common(gil=1234, frog_no=7, steal_no=11, escape_no=2, battle_no=300, kills=((10, 5), (11, 3)),
             categories=(1, 2, 3, 4, 5, 6, 7, 8), keyitems=((0, True, False), (4, True, False)),
-            with_categories=True):
-    """A 40000_Common node in the MODERN (``!oldSaveFormat``) shape -- JsonParser.cs:918-1006."""
+            with_categories=True, category_layout="leaves", array_categories=None,
+            extra_categories=()):
+    """A 40000_Common node in the MODERN (``!oldSaveFormat``) shape -- JsonParser.cs:918-1006.
+
+    ``category_layout`` picks how the 8 kill categories are stored. ``"leaves"`` is what every engine
+    before Memoria v2026.11.09 wrote (``humanoid_no`` .. ``flight_no``); ``"array"`` is what that base
+    writes -- ONE ``kills_per_category`` array of ``{id, count}``, an entry only for a category with a
+    count; ``"both"`` is a save holding the two (``array_categories`` then gives the array its own
+    numbers). ``extra_categories`` adds ``(id, count)`` entries a mod's own categories would leave."""
     c = SJ.SJClass()
     c.add("players", SJ.SJArray([]))
     c.add("escape_no", _int(escape_no))
     c.add("gil", _int(gil))
     c.add("frog_no", _int(frog_no))
     c.add("steal_no", _int(steal_no))
-    if with_categories:
+    assert category_layout in ("leaves", "array", "both"), category_layout
+    if with_categories and category_layout in ("leaves", "both"):
         for name, v in zip(J.KILL_CATEGORIES, categories):
             c.add(name, _int(v))
+    if with_categories and category_layout in ("array", "both"):
+        per = list(enumerate(array_categories if array_categories is not None else categories))
+        c.add("kills_per_category", SJ.SJArray([_kill_entry(i, n)
+                                                for i, n in per + list(extra_categories) if n]))
     c.add("kills_per_model", SJ.SJArray([
         (lambda e: (e.add("id", _int(i)), e.add("count", _int(n)), e)[-1])(SJ.SJClass())
         for i, n in kills]))
@@ -929,12 +947,22 @@ def test_every_expression_assembles_balances_and_is_effect_free():
 
 def test_every_expression_is_bounded_inside_the_26_bit_envelope():
     """The envelope is not advisory: `expr_Push_v0_Int24` ORs the Int26 class tag into bits 26-28
-    with NO mask (EBin.cs:1270-1274), so an overflow is re-read as a DIFFERENT variable class."""
+    with NO mask (EBin.cs:1270-1274), so an overflow is re-read as a DIFFERENT variable class.
+
+    ONE row is wider than 26 bits and is allowed to be: `party.battles` is a single bare variable token
+    (an Int32 the engine reads whole and never pushes -- `journal.eb_envelope`). Every other row, and
+    every row with an operator in it, is inside the 26-bit window."""
+    wider = []
     for s in J.ROWS:
         if s.eb is None:
             continue
         lo, hi = J.eb_bounds(s.eb)
-        assert EXPR_VALUE_MIN <= lo and hi <= EXPR_VALUE_MAX, "%s: %d..%d" % (s.id, lo, hi)
+        elo, ehi = J.eb_envelope(s.eb)
+        assert elo <= lo and hi <= ehi, "%s: %d..%d" % (s.id, lo, hi)
+        if not (EXPR_VALUE_MIN <= lo and hi <= EXPR_VALUE_MAX):
+            wider.append(s.id)
+            assert len(s.eb.split()) == 1, s.id
+    assert wider == ["party.battles"]
 
 
 def test_play_time_is_divided_INSIDE_the_expression():
@@ -1185,3 +1213,283 @@ def test_the_eb_tables_cannot_orphan_a_decision():
         J.EB_EXPRESSIONS.clear()
         J.EB_EXPRESSIONS.update(saved)
     assert not J.lint_rows()
+
+
+# =================================================================================================
+# Memoria v2026.11.09 -- the counters that base gave scripts, and the save layout it changed.
+#
+# The base added memoria_variable 11 / 12 (battles fought, battles escaped) and flexible function 23
+# (kills in one enemy category). Until then `journal.py` said, truthfully for the base it was written
+# on, that no script could read those three rows. It also changed how a save STORES the category
+# counts: one `kills_per_category` array instead of eight `*_no` leaves.
+#
+# EVERYTHING HERE IS OFFLINE. The two families are the same two as above -- the expression is checked
+# against this module's own save reader, and the bounds against the gate -- plus one that reads the
+# engine SOURCE (skipped without the clone). The in-game half is not here: it is the harness scenario
+# studies/completion-journal/bench/party_counters_check.py (22 of 22 on bench 30801, 2026-12-03).
+# =================================================================================================
+import pathlib                                                   # noqa: E402
+import re as _re                                                 # noqa: E402
+
+_V2026_ROWS = ("party.battles", "party.escapes", "party.kills_by_category")
+_MEMORIA = pathlib.Path(r"C:\gd\FFIX\Memoria")
+
+
+def _counter_read(battles=0, escapes=0, categories=(0,) * 8, asked=None):
+    """An ``eb_eval`` leaf reader for the three v2026.11.09 reads. ``asked`` collects the category ids
+    the expression asks for, so a test can see WHICH counters it sums and not only what they add to."""
+    def read(tok):
+        if tok == "Null.SBit[11]":
+            return battles
+        if tok == "Null.SBit[12]":
+            return escapes
+        if tok.startswith("B_CATEGORY_KILL_COUNT("):
+            i = int(tok[len("B_CATEGORY_KILL_COUNT("):-1])
+            if asked is not None:
+                asked.append(i)
+            return categories[i] if 0 <= i < len(categories) else 0
+        return _fail(tok)
+    return read
+
+
+def test_the_three_counters_the_new_base_exposed_now_have_expressions():
+    """The decision, row by row. Three of the five "saved only in the Memoria extra" counters read
+    through the new codes; thefts and total kills still have no script read and each says why."""
+    assert _rspec("party.battles").eb == "Null.SBit[11]"
+    assert _rspec("party.escapes").eb == "Null.SBit[12]"
+    assert _rspec("party.kills_by_category").eb == (
+        "const(0) B_CATEGORY_KILL_COUNT "
+        + " ".join("const(%d) B_CATEGORY_KILL_COUNT B_PLUS" % i for i in range(1, 8)))
+    for rid in _V2026_ROWS:
+        s = _rspec(rid)
+        assert s.eb_absent is None and s.eb_source.startswith("EBin.cs:"), rid
+        assert s.eb_scale == 1 and s.eb_unit == "", rid          # the SAME integer as the offline row
+        assert not [m for m in J.lint_rows(rows=[s])], rid       # ...and the journal's own gate takes it
+    for rid in ("party.thefts", "party.kills_total"):
+        assert _rspec(rid).eb is None and _rspec(rid).eb_absent, rid
+    assert _rspec("party.thefts").eb_absent != _rspec("party.kills_total").eb_absent
+
+
+def test_the_three_expressions_assemble_to_the_engine_bytes():
+    """`C3 nn` is VariableSource.Null + VariableType.Any with a 1-byte index -- the lane the
+    treasure-hunter points already use (`C3 05`). `D3 17 00 01` is the flexible-function token, id 23
+    as a u16, one argument; the argument is the constant pushed before it."""
+    assert _EA.assemble("Null.SBit[5] B_EXPR_END") == bytes([0xC3, 5, 0x7F])        # the proven one
+    assert _EA.assemble(_rspec("party.battles").eb + " B_EXPR_END") == bytes([0xC3, 11, 0x7F])
+    assert _EA.assemble(_rspec("party.escapes").eb + " B_EXPR_END") == bytes([0xC3, 12, 0x7F])
+    term = lambda i: bytes([0x7D, i, 0x00, 0xD3, 23, 0x00, 0x01])                   # noqa: E731
+    want = term(0) + b"".join(term(i) + bytes([0x14]) for i in range(1, 8)) + bytes([0x7F])
+    assert _EA.assemble(_rspec("party.kills_by_category").eb + " B_EXPR_END") == want
+
+
+@pytest.mark.parametrize("layout", ["leaves", "array"])
+def test_the_new_expressions_agree_with_the_offline_reader(layout):
+    """One row, two renderers, one number -- for the three new rows, over BOTH save layouts."""
+    cats = (5, 0, 9, 1, 0, 2, 0, 40)
+    st = _state(common=_common(battle_no=4321, escape_no=77, categories=cats, category_layout=layout))
+    read = _counter_read(4321, 77, cats)
+    for rid, want in (("party.battles", 4321), ("party.escapes", 77),
+                      ("party.kills_by_category", sum(cats))):
+        offline = _val(st, rid)
+        assert offline.status == "tracked" and offline.value == want, rid
+        assert J.eb_eval(_rspec(rid).eb, read) == offline.value, rid
+    # ...and the other polarity: a stuck 0 and a correct 0 look alike on one sample
+    zero = _state(common=_common(battle_no=0, escape_no=0, categories=(0,) * 8, category_layout=layout))
+    for rid in _V2026_ROWS:
+        assert J.eb_eval(_rspec(rid).eb, _counter_read()) == _val(zero, rid).value == 0, rid
+
+
+def test_the_category_sum_asks_for_exactly_the_eight_named_categories_in_engine_order():
+    asked = []
+    J.eb_eval(_rspec("party.kills_by_category").eb, _counter_read(asked=asked))
+    assert asked == list(range(8)) == list(range(len(J.KILL_CATEGORIES)))
+
+
+def test_kills_by_category_reads_the_array_the_new_base_writes():
+    """A save written by Memoria v2026.11.09 has NO `humanoid_no` .. `flight_no` leaves: the eight
+    counts are entries of `kills_per_category`, and only a category that has been counted has one.
+    The old reader keyed on `humanoid_no` and reported such a save as having no store at all."""
+    common = _common(categories=(3, 0, 0, 12, 0, 0, 0, 7), category_layout="array")
+    assert SJ.get_path(common, "humanoid_no") is None                 # the fixture IS the new shape
+    assert len(SJ.get_path(common, "kills_per_category")) == 3        # sparse: zero counts have no entry
+    r = _val(_state(common=common), "party.kills_by_category")
+    assert r.status == "tracked" and r.value == 22
+    assert r.detail == "humanoid 3, dragon 12, flight 7"
+    # an EMPTY array is a real zero (a new game saved on the new base), not a missing store...
+    fresh = _val(_state(common=_common(categories=(0,) * 8, category_layout="array")),
+                 "party.kills_by_category")
+    assert fresh.status == "tracked" and fresh.value == 0
+    # ...and a node with neither layout still is one
+    none = _val(_state(common=_common(with_categories=False)), "party.kills_by_category")
+    assert none.status == "unavailable" and none.value is None
+
+
+def test_the_array_wins_when_a_save_carries_both_layouts():
+    """The engine reads the leaves first and then lets the array replace every count
+    (JsonParser.cs:1332-1358), so that is the order here."""
+    common = _common(categories=(1,) * 8, array_categories=(0, 0, 0, 50, 0, 0, 0, 0),
+                     category_layout="both")
+    r = _val(_state(common=common), "party.kills_by_category")
+    assert r.value == 50 and r.detail == "dragon 50"
+
+
+def test_a_category_id_outside_the_eight_is_in_neither_renderer():
+    """A mod can give an enemy a category of its own; the save then carries an entry with that id.
+    The row is the eight NAMED categories on both sides, so the two numbers still agree."""
+    cats = (2, 0, 0, 0, 0, 0, 0, 3)
+    common = _common(categories=cats, category_layout="array", extra_categories=((8, 500), (31, 9)))
+    r = _val(_state(common=common), "party.kills_by_category")
+    assert r.value == 5
+    assert J.eb_eval(_rspec("party.kills_by_category").eb, _counter_read(categories=cats)) == 5
+
+
+def test_a_migrated_save_is_still_unavailable_under_the_array_layout():
+    """The migrated-save downgrade keyed on the eight leaves too. A save migrated from the old format
+    and saved again on the new base has an empty per-model store and its dragon count in the ARRAY;
+    reporting 0 enemies defeated for it is the failure the downgrade exists to prevent."""
+    common = _common(kills=(), categories=(0, 0, 0, 8, 0, 0, 0, 0), category_layout="array")
+    rep = J.build_report(_state(common=common))
+    assert rep.by_id("party.kills_total").status == "unavailable"
+    assert rep.by_id("party.kills_by_category").value == 8
+    fresh = J.build_report(_state(common=_common(kills=(), categories=(0,) * 8,
+                                                 category_layout="array")))
+    assert fresh.by_id("party.kills_total").value == 0
+
+
+def test_the_new_reads_have_declared_bounds_and_nothing_else_was_given_one():
+    assert J.eb_bounds("Null.SBit[11]") == (J.INT32_MIN, J.INT32_MAX) == (-2 ** 31, 2 ** 31 - 1)
+    assert J.eb_bounds("Null.SBit[12]") == (0, 65535)                # a UInt16
+    assert J.eb_bounds("const(3) B_CATEGORY_KILL_COUNT") == (0, J.KILL_CATEGORY_CAP) == (0, 9999)
+    assert J.eb_bounds(_rspec("party.kills_by_category").eb) == (0, 8 * 9999)
+    # the codes the catalog does not read stay UNBOUNDED -- a bound is declared, never borrowed
+    for code in (1, 2, 6, 7, 8, 9, 10, 13, 14):
+        with pytest.raises(J.EbBoundsError):
+            J.eb_bounds("Null.SBit[%d]" % code)
+    for bad in ("const(8) B_CATEGORY_KILL_COUNT",            # not one of the 8 named categories
+                "const(-1) B_CATEGORY_KILL_COUNT",
+                "Global.Byte[1] B_CATEGORY_KILL_COUNT",      # the id must be a constant
+                "const(3) B_MODEL_KILL_COUNT",               # no row reads these two: no rule
+                "const(3) B_ABILITY_USE_COUNT"):
+        with pytest.raises(J.EbBoundsError):
+            J.eb_bounds(bad)
+
+
+def test_only_ONE_BARE_VARIABLE_is_carried_wider_than_26_bits():
+    """`party.battle_no` is an Int32 with no engine ceiling, so its bound is wider than 26 bits. That
+    is legal for exactly one shape -- a single variable token, which the engine reads whole and never
+    pushes as a value -- and `eb_envelope` returns the Int32 for that shape and no other."""
+    wide = (J.INT32_MIN, J.INT32_MAX)
+    narrow = (EXPR_VALUE_MIN, EXPR_VALUE_MAX)
+    assert J.eb_envelope("Null.SBit[11]") == wide
+    assert J.eb_envelope("Global.UInt16[0]") == wide
+    for computed in ("Null.SBit[11] const(1) B_PLUS", "B_SYSVAR[6]", "const(5)", "const4(70000)",
+                     "const(3) B_CATEGORY_KILL_COUNT", "Global.Byte[1] Global.Byte[2] B_PLUS"):
+        assert J.eb_envelope(computed) == narrow, computed
+    # party.battles is the only row that needs the wide case, and it is one token
+    need = [s.id for s in J.ROWS if s.eb and not (EXPR_VALUE_MIN <= J.eb_bounds(s.eb)[0]
+                                                  and J.eb_bounds(s.eb)[1] <= EXPR_VALUE_MAX)]
+    assert need == ["party.battles"] and len(_rspec("party.battles").eb.split()) == 1
+
+
+def test_any_operator_on_the_battle_count_is_held_to_26_bits():
+    """THE LIMIT DID NOT MOVE. The moment the wide variable is an operand, the operator's result is a
+    push, and a push is 26 bits -- so the gate refuses it at that operator."""
+    for composed in ("Null.SBit[11] const(1) B_PLUS", "Null.SBit[11] const(2) B_MULT",
+                     "Null.SBit[11] const(1000) B_DIV", "Null.SBit[11] Null.SBit[12] B_PLUS"):
+        with pytest.raises(J.EbBoundsError):
+            J.eb_bounds(composed)
+    s = _replace(_rspec("party.battles"), eb="Null.SBit[11] const(2) B_MULT")
+    assert any("not bounded" in m and "26-bit" in m for m in J.lint_rows(rows=[s]))
+    # a wide bound on a NON-bare final value is refused by the envelope rule itself
+    s = _replace(_rspec("party.gil"), eb="const4(99999999)")
+    assert any("outside the expression envelope" in m for m in J.lint_rows(rows=[s]))
+
+
+def test_an_INTERMEDIATE_result_that_leaves_26_bits_is_refused_even_if_the_final_one_fits():
+    """The engine wraps a result where it is PUSHED. gil * 1000 overflows there; dividing by 1000
+    afterwards brings the interval back inside 26 bits, and a check of the final interval alone -- what
+    this gate did before -- passed it."""
+    with pytest.raises(J.EbBoundsError, match="26-bit"):
+        J.eb_bounds("B_SYSVAR[6] const(1000) B_MULT const(1000) B_DIV")
+    assert J.eb_bounds("B_SYSVAR[6] const(1000) B_DIV") == (0, 9999)             # the legal order
+
+
+def test_the_reasons_that_remain_say_what_is_true_on_the_new_base():
+    """The two shared reasons said: memoria_variable has exactly 11 codes, flexible functions are
+    conversions only, and a counter saved only in the Memoria extra needs a DLL to read. On Memoria
+    v2026.11.09 all three are false."""
+    assert not hasattr(J, "_EB_ABSENT_EXTRA_COUNTER")
+    for rid, why in J.EB_ABSENT.items():
+        assert "exactly 11" not in why, rid
+        assert "conversions only" not in why, rid
+    ach = J._EB_ABSENT_ACHIEVEMENT
+    assert "14 codes" in ach and "26 functions" in ach and "v2026.11.09" in ach
+    assert ach.count("AchievementState") >= 2
+    thefts = J.EB_ABSENT["party.thefts"]
+    assert "steal_no" in thefts and "B_ABILITY_USE_COUNT" in thefts and "v2026.11.09" in thefts
+    kills = J.EB_ABSENT["party.kills_total"]
+    assert "B_CATEGORY_KILL_COUNT" in kills and "B_MODEL_KILL_COUNT" in kills
+    assert "TotalKillCount" in kills
+    # the rows that now READ are not also carrying a reason
+    assert not set(_V2026_ROWS) & set(J.EB_ABSENT)
+
+
+# ---- the engine SOURCE (skipped without the clone) ------------------------------------------------
+def _clone_text(*rel):
+    p = _MEMORIA.joinpath(*rel)
+    if not p.is_file():
+        pytest.skip("needs the Memoria source clone at %s" % _MEMORIA)
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def _enum_members(src, name):
+    """``[(member, explicit_value_or_None), ...]`` of one C# enum, comments dropped."""
+    m = _re.search(r"enum\s+%s\b[^{]*\{(.*?)\}" % _re.escape(name), src, _re.S)
+    assert m, "enum %s not found" % name
+    body = _re.sub(r"//[^\n]*", "", m.group(1))
+    out = []
+    for part in body.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        nm, _eq, val = part.partition("=")
+        out.append((nm.strip(), int(val) if val.strip() else None))
+    return out
+
+
+def test_the_engine_source_still_says_what_the_new_rows_rely_on():
+    """Every engine fact the three rows and the rewritten reasons rest on, read off the clone. An
+    upstream change to any of them turns this red before a wrong number ships."""
+    ebin = _clone_text("Assembly-CSharp", "Global", "EBin.cs")
+    mv = [n for n, _v in _enum_members(ebin, "memoria_variable")]
+    assert len(mv) == 14 and "%d codes" % len(mv) in J._EB_ABSENT_ACHIEVEMENT
+    assert mv.index("TREASURE_HUNTER_POINTS") == 5
+    assert mv.index("TOTAL_BATTLE_COUNT") == 11 and mv.index("TOTAL_ESCAPE_COUNT") == 12
+    assert max(J._EB_MEMORIA_VAR_BOUNDS) < len(mv)
+    assert _re.search(r"case memoria_variable\.TOTAL_BATTLE_COUNT:\s*return FF9StateSystem\.Common\.FF9"
+                      r"\.party\.battle_no;", ebin)
+    assert _re.search(r"case memoria_variable\.TOTAL_ESCAPE_COUNT:\s*return FF9StateSystem\.Common\.FF9"
+                      r"\.party\.escape_no;", ebin)
+    fv = [n for n, _v in _enum_members(ebin, "flexible_varfunc")]
+    assert len(fv) == 26 and "%d functions" % len(fv) in J._EB_ABSENT_ACHIEVEMENT
+    assert fv.index("CATEGORY_KILL_COUNT") == 23 and fv.index("MODEL_KILL_COUNT") == 24
+    assert fv.index("ABILITY_USE_COUNT") == 25
+    assert "categoryKillCount.TryGetValue((EnemyCategoryToken)args[0], out Int16 count)" in ebin
+    # the category ids: index i of KILL_CATEGORIES is EnemyCategoryToken i
+    cat = _enum_members(_clone_text("Assembly-CSharp", "Memoria", "Data", "Battle", "EnemyCategory.cs"),
+                        "EnemyCategoryToken")
+    assert [(n.lower() + "_no", v) for n, v in cat] == list(zip(J.KILL_CATEGORIES, range(8)))
+    # the types and the ceiling the bounds were declared from
+    party = _clone_text("Assembly-CSharp", "Global", "PARTY_DATA.cs")
+    assert "public UInt16 escape_no;" in party and "public Int32 battle_no;" in party
+    state = _clone_text("Assembly-CSharp", "Global", "ff9", "State", "FF9StateGlobal.cs")
+    assert "EntryCollection<EnemyCategoryToken, Int16> categoryKillCount;" in state
+    mot = _clone_text("Assembly-CSharp", "FF9", "btl_mot.cs")
+    assert "if (ff.categoryKillCount[category] < %d)" % J.KILL_CATEGORY_CAP in mot
+    scrp = _clone_text("Assembly-CSharp", "Global", "btl_scrp.cs")
+    assert "categoryKillCount[EnemyCategoryToken.Dragon] < %d" % J.KILL_CATEGORY_CAP in scrp
+    # the save layout the offline reader follows: the array is written, the eight leaves are not
+    jp = _clone_text("Assembly-CSharp", "Global", "JsonParser.cs")
+    assert 'dataProfileClass.Add("kills_per_category", dataKillArray);' in jp
+    assert 'Add("humanoid_no"' not in jp and 'jsonData["humanoid_no"]' in jp      # read, never written
+    assert jp.index('jsonData["humanoid_no"]') < jp.index('jsonData["kills_per_category"]')

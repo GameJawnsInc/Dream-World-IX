@@ -13,6 +13,13 @@ clear (`content/ambient.py`, merged `d98ca2a4`). The live bench 30801 was splice
 the old one plus exactly the 38-byte tail, proven in game (`studies/story-trace/f_redeploy_rest.py`). A rebuild
 from source would also bring every other kit change since its deploy.
 
+**Kit change since (Memoria v2026.11.09, 2026-12-03):** the engine base moved, and it gave scripts three
+counters. `party.battles`, `party.escapes` and `party.kills_by_category` now have an in-game expression
+and a line on the Party page; `party.thefts` and `party.kills_total` still have none and say why; the
+offline reader takes the new `kills_per_category` save layout. **Built, deployed to bench 30801 and proven in the game
+by the test harness (22 of 22); the owner has not looked at the page yet.** Record: "Memoria v2026.11.09 — three more rows read in-game", in section 7. The engine claims
+in the rest of this document were read on the previous base (`6b8bb2d5`).
+
 **★ §7.2 Q3 ANSWERED BY THE OWNER (the tier decision): FULL FIDELITY — the
 walkthrough-shaped journal, T4-high, "aware that it will take a massive amount of
 human authoring" (their words). Consequences now in force: (1) the Q2/Q2b censuses
@@ -118,7 +125,7 @@ whether a tier needs the engine bundle.
 | Per-character AP + mastery | `PLAYER.pa` / `pa_extended` | offline yes | ★ `flex(16,3)` `PLAYER_ABILITY_LEARNT` (`Global/EBin.cs:2388-2410`) — **no kit emitter today** |
 | **ATEs (79 of 83)** | `AchievementState.AteCheck` Int32[100]; id computed by the hardcoded `EMinigame.MappingATEID` switch | no | **NO** |
 | **Ever-learned ability sets, synthesis count, auction wins, Stiltzkin buys, Quadmist win list** | `AchievementState` (`Global/Achievement/AchievementState.cs:106-180`) | no | **NO** |
-| Kill counts (per model + 8 categories) | `modelKillCount` / `categoryKillCount` (`FF9StateGlobal.cs:849-850`) | no | **NO** (NCalc only) |
+| Kill counts (per model + 8 categories) | `modelKillCount` / `categoryKillCount` (`FF9StateGlobal.cs:849-850`) | no | **NO** (NCalc only) on the base this was scoped on. **Since Memoria v2026.11.09: per category and per model YES** (`B_CATEGORY_KILL_COUNT`, `B_MODEL_KILL_COUNT`); the total still no — see section 7 |
 | Achievement keys | `AchievementState.EvtReservedArray` Int32[17], **2 bits = a STATUS, not a count** | no | **NO** |
 | **Bestiary / per-recipe synthesis / Nero family / 8 of 9 friendly monsters** | **nowhere** | **NO** | **NO** |
 | Step count | `EventState.gStepCount` — declared, saved, sysvar-7 readable, **never incremented** (`NCalc/NCalcUtility.cs:247` carries the TODO) | n/a | reads 0 forever |
@@ -1326,6 +1333,161 @@ tag policy), never on the mechanism.
 **NEXT = the 30801 playtest**: rank letter + hunt winner (round 6) AND the
 polled story page (A/B vs the six sync pages). Every observation must state the
 F9 state.
+
+### ★ Memoria v2026.11.09 — three more rows read in-game (built 2026-12-03, proven by the harness)
+
+**Status: built, tested offline, deployed to bench 30801 (2026-12-03, on the owner's go), and proven in
+the game by the test harness the same day: 22 of 22 checks, twice. The owner has not looked at the page;
+what is left for them is how it looks and reads (the end of this section).**
+
+The engine base moved to Memoria v2026.11.09 (commit `c716e1fa`) on 2026-12-02
+(`studies/memoria-rebase/PLAN.md`). That release gave scripts reads that the previous base did not have,
+and `journal.py` still said those rows could not be read without a DLL change. Every engine line below
+was read in the clone at `C:\gd\FFIX\Memoria` on the new base.
+
+**What the engine added** (`Assembly-CSharp/Global/EBin.cs`):
+
+- `enum memoria_variable` has 14 codes (`:2401-2418`), was 11. New: `TOTAL_BATTLE_COUNT` (11) returns
+  `party.battle_no`, `TOTAL_ESCAPE_COUNT` (12) returns `party.escape_no`, `CURRENT_LANGUAGE` (13)
+  (`GetMemoriaCustomVariable`, `:1638-1673`). A script reads one as `Null.SBit[n]`, the lane the
+  treasure-hunter points already use.
+- `enum flexible_varfunc` has 26 functions (`:2370-2399`), was 23. New, one argument each:
+  `CATEGORY_KILL_COUNT` (23), `MODEL_KILL_COUNT` (24), `ABILITY_USE_COUNT` (25) (`:449-467`). The kit
+  spells them `B_CATEGORY_KILL_COUNT` and so on, argument first.
+- On an engine older than this base all of these return 0 (an unknown code falls out of the switch).
+
+**The five rows that were "saved only in the Memoria extra, no script read", one by one:**
+
+| Row | Now | Expression | Bound | Why |
+|---|---|---|---|---|
+| `party.battles` | reads | `Null.SBit[11]` | the Int32 | `party.battle_no` is an `Int32` (`PARTY_DATA.cs:18`), one `++` per battle (`battle.cs:61`), no ceiling anywhere |
+| `party.escapes` | reads | `Null.SBit[12]` | 0..65535 | `party.escape_no` is a `UInt16` (`PARTY_DATA.cs:15`) |
+| `party.kills_by_category` | reads | `const(i) B_CATEGORY_KILL_COUNT`, summed for i = 0..7 | 0..79992 | each count is an `Int16` the engine stops at 9999 (`btl_mot.cs:339-340`, `btl_scrp.cs:848-849`); the ids are `EnemyCategoryToken` 0..7 (`EnemyCategory.cs:24-34`), the order `KILL_CATEGORIES` already had |
+| `party.thefts` | still no read | — | — | `steal_no` has no script read. `B_ABILITY_USE_COUNT` is not it: it counts each time a command is carried out, a failed steal included, per ability |
+| `party.kills_total` | still no read | — | — | see below |
+
+**Why total kills is still not readable.** The total is `modelKillCount.Values.Sum()`
+(`GameState.TotalKillCount`, `BattleCalculator.cs:41`), a helper for battle formulas with no script
+opcode. The two new kill reads are not it:
+
+- The 8 categories do not sum to it. A kill adds 1 to every category the enemy has and 1 to its model
+  (`btl_mot.cs:338-342`). Measured on the install (`research/enemy_category_census.py`, 2026-12-03): of
+  727 enemy records in 562 battle scenes, 254 have no category, 354 have one, 118 have two, 1 has three.
+- `B_MODEL_KILL_COUNT` reads one model. The total would be a sum over every model id an enemy can die
+  as. The stock scenes use 182 (about 1.4 KB of expression). A list baked from the install would
+  undercount, with nothing to show it, when a mod's enemies use another model. It was not built; it is
+  the path if the owner wants an approximate in-game total and accepts that.
+
+**The save layout changed too, and the offline reader was out of date with it.** Before this base a
+save held the 8 category counts as leaves (`humanoid_no` .. `flight_no`). From it on the engine writes
+one array, `kills_per_category`, of `{id, count}`, with an entry only for a category that has been
+counted (`JsonParser.cs:938-947`), and writes the leaves no more. It still reads the leaves, then lets
+the array replace every count (`:1332-1358`). The old reader looked for `humanoid_no`, so the first save
+written on the new engine would have shown "Kills by category" as *this save has no such store*.
+`journal._kill_categories` now reads both layouts, the array first. All 17 Memoria extra saves on this
+machine still hold the leaves (the newest is from 2026-12-01, the day before the move); the tests build
+one of the new shape, and the harness run below read a real one.
+
+**The 26-bit gate, and the one row wider than it.** `party.battle_no` has no ceiling to cite, so its
+declared bound is the `Int32`, which is wider than the 26 bits an expression may push. That is correct
+for this row and only for its shape: a single variable token pushes a reference, and `getv` reads the
+variable whole (`EBin.cs:2036-2043`) into an `Int32` text slot (`ETb.cs:233-236`). So:
+
+- `journal.eb_envelope(tokens)` returns the `Int32` for an expression that is one bare variable token,
+  and the 26-bit window for everything else. `lint_rows` and the page lint hold a bound to that.
+- `journal.eb_bounds` now checks every operator, function and sysvar result against 26 bits **where it
+  is pushed**, not only the final interval. Before, `gil * 1000 / 1000` passed, because its final
+  interval fits; the engine would have wrapped at the multiply. No shipped row did this.
+- Put any operator on the battle count and the gate refuses it at that operator.
+
+**The page.** A row with an expression must be on a page (the placement audit), so the Party page has
+five lines: Gil (slot 0) and Key items (slot 1) as confirmed, then Battles (2), Escapes (3) and
+Category kills (4). The label says "Category kills" because the number is the sum of the 8 category
+counts, not a kill total. 34 of the 49 rows now carry a live value; 15 keep a reason. The checked-in
+bench `bench/journal_dash.field.toml` was regenerated (only its Party arm and its header comment
+changed).
+
+**The deploy (2026-12-03 01:15, commit `2badf6d5`, on the owner's go).** `tools/deploy_field.py` with
+`--id 30801 --mod-folder FF9CustomMap`, the game closed. Checked on disk afterwards, not in the game:
+
+- all seven language scripts are new (6265 bytes, were 6166), each holds each of the five Party value
+  writes exactly once, and the script has 86 `SetTextVariable` writes, the count the test pins;
+- the text block's Party page has the five lines;
+- both `30801` lines are still in `FF9CustomMap/DictionaryPatch.txt`, and `JournalPatch.txt` is byte for
+  byte what it was (the engine menu's data did not change);
+- this was a rebuild from source, so the bench also carries every kit change since its last deploy
+  (2026-09-01, spliced 2026-09-29). `revert_ambient_30801.py` checks a hash first and now leaves the
+  files alone.
+
+The undo is `tools/scroll_out/revert_deploy_30801.py` in the main repo. It removes the slot's scene and
+scripts, puts the earlier text block back, and deletes `FF9CustomMap/JournalPatch.txt` (the engine menu's
+data; any later deploy writes it again). It does not put the earlier build back. To go back to that,
+deploy the bench from an older commit.
+
+**Also corrected in `journal.py`:** `_EB_ABSENT_ACHIEVEMENT` said `memoria_variable` has exactly 11
+codes and that the flexible functions are conversions only; it now says 14 and 26 and names what was
+added. `_EB_ABSENT_EXTRA_COUNTER` is gone: thefts and total kills each carry their own reason.
+`_EB_MEMORIA_VAR_BOUNDS` has bounds for codes 11 and 12 and says which codes have none.
+
+**Left as it was:**
+
+- The other `file:line` citations in `journal.py` were transcribed on the previous base (`6b8bb2d5`).
+  The code they point at is still there; the line numbers have moved. A comment above `EB_EXPRESSIONS`
+  says which blocks cite the new base.
+- The engine menu's Records tab (`JournalUI`, a DLL) does not show these rows. It reads the engine's
+  own statics, so it never needed the script reads.
+- `_EB_MEMORIA_VAR_BOUNDS[0]` gives the Tetra Master win count 0..65535 while `sWin` is an `Int16`.
+  Harmless (both fit 26 bits), not touched.
+
+**Checks run** (2026-12-03, this worktree, templates extracted): `tests/test_journal.py`,
+`tests/test_journalfield.py` and `tests/test_journalcatalog.py` — 232 passed, 1 skipped (a gitignored
+research file). With `journal.py`, `journalfield.py` and the bench put back to the previous commit, 19
+of those tests fail: every new case, and the pinned counts that moved. `py -m ff9mapkit journal lint`
+is clean against the install. One new test reads the engine source and skips on a machine without the
+clone. The full suite was not run.
+
+**The in-game check — done by the test harness (2026-12-03), 22 of 22 checks, twice.**
+`studies/completion-journal/bench/party_counters_check.py`, run with `py tools/play.py` against the live
+install (engine `Assembly-CSharp.dll` sha `f6b4e4c23212e44a`, harness protocol 5, about 60 fps, the saves
+sandboxed). The owner has not looked at the page; the harness has.
+
+A new game reads 0 / 0 / 0, which is also what an engine without these reads returns, so the scenario
+judges numbers that MOVE, by amounts fixed before each fight. Battle scene 67 fields one enemy per
+pattern: one with a single category (Beast, 68 HP) and one with none (33 HP), read from the install's
+scene data before the game is touched.
+
+| After | Battles | Escapes | Category kills | Gil |
+|---|---|---|---|---|
+| the baseline (new game) | 0 | 0 | 0 | 500 |
+| running away from one battle | 1 | 1 | 0 | 500 |
+| winning against the enemy with one category | 2 | 1 | 1 | 590 |
+| winning against the enemy with no category | 3 | 1 | 1 | 678 |
+
+- **Battles** equals `party.battle_no` at every step. The harness agent publishes that field itself
+  (`battle.epoch`), a second reader that shares nothing with the script expression.
+- **Escapes** rose by one for the escape and by nothing for the two wins.
+- **Category kills** rose by one for the Beast and by nothing for the enemy with no category. Two
+  enemies were defeated and the line reads 1: this is the measured form of "the categories do not sum
+  to the kill total", and the reason the line is not called "kills".
+- **Gil** rose by each battle's own reward (90, then 88): the control, a row confirmed long ago.
+- **The save.** The next field entry autosaved into the harness sandbox, and `journal report` on that
+  file read battles 3, escapes 1, kills by category 1 (`beast 1`), enemies defeated 2. The save holds
+  `kills_per_category` and no `humanoid_no`: the first real save in the new layout, read correctly.
+
+Kept from the second run (`bench/evidence/party-counters-2026-12-03/`): `report.json`, the trimmed
+log, and the frame of the page after the three battles. The first run's frames showed an empty window:
+the engine's text is complete when the window opens, the screen types it in afterwards, and the frame
+was taken too early. The scenario now waits before the frame.
+
+**One thing the run found about the bench, not about the rows.** After each of the three battles the
+field came back with the player in control at the responder, and two Confirms there opened nothing.
+Warping into the field again made the menu answer (3 of 3, both runs). Not investigated. A likely
+cause, unverified: the bench has no encounters, so its actors carry no after-battle re-entry, and the
+harness started those battles from outside the field's own script. A dashboard placed in a field that
+does have encounters should be checked for this before it ships.
+
+**Still the owner's:** how the page looks and reads (the labels, "Category kills" above all, and the
+value column). The mechanism needs no further check.
 
 ### 7.2 The other open questions, in the order they gate work
 

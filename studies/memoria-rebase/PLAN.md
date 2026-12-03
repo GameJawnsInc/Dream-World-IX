@@ -2,9 +2,9 @@
 
 **Status: the pin has MOVED (2026-12-02).** `memoria-patches/`, `BASE_COMMIT`, the shared clone `C:\gd\FFIX\Memoria`
 and the live game install are all on Memoria v2026.11.09 (`c716e1fa`) with the re-cut stack on it, and
-`tools/build_memoria.py` is the everyday engine build again. All 15 scenarios of the core harness suite have passed
-on the live install, though not in one run (see "The move, as it ran"). **No human has played it, and the two-PC
-co-op proofs are still owed.** What ran, the backup sets and the way back are in that section. The sections
+`tools/build_memoria.py` is the everyday engine build again. The core harness suite passes on the live install: 16
+of 16 in one run on 2026-12-03, after two harness fixes (on the night of the move it took repeats; see "The move, as
+it ran"). **No human has played it, and the two-PC co-op proofs are still owed.** What ran, the backup sets and the way back are in that section. The sections
 before it are the record of how the re-cut was made and proven BEFORE the move, on a separate clone and a
 separate game copy; where they say the pin has not moved, they speak from before 2026-12-02.
 
@@ -338,6 +338,11 @@ state.
     battle count, the escape count and kills by category as unreadable without a DLL change
     (`_EB_ABSENT_EXTRA_COUNTER`), and says there are 11 Memoria variables. The two variables above and
     `B_CATEGORY_KILL_COUNT` read exactly those. Nothing was changed there.
+    **Done since (2026-12-03):** those three rows read in-game, the stale statements are rewritten, and the
+    offline reader takes the `kills_per_category` save layout this base writes in place of the eight
+    `*_no` leaves (found while doing it). Deployed to bench 30801 and proven in the game by the test
+    harness (22 of 22); the owner has not looked at the page. Record:
+    `studies/completion-journal/PLAN.md`, "Memoria v2026.11.09 — three more rows read in-game".
 
 - **The full kit suite passes on master + the branch (2026-12-01, 21:06 to 00:10).** Run the way the nightly gate
   runs it: its lock, its provisioned worktree `C:\gd\ff9-test-gate`, its command (`-n 6 --dist worksteal`, both
@@ -398,8 +403,21 @@ Zidane alone. The escape roll is `200 / enemy level * player level / 16` = 2 per
 holding, and not while the enemy acts; Zidane dies after about 49 seconds. That is roughly four defeats in ten
 runs before a roll lands, on either engine (the code is the same on both bases, and the engine showed the hold
 registered throughout). Five runs on the live install: three escapes, two defeats. The scenario's own message
-says a red is "a gate, not luck"; that holds only when the party survives its three windows. Worth fixing in the
-scenario (a party that survives), and in the runner (a way out of Game Over), as harness work.
+said a red was "a gate, not luck"; that held only for a party that survives its three windows.
+
+**Both halves were fixed the next day (2026-12-03), in the harness, with no engine change.**
+
+- *The scenario's odds.* The roll's second is a real second and the fight runs on game time, so `flee_check` now
+  runs the fight at a tenth speed while the flee keys are held (`timescale 0.1`, back to 1 the moment the roll
+  wins) and sizes its number of holds from the published levels. Six runs on the live install: six escapes, after
+  holds of 1, 11, 19, 64, 79 and 83 seconds. The three long ones outlast the 49 seconds he lives at full speed,
+  and he ended them with 66 to 83 of his 105 HP.
+- *The runner's dead end.* The Game Over screen answers Confirm and nothing else, measured by the new scenario
+  `gameover_reach.py`: Cancel no, the soft reset no, one Confirm reaches the title in under two seconds. The
+  recovery ladder has a rung for it (`Session.leave_game_over`), which presses only against a fresh GameOver read
+  because the title answers Confirm too. The fake game models the screen, and four tests fail when the rung, the
+  model or the rung's own state test is removed. `gameover_reach` is the core suite's sixteenth member.
+- *Then the whole suite, once:* 16 of 16 on the live install in a single run of 660 seconds.
 
 ### What the move found
 

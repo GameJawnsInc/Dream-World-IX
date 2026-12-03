@@ -10247,6 +10247,42 @@ class Session:
         self._sleep_alive(0.5)          # let the scene transition finish before anyone acts on it
         return st
 
+    def leave_game_over(self, *, attempts: int = 3, wait: float = 12.0) -> State | None:
+        """Confirm the Game Over screen away, back to the title. Anywhere else it does nothing and says so by
+        returning the state it found.
+
+        THE RUNG NEITHER NEIGHBOUR CAN BE. A fight lost outside a NoGameOver scene ends on ``GameOverUI``, and that
+        screen has ONE handler: ``OnKeyConfirm`` fades its panel for a second and replaces the scene with Title.
+        Cancel is not handled at all, so :meth:`close_ui` spends its six presses and its 20 s there, and the
+        soft-reset chord is not answered either. Measured, not reasoned: on 2026-12-02 a ``flee_check`` that lost
+        its fight left the core suite on this screen, the ladder ran both of those rungs for 65 s, and the two
+        scenarios after it were poisoned. ``scenarios/gameover_reach.py`` is the measurement.
+
+        ⚠ ONE CONFIRM AT A TIME, AND ONLY WHILE THE SCREEN STILL READS GameOver. The title screen answers Confirm
+        too (it starts whatever its cursor is on), so a second press sent on a timer would turn a baseline into a
+        new game. Each press therefore waits ``wait`` seconds for the title before the next one is considered, and
+        the next one is sent only against a fresh GameOver read. The re-send exists because the screen fades in
+        before it takes a key.
+        """
+        st = self.channel.state()
+        if st is None or st.ui_state != "GameOver":
+            return st
+        for n in range(1, attempts + 1):
+            self.press("confirm", 4)
+            try:
+                st = self.wait_for(lambda s: s.ui_state == "Title", timeout=wait,
+                                   what="the Game Over screen to hand over to the title")
+            except HarnessError:
+                now = self.channel.state()
+                if now is None or now.ui_state != "GameOver":
+                    raise                   # it went somewhere, and not to the title: not this rung's to press at
+                self._log(f"  game over: Confirm {n} of {attempts} was not taken, the screen is still up")
+                continue
+            self._sleep_alive(0.5)          # let the scene transition finish before anyone acts on it
+            return st
+        raise HarnessError(f"the Game Over screen did not leave for the title after {attempts} Confirms "
+                           f"({wait:.0f}s each)")
+
     def close_ui(self, *, attempts: int = 6, timeout: float = 20.0) -> State:
         """Back out of whatever is open until the game is on a field or the world map.
 
@@ -10327,6 +10363,9 @@ class Session:
 
         rungs = [
             ("release the harness's own state", self.reset_agent),
+            # ⚠ BEFORE close_ui, and its own rung: the Game Over screen answers Confirm and nothing else, so the two
+            # rungs below can only time out on it (:meth:`leave_game_over`). Off that screen this one does nothing.
+            ("leave the Game Over screen", self.leave_game_over),
             # ⚠ BEFORE the soft reset, not after: the combo is swallowed inside any menu, so this is
             # the only rung that can get out of one -- and a menu is where scenarios end.
             ("close whatever UI is open", self.close_ui),
