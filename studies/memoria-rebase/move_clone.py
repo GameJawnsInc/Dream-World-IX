@@ -102,7 +102,11 @@ def work_tree(clone, *, build_file_from_head=False):
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         git("read-tree", "HEAD", cwd=clone, env=env)
-        git("add", "-A", "--", ".", *[f":(exclude){k.rstrip('/')}" for k in KEEP_UNTRACKED], cwd=clone, env=env)
+        # a folder the base's own .gitignore already ignores must NOT be named: git refuses an ignored pathspec
+        # (the new base ignores backups/, the old one does not)
+        keep = [k.rstrip("/") for k in KEEP_UNTRACKED
+                if git("check-ignore", "-q", k.rstrip("/"), cwd=clone, check=False).returncode != 0]
+        git("add", "-A", "--", ".", *[f":(exclude){k}" for k in keep], cwd=clone, env=env)
         if build_file_from_head:
             git("reset", "-q", "HEAD", "--", BUILD_REWRITES, cwd=clone, env=env)
         return out("write-tree", cwd=clone, env=env)
