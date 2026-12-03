@@ -781,7 +781,7 @@ The last DLL-gated battle item. A `[[playable]]` custom ability's `script = {tem
 against the INSTALLED engine and loaded IN ADDITION to the base by `ScriptsLoader` (NOT the engine
 `Assembly-CSharp.dll`; **no rebuild**). Four stock-donor templates (`drain_hp`/`drain_mp`/`magic_damage`/
 `white_wind`) + a raw C# `body` escape hatch; the scriptId (256–511, the engine's `BattleExtendedScripts` dict
-band) is decoupled from the ability id (192–223). ★ **IN-GAME PROVEN (2026-07-07):** Iviv's "Soul Leech" drain
+band) is decoupled from the ability id (192–383). ★ **IN-GAME PROVEN (2026-07-07):** Iviv's "Soul Leech" drain
 (damage + self-heal) from one line of `field.toml`. A **lint gate** fails early when no C# compiler is findable;
 the one caveat is version-coupling (compile against the live install) + a RELAUNCH (the DLL loads once at the
 title). Full recipe → **[SCRIPTS_DLL.md](SCRIPTS_DLL.md)**. The ONE remaining battle-DLL item is a wholly-new

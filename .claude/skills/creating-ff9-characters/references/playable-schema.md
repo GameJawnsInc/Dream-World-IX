@@ -11,6 +11,7 @@ not this file — the one `examples/` path below is rewritten repo-root-relative
 - [Section intro + relaunch rule](#section-intro--relaunch-rule)
 - [Block skeleton](#block-skeleton)
 - [Core keys](#core-keys)
+- [Equipment](#equipment)
 - [Custom battle model + animset](#custom-battle-model--animset)
 - [`[playable.abilities]`](#playableabilities)
 - [Minting a unique command](#minting-a-unique-command)
@@ -52,12 +53,25 @@ portrait = "art/iviv_portrait.png"   # OPTIONAL custom menu avatar (132×190 PNG
 > |---|---|
 > | `name` | REQUIRED — the menu/battle name. No `;` or `#` (they'd corrupt the CSV row). |
 > | `borrow` | REQUIRED — a base character (`"zidane"`…`"amarant"`, or a `0`–`11` id) to clone BaseStats + CharacterParameters (command-set / equip-set / stats / rig) from. |
-> | `id` | the new `CharacterId`. Optional; default `12` (the first custom slot). A second custom character takes `13`, etc. — the kit auto-allocates distinct CSV/preset/command/ability bands so they don't collide. |
+> | `id` | the new `CharacterId`, `12`–`63` (up to 52 custom characters; past 63 the engine's per-character equip bit would wrap onto a canon character's). Optional; default `12` (the first custom slot). A second custom character takes `13`, etc. — the kit auto-allocates distinct CSV/preset/command/ability bands so they don't collide. The Playable Character Pack mod uses `12`–`25`: pick ids above 25 if your players may run both. |
 > | `recruit` | `true` → the character JOINS the party at field load (real `B_PARTYADD`, prepended to Main_Init). Arrives with its normal starting gear. Omit to define it without adding it yet. |
 > | `names` | per-language name overrides: `names = { jp = "…", fr = "…" }` (the base `name` is used for any language not listed). |
 > | `stats` | override cloned stats — any of `strength`, `magic`, `dexterity`, `will`, `gems`. (Magic drives BOTH spell damage AND the MP pool — to weaken one spell, use its `power`, not this.) |
 > | `params` | CharacterParameters overrides — `equip_set`/`equipment_set` (a name or id), `row`, `category`, `win_pose`, `name_keyword` (auto-unique). `menu_type`/`preset`/`serial_formula` are owned by `[playable.abilities]` / the battle-model keys — don't set them by hand. |
 > | `portrait` | a custom menu avatar (a 132×190 PNG) → a loose Face-Atlas sprite override. Implies a new battle serial (below). |
+
+## Equipment
+
+> **Equipment** (optional — what the character can EQUIP; zero-DLL). Stock `Items.csv` has one equip column per
+> canon character and none for a custom id, so the kit writes Memoria's `Data/Items/ItemEquipPatch.txt` for you
+> (read at launch → relaunch). By default the character equips **everything its `borrow` can**, as this mod
+> leaves that character (an `[[item]] equippable_by` that changes the borrow's gear is followed).
+>
+> | key | meaning |
+> |---|---|
+> | `equip_like` | whose equipment list to copy: `true` (default, the `borrow`), a base character name / `0`–`11` id, or `false` (no inherited gear: the character keeps its starting set and equips only `equip_add`). |
+> | `equip_add` | extra items it may equip (names or ids), e.g. `["Excalibur", "Mythril Gloves"]`. |
+> | `equip_remove` | items to take off the inherited list. |
 
 ## Custom battle model + animset
 
@@ -74,11 +88,11 @@ portrait = "art/iviv_portrait.png"   # OPTIONAL custom menu avatar (132×190 PNG
 ## `[playable.abilities]`
 
 > **`[playable.abilities]`** — the character's own battle command menu + learn list (optional; zero-DLL, its
-> own `CharacterPresetId` in band 20–23). Deep mechanism: [BATTLE_DESIGN.md](BATTLE_DESIGN.md).
+> own `CharacterPresetId` in band 20–71, one per custom character). Deep mechanism: [BATTLE_DESIGN.md](BATTLE_DESIGN.md).
 >
 > | key | meaning |
 > |---|---|
-> | `preset` | `"custom"` (default → auto-allocate a preset id 20–23) or an explicit custom-band id. |
+> | `preset` | `"custom"` (default → auto-allocate a preset id 20–71: 20 + the character's slot) or an explicit custom-band id. |
 > | `menu_from` | a base preset `0`–`15` (a canon character) to clone the command menu + seed the learn file from. Defaults to the `borrow` for a MAIN character (0–7); **required** when `borrow` is a guest (8–11). |
 > | `command1` / `command2` | the two command slots. Either a stock `BattleCommandId` name (`"Black Magic"`) **or** an inline `[playable.abilities.command1]` table to MINT a unique command (below). |
 > | `command1_trance` / `command2_trance` | the trance-mode slots (default: mirror the regular slots). A stock command only — can't mint here (put the mint on `command1`/`command2`; it applies in trance too). |
@@ -90,13 +104,13 @@ portrait = "art/iviv_portrait.png"   # OPTIONAL custom menu avatar (132×190 PNG
 >
 > | key | meaning |
 > |---|---|
-> | `name` | the command's display label (a `com_name.mes` overlay renames just this command). |
+> | `name` | the command's display label (a `com_name.mes` overlay renames just this command). Minted ids come from `46`, `35`–`40`, then `100`–`255` (Memoria's open range above its reserved `48`–`99`), so every custom character can mint both slots. |
 > | `abilities` | the ability POOL — a list mixing stock spells (a bare name, e.g. `"Blizzard"`) and **custom abilities** (inline `{ name, from, … }` tables, below). Shown under the command = its pool ∩ the learn list. |
 
 ## Minting a custom ability
 
-> **Minting a custom ability** — an inline `{ … }` in a command's `abilities` pool (its own new AA id, cloned
-> from a stock donor and retuned):
+> **Minting a custom ability** — an inline `{ … }` in a command's `abilities` pool (its own new AA id in
+> `192`–`383`, shared by the whole mod; cloned from a stock donor and retuned):
 >
 > | key | meaning |
 > |---|---|

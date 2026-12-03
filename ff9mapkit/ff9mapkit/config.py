@@ -541,6 +541,13 @@ class ModLayout:
         return self.root / "StreamingAssets" / "Data" / "Items" / "ItemEffects.csv"
 
     @property
+    def item_equip_patch_txt(self) -> Path:
+        """Per-CHARACTER equipment permission (``Data/Items/ItemEquipPatch.txt``): ``<CharacterId> Add <item ids>``.
+        Applied after Items.csv from EVERY mod folder low->high (cumulative, ff9item.2.cs:95-108) -- the only way
+        a custom [[playable]] id (12+) can equip anything, since Items.csv has just 12 per-character columns."""
+        return self.root / "StreamingAssets" / "Data" / "Items" / "ItemEquipPatch.txt"
+
+    @property
     def actions_csv(self) -> Path:
         """Shared player abilities (``Data/Battle/Actions.csv``). MERGED by id low->high (whole-row replace) ->
         a partial delta (only the abilities you change) works; the base supplies the other 192 rows."""

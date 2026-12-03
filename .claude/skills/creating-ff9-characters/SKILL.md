@@ -1,6 +1,6 @@
 ---
 name: creating-ff9-characters
-description: Create a genuinely new playable FF9 character (a 13th/14th `CharacterId`, zero DLL) via the `[[playable]]` TOML block. Use when the user adds a new party member or playable character, authors a bespoke ability kit / minted command / custom ability / status / effect, sets `[party]` or `[playable.abilities]`, swaps the controlled player (`--swap-player`), or works with the thirteenth-character example. Covers the CSV allocator + `CharacterDefaultName` + `B_PARTYADD` recruit path, `custom_battle_model` / `custom_battle_anims` / `portrait`, own `CharacterPresetId>=20` command menu + learn list, minted `command1`/`command2` -> new `BattleCommandId`, custom `Actions.csv` ability (192-223), `status=[names]` auto-mint, `effect='[code=...]'`, PC-control vs party-state, and the caveats (rename screen, leader-only field render). Compiles at build time (no dedicated CLI verb). For the engine battle-formula engine see `authoring-ff9-battles`; for the model mesh see `authoring-ff9-models`.
+description: Create a genuinely new playable FF9 character (a 13th/14th `CharacterId`, zero DLL) via the `[[playable]]` TOML block. Use when the user adds a new party member or playable character, authors a bespoke ability kit / minted command / custom ability / status / effect, sets `[party]` or `[playable.abilities]`, swaps the controlled player (`--swap-player`), or works with the thirteenth-character example. Covers the CSV allocator + `CharacterDefaultName` + `B_PARTYADD` recruit path, `custom_battle_model` / `custom_battle_anims` / `portrait`, own `CharacterPresetId>=20` command menu + learn list, minted `command1`/`command2` -> new `BattleCommandId`, custom `Actions.csv` ability (192-383), `status=[names]` auto-mint, `effect='[code=...]'`, PC-control vs party-state, and the caveats (rename screen, leader-only field render). Compiles at build time (no dedicated CLI verb). For the engine battle-formula engine see `authoring-ff9-battles`; for the model mesh see `authoring-ff9-models`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -23,8 +23,18 @@ Game** (the engine inits the party with the new id present) -> debug-menu warp -
 allocator (the engine roster is an unbounded `Dictionary<CharacterId,PLAYER>`); the name ships as
 `CharacterDefaultName <id> <SYM> <name>` DictionaryPatch lines (all 7 langs); `recruit = true` prepends the
 real `B_PARTYADD` (expression op `0x6D`) to Main_Init. `name` must not contain `;` or `#` (CSV corruption ->
-boot crash; the parser rejects them). Safe id bands per CSV -> `references/id-band-allocations.md`. Deep
-recipe + engine facts: read memory `[[project-ff9-13th-character]]`.
+boot crash; the parser rejects them). Ids run 12-63 (52 characters; 63 is the engine's equip-mask
+ceiling, not caution). Safe id bands per CSV -> `references/id-band-allocations.md`; why each limit is
+where it is -> `studies/playable-characters/REVIEW.md`. Deep recipe + engine facts: read memory
+`[[project-ff9-13th-character]]`.
+
+## Equipment
+
+Stock `Items.csv` has an equip column per canon character only, so the build writes Memoria's
+`Data/Items/ItemEquipPatch.txt` (`<id> Add <item ids>`, read at launch). Default: the character equips what
+its `borrow` can, following any `[[item]] equippable_by` change to that character. `equip_like` (a base
+character / `true` / `false`), `equip_add`, `equip_remove` adjust it. Without that file the character can
+change nothing beyond its starting gear.
 
 ## Battle model / animset / portrait
 
@@ -40,7 +50,7 @@ Mesh/texture editing itself is the models pillar -> skill `authoring-ff9-models`
 
 ## Ability preset
 
-`[playable.abilities] preset = "custom"` allocates the character's OWN `CharacterPresetId` (band 20-23):
+`[playable.abilities] preset = "custom"` allocates the character's OWN `CharacterPresetId` (band 20-71):
 its own command menu (CommandSets row) + curated learn list (`Abilities/<id>.csv`; `ap = 0` = usable now).
 `menu_from` names the base preset to clone/seed (defaults to the borrow; REQUIRED for a guest borrow 8-11).
 The learn file must actually deploy — without it, AP-gating silently vanishes and the character knows every
@@ -49,13 +59,13 @@ pool spell. Read memory `[[project-ff9-ability-preset-system]]`.
 ## Minted command
 
 `command1` / `command2` take a stock `BattleCommandId` name OR an inline `{ name, abilities }` table that
-MINTS a new `BattleCommandId` (safe band: 46, then 35-40) with its own ability pool + a `com_name.mes` name
+MINTS a new `BattleCommandId` (safe band: 46, 35-40, then 100-255) with its own ability pool + a `com_name.mes` name
 overlay. The menu shows the pool INTERSECT the learn list — a pool with no learned members opens empty.
 
 ## Custom active ability
 
 An inline `{ name, from, power, element, mp, rate }` in a command pool mints a new `Actions.csv` row
-(band 192-223) CLONED from the `from` donor and retuned, + an `aa_name.mes` overlay. Two number-spaces:
+(band 192-383) CLONED from the `from` donor and retuned, + an `aa_name.mes` overlay. Two number-spaces:
 the command pool holds the RAW id; the learn file holds `AA:<id>` — mixing them is a boot crash / silent
 dead spell (details in `references/id-band-allocations.md`). `power` tunes damage only if the donor's
 script reads it (black/white magic yes; weapon/physical scripts no). The VFX is the donor's — clone from
@@ -83,7 +93,13 @@ recruit` for a custom one — read memory `[[project-ff9-pc-party-system]]`. `im
 ## Known caveats
 
 - NEVER open the in-game rename screen for a custom id — `NameSettingUI`'s hardcoded `<12` reseed makes
-  id 12 collide with "rename Zidane" (opening it overwrites Zidane). The name comes from the DictionaryPatch.
+  ids 12-23 rename canon 0-11 (id 12 overwrites Zidane) and 24+ rename another custom id. The name comes
+  from the DictionaryPatch.
+- Stock fields drop a custom character from the BENCH: `SetPartyReserve` (0xB4) clears `party` on every
+  PLAYER and re-adds only the mask's bits, and every stock mask is a constant below 0x1000. An active
+  member keeps its slot; once swapped out it is gone until re-recruited. Only an engine patch fixes this.
+- The Playable Character Pack mod uses ids 12-25 the same way; on one install the higher folder's rows win
+  and two characters merge. Prefer ids above 25 for a mod players may run beside it.
 - FF9 renders only the party LEADER in the field — a custom member shows in menu/battle, not as a walking
   follower (`SetupPartyUID` aliases a custom id's field actor to an existing band).
 - Magic drives BOTH spell damage AND the MP pool — tune one spell via its own `power` (when the donor

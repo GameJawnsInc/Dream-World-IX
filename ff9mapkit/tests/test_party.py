@@ -168,8 +168,9 @@ def test_field_load_inject_converts_jump_table_valueerror():
 def test_resolve_member_custom_band_and_registry():
     assert party.resolve_member(12) == 12                            # a custom 13th id passes through
     assert party.resolve_member(15) == 15
+    assert party.resolve_member(63) == 63                            # the top of the band (the equip-mask ceiling)
     with pytest.raises(ValueError):
-        party.resolve_member(16)                                     # above the custom band
+        party.resolve_member(64)                                     # above the custom band
     reg = {"zephyr": 12, "ark": 13}
     assert party.resolve_member("Zephyr", reg) == 12                 # a custom char by name (via the registry)
     assert party.resolve_member("steiner", reg) == 3                 # base names still resolve with a registry present

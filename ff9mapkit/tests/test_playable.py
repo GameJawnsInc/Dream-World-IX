@@ -47,7 +47,7 @@ def test_parse_rejects_bad_inputs():
     with pytest.raises(PL.PlayableError):
         PL.parse_playable({"name": "X", "borrow": "vivi", "id": 5})   # id in the base band (not new)
     with pytest.raises(PL.PlayableError):
-        PL.parse_playable({"name": "X", "borrow": "vivi", "id": 99})  # id out of the custom band
+        PL.parse_playable({"name": "X", "borrow": "vivi", "id": 64})  # past 63: the equip mask would wrap
     with pytest.raises(PL.PlayableError):
         PL.parse_playable({"name": "X", "borrow": 12})                # borrow must be a base char 0-11
     with pytest.raises(PL.PlayableError):
@@ -271,15 +271,29 @@ def test_minted_command_errors():
             "command1": {"name": "Y", "abilities": ["Fire"], "foo": 1}}})
 
 
-def test_minted_command_band_exhaustion():
-    from ff9mapkit.battle import characterdelta as CD
-    # 4 custom chars (presets 20-23) each minting BOTH command slots = 8 commands > the 7-slot band -> a clear error
-    entries = [{"name": f"C{i}", "borrow": "vivi", "id": 12 + i, "abilities": {
+def _two_command_chars(n):
+    return [{"name": f"C{i}", "borrow": "vivi", "id": 12 + i, "abilities": {
         "command1": {"name": f"K{i}a", "abilities": ["Fire"]},
-        "command2": {"name": f"K{i}b", "abilities": ["Fire"]}} } for i in range(4)]
-    assert len(CD._CMD_CUSTOM_BAND) == 7
-    with pytest.raises(PL.PlayableError):
-        PL.parse_all(entries)
+        "command2": {"name": f"K{i}b", "abilities": ["Fire"]}}} for i in range(n)]
+
+
+def test_minted_commands_fill_low_band_then_open_range():
+    from ff9mapkit.battle import characterdelta as CD
+    # the 7 low ids come FIRST (existing builds keep their ids), then the engine's open range above 99
+    ids = [mc["id"] for s in PL.parse_all(_two_command_chars(4)) for mc in s["minted_commands"]]
+    assert ids == [46, 35, 36, 37, 38, 39, 40, 100]
+    # every custom character (12-63) can mint both commands: 104 distinct ids, all inside the band
+    ids = [mc["id"] for s in PL.parse_all(_two_command_chars(52)) for mc in s["minted_commands"]]
+    assert len(ids) == len(set(ids)) == 104 and set(ids) <= set(CD._CMD_CUSTOM_BAND)
+    assert max(ids) == 100 + 104 - 7 - 1 and max(ids) <= CD._CMD_CUSTOM_HIGH_MAX
+
+
+def test_minted_command_band_exhaustion(monkeypatch):
+    from ff9mapkit.battle import characterdelta as CD
+    # a 52-character mod can't exhaust the real band any more, so prove the guard on a shrunken one
+    monkeypatch.setattr(CD, "_CMD_CUSTOM_BAND", (46, 35, 36))
+    with pytest.raises(PL.PlayableError, match="exhausted"):
+        PL.parse_all(_two_command_chars(2))
 
 
 def test_custom_ability_in_pool_mints_and_learns():

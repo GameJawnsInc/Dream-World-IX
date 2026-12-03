@@ -70,6 +70,10 @@ characters (`PartySettingUI.cs:532`), contrary to the memory note, which is abou
 
 ## Recommended changes, in order
 
+**Status:** 1 and 2 are DONE on branch `claude/character-arc-review-2e134c` (kit only, offline tests green with
+templates extracted, the bundled example builds a correct `ItemEquipPatch.txt`). Neither is in-game proven yet.
+3 and 4 are open.
+
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay
    byte-identical); widen custom abilities to 192-383; fix `_CMD_MAX`. Update `content/party.py`, the

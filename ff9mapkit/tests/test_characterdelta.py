@@ -419,10 +419,11 @@ def test_learn_preset_ambiguous_and_validate(base):
 
 
 def test_character_param_menu_type_bounded_to_preset_range(base):
-    # a numeric menu_type/preset must be a CharacterPresetId 0-19, NOT 0-255 (20-254 crashes at battle entry)
+    # a numeric menu_type/preset must be a CharacterPresetId 0-19 or the custom band 20-71, NOT 0-255 (an id with
+    # no CommandSets row crashes at battle entry)
     with pytest.raises(CD.CharacterDeltaError):
         CD.build_character_params_delta([{"character": "Vivi", "menu_type": 99}])
-    assert any("range" in p for p in CD.validate_character_param({"character": "Vivi", "preset": 50}))
+    assert any("range" in p for p in CD.validate_character_param({"character": "Vivi", "preset": 72}))
     text, _w = CD.build_character_params_delta([{"character": "Vivi", "menu_type": 3}])   # valid 0-19 still works
     assert next(r for r in _reparse(base, text)[2] if r[0] == "1")[4] == "3"
 
@@ -547,14 +548,23 @@ def test_resolve_command():
         CD._resolve_command("Nonsense")
     with pytest.raises(CD.CharacterDeltaError):
         CD._resolve_command(99)                                      # >47 = system/enemy, not player-assignable
+    with pytest.raises(CD.CharacterDeltaError):
+        CD._resolve_command(100)                                     # a bare author id never reaches the minted band
+    assert CD._resolve_command(100, minted=True) == 100              # ...only the kit's own allocator does
+    assert CD._resolve_command(255, minted=True) == 255
+    with pytest.raises(CD.CharacterDeltaError):
+        CD._resolve_command(99, minted=True)                         # 48-99 stay engine-reserved
+    with pytest.raises(CD.CharacterDeltaError):
+        CD._resolve_command(256, minted=True)                        # past the band
 
 
 def test_resolve_preset_custom_band():
     assert CD._resolve_preset("vivi") == (1, "Vivi")                # base preset by name
     assert CD._resolve_preset(20) == (20, "20")                     # custom band -> numeric "name" (Abilities/20.csv)
     assert CD._resolve_preset(23) == (23, "23")
+    assert CD._resolve_preset(71) == (71, "71")                     # one preset per custom character 12-63
     with pytest.raises(CD.CharacterDeltaError):
-        CD._resolve_preset(50)                                       # above the custom band
+        CD._resolve_preset(72)                                       # above the custom band
 
 
 def test_command_set_new_row_clones_and_overrides(base):
@@ -565,6 +575,15 @@ def test_command_set_new_row_clones_and_overrides(base):
     cells = [c.strip() for c in row.split(";")]
     assert cells[0] == "20" and cells[3] == "22" and cells[4] == "19"   # id + ability1=BlackMagic + ability2=White(19)
     assert cells[1] == "1" and row.rstrip().endswith("# Iviv")          # Attack slot cloned from the donor
+
+
+def test_command_set_new_row_takes_a_high_minted_command(base):
+    # a 13th+ char whose minted command landed in the open range above 99 (the 8th mint in a mod) still gets its slot
+    text, _w = CD.build_command_set_delta([], new_rows=[{"id": 48, "clone_from": 1,
+                                          "slots": {"ability1": 100, "ability1_trance": 100}, "comment": "C40"}])
+    row = [l for l in text.splitlines() if l.split(";")[0].strip() == "48"][0]
+    cells = [c.strip() for c in row.split(";")]
+    assert cells[3] == "100" and cells[9] == "100"
 
 
 def test_command_set_new_row_rejects(base):
