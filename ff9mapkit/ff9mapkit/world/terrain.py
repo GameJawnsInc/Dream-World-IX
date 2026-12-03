@@ -269,13 +269,14 @@ def _reaches(blk, at, seg, radius: float) -> bool:
 
 
 def _form2_disc4(place: str, written, *, rtarget: int, skip_mirror, replay, custom_cells=None, mod_root=None,
-                 log=print):
+                 arms: bool = False, log=print):
     """A form-2 edit's post-step, in place of :func:`ff9mapkit.world.discmirror.auto_mirror`'s copy. That copy gates on
     the cell's form-1 parts, but disc 4's form-2 ground differs from disc 1's on 5 of 20 cells (forms lane F11), so a
     form-2 edit is never copied: where disc 4 switches the place too (Mognet Central, Chocobo's Paradise: a story flag
     on every disc) the edit is REPLAYED on disc 4's own form-2 ground; a disc-1 place never shows its form 2 on disc 4
     by default, so nothing is done there and the log says so. ``custom_cells`` (engine s92): replayed on disc 4 when
-    every one of them is armed there too (its own Disc4 Form.txt), else left alone."""
+    every one of them is armed there too (its own Disc4 Form.txt), else left alone -- unless ``arms`` (the edit was
+    given ``when``): then the replay arms disc 4's cells itself, so a story change made on disc 1 holds on disc 4."""
     from . import discmirror as DM, forms as FM
     if skip_mirror == DM.REPLAY:
         return None
@@ -287,7 +288,18 @@ def _form2_disc4(place: str, written, *, rtarget: int, skip_mirror, replay, cust
     if rtarget != 1:
         return None
     if custom_cells is not None:
-        missing = [c for c in custom_cells if mod_root is None or FM.custom_condition(mod_root, 4, *c) is None]
+        missing = [] if arms else [c for c in custom_cells
+                                   if mod_root is None or FM.custom_condition(mod_root, 4, *c) is None]
+        if arms:
+            log("disc-4 mirror: the story change holds on disc 4 too -- ARMING and REPLAYING it on disc 4's own "
+                "ground")
+            try:
+                replay(4)
+            except ValueError as e:
+                log(f"  !! NOT MIRRORED: the replay on Disc4 refused ({str(e).splitlines()[0][:200]}) -- on disc 4 "
+                    f"these cells do not switch")
+                return {"replay": {"refused": str(e)}}
+            return {"replay": {"disc": 4, "arms": True}}
         if missing:
             log(f"disc-4 mirror: not done -- {missing} are not armed on disc 4 (world-forms --arm X Y --when ... "
                 f"--disc 4 to make them switch there too, then re-run this edit with --disc 4)")
@@ -318,7 +330,7 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
             game=None, dry_run: bool = False, skip_mirror: bool = False,
             target_disc: int | None = None, allow_steep: bool = False, fresh: bool = False,
             allow_overwrite: bool = False, seam_taper: float | None = None,
-            allow_entrances: bool = False, form: int = 1) -> dict:
+            allow_entrances: bool = False, form: int = 1, when: str | None = None) -> dict:
     """Reshape overworld terrain within ``radius`` world units, across every block it touches. Exactly one SHAPE:
     ``at=(x, z)`` (a radial hill/crater/plateau) or ``seg=((x0,z0),(x1,z1))`` (a ridge/valley). Exactly one OP:
     ``amount`` (signed: ``+`` raise, ``-`` lower) or ``flatten=True`` (level toward ``height``, default the local mean).
@@ -361,7 +373,14 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
     shared water, the form-2 Object), never the form-1 Object; every other cell in range is not moved and is held at
     its border, Terrain included. One place per edit (two switch independently, so an edit across them would tear
     whenever one had switched and the other had not), and only on disc 1 or 4. Disc 4: see :func:`_form2_disc4`.
-    Run the same edit with ``form=1`` and ``form=2`` to make it in both forms."""
+    Run the same edit with ``form=1`` and ``form=2`` to make it in both forms.
+
+    STORY TERRAIN IN ONE CALL (``when``, editor rung C28; engine patch s92). With ``form=2``, ``when`` (an NCalc
+    condition, :func:`ff9mapkit.world.forms.check_condition`) makes every cell the edit reaches that does not switch
+    yet switch on it: the edit is judged as if they were armed, and after every gate has passed each block it wrote
+    gets its ``Form.txt`` (``summary["arms"]`` names the ones that had none; a dry run writes nothing and names them
+    too). A cell armed already must hold the same condition, and a cell of a stock place refuses the edit (it switches
+    with that place). The disc-4 replay arms disc 4's cells the same way, so the change holds on both discs."""
     from . import extract as X, mesh as M
     if (at is None) == (seg is None):
         raise ValueError("give exactly one shape: at=(x,z) OR seg=((x0,z0),(x1,z1))")
@@ -386,6 +405,11 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
                if 0 <= bx < GRID_X and 0 <= by < GRID_Y]
     if form not in (1, 2):
         raise ValueError("form must be 1 (the ground a cell shows until its place switches) or 2 (the alternate)")
+    if when is not None:
+        from .forms import check_condition
+        if form != 2:
+            raise ValueError("--when makes the cells a FORM-2 edit reaches switch with the story: give --form 2 too")
+        when = check_condition(when)
     place, place_cells, custom, mod_root = None, set(), False, None
     if form == 2:                                                   # FORM 2: one place's cells, the rest held
         from .forms import SWITCHABLE, custom_condition
@@ -393,11 +417,15 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
             raise ValueError("form 2: a Path D namespace switches a cell's form only in CLONE mode -- edit form 2 "
                              "on disc 1 or 4")
         mod_root = _mod_root(mod_folder, game)
+        if when is not None and mod_root is None:
+            raise ValueError("--when writes each cell's Form.txt into the mod folder, and it could not be found")
 
         def group(b):                       # what a cell switches with: its place, or its own Form.txt (engine s92)
             if b in SWITCHABLE:
                 return SWITCHABLE[b]
             cond = custom_condition(mod_root, rtarget, *b) if mod_root is not None else None
+            if cond is None and when is not None:
+                cond = when                 # not armed yet: --when arms it with this edit
             return f"Form.txt: {cond}" if cond else None
         places = sorted({g for b in in_grid if _reaches(b, at, seg, radius) and (g := group(b))})
         if not places:
@@ -409,6 +437,12 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
                              f"({places}) -- an edit across them would tear whenever one had switched and the other "
                              f"had not. Shrink the radius or move the centre onto one group's cells.")
         place = places[0]
+        if when is not None and place != f"Form.txt: {when}":
+            raise ValueError(
+                f"--when makes cells switch on {when!r}, and the disc reaches only cells that switch on something "
+                f"else ({place}): " + ("a stock place's cells switch with that place -- edit its alternate ground "
+                                       "with --form 2 alone" if not place.startswith("Form.txt: ") else
+                                       "give the condition they hold, or move the disc off them"))
         place_cells = {b for b in in_grid if group(b) == place}
         custom = place.startswith("Form.txt: ")
         if custom:
@@ -507,6 +541,13 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
         if not dry_run:
             written.append(M.deploy_override(ter, mod_folder=mod_folder, game=game, part=write_part, disc=rtarget))
         summary["blocks"].append({"block": [bx, by], "moved": moved})
+    if when is not None:                    # STORY TERRAIN IN ONE CALL: arm what this edit wrote, after every gate
+        from .forms import custom_condition, write_condition
+        summary["when"] = when
+        summary["arms"] = [[bx, by] for bx, by, _t, _m in built if custom_condition(mod_root, rtarget, bx, by) != when]
+        if not dry_run:
+            for bx, by in summary["arms"]:
+                write_condition(mod_root, rtarget, bx, by, when)
     if summary["off_grid"]:
         import warnings
         warnings.warn(
@@ -527,10 +568,12 @@ def reshape(mod_folder: str, *, radius: float, at=None, seg=None, amount: float 
                 return reshape(mod_folder, radius=radius, at=at, seg=seg, amount=amount, flatten=flatten,
                                height=flat_h, disc=d, falloff=falloff, game=game, skip_mirror=DM.REPLAY,
                                allow_steep=allow_steep, fresh=fresh, allow_overwrite=allow_overwrite,
-                               seam_taper=seam_taper, allow_entrances=allow_entrances, form=form)
+                               seam_taper=seam_taper, allow_entrances=allow_entrances, form=form, when=when)
         if form == 2:
             summary["mirror"] = _form2_disc4(place, written, rtarget=rtarget, skip_mirror=skip_mirror, replay=replay,
-                                             custom_cells=sorted(place_cells) if custom else None, mod_root=mod_root)
+                                             custom_cells=sorted(tuple(b["block"]) for b in summary["blocks"])
+                                             if when is not None else sorted(place_cells) if custom else None,
+                                             mod_root=mod_root, arms=when is not None)
         else:
             summary["mirror"] = DM.auto_mirror(written, mod_folder=mod_folder, skip_mirror=skip_mirror, replay=replay)
     return summary

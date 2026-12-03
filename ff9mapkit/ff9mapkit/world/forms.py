@@ -124,14 +124,78 @@ def write_condition(mod_root, disc: int, x: int, y: int, condition: str | None) 
         if dest.is_file():
             dest.unlink()
         return dest
-    cond = str(condition).strip()
-    if not cond or "\n" in cond or "\r" in cond:
-        raise ValueError("give the condition as one NCalc expression on one line, e.g. "
-                         "\"(GetEventGlobalByte(1089) & 1) != 0\"")
+    cond = check_condition(condition)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(f"# ff9mapkit: Block[{x}][{y}] switches to its loose Terrain2 when this holds (engine patch s92)\n"
                     f"{cond}\n", encoding="utf-8")
     return dest
+
+
+def check_condition(condition) -> str:
+    """A Form.txt condition as the engine will read it: stripped, one line, not empty, its parentheses and quotes
+    balanced. Raises ValueError with the reason (the engine would evaluate a broken expression to an error and the
+    cell would never switch, with nothing in the game to say why)."""
+    cond = "" if condition is None else str(condition).strip()
+    if not cond or "\n" in cond or "\r" in cond:
+        raise ValueError("give the condition as one NCalc expression on one line, e.g. "
+                         "\"(GetEventGlobalByte(1089) & 1) != 0\"")
+    depth, quote = 0, None
+    for ch in cond:
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                break
+    if depth or quote:
+        raise ValueError(f"the condition's {'quotes' if quote else 'parentheses'} do not balance: {cond}")
+    return cond
+
+
+#: the story flags a kit condition may test: clear of every stock and engine-written gEventGlobal bit (flags.py)
+FLAG_RANGE = (8712, 16143)
+_FLAG_COND = re.compile(r"^\(GetEventGlobalByte\((\d+)\) & (\d+)\) != 0$")
+_SCENARIO_COND = re.compile(r"^ScenarioCounter >= (\d+)$")
+
+
+def flag_condition(bit: int) -> str:
+    """The condition that holds while story flag ``bit`` is set: gEventGlobal byte ``bit // 8``, bit ``bit % 8``, as
+    the engine's NCalc reads it (the spelling the terrain study walked: flag 8712 is byte 1089, mask 1). Refuses a bit
+    outside :data:`FLAG_RANGE` (stock and engine-written bits there change under ordinary play)."""
+    bit = int(bit)
+    if not FLAG_RANGE[0] <= bit <= FLAG_RANGE[1]:
+        raise ValueError(f"story flag {bit} is outside {FLAG_RANGE[0]}-{FLAG_RANGE[1]}, the bits clear of the "
+                         f"game's own and the engine's (flags.py)")
+    return f"(GetEventGlobalByte({bit >> 3}) & {1 << (bit & 7)}) != 0"
+
+
+def condition_flag(condition) -> int | None:
+    """The story flag a :func:`flag_condition` spelling tests, or None (any other condition)."""
+    m = _FLAG_COND.match(str(condition or "").strip())
+    if not m:
+        return None
+    byte, mask = int(m.group(1)), int(m.group(2))
+    if mask <= 0 or mask & (mask - 1) or mask > 128:
+        return None
+    return byte * 8 + mask.bit_length() - 1
+
+
+def scenario_condition(n: int) -> str:
+    """The condition that holds once the story has reached ScenarioCounter ``n``."""
+    n = int(n)
+    if not 0 <= n <= 65535:
+        raise ValueError(f"ScenarioCounter is 0-65535, not {n}")
+    return f"ScenarioCounter >= {n}"
+
+
+def condition_scenario(condition) -> int | None:
+    """The ScenarioCounter a :func:`scenario_condition` spelling waits for, or None."""
+    m = _SCENARIO_COND.match(str(condition or "").strip())
+    return int(m.group(1)) if m else None
 
 
 def dormant(place: str, disc_tag: int) -> bool:

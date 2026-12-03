@@ -664,7 +664,11 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         # world-terrain's own call (terrain.reshape), so a [[terrain]] row writes the bytes the verb writes; on a
         # real folder its mirror copies or replays disc 4 as the CLI's does
         from . import terrain as T
-        _strict_keys("terrain", row, {"at", "radius", "op", "amount", "height", "falloff"})
+        _strict_keys("terrain", row, {"at", "radius", "op", "amount", "height", "falloff", "form", "when"})
+        form, when = int(row.get("form", 1)), row.get("when")
+        if (form == 2) != (when is not None):
+            raise ValueError("[[terrain]] form = 2 and when go together (the ground a cell shows once the story "
+                             "reaches the condition), or neither")
         if "at" not in row or "radius" not in row:
             raise ValueError("[[terrain]] needs at = [wx, wz] and radius")
         op = row.get("op", "raise")
@@ -679,12 +683,15 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
                   flatten=op == "flatten", height=float(row["height"]) if op == "flatten" else None,
                   falloff=str(row.get("falloff", "smooth")), game=game, dry_run=dry_run,
                   allow_overwrite=allow_overwrite)
+        if form == 2:
+            kw.update(form=2, when=str(when))
         s = T.reshape(mod_folder, disc=disc, skip_mirror=skip_mirror, target_disc=target_disc, **kw)
         if not s["blocks"]:
             raise ValueError(f"world-terrain moved nothing at ({kw['at'][0]:g}, {kw['at'][1]:g}): no land under "
                              "the disc")
         from .sinkedit import is_draft
-        if not dry_run and not skip_mirror and target_disc is None and is_draft(mod_folder, game):
+        # (a story stamp's disc-4 half is the verb's own replay, which arms and edits disc 4 in a draft too)
+        if form == 1 and not dry_run and not skip_mirror and target_disc is None and is_draft(mod_folder, game):
             # A DRAFT CANNOT MIRROR (no bundles): its disc-4 half is the replay's own call, as the World tab's
             # Accept makes it (world.terrainedit), so a recipe opened into a draft writes the draft the tab wrote
             try:

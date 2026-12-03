@@ -122,10 +122,17 @@ def row_for(argv) -> dict:
         if a.at is None or a.ridge:
             raise ValueError("a [[terrain]] row is one disc at a point (--at), not a ridge")
         if (a.disc != 1 or a.target_disc is not None or a.skip_mirror or a.fresh or a.allow_overwrite
-                or a.allow_steep or a.allow_entrances or a.form != 1 or a.seam_taper is not None):
+                or a.allow_steep or a.allow_entrances or a.seam_taper is not None):
             raise ValueError("a [[terrain]] row is the plain disc-1 reshape with its own disc-4 step (no --disc, "
-                             "--target-disc, --skip-mirror, --fresh, --allow-*, --form 2, --seam-taper)")
+                             "--target-disc, --skip-mirror, --fresh, --allow-*, --seam-taper)")
+        when = getattr(a, "when", None)
+        if (a.form == 2) != (when is not None):
+            raise ValueError("a [[terrain]] row edits the ground a cell shows always, or (form = 2 with when) the "
+                             "ground it shows once the story reaches a condition: --form 2 and --when go together")
         row = {"table": "terrain", "at": [float(v) for v in a.at], "radius": float(a.radius)}
+        if when is not None:
+            from .forms import check_condition
+            row.update(form=2, when=check_condition(when))
         if a.flatten:
             if a.height is None:
                 raise ValueError("a [[terrain]] flatten row names its --height (left out, the verb takes the mean "

@@ -5125,7 +5125,8 @@ def _cmd_world_terrain(args: argparse.Namespace) -> int:
                             game=args.game, dry_run=args.dry_run, skip_mirror=args.skip_mirror,
                             target_disc=args.target_disc, allow_steep=args.allow_steep, fresh=args.fresh,
                             allow_overwrite=args.allow_overwrite, seam_taper=args.seam_taper,
-                            allow_entrances=args.allow_entrances, form=args.form)
+                            allow_entrances=args.allow_entrances, form=args.form,
+                            when=getattr(args, "when", None))
     except (ValueError, ConfigError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)
         _terrain_report_json(args, at, refused=e)
@@ -5197,6 +5198,11 @@ def _report_reshape(summary: dict, *, dry_run: bool) -> int:
     if summary.get("form") == 2:
         print(f"  form 2 shows only while {summary['place']} has switched; its form-1 ground is untouched (run the "
               f"same edit without --form 2 to change that one too)")
+    if summary.get("when") is not None:
+        arms = summary.get("arms") or []
+        print(f"  {'would arm' if dry_run else 'armed'} {len(arms)} cell(s) to switch when {summary['when']}"
+              f"{': ' + ', '.join(str(tuple(c)) for c in arms) if arms else ' (every one held it already)'}"
+              f" -- needs the custom engine (patch s92); stock Memoria shows the form-1 ground always")
     if not dry_run:
         _world_apply_note(extra="Reshaping keeps the stock texture + walkability (single surface = walkable).")
         _world_coupling_note(encounters=False)
@@ -11146,6 +11152,12 @@ def build_parser() -> argparse.ArgumentParser:
                           "(default 4, one lattice step; 0 = a hard hold, which can leave a near-vertical lip)")
     wtr.add_argument("--allow-entrances", action="store_true", help=_ALLOW_ENTRANCES_HELP)
     wtr.add_argument("--form", type=int, choices=[1, 2], default=1, help=_FORM_HELP)
+    wtr.add_argument("--when", default=None,
+                     help="with --form 2: make every cell the edit reaches switch with the story on this NCalc "
+                          "condition (as in Environment.txt), writing each cell's Form.txt once the edit has passed "
+                          "its gates, on disc 4 too -- story terrain in one call (custom engine, patch s92). e.g. "
+                          "\"(GetEventGlobalByte(1089) & 1) != 0\" (story flag 8712) or \"ScenarioCounter >= 6000\". "
+                          "A cell armed already must hold the same condition")
     _add_fresh_args(wtr, "reshape")
     wtr.set_defaults(func=_cmd_world_terrain)
 
