@@ -76,7 +76,16 @@ characters at ids 26, 40 and 63 joined a real battle by name, their minted comma
 their menus, all 30 custom spells were listed, and Kestrel (63) cast ability **224** through command 100 and paid
 its MP, with no engine exception. Building the bench also caught one more copy of the old band: `deploy_field`
 copied learn files only for presets 20-23 (fixed, tested). 2 (equipment) and the portraits still need a human
-look at the Equip and party menus. 3 and 4 are open.
+look at the Equip and party menus. **3 is DONE and in-game proven: engine patch s171**
+(`memoria-patches/s171-party-reserve-keeps-custom.patch`). It also fixes a second defect the widening exposed:
+`1 << id` wraps at 32, so ids 32-43 read a canon character's bit in both the reset and the Party menu's lock list.
+The proof (`bench/benchcheck.py` via `bench/benchcheck_run.py`): Kestrel (63) is taken out of the active four in
+room 30991, then stock field 359 runs `SetPartyReserve(15)` at load. On s171 the bench afterwards holds Vivi, Garnet
+and Kestrel, and a second reset counts the same three custom members (10/10). On the engine just before s171 the
+same run leaves Vivi and Garnet only (9/9, the control). The bench grid publishes no cursor label, so
+`bench/bench_cells.py` reads its 8 cells from the screenshot (Kestrel's portrait scores 8 against his own art,
+every other portrait 63 or more). The owner's install runs `AllCharactersAvailable = 1`, under which the Party menu
+lists every character whatever its flag, so the runs go through an instance root with the hack off. 4 is open.
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay

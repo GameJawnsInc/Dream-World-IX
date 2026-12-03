@@ -1856,10 +1856,12 @@ abilities = [
 
 **Known limits** (engine behaviour, not kit choices; review: `studies/playable-characters/REVIEW.md`):
 
-- **Story party changes drop a custom character from the bench.** Real FF9 fields rebuild the available
-  roster with `SetPartyReserve` before a party change, using fixed masks that never include an id ≥ 12. An
-  active custom member keeps its slot, but once swapped out it won't appear in later party menus until a
-  field recruits it again. Fields the kit builds never do this; forks and stock fields do.
+- **On stock Memoria, story party changes drop a custom character from the bench.** Real FF9 fields rebuild
+  the available roster with `SetPartyReserve` before a party change, using fixed masks that never include an
+  id ≥ 12. An active custom member keeps its slot, but once swapped out it won't appear in later party menus
+  until a field recruits it again. Fields the kit builds never do this; forks and stock fields do. **The
+  custom engine fixes it** (patch s171): the reset leaves custom characters where they were. (With Memoria's
+  `[Hacks] AllCharactersAvailable` on, the Party menu lists everyone anyway, so the gap never shows there.)
 - **Never open the in-game rename screen for a custom id** — the engine reads ids ≥ 12 as "rename a canon
   character", so it would rename someone else. The name comes from `name`/`names`.
 - FF9 draws only the party **leader** walking in a field, so a custom member shows in the menu and battle.

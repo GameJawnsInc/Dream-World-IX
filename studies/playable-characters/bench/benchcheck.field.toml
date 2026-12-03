@@ -1,0 +1,47 @@
+# THE BENCH CHECK -- the in-game test for engine patch s171 (studies/playable-characters/REVIEW.md, gap 2).
+#
+# A stock story field resets the party roster with SetPartyReserve. Before s171 that reset cleared the bench flag
+# of EVERY character, custom ones included, and no stock mask can name a custom id, so a custom member who was
+# not in the active four vanished from every later Party menu. s171 leaves custom characters' flags alone.
+#
+# This room takes Kestrel (custom id 63, recruited by the Odd Jobs Guild bench 30990) OUT of the active party,
+# which leaves him on the bench, and its save moogle's "Switch party members" row opens the Party menu so the bench
+# can be seen. No [[playable]] here, so deploying it leaves the live character tables alone.
+#
+#   py tools/deploy_field.py studies/playable-characters/bench/benchcheck.field.toml --id 30991
+#   py tools/play.py studies/playable-characters/bench/benchcheck.py
+
+[field]
+id = 30991
+name = "BENCHCHK"
+area = 11
+title = "Bench Check"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[party]
+remove = [63]              # Kestrel leaves the active four and stays on the bench
+
+[[savepoint]]
+zone = [[-220, -420], [220, -420], [220, -720], [-220, -720]]
+party = true               # the "Switch party members" row: Party + UpdatePartyUID

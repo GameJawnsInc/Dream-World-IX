@@ -54,9 +54,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   `[[item]] equippable_by` change to that character. New keys `equip_like`, `equip_add`, `equip_remove`
   adjust it; `equip_like = false` keeps the old behaviour. `deploy_field` ships and reverts the file.
 - Custom portraits now fail the build if their packed sheet would pass 8192 px (52 at the stock 132×190 fit).
-- Not changed, documented instead: real FF9 fields that rebuild the party roster drop a custom character from
-  the bench once it is swapped out. Fixing that needs an engine patch. See
-  `studies/playable-characters/REVIEW.md`.
+- Custom characters now stay on the bench through the story's party resets, on the custom engine (patch s171).
+  Real FF9 fields rebuild the roster with `SetPartyReserve`, whose masks can never name an id past 11, so a custom
+  member who was not in the active four used to vanish from every later Party menu. s171 leaves custom characters
+  out of that reset; canon characters behave exactly as before. On stock Memoria the old behaviour remains. Proved
+  by the harness against the engine before the patch (`studies/playable-characters/bench/benchcheck.py`).
 
 ### Added — Change with the story: ground that changes when the story does, from the World tab
 - A new card in the World tab's **Edit the map** menu stamps a raise, lower or level, like **Reshape the ground**.
