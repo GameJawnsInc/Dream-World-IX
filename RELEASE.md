@@ -111,6 +111,11 @@ Treat this as **verify-and-iterate**, not one-shot-trust. (Claude can run this v
 4. **Build + attach the custom-engine bundle.** Forked fields need it, and
    [`ENGINE.md`](ff9mapkit/docs/ENGINE.md) tells users to download it from Releases — so the asset MUST
    exist when the repo goes public, or every fork's install path dead-ends.
+   > ⚠ **STALE SINCE 2026-12-02: the engine base moved to Memoria v2026.11.09.** The recipe below is the OLD
+   > base's (`6b8bb2d5`, the `s45`/`s91` gates, `DWIXNoDeploy`). None of those gates exist on the new base, the
+   > whole solution builds only through `studies/memoria-rebase/full_build.py`, and a three-DLL bundle built on
+   > the new base fits only a game on Memoria v2026.11.09. Rework this step before the next release:
+   > `studies/memoria-rebase/PLAN.md` (gaps 10 and 11).
    - Build the engine from the live stack: **everything in `memoria-patches/` EXCEPT
      `s12`/`s18`/`s21`/`s35`/`s59`/`s63`/`s67`** (dead or retired) — and `s71` IS included despite
      its "throwaway" wording (`s73` depends on it). The authoritative apply order is the
