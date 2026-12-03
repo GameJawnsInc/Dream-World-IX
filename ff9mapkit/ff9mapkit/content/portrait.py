@@ -23,6 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 
 FACE_W, FACE_H = 132, 190          # the stock face-sprite size (uniform for all base faces); the recommended portrait size
+MAX_SHEET_W = 8192                 # the packed strip's width ceiling (a safe texture size on every GPU Unity targets)
 ATLAS_PNG = "Face Atlas.png"       # the loose override file (matches GraphicResources.AtlasList["Face Atlas"])
 ATLAS_TPSHEET = "Face Atlas.png.tpsheet"
 
@@ -65,6 +66,11 @@ def build_face_atlas(portraits):
         return None, ""
     width = sum(im.width for _, im in items)
     height = max(im.height for _, im in items)
+    # One strip, so its width grows with the roster: 52 faces at the stock 132 wide = 6864 px. Past 8192 (the
+    # conservative texture limit) a GPU may refuse the sheet and every custom face goes blank -- fail loudly instead.
+    if width > MAX_SHEET_W:
+        raise PortraitError(f"the custom portraits pack into a {width}px-wide sheet, past the {MAX_SHEET_W}px texture "
+                            f"limit -- resize them to the stock {FACE_W}x{FACE_H} (52 of those fit)")
     sheet = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     rows, x = [], 0
     for name, im in items:

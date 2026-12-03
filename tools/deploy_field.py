@@ -465,6 +465,7 @@ for src_csv, live_csv, label in ((tl.initial_items_csv, live.initial_items_csv, 
                                  (tl.items_csv, live.items_csv, "Items"),
                                  (tl.stats_csv, live.stats_csv, "Stats"),
                                  (tl.item_effects_csv, live.item_effects_csv, "ItemEffects"),
+                                 (tl.item_equip_patch_txt, live.item_equip_patch_txt, "ItemEquipPatch"),
                                  (tl.actions_csv, live.actions_csv, "Actions"),
                                  (tl.status_data_csv, live.status_data_csv, "StatusData"),
                                  (tl.status_sets_csv, live.status_sets_csv, "StatusSets"),
@@ -492,14 +493,17 @@ for src_csv, live_csv, label in ((tl.initial_items_csv, live.initial_items_csv, 
 _PRESET_STEMS = {"Zidane", "Vivi", "Garnet", "Steiner", "Freya", "Quina", "Eiko", "Amarant", "Cinna1", "Cinna2",
                  "Marcus1", "Marcus2", "Blank1", "Blank2", "Beatrix1", "Beatrix2", "StageZidane", "StageCinna",
                  "StageMarcus", "StageBlank"}
+from ff9mapkit.battle import characterdelta as _cdband   # the custom preset band (one learn file per character)
 _abil_dir = tl.abilities_csv("Zidane").parent
 if _abil_dir.is_dir():
     for _f in sorted(_abil_dir.glob("*.csv")):
         # base preset learn files by NAME, plus a 13th-char's OWN custom preset by NUMERIC name (Abilities/20.csv,
-        # band 20-23; [playable.abilities]). Skip AbilityGems.csv (handled in the main loop above). WITHOUT the
-        # custom-band case the learn file never deploys -> the engine's FF9Abil_HasAp is false -> the char knows
-        # EVERY pool spell (no AP gating), which is exactly the "knows all black+white magic" bug.
-        if _f.stem not in _PRESET_STEMS and not (_f.stem.isdigit() and 20 <= int(_f.stem) <= 23):
+        # the kit's custom preset band; [playable.abilities]). Skip AbilityGems.csv (handled in the main loop above).
+        # WITHOUT the custom-band case the learn file never deploys -> the engine's FF9Abil_HasAp is false -> the
+        # char knows EVERY pool spell (no AP gating), which is exactly the "knows all black+white magic" bug. The
+        # band comes from the kit, never a literal here: a copied 20-23 silently dropped every preset past 23.
+        if _f.stem not in _PRESET_STEMS and not (_f.stem.isdigit()
+                                                 and _cdband._PRESET_CUSTOM_MIN <= int(_f.stem) <= _cdband._PRESET_CUSTOM_MAX):
             continue
         _live_f = live.abilities_csv(_f.stem)
         _live_f.parent.mkdir(parents=True, exist_ok=True)
@@ -666,7 +670,7 @@ for _label, _live, _had in csv_reverts:
         csv_revert_code += f'\n_p = Path({_live!r})\nif _p.exists(): _p.unlink()'
 # These CSVs are read ONCE at engine startup (static ctors: ff9weap/ff9armor/ff9item) or at New-Game init -- the
 # menu Reload re-reads only the field's .eb/.mes/scene/walkmesh, NOT item/stat data -> a change needs a RELAUNCH.
-_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "InitialItems", "ShopItems", "Synthesis",
+_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "ItemEquipPatch", "InitialItems", "ShopItems", "Synthesis",
                  "DefaultEquipment", "Actions", "StatusData", "StatusSets", "BaseStats", "Leveling", "AbilityGems",
                  "AbilityFeatures", "MagicSwordSets", "CharacterParameters", "BattleParameters", "CommandSets",
                  "Commands"}

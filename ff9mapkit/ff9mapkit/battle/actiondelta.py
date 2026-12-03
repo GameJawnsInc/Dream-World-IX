@@ -318,15 +318,16 @@ def _build(name, entries, fields_map, *, kind, max_id, note, game):
 # A NEW custom active ability (a 13th character's unique spell) is a NEW Actions.csv id past the packed base 0-191.
 # The engine's aa_data is a Dictionary (FF9StateBattleSystem: no array bound) + the loader gate is a FLOOR (0-191 must
 # exist, FF9BattleDB.cs:63) -> a per-id delta ADDS 192+. The BattleAbilityId space is "pooled" (÷192/×256); a ListEntry
-# value V in 192-223 lands in pool 1 (idInPool 0-31, all ACTIVE), so the display/cast/learn round-trip is clean. RENDER
+# value V in 192-383 lands in pool 1 (idInPool 0-191, all ACTIVE: ff9abil.cs:316-352), so the display/cast/learn
+# round-trip is clean for the whole band (192 is in-game proven; 224-383 decode identically). RENDER
 # safety = CLONE a stock donor row (keeps its animationId1/2 VFX + scriptId formula + targets valid) and override only
 # the tuning fields -> the spell casts + animates as the donor but with Iviv's own power/element/mp. (project-ff9-ability-preset-system)
 _CUSTOM_ACTION_MIN = 192
-_CUSTOM_ACTION_MAX = 223
+_CUSTOM_ACTION_MAX = 383        # the rest of pool 1 (384+ would open pool 2: valid, but unexercised)
 # A minted BATTLE FORMULA (a `script = {template/body}` on a custom ability) gets a NEW scriptId in the engine's
 # BattleExtendedScripts DICT band -- the base scripts pack 0-109 in a 256-slot array, so >=256 lands in the
 # unbounded dict (ScriptsLoader; project-ff9-scripts-dll, proven in-game). It is INDEPENDENT of the ability id
-# (192-223): the ability's Actions.csv `scriptId` cell is repointed at this id, and scriptsource emits a matching
+# (192-383): the ability's Actions.csv `scriptId` cell is repointed at this id, and scriptsource emits a matching
 # [BattleScript(id)] into Memoria.Scripts.<Mod>.dll. Allocated in content.playable.parse_all (deterministic).
 _CUSTOM_SCRIPT_MIN = 256
 _CUSTOM_SCRIPT_MAX = 511

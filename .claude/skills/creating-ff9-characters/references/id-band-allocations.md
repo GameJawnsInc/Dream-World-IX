@@ -17,15 +17,16 @@ verbatim source lines quoted below (memory `project-ff9-13th-character` and
 
 | Id space (where it lands) | Safe custom band | Kit allocator constant | Failure mode outside the band / without the row |
 |---|---|---|---|
-| `CharacterId` — BaseStats + CharacterParameters row id | 12-15 (default 12) | `CUSTOM_CHAR_MAX=15` (4 custom chars) | a bare `[party] add = [12]` with NO `[[playable]]` defining it null-derefs at field load (the build now hard-errors this) |
-| `CharacterPresetId` — CommandSets row + `Abilities/<id>.csv` learn file | 20-23 (`preset = "custom"` auto-allocates) | `_PRESET_CUSTOM_MIN/MAX` | menu-open does an UNGUARDED `CommandSets[presetId]` index -> KeyNotFoundException if the CommandSets row isn't shipped; a missing learn file = AP-gating silently lost (knows every pool spell) |
-| `BattleCommandId` — Commands.csv (minted command) | 46, then 35-40 | `_CMD_CUSTOM_BAND` | SKIP 45 (AccessMenu) and 47 (EnemyAtk); 48-99 are engine-reserved |
-| `BattleAbilityId` — Actions.csv (custom active ability) | 192-223 | `_CUSTOM_ACTION_MIN/MAX` = 192/223 | the base is packed 0-191 (the loader gate is a floor, so 192+ is purely additive); see the two number-spaces trap below |
+| `CharacterId` — BaseStats + CharacterParameters row id | 12-63 (default 12) | `CUSTOM_CHAR_MAX=63` (52 custom chars; 64+ would wrap the UInt64 equip mask onto a canon bit, `ff9feqp.cs:11`) | a bare `[party] add = [12]` with NO `[[playable]]` defining it null-derefs at field load (the build now hard-errors this) |
+| `CharacterPresetId` — CommandSets row + `Abilities/<id>.csv` learn file | 20-71 (`preset = "custom"` auto-allocates 20 + slot) | `_PRESET_CUSTOM_MIN/MAX` | menu-open does an UNGUARDED `CommandSets[presetId]` index -> KeyNotFoundException if the CommandSets row isn't shipped; a missing learn file = AP-gating silently lost (knows every pool spell) |
+| `BattleCommandId` — Commands.csv (minted command) | 46, 35-40, then 100-255 | `_CMD_CUSTOM_BAND` | SKIP 45 (AccessMenu) and 47 (EnemyAtk); 48-99 are engine-reserved (`CharacterCommands.cs:34`); above 99 Memoria opens again (`BoundaryUpperCheck = 99`). A high id is accepted in a command-set slot only from the kit's allocator (`_resolve_command(minted=True)`) |
+| `BattleAbilityId` — Actions.csv (custom active ability) | 192-383 | `_CUSTOM_ACTION_MIN/MAX` = 192/383 (all of pool 1, `ff9abil.cs:316-352`) | the base is packed 0-191 (the loader gate is a floor, so 192+ is purely additive); see the two number-spaces trap below |
 | StatusSets row (auto-minted by `status = [names]`) | 100+ | `_CUSTOM_STATUS_SET_MIN=100` | `statusIndex` is kit-injected only — the engine's `add_status[statusIndex]` is a direct KeyNotFound-throwing indexer, so a hand-set index to a missing row crashes at cast time |
 | `CharacterSerialNumber` — BattleParameters row (battle look) | >= 19 (Iviv 19, Steiniv 20) | `_BATTLE_SERIAL_MIN=19` | auto-assigned with `custom_battle_model` / `portrait`; only override if you know why |
 | Minted battle-model GEO id (`Models/2/<id>/`) | >= 6000 | (mint id; Iviv 6100, Steiniv 6101) | — |
+| `ItemEquipPatch.txt` line (equipment) | one `<id> Add ...` line per character | `content/itemequip.py` | without it a custom id equips nothing past its starting gear (Items.csv has 12 per-character columns) |
 | AnimationDB keys (`3DModelAnimation` registrations) | fresh keys >= 1M | — | a missing clip freezes the motion (fail-loud `AnimsetError` at deploy) |
-| `[[ability_feature]]` `>AA` header for a custom ability's `effect` | the RAW pool id 192-223 | `_AA_MAX` lifted 191 -> 223 | the header takes the RAW id, NOT the `AA:` 256+ learn form |
+| `[[ability_feature]]` `>AA` header for a custom ability's `effect` | the RAW pool id 192-383 | `_AA_MAX` lifted 191 -> 383 (`>CMD` likewise to 255) | the header takes the RAW id, NOT the `AA:` 256+ learn form |
 
 Also crash-relevant, not a band: `[[playable]] name` must contain no `;` or `#` — a `;` shifts the
 BaseStats CSV columns (`Byte.Parse` throws -> hard boot crash); a leading `#` silently drops the row. The
@@ -42,7 +43,7 @@ A custom ability id (e.g. 192) is written in TWO different token forms and they 
 
 ## Per-character auto-allocation (a 2nd character)
 
-Two (up to four) custom characters coexist — the kit steps every band per character:
+Up to 52 custom characters coexist (12-63) — the kit steps every per-character band, and allocates the mod-wide pools (commands, abilities, status sets) in order:
 
 > the kit auto-allocates fully DISTINCT bands per character (BaseStats/CharParams id
 > 13, preset 21 vs 20, command 35 vs 46, action 193 vs 192, model 6101 vs 6100, serial 20 vs 19, statusset 101 vs 100)
@@ -60,11 +61,14 @@ Why an added row in a custom band loads at all:
 
 ## Verbatim source lines
 
+The bands were widened on 2026-12-03 after an engine-source review (`studies/playable-characters/REVIEW.md`):
+characters 12-15 -> 12-63, presets 20-23 -> 20-71, commands {46, 35-40} -> {46, 35-40, 100-255}, abilities
+192-223 -> 192-383. The quotes below are the ORIGINAL recon; where they name the old narrow band, the summary
+table above is current.
+
 From memory `project-ff9-13th-character`:
 
 > id defaults to 12 (band 12-15).
-
-> Band supports 12-15 (`CUSTOM_CHAR_MAX=15`; 4 custom chars).
 
 > `custom_battle_model` (a) mints an editable copy
 > of the donor's battle-MAIN GEO at a new id (≥6000, `Models/2/<id>/` — battle MAINs use the SAME path as field

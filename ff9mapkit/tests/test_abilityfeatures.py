@@ -55,7 +55,7 @@ def test_aa_by_id_and_cmd_by_id():
 
 def test_aa_id_out_of_range_and_cmd_zero():
     with pytest.raises(AbilityFeatureError):
-        _one({"kind": "AA", "ability": 224, "features": "[code=Power] 1 [/code]"})   # above the 0-223 custom band
+        _one({"kind": "AA", "ability": 384, "features": "[code=Power] 1 [/code]"})   # above the 0-383 custom band
     with pytest.raises(AbilityFeatureError):
         _one({"kind": "CMD", "ability": 0, "features": "[code=Disable] 1 [/code]"})
 
@@ -64,8 +64,10 @@ def test_cmd_id_past_engine_span_warns_not_errors():
     lines, warnings = af.build_lines([{"kind": "CMD", "ability": 999999999,
                                        "features": "[code=Disable] 1 [/code]"}])
     assert ">CMD 999999999" in lines[2]                        # still emitted -- opaque body is the author's
-    assert any("past the engine's BattleCommandId span" in w for w in warnings)
+    assert any("past the kit's command bands" in w for w in warnings)
     assert af.build_lines([{"kind": "CMD", "ability": 47, "features": "[code=Disable] 1 [/code]"}])[1] == []
+    # a MINTED command in the open range above 99 takes a feature block without a warning
+    assert af.build_lines([{"kind": "CMD", "ability": 100, "features": "[code=Disable] 1 [/code]"}])[1] == []
 
 
 def test_cmd_by_name_rejected():

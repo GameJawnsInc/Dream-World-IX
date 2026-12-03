@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — up to 52 custom playable characters, and they can change their gear
+- `[[playable]]` ids now run **12–63** instead of 12–15. The old cap was the kit's caution, not an engine
+  limit: the roster is a dictionary, and 63 is where the engine's per-character equip bit would wrap onto a
+  canon character's. Each character still gets its own preset (now 20–71), battle serial, model id and portrait.
+- The pools shared by the whole mod are wider too. Minted battle commands use `46`, `35`–`40`, then `100`–`255`
+  (Memoria reserves only `48`–`99`), so every custom character can mint both command slots; the old 7-slot pool
+  ran out at four characters. Custom abilities run `192`–`383` instead of `192`–`223`. Existing builds keep
+  their ids: the new ranges only extend the old ones.
+- A custom character can now **equip** gear. Stock `Items.csv` has no column for an id past 11, so before this
+  it kept its starting set and the Equip screen offered nothing. The build now writes Memoria's
+  `Data/Items/ItemEquipPatch.txt`: by default the character equips whatever its `borrow` can, following any
+  `[[item]] equippable_by` change to that character. New keys `equip_like`, `equip_add`, `equip_remove`
+  adjust it; `equip_like = false` keeps the old behaviour. `deploy_field` ships and reverts the file.
+- Custom portraits now fail the build if their packed sheet would pass 8192 px (52 at the stock 132×190 fit).
+- Not changed, documented instead: real FF9 fields that rebuild the party roster drop a custom character from
+  the bench once it is swapped out. Fixing that needs an engine patch. See
+  `studies/playable-characters/REVIEW.md`.
+
 ### Added — Change with the story: ground that changes when the story does, from the World tab
 - A new card in the World tab's **Edit the map** menu stamps a raise, lower or level, like **Reshape the ground**.
   The stamp goes into the ground the blocks switch to once the story reaches a condition: a story flag being set

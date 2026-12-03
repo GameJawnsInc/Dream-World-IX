@@ -49,10 +49,13 @@ _MAX_CHAR_ID = 11
 # characters (memory project-ff9-13th-character). The engine loads any CSV row whose Id is beyond 0-11 (the
 # BaseStats/CharacterParameters gates are MINIMUMS, `for i < 12` -- a 13th id-12 row PASSES), and every
 # runtime table (FF9StateGlobal.player is a Dictionary<CharacterId,PLAYER>, the menu/battle iterate it) is
-# dynamic, so id 12 needs ZERO DLL. id 12 is the in-game-proven first slot; 13-15 also load (undefined enum
-# values cast fine) but stay unproven -- keep the band tight.
+# dynamic, so id 12 needs ZERO DLL. Ids 12 and 13 are in-game proven (Iviv + Steiniv); the Playable Character Pack
+# mod ships 14 characters at 12-25 the same way. The CEILING is the equip mask, not the roster: `ff9feqp.cs:11`
+# gives id 12+ the bit `1ul << id` of a UInt64, so id 64 would wrap onto bit 0 (Beatrix's equip bit). Every other
+# store is wider (CharacterId is an int enum, NONE=255; battle + save keep slot_no as Int32). Review:
+# studies/playable-characters/REVIEW.md.
 CUSTOM_CHAR_MIN = 12
-CUSTOM_CHAR_MAX = 15
+CUSTOM_CHAR_MAX = 63
 
 
 def _resolve_new_char_id(token, ctx) -> int:
@@ -427,7 +430,8 @@ _AMBIGUOUS_PRESETS = {"cinna": ("Cinna1", "Cinna2"), "marcus": ("Marcus1", "Marc
 # PRESENT, accepts higher ids), and an undefined enum id stringifies to its DECIMAL, so preset 20 resolves to the
 # numeric learn file Abilities/20.csv -- ZERO-DLL, no enum member, no directive. The custom "name" IS str(id).
 _PRESET_CUSTOM_MIN = 20     # char 12 -> preset 20, char 13 -> 21, ... (parallel to CUSTOM_CHAR_MIN)
-_PRESET_CUSTOM_MAX = 23
+_PRESET_CUSTOM_MAX = _PRESET_CUSTOM_MIN + (CUSTOM_CHAR_MAX - CUSTOM_CHAR_MIN)   # 71: one per custom character
+# (the save's Memoria block writes menu_type as a Byte, JsonParser.cs:853, so any preset <= 254 persists)
 
 
 def _resolve_preset(token, ctx="[[learn]]"):
@@ -861,12 +865,16 @@ BATTLE_COMMANDS = {_norm_cmd(k): v for k, v in {
 _LEARN_POOL_COMMANDS = {16, 17, 19, 20, 21, 22, 23, 24, 25, 28, 34}
 
 
-def _resolve_command(token, ctx="[playable.abilities]") -> int:
-    """A BattleCommandId name (Memoria enum / a friendly alias like 'Blk Mag') or a 0-47 id -> the id."""
+def _resolve_command(token, ctx="[playable.abilities]", *, minted=False) -> int:
+    """A BattleCommandId name (Memoria enum / a friendly alias like 'Blk Mag') or a 0-47 id -> the id. ``minted``
+    also accepts the high minted-command ids (100-255): only the kit's own allocator passes it, because such an id
+    has a Commands.csv row only when this build mints it (a bare author id up there would KeyNotFound in battle)."""
     if token is None or isinstance(token, bool):
         raise CharacterDeltaError(f"{ctx}: a command needs a BattleCommandId name or a 0-{_MAX_COMMAND_ID} id")
     if isinstance(token, int) or (isinstance(token, str) and token.strip().lstrip("-").isdigit()):
         cid = int(token)
+        if minted and _CMD_CUSTOM_HIGH_MIN <= cid <= _CMD_CUSTOM_HIGH_MAX:
+            return cid
         if not 0 <= cid <= _MAX_COMMAND_ID:
             raise CharacterDeltaError(f"{ctx}: command id {cid} out of range (0-{_MAX_COMMAND_ID}, player-assignable)")
         return cid
@@ -936,7 +944,9 @@ def build_command_set_delta(entries, *, game=None, new_rows=()) -> tuple:
             slot = COMMANDSET_SLOTS.get(slotname)
             if slot is None or slot >= len(cells):
                 raise CharacterDeltaError(f"[[playable.abilities]] preset {cid_new}: bad command slot {slotname!r}")
-            new_cmd = _resolve_command(val, f"[[playable.abilities]] {slotname}")
+            # minted=True: a slot may hold a command THIS build mints in the high band (parse_all allocated it); the
+            # author's own stock picks were already range-checked without it in parse_playable.
+            new_cmd = _resolve_command(val, f"[[playable.abilities]] {slotname}", minted=True)
             donor_val = by_id[clone][slot].strip() if slot < len(by_id[clone]) else ""
             if new_cmd in _LEARN_POOL_COMMANDS and str(new_cmd) != donor_val:   # a pool command CHANGED from the donor
                 warnings.append(f"[[playable.abilities]] preset {cid_new}: {slotname}={val!r} draws its menu spells "
@@ -962,15 +972,21 @@ def build_command_set_delta(entries, *, game=None, new_rows=()) -> tuple:
 # adds/overrides just a custom-band id. The base supplies 0-46 (0-44 are REQUIRED by the loader). Id 46 (Reserve4)
 # is a defined-but-unreferenced "None" placeholder, and 35-40 are unused "Magic" placeholder rows -> overriding any
 # is safe (no base CommandSet references them). We deliberately SKIP 45 (AccessMenu -- reserved for the .ini [Battle]
-# AccessMenus option) and 47 (EnemyAtk). Ids 48-99 are ENGINE-RESERVED (LoadBattleCommands logs an error). So the
-# custom band is the safe unused low ids. Name: a `com_name.mes` overlay (a per-lang sentence array;
-# project-ff9-ability-preset-system).
-_CMD_CUSTOM_BAND = (46, 35, 36, 37, 38, 39, 40)      # allocate 46 first, then the unused RedMagic/YellowMagic/WhiteMagicCinna slots
-# A ListEntry pool entry is an active-ability id (BattleAbilityId). 0-191 = the packed stock abilities; 192-223 = the
+# AccessMenus option) and 47 (EnemyAtk). Ids 48-99 are ENGINE-RESERVED (LoadBattleCommands logs an error). ABOVE 99
+# the engine opens up again: `BattleCommandId.BoundaryUpperCheck = 99` is the documented delimiter past which
+# Commands.csv may define commands (`CharacterCommands.cs:34` rejects only 48-99), and btl_cmd treats every id > 99
+# like a player command. So the band is the 7 safe low ids FIRST (existing builds keep their ids byte-identical),
+# then 100-255 (16-bit on the co-op wire, plenty for two commands per custom character). Name: a `com_name.mes`
+# overlay keyed by [TXID=<id>] (project-ff9-ability-preset-system).
+_CMD_CUSTOM_LOW = (46, 35, 36, 37, 38, 39, 40)       # allocate 46 first, then the unused RedMagic/YellowMagic/WhiteMagicCinna slots
+_CMD_CUSTOM_HIGH_MIN, _CMD_CUSTOM_HIGH_MAX = 100, 255
+_CMD_CUSTOM_BAND = _CMD_CUSTOM_LOW + tuple(range(_CMD_CUSTOM_HIGH_MIN, _CMD_CUSTOM_HIGH_MAX + 1))
+_CMD_CUSTOM_BAND_TEXT = f"46, 35-40, then {_CMD_CUSTOM_HIGH_MIN}-{_CMD_CUSTOM_HIGH_MAX}"
+# A ListEntry pool entry is an active-ability id (BattleAbilityId). 0-191 = the packed stock abilities; 192-383 = the
 # MINTED custom-ability band (a new Actions.csv row, actiondelta._CUSTOM_ACTION_MIN/MAX). A minted id resolves the same
 # way for the pool (a plain int in ListEntry) AND the learn file (an ``AA:<id>`` token). BARE pool tokens are still
 # capped at 191 (a raw 192+ with no minted row would crash) -- only an inline custom-ability table allocates 192+.
-_MAX_ACTIVE_ABILITY = 223
+_MAX_ACTIVE_ABILITY = 383
 
 
 def _resolve_active_ability(token, *, game=None, ctx="command pool") -> int:
@@ -1016,7 +1032,8 @@ def build_commands_delta(new_commands, *, game=None) -> tuple:
         cid = _to_int(nc.get("id"), "minted command id")
         if cid not in _CMD_CUSTOM_BAND:
             raise CharacterDeltaError(f"[playable.abilities] minted command id {cid} is not in the safe custom band "
-                                      f"{list(_CMD_CUSTOM_BAND)} (46 Reserve4 + the unused 35-40; 48-99 are engine-reserved)")
+                                      f"{_CMD_CUSTOM_BAND_TEXT} (46 Reserve4 + the unused 35-40, then the engine's "
+                                      f"open range above 99; 48-99 are engine-reserved)")
         if cid in seen:
             raise CharacterDeltaError(f"[playable.abilities] minted command id {cid} is defined twice")
         seen.add(cid)
@@ -1063,7 +1080,7 @@ def _resolve_learn_token(token, *, game=None) -> str:
     up = s.upper()
     if up.startswith(("AA:", "SA:")):
         n = _to_int(up[3:], f"[[learn]] {up[:2]}")
-        # AA: 0-191 stock + 192-223 the minted custom-ability band (learn a custom spell as AA:<id>; the engine maps
+        # AA: 0-191 stock + 192-383 the minted custom-ability band (learn a custom spell as AA:<id>; the engine maps
         # AA:192 -> abilId 256, matching the pool's ListEntry value 192 -- the two forms are deliberately different).
         vmax = _MAX_ACTIVE_ABILITY if up.startswith("AA:") else _MAX_SA_ID
         if not 0 <= n <= vmax:

@@ -31,6 +31,17 @@ def test_build_face_atlas_multi_strip():
     assert lines[4].startswith("face_cu13;132;0;100;190;")                     # second sprite at x=132
 
 
+def test_build_face_atlas_full_roster_fits_and_oversize_fails():
+    import pytest
+    # every custom character 12-63 at the stock size fits one strip under the texture limit
+    roster = [{"name": P.sprite_name(i), "image": _img()} for i in range(12, 64)]
+    sheet, _tp = P.build_face_atlas(roster)
+    assert sheet.size == (52 * 132, 190) and sheet.size[0] <= P.MAX_SHEET_W
+    # oversized art would push the strip past it -> a clear error, not a blank-face sheet in game
+    with pytest.raises(P.PortraitError, match="texture"):
+        P.build_face_atlas([{"name": P.sprite_name(i), "image": _img(w=1000)} for i in range(12, 21)])
+
+
 def test_build_face_atlas_empty():
     sheet, tp = P.build_face_atlas([])
     assert sheet is None and tp == ""

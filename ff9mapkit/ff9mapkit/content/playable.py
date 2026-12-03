@@ -18,7 +18,7 @@ base character 0-11 (``borrow``) for the stat/identity/model bytes -- so a minim
 working, fightable, save-persistent party member -- then applies the author's overrides on top.
 
     [[playable]]
-    id     = 12          # optional; default 12 (the first free slot). Band 12-15 (12 is in-game-proven).
+    id     = 12          # optional; default 12 (the first free slot). Band 12-63 (12 + 13 in-game proven).
     name   = "Marcus"    # the menu/battle name -> CharacterDefaultName for every language
     borrow = "vivi"      # a base character 0-11 to clone stats / command-set / equip-set / battle-model from
     recruit = true       # optional: also ADD this character to the party at THIS field's load (a one-block proof)
@@ -33,6 +33,7 @@ not as a walking field follower). See ``project-ff9-13th-character`` and ``proje
 from __future__ import annotations
 
 from ..config import LANGS
+from .. import items as _items
 from ..battle import characterdelta as _cd
 from . import equipment as _eqp
 from . import portrait as _portrait
@@ -156,6 +157,30 @@ def parse_playable(entry, *, n: int = 0) -> dict:
     recruit = entry.get("recruit", False)
     if not isinstance(recruit, bool):
         raise PlayableError(f"[[playable]] id {nid}: 'recruit' must be true/false")
+    # EQUIPMENT (content/itemequip.py): stock Items.csv has no column for a custom id, so without an ItemEquipPatch
+    # line the character can equip nothing beyond its starting gear. Default: equip what the borrow can.
+    equip_like = entry.get("equip_like", True)
+    if equip_like is True:
+        equip_like_id = borrow_id
+    elif equip_like is False:
+        equip_like_id = None                               # opt out: starting gear only (plus any equip_add)
+    else:
+        try:
+            equip_like_id = _cd._resolve_char_id(equip_like)
+        except _cd.CharacterDeltaError:
+            raise PlayableError(f"[[playable]] id {nid}: equip_like {equip_like!r} must be a base character "
+                                f"(Zidane..Beatrix or 0-11), true (= the borrow) or false (no inherited gear)")
+    equip_lists = {}
+    for key in ("equip_add", "equip_remove"):
+        val = entry.get(key, [])
+        if not isinstance(val, list) or any(isinstance(v, bool) or not isinstance(v, (str, int)) for v in val):
+            raise PlayableError(f"[[playable]] id {nid}: '{key}' must be a list of item names or ids")
+        for v in val:                                      # names resolve offline (the open-source RegularItem enum)
+            try:
+                _items.resolve(v)
+            except ValueError as ex:
+                raise PlayableError(f"[[playable]] id {nid} {key}: {ex}")
+        equip_lists[key] = list(val)
     # custom battle look (mint an independent editable model) and/or a custom menu PORTRAIT -- either needs a NEW
     # BattleParameters serial row (the ModelId + AvatarSprite live there). Sets serial_formula to the new serial.
     custom_battle = entry.get("custom_battle_model", False)
@@ -212,7 +237,7 @@ def parse_playable(entry, *, n: int = 0) -> dict:
     elif entry.get("battle_serial") is not None or entry.get("battle_borrow_serial") is not None:
         raise PlayableError(f"[[playable]] id {nid}: battle_serial/battle_borrow_serial need "
                             f"custom_battle_model = true or portrait")
-    # [playable.abilities] -- give the character its OWN CharacterPresetId (a custom band 20-23): its own battle
+    # [playable.abilities] -- give the character its OWN CharacterPresetId (a custom band 20-71): its own battle
     # command MENU + its own learnable ability list, cloned from a base donor preset (project-ff9-ability-preset-
     # system). ZERO-DLL: a custom preset resolves to a numeric Abilities/<id>.csv + a merged CommandSets row.
     ability_preset_id = ability_menu_from = ability_slots = ability_learn = None
@@ -300,6 +325,8 @@ def parse_playable(entry, *, n: int = 0) -> dict:
         params["menu_type"] = ability_preset_id            # point CharacterParameters col-4 at the custom preset
     return {"id": nid, "name": name, "names": names, "borrow_id": borrow_id,
             "stats": dict(stats), "params": params, "recruit": recruit, "portrait": portrait, "avatar": avatar,
+            "equip_like": equip_like_id, "equip_add": equip_lists["equip_add"],
+            "equip_remove": equip_lists["equip_remove"],
             "custom_battle_model": custom_battle, "custom_battle_anims": custom_anims, "anim_edits": anim_edits,
             "battle_model_id": battle_model_id,
             "battle_serial": battle_serial, "battle_model_from": battle_model_from,
@@ -543,7 +570,7 @@ def parse_all(entries) -> list:
         for mc in spec.get("minted_commands", []):
             if cmd_alloc >= len(_cd._CMD_CUSTOM_BAND):
                 raise PlayableError(f"[[playable]] too many minted commands: the custom command band "
-                                    f"{list(_cd._CMD_CUSTOM_BAND)} ({len(_cd._CMD_CUSTOM_BAND)} slots) is exhausted")
+                                    f"{_cd._CMD_CUSTOM_BAND_TEXT} ({len(_cd._CMD_CUSTOM_BAND)} slots) is exhausted")
             cid = _cd._CMD_CUSTOM_BAND[cmd_alloc]
             cmd_alloc += 1
             mc["id"] = cid

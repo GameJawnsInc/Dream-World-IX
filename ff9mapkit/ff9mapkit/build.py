@@ -668,7 +668,7 @@ def _validate_gate_exclusive(d: dict, label: str, problems: list) -> None:
 
 def _validate_party(pty, problems: list, extra=None) -> None:
     """Validate the ``[party]`` block -- ``add`` / ``remove`` lists of existing-character names (or 0..11
-    CharacterOldIndex, or a custom 12..15 / ``[[playable]]`` name via ``extra``). Each name must resolve;
+    CharacterOldIndex, or a custom 12..63 / ``[[playable]]`` name via ``extra``). Each name must resolve;
     unknown keys are flagged."""
     if not isinstance(pty, dict):
         problems.append("[party] must be a table (add = [names], remove = [names])")
@@ -11636,8 +11636,52 @@ def _emit_portraits(projects, layout) -> list:
             warnings += w
             seen.add(s["avatar"])
     if portraits:
-        warnings += _portrait.write_face_atlas(layout, portraits)
+        try:
+            warnings += _portrait.write_face_atlas(layout, portraits)
+        except _portrait.PortraitError as ex:              # the packed sheet is too wide for a texture
+            raise BuildError(str(ex))
     return warnings
+
+
+def _emit_item_equip_patch(projects, layout, *, base_equip=None) -> list:
+    """Emit the mod-GLOBAL ``Data/Items/ItemEquipPatch.txt`` that lets each custom ``[[playable]]`` character equip
+    gear (content/itemequip.py): by default everything its ``borrow`` can, as this mod's ``[[item]] equippable_by``
+    rewrites leave that character. Stock Items.csv has no column for an id 12+, so without it the character keeps
+    its starting gear and the Equip screen offers nothing. ``base_equip`` is a test seam (``{item_id: [names]}``);
+    by default it is read from the install, and no install -> warn + skip (like the other item deltas)."""
+    from .content import itemequip as _ie
+    from .content import itemdata as _itemdata
+    play_blocks = [b for p in projects for b in
+                   (p.raw.get("playable") if isinstance(p.raw.get("playable"), list)
+                    else ([p.raw["playable"]] if p.raw.get("playable") else []))]
+    if not play_blocks:
+        return []
+    try:
+        specs = _playable.parse_all(play_blocks)
+    except _playable.PlayableError:
+        return []                                          # validate() reports a bad [[playable]]
+    if not any(s.get("equip_like") is not None or s.get("equip_add") for s in specs):
+        return []
+    rewrites = {}                                          # [[item]] equippable_by -> the item's new canon set
+    for p in projects:
+        for b in p.raw.get("item", []):
+            if "equippable_by" not in b or b.get("name") is None:
+                continue
+            try:
+                rewrites[_items.resolve(b["name"])] = _itemdata.encode_characters(b["equippable_by"])
+            except ValueError:
+                continue                                   # validate() reports a bad [[item]]
+    try:
+        table = base_equip if base_equip is not None else _ie.base_equip_table()
+        text = _ie.build_patch(specs, table, rewrites)
+    except _ie.ItemEquipError as ex:
+        return [f"custom-character equipment skipped: {ex} -- the character keeps only its starting gear"]
+    if not text:
+        return []
+    path = layout.item_equip_patch_txt
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return ["[[playable]] equipment -> Data/Items/ItemEquipPatch.txt (read at LAUNCH -> RELAUNCH to apply)"]
 
 
 def _emit_ability_features(projects, layout) -> list:
@@ -12378,7 +12422,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
         raise BuildError(str(ex))
     charname_lines = _playable.name_directive_lines(_pspecs)
     status_icon_lines = _playable.status_icon_directive_lines(_pspecs)   # BuffIcon/DebuffIcon for custom statuses (P7)
-    # Crash guard: a bare `[party] add = [12]` for a custom-band id (12-15) that NO [[playable]] defines anywhere
+    # Crash guard: a bare `[party] add = [12]` for a custom-band id (12-63) that NO [[playable]] defines anywhere
     # in the mod would emit B_PARTYADD(12) but allocate no PLAYER -> partyadd() null-derefs at field load. The
     # recruit=true / add-by-name paths can't hit this (they carry/require a definition); only a raw numeric id
     # can, so validate it here where the whole mod's [[playable]] set is known (mirrors the opens_shop guard).
@@ -12488,6 +12532,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     start_warnings += _emit_battle_data(projects, layout)
     start_warnings += _emit_character_data(projects, layout)
     start_warnings += _emit_portraits(projects, layout)
+    start_warnings += _emit_item_equip_patch(projects, layout)
     start_warnings += _emit_ability_features(projects, layout)
     start_warnings += _emit_scripts(projects, layout, mod_name)
     start_warnings += bp_warnings

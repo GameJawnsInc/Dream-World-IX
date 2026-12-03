@@ -39,14 +39,15 @@ ALIASES = {"dagger": "garnet", "salamander": "amarant"}
 # The custom 13th+ band (a NEW CharacterId, `[[playable]]`; see characterdelta.CUSTOM_CHAR_MIN/MAX). A bare id
 # in this band recruits the custom char: `B_PARTYADD` pushes it as an i16 and the engine's `chr2slot` ->
 # `CharacterOldIndexToID((CharacterOldIndex)12)` falls through to `(CharacterId)12` (memory
-# project-ff9-13th-character). There is NO CharacterOldIndex name for a custom id -- reference it by its 12..15
-# id, or by its `[[playable]]` name (resolved via the `extra` registry).
-CUSTOM_MIN, CUSTOM_MAX = 12, 15
+# project-ff9-13th-character). There is NO CharacterOldIndex name for a custom id -- reference it by its 12..63
+# id, or by its `[[playable]]` name (resolved via the `extra` registry). Mirrors characterdelta.CUSTOM_CHAR_MIN/MAX
+# (63 = the equip-mask ceiling; studies/playable-characters/REVIEW.md).
+CUSTOM_MIN, CUSTOM_MAX = 12, 63
 
 
 def resolve_member(name, extra=None) -> int:
     """CharacterOldIndex for a member name (case-insensitive; aliases ``dagger``->garnet, ``salamander``->
-    amarant). A bare int 0..11 (a base character) OR 12..15 (a custom 13th+ ``[[playable]]``) passes through.
+    amarant). A bare int 0..11 (a base character) OR 12..63 (a custom 13th+ ``[[playable]]``) passes through.
     ``extra`` maps a ``[[playable]]`` NAME (lowercased) -> its custom id, so a custom char can be added by name.
     Raises ``ValueError`` on an unknown name / out-of-range id."""
     if isinstance(name, bool):                       # guard: bools are ints in Python, never a valid member
