@@ -1,0 +1,122 @@
+{
+ "prep_t": "2026-12-03 14:02:41",
+ "t": "2026-12-03 14:02:47",
+ "steps": {
+  "R0-before": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -544.289,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c27-R0-before.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-140319-world-teleport",
+   "error": null
+  },
+  "R1-control": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -544.289,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c27-R1-control.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-140323-world-teleport",
+   "error": null
+  },
+  "R2-reload": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 6.8359375,
+   "world_z": -544.289,
+   "world": 9000,
+   "scenario": 4000,
+   "seconds": {
+    "reload": 2.08,
+    "teleport": 0.16,
+    "total": 4.12
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c27-R2-reload.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-140326-world-reload",
+   "error": null
+  },
+  "R3-outside": {
+   "ok": true,
+   "x": 288.37,
+   "z": -562.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -562.289,
+   "world": 9000,
+   "scenario": 4000,
+   "seconds": {
+    "reload": 1.98,
+    "teleport": 0.17,
+    "total": 3.72
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c27-R3-outside.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-140330-world-reload",
+   "error": null
+  },
+  "R4-reverted": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -544.289,
+   "world": 9000,
+   "scenario": 4000,
+   "seconds": {
+    "reload": 1.97,
+    "teleport": 0.17,
+    "total": 3.71
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c27-R4-reverted.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-140336-world-reload",
+   "error": null
+  }
+ },
+ "logs": {
+  "R0-before": [],
+  "R1-control": [],
+  "R2-reload": [
+   "03.12.2026 14:03:26 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:03:28 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain.ff9mesh"
+  ],
+  "R3-outside": [
+   "03.12.2026 14:03:30 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:03:32 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain.ff9mesh"
+  ],
+  "R4-reverted": [
+   "03.12.2026 14:03:36 |M| [ff9mapkit s170] harness world reload -> 9000"
+  ]
+ },
+ "reach_rc": 0,
+ "promote": {
+  "rc": 0,
+  "seconds": 2.83,
+  "out": "promoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r8\\Block[4][8] Terrain.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r8\\Block[4][8] Terrain.ff9mesh\ndisc 4: the draft holds its own edit of these 1 file(s) there; promoted as they are, not mirrored from disc 1\npromoted 2 file(s) at block(s) (4,8) in FF9CustomMap-world (2 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "revert": {
+  "rc": 0,
+  "seconds": 2.27,
+  "out": "removed -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r8\\Block[4][8] Terrain.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r8\\Block[4][8] Terrain.ff9mesh (the promote created it)\nreverted 2 file(s) at block(s) (4,8) in FF9CustomMap-world (2 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "quit_rc": 1,
+ "verdict": {
+  "R0": true,
+  "R1": true,
+  "R2": true,
+  "story": true,
+  "R3": true,
+  "R4": true,
+  "quit": true
+ },
+ "game_closed": true,
+ "game_closed_checked": "2026-12-03 14:04:23"
+}

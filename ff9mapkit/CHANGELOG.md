@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — the World tab's "Show in game" works again, and no longer needs a bench field
+- In a development checkout, "Show in game" made the running game re-read the world map by walking through bench
+  field 6603 and back. The world-map reset of 2026-11-08 removed that field, so since then the button either
+  refused or depended on whatever another project had deployed in slot 6603.
+- It now reloads the world where the game stands: the `~` menu's own "Reload overworld on state", onto the world
+  state the game is on, reached through a new test-harness verb (`worldreload`, engine patch s170). There is no
+  field visit, the story state is left as it was, and the party is then placed at the edit as before
+  (`tools/world_reload.py`, `Session.world_reload`).
+- The reload is confirmed by the world's tick counter restarting, not taken on trust. An engine without s170 is
+  refused with a note to rebuild it, or to press the `~` menu's button by hand.
+
 ### Added — the script tools tell Memoria's second `.eb` container apart, and read it
 - Memoria v2026.11.09 reads event scripts in a second container layout (header byte 2 = 3), which Hades
   Workshop 0.52 and later writes: 17-byte entry rows that also store an id, a player link and "append" bits,

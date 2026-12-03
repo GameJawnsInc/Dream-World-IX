@@ -2648,6 +2648,67 @@ class Session:
                  f"teleport (outside the grid, or not in world mode)",
         )
 
+    #: world_reload: an engine before memoria-patch s170 answers the verb with this.
+    WORLD_RELOAD_UNKNOWN = "unknown op 'worldreload'"
+
+    def world_reload(self, *, timeout: float = 60.0) -> State:
+        """Make the running game re-read the world map's files where it stands (memoria-patch s170, ``worldreload``).
+
+        The ~ World tab's "Reload overworld on state" onto the dispatcher the game is on now: the WorldMap scene rebuilds
+        and re-reads every loose block override, with no field visit, no bench field and no story change -- what the World
+        tab's "Show in game" needs after a promote (studies/overworld-editor/C27.md). The party lands where the dispatcher
+        puts him on a load, so a caller that wants a place teleports after.
+
+        Proven, not trusted: ``world.ticks`` (w_frameCounter) restarts at 0 on every world load, so the reload is a DROP in
+        it, followed by the same world id back on the live map with its blocks loaded and its ticks running again. The
+        engine's refusals (off the map, aboard a vehicle, a transition in flight ...) raise with its own reason.
+        """
+        st = self._require_world("world_reload")
+        before, world = st.world_ticks, st.world_id
+        if before is None or before < 0:
+            raise HarnessError(
+                "world_reload proves the reload by world.ticks restarting at 0, and this engine publishes no world.ticks "
+                "(it predates memoria-patch s145): rebuild the engine with tools/build_memoria.py")
+        try:
+            self.send("worldreload")
+        except HarnessError as err:
+            if self.WORLD_RELOAD_UNKNOWN in str(err):
+                raise HarnessError(
+                    "this engine has no in-place world reload (memoria-patch s170): rebuild it with "
+                    "tools/build_memoria.py and relaunch, or press ~ -> Go -> Reload overworld on state by hand") from err
+            raise
+        deadline = time.time() + timeout
+        peak, dropped, ticking_from = before, False, None
+        last: State | None = None
+        while time.time() < deadline:
+            self._assert_alive()
+            last = self.channel.state()
+            if last is None:
+                time.sleep(0.02)
+                continue
+            t = last.world_ticks
+            if not dropped:
+                if t is None or t < peak:                   # -1 off the live scene, or the counter restarted
+                    dropped = True
+                else:
+                    peak = t
+                    time.sleep(0.02)
+                    continue
+            if (last.on_world and not last.fading and t is not None and t >= 0
+                    and last.world_block_ready is not False and last.world_x is not None):
+                if last.world_id != world:
+                    raise HarnessError(
+                        f"world_reload: the world came back as {last.world_id}, not {world} -- the reload changed the "
+                        f"world state, which it must not do")
+                if ticking_from is None or t < ticking_from:
+                    ticking_from = t
+                elif t > ticking_from:
+                    return last
+            time.sleep(0.02)
+        raise HarnessError(
+            f"world_reload: {'the world never came back after the reload' if dropped else 'the reload never started'} "
+            f"within {timeout:.0f}s (world.ticks was {before} before; last state: {last!r})")
+
     # -- the overworld on foot ------------------------------------------------------------------
     # The field verbs above steer on player.x/z through a calibrated screen-to-world basis. Neither
     # holds here: player.* is RealPosition x 256 on the overworld (the field verbs refuse it), and the

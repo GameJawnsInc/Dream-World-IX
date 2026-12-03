@@ -169,6 +169,18 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C27, SHOW IN GAME WITH NO BENCH FIELD (2026-12-03)** -> [`C27.md`](C27.md). The original plan's one DLL rung
+  (Rung 5 below), built now that the reset has taken the bench route away. memoria-patch s170 gives the harness a
+  `worldreload` verb: the `~` menu's own `ArmWorldReload`, aimed at the world state the game is on.
+  `Session.world_reload` proves the reload by `world.ticks` restarting, and `tools/world_reload.py` (the button's
+  job) is now reload, teleport, settle. In game, in the harness's own session (stock route: New Game, field 750 at
+  scenario 4000, out to the world), a lab raise at block (4, 8):
+  - promoted but not reloaded, the party stood on the old ground (2.969: the control);
+  - after Show in game it stood at 6.836, predicted 6.838, and Memoria.log loaded the block from the live folder;
+  - reverted and reloaded, it was back at 2.969 with no override loaded.
+
+  A reload takes about 2 s; Show in game takes about 4 s, against about 13 s for the old round trip. The labs can
+  reach the world again without the owner's session.
 - **THE REVIEW OF C12-C23 (2026-10-25)** -> [`REVIEW-C12-C23.md`](REVIEW-C12-C23.md). Five adversarial rounds over the
   GUI work and then over each round's fixes: 51 confirmed (20, 13, 7, 7, 4), 44 commits, each with a test red first. The laws: what
   the game is owed lives on disk, and an in-game step opens only with nothing unpromoted on top; one lock routine;
@@ -467,6 +479,8 @@ Each rung is useful on its own. One change per in-game test, as everywhere else.
     - a harness-measured Accept-to-visible time;
     - `[WorldMeshOverride] loaded` lines in Memoria.log for exactly the written blocks.
   - **This is the one DLL rung.** The DLL auto-deploys over the live install with no backup, so back up first.
+  - **BUILT 2026-12-03 as C27** (memoria-patch s170): the reload is in place and the tool teleports after it.
+    Measured: about 2 s per reload, and a `[WorldMeshOverride] loaded` line for exactly the edited block.
 - **Rung 6: the other verbs.**
   - **What:**
     - mountain (angle and rock height), hill and sink as the next handles;

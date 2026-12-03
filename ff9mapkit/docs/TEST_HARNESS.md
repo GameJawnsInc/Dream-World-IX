@@ -601,6 +601,7 @@ with Session(label="chest") as g:
 | `g.newgame()` | Title → New Game → control on a field. |
 | `g.warp(field, entrance=, scenario=)` | Warp and wait until actually playable. |
 | `g.teleport(x, z)` | Overworld position. |
+| `g.world_reload()` | Reloads the world map where the game stands (engine s170): the `~` menu's "Reload overworld on state" onto the world state the game is on, so the engine re-reads every block override, with no field visit and no story change. It returns once the world's tick counter (`world.ticks`) has restarted and the same world is back with its blocks loaded. It is refused aboard a vehicle or while a world transition is in flight. An engine without s170 is told how to get it. The party lands at the engine's spawn, so teleport after. |
 | `g.flag(bit, value)` / `g.poke(index, value)` | Story flags / raw `gEventGlobal` bytes. |
 | `g.storytrace(on=True)` / `g.story_rows()` | The s88 story-write trace: every `gEventGlobal` store with the script position that made it, as validated rows (`ff9mapkit.storytrace`; read collected runs with `ff9mapkit story-trace`). Refused on an engine whose `state.json` does not advertise it. `storytrace(False)` returns only once `story.jsonl` holds every row the engine counted, and raises on a tracer that faulted; teardown closes an open trace before the disarm, and a suite member that traced gets its own `story.jsonl`. One launch's file holds one run per `storytrace 1` -- `story-trace RUN#N` picks one. |
 | `g.timescale(x)` | Speed the game up — a long walk need not cost real seconds. |

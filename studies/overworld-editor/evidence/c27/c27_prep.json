@@ -1,0 +1,151 @@
+{
+ "t": "2026-12-03 14:02:41",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c27_lab\\drafts\\FF9CustomMap-world.draft",
+ "at": [
+  288.0,
+  -544.0
+ ],
+ "block": [
+  4,
+  8
+ ],
+ "radius": 14.0,
+ "amount": 4.0,
+ "argvs": [
+  [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-terrain",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c27_lab\\drafts\\FF9CustomMap-world.draft",
+   "--at",
+   "288,-544",
+   "--radius",
+   "14",
+   "--raise",
+   "4"
+  ],
+  [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-terrain",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c27_lab\\drafts\\FF9CustomMap-world.draft",
+   "--at",
+   "288,-544",
+   "--radius",
+   "14",
+   "--raise",
+   "4",
+   "--disc",
+   "4",
+   "--skip-mirror"
+  ]
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r8/Block[4][8] Terrain.ff9mesh"
+ ],
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "tolerance": 0.15,
+ "targets": [
+  {
+   "key": "C",
+   "x": 288.37,
+   "z": -544.29,
+   "predict_y": 6.837904491424567,
+   "live_y": 2.96875,
+   "rise": 3.869,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "HN",
+   "x": 288.37,
+   "z": -537.29,
+   "predict_y": 4.860878377556789,
+   "live_y": 2.96875,
+   "rise": 1.892,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "ON",
+   "x": 288.37,
+   "z": -526.29,
+   "predict_y": 3.233310710760125,
+   "live_y": 3.233310710760125,
+   "rise": 0.0,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "HE",
+   "x": 295.37,
+   "z": -544.29,
+   "predict_y": 4.909652749896049,
+   "live_y": 2.96875,
+   "rise": 1.941,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "OE",
+   "x": 306.37,
+   "z": -544.29,
+   "predict_y": 3.431640625000001,
+   "live_y": 3.431640625000001,
+   "rise": 0.0,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "HS",
+   "x": 288.37,
+   "z": -551.29,
+   "predict_y": 4.773835501670851,
+   "live_y": 2.96875,
+   "rise": 1.805,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "OS",
+   "x": 288.37,
+   "z": -562.29,
+   "predict_y": 2.96875,
+   "live_y": 2.96875,
+   "rise": 0.0,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "HW",
+   "x": 281.37,
+   "z": -544.29,
+   "predict_y": 4.983253095118743,
+   "live_y": 2.96875,
+   "rise": 2.015,
+   "walkable": true,
+   "part": "Terrain"
+  },
+  {
+   "key": "OW",
+   "x": 270.37,
+   "z": -544.29,
+   "predict_y": 2.96875,
+   "live_y": 2.96875,
+   "rise": 0.0,
+   "walkable": true,
+   "part": "Terrain"
+  }
+ ]
+}
