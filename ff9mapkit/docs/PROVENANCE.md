@@ -64,11 +64,13 @@ public tables, i.e. the same data Memoria already publishes, *not* extracted fro
 | `_itemdb.py` | item id → name | `RegularItem` (Memoria enum) | — |
 | `summons/view/look.py` `PLAY_PARAM` | special‑effect id → its `playParam` bits (sub order, colour intensity, add order, threshold: the render settings a summon cast's props are drawn under) | `SFX.playParam` (the SFX static constructor, `Global/SFX/SFX.cs`) | — (by hand; the stamp sits on the line above the table) |
 
-`summons/view/look.py` is also the kit's one **port of Memoria code** (the owner's ruling, R5c decision 1): its
-SFX batching rule (`SFXRender` / `SFXKey` / `SFXMesh`: which mesh, and so which blend alpha, a prop's packet is drawn
-in), the DR_TPAGE walk state, the `PLAY_PARAM` entries and Ark's sub‑order swap. Its module header names those
-sources and carries Memoria's MIT notice (© 2017 Albeoris), and the notice ships with the package as
-`LICENSES/Memoria.txt` (pyproject's `license-files`).
+Two kit modules are **ports of Memoria code** (the owner's ruling, R5c decision 1: "Port with MIT notice"):
+`summons/view/look.py` -- its SFX batching rule (`SFXRender` / `SFXKey` / `SFXMesh`: which mesh, and so which blend
+alpha, a prop's packet is drawn in), the DR_TPAGE walk state, the `PLAY_PARAM` entries and Ark's sub‑order swap --
+and `models/fbx_validate.py` -- the FBX‑ASCII tokenizer and `ReadNode` of `FbxAsciiReader`, so the kit rejects
+exactly what the engine's reader would. Each module header names its sources and carries Memoria's MIT notice
+(© 2017 Albeoris), and the notice ships with the package as `LICENSES/Memoria.txt` (pyproject's `license-files`).
+`tests/test_provenance_tripwire.py` holds every module that calls itself a Memoria port to that.
 
 Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one (a table inside a module, `look.PLAY_PARAM`, carries it on the line above the table: `_regen_stamp.INLINE`); `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
 

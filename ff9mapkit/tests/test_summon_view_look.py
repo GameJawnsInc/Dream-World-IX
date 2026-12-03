@@ -747,6 +747,35 @@ def test_the_gate_exact_fallback_binds_a_face_whose_twin_claimed_the_packet():
     check_fallback(L)
 
 
+def _world_other_geom():
+    """THE OWN-WINDOW RULE's world (the R5c review, Ark's 0x119b4c face 165): GEOM 0 is THE TWIN's ring (face 5 = face 0,
+    one packet for both, its own textured one on page A); GEOM 1 is the same ring, drawn FIRST on every row (lower arena
+    offsets), its face 0 an UNTEXTURED packet at the very same corners. So two packets sit at face 5's corners on every
+    row, one in each draw's window -- the whole-row read took both and the arena offset gave face 5 GEOM 1's."""
+    v, f = _ring(5)
+    w = World([(v, f + [("FT4", f[0][1], True)]), (v, f)])
+    for row in range(1, 5):
+        w.draw(row, 1, lambda k, pts, r: _pk(0x28, pts, rgb=((90, 80, 70),)) if k == 0 else _tex()(k, pts, r))
+        w.draw(row, 0, lambda k, pts, r: None if k == 5 else _tex()(k, pts, r))
+    return w
+
+
+def check_fallback_own_window(M):
+    w = _world_other_geom()
+    pl, _trs, lp = _plan(w.cap(), mod=M)
+    fs, other = _faces(w, pl, lp, 0), _faces(w, pl, lp, 1)
+    assert other[0].kind == "none" and not other[0].fallback, "GEOM 1's face 0 claims its own untextured packet"
+    assert fs[5].fallback and fs[5].kind == "vram" and fs[5].binding == fs[0].binding and fs[5].uv == fs[0].uv, \
+        "the face wears its OWN draw's packet, not another GEOM's at the same corners"
+    c = lp.counts
+    assert c["faces"]["fallback"] == 1 and c["face_draws"]["fallback"] == 4, "one packet per face-draw, never two"
+    assert c["face_draws"]["off_modal_fallback"] == {"binding": 0, "uv": 0, "class": 0}
+
+
+def test_the_own_window_rule_a_fallback_face_wears_its_own_draws_packet_one_per_face_draw():
+    check_fallback_own_window(L)
+
+
 def _turned_away(v, quad, row, t=(0, 0, 0), r9=IDENT):
     scr = P.project(CAMS[row], ((*r9, *t),), [0] * len(v), v)
     return P._cross([scr[c] for c in quad]) < 0
@@ -2600,6 +2629,38 @@ def test_a_mirrored_track_folds_on_its_own_mesh():
     assert {_shown_ties(by[False], q)[0], _shown_ties(by[True], q)[0]} == {True, False}
 
 
+def _leftover_world():
+    """R1'S LEFTOVER: THE FOLD WORLD's bowtie drawn on BOTH rows (the plugin's cull overridden: tied on its turned row
+    too, its first triangle back -- a fold quad by its B event on row 1, its second triangle front there) beside a
+    culled quad whose four vertices coincide (tied on both rows, both triangles edge-on: no event, no fold)."""
+    v, f, q = _bowtie_geom()
+    at = len(v)
+    v, f = v + [(60, 90, 0)] * 4, f + [("FT4", (at, at + 1, at + 2, at + 3), False)]
+    w = World([(v, f)])
+    for row, r9 in ((1, IDENT), (2, TURNED)):
+        w.draw(row, 0, lambda k, pts, r: _pk(0x2C, pts, uv=_uv(k), clut=CLA, tpage=TPA, rgb=(_col(0, k),)), r9=r9)
+    return w, q, len(f) - 1
+
+
+def check_leftover(M):
+    """R1'S LEFTOVER as the viewer shows it (the R5c review: disclosure 11 said every leftover quad-draw shows its
+    second triangle alone; ef227's 27 are edge-on both ways and show nothing): the bowtie's turned draw shows its
+    second triangle (its fold twin, two-sided), the collapsed quad's two draws nothing."""
+    w, q, z = _leftover_world()
+    pl, trs, lp = _plan(w.cap(), mod=M)
+    (t,) = trs
+    assert all(q in d.ties and z in d.ties for d in t.draws if d is not None), "both tied on both rows"
+    assert lp.folds == {(t.family, False): M.FoldPlan((q,))}
+    fo = lp.counts["fold"]
+    assert (fo["leftover"], fo["leftover_edge"], fo["leftover_shown"], fo["leftover_nothing"]) == (3, 2, 1, 2), fo
+    assert any("3 quad-draw(s) the game drew while the kit's integer first triangle is back or edge-on (2 edge-on): 1 "
+               "show their second triangle alone, 2 show nothing" in s for s in lp.disclosures), lp.disclosures
+
+
+def test_r1s_leftover_is_disclosed_by_what_the_viewer_shows_of_it():
+    check_leftover(L)
+
+
 def _bowtie_moved_world():
     """THE FOLD WORLD's GEOM drawn by its pool on rows 1-2 and by a MOVED record (every vertex 150 units along x: a
     snapshot target) on rows 3-4, turned round on the even rows."""
@@ -2754,6 +2815,10 @@ MUTANTS = {
                                   '        return "Raw"\n'),
     "blur_rule_dropped": ('    if x < RT.BLUR_X:\n        return "BLUR"\n', '    if False:\n        return "BLUR"\n'),
     "fallback_off": ("        ks = need.get(d.family)\n", "        ks = None\n"),
+    "fallback_whole_row": ("            pi = min((p for p in hits if p in own), default=None, "
+                           "key=cap.prim_off.__getitem__)", "            pi = None"),
+    "leftover_all_shown": ("                     if (c2 != 0 if fk in folds_out and q in folds_out[fk].quads "
+                           "else c2 > 0))", "                     if True)"),
     "alias_rule_off": ('            if not fam.faces[fi].get("no_cull") and P._cross(corners) <= 0:\n',
                        "            if False:\n"),
     "frozen_never": ('                bp["frozen"] += not (', '                bp["frozen"] += 0 and not ('),
@@ -2856,6 +2921,7 @@ CHECKS = {
     "color_ignored": check_settings_block, "raw_out_of_key": check_raw_key, "15bpp_decoded": check_15bpp_grey,
     "raw_with_no_look_material": check_view_transform, "blur_rule_dropped": _check_route_blur,
     "fallback_off": check_fallback, "alias_rule_off": check_alias, "frozen_never": check_frozen,
+    "fallback_whole_row": check_fallback_own_window, "leftover_all_shown": check_leftover,
     "mesh_pool_unbounded": check_mesh_pool, "mesh_limits_dropped": check_vertex_limit,
     "ark_swap_dropped": check_ark_swap, "fire_multi_clamp_dropped": check_settings,
     "decode_error_uncaught": check_decode_error, "sub_off_modal_uncounted": check_sub_off_modal,

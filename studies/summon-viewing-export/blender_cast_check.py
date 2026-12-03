@@ -599,7 +599,39 @@ def check_look(lp):
         for t in BL.fade_targets(node, rows):
             fcs = [fc for fc in own_curves(bpy.data.objects[t]) if fc.data_path == BL.FADE_PATH]
             evals[t] = [[f, float(fcs[0].evaluate(f)) if len(fcs) == 1 else None] for f, _p in rr]
-    rep["fade"] = BL.fade_tally(rows, runs, evals)
+    # THE DEPSGRAPH TAG (R5c review): the VIEW LAYER's evaluated copies -- what the viewport draws in Material Preview
+    # and Rendered -- must hold ff9_fade and follow its keys; the originals and fc.evaluate say nothing of them, and an
+    # F12 render builds a fresh depsgraph. Read before any frame of this part moves; then at sampled run frames
+    dg = bpy.context.evaluated_depsgraph_get()
+    for name, r in rows.items():
+        if r["prop"] is not None:
+            r["eval_prop"] = BL.FADE_PROPERTY in bpy.data.objects[name].evaluated_get(dg).keys()
+    dg_evals = defaultdict(list)
+    f0 = sc.frame_current
+    for f in BL.fade_sample_frames(runs):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        for node in runs:
+            for t in BL.fade_targets(node, rows):
+                ev = bpy.data.objects[t].evaluated_get(dg)
+                dg_evals[t].append([f, float(ev[BL.FADE_PROPERTY]) if BL.FADE_PROPERTY in ev.keys() else None])
+    sc.frame_set(f0)
+    # ... the instrument calibrated in this session: a property set by item access on an evaluated object is MISSING
+    # from its evaluated copy until the object is tagged (the defect this reads), and present after update_tag()
+    cal = {}
+    if runs:
+        pm = bpy.data.meshes.new("ff9_fade_probe")
+        po = bpy.data.objects.new("ff9_fade_probe", pm)
+        sc.collection.objects.link(po)
+        bpy.context.view_layer.update()
+        po[BL.FADE_PROPERTY] = 1.0
+        cal["untagged_missing"] = BL.FADE_PROPERTY not in po.evaluated_get(
+            bpy.context.evaluated_depsgraph_get()).keys()
+        po.update_tag()
+        cal["tagged_present"] = BL.FADE_PROPERTY in po.evaluated_get(bpy.context.evaluated_depsgraph_get()).keys()
+        bpy.data.objects.remove(po)
+        bpy.data.meshes.remove(pm)
+    rep["fade"] = BL.fade_tally(rows, runs, evals, dg_evals=dict(dg_evals), calibration=cal)
     # ---- [S9] the fold: each written fold node's shape keys, their own curves' keys (frame, value, interpolation)
     fold = lp.get("fold") or {}
     frows = {}

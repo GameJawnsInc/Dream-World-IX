@@ -31,7 +31,11 @@ g5`` -- reads what Blender made into plain arrays and node-graph descriptions an
   node's RENDERING objects (:func:`fade_targets`, the gate's own: the node's object when it is a MESH; a multi-bone
   node's ARMATURE never, its MESH children instead) hold an ``ff9_fade`` f-curve whose keys are the runs' frames and
   permille / 1000, every one CONSTANT, and which evaluates to them there; no other object holds one
-  (:func:`fade_tally`). n/a on a cast without runs.
+  (:func:`fade_tally`). THE DEPSGRAPH TAG (R5c review): the VIEW LAYER's evaluated copy of every object holding the
+  property -- what the viewport draws -- holds it too, and at sampled run frames (:func:`fade_sample_frames`) each
+  target's evaluated copy carries its runs' value there; the instrument calibrated in the same session (a property
+  set by item access on an evaluated object is missing from its evaluated copy until ``update_tag()``, present
+  after). n/a on a cast without runs.
 * fold    -- [S9] THE FOLD WEIGHT LAW as Blender keys it: each written FOLD node's object (by its stamped name) holds a
   shape key per written fold target (``mesh.extras.targetNames``, gate_props' FOLD READING of the written mesh), each
   keyed on its own slot at exactly the node's written weights keys -- the channel's own frames, its values -- every key
@@ -58,6 +62,8 @@ FADE_PROPERTY = "ff9_fade"
 FADE_PATH = '["%s"]' % FADE_PROPERTY
 #: a fade key's frame and value tolerances (float32 storage of an integer frame and of permille / 1000)
 FADE_FRAME_TOL, FADE_VALUE_TOL = 1e-3, 1e-6
+#: THE DEPSGRAPH TAG: at most this many run frames (spread over the cast's) are evaluated through the view layer
+FADE_DG_FRAMES = 16
 #: the surface method each (kind, textured) must have -- THE DEPTH LAW: an opa DITHERED, textured or not (Memoria's
 #: opaque pass writes depth; only EEVEE's DITHERED keeps a depth buffer -- a BLENDED textured OPA, sorted per object,
 #: hid props behind an opaque backdrop on the real casts, the S6 review: Ark f1164 60% of pixels, ef251 f99 10%; its
@@ -365,17 +371,48 @@ def fade_targets(node: str, rows: dict) -> list:
     return []
 
 
-def fade_tally(rows: dict, runs: dict, evals: dict) -> dict:
+def fade_sample_frames(runs: dict, n: int = FADE_DG_FRAMES) -> list:
+    """THE DEPSGRAPH TAG's frames: the written runs' distinct frames, at most ``n`` spread evenly over them (the first
+    and last kept)."""
+    fs = sorted({int(f) for rr in runs.values() for f, _p in rr})
+    if len(fs) <= n:
+        return fs
+    return sorted({fs[round(j * (len(fs) - 1) / (n - 1))] for j in range(n)})
+
+
+def fade_value_at(runs, frame) -> float:
+    """A node's written runs read as CONSTANT keys at ``frame``: the last run at or before it, the first before it."""
+    v = int(runs[0][1]) / 1000.0
+    for f, p in runs:
+        if int(f) <= frame:
+            v = int(p) / 1000.0
+    return v
+
+
+def fade_tally(rows: dict, runs: dict, evals: dict, *, dg_evals: dict | None = None,
+               calibration: dict | None = None) -> dict:
     """BLENDER-P's fade part from what Blender made: ``rows`` object name -> {"type", "parent", "look" (a MESH holding
-    a look material), "prop" (its ``ff9_fade`` value or None), "keys" (its own ``ff9_fade`` f-curve's keys as
-    ``[frame, value, interpolation]``, None without one)}; ``runs`` the WRITTEN runs (node -> [[frame, permille]]);
-    ``evals`` target -> the curve evaluated at its node's run frames ``[[frame, value]]``. -> the counts
-    :func:`verdict` reads: look objects without the property, nodes with no rendering object, targets whose keys or
-    values are off (or not CONSTANT), stray curves (an object no node's runs target -- the armature among them)."""
+    a look material), "prop" (its ``ff9_fade`` value or None), "eval_prop" (THE DEPSGRAPH TAG: whether the view
+    layer's evaluated copy holds it; None unread), "keys" (its own ``ff9_fade`` f-curve's keys as ``[frame, value,
+    interpolation]``, None without one)}; ``runs`` the WRITTEN runs (node -> [[frame, permille]]); ``evals`` target ->
+    the curve evaluated at its node's run frames ``[[frame, value]]``; ``dg_evals`` target -> its view-layer evaluated
+    copy's value at the sampled frames ``[[frame, value or None]]``; ``calibration`` {"untagged_missing",
+    "tagged_present"} (the instrument's own probe). -> the counts :func:`verdict` reads: look objects without the
+    property, objects whose evaluated copy lacks it (or was not read), nodes with no rendering object, targets whose
+    keys or values are off (or not CONSTANT) or whose evaluated copies are, stray curves (an object no node's runs
+    target -- the armature among them), and whether the instrument was calibrated."""
     look = [n for n, r in rows.items() if r.get("look")]
     no_prop = sorted(n for n in look if rows[n].get("prop") is None)
+    held = [n for n, r in rows.items() if r.get("prop") is not None]
+    eval_missing = sorted(n for n in held if rows[n].get("eval_prop") is False)
+    eval_unread = sorted(n for n in held if rows[n].get("eval_prop") is None)
+    cal = calibration or {}
     out = {"look_objects": len(look), "n_no_prop": len(no_prop), "no_prop": no_prop[:8], "nodes": len(runs),
-           "nodes_missing": [], "targets": 0, "ok": 0, "bad": [], "keys": 0}
+           "nodes_missing": [], "targets": 0, "ok": 0, "bad": [], "keys": 0,
+           "n_eval_missing": len(eval_missing), "eval_missing": eval_missing[:8], "n_eval_unread": len(eval_unread),
+           "dg_targets": 0, "dg_ok": 0, "dg_bad": [],
+           "calibrated": bool(cal.get("untagged_missing") is True and cal.get("tagged_present") is True)}
+    dg_evals = dg_evals or {}
     targeted = set()
     for node, rr in sorted(runs.items()):
         ts = fade_targets(node, rows)
@@ -403,6 +440,15 @@ def fade_tally(rows: dict, runs: dict, evals: dict) -> dict:
                 out["bad"] = (out["bad"] + [[node, t] + why])[:8]
             else:
                 out["ok"] += 1
+            # THE DEPSGRAPH TAG: the view layer's evaluated copy carries the runs' value at every sampled frame
+            dv = dg_evals.get(t)
+            out["dg_targets"] += 1
+            off = [[f, e] for f, e in (dv or ()) if e is None or abs(e - fade_value_at(rr, f)) > FADE_VALUE_TOL]
+            if dv and not off:
+                out["dg_ok"] += 1
+            else:
+                out["dg_bad"] = (out["dg_bad"] + [[node, t, "the view layer evaluates %s" % (off[:3] if dv else
+                                                                                           "nothing")]])[:8]
     stray = sorted(n for n, r in rows.items() if r.get("keys") and n not in targeted)
     out.update(n_nodes_missing=len(out["nodes_missing"]), nodes_missing=out["nodes_missing"][:8],
                n_stray=len(stray), stray=stray[:8])
@@ -490,7 +536,11 @@ def verdict(rep: dict, pl: dict) -> dict:
     want_runs = bool(((pl or {}).get("expect") or {}).get("fade_runs"))
     out["fade"] = None if not want_runs else (
         fd is not None and fd["nodes"] > 0 and fd["n_no_prop"] == 0 and fd["n_nodes_missing"] == 0
-        and fd["ok"] == fd["targets"] > 0 and fd["n_stray"] == 0)
+        and fd["ok"] == fd["targets"] > 0 and fd["n_stray"] == 0
+        # THE DEPSGRAPH TAG (R5c review): what the viewport draws, read through the view layer; a report without it
+        # (an older check) is no proof
+        and fd.get("n_eval_missing") == 0 and fd.get("n_eval_unread") == 0
+        and fd.get("dg_ok") == fd.get("dg_targets") == fd["targets"] and fd.get("calibrated") is True)
     # [S9] the fold: n/a without a written fold node; a report without the part is no proof
     fo = rep.get("fold")
     out["fold"] = None if not (pl or {}).get("fold") else (
@@ -757,5 +807,5 @@ def mutate(glb_path, kind: str, out_path, cap=None):
 
 __all__ = ["COLOUR_TOL", "FADE_PATH", "FADE_PROPERTY", "FOLD_PATH", "FOLD_PREFIX", "IMPORTER_METHOD", "LOOK_CONTROLS",
            "METHOD", "PARTS", "SIDECAR_MUTATIONS", "UV_TOL", "VALUE_TOL", "base_name", "colour_errors", "expect",
-           "fade_late", "fade_tally", "fade_targets", "fold_payload", "fold_tally", "graph_kind", "graph_ok",
+           "fade_late", "fade_sample_frames", "fade_tally", "fade_targets", "fade_value_at", "fold_payload", "fold_tally", "graph_kind", "graph_ok",
            "image_differs", "look_expected", "mutate", "payload", "q_of", "uv_errors", "v1_verdict", "verdict"]

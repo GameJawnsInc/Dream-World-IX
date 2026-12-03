@@ -239,3 +239,87 @@ def test_the_depth_law_every_opa_recipe_renders_dithered():
              if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "method" for t in n.targets)]
     assert bound and all(isinstance(v, ast.Constant) and v.value == "DITHERED" for v in bound), \
         [ast.unparse(v) for v in bound]
+
+
+# ---------------------------------------------------------------------------------------------- THE DEPSGRAPH TAG
+class _Obj:
+    """An imported object as ``apply_look`` touches it, logging every write: item access, keyframe_insert, update_tag."""
+
+    def __init__(self, name, kind="MESH", parent=None, mats=()):
+        self.name, self.type, self.parent = name, kind, parent
+        self.material_slots = [type("Slot", (), {"material": m})() for m in mats]
+        self.animation_data = None
+        self.props, self.log = {}, []
+
+    def __setitem__(self, k, v):
+        self.props[k] = v
+        self.log.append(("set", k))
+
+    def __getitem__(self, k):
+        return self.props[k]
+
+    def keys(self):
+        return self.props.keys()
+
+    def keyframe_insert(self, path, frame=None):
+        self.log.append(("key", path))
+
+    def update_tag(self, refresh=None):
+        self.log.append(("tag",))
+
+
+class _Mat(dict):
+    def __init__(self, name, **extras):
+        super().__init__(extras)
+        self.name = name
+
+
+def _summon_ops(monkeypatch, objects):
+    """``summon_ops`` loaded against a stub ``bpy`` (Blender's own is not importable here) whose ``data.objects`` are
+    ``objects``: the module is a sibling of the real one, so its relative imports resolve."""
+    import types
+    bpy = types.ModuleType("bpy")
+    bpy.types = types.SimpleNamespace(Operator=type("Operator", (), {}))
+    bpy.props = types.SimpleNamespace(StringProperty=lambda **k: None, IntProperty=lambda **k: None)
+    bpy.data = types.SimpleNamespace(objects={o.name: o for o in objects})
+    bpy.utils = types.SimpleNamespace(register_class=lambda c: None, unregister_class=lambda c: None)
+    extras = types.ModuleType("bpy_extras")
+    io_utils = types.ModuleType("bpy_extras.io_utils")
+    io_utils.ImportHelper = type("ImportHelper", (), {})
+    extras.io_utils = io_utils
+    for name, mod in (("bpy", bpy), ("bpy_extras", extras), ("bpy_extras.io_utils", io_utils)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    name = "ff9mapkit_blender._summon_ops_under_test"
+    spec = importlib.util.spec_from_file_location(name, HERE.parent / "ff9mapkit_blender" / "summon_ops.py")
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, mod)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_every_object_holding_ff9_fade_is_tagged_for_the_depsgraph_after_its_last_write(monkeypatch):
+    """THE DEPSGRAPH TAG (R5c review, a blocker): ``obj["ff9_fade"] = k`` tags nothing, and ``keyframe_insert`` on an
+    object the glTF import already animated adds no relation -- so the view layer's evaluated objects, which the
+    viewport draws, never received the property and every look material read 0 (black props in Material Preview and
+    Rendered; F12 builds a fresh depsgraph and hid it). Every object ``apply_look`` gives the property is
+    ``update_tag()``-ed after its last write; Blender proves the evaluated copies (BLENDER-P's fade part reads the
+    view layer's depsgraph)."""
+    look_mat, grey_mat = _Mat("look", ff9_look=1, ff9_texture="unbound"), _Mat("plain")
+    keyed = _Obj("ff9_prop_00010", mats=[look_mat])            # a node with runs: 1.0, then its CONSTANT keys
+    held = _Obj("ff9_prop_00020", mats=[look_mat])             # a look object without runs: 1.0 alone
+    plain = _Obj("ff9_creature", mats=[grey_mat])              # no look material: never given the property
+    arm = _Obj("ff9_prop_00030", kind="ARMATURE")
+    skinned = _Obj("ff9_prop_00030_mesh", parent=arm, mats=[look_mat])
+    objs = [keyed, held, plain, arm, skinned]
+    so = _summon_ops(monkeypatch, objs)
+    plan = {"gamma": False, "look": {"fade": {"ff9_prop_00010": [[1, 1000], [5, 500]],
+                                              "ff9_prop_00030": [[2, 750]]}}}
+    got = so.apply_look(plan, [], [look_mat, grey_mat], objs)
+    assert got["faded"] == 2 and not got["fade_missing"]
+    holding = [o for o in objs if so.castplan.FADE_PROPERTY in o.keys()]
+    assert {o.name for o in holding} == {"ff9_prop_00010", "ff9_prop_00020", "ff9_prop_00030_mesh"}
+    for o in holding:
+        writes = [i for i, e in enumerate(o.log) if e[0] in ("set", "key")]
+        assert o.log and o.log[-1] == ("tag",) and writes and max(writes) < len(o.log) - 1, (o.name, o.log)
+    assert ("key", '["ff9_fade"]') in keyed.log and ("key", '["ff9_fade"]') in skinned.log
+    assert not plain.log and not arm.log, "an object without the property is left alone"

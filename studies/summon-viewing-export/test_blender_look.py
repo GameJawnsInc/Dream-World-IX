@@ -266,7 +266,8 @@ def _look_rep(**over):
            "colour": {"loops": 9, "off": 0, "meshes_missing": 0, "not_byte": 0, "q_built": 256},
            "cull": {"polygons": 3, "off": 0, "unmatched": 0}, "graph": {"materials": 3, "ok": 3, "missing": 0},
            "view": {"ok": True},
-           "fade": {"nodes": 1, "n_no_prop": 0, "n_nodes_missing": 0, "ok": 1, "targets": 1, "n_stray": 0},
+           "fade": {"nodes": 1, "n_no_prop": 0, "n_nodes_missing": 0, "ok": 1, "targets": 1, "n_stray": 0,
+                    "n_eval_missing": 0, "n_eval_unread": 0, "dg_ok": 1, "dg_targets": 1, "calibrated": True},
            "fold": {"nodes": 1, "n_nodes_missing": 0, "ok": 2, "targets": 2, "stray": 0}}
     for path, v in over.items():
         sec, key = path.split("__")
@@ -286,8 +287,11 @@ def test_the_verdict_and_its_n_a():
                        ("colour__meshes_missing", "colour"), ("cull__unmatched", "cull"), ("graph__ok", "graph"),
                        ("view__ok", "view"), ("colour__q_built", "colour"), ("fade__n_no_prop", "fade"),
                        ("fade__n_nodes_missing", "fade"), ("fade__n_stray", "fade"), ("fade__ok", "fade"),
+                       ("fade__n_eval_missing", "fade"), ("fade__n_eval_unread", "fade"), ("fade__dg_ok", "fade"),
+                       ("fade__calibrated", "fade"),
                        ("fold__n_nodes_missing", "fold"), ("fold__stray", "fold"), ("fold__ok", "fold")):
-        v = BL.verdict(_look_rep(**{path: 1 if not path.endswith("ok") and path != "colour__q_built" else 0}),
+        v = BL.verdict(_look_rep(**{path: 1 if not path.endswith("ok") and path not in ("colour__q_built",
+                                                                                      "fade__calibrated") else 0}),
                        _FADED)
         assert v[part] is False, path
     na = BL.verdict(_look_rep(images__materials=0, uv__loops=0, graph__materials=0), {})
@@ -335,11 +339,12 @@ def _fade_rows(**over):
     """Blender's objects after Import Cast of a cast with THE FADE: a one-bone node (its own MESH), a two-bone node (an
     ARMATURE skinning one MESH child, named after the family mesh), a creature mesh -- each keyed as the add-on keys."""
     rows = {"ff9_prop_00010_00__ff9_view_only": {"type": "MESH", "parent": "ff9_cast_props", "look": True, "prop": 1.0,
+                                                 "eval_prop": True,
                                                  "keys": [[4.0, 1.0, "CONSTANT"], [6.0, 0.25, "CONSTANT"]]},
             "ff9_prop_00020_00__ff9_view_only": {"type": "ARMATURE", "parent": "ff9_cast_props", "look": False,
                                                  "prop": None, "keys": None},
             "ff9_prop_00020": {"type": "MESH", "parent": "ff9_prop_00020_00__ff9_view_only", "look": True,
-                               "prop": 0.5, "keys": [[5.0, 0.5, "CONSTANT"]]},
+                               "prop": 0.5, "eval_prop": True, "keys": [[5.0, 0.5, "CONSTANT"]]},
             "ff9_cast_creature": {"type": "MESH", "parent": None, "look": False, "prop": None, "keys": None}}
     for name, kv in over.items():
         rows[name] = dict(rows.get(name) or {}, **kv)
@@ -360,6 +365,26 @@ def _evals(rows, runs=_RUNS):
     return out
 
 
+def _dg(rows, runs=_RUNS, frames=None):
+    """Each target's VIEW-LAYER evaluated value at the sampled frames, as a tagged object's copy follows its keys."""
+    frames = BL.fade_sample_frames(runs) if frames is None else frames
+    out = {}
+    for node in runs:
+        for t in BL.fade_targets(node, rows):
+            keys = rows[t].get("keys") or []
+            out[t] = [[f, next((v for kf, v, _i in reversed(keys) if kf <= f), keys[0][1] if keys else None)]
+                      for f in frames]
+    return out
+
+
+_CAL = {"untagged_missing": True, "tagged_present": True}
+
+
+def _tally(rows, runs=_RUNS, evals=None, dg=None, cal=_CAL):
+    return BL.fade_tally(rows, runs, _evals(rows, runs) if evals is None else evals,
+                         dg_evals=_dg(rows, runs) if dg is None else dg, calibration=cal)
+
+
 def test_the_fade_targets_are_the_rendering_mesh_objects_never_the_armature():
     rows = _fade_rows()
     assert BL.fade_targets("ff9_prop_00010_00__ff9_view_only", rows) == ["ff9_prop_00010_00__ff9_view_only"]
@@ -371,14 +396,15 @@ def test_the_fade_targets_are_the_rendering_mesh_objects_never_the_armature():
 
 def test_the_fade_tally_holds_the_keyed_runs_and_fails_each_wrong_one():
     rows = _fade_rows()
-    t = BL.fade_tally(rows, _RUNS, _evals(rows))
+    t = _tally(rows)
     assert (t["ok"], t["targets"], t["n_no_prop"], t["n_nodes_missing"], t["n_stray"], t["keys"]) == (2, 2, 0, 0, 0, 3)
+    assert (t["dg_ok"], t["dg_targets"], t["n_eval_missing"], t["calibrated"]) == (2, 2, 0, True)
     pl = {"expect": {"fade_runs": _RUNS}}
     rep = dict(_look_rep(), fade=t)
     assert BL.verdict(rep, pl)["fade"] is True
 
     def fails(rows2, runs=_RUNS, why=None):
-        tt = BL.fade_tally(rows2, runs, _evals(rows2, runs))
+        tt = _tally(rows2, runs)
         assert BL.verdict(dict(_look_rep(), fade=tt), pl)["fade"] is False, tt
         return tt
     # a look object without the property (it would render black)
@@ -395,8 +421,38 @@ def test_the_fade_tally_holds_the_keyed_runs_and_fails_each_wrong_one():
     # a node whose object Blender did not make
     assert fails(rows, dict(_RUNS, ff9_prop_00030_00__ff9_view_only=[[2, 900]]))["n_nodes_missing"] == 1
     # an evaluation that disagrees with the keys
-    tt = BL.fade_tally(rows, _RUNS, dict(_evals(rows), ff9_prop_00020=[[5, 1.0]]))
+    tt = _tally(rows, evals=dict(_evals(rows), ff9_prop_00020=[[5, 1.0]]))
     assert tt["ok"] == 1 and BL.verdict(dict(_look_rep(), fade=tt), pl)["fade"] is False
+
+
+def test_the_depsgraph_tag_the_view_layers_evaluated_copies_must_hold_the_fade():
+    """THE DEPSGRAPH TAG (R5c review, a blocker): BLENDER-P's fade part read the ORIGINAL objects and ``fc.evaluate``,
+    and BLENDER-R renders F12 on a fresh depsgraph -- so the defect the viewport showed (every look object's evaluated
+    copy without ``ff9_fade``: black props in Material Preview and Rendered) passed both. The part now FAILS where the
+    view layer's evaluated copy lacks the property, was not read, or evaluates off the runs at a sampled frame, and
+    where the instrument's own calibration in the session did not see the defect and its cure."""
+    rows = _fade_rows()
+    pl = {"expect": {"fade_runs": _RUNS}}
+
+    def verdict(t):
+        return BL.verdict(dict(_look_rep(), fade=t), pl)["fade"]
+    assert verdict(_tally(rows)) is True
+    # the reviewer's measured case: every object holding the property, its evaluated copy without it, nothing keyed
+    untagged = {n: dict(r, eval_prop=False) if r.get("prop") is not None else r for n, r in rows.items()}
+    t = _tally(untagged, dg={n: [[f, None] for f, _v in v] for n, v in _dg(rows).items()})
+    assert t["n_eval_missing"] == 2 and t["dg_ok"] == 0 and t["ok"] == 2 and verdict(t) is False, \
+        "the originals and their curves are right: only the view layer's copies show the defect"
+    assert verdict(_tally({n: dict(r, eval_prop=None) if r.get("prop") is not None else r
+                           for n, r in rows.items()})) is False, "unread is no proof"
+    off = _dg(rows)
+    off["ff9_prop_00020"] = [[f, 0.0] for f, _v in off["ff9_prop_00020"]]
+    assert verdict(_tally(rows, dg=off)) is False, "an evaluated copy holding a stale value"
+    assert verdict(_tally(rows, dg={})) is False, "a target never evaluated"
+    for cal in ({}, {"untagged_missing": False, "tagged_present": True}, {"untagged_missing": True,
+                                                                          "tagged_present": False}):
+        assert verdict(_tally(rows, cal=cal)) is False, cal
+    assert BL.fade_sample_frames({"a": [[f, 1000] for f in range(100)]}, 4) == [0, 33, 66, 99]
+    assert BL.fade_value_at([[4, 1000], [6, 250]], 3) == 1.0 and BL.fade_value_at([[4, 1000], [6, 250]], 7) == 0.25
 
 
 # ---------------------------------------------------------------- [S9] the fold

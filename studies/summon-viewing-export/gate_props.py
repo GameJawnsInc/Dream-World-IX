@@ -291,8 +291,23 @@ def one(ef: int, game: Path, cache: Path, recapture: bool = False) -> dict:
 
 
 # ================================================================ R5b: G5c / G5e on the WRITTEN cast
-#: where ``view_gates g5`` writes each cast it gates (local SCRATCH: a cast is derived from a stock container)
+#: R5b's STORED grey casts (local SCRATCH: a cast is derived from a stock container) -- the ``--no-look`` byte baseline
+#: and ``view_gates g5look``'s default casts: READ, never written (:func:`baseline_guard`)
 R5B_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\r5b")
+#: where ``view_gates g5`` writes each cast it gates, its Blender reports and JSON (``--out`` moves it). The R5c review:
+#: it was R5B_OUT, so a default g5 -- the export's look ON since S6 -- would have overwritten R5b's baseline with look
+#: casts and turned g5look's grey check into a look run
+G5_OUT = Path(r"C:\gd\SCRATCH\summon-transplant\viewing-probe\r5c")
+
+
+def baseline_guard(out) -> str | None:
+    """Why ``out`` may not take a g5 run's writes -- it is R5b's stored baseline (:data:`R5B_OUT`) or inside it -- or
+    None."""
+    o, b = Path(out).resolve(), Path(R5B_OUT).resolve()
+    if o == b or b in o.parents:
+        return (f"{out} is R5b's stored grey casts (the --no-look byte baseline, g5look's default casts): a g5 run "
+                f"writes look casts -- pass --out elsewhere")
+    return None
 #: the view frame's axis signs (``frame.view_point``: native ``(x, y, z) -> (x, -y, -z) * s``), both ways
 RX = np.array([1.0, -1.0, -1.0])
 SCREEN_W, SCREEN_H = 320, 240
@@ -332,6 +347,19 @@ FLIP_HEIGHT_MAX = 2.0
 #: candidates plus them): ef261 5.99% (75, all folds, none drawn), ef251 2.53% (3,005: 14 folds, 2,991 collapsed;
 #: 1,036 drawn), ef186 0.59%, ef038 0.39%, Ark 0.17%, ef227 0.01%, ef179 0.01%, ef211 / ef429 0
 G5C_FOLD_MAX = 0.10
+#: R5c review: THE FOLD SPLIT's set-aside count and G5c-o's drawn half culled (``o_folded``) pinned per REAL effect at
+#: R5c S9's measured counts (``build/S9/g5/g5_props.json``) -- a REGRESSION PIN, never an oracle: a writer that drops a
+#: fold, or part of one, raises them (S8's ef261 cast, the fold gone: 75 and 90) where R5b's 10% share bar alone held,
+#: and ``o_folded`` had none. ``view_gates g5`` holds the run to them (:func:`fold_pins_ok`); synthetic casts are free
+G5C_FOLD_PINS = {211: 0, 227: 0, 429: 0, 186: 4, 179: 2, 38: 2, 251: 50, 261: 0, 381: 72}
+G5C_O_FOLDED_PINS = {211: 0, 227: 0, 429: 0, 186: 0, 179: 0, 38: 0, 251: 0, 261: 0, 381: 2}
+
+
+def fold_pins_ok(r: dict, ef: int) -> bool:
+    """The R5c review's fold pins on one effect's gate result (``gate_cast``): its fold split count and its drawn
+    half culled at most :data:`G5C_FOLD_PINS` / :data:`G5C_O_FOLDED_PINS` (True for an effect without a pin)."""
+    return (r["fold_n"] <= G5C_FOLD_PINS.get(ef, math.inf)
+            and r["o_folded"][0] <= G5C_O_FOLDED_PINS.get(ef, math.inf))
 #: the nudge control: +NUDGE_PX px in x matches at most NUDGE_MAX of the non-aliased faces (gate-first <=
 #: 0.0064, ef179); more than ALIAS_MAX of the faces aliased makes it n/a (gate-first <= 0.0828)
 NUDGE_PX, NUDGE_MAX, ALIAS_MAX = 4, 0.01, 0.20
@@ -392,9 +420,11 @@ class PropMesh:
         prims = mesh["primitives"]
         self.index, self.name = index, _base_name(mesh)
         a0 = prims[0]["attributes"]
-        self.shared = all(p["attributes"].get("POSITION") == a0["POSITION"] and
-                          [t.get("POSITION") for t in p.get("targets", ())] ==
-                          [t.get("POSITION") for t in prims[0].get("targets", ())] for p in prims)
+        # ONE vertex buffer: EVERY attribute (TEXCOORD_0 and COLOR_0 too -- the look gates read primitive 0's for every
+        # face, so a primitive carrying its own would be judged on values no viewer shows it with: the R5c review) and
+        # every morph target, accessor for accessor
+        self.shared = all(p["attributes"] == a0 and list(p.get("targets", ())) == list(prims[0].get("targets", ()))
+                          for p in prims)
         self.base = accessor(g, blob, a0["POSITION"])
         self.targets = [accessor(g, blob, t["POSITION"]) for t in prims[0].get("targets", ())]
         self.joints = accessor(g, blob, a0["JOINTS_0"])[:, 0].astype(np.int64) if "JOINTS_0" in a0 else None
@@ -639,6 +669,7 @@ class MeshMap:
         #: first / second named triangle (indices into ``mesh.tris``, -1 unnamed) and the faces whose corners repeat a
         #: position (set apart: no position tells their corners' copies apart)
         self.corner_vertex, self.rep_tri, self.rep2_tri = None, None, None
+        self.corner_vertex2 = None
         self.corner_ambiguous, self.ambiguous_faces = 0, np.zeros(0, bool)
         #: R5c S9, THE FOLD READING: target index -> its fold (``_fold_candidates``); per face its fold target
         #: (``fold_face``), its c3' copy (``fold_c3``, faces; -1 none), the fold triangles (``fold_tri_mask``, triangles)
@@ -884,12 +915,18 @@ class MeshMap:
         vertex ``c``. A plain face's corners 0-2 come from its first Z-order triangle (``rep``: ``c0 c1 c2``), corner 3
         from its second (``rep2``: ``c1 c3 c2``), each matched BY POSITION inside that triangle. A face whose corners
         repeat a position (a degenerate face) cannot be matched so: it is counted ``corner_ambiguous`` and set apart
-        (its row stays -1), as is a corner whose triangle no written triangle names (``face_unnamed``: a failure)."""
+        (its row stays -1), as is a corner whose triangle no written triangle names (``face_unnamed``: a failure).
+        ``corner_vertex2`` (faces x 2; -1 where none): a quad's c1 and c2 as its SECOND triangle uses them (the R5c review:
+        the look gates read both triangles, so a second triangle on other copies of c1 / c2 is seen)."""
         cv = np.full((len(g.faces), 4), -1, np.int64)
+        cv2 = np.full((len(g.faces), 2), -1, np.int64)
+        self.corner_vertex2 = cv2
         amb = np.zeros(len(g.faces), bool)
         for fi, f in enumerate(g.faces):
             if self.exploded:
                 cv[fi, :len(f)] = g.corners[fi]
+                if len(f) == 4:
+                    cv2[fi] = g.corners[fi][1], g.corners[fi][2]
                 continue
             keys = [g.key(v, skinned) for v in f]
             if len(set(keys)) < len(keys):
@@ -901,6 +938,8 @@ class MeshMap:
                 at = {key(w): w for w in tri}
                 for j in corners:
                     cv[fi, j] = at.get(keys[j], -1)
+                if corners == (3,):
+                    cv2[fi] = at.get(keys[1], -1), at.get(keys[2], -1)
         self.ambiguous_faces = amb
         self.corner_ambiguous = int(amb.sum())
         return cv
@@ -2392,7 +2431,10 @@ def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path | None = N
     and -- ``mutations`` -- the mutations of the written file: True every one, or the kinds named (``view_gates``'
     MUTATION FILL)."""
     t0 = time.time()
-    out = R5B_OUT if out is None else out                        # read at call time: ``view_gates g5 --out`` moves it
+    out = G5_OUT if out is None else out                         # read at call time: ``view_gates g5 --out`` moves it
+    why = baseline_guard(out)
+    if why is not None:
+        raise ValueError(why)
     with _recording_place() as got:
         res = cast.export_cast(path, out=out / f"ef{ef:03d}")
     t_export = time.time() - t0
@@ -2427,6 +2469,6 @@ def props_one(ef: int, path: Path, cap, *, mutations=False, out: Path | None = N
 
 __all__ = ["G5A_CTL_MAX", "MUTATIONS", "OUT", "Geom", "Index", "MeshMap", "NoCapture", "Packets", "PropGates",
            "PropsWritten", "Windows", "blender_payload", "blender_samples", "candidacy", "deficit", "flip_split",
-           "fold_split", "g5a", "g5b", "gate_cast", "geom_join", "importer_order", "measure", "mesh_reading", "mutate",
+           "baseline_guard", "fold_pins_ok", "fold_split", "g5a", "g5b", "gate_cast", "geom_join", "importer_order", "measure", "mesh_reading", "mutate",
            "nearest_owned", "one", "packet_nearest", "props_one", "retired_faces", "retired_instances", "verdicts",
            "wrong_class"]

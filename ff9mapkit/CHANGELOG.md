@@ -19,6 +19,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   game's drawn prop colours within one byte on 94% of Bahamut's face-draws (Phoenix 51%, Ark 73%, 86-100%
   elsewhere; each cast's `props` disclosures give its own figure). A plain glTF viewer shows the unfaded
   colour.
+  *Import Cast* tags each faded object for Blender's dependency graph, so the viewport (Material Preview,
+  Rendered) shows the fade as an F12 render does; untagged, the viewport read the factor as 0 and drew
+  the props black.
 - The look line after an export now names the fade's keys.
 - **The fold.** The game culls a four-cornered prop face on its first triangle and then draws the second whatever
   way it faces, so where a face folds on screen a viewer that culls each triangle showed half a face the game did not

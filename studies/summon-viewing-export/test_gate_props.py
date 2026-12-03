@@ -1068,3 +1068,41 @@ def test_view_gates_a_run_must_exercise_every_control_and_mutation_somewhere(pla
     never = VG._never([(999, pm, True)], VG._exercised(999, pm, GP) | {"retired link", "tick-wide claims"}, GP)
     assert "mutation weights_late" in never and "mutation reversed_indices" not in never
     assert len(never) == len(GP.MUTATIONS) - 1
+
+
+# ================================================================ the R5c review: the g5 run's own folder, the fold pins
+def test_g5_never_writes_r5bs_stored_casts(monkeypatch, tmp_path):
+    """A default ``view_gates g5`` wrote into R5B_OUT -- R5b's stored grey casts, the ``--no-look`` byte baseline and
+    g5look's default casts -- with look casts (the export's look is on since S6). The run now writes ``G5_OUT``, and
+    refuses any folder in R5b's: ``props_one`` before it exports, ``g5`` before it does anything."""
+    assert GP.G5_OUT != GP.R5B_OUT and GP.R5B_OUT not in GP.G5_OUT.parents, "the default is not R5b's folder"
+    monkeypatch.setattr(GP, "R5B_OUT", tmp_path / "r5b")
+    monkeypatch.setattr(GP, "G5_OUT", tmp_path / "r5c")
+    assert GP.baseline_guard(tmp_path / "r5c") is None and GP.baseline_guard(tmp_path / "r5b2") is None
+    for bad in (tmp_path / "r5b", tmp_path / "r5b" / "ef227"):
+        assert "R5b's stored grey casts" in GP.baseline_guard(bad)
+        with pytest.raises(ValueError, match="R5b's stored grey casts"):
+            GP.props_one(227, None, None, out=bad)
+    VG = _view_gates()
+    seen = {}
+    monkeypatch.setattr(VG, "g5", lambda *a, **k: seen.setdefault("out", GP.G5_OUT) and 0)
+    assert VG.main(["g5"]) == 0 and seen["out"] == tmp_path / "r5c", "no --out: the run's own folder"
+    monkeypatch.undo()
+    monkeypatch.setattr(GP, "R5B_OUT", tmp_path / "r5b")
+    monkeypatch.setattr(GP, "G5_OUT", GP.G5_OUT)                  # restored after main moves it
+    assert VG.main(["g5", "--out", str(tmp_path / "r5b"), "--ef", "227"]) == 2, "refused before any work"
+    assert VG.g5look([227], casts=str(tmp_path / "r5b"), out=str(tmp_path / "r5b" / "x")) == 2, "g5look's JSON too"
+    assert not (tmp_path / "r5b").exists()
+
+
+def test_the_fold_pins_hold_s9s_counts_per_real_effect():
+    """The R5c review: the fold split's set-aside count and G5c-o's drawn half culled, pinned per real effect at S9's
+    measured counts -- S8's ef261 cast (the fold dropped: 75 and 90) fails them where R5b's 10% share bar held; a
+    synthetic effect is free."""
+    def r(fold_n, o):
+        return {"fold_n": fold_n, "o_folded": (o, 1033)}
+    assert GP.fold_pins_ok(r(0, 0), 261) and not GP.fold_pins_ok(r(75, 90), 261)
+    assert not GP.fold_pins_ok(r(75, 0), 261) and not GP.fold_pins_ok(r(0, 90), 261)
+    assert GP.fold_pins_ok(r(72, 2), 381) and not GP.fold_pins_ok(r(73, 2), 381) and not GP.fold_pins_ok(r(72, 3), 381)
+    assert GP.fold_pins_ok(r(10 ** 6, 10 ** 6), 999), "no pin: a synthetic effect"
+    assert set(GP.G5C_FOLD_PINS) == set(GP.G5C_O_FOLDED_PINS) == {211, 227, 429, 186, 179, 38, 251, 261, 381}

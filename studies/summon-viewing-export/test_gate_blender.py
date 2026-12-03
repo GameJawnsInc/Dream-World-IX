@@ -493,7 +493,8 @@ def _fake_run(monkeypatch, tmp_path, *, applies=_APPLIES, blender=False, control
                 "v_worst": 0.0, "e_deficit": 0, "e_key_max": 0, "e_c": {"rate": 1.0}, "e_x_ctl": {"double": 1},
                 "seconds": 0.0}
     fake = types.SimpleNamespace(one=one, props_one=props_one, NoCapture=GP.NoCapture, G5A_CTL_MAX=GP.G5A_CTL_MAX,
-                                 MUTATIONS=GP.MUTATIONS, MUTATION_EFFECTS=GP.MUTATION_EFFECTS, R5B_OUT=tmp_path / "r5b",
+                                 MUTATIONS=GP.MUTATIONS, MUTATION_EFFECTS=GP.MUTATION_EFFECTS, G5_OUT=tmp_path / "r5c",
+                                 baseline_guard=lambda out: None,
                                  G5E_X_CONTROL=GP.G5E_X_CONTROL, ALIAS_MAX=GP.ALIAS_MAX)
     monkeypatch.setitem(sys.modules, "gate_props", fake)
     monkeypatch.setattr(VG, "GAME", tmp_path)
@@ -547,7 +548,7 @@ def test_an_effect_left_n_a_is_never_a_pass_row_and_a_failure_beside_it_fails_th
     out = capsys.readouterr().out
     line = next(x for x in out[out.index("G5 R5b summary"):].splitlines() if x.startswith("   ef038"))
     assert line.endswith(row)
-    rows = json.loads((tmp_path / "r5b" / "g5_props.json").read_text())
+    rows = json.loads((tmp_path / "r5c" / "g5_props.json").read_text())
     assert rows["ef038"]["passed"] is False and rows["ef227"]["passed"] is True
 
 
@@ -603,7 +604,7 @@ def test_blender_ps_control_runs_once_per_run_and_must_fail_its_part(control, co
     assert ctl_calls == ([38, 227, 381] if code == 2 else [38])
     out = capsys.readouterr().out
     assert "G5 BLENDER-P  control" in out
-    assert json.loads((tmp_path / "r5b" / "g5_props.json").read_text())["blender_control"] == (
+    assert json.loads((tmp_path / "r5c" / "g5_props.json").read_text())["blender_control"] == (
         None if code == 2 else control(38))
 
 
@@ -625,7 +626,7 @@ def test_blender_ps_control_judges_the_mutated_import_against_the_faithful_paylo
         seen["import"] = (glb, p["glb"], work)
         return {"report": seen["report"], "expect": pay["expect"], "span": 10.0, "view": (1, 6), "keys": 6}
     monkeypatch.setattr(GP, "mutate", mutate)
-    monkeypatch.setattr(GP, "R5B_OUT", tmp_path)
+    monkeypatch.setattr(GP, "G5_OUT", tmp_path)
     monkeypatch.setattr(VG, "_g5_blender", g5_blender)
     view = tmp_path / "faithful.view.json"
     view.write_text('{"sidecar": "faithful"}', encoding="utf-8")
@@ -667,7 +668,7 @@ def test_g5_blender_imports_the_file_named_and_judges_it_with_the_written_casts_
             read.append(glb)
             self.W = types.SimpleNamespace(frames=[1, 2, 3], skin=Written.skin)
     fake = types.SimpleNamespace(PropsWritten=Written, blender_payload=lambda pw: {"expect": {"of": pw}},
-                                 R5B_OUT=tmp_path)
+                                 G5_OUT=tmp_path)
     monkeypatch.setattr(GC, "Native", lambda container: "nat")
     monkeypatch.setattr(GC, "VertexMap", lambda W, nat, model: "vmap")
     monkeypatch.setattr(GC, "rest_span", lambda nat, model: 7.0)

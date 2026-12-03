@@ -20,8 +20,12 @@ A face with NO exact tie on any shown draw, whose corners nonetheless EQUAL a po
 matches -- unless it is an ALIAS: a single-sided face whose screen winding is back (y-down cross of its first three
 corners <= 0) is culled by the plugin, so a packet at its corners is another face's (THE ALIAS RULE, gate_look).
 The game DREW such a face exactly -- a coincident face claimed the packet in Draw.ties (each packet is claimed once)
--- and the look gate's G5g-grey (a) fails a writer that leaves a face the game drew exactly unbound. Counted apart
-(``faces.fallback``, ``face_draws.fallback``); the exact ties alone decide every other face.
+-- and the look gate's G5g-grey (a) fails a writer that leaves a face the game drew exactly unbound. ONE packet per
+face-draw (THE OWN-WINDOW RULE, R5c review): of the coincident packets, the draw's own window's first (by arena
+offset) where it holds one, else the row's first -- a packet of another GEOM's draw at the same corners is that
+draw's (Ark's 0x119b4c face 165, a textured FT3, wore 0x132d50's untextured ADD127 G3 packet: the whole-row read took
+both, counted the draw twice and the arena offset broke the 2-2 tie). Counted apart (``faces.fallback``,
+``face_draws.fallback``); the exact ties alone decide every other face.
 
 THE MODAL LAW
 -------------
@@ -155,7 +159,9 @@ bones is refused the same way (no morph collapses it). Measured ([F], the kit's 
 targets -- 7 / 33 / 8 / 18 / 470 / 19 / 330 on ef227 / 186 / 179 / 038 / 251 / 261 / Ark, at most 70 on one mesh,
 none refused (no exploded family and no plain mesh with snapshot targets holds one). Its price, disclosed: R1'S
 LEFTOVER, quads the game drew while the kit's integer first triangle is back or edge-on (ef251 1,390, Ark 263 [F]) --
-the viewer shows their second triangle alone. ``counts["fold"]`` holds the plan's own numbers; the sidecar's
+the viewer shows their second triangle alone where it has area and is shown (a fold quad's two-sided twin, any other
+quad's single-sided triangle only front), else nothing (the R5c review: ef227's 27 all edge-on both ways;
+``leftover_shown`` / ``leftover_nothing``). ``counts["fold"]`` holds the plan's own numbers; the sidecar's
 ``props.look.fold`` its five counts.
 
 THE COUNTS (:meth:`LookPlan.block`, the sidecar's ``props.look``)
@@ -200,7 +206,8 @@ THE MEMORIA PORT (the owner's decision 1: "Port with MIT notice")
 ----------------------------------------------------------------
 THE DRAWN-CLASS LAW's batching (:func:`drawn_classes`), THE WALK STATE, the PLAY_PARAM entries and the settings
 SFX.Play reads (:data:`PLAY_PARAM`, :func:`play_settings`), and Ark's sub-order swap are ported from Memoria's
-``Assembly-CSharp`` (local clone at revision 6b8bb2d5; every rule is cited inline by file and line):
+``Assembly-CSharp`` (revision 6b8bb2d5; every rule is cited inline by file and line AT THAT REVISION -- the local
+clone's working tree carries our s48 probe in SFXRender.cs, 7 lines from Add on, and is not what is cited):
 ``Global/SFXRender/SFXRender.cs`` (Update, Add, GetMesh, DR_TPAGE / DR_AREA / DR_MOVE, PushCommandBuffer),
 ``Global/SFXKey.cs`` (the mesh key), ``Global/SFXMesh/SFXMesh.cs`` (Setup, GetShadeAlpha, AbrAlphaData, ColorData,
 _Threshold, the array limits) and ``Global/SFX/SFX.cs`` (playParam, Play, UpdatePlugin's Ark swap). Memoria's licence
@@ -271,7 +278,7 @@ COLOR_DATA = (1.0, 1.5, 2.0)
 THRESHOLD = (0.0295, 0.05)
 
 # SFX's static constructor (SFX.cs:19-28): the playParam terms. Memoria's own comments name A1 the add order and O1
-# the threshold, but SFX.Play reads bit 29 as colThreshold and bit 28 as addOrder (SFX.cs:1956-1957) -- the code is
+# the threshold, but SFX.Play reads bit 29 as colThreshold and bit 28 as addOrder (SFX.cs:1958-1959) -- the code is
 # what runs, so A1 sets the 0.05 threshold (id 86) and O1 the add order (id 490). M1 (bit 30) is "Unused": no reader.
 _S1, _S2, _S3 = 1, 2, 3                         # the sub order, + 1 (0 = the default, 2: SUB last)
 _C1, _C2, _C3 = 4, 8, 12                        # the colour intensity, + 1, << 2 (0 = the default, 2: x 2.0)
@@ -296,7 +303,7 @@ PLAY_PARAM: Dict[int, int] = {
 PLAY_PARAM_LEN = 511
 #: ``SpecialEffect.Fire__Multi`` (Memoria/Data/Battle/SpecialEffect.cs:9)
 FIRE_MULTI = 70
-#: the playParam bits SFX.Play reads (SFX.cs:1946-1957)
+#: the playParam bits SFX.Play reads (SFX.cs:1946-1959)
 PLAY_BITS = 0x3000000F
 #: ``SFX.defaultSubOrder`` / ``SFX.defaultColIntensity`` (SFX.cs:544-546)
 DEFAULT_SUB_ORDER, DEFAULT_COL_INTENSITY = 2, 2
@@ -313,37 +320,37 @@ _FILTER_POINT = 0x2000000
 _FILTER_BILINEAR = 0x4000000
 _LINE_POLYGON = 0x8000000
 _FULL_BLUR = 0x20000000
-#: ``SFXRender.MESH_MAX`` (SFXRender.cs:798): the meshes one frame can make
+#: ``SFXRender.MESH_MAX`` (SFXRender.cs:791): the meshes one frame can make
 MESH_MAX = 64
 # SFXMesh.cs:987-991: a mesh's index / vertex arrays and the frame's shared position / uv / colour arrays
 _INDICES_MAX, _VERTICES_MAX = 21000, 14000
 _POS_MAX, _TEX_MAX, _COL_MAX = 22000, 19300, 10000
 
-# SFXRender.Add (SFXRender.cs:217-300), per ``code & 0xFC``: (how the key is made, the tpage word -- the CLUT is
+# SFXRender.Add (SFXRender.cs:210-293), per ``code & 0xFC``: (how the key is made, the tpage word -- the CLUT is
 # word 2's high half throughout -- the filter bits, vertices, indices, colour words, uv words). How: "tex"
 # GetABRTex (the prim's own tpage), "sprite" GetCurrentABRTex (the walk-state page), "flat" GetCurrentABR, "line"
 # GetCurrentABR | LINE_POLYGON. The counts are what SFXMesh's Poly*/Line*/Sprite/Tile append (SFXMesh.cs:340-930)
 _ADD: Dict[int, Tuple[str, int, int, int, int, int, int]] = {
-    0x20: ("flat", 0, 0, 3, 3, 1, 0),                               # POLY_F3   (SFXRender.cs:219-225)
-    0x24: ("tex", 4, 0, 3, 3, 1, 3),                                # POLY_FT3  (226-228, 340-345)
-    0x28: ("flat", 0, 0, 4, 6, 1, 0),                               # POLY_F4   (230-234, 331-337)
-    0x2C: ("tex", 4, 0, 4, 6, 1, 4),                                # POLY_FT4  (235-237, 362-368)
-    0x30: ("flat", 0, 0, 3, 3, 3, 0),                               # POLY_G3   (238-244)
-    0x34: ("tex", 5, 0, 3, 3, 3, 3),                                # POLY_GT3  (245-247, 333-338)
-    0x38: ("flat", 0, 0, 4, 6, 4, 0),                               # POLY_G4   (248-252, 324-330)
-    0x3C: ("tex", 5, 0, 4, 6, 4, 4),                                # POLY_GT4  (253-256, 354-360)
-    0x40: ("line", 0, 0, 2, 2, 1, 0),                               # LINE_F2   (257-263)
-    0x44: ("tex", 4, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 1, 4),    # PolyBFT4  (264-266, 370-376)
-    0x48: ("tex", 5, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 4, 4),    # PolyBGT4  (267-269, 378-384)
-    0x4C: ("tex", 4, _FILTER_POINT, 4, 6, 1, 4),                    # POLY_FT4, point-filtered (270-272)
-    0x50: ("line", 0, 0, 2, 2, 2, 0),                               # LINE_G2   (273-279)
-    0x60: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE      (280-282, 405-426)
-    0x64: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT      (283-285, 386-403)
-    0x68: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_1    (286-288)
-    0x70: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_8    (289-291)
-    0x74: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_8    (292-294)
-    0x78: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_16   (295-297)
-    0x7C: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_16   (298-300)
+    0x20: ("flat", 0, 0, 3, 3, 1, 0),                               # POLY_F3   (SFXRender.cs:212-218)
+    0x24: ("tex", 4, 0, 3, 3, 1, 3),                                # POLY_FT3  (219-221, 340-345)
+    0x28: ("flat", 0, 0, 4, 6, 1, 0),                               # POLY_F4   (223-227, 331-337)
+    0x2C: ("tex", 4, 0, 4, 6, 1, 4),                                # POLY_FT4  (228-230, 362-368)
+    0x30: ("flat", 0, 0, 3, 3, 3, 0),                               # POLY_G3   (231-237)
+    0x34: ("tex", 5, 0, 3, 3, 3, 3),                                # POLY_GT3  (238-240, 333-338)
+    0x38: ("flat", 0, 0, 4, 6, 4, 0),                               # POLY_G4   (241-245, 324-330)
+    0x3C: ("tex", 5, 0, 4, 6, 4, 4),                                # POLY_GT4  (246-249, 354-360)
+    0x40: ("line", 0, 0, 2, 2, 1, 0),                               # LINE_F2   (250-256)
+    0x44: ("tex", 4, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 1, 4),    # PolyBFT4  (257-259, 370-376)
+    0x48: ("tex", 5, _FILTER_BILINEAR | _FULL_BLUR, 4, 6, 4, 4),    # PolyBGT4  (260-262, 378-384)
+    0x4C: ("tex", 4, _FILTER_POINT, 4, 6, 1, 4),                    # POLY_FT4, point-filtered (263-265)
+    0x50: ("line", 0, 0, 2, 2, 2, 0),                               # LINE_G2   (266-272)
+    0x60: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE      (273-275, 405-426)
+    0x64: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT      (276-278, 386-403)
+    0x68: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_1    (279-281)
+    0x70: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_8    (282-284)
+    0x74: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_8    (285-287)
+    0x78: ("flat", 0, 0, 4, 6, 1, 0),                               # TILE_16   (288-290)
+    0x7C: ("sprite", 0, _FILTER_BILINEAR, 4, 6, 1, 4),              # SPRT_16   (291-293)
 }
 _DR_TPAGE, _DR_AREA, _DR_MOVE = 0xE1, 0xE4, 0xE7
 
@@ -388,7 +395,7 @@ class LookError(P.LookRefusal):
 
 # ================================================================ the settings (SFX.Play)
 def play_settings(effect: int) -> dict:
-    """``SFX.Play`` (SFX.cs:1937-1958): the render-order and colour settings one effect runs under -> ``{sub_order,
+    """``SFX.Play`` (SFX.cs:1937-1959): the render-order and colour settings one effect runs under -> ``{sub_order,
     col_intensity, col_threshold, add_order}``. An id at or past the table's end plays as Fire__Multi (SFX.cs:1939-1940);
     a sub order or colour intensity of 0 in the table is the default (2 / 2)."""
     effect = int(effect)
@@ -403,7 +410,7 @@ def play_settings(effect: int) -> dict:
 
 def sub_order_at(effect: int, frame: int) -> int:
     """The sub order Memoria pushes ``effect``'s frame ``frame`` under: the effect's own (:func:`play_settings`), Ark's
-    swapped mid-cast (:data:`ARK_SUB_SWAP`, SFX.cs:607-613). 0 flushes SUB first (SFXRender.cs:476-492)."""
+    swapped mid-cast (:data:`ARK_SUB_SWAP`, SFX.cs:607-613). 0 flushes SUB first (SFXRender.cs:469-485)."""
     so = play_settings(effect)["sub_order"]
     if int(effect) == EF_ARK:
         for f, s in ARK_SUB_SWAP:
@@ -522,20 +529,20 @@ def drawn_classes(cap, effect: int, *, rows: Optional[Dict[int, List[int]]] = No
         for i, (row, _otz, _body) in enumerate(cap.prims):
             rows[row].append(i)
     for row in sorted(rows):
-        meshes: Dict[int, list] = {}                # SFXRender.Update: fresh mesh lists every frame (SFXRender.cs:62-71)
-        made = 0                                    # ... and the 64-mesh pool, refilled only there (59-61)
-        gpos = gtex = gcol = 0                      # SFXMesh.GPosIndex / GTexIndex / GColIndex (72-74)
+        meshes: Dict[int, list] = {}                # SFXRender.Update: fresh mesh lists every frame (SFXRender.cs:61-70)
+        made = 0                                    # ... and the 64-mesh pool, refilled only there (58-60)
+        gpos = gtex = gcol = 0                      # SFXMesh.GPosIndex / GTexIndex / GColIndex (71-73)
         unpushed: List[int] = []
         for at, i in enumerate(rows[row]):
             body = cap.prims[i][2]
             code = body[3] if len(body) >= 4 else 0
             spec = _ADD.get(code & 0xFC)
             if spec is None:
-                if code == _DR_TPAGE:               # SFXRender.cs:304-308 -> 428-431: SFXKey.SetCurrentTPage
+                if code == _DR_TPAGE:               # SFXRender.cs:297-301 -> 421-424: SFXKey.SetCurrentTPage
                     tp = struct.unpack_from("<I", body)[0] & 0xFFFF
                     page, abr = _page_bits(tp), (tp >> 5) & 3
                     seen_e1 = True
-                elif code in (_DR_AREA, _DR_MOVE):  # SFXRender.cs:439-441, 455-463: PushCommandBuffer
+                elif code in (_DR_AREA, _DR_MOVE):  # SFXRender.cs:432-434, 448-456: PushCommandBuffer
                     meshes, unpushed = {}, []
                 continue
             how, tpw, flt, nv, ni, ncol, ntex = spec
@@ -546,7 +553,7 @@ def drawn_classes(cap, effect: int, *, rows: Optional[Dict[int, List[int]]] = No
                 clut, tp = struct.unpack_from("<I", body, 8)[0] >> 16, struct.unpack_from("<I", body, 4 * tpw)[0] >> 16
                 tmp = (tp >> 5) & 3
                 key = _page_bits(tp) | clut | _HAS_TEXTURE | flt   # `num >> 5 == 2` never holds: the CLUT is in
-            elif how == "sprite":                   # SFXKey.GetCurrentABRTex (19-30) | FILTER_BILINEAR (SFXRender.cs:400)
+            elif how == "sprite":                   # SFXKey.GetCurrentABRTex (19-30) | FILTER_BILINEAR (SFXRender.cs:393)
                 tmp = abr
                 key = page | (struct.unpack_from("<I", body, 8)[0] >> 16) | _HAS_TEXTURE | flt
             else:                                   # SFXKey.GetCurrentABR (11-17): THE WALK STATE
@@ -556,10 +563,10 @@ def drawn_classes(cap, effect: int, *, rows: Optional[Dict[int, List[int]]] = No
                     guards["untextured_before_e1"] += 1
             if code & 2:
                 key |= _ABR_SUB if tmp == 2 else _ABR_ADD
-            m = meshes.get(key)                     # SFXRender.GetMesh (566-611): this push's mesh of the key ...
+            m = meshes.get(key)                     # SFXRender.GetMesh (559-604): this push's mesh of the key ...
             fault = False
             if m is None:
-                if made == MESH_MAX:                # ... else one from the pool: meshEmpty runs dry (605-606)
+                if made == MESH_MAX:                # ... else one from the pool: meshEmpty runs dry (598-599)
                     fault = True
                 else:
                     made += 1
@@ -572,7 +579,7 @@ def drawn_classes(cap, effect: int, *, rows: Optional[Dict[int, List[int]]] = No
             if not fault:                           # the arrays SFXMesh appends to (SFXMesh.cs:987-991)
                 fault = (m[1] + nv > _VERTICES_MAX or m[2] + ni > _INDICES_MAX or gpos + nv > _POS_MAX
                          or gtex + ntex > _TEX_MAX or gcol + ncol > _COL_MAX)
-            if fault:                               # the C# throws out of Update: no final push (SFXRender.cs:89)
+            if fault:                               # the C# throws out of Update: no final push (SFXRender.cs:88)
                 guards["overflow_rows"] += 1
                 guards["overflow_prims"] += len(unpushed)
                 for j in unpushed:
@@ -1293,6 +1300,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
                          if len(cs) == 4 and not pl.families[fi].faces[k].get("no_cull")] for fi in fams_written}
     fold_q: Dict[Tuple[int, bool], Set[int]] = defaultdict(set)
     fz_n: Counter = Counter()
+    left: List[Tuple[Tuple[int, bool], int, int]] = []     # R1'S LEFTOVER: (family mesh, quad, its second cross)
     memo: dict = {}
     cur_row = None
     for di, d in enumerate(shown):
@@ -1314,6 +1322,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
                     if c1 <= 0:
                         fz_n["leftover"] += 1
                         fz_n["leftover_edge"] += c1 == 0
+                        left.append((fk, q, P._cross((pts[1], pts[3], pts[2]))))
         pairs: list = []                                # THE FADE LAW's evidence: (face, stored, packet colours)
         for fi, pi in d.ties.items():
             corners = tuple((scr[v][0], scr[v][1]) for v in fam.corners[fi])
@@ -1371,6 +1380,7 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
             cur_row, memo, row_index = d.row, {}, _row_index(cap, by_row.get(d.row, ()))
         fam = pl.families[d.family]
         scr = _scr(cap, pl, d, memo)
+        own = set(pl.windows.get((d.row, d.off), ()))
         for fi in ks:
             cs = fam.corners[fi]
             if any(scr[v][2] <= 0 for v in cs):
@@ -1381,12 +1391,17 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
                 continue
             if not fam.faces[fi].get("no_cull") and P._cross(corners) <= 0:
                 continue                                # THE ALIAS RULE: the plugin culls it there
-            for c, pi in got:
-                if c != corners:
-                    continue
-                lk, dr = look_of(pi), drawn.get(pi)
-                if lk is not None and dr is not None:
-                    evx[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(lk, dr), di, _live(corners)))
+            hits = [pi for c, pi in got if c == corners and look_of(pi) is not None and drawn.get(pi) is not None]
+            if not hits:
+                continue
+            # THE OWN-WINDOW RULE (R5c review): ONE packet per face-draw -- the draw's own window's first where it holds
+            # one (another GEOM's coincident packet is that GEOM's draw: Ark's 0x119b4c face 165 wore 0x132d50's
+            # untextured ADD127 packet beside its own textured one, the arena offset breaking the 2-2 tie), else the
+            # row's first (the whole row, as the gate reads it)
+            pi = min((p for p in hits if p in own), default=None, key=cap.prim_off.__getitem__)
+            if pi is None:
+                pi = min(hits, key=cap.prim_off.__getitem__)
+            evx[(d.family, fi)].append((d.row, cap.prim_off[pi], mk_of(look_of(pi), drawn[pi]), di, _live(corners)))
 
     # ---- the faces: THE MODAL LAW, THE GREY LAW, THE SUB LAW
     faces: Dict[int, List[FaceLook]] = {}
@@ -1647,13 +1662,19 @@ def plan(cap, pl, trs, key_frames: Sequence[int], *, effect: int, fade: bool = T
                 continue
             ws = [fp.weights(d) for d in t.draws if d is not None]
             changes += sum(sum(a != b for a, b in zip(x, y)) for x, y in zip(ws, ws[1:]))
+        # R1'S LEFTOVER, what the viewer shows of each: the second triangle alone where it has area and is shown -- a
+        # fold quad's two-sided twin (weight 0 on a tied draw) whatever its winding, any other quad's single-sided
+        # triangle only front (the R5c review: the disclosure said every one showed it; ef227's 27 show nothing)
+        shown2 = sum(1 for fk, q, c2 in left
+                     if (c2 != 0 if fk in folds_out and q in folds_out[fk].quads else c2 > 0))
         fo = {"quads": len({(fk[0], q) for fk, fp in folds_out.items() for q in fp.quads}),
               "targets": sum(len(fp.quads) for fp in folds_out.values()),
               "weighted_tracks": sum(tracks_of[fk] for fk in folds_out),
               "refused_families": refused_fams, "refused_quads": refused_quads,
               "meshes": len(folds_out), "targets_max": max((len(fp.quads) for fp in folds_out.values()), default=0),
               "events_A": fz_n["events_A"], "events_B": fz_n["events_B"], "weight_changes": changes,
-              "leftover": fz_n["leftover"], "leftover_edge": fz_n["leftover_edge"]}
+              "leftover": fz_n["leftover"], "leftover_edge": fz_n["leftover_edge"], "leftover_shown": shown2,
+              "leftover_nothing": fz_n["leftover"] - shown2}
 
     counts = {
         "faces": {"vram": nf["vram"], "none": nf["none"], "unbound": nf["unbound"],
@@ -1807,8 +1828,11 @@ def _disclosures(lp: LookPlan, ctx: dict) -> List[str]:
                         "keep a viewer's per-triangle culling (THE FOLD SPLIT: a half shown or hidden apart from the "
                         "game's)" % (fo["refused_quads"], fo["refused_families"]))
         if fo["leftover"]:
+            shown = [("%d show their second triangle alone" % fo["leftover_shown"]) if fo["leftover_shown"] else "",
+                     ("%d show nothing (their second triangle culled or edge-on too)" % fo["leftover_nothing"])
+                     if fo["leftover_nothing"] else ""]
             text.append("%d quad-draw(s) the game drew while the kit's integer first triangle is back or edge-on (%d "
-                        "edge-on) show their second triangle alone" % (fo["leftover"], fo["leftover_edge"]))
+                        "edge-on): %s" % (fo["leftover"], fo["leftover_edge"], ", ".join(x for x in shown if x)))
         say.append("; ".join(text))
     if c["lacking"]["packets"]:                         # 12
         say.append("%d textured packet(s) in unidentified draws use %d page(s) no written prop wears (R7)"

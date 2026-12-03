@@ -549,7 +549,7 @@ def test_every_control_fails_on_the_faithful_look_cast(look):
             "G5g-grey.generated_as_blur", "G5g-dev.zeroed", "G5g-dev.sub_zeroed", "G5f.clut_down", "G5f.page_right",
             "G5f.codec", "G5f.frame_late", "G5f.frame_zero", "G5f-anim.span_short", "G5f-anim.span_undrawn",
             "G5f-anim.changes_plus_one",
-            "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all", "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
+            "G5f-anim.frozen_zeroed", "G5f-anim.frozen_all", "G5f-anim.draws_doubled", "G5c-b.flipped", "G5d-a.node_deleted", "G5d-a.identified_plus_one", "G5d-b.with_polys_plus_one",
             "G5d-c.plus_one"}
     assert {k for k, r in c.items() if r["verdict"] == "fails"} >= must, {k: c[k]["verdict"] for k in must}
 
@@ -868,19 +868,26 @@ def test_g5f_anim_fails_a_sidecar_whose_versions_frozen_or_changes_are_off(look)
 
 
 def _anim_blind(M, look) -> dict:
-    """G5f-anim with CLUT_A's sidecar entry (30 face-draws the gate sees, 9 frozen) moved by (face-draws, frozen):
-    the writer counting face-draws the gate's instrument is BLIND to (unfrozen, or frozen), a frozen count past every
-    blind one, under the gate's own, and fewer face-draws than the gate sees -> each verdict."""
+    """G5f-anim on CLUT_A's image (the sidecar's 30 face-draws, 9 frozen; the gate sees all 30, its NATIVE CEILING 30):
+    the gate's instrument BLIND to 10 of them (its own products lowered: 10 unfrozen, or 9 frozen among them), a
+    frozen count past every blind one, under the gate's own, fewer face-draws than the gate sees, and -- the R5c review
+    -- more face-draws than the ceiling (10 more, or every one counted twice) -> each verdict."""
     N, view, prod = look["N2"], look["W"], look["prod"]
     name = next(n for n, im in view.images.items() if im.binding == (TP4, CLUT_A))
 
-    def verdict(dfd, dfz):
+    def verdict(dfd, dfz, gate_fd=0, gate_fz=0, twice=False):
         lk = json.loads(json.dumps(view.look))
-        lk["images"][name]["face_draws"] += dfd
-        lk["images"][name]["frozen"] += dfz
-        return M.part_anim(N, replace(view, props=dict(view.props, look=lk)), prod)["verdict"]
-    return {"blind_unfrozen": verdict(10, 0), "blind_frozen": verdict(10, 10), "past_blind": verdict(10, 11),
-            "under_gate": verdict(0, -1), "fewer_draws": verdict(-10, 0)}
+        e = lk["images"][name]
+        e["face_draws"] += dfd
+        e["frozen"] += dfz
+        if twice:
+            e["face_draws"], e["frozen"] = 2 * e["face_draws"], 2 * e["frozen"]
+        pr = dict(prod, **{name: dict(prod[name], fd=prod[name]["fd"] + gate_fd,
+                                      frozen=prod[name]["frozen"] + gate_fz)})
+        return M.part_anim(N, replace(view, props=dict(view.props, look=lk)), pr)["verdict"]
+    return {"blind_unfrozen": verdict(0, 0, gate_fd=-10), "blind_frozen": verdict(0, 0, gate_fd=-10, gate_fz=-9),
+            "past_blind": verdict(0, 2, gate_fd=-10, gate_fz=-9), "under_gate": verdict(0, -1),
+            "fewer_draws": verdict(-10, 0), "over_ceiling": verdict(10, 0), "doubled": verdict(0, 0, twice=True)}
 
 
 def test_g5f_anim_the_blind_interval(look):
@@ -888,11 +895,20 @@ def test_g5f_anim_the_blind_interval(look):
     count past them, under the gate's own, or a population smaller than the gate's fails. The 1 pp share rule it
     replaced failed the first (9 / 40 against 9 / 30: 7.5 pp), as it failed Ark's writer at S4."""
     assert _anim_blind(GL, look) == {"blind_unfrozen": GL.PASS, "blind_frozen": GL.PASS, "past_blind": GL.FAIL,
-                                     "under_gate": GL.FAIL, "fewer_draws": GL.FAIL}
+                                     "under_gate": GL.FAIL, "fewer_draws": GL.FAIL, "over_ceiling": GL.FAIL,
+                                     "doubled": GL.FAIL}
     assert abs(9 / 40 - 9 / 30) > GL.FROZEN_TOL, "the share rule would have failed the blind writer"
     r = GL.blind_interval(30, 9, 40, 9)
     assert r["ok"] and r["blind"] == 10 and r["range"] == (8.6, 19.4)
     assert GL.blind_interval(30, 9, 30, 9)["range"] == (8.7, 9.3), "equal populations: the 1 pp share rule"
+    # the R5c review: the upper end is NATIVE -- the ceiling bounds the face-draws, and the blind ones by it
+    assert GL.blind_interval(30, 9, 40, 9, ceiling=40)["ok"] and not GL.blind_interval(30, 9, 41, 9, ceiling=40)["ok"]
+    assert GL.blind_interval(30, 9, 60, 18)["ok"], "without a ceiling a doubled count passed (the review's case)"
+    assert not GL.blind_interval(30, 9, 60, 18, ceiling=35)["ok"]
+    N, view = look["N2"], look["W"]
+    for name, im in view.images.items():
+        e = view.look["images"][name]
+        assert e["face_draws"] <= GL.fd_ceiling(N, im, e.get("span")), (name, "the faithful writer within it")
 
 
 def _frozen_ctl(N, view, prod, *, gate=None, side=None) -> dict:
@@ -1478,8 +1494,12 @@ MUTANTS = {
                                       '        for kinds, n in (N.g[mf]["route"].items() if mf in N.g else ()):'),
     "cb_div_unfiltered": ("        if not d <= C_B_DIV_MAX:", "        if False:"),
     # R5c S5: THE BLIND INTERVAL's two ends
-    "blind_zero": ("    blind = max(0, fd_side - fd_gate)\n", "    blind = 0\n"),
-    "blind_fd_unchecked": ("    ok_fd = fd_side >= fd_gate - slack\n", "    ok_fd = True\n"),
+    "blind_zero": ("    blind = max(0, (fd_side if ceiling is None else min(fd_side, ceiling)) - fd_gate)\n",
+                   "    blind = 0\n"),
+    "blind_fd_unchecked": ("    ok_fd = fd_side >= fd_gate - slack and (ceiling is None or fd_side <= ceiling)\n",
+                           "    ok_fd = fd_side <= ceiling\n"),
+    "ceiling_unchecked": ("    ok_fd = fd_side >= fd_gate - slack and (ceiling is None or fd_side <= ceiling)\n",
+                          "    ok_fd = fd_side >= fd_gate - slack\n"),
     # R5c S5's review: THE DRAWN-END RULE, G5d-b's --no-look check, the frozen controls' native n/a
     "drawn_end_unchecked": ("        ok = (covers and not undrawn and ", "        ok = (covers and "),
     "no_look_any_block": ('    if view.no_look_why:\n        return {"verdict": FAIL, "why": view.no_look_why}\n', ""),
@@ -1600,7 +1620,7 @@ def test_each_gate_mutant_turns_its_part_red(look, tmp_path, kind, monkeypatch):
     if kind == "colour_first_corner":
         assert _corner_colours(M, look) != [M.FAIL] * 4                  # a later corner's colour no longer read
         return
-    if kind in ("blind_zero", "blind_fd_unchecked"):
+    if kind in ("blind_zero", "blind_fd_unchecked", "ceiling_unchecked"):
         assert _anim_blind(M, look) != _anim_blind(GL, look)
         return
     if kind == "drawn_end_unchecked":
@@ -1929,3 +1949,182 @@ def test_the_look_run_rules_want_every_part_scored_and_every_control_failed(look
     p = dict(look["parts"], G5f={"verdict": GL.NA})
     ok, na, why = VG._look_run_checks([(999, {"parts": p, "controls": look["controls"]})], GL)
     assert na and any("G5f" in w for w in why)
+
+
+# ================================================================ the R5c review: the second triangle, one buffer, G5h's n/a
+def _second_tris(cap, path):
+    """Per written mesh of a cast: its non-fold LOOK quads' second triangles, by the gate's own reading -> {mesh: [(face,
+    primitive, the triangle's index in that primitive)]}, and the mesh's per-primitive triangle offsets."""
+    N = GL.Native(cap, path)
+    g, _b = _gltf_io.read_glb(path)
+    out = {}
+    for mi, mm in N.mm_of.items():
+        counts = [g["accessors"][p["indices"]]["count"] // 3 for p in g["meshes"][mi]["primitives"]]
+        starts = np.cumsum([0] + counts)
+        rows = []
+        for fid in range(len(mm.geom.faces)):
+            t2 = int(mm.rep2_tri[fid])
+            if mm.face_k[fid] == 4 and t2 >= 0 and fid not in mm.fold_face:
+                pi = int(np.searchsorted(starts, t2, side="right") - 1)
+                rows.append((fid, pi, t2 - int(starts[pi])))
+        out[mi] = rows
+    return out
+
+
+def _move_second(g, blob, picks, change):
+    """The second triangles ``picks`` ({mesh: [(face, primitive, triangle)]}) moved onto a copy of their primitive's
+    material changed by ``change(material)``, in a primitive of their own on the same vertex buffer."""
+    for mi, rows in picks.items():
+        prims = g["meshes"][mi]["primitives"]
+        by_p = {}
+        for _f, pi, t in rows:
+            by_p.setdefault(pi, []).append(t)
+        for pi, ts in sorted(by_p.items()):
+            p = prims[pi]
+            ix = GP.accessor(g, blob, p["indices"]).astype(np.int64).reshape(-1, 3)
+            keep = np.ones(len(ix), bool)
+            keep[ts] = False
+            m2 = copy.deepcopy(g["materials"][p["material"]])
+            change(m2)
+            g["materials"].append(m2)
+            p["indices"] = GP._add_accessor(g, blob, ix[keep].ravel(), 5125, "SCALAR")
+            prims.append(dict(copy.deepcopy(p), material=len(g["materials"]) - 1,
+                              indices=GP._add_accessor(g, blob, ix[~keep].ravel(), 5125, "SCALAR")))
+
+
+def _swap_blend(m):
+    m["name"] = m.get("name", "") + "_moved"
+    m["extras"]["ff9_blend"] = "ADD" if m["extras"].get("ff9_blend") != "ADD" else "OPA"
+
+
+def _grey(m):
+    m["name"] = m.get("name", "") + "_grey"
+    m["extras"] = {"ff9_placeholder": True}
+    (m.get("pbrMetallicRoughness") or {}).pop("baseColorTexture", None)
+
+
+def test_a_quads_second_triangle_is_held_to_its_first(fold, tmp_path):
+    """The R5c review: the look gates read a face's look off its FIRST triangle alone, so half of every quad could wear
+    another class, the grey placeholder or other uv with every part green. Now a quad's second triangle must sit on
+    the first's material (a fold quad's: its ``|fold`` twin, the same in all but name, sidedness and ``ff9_fold``) and
+    use c1 / c2 copies carrying the first's TEXCOORD_0 / COLOR_0 -- else the face is ``split``, scored like a face with
+    no look material: its look parts and G5g-grey (a) fail."""
+    cap, path, q = fold
+    base = GL.run(cap, path, mode="look")["parts"]
+    picks = _second_tris(cap, path)
+    assert sum(len(v) for v in picks.values()) >= 4, "the ring's look quads"
+
+    def judged(fn, name):
+        p = _fold_glb(path, tmp_path / f"{name}.glb", fn)
+        N = GL.Native(cap, p)
+        v = GL.read_view(N, p, p.with_name(p.stem + ".view.json"))
+        return v, GL.judge(N, v, GL.products(N, v))
+    for name, change in (("class", _swap_blend), ("grey", _grey)):
+        v, parts = judged(lambda g, b, c=change: _move_second(g, b, picks, c), name)
+        split = [mf for mf, wf in v.faces.items() if wf.kind == "split"]
+        assert len(split) == sum(len(r) for r in picks.values()), (name, len(split))
+        failed = {k for k, r in parts.items() if r["verdict"] == GL.FAIL}
+        assert {"G5g-grey", "G5g-class", "G5g-bind"} <= failed, (name, failed)
+    assert base["G5g-class"]["verdict"] == base["G5g-bind"]["verdict"] == GL.PASS
+    assert base["G5g-grey"]["verdict"] != GL.FAIL, "the faithful cast: n/a (no grey face to judge)"
+    # the fold twin made R5b's grey placeholder: the bowtie is split (its twin no longer its material's)
+
+    def twin_grey(g, b):
+        for m in g["materials"]:
+            if (m.get("extras") or {}).get("ff9_fold"):
+                _grey(m)
+    v, _parts = judged(twin_grey, "twin")
+    assert [mf for mf, wf in v.faces.items() if wf.kind == "split"] == [(mf[0], q) for mf in v.faces if mf[1] == q][:1]
+
+    # the second triangle's c1 on a NEW copy at the same position with other TEXCOORD_0: split
+    def recorner(g, b):
+        mi, rows = next((mi, r) for mi, r in picks.items() if r)
+        fid, pi, t = rows[0]
+        N = GL.Native(cap, path)
+        c1 = int(N.mm_of[mi].corner_vertex2[fid, 0])
+        prims = g["meshes"][mi]["primitives"]
+        a0 = prims[0]["attributes"]
+        new = {}
+        for name, acc in a0.items():
+            arr = GP.accessor(g, b, acc)
+            row = arr[c1].copy()
+            if name == "TEXCOORD_0":
+                row[0] += 0.25
+            arr = np.vstack([arr, row[None]])
+            comp = g["accessors"][acc]["componentType"]
+            new[name] = GP._add_accessor(g, b, arr if comp == 5126 else arr.astype(np.int64), comp,
+                                         g["accessors"][acc]["type"])
+        tg = [{"POSITION": GP._add_accessor(g, b, np.vstack([GP.accessor(g, b, t0["POSITION"]), np.zeros((1, 3))]),
+                                            5126, "VEC3")} for t0 in prims[0].get("targets", ())]
+        n_new = len(GP.accessor(g, b, a0["POSITION"]))
+        for p in prims:
+            p["attributes"] = dict(new)
+            if tg:
+                p["targets"] = copy.deepcopy(tg)
+        p = prims[pi]
+        ix = GP.accessor(g, b, p["indices"]).astype(np.int64).reshape(-1, 3)
+        ix[t][ix[t] == c1] = n_new
+        p["indices"] = GP._add_accessor(g, b, ix.ravel(), 5125, "SCALAR")
+    v, parts = judged(recorner, "corner")
+    assert len([mf for mf, wf in v.faces.items() if wf.kind == "split"]) == 1
+    assert parts["G5g-grey"]["verdict"] == GL.FAIL
+
+
+def test_one_vertex_buffer_means_every_attribute(fold, tmp_path):
+    """The R5c review: G5c-map's ONE VERTEX BUFFER compared POSITION and the targets alone, while the look gates read
+    TEXCOORD_0 / COLOR_0 off primitive 0 for every face -- a primitive with its own was judged on values no viewer shows
+    it with. Every attribute is held to primitive 0's accessor now (``primitives_not_one_vertex_buffer``)."""
+    cap, path, _q = fold
+
+    def own_uv(g, b):
+        for m in g["meshes"]:
+            prims = m["primitives"]
+            if len(prims) > 1 and "TEXCOORD_0" in prims[1]["attributes"]:
+                uv = GP.accessor(g, b, prims[1]["attributes"]["TEXCOORD_0"]) + 0.25
+                prims[1]["attributes"] = dict(prims[1]["attributes"],
+                                              TEXCOORD_0=GP._add_accessor(g, b, uv, 5126, "VEC2"))
+                return
+        raise AssertionError("no mesh with two primitives")
+    p = _fold_glb(path, tmp_path / "own_uv.glb", own_uv)
+    g, b = _gltf_io.read_glb(p)
+    assert not all(GP.PropMesh(g, b, i).shared for i in range(len(g["meshes"])) if "primitives" in g["meshes"][i])
+    r = GP.gate_cast(cap, p, None, controls=False)
+    assert r["map"]["by_kind"].get("primitives_not_one_vertex_buffer", 0) >= 1 and not r["verdict"]["map"]
+    assert GP.gate_cast(cap, path, None, controls=False)["verdict"]["map"], "the faithful cast holds it"
+
+
+def test_g5h_is_n_a_only_where_the_gate_itself_finds_nothing_to_fold(tmp_path):
+    """The R5c review: G5h's population was the WRITER's fold quads, so a writer that dropped the fold left G5h n/a
+    (S8's ef261 cast passed every part). Its n/a is NATIVE now: THE FOLD WORLD written with the fold off has quad-keys
+    the gate itself sees split (shown by the second triangle alone; drawn whole with the second back) -- G5h FAILS
+    there; the same world folded passes; a cast with nothing to fold stays n/a (``test_g5h_is_n_a_without_a_fold``)."""
+    w, _q = TL._fold_world(FOLD_ROWS)
+    cap = w.cap()
+    _c, pl, trs, frames = TL._plan_args(cap)
+    lp = TL.L.plan(cap, pl, trs, frames, effect=211, fold=False)
+    keys = CAM.camera_track(cap.camera)[0]
+    g, blob = GLB.cast_document(keys, effect=211, props=functools.partial(
+        P.attach, pl=pl, trs=trs, key_frames=frames, look=lp.look()))
+    path = GLB.write(g, blob, tmp_path / "nofold.glb")
+    path.with_name("nofold.view.json").write_text(json.dumps({"props": P.manifest_block(pl, trs, g, look=lp)}),
+                                                  encoding="utf-8")
+    N = GL.Native(cap, path)
+    assert not N.fold_recs
+    h = GL.part_fold(N)
+    assert h["verdict"] == GL.FAIL and h["native"]["n"] > 0 and h["native"]["split"] and h["native"]["drawn_back"], h
+    cap2, path2, _q2 = _fold_cast(tmp_path, name="folded")
+    h2 = GL.part_fold(GL.Native(cap2, path2))
+    assert h2["verdict"] == GL.PASS and h2["native"]["n"] == 0, h2["native"]
+
+
+def test_the_gates_own_cast_writes_no_fold_and_leaves_g5h_n_a(tmp_path):
+    """THE GATE'S OWN CAST is built on the grey cast's mesh, which carries no fold: on a world the gate natively sees
+    split, G5h leaves it n/a (it judges a WRITER's fold) while the same mesh read as a written cast FAILS."""
+    w, _q = TL._fold_world(FOLD_ROWS)
+    cap = w.cap()
+    _pl, grey_glb, grey_side = _written(cap, tmp_path, "grey")
+    N = GL.Native(cap, grey_glb)
+    grey = GL.read_view(N, grey_glb, grey_side)
+    assert GL.part_fold(N, grey)["verdict"] == GL.FAIL and GL.fold_native(N)["n"] > 0
+    S = GL.standin(N, grey)
+    assert S.source == "standin" and GL.part_fold(N, S)["verdict"] == GL.NA

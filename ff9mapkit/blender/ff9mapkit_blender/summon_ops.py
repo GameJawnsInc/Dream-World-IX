@@ -218,6 +218,14 @@ def apply_look(plan: dict, new_images, new_materials, new_objects) -> dict:
             for name in targets:
                 _key_fade(bpy.data.objects[name], castplan.fade_keys(runs))
                 got["faded"] += 1
+        # THE DEPSGRAPH TAG (R5c review): an ID property set by item access tags nothing, and keyframe_insert on an
+        # object the glTF import already animated adds no relation either -- so the VIEW LAYER's evaluated copies
+        # (what the viewport draws, Material Preview and Rendered) never received ff9_fade and every look material
+        # read it as 0: black opaque props, invisible additive ones. F12 builds a fresh depsgraph and hid it. Tag
+        # every object holding the property, after its last write
+        for o in new_objects:
+            if castplan.FADE_PROPERTY in o.keys():
+                o.update_tag()
     return got
 
 

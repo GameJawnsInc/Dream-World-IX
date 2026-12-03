@@ -89,9 +89,12 @@ G5f-anim    per image: changes and versions over the declared span inside the un
             covers the gate's exact span, each of its ends past the gate's on a key whose row draws the page (THE
             DRAWN-END RULE, :func:`undrawn_ends`; R5c S5's review), and the frozen count in THE BLIND INTERVAL
             (:func:`blind_interval`: at least the gate's face-draws, frozen between the gate's and the gate's plus the
-            face-draws it cannot see, 1% slack -- the 1 pp share rule where the populations are equal; R5c S5).
-            Controls: span cut short; span stretched to a key that draws no packet of the page; changes + 1; frozen
-            zeroed; every face-draw frozen (the frozen ones n/a natively: the gate's own count within the slack).
+            face-draws it cannot see, 1% slack -- the 1 pp share rule where the populations are equal; R5c S5), the
+            sidecar's face-draws at most THE NATIVE CEILING (:func:`fd_ceiling`, the R5c review: the shown node-keys
+            whose row draws the page, times their wearing faces). Controls: span cut short; span stretched to a key
+            that draws no packet of the page; changes + 1; frozen zeroed; every face-draw frozen (the frozen ones n/a
+            natively: the gate's own count within the slack); face-draws and frozen doubled (n/a natively where no
+            ceiling is under twice the gate's own face-draws).
 G5c-b       per shown node-key, faces whose FIRST written triangle (the one the plugin culls on) is on a
             single-sided primitive and shown BACK by the written winding, in view, informative, not divergent
             (``C_B_DIV_MAX``: the gate's own filter, its basis beside it -- a FLIP is front to the game's integer
@@ -119,9 +122,12 @@ G5h         [S9] THE FOLD WEIGHT LAW as the viewer shows it, per fold quad (gate
             (doubleSided, or its written winding front): 100% of the INFORMATIVE quad-keys (``|cross| >=
             INFORMATIVE`` on either integer triangle, every corner in front of the eye), SLIVERS (both triangles at
             most ``FLIP_HEIGHT_MAX`` px tall) set apart and reported. The look's instrument leaves out a fold quad a
-            viewer shows by its second triangle alone (THE ALIAS RULE: its first single-sided and back). n/a without a fold quad (ef211, ef429: none to
-            fold, [F]). Controls: the weights read one key late; inverted; every fold triangle single-sided (where a
-            drawn quad's second triangle is back) -- each n/a NATIVELY where it moves no scored quad-key.
+            viewer shows by its second triangle alone (THE ALIAS RULE: its first single-sided and back). Its n/a is
+            NATIVE (the R5c review, :func:`fold_native`): with no fold quad written it is n/a only where the gate itself
+            finds no quad-key a culling viewer splits from the game (ef211, ef429: none to fold, [F]) -- a writer that
+            drops the fold elsewhere FAILS. Controls: the weights read one key late; inverted; every fold triangle
+            single-sided (where a drawn quad's second triangle is back) -- each n/a NATIVELY where it moves no scored
+            quad-key.
 
 THE GATE'S OWN CAST (:func:`standin`): the look the gate itself would accept -- every face its gate-modal values,
 its stored colour, its images decoded at the first gate-exact key -- built WITHOUT any export. On it every part
@@ -268,6 +274,7 @@ CONTROLS = {
     "G5f.clut_down": "G5f", "G5f.page_right": "G5f", "G5f.codec": "G5f", "G5f.frame_late": "G5f",
     "G5f.frame_zero": "G5f", "G5f-anim.span_short": "G5f-anim", "G5f-anim.span_undrawn": "G5f-anim",
     "G5f-anim.changes_plus_one": "G5f-anim", "G5f-anim.frozen_zeroed": "G5f-anim", "G5f-anim.frozen_all": "G5f-anim",
+    "G5f-anim.draws_doubled": "G5f-anim",
     "G5c-b.flipped": "G5c-b", "G5d-a.node_deleted": "G5d-a", "G5d-a.identified_plus_one": "G5d-a",
     "G5d-b.with_polys_plus_one": "G5d-b", "G5d-b.with_packets": "G5d-b", "G5d-c.plus_one": "G5d-c",
     "G5h.weights_late": "G5h", "G5h.inverted": "G5h", "G5h.single_sided": "G5h",
@@ -284,7 +291,7 @@ PASS, FAIL, NA, CI = "pass", "FAIL", "n/a", "ci_only"
 HOLDS = "holds"
 WHITE = (255, 255, 255)
 BLENDS = ("OPA", "ADD", "SUB")
-GREY_KINDS = ("unbound", "15bpp", "placeholder", "missing")
+GREY_KINDS = ("unbound", "15bpp", "placeholder", "missing", "split")
 LOOK_KINDS = ("vram", "none")
 
 
@@ -546,6 +553,8 @@ class Native:
                 self.nk.append((s.n.index, i))
                 mi = s.n.mesh
                 for k, fk in s.f.items():
+                    if k == 4:                               # [S9] G5h's NATIVE fold evidence, A-like (the review)
+                        self.stat["fold_native_split"] += int(fk["fold"].sum())
                     ix = pk.k.get(k)
                     if ix is None or not len(ix.ids):
                         continue
@@ -561,6 +570,8 @@ class Native:
                     sall = defaultdict(list)
                     for a, b in zip(fa.tolist(), ix.ids[pa].tolist()):
                         sall[int(okz[a])].append(b)
+                    if k == 4:                               # ... B-like: see _native_b
+                        self.stat["fold_native_drawn_back"] += self._native_b(s, fk, ipts, sall)
                     for a, ps in sall.items():
                         explained.update(ps)
                         mf, front = (mi, int(fids[a])), bool(s.face_front[fids[a]])
@@ -625,6 +636,27 @@ class Native:
         self.seconds = round(time.time() - t0, 1)
 
     # -------------------------------------------------- [S9] G5h: THE FOLD WEIGHT LAW as the gate sees it
+    @staticmethod
+    def _native_b(s, fk, ipts, sall) -> int:
+        """G5h's NATIVE fold evidence, its B half (the R5c review: G5h's population was the WRITER's fold quads alone, so
+        a writer that folded nothing left it n/a): at one shot, the culled quads NOT written as folds, every corner in
+        front of the eye, gate-exact on a row packet, whose integer second triangle is BACK by >= INFORMATIVE on a
+        single-sided primitive -- a half the game drew that a viewer culls. The gate reads no claim, so a co-located
+        face's packet counts too: this half OVER-counts (measured beside the written folds: ef227 144, ef261 25, Ark
+        4,436 quad-keys), which only ever turns an n/a into a FAIL -- it decides G5h's n/a and nothing else. The A half
+        is the shot's fold split (``fk["fold"]``: a culled quad shown by its second triangle alone, the plugin deciding
+        it on the first)."""
+        if not sall:
+            return 0
+        mm = s.mm
+        fids = fk["fids"]
+        at = np.array(sorted(sall), np.int64)
+        c2 = GP._xcross(ipts[at], 1, 3, 2)
+        t2 = mm.rep2_tri[fids[at]]
+        ds2 = np.where(t2 >= 0, mm.mesh.double_sided[np.maximum(t2, 0)], False)
+        hit = ~fk["nc"][at] & ~fk["folded"][at] & (c2 <= -GP.INFORMATIVE) & ~ds2
+        return int(hit.sum())
+
     def _fold_records(self, s, nki: int, i: int, pk, cover: dict) -> None:
         """G5h's quad-keys of one shot: per fold quad of the node's mesh (gate_props' FOLD READING: the face, its target,
         its fold triangle), the gate's OWN integer-GTE corners of the quad -- its ORIGINAL c3, the pool vertex (the
@@ -928,8 +960,11 @@ _NOPK = Pk(0, 0, False, False, False, False, 0, 0, -1, "none", (), ())
 # ================================================================ the WRITTEN side: a look view
 @dataclass(frozen=True)
 class WFace:
-    """One written face's look, read off its first triangle's material and its corners' written copies."""
-    kind: str                                  # vram | none | unbound | 15bpp | placeholder | missing
+    """One written face's look, read off its first triangle's material and its corners' written copies -- a quad's
+    SECOND triangle held to it (the R5c review): the same material (a fold quad's: its ``|fold`` twin, the same in all
+    but its name, sidedness and ``ff9_fold``), and c1 / c2 as it uses them carrying the first triangle's TEXCOORD_0 and
+    COLOR_0 -- else the face is ``split`` (no one look a viewer shows: scored like a face with no look material)."""
+    kind: str                                  # vram | none | unbound | 15bpp | placeholder | missing | split
     binding: object = None                     # (tpage & 0x19F, clut) for vram, "none" for none
     image: str | None = None
     uvf: tuple | None = None                # per corner (s, t), TEXCOORD_0
@@ -1067,6 +1102,23 @@ def read_view(N: Native, glb_path, sidecar_path=None, no_look_sidecar=None) -> V
             out["binding"] = "none"
         return out
 
+    def same_look(m1, m2) -> bool:
+        """A quad's second triangle's material ``m2`` against its first's ``m1``: the same, or ``m1``'s fold twin."""
+        if m1 == m2:
+            return True
+        if m1 is None or m2 is None or not (0 <= m1 < len(mats) and 0 <= m2 < len(mats)):
+            return False
+        a, b = mats[m1], mats[m2]
+        ea, eb = dict(a.get("extras") or {}), dict(b.get("extras") or {})
+        if eb.pop("ff9_fold", None) != 1:
+            return False
+        drop = ("name", "doubleSided", "extras")
+        return ea == eb and {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items()
+                                                                              if k not in drop}
+
+    def same_values(arr, a, b) -> bool:
+        return arr is None or bool(np.allclose(arr[a], arr[b], rtol=0.0, atol=1e-6))
+
     looks = {}
     faces = {}
     for mi, mm in sorted(N.mm_of.items()):
@@ -1082,6 +1134,14 @@ def read_view(N: Native, glb_path, sidecar_path=None, no_look_sidecar=None) -> V
             lk = looks[mat]
             cv = mm.corner_vertex[fid, :mm.face_k[fid]] if mm.corner_vertex is not None else None
             ok = cv is not None and (cv >= 0).all()
+            # the R5c review: a quad's SECOND triangle -- its material and its c1 / c2 copies -- held to the first
+            t2 = int(mm.rep2_tri[fid]) if mm.rep2_tri is not None and mm.face_k[fid] == 4 else -1
+            if t2 >= 0 and t >= 0:
+                c2v = mm.corner_vertex2[fid] if mm.corner_vertex2 is not None else None
+                if not same_look(mat, int(mesh.tri_material[t2])) or (
+                        ok and c2v is not None and (c2v >= 0).all()
+                        and not all(same_values(arr, c2v[j], cv[j + 1]) for arr in (uvs, cols) for j in (0, 1))):
+                    lk = {"kind": "split"}
             uvf = tuple(tuple(float(x) for x in uvs[v]) for v in cv) if ok and uvs is not None else None
             col = tuple(tuple(float(x) for x in cols[v]) + ((255.0,) if cols.shape[1] == 3 else ())
                         for v in cv) if ok and cols is not None else None
@@ -1741,17 +1801,37 @@ def fold_score(N: Native, *, weight: str = "w", invert: bool = False, single_sid
             "off": off}
 
 
+def fold_native(N: Native) -> dict:
+    """G5h's NATIVE fold evidence (the R5c review): quad-keys where a viewer that culls each triangle splits a culled
+    quad from the game -- A-like, shown by its second triangle alone (the fold split), and B-like, drawn whole by the
+    game with its second triangle back on a single-sided primitive (:meth:`Native._native_b`) -- over the quads NOT
+    written as folds. Read off the gate's own pass, never the writer's fold quads."""
+    a, b = N.stat["fold_native_split"], N.stat["fold_native_drawn_back"]
+    return {"split": a, "drawn_back": b, "n": a + b}
+
+
 def part_fold(N: Native, view=None) -> dict:
-    """[S9] G5h: THE FOLD WEIGHT LAW against the packets, 100% of the scored quad-keys; n/a where the written cast holds
-    no fold quad the gate reads (never a pass: ef211 and ef429 have none to fold, [F])."""
+    """[S9] G5h: THE FOLD WEIGHT LAW against the packets, 100% of the scored quad-keys. Its n/a is NATIVE (the R5c
+    review): with no fold quad written, G5h is n/a only where the gate finds no native fold evidence (:func:`fold_native`:
+    ef211 and ef429, none to fold [F]) -- a writer that drops the fold where the game splits culled quads FAILS (S8's
+    ef261 cast: 75 split quad-keys, 90 halves culled). Never a pass on an empty population."""
     r = fold_score(N)
-    return dict(r, verdict=_verdict(r["n"], r["hit"] == r["n"]), bar=1.0)
+    nat = fold_native(N)
+    if not N.fold_recs and nat["n"] and getattr(view, "source", None) == "standin":
+        # THE GATE'S OWN CAST is built on the grey cast's mesh, which carries no fold: G5h judges a WRITER's fold
+        return dict(r, verdict=NA, bar=1.0, native=nat, why="THE GATE'S OWN CAST writes no fold (the grey mesh)")
+    if not N.fold_recs and nat["n"]:
+        return dict(r, verdict=FAIL, bar=1.0, native=nat,
+                    why=f"no fold quad written, while the gate finds {nat['n']} quad-key(s) a culling viewer splits from "
+                        f"the game ({nat['split']} shown by the second triangle alone, {nat['drawn_back']} drawn whole "
+                        f"with the second triangle back)")
+    return dict(r, verdict=_verdict(r["n"], r["hit"] == r["n"]), bar=1.0, native=nat)
 
 
 def part_grey(N, view) -> dict:
     # (a) faces written unbound (or carrying no look at all: R5b's placeholder) with ANY gate-exact face-draw -- the
     # gate-exact test, no candidacy (the design's "any gate-exact face-draw"), an alias no sighting
-    unb = [mf for mf, wf in view.faces.items() if wf.kind in ("unbound", "placeholder", "missing")]
+    unb = [mf for mf, wf in view.faces.items() if wf.kind in ("unbound", "placeholder", "missing", "split")]
     seen = N.exact_faces(view)
     drawn = sum(1 for mf in unb if seen.get(mf, 0))
     a_ok = not unb or drawn <= GREY_A_MAX * len(unb)
@@ -1963,19 +2043,44 @@ def part_g5f(N: Native, view: View, prod: dict | None) -> dict:
             "judged": len(judged), "na": len(per) - len(judged)}
 
 
-def blind_interval(fd_gate: int, frozen_gate: int, fd_side: int, frozen_side: int) -> dict:
+def blind_interval(fd_gate: int, frozen_gate: int, fd_side: int, frozen_side: int,
+                   ceiling: int | None = None) -> dict:
     """G5f-anim's frozen count, THE BLIND INTERVAL (R5c S5): the gate's instrument is BLIND to face-draws the writer
     sees exactly (the re-quantised written pose; S5's probe on Ark 0019_3d00: 8,398 of the writer's 32,618 sightings,
     every one unfrozen, while the frozen ones agree 12,000 / 11,991 -- the 1 pp share rule read 36.8% against 49.5%
     and failed a writer that was right). So the sidecar must count at least the gate's face-draws, and its frozen
     count must lie between the gate's and the gate's plus every face-draw the gate cannot see -- each end widened by
-    FROZEN_TOL of the larger population. Where the two populations are equal this is the 1 pp share rule."""
+    FROZEN_TOL of the larger population. Where the two populations are equal this is the 1 pp share rule. Its upper
+    end is NATIVE (the R5c review: it grew with the writer's own count, so a writer counting each face-draw twice, or
+    inflating its count to claim frozen texels the gate never sees, passed): ``ceiling`` (:func:`fd_ceiling`) bounds the
+    sidecar's face-draws, and the blind face-draws are at most ``ceiling`` less the gate's."""
     slack = FROZEN_TOL * max(fd_gate, fd_side)
-    blind = max(0, fd_side - fd_gate)
+    blind = max(0, (fd_side if ceiling is None else min(fd_side, ceiling)) - fd_gate)
     lo, hi = frozen_gate - slack, frozen_gate + blind + slack
-    ok_fd = fd_side >= fd_gate - slack
+    ok_fd = fd_side >= fd_gate - slack and (ceiling is None or fd_side <= ceiling)
     return {"ok": bool(ok_fd and lo <= frozen_side <= hi), "fd": (fd_side, fd_gate), "frozen": (frozen_side,
-            frozen_gate), "blind": blind, "range": (round(lo, 2), round(hi, 2)), "fd_ok": ok_fd}
+            frozen_gate), "blind": blind, "range": (round(lo, 2), round(hi, 2)), "fd_ok": ok_fd, "ceiling": ceiling}
+
+
+def fd_ceiling(N: Native, im: Img, span=None) -> int:
+    """THE BLIND INTERVAL's native ceiling (the R5c review): every face-draw the game COULD have drawn an image's binding
+    on at a wearing face -- each shown node-key (the gate's own, ``Native.nk``) inside ``span`` (all keys without one)
+    whose row draws a textured packet of the binding, times the wearing faces on that node's mesh. One face-draw per
+    face per draw: a sidecar counting more counts some twice (measured: the faithful writer within it on ef211 5 / 5
+    and Ark 26 / 26 images, several equal; the doubled count over it on 31 of 32)."""
+    per_mesh = Counter(mf[0] for mf in im.wearing)
+    if not per_mesh:
+        return 0
+    mesh_of = N.__dict__.setdefault("_mesh_of_node", {n.index: n.mesh for n in N.pw.nodes})
+    lo, hi = (span[0], span[1]) if (isinstance(span, list) and len(span) == 2
+                                     and all(isinstance(x, int) and not isinstance(x, bool) for x in span)) \
+        else (-math.inf, math.inf)
+    total = 0
+    for ni, i in N.nk:
+        w = per_mesh.get(mesh_of.get(ni))
+        if w and lo <= N.frames[i] <= hi and im.binding in bindings_drawn(N, i):
+            total += w
+    return total
 
 
 def bindings_drawn(N: Native, i: int) -> frozenset:
@@ -2058,6 +2163,8 @@ def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
             e["frozen"] = 0
         elif mutate == "frozen_all" and isinstance(e.get("face_draws"), int):
             e["frozen"] = e["face_draws"]
+        elif mutate == "draws_doubled" and isinstance(e.get("face_draws"), int) and isinstance(e.get("frozen"), int):
+            e["face_draws"], e["frozen"] = 2 * e["face_draws"], 2 * e["frozen"]     # each face-draw counted twice
         sp = e.get("span")
         covers = (a["gate_span"] is None or isinstance(sp, list) and len(sp) == 2
                   and sp[0] <= a["gate_span"][0] and sp[1] >= a["gate_span"][1])
@@ -2066,7 +2173,8 @@ def part_anim(N: Native, view: View, prod: dict | None, *, mutate=None) -> dict:
             and fz_s <= fd_s
         fr_gate = a["frozen"] / a["fd"] if a["fd"] else 0.0
         fr_side = (fz_s / fd_s if fd_s else 0.0) if counts_ok else None
-        frozen = blind_interval(a["fd"], a["frozen"], fd_s, fz_s) if counts_ok else {"ok": False}
+        frozen = (blind_interval(a["fd"], a["frozen"], fd_s, fz_s, ceiling=fd_ceiling(N, im, sp)) if counts_ok
+                  else {"ok": False})
         undrawn = undrawn_ends(N, im, sp, a["gate_span"])          # THE DRAWN-END RULE
         ok = (covers and not undrawn and e.get("changes") == a["changes"] and e.get("versions") == a["versions"]
               and frozen["ok"])
@@ -2245,11 +2353,15 @@ def controls(N: Native, view: View, prod: dict | None) -> dict:
         if q is not None:
             gp.append((q["fd"], q["frozen"], FROZEN_TOL * max(q["fd"], fd_s if isinstance(fd_s, int) else 0)))
     ends = [(im, (ents.get(n) or {}).get("span")) for n, im in view.images.items() if isinstance(ents.get(n), dict)]
+    # draws_doubled: n/a natively where no image's native ceiling is under twice the gate's own face-draws
     moves = {"frozen_zeroed": any(fz > slack for _fd, fz, slack in gp),
              "frozen_all": any(fd - fz > slack for fd, fz, slack in gp),
+             "draws_doubled": any((q := (prod or {}).get(n)) is not None and q["fd"] and fd_ceiling(
+                 N, im, (ents.get(n) or {}).get("span") if isinstance(ents.get(n), dict) else None) < 2 * q["fd"]
+                 for n, im in view.images.items()),
              "span_undrawn": any(isinstance(sp, list) and len(sp) == 2 and undrawn_after(N, im, sp[1]) is not None
                                  for im, sp in ends)}
-    for name in ("span_short", "span_undrawn", "changes_plus_one", "frozen_zeroed", "frozen_all"):
+    for name in ("span_short", "span_undrawn", "changes_plus_one", "frozen_zeroed", "frozen_all", "draws_doubled"):
         r = part_anim(N, view, prod, mutate=name) if view.images and moves.get(name, True) else {"verdict": NA}
         out["G5f-anim." + name] = {"verdict": _ctl(r["verdict"])}
     # ---- G5c-b: every primitive's doubleSided flipped
