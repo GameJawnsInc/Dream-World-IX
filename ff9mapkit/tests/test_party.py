@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from ff9mapkit import csvlegend
 from ff9mapkit.build import FieldProject, build_mod, validate, BuildError, _field_load_inject
 from ff9mapkit.config import ModLayout
 from ff9mapkit.content import party
@@ -310,9 +311,15 @@ def test_full_build_custom_ability(tmp_path):
         raise
     layout = ModLayout(out)
     # the NEW Actions.csv row 192 (cloned from Fire, retuned Thunder / power 55 / mp 18)
-    arow = next(l for l in layout.actions_csv.read_text(encoding="cp1252").splitlines() if l.startswith("Voltflare;192;"))
+    actions = layout.actions_csv.read_text(encoding="cp1252").splitlines()
+    arow = next(l for l in actions if l.startswith("Voltflare;192;"))
     parts = arow.split(";")
-    assert parts[11] == "55" and parts[16] == "18" and parts[12] == "4"    # power / mp / Thunder element
+    assert parts[11] == "55" and parts[16] == "18"                         # power / mp
+    # Thunder, in whichever shape the install's own Actions.csv writes an element cell: the mask 4 before Memoria
+    # v2026.11.09, the list "Thunder(2)" from it on (#! UseElementList). The kit writes the shape it read.
+    as_written = csvlegend.options_of(l for l in actions if l.strip().startswith("#!"))
+    assert csvlegend.decode_elements(parts[12], as_written) == 4, parts[12]
+    assert parts[12] == csvlegend.encode_elements(4, as_written)
     # a per-lang aa_name.mes overlay names just ability 192
     assert layout.ability_name_mes("us").read_text(encoding="cp1252") == "[TXID=192]Voltflare[ENDN]"
     # the command ListEntry ends with the RAW id 192; the learn file learns it as AA:192 (the opposite form)

@@ -208,7 +208,7 @@ def test_emit_item_data_writes_deltas(tmp_path):
     assert layout.weapons_csv.exists() and layout.items_csv.exists()
     assert not layout.armors_csv.exists()                 # no [[armor]] -> not written
     # read the emitted delta by its own legend (the real Weapons.csv has Power at col 6, not a fixed index)
-    _h, cols, _idc, rows = ID.read_base_csv(layout.weapons_csv.read_text(encoding="cp1252"))
+    _h, cols, _idc, rows = ID.read_base_csv(layout.weapons_csv.read_text(encoding="cp1252"), "Weapons.csv")
     wrow = next(iter(rows.values())).split(";")
     assert wrow[cols["Power"]] == "99"                    # Power column patched
 
@@ -375,10 +375,10 @@ def test_emit_equip_bonus_writes_stats_and_repoint(tmp_path):
     assert not [w for w in warns if "skipped" in w]
     assert layout.stats_csv.exists() and layout.items_csv.exists()   # both channels written
     # the minted Stats row carries the edit
-    _h, scols, _i, srows = ID.read_base_csv(layout.stats_csv.read_text(encoding="cp1252"))
+    _h, scols, _i, srows = ID.read_base_csv(layout.stats_csv.read_text(encoding="cp1252"), "Stats.csv")
     assert any(r.split(";")[scols["Strength"]] == "5" for r in srows.values())
     # Mage Masher's Items.csv BonusId was repointed off the shared Empty 0
-    _h2, icols, _i2, irows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"))
+    _h2, icols, _i2, irows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"), "Items.csv")
     mm_row = irows[MM].split(";")
     assert mm_row[icols["BonusId"]] != "0"
 
@@ -523,9 +523,13 @@ def test_emit_item_data_equippable_by_install(tmp_path):
     layout = ModLayout(tmp_path / "mod")
     warns = _emit_item_data([P()], layout)
     assert not [w for w in warns if "skipped" in w]
-    _h, cols, _idc, rows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"))
+    # the table's NAME goes with the text, as every kit caller passes it: a Memoria v2026.11.09 Items.csv lists
+    # UseCondition in its legend with no cell behind it, and only the named table knows to skip it. Without the
+    # name every character column reads one cell to the right (this test did, and failed on the moved install).
+    _h, cols, _idc, rows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"), "Items.csv")
     row = rows[MM].split(";")
     assert row[cols["Vivi"]] == "1" and row[cols["Garnet"]] == "1" and row[cols["Zidane"]] == "0"
+    assert [row[cols[n]] for n in ("Steiner", "Freya", "Quina", "Eiko", "Amarant", "Beatrix")] == ["0"] * 6
 
 
 # ==== [[item]] teaches -- the abilities a piece of gear teaches (Items.csv AbilityIds) =====================
@@ -606,7 +610,7 @@ def test_emit_item_data_teaches_by_name_install(tmp_path):
     layout = ModLayout(tmp_path / "mod")
     warns = _emit_item_data([P()], layout)
     assert not [w for w in warns if "skipped" in w]
-    _h, cols, _idc, rows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"))
+    _h, cols, _idc, rows = ID.read_base_csv(layout.items_csv.read_text(encoding="cp1252"), "Items.csv")
     assert rows[DAGGER].split(";")[cols["AbilityIds"]] == "AA:104"   # Soul Blade = action 104
 
 
@@ -736,7 +740,7 @@ def test_emit_item_effect_writes_delta(tmp_path):
     warns, _mints = _emit_item_data([P()], layout)
     assert not [w for w in warns if "skipped" in w]
     assert layout.item_effects_csv.exists()
-    _h, cols, _idc, rows = ID.read_base_csv(layout.item_effects_csv.read_text(encoding="cp1252"))
+    _h, cols, _idc, rows = ID.read_base_csv(layout.item_effects_csv.read_text(encoding="cp1252"), "ItemEffects.csv")
     assert any(r.split(";")[cols["Power"]] == "777" for r in rows.values())
 
 
