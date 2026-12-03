@@ -1336,8 +1336,9 @@ F9 state.
 
 ### ★ Memoria v2026.11.09 — three more rows read in-game (built 2026-12-03, NOT seen in the game)
 
-**Status: built and tested offline. No one has looked at these rows in the game. An in-game check is
-owed to the owner (the steps are at the end of this section).**
+**Status: built, tested offline, and deployed to bench 30801 (2026-12-03, on the owner's go). No one has
+looked at these rows in the game. An in-game check is owed to the owner (the steps are at the end of this
+section).**
 
 The engine base moved to Memoria v2026.11.09 (commit `c716e1fa`) on 2026-12-02
 (`studies/memoria-rebase/PLAN.md`). That release gave scripts reads that the previous base did not have,
@@ -1404,7 +1405,24 @@ five lines: Gil (slot 0) and Key items (slot 1) as confirmed, then Battles (2), 
 Category kills (4). The label says "Category kills" because the number is the sum of the 8 category
 counts, not a kill total. 34 of the 49 rows now carry a live value; 15 keep a reason. The checked-in
 bench `bench/journal_dash.field.toml` was regenerated (only its Party arm and its header comment
-changed). **The bench deployed at 30801 was not rebuilt or redeployed.**
+changed).
+
+**The deploy (2026-12-03 01:15, commit `2badf6d5`, on the owner's go).** `tools/deploy_field.py` with
+`--id 30801 --mod-folder FF9CustomMap`, the game closed. Checked on disk afterwards, not in the game:
+
+- all seven language scripts are new (6265 bytes, were 6166), each holds each of the five Party value
+  writes exactly once, and the script has 86 `SetTextVariable` writes, the count the test pins;
+- the text block's Party page has the five lines;
+- both `30801` lines are still in `FF9CustomMap/DictionaryPatch.txt`, and `JournalPatch.txt` is byte for
+  byte what it was (the engine menu's data did not change);
+- this was a rebuild from source, so the bench also carries every kit change since its last deploy
+  (2026-09-01, spliced 2026-09-29). `revert_ambient_30801.py` checks a hash first and now leaves the
+  files alone.
+
+The undo is `tools/scroll_out/revert_deploy_30801.py` in the main repo. It removes the slot's scene and
+scripts, puts the earlier text block back, and deletes `FF9CustomMap/JournalPatch.txt` (the engine menu's
+data; any later deploy writes it again). It does not put the earlier build back. To go back to that,
+deploy the bench from an older commit.
 
 **Also corrected in `journal.py`:** `_EB_ABSENT_ACHIEVEMENT` said `memoria_variable` has exactly 11
 codes and that the flexible functions are conversions only; it now says 14 and 26 and names what was
@@ -1428,11 +1446,9 @@ of those tests fail: every new case, and the pinned counts that moved. `py -m ff
 is clean against the install. One new test reads the engine source and skips on a machine without the
 clone. The full suite was not run.
 
-**The in-game check that is owed** (one relaunch is not needed; 30801 is already registered):
+**The in-game check that is owed** (the bench is deployed; the game was closed, so the next launch has it):
 
-1. Deploy the bench: `py tools/deploy_field.py studies/completion-journal/bench/journal_dash.field.toml --id 30801`.
-   This rebuilds 30801 from source, so it also brings every kit change since its last deploy (see the
-   note under STATUS about the spliced bench).
+1. Launch the game.
 2. Warp to 30801, talk to the lectern, open **Party**. Expect five lines, Gil and Key items as before.
 3. Battles, Escapes and Category kills should each be a plausible number for the save. Then fight one
    battle and come back: Battles is one higher. Flee one: Escapes is one higher. Kill one enemy that
