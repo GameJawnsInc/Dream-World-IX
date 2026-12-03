@@ -3127,6 +3127,10 @@ class FakeGame:
         self._wdio_swirl = None
         self.world_cam_upper = 0
         self.world_ctl_override = None
+        #: [ff9mapkit s170] `worldreload` (Ff9mkDebugMenu.HarnessWorldReload): False models an engine before s170, which
+        #: answers "unknown op"; `world_reloads` counts the reloads armed.
+        self.world_reload_engine = True
+        self.world_reloads = 0
         self.world_no_reinit: set = set()
         self.world_spawn: dict = dict(FAKE_WORLD_SPAWN)
         #: [ff9mapkit netsync s145] FF9StateSystem.prevMode as the stand-in keeps it (1 = left a field, 3 = left the world)
@@ -4091,6 +4095,19 @@ class FakeGame:
             if self.ui_state != "WorldHUD":
                 raise RuntimeError("teleport: not in world mode")
             self.world["x"], self.world["z"] = real(0), real(1)
+        elif op == "worldreload" and self.world_reload_engine:
+            # [ff9mapkit s170] ArmWorldReload(wldMapNo): the WorldMap scene rebuilds, so w_frameCounter restarts at 0 (the
+            # driver's proof); the dispatcher is kept, and the stand-in keeps the party's place (the engine's spawn)
+            if args:
+                raise RuntimeError("expected `worldreload` with no arguments, got '" + " ".join(args) + "'")
+            if self.ui_state != "WorldHUD":
+                raise RuntimeError("world reload: overworld only")
+            if self._world_ctl() != 0:
+                raise RuntimeError(f"world reload: aboard a vehicle (travel mode {self._world_ctl()}): a reload aboard "
+                                   f"has never been observed, get off first")
+            self._wt["counter"] = 0
+            self.world_reloads += 1
+            self._block(2)
         elif op == "control":
             self.control = num(0, 1) != 0
         elif op == "flag":

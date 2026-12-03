@@ -1,0 +1,53 @@
+{
+ "t": "2026-12-03 14:02:23",
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "found": [
+  {
+   "block": [
+    4,
+    8
+   ],
+   "at": [
+    288.0,
+    -544.0
+   ],
+   "spread": 0.463,
+   "y": 2.969,
+   "topograph": 19
+  },
+  {
+   "block": [
+    19,
+    4
+   ],
+   "at": [
+    1248.0,
+    -288.0
+   ],
+   "spread": 1.048,
+   "y": 2.882,
+   "topograph": 41
+  },
+  {
+   "block": [
+    12,
+    4
+   ],
+   "at": [
+    800.0,
+    -288.0
+   ],
+   "spread": 1.655,
+   "y": 5.765,
+   "topograph": 17
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+diff --git a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+index 8cd7fd8..6a93ea2 100644
+--- a/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
++++ b/Assembly-CSharp/Global/UI/UIKey/Ff9mkDebugMenu.cs
+@@ -532,6 +532,65 @@ public class Ff9mkDebugMenu : MonoBehaviour
+         return null;
+     }
+ 
++    // [ff9mapkit s170] the harness's `worldreload` (studies/overworld-editor/C27.md): the World tab's "Reload overworld on state"
++    // onto the dispatcher the game is on NOW (FF9.wldMapNo), through the same ArmWorldReload the button calls. The WorldMap scene
++    // rebuilds on the next world tick and re-reads every loose block override (dcec389e), so the editor's "Show in game" follows a
++    // promote with no field visit, no bench field and no story change. Refused (the reason is HarnessStatus) off world mode, in the
++    // bee scene, while the world loads, during a fade, while a transition is pending or the shared world-transition latch is busy,
++    // and aboard a vehicle: a reload aboard has never been observed (HarnessWorldBattle's rule). True = the reload is armed.
++    public static Boolean HarnessWorldReload()
++    {
++        Ensure();
++        try
++        {
++            String why = HarnessWorldReloadRefusal();
++            if (why != null)
++            {
++                _instance._status = "world reload: " + why;
++                return false;
++            }
++            Int32 id = FF9StateSystem.Common.FF9.wldMapNo;
++            if (!_instance.ArmWorldReload(id))
++            {
++                _instance._status = "world reload: overworld only";
++                return false;
++            }
++            Memoria.Prime.Log.Message("[ff9mapkit s170] harness world reload -> " + id);
++            _instance._status = "reloading overworld -> " + id + " ...";
++            return true;
++        }
++        catch (Exception err)
++        {
++            _instance._status = "world reload failed: " + err.Message;
++            return false;
++        }
++    }
++
++    private static String HarnessWorldReloadRefusal()
++    {
++        if (PersistenSingleton<UIManager>.Instance.State != UIManager.UIState.WorldHUD)
++            return "overworld only";
++        FF9StateSystem sys = PersistenSingleton<FF9StateSystem>.Instance;
++        if (sys.mode != 3)
++            return "not in world mode (" + sys.mode + ")";
++        if (FF9StateSystem.World.IsBeeScene)
++            return "the bee scene is not the world map";
++        if (ff9.w_framePhase != 2 || !ff9.w_blockReady)
++            return "the world is still loading";
++        if (PersistenSingleton<SceneDirector>.Instance.IsFading)
++            return "a fade is in flight";
++        FF9StateWorldMap map = FF9StateSystem.World.FF9World.map;
++        if ((sys.attr & 0x3001u) != 0u || map.nextMode != 3)       // 3 = the world stays; 1 / 2 = leaving
++            return "a world transition is pending (attr 0x" + (sys.attr & 0x3001u).ToString("X4") + ", nextMode " + map.nextMode + ")";
++        String latch = Memoria.Netsync.NetSyncClient.WorldTransitionWhy();
++        if (latch != null)
++            return "a world transition is in flight (" + latch + ")";
++        Int32 ctl = (Int32)ff9.w_moveCHRControl_No;
++        if (ctl != 0)
++            return "aboard a vehicle (travel mode " + ctl + "): a reload aboard has never been observed, get off first";
++        return null;
++    }
++
+     // [ff9mapkit s83 rev3] Start a REAL battle from a field, the way the game's own scripts do.
+     //
+     // WHY NOT THE DIORAMA. `NetSyncDiorama.Boot` is public, proven and already wired to this menu --
+diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+index ed2e65f..3a021df 100644
+--- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
++++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
+@@ -1270,6 +1270,20 @@ namespace Memoria.Harness
+                     Block(2);
+                     break;
+ 
++                // [ff9mapkit s170] `worldreload` (studies/overworld-editor/C27.md): the ~ World tab's "Reload overworld on state" onto
++                // the dispatcher the game is on now (Ff9mkDebugMenu.HarnessWorldReload -> ArmWorldReload(wldMapNo)). The WorldMap scene
++                // rebuilds on the next world tick and re-reads every loose block override: no field visit, no story change. Every
++                // refusal throws with the menu's status line. Read back: `world.ticks` restarts at 0, so a drop proves the reload ran.
++                // An engine before s170 answers "unknown op 'worldreload'".
++                case "worldreload":
++                    if (s.Args.Length != 0)
++                        throw new ArgumentOutOfRangeException("worldreload", "expected `worldreload` with no arguments, got '"
++                                                              + String.Join(" ", s.Args) + "'");
++                    if (!Ff9mkDebugMenu.HarnessWorldReload())
++                        throw new InvalidOperationException(Ff9mkDebugMenu.HarnessStatus ?? "world reload refused");
++                    Block(2);
++                    break;
++
+                 // [ff9mapkit netsync s145] `vehicle <mode>` (studies/world-coop/S145-DESIGN.md piece H): the ~ World tab's vehicle swap
+                 // (Ff9mkDebugMenu.HarnessVehicle -> SetVehicle), so a bench can put a frozen guest aboard (decision 4: aboard, a world
+                 // battle DECLINES). It honours VehicleAllowByWorld (WORLD02/10/11 every mode 0-9, any other world state on foot only)

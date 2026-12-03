@@ -9933,8 +9933,9 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage("Another job is running — teleport after it finishes.", 4000)
 
     def _world_reload(self, x, z):
-        """The forest card's "Show in game" after a Promote: the running game re-reads the world map's files (a round
-        trip through bench field 6603) and the party lands at the edit. Dev checkout only, like the teleport."""
+        """The forest card's "Show in game" after a Promote: the running game re-reads the world map's files where it
+        stands (the ~ menu's in-place world reload, memoria-patch s170; rung C27 retired the bench-6603 round trip) and the
+        party lands at the edit. Dev checkout only, like the teleport."""
         if not self.run_job([sys.executable, str(WORLD_RELOAD), f"{x:.2f}", f"{z:.2f}"], cwd=REPO,
                             subject=f"Reload the world in the game, then go to x {x:.2f}, z {z:.2f}",
                             ok_headline="The game re-read the world map — the party stands at the edit",
