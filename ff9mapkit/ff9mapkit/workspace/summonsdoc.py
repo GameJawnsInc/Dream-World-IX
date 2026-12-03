@@ -15,7 +15,8 @@ is the CLI's own.
 
 VIEW IN BLENDER (studies/summon-viewing-export, R4). *Export cast* runs ``ff9mapkit summon-view make
 --ef N`` through the same job runner: the CLI plays the effect through the user's own effect plugin
-(Windows x64) and writes the cast -- the game's camera and the creature where the plugin drew it -- as
+(Windows x64) and writes the cast -- the game's camera, the creature where the plugin drew it and the
+effect's props with their look (R5) -- as
 a view-only ``.glb`` + ``.view.json`` in ITS per-user folder (or the folder chosen here). *Open folder*
 shows that folder; Blender's *Import Cast* does the rest. Stop in the Output panel kills the CLI, and
 the effect host dies with it (it runs inside the CLI's kill-on-close job, ``sfxhost.child``).
@@ -776,9 +777,10 @@ class SummonsDoc(QWidget):
         box = widgets.section("View in Blender")
         v = box.content_layout
         v.addWidget(self._plain("Plays this effect through your own game's effect plugin and writes its "
-                                "cast for Blender: the game's camera on every frame, and the summoned "
-                                "creature wherever the plugin drew it. View only: the kit's importers "
-                                "refuse the file, and it stays on this PC."))
+                                "cast for Blender: the game's camera on every frame, the summoned "
+                                "creature wherever the plugin drew it, and the effect's props where it "
+                                "drew them, textured, coloured and faded as the game drew them. View "
+                                "only: the kit's importers refuse the file, and it stays on this PC."))
         self.view_dest = self._plain("", "muted")
         v.addWidget(self.view_dest)
         host = QWidget()
@@ -814,8 +816,9 @@ class SummonsDoc(QWidget):
         self.view_status.setTextFormat(Qt.TextFormat.PlainText)
         v.addWidget(self.view_status)
         v.addWidget(widgets.caption("Needs Windows x64 and the game installed. An export can take a "
-                                    "minute; Stop in the Output panel ends it. Then in Blender, with the "
-                                    "FF9 Map Kit add-on: Summon Cast > Import Cast."))
+                                    "minute or two; Stop in the Output panel ends it. Then in Blender, with "
+                                    "the FF9 Map Kit add-on (0.9.36 or later for the props' textures): "
+                                    "Summon Cast > Import Cast."))
         return box
 
     # ------------------------------------------------------------------ reading an effect

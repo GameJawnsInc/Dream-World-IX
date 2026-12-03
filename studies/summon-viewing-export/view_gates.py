@@ -554,6 +554,16 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
           f"first collapsed on screen): {p['fold_hit1']} of them on a packet (the plugin drew them), the largest "
           f"second triangle {p['fold_area_max']:g} px^2, {p['fold_200']} of >= 200 px^2 -- shown by any culling viewer,"
           f" decided by the game on the first triangle (disclosed; no static winding or sidedness follows it)")
+    fq = p.get("fold_quads")
+    if fq and fq.get("seen"):
+        fs_h, fs_n = p.get("fold_second", (0, 0))
+        od_b, od_n = p.get("o_fold_ds", (0, 0))
+        print(f"            THE FOLD (R5c S9, the fold reading): fold quads {fq['seen']} in view, {fq['cand']} candidates, "
+              f"{fq['hit1']} on a packet at 1 px; {fs_n} a candidate by their second triangle alone (R1's leftover: the "
+              f"kit's first triangle back or edge-on), {fs_h} hit (G5c-p without them {_pc(p.get('p1_before_fold'))} / "
+              f"{_pc(p.get('p2_before_fold'))}); never set aside by the fold split. G5c-o: {od_n} drawn "
+              f"fold quads' second triangles doubleSided, {od_b} of them back by the packet (shown, as the GPU draws "
+              f"them)")
     h1, c1, h2, c2 = p.get("nc_second_n", (0, 0, 0, 0))
     print(f"            no-cull quads a candidate by their second triangle alone (the first collapsed on screen; drawn "
           f"whole by the game, shown double-sided): {p.get('nc_second', 0)}, {h1}/{c1} on a packet at 1 px, {h2}/{c2} "
@@ -566,6 +576,11 @@ def _r5b(ef: int, p: dict, GP) -> tuple:
     print(f"   G5c-o    {p['o_n']} written triangles: {_pc(p['o'])} agree (culled {_pc(p['o_cull'])}, no-cull "
           f"{_pc(p['o_nc'])}; need >= {_pc(GP.G5C_O_MIN)}); THE FOLD's drawn half {fo}/{fn} (drawn whole by the "
           f"plugin, the second triangle hidden by a culling viewer: disclosed)  {'PASS' if v['o'] else 'FAIL'}")
+    pins_ok = GP.fold_pins_ok(p, ef)                          # the R5c review: a dropped fold raises both
+    ok &= pins_ok
+    print(f"   fold pins  the fold split {p['fold_n']} (pin {GP.G5C_FOLD_PINS.get(ef, '-')}), the drawn half culled "
+          f"{fo} (pin {GP.G5C_O_FOLDED_PINS.get(ef, '-')}): R5c S9's counts, a regression pin  "
+          f"{'PASS' if pins_ok else 'FAIL'}")
     print(f"            THE MIRROR LAW: {mo}/{mn} triangles agree on {p['mir_node_keys']} mirrored node-keys "
           + (f"= {_pc(p['o_mir'])} (need >= {_pc(GP.G5C_O_MIN)})  {'PASS' if v['o_m'] else 'FAIL'}" if mn else
              "(none scored: n/a)"))
@@ -703,13 +718,76 @@ def _schedule(efs, mutations) -> list:
     return [ef for ef in efs if ef in mutations] + [ef for ef in efs if ef not in mutations]
 
 
+# ---------------------------------------------------------------- R5c S6: THE BUILT ADD-ON
+#: the add-on's source and the build script whose zip the gate's Blender runs import (never the source tree)
+ADDON_SRC = _REPO / "ff9mapkit" / "blender"
+#: the add-on Blender runs import -- set by :func:`use_built_addon` to the extracted zip; the source tree until then
+#: (the g2 / g3 gates, which predate it)
+ADDON_DIR = ADDON_SRC
+#: the last commit whose add-on is 0.9.35 (R5c S5's fix; its vendored manifest already reads props v2): THE v1
+#: CHECK's "0.9.35 code path", extracted with ``git archive``
+ADDON_0935_COMMIT = "e3ad972c"
+
+
+def _build_addon():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_ff9_build_addon", ADDON_SRC / "build_addon.py")
+    BA = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(BA)
+    return BA
+
+
+def use_built_addon(work: Path) -> tuple[Path | None, str]:
+    """THE BUILD: ``build_addon.py``'s zip for its ``VERSION`` (``dist/ff9mapkit_blender-<VERSION>.zip``), checked to
+    hold this tree's add-on byte for byte (every file of the package, its synced version and vendored copies), and
+    extracted under ``work`` -> (the folder Blender's ``sys.path`` takes, the version) -- or (None, why): no zip, or
+    a stale one (rebuild: ``py ff9mapkit/blender/build_addon.py``)."""
+    import zipfile
+    global ADDON_DIR
+    BA = _build_addon()
+    zp = ADDON_SRC / "dist" / f"ff9mapkit_blender-{BA.VERSION}.zip"
+    if not zp.is_file():
+        return None, f"no built add-on {zp.name} -- run py ff9mapkit/blender/build_addon.py"
+    src = {p.relative_to(BA.PKG).as_posix(): p for p in BA.PKG.rglob("*")
+           if p.is_file() and not any(part in BA.EXCLUDE_DIRS for part in p.parts) and p.suffix != ".pyc"}
+    dest = Path(work) / "addon" / "ff9mapkit_blender"
+    if dest.parent.exists():
+        shutil.rmtree(dest.parent)
+    with zipfile.ZipFile(zp) as z:
+        names = set(z.namelist())
+        if names != set(src):
+            return None, f"{zp.name} is stale: its files differ from the source's ({sorted(names ^ set(src))[:4]})"
+        stale = [n for n in sorted(names) if z.read(n) != src[n].read_bytes()]
+        if stale:
+            return None, f"{zp.name} is stale: {stale[:4]} differ from the source -- rebuild it"
+        z.extractall(dest)
+    ver = tuple(int(x) for x in BA.VERSION.split("."))
+    init = (dest / "__init__.py").read_text(encoding="utf-8")
+    if f'"version": ({ver[0]}, {ver[1]}, {ver[2]})' not in init or f'version = "{BA.VERSION}"' not in \
+            (dest / "blender_manifest.toml").read_text(encoding="utf-8"):
+        return None, f"{zp.name}'s manifest / bl_info are not {BA.VERSION} (sync_version did not run)"
+    ADDON_DIR = dest.parent
+    return ADDON_DIR, BA.VERSION
+
+
+def _addon_ok(b: dict) -> bool:
+    """The Blender run imported THE BUILD: its bl_info version the build's, its file under the extracted zip."""
+    a = b.get("addon") or {}
+    ver = tuple(int(x) for x in _build_addon().VERSION.split("."))
+    f = a.get("file")
+    return tuple(a.get("version") or ()) == ver and f is not None and \
+        Path(f).resolve().is_relative_to(Path(ADDON_DIR).resolve())
+
+
 # ---------------------------------------------------------------- S7: BLENDER-P (blender_cast_check.py, blender_props)
 def _g5_blender(ef: int, p: dict, cap, GP, *, glb=None, work=None) -> dict:
     """Import the WRITTEN cast (``p["glb"]``) through the add-on in Blender 5.1 and read back the camera (G2's
-    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P).
-    ``glb``: import THAT file instead -- every payload still the written cast's (the per-run control's mutated
-    file is judged against the faithful one)."""
+    probes), the creature (G3's payload, on this file) and the props (``gate_props.blender_payload``: BLENDER-P), and
+    -- R5c S6 -- the props' LOOK (``blender_look.payload``: BLENDER-P's look parts). ``glb``: import THAT file
+    instead -- every payload still the written cast's (the per-run controls' mutated files are judged against the
+    faithful one)."""
     import json
+    import blender_look as BL
     import gate_creature as GC
     from ff9mapkit.summons.view import creature as CR
     t0 = time.time()
@@ -725,13 +803,15 @@ def _g5_blender(ef: int, p: dict, cap, GP, *, glb=None, work=None) -> dict:
         vis = json.loads(Path(p["view"]).read_text(encoding="utf-8")).get("mesh_visibility") or {}
         r3.update(nat=nat, map=GC.VertexMap(W, nat, model), span=GC.rest_span(nat, model), mesh_visibility=vis)
     payload = GP.blender_payload(pw)
+    work = work or GP.G5_OUT / f"ef{ef:03d}" / "blender"
+    look = BL.payload(p["glb"], p["view"], work)
     t1 = time.time()
-    b = GC.run_blender(r3, BLENDER, Path(__file__).with_name("blender_cast_check.py"), _REPO / "ff9mapkit" / "blender",
-                       work or GP.R5B_OUT / f"ef{ef:03d}" / "blender", probes=_camera_probes(cap, W.frames),
-                       props=payload, creature=None if creature else GC.NO_CREATURE)
+    b = GC.run_blender(r3, BLENDER, Path(__file__).with_name("blender_cast_check.py"), ADDON_DIR, work,
+                       probes=_camera_probes(cap, W.frames), props=payload,
+                       creature=None if creature else GC.NO_CREATURE, look=look)
     return {"report": b, "expect": payload["expect"], "span": r3["span"], "view": (W.frames[0], W.frames[-1]),
             "keys": len(W.frames), "payload_s": round(t1 - t0, 1), "blender_s": round(time.time() - t1, 1),
-            "creature": creature, "capture_creature": bool(getattr(cap, "bone_count", 0))}
+            "creature": creature, "capture_creature": bool(getattr(cap, "bone_count", 0)), "look": look}
 
 
 def _no_creature_ok(c: dict, bl: dict) -> bool:
@@ -745,7 +825,10 @@ def _no_creature_ok(c: dict, bl: dict) -> bool:
 
 def _blender_parts(bl: dict) -> dict:
     """{part: passed} of one Blender run (``_g5_blender``): BLENDER-P's parts (``blender_props.verdict``), G2's
-    ``camera`` (its control included) and G3's ``creature``; ``{"run": False}`` where Blender reported nothing."""
+    ``camera`` (its control included), G3's ``creature``, the BUILT add-on imported (``addon``) and -- R5c S6 --
+    BLENDER-P's look parts (``blender_look.verdict``, ``look_<part>``: None where this cast has no population for it,
+    n/a, never a pass); ``{"run": False}`` where Blender reported nothing."""
+    import blender_look as BL
     import blender_props as BP
     import gate_creature as GC
     b = bl["report"]
@@ -756,7 +839,14 @@ def _blender_parts(bl: dict) -> dict:
     pv = BP.verdict(x, bl["expect"]) if x is not None else {"props_check": False}
     cre = (_g3_blender_ok(b["creature"], bl["span"], GC) if bl.get("creature", True)
            else _no_creature_ok(b["creature"], bl))
-    return dict(pv, camera=g2 and control, creature=cre)
+    lv = BL.verdict(b.get("look_check"), bl.get("look")) if bl.get("look") is not None else {}
+    return dict(pv, camera=g2 and control, creature=cre, addon=_addon_ok(b),
+                **{"look_" + k: v for k, v in lv.items()})
+
+
+def _all_ok(parts: dict) -> bool:
+    """Every part passed or is n/a (None) -- n/a parts are held to the run's rule apart (``_look_blender_never``)."""
+    return all(v is not False for v in parts.values())
 
 
 # ---------------------------------------------------------------- S8: BLENDER-P's per-run control
@@ -772,15 +862,124 @@ def _blender_control(ef: int, p: dict, cap, GP) -> dict:
     False where it could not (nothing to mutate, Blender reported nothing) -- n/a, never a pass."""
     kind, part = BLENDER_CONTROL
     t0 = time.time()
-    work = GP.R5B_OUT / f"ef{ef:03d}" / "blender_control"
+    work = GP.G5_OUT / f"ef{ef:03d}" / "blender_control"
     mp = GP.mutate(p["glb"], kind, work / f"{kind}.glb", cap=cap)
     rec = {"ef": ef, "kind": kind, "part": part, "ran": False, "failed": [], "seconds": 0.0}
     if mp is not None:
         # Import Cast reads the sidecar beside the file (``<stem>.view.json``): the faithful cast's, unchanged
         shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
         parts = _blender_parts(_g5_blender(ef, p, cap, GP, glb=mp, work=work))
-        rec.update(ran="run" not in parts, failed=sorted(k for k, ok in parts.items() if not ok))
+        rec.update(ran="run" not in parts, failed=sorted(k for k, ok in parts.items() if ok is False))
     rec["seconds"] = round(time.time() - t0, 1)
+    return rec
+
+
+# ---------------------------------------------------------------- R5c S6: BLENDER-P look's per-run CONTROL
+def _look_blender_controls(ef: int, p: dict, cap, GP, todo: set) -> list:
+    """BLENDER-P look's per-run CONTROLS (``blender_look.LOOK_CONTROLS``) still ``todo`` on one look cast: each
+    mutation imported beside the FAITHFUL sidecar (a sidecar mutation -- S8's ``fade_late`` -- beside its own mutated
+    one, the glb unchanged), judged against the faithful payload, must fail its look part ->
+    the records of those that ran (a mutation with no target here is left for the next effect)."""
+    import blender_look as BL
+    out = []
+    for kind, part in BL.LOOK_CONTROLS:
+        if kind not in todo:
+            continue
+        t0 = time.time()
+        work = GP.G5_OUT / f"ef{ef:03d}" / "blender_look_control" / kind
+        mp = BL.mutate(p["glb"], kind, work / f"{kind}.glb", cap=cap)
+        if mp is None:
+            continue
+        if kind not in BL.SIDECAR_MUTATIONS:              # S8's fade_late wrote its own (mutated) sidecar
+            shutil.copyfile(p["view"], Path(mp).with_name(Path(mp).stem + ".view.json"))
+        parts = _blender_parts(_g5_blender(ef, p, cap, GP, glb=mp, work=work))
+        if "run" in parts:
+            continue
+        failed = sorted(k for k, ok in parts.items() if ok is False)
+        out.append({"ef": ef, "kind": kind, "part": "look_" + part, "failed": failed,
+                    "caught": "look_" + part in failed, "seconds": round(time.time() - t0, 1)})
+    return out
+
+
+# ---------------------------------------------------------------- R5c S6: THE v1 CHECK
+#: THE v1 CHECK's control: a 0.9.36 build with Non-Color forced on every cast (THE GAMMA CAST's guard removed)
+V1_FORCE = ('    if plan.get("gamma"):', '    if True:                                  # THE v1 CHECK control')
+
+
+def _addon_0935(work: Path) -> Path | None:
+    """0.9.35's add-on code path: ``ADDON_0935_COMMIT``'s ``ff9_mapkit_blender`` (``git archive``), its version
+    checked -> the folder Blender's ``sys.path`` takes."""
+    import io
+    import subprocess
+    import tarfile
+    dest = Path(work) / "addon_0935"
+    if dest.exists():
+        shutil.rmtree(dest)
+    cp = subprocess.run(["git", "-C", str(_REPO), "archive", ADDON_0935_COMMIT, "ff9mapkit/blender/ff9mapkit_blender"],
+                        capture_output=True, timeout=120)
+    if cp.returncode != 0:
+        return None
+    with tarfile.open(fileobj=io.BytesIO(cp.stdout)) as t:
+        t.extractall(dest, filter="data")
+    root = dest / "ff9mapkit" / "blender"
+    if '"version": (0, 9, 35)' not in (root / "ff9mapkit_blender" / "__init__.py").read_text(encoding="utf-8"):
+        return None
+    return root
+
+
+def _addon_forced(work: Path) -> Path | None:
+    """THE v1 CHECK's control build: the BUILT add-on with Non-Color forced unconditionally."""
+    dest = Path(work) / "addon_forced"
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(Path(ADDON_DIR), dest)
+    so = dest / "ff9mapkit_blender" / "summon_ops.py"
+    s = so.read_bytes().decode("utf-8")                         # its line endings kept (a CRLF checkout too)
+    if s.count(V1_FORCE[0]) != 1:
+        return None
+    so.write_bytes(s.replace(V1_FORCE[0], V1_FORCE[1]).encode("utf-8"))
+    return dest
+
+
+def _import_report(glb, addon: Path, work: Path, tag: str) -> dict:
+    import json
+    import subprocess
+    work.mkdir(parents=True, exist_ok=True)
+    rj = work / f"import_{tag}.json"
+    rj.unlink(missing_ok=True)
+    cp = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-exit-code", "1", "--python",
+                         str(Path(__file__).with_name("blender_import_report.py")), "--", str(glb), str(addon),
+                         str(rj)], capture_output=True, text=True, timeout=1200)
+    (work / f"import_{tag}.log").write_text((cp.stdout or "") + (cp.stderr or ""), encoding="utf-8")
+    if cp.returncode != 0 or not rj.is_file():
+        return {"error": f"Blender exited {cp.returncode}: {(cp.stderr or cp.stdout)[-600:]}"}
+    return json.loads(rj.read_text(encoding="utf-8"))
+
+
+def _v1_check(ef: int, nolook_glb: Path, work: Path) -> dict:
+    """THE v1 CHECK on one ``--no-look`` cast: imported by the BUILT 0.9.36, by 0.9.35's code path and by the
+    forced-Non-Color control build, each in a fresh scene -> {"ef", "held", "why", "control_failed", ...}."""
+    import blender_look as BL
+    t0 = time.time()
+    rec = {"ef": ef, "glb": str(nolook_glb), "held": False, "why": [], "control_failed": None, "ran": False}
+    old_dir, forced = _addon_0935(work), _addon_forced(work)
+    if old_dir is None or forced is None:
+        rec["why"] = ["could not make the 0.9.35 code path or the forced build"]
+        return rec
+    new = _import_report(nolook_glb, Path(ADDON_DIR), work, "0936")
+    old = _import_report(nolook_glb, old_dir, work, "0935")
+    ctl = _import_report(nolook_glb, forced, work, "forced")
+    if any("error" in r for r in (new, old, ctl)):
+        rec["why"] = [r["error"] for r in (new, old, ctl) if "error" in r]
+        return rec
+    rec["ran"] = True
+    rec["held"], rec["why"] = BL.v1_verdict(new, old)
+    rec["held"] = rec["held"] and tuple(new["addon"]) == tuple(int(x) for x in _build_addon().VERSION.split(".")) \
+        and tuple(old["addon"]) == (0, 9, 35)
+    held_c, why_c = BL.v1_verdict(ctl, old)
+    rec["control_failed"], rec["control_why"] = not held_c, why_c[:3]
+    rec.update(images=len(new["images"]), materials=len(new["materials"]), seconds=round(time.time() - t0, 1),
+               addons=[new["addon"], old["addon"], ctl["addon"]])
     return rec
 
 
@@ -796,9 +995,61 @@ def _blender_summary(rec: dict) -> str:
     if "error" in rec or "objects" not in rec:
         return "Blender FAILED  "
     v = rec["verdict"]
-    return (f"Blender {'ok' if all(v.values()) else 'FAIL ' + ','.join(k for k, x in v.items() if not x)} "
+    na = [k[5:] for k, x in v.items() if k.startswith("look_") and x is None]
+    return (f"Blender {'ok' if _all_ok(v) else 'FAIL ' + ','.join(k for k, x in v.items() if x is False)} "
             f"({rec['objects']}/{rec['nodes']} objects, world {rec['world_worst']:.1e}, mirrored "
-            f"{rec['mirrored'][0]}/{rec['mirrored'][1]})  ")
+            f"{rec['mirrored'][0]}/{rec['mirrored'][1]}; look {'n/a ' + ','.join(na) if na else 'all parts'})  ")
+
+
+def _look_blender_print(lc: dict | None, parts: dict) -> dict | None:
+    """Print BLENDER-P's look parts of one Blender run -> their compact record."""
+    if lc is None:
+        print("     look     NO look_check in the report  FAIL")
+        return None
+    if "error" in lc:
+        print(f"     look     the check CRASHED: {lc['error']}  FAIL")
+        return {"error": lc["error"]}
+
+    def says(k):
+        v = parts.get("look_" + k)
+        return "n/a" if v is None else "ok" if v else "FAIL"
+    im, uv, col, cull, gr, view = (lc[k] for k in ("images", "uv", "colour", "cull", "graph", "view"))
+    print(f"     look     images {im['ok']}/{im['materials']} textured materials (Linear, EXTEND, pixels = the PNG, "
+          f"colour space by THE GAMMA CAST), {im['images_found']}/{im['images_written']} pages  {says('images')}"
+          + (f"  {im['bad'][:2]}" if im["bad"] else ""))
+    print(f"              uv {uv['loops'] - uv['off']}/{uv['loops']} loops = TEXCOORD_0 with v -> 1 - v (worst "
+          f"{uv['worst']:.1e})  {says('uv')};  colour {col['loops'] - col['off']}/{col['loops']} loops = Q(COLOR_0) "
+          f"(worst {col['worst']:.1e}; Q built in-session, 217 off {lc['q_err217']:.4f})  {says('colour')}")
+    print(f"              cull {cull['polygons'] - cull['off'] - cull['unmatched']}/{cull['polygons']} polygons wear their "
+          f"triangle's material, culled as written  {says('cull')};  graph {gr['ok']}/{gr['materials']} look materials "
+          f"the gate's table's kind {gr['kinds']}  {says('graph')}" + (f"  {gr['bad'][:2]}" if gr["bad"] else ""))
+    print(f"              view {view['view_transform']} (want {view['want']}), image colour spaces {view['spaces']}  "
+          f"{says('view')}  ({lc['seconds']}s)")
+    fd = lc.get("fade") or {}
+    if fd:
+        print(f"              fade {fd['ok']}/{fd['targets']} rendering objects keyed CONSTANT = the runs of "
+              f"{fd['nodes']} node(s) ({fd['keys']} keys; nodes without one {fd['n_nodes_missing']}), "
+              f"{fd['look_objects'] - fd['n_no_prop']}/{fd['look_objects']} look objects hold ff9_fade, stray curves "
+              f"{fd['n_stray']}; the view layer's evaluated copies hold it "
+              f"{fd['look_objects'] - fd['n_no_prop'] - fd.get('n_eval_missing', 0)}/"
+              f"{fd['look_objects'] - fd['n_no_prop']} and follow the runs {fd.get('dg_ok')}/{fd.get('dg_targets')} "
+              f"(calibrated {fd.get('calibrated')})  {says('fade')}"
+              + (f"  {fd['bad'][:2]}" if fd["bad"] else "") + (f"  {fd['dg_bad'][:2]}" if fd.get("dg_bad") else ""))
+    fo = lc.get("fold") or {}
+    if fo.get("nodes"):
+        print(f"              fold {fo['ok']}/{fo['targets']} fold shape keys keyed CONSTANT at the written weights keys "
+              f"on {fo['nodes']} node(s) ({fo['keys']} keys; nodes without an object {fo['n_nodes_missing']}), stray "
+              f"fold shape keys {fo['stray']}  {says('fold')}" + (f"  {fo['bad'][:2]}" if fo["bad"] else ""))
+    return {"images": [im["ok"], im["materials"], im["images_found"], im["images_written"]],
+            "uv": [uv["loops"] - uv["off"], uv["loops"], uv["worst"]],
+            "colour": [col["loops"] - col["off"], col["loops"], col["worst"]],
+            "cull": [cull["polygons"] - cull["off"] - cull["unmatched"], cull["polygons"]],
+            "graph": [gr["ok"], gr["materials"], gr["kinds"]], "view": [view["view_transform"], view["spaces"]],
+            "fade": [fd.get("ok"), fd.get("targets"), fd.get("nodes"), fd.get("keys"), fd.get("n_no_prop"),
+                     fd.get("n_stray"), fd.get("n_eval_missing"), fd.get("dg_ok"), fd.get("calibrated")] if fd else None,
+            "fold": [fo.get("ok"), fo.get("targets"), fo.get("nodes"), fo.get("keys"), fo.get("n_nodes_missing"),
+                     fo.get("stray")] if fo.get("nodes") else None,
+            "q_err217": lc["q_err217"], "seconds": lc["seconds"]}
 
 
 def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
@@ -816,9 +1067,10 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     x, ex = b.get("props_check"), bl["expect"]
     parts = _blender_parts(bl)
     g3 = parts["creature"]
-    pv = {kk: v for kk, v in parts.items() if kk not in ("camera", "creature")}
-    good = all(parts.values())
-    print(f"   Blender  {'PASS' if good else 'FAIL'}  (payload {bl['payload_s']}s, Blender {bl['blender_s']}s)")
+    pv = {kk: v for kk, v in parts.items() if kk not in ("camera", "creature", "addon") and not kk.startswith("look_")}
+    good = _all_ok(parts)
+    print(f"   Blender  {'PASS' if good else 'FAIL'}  (payload {bl['payload_s']}s, Blender {bl['blender_s']}s; add-on "
+          f"{a.get('version')} from {a.get('file')}  {'ok' if parts['addon'] else 'NOT THE BUILD'})")
     print(f"     camera   add-on fps {a['fps']} range {a['frame_range']} camera {a['camera']} det {a['camera_det']:.3f}; "
           f"{k.get('keys')} keys in the action {k.get('interpolations')} ({k.get('non_integer_frames')} off integer "
           f"frames), lens keys {a['lens_keys']}/{bl['keys']}; projection p99 {pr['p99']:.3f} max {pr['max']:.3f} px "
@@ -854,7 +1106,7 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
     print(f"              keys     {kk['keys']} on {kk['nodes']} nodes' own slots {kk['interpolations']}, "
           f"{kk['non_integer']} off integer frames, {kk['n_off']} nodes with a channel's count not its own written "
           f"count {kk['off'][:1] if kk['off'] else ''}  {says('keys')}")
-    print(f"              shape keys {sk['keys']} on {sk['nodes']} exploded nodes (payload {ex['morph_nodes']}) "
+    print(f"              shape keys {sk['keys']} on {sk['nodes']} morph nodes -- exploded snapshots, folds (payload {ex['morph_nodes']}) "
           f"{sk['interpolations']}, {sk['non_integer']} off integer, {sk['n_off']} off  {says('shape_keys')}")
     print(f"              sweep    {w['frames']} key frames x {x['written'] - x['multi_bone']} nodes "
           f"= {w['node_keys']} node-keys ({w['seconds']}s): hidden at scale 0 {w['hidden'][0]}/{w['hidden'][1]}, "
@@ -870,7 +1122,10 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
           f"another vertex count; multi-bone {x['multi_bone']} (payload {ex['multi_bone']})  {says('world')}")
     for bad in w["bad"][:4]:
         print(f"                       off: {bad}")
-    rec = {"verdict": dict(pv, camera=g2 and control, creature=g3), "objects": x["objects"], "nodes": ex["nodes"],
+    look = _look_blender_print(b.get("look_check"), parts)
+    rec = {"verdict": dict(pv, camera=g2 and control, creature=g3, addon=parts["addon"],
+                           **{k: v for k, v in parts.items() if k.startswith("look_")}), "look": look,
+           "objects": x["objects"], "nodes": ex["nodes"],
            "vertices": [v["blender"], v["importer"], v["written"]], "rest_worst": v["rest_worst"],
            "polygons": pg, "keys": kk["keys"], "interpolations": kk["interpolations"], "shape_keys": sk["keys"],
            "hidden": w["hidden"], "shown": w["shown"], "mirrored": w["mirrored"], "flattened": w["flattened"],
@@ -879,6 +1134,335 @@ def _g5_blender_print(ef: int, bl: dict, GP) -> tuple:
            "creature_worst": c["worst"] / bl["span"] if bl.get("creature", True) else None,
            "seconds": bl["blender_s"]}
     return good, rec
+
+
+# ---------------------------------------------------------------- R5c: the look gates (gate_look.py)
+#: the study tests that run every CI-ONLY part and its must-fail control (``gate_look.CI_ONLY``): a name their
+#: ``CI_CASES`` does not hold fails the run -- the parts are excused from "every control exercised" only because they run
+LOOK_TESTS = Path(__file__).with_name("test_gate_look.py")
+
+
+def _ci_cases() -> set:
+    """The CI-ONLY names ``test_gate_look.py`` covers: its module-level ``CI_CASES`` literal, read without importing
+    pytest (``ast.literal_eval``)."""
+    import ast
+    try:
+        tree = ast.parse(LOOK_TESTS.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CI_CASES" for t in node.targets):
+            try:
+                return set(ast.literal_eval(node.value))
+            except ValueError:
+                return set()
+    return set()
+
+
+def _ci_uncovered(GL) -> list:
+    return sorted((set(GL.CI_ONLY) | set(GL.CI_ONLY_CONTROLS)) - _ci_cases())
+
+
+def _sidecar(glb) -> Path:
+    glb = Path(glb)
+    return glb.with_name(glb.stem + ".view.json")
+
+
+def _props_version(glb) -> int:
+    import json
+    try:
+        doc = json.loads(_sidecar(glb).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    p = doc.get("props")
+    return p.get("version", 0) if isinstance(p, dict) else 0
+
+
+def _look_cast(glb) -> bool:
+    """A cast that writes the props' LOOK: its sidecar holds props v2 (R5c S5), or -- S4, before the sidecar's v2 --
+    a ``props.look`` block riding in props v1 (the kit's ``export_cast(look=True)``: ``--look``). A ``--no-look`` /
+    R5b cast holds neither."""
+    import json
+    if _props_version(glb) == 2:
+        return True
+    try:
+        p = json.loads(_sidecar(glb).read_text(encoding="utf-8")).get("props")
+    except (OSError, ValueError):
+        return False
+    return isinstance(p, dict) and isinstance(p.get("look"), dict)
+
+
+def _look_line(name: str, r: dict) -> str:
+    v = r.get("verdict")
+    bits = []
+    for k in ("rate", "share"):
+        if isinstance(r.get(k), float) and not _nan(r[k]):
+            bits.append(f"{_pc(r[k])}")
+    for k in ("n", "hit", "bar", "pin"):
+        if k in r and r[k] is not None:
+            bits.append(f"{k} {r[k]:.4g}" if isinstance(r[k], float) else f"{k} {r[k]}")
+    return f"   {name:13s} {v:7s} " + ", ".join(bits)
+
+
+def _look_print(ef: int, r: dict, GL, *, what: str = "the written cast") -> None:
+    """Print one gate_look result."""
+    ins, pop = r["instrument"], r["populations"]
+    print(f"   LOOK  ef{ef:03d} ({what}, {r['mode']}; {r['seconds']}s, native {r['native_s']}s)")
+    print(f"   instrument    {ins['verdict']:7s} exact {ins['exact']}/{ins['cand']} G5c-p candidates = "
+          f"{_pc(ins['share'])} (pin {_pc(ins['pin'])}); control +1 px {_pc(ins['nudge'])} (need <= "
+          f"{_pc(GL.NUDGE_EXACT_MAX)})  {ins['nudge_verdict']}  -> the gate "
+          + ("holds" if r["gate"]["ok"] else "n/a (no candidate): this cast is n/a, never a pass" if r["gate"]["na"]
+             else f"DRIFTED ({', '.join(r['gate']['problems'])}): this cast FAILS"))
+    print(f"   populations   look {pop['look_face_draws']} / grey {pop['grey_face_draws']} face-draws; faces "
+          f"{pop['faces']}")
+    for label, parts in (("written", r.get("parts")), ("gate's own", r.get("standin"))):
+        if not parts:
+            continue
+        print(f"   -- {label}: " + "  ".join(f"{k} {v['verdict']}" for k, v in parts.items()))
+        for k, v in parts.items():
+            print(_look_line(k, v))
+            if k == "G5g-class":
+                print("                 " + ", ".join(f"{a} {b['verdict']} ({b.get('hit')}/{b.get('n')})"
+                                                      for a, b in v["parts"].items()))
+            if k == "G5g-grey":
+                print(f"                 (a) {v['a']['verdict']} {v['a']['drawn']}/{v['a']['unbound']} unbound faces "
+                      f"drawn; (b) {v['b']['verdict']} iff {v['b']['iff']}/{v['b']['faces']}, routes "
+                      f"{v['b']['routes_hit']}/{v['b']['routes']} {v['b']['kinds']} (gate-exact, the fallback's: "
+                      f"{v['b'].get('routes_fallback', 0)})")
+            if k == "G5g-dev" and "gate" in v:
+                print(f"                 gate {v['gate']} sidecar {v.get('sidecar')}")
+            if k == "G5f":
+                print(f"                 {v.get('judged', 0)} images judged, {v.get('na', 0)} n/a, "
+                      f"{v.get('n_missing', 0)} gate-modal bindings without an image {v.get('missing') or ''}")
+            if k == "G5h" and v.get("quads"):
+                print(f"                 {v['quads']} fold quad-nodes: {v['drawn']} of {v['n']} scored quad-keys drawn "
+                      f"({v['drawn_second']} with an informative second triangle, {v['drawn_second_back']} of them "
+                      f"back by the written winding), {v['moved_late']} whose weight changed from the key before; set "
+                      f"aside {v['set_aside']} ({v['sliver_off']} slivers off; contested -- THE ALIAS COUNT -- "
+                      f"{v.get('contested_collapsed', 0)} of them written collapsed)"
+                      + (f"; off {v['off'][:3]}" if v["off"] else ""))
+            if k == "G5c-b" and v.get("set_aside"):
+                print(f"                 set aside, divergent (C_B_DIV_MAX {GL.C_B_DIV_MAX} px; faces / would-be hits): "
+                      + ", ".join(f"{c} {a['faces']}/{a['hits']}" for c, a in v["set_aside"].items()))
+    if r.get("controls"):
+        print("   -- controls (each must fail): " + "  ".join(f"{k} {v['verdict']}" for k, v in r["controls"].items()))
+        fc = [(k, v) for k, v in r["controls"].items() if k.startswith("G5g-fade.")]
+        if fc:
+            print("      G5g-fade controls (share; native capacity, n/a under "
+                  f"{_pc(GL.FADE_CAPACITY)}): " + ", ".join(f"{k[9:]} {v['verdict']} {_pc(v.get('share'))} "
+                                                           f"({_pc(v.get('capacity'))} moved)" for k, v in fc))
+
+
+#: LOOK_CONTROL, once per run like BLENDER_CONTROL: the first effect of the run with a non-empty look population AND
+#: a non-empty G5c-b population -- its ``--no-look`` cast (the v1 cast this run wrote: the kit's export with the
+#: look off, R5b's bytes, S4) -- judged by gate_look must FAIL these parts and PASS those; passing a look part fails the run
+#: (exit 1), never running is n/a (exit 2). ef429 (all 72 faces 15bpp-native: an empty look population) can never be
+#: its effect, nor ef227 (no single-sided face shown back that is seen, informative and not divergent: G5c-b n/a, so
+#: its required PASS could not fail) -- under the default ``--ef`` and mutation effects the control runs on ef186
+#: (G5c-b 0 / 5,228, S1).
+LOOK_CONTROL = ("G5g-bind/uv/class/colour/grey(a), G5f must FAIL", "G5c-b, G5d-a must PASS")
+
+
+def _look_verdict(r: dict) -> tuple[bool, bool]:
+    """One gate_look record -> (good, n/a). THE INSTRUMENT judges the gate: drifted (under its pin, or its +1 px
+    control matching) the record is NOT good whatever its parts say -- exit 1, loud; with no candidate at all it is
+    n/a (exit 2) where its parts hold, never a pass."""
+    g = r["gate"]
+    if g["na"]:
+        return g["parts_ok"], True
+    return bool(r["passed"]) and g["ok"], False
+
+
+def _look_control(ef: int, p: dict, cap, GL, grey_glb=None) -> dict | None:
+    """LOOK_CONTROL on one effect -> its gate_look record, or None where it cannot run here (no props, a refused
+    mesh, an empty look population, an empty G5c-b population, no grey cast: a look cast, :func:`_look_cast`,
+    in its place). ``grey_glb``: the effect's ``--no-look`` re-export (from R5c S6 the export's default writes the
+    look, so the grey cast is that one); without it, the written cast itself."""
+    glb = Path(grey_glb) if grey_glb is not None else p.get("glb")
+    if "missing" in p or p["map"].get("refused") or glb is None or _props_version(glb) != 1 or _look_cast(glb):
+        return None
+    r = GL.run(cap, glb, mode="control")
+    if r["empty_look"]:
+        print(f"   LOOK_CONTROL ef{ef:03d}: an empty look population -- tried on the next effect")
+        return None
+    if not r["parts"]["G5c-b"].get("n"):
+        print(f"   LOOK_CONTROL ef{ef:03d}: an empty G5c-b population (its PASS could not fail) -- tried on the next "
+              f"effect")
+        return None
+    return r
+
+
+def _look_run_checks(look_rows, GL) -> tuple[bool, bool, list]:
+    """R5b's run rules on the look casts judged (v2): every part scored (not n/a) and every control exercised (it
+    failed) on some effect -- the run-level controls fail on >= 1 effect -- and every CI-ONLY name covered by the
+    study tests. -> (ok, n/a, the reasons)."""
+    why = []
+    if not look_rows:
+        return True, False, []
+    def parts_of(r):                        # a grey-mode row (S1) is judged by THE GATE'S OWN CAST
+        return r.get("standin") or r.get("parts") or {}
+    scored = {k for _ef, r in look_rows for k, v in parts_of(r).items() if v["verdict"] in (GL.PASS, GL.FAIL)}
+    fails = {k for _ef, r in look_rows for k, v in r["controls"].items() if v["verdict"] == "fails"}
+    ci = {k for _ef, r in look_rows for k, v in r["controls"].items() if v["verdict"] == GL.CI}
+    never_parts = sorted(set(GL.LOOK_PARTS) - scored)
+    never_ctl = sorted(set(GL.CONTROLS) - fails - ci)
+    if look_rows and all(r.get("mode") == "grey" for _ef, r in look_rows):
+        # S1's grey casts (g5look): neither R5b's cast nor THE GATE'S OWN CAST writes a fold (R5c S9's G5h reads the
+        # writer's fold quads) -- G5h is a look cast's part, judged by g5 on the written look casts
+        never_parts = [k for k in never_parts if k != "G5h"]
+        never_ctl = [k for k in never_ctl if not k.startswith("G5h.")]
+    unc = _ci_uncovered(GL)
+    na = False
+    if never_parts:
+        why.append("parts never scored (n/a on every effect): " + ", ".join(never_parts))
+        na = True
+    if never_ctl:
+        why.append("controls never exercised: " + ", ".join(never_ctl))
+        na = True
+    if unc:
+        why.append("CI-ONLY names test_gate_look.py's CI_CASES do not cover: " + ", ".join(unc))
+    return not unc, na, why
+
+
+def g5look(efs, casts: Path | None = None, out: Path | None = None, nolook: Path | None = None) -> int:
+    """S1 (``view_gates g5look``): R5b's WRITTEN grey casts judged by gate_look -- every look part must FAIL on them
+    (no images, extras, uv, COLOR_0; the populations are native, so they score 0, never n/a), but ef429's bind / uv /
+    class (an empty look population: n/a) -- G5c-b and G5d-a PASS (G5c-b n/a where its own population is empty, never
+    a pass: ef227, ef429; it must pass on another effect); and THE GATE'S OWN CAST judged on each (every part
+    passes: the bars' basis) with every control, which must fail. A LOOK cast (:func:`_look_cast`: props v2, or S4's ``--look`` block) is judged as written instead.
+    ``nolook``: the folder of the same casts' ``--no-look`` re-exports, whose sidecars G5d-b (carry) holds a look
+    cast's ``draws`` block equal to (without it G5d-b is n/a, never a pass). The captures are reused, never made
+    (exit 2 without one). Output ``g5_look.json``."""
+    import json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gate_look as GL
+    import gate_props as GP
+    casts = Path(casts) if casts else GP.R5B_OUT
+    out = Path(out) if out else (GP.G5_OUT if GP.baseline_guard(casts) else casts)   # never into R5b's folder
+    why = GP.baseline_guard(out)
+    if why is not None:
+        print(f"G5look: {why} -- REFUSED")
+        return 2
+    ok, missing = True, False
+    rows, look_rows = [], []
+    t0 = time.time()
+    for ef in efs:
+        cap_path = GP.OUT / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player.ff9cast"
+        glb = casts / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player_cast.glb"
+        if not cap_path.is_file() or not glb.is_file():
+            print(f"G5look ef{ef:03d}: INPUT MISSING -- {cap_path if not cap_path.is_file() else glb}")
+            missing = True
+            continue
+        from ff9mapkit.sfxhost import capture as CAP
+        cap = CAP.read(cap_path)
+        mode = "look" if _look_cast(glb) else "grey"
+        nl = Path(nolook) / f"ef{ef:03d}" / f"ef{ef:03d}_r0_player_cast.view.json" if nolook else None
+        if mode == "look" and nl is not None and not nl.is_file():
+            print(f"G5look ef{ef:03d}: no --no-look sidecar at {nl} -- G5d-b n/a")
+        r = GL.run(cap, glb, mode=mode, no_look_sidecar=nl if mode == "look" else None)
+        _look_print(ef, r, GL, what="R5b's grey cast" if mode == "grey" else "the written look cast")
+        if mode == "grey":
+            print(f"   grey cast: every look part fails (n/a only as the populations allow), G5c-b and G5d-a pass "
+                  f"-> {'as it must' if r['grey_ok'] else 'NOT: ' + ', '.join(r['grey_off'])}")
+            print(f"   the gate's own cast: every part passes -> {'yes' if not r['standin_failed'] else 'NO: ' + ', '.join(r['standin_failed'])}"
+                  f"; controls that PASSED {r['controls_passed'] or 'none'}")
+        good, na = _look_verdict(r)                   # the instrument enforced: drifted FAILS, none n/a
+        missing |= na
+        ok &= good
+        rows.append((ef, r))
+        look_rows.append((ef, r))
+        sys.stdout.flush()
+    rc_ok, rc_na, why = _look_run_checks(look_rows, GL)
+    # the run-level controls: each must fail on >= 1 effect
+    for name in GL.RUN_LEVEL_CONTROLS:
+        hits = [ef for ef, r in rows if r["controls"].get(name, {}).get("verdict") == "fails"]
+        print(f"G5look run-level control {name}: fails on {hits or 'NO effect'}")
+        if rows and not hits:
+            missing = True
+    # the grey casts' G5c-b: n/a where its population is empty (never a pass), so it must PASS on >= 1 effect
+    grey_rows = [(ef, r) for ef, r in rows if r["mode"] == "grey"]
+    if grey_rows:
+        cb = {v: [ef for ef, r in grey_rows if r["parts"]["G5c-b"]["verdict"] == v] for v in (GL.PASS, GL.NA)}
+        print(f"G5look grey casts' G5c-b: passes on {cb[GL.PASS] or 'NO effect'}; n/a (an empty population) on "
+              f"{cb[GL.NA] or 'none'}")
+        if not cb[GL.PASS]:
+            missing = True
+    for w in why:
+        print("G5look " + w)
+    ok &= rc_ok
+    missing |= rc_na
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "g5_look.json").write_text(json.dumps({f"ef{ef:03d}": GL.jsonable(r) for ef, r in rows}, indent=1),
+                                      encoding="utf-8")
+    verdict = "PASS" if ok and not missing else "FAIL" if not ok else "INPUT MISSING / n/a"
+    print(f"G5look {verdict} in {time.time() - t0:.0f}s -> {out / 'g5_look.json'}")
+    return 0 if ok and not missing else 1 if not ok else 2
+
+
+def blender_r(work: Path) -> dict:
+    """BLENDER-R once per run (``blender_render.run``: the synthetic cast through THE BUILD, EEVEE F12 against THE
+    TRUTH, every control) -> its record with ``ok`` / ``na``; printed."""
+    import blender_render as BR
+    rr = BR.run(Path(work), BLENDER, Path(ADDON_DIR))
+    if rr.get("na") or not rr.get("cells"):
+        print(f"G5 BLENDER-R  n/a -- {'; '.join(rr.get('why') or ['did not run'])}")
+        rr["na"] = True
+        return rr
+    st = rr.get("settings", {})
+    print(f"G5 BLENDER-R  {'PASS' if rr['passed'] else 'FAIL'}: the synthetic cast through add-on {rr.get('addon')} "
+          f"({st.get('engine')} {st.get('size')}, {st.get('samples')} samples, filter {st.get('filter_size')}, "
+          f"{st.get('view_transform')}; {rr.get('seconds')}s) -- worst |render - truth| on non-seam pixels "
+          f"(bar {BR.BAR:g}; knee and minified against the viewer's own truth; THE DITHER's pixels within "
+          f"{BR.DITHER_BAR:g}, their mean within {BR.BAR:g}):")
+    print("              " + ", ".join(f"{c} {v['worst']:.5f} ({v['over']} over / {v['judged']})"
+                                      for c, v in rr["cells"].items() if v["worst"] is not None))
+    print("              THE DITHER (dithered px: worst, p99, worst channel mean): " + ", ".join(
+        f"{c} {v['dither_px']} px {v['dither_worst']:.4f} / {v['dither_p99']:.4f} / {v['dither_bias']:.5f}"
+        for c, v in rr["cells"].items() if v.get("dither_px")))
+    print("              THE EQUATION RENDER (textured OPA BLENDED, every pixel at the bar): " + ", ".join(
+        f"{c} {v['worst']:.5f} ({v['over']} over)" for c, v in (rr.get("equation") or {}).items()
+        if c in ("ramp", "opa_cutout", "knee", "occluded") and v["worst"] is not None))
+    print(f"              magnified px per texel {rr.get('magnification')}; materials' written vscale against "
+          f"raster's: {rr.get('vscale_written')}")
+    for k, v in rr["controls"].items():
+        print(f"G5 BLENDER-R  control {k} ({BR.CONTROLS.get(k, '')}): {'fails (good)' if v['failed'] else 'PASSES (bad)'}"
+              f"  {({kk: vv for kk, vv in v.items() if kk != 'failed'})}")
+    if rr["why"]:
+        print("G5 BLENDER-R  " + "; ".join(rr["why"]))
+    return rr
+
+
+def _look_blender_run(rows, recs: list, todo: set, v1: dict | None, BL) -> tuple[bool, bool]:
+    """The run's rules for BLENDER-P's look (R5c S6) -> (ok, n/a): every look part scored (passed) on >= 1 effect --
+    never n/a everywhere; every per-run look control ran and FAILED its part; THE v1 CHECK ran, held, and its
+    forced-Non-Color control failed it."""
+    ok, na = True, False
+    scored = {k for _ef, p, _g in rows for k, v in ((p.get("blender") or {}).get("verdict") or {}).items()
+              if k.startswith("look_") and v is True}
+    never = sorted(set("look_" + k for k in BL.PARTS) - scored)
+    if never:
+        na = True
+        print(f"G5 BLENDER-P look  parts never scored (n/a on every effect): {', '.join(never)}")
+    else:
+        print(f"G5 BLENDER-P look  every part scored on some effect ({', '.join(BL.PARTS)})")
+    for kind, part in BL.LOOK_CONTROLS:
+        rec = next((r for r in recs if r["kind"] == kind), None)
+        if rec is None:
+            na = True
+            print(f"G5 BLENDER-P look  control {kind} n/a -- no effect of the run gave it a target")
+            continue
+        ok &= rec["caught"]
+        print(f"G5 BLENDER-P look  control {kind} on ef{rec['ef']:03d}: {part} "
+              f"{'fails (good)' if rec['caught'] else 'PASSES (bad)'}")
+    if v1 is None or not v1.get("ran"):
+        na = True
+        print("G5 THE v1 CHECK  n/a -- " + ("no effect of the run had a --no-look cast with a creature" if v1 is None
+                                           else "; ".join(v1["why"][:2])))
+    else:
+        ok &= bool(v1["held"]) and bool(v1["control_failed"])
+        print(f"G5 THE v1 CHECK  on ef{v1['ef']:03d}: {'holds' if v1['held'] else 'DOES NOT HOLD'}; Non-Color forced "
+              f"{'fails it (good)' if v1['control_failed'] else 'PASSES it (bad)'}")
+    return ok, na
 
 
 def _never(rows, exercised: set, GP) -> list:
@@ -893,6 +1477,10 @@ def _never(rows, exercised: set, GP) -> list:
 def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender: bool = True) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gate_props as GP
+    why = GP.baseline_guard(GP.G5_OUT)                            # the R5c review: never over R5b's stored casts
+    if why is not None:
+        print(f"G5: {why} -- REFUSED")
+        return 2
     if not GAME.is_dir():
         print("G5: no FF9 install at %s -- MISSING" % GAME)
         return 2
@@ -900,6 +1488,16 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
     if blender and not BLENDER.is_file():
         print(f"G5 Blender: no Blender at {BLENDER} -- MISSING")
         return 2
+    if blender:                                                  # R5c S6: the Blender runs import THE BUILD
+        got, ver = use_built_addon(GP.G5_OUT / "_addon")
+        if got is None:
+            print(f"G5 Blender: {ver} -- MISSING")
+            return 2
+        print(f"G5 Blender: the add-on build {ver} (its zip checked against the source and extracted to {got})")
+    import blender_look as BL
+    look_todo = {k for k, _p in BL.LOOK_CONTROLS}                # BLENDER-P look's per-run controls still to run
+    look_ctl_recs, v1 = [], None
+    from ff9mapkit.summons.view import cast as CAST
     cache = G2_OUT / "plugin-cache"
     mutations = GP.MUTATION_EFFECTS if mutations is None else mutations
     efs = list(efs)
@@ -912,6 +1510,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
     rows = []
     exercised: set = set()
     bl_ctl = None                                                # BLENDER-P's per-run control, once it has run
+    import gate_look as GL
+    look_ctl, look_rows = None, []                               # R5c: LOOK_CONTROL and the look casts judged
     t_all = time.time()
     for ef in order:
         try:
@@ -962,9 +1562,38 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             p = GP.props_one(ef, r["path"], r["cap"], mutations=kinds)
             good_b, na = _r5b(ef, p, GP)
             p["na"] = na                                          # an effect left n/a is never a PASS row
+            # R5c S6: the export's default writes the LOOK; its --no-look re-export (R5b's grey cast, byte for byte) is
+            # LOOK_CONTROL's grey cast, G5d-b's carried draws and THE v1 CHECK's cast
+            nl_glb = None
+            if "missing" not in p:
+                t_nl = time.time()
+                try:
+                    nl_glb = Path(CAST.export_cast(r["path"], out=GP.G5_OUT / "nolook" / f"ef{ef:03d}",
+                                                   look=False)["glb"])
+                    p["nolook"] = {"glb": str(nl_glb), "seconds": round(time.time() - t_nl, 1)}
+                except CAST.CastError as e:
+                    print(f"   --no-look re-export FAILED: {e}")
+                    p["nolook"] = {"error": str(e)}
+                    ok = False
             if blender and "missing" not in p:
                 good_bl, p["blender"] = _g5_blender_print(ef, _g5_blender(ef, p, r["cap"], GP), GP)
                 good_b &= good_bl
+                if look_todo and _look_cast(p["glb"]) and "error" not in p["blender"]:
+                    for rec in _look_blender_controls(ef, p, r["cap"], GP, look_todo):
+                        look_todo.discard(rec["kind"])
+                        look_ctl_recs.append(rec)
+                        print(f"   Blender  LOOK CONTROL {rec['kind']} imported, judged against the faithful payload: "
+                              f"fails {','.join(rec['failed']) or 'NOTHING'} -- {rec['part']} "
+                              f"{'among them, fails (good)' if rec['caught'] else 'NOT among them, PASSES (bad)'}"
+                              f"  (+{rec['seconds']}s)")
+                if v1 is None and nl_glb is not None and getattr(r["cap"], "bone_count", 0):
+                    v1 = _v1_check(ef, nl_glb, GP.G5_OUT / f"ef{ef:03d}" / "v1_check")
+                    print(f"   THE v1 CHECK on ef{ef:03d}'s --no-look cast (0.9.36 against 0.9.35's code path, "
+                          f"{v1.get('images', 0)} images, {v1.get('materials', 0)} materials): "
+                          + ("holds" if v1["held"] else f"DOES NOT HOLD {v1['why'][:3]}")
+                          + "; control (Non-Color forced): "
+                          + ("fails (good)" if v1["control_failed"] else "PASSES (bad)" if v1["ran"] else "n/a")
+                          + f"  (+{v1.get('seconds', 0)}s)")
                 if bl_ctl is None and p["map"]["nodes"] > 0 and not p["map"].get("refused") \
                         and "error" not in p["blender"]:
                     rec = _blender_control(ef, p, r["cap"], GP)
@@ -977,6 +1606,29 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
                     if not ctl_na:
                         bl_ctl = rec
                     p["blender_control"] = rec
+            # ---- R5c: the look gates on a look cast (props v2), and LOOK_CONTROL once per run
+            if "missing" not in p and _look_cast(p["glb"]):
+                nl_side = _sidecar(nl_glb) if nl_glb is not None else None
+                lr = GL.run(r["cap"], p["glb"], mode="look", no_look_sidecar=nl_side)
+                _look_print(ef, lr, GL)
+                good_l, na_l = _look_verdict(lr)          # the instrument enforced: drifted FAILS, none n/a
+                print(f"   LOOK  {'n/a' if na_l and good_l else 'PASS' if good_l else 'FAIL'}"
+                      + (f" (failed {lr['failed']}, controls that passed {lr['controls_passed']})" if not lr["passed"]
+                         else ""))
+                good_b &= good_l
+                na |= na_l
+                p["na"] = na
+                look_rows.append((ef, lr))
+                p["look"] = {"passed": lr["passed"], "parts": GL.summary(lr["parts"])}
+            if look_ctl is None:
+                lc = _look_control(ef, p, r["cap"], GL, grey_glb=nl_glb)
+                if lc is not None:
+                    look_ctl = lc
+                    good_lc, nf, np_ = lc["passed"], lc["not_failed"], lc["not_passed"]
+                    print(f"   LOOK_CONTROL ({LOOK_CONTROL[0]}; {LOOK_CONTROL[1]}) on R5b's grey cast: "
+                          + "  ".join(f"{k} {v['verdict']}" for k, v in lc["parts"].items())
+                          + ("  as it must" if good_lc else
+                             f"  NOT: {nf} did not fail, {np_} did not pass") + f"  ({lc['seconds']}s)")
             ok &= good_b
             missing |= na
             rows.append((ef, p, good_b))
@@ -992,6 +1644,43 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
             print(f"G5 BLENDER-P  control on ef{bl_ctl['ef']:03d}: {bl_ctl['kind']} fails "
                   f"{','.join(bl_ctl['failed']) or 'NOTHING'}  {'fails (good)' if caught else 'PASSES (bad)'}  "
                   f"(+{bl_ctl['seconds']}s)")
+        b_ok, b_na = _look_blender_run(rows, look_ctl_recs, look_todo, v1, BL)
+        ok &= b_ok
+        missing |= b_na
+        rr = blender_r(GP.G5_OUT / "blender_r")
+        ok &= rr["ok"]
+        missing |= rr["na"]
+        GP.G5_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.G5_OUT / "blender_look.json").write_text(__import__("json").dumps(
+            {"controls": look_ctl_recs, "v1_check": v1, "blender_r": rr}, default=str, indent=1), encoding="utf-8")
+    if props:
+        if look_ctl is None:
+            missing = True
+            print("G5 LOOK_CONTROL  n/a -- no effect of the run with a grey cast and a non-empty look population ran it")
+        else:
+            good_lc, na_lc = _look_verdict(look_ctl)                 # the instrument enforced here too
+            ok &= good_lc
+            missing |= na_lc
+            print(f"G5 LOOK_CONTROL  on ef{look_ctl['ef']:03d}: "
+                  + ("every named look part fails and G5c-b / G5d-a pass (good)" if look_ctl["passed"] else
+                     f"NOT AS IT MUST BE: {look_ctl['not_failed']} did not fail, {look_ctl['not_passed']} did not pass"))
+        if look_rows:
+            lr_ok, lr_na, why = _look_run_checks(look_rows, GL)
+            for name in GL.RUN_LEVEL_CONTROLS:
+                hits = [ef for ef, lr in look_rows if lr["controls"].get(name, {}).get("verdict") == "fails"]
+                print(f"G5 LOOK  run-level control {name}: fails on {hits or 'NO effect'}")
+                lr_na |= not hits
+            for w in why:
+                print("G5 LOOK  " + w)
+            ok &= lr_ok
+            missing |= lr_na
+        else:
+            print("G5 LOOK  no cast of this run writes a look (props v1): the look gates judged LOOK_CONTROL alone")
+        import json as _json
+        GP.G5_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.G5_OUT / "g5_look.json").write_text(_json.dumps(
+            {"look_control": GL.jsonable(look_ctl)} | {f"ef{ef:03d}": GL.jsonable(lr) for ef, lr in look_rows},
+            indent=1), encoding="utf-8")
     if rows:
         rows.sort(key=lambda x: efs.index(x[0]))                 # the summary in the order given
         never = _never(rows, exercised, GP)
@@ -1001,8 +1690,8 @@ def g5(efs, recapture: bool = False, mutations=None, props: bool = True, blender
         else:
             print(f"G5 R5b  every control exercised on some effect of the run ({len(exercised)})")
         import json
-        GP.R5B_OUT.mkdir(parents=True, exist_ok=True)
-        (GP.R5B_OUT / "g5_props.json").write_text(json.dumps(
+        GP.G5_OUT.mkdir(parents=True, exist_ok=True)
+        (GP.G5_OUT / "g5_props.json").write_text(json.dumps(
             {f"ef{ef:03d}": dict(p, passed=good_b and not p.get("na")) for ef, p, good_b in rows}
             | {"blender_control": bl_ctl},
             default=str, indent=1), encoding="utf-8")
@@ -1046,6 +1735,16 @@ def main(argv=None) -> int:
     p5.add_argument("--no-props", action="store_true", help="R5a's gates only")
     p5.add_argument("--no-blender", action="store_true",
                     help="skip S7's BLENDER-P (the written cast imported by the add-on in Blender 5.1, per effect)")
+    p5.add_argument("--out", default=None,
+                    help="where the run writes its casts, Blender reports and JSON (default: gate_props.G5_OUT, "
+                         "the r5c folder; never R5b's stored r5b casts)")
+    pl = sub.add_parser("g5look", help="R5c S1: R5b's written grey casts judged by gate_look (every look part must "
+                                       "fail), the gate's own cast judged (every part passes) and every control")
+    pl.add_argument("--ef", default="211,227,429,186,179,38,251,261,381")
+    pl.add_argument("--casts", default=None, help="the folder of written casts (default: R5b's r5b folder)")
+    pl.add_argument("--out", default=None, help="where g5_look.json goes (default: the casts folder; "
+                                                       "gate_props.G5_OUT for R5b's stored casts, never written)")
+    pl.add_argument("--nolook", default=None, help="the folder of the casts' --no-look re-exports (G5d-b's carry)")
     a = ap.parse_args(argv)
     if a.gate == "g0":
         return g0([int(t) for t in a.ef.split(",") if t.strip()])
@@ -1055,8 +1754,14 @@ def main(argv=None) -> int:
         return g3([int(t) for t in a.ef.split(",") if t.strip()], blender=not a.no_blender)
     if a.gate == "g5":
         muts = None if a.mutations is None else [int(t) for t in a.mutations.split(",") if t.strip()]
+        if a.out:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import gate_props as GP
+            GP.G5_OUT = Path(a.out)
         return g5([int(t) for t in a.ef.split(",") if t.strip()], recapture=a.recapture, mutations=muts,
                   props=not a.no_props, blender=not a.no_blender)
+    if a.gate == "g5look":
+        return g5look([int(t) for t in a.ef.split(",") if t.strip()], casts=a.casts, out=a.out, nolook=a.nolook)
     return 2
 
 

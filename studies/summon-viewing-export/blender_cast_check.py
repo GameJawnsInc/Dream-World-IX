@@ -1,7 +1,7 @@
 r"""Run INSIDE Blender (``view_gates.py g2`` launches it): import a cast through the add-on's Import Cast and
 report what Blender made of it, plus the CONTROL -- the same .glb through a plain glTF import.
 
-    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir> [<creature json> [<props json>]]
+    blender -b --factory-startup --python blender_cast_check.py -- <cast.glb> <capture json> <report.json> <addon dir> [<creature json> [<props json> [<look json>]]]
 
 <capture json> lists, per sampled plugin frame, world points (PSX units) and where the plugin's exact float
 projection puts them; the report says where Blender's camera puts them (``world_to_camera_view``).
@@ -12,6 +12,11 @@ reports every armature and every MESH object that is no prop's (``other_meshes``
 <props json> (R5b S7, ``gate_props.blender_payload``): what the WRITTEN prop nodes are; the report's
 ``props_check`` is BLENDER-P (``blender_props``: the objects, vertices, winding, keys, the sweep of every key
 frame and the world vertices at sampled keys), which ``blender_props.verdict`` judges.
+
+<look json> (R5c S6, ``blender_look.payload``): what the WRITTEN props' look is; the report's ``look_check`` holds
+BLENDER-P's look parts (``blender_look``: images, uv, colour, cull, graph, view), with THE Q TABLE -- Blender's own
+BYTE_COLOR storage of b / 255, b = 0..255 -- built in this session. The report's ``addon`` names the add-on build
+imported (its version and file): the gate runs the BUILT add-on and checks so.
 
 The creature's armature is chosen BY NAME (the payload's ``armature``: Blender names it after the flight
 node), never the first armature -- a cast with props may import more than one. A key where the object
@@ -32,6 +37,7 @@ from mathutils import Vector
 glb, probes, report, addon_dir = sys.argv[sys.argv.index("--") + 1:][:4]
 sys.path.insert(0, addon_dir)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # blender_props: bpy-free, numpy + stdlib
+import blender_look as BL
 import blender_props as BP
 import ff9mapkit_blender  # noqa: E402
 
@@ -103,7 +109,9 @@ out["addon"] = {"result": sorted(res), "fps": scene.render.fps, "fps_base": scen
                 "camera": cam.name if cam else None,
                 "camera_det": cam.matrix_world.to_3x3().determinant() if cam else None,
                 "keys": keys_info(cam) if cam else None,
-                "lens_keys": lens_keys(cam.data) if cam else 0}
+                "lens_keys": lens_keys(cam.data) if cam else 0,
+                "version": list(ff9mapkit_blender.bl_info["version"]),
+                "file": os.path.abspath(ff9mapkit_blender.__file__)}
 
 # ---- 2. project the probe points through Blender's camera at their frames
 rows = json.load(open(probes))
@@ -288,9 +296,10 @@ def check_props(pj):
         if nd.get("multi_bone"):
             multi += 1
             continue
-        # ---- THE KEYS: the node's own slot, each channel its own count
+        # ---- THE KEYS: the node's own slot, each channel its own count (R5c S8's ff9_fade curve, Import Cast's own
+        # key of THE FADE LAW, is BLENDER-P look's fade part's: never a channel of the written animation)
         keys["nodes"] += 1
-        by = curve_tally(own_curves(o), keys)
+        by = curve_tally([fc for fc in own_curves(o) if fc.data_path != BL.FADE_PATH], keys)
         comps = {p: n for p, n in BP.CURVES.values()}
         off = BP.key_counts_off(nd["keys"], by, comps)
         if off:
@@ -327,6 +336,13 @@ def check_props(pj):
                 vals = np.empty(len(kb), np.float32)
                 kb.foreach_get("value", vals)
                 sw.weights(name, f, vals[1:].tolist(), nd["target"][i])
+            elif nd.get("fold_runs") is not None:          # R5c S9: a FOLD node's written weights, value for value
+                kb = o.data.shape_keys.key_blocks if o.data.shape_keys is not None else []
+                vals = np.empty(len(kb), np.float32)
+                if len(kb):
+                    kb.foreach_get("value", vals)
+                want = next(w for k, w in reversed(nd["fold_runs"]) if k <= i)
+                sw.fold_weights(name, f, vals[1:].tolist(), want)
         for name, o, s in at.get(i, ()):
             ev = o.evaluated_get(dg)
             me = ev.to_mesh()
@@ -367,6 +383,288 @@ for o in sorted((o for o in bpy.data.objects if o.type == "MESH" and o.name.star
                      "keys": keys_info(o, own_slot=True), "shape_keys": [kb.name for kb in blocks],
                      "shape_key_keys": keys_info(sk, own_slot=True) if sk else None, "frames": rows}
 out["props"] = {"objects": len(props), "nodes": props}
+
+
+# ---- 2d. (R5c S6) BLENDER-P's look parts
+def q_table():
+    """THE Q TABLE: Blender's own BYTE_COLOR (CORNER) storage of b / 255, b = 0..255 -- written into a scratch layer
+    with ``foreach_set('color')``, as the glTF importer writes COLOR_0, and read back."""
+    import numpy as np
+    me = bpy.data.meshes.new("ff9_q_table")
+    verts, faces = [], []
+    for i in range(256):
+        verts += [(i, 0, 0), (i + 1, 0, 0), (i, 1, 0)]
+        faces.append((3 * i, 3 * i + 1, 3 * i + 2))
+    me.from_pydata(verts, [], faces)
+    lay = me.color_attributes.new("Q", "BYTE_COLOR", "CORNER")
+    vals = np.repeat(np.arange(256, dtype=np.float32) / np.float32(255.0), 12).reshape(-1, 4)
+    lay.data.foreach_set("color", vals.ravel())
+    back = np.zeros(256 * 3 * 4, np.float32)
+    lay.data.foreach_get("color", back)
+    q = back.reshape(-1, 4)[0::3, 0].astype(float)
+    bpy.data.meshes.remove(me)
+    return q
+
+
+def _value(v):
+    """A socket's default value as JSON: a number, a list of numbers, or None (a string, an Euler: not read)."""
+    if isinstance(v, (bool, int, float)):
+        return float(v)
+    try:
+        return [float(x) for x in v]
+    except (TypeError, ValueError):
+        return None
+
+
+def graph_desc(mat) -> dict:
+    """A material's node graph as plain data (``blender_look.graph_kind`` reads it): every node's type, the props
+    the look's table reads, its unlinked inputs' values; every link by socket identifier; the active output; the
+    surface method."""
+    nt = mat.node_tree
+    nodes = {}
+    for n in nt.nodes:
+        props = {k: getattr(n, k) for k in ("operation", "blend_type", "data_type", "clamp_result", "attribute_type",
+                                            "attribute_name", "interpolation", "extension") if hasattr(n, k)}
+        ins = {s.identifier: _value(s.default_value) for s in n.inputs
+               if not s.is_linked and hasattr(s, "default_value")}
+        nodes[n.name] = {"type": n.bl_idname, "props": props, "in": ins}
+    outs = [n for n in nt.nodes if n.bl_idname == "ShaderNodeOutputMaterial"]
+    act = [n for n in outs if n.is_active_output] or outs
+    return {"nodes": nodes, "output": act[0].name if act else None, "method": mat.surface_render_method,
+            "links": [[lk.from_node.name, lk.from_socket.identifier, lk.to_node.name, lk.to_socket.identifier]
+                      for lk in nt.links if lk.is_valid]}
+
+
+def check_look(lp):
+    """BLENDER-P's look parts (``blender_look``) on what Import Cast made, against the WRITTEN payload."""
+    import numpy as np
+    t0 = time.time()
+    q = q_table()
+    sc = bpy.context.scene
+    mat_names = [m.name for m in bpy.data.materials]
+    rep = {"q_max_err": float(np.abs(q - np.arange(256) / 255.0).max()), "q_err217": float(abs(q[217] - 217 / 255.0))}
+    # ---- images
+    im = {"materials": 0, "ok": 0, "bad": [], "images_written": len(lp["images"]), "images_found": 0}
+    found = set()
+    gamma = lp["expect"]["gamma"]
+    for name, m in lp["materials"].items():
+        if m["image"] is None:
+            continue
+        im["materials"] += 1
+        bn = castplan.find_named(mat_names, name)
+        mat = bpy.data.materials[bn] if bn else None
+        texs = [n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeTexImage"] if mat else []
+        why = []
+        if len(texs) != 1 or texs[0].image is None:
+            why.append("%d Image Texture nodes" % len(texs))
+        else:
+            t, img = texs[0], texs[0].image
+            if BL.base_name(img.name) != m["image"]:
+                why.append("image %s, written %s" % (img.name, m["image"]))
+            if t.interpolation != "Linear" or t.extension != "EXTEND":
+                why.append("%s / %s" % (t.interpolation, t.extension))
+            want_cs = "Non-Color" if gamma else "sRGB"
+            if img.colorspace_settings.name != want_cs:
+                why.append("colour space %s, want %s" % (img.colorspace_settings.name, want_cs))
+            if m["image"] in lp["images"]:
+                found.add(m["image"])
+                px = np.empty(len(img.pixels), np.float32)
+                img.pixels.foreach_get(px)
+                n_off = BL.image_differs(px, img.size, np.load(lp["images"][m["image"]]["npy"]))
+                if n_off:
+                    why.append("%d texels differ" % n_off)
+        if why:
+            im["bad"] = (im["bad"] + [[name] + why])[:8]
+        else:
+            im["ok"] += 1
+    im["images_found"] = len(found)
+    rep["images"] = im
+    # ---- uv, colour, cull: per Blender mesh of a prop object (plain nodes share one)
+    uv = {"loops": 0, "off": 0, "worst": 0.0, "meshes_missing": 0}
+    col = {"loops": 0, "off": 0, "worst": 0.0, "meshes_missing": 0, "not_byte": 0, "q_built": len(q)}
+    cull = {"polygons": 0, "off": 0, "unmatched": 0, "bad": []}
+    every = {o.name: o for o in bpy.data.objects}
+    names = sorted(every)
+    seen = set()
+    for node, key in sorted(lp["nodes"].items()):
+        bn = castplan.find_named(names, node)
+        o = every.get(bn) if bn else None
+        if o is not None and o.type == "ARMATURE":              # a multi-bone node: the MESH child it skins
+            o = next((c for c in o.children if c.type == "MESH"), None)
+        if o is None or o.type != "MESH":
+            uv["meshes_missing"] += 1
+            col["meshes_missing"] += 1
+            continue
+        me = o.data
+        if me.name in seen:
+            continue
+        seen.add(me.name)
+        spec = lp["meshes"][key]
+        nl = len(me.loops)
+        lv = np.empty(nl, np.int32)
+        me.loops.foreach_get("vertex_index", lv)
+        if spec.get("uv") is not None:
+            if not me.uv_layers:
+                uv["meshes_missing"] += 1
+            else:
+                luv = np.empty(nl * 2, np.float32)
+                me.uv_layers[0].data.foreach_get("uv", luv)
+                n_off, worst = BL.uv_errors(lv, luv, spec["uv"])
+                uv["loops"] += nl
+                uv["off"] += n_off
+                uv["worst"] = max(uv["worst"], worst)
+        if spec.get("col") is not None:
+            lay = me.color_attributes.get("Color")
+            if lay is None or lay.domain != "CORNER":
+                col["meshes_missing"] += 1
+            else:
+                lc = np.empty(nl * 4, np.float32)
+                lay.data.foreach_get("color", lc)
+                n_off, worst, nb = BL.colour_errors(lv, lc, spec["col"], q)
+                col["loops"] += nl
+                col["off"] += n_off
+                col["worst"] = max(col["worst"], worst)
+                col["not_byte"] += nb
+        # cull: each polygon's slot material is its written triangle's, culled as written
+        tris = {}
+        for ti, t in enumerate(spec["tris"]):
+            tris.setdefault(BP.cycle(t), []).append(ti)
+        slots = [s.material for s in o.material_slots]
+        npoly = len(me.polygons)
+        ls, lt, mi_ = (np.empty(npoly, np.int32) for _ in range(3))
+        me.polygons.foreach_get("loop_start", ls)
+        me.polygons.foreach_get("loop_total", lt)
+        me.polygons.foreach_get("material_index", mi_)
+        for s0, n, k in zip(ls.tolist(), lt.tolist(), mi_.tolist()):
+            cull["polygons"] += 1
+            c = BP.cycle(lv[s0:s0 + n].tolist())
+            hit = tris.get(c)
+            if not hit:
+                cull["unmatched"] += 1
+                continue
+            want = spec["tri_mat"][hit.pop(0)]
+            mat = slots[k] if 0 <= k < len(slots) else None
+            wm = lp["materials"].get(want)
+            ok = (mat is not None and wm is not None and BL.base_name(mat.name) == want
+                  and mat.use_backface_culling == (not wm["doubleSided"]))
+            if not ok:
+                cull["off"] += 1
+                if len(cull["bad"]) < 6:
+                    cull["bad"].append([o.name, mat.name if mat else None, want,
+                                        mat.use_backface_culling if mat else None])
+    rep.update(uv=uv, colour=col, cull=cull)
+    # ---- graph: every look material, against the gate's table for its WRITTEN extras
+    gr = {"materials": 0, "ok": 0, "missing": 0, "kinds": {}, "bad": []}
+    fade = lp["expect"].get("fade", False)
+    for name, m in lp["materials"].items():
+        want = m["expect"]
+        if want is None:
+            continue
+        gr["materials"] += 1
+        bn = castplan.find_named(mat_names, name)
+        if bn is None:
+            gr["missing"] += 1
+            continue
+        got = BL.graph_kind(graph_desc(bpy.data.materials[bn]))
+        bad = BL.graph_ok(got, want, m["alphaMode"], fade=fade)
+        gr["kinds"][want["kind"]] = gr["kinds"].get(want["kind"], 0) + 1
+        if bad:
+            gr["bad"] = (gr["bad"] + [[name] + bad])[:8]
+        else:
+            gr["ok"] += 1
+    rep["graph"] = gr
+    # ---- view: THE GAMMA CAST
+    want_vt = lp["expect"]["view_transform"]
+    spaces = {}
+    for img in bpy.data.images:
+        if img.source in ("FILE", "GENERATED") and img.users:
+            spaces[img.colorspace_settings.name] = spaces.get(img.colorspace_settings.name, 0) + 1
+    want_cs = "Non-Color" if gamma else "sRGB"
+    rep["view"] = {"view_transform": sc.view_settings.view_transform, "want": want_vt, "spaces": spaces,
+                   "ok": sc.view_settings.view_transform == want_vt and set(spaces) <= {want_cs}}
+    # ---- [S8] the fade: every object's ff9_fade property and own f-curve, the WRITTEN runs' targets evaluated
+    runs = lp["expect"].get("fade_runs") or {}
+    rows = {}
+    for o in bpy.data.objects:
+        fcs = [fc for fc in own_curves(o) if fc.data_path == BL.FADE_PATH]
+        rows[o.name] = {
+            "type": o.type, "parent": o.parent.name if o.parent else None,
+            "look": o.type == "MESH" and any(s.material is not None and s.material.get("ff9_look") == 1
+                                             for s in o.material_slots),
+            "prop": float(o[BL.FADE_PROPERTY]) if BL.FADE_PROPERTY in o.keys() else None,
+            "keys": [[float(kp.co[0]), float(kp.co[1]), kp.interpolation] for fc in fcs
+                     for kp in fc.keyframe_points] or None}
+    evals = {}
+    for node, rr in runs.items():
+        for t in BL.fade_targets(node, rows):
+            fcs = [fc for fc in own_curves(bpy.data.objects[t]) if fc.data_path == BL.FADE_PATH]
+            evals[t] = [[f, float(fcs[0].evaluate(f)) if len(fcs) == 1 else None] for f, _p in rr]
+    # THE DEPSGRAPH TAG (R5c review): the VIEW LAYER's evaluated copies -- what the viewport draws in Material Preview
+    # and Rendered -- must hold ff9_fade and follow its keys; the originals and fc.evaluate say nothing of them, and an
+    # F12 render builds a fresh depsgraph. Read before any frame of this part moves; then at sampled run frames
+    dg = bpy.context.evaluated_depsgraph_get()
+    for name, r in rows.items():
+        if r["prop"] is not None:
+            r["eval_prop"] = BL.FADE_PROPERTY in bpy.data.objects[name].evaluated_get(dg).keys()
+    dg_evals = defaultdict(list)
+    f0 = sc.frame_current
+    for f in BL.fade_sample_frames(runs):
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        for node in runs:
+            for t in BL.fade_targets(node, rows):
+                ev = bpy.data.objects[t].evaluated_get(dg)
+                dg_evals[t].append([f, float(ev[BL.FADE_PROPERTY]) if BL.FADE_PROPERTY in ev.keys() else None])
+    sc.frame_set(f0)
+    # ... the instrument calibrated in this session: a property set by item access on an evaluated object is MISSING
+    # from its evaluated copy until the object is tagged (the defect this reads), and present after update_tag()
+    cal = {}
+    if runs:
+        pm = bpy.data.meshes.new("ff9_fade_probe")
+        po = bpy.data.objects.new("ff9_fade_probe", pm)
+        sc.collection.objects.link(po)
+        bpy.context.view_layer.update()
+        po[BL.FADE_PROPERTY] = 1.0
+        cal["untagged_missing"] = BL.FADE_PROPERTY not in po.evaluated_get(
+            bpy.context.evaluated_depsgraph_get()).keys()
+        po.update_tag()
+        cal["tagged_present"] = BL.FADE_PROPERTY in po.evaluated_get(bpy.context.evaluated_depsgraph_get()).keys()
+        bpy.data.objects.remove(po)
+        bpy.data.meshes.remove(pm)
+    rep["fade"] = BL.fade_tally(rows, runs, evals, dg_evals=dict(dg_evals), calibration=cal)
+    # ---- [S9] the fold: each written fold node's shape keys, their own curves' keys (frame, value, interpolation)
+    fold = lp.get("fold") or {}
+    frows = {}
+    for node, spec in fold.items():
+        bn = castplan.find_named(names, node)
+        o = every.get(bn) if bn else None
+        if o is None or o.type != "MESH":
+            frows[node] = None
+            continue
+        sk = o.data.shape_keys
+        blocks = {kb.name for kb in sk.key_blocks} if sk is not None else set()
+        curves = {fc.data_path: fc for fc in own_curves(sk)} if sk is not None else {}
+        got = {}
+        for t in spec["targets"]:
+            fc = curves.get(BL.FOLD_PATH % t)
+            got[t] = {"block": t in blocks,
+                      "keys": [[float(kp.co[0]), float(kp.co[1]), kp.interpolation] for kp in fc.keyframe_points]
+                      if fc is not None else None}
+        frows[node] = {"targets": got, "stray": sorted(b for b in blocks if b.startswith(BL.FOLD_PREFIX)
+                                                       and b not in spec["targets"])}
+    rep["fold"] = BL.fold_tally(frows, fold)
+    rep["seconds"] = round(time.time() - t0, 1)
+    return rep
+
+
+if len(args) > 6:
+    from ff9mapkit_blender import castplan
+    try:
+        with open(args[6]) as fh:
+            out["look_check"] = check_look(json.load(fh))
+    except Exception as e:                                   # a check that crashed is a failure, reported
+        import traceback
+        out["look_check"] = {"error": "%s: %s" % (type(e).__name__, e), "trace": traceback.format_exc()[-1500:]}
 
 # ---- 3. CONTROL: the same file through a plain glTF import into a default scene (24 fps, 1-250)
 bpy.ops.wm.read_factory_settings(use_empty=True)

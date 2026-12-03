@@ -5,6 +5,52 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — `summon-view`: the props' look (the game's textures, colours, blends and fades, and the fold)
+- The cast's props are now **textured** by default: each face wears the texture page, uv and colour the game
+  drew it with most often, decoded from the capture's own VRAM, and Blender add-on **0.9.36**'s *Import Cast*
+  rebuilds its material the way Memoria blends it (alpha-cut opaque, additive, subtractive). Faces the game
+  never drew exactly, and faces that sample the effect's own render target, stay grey placeholders. A textured
+  cast imports under Blender's **Raw** view with its images **Non-Color**: the game blends in gamma space.
+  `--no-look` writes the grey props of before, byte for byte. The owner compared Bahamut, Phoenix and Ramuh
+  with the game in Blender: "they look good".
+- Each face's blend is the one Memoria **draws**, not always its packet's own: Memoria batches draws by page and
+  palette, and a batch takes its first draw's blend (Shiva draws about a fifth of its semi-transparent packets
+  at another strength). The kit ports that rule and the per-effect render settings from Memoria, so
+  `summons/view/look.py` carries Memoria's MIT notice, which now ships as `LICENSES/Memoria.txt` (listed in the
+  package's `license-files`); `models/fbx_validate.py`, already a port of Memoria's FBX reader, carries it too.
+- Measured on the nine casts against the game's own packets (`studies/summon-viewing-export/view_gates.py g5`,
+  each cast also imported and checked in Blender 5.1): page, palette and uv right on 99.8% or more of the
+  face-draws the game drew exactly, the blend on 96.8% or more, every page image equal to the game's VRAM
+  decode. What a viewer still shows differently is listed in each cast's `props` disclosures with its count:
+  texels frozen at one frame (55% of the nine's textured face-draws drew other texels), each face's most-drawn
+  look on every frame, gradients saturating after interpolation, minified textures mip-blurred, the cut-out edge
+  of an opaque prop dithered (opaque props render Dithered so that they hide what is behind them).
+- A textured cast is bigger (Ark 4.6 -> 7.7 MB) and slower to export (Bahamut about 16 s, Ark about 110 s).
+- **The fade.** The game fades and flashes each prop draw by draw. The export now writes one factor per draw
+  (the median of the drawn colour over the stored one) as change-only keys per prop object in the
+  `.view.json` (`props.look.fade`: Bahamut 1,205 keys on 37 objects, Ark 3,111 on 167), and *Import Cast*
+  keys them on each prop's object as `ff9_fade`, which its materials multiply in. With it the cast matches the
+  game's drawn prop colours within one byte on 94% of Bahamut's face-draws (Phoenix 51%, Ark 73%, 86-100%
+  elsewhere; each cast's `props` disclosures give its own figure). A plain glTF viewer shows the unfaded
+  colour.
+  *Import Cast* tags each faded object for Blender's dependency graph, so the viewport (Material Preview,
+  Rendered) shows the fade as an F12 render does; untagged, the viewport read the factor as 0 and drew
+  the props black.
+- The look line after an export now names the fade's keys.
+- **The fold.** The game culls a four-cornered prop face on its first triangle and then draws the second whatever
+  way it faces, so where a face folds on screen a viewer that culls each triangle showed half a face the game did not
+  draw, or hid half of one it did. Now such a face's second triangle is written two-sided on a shape key of its own
+  (`fold_q<face>`), collapsed on the frames the game did not draw the face: 470 faces on `ef251`'s prop meshes,
+  330 on Ark's, 7-33 on five other casts. A prop whose mesh also morphs keeps the old per-triangle culling (none
+  on the nine), as do the frames the game drew while the face's first triangle is turned away (1,390 on `ef251`,
+  263 on Ark); each cast's disclosures count them. The look line names the fold's shape keys.
+- **Shadows off.** Add-on **0.9.37**'s *Import Cast* turns EEVEE's shadows off for a textured cast, and its report
+  line says so. EEVEE reserves shadow pages over the whole bounding box of every blended prop, so a textured
+  cast filled the shadow pool ("Shadow buffer full" in the viewport, the frame rate falling around Bahamut's beam
+  and through Madeen); the game draws no shadows. A cancelled import puts the setting back; every other cast
+  (no look, or all-grey props) leaves it alone.
+- Add-on 0.9.35 refuses a textured cast with "re-export the cast": update the add-on instead.
+
 ### Added — `summon-view`: the effect's props join the cast
 - The cast `.glb` now carries the summon's **props**, the other models its effect draws (Bahamut's rings,
   Shiva's shards), each placed with the matrix the plugin drew it with, on the frames it drew it. In

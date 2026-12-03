@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -140,6 +141,35 @@ def test_wheel_package_data_stays_pinned_to_provenance_clean_files():
     for banned in ("blank_field", "region_template.bin", "data/*.bin", "fixtures", ".dll", ".ff9cast"):
         assert banned not in code, \
             f"package-data must never glob {banned!r} -- that is how a wheel bundles FF9 bytes"
+
+
+#: kit modules that PORT Memoria code (not merely transcribe a table of ids) -> the Memoria sources each names: each
+#: must carry Memoria's MIT notice (the R5c review: fbx_validate.py, a port since before R5c, had none, and
+#: PROVENANCE.md called look.py the one port)
+_MEMORIA_PORTS = {"ff9mapkit/summons/view/look.py": ("SFXRender.cs", "SFX.cs"),
+                  "ff9mapkit/models/fbx_validate.py": ("FbxAsciiReader.cs",)}
+#: how a kit module says it ports Memoria code (the registry above must name every module that says so)
+_PORT_SAYS = re.compile(r"faithful (?:Python )?port of Memoria|ported from Memoria", re.I)
+
+
+def test_a_memoria_port_ships_memorias_licence():
+    """The owner's R5c ruling 1 ("Port with MIT notice"): a module ported from Memoria's C# names its sources and
+    carries Memoria's MIT notice, and the notice ships beside the kit's own licence (pyproject ``license-files``)."""
+    kit = REPO / "ff9mapkit"
+    lic = (kit / "LICENSES" / "Memoria.txt").read_text(encoding="utf-8")
+    assert lic.startswith("The MIT License") and "Copyright (c) 2017 Albeoris" in lic
+    files = tomllib.loads((kit / "pyproject.toml").read_text(encoding="utf-8"))["project"]["license-files"]
+    assert "LICENSE" in files and "LICENSES/Memoria.txt" in files, files
+    grant = "Permission is hereby granted, free of charge"
+    for mod, sources in _MEMORIA_PORTS.items():
+        src = (kit / mod).read_text(encoding="utf-8")
+        assert "Copyright (c) 2017 Albeoris" in src and grant in src, mod
+        assert all(name in src for name in sources), f"{mod} names its Memoria sources"
+    says = {p.relative_to(kit).as_posix() for p in (kit / "ff9mapkit").rglob("*.py")
+            if _PORT_SAYS.search(p.read_text(encoding="utf-8", errors="replace"))}
+    assert says <= set(_MEMORIA_PORTS), f"modules that call themselves Memoria ports without the notice: {says}"
+    prov = (kit / "docs" / "PROVENANCE.md").read_text(encoding="utf-8")
+    assert all(Path(mod).name in prov for mod in _MEMORIA_PORTS), "PROVENANCE.md names every port"
 
 
 @pytest.mark.parametrize("name, flagged", [

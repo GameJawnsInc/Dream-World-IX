@@ -859,13 +859,18 @@ def test_a_capture_with_no_creature_exports_the_camera_and_the_props(tmp_path):
     assert names == [GLB.CAMERA_NODE, P.ROOT_NODE] + ["ff9_prop_%05x_%02d" % (_w.bases[0], k) for k in (0, 1)]
     assert gltf["scenes"][0]["nodes"] == [0, 1] and "skins" not in gltf
     side = MAN.loads(res["view"].read_text(encoding="utf-8"))
-    assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION
+    # R5c S6: the export's default writes the props' LOOK (props version 2); --no-look (look=False) R5b's version 1
+    assert side["props"]["draws"]["written"] == 3 and side["props"]["version"] == P.PROPS_VERSION_LOOK
     assert list(side["props"]["nodes"]) == [gltf["nodes"][2]["name"], gltf["nodes"][3]["name"]]
     assert res["props"] == {"nodes": 2, "families": 1, "written": 3, "identified": 3, "heads": 3, "with_polys": 3,
                             "unidentified": 0, "disclosures": len(side["props"]["disclosures"])}
-    assert res["props"]["disclosures"] >= 3                 # the placeholder look, MIRRORED, flattened
+    assert res["props"]["disclosures"] >= 3                 # the grey faces, MIRRORED, flattened
     assert res["creature"] is None and any("camera only" in n for n in res["notes"])
     assert not any(n.startswith("no props") for n in res["notes"])
+    grey = CAST.export_cast(CAP.write(cap, tmp_path / "nl" / "ef999_r0_player.ff9cast"), look=False)
+    side = MAN.loads(grey["view"].read_text(encoding="utf-8"))
+    assert side["props"]["version"] == P.PROPS_VERSION and "look" not in side["props"] and grey["look"] is None
+    assert side["props"]["disclosures"][0] == P.PLACEHOLDER_LINE    # the placeholder look, MIRRORED, flattened
 
 
 def test_an_export_without_the_prop_tables_says_how_to_get_them_and_props_false_skips_them(tmp_path):
@@ -937,8 +942,10 @@ def test_the_props_must_be_placed_on_the_cameras_frames():
 
 
 def test_the_look_seam_splits_a_vertex_by_its_corner_key():
-    """THE LOOK SEAM: a corner keyed apart from its vertex's other corners is written as its own vertex (the
-    texture binding's UV / colour split), at the same position; R5b's default keys nothing."""
+    """THE LOOK SEAM under THE FIRST-KEY LAW (R5c): a vertex takes the key of the FIRST corner using it, in place, and
+    only a later corner of another key goes on a copy (the texture binding's uv / colour split). The mixed world's
+    faces share no vertex, so keyed per face nothing is copied: every corner keeps its family vertex, as R5b's default
+    writes it. A vertex two faces share -- the copy -- is ``test_summon_view_look``'s CI item 8."""
     class ByFace(P.Look):
         def corner_key(self, fam, face_i, corner):
             return (face_i,)
@@ -948,9 +955,10 @@ def test_the_look_seam_splits_a_vertex_by_its_corner_key():
     doc = Doc(gltf, blob)
     pos = doc.dec(doc.prims(doc.node(t.name))[0]["attributes"]["POSITION"])
     fam = pl.families[t.family]
-    assert len(pos) == fam.n_vert + sum(len(cs) for cs in fam.corners)
+    assert len({v for cs in fam.corners for v in cs}) == fam.n_vert == sum(len(cs) for cs in fam.corners)
+    assert len(pos) == fam.n_vert
     idx = sorted({v[0] for p in doc.prims(doc.node(t.name)) for v in doc.dec(p["indices"])})
-    assert idx == list(range(fam.n_vert, len(pos)))         # every corner its own vertex
+    assert idx == list(range(fam.n_vert))                   # every corner its own family vertex, in place
     _pl, (t2,), _k2, g2, b2 = _document(cap)
     doc2 = Doc(g2, b2)
     assert len(doc2.dec(doc2.prims(doc2.node(t2.name))[0]["attributes"]["POSITION"])) == fam.n_vert

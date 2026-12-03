@@ -39,6 +39,12 @@ TABLES = {
     "eb/_membertable.py": ("hand", "Memoria"),
 }
 
+#: a table transcribed INSIDE a module (not a ``_*.py`` table of its own) -> (the module, package-relative; the
+#: table's name; its generator; what it reads): its stamp is the line right above ``<name> ...= {``
+INLINE = {
+    "summons/view/look.py:PLAY_PARAM": ("summons/view/look.py", "PLAY_PARAM", "hand", "Memoria"),
+}
+
 STAMP_RE = re.compile(r"^# generated-from: (?P<source>\S+) by (?P<generator>\S+)$")
 
 

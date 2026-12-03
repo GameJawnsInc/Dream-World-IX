@@ -62,8 +62,17 @@ public tables, i.e. the same data Memoria already publishes, *not* extracted fro
 | `_modelalias.py` | model name → donor‑prefab name (the engine's rename chain: which prefab a battle form / alt outfit actually loads) | `ModelFactory` (upscaleTable, revertUpscaleTable, GetNameFromFF9DBALL, GetGEOID, GetRenameModelPath) | `python -m ff9mapkit._regen_modelalias` |
 | `_scenedb.py` | battle‑scene name → encounter id (Info Hub `scenes`) | `FF9BattleDB.SceneData` | `python -m ff9mapkit._regen_scenedb` |
 | `_itemdb.py` | item id → name | `RegularItem` (Memoria enum) | — |
+| `summons/view/look.py` `PLAY_PARAM` | special‑effect id → its `playParam` bits (sub order, colour intensity, add order, threshold: the render settings a summon cast's props are drawn under) | `SFX.playParam` (the SFX static constructor, `Global/SFX/SFX.cs`) | — (by hand; the stamp sits on the line above the table) |
 
-Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one; `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
+Two kit modules are **ports of Memoria code** (the owner's ruling, R5c decision 1: "Port with MIT notice"):
+`summons/view/look.py` -- its SFX batching rule (`SFXRender` / `SFXKey` / `SFXMesh`: which mesh, and so which blend
+alpha, a prop's packet is drawn in), the DR_TPAGE walk state, the `PLAY_PARAM` entries and Ark's sub‑order swap --
+and `models/fbx_validate.py` -- the FBX‑ASCII tokenizer and `ReadNode` of `FbxAsciiReader`, so the kit rejects
+exactly what the engine's reader would. Each module header names its sources and carries Memoria's MIT notice
+(© 2017 Albeoris), and the notice ships with the package as `LICENSES/Memoria.txt` (pyproject's `license-files`).
+`tests/test_provenance_tripwire.py` holds every module that calls itself a Memoria port to that.
+
+Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one (a table inside a module, `look.PLAY_PARAM`, carries it on the line above the table: `_regen_stamp.INLINE`); `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
 
 These hold only labels (`GEO_MAIN_F0_VIV`, `ANH_MAIN_F0_VIV_WALK`, `BSC_AC_E031`, …) and numeric ids —
 no model geometry, animation binary, enemy roster, or stats (those live in your install's `p0data`).
@@ -196,6 +205,14 @@ and recorded without launching FF9. It is opt-in, Windows x64 only, and has thre
   install). A capture also embeds the container it played (a stock one is your game's data), so an export
   needs nothing else; it stays on your machine with the rest. Captures (`.ff9cast`) and staged DLLs are
   tripwire classes in `tests/test_provenance_tripwire.py`.
+  **The props' page images** (the cast's look, on by default; `--no-look` writes none) are decoded by the
+  export from that capture alone: the VRAM replayed from its own log, one whole 256x256 page per page and
+  palette the game drew a prop with, written into the cast `.glb` beside the creature's decoded texture
+  pages. They are your game's art and go where the cast goes: your machine only, through the same
+  `assert_local_only` guard, never committed or shared. The kit ships no page and no texel; its tests
+  decode synthetic VRAM the tests build themselves. What the export ports from Memoria to decide each
+  face's blend (the batching rule and the `PLAY_PARAM` table above) is Memoria's code under its MIT
+  notice, not game data.
 
 ## What about the co-op guest-traversal table?
 

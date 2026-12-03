@@ -37,6 +37,24 @@ def test_every_table_is_stamped_by_its_registered_generator(table):
         assert source == kind, (table, source)
 
 
+@pytest.mark.parametrize("entry", sorted(S.INLINE))
+def test_every_inline_table_is_stamped_on_the_line_above_it(entry):
+    """A table transcribed inside a module (``look.PLAY_PARAM``: Memoria's SFX.playParam) carries the stamp right
+    above its assignment -- Memoria@<rev> when it reads Memoria."""
+    module, name, exp_generator, kind = S.INLINE[entry]
+    lines = (PKG / module).read_text(encoding="utf-8").split("\n")
+    at = [i for i, ln in enumerate(lines) if ln.startswith(name + " ") or ln.startswith(name + ":")]
+    assert len(at) == 1, (entry, at)
+    got = S.read_stamp(lines[at[0] - 1])
+    assert got is not None, (entry, lines[at[0] - 1])
+    source, generator = got
+    assert generator == exp_generator, (entry, generator)
+    if kind == "Memoria":
+        assert source.startswith("Memoria@") and len(source) > len("Memoria@"), (entry, source)
+    else:
+        assert source == kind, (entry, source)
+
+
 def test_the_registry_covers_every_table_in_the_package():
     """A new ``_*.py`` table lands in the registry (and so under the stamp check) or this fails."""
     found = set()

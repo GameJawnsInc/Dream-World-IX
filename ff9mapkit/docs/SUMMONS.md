@@ -48,9 +48,11 @@
 >   Plays a stock summon through your own game's effect plugin, outside the game, and writes a `.glb`
 >   that Blender plays as the cast: the game's own battle camera on every frame, the summoned
 >   creature, textured and skinned, wherever the plugin drew it, and the effect's props, each placed
->   where the plugin drew it (grey placeholders for now; `--no-props` leaves them out). Its left-right
->   handedness is confirmed against the game; the props' textures, the particles, the battle
->   background and the party are not in it yet. From the command line or the Workspace's Summons tab. See
+>   where the plugin drew it and wearing the texture, colour, blend and fade the game drew it with
+>   (`--no-look` writes them as grey placeholders, `--no-props` leaves them out). Its left-right
+>   handedness is confirmed against the game, and the owner has checked the textured props by eye; the
+>   particles, the moving textures, the battle background and the party are not in it yet. From the
+>   command line or the Workspace's Summons tab. See
 >   [View a stock summon's cast in Blender](#view-a-stock-summons-cast-in-blender--summon-view-view-only).
 >
 > **Separate surface, still explicitly out of scope:** *dumping* a summon's raw container to
@@ -248,8 +250,9 @@ pinned there. On such an install, use `lane = "overlay"`.
   your install into a per-user cache, `%LOCALAPPDATA%\ff9mapkit\cache\sfxplugin\`, and never
   committed. The capture and the cast go to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\`
   by default, through the same `assert_local_only` guard (no repo path, no mod folder, no install
-  path). The cast is derived from a stock summon: it is view only (every kit importer refuses it) and
-  local only — never commit or share it. The rules for running your own plugin:
+  path). The cast is derived from a stock summon (the creature's texture pages and the props' page images
+  are decoded from your own capture): it is view only (every kit importer refuses it) and local only —
+  never commit or share it. The rules for running your own plugin:
   [PROVENANCE.md — the headless effect host](PROVENANCE.md#what-about-the-headless-effect-host-running-your-own-effect-plugin).
 
 ## Orientation: an exported creature is a mirror image of the game
@@ -276,14 +279,16 @@ below writes the frame without that flip, and its handedness was checked blind a
 `.glb` that Blender plays as the cast. The `.glb` carries the **camera** (the game's own camera, frame by
 frame, with its zoom), the **creature** (textured, skinned, and on every frame exactly where the plugin
 drew it) and the **props**: the other models the effect draws, each placed where the plugin drew it, on
-the frames it drew it, as grey placeholders for now. The props' textures, the particles and the moving
-textures are the next rungs of `studies/summon-viewing-export/PLAN.md`.
+the frames it drew it, and wearing the **look** the game drew it with -- its texture page, uv, colour,
+blend and draw-by-draw fade. The particles and the moving textures are the next rungs of
+`studies/summon-viewing-export/PLAN.md`.
 
 ```
 ff9mapkit summon-view make --ef 227          # Bahamut: capture, then export
 ff9mapkit summon-view capture --ef 186       # just the capture (.ff9cast)
 ff9mapkit summon-view export --ef 186        # just the .glb, from that capture -- runs on any OS
 ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature only
+ff9mapkit summon-view export --ef 186 --no-look  # the props as grey placeholders, as before textures
 ```
 
 - **Capturing needs Windows x64 and the install** (it runs the game's `FF9SpecialEffectPlugin.dll`, a
@@ -298,7 +303,7 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
   - **Export cast** runs `ff9mapkit summon-view make --ef N` for the effect shown, through the
     Workspace's job runner: the command's own report streams into the Output panel, and it runs one job
     at a time with the tab's Plan/Build/Verify/Deploy/Revert buttons. Like `make`, it records and writes
-    the props. A capture that still matches is reused; the cast is rewritten. The files land in
+    the props, textured. A capture that still matches is reused; the cast is rewritten. The files land in
     `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r0_player\`: `ef###_r0_player.ff9cast` (the capture),
     `ef###_r0_player_cast.glb` and `ef###_r0_player_cast.view.json`.
   - **Open folder** shows that folder in Explorer once this effect's `_cast.glb` is in it. Until then it
@@ -340,8 +345,9 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
     for its track, with its mesh under it; a mirrored bone needs no separate object there. Its armature
     keeps a scale of 1 when the animation is not playing (Blender's importer cannot build an armature at
     scale 0), so a viewer that does not play the cast shows it at its first draw.
-  - Faces the plugin culls when they face away are single-sided (material `ff9_prop_cull`); faces it never
-    culls are double-sided (`ff9_prop_nocull`). Both are grey placeholders until the textures rung.
+  - Faces the plugin culls when they face away are single-sided; faces it never culls are double-sided
+    (on a `--no-look` cast, the grey materials `ff9_prop_cull` and `ff9_prop_nocull`). What each face
+    wears is *The props' look* below.
   - A surface the game builds from two single-sided faces back to back on the same corners is written on
     copies of those corners, because Blender's importer deletes a face whose corners another face already
     uses (Ark has 434 such triangles). So both sides import.
@@ -352,10 +358,11 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
     `.view.json` counts them).
   - **The `.view.json`** gains a `props` block (Import Cast checks it): each prop object's model, the
     draws it shows, its effect slots and whether it is mirrored or exploded; counts of how the draws were
-    placed; and **disclosures**, plain sentences about this cast (draws not identified and their
-    polygons, mirrored or flattened draws, stacked copies, packets left unplaced, a matrix that is not a
-    clean rotation and scale). After an export the command prints one props line: the objects written,
-    the draws identified of those that emitted polygons, and how many disclosures there are.
+    placed; the look's own counts (`look`, below); and **disclosures**, plain sentences about this cast
+    (draws not identified and their polygons, mirrored or flattened draws, stacked copies, packets left
+    unplaced, a matrix that is not a clean rotation and scale, and what the look shows differently). After
+    an export the command prints one props line: the objects written, the draws identified of those that
+    emitted polygons, and how many disclosures there are.
   - **`--no-props`** (on `make`, `capture` and `export`) leaves the props out: the camera and the
     creature only. A capture made with props still serves an export without them. Exporting a capture
     made without props says so, and how to capture it again with them; `make` (and the Workspace's
@@ -364,15 +371,74 @@ ff9mapkit summon-view make --ef 227 --no-props   # the camera and the creature o
     part). The nine measured captures take 0.3-11 MB, Ark (the longest cast) 32.6 MB, captured in about
     25 s. Exporting Bahamut takes about 16 s (11 s without props), Ark 40-60 s (10 s without).
   - **Where a viewer differs from the game:** the plugin decides whether to draw a four-cornered face on
-    its first triangle, then draws both halves; a viewer decides per triangle. So a culled face folded
-    along its diagonal, or whose first triangle is seen edge-on, can show its second triangle in a viewer
-    that hides back faces where the game drew nothing (Odin: 75 faces), and a face the game drew whole
-    can show one triangle. No single mesh can follow that decision; it is disclosed, not fixed.
-- **Not in the cast (yet):** the props' textures (grey placeholders for now), particles, the battle
-  background and the party; widescreen.
-  Fenrir's second copy is not the summoned creature's draw and is missing. The colours are the
-  creature's decoded texture pages; they have not been compared with the game by eye yet. Close to the
-  camera the game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.
+    its first triangle, then draws both halves; a viewer decides per triangle. The look's **fold** (below)
+    follows the plugin's decision with a shape key per folding face. What remains is disclosed: a face the
+    game drew while the kit's own projection of its first triangle is turned away or edge-on shows its
+    second triangle alone, or nothing (Madeen 1,390 face-draws, Ark 263); and on a `--no-look` cast (or a
+    prop whose mesh also changes shape, none on the nine) a culled face folded along its diagonal can show
+    its second triangle where the game drew nothing (Odin: 75 faces), and a face the game drew whole can
+    show one triangle.
+- **The props' look** (on by default; Blender add-on 0.9.36 or later shows it). Each prop face wears what
+  the game drew it with most often, read only off the draws where the game drew that face *exactly* (a
+  packet of the game's on the face's own integer screen corners):
+  - **Texture:** the page and palette (CLUT) the game sampled, as one whole 256x256 image per page and
+    palette (`ff9_prop_page_<tpage>_<clut>`), decoded from the capture's own replayed VRAM, with Memoria's
+    colour codec, at the first frame the game drew it; the face's uv on that page; a smooth (bilinear)
+    sampler, as Memoria filters props.
+  - **Colour:** the colour stored with the face in the effect's container, per corner (`COLOR_0`).
+  - **Blend:** the class Memoria actually draws the face in -- opaque with its alpha cut out, additive at
+    one of three strengths, or subtractive -- which is not always the packet's own: Memoria batches draws
+    by page and palette, and a batch takes its first draw's blend (Shiva draws about a fifth of its
+    semi-transparent packets at another strength). The kit ports that rule from Memoria, with Memoria's
+    MIT notice ([PROVENANCE.md](PROVENANCE.md)). Each material is named for what it is
+    (`ff9_prop_<cull>_<texture>_<class>_...`) and carries the `ff9_*` extras Import Cast reads.
+  - **The fade:** the game fades and flashes a prop draw by draw. The `.view.json` carries one factor per
+    draw as change-only keys per prop object (`props.look.fade`: Bahamut 1,205 keys on 37 objects, Ark
+    3,111 on 167), and Import Cast keys it on each prop's object as `ff9_fade` (for a prop drawn on several
+    bones, on the mesh its armature skins), which its materials multiply in. A plain glTF viewer shows the
+    unfaded colour.
+  - **The fold:** where a culled four-cornered face folds on screen, its second triangle is written
+    two-sided on a shape key of its own (`fold_q<face>`), collapsed on the frames the game did not draw
+    the face: 470 faces on Madeen's props, 330 on Ark's, 7-33 on five other casts.
+  - **Still grey:** faces the game never drew exactly (`unbound`: Ramuh 232, Shiva 605, Ark 1,094), and
+    faces that sample the effect's own render target rather than a texture page (`15bpp`: Bahamut 64,
+    all 72 of Carbuncle's, Madeen 143, Ark 64), each material naming what it samples.
+  - **In Blender**, Import Cast rebuilds each prop material the way Memoria blends it, and a textured cast
+    switches the scene to the **Raw** view transform with every image it imports marked **Non-Color**, the
+    creature's included: the game blends in gamma space, and only so does Blender add the colours as the
+    game does (the creature looks a little different from an untextured cast for the same reason). Keep
+    Raw while you look. A textured cast also turns EEVEE's shadows off (add-on 0.9.37): the game draws
+    none, and the shadow pages EEVEE reserves around every blended prop filled its pool ("Shadow buffer
+    full") and slowed the viewport. Every other cast -- `--no-look`, no props, camera only, or a cast whose
+    props are all grey (Carbuncle) -- imports exactly as before, on Standard and sRGB, its shadows as they were.
+  - **How exact,** measured on the nine casts against the game's own packets: the page and palette and the
+    uv match on 99.8% or more of the face-draws the game drew exactly, the blend on 96.8% or more; every
+    page image equals the game's VRAM decode at its frame; with the fade, a face-draw's drawn colour is
+    matched within one byte on every channel on 94% of Bahamut's face-draws (Phoenix 51%, Ark 73%, 86-100%
+    elsewhere; each cast's disclosures give its own figure); every fold shape key collapses exactly where
+    the game did not draw the face. The owner compared Bahamut, Phoenix and Ramuh with the game by eye:
+    "they look good" (before the fade and the fold were added).
+  - **What still differs** is listed per cast, with its count, in the `.view.json`'s `props` disclosures:
+    a page's texels are shown frozen at one frame (55% of the nine's textured face-draws drew other
+    texels; Phoenix's fire 95%); each face shows its most-drawn look on every frame; a gradient face
+    saturates after interpolating, not per corner as the game does; a texture drawn smaller than its texels
+    is mip-blurred by EEVEE; an opaque prop's cut-out edge renders dithered (Import Cast keeps opaque props
+    Dithered so they hide what is behind them, as the game's depth pass does -- blended sorting hid whole
+    props); Blender interpolates textures perspective-correct where the game is affine; and subtractive
+    draws on a face that mostly draws additive show additive (Bahamut 536 face-draws, Ark 25,804).
+  - After an export the command prints one look line: the page images, the look materials, the frozen
+    share, the grey faces by kind, the view transform, the fade's keys and the fold's shape keys.
+  - **`--no-look`** (on `export` and `make`) writes the props exactly as before textures, grey
+    placeholders byte for byte, which add-on 0.9.35 still imports. Add-on 0.9.35 refuses a textured cast
+    with "re-export the cast": update the add-on instead.
+  - **The cost:** the page images and per-corner uv and colour make the cast bigger (Bahamut 2.6 -> 2.9 MB,
+    Ark 4.6 -> 7.7 MB) and the export slower (Bahamut about 16 s, Ark about 110 s; `--no-look` as before).
+    Import Cast takes a second or two.
+- **Not in the cast (yet):** particles, moving textures (a prop's texture is shown at one frame), the
+  battle background and the party; widescreen.
+  Fenrir's second copy is not the summoned creature's draw and is missing. The creature's colours are its
+  decoded texture pages; the owner has judged them only as part of the whole cast. Close to the camera the
+  game's integer arithmetic rounds by 2-3 px (and can saturate), which the float camera does not.
 - **View only:** the file is in a different, correctly handed coordinate frame from `summon-export`'s, and
   every kit importer refuses it. To make your own creature, skin against `summon-rig-ref`.
 - **Handedness is confirmed against the game.** The owner picked each render out from its mirror,

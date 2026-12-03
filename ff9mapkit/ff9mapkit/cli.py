@@ -2813,9 +2813,40 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
     return 0
 
 
+def _summon_look_text(lk, asked) -> str:
+    """The look line after a props export (``cast.look_summary``): page images, look materials, the frozen share,
+    the grey faces by kind and route, the view transform, THE FADE LAW's keys (R5c S8), THE FOLD's shape keys (R5c
+    S9) -- or why the props are grey."""
+    if not lk:
+        if asked is False:
+            return "off (--no-look): R5b's grey placeholder props"
+        return "off -- grey placeholder props"
+    fro, tot = lk["frozen"]
+    f = lk["faces"]
+    grey = []
+    if f["unbound"]:
+        grey.append("%d unbound" % f["unbound"] + (" (%d only within 1 px)" % f["inexact_only"]
+                                                   if f["inexact_only"] else ""))
+    if f["15bpp"]:
+        grey.append("%d 15bpp (%s)" % (f["15bpp"], ", ".join("%s %d" % kv for kv in sorted(lk["routes"].items()))))
+    fz = lk.get("fade")
+    fade = ("; fade: %d key(s) on %d node(s), %d of %d shown node-key(s) faded"
+            % (fz["keys"], fz["nodes"], fz["faded"], fz["node_keys"]) if fz else "")
+    fo = lk.get("fold")
+    if fo and (fo["quads"] or fo["refused"]):
+        fade += "; fold: %d quad(s), %d shape key(s) on %d node(s)%s" % (
+            fo["quads"], fo["targets"], fo["weighted_tracks"],
+            ", %d quad(s) refused (THE FOLD SPLIT stands)" % fo["refused"] if fo["refused"] else "")
+    return ("%d page image(s), %d look material(s); %d of %d textured face-draw(s) drew other texels than the page's "
+            "frame (%.1f%%, shown frozen); grey faces: %s; view transform %s%s"
+            % (lk["images"], lk["materials"], fro, tot, 100.0 * fro / tot if tot else 0.0,
+               ", ".join(grey) or "none", lk["view_transform"], fade))
+
+
 def _cmd_summon_view(args: argparse.Namespace) -> int:
     """View a stock summon CAST in Blender: capture it through your own effect plugin, export a .glb -- the camera,
-    the creature and (unless --no-props) the props, with one props line after the export.
+    the creature and (unless --no-props) the props, with one props line and one look line after the export
+    (the props' textures by default; --no-look R5b's grey props).
     VIEWING ONLY and LOCAL-ONLY (studies/summon-viewing-export/PLAN.md; summons/view/cast.py)."""
     from pathlib import Path
 
@@ -2832,6 +2863,9 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
     # the props are recorded and written unless --no-props; whether the plugin build CAN record them stays
     # capture_effect's decision alone (cast.props_pinned: it downgrades, with a note) -- never re-decided here
     props = not getattr(args, "no_props", False)
+    # the props' LOOK (R5c): on by default (None: export_cast's own default); --no-look writes R5b's grey props byte
+    # for byte
+    look = False if getattr(args, "no_look", False) else None
     try:
         if action in ("capture", "make"):
             if args.ef is None:
@@ -2872,7 +2906,7 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
                       file=sys.stderr)
                 return 2
         say("writing the cast .glb" + (" (placing the props)" if props else ""))
-        res = cast.export_cast(cap_path, out=out, game=game, props=props)
+        res = cast.export_cast(cap_path, out=out, game=game, props=props, look=look)
     except stage.HostRefused as e:
         print("summon-view refused: %s" % e, file=sys.stderr)
         return 2
@@ -2896,6 +2930,7 @@ def _cmd_summon_view(args: argparse.Namespace) -> int:
               "that emitted polygons; %d disclosure(s) in %s"
               % (pr["nodes"], pr["families"], pr["written"], pr["identified"], pr["with_polys"],
                  pr["disclosures"], res["view"].name))
+        print("  look: " + _summon_look_text(res.get("look"), look))
     elif not props:
         print("  props: off (--no-props)")
     else:
@@ -10431,6 +10466,10 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--no-props", dest="no_props", action="store_true",
                     help="leave the effect's props out: make/capture record the camera and the creature only, "
                          "export writes no props (by default a capture records them and an export places them)")
+    sv.add_argument("--no-look", dest="no_look", action="store_true",
+                    help="write the props as grey placeholders, exactly as before textures (by default they carry "
+                         "their look: texture pages, uv, colours and blend classes as the game drew them -- Import "
+                         "Cast 0.9.36 shows it)")
     sv.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
     sv.set_defaults(func=_cmd_summon_view)
 

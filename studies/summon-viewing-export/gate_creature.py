@@ -720,12 +720,13 @@ NO_CREATURE = {"armature": None, "frames": [], "mirrored_frame": None, "hidden_f
                "hide_checks": {}, "meshes": {}, "rest_span": 1.0}
 
 
-def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None, creature=None, timeout=1800) -> dict:
+def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None, creature=None, look=None,
+                timeout=1800) -> dict:
     """``script`` (``blender_cast_check.py``) in Blender on ``r["glb"]`` -> its report. The creature's payload is
     always passed (:func:`blender_payload`, or ``creature``: :data:`NO_CREATURE` for a cast without one); ``probes``
     -- the camera's (``view_gates`` G2) -- and ``props`` -- the written props' (``gate_props.blender_payload``, R5b
-    S7) -- when given. Blender's own output is kept beside the report (``blender.log``); a previous run's report is
-    never read."""
+    S7) -- when given; ``look`` -- the written props' look (``blender_look.payload``, R5c S6; it needs ``props``).
+    Blender's own output is kept beside the report (``blender.log``); a previous run's report is never read."""
     work.mkdir(parents=True, exist_ok=True)
     pj, rj, cj = work / "probes.json", work / "report.json", work / "creature.json"
     rj.unlink(missing_ok=True)
@@ -737,6 +738,10 @@ def run_blender(r, blender, script, addon_dir, work, *, probes=None, props=None,
         xj = work / "props.json"
         xj.write_text(json.dumps(props, allow_nan=False), encoding="utf-8")
         argv.append(str(xj))
+        if look is not None:
+            lj = work / "look.json"
+            lj.write_text(json.dumps(look, allow_nan=False), encoding="utf-8")
+            argv.append(str(lj))
     cp = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     (work / "blender.log").write_text((cp.stdout or "") + (cp.stderr or ""), encoding="utf-8")
     if cp.returncode != 0 or not rj.is_file():
