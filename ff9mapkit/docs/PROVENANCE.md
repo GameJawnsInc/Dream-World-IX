@@ -205,6 +205,14 @@ and recorded without launching FF9. It is opt-in, Windows x64 only, and has thre
   install). A capture also embeds the container it played (a stock one is your game's data), so an export
   needs nothing else; it stays on your machine with the rest. Captures (`.ff9cast`) and staged DLLs are
   tripwire classes in `tests/test_provenance_tripwire.py`.
+  **The props' page images** (the cast's look, on by default; `--no-look` writes none) are decoded by the
+  export from that capture alone: the VRAM replayed from its own log, one whole 256x256 page per page and
+  palette the game drew a prop with, written into the cast `.glb` beside the creature's decoded texture
+  pages. They are your game's art and go where the cast goes: your machine only, through the same
+  `assert_local_only` guard, never committed or shared. The kit ships no page and no texel; its tests
+  decode synthetic VRAM the tests build themselves. What the export ports from Memoria to decide each
+  face's blend (the batching rule and the `PLAY_PARAM` table above) is Memoria's code under its MIT
+  notice, not game data.
 
 ## What about the co-op guest-traversal table?
 

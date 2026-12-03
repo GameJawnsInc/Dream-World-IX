@@ -268,8 +268,9 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    it with most often, and its material is rebuilt as the game blends it -- alpha-cut opaque, additive,
    or (a subtractive prop) hidden or darkening what is behind it. Each prop's colour also follows the
    game's draw-by-draw fade and flash: Import Cast keys an `ff9_fade` property on the prop's object (for a
-   prop drawn on several bones, on the mesh its armature skins), and its materials multiply it in; a plain
-   glTF viewer shows the unfaded colour. A face the game draws whole although it folds on screen carries
+   prop drawn on several bones, on the mesh its armature skins), and its materials multiply it in -- in the
+   viewport's Material Preview and Rendered shading as in an F12 render; a plain glTF viewer shows the
+   unfaded colour. A face the game draws whole although it folds on screen carries
    its second half two-sided on a shape key of its own (`fold_q<face>`), keyed to collapse on the frames
    the game did not draw it. Faces the game never drew exactly, and
    faces that sample the effect's own render target (15bpp), stay grey placeholders. A textured cast
