@@ -398,6 +398,45 @@ def test_every_shape_the_engine_oracle_runs_round_trips(name):
         assert "off=" not in src and ".gap" not in src   # all written by the writer port: the derived layout
 
 
+def test_three_hundred_random_version_3_files_read_back_and_round_trip():
+    """Seeded, so a failure reproduces. Every combination the hand-made files do not reach: any mode,
+    any id (negative, stock, added), any link, any append byte (unknown bits too), empty and non-empty
+    bodies in any order of rows -- first as the writer lays them out (the source must then need no
+    off= and no .gap), then with a left-out row's offset disturbed and slack added at the end."""
+    import random
+    rng = random.Random(20261203)
+    bodies = [b"", b"", MAIN, NPC, NEW]
+    for n in range(300):
+        mode = rng.choice([0, 0, 1, 1, 5, 255])
+        rows = [row(rng.choice(bodies), mid=rng.choice([-7, 0, 1, 2, 63, 999, 1000, 1001, 70000]),
+                    link=rng.choice([-1, -1, -2, 0, 5, 11, 200]),
+                    append=rng.choice([0, 1, 2, 3, 3, 0x81, 0xFE]),
+                    loc=rng.randrange(256), flag=rng.randrange(256))
+                for _ in range(rng.randrange(0, 13))]
+        if not rows:
+            rows = [row(MAIN)]
+        data = hw_write_steam(rows, mode=mode)
+        eb = EbScript.from_bytes(data, memoria=True)
+        assert (eb.version, eb.mode, eb.entry_count) == (3, mode, len(rows)), n
+        for e, r in zip(eb.entries, rows):
+            kept = not (mode and not r["append_mode"] & 1)          # an append file leaves the others out
+            assert eb.data[e.abs_start:e.abs_end] == (r["body"] if kept else b""), n
+            assert (e.memoria_id, e.player_link, e.append_mode, e.loc, e.flags) == (
+                r["memoria_id"], r["player_link"], r["append_mode"], r["loc"], r["flag"]), n
+        src = write_source(data, enrich=False)
+        assert "off=" not in src and ".gap" not in src, n
+        assert assemble_source(src) == data, n
+        assert assemble_source(write_source(data)) == data, n       # and with the comments on
+
+        odd = bytearray(data) + bytes(rng.randrange(0, 4))          # slack after the last body
+        lay = eb.layout
+        for e in eb.entries:
+            if e.empty and rng.random() < 0.5:                      # an empty row parked somewhere of its own
+                struct.pack_into("<H", odd, lay.slot_off(e.index) + 9, rng.randrange(0, 500))
+        odd = bytes(odd)
+        assert assemble_source(write_source(odd, enrich=False)) == odd, n
+
+
 def test_the_engines_own_loader_reads_these_files_as_the_kit_does():
     """THE proof the reading rests on, when an engine is installed: `studies/eb-container/engine_oracle.py`
     runs the installed Assembly-CSharp.dll's `EventEngineUtils.SetupEventData` (no game is launched) on
