@@ -786,6 +786,14 @@ Every gate scores the WRITTEN artifact and names a control that must fail.
     - The sidecars differ from S9's only in disclosure 11's text on the five casts with a leftover. Ark's also moves with face 165: `faces` vram +1 / none -1, page 0098_3f80's face-draws, the fallback and off-modal counts, and the disclosures that quote them.
     - `--no-look` is byte-identical to R5b's stored 18 files, and those are still props v1 with no look.
     - `g5look` on R5b's stored grey casts (read only, its JSON in `build/review/g5look`): **PASS, exit 0, 258 s**. THE GATE'S OWN CAST passes every part on the nine, with G5h n/a.
+- **R5c, the owner's fade and fold look: expectations written BEFORE the owner looks.** The casts are `C:\gd\SCRATCH\summon-transplant\viewing-probe\r5c-owner-fadefold\ef###\`, copied sha-checked from the final run's (`build/S10/g5`, code 723b0f47; every later commit is docs), with the REBUILT add-on 0.9.36 beside them (equal to HEAD's add-on source, 18 of 18 files). Bahamut again as the reference the owner knows; Madeen and Ark because they carry the most fade and fold.
+  - **Reinstall the add-on first.** The S7 zip in `r5c-owner` has the same version number but predates THE DEPSGRAPH TAG: on these casts it draws every look prop black (opaque) or not at all (additive) in Material Preview and Rendered, while F12 looks right. Reinstall from this folder's zip, then restart Blender.
+  - **All three:**
+    - The fade: in S7's casts every prop shone at its stored colour; now each prop dims and brightens per draw as the game's own fade does (one brightness per prop per key, on its mesh object's `ff9_fade` custom property, which follows the timeline when scrubbed). Bahamut 1,205 keys on 37 props, Madeen 678 on 103, Ark 3,111 on 167.
+    - The fold: where the game culled a quad the viewer would still have shown half of, that half now collapses on the keys the game drew none of it; where the game drew a quad whole, the half Blender would have culled now shows. Bahamut has 7 fold quads (hard to spot), Madeen 470, Ark 330: fewer stray shards on their prop sheets.
+    - Unchanged from S7 (still viewer differences, owed later): THE KNEE, THE MIP, frozen animated texels (R8), the grey 15bpp faces (R6), SUB face-draws drawn additive, and the dither on textured opaque edges.
+    - R1's leftover is disclosed, not fixed: where the kit's first triangle is back or edge-on the viewer shows nothing (Madeen 582 quad-draws, Ark 192, Bahamut 27), mostly under 2 px².
+  - **Where the fade moves most** (the densest 30 frames of fade changes): Bahamut f271-f300 (283 changes), Madeen f343-f372 (306), Ark f539-f568 (660). Bahamut's f58-f100 is a clean single example: prop 0x29e14 ramps in from half brightness, prop 0x2ba28 flickers between about 0.13 and 1.0.
 
 ### R6: the raster carry, with replay proven equal to the live run [L], after decision 1's ruling
 
