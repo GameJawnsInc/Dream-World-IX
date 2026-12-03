@@ -238,9 +238,17 @@ RET()
 - A second batch of 14 other script consumers (ledger, behavior, journal, fork donor, verbatim NPC, jump,
   ladder, mechanism, gateway, region laws, import, deploy script): 696 passed.
 - `engine_oracle.py`: 24 of 24 on both DLL builds; `--break`: 16 of 24, exit 1.
+- The 15 test files the repo's full-suite rule itself names as the byte-level core (`test_battle_bgm`,
+  `test_content`, `test_eventscan`, `test_forkreport`, `test_jump`, `test_ladder`, `test_logic_map`,
+  `test_mognetdonor`, `test_object_graft`, `test_platform`, `test_player_graft`, `test_playerswap`,
+  `test_savepoint`, `test_spawn`, `test_textcarry`): 517 passed, none skipped. A fresh worktree does not
+  collect these at all without templates; 517 is more than the 479 that trap hides, so they collected.
 - **The full kit suite was not run** (the task said not to). The diff touches `eb/model.py` and
-  `eb/edit.py`; the repo's rule sends a change to the byte-level core through the full suite before it
-  merges to master. That run is owed by whoever merges this.
+  `eb/edit.py`, which every fork, graft and content module sits on, so the rule for a change to the
+  byte-level core applies to it. What stands in for the full run is the list above: about 3,200 tests
+  in 70 files, the 15 core files among them. Not run: the other 450 test files, of which about 70 touch
+  the script reader, mostly the fake-game co-op and harness family. The last nightly took 171 minutes
+  and holds the gate's lock, so a full run here was left to the nightly after a merge.
 
 Two existing tests failed on the way and each changed the design, not the test:
 `test_labelasm.test_append_entry_boundary_at_255` hands the editor a buffer with no `EV` magic (so the
