@@ -2036,10 +2036,10 @@ index aa3d334..25b2319 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-index 51ac5b7..a8a1581 100644
+index cef860c..63b8d15 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
-@@ -2518,6 +2518,9 @@ public partial class EventEngine
+@@ -2501,6 +2501,9 @@ public partial class EventEngine
                  // into it waits up to 15 s or until the host leaves it. Inert on vanilla and a host (SpectatorField false).
                  if (Memoria.Netsync.NetSyncField.SpectatorField)
                      Memoria.Netsync.NetSyncClient.NoteGuestWorldJump(this.gMode, worldMapDest);
@@ -2047,18 +2047,18 @@ index 51ac5b7..a8a1581 100644
 +                // counter, no wire byte -- the host role only; inert on a guest, the selftest role and vanilla (one static read)
 +                Memoria.Netsync.NetSyncClient.NoteHostWorldJump(this.gMode, worldMapDest);
                  this.SetNextMap(worldMapDest);
-                 return 5;
+                 return EventEngine.FLOW_STATE_JUMP_WORLD_MAP;
              }
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index e781393..1be9215 100644
+index b26010e..e56527e 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -9315,6 +9315,7 @@ public static class ff9
+@@ -9146,6 +9146,7 @@ public static class ff9
              String ebFileName = FF9DBAll.EventDB[MapNo];
-             map.evtPtr = EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.ebSubFolderWorld);
+             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
              Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
 +            Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
-             eventEngine.StartEvents(map.evtPtr);
+             eventEngine.StartEvents();
              ETb.InitMessage();
              eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs

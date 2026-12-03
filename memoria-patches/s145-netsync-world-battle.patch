@@ -3419,15 +3419,15 @@ index e2e8b16..4aae110 100644
          {
              _status = "release world freeze: " + why;
 diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
-index 2aaafa9..e781393 100644
+index 5280412..b26010e 100644
 --- a/Assembly-CSharp/Global/ff9/ff9.cs
 +++ b/Assembly-CSharp/Global/ff9/ff9.cs
-@@ -9314,6 +9314,7 @@ public static class ff9
+@@ -9145,6 +9145,7 @@ public static class ff9
              EventEngine eventEngine = PersistenSingleton<EventEngine>.Instance;
              String ebFileName = FF9DBAll.EventDB[MapNo];
-             map.evtPtr = EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.ebSubFolderWorld);
+             EventEngineUtils.loadEventData(ebFileName, EventEngineUtils.EB_SUBFOLDER_WORLD);
 +            Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
-             eventEngine.StartEvents(map.evtPtr);
+             eventEngine.StartEvents();
              ETb.InitMessage();
              eventEngine.updateModelsToBeAdded();
 diff --git a/Assembly-CSharp/Global/WM/WMScriptDirector.cs b/Assembly-CSharp/Global/WM/WMScriptDirector.cs

@@ -132,10 +132,10 @@ index e1ccb37..666f68c 100644
          CharacterCommand charCmd = CharacterCommands.Commands[lastInput.CommandId];
          MixItems mixRequest = new MixItems()
 diff --git a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-index 795345f..c083d41 100644
+index ce147ae..9927f6b 100644
 --- a/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
 +++ b/Assembly-CSharp/Global/battle/BattleHUD/BattleHUD.Unity.cs
-@@ -319,6 +319,10 @@ public partial class BattleHUD : UIScene
+@@ -323,6 +323,10 @@ public partial class BattleHUD : UIScene
  
              if (_isAutoAttack)
              {
@@ -146,7 +146,7 @@ index 795345f..c083d41 100644
                  SendAutoAttackCommand(current);
                  break;
              }
-@@ -598,11 +602,36 @@ public partial class BattleHUD : UIScene
+@@ -602,11 +606,36 @@ public partial class BattleHUD : UIScene
          _currentCommandIndex = BattleCommandMenu.Attack;
  
          BattleUnit enemy = GetFirstAliveEnemy();
@@ -169,8 +169,8 @@ index 795345f..c083d41 100644
          if (enemy != null)
          {
              Boolean cmdSent = false;
-             if (Configuration.Battle.ViviAutoAttack && player.PlayerIndex == CharacterId.Vivi)
--                cmdSent = SelectViviMagicInsteadOfAttack_AutoAttack(player, enemy);
+             if (Configuration.Battle.ViviAutoAttack && unit.PlayerIndex == CharacterId.Vivi)
+-                cmdSent = SelectViviMagicInsteadOfAttack_AutoAttack(unit, enemy);
 +            {
 +                // [ff9mapkit netsync B4] stage 3: reached inside a diorama only under the selftest calibration lever
 +                // (`bmenu capture off`), which bypasses ONLY the forward -- the swap's IsZeroMP write lands before R9 could
@@ -179,12 +179,12 @@ index 795345f..c083d41 100644
 +                if (Memoria.Netsync.NetSyncDiorama.Active)
 +                    Memoria.Netsync.NetSyncBattle.NoteSideRefused("the Vivi auto-magic swap (ViviAutoAttack)");
 +                else
-+                    cmdSent = SelectViviMagicInsteadOfAttack_AutoAttack(player, enemy);
++                    cmdSent = SelectViviMagicInsteadOfAttack_AutoAttack(unit, enemy);
 +            }
              if (!cmdSent)
-                 btl_cmd.SetCommand(player.Data.cmd[0], BattleCommandId.Attack, (Int32)BattleAbilityId.Attack, enemy.Id, 0U);
-             InputFinishList.Add(CurrentPlayerIndex);
-@@ -830,6 +859,300 @@ public partial class BattleHUD : UIScene
+             {
+                 BattleCommandId CMDChoosen = GetCommandFromCommandIndex(BattleCommandMenu.Attack, playerIndex);
+@@ -845,6 +874,300 @@ public partial class BattleHUD : UIScene
          }
      }
  

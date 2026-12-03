@@ -1475,47 +1475,47 @@ index 89cbb0a..6195288 100644
          // pass -- the L3 hold accumulator only advances while this is called each frame, so the
          // call itself must be unconditional at the intercept (the FieldHUD/session checks live
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index 3aa94ae..deedb32 100644
+index 6fe2e57..597c839 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -1096,7 +1096,13 @@ public class EBin
+@@ -1060,7 +1060,13 @@ public class EBin
                  VoicePlayer.scriptRequestedButtonPress = true;
                  // [ff9mapkit netsync F1] a spectator guest's free-walk Confirm/Special never reaches
                  // a script poll (stock loot/chest bodies); control-off reads pass (cutscene waits).
--                _v0 = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
 +                // [ff9mapkit netsync F3.3] R5 the script-key relay: HOISTED so the filter also sees the poll's MASK and
 +                // its READER (gExec = the executing object; gCur is not, for a STARTSEQ). Same left-first order (the mask
 +                // expression is read before the keys, as C# evaluated the old one-liner) and the same Int32 & UInt32 ->
 +                // Mathf.Abs type chain, so a vanilla read behaves byte-identically (the filter returns the keys unchanged).
 +                Int32 keyMask = EvaluateValueExpression();
 +                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.KeyOn(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, false);
-+                _v0 = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
++                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
                  expr_Push_v0_Int24();
                  break;
              }
-@@ -1124,7 +1130,10 @@ public class EBin
+@@ -1086,7 +1092,10 @@ public class EBin
              {
                  // [ff9mapkit netsync F1] same spectator mask as B_KEYON -- the held-state variant
                  // (loot idioms use either; the mask covers both, B_KEYOFF stays vanilla).
--                _v0 = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
+-                _calcValue = (Mathf.Abs(EvaluateValueExpression() & Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"))) <= 0) ? 0 : 1;
 +                // [ff9mapkit netsync F3.3] R5: the same hoist (held = true: the host relays only a held read's PRESS tick).
 +                Int32 keyMask = EvaluateValueExpression();
 +                UInt32 keys = Memoria.Netsync.NetSyncField.FilterScriptButtons(ETb.GetInputs(Localization.CurrentSymbol == "JP"), unchecked((UInt32)keyMask), _eventEngine.gExec, true);
-+                _v0 = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
++                _calcValue = (Mathf.Abs(keyMask & keys) <= 0) ? 0 : 1;
                  expr_Push_v0_Int24();
                  break;
              }
 diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-index 6900a8a..682a5a3 100644
+index 1a08931..27f5b28 100644
 --- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
 +++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
-@@ -117,6 +117,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+@@ -118,6 +118,7 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
          if (!this._noEvents)
          {
              ETb.ProcessKeyEvents();
 +            Memoria.Netsync.NetSyncField.KeyTick++;   // [ff9mapkit netsync F3.3] R5: the script key tick (an inert counter -- only the co-op key relay reads it)
              this.CheckSleep();
-             returnCode = this.ProcessEvents();
+             codeFlowState = this.ProcessEvents();
              EIcon.ProcessFIcon();
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 index 9011632..b709987 100644

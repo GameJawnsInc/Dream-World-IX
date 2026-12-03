@@ -1,0 +1,387 @@
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index e1f72f8..891f4cb 100644
+--- a/Assembly-CSharp/Global/ff9/ff9.cs
++++ b/Assembly-CSharp/Global/ff9/ff9.cs
+@@ -9150,7 +9150,7 @@ public static class ff9
+             Memoria.Netsync.NetSyncDiorama.BeforeWorldEvents(); // a co-op diorama's warm copy reaches the world reinit test only on its own return (the stale-copy law), and a battle song still over the suspended world song stops -- a static no-op unless one is in flight [ff9mapkit netsync s145]
+             Memoria.Netsync.NetSyncClient.ApplyStoryBeforeWorldEvents(MapNo); // a following guest's world follow-out lands here: the host's story, party and pose before this world's Main_Init reads them -- one read (never throws) unless its commit named this world [ff9mapkit netsync s165]
+             if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
+-                Memoria.Netsync.NetSyncClient.FpAtWorldSeam(MapNo, map.evtPtr); // the world fingerprint's seam (decision 21), every role: the loaded language, this dispatcher's effective bytes, the travel controls / environment / weather files the engine took -- one field read unless this load records (co-op on), never throws [ff9mapkit netsync s167]
++                Memoria.Netsync.NetSyncClient.FpAtWorldSeam(MapNo, Memoria.Netsync.NetSyncClient.FlattenEventEntries(EventEngineUtils.EntryData)); // the world fingerprint's seam (decision 21), every role: the loaded language, this dispatcher's effective bytes, the travel controls / environment / weather files the engine took -- one field read unless this load records (co-op on), never throws [ff9mapkit netsync s167]
+             eventEngine.StartEvents();
+             ETb.InitMessage();
+             eventEngine.updateModelsToBeAdded();
+diff --git a/Assembly-CSharp/Global/fldmcf.cs b/Assembly-CSharp/Global/fldmcf.cs
+index 90d00c8..28fdf66 100644
+--- a/Assembly-CSharp/Global/fldmcf.cs
++++ b/Assembly-CSharp/Global/fldmcf.cs
+@@ -133,7 +133,7 @@ public static class fldmcf
+         }
+     }
+ 
+-    private static void GetLightDefaults(DMSMapConf lightConfig, out DMSMapLight defaultLight, out DMSMapLight ladderLight)
++    internal static void GetLightDefaults(DMSMapConf lightConfig, out DMSMapLight defaultLight, out DMSMapLight ladderLight)
+     {
+         defaultLight = null;
+         ladderLight = null;
+@@ -148,7 +148,7 @@ public static class fldmcf
+         }
+     }
+ 
+-    private static DMSMapChar GetCharLightByModelID(DMSMapConf lightConfig, Int32 model)
++    internal static DMSMapChar GetCharLightByModelID(DMSMapConf lightConfig, Int32 model)
+     {
+         model &= 0xFFFF;
+         if (lightConfig.charUse == 0)
+@@ -159,7 +159,7 @@ public static class fldmcf
+         return null;
+     }
+ 
+-    private static DMSMapLight GetLightByCharFloor(DMSMapConf lightConfig, Int32 uid, out Int16 charFloor)
++    internal static DMSMapLight GetLightByCharFloor(DMSMapConf lightConfig, Int32 uid, out Int16 charFloor)
+     {
+         charFloor = 0;
+         Int16 triIndex = 0;
+diff --git a/Assembly-CSharp/Memoria/Harness/StoryTrace.cs b/Assembly-CSharp/Memoria/Harness/StoryTrace.cs
+index e327f40..c961496 100644
+--- a/Assembly-CSharp/Memoria/Harness/StoryTrace.cs
++++ b/Assembly-CSharp/Memoria/Harness/StoryTrace.cs
+@@ -354,7 +354,7 @@ namespace Memoria.Harness
+                 Int32 sid = -1, uid = -1, lvl = -1, ip = -1, tag = -1, add = 0;
+                 if (_src == SrcScript)
+                 {
+-                    Obj o = EBin.s1;
++                    Obj o = EBin.currentObject;
+                     if (o != null)
+                     {
+                         sid = o.sid;
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+index 2bcdac7..db696f5 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
+@@ -11001,6 +11001,27 @@ namespace Memoria.Netsync
+         /// csv the engine took and c5 the WeatherColors csv (GetCsvWithHighestPriority's own lookup); c4 every Environment.txt in
+         /// PatchWorldEnvironment's order -- each CR-blind. c2 stays open until the all-block load's end. Timed. Never throws (a fault leaves this
+         /// load unfingerprinted: checking).</summary>
++        // [rebase spike] upstream v2026.11.09 dropped map.evtPtr (the merged .eb is kept per entry now): the fingerprint's dispatcher
++        // component reads the entries end to end instead. A SEMANTIC port, unproven -- both peers must run this engine.
++        internal static Byte[] FlattenEventEntries(System.Collections.Generic.List<Byte[]> entries)
++        {
++            if (entries == null)
++                return null;
++            Int32 n = 0;
++            for (Int32 i = 0; i < entries.Count; i++)
++                n += entries[i] != null ? entries[i].Length : 0;
++            Byte[] flat = new Byte[n];
++            Int32 at = 0;
++            for (Int32 i = 0; i < entries.Count; i++)
++            {
++                if (entries[i] == null)
++                    continue;
++                Buffer.BlockCopy(entries[i], 0, flat, at, entries[i].Length);
++                at += entries[i].Length;
++            }
++            return flat;
++        }
++
+         internal static void FpAtWorldSeam(Int32 mapNo, Byte[] evt)
+         {
+             if (!NetSyncWorldFpArmed.Recording)
+@@ -17267,10 +17288,9 @@ namespace Memoria.Netsync
+         {
+             try
+             {
+-                DMSMapConf? mcfPtr = FF9StateSystem.Field.FF9Field.loc.map.mcfPtr;
+-                if (mcfPtr == null || _ghostRends == null)
++                DMSMapConf mcf = FF9StateSystem.Field.FF9Field.loc.map.mcfPtr;
++                if (mcf == null || _ghostRends == null)
+                     return;
+-                DMSMapConf mcf = mcfPtr.Value;
+                 Actor lp = ee.GetControlChar() as Actor;
+                 // A DRESSED ghost usually wears a model this field's mapconfig has no entry for (the
+                 // config lists the field's own cast) -- the LOCAL PLAYER's entry is the right stand-in
+@@ -17287,20 +17307,20 @@ namespace Memoria.Netsync
+                 if (mapChar == null)
+                     return;
+                 NetSyncSelfDress.GhostLightRow = lightRow & 0xFFFF;     // [ff9mapkit netsync s141] the witness (per field load; -1 = none)
+-                DMSMapLight? light = null;
+-                DMSMapLight? ladder = null;
++                DMSMapLight light = null;
++                DMSMapLight ladder = null;
+                 if (lp != null)
+                 {
+                     Int16 floorNo = 0;
+-                    light = fldmcf.ff9fieldMCFGetLightByCharFloor(mcf, (Int32)lp.uid, ref floorNo);
++                    light = fldmcf.GetLightByCharFloor(mcf, (Int32)lp.uid, out floorNo);
+                 }
+                 if (light == null)
+-                    fldmcf.ff9fieldMCFGetLightDefault(mcf, ref light, ref ladder);
+-                SByte[] charClr = mapChar.Value.clr;
+-                SByte[] lightClr = light != null ? light.Value.clr : new SByte[4];
+-                Byte r = (Byte)((Int32)charClr[0] + (Int32)lightClr[0] << 3);   // engine-exact: (char+light)<<3
+-                Byte gr = (Byte)((Int32)charClr[1] + (Int32)lightClr[1] << 3);
+-                Byte b = (Byte)((Int32)charClr[2] + (Int32)lightClr[2] << 3);
++                    fldmcf.GetLightDefaults(mcf, out light, out ladder);
++                Int16[] charClr = mapChar.clr;
++                Int16[] lightClr = light != null ? light.clr : new Int16[4];
++                Byte r = (Byte)(charClr[0] + lightClr[0]);   // engine-exact: char+light ([rebase spike] both pre-shifted at read now)
++                Byte gr = (Byte)(charClr[1] + lightClr[1]);
++                Byte b = (Byte)(charClr[2] + lightClr[2]);
+                 for (Int32 i = 0; i < _ghostRends.Length; i++)
+                 {
+                     if (_ghostRends[i] == null)
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
+index 10c5e29..cf83b5c 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncDiorama.cs
+@@ -3304,7 +3304,7 @@ namespace Memoria.Netsync
+         // ---------------------------------------------------------------------------------------
+         private static UInt32 _gil;
+         private static Int32 _battleNo;
+-        private static Int16[] _categoryKills;
++        private static Dictionary<EnemyCategoryToken, Int16> _categoryKills;
+         private static Dictionary<Int16, Int16> _modelKills;
+         // the battle fields Boot stamps -- restored so a diorama leaves no fingerprints on the NEXT
+         // real battle (debugStartType only matters under isDebug, but a stale isRandomEncounter
+@@ -3323,7 +3323,7 @@ namespace Memoria.Netsync
+                 FF9StateGlobal ff9 = FF9StateSystem.Common.FF9;
+                 _gil = ff9.party.gil;
+                 _battleNo = ff9.party.battle_no;
+-                _categoryKills = (Int16[])ff9.categoryKillCount.Clone();
++                _categoryKills = new Dictionary<EnemyCategoryToken, Int16>(ff9.categoryKillCount);
+                 _modelKills = new Dictionary<Int16, Int16>(ff9.modelKillCount);
+                 _bMapIndex = FF9StateSystem.Battle.battleMapIndex;
+                 _bPatIndex = FF9StateSystem.Battle.patternIndex;
+@@ -3347,7 +3347,9 @@ namespace Memoria.Netsync
+                 FF9StateGlobal ff9 = FF9StateSystem.Common.FF9;
+                 ff9.party.gil = _gil;
+                 ff9.party.battle_no = _battleNo;
+-                Array.Copy(_categoryKills, ff9.categoryKillCount, _categoryKills.Length);
++                ff9.categoryKillCount.Clear();
++                foreach (KeyValuePair<EnemyCategoryToken, Int16> ck in _categoryKills)
++                    ff9.categoryKillCount[ck.Key] = ck.Value;
+                 ff9.modelKillCount.Clear();
+                 foreach (KeyValuePair<Int16, Int16> kv in _modelKills)
+                     ff9.modelKillCount[kv.Key] = kv.Value;
+@@ -6099,7 +6101,7 @@ namespace Memoria.Netsync
+                 //     stamps (added for B3.3: the wire now writes debugStartType + isRandomEncounter).
+                 UInt32 gil0 = ff9.party.gil;
+                 Int32 bno0 = ff9.party.battle_no;
+-                Int16 cat0 = ff9.categoryKillCount != null && ff9.categoryKillCount.Length > 0 ? ff9.categoryKillCount[0] : (Int16)0;
++                Int16 cat0 = ff9.categoryKillCount != null ? ff9.categoryKillCount[(EnemyCategoryToken)0] : (Int16)0;
+                 Int32 models0 = ff9.modelKillCount != null ? ff9.modelKillCount.Count : 0;
+                 Int32 bmap0 = FF9StateSystem.Battle.battleMapIndex;
+                 Byte bpat0 = FF9StateSystem.Battle.patternIndex;
+@@ -6110,8 +6112,8 @@ namespace Memoria.Netsync
+                 Snapshot();
+                 ff9.party.gil = gil0 == 12345u ? 999u : 12345u;
+                 ff9.party.battle_no = bno0 + 7;
+-                if (ff9.categoryKillCount != null && ff9.categoryKillCount.Length > 0)
+-                    ff9.categoryKillCount[0] = (Int16)(cat0 + 77);
++                if (ff9.categoryKillCount != null)
++                    ff9.categoryKillCount[(EnemyCategoryToken)0] = (Int16)(cat0 + 77);
+                 if (ff9.modelKillCount != null)
+                     ff9.modelKillCount[ProbeKey] = 1234;
+                 FF9StateSystem.Battle.battleMapIndex = bmap0 + 31;
+@@ -6123,7 +6125,7 @@ namespace Memoria.Netsync
+ 
+                 Boolean gilOk = ff9.party.gil == gil0;
+                 Boolean bnoOk = ff9.party.battle_no == bno0;
+-                Boolean catOk = ff9.categoryKillCount == null || ff9.categoryKillCount.Length == 0 || ff9.categoryKillCount[0] == cat0;
++                Boolean catOk = ff9.categoryKillCount == null || ff9.categoryKillCount[(EnemyCategoryToken)0] == cat0;
+                 Boolean modelOk = ff9.modelKillCount == null || (ff9.modelKillCount.Count == models0 && !ff9.modelKillCount.ContainsKey(ProbeKey));
+                 Boolean btlFieldsOk = FF9StateSystem.Battle.battleMapIndex == bmap0
+                                       && FF9StateSystem.Battle.patternIndex == bpat0
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.SelfTest.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.SelfTest.cs
+index f5281af..9272934 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.SelfTest.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.SelfTest.cs
+@@ -456,9 +456,9 @@ namespace Memoria.Netsync
+             const Int32 R = 9, B = 11;
+             row(w(true, false, 0, R, R, B) == WhoRegion, "who.region: the pressed region was not attributed");
+             row(w(false, true, 4, B, R, B) == WhoBody, "who.body: the controlled body was not attributed");
+-            row(w(false, false, 1, (Byte)(R + EventEngine.cSeqOfs), R, B) == WhoRegionSeq, "who.region_seq: the region's Seq was not attributed");
+-            row(w(false, false, 1, (Byte)(B + EventEngine.cSeqOfs), R, B) == WhoBodySeq, "who.body_seq: the body's Seq was not attributed");
+-            row(w(false, false, 4, (Byte)(R + EventEngine.cSeqOfs), R, B) == WhoNone, "who.seq_needs_cid: an actor (cid 4) at the owner's uid + 64 read as its Seq");
++            row(w(false, false, 1, (Byte)(R + EventEngine.UID_OFFSET_SEQ), R, B) == WhoRegionSeq, "who.region_seq: the region's Seq was not attributed");
++            row(w(false, false, 1, (Byte)(B + EventEngine.UID_OFFSET_SEQ), R, B) == WhoBodySeq, "who.body_seq: the body's Seq was not attributed");
++            row(w(false, false, 4, (Byte)(R + EventEngine.UID_OFFSET_SEQ), R, B) == WhoNone, "who.seq_needs_cid: an actor (cid 4) at the owner's uid + 64 read as its Seq");
+             row(w(false, false, 4, 3, R, B) == WhoNone, "who.other: another object of the room was attributed to the climb");
+         }
+ 
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.cs
+index e878892..963b108 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestLocal.cs
+@@ -382,14 +382,14 @@ namespace Memoria.Netsync
+             Boolean mutate = _mutateArmed && NetSyncClient.IsSelfTestRole;
+             Int32 at = mutate ? _mutateIndex : -1;
+             String why = null;
+-            Byte[][] all = ee.allObjsEBData;
++            System.Collections.Generic.List<Byte[]> all = ee.allObjsEBData;
+             GuestLocalFunc[] funcs = NetSyncGuestLocalTable.Funcs;
+             for (Int32 k = r.FuncStart; k < r.FuncStart + r.FuncCount; k++)
+             {
+                 GuestLocalFunc f = funcs[k];
+                 Byte[] data = f.Role == RoleRegion ? quad.ebData
+                             : k == bodyFunc && ctrl != null ? ctrl.ebData
+-                            : all != null && f.Entry < all.Length ? all[f.Entry] : null;
++                            : all != null && f.Entry < all.Count ? all[f.Entry] : null;
+                 Int32 start, len;
+                 UInt32 crc;
+                 Int32 m = FuncCheck(data, f.Tag, f.Length, f.Crc, at >= 0 ? at - hashed : -1, out start, out len, out crc);
+@@ -528,8 +528,8 @@ namespace Memoria.Netsync
+         {
+             if (isRegion) return WhoRegion;
+             if (isBody) return WhoBody;
+-            if (cid == 1 && uid == (Byte)(regionUid + EventEngine.cSeqOfs)) return WhoRegionSeq;
+-            if (cid == 1 && uid == (Byte)(bodyUid + EventEngine.cSeqOfs)) return WhoBodySeq;
++            if (cid == 1 && uid == (Byte)(regionUid + EventEngine.UID_OFFSET_SEQ)) return WhoRegionSeq;
++            if (cid == 1 && uid == (Byte)(bodyUid + EventEngine.UID_OFFSET_SEQ)) return WhoBodySeq;
+             return WhoNone;
+         }
+ 
+@@ -666,7 +666,7 @@ namespace Memoria.Netsync
+ 
+         private static Obj SeqOf(EventEngine ee, Int32 ownerUid)
+         {
+-            Obj s = ee.FindObjByUID((Byte)(ownerUid + EventEngine.cSeqOfs));
++            Obj s = ee.FindObjByUID((Byte)(ownerUid + EventEngine.UID_OFFSET_SEQ));
+             return s != null && s.cid == 1 ? s : null;
+         }
+ 
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs
+index 38b7fe3..88c4936 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncSelfDress.cs
+@@ -811,21 +811,21 @@ namespace Memoria.Netsync
+         // obj.ebData or a per-entry array (Obj.copy deep-copies ebData; .NET 3.5 has no ConditionalWeakTable). The entry's slice is
+         // parsed entry-relative (funcPos is relative to the function table); a parse that throws (Memoria's ops 0x112-0x11E are
+         // past the parser's table) answers by the character band sid >= sSourceObjN - 9 and counts parse_fallback.
+-        private static Byte[][] _defOwner;
++        private static List<Byte[]> _defOwner;
+         private static SByte[] _defCache;
+ 
+         internal static Boolean EntryDefinesPlayer(EventEngine ee, Int32 sid)
+         {
+-            Byte[][] all = ee.allObjsEBData;
+-            if (all == null || sid < 0 || sid >= all.Length)
++            List<Byte[]> all = ee.allObjsEBData;
++            if (all == null || sid < 0 || sid >= all.Count)
+             {
+                 ParseFallback++;
+                 return sid >= ee.sSourceObjN - 9;
+             }
+-            if (!ReferenceEquals(all, _defOwner) || _defCache == null || _defCache.Length != all.Length)
++            if (!ReferenceEquals(all, _defOwner) || _defCache == null || _defCache.Length != all.Count)
+             {
+                 _defOwner = all;
+-                _defCache = new SByte[all.Length];
++                _defCache = new SByte[all.Count];
+                 for (Int32 i = 0; i < _defCache.Length; i++)
+                     _defCache[i] = -1;
+             }
+@@ -2254,9 +2254,9 @@ namespace Memoria.Netsync
+         internal static DMSMapChar? DressedRowCore(DMSMapConf mcf, Int32 model, Int32 dressSrc, DMSMapChar? own, Boolean polish,
+                                                    out Int32 used)
+         {
+-            DMSMapChar? src = own == null && polish && dressSrc != 0 ? fldmcf.ff9fieldMCFGetCharByID(mcf, dressSrc) : null;
++            DMSMapChar? src = own == null && polish && dressSrc != 0 ? fldmcf.GetCharLightByModelID(mcf, dressSrc) : null;
+             DMSMapChar? row = own != null ? own : src;
+-            used = row != null ? (Int32)row.Value.geoNo : DefaultMcfRow;
++            used = row != null ? (Int32)row.geoNo : DefaultMcfRow;
+             return row;
+         }
+ 
+@@ -2299,16 +2299,16 @@ namespace Memoria.Netsync
+                                                  Boolean polish, out Int32 used)
+         {
+             used = ghostModel & 0xFFFF;
+-            DMSMapChar? row = fldmcf.ff9fieldMCFGetCharByID(mcf, ghostModel);
++            DMSMapChar? row = fldmcf.GetCharLightByModelID(mcf, ghostModel);
+             if (row == null && hasLp)
+             {
+                 used = GhostLpRowRule(lpModel, lpDressSrc, polish) & 0xFFFF;
+-                row = fldmcf.ff9fieldMCFGetCharByID(mcf, used);
++                row = fldmcf.GetCharLightByModelID(mcf, used);
+             }
+             if (row == null)
+             {
+                 used = DefaultMcfRow;
+-                row = fldmcf.ff9fieldMCFGetCharByID(mcf, -1);
++                row = fldmcf.GetCharLightByModelID(mcf, -1);
+             }
+             return row;
+         }
+@@ -3001,8 +3001,8 @@ namespace Memoria.Netsync
+         {
+             DMSMapConf mcf = McfOf(McfChar(0xFFFF, 16, 11, 16, 16, 16), McfChar(176, 1, 8, 8, 10, 13), McfChar(98, 1, 10, 10, 12, 15));
+             DMSMapConf no98 = McfOf(McfChar(0xFFFF, 16, 11, 16, 16, 16), McfChar(176, 1, 8, 8, 10, 13));
+-            DMSMapChar? stockDefault = fldmcf.ff9fieldMCFGetCharByID(mcf, -1), mine = fldmcf.ff9fieldMCFGetCharByID(mcf, DefaultMcfRow);
+-            if (stockDefault == null || mine == null || stockDefault.Value.geoNo != mine.Value.geoNo || mine.Value.geoNo != 0xFFFF)
++            DMSMapChar? stockDefault = fldmcf.GetCharLightByModelID(mcf, -1), mine = fldmcf.GetCharLightByModelID(mcf, DefaultMcfRow);
++            if (stockDefault == null || mine == null || stockDefault.geoNo != mine.geoNo || mine.geoNo != 0xFFFF)
+                 return "DefaultMcfRow is not the row stock's default lookup (-1) finds";
+             DMSMapChar? rOn, rOff, rNo98, rZid;
+             Int32 on = CoreRow(mcf, 192, 98, true, out rOn), off = CoreRow(mcf, 192, 98, false, out rOff);
+@@ -3040,18 +3040,18 @@ namespace Memoria.Netsync
+ 
+         private static DMSMapChar McfChar(Int32 geoNo, SByte shadowI, SByte shadowR, SByte r, SByte g, SByte b)
+         {
+-            DMSMapChar c = default(DMSMapChar);
++            DMSMapChar c = new DMSMapChar();
+             c.geoNo = (UInt16)geoNo;
+-            c.shadowI = shadowI;
++            c.shadowI = (Int16)(shadowI << 3);   // [rebase spike] as DMSMapChar.Read stores it now
+             c.shadowR = shadowR;
+-            c.clr = new SByte[] { r, g, b };
++            c.clr = new Int16[] { (Int16)(r << 3), (Int16)(g << 3), (Int16)(b << 3) };
+             return c;
+         }
+ 
+         private static DMSMapConf McfOf(params DMSMapChar[] chars)
+         {
+-            DMSMapConf m = default(DMSMapConf);
+-            m.DMSMapChar = chars;
++            DMSMapConf m = new DMSMapConf();
++            m.DMSMapChar = new List<DMSMapChar>(chars);
+             m.charCount = (Byte)chars.Length;
+             m.charUse = (Byte)chars.Length;
+             return m;
+@@ -3062,10 +3062,10 @@ namespace Memoria.Netsync
+         // when that witness and the pure LightRowRule part (the two can never disagree).
+         private static Int32 CoreRow(DMSMapConf mcf, Int32 model, Int32 dressSrc, Boolean polish, out DMSMapChar? row)
+         {
+-            DMSMapChar? own = fldmcf.ff9fieldMCFGetCharByID(mcf, model);
++            DMSMapChar? own = fldmcf.GetCharLightByModelID(mcf, model);
+             Int32 used;
+             row = DressedRowCore(mcf, model, dressSrc, own, polish, out used);
+-            Boolean hasSrc = dressSrc != 0 && fldmcf.ff9fieldMCFGetCharByID(mcf, dressSrc) != null;
++            Boolean hasSrc = dressSrc != 0 && fldmcf.GetCharLightByModelID(mcf, dressSrc) != null;
+             return used == LightRowRule(model, own != null, dressSrc, hasSrc, polish) ? used : -1;
+         }
+ 
+@@ -3075,8 +3075,8 @@ namespace Memoria.Netsync
+         {
+             if (row == null)
+                 return "none";
+-            SByte[] c = row.Value.clr;
+-            return (Byte)(((Int32)c[0] + lr) << 3) + "," + (Byte)(((Int32)c[1] + lg) << 3) + "," + (Byte)(((Int32)c[2] + lb) << 3);
++            Int16[] c = row.clr;   // [rebase spike] pre-shifted at read now: the light terms are shifted here to match
++            return (Byte)(c[0] + (lr << 3)) + "," + (Byte)(c[1] + (lg << 3)) + "," + (Byte)(c[2] + (lb << 3));
+         }
+ 
+         // The per-load reset on the live statics, restored after: every s141 counter and witness set AWAY from its sentinel first --
+diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
+index 8e742bf..95cd46c 100644
+--- a/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
++++ b/Assembly-CSharp/Memoria/Netsync/NetSyncWorldGhost.cs
+@@ -567,7 +567,7 @@ namespace Memoria.Netsync
+             if (pno != NetSyncWorldWalk.GroundMissPno && !remapped)
+             {
+                 Boolean imd = false;
+-                water = NetSyncWorldWalk.WaterRule(ff9.w_movementGetSliceHeight(ff9.w_moveCHRStatus[1].slice_type, id, ref imd));
++                water = NetSyncWorldWalk.WaterRule(ff9.w_movementGetSliceHeight(ff9.w_moveCHRStatus[1].slice_type, id, out imd));
+             }
+             Boolean mm = NetSyncWorldWalk.GroundMismatchRule(s.Y, g, water, remapped);
+             _groundY = g;

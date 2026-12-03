@@ -47,9 +47,14 @@ name list. The kit handles both shapes:
 
 - Tables describe themselves (their `#!` option lines and legend), so the kit needs nothing from you.
 - `BattlePatch.txt` does not, so the kit asks the installed engine DLL. To build for a different engine than the
-  one installed, set `FF9MAPKIT_BATTLEPATCH=mask` (before v2026.11.09, and the Dream World IX engine bundle) or
-  `FF9MAPKIT_BATTLEPATCH=list` (v2026.11.09 and newer). A built mod folder that patches enemy elements is therefore
-  specific to one of the two.
+  one installed, set `FF9MAPKIT_BATTLEPATCH=mask` (Memoria before v2026.11.09, and Dream World IX engine bundles
+  built on it) or `FF9MAPKIT_BATTLEPATCH=list` (v2026.11.09 and newer, and the bundles built on it). A built mod
+  folder that patches enemy elements is therefore specific to one of the two.
+
+**The Dream World IX engine bundle is built on Memoria v2026.11.09.** Install that Memoria release first, then the
+bundle: its engine expects that release's data tables, scripts and plugins, and on an older Memoria it reads the
+tables wrongly. Bundles from before this change were built on Memoria's July 2025 source and belong on that older
+install instead; do not mix the two.
 
 ## Forked fields & the fidelity patch set
 
@@ -131,8 +136,8 @@ get it:
    July-2025 build leaks about 0.7 MB per sound effect. Each goes into its own arch's
    `FF9_Data\Plugins\` (back up the stock one first; x64 and x86 are not interchangeable).
    The bundle is a compiled, **MIT-licensed** Memoria build (© Albeoris) plus the Dream World IX
-   patches and SaXAudio (MIT, © SamsamTS), and ships **zero** game data. It's pinned to a specific Memoria base — if you run a much
-   newer Memoria and hit crashes, use option 3.
+   patches and SaXAudio (MIT, © SamsamTS), and ships **zero** game data. It is built on **Memoria v2026.11.09** (see above): put it on
+   that release. If you run a newer Memoria and hit crashes, use option 3.
 3. **Build from source (version-robust).** Apply the live patch series from
    [`memoria-patches/`](../../memoria-patches/) (its README maps every file — which patches are
    live, in what order, and which are dead history) to a

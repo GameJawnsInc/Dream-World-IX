@@ -3402,20 +3402,20 @@ index 2060ee5..8afb9c8 100644
      <Compile Include="NCalc\Evaluant.Calculator\Domain\EvaluationVisitor.cs" />
      <Compile Include="NCalc\Evaluant.Calculator\Domain\Function.cs" />
 diff --git a/Assembly-CSharp/Global/PosObj.cs b/Assembly-CSharp/Global/PosObj.cs
-index e9587fe..ef885a8 100644
+index 434637a..5ce7497 100644
 --- a/Assembly-CSharp/Global/PosObj.cs
 +++ b/Assembly-CSharp/Global/PosObj.cs
-@@ -71,6 +71,9 @@ public class PosObj : Obj
+@@ -67,6 +67,9 @@ public class PosObj : Obj
          this.meshflags = po.meshflags;
          this.garnet = po.garnet;
          this.shortHair = po.shortHair;
 +        this.netSelfDress = po.netSelfDress; // [ff9mapkit netsync s140] the dress rides the warm battle return (updateModelsToBeAdded rebuilds from po.model)
 +        this.netDressSrc = po.netDressSrc;   // [ff9mapkit netsync s140]
 +        this.netJumpSrc = po.netJumpSrc;     // [ff9mapkit netsync s140] the jump slot's source clip rides the warm return too
-         this.attatchTargetUid = po.attatchTargetUid;
+         this.attachTargetUid = po.attachTargetUid;
          this.attachTargetBoneIndex = po.attachTargetBoneIndex;
          this.isShadowOff = po.isShadowOff;
-@@ -247,4 +250,14 @@ public class PosObj : Obj
+@@ -201,4 +204,14 @@ public class PosObj : Obj
      public Int32 attachTargetBoneIndex = -1;
  
      public Boolean isShadowOff;

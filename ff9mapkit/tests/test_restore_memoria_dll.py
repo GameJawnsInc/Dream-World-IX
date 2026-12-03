@@ -163,6 +163,44 @@ def test_arch_token_must_be_a_whole_token(tmp_path):
 
 # ---------------------------------------------------------------- all-or-nothing (Lane H)
 
+def test_a_backup_of_the_other_engine_generation_refuses_the_whole_restore(tmp_path, capsys, monkeypatch):
+    """Since the install moved to Memoria v2026.11.09, backups/ holds years of OLD-base DLL sets. One of those over
+    the moved install is an old engine on the new base's tables, scripts and plugins: nothing is copied, not even
+    the other two DLLs, and the message names the full restore. Within one generation nothing changes."""
+    new, old = b"engine " + rmd.GENERATION_MARK, b"engine from the July 2025 base"
+    bkp, managed = _install(tmp_path, [
+        ("Assembly-CSharp.x64.dll.pre-move.20261107-122600", old),
+        ("Assembly-CSharp.x86.dll.pre-move.20261107-122600", old),
+        ("Memoria.Prime.x64.dll.pre-move.20261107-122600", b"old prime"),
+        ("Assembly-CSharp.x64.dll.post-move.20261203-010000", new + b" earlier build"),
+        ("Assembly-CSharp.x86.dll.post-move.20261203-010000", new + b" earlier build"),
+    ])
+    for arch in managed:
+        (pathlib.Path(managed[arch]) / "Assembly-CSharp.dll").write_bytes(new)
+        (pathlib.Path(managed[arch]) / "Memoria.Prime.dll").write_bytes(b"new prime")
+    assert rmd.generation(pathlib.Path(bkp) / "Assembly-CSharp.x64.dll.pre-move.20261107-122600") == "old"
+    assert rmd.restore("pre-move", bkp, managed) == (0, 2)
+    out = capsys.readouterr().out
+    assert "OLD-generation" in out and "deploy_memoria_full.py restore" in out
+    assert _managed_bytes(managed, "x64") == new and _managed_bytes(managed, "x64", "Memoria.Prime.dll") == b"new prime"
+    monkeypatch.setattr(rmd, "BKP", bkp)
+    monkeypatch.setattr(rmd, "MANAGED", managed)
+    assert rmd.main(["restore_memoria_dll.py", "pre-move"]) == 1                     # the CLI refuses too
+    assert _managed_bytes(managed, "x86") == new
+    assert rmd.restore("post-move", bkp, managed) == (2, 0)                          # same generation: as before
+    assert _managed_bytes(managed, "x64") == new + b" earlier build"
+    assert rmd.main(["restore_memoria_dll.py", "pre-move", "--across-generations"]) == 0   # said out loud
+    assert _managed_bytes(managed, "x64") == old and _managed_bytes(managed, "x64", "Memoria.Prime.dll") == b"old prime"
+
+
+def test_the_generation_mark_is_the_build_wrappers(tmp_path):
+    """Two tools judge an engine DLL's generation; they must agree on what the mark is."""
+    spec = importlib.util.spec_from_file_location("build_memoria", REPO / "tools" / "build_memoria.py")
+    bm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bm)
+    assert bm.GENERATION_MARK == rmd.GENERATION_MARK
+
+
 def test_a_locked_destination_aborts_the_whole_restore_before_any_copy(tmp_path, capsys):
     """Lane H (2026-08-24): a running FF9 memory-maps only the arch it runs, so a file-by-file
     restore could land x86 and then fail x64 -- a MIXED-version engine, worse than either side.

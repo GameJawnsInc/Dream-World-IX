@@ -345,6 +345,18 @@ def cmd_restore(args: argparse.Namespace) -> int:
         die(f"snapshot '{args.snapshot}' is hash-only (no binaries) -- rebuild from its\n"
             f"       source archive ({m['source_archive']}) at pin {m['pinned_base'][:10]} instead.")
 
+    # NEVER ACROSS ENGINE GENERATIONS (the law and its reason: tools/restore_memoria_dll.py). A snapshot taken on the
+    # old Memoria base, redeployed over an install that has moved to v2026.11.09, is a mixed install.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from restore_memoria_dll import generation
+    have = generation(dll_dir / ENGINE_DLLS[0])
+    live = {generation(mgd / ENGINE_DLLS[0]) for mgd in MANAGED} - {None}
+    if have and live and live != {have} and not args.across_generations:
+        die(f"snapshot '{args.snapshot}' holds an {have.upper()}-generation engine and the install holds "
+            f"{'/'.join(sorted(live)).upper()}: DLLs alone would leave a mixed install. To go back across the base "
+            "move, restore the whole install (py tools/deploy_memoria_full.py restore <install-move set>). "
+            "--across-generations overrides.")
+
     print(f"{C_BOLD}Restoring engine DLLs from {snap.name}{C_RESET}  (base {m['pinned_base'][:10]})")
     # Back up what's live now before overwriting, mirroring restore_memoria_dll.py.
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -384,6 +396,8 @@ def main() -> int:
 
     p_rest = sub.add_parser("restore", help="redeploy a snapshot's DLLs to the game")
     p_rest.add_argument("snapshot", help="snapshot id (see: list)")
+    p_rest.add_argument("--across-generations", action="store_true",
+                        help="redeploy even when the snapshot's engine is of the other Memoria generation")
     p_rest.set_defaults(func=cmd_restore)
 
     args = ap.parse_args()

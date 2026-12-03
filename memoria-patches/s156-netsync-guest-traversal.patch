@@ -2727,19 +2727,19 @@ index e69de29..bf939c6 100644
 +    }
 +}
 diff --git a/Assembly-CSharp/Global/EBin.cs b/Assembly-CSharp/Global/EBin.cs
-index deedb32..815a3db 100644
+index 597c839..0ee3c1c 100644
 --- a/Assembly-CSharp/Global/EBin.cs
 +++ b/Assembly-CSharp/Global/EBin.cs
-@@ -195,6 +195,8 @@ public class EBin
+@@ -197,6 +197,8 @@ public class EBin
                  // [ff9mapkit s88] the story trace's opcode-start latch: by the store, `ip` is mid-expression
                  if (Memoria.Harness.StoryTrace.On)
-                     Memoria.Harness.StoryTrace.LatchOp(s1);
+                     Memoria.Harness.StoryTrace.LatchOp(currentObject);
 +                if (Memoria.Netsync.NetSyncGuestLocalArmed.On)   // [ff9mapkit netsync s156] a guest climb's trip wires (telemetry only: the op runs as stock)
-+                    Memoria.Netsync.NetSyncGuestLocal.OnOp(s1, a0);
-                 if (s1.sid == 1 || s1.sid == 0)
++                    Memoria.Netsync.NetSyncGuestLocal.OnOp(currentObject, (Int32)opcode);
+                 if (opcode > EBin.event_code_binary.PPRINTF)
                  {
-                 }
-@@ -2028,6 +2030,8 @@ public class EBin
+                     commandDefault();
+@@ -1962,6 +1964,8 @@ public class EBin
          // [ff9mapkit s88] the story-write trace: every script write to gEventGlobal passes this switch.
          // Off, it costs the one static bool test; on, the tracer reads the touched bytes either side of it.
          Boolean traced = Memoria.Harness.StoryTrace.On && Memoria.Harness.StoryTrace.BeforeStore(buffer, ofs, type, bufferOffset);

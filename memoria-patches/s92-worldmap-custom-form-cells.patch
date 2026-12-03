@@ -1,15 +1,15 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 2731b88..bc5bc15 100644
+index 60597ed..84533fa 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1383,6 +1383,7 @@
+@@ -1390,6 +1390,7 @@
      <Compile Include="Memoria\World\WorldConfiguration.cs" />
      <Compile Include="Memoria\World\WorldMeshOverride.cs" />
      <Compile Include="Memoria\World\WorldDiscSpike.cs" />
 +    <Compile Include="Memoria\World\CustomFormCells.cs" />
      <Compile Include="Memoria\World\WorldEffect.cs" />
      <Compile Include="Memoria\World\WorldPlace.cs" />
-     <Compile Include="Memoria\Netsync\NetSyncClient.cs" />
+     <Compile Include="Memoria\World\WorldSoundPlayer.cs" />
 diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
 index 6a5438d..3f97214 100644
 --- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs

@@ -1,11 +1,11 @@
 diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
-index 538d9432..fa0a3ee6 100644
+index d67dc34..bf132b8 100644
 --- a/Assembly-CSharp/Assembly-CSharp.csproj
 +++ b/Assembly-CSharp/Assembly-CSharp.csproj
-@@ -1378,6 +1378,9 @@
-     <Compile Include="Memoria\World\WorldMeshOverride.cs" />
-     <Compile Include="Memoria\World\WorldEffect.cs" />
+@@ -1387,6 +1387,9 @@
      <Compile Include="Memoria\World\WorldPlace.cs" />
+     <Compile Include="Memoria\World\WorldSoundPlayer.cs" />
+     <Compile Include="Memoria\World\WorldSoundService.cs" />
 +    <Compile Include="Memoria\Netsync\NetSyncClient.cs" />
 +    <Compile Include="Memoria\Netsync\NetSyncSocket.cs" />
 +    <Compile Include="Memoria\Netsync\NetSyncRelay.cs" />

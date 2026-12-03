@@ -1,4 +1,4 @@
-# The exact upstream Albeoris/Memoria commit our engine patch stack (s22-s41) is
+# The exact upstream Albeoris/Memoria commit (v2026.11.09 + its hotfix) our engine patch stack is
 # authored against, and that the shipped dwix-custom-memoria bundle is built from.
 #
 # This is a DELIBERATE PIN. Do not bump it casually: moving to a newer Memoria
@@ -7,4 +7,4 @@
 # to see what upstream changed under our patched files before deciding to move.
 #
 # The first non-comment token on a line is read as the commit-ish.
-6b8bb2d5
+c716e1faaeee8c856cc10921234d017f1187b45b
