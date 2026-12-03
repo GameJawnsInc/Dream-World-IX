@@ -28,6 +28,11 @@
 #   * NEVER THROUGH A JUNCTION: an instance root links folders to the real install, and a copy into one would land
 #     there. A destination under a reparse point refuses the whole run.
 #   * THE LIVE INSTALL NEEDS SAYING SO: `apply` on the default Steam install wants --i-mean-the-live-install.
+#   * NO MODERN-.NET ASSEMBLY INTO Managed: Output is ALSO the self-contained patcher's output folder, and its build
+#     copies the .NET runtime's own System.*.dll over the engine's same-named references. A clean solution build on
+#     2026-12-02 left a 16 KB stub where the engine's 970 KB System.Runtime.Serialization.dll had been, and the
+#     deploy list sends that name to Managed (the engine keeps it for Newtonsoft.Json). The game's Mono cannot load
+#     such a file, so one refuses the run. The engine project's own build puts the references back.
 import argparse
 import hashlib
 import json
@@ -47,6 +52,7 @@ ARCHES = ("x64", "x86")
 SET_FILE = os.path.join("Memoria.MSBuild", "DeploymentFileSet.cs")
 MDB_TOOL = os.path.join("References", "pdb2mdb.exe")
 DEF_RE = re.compile(r'new\s+DeploymentFileDefinition\(\s*DeploymentItemKind\.(\w+)\s*,\s*@"([^"]+)"\s*,\s*@"([^"]+)"\s*\)')
+CORE_MARK = b".NETCoreApp"                        # the TargetFramework attribute of every modern-.NET assembly
 RUN = subprocess.run                              # seam: tests monkeypatch this
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
@@ -70,6 +76,12 @@ def deploy_set(clone):
     if not out:
         raise SystemExit(f"!!! {SET_FILE} parsed to an EMPTY list -- refusing to call that a deploy")
     return out
+
+
+def foreign_runtime(path):
+    """Is this assembly built for modern .NET (its TargetFramework attribute names .NETCoreApp)? See the laws."""
+    with open(path, "rb") as f:
+        return CORE_MARK in f.read()
 
 
 def _is_reparse(path):
@@ -169,6 +181,11 @@ def refusals(copies, missing, game, allow_missing=()):
     for m in missing:
         if not any(a and a in m for a in allow_missing):
             out.append(f"Output lacks {m}, which the deploy list names (a full solution build makes it; or --allow-missing)")
+    for src in sorted({s for s, rel, _k in copies if "/FF9_Data/Managed/" in rel and rel.lower().endswith(".dll")}):
+        if foreign_runtime(src):
+            out.append(f"Output has a modern-.NET {os.path.basename(src)} bound for Managed: the patcher's build wrote "
+                       "its runtime copy over the engine's reference, and the game's Mono cannot load it. Rebuild the "
+                       "engine project (py tools/build_memoria.py --no-deploy), then plan again")
     seen = set()
     for _src, rel, _kind in copies:
         hop = through_reparse(game, rel)

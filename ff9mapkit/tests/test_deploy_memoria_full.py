@@ -135,6 +135,23 @@ def test_a_listed_source_the_build_lacks_refuses_unless_it_is_named(world, capsy
     assert (game / "x64" / "FF9_Data" / "Plugins" / "SaXAudio.dll").read_bytes() == b"OLD AUDIO"
 
 
+def test_a_modern_dotnet_assembly_bound_for_managed_refuses_the_run(world, capsys):
+    """Output is also the self-contained patcher's output folder: its build copies the .NET runtime's System.*.dll
+    over the engine's same-named references (seen 2026-12-02 on System.Runtime.Serialization.dll). Mono cannot load
+    one, so it must never reach Managed. Elsewhere such a file is fine: the launcher's own folder is not Mono's."""
+    clone, game, bkp = world
+    before = _snap(game)
+    stub = b"MZ a runtime stub .NETCoreApp,Version=v8.0"
+    (clone / "Output" / "Launcher" / "Memoria.Launcher.exe").write_bytes(stub)        # not Managed: allowed
+    assert _run("plan", "--game", game, "--clone", clone, "--backup-dir", bkp) == 0
+    (clone / "Output" / "Assembly-CSharp.dll").write_bytes(stub)
+    assert _run("plan", "--game", game, "--clone", clone, "--backup-dir", bkp) == 2
+    assert _run("apply", "--game", game, "--clone", clone, "--backup-dir", bkp) == 2
+    out = capsys.readouterr().out
+    assert out.count("modern-.NET Assembly-CSharp.dll bound for Managed") == 2          # once per run, not per arch
+    assert _snap(game) == before and not bkp.exists()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows thing")
 def test_a_destination_under_a_junction_refuses_the_whole_run(world, capsys):
     """An instance root links folders to the REAL install: a copy into one would land there."""

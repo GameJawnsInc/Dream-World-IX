@@ -23,6 +23,12 @@ The first step rewrites the tracked References/Memoria.MSBuild.dll (upstream's w
 file may be dirty; any other tracked change refuses the build.
 
 The build follows upstream's own workflow (.github/workflows/build.yml): Memoria.MSBuild first, then Memoria.sln.
+
+Third trap, and the reason for a third step: ``Output`` is ALSO the output folder of the self-contained patcher,
+whose build copies the .NET runtime's own ``System.Core.dll`` and ``System.Runtime.Serialization.dll`` over the
+engine's references of the same names. The second is on upstream's deploy list (it goes to the game's Managed
+folder, beside Newtonsoft.Json), and the game's Mono cannot load a modern-.NET file. So the wrapper builds the
+engine project once more, alone, which copies its references back, and exits 5 if any such file is still there.
 """
 import hashlib
 import json
@@ -103,6 +109,17 @@ def refusal(clone):
     return None
 
 
+def stubs(clone):
+    """Deploy-list sources bound for the game's Managed folder that are modern-.NET files, by the install-move
+    tool's own list reader and test (tools/deploy_memoria_full.py). The patcher's other runtime files in Output
+    (mscorlib.dll, System.dll, ...) are its own and go nowhere."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    import deploy_memoria_full as D
+    return [src for _kind, src, dst in D.deploy_set(str(clone))
+            if "/FF9_Data/Managed/" in dst and (clone / "Output" / src).is_file()
+            and D.foreign_runtime(clone / "Output" / src)]
+
+
 def msbuild_exe():
     r = subprocess.run([str(VSWHERE), "-latest", "-products", "*", "-requires", "Microsoft.Component.MSBuild",
                         "-find", "MSBuild/**/Bin/MSBuild.exe"], capture_output=True, text=True, check=True)
@@ -145,7 +162,9 @@ def main():
     common = ["-p:Configuration=Release", "-p:CI=true", "-p:IncludeSpecialEffectPlugin=false", "-nologo", "-v:minimal",
               "-nr:false", "-p:UseSharedCompilation=false"]           # leave no idle workers: they block the VS installer
     steps = (("msbuild-task", ["Memoria.MSBuild/Memoria.MSBuild.csproj", "-restore", "-t:Build"]),
-             ("solution", ["Memoria.sln", "-restore", "-p:RestorePackagesConfig=true", "-t:Build", "-m:4"]))
+             ("solution", ["Memoria.sln", "-restore", "-p:RestorePackagesConfig=true", "-t:Build", "-m:4"]),
+             # the engine project alone, LAST: its copy-local puts back the references the patcher's build overwrote
+             ("engine-refs", ["Assembly-CSharp/Assembly-CSharp.csproj", "-t:Build", f"-p:SolutionDir={clone.resolve()}\\"]))
     code = 0
     for name, extra in steps:
         cmd = [msbuild_exe(), *extra, *common, f"-flp:logfile={logs / (name + '.log')};verbosity=normal",
@@ -155,6 +174,8 @@ def main():
         print(f"{name}: msbuild exit {code}")
         if code:
             break
+        if name == "solution":
+            print("Managed-bound files the patcher's build overwrote in Output:", stubs(clone) or "none")
 
     after = surface(game)
     (logs / "surface-after.json").write_text(json.dumps(after, indent=0), encoding="utf-8")
@@ -171,6 +192,10 @@ def main():
         state = "   MISSING" if not p.is_file() else "%10d" % p.stat().st_size
         stale = "  (up to date, not rebuilt this run)" if p.is_file() and p.stat().st_mtime < started else ""
         print(f"  {state}  Output/{rel}{stale}")
+    left = [] if code else stubs(clone)
+    if left:
+        print(f"STUBS: Output still holds modern-.NET files bound for the game's Managed folder: {left}. Do not deploy.")
+        return 5
     if clone.resolve() == SPIKE.resolve():
         print("tracked files the build rewrote:", git("status", "--porcelain", "--untracked-files=no") or "none")
     else:
