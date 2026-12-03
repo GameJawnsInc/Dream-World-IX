@@ -1,0 +1,109 @@
+{
+ "prep_t": "2026-12-03 16:49:13",
+ "t": "2026-12-03 16:49:23",
+ "steps": {
+  "S0-before": {
+   "R1": 8.83203125,
+   "R2": 8.27734375,
+   "W": 3.01171875,
+   "ctl": 12.41015625
+  },
+  "S1-field": {
+   "field": 31330,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c30-S1-field.png"
+  },
+  "S2-after": {
+   "R1": 3.33203125,
+   "R2": 3.2734375,
+   "W": 3.6171875,
+   "ctl": 12.41015625
+  }
+ },
+ "logs": {
+  "reach": [
+   "03.12.2026 16:50:03 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1992) & 1) != 0",
+   "03.12.2026 16:50:05 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 16:50:05 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh"
+  ],
+  "S2-after": [
+   "03.12.2026 16:50:18 |M| [CustomFormCells] armed Block[6][12] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1992) & 1) != 0",
+   "03.12.2026 16:50:18 |M| [CustomFormCells] Block[6][12] switched to form 2 ((GetEventGlobalByte(1992) & 1) != 0)",
+   "03.12.2026 16:50:19 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+   "03.12.2026 16:50:19 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r12/Block[6][12] Object2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh"
+  ]
+ },
+ "deploy": {
+  "rc": 0,
+  "seconds": 1.94,
+  "out": "sandbox: STORYSET (id 31330) -> TEST31330 (id 31330) for the test slot\nbuilt FBG_N11_TEST31330 | FieldScene 31330 11 TEST31330 TEST31330 31330 | scroll=False\nwarning: [camera] entry_settle = \"auto\" -> 50 frames (warp-in delta 112px, CameraStabilizer 85)\n  + MessageFile 31330 MES_DWIX_31330  -> RELAUNCH to register the custom text block (DictionaryPatch is read once at launch, not on a menu reload)\n  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)\ndeployed TEST31330 -> field 31330 (reachable via the New-Game auto-warp)\nrevert: C:\\gd\\Dream-World-IX\\tools\\scroll_out\\revert_deploy_31330.py  (or revert_deploy.py for the latest)\n\n=== Reach it in-game: ~ -> debug menu -> Warp to field 31330 (or New Game, if the auto-warp targets 31330). ===\n",
+  "err": ""
+ },
+ "P1": {
+  "flag": 15936,
+  "writers": [
+   {
+    "kind": "field",
+    "name": "TEST31330",
+    "field": 31330,
+    "folder": "FF9CustomMap",
+    "label": "field 31330 (TEST31330)",
+    "sets": 1,
+    "clears": 0,
+    "computed": 0,
+    "whole_byte": false
+   }
+  ],
+  "text": "Story flag 15936 is set by field 31330 (TEST31330).",
+  "short": "Set by field 31330 (TEST31330).",
+  "state": "ok",
+  "scripts": 185
+ },
+ "flags_writers": {
+  "writers": [
+   {
+    "kind": "field",
+    "name": "TEST31330",
+    "field": 31330,
+    "folder": "FF9CustomMap",
+    "label": "field 31330 (TEST31330)",
+    "sets": 1,
+    "clears": 0,
+    "computed": 0,
+    "whole_byte": false
+   }
+  ],
+  "text": "Story flag 15936 is set by field 31330 (TEST31330).",
+  "state": "ok"
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 2.94,
+  "out": "alByte(1992) & 1) != 0; engine s92): it shows only while the cell has switched\n  note: Block[6][12] Object2 (Disc4) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1992) & 1) != 0; engine s92): it shows only while the cell has switched\n  note: Block[6][12] Terrain2 (Disc4) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1992) & 1) != 0; engine s92): it shows only while the cell has switched\ndisc 4: the draft holds its own edit of these 2 file(s) there; promoted as they are, not mirrored from disc 1\npromoted 6 file(s) at block(s) (6,12) in FF9CustomMap-world (6 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-165006-c30-lab",
+ "revert": {
+  "rc": 0,
+  "seconds": 2.49,
+  "out": "9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Form.txt (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Object2.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh (the promote created it)\nreverted 6 file(s) at block(s) (6,12) in FF9CustomMap-world (6 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "quit_rc": 1,
+ "game_closed": true,
+ "undeploy": {
+  "rc": 0,
+  "out": "reverted: DictionaryPatch (incl. mint 3DModel/3DModelAnimation) + dialogue (freshly written .mes removed) + start-state CSVs + BattlePatch + TextPatch + ForkDonorPatch restored; TEST31330 removed. (staged Models//Animations/ trees left inert on disk)\n",
+  "err": ""
+ },
+ "verdict": {
+  "P0": true,
+  "P1": true,
+  "S0": true,
+  "S1": true,
+  "S2": true,
+  "revert": true,
+  "undeploy": true,
+  "quit": true
+ }
+}

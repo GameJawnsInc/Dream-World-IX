@@ -397,6 +397,8 @@ def test_cli_building2_when_writes_its_verdict(world, tmp_path):
     assert (v["ok"], v["dry_run"], v["blocks"], v["center"]) == (True, True, [[23, 14]], [1504.0, -928.0])
     r = v["report"]
     assert (r["kind"], r["when"], r["arms"], r["disc4"]) == ("remove", COND, [1, 4], True) and r["fill_tris"] > 0
+    sb = r["set_by"]                                     # rung C30: who sets the flag (this install: no mod scripts)
+    assert (sb["flag"], sb["state"], sb["scripts"]) == (8712, "warn", 0) and "never happens in play" in sb["text"]
     args = cli.build_parser().parse_args(["world-forms", "--mod-folder", "MOD", "--building2", "23", "16", "none",
                                           "--when", COND, "--report-json", str(out)])
     assert cli._cmd_world_forms(args) == 2

@@ -1220,7 +1220,8 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
     """The story card (rung C28) on the pinned 3D page: a raise in the ground two blocks switch to once story flag
     8712 is set, passing with the blocks it arms said (the view's Story switch on After); ``-stock``, the same disc
     over Alexandria's block, refused by the cheap law before any check runs. Rung C29: ``-building``, a block's stock
-    building removed once the flag is set; ``-entrance``, a block's entrance opening only then, disc 4 refusing."""
+    building removed once the flag is set; ``-entrance``, a block's entrance opening only then, disc 4 refusing. Rung
+    C30: every verdict says who sets the flag, and ``-entrance`` warns that nothing does."""
     import shutil as _sh
     from ff9mapkit.workspace import worldview3d as V
     seams, _runner = _mountain_seams()
@@ -1240,6 +1241,14 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
                     rep.update(kind=what, tags={"form1": [[37, 24, 1]], "form2": []}, tags_before={}, changed={},
                                arms=[1], disc4=False, disc4_note="refused on disc 4, which keeps this block as it "
                                f"is: Block[{bx}][{by}] has no entrance tiles in either form")
+                rep["set_by"] = ({"flag": 8712, "state": "ok", "scripts": 184, "writers": [],
+                                  "text": "Story flag 8712 is set by field 30921 (SHD1) and 2 more.",
+                                  "short": "Set by field 30921 (SHD1) and 2 more."} if b2 else
+                                 {"flag": 8712, "state": "warn", "scripts": 184, "writers": [],
+                                  "text": "Nothing the game loads sets story flag 8712, so this never happens in "
+                                          "play: a field has to set it ([[on_entry]], a cutscene's flag step). "
+                                          "Show after sets it by hand to try it.",
+                                  "short": "Nothing the game loads sets it, so this never happens in play."})
                 v = {"ok": True, "dry_run": "--dry-run" in argv, "center": [64.0 * bx + 32.0, -(64.0 * by + 32.0)],
                      "blocks": [[bx, by]], "written": [], "refused": None, "report": rep}
                 Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
@@ -1249,7 +1258,10 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
                  "written": [], "refused": None,
                  "report": {"op": "raise", "radius": 16.0, "moved": 212, "pinned": 14, "max_slope_deg": 19.5,
                             "flank_warn": False, "flatten_height": None, "stacked_on": 0, "skipped_sea": 0,
-                            "entrances": [], "when": when, "arms": [[18, 18], [19, 18]], "disc4": None}}
+                            "entrances": [], "when": when, "arms": [[18, 18], [19, 18]], "disc4": None,
+                            "set_by": {"flag": 8712, "state": "ok", "scripts": 184, "writers": [],
+                                       "text": "Story flag 8712 is set by field 30921 (SHD1) and 2 more.",
+                                       "short": "Set by field 30921 (SHD1) and 2 more."}}}
             Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
             done(0, "")
 
@@ -1296,6 +1308,26 @@ def _snap_world_story(ctx: _Ctx, win) -> None:
                 view.update()
             _settle(12)
             _grab(ctx, f"world-3d-story{name}", win)
+        # rung C30: the Flags... menu -- the flags the loaded scripts set, by script (``-flags``; ``-flags-sub``, one
+        # script's flags). A pinned scan: the surface cannot depend on the developer's mod folders.
+        def w(bit, value=1):
+            return {"bit": bit, "value": value, "entry": 0, "tag": 0}
+        rows = [{"folder": "FF9CustomMap", "kind": "field", "name": n, "field": f, "path": n, "error": None,
+                 "writes": ws} for n, f, ws in (("SHD1", 30921, [w(8712)]), ("SHD3M", 30936, [w(8712)]),
+                                                 ("BGI1", 30911, [w(9531), w(9530, 0), w(9545), w(9546, None)]))]
+        rows.append({"folder": "FF9CustomMap-world", "kind": "world", "name": "WORLD_WORLD11", "field": None,
+                     "path": "w", "error": None, "writes": [w(9540, None), w(9541)]})
+        st.change_box.setCurrentIndex(st.change_box.findData("ground"))
+        st._flag_scan = lambda game: rows
+        st._flag_names = lambda: {9531: "cave_sealed", 15936: "bridge_out", 15937: "ferry_sunk"}   # the open project
+        st._flag_rows = None
+        st.flags_btn.click()
+        menu = st.flag_menu
+        menu.adjustSize()
+        _grab(ctx, "world-3d-story-flags", menu)
+        sub = st.flag_submenus["field 30911 (BGI1)"]
+        sub.adjustSize()
+        _grab(ctx, "world-3d-story-flags-sub", sub)
     finally:
         V.load_scene = orig
 

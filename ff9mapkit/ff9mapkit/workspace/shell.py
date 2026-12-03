@@ -1826,7 +1826,8 @@ class Workspace(QMainWindow):
         # own Scan click -- construction and tab-show touch no filesystem (the startup-spend law).
         self.world_doc = WorldDoc(self.pal, on_setup=self._open_setup, scale=self._text_scale,
                                   on_teleport=self._world_teleport if WORLD_TELEPORT.is_file() else None,
-                                  on_reload=self._world_reload if WORLD_RELOAD.is_file() else None)
+                                  on_reload=self._world_reload if WORLD_RELOAD.is_file() else None,
+                                  story_seams={"flag_names": self._story_flag_names})
         self.tabs.addTab(self.world_doc, "World")
         # rung A of the Behavior GUI (studies/behavior-trees/GUI-VISION.md): a READ-ONLY render of
         # the open field's [behavior] block. The shell PUSHES the parsed open doc (tab show / tree
@@ -7790,6 +7791,16 @@ class Workspace(QMainWindow):
                 return resolve_block_model(n, strict=False)
         return BlockModel(None, "none", "none", None, None,
                           f"actor {name!r} is not an [[npc]] in this field (or \"player\")")
+
+    def _story_flag_names(self) -> dict:
+        """``{bit: name}`` -- the open project's named flags (field, campaign, journey: :meth:`_flag_pick_context`),
+        for the World tab's story card (rung C30: its Flags... menu names the flags it lists)."""
+        out = {}
+        for f in self._flag_pick_context().flags:
+            idx = f.get("index") if isinstance(f, dict) else None
+            if isinstance(idx, int) and not isinstance(idx, bool):
+                out.setdefault(idx, str(f.get("name")))
+        return out
 
     def _flag_pick_context(self):
         """A picker context whose ``.flags`` covers the WHOLE flag hierarchy in scope: the OPEN FIELD's own

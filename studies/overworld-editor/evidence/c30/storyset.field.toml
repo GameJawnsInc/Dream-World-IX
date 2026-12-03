@@ -1,0 +1,22 @@
+# C30 lab field (studies/overworld-editor/c30_lab.py): its [startup] sets the named story flag a world-map
+# story change waits on. No art, no exit: the harness warps in and out. Reverted after the lab.
+[field]
+id = 31330
+name = "STORYSET"
+area = 11
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1900]
+
+[[flag]]
+name = "cave_story_set"
+index = 15936
+
+[startup]
+flags = [{ flag = "cave_story_set", value = 1 }]

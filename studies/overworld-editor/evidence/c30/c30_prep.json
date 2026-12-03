@@ -1,0 +1,66 @@
+{
+ "t": "2026-12-03 16:49:13",
+ "flag": 15936,
+ "field": 31330,
+ "toml": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c30_lab\\storyset.field.toml",
+ "when": "(GetEventGlobalByte(1992) & 1) != 0",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c30_lab\\drafts\\FF9CustomMap-world.draft",
+ "card": [
+  "world-forms",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c30_lab\\drafts\\FF9CustomMap-world.draft",
+  "--building2",
+  "6",
+  "12",
+  "none",
+  "--when",
+  "(GetEventGlobalByte(1992) & 1) != 0"
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Form.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Form.txt",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Object2.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Terrain2.ff9mesh"
+ ],
+ "P0": {
+  "flag": 15936,
+  "writers": [],
+  "text": "Nothing the game loads sets story flag 15936, so this never happens in play: a field has to set it ([[on_entry]], a cutscene's flag step). Show after sets it by hand to try it.",
+  "short": "Nothing the game loads sets it, so this never happens in play.",
+  "state": "warn",
+  "scripts": 184
+ },
+ "targets": [
+  {
+   "key": "R1",
+   "x": 394.19,
+   "z": -796.8,
+   "before_y": 8.836939564601877,
+   "after_y": 3.332963833212851
+  },
+  {
+   "key": "R2",
+   "x": 393.19,
+   "z": -796.3,
+   "before_y": 8.284466258683587,
+   "after_y": 3.27540204823017
+  },
+  {
+   "key": "W",
+   "x": 394.69,
+   "z": -800.3,
+   "before_y": 3.014453124999993,
+   "after_y": 3.619407585810797
+  },
+  {
+   "key": "ctl",
+   "x": 431.37,
+   "z": -823.61,
+   "before_y": 12.412852968065549,
+   "after_y": 12.412852968065549
+  }
+ ],
+ "tolerance": 0.15
+}

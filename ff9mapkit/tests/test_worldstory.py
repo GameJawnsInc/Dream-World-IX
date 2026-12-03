@@ -65,7 +65,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def _card(app, tmp_path, run, on_reload=None):
+def _card(app, tmp_path, run, on_reload=None, **kw):
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace.worldstory import StoryTool
     from ff9mapkit.workspace.worldview3d import WorldView3DPanel
@@ -76,7 +76,8 @@ def _card(app, tmp_path, run, on_reload=None):
     empty = SoupIndex({"pos": np.zeros((0, 3)), "tris": np.zeros((0, 3), dtype=np.int64), "meta": [], "coast": [],
                        "blocks": []})
     tool = StoryTool(pick_palette("dark"), panel, game_fn=lambda: game, source_fn=lambda: src, runner=run,
-                     drafts_root=tmp_path / "drafts", sync=True, soup_fn=lambda folder: empty, on_reload=on_reload)
+                     drafts_root=tmp_path / "drafts", sync=True, soup_fn=lambda folder: empty, on_reload=on_reload,
+                     **kw)
     tool.open_tool()
     return tool, panel
 
@@ -353,3 +354,118 @@ def test_a_building2_or_entrance2_row_opens_the_story_card(app, tmp_path, monkey
     assert opened == ["story", "story"] and doc.story_box.currentData() == 2
     assert doc.EDIT_CARDS["building2"] == doc.EDIT_CARDS["entrance2"] == "story"
     assert "remove a block's building" in doc.tool_actions["story"].toolTip()
+
+
+# ---------------------------------------------------------------- who sets the flag (rung C30)
+def test_every_verdict_says_who_sets_the_flag_or_that_nothing_does(app, tmp_path):
+    from .test_worldforest import Scripted
+    said = {"text": "Story flag 8712 is set by field 30911 (BGI1).", "short": "Set by field 30911 (BGI1).",
+            "state": "ok"}
+
+    def answer(kind, argv):
+        v = _answer(kind, argv)
+        v["report"]["set_by"] = dict(said, flag=8712, writers=[], scripts=3)
+        return v
+    tool, _p = _card(app, tmp_path, Scripted(answer))
+    tool.place(396.0, -478.0, 3.0)
+    _check(tool)
+    text = tool.verdict_lbl.text()                        # the short form: the verdict has three lines at 150%
+    assert text.startswith("Passes every gate: 80 ground corners") and text.endswith(
+        "Accept writes it, disc 4 too. Set by field 30911 (BGI1).")
+    assert tool.verdict_lbl.property("state") == "ok"
+    said.update(text="Nothing the game loads sets story flag 8712, so this never happens in play: ...", state="warn",
+                short="Nothing the game loads sets it, so this never happens in play.")
+    tool.radius.setValue(10.0)
+    _check(tool)
+    assert "so this never happens in play" in tool.verdict_lbl.text() and tool.verdict_lbl.property("state") == "warn"
+    assert tool.accept_btn.isEnabled()                   # a warning, not a refusal: Show after can still try it
+
+
+def test_the_flags_button_lists_the_flags_the_game_sets_by_script(app, tmp_path):
+    from .test_worldforest import Scripted
+    rows = [{"folder": "FF9CustomMap", "kind": "field", "name": "BGI1", "field": 30911, "path": "a", "error": None,
+             "writes": [{"bit": 9531, "value": 1, "entry": 0, "tag": 0}, {"bit": 9532, "value": 0, "entry": 0,
+                                                                          "tag": 0}]},
+            {"folder": "FF9CustomMap", "kind": "world", "name": "WORLD11", "field": None, "path": "b", "error": None,
+             "writes": [{"bit": 9531, "value": None, "entry": 0, "tag": 0}, {"bit": 9540, "value": None,
+                                                                             "entry": 0, "tag": 0},
+                        {"bit": 8000, "value": 1, "entry": 0, "tag": 0}]}]           # 8000: not a story flag
+    scans = []
+    tool, _p = _card(app, tmp_path, Scripted(_answer), flag_scan=lambda game: scans.append(game) or rows)
+    assert not tool.flags_btn.isHidden()
+    tool.flags_btn.click()
+    menu = tool.flag_menu
+    head, *subs = menu.actions()
+    assert head.text() == "Story flags, by the script that sets them (2 scripts read from the mod folders):"
+    assert not head.isEnabled()
+    assert [a.text() for a in subs] == ["field 30911 (BGI1)", "world script WORLD11"]
+    assert list(tool.flag_submenus) == ["field 30911 (BGI1)", "world script WORLD11"]
+    bgi, world = tool.flag_submenus.values()
+    assert [a.text() for a in bgi.actions()] == ["9531 (also 1 more)"]                    # 9532 is only cleared
+    assert [a.text() for a in world.actions()] == ["9531 (computed) (also 1 more)", "9540 (computed)"]
+    world.actions()[1].trigger()
+    assert tool.flag_spin.value() == 9540 and tool.flag() == 9540
+    tool.flags_btn.click()                               # the scan is kept: one read per install
+    assert len(scans) == 1 and tool.flags_btn.text() == "Flags…" and tool.flags_btn.isEnabled()
+    tool.when_box.setCurrentIndex(tool.when_box.findData("scenario"))
+    assert tool.flags_btn.isHidden()
+
+
+def test_a_failed_flag_read_says_why_and_frees_the_button(app, tmp_path):
+    from .test_worldforest import Scripted
+
+    def broken(game):
+        raise OSError("the mod folder went away")
+    tool, _p = _card(app, tmp_path, Scripted(_answer), flag_scan=broken)
+    tool.flags_btn.click()
+    assert "could not be read: the mod folder went away" in tool.verdict_lbl.text()
+    assert tool.flags_btn.isEnabled() and tool.flag_menu is None
+
+
+def test_no_script_setting_a_flag_says_so_in_the_menu(app, tmp_path):
+    from .test_worldforest import Scripted
+    rows = [{"folder": "M", "kind": "field", "name": "QUIET", "field": 30001, "path": "q", "error": None,
+             "writes": [{"bit": 9600, "value": 0, "entry": 0, "tag": 0}]}]
+    tool, _p = _card(app, tmp_path, Scripted(_answer), flag_scan=lambda game: rows)
+    tool.flags_btn.click()
+    (head,) = tool.flag_menu.actions()
+    assert head.text() == "None of the 1 script the game loads from its mod folders sets a story flag"
+
+
+def test_the_flags_menu_names_flags_from_the_open_project(app, tmp_path):
+    from .test_worldforest import Scripted
+    rows = [{"folder": "M", "kind": "field", "name": "CAVE", "field": 4011, "path": "c", "error": None,
+             "writes": [{"bit": 9531, "value": 1, "entry": 0, "tag": 0}]}]
+    names = {9531: "cave_sealed", 9600: "bridge_out", 8000: "not_a_story_flag"}
+    tool, _p = _card(app, tmp_path, Scripted(_answer), flag_scan=lambda game: rows, flag_names=lambda: names)
+    tool.flags_btn.click()
+    assert [a.text() for a in tool.flag_submenus["field 4011 (CAVE)"].actions()] == ["9531 cave_sealed"]
+    mine = tool.flag_submenus["In your project, not set yet"]
+    assert [a.text() for a in mine.actions()] == ["9600 bridge_out"]      # 8000 is outside the card's range
+    mine.actions()[0].trigger()
+    assert tool.flag_spin.value() == 9600
+
+
+def test_the_shell_hands_the_open_projects_flag_names_to_the_story_card(monkeypatch):
+    from types import SimpleNamespace
+    from ff9mapkit.workspace.shell import Workspace
+    ctx = SimpleNamespace(flags=[{"name": "cave_sealed", "index": 9531}, {"name": "dup", "index": 9531},
+                                 {"name": "no_index"}, {"name": "flag_b", "index": True}])
+    fake = SimpleNamespace(_flag_pick_context=lambda: ctx)
+    assert Workspace._story_flag_names(fake) == {9531: "cave_sealed"}
+
+
+def test_the_workspace_spends_its_flag_names_on_the_story_card(monkeypatch, app):
+    """THE CALL SITE (rung C30): the shell builds the World tab with its own flag-name context as the story seam."""
+    from ff9mapkit import config as cfg
+    from ff9mapkit.workspace import shell as S
+    monkeypatch.setattr(cfg, "find_game_path",
+                        lambda *_a, **_k: (_ for _ in ()).throw(cfg.ConfigError("pinned: no game")))
+    win = S.Workspace(S.pick_palette("dark"))
+    try:
+        fn = win.world_doc._story_seams["flag_names"]
+        assert fn.__func__ is S.Workspace._story_flag_names and fn.__self__ is win and fn() == {}
+    finally:
+        monkeypatch.setattr(win.world_doc, "shutdown", lambda: None)
+        win.close()
+        win.deleteLater()
