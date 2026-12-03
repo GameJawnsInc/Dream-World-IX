@@ -157,7 +157,7 @@ def renderable(row_id: str) -> bool:
     """Whether a catalog row can carry a LIVE value on a page in-game.
 
     THE PAGE RULE, one owner. A page renders a row iff the row has an ``.eb`` expression AND a status
-    that expression can honestly publish. Everything else -- the 17 rows with no expression at all and
+    that expression can honestly publish. Everything else -- the 14 rows with no expression at all and
     the one dead counter -- keeps its declared reason, stays in :data:`journal.ROWS`, and still prints
     in ``journal rows`` / ``journal report``; it simply does not take a line on a screen where it could
     only ever say "--" or "n/a".
@@ -224,7 +224,7 @@ class Page:
 
 
 #: THE LAYOUT. 7 pages; every RENDERABLE catalog row (:func:`renderable`) placed exactly once, every
-#: line measured. The 18 rows that cannot carry a live value are on no page at all -- see
+#: line measured. The 15 rows that cannot carry a live value are on no page at all -- see
 #: :func:`renderable` for the owner verdict that removed them and :func:`lint_pages` for the audit that
 #: keeps their absence deliberate rather than accidental.
 #:
@@ -233,8 +233,10 @@ class Page:
 #: is a single row, so it rides with `meta` rather than costing a menu slot for one line.
 #:
 #: The seven pages and their menu order are OWNER-CONFIRMED in-game on bench 30801 and deliberately
-#: unchanged: Party is now a two-line page and Combat & Meta a three-line one, which is honest, and
-#: re-shuffling categories would churn a surface that already playtested green.
+#: unchanged: Combat & Meta is a three-line page, which is honest, and re-shuffling categories would
+#: churn a surface that already playtested green. Party was confirmed as a TWO-line page (gil, key
+#: items); its three lines after those read the counters Memoria v2026.11.09 gave scripts and have NOT
+#: been seen in the game yet.
 PAGES = (
     # ★ THE ONE POLLED PAGE this round. Chosen because it is the SHORTEST (3 lines), so typing time
     # is minimal and "did it hold?" is unambiguous, and because it is menu row 0 -- the first arm of
@@ -282,6 +284,13 @@ PAGES = (
         # denominator = journal.KEY_ITEM_EB_COUNT, the SAME constant the .eb's B_HAVE_ITEM sum is
         # built from -- see `_denom_of` rule 3 and the live-install gate in `lint_pages`.
         Line("party.key_items", "Key items", "num"),
+        # AFTER the two confirmed lines, so Gil and Key items keep slots 0 and 1. These three became
+        # readable on Memoria v2026.11.09 (journal.EB_EXPRESSIONS) -- UNSEEN IN THE GAME so far.
+        Line("party.battles", "Battles", "num"),
+        Line("party.escapes", "Escapes", "num"),
+        # The SUM of the 8 category counters, labelled as that: an enemy in two categories counts
+        # twice and one in none counts nowhere, so this is not "kills" and must not read like it.
+        Line("party.kills_by_category", "Category kills", "num"),
     )),
     Page("meta", "COMBAT & META", "Combat & meta", (
         Line("combat.yan_blessing", "Yan blessing", "num"),
@@ -885,9 +894,12 @@ def lint_pages(*, pages=PAGES, check_live_install: bool = True) -> list:
                 except _J.EbBoundsError as e:
                     bad.append(f"page {p.key}: {line.row} extra is not bounded: {e}")
                 else:
-                    if not (_opcodes.EXPR_VALUE_MIN <= lo and hi <= _opcodes.EXPR_VALUE_MAX):
+                    # the SAME envelope a row expression is held to (26 bits for anything computed,
+                    # the Int32 for one bare variable token) -- one owner, journal.eb_envelope
+                    elo, ehi = _J.eb_envelope(ex)
+                    if not (elo <= lo and hi <= ehi):
                         bad.append(f"page {p.key}: {line.row} extra can produce {lo}..{hi}, outside "
-                                   f"the 26-bit envelope")
+                                   f"the {elo}..{ehi} envelope")
 
     # --- the polled page's style ------------------------------------------------------------------
     # THE ONE THING ABOUT THE POLLED SHAPE THAT CAN GO WRONG SILENTLY IN THIS MODULE. The .eb
@@ -1088,10 +1100,13 @@ def bench_toml(*, pages=PAGES, checklists=None) -> str:
         "#",
         "# THE FOURTH -- rows that could never carry a value (owner: \"party is full of blank values, as",
         "# is combat\", \"idk what S. purchases is\"). A page now renders ONLY rows with a live .eb read;",
-        "# the 18 that cannot keep their declared reason in the catalog and in `journal rows`/`report`.",
+        "# the 15 that cannot keep their declared reason in the catalog and in `journal rows`/`report`.",
         "#",
         "# The value reads are owner-confirmed in-game (rung 0, bench 30800): Null.SBit[5],",
         "# Global.UInt16/Byte/Bit, const(n) B_HAVE_ITEM, flex(), and composed B_DIV/B_GE/B_MULT.",
+        "# EXCEPT THREE, NOT YET SEEN IN THE GAME: the Party page's Battles (Null.SBit[11]), Escapes",
+        "# (Null.SBit[12]) and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7).",
+        "# They read counters Memoria v2026.11.09 gave scripts; on an older engine they show 0.",
         "#",
         "# THE SECOND DEFECT THIS FILE CARRIED -- the window that closed itself (rounds 1-5).",
         "#   Every page, and the plain scribe window too, played its open animation, showed its text,",

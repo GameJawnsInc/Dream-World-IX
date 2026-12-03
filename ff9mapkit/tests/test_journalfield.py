@@ -94,13 +94,43 @@ def test_every_catalog_row_is_placed_exactly_once_OR_is_declared_unrenderable():
     assert len(placed) == len(set(placed))                    # nothing placed twice
     want = {s.id for s in J.ROWS if JF.renderable(s.id)}
     assert set(placed) == want
-    assert len(want) == 31 and len(J.ROWS) == 49              # 31 renderable (r8: +next_objective),
-    #                                                           18 declared, pinned
-    # ...and every one of the 18 has a WRITTEN reason, so nothing is merely absent
+    assert len(want) == 34 and len(J.ROWS) == 49              # 34 renderable (r8: +next_objective;
+    #                                                           Memoria v2026.11.09: +battles, escapes,
+    #                                                           kills by category), 15 declared, pinned
+    # ...and every one of the 15 has a WRITTEN reason, so nothing is merely absent
     for s in J.ROWS:
         if not JF.renderable(s.id):
             assert s.eb_absent or s.status in JF.UNRENDERABLE_STATUS, s.id
             assert JF.unrenderable_reason(s.id).strip(), s.id
+
+
+def test_the_party_page_carries_the_three_counters_the_new_engine_base_exposed():
+    """Memoria v2026.11.09 gave scripts the battle count, the escape count and kills per category, so
+    those three rows have an expression and the placement audit REQUIRES a line for each. They sit
+    AFTER the two owner-confirmed lines, so Gil and Key items keep slots 0 and 1. Unseen in the game."""
+    party = next(p for p in JF.PAGES if p.key == "party")
+    assert [ln.row for ln in party.lines] == [
+        "party.gil", "party.key_items", "party.battles", "party.escapes", "party.kills_by_category"]
+    text, exprs = JF.render_page(party)
+    assert exprs[:2] == (J.row_spec("party.gil").eb, J.row_spec("party.key_items").eb)
+    assert exprs[2:] == ("Null.SBit[11]", "Null.SBit[12]", J.row_spec("party.kills_by_category").eb)
+    body = text.split("\n")
+    assert body[3].startswith("Battles") and body[3].endswith("[NUMB=2]")
+    assert body[4].startswith("Escapes") and body[4].endswith("[NUMB=3]")
+    assert body[5].startswith("Category kills") and body[5].endswith("[NUMB=4]")   # no invented /N
+    # the widest value the battle count can render (an Int32) still fits the line budget
+    rep = next(r for r in JF.measure_pages() if r.key == "party")
+    worst = {rid: w for rid, _k, _l, w in rep.rows}
+    assert worst["party.battles"] == T.measure(JF._pad_to("Battles", JF.VALUE_COLUMN) + str(2 ** 31 - 1))
+    assert max(worst.values()) <= JF.LINE_BUDGET and rep.slots == 5 <= JF.MES_VALUE_SLOTS
+    # ...and the two rows that still cannot be read stay OFF the page, each with its own reason
+    for rid in ("party.thefts", "party.kills_total"):
+        assert not JF.renderable(rid) and JF.unrenderable_reason(rid).startswith("eb_absent: ")
+    # the emitted bytes carry the three reads, in slot order, before the window opens
+    blob = JF.page_body(exprs, 700)
+    writes = [OPC.set_text_variable_expr(i, EA.assemble(ex + " B_EXPR_END")) for i, ex in enumerate(exprs)]
+    assert blob.startswith(b"".join(writes)) and bytes([0xC3, 11, 0x7F]) in writes[2]
+    assert bytes([0xD3, 23, 0x00, 0x01]) in writes[4]
 
 
 def test_the_ONE_row_with_an_eb_that_is_still_unrenderable():
@@ -733,7 +763,8 @@ def test_the_BUILT_eb_has_EXACTLY_the_expected_number_of_value_writes(built_benc
     walks = JF.default_bench_checklists()
     want = (sum(len(JF.bench_page_values(p)) for p in JF.PAGES)
             + sum(len(JF.render_checklist(c)[1]) for c in walks))
-    assert want == 83         # 32 pages (round 8: +1 next-objective) + 51 walkthrough
+    assert want == 86         # 35 pages (round 8: +1 next-objective; Memoria v2026.11.09: +3 on the
+    #                           Party page -- battles, escapes, category kills) + 51 walkthrough
     #                           (30 marks + 21 item-id consts; 9 gil rows publish only their mark)
     assert len(got) == want, f"{len(got)} SetTextVariable ops in the built .eb, expected {want}"
     assert [i.imm(0) for i in got] == ([s for p in JF.PAGES

@@ -184,7 +184,7 @@ carries the value writes (see "It shipped once as a mockup" below).
 
 | piece | where | what it is |
 |---|---|---|
-| `RowSpec.eb` / `eb_source` / `eb_absent` | `ff9mapkit/ff9mapkit/journal.py` | the in-game half of the ONE row catalog: 31 rows carry an `.eb` expression, 17 carry an explicit reason |
+| `RowSpec.eb` / `eb_source` / `eb_absent` | `ff9mapkit/ff9mapkit/journal.py` | the in-game half of the ONE row catalog: 31 rows carry an `.eb` expression, 17 carry an explicit reason (as T1b built it; since Memoria v2026.11.09 it is 35 and 14 of 49 — `../PLAN.md`, "Memoria v2026.11.09") |
 | `EB_EXPRESSIONS` / `EB_ABSENT` | same | the 48 decisions, contiguous, each with an engine `file:line` |
 | `eb_bounds` / `eb_eval` / `eb_geg_reader` | same | an interval evaluator (the 26-bit gate) and an RPN interpreter (the offline cross-validator) |
 | the exhaustiveness gate | `journal.lint_rows` | EXACTLY ONE of `eb` / `eb_absent`; no third state to default into |

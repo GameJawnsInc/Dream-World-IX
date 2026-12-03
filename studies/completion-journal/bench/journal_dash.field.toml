@@ -33,10 +33,13 @@
 #
 # THE FOURTH -- rows that could never carry a value (owner: "party is full of blank values, as
 # is combat", "idk what S. purchases is"). A page now renders ONLY rows with a live .eb read;
-# the 18 that cannot keep their declared reason in the catalog and in `journal rows`/`report`.
+# the 15 that cannot keep their declared reason in the catalog and in `journal rows`/`report`.
 #
 # The value reads are owner-confirmed in-game (rung 0, bench 30800): Null.SBit[5],
 # Global.UInt16/Byte/Bit, const(n) B_HAVE_ITEM, flex(), and composed B_DIV/B_GE/B_MULT.
+# EXCEPT THREE, NOT YET SEEN IN THE GAME: the Party page's Battles (Null.SBit[11]), Escapes
+# (Null.SBit[12]) and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7).
+# They read counters Memoria v2026.11.09 gave scripts; on an older engine they show 0.
 #
 # THE SECOND DEFECT THIS FILE CARRIED -- the window that closed itself (rounds 1-5).
 #   Every page, and the plain scribe window too, played its open animation, showed its text,
@@ -312,13 +315,19 @@ Paradise                 [NUMB=6]/1"""
   [[choice.options]]
   text = "Party"
   reply = """
-== PARTY =============
+== PARTY =================
 Gil                          [NUMB=0]
-Key items               [NUMB=1]/80"""
+Key items               [NUMB=1]/80
+Battles                    [NUMB=2]
+Escapes                  [NUMB=3]
+Category kills          [NUMB=4]"""
   window = 2
   values = [
     "expr:B_SYSVAR[6]",
     "expr:const(256) B_HAVE_ITEM const(257) B_HAVE_ITEM B_PLUS const(258) B_HAVE_ITEM B_PLUS const(259) B_HAVE_ITEM B_PLUS const(260) B_HAVE_ITEM B_PLUS const(261) B_HAVE_ITEM B_PLUS const(262) B_HAVE_ITEM B_PLUS const(263) B_HAVE_ITEM B_PLUS const(264) B_HAVE_ITEM B_PLUS const(265) B_HAVE_ITEM B_PLUS const(266) B_HAVE_ITEM B_PLUS const(267) B_HAVE_ITEM B_PLUS const(268) B_HAVE_ITEM B_PLUS const(269) B_HAVE_ITEM B_PLUS const(270) B_HAVE_ITEM B_PLUS const(271) B_HAVE_ITEM B_PLUS const(272) B_HAVE_ITEM B_PLUS const(273) B_HAVE_ITEM B_PLUS const(274) B_HAVE_ITEM B_PLUS const(275) B_HAVE_ITEM B_PLUS const(276) B_HAVE_ITEM B_PLUS const(277) B_HAVE_ITEM B_PLUS const(278) B_HAVE_ITEM B_PLUS const(279) B_HAVE_ITEM B_PLUS const(280) B_HAVE_ITEM B_PLUS const(281) B_HAVE_ITEM B_PLUS const(282) B_HAVE_ITEM B_PLUS const(283) B_HAVE_ITEM B_PLUS const(284) B_HAVE_ITEM B_PLUS const(285) B_HAVE_ITEM B_PLUS const(286) B_HAVE_ITEM B_PLUS const(287) B_HAVE_ITEM B_PLUS const(288) B_HAVE_ITEM B_PLUS const(289) B_HAVE_ITEM B_PLUS const(290) B_HAVE_ITEM B_PLUS const(291) B_HAVE_ITEM B_PLUS const(292) B_HAVE_ITEM B_PLUS const(293) B_HAVE_ITEM B_PLUS const(294) B_HAVE_ITEM B_PLUS const(295) B_HAVE_ITEM B_PLUS const(296) B_HAVE_ITEM B_PLUS const(297) B_HAVE_ITEM B_PLUS const(298) B_HAVE_ITEM B_PLUS const(299) B_HAVE_ITEM B_PLUS const(300) B_HAVE_ITEM B_PLUS const(301) B_HAVE_ITEM B_PLUS const(302) B_HAVE_ITEM B_PLUS const(303) B_HAVE_ITEM B_PLUS const(304) B_HAVE_ITEM B_PLUS const(305) B_HAVE_ITEM B_PLUS const(306) B_HAVE_ITEM B_PLUS const(307) B_HAVE_ITEM B_PLUS const(308) B_HAVE_ITEM B_PLUS const(309) B_HAVE_ITEM B_PLUS const(310) B_HAVE_ITEM B_PLUS const(311) B_HAVE_ITEM B_PLUS const(312) B_HAVE_ITEM B_PLUS const(313) B_HAVE_ITEM B_PLUS const(314) B_HAVE_ITEM B_PLUS const(315) B_HAVE_ITEM B_PLUS const(316) B_HAVE_ITEM B_PLUS const(317) B_HAVE_ITEM B_PLUS const(318) B_HAVE_ITEM B_PLUS const(319) B_HAVE_ITEM B_PLUS const(320) B_HAVE_ITEM B_PLUS const(321) B_HAVE_ITEM B_PLUS const(322) B_HAVE_ITEM B_PLUS const(323) B_HAVE_ITEM B_PLUS const(324) B_HAVE_ITEM B_PLUS const(325) B_HAVE_ITEM B_PLUS const(326) B_HAVE_ITEM B_PLUS const(327) B_HAVE_ITEM B_PLUS const(328) B_HAVE_ITEM B_PLUS const(329) B_HAVE_ITEM B_PLUS const(330) B_HAVE_ITEM B_PLUS const(331) B_HAVE_ITEM B_PLUS const(332) B_HAVE_ITEM B_PLUS const(333) B_HAVE_ITEM B_PLUS const(334) B_HAVE_ITEM B_PLUS const(335) B_HAVE_ITEM B_PLUS",
+    "expr:Null.SBit[11]",
+    "expr:Null.SBit[12]",
+    "expr:const(0) B_CATEGORY_KILL_COUNT const(1) B_CATEGORY_KILL_COUNT B_PLUS const(2) B_CATEGORY_KILL_COUNT B_PLUS const(3) B_CATEGORY_KILL_COUNT B_PLUS const(4) B_CATEGORY_KILL_COUNT B_PLUS const(5) B_CATEGORY_KILL_COUNT B_PLUS const(6) B_CATEGORY_KILL_COUNT B_PLUS const(7) B_CATEGORY_KILL_COUNT B_PLUS",
   ]
 
   [[choice.options]]

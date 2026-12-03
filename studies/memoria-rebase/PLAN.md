@@ -330,6 +330,10 @@ state.
     battle count, the escape count and kills by category as unreadable without a DLL change
     (`_EB_ABSENT_EXTRA_COUNTER`), and says there are 11 Memoria variables. The two variables above and
     `B_CATEGORY_KILL_COUNT` read exactly those. Nothing was changed there.
+    **Done since (2026-12-03):** those three rows read in-game, the stale statements are rewritten, and the
+    offline reader takes the `kills_per_category` save layout this base writes in place of the eight
+    `*_no` leaves (found while doing it). Offline only; an in-game check is owed. Record:
+    `studies/completion-journal/PLAN.md`, "Memoria v2026.11.09 — three more rows read in-game".
 
 - **The full kit suite passes on master + the branch (2026-12-01, 21:06 to 00:10).** Run the way the nightly gate
   runs it: its lock, its provisioned worktree `C:\gd\ff9-test-gate`, its command (`-n 6 --dist worksteal`, both
