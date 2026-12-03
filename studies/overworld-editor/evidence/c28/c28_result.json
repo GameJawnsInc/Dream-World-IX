@@ -1,0 +1,153 @@
+{
+ "prep_t": "2026-12-03 14:31:19",
+ "t": "2026-12-03 14:31:24",
+ "steps": {
+  "S0-before": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -544.289,
+   "world": 9000,
+   "scenario": 4000,
+   "flag": [
+    8712,
+    0
+   ],
+   "seconds": {
+    "reload": 1.99,
+    "teleport": 0.17,
+    "total": 3.65
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c28-S0-before.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-143154-world-reload",
+   "error": null
+  },
+  "S1-control": {
+   "ok": true,
+   "world_y": 2.96875,
+   "world_x": 288.367,
+   "world_z": -544.289,
+   "flag": [
+    8712,
+    1
+   ],
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c28-S1-control.png"
+  },
+  "S2-after": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 6.8359375,
+   "world_z": -544.289,
+   "world": 9000,
+   "scenario": 4000,
+   "flag": [
+    8712,
+    1
+   ],
+   "seconds": {
+    "reload": 2.11,
+    "teleport": 0.15,
+    "total": 4.1
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c28-S2-after.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-143159-world-reload",
+   "error": null
+  },
+  "S3-outside": {
+   "ok": true,
+   "x": 288.37,
+   "z": -562.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -562.289,
+   "world": 9000,
+   "scenario": 4000,
+   "flag": [
+    8712,
+    1
+   ],
+   "seconds": {
+    "reload": 2.25,
+    "teleport": 0.17,
+    "total": 4.07
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c28-S3-outside.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-143204-world-reload",
+   "error": null
+  },
+  "S4-before-again": {
+   "ok": true,
+   "x": 288.37,
+   "z": -544.29,
+   "world_x": 288.367,
+   "world_y": 2.96875,
+   "world_z": -544.289,
+   "world": 9000,
+   "scenario": 4000,
+   "flag": [
+    8712,
+    0
+   ],
+   "seconds": {
+    "reload": 2.05,
+    "teleport": 0.17,
+    "total": 4.06
+   },
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c28-S4-before-again.png",
+   "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-143208-world-reload",
+   "error": null
+  }
+ },
+ "logs": {
+  "S0-before": [
+   "03.12.2026 14:31:54 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:31:54 |M| [CustomFormCells] armed Block[4][8] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 14:31:55 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2.ff9mesh"
+  ],
+  "S2-after": [
+   "03.12.2026 14:32:00 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:32:01 |M| [CustomFormCells] armed Block[4][8] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 14:32:01 |M| [CustomFormCells] Block[4][8] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 14:32:02 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2.ff9mesh"
+  ],
+  "S3-outside": [
+   "03.12.2026 14:32:04 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:32:05 |M| [CustomFormCells] armed Block[4][8] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 14:32:05 |M| [CustomFormCells] Block[4][8] switched to form 2 ((GetEventGlobalByte(1089) & 1) != 0)",
+   "03.12.2026 14:32:06 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2.ff9mesh"
+  ],
+  "S4-before-again": [
+   "03.12.2026 14:32:09 |M| [ff9mapkit s170] harness world reload -> 9000",
+   "03.12.2026 14:32:09 |M| [CustomFormCells] armed Block[4][8] (Disc1): it has a loose Terrain2, and switches to it when (GetEventGlobalByte(1089) & 1) != 0",
+   "03.12.2026 14:32:10 |M| [WorldMeshOverride] loaded 'WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2' from FF9CustomMap-world/FF9_Data/WorldMap/Disc1/0_1/r8/Block[4][8] Terrain2.ff9mesh"
+  ]
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 2.58,
+  "out": "wn edit of these 1 file(s) there; promoted as they are, not mirrored from disc 1\n  note: Block[4][8] Terrain2 (Disc1) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1089) & 1) != 0; engine s92): it shows only while the cell has switched\n  note: Block[4][8] Terrain2 (Disc4) is the FORM-2 mesh of a cell that switches to its Terrain2 when its Form.txt holds ((GetEventGlobalByte(1089) & 1) != 0; engine s92): it shows only while the cell has switched\ndisc 4: the draft holds its own edit of these 1 file(s) there; promoted as they are, not mirrored from disc 1\npromoted 4 file(s) at block(s) (4,8) in FF9CustomMap-world (4 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "revert": {
+  "rc": 0,
+  "seconds": 2.28,
+  "out": "stomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r8\\Block[4][8] Form.txt (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r8\\Block[4][8] Terrain2.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r8\\Block[4][8] Form.txt (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc4\\0_1\\r8\\Block[4][8] Terrain2.ff9mesh (the promote created it)\nreverted 4 file(s) at block(s) (4,8) in FF9CustomMap-world (4 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "quit_rc": 1,
+ "game_closed": true,
+ "verdict": {
+  "S0": true,
+  "S1": true,
+  "S2": true,
+  "S3": true,
+  "S4": true,
+  "revert": true,
+  "quit": true
+ }
+}

@@ -5,6 +5,22 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Change with the story: ground that changes when the story does, from the World tab
+- A new card in the World tab's **Edit the map** menu stamps a raise, lower or level, like **Reshape the ground**.
+  The stamp goes into the ground the blocks switch to once the story reaches a condition: a story flag being set
+  (8712-16143), the story reaching a ScenarioCounter, or a condition you type. Until then the game shows the ground
+  as it was. The game decides each time the world map loads.
+- The 3D view's new **Before / After the story changes** switch draws the blocks with the ground they switch to.
+  The card turns it to After when it opens.
+- For a story-flag condition, after a Promote, **Show before** and **Show after** clear or set that flag in the
+  running game, reload the world and put the party at the change, so both grounds can be walked
+  (`tools/world_reload.py --flag BIT 0|1`). The flag is kept only if the game is saved.
+- One command does it: `world-terrain --form 2 --when "<condition>"` marks every block it edits to switch on the
+  condition, once every check has passed, and does the same on disc 4's own ground. A recipe's `[[terrain]]` row
+  carries it as `form = 2` and `when`.
+- Needs the custom engine (patch s92). The 26 blocks the stock game already switches (Alexandria, Cleyra, the Water
+  Shrine ...) follow their own story and are refused by the card.
+
 ### Fixed — the World tab's "Show in game" works again, and no longer needs a bench field
 - In a development checkout, "Show in game" made the running game re-read the world map by walking through bench
   field 6603 and back. The world-map reset of 2026-11-08 removed that field, so since then the button either
