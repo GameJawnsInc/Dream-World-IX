@@ -107,7 +107,8 @@ def test_every_catalog_row_is_placed_exactly_once_OR_is_declared_unrenderable():
 def test_the_party_page_carries_the_three_counters_the_new_engine_base_exposed():
     """Memoria v2026.11.09 gave scripts the battle count, the escape count and kills per category, so
     those three rows have an expression and the placement audit REQUIRES a line for each. They sit
-    AFTER the two owner-confirmed lines, so Gil and Key items keep slots 0 and 1. Unseen in the game."""
+    AFTER the two owner-confirmed lines, so Gil and Key items keep slots 0 and 1. Proven in
+    the game by the harness scenario studies/completion-journal/bench/party_counters_check.py."""
     party = next(p for p in JF.PAGES if p.key == "party")
     assert [ln.row for ln in party.lines] == [
         "party.gil", "party.key_items", "party.battles", "party.escapes", "party.kills_by_category"]

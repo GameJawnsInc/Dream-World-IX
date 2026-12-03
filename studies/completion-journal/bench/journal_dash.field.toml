@@ -37,9 +37,10 @@
 #
 # The value reads are owner-confirmed in-game (rung 0, bench 30800): Null.SBit[5],
 # Global.UInt16/Byte/Bit, const(n) B_HAVE_ITEM, flex(), and composed B_DIV/B_GE/B_MULT.
-# EXCEPT THREE, NOT YET SEEN IN THE GAME: the Party page's Battles (Null.SBit[11]), Escapes
-# (Null.SBit[12]) and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7).
-# They read counters Memoria v2026.11.09 gave scripts; on an older engine they show 0.
+# THREE WERE PROVEN BY THE TEST HARNESS INSTEAD (2026-12-03, bench/party_counters_check.py),
+# not yet by the owner's eye: the Party page's Battles (Null.SBit[11]), Escapes (Null.SBit[12])
+# and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7). They read counters
+# Memoria v2026.11.09 gave scripts; on an older engine they show 0.
 #
 # THE SECOND DEFECT THIS FILE CARRIED -- the window that closed itself (rounds 1-5).
 #   Every page, and the plain scribe window too, played its open animation, showed its text,

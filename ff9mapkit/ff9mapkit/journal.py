@@ -1215,9 +1215,10 @@ EB_EXPRESSIONS = {
     # `party.key_items_held` sibling would have shipped a SECOND row for ONE number.
     "party.key_items": (_have_item_sum(ITEM_IMPORTANT_BASE, KEY_ITEM_EB_COUNT), "ff9item.2.cs:343-345"),
     # THE THREE COUNTERS Memoria v2026.11.09 GAVE SCRIPTS. Until that base these rows carried a reason
-    # instead ("no expression opcode reads it"), which was true of the base it was written on. NOT YET
-    # SEEN IN THE GAME: every other read class here was owner-confirmed on a bench; these three are
-    # the engine source plus a byte round trip (studies/completion-journal/PLAN.md).
+    # instead ("no expression opcode reads it"), which was true of the base it was written on. PROVEN
+    # IN THE GAME BY THE HARNESS, not yet by the owner's eye: on bench 30801 each row moved by the
+    # amount fixed beforehand across one escape and two wins, and matched `journal report` on the
+    # save (studies/completion-journal/bench/party_counters_check.py, 22 of 22, 2026-12-03).
     #   * memoria_variable 11 TOTAL_BATTLE_COUNT -> party.battle_no, 12 TOTAL_ESCAPE_COUNT ->
     #     party.escape_no: the same `Null.SBit[n]` lane as the treasure-hunter points above.
     #   * BARE on purpose. party.battle_no is an Int32 with no ceiling, and only a bare variable read

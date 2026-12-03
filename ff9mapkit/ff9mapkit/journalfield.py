@@ -235,8 +235,9 @@ class Page:
 #: The seven pages and their menu order are OWNER-CONFIRMED in-game on bench 30801 and deliberately
 #: unchanged: Combat & Meta is a three-line page, which is honest, and re-shuffling categories would
 #: churn a surface that already playtested green. Party was confirmed as a TWO-line page (gil, key
-#: items); its three lines after those read the counters Memoria v2026.11.09 gave scripts and have NOT
-#: been seen in the game yet.
+#: items); its three lines after those read the counters Memoria v2026.11.09 gave scripts and were
+#: proven in the game by the test harness (studies/completion-journal/bench/party_counters_check.py);
+#: the owner has not looked at them yet.
 PAGES = (
     # ★ THE ONE POLLED PAGE this round. Chosen because it is the SHORTEST (3 lines), so typing time
     # is minimal and "did it hold?" is unambiguous, and because it is menu row 0 -- the first arm of
@@ -285,7 +286,7 @@ PAGES = (
         # built from -- see `_denom_of` rule 3 and the live-install gate in `lint_pages`.
         Line("party.key_items", "Key items", "num"),
         # AFTER the two confirmed lines, so Gil and Key items keep slots 0 and 1. These three became
-        # readable on Memoria v2026.11.09 (journal.EB_EXPRESSIONS) -- UNSEEN IN THE GAME so far.
+        # readable on Memoria v2026.11.09 (journal.EB_EXPRESSIONS) -- proven in the game by the harness.
         Line("party.battles", "Battles", "num"),
         Line("party.escapes", "Escapes", "num"),
         # The SUM of the 8 category counters, labelled as that: an enemy in two categories counts
@@ -1104,9 +1105,10 @@ def bench_toml(*, pages=PAGES, checklists=None) -> str:
         "#",
         "# The value reads are owner-confirmed in-game (rung 0, bench 30800): Null.SBit[5],",
         "# Global.UInt16/Byte/Bit, const(n) B_HAVE_ITEM, flex(), and composed B_DIV/B_GE/B_MULT.",
-        "# EXCEPT THREE, NOT YET SEEN IN THE GAME: the Party page's Battles (Null.SBit[11]), Escapes",
-        "# (Null.SBit[12]) and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7).",
-        "# They read counters Memoria v2026.11.09 gave scripts; on an older engine they show 0.",
+        "# THREE WERE PROVEN BY THE TEST HARNESS INSTEAD (2026-12-03, bench/party_counters_check.py),",
+        "# not yet by the owner's eye: the Party page's Battles (Null.SBit[11]), Escapes (Null.SBit[12])",
+        "# and Category kills (const(i) B_CATEGORY_KILL_COUNT, summed over 0..7). They read counters",
+        "# Memoria v2026.11.09 gave scripts; on an older engine they show 0.",
         "#",
         "# THE SECOND DEFECT THIS FILE CARRIED -- the window that closed itself (rounds 1-5).",
         "#   Every page, and the plain scribe window too, played its open animation, showed its text,",

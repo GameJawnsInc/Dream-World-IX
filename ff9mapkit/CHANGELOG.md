@@ -18,7 +18,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - `journal lint` now checks every operator's result against the script engine's 26-bit limit where the result is
   produced, not only the final value, and allows the full 32-bit range for an expression that is a single
   variable read (the battle count is one).
-- Checked offline only. Nothing here has been seen in the game.
+- Proven in the game by the test harness on a bench: each of the three lines moved by the amount fixed
+  beforehand across one escape and two won battles, and matched `journal report` on the save written
+  afterwards. The owner has not looked at the page yet.
 
 ### Added — the script tools read Memoria v2026.11.09's new opcodes and functions
 - `disasm`, `eb-src` / `eb-asm`, `lint-eb` and the battle-AI view now know the four script opcodes that release

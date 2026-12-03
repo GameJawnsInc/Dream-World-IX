@@ -1225,8 +1225,8 @@ def test_the_eb_tables_cannot_orphan_a_decision():
 #
 # EVERYTHING HERE IS OFFLINE. The two families are the same two as above -- the expression is checked
 # against this module's own save reader, and the bounds against the gate -- plus one that reads the
-# engine SOURCE (skipped without the clone). NOTHING here has been seen in the game: an in-game look
-# at the three rows is owed to the owner.
+# engine SOURCE (skipped without the clone). The in-game half is not here: it is the harness scenario
+# studies/completion-journal/bench/party_counters_check.py (22 of 22 on bench 30801, 2026-12-03).
 # =================================================================================================
 import pathlib                                                   # noqa: E402
 import re as _re                                                 # noqa: E402

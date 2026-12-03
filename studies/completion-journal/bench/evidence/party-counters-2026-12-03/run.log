@@ -1,0 +1,50 @@
+[harness] agent up after 4s -- <State frame=52 seq=-1/-1 Initial field 100 pos=(?,?) control=False>
+[harness] saves sandboxed to C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX\x64\ff9harness\save\SavedData_ww.dat
+[party] scene 67: {'patterns': [[0], [1]], 'records': {0: {'hp': 33, 'level': 5, 'categories': 0}, 1: {'hp': 68, 'level': 1, 'categories': 1}}}; one-category pattern 1, no-category pattern 0
+[party] 0-baseline: {'gil': 500, 'key_items': 0, 'battles': 0, 'escapes': 0, 'category_kills': 0}   <- '== PARTY =================\nGil                          500\nKey items               0/80\nBattles                    0\nEscapes                  0\nCategory kills          0'
+[harness]   PASS  Battles shows the engine's own battle count (party.battle_no)  [page 0, the agent's read of party.battle_no 0]
+[harness] battle 67 up: epoch 0 -> 1, 2 unit(s)
+[party] flee: enemies max HP [68] (1 categor(ies)), can_escape=True
+[party] flee attempt 0: escaped=True result=in-progress
+[harness]   PASS  the party runs away from the first battle  [result=escape]
+[harness]   leave_battle: ui=FieldHUD field=30801 result=escape presses=6 stopped=field
+[party] attempt 0 press 0: nothing opened at (180, -837), control=True
+[party] attempt 0 press 1: nothing opened at (180, -837), control=True
+[party] attempt 0: the responder did not open the menu -- warping in again
+[party] 1-after-fleeing: {'gil': 500, 'key_items': 0, 'battles': 1, 'escapes': 1, 'category_kills': 0}   <- '== PARTY =================\nGil                          500\nKey items               0/80\nBattles                    1\nEscapes                  1\nCategory kills          0'
+[harness]   PASS  [fled] Battles went up by 1 and still equals party.battle_no  [0 -> 1, party.battle_no 1]
+[harness]   PASS  [fled] Escapes went up by 1  [0 -> 1]
+[harness]   PASS  [fled] Category kills went up by 0  [0 -> 0]
+[harness] battle 67 up: epoch 1 -> 2, 2 unit(s)
+[party] an enemy that has one category: enemies max HP [68] (1 categor(ies) between them)
+[harness]   PASS  the party wins the battle against an enemy that has one category  [result=victory bonus={'exp': 23, 'gil': 90, 'ap': 1, 'items': 1}]
+[harness]   leave_battle: ui=FieldHUD field=30801 result=victory presses=15 stopped=field
+[harness]   PASS  that enemy carries exactly one category in the scene's data  [{'kills': 1, 'gil': 90}]
+[party] attempt 0 press 0: nothing opened at (180, -837), control=True
+[party] attempt 0 press 1: nothing opened at (180, -837), control=True
+[party] attempt 0: the responder did not open the menu -- warping in again
+[party] 2-after-a-category-kill: {'gil': 590, 'key_items': 0, 'battles': 2, 'escapes': 1, 'category_kills': 1}   <- '== PARTY =================\nGil                          590\nKey items               0/80\nBattles                    2\nEscapes                  1\nCategory kills          1'
+[harness]   PASS  [category kill] Battles went up by 1 and still equals party.battle_no  [1 -> 2, party.battle_no 2]
+[harness]   PASS  [category kill] Escapes went up by 0  [1 -> 1]
+[harness]   PASS  [category kill] Category kills went up by 1  [0 -> 1]
+[harness]   PASS  [category kill] Gil went up by the battle's 90  [500 -> 590]
+[harness] battle 67 up: epoch 2 -> 3, 2 unit(s)
+[party] an enemy that has no category: enemies max HP [33] (0 categor(ies) between them)
+[harness]   PASS  the party wins the battle against an enemy that has no category  [result=victory bonus={'exp': 23, 'gil': 88, 'ap': 1, 'items': 0}]
+[harness]   leave_battle: ui=FieldHUD field=30801 result=victory presses=15 stopped=field
+[harness]   PASS  that enemy carries no category in the scene's data  [{'kills': 0, 'gil': 88}]
+[party] attempt 0 press 0: nothing opened at (180, -837), control=True
+[party] attempt 0 press 1: nothing opened at (180, -837), control=True
+[party] attempt 0: the responder did not open the menu -- warping in again
+[party] 3-after-a-kill-with-no-category: {'gil': 678, 'key_items': 0, 'battles': 3, 'escapes': 1, 'category_kills': 1}   <- '== PARTY =================\nGil                          678\nKey items               0/80\nBattles                    3\nEscapes                  1\nCategory kills          1'
+[harness]   PASS  [kill with no category] Battles went up by 1 and still equals party.battle_no  [2 -> 3, party.battle_no 3]
+[harness]   PASS  [kill with no category] Escapes went up by 0  [1 -> 1]
+[harness]   PASS  [kill with no category] Category kills went up by 0  [1 -> 1]
+[harness]   PASS  [kill with no category] Gil went up by the battle's 88  [590 -> 678]
+[harness]   PASS  the field entry wrote the sandbox autosave  [C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX\x64\ff9harness\save\SavedData_ww_Memoria_Autosave.dat (looked for a write after 1796280140)]
+[harness]   PASS  `journal report` on that save agrees with the page: Battles  [offline tracked 3 (''), page 3]
+[harness]   PASS  `journal report` on that save agrees with the page: Escapes  [offline tracked 1 (''), page 1]
+[harness]   PASS  `journal report` on that save agrees with the page: Category kills  [offline tracked 1 ('beast 1'), page 1]
+[harness]   PASS  and the save holds kills by category as the new engine's one array, not the eight old values  [kills_per_category present=True, humanoid_no present=False]
+[party] offline: battles 3, escapes 1, kills by category 1 (beast 1), enemies defeated 2 (tracked)
+party_counters_check: 22/22 checks passed in 244s

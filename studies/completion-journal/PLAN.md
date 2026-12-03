@@ -16,8 +16,8 @@ from source would also bring every other kit change since its deploy.
 **Kit change since (Memoria v2026.11.09, 2026-12-03):** the engine base moved, and it gave scripts three
 counters. `party.battles`, `party.escapes` and `party.kills_by_category` now have an in-game expression
 and a line on the Party page; `party.thefts` and `party.kills_total` still have none and say why; the
-offline reader takes the new `kills_per_category` save layout. **Built and tested offline, not seen in
-the game.** Record: "Memoria v2026.11.09 — three more rows read in-game", in section 7. The engine claims
+offline reader takes the new `kills_per_category` save layout. **Built, deployed to bench 30801 and proven in the game
+by the test harness (22 of 22); the owner has not looked at the page yet.** Record: "Memoria v2026.11.09 — three more rows read in-game", in section 7. The engine claims
 in the rest of this document were read on the previous base (`6b8bb2d5`).
 
 **★ §7.2 Q3 ANSWERED BY THE OWNER (the tier decision): FULL FIDELITY — the
@@ -1334,11 +1334,11 @@ tag policy), never on the mechanism.
 polled story page (A/B vs the six sync pages). Every observation must state the
 F9 state.
 
-### ★ Memoria v2026.11.09 — three more rows read in-game (built 2026-12-03, NOT seen in the game)
+### ★ Memoria v2026.11.09 — three more rows read in-game (built 2026-12-03, proven by the harness)
 
-**Status: built, tested offline, and deployed to bench 30801 (2026-12-03, on the owner's go). No one has
-looked at these rows in the game. An in-game check is owed to the owner (the steps are at the end of this
-section).**
+**Status: built, tested offline, deployed to bench 30801 (2026-12-03, on the owner's go), and proven in
+the game by the test harness the same day: 22 of 22 checks, twice. The owner has not looked at the page;
+what is left for them is how it looks and reads (the end of this section).**
 
 The engine base moved to Memoria v2026.11.09 (commit `c716e1fa`) on 2026-12-02
 (`studies/memoria-rebase/PLAN.md`). That release gave scripts reads that the previous base did not have,
@@ -1385,8 +1385,8 @@ counted (`JsonParser.cs:938-947`), and writes the leaves no more. It still reads
 the array replace every count (`:1332-1358`). The old reader looked for `humanoid_no`, so the first save
 written on the new engine would have shown "Kills by category" as *this save has no such store*.
 `journal._kill_categories` now reads both layouts, the array first. All 17 Memoria extra saves on this
-machine still hold the leaves (the newest is from 2026-12-01, the day before the move), so no real save
-of the new shape has been read yet; the tests build one.
+machine still hold the leaves (the newest is from 2026-12-01, the day before the move); the tests build
+one of the new shape, and the harness run below read a real one.
 
 **The 26-bit gate, and the one row wider than it.** `party.battle_no` has no ceiling to cite, so its
 declared bound is the `Int32`, which is wider than the 26 bits an expression may push. That is correct
@@ -1446,16 +1446,48 @@ of those tests fail: every new case, and the pinned counts that moved. `py -m ff
 is clean against the install. One new test reads the engine source and skips on a machine without the
 clone. The full suite was not run.
 
-**The in-game check that is owed** (the bench is deployed; the game was closed, so the next launch has it):
+**The in-game check — done by the test harness (2026-12-03), 22 of 22 checks, twice.**
+`studies/completion-journal/bench/party_counters_check.py`, run with `py tools/play.py` against the live
+install (engine `Assembly-CSharp.dll` sha `f6b4e4c23212e44a`, harness protocol 5, about 60 fps, the saves
+sandboxed). The owner has not looked at the page; the harness has.
 
-1. Launch the game.
-2. Warp to 30801, talk to the lectern, open **Party**. Expect five lines, Gil and Key items as before.
-3. Battles, Escapes and Category kills should each be a plausible number for the save. Then fight one
-   battle and come back: Battles is one higher. Flee one: Escapes is one higher. Kill one enemy that
-   has a category: Category kills rises by the number of categories it has.
-4. Save in the game, then run `py -m ff9mapkit journal report <that save>`: `Battles fought`,
-   `Battles escaped` and `Kills by category` should equal the page. This is also the first read of a
-   save in the new `kills_per_category` layout.
+A new game reads 0 / 0 / 0, which is also what an engine without these reads returns, so the scenario
+judges numbers that MOVE, by amounts fixed before each fight. Battle scene 67 fields one enemy per
+pattern: one with a single category (Beast, 68 HP) and one with none (33 HP), read from the install's
+scene data before the game is touched.
+
+| After | Battles | Escapes | Category kills | Gil |
+|---|---|---|---|---|
+| the baseline (new game) | 0 | 0 | 0 | 500 |
+| running away from one battle | 1 | 1 | 0 | 500 |
+| winning against the enemy with one category | 2 | 1 | 1 | 590 |
+| winning against the enemy with no category | 3 | 1 | 1 | 678 |
+
+- **Battles** equals `party.battle_no` at every step. The harness agent publishes that field itself
+  (`battle.epoch`), a second reader that shares nothing with the script expression.
+- **Escapes** rose by one for the escape and by nothing for the two wins.
+- **Category kills** rose by one for the Beast and by nothing for the enemy with no category. Two
+  enemies were defeated and the line reads 1: this is the measured form of "the categories do not sum
+  to the kill total", and the reason the line is not called "kills".
+- **Gil** rose by each battle's own reward (90, then 88): the control, a row confirmed long ago.
+- **The save.** The next field entry autosaved into the harness sandbox, and `journal report` on that
+  file read battles 3, escapes 1, kills by category 1 (`beast 1`), enemies defeated 2. The save holds
+  `kills_per_category` and no `humanoid_no`: the first real save in the new layout, read correctly.
+
+Kept from the second run (`bench/evidence/party-counters-2026-12-03/`): `report.json`, the trimmed
+log, and the frame of the page after the three battles. The first run's frames showed an empty window:
+the engine's text is complete when the window opens, the screen types it in afterwards, and the frame
+was taken too early. The scenario now waits before the frame.
+
+**One thing the run found about the bench, not about the rows.** After each of the three battles the
+field came back with the player in control at the responder, and two Confirms there opened nothing.
+Warping into the field again made the menu answer (3 of 3, both runs). Not investigated. A likely
+cause, unverified: the bench has no encounters, so its actors carry no after-battle re-entry, and the
+harness started those battles from outside the field's own script. A dashboard placed in a field that
+does have encounters should be checked for this before it ships.
+
+**Still the owner's:** how the page looks and reads (the labels, "Category kills" above all, and the
+value column). The mechanism needs no further check.
 
 ### 7.2 The other open questions, in the order they gate work
 
