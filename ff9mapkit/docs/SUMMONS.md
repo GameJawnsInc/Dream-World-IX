@@ -407,8 +407,10 @@ ff9mapkit summon-view export --ef 186 --no-look  # the props as grey placeholder
     switches the scene to the **Raw** view transform with every image it imports marked **Non-Color**, the
     creature's included: the game blends in gamma space, and only so does Blender add the colours as the
     game does (the creature looks a little different from an untextured cast for the same reason). Keep
-    Raw while you look. Every other cast -- `--no-look`, no props, camera only, or a cast whose props are
-    all grey (Carbuncle) -- imports exactly as before, on Standard and sRGB.
+    Raw while you look. A textured cast also turns EEVEE's shadows off (add-on 0.9.37): the game draws
+    none, and the shadow pages EEVEE reserves around every blended prop filled its pool ("Shadow buffer
+    full") and slowed the viewport. Every other cast -- `--no-look`, no props, camera only, or a cast whose
+    props are all grey (Carbuncle) -- imports exactly as before, on Standard and sRGB, its shadows as they were.
   - **How exact,** measured on the nine casts against the game's own packets: the page and palette and the
     uv match on 99.8% or more of the face-draws the game drew exactly, the blend on 96.8% or more; every
     page image equals the game's VRAM decode at its frame; with the fade, a face-draw's drawn colour is

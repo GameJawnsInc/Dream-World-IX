@@ -44,6 +44,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   330 on Ark's, 7-33 on five other casts. A prop whose mesh also morphs keeps the old per-triangle culling (none
   on the nine), as do the frames the game drew while the face's first triangle is turned away (1,390 on `ef251`,
   263 on Ark); each cast's disclosures count them. The look line names the fold's shape keys.
+- **Shadows off.** Add-on **0.9.37**'s *Import Cast* turns EEVEE's shadows off for a textured cast, and its report
+  line says so. EEVEE reserves shadow pages over the whole bounding box of every blended prop, so a textured
+  cast filled the shadow pool ("Shadow buffer full" in the viewport, the frame rate falling around Bahamut's beam
+  and through Madeen); the game draws no shadows. A cancelled import puts the setting back; every other cast
+  (no look, or all-grey props) leaves it alone.
 - Add-on 0.9.35 refuses a textured cast with "re-export the cast": update the add-on instead.
 
 ### Added — `summon-view`: the effect's props join the cast

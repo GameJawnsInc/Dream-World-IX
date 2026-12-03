@@ -206,9 +206,24 @@ def test_every_cast_without_a_look_plans_as_0935_did(tmp_path, what):
     glb = TC._sidecar(tmp_path, **kw)
     plan = castplan.load_plan(glb)
     old = _load_plan_0935(glb)
-    assert {k: v for k, v in plan.items() if k not in ("look", "gamma")} == old
-    assert set(plan) == set(old) | {"look", "gamma"}
+    assert {k: v for k, v in plan.items() if k not in ("look", "gamma", "shadows_off")} == old
+    assert set(plan) == set(old) | {"look", "gamma", "shadows_off"}
     assert plan["look"] is None and plan["gamma"] is False and plan["view_transform"] == "Standard"
+    assert plan["shadows_off"] is False, "a cast without a look leaves the scene's shadows as 0.9.35 did"
+
+
+def test_every_gamma_cast_turns_eevee_shadows_off_and_an_all_grey_one_does_not(tmp_path):
+    """THE SHADOW SWITCH (the owner's fade look): EEVEE reserves shadow pages over the whole bounding box of every
+    alpha-blended object, so a look cast's additive props (Bahamut's beam, Madeen's 103 props) filled the pool --
+    "Shadow buffer full" and the viewport's frame rate fell. The game draws no shadows, so a GAMMA cast (a textured
+    look material or an untextured one) turns them off; an all-grey look (ef429) imports as before, as THE GAMMA
+    CAST promises it."""
+    for props, vt in ((TC._props(2, vram=3), "Raw"), (TC._props(2, none=2), "Raw")):
+        assert castplan.load_plan(TC._sidecar(tmp_path, props=props, view_transform=vt))["shadows_off"] is True
+    grey = TC._props(2)
+    grey["look"]["faces"]["15bpp"] = 72
+    grey["look"]["routes"] = {"GENERATED": 72}
+    assert castplan.load_plan(TC._sidecar(tmp_path, props=grey, view_transform="Standard"))["shadows_off"] is False
 
 
 def test_a_v2_sidecar_written_raw_without_a_look_material_is_refused_before_any_plan(tmp_path):
@@ -323,3 +338,107 @@ def test_every_object_holding_ff9_fade_is_tagged_for_the_depsgraph_after_its_las
         assert o.log and o.log[-1] == ("tag",) and writes and max(writes) < len(o.log) - 1, (o.name, o.log)
     assert ("key", '["ff9_fade"]') in keyed.log and ("key", '["ff9_fade"]') in skinned.log
     assert not plain.log and not arm.log, "an object without the property is left alone"
+
+
+# ---------------------------------------------------------------------------------------------- THE SHADOW SWITCH
+class _Eevee:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def _scene(eevee):
+    import types
+    render = types.SimpleNamespace(**{n: 0 for n in ("fps", "fps_base", "resolution_x", "resolution_y",
+                                                     "resolution_percentage", "pixel_aspect_x", "pixel_aspect_y",
+                                                     "use_border", "use_crop_to_border", "border_min_x",
+                                                     "border_max_x", "border_min_y", "border_max_y")})
+    return types.SimpleNamespace(render=render, view_settings=types.SimpleNamespace(view_transform="Standard"),
+                                 frame_start=1, frame_end=250, eevee=eevee)
+
+
+def test_the_shadow_switch_turns_eevee_shadows_off_on_a_look_cast_alone(monkeypatch):
+    """``set_shadows`` turns ``scene.eevee.use_shadows`` off for a plan that asks (a look cast) and touches nothing
+    otherwise; a Blender whose EEVEE has no ``use_shadows`` (before 4.2) is left alone, never an error."""
+    so = _summon_ops(monkeypatch, [])
+    sc = _scene(_Eevee(use_shadows=True))
+    assert so.set_shadows(sc, {"shadows_off": False}) is False and sc.eevee.use_shadows is True
+    assert so.set_shadows(sc, {"shadows_off": True}) is True and sc.eevee.use_shadows is False
+    old = _scene(_Eevee())                                       # no use_shadows at all
+    assert so.set_shadows(old, {"shadows_off": True}) is False and not hasattr(old.eevee, "use_shadows")
+
+
+def test_a_failed_import_restores_eevee_shadows_and_an_older_eevee_snapshots_cleanly(monkeypatch):
+    """``_snapshot`` keeps ``eevee.use_shadows`` beside the render settings, so a cancelled import (``_restore``) gives
+    the scene its shadows back; on an EEVEE without the property the snapshot skips it instead of raising."""
+    so = _summon_ops(monkeypatch, [])
+    sc = _scene(_Eevee(use_shadows=True))
+    saved = so._snapshot(sc)
+    assert ("eevee", "use_shadows", True) in saved
+    so.set_shadows(sc, {"shadows_off": True})
+    so._restore(sc, saved)
+    assert sc.eevee.use_shadows is True
+    assert all(name != "use_shadows" for _, name, _ in so._snapshot(_scene(_Eevee())))
+
+
+def test_import_cast_sets_the_shadow_switch_before_the_import():
+    """The call site (a law in a docstring is a wish): ``execute`` calls ``set_shadows`` after its snapshot and before
+    ``bpy.ops.import_scene.gltf``, as it sets the view transform -- read off the source (bpy is Blender's)."""
+    import ast
+    tree = ast.parse((HERE.parent / "ff9mapkit_blender" / "summon_ops.py").read_text(encoding="utf-8"))
+    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "FF9MK_OT_import_summon_cast")
+    fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "execute")
+    lines = {}
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Call):
+            lines.setdefault(ast.unparse(n.func), n.lineno)
+    assert "set_shadows" in lines and "_snapshot" in lines and "bpy.ops.import_scene.gltf" in lines, sorted(lines)
+    assert lines["_snapshot"] < lines["set_shadows"] < lines["bpy.ops.import_scene.gltf"]
+
+
+def test_the_report_line_names_the_shadow_switch(monkeypatch):
+    so = _summon_ops(monkeypatch, [])
+    plan = {"view_transform": "Raw", "look": {"frozen": [1, 4], "sub_first": 0, "sub_off_modal": 0, "fade": {}}}
+    got = {"textured": 2, "untextured": 1, "kept": 0, "non_color": 3, "faded": 0}
+    assert "shadows off" not in so.look_line(plan, dict(got, shadows_off=False))
+    assert "EEVEE shadows off" in so.look_line(plan, dict(got, shadows_off=True))
+
+
+# ---------------------------------------------------------------------------------------------- THE CAST'S OWN FILE
+def _glb(path, asset):
+    import struct
+    body = json.dumps({"asset": asset}).encode()
+    body += b" " * (-len(body) % 4)
+    path.write_bytes(b"glTF" + struct.pack("<II", 2, 20 + len(body)) + struct.pack("<I", len(body)) + b"JSON" + body)
+    return path
+
+
+def test_import_cast_refuses_a_glb_the_kit_did_not_write(tmp_path):
+    """THE CAST'S OWN FILE (the owner's fade look): Blender's File > Export landed on Ark's cast and saved Bahamut's
+    scene over it; Import Cast then died inside the glTF importer (ZeroDivisionError on the flight armature's scale 0)
+    with no word about why. ``check_cast_glb`` refuses, before any import, a .glb whose generator is not the kit's or
+    whose effect is not its sidecar's, naming what wrote it."""
+    kit = {"version": "2.0", "generator": castplan.CAST_GENERATOR, "extras": {"ff9_effect": 381}}
+    castplan.check_cast_glb(_glb(tmp_path / "a.glb", kit), 381)                           # the kit's own: no error
+    castplan.check_cast_glb(_glb(tmp_path / "b.glb", {"version": "2.0", "generator": castplan.CAST_GENERATOR}), 381)
+    with pytest.raises(ValueError, match="Khronos glTF Blender I/O v5.1.19.*re-export"):
+        castplan.check_cast_glb(_glb(tmp_path / "c.glb", {"version": "2.0",
+                                                          "generator": "Khronos glTF Blender I/O v5.1.19"}), 381)
+    with pytest.raises(ValueError, match="effect 227.*sidecar.*381"):
+        castplan.check_cast_glb(_glb(tmp_path / "d.glb", dict(kit, extras={"ff9_effect": 227})), 381)
+    (tmp_path / "e.glb").write_bytes(b"")
+    with pytest.raises(ValueError, match="not a binary glTF"):
+        castplan.check_cast_glb(tmp_path / "e.glb", 381)
+
+
+def test_import_cast_checks_the_glb_before_the_import():
+    """The call site: ``execute`` calls ``castplan.check_cast_glb`` before ``bpy.ops.import_scene.gltf``."""
+    import ast
+    tree = ast.parse((HERE.parent / "ff9mapkit_blender" / "summon_ops.py").read_text(encoding="utf-8"))
+    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "FF9MK_OT_import_summon_cast")
+    fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "execute")
+    lines = {}
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Call):
+            lines.setdefault(ast.unparse(n.func), n.lineno)
+    assert "castplan.check_cast_glb" in lines, sorted(lines)
+    assert lines["castplan.check_cast_glb"] < lines["_snapshot"] < lines["bpy.ops.import_scene.gltf"]

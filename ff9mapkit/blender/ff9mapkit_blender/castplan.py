@@ -10,7 +10,9 @@ textures them. :func:`load_plan` says so (``look``: the look's settings, its fad
 names) and whether the cast is a GAMMA cast (``gamma``: THE GAMMA CAST -- ``view_transform`` "Raw", which the kit
 writes, and its validator holds, exactly when the look wrote a textured or untextured look material): only then does
 Import Cast mark the images it created Non-Color, so every other cast (R5b's ``--no-look``, a cast without props, an
-all-grey look) imports exactly as 0.9.35 imported it. :func:`material_recipe` turns one look material's extras into
+all-grey look) imports exactly as 0.9.35 imported it. A gamma cast also turns EEVEE's shadows off (``shadows_off``,
+THE SHADOW SWITCH): the game draws none, and EEVEE reserves shadow pages over every blended prop's bounding box until
+the pool overflows. :func:`material_recipe` turns one look material's extras into
 the shading Memoria's per-FRAGMENT equation asks for (``summon_ops`` builds it by ADDING nodes):
 
 * ``opa``         -- alpha-over: textured, the texel alpha where it reaches ``ff9_alpha_cut`` (Memoria's _Threshold
@@ -36,11 +38,16 @@ which Blender makes an ARMATURE -- the MESH objects parented to it, never the ar
 
 from __future__ import annotations
 
+import json
 import math
 import re
+import struct
 from pathlib import Path
 
 from .vendor import summon_view_manifest as MAN
+
+#: the ``asset.generator`` every cast ``ff9mapkit summon-view`` writes carries (``summons/view/glb.py``)
+CAST_GENERATOR = "ff9mapkit summon-view"
 
 #: :func:`material_recipe`'s kinds
 RECIPE_KINDS = ("opa", "add", "sub_hidden", "sub_standin", "keep")
@@ -55,6 +62,30 @@ def sidecar_for(glb_path) -> Path:
     """``<x>.glb`` -> ``<x>.view.json`` beside it."""
     p = Path(glb_path)
     return p.with_name(p.stem + MAN.SUFFIX)
+
+
+def check_cast_glb(glb_path, effect: int) -> None:
+    """THE CAST'S OWN FILE: refuse, before any import, a ``.glb`` the kit did not write beside its sidecar -- its
+    ``asset.generator`` not :data:`CAST_GENERATOR`, or its ``asset.extras.ff9_effect`` not the sidecar's effect.
+    Blender's File > Export over a cast keeps the name and replaces the file (generator "Khronos glTF Blender I/O",
+    asset extras dropped): the owner's Ark import then died inside the glTF importer (ZeroDivisionError on a
+    re-saved armature's scale 0) with no word about why. Raises ``ValueError`` naming what wrote the file."""
+    p = Path(glb_path)
+    with p.open("rb") as f:
+        head = f.read(20)
+        if len(head) < 20 or head[:4] != b"glTF" or head[16:20] != b"JSON":
+            raise ValueError("%s is not a binary glTF (.glb): import the .glb that `ff9mapkit summon-view` wrote"
+                             % p.name)
+        asset = json.loads(f.read(struct.unpack_from("<I", head, 12)[0])).get("asset") or {}
+    gen = asset.get("generator")
+    if gen != CAST_GENERATOR:
+        raise ValueError("%s was written by %r, not `ff9mapkit summon-view` (a cast saved over from Blender's File > "
+                         "Export no longer matches its sidecar): re-export it with `ff9mapkit summon-view make --ef N`"
+                         % (p.name, gen))
+    got = (asset.get("extras") or {}).get("ff9_effect")
+    if got is not None and got != effect:
+        raise ValueError("%s holds effect %s but its sidecar is effect %s's: re-export the cast"
+                         % (p.name, got, effect))
 
 
 def border_for(resolution, visible_rows: int):
@@ -87,6 +118,11 @@ def load_plan(glb_path) -> dict:
         "look": look,
         # THE GAMMA CAST: Non-Color images only on a look cast the kit (and its validator) wrote Raw
         "gamma": look is not None and doc["view_transform"] == "Raw",
+        # THE SHADOW SWITCH: EEVEE reserves shadow pages over the whole bounding box of every alpha-blended object, so
+        # a look cast's additive props fill the pool ("Shadow buffer full", the viewport's frame rate falls); the game
+        # draws no shadows, so a GAMMA cast (one with a look material) turns them off. Every other cast, an all-grey
+        # look included, leaves them as 0.9.35 did
+        "shadows_off": look is not None and doc["view_transform"] == "Raw",
     }
 
 

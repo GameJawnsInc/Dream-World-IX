@@ -277,7 +277,9 @@ predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
    switches the scene to the **Raw** view transform and marks its images **Non-Color**, the creature's
    too: the game blends in gamma space, and that is the only way Blender adds the colours the way the
    game does (the creature looks a little different from an untextured cast for the same reason). Keep
-   Raw while you look: changing the view transform breaks the blends. What the viewer still shows
+   Raw while you look: changing the view transform breaks the blends. It also turns EEVEE's shadows off
+   (0.9.37): the game draws none, and the shadow pages EEVEE reserves around every blended prop filled
+   its pool ("Shadow buffer full") and slowed the viewport. What the viewer still shows
    differently -- texels frozen at one frame, a prop's most-drawn look on every frame, gradients that
    saturate after blending, minified textures blurred, the soft edge of a cut-out opaque prop dithered
    (opaque props render Dithered so that they hide what is behind them, as in the game; past Blender's

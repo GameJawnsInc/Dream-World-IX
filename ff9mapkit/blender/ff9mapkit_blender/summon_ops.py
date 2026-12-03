@@ -13,7 +13,7 @@ the import made is rebuilt as Memoria's per-fragment equation (``castplan.materi
 re-linking the Material Output -- never ``nodes.clear()``: the importer's Image Texture and Color Attribute nodes are
 reused, its Principled BSDF left in place, unlinked. Only on a GAMMA cast (``plan["gamma"]``: the sidecar's view
 transform Raw) are the images the import created marked Non-Color, the creature's too; every other cast imports as
-0.9.35 imported it.
+0.9.35 imported it. A gamma cast also turns EEVEE's shadows off (THE SHADOW SWITCH, :func:`set_shadows`).
 
 * Import Cast    : pick the ``<run>_cast.glb``.
 * Cast Command   : copies ``ff9mapkit summon-view make --ef N`` to the clipboard (run it in a terminal first).
@@ -248,6 +248,8 @@ def look_line(plan: dict, got: dict) -> str:
         bits.append("SUB drawn additive off-modal: %d" % look["sub_off_modal"])
     if look.get("fade"):                                    # THE FADE LAW's runs, keyed on the rendering objects
         bits.append("fade keyed on %d object(s) of %d node(s)" % (got["faded"], len(look["fade"])))
+    if got.get("shadows_off"):                              # THE SHADOW SWITCH
+        bits.append("EEVEE shadows off (the game draws none)")
     return "; ".join(bits)
 
 
@@ -255,15 +257,29 @@ _SETTINGS = (("render", ("fps", "fps_base", "resolution_x", "resolution_y", "res
                          "pixel_aspect_x", "pixel_aspect_y", "use_border", "use_crop_to_border",
                          "border_min_x", "border_max_x", "border_min_y", "border_max_y")),
              ("view_settings", ("view_transform",)),
+             ("eevee", ("use_shadows",)),                       # THE SHADOW SWITCH (EEVEE 4.2+ only: skipped before)
              (None, ("frame_start", "frame_end")))
 
 
 def _snapshot(scene) -> list:
     out = []
     for owner, names in _SETTINGS:
-        obj = getattr(scene, owner) if owner else scene
-        out += [(owner, n, getattr(obj, n)) for n in names]
+        obj = getattr(scene, owner, None) if owner else scene
+        out += [(owner, n, getattr(obj, n)) for n in names if obj is not None and hasattr(obj, n)]
     return out
+
+
+def set_shadows(scene, plan: dict) -> bool:
+    """THE SHADOW SWITCH (``castplan.load_plan``'s ``shadows_off``): a gamma cast turns EEVEE's shadows off --
+    EEVEE reserves shadow pages over the whole bounding box of every alpha-blended object, so the look's additive props
+    filled the pool on the real casts ("Shadow buffer full" in the viewport, its frame rate falling: Bahamut's beam,
+    Madeen), and the game draws no shadows. True when it turned them off; an EEVEE without ``use_shadows`` (before
+    4.2) and every other cast (no look, or an all-grey one) are left alone."""
+    eevee = getattr(scene, "eevee", None)
+    if not plan.get("shadows_off") or eevee is None or not hasattr(eevee, "use_shadows"):
+        return False
+    eevee.use_shadows = False
+    return True
 
 
 def _restore(scene, saved) -> None:
@@ -288,6 +304,7 @@ class FF9MK_OT_import_summon_cast(bpy.types.Operator, ImportHelper):
     def execute(self, context):
         try:
             plan = castplan.load_plan(self.filepath)
+            castplan.check_cast_glb(self.filepath, plan["effect"])    # THE CAST'S OWN FILE, before any import
         except (OSError, ValueError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -305,6 +322,7 @@ class FF9MK_OT_import_summon_cast(bpy.types.Operator, ImportHelper):
             scene.view_settings.view_transform = plan["view_transform"]
         except TypeError:
             pass                                                     # an older Blender without that name
+        shadows_off = set_shadows(scene, plan)                       # THE SHADOW SWITCH (restored on a failure)
         before = {o.name for o in bpy.data.objects}
         images_before = {im.as_pointer() for im in bpy.data.images}
         materials_before = {m.as_pointer() for m in bpy.data.materials}
@@ -317,6 +335,7 @@ class FF9MK_OT_import_summon_cast(bpy.types.Operator, ImportHelper):
         new = [o for o in bpy.data.objects if o.name not in before]
         got = apply_look(plan, [im for im in bpy.data.images if im.as_pointer() not in images_before],
                          [m for m in bpy.data.materials if m.as_pointer() not in materials_before], new)
+        got["shadows_off"] = shadows_off
         if got["refused"]:
             self.report({"WARNING"}, "kept the importer's shading on %d look material(s): %s"
                         % (len(got["refused"]), "; ".join(got["refused"][:4])))
