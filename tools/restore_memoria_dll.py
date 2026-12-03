@@ -30,6 +30,13 @@
 # (Memoria.Patcher.exe) against the game folder, or Steam "Verify integrity of game files"
 # then re-patch.
 #
+# NEVER ACROSS ENGINE GENERATIONS (since the install moved to Memoria v2026.11.09, 2026-12-02): backups/ still
+# holds years of DLL sets built on the OLD base, and one of those over the moved install is an old engine reading
+# the new base's tables, scripts and plugins -- the mixed state tools/build_memoria.py refuses to create. A backup
+# whose Assembly-CSharp.dll is of the other generation than the installed one REFUSES the whole restore. Going
+# back across the move is a FULL restore: py tools/deploy_memoria_full.py restore <install-move set>.
+# --across-generations overrides (for the one case where that full restore has already run).
+#
 # Close FF9 first: the running game memory-maps the DLLs, so the copy fails (WinError 1224).
 import glob, os, re, shutil, sys
 
@@ -45,6 +52,16 @@ GAME = r"C:/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY IX"
 ARCHES = ("x64", "x86")
 MANAGED = {a: f"{GAME}/{a}/FF9_Data/Managed" for a in ARCHES}
 DLLS = ["Assembly-CSharp.dll", "Memoria.Prime.dll", "UnityEngine.UI.dll"]
+GENERATION_MARK = b"ElementSet" + bytes(1)        # a type Memoria v2026.11.09 added; build_memoria.py's own mark
+
+
+def generation(path):
+    """"new" for a Memoria v2026.11.09+ engine DLL, "old" for an earlier one, None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            return "new" if GENERATION_MARK in f.read() else "old"
+    except OSError:
+        return None
 
 
 def backup_arch(name):
@@ -73,7 +90,7 @@ def find_backups(dll, sel, bkp=BKP):
     return by_arch
 
 
-def restore(sel, bkp=BKP, managed=MANAGED):
+def restore(sel, bkp=BKP, managed=MANAGED, across_generations=False):
     """Copy the newest matching backup of each DLL into each arch's Managed folder.
 
     Returns (restored, failed) copy counts. A DLL with no matching backup is reported and
@@ -85,6 +102,9 @@ def restore(sel, bkp=BKP, managed=MANAGED):
     restore would land the OTHER arch and then fail -- leaving a MIXED-version engine on
     disk, a state strictly worse than either side. If any destination is locked, nothing
     is copied.
+
+    NEVER ACROSS ENGINE GENERATIONS (see the header): an engine DLL backup of the other generation than the
+    installed one refuses the whole restore, unless ``across_generations``.
     """
     plan = []                                    # (dll, arch, src, dst)
     for dll in DLLS:
@@ -98,6 +118,16 @@ def restore(sel, bkp=BKP, managed=MANAGED):
                 print(f"  !! {dll}: no {arch} or arch-neutral backup matching '{sel}' -- {arch} SKIPPED")
                 continue
             plan.append((dll, arch, src, os.path.join(mgd, dll)))
+    crossing = [(arch, generation(src), generation(dst)) for dll, arch, src, dst in plan
+                if dll == DLLS[0] and os.path.isfile(dst) and generation(src) != generation(dst)]
+    if crossing and not across_generations:
+        for arch, have, live in crossing:
+            print(f"  !! {DLLS[0]} [{arch}]: the backup is an {have.upper()}-generation engine, the install "
+                  f"holds a {live.upper()}-generation one")
+        print("  !! REFUSED, copying NOTHING: an engine DLL of one Memoria generation over the other's tables, "
+              "scripts and plugins is a mixed install. To go back across the base move, restore the whole "
+              "install: py tools/deploy_memoria_full.py restore <install-move set>.")
+        return 0, len(crossing)
     locked = []
     for dll, arch, _src, dst in plan:            # pre-flight: probe every existing destination
         if os.path.exists(dst):
@@ -143,9 +173,14 @@ def main(argv):
         hints = newest_backups(BKP)
         print("\n".join(hints) if hints else "    (none at all)")
         return 2
-    sel = argv[1]
+    across = "--across-generations" in argv[1:]
+    args = [a for a in argv[1:] if a != "--across-generations"]
+    if not args:
+        print("USAGE: py tools/restore_memoria_dll.py <selector> [--across-generations]")
+        return 2
+    sel = args[0]
     print(f"Restoring Memoria DLLs matching '{sel}' -> game Managed (x64 + x86)\n")
-    restored, failed = restore(sel, BKP, MANAGED)   # pass the globals so tests can patch them
+    restored, failed = restore(sel, BKP, MANAGED, across_generations=across)   # the globals, so tests can patch them
     if restored == 0 and failed == 0:
         print(f"\n!!! NOTHING RESTORED -- no backup in {os.path.abspath(BKP)} matches '{sel}'.")
         print("!!! The game's DLLs are UNCHANGED. Newest backups on disk:")
