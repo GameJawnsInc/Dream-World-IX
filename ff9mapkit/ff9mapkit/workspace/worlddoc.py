@@ -454,7 +454,8 @@ class WorldDoc(QWidget):
                  island_seams=None, transplant_runner=None, transplant_seams=None, river_runner=None,
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
-                 terrain_seams=None, landmark_runner=None, landmark_seams=None):
+                 terrain_seams=None, landmark_runner=None, landmark_seams=None, story_runner=None,
+                 story_seams=None):
         super().__init__()
         self.pal = pal
         self.on_setup = on_setup
@@ -498,6 +499,9 @@ class WorldDoc(QWidget):
         self._terrain = None                       # the reshape tool: built on the first Reshape-the-ground click
         self._terrain_runner = terrain_runner
         self._terrain_seams = terrain_seams or {}
+        self._story = None                         # the story card (rung C28): built on the first Change-with-the-story
+        self._story_runner = story_runner
+        self._story_seams = story_seams or {}
         self._landmark = None                      # the landmark tool: built on the first Add-a-landmark click
         self._landmark_runner = landmark_runner
         self._landmark_seams = landmark_seams or {}
@@ -608,6 +612,18 @@ class WorldDoc(QWidget):
                                  "folder over stock, for previewing a folder the game does not load.")
         self.draw_box.activated.connect(lambda _ix: self._load_view3d())
         self.draw_box.hide()
+        # THE STORY SWITCH (rung C28): the ground as the story starts, or with every story change made (the cells the
+        # story card armed drawn with the ground they switch to). On the 3D page's bar beside the draw box.
+        self.story_box = QComboBox()
+        self.story_box.addItem("Before the story changes", 1)
+        self.story_box.addItem("After the story changes", 2)
+        self.story_box.setAccessibleName("3D view story")
+        self.story_box.setToolTip("Before: the ground every block shows as the story starts. After: the blocks a "
+                                  "story change switches (Change with the story; the custom engine, patch s92) drawn "
+                                  "with the ground they switch to, as if every condition held. Stock's own story "
+                                  "blocks (Alexandria, Cleyra ...) are drawn as they start either way.")
+        self.story_box.activated.connect(lambda _ix: self._load_view3d())
+        self.story_box.hide()
         # THE MAP EDITOR'S TOOLS (rungs C1, C2, C5), one menu on the 3D page's bar: five buttons there set the window's
         # floor (1003px at 100%, 1336 at 150%) and crowded the caption out. Each is an action of the menu, the card's
         # own open_*; their tooltips say which verb judges it.
@@ -636,6 +652,10 @@ class WorldDoc(QWidget):
                 ("terrain", "Reshape the ground", "Raise, lower or level the ground under a disc, on any land, stock "
                  "continents included: click the land, set the radius and how much; world-terrain holds every seam "
                  "and judges it."),
+                ("story", "Change with the story", "Ground that changes when the story does: raise, lower or level "
+                 "it under a disc in the ground the blocks switch to once a story flag is set (or the story reaches a "
+                 "point); world-terrain --form 2 --when judges it and arms the blocks, on disc 4 too. Needs the custom "
+                 "engine (patch s92)."),
                 ("landmark", "Add a landmark", "An enterable place where you click -- a town, a tower, a cave mouth: "
                  "the field it enters, its name on the approach nameplate, a building if you have one. "
                  "world-landmark plans it and says each choice; it is written into the folder itself (not a draft), "
@@ -917,6 +937,17 @@ class WorldDoc(QWidget):
 
     # -- the 3D page --
     def _render_site(self):
+        """``(RenderSite, caption)`` for the 3D page (:meth:`_folder_site`), and THE STORY SWITCH (rung C28): After
+        draws the blocks a story change switches with the ground they switch to (``RenderSite.form`` 2), and says so."""
+        site, caption = self._folder_site()
+        if self.story_box.currentData() == 2:
+            import dataclasses
+            site = dataclasses.replace(site, form=2)
+            caption += (" After the story changes: blocks a story change switches are drawn with the ground they "
+                        "switch to.")              # (still plain: the switch on the bar says After while a card folds it)
+        return site, caption
+
+    def _folder_site(self):
         """``(RenderSite, caption)`` for the 3D page: the game's FolderNames stack, or this folder over stock. Sets
         ``_caption_plain`` when the caption only restates the stack the draw box names (no warning in it): only then
         may an open carry card fold it away."""
@@ -978,7 +1009,8 @@ class WorldDoc(QWidget):
 
     def _carry_tools(self):
         return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._island,
-                            self._transplant, self._river, self._prefab, self._terrain, self._landmark)
+                            self._transplant, self._river, self._prefab, self._terrain, self._story,
+                            self._landmark)
                 if t is not None]
 
     def _open_carry(self, which, *, sync=False, edit=False):
@@ -1011,6 +1043,8 @@ class WorldDoc(QWidget):
                 from .worldprefab import PrefabTool as Tool
             elif which == "terrain":
                 from .worldterrain import TerrainTool as Tool
+            elif which == "story":
+                from .worldstory import StoryTool as Tool
             elif which == "landmark":
                 from .worldlandmark import LandmarkTool as Tool
             else:
@@ -1078,6 +1112,15 @@ class WorldDoc(QWidget):
     def open_terrain(self, *, sync=False):
         """The Reshape-the-ground menu entry."""
         return self._open_carry("terrain", sync=sync)
+
+    def open_story(self, *, sync=False):
+        """The Change-with-the-story menu entry. The card edits the ground the blocks switch TO, so the view turns
+        to After first (and says so in its caption)."""
+        if self.story_box.currentData() != 2 and self._census is not None and not self._chain_writes():
+            self.story_box.setCurrentIndex(self.story_box.findData(2))
+            if self._view3d is not None:
+                self._load_view3d(sync=sync)
+        return self._open_carry("story", sync=sync)
 
     def open_landmark(self, *, sync=False):
         """The Add-a-landmark menu entry."""
@@ -1190,6 +1233,11 @@ class WorldDoc(QWidget):
     def _edit_step(self, row, label):
         """The recipe bar lifted a placed step out of the draft: open its card on the step's row."""
         which = self.EDIT_CARDS.get(row.get("table"))
+        if which == "terrain" and int(row.get("form", 1)) == 2:
+            which = "story"                        # a story stamp is a [[terrain]] row with form = 2 (rung C28)
+            if self.story_box.currentData() != 2:
+                self.story_box.setCurrentIndex(self.story_box.findData(2))
+                self._load_view3d()
         tool = self._open_carry(which, edit=True) if which else None
         if tool is None:
             self._recipe.cancel_edit(f"Not opened: a {row.get('table')} step has no card that opens on it.", "error")
@@ -1260,6 +1308,7 @@ class WorldDoc(QWidget):
         self._mode3d = bool(on)
         self._label_view_btn()
         self.draw_box.setVisible(bool(on))
+        self.story_box.setVisible(bool(on))
         if on and self._recipe is None and self._census is not None:
             from .worldrecipe import RecipeBar
             self._recipe = RecipeBar(self.pal, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
@@ -1286,6 +1335,7 @@ class WorldDoc(QWidget):
             self._view3d = WorldView3DPanel(self.pal, scale=self._scale)
             self._view3d.picked.connect(self._on_pick)
             self._view3d.add_control(self.tools_btn)     # each control goes in front: the draws, then the tools
+            self._view3d.add_control(self.story_box)   # (in front of the tools, behind the draws: draws, story, tools)
             self._view3d.add_control(self.draw_box)
             self._views.addWidget(self._view3d)
             self._load_view3d(sync=sync)
