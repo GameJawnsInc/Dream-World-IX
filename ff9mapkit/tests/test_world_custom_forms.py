@@ -335,3 +335,35 @@ def test_the_after_view_draws_a_custom_story_cells_terrain2(tmp_path):
         (_p, verts, _uv, _tris), = R.load_batches(site, memo=memo)
         return round(float(verts[0][1]), 3)
     assert (drawn(1), drawn(2), drawn(1)) == (3.0, 7.0, 3.0)
+
+
+def test_the_after_view_draws_a_story_cells_object2_and_keeps_the_object_without_one(tmp_path):
+    """Rung C29: a story building's Object2 (the blank that removes one, or another building) stands in for the cell's
+    Object in the After view; without an Object2 the form-1 building stays (the engine's own rule, s92 + s93)."""
+    from ff9mapkit.world import render as R
+    root = tmp_path / "MOD"
+
+    def put(part, h):
+        rel = f"FF9_Data/WorldMap/Disc1/0_1/r{CELL[1]}/Block[{CELL[0]}][{CELL[1]}] {part}.ff9mesh"
+        M.write_ff9mesh(_terrain(*CELL, h=h, part=part), root / rel)
+        return root / rel
+    for part, h in (("Terrain", 3.0), ("Terrain2", 3.5), ("Object", 9.0)):
+        put(part, h)
+    (root / F.form_sidecar_relpath(1, *CELL)).parent.mkdir(parents=True, exist_ok=True)
+    (root / F.form_sidecar_relpath(1, *CELL)).write_text(COND + "\n", encoding="utf-8")
+
+    def drawn(form):
+        site = R.RenderSite(cells=(CELL,), disc=1, game=tmp_path, stack=(root,), parts=("Terrain", "Object"), form=form)
+        src = {}
+        got = {part: round(bm.verts[0][1], 3) for part, bm in R.cell_meshes(site, *CELL, sources=src)}
+        return got, {k: v.name for k, v in src.items()}
+    assert drawn(2) == ({"Terrain": 3.5, "Object": 9.0}, {"Terrain": "Block[23][14] Terrain2.ff9mesh",
+                                                           "Object": "Block[23][14] Object.ff9mesh"})
+    blank = M.hidden_block_mesh(name=f"Block[{CELL[0]}][{CELL[1]}] Object2", disc=1, x=CELL[0], y=CELL[1])
+    o2 = root / f"FF9_Data/WorldMap/Disc1/0_1/r{CELL[1]}/Block[{CELL[0]}][{CELL[1]}] Object2.ff9mesh"
+    M.write_ff9mesh(blank, o2)
+    got, src = drawn(2)
+    assert got["Terrain"] == 3.5 and got["Object"] < M.STUB_Y_FLOOR and src["Object"] == o2.name   # the building gone
+    assert drawn(1)[0] == {"Terrain": 3.0, "Object": 9.0}                       # form 1: as stock, Object2 unread
+    (root / f"FF9_Data/WorldMap/Disc1/0_1/r{CELL[1]}/Block[{CELL[0]}][{CELL[1]}] Terrain2.ff9mesh").unlink()
+    assert drawn(2)[0] == {"Terrain": 3.0, "Object": 9.0}                       # no Terrain2: the engine never arms it

@@ -17,11 +17,11 @@ import tomllib
 
 #: The tables the editor writes (the rest of a recipe it composes and lists, but does not edit).
 EDITOR_TABLES = ("forest", "mountain", "hill", "sink", "morph", "island", "transplant", "river", "prefab",
-                 "terrain")
+                 "terrain", "building2", "entrance2")
 #: The tables whose placed steps a card can open again, on the row's own handles (rungs C9, C12: every table the
 #: editor writes); any step can be deleted.
 EDITABLE_TABLES = ("forest", "mountain", "hill", "island", "transplant", "sink", "morph", "river", "prefab",
-                   "terrain")
+                   "terrain", "building2", "entrance2")
 
 HEADER = ("# Dream World IX overworld recipe, written by the World tab.\n"
           "# Compose it onto a mod folder with:  ff9mapkit world-fuse <this file> --mod-folder <folder>\n")
@@ -118,6 +118,21 @@ def row_for(argv) -> dict:
         if getattr(a, "allow_entrances", False):
             row["allow_entrances"] = True
         return row
+    if verb == "world-forms":
+        # THE STORY CARD'S BUILDING AND ENTRANCE (rung C29): one block's form-2 building or entrance, armed on `when`
+        from .forms import check_condition
+        if a.when is None or not (a.building2 or a.entrance2) or a.stack or a.arm or a.disarm or a.disc != 1:
+            raise ValueError("a world-forms recipe row is the story card's: --building2 or --entrance2 on disc 1, "
+                             "with --when (the block armed in the same call)")
+        if a.building2:
+            x, y, what = a.building2
+            row = {"table": "building2", "cell": [int(x), int(y)], "building": str(what),
+                   "when": check_condition(a.when)}
+            if a.at:
+                row["at"] = [float(v) for v in a.at]
+            return row
+        x, y, mode = a.entrance2
+        return {"table": "entrance2", "cell": [int(x), int(y)], "mode": str(mode), "when": check_condition(a.when)}
     if verb == "world-terrain":
         if a.at is None or a.ridge:
             raise ValueError("a [[terrain]] row is one disc at a point (--at), not a ridge")
@@ -247,6 +262,19 @@ def label(row: dict) -> str:
         what = f"level to y {_num(row.get('height', 0))}" if op == "flatten" else \
             f"{op} {_num(row.get('amount', 0))}"
         return f"{what} over r{_num(row.get('radius', 12))} at {_num(c[0])}, {_num(c[1])}"
+    if table in ("building2", "entrance2"):
+        from .forms import describe_condition
+        c = row.get("cell") or (0, 0)
+        once = describe_condition(row.get("when", "?"))
+        if table == "entrance2":
+            what = {"only": "open the entrance only", "off": "close the entrance"}.get(
+                row.get("mode"), f"entrance {row.get('mode')}")
+        else:
+            b = str(row.get("building", "none"))
+            from pathlib import PureWindowsPath
+            what = {"none": "remove the building", "keep": "keep the building"}.get(
+                b, f"a building from {PureWindowsPath(b).name}")
+        return f"{what} on block ({c[0]}, {c[1]}) once {once}"
     if table == "river":
         at = row.get("at") or (0, 0)
         if row.get("move_from"):
@@ -340,6 +368,8 @@ def row_cells(row: dict) -> list:
                     or all_cells())
         except (KeyError, ValueError):
             return all_cells()
+    if table in ("building2", "entrance2") and row.get("cell"):   # its own block: the verb reads and writes no other
+        return [(int(row["cell"][0]) % 24, int(row["cell"][1]))]
     if table == "terrain" and row.get("at"):              # the disc's own block rect (the verb's read and write)
         from .terrainedit import blocks as _disc_blocks
         return [(bx % 24, by) for bx, by in _disc_blocks(row["at"], float(row.get("radius", 12.0)))
@@ -368,9 +398,10 @@ def anchor(row: dict):
         c = row["cell"]
         tw, th = tsize(tuple(row.get("size") or (1, 1)), int(row.get("rot") or 0))
         return 64.0 * c[0] + 32.0 * tw, -(64.0 * c[1] + 32.0 * th)
-    if table == "morph" and row.get("cell"):
-        c = row["cell"]
-        return 64.0 * c[0] + 32.0, -(64.0 * c[1] + 32.0)
+    if table in ("morph", "entrance2") or (table == "building2" and not row.get("at")):
+        if row.get("cell"):
+            c = row["cell"]
+            return 64.0 * c[0] + 32.0, -(64.0 * c[1] + 32.0)
     if table == "prefab" and row.get("cell"):
         c = tuple(int(v) for v in row["cell"])
         try:
@@ -466,6 +497,10 @@ def replay_window(step: dict) -> set:
     if table == "sink":
         return _ring(cells)
     if table == "morph" and row.get("cell"):
+        return {(int(row["cell"][0]) % 24, int(row["cell"][1]))} | cells
+    if table in ("building2", "entrance2") and row.get("cell"):
+        # its own block only: the plan reads the block's Terrain, Object and Terrain2 and fills a building's hole
+        # from the tiles round it in the same block; it never reads a neighbour (no ring)
         return {(int(row["cell"][0]) % 24, int(row["cell"][1]))} | cells
     if table == "river" and cells:
         return cells

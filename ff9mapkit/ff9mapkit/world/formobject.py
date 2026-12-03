@@ -16,7 +16,11 @@ building) -- together with the cell's ``Terrain2`` it needs:
 * On a cell with NO stock building the engine needs s93 to show an ``Object2`` at all (s92 reads one only where the
   cell has a stock Object). A kit building (a loose ``Object`` on such a cell) is refused: its footprint's topograph
   59 is baked into the ground both forms start from.
-"""
+
+THE STORY CARD'S ONE CALL (``when``, editor rung C29). ``when`` arms the block in the same call, as ``world-terrain
+--form 2 --when`` does: the plan treats an unarmed block as armed on it, a block armed on another condition refuses, and
+the ``Form.txt`` is written after every mesh (``plan["arm"]``). Disc 4 is planned too and armed the same way; a disc-4
+plan that refuses leaves disc 4 as it is (``plans[0]["disc4"]`` says why) instead of refusing disc 1."""
 from __future__ import annotations
 
 import math
@@ -274,7 +278,7 @@ def _has_stock(x, y, part, disc, game) -> bool:
         return False
 
 
-def plan(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1, game=None) -> dict:
+def plan(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1, game=None, when=None) -> dict:
     """Everything :func:`apply` writes for one disc, computed and gated, nothing written. ``what`` = ``"none"``,
     ``"keep"`` or an OBJ path."""
     from . import mesh as M, terrain as T
@@ -285,11 +289,23 @@ def plan(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1, 
                          f"own (stock Object2) -- --building2 is for cells armed with world-forms --arm")
     root = T._mod_root(mod_folder, game)
     cond = custom_condition(root, disc, x, y) if root is not None else None
+    arm = False
+    if when is not None:
+        from .forms import check_condition
+        if what == "keep":
+            raise ValueError("--when arms a block for a story change; 'keep' undoes one and arms nothing")
+        when = check_condition(when)
+        if root is None:
+            raise ValueError("--when writes the block's Form.txt into the mod folder, and it could not be found")
+        if cond is not None and cond != when:
+            raise ValueError(f"Block[{x}][{y}] already switches when {cond} on disc {disc}: give that condition, or "
+                             f"change it with world-forms --arm {x} {y} --when ...")
+        arm, cond = cond is None, when
     if not cond:
         raise ValueError(f"Block[{x}][{y}] is not armed on disc {disc}: run world-forms --arm {x} {y} --when "
                          f"\"<condition>\"{'' if disc == 1 else f' --disc {disc}'} first (its form 2 needs a "
                          f"condition)")
-    out = {"disc": disc, "cell": [x, y], "condition": cond, "what": what, "writes": {}, "delete": []}
+    out = {"disc": disc, "cell": [x, y], "condition": cond, "what": what, "writes": {}, "delete": [], "arm": arm}
     stock_obj = _has_stock(x, y, "object", disc, game)
     obj_bm = _stacked(mod_folder, x, y, "object", disc, game)
     if what == "keep":
@@ -361,16 +377,21 @@ def plan(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1, 
 
 
 def apply(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1, game=None,
-          dry_run: bool = False, replay_disc4: bool = True, log=print) -> dict:
+          dry_run: bool = False, replay_disc4: bool = True, log=print, when=None) -> dict:
     """Plan (and unless ``dry_run`` write) the form-2 building of armed custom cell ``(x, y)`` on ``disc``; on disc 1,
     the same edit is replayed on disc 4 when the cell is armed there too. Every disc is planned before the first
     write."""
     from . import mesh as M, terrain as T
     from .forms import custom_condition
-    plans = [plan(mod_folder, x, y, what, at=at, disc=disc, game=game)]
+    plans = [plan(mod_folder, x, y, what, at=at, disc=disc, game=game, when=when)]
     root = T._mod_root(mod_folder, game)
     if disc == 1 and replay_disc4:
-        if root is not None and custom_condition(root, 4, x, y):
+        if when is not None:                    # the story card: disc 4 too, armed the same way, or left as it is
+            try:
+                plans.append(plan(mod_folder, x, y, what, at=at, disc=4, game=game, when=when))
+            except ValueError as e:
+                plans[0]["disc4"] = f"refused on disc 4, which keeps this block as it is: {str(e).splitlines()[0]}"
+        elif root is not None and custom_condition(root, 4, x, y):
             plans.append(plan(mod_folder, x, y, what, at=at, disc=4, game=game))
         else:
             plans[0]["disc4"] = "not armed on disc 4: disc 4 keeps this cell as it is (arm it there with --disc 4)"
@@ -400,7 +421,18 @@ def apply(mod_folder: str, x: int, y: int, what: str, *, at=None, disc: int = 1,
             written.append(got["dest"])
             p["object2"] = {k: got[k] for k in ("tris", "degenerate_tris") if k in got}
         p["written"] = written
+    _arm(plans, root, x, y, when)
     return {"plans": plans, "dry_run": False}
+
+
+def _arm(plans, root, x, y, when) -> None:
+    """THE STORY CARD'S ONE CALL: each disc's Form.txt, after every mesh of every disc is written."""
+    if when is None:
+        return
+    from .forms import write_condition
+    for p in plans:
+        if p.get("arm"):
+            p.setdefault("written", []).append(str(write_condition(root, p["disc"], x, y, p["condition"])))
 
 
 def receipt(res) -> list:
