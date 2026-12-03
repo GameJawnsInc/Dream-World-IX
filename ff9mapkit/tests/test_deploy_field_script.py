@@ -626,3 +626,21 @@ def test_the_prelude_revert_is_handed_this_kit_as_a_fallback():
               and isinstance(n.targets[0].slice, ast.Constant) and n.targets[0].slice.value == "PYTHONPATH"]
     assert len(writes) == 1 and any(isinstance(n, ast.Name) and n.id == "KIT" for n in ast.walk(writes[0].value)), \
         "the prelude's PYTHONPATH must carry this deploy's own KIT"
+
+
+def test_custom_preset_learn_files_use_the_kit_band_not_a_literal():
+    """The regression: the learn-file copy filter read ``20 <= int(stem) <= 23`` -- the old 4-character preset
+    band, copied as a literal. When the kit widened [[playable]] to ids 12-63 (presets 20-71) the build wrote
+    Abilities/34.csv, 48.csv, 71.csv and the deploy silently dropped them, so those characters lost AP gating and
+    knew every spell in their pools. The filter must read the band from ``characterdelta``."""
+    assert "20 <= int(_f.stem) <= 23" not in _SRC
+    assert "_PRESET_CUSTOM_MIN <= int(_f.stem) <= _cdband._PRESET_CUSTOM_MAX" in _SRC
+    assert "from ff9mapkit.battle import characterdelta as _cdband" in _SRC
+
+
+def test_item_equip_patch_ships_with_the_item_deltas():
+    """``[[playable]]`` equipment rides Data/Items/ItemEquipPatch.txt: it must be in the reversible copy list
+    and flagged as a launch-time file (relaunch to apply)."""
+    assert '(tl.item_equip_patch_txt, live.item_equip_patch_txt, "ItemEquipPatch")' in _SRC
+    startup = _assignments("_STARTUP_CSVS")
+    assert startup and any(isinstance(e, ast.Constant) and e.value == "ItemEquipPatch" for e in startup[0].elts)

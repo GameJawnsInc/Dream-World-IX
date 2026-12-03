@@ -1,0 +1,242 @@
+# THE ODD JOBS GUILD -- a playtest bench for the widened [[playable]] bands (studies/playable-characters/REVIEW.md).
+#
+# Three new party members, chosen to land on the NEW ranges, not the old ones:
+#   Pell Sedgewick    id 26  borrows Freya   commands 36 + 37    abilities 196-205   preset 34
+#   Grumbol Tumbleroot id 40  borrows Quina   commands 38 + 39    abilities 206-215   preset 48
+#   Kestrel Oddmund   id 63  borrows Amarant commands 40 + 100   abilities 216-225   preset 71
+# Kestrel sits at the very top of the band (63) and owns command 100 and abilities 224-225 -- every value the old
+# kit refused. Each also equips its borrow's gear (Data/Items/ItemEquipPatch.txt), and the chests hand over a
+# weapon each plus a Feather Hat that only Pell can wear (equip_add; Freya can't).
+#
+# Iviv and Steiniv are carried over VERBATIM from the custom-summons bench (slot 30301) so this deploy's
+# character CSVs are a superset of what is live: their ids, commands (46, 35) and abilities (192-195) stay put.
+# They are not recruited here -- a fresh party only has room for three.
+#
+# Portraits are painted by make_portraits.py (original art, no game bytes). Battle looks are tinted copies of the
+# borrow's model (tint_battle_models.py, run after the deploy; a re-deploy resets them).
+#
+#   py tools/deploy_field.py studies/playable-characters/bench/oddjobs.field.toml --id 30990
+#   RELAUNCH -> NEW GAME -> ~ -> Warp to field -> 30990
+
+[field]
+id = 30990
+name = "ODDJOBS"
+area = 11
+title = "Odd Jobs Guild"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"          # the bundled example's room art (copied: assets must sit under the toml)
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+# ============================ carried over from slot 30301 (do not edit here) ============================
+[[playable]]
+name = "Iviv"
+borrow = "vivi"
+recruit = false
+custom_battle_model = true
+custom_battle_anims = true
+portrait = "art/iviv_portrait.png"   # byte-identical copy of the slot-30301 portrait
+stats = { magic = 40 }
+
+[playable.abilities]
+preset    = "custom"
+menu_from = "vivi"
+command2  = "White Magic"
+learn = [
+  { ability = "Protect", ap = 0 },
+]
+
+[playable.abilities.command1]
+name = "Spark"
+abilities = [
+  "Blizzard",
+  "Cure",
+  { name = "Voltflare", from = "Fire", power = 1, element = ["Thunder"], mp = 18, status = ["Silence"], rate = 50, effect = "[code=MPCost] 0 [/code]" },
+  { name = "Soul Leech", from = "Fire", power = 40, element = ["Dark"], mp = 12, script = { template = "drain_hp" } },
+  { name = "Bahamut Cinema", from = "Bahamut", targets = "AllEnemy", vfx1 = 227, vfx2 = 405 },
+]
+
+[[playable]]
+id = 13
+name = "Steiniv"
+borrow = "steiner"
+recruit = false
+stats = { strength = 60 }
+
+[playable.abilities]
+preset    = "custom"
+menu_from = "steiner"
+
+[playable.abilities.command1]
+name = "Rune"
+abilities = [ { name = "Iron Edge", from = "Flare Sword", power = 30, mp = 4 } ]
+
+# ================================================ the guild ================================================
+
+# PELL SEDGEWICK -- a courier for the marsh relay who rides a heron named Dispatch. Delivers anything, anywhere,
+# usually on time. Talks to the heron more than to people.
+[[playable]]
+id = 26
+name = "Pell"
+borrow = "freya"
+recruit = true
+custom_battle_model = true
+portrait = "art/pell.png"
+stats = { dexterity = 30, strength = 20 }
+equip_add = ["Feather Hat"]          # Freya can't wear it; Pell insists
+
+[playable.abilities]
+preset = "custom"
+
+[playable.abilities.command1]
+name = "Airmail"
+abilities = [
+  { name = "Gale Parcel", from = "Twister", mp = 8 },
+  { name = "Priority Post", from = "Haste", mp = 6 },
+  { name = "Signed For", from = "Protect", mp = 4 },
+  { name = "Return Post", from = "Reflect", mp = 6 },
+  { name = "Dead Letter", from = "Doom", mp = 12 },
+]
+
+[playable.abilities.command2]
+name = "Reeds"
+abilities = [
+  { name = "Marsh Tide", from = "Water", power = 24, mp = 8 },
+  { name = "Bog Mist", from = "Night", mp = 10 },
+  { name = "Mudskipper", from = "Slow", mp = 4 },
+  { name = "Heron's Watch", from = "Scan", mp = 1 },
+  { name = "Reed Song", from = "White Wind", mp = 10 },
+]
+
+# GRUMBOL TUMBLEROOT -- a swamp gourmand who believes every problem is a seasoning problem. Carries forty-one
+# tins of tea and one spoon. The spoon is not for fighting. The spoon is for tea.
+[[playable]]
+id = 40
+name = "Grumbol"
+borrow = "quina"
+recruit = true
+custom_battle_model = true
+portrait = "art/grumbol.png"
+stats = { magic = 24, will = 30 }
+
+[playable.abilities]
+preset = "custom"
+
+[playable.abilities.command1]
+name = "Brew"
+abilities = [
+  { name = "Chamomile", from = "Sleep", mp = 6 },
+  { name = "Steeped Cure", from = "Cura", mp = 10 },
+  { name = "Second Pour", from = "Regen", mp = 8 },
+  { name = "Ginger Kick", from = "Might", mp = 6 },
+  { name = "Bitter Oolong", from = "Bio", mp = 10 },
+]
+
+[playable.abilities.command2]
+name = "Spice"
+abilities = [
+  { name = "Pepper Burst", from = "Fira", power = 30, mp = 8 },
+  { name = "Frost Garnish", from = "Blizzara", power = 30, mp = 8 },
+  { name = "Smoked Salt", from = "Blind", mp = 4 },
+  { name = "Hot Mustard", from = "Mustard Bomb", mp = 8 },
+  { name = "Chili Hex", from = "Bad Breath", mp = 14 },
+]
+
+# KESTREL ODDMUND -- a debt collector with a ledger of every grudge owed in Gaia. Polite. Punctual. Charges
+# interest on apologies. Id 63, the top of the band: owns command 100 and abilities 224-225.
+[[playable]]
+id = 63
+name = "Kestrel"
+borrow = "amarant"
+recruit = true
+custom_battle_model = true
+portrait = "art/kestrel.png"
+stats = { strength = 26, magic = 22 }
+
+[playable.abilities]
+preset = "custom"
+
+[playable.abilities.command1]
+name = "Collect"
+abilities = [
+  { name = "Late Fee", from = "Demi", mp = 6 },
+  { name = "Repossess", from = "Osmose", mp = 1 },
+  { name = "Garnish Wages", from = "Drain", mp = 8 },
+  { name = "Interest", from = "Thundara", power = 28, mp = 8 },
+  { name = "Final Notice", from = "Death", mp = 16 },
+]
+
+[playable.abilities.command2]
+name = "Audit"
+abilities = [
+  { name = "Write-Off", from = "Dispel", mp = 6 },
+  { name = "Frozen Assets", from = "Stop", mp = 10 },
+  { name = "Cooked Books", from = "Confuse", mp = 6 },
+  { name = "Margin Call", from = "Flare", mp = 20 },
+  { name = "Bottom Line", from = "Comet", mp = 14 },
+]
+
+# ============================================ the room ============================================
+
+# a chest per newcomer, along the back wall (press to open), plus the hat only Pell can wear
+[[chest]]
+pos = [-900, -150]
+item = ["Mythril Spear", 1]
+flag = "oddjobs_spear"
+
+[[chest]]
+pos = [-300, -150]
+item = ["Silver Fork", 1]
+flag = "oddjobs_fork"
+
+[[chest]]
+pos = [300, -150]
+item = ["CatClaws", 1]
+flag = "oddjobs_claws"
+
+[[chest]]
+pos = [900, -150]
+item = ["Feather Hat", 1]
+flag = "oddjobs_hat"
+
+[[flag]]
+name = "oddjobs_spear"
+index = 9640
+[[flag]]
+name = "oddjobs_fork"
+index = 9641
+[[flag]]
+name = "oddjobs_claws"
+index = 9642
+[[flag]]
+name = "oddjobs_hat"
+index = 9643
+
+[encounter]
+scene = 67                 # Evil Forest / Trail (the game's first, weakest battles)
+freq = 48
+battle_music = 0
+
+[music]
+song = 9
+
+[[savepoint]]
+zone = [[-220, -420], [220, -420], [220, -720], [-220, -720]]
