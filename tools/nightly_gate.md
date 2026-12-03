@@ -306,6 +306,12 @@ half the busiest worker's queue.
   on a test that takes 8.5 s alone; also red on 11-09, 11-10 and 11-15), `test_s166t2_roam_old_on_a0b_and_the_seam_fault`,
   `test_o4_drive_paced_policy_lands_in_its_band` (raw 78 against a band floor of 79) and
   `test_music_is_judged_on_the_sound_instances_through_each_legs_own_call_site[held]`.
+- **The 12-02 reds were load flakes, with no merge to blame.** 29 failed on `40f26d80` (the summon R5b merge) and
+  the gate did not re-run them (`rerun.skipped` over-cap, more than 20). Each was re-run alone, serially, on
+  `40f26d80` in the gate worktree: 29 of 29 passed (7 s to 353 s each). All are the paced co-op / harness family
+  (`test_coop_world_battle`, `_walk`, `_walk_t2(_b)`, `_wait`, `_follow`, `test_coop_field_swap_timing_bench`,
+  `test_harness`, one `test_harness_netsync`) that went red 14-15 deep the two nights before. R5b's merge
+  brought only `summons/view/` and `cli.py`'s summon-view verbs, and no failing test file imports `summons`.
 
 **On red — whose job is the fix?** The gate only detects; the responsibility rule is
 **first-reader triages**: the first session of the day that reads a red ledger must triage
