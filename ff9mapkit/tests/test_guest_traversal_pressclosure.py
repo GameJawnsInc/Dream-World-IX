@@ -1349,24 +1349,26 @@ SPLIT_PAIRS = {
     # the non-wait yields: RunScript stays until its target accepts (:154-186), WalkEx until the walk ends (:806)
     "control_runscript_poll": CTRL_GATE + ["RunScript(2, 250, 13)"] + CONFIRM_GATE + ["AddItem(236, 1)", "Lx:"],
     "control_walkex_poll": CTRL_GATE + ["WalkEx(250, 30, 100, 0, 200, 0)"] + CONFIRM_GATE + ["AddItem(236, 1)", "Lx:"],
-    # a code past the engine's enum (disasm decodes 0xFF 0x20 as 0x120; DoEventCode's default: return 1)
-    "control_op120_poll": CTRL_GATE + ["op_120()"] + CONFIRM_GATE + ["AddItem(236, 1)", "Lx:"],
+    # a code past the engine's enum (disasm decodes 0xFF 0x23 as 0x123; DoEventCode's default: return 1)
+    "control_op123_poll": CTRL_GATE + ["op_123()"] + CONFIRM_GATE + ["AddItem(236, 1)", "Lx:"],
 }
 
 #: YIELD_OPS as DERIVED from the engine (EventEngine.DoEventCode.cs split into its case blocks): every case whose block
 #: can return non-zero or stay() -- 0x00 0x12 0x14 0x18 0x1A 0x1F 0x20 0x21 0x23 0x24 0x2A 0x2B 0x41 0x44 0x4F
 #: 0x50 0x54 0x75 0x8C 0x8F 0x95 0x96 0x97 0xA0 0xA2 0xA5 0xAB 0xAC 0xAE 0xB2 0xB6 0xBC 0xBE 0xDC 0xE8 0xF5 0x117 (its
 #: 0x4C hit is a comment's ')': ATTACH returns 0) -- plus EBin's own Wait (jumpToCommand case 34 -> EBin.wait), every
-#: opcode with no case (default: return 1, :3387-3390 -- 0x0A 0x0C 0x0E 0x0F 0x11 0x13 0x15 0x17 0x19 0x6E and 0x11F, past
+#: opcode with no case (default: return 1, :3387-3390 -- 0x0A 0x0C 0x0E 0x0F 0x11 0x13 0x15 0x17 0x19 0x6E and 0x123, past
 #: the enum), and RunScriptAsync 0x10 (a self-call runs inline and its RET ends the run: Request -> Call,
 #: EventEngine.cs:340-372; EBin.jumpToCommand case 4). EVERY code past the enum (EBin.event_code_binary ends at
-#: REMOVE_STATUS 0x11E) is the default case too: disasm.read_code decodes 0xFF XX as 0x100 | XX for any XX, so a decoded
-#: op can be anything up to 0x1FF -- pressclosure.is_yield counts 0x11F..0x1FF whatever YIELD_OPS lists
+#: ELEMENT_AFFINITY 0x122 on Memoria v2026.11.09; it ended at REMOVE_STATUS 0x11E before, and the four codes that base
+#: added -- 0x11F 0x120 0x121 0x122 -- each have a case that returns 0, so none of them is here) is the default case
+#: too: disasm.read_code decodes 0xFF XX as 0x100 | XX for any XX, so a decoded op can be anything up to 0x1FF --
+#: pressclosure.is_yield counts 0x123..0x1FF whatever YIELD_OPS lists
 ENGINE_YIELD_OPS = frozenset({
     0x00, 0x12, 0x14, 0x18, 0x1A, 0x1F, 0x20, 0x21, 0x23, 0x24, 0x2A, 0x2B, 0x41, 0x44, 0x4F, 0x50, 0x54, 0x75, 0x8C, 0x8F,
     0x95, 0x96, 0x97, 0xA0, 0xA2, 0xA5, 0xAB, 0xAC, 0xAE, 0xB2, 0xB6, 0xBC, 0xBE, 0xDC, 0xE8, 0xF5, 0x117,
     0x22,
-    0x0A, 0x0C, 0x0E, 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19, 0x6E, 0x11F,
+    0x0A, 0x0C, 0x0E, 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19, 0x6E, 0x123,
     0x10})
 
 
@@ -1376,8 +1378,10 @@ def test_yield_ops_is_the_engines_derived_set():
     above (ENGINE_YIELD_OPS), not to make quietly."""
     assert P.YIELD_OPS == ENGINE_YIELD_OPS, sorted(hex(o) for o in P.YIELD_OPS ^ ENGINE_YIELD_OPS)
     from ff9mapkit.eb._optables import OP_ARG_COUNT
-    assert P.OP_PAST_ENUM == len(OP_ARG_COUNT) == 0x11F
-    assert {op for op in range(0x200) if P.is_yield(op)} == ENGINE_YIELD_OPS | set(range(0x11F, 0x200))
+    assert P.OP_PAST_ENUM == len(OP_ARG_COUNT) == 0x123
+    assert {op for op in range(0x200) if P.is_yield(op)} == ENGINE_YIELD_OPS | set(range(0x123, 0x200))
+    # the four opcodes Memoria v2026.11.09 added sit INSIDE the enum now, and every one of their cases returns 0
+    assert not any(P.is_yield(op) for op in (0x11F, 0x120, 0x121, 0x122))
 
 
 @pytest.mark.parametrize("how", sorted(SPLIT_PAIRS))
@@ -1610,7 +1614,7 @@ _ON_ONE_ARM = {
     (_ON_ONE_ARM["taken"], {}, False),
     (_ON_ONE_ARM["ended"], {}, False),
     (["op_1C(255)", "EnablePath(1, 0)"], {}, False),         # Main_Init ends itself first: the disable never runs
-    (["op_120()", "EnablePath(1, 0)"], {}, False),            # ... after a code past the enum (default: return 1)
+    (["op_123()", "EnablePath(1, 0)"], {}, False),            # ... after a code past the enum (default: return 1)
     # the re-enable in a function OTHER than entry 0's: activatable sweeps every function of the field
     (["EnablePath(1, 0)"], {(4, 7): ["EnablePath(1, 1)"]}, False),                             # the walker's own
     (["EnablePath(1, 0)"], {(2, 9): ["EnablePathTriangle(2, 1)", "EnablePathTriangle(3, 1)"]}, False),   # the player's

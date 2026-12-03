@@ -1,14 +1,15 @@
 """Auto-generated FF9 event-script opcode tables (snapshot of Memoria source).
 
 DO NOT EDIT BY HAND. Regenerate with:  python -m ff9mapkit.eb._regen_optables
-Source: Memoria  Assembly-CSharp/Global/Event/Engine/EventEngineUtils.cs (opArgCount, opArgSize)
-        and EventEngine.DoEventCode.cs (opcode names).
+Source: Memoria  Assembly-CSharp/Global/Event/Engine/EventEngineUtils.cs (opArgCount, opArgSize),
+        Assembly-CSharp/Global/EBin.cs (enum event_code_binary: the opcode numbering)
+        and EventEngine.DoEventCode.cs (opcode names; the custom opcodes' operands).
 
   OP_ARG_COUNT[op]  : number of operands. Negative => variable (count read from the stream).
   OP_ARG_SIZE[op]   : per-operand byte width (None where unused / variable).
   OP_NAMES[op]      : human-readable mnemonic (cosmetic; missing entries fall back to op_XX).
 """
-# generated-from: Memoria@unknown by eb/_regen_optables.py
+# generated-from: Memoria@c716e1faaeee by eb/_regen_optables.py
 
 OP_ARG_COUNT = [
     0, 1, 1, 1, 0, 1, -1, 2, 2, 2, 0, -1, 0, -1, 0, 0, 3, 0, 3, 0,
@@ -25,7 +26,7 @@ OP_ARG_COUNT = [
     0, 1, 2, 1, 0, 0, 4, 1, 5, 1, 2, 2, 3, 0, 0, 0, 6, 3, 0, 1,
     0, 2, 2, 2, 2, 0, 1, 1, 3, 3, 1, 1, 2, 2, 5, 0, 2, 2, 2, 2,
     2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 3, 2, 2, 3, 3, 6,
-    3, 3, 1, 1, 5, 6, 3,
+    3, 3, 1, 1, 5, 6, 3, 6, 6, 6, 4,
 ]
 
 OP_ARG_SIZE = [
@@ -316,6 +317,10 @@ OP_ARG_SIZE = [
     [3, 3, 3, 3, 3],
     [3, 3, 3, 3, 3, 3],
     [3, 3, 3],
+    [3, 3, 3, 3, 3, 3],
+    [3, 3, 3, 3, 3, 3],
+    [3, 3, 3, 3, 3, 3],
+    [3, 3, 3, 3],
 ]
 
 OP_NAMES = {
@@ -572,4 +577,8 @@ OP_NAMES = {
     0x11C: 'SetTilePositionTimed',
     0x11D: 'AddBattleStatus',
     0x11E: 'RemoveBattleStatus',
+    0x11F: 'SetDefaultFieldLight',
+    0x120: 'SetWalkpathLight',
+    0x121: 'SetModelLight',
+    0x122: 'ChangeElementalAffinity',
 }

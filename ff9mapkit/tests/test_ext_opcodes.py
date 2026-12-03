@@ -1,10 +1,12 @@
-"""The Memoria custom extended opcodes (0x112-0x11E, the 0xFF page).
+"""The Memoria custom extended opcodes (0x112 onward, the 0xFF page).
 
 The engine reads every operand of these with getv3() (3-byte immediates,
 expression-flagged like any arg) and they never appear in the static
-opArgCount/opArgSize tables — the regen script's CUSTOM_EXTENDED block owns
-their shapes, transcribed from the DoEventCode case bodies. This battery pins
-encode->decode round trips so lint/disasm treat them as first-class.
+opArgCount/opArgSize tables — the regen script derives their shapes from the
+opcode enum and the DoEventCode case bodies (tests/test_regen_optables.py).
+This battery pins encode->decode round trips for the 13 of the old engine
+base so lint/disasm treat them as first-class; the four Memoria v2026.11.09
+added (0x11F-0x122) are in tests/test_eb_memoria_2026_11.py.
 """
 from __future__ import annotations
 

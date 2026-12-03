@@ -1164,9 +1164,12 @@ FILTERED_KEY_OPS = frozenset({0x4F, 0x59})
 YIELD_OPS = frozenset({0x00, 0x10, 0x12, 0x14, 0x18, 0x1A, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x2A, 0x2B, 0x41, 0x44,
                        0x4F, 0x50, 0x54, 0x75, 0x8C, 0x8F, 0x95, 0x96, 0x97, 0xA0, 0xA2, 0xA5, 0xAB, 0xAC, 0xAE, 0xB2,
                        0xB6, 0xBC, 0xBE, 0xDC, 0xE8, 0xF5, 0x117,
-                       0x0A, 0x0C, 0x0E, 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19, 0x6E, 0x11F})
-#: the first code past the engine's opcode enum (EBin.event_code_binary ends at REMOVE_STATUS 0x11E): OP_ARG_COUNT's
-#: length, 0x11F. disasm.read_code decodes ``0xFF XX`` as ``0x100 | XX`` for ANY XX, so a decoded op can be anything up to
+                       0x0A, 0x0C, 0x0E, 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19, 0x6E, 0x123})
+#: the first code past the engine's opcode enum: OP_ARG_COUNT's length. On Memoria v2026.11.09 the enum
+#: (EBin.event_code_binary) ends at ELEMENT_AFFINITY 0x122, so this is 0x123 -- it was 0x11F while the enum ended at
+#: REMOVE_STATUS 0x11E; the four opcodes that base added (0x11F-0x122: the three field-light setters and
+#: ChangeElementalAffinity) each have a case that returns 0, so they do NOT yield. disasm.read_code decodes
+#: ``0xFF XX`` as ``0x100 | XX`` for ANY XX, so a decoded op can be anything up to
 #: 0x1FF -- and none of those codes has a DoEventCode case (default: return 1, EventEngine.DoEventCode.cs:3387-3390)
 OP_PAST_ENUM = len(OP_ARG_COUNT)
 #: what disasm.read_code makes of STACKED prefixes ``0xFF 0xFF XX``: the engine loops over them (DoEventCode.cs:35-42,

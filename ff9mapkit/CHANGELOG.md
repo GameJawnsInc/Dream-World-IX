@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the script tools read Memoria v2026.11.09's new opcodes and functions
+- `disasm`, `eb-src` / `eb-asm`, `lint-eb` and the battle-AI view now know the four script opcodes that release
+  added: `SetDefaultFieldLight` (`0x11F`), `SetWalkpathLight` (`0x120`), `SetModelLight` (`0x121`) and
+  `ChangeElementalAffinity` (`0x122`). Before, a script using one decoded as a no-operand opcode followed by
+  garbage. Each operand is a 3-byte value or an expression; a negative one (`SetModelLight`'s -1 for "every
+  model") prints unsigned (`16777215`) and assembles back to the same bytes.
+- Three expression functions have names: `B_CATEGORY_KILL_COUNT`, `B_MODEL_KILL_COUNT` and
+  `B_ABILITY_USE_COUNT` (one argument each). `flex(23,1)` .. `flex(25,1)` still assemble.
+- The opcode-table generator derives Memoria's own opcodes from the engine's opcode enum and case bodies, so a
+  new one is picked up by re-running it, and it stops on a shape it cannot read.
+- Checked offline only: scripts written with the new opcodes and functions round-trip byte for byte, and the
+  install's own scripts still do. No script using these has been run in the game.
+
 ### Added — `summon-view`: the props' look (the game's textures, colours, blends and fades, and the fold)
 - The cast's props are now **textured** by default: each face wears the texture page, uv and colour the game
   drew it with most often, decoded from the capture's own VRAM, and Blender add-on **0.9.36**'s *Import Cast*
