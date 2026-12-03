@@ -42,10 +42,20 @@ the shared clone's in-flight edit count first: a build deploys other sessions' e
 **NEVER build `Memoria.sln` bare.** Its solution-level deploy (`Memoria.Launcher`, `Memoria.Patcher`) copies the
 WHOLE `Output` tree over the live install — `StreamingAssets`, `FF9_Data`, both arches' DLLs, the launcher, the
 plugins — and `CI=true` is the only off switch. For a whole-solution build use
-`studies/memoria-rebase/full_build.py` (it passes the switch and fingerprints the install before and after).
+`studies/memoria-rebase/full_build.py [--clone <dir>]` (it passes the switch and fingerprints the install before
+and after).
+
+**`Output` holds two runtimes' files under the same names.** The self-contained patcher builds into `Output` too,
+and its build copies the .NET runtime's own `System.Core.dll` and `System.Runtime.Serialization.dll` over the
+engine's references. The second is on the deploy list for the game's Managed folder, and Mono cannot load it.
+`full_build.py` ends with the engine project alone, which copies the references back, and
+`deploy_memoria_full.py` refuses a Managed-bound DLL built for modern .NET. Never ship the `Memoria.Patcher.exe`
+a solution build packs without that check.
 
 **Moving an install onto a new base** is `py tools/deploy_memoria_full.py plan|apply|restore`: upstream's full
 deploy list read from the clone, backed up with a manifest, all or nothing, reversible. `plan` is read-only.
+Moving a CLONE that carries the stack as uncommitted changes is `studies/memoria-rebase/move_clone.py
+check|backup|move|verify|restore`. How the 2026-12-02 move ran, and its backup sets: `studies/memoria-rebase/PLAN.md`.
 
 The toolchain this base needs: the .NET 10 SDK, MSVC v143, the .NET Framework 4.8 targeting pack + SDK, and Build
 Tools' own ".NET SDK" component (the MSBuild SDK resolver). New `.cs` files must be added to the csproj
@@ -85,6 +95,11 @@ Method + findings: memory `project-ff9-fork-verification-harness`.
   `backup_memoria_dll.py` / `build_memoria.py` printed for YOUR pre-build snapshot — it is
   REQUIRED (a bare run prints usage + the newest backups and exits 2; the old no-arg default
   chased the long-gone `baseline` set). Run from the MAIN repo (`backups/` lives there).
+- It **refuses a backup of the other engine generation** (`--across-generations` overrides): `backups/` holds
+  years of DLL sets from before the move to Memoria v2026.11.09, and one of those over the moved install is an old
+  engine on new tables, scripts and plugins. Back across the base move is the FULL restore,
+  `py tools/deploy_memoria_full.py restore <install-move set>`. `tools/build_saxaudio.py` is retired on the new
+  base for the same reason (its plugin is older than the base's own).
 - The restore is **ALL-OR-NOTHING**: every destination is probed before the first copy, so a
   running FF9 (which memory-maps only the arch it runs) can no longer produce a half-restored
   mixed-version engine — it refuses and says to close the game.

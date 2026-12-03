@@ -1,11 +1,12 @@
 # Rebasing the engine patch stack onto Memoria v2026.11.09
 
-**Status:** the stack is re-cut, one commit per patch, onto the new base in a SEPARATE clone, and the WHOLE solution builds
-there with zero errors, native projects included, no shim. **It RUNS on a separate game copy**: the core harness suite passes 15 of
-15 there, eleven deployed forks behave exactly as on the current engine, and the world map loads, walks and hands
-back to a field the same way, and two copies of it pair in co-op and pass five co-op benches (dialogue, talk, battle and
-diorama, session edges, world follow). No human has played it. **The pin has NOT moved**: `memoria-patches/`, `BASE_COMMIT`, the shared clone
-`C:\gd\FFIX\Memoria` and the game install are all untouched.
+**Status: the pin has MOVED (2026-12-02).** `memoria-patches/`, `BASE_COMMIT`, the shared clone `C:\gd\FFIX\Memoria`
+and the live game install are all on Memoria v2026.11.09 (`c716e1fa`) with the re-cut stack on it, and
+`tools/build_memoria.py` is the everyday engine build again. All 15 scenarios of the core harness suite have passed
+on the live install, though not in one run (see "The move, as it ran"). **No human has played it, and the two-PC
+co-op proofs are still owed.** What ran, the backup sets and the way back are in that section. The sections
+before it are the record of how the re-cut was made and proven BEFORE the move, on a separate clone and a
+separate game copy; where they say the pin has not moved, they speak from before 2026-12-02.
 
 ## Why
 
@@ -62,9 +63,13 @@ later patches conflict with the fix.
 - `emit_check.py` proves the result survives as patch files.
 - `csv_census.py <old> <new>` lists what changed in every stock data table; `table_oracle.py <old> <new> <dir>` reads
   both sets through the kit's readers and requires the same facts (`--break` proves it can fail).
-- `full_build.py` builds the whole solution with the deploy switched off and proves the install did not move (see
-  "Building on this base"). `build_shim.py` is the older C#-only route (it drops the two native project references);
-  `errs.py` counts build errors.
+- `full_build.py [--clone <dir>]` builds the whole solution with the deploy switched off and proves the install did
+  not move (see "Building on this base"); it ends with the engine project alone, so `Output` is fit to deploy (see
+  "What the move found", 1). `build_shim.py` is the older C#-only route (it drops the two native project
+  references); `errs.py` counts build errors.
+- `move_clone.py check|backup|move|verify|restore` moves a clone that carries the stack as uncommitted changes from
+  one base to the other and back: the old working tree kept whole first, the old build output parked, the result
+  proven against `rebased` by tree hash and by bytes.
 
 - `engine_root.py ensure|verify|boot|play|teardown` is the game copy that owns its engine (see "Running it");
   `play` passes a scenario or `--suite` through to `tools/play.py` on that copy, `duo` does the same for
@@ -240,7 +245,7 @@ Done on it, by `land_patches.py <kit-root>`:
   `Launcher/ZstdSharp.dll`. Neither is read by the engine; both belong to the launcher. Not checked: whether
   upstream's own release has them.
 
-## The move, step by step (the owner's call; nothing below has been run on the live install)
+## The move, step by step (the plan as written before it ran; "The move, as it ran" is what happened)
 
 Every other session shares the clone and the install, so pick a moment when none is building or playing.
 
@@ -293,11 +298,99 @@ state.
   results plugin and an ABSOLUTE `--gate-results=` path, `rerun_alone` with a budget large enough for every
   failure (the gate's 30 minutes covered 12 of 15), put the worktree back, release the lock).
 
+## The move, as it ran (2026-12-02)
+
+One session, no other dwix session working, no game or build running. The order differed from the plan in one
+way: master was merged LAST, after the engine was proven on the live install, so master never claimed a pin the
+machine did not have. The tools resolve `backups/` to the main repo from any worktree, which is what allowed it.
+
+| Step | What ran | Result |
+|---|---|---|
+| The red nightly first | the 29 failures of the 2026-12-02 nightly, each alone on master, by the gate's own `rerun_alone` | 29 of 29 pass alone: load, no culprit |
+| Dry run of the patches | the landing branch merged into a worktree branch; `land_patches.py --verify-only` there | tree EXACT; 124 of 124 files byte-equal |
+| Rehearsal | `move_clone.py` backup, move, verify, restore on a throwaway clone in the shared clone's state | exact both ways; one changed byte turns verify red |
+| Shared clone | `move_clone.py backup`, then `move` | HEAD `c716e1fa`; 125 of 125 patches; tree `7c869a79121e` EXACT; 124 of 124 byte-equal |
+| Build | `full_build.py --clone C:/gd/FFIX/Memoria` | 0 errors; 16,661 install files unchanged; the clone still the base + the stack |
+| Install | `deploy_memoria_full.py apply` with `--i-mean-the-live-install` and the two `--allow-missing` | 10 new + 47 changed copied and verified; 1,370 already identical |
+| Everyday build | `py tools/build_memoria.py` | built, 12 files deployed, 6 of 6 hashes verified |
+| Boot | `play.py --smoke`, then the core suite, on the LIVE install | smoke 2 of 2; the suite: see below |
+| Kit tests | the tests that read the clone, the engine tools, and the install's data tables | see "What the move found", 3 and 4 |
+
+**The backup sets, all under `C:\gd\Dream-World-IX\backups\`:**
+
+- `memoria-clone-oldstack-20261202-224214`: the shared clone's old working tree (a `git diff --binary`, a raw copy
+  of all 128 stack files, a manifest) and its old build output.
+- `install-move-20261202-231040`: every install file the move replaced, with a manifest.
+- `memoria-move-20261202`: the build logs, the triage logs, the harness reports and both engine logs of the runs
+  below.
+
+**The way back, in this order:** `py tools/deploy_memoria_full.py restore
+"C:\gd\Dream-World-IX\backups\install-move-20261202-231040"` (the install), then `py
+studies/memoria-rebase/move_clone.py restore
+C:/gd/Dream-World-IX/backups/memoria-clone-oldstack-20261202-224214` (the clone, exact by tree hash), then revert
+the merge on master. The engine DLL sets under `backups/` taken before the move are old-base DLLs: the restore
+tools refuse them on the moved install (found 2 below).
+
+**The core suite on the live install.** One run of the suite: 12 scenarios pass, `flee_check` fails, and the last
+two never ran, because the fight ended in a defeat and the runner cannot leave the Game Over screen. The two that
+never ran pass alone (`cutscene_check` 4 of 4, `gateway_check` 3 of 3). `flee_check` passes 3 of 4 repeats.
+Both engine logs of the suite run hold no exception.
+
+**The flee failure is the scenario's own odds, not the engine.** Scene 67 is a level-5 Goblin against a level-1
+Zidane alone. The escape roll is `200 / enemy level * player level / 16` = 2 percent, once per unbroken second of
+holding, and not while the enemy acts; Zidane dies after about 49 seconds. That is roughly four defeats in ten
+runs before a roll lands, on either engine (the code is the same on both bases, and the engine showed the hold
+registered throughout). Five runs on the live install: three escapes, two defeats. The scenario's own message
+says a red is "a gate, not luck"; that holds only when the party survives its three windows. Worth fixing in the
+scenario (a party that survives), and in the runner (a way out of Game Over), as harness work.
+
+### What the move found
+
+1. **`Output` is shared with the self-contained patcher, and its build overwrites engine files there.** A clean
+   solution build left a 16 KB .NET 8 stub where the engine's 970 KB `System.Runtime.Serialization.dll` had been
+   (and the same for `System.Core.dll`): `Memoria.Patcher` is self-contained and builds into `Output`, so the .NET
+   runtime's own `System.*.dll` land on the engine's references of the same names. Upstream's deploy list sends
+   `System.Runtime.Serialization.dll` to the game's Managed folder (the engine project keeps it "for
+   Newtonsoft.Json"), and the game's Mono cannot load a modern-.NET file. The spike clone never showed it because
+   an engine-only build had run there after the solution build; the comparison of the two `Output` trees did.
+   Now: `deploy_memoria_full.py` refuses a Managed-bound DLL built for modern .NET, and `full_build.py` ends by
+   building the engine project alone, which copies the references back, and exits 5 if a stub is still on the
+   deploy list. **The `Memoria.Patcher.exe` such a build packs carries the stub: never ship that file.** Not
+   checked: whether upstream's own release does.
+2. **Old-generation backups became a hazard.** `backups/` holds years of engine DLL sets built on the old base,
+   and one of them over the moved install is an old engine on new tables, scripts and plugins.
+   `restore_memoria_dll.py` and `memoria_upstream_check.py restore` now refuse a backup of the other generation
+   (`--across-generations` overrides), and `build_saxaudio.py` refuses to install or restore on a v2026.11.09
+   install, whose own SaXAudio is three audio fixes newer than that tool's pinned commit (`--older-plugin`
+   overrides). The leak fix that tool existed for is in the new base.
+3. **Kit tests read the shared clone's source, and they pass on the new base.** Seven test files open files
+   under `C:\gd\FFIX\Memoria` directly; the full-suite run on the landing branch had read the OLD clone. Run after
+   the clone moved: 128 passed, none skipped. `test_the_shared_clone_cannot_deploy_by_itself` runs now (it
+   skipped until the clone moved) and passes.
+4. **Two kit tests read the install's data tables the old way; the kit itself was right.** Twenty test files
+   over the table readers: 743 passed before the install moved, 741 after. Both failures were the tests' own
+   decoding (an `Items.csv` read without its table name, so the new legend's cell-less `UseCondition` shifted
+   every character column; an element cell compared with the mask `4` where the new file writes `Thunder(2)`).
+   The kit's emitted rows were checked cell by cell and are correct in the new shape. Both tests read either
+   shape now. A wider batch of 26 content-building test files then passed 1,183 with no failure.
+5. **The old shared clone was exactly the recorded stack.** All 128 files equal `dwix-stack`: 124 byte for byte,
+   three by line endings only, one by a UTF-8 BOM. Nothing in flight was lost.
+6. **`ZstdSharp.dll` is a dead entry in upstream's list.** No binary the build produces names it (the launcher's
+   SharpCompress 0.48.1 does not reference it). `Memoria.SteamFix.exe` still builds to `Launcher/net48/`; the
+   install keeps the one it had.
+7. **The live install runs with co-op enabled as host** (the owner's `Memoria.ini`), so the suite also exercised
+   the leader guard and the transition intents there; the game copies had that section parked.
+
 Still to do, in order:
 
-1. The move above (the owner's call).
-2. After the move: teach the kit the new opcodes and expression functions; examine the release notes' other
-   format changes (gap 8).
+1. ~~The move~~ done 2026-12-02.
+2. A human launch, and the two-PC co-op proofs: nobody has played this engine, and no bench stands in for a second
+   machine and a real network. Upstream's own changes (sound, pacing, menus, summons, movies) are what no bench
+   looked at.
+3. Teach the kit the new opcodes and expression functions; examine the release notes' other format changes
+   (gap 8).
+4. A new engine bundle and a release (confirm-first, separate): the published bundle is still the old base's, and
+   a bundle cut from this install only fits a Memoria v2026.11.09 game.
 
 ## Known gaps
 
@@ -312,7 +405,8 @@ Still to do, in order:
 5. **New hardcoded field gates are unwrapped**: Cleyra 1060 (four sites), `MainMenuUI` 2207, and two helpers that hide a
    field-id check (`IsBlankInField3009`, `IsActuallyTalkable`).
 6. ~~Toolchain~~ installed; see "Building on this base". The launcher tests upstream's workflow runs were NOT run.
-7. **`tools/build_memoria.py` assumes the old deploy.** Upstream moved the deploy out of the three projects it guards and
+7. ~~`tools/build_memoria.py` assumes the old deploy~~ rewritten on the landing branch and run for real on the live
+   install at the move (see "The landing branch"). What it replaced: upstream moved the deploy out of the three projects it guards and
    into two solution-level targets that copy far more (the whole `Output` tree), so the backup gate, the no-deploy
    tripwire and the post-deploy hash check need a redesign around `CI=true`. `s45`'s deploy gate goes too.
    `full_build.py` is the working model for the no-deploy half.
@@ -341,6 +435,11 @@ Still to do, in order:
      the custom-texture cache and hot reload).
 9. **The Steam fix tool builds to `Output/Launcher/net48/`**, but the deploy list expects it in `Output/Launcher/`. Not
    checked: whether upstream's own release build has the same gap, or packs it another way.
+10. **`Output` holds two runtimes' files under the same names** (found at the move; "What the move found", 1). The
+    guards cover our own deploy and our own full build. A bare upstream build, and the patcher it packs, are not
+    covered: anything cut from `Output` for other people needs the same check first.
+11. **The published engine bundle is still the old base's.** A bundle or installer cut from this install fits only
+    a game on Memoria v2026.11.09, and `ENGINE.md` already tells users to install that release first.
 
 ## Next, in order
 
@@ -352,9 +451,9 @@ Still to do, in order:
    OUR rebased engine, and its mods were built for the old one).
 4. ~~The core suite, a fork A/B, a world-map A/B, the co-op pairing smoke and five co-op benches there~~ done, all
    equal to the current engine bar one height that is upstream's own change; the story-trace null pair matches row
-   for row. Still owed before the pin moves: owner playtests and the two-PC proofs (a real second
-   machine and a real network, which no bench here stands in for). The kit's write side is checked against the
+   for row. Still owed (the pin moved without them, on the owner's call): owner playtests and the two-PC proofs (a
+   real second machine and a real network, which no bench here stands in for). The kit's write side is checked against the
    engine's own parsers (gap 8).
-5. Land in one change. The kit-side half is started on `claude/memoria-rebase-landing` (see "The landing branch").
-   The rest: regenerate `memoria-patches/` from `rebased`, bump `BASE_COMMIT`, retire `s91`, name the port
-   commit as a numbered patch, rework the build wrapper, move the shared clone and the install, cut a release.
+5. ~~Land in one change~~ done 2026-12-02 ("The move, as it ran"): `memoria-patches/` regenerated, `BASE_COMMIT`
+   bumped, `s91` retired, the port commit numbered, the build wrapper reworked, the shared clone and the install
+   moved. Not done, and a separate confirm-first step: cutting a release.
