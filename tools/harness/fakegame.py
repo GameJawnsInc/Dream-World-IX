@@ -3238,6 +3238,17 @@ class FakeGame:
         #: (TutorialUI.cs:116-125). A fight that waited for a command there would wait out its whole timeout.
         self.tutorial_scenes: set = set()
         self._tutorial = False
+        #: The GAME OVER screen (GameOverUI.cs; measured in-game 2026-12-03, scenarios/gameover_reach.py): ui_state
+        #: "GameOver" with the lost battle still published (active, result 6). The screen handles ONE key: Confirm
+        #: fades its panel and replaces the scene with Title, ``gameover_frames`` later (1.6 s measured). Cancel is
+        #: not handled and the soft-reset chord is not answered (the state is not in ``soft_reset_ui``). A recovery
+        #: ladder that had only those two sat on this screen for 65 s and poisoned the rest of a suite.
+        self.gameover_frames = 48
+        self._gameover_until: int | None = None
+        #: Where a lost fight ends. The engine sends a defeat outside a NoGameOver scene to the Game Over screen.
+        #: False keeps this stand-in's older end (``end_battle(3)`` lands in FieldHUD at once), which the battle-end
+        #: tests are written against; True is the game's own behaviour, for anything that must climb back out.
+        self.defeat_game_over = False
         #: H9 (research/o3_design.md 3), each None by default -- today's fake exactly. A SCRIPTED end, King Leo's
         #: latch (BSC_TH_E002 e1 t1 [587] ``cur.hp <= 10000``, latched at [601]): ``{"unit": name, "hp_raw_le": n,
         #: "result": r, "after_frames": k}`` -- the first time that unit's ``hp_raw`` is at or below ``n`` after a
@@ -3799,6 +3810,7 @@ class FakeGame:
                 self._step_follow_pair()    # [ff9mapkit netsync s144 bench] the followed client's same-field kick (opt-in)
                 self._step_scene()
                 self._step_machine("agent_last")
+                self._step_game_over()
                 self._step_battle()
                 self._step_netsync_battle()  # [ff9mapkit netsync B4/B5] the own battle's pump, the diorama's EndTick
                 self._step_selftest_proof()  # [ff9mapkit netsync R3] the selftest overlay + the proof block's R3 lines
@@ -5366,6 +5378,12 @@ class FakeGame:
                 self._close_battle_cursor()
 
     def _menu_step(self, button: str) -> None:
+        if self.ui_state == "GameOver":
+            # GameOverUI's only handler is OnKeyConfirm: one fade, then Title. Every other key is dropped, Cancel
+            # included, and a second Confirm inside the fade starts nothing new.
+            if button in ("confirm", "ok") and self._gameover_until is None:
+                self._gameover_until = self.frame + max(1, int(self.gameover_frames))
+            return
         if self._gm_button(button):
             return      # [ff9mapkit netsync s168] the guest menu's press (the gate seam) and the keys inside a menu its door opened
         if AGENT_CONTROL.get(str(button).lower()) == "menu" and self._menu_key_press():
@@ -5928,9 +5946,45 @@ class FakeGame:
         elif not [u for u in self.battle_units if u["player"] and u["alive"]]:
             self.end_battle(3)
 
+    def game_over(self) -> None:
+        """Put the stand-in on the Game Over screen, as a lost fight leaves the game: the battle's scene stays
+        loaded and published, nothing in it steps any more, and only Confirm leaves (see ``gameover_frames``)."""
+        self._close_battle_cursor()
+        self.commands_enabled = False
+        self.control = False
+        self.battle_result = 6
+        self.ui_state = "GameOver"
+        self._gameover_until = None
+        self._event("game_over")
+
+    def _step_game_over(self) -> None:
+        """The Confirm's fade running out: GameOverUI.Hide replaces the scene with Title, and the lost battle goes
+        with it."""
+        if self._gameover_until is None or self.frame < self._gameover_until:
+            return
+        self._gameover_until = None
+        self.battle_active = False
+        self.commands_enabled = False
+        self._tutorial = False
+        self._bexit = self._script_end = None
+        self.battle_pending = []
+        self.ui_state = "Title"
+        self.field_id = -1
+        self.control = False
+        self.texts = []
+        self.raw_texts = []
+        self.choice = None
+        self._beats, self._beat_phase = [], None
+        self.menu = {"selected": None, "hovered": None, "label": None, "group": None}
+        self.menu_entries = []
+        self.player = [0.0, 0.0, 0.0]
+        self._event("game_over_left")
+
     def _step_battle(self) -> None:
         """One frame of battle: gauges fill, the HUD asks somebody, enemies act, escapes roll. While a `battle_exit`
         end runs, only its phases do (:meth:`_step_battle_exit`); a `battle_script_end` that is due ends the battle."""
+        if self.ui_state == "GameOver":
+            return                                  # the lost fight's scene is still up, and nothing in it steps
         if self._bexit is not None:
             self._step_battle_exit()
             return
@@ -6042,6 +6096,9 @@ class FakeGame:
             return
         self.battle_result = result
         self.battle_bonus = {"exp": exp, "gil": gil, "ap": 3, "items": 1}
+        if result == 3 and self.defeat_game_over and not self.scene_no_gameover:
+            self.game_over()                        # the engine's own end for a lost fight (opt-in: see the field)
+            return
         if self._wt["from_world"] is not None and self.battle_active:
             self._world_battle_end()                # [ff9mapkit netsync s144] prevMode 3: back to the world map
             return

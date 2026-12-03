@@ -31,7 +31,8 @@ move onto the moved install: those are old-base DLLs, and the restore tools refu
 - Bash heredocs collapse backslashes; write Windows paths with the Write tool.
 - Repeat a side of an A/B before believing a difference. At the move the core suite's `flee_check` failed once
   on the live install: its roll is 2 percent a second against a party that dies in about 49 seconds, and it
-  passed three of four repeats.
+  passed three of four repeats. The scenario now slows the fight while it holds, and the runner can leave the
+  Game Over screen that a lost fight ends on (`PLAN.md`, "The move, as it ran").
 - The VS Installer needs the owner's UAC click and fails with 8006 while idle MSBuild workers live.
 - Never `play.py --instance` at an engine root; never `git stash`; always `--id` to `deploy_field.py`.
 - NEVER open a PR to upstream `Albeoris/Memoria`.

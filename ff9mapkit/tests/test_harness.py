@@ -1945,6 +1945,97 @@ def test_the_soft_reset_alone_cannot_escape_a_menu(game):
         assert fake.soft_resets == 0
 
 
+def test_the_ladder_leaves_the_game_over_screen(game):
+    """MEASURED IN-GAME (scenarios/gameover_reach.py, 2026-12-03): the Game Over screen answers Confirm and nothing
+    else. A core suite run lost a fight on 2026-12-02 and the ladder, which had only Cancel and the soft reset, sat
+    there for 65 s and poisoned the two scenarios after it.
+
+    Break it by removing the `leave the Game Over screen` rung from restore_baseline: both rungs below it time out
+    and the ladder fails.
+    """
+    fake = FakeGame(game)
+    fake.defeat_game_over = True                       # the engine's own end for a lost fight
+    with session(game, fake) as g:
+        boot(g)
+        g.warp(30810)
+        g.start_battle(105)
+        fake.end_battle(result=3)
+        st = published(g, lambda s: s.ui_state == "GameOver")
+        assert st.in_battle and st.battle_result == 6, "the lost fight is still published under the screen"
+        t0 = time.monotonic()
+        ok, why = g.restore_baseline()
+        took = time.monotonic() - t0
+        assert ok, f"the ladder could not leave the Game Over screen: {why}"
+        assert why == "restored by: leave the Game Over screen"
+        assert took < 20, f"{took:.0f}s: the rungs that cannot leave it must not be waited out first"
+        assert not g.state.in_battle and g.state.ui_state == "Title"
+
+
+def test_only_confirm_leaves_game_over_on_the_stand_in(game):
+    """The stand-in must be no more forgiving than the engine, or it certifies a ladder that cannot climb: Cancel
+    is not handled on that screen and the soft-reset chord is not answered. Break it by deleting the fake's
+    GameOver branch in _menu_step (Cancel then falls through to the other screens' handlers)."""
+    fake = FakeGame(game)
+    with session(game, fake) as g:
+        boot(g)
+        fake.game_over()
+        published(g, lambda s: s.ui_state == "GameOver")
+        for _ in range(3):
+            g.press("cancel", 4)
+            g.wait_frames(6)
+        assert g.state.ui_state == "GameOver"
+        with pytest.raises(HarnessError):
+            g.soft_reset(timeout=2.0)
+        assert fake.soft_resets == 0 and g.state.ui_state == "GameOver"
+        assert g.leave_game_over().ui_state == "Title"
+        ok, why = g.at_baseline()
+        assert ok, why
+
+
+def test_leave_game_over_presses_nothing_off_that_screen_and_never_twice_into_the_title(game):
+    """The title answers Confirm too (it starts whatever its cursor is on), so the rung may press only against a
+    fresh GameOver read: nothing at the title or on a field, and ONE press when the first is taken. Break it by
+    dropping the ui_state test at the top of leave_game_over, or by pressing again without re-reading the state."""
+    fake = FakeGame(game)
+    with session(game, fake) as g:
+        pressed, real = [], g.press
+        g.press = lambda *a, **k: (pressed.append(a), real(*a, **k))[1]
+        assert g.leave_game_over().ui_state == "Title" and pressed == []        # a launch: already at the title
+        boot(g)
+        assert g.leave_game_over().ui_state == "FieldHUD" and pressed == []     # on a field
+        fake.game_over()
+        published(g, lambda s: s.ui_state == "GameOver")
+        g.leave_game_over()
+        assert pressed == [("confirm", 4)] and g.state.ui_state == "Title"
+
+
+def test_a_confirm_the_screen_does_not_take_is_sent_again_and_a_dead_screen_raises(game):
+    """The screen fades in before it takes a key, which is what the re-send is for. A screen that never answers
+    ends in a HarnessError naming the screen, so the ladder records the cause and moves on."""
+    fake = FakeGame(game)
+    with session(game, fake) as g:
+        boot(g)
+        fake.game_over()
+        published(g, lambda s: s.ui_state == "GameOver")
+        real, dropped = fake._menu_step, []
+
+        def deaf_once(button):
+            if fake.ui_state == "GameOver" and button == "confirm" and not dropped:
+                dropped.append(button)                  # the fade-in: this one is not taken
+                return
+            real(button)
+
+        fake._menu_step = deaf_once
+        assert g.leave_game_over(wait=1.5).ui_state == "Title" and dropped == ["confirm"]
+        boot(g)
+        fake.game_over()
+        published(g, lambda s: s.ui_state == "GameOver")
+        fake._menu_step = lambda button: None           # a screen that takes nothing at all
+        with pytest.raises(HarnessError, match="Game Over screen did not leave"):
+            g.leave_game_over(attempts=2, wait=1.0)
+        assert g.state.ui_state == "GameOver"
+
+
 def test_a_dead_game_poisons_the_rest_and_still_writes_the_report(game):
     """begin_scenario does a BLOCKING send, and out of the guard it took the whole run with it.
 

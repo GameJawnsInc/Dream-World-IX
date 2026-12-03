@@ -122,6 +122,7 @@ the rung worked**:
 | Rung | What it does |
 |---|---|
 | `reset` | releases every held button, clears the watch list, restores timescale, turns encounters back on |
+| `leave_game_over` | on the Game Over screen only: one Confirm, the only key that screen answers; anywhere else it presses nothing |
 | `close_ui` | presses Cancel until the game is on a field, the world map, or the title |
 | soft reset | FF9's own L1+L2+R1+R2+Start+Select — closes every dialog, disables all button groups and the battle menu, un-pauses, normalises `btl_seq`, and replaces the scene with Title |
 
@@ -137,6 +138,14 @@ Reading the code gave two answers, so it was measured instead
 scenario is most likely to end and `warp` also refuses outside `FieldHUD`, so without the `close_ui`
 rung the ladder would have poisoned every scenario after one that left a menu open. That scenario is
 now in the suite and asserts the measurement, so an engine change reports itself.
+
+**Why the Game Over screen has a rung of its own.** A fight lost outside a NoGameOver scene ends on
+`GameOverUI`, whose single handler is `OnKeyConfirm`. Cancel is not handled there and the soft reset
+is not answered, so both rungs below could only time out on it: a suite run that lost a fight sat
+there for 65 seconds and poisoned the two scenarios after it. Measured the same way
+(`scenarios/gameover_reach.py`, in the suite): **Cancel NO, soft reset NO, Confirm YES.** The rung
+presses only against a fresh `GameOver` read, never on a timer, because the title answers Confirm
+too.
 
 Two more things worth knowing:
 
@@ -312,6 +321,12 @@ Fleeing is a **dice roll**, not a duration: `200 / avgEnemyLevel * avgPlayerLeve
 unbroken second of holding, integer division throughout. `flee()` returning False is usually
 variance. It raises - rather than returning False - if the engine never saw the hold at all, because
 that is a different fault entirely.
+
+The roll's second is a **real** second and the fight runs on game time, so a scenario that must see
+the roll land can slow the fight while it holds (`g.timescale(0.1)`, back to `1.0` in a `finally`):
+the party lives ten times longer in real seconds and the roll's clock is untouched. `flee_check`
+does this, and sizes its number of holds from the published levels. Without it a weak party is
+simply dead first: at 2 percent a roll, four runs in ten lost the fight before any roll landed.
 
 ---
 
