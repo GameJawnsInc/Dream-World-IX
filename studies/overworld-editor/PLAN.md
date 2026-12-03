@@ -169,6 +169,14 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C30, CLOSE THE STORY LOOP (2026-12-03)** -> [`C30.md`](C30.md). A story change on a flag nothing sets never
+  happens; the card now says which script sets it.
+  - `flagwriters.py` reads every field/world/battle script the game loads from its mod folders (cached);
+    `ff9mapkit flags-writers`; the verbs' `set_by`; the card's verdict line and its **Flags…** picker.
+  - In game, in the harness's own session: the card warned before the lab field existed and named it after
+    deploy; a new game reached the world with the (6,12) roof standing (8.832), visited field 31330 (its `[startup]`
+    sets flag 15936), walked back out by the stock route and found the roof gone (3.332, predicted 3.333). No
+    harness flag write.
 - **C29, A BLOCK'S BUILDING AND ENTRANCE WITH THE STORY (2026-12-03)** -> [`C29.md`](C29.md). The story card's
   **Change** list adds The building (Removed / Another building) and The entrance (Closes / Opens only then).
   - One call each, `world-forms --building2 | --entrance2 ... --when`, arms the block after the writes, disc 4 too
