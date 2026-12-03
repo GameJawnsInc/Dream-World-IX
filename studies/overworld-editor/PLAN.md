@@ -169,6 +169,13 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C29, A BLOCK'S BUILDING AND ENTRANCE WITH THE STORY (2026-12-03)** -> [`C29.md`](C29.md). The story card's
+  **Change** list adds The building (Removed / Another building) and The entrance (Closes / Opens only then).
+  - One call each, `world-forms --building2 | --entrance2 ... --when`, arms the block after the writes, disc 4 too
+    where disc 4 can take it; rows `[[building2]]` / `[[entrance2]]`.
+  - The After view draws `Object2` for `Object` (a removed building is gone there).
+  - In game, in the harness's own session (flag 8712): the (6,12) roof 8.832 cleared, 3.332 set (predicted 3.333);
+    the Ice Cavern closed with the flag set (no prompt, stays), entered with it cleared (field 300, the control).
 - **C28, CHANGE WITH THE STORY (2026-12-03)** -> [`C28.md`](C28.md). The story card: the Reshape stamp made in the
   ground blocks switch to once a condition holds (a story flag, a ScenarioCounter, or typed NCalc).
   - One call, `world-terrain --form 2 --when`, arms each block it writes and replays on disc 4.

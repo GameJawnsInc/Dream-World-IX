@@ -1,0 +1,137 @@
+{
+ "t": "2026-12-03 15:39:33",
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft",
+ "flag": 8712,
+ "when": "(GetEventGlobalByte(1089) & 1) != 0",
+ "cards": {
+  "building": [
+   "world-forms",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft",
+   "--building2",
+   "6",
+   "12",
+   "none",
+   "--when",
+   "(GetEventGlobalByte(1089) & 1) != 0"
+  ],
+  "entrance": [
+   "world-forms",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft",
+   "--entrance2",
+   "18",
+   "12",
+   "off",
+   "--when",
+   "(GetEventGlobalByte(1089) & 1) != 0"
+  ]
+ },
+ "receipts": {
+  "building": "verworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[6][12] Object2.ff9mesh\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[6][12] Form.txt\nBlock[6][12] (Disc4): the building is REMOVED in form 2, when (GetEventGlobalByte(1089) & 1) != 0\n  the hole under the stock building (76.5 u^2, 2 closed hole(s)) is filled with 42 tris carried from the ground around it (topographs {20: 3, 46: 39})\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Terrain2.ff9mesh\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Object2.ff9mesh\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc4\\0_1\\r12\\Block[6][12] Form.txt\n  needs the custom engine (patches s92 + s93); the change shows on the next world load\n",
+  "entrance": "Block[18][12] (Disc1): the entrance CLOSES when the cell switches (when (GetEventGlobalByte(1089) & 1) != 0)\n  entrance tile tags: form 1 [(37, 24, 1)]; form 2 none\n  event bits changed: Terrain2 2 tris\n  disc 4: refused on disc 4, which keeps this block as it is: Block[18][12] has no entrance tiles in either form -- nothing to switch (world-entrance authors one)\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[18][12] Terrain2.ff9mesh\n  wrote C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c29_lab\\drafts\\FF9CustomMap-world.draft\\FF9_Data\\WorldMap\\Disc1\\0_1\\r12\\Block[18][12] Form.txt\n  needs the custom engine (patch s92); the change shows on the next world load\n"
+ },
+ "edits": [
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Form.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[18][12] Terrain2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Form.txt",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Object2.ff9mesh",
+  "FF9_Data/WorldMap/Disc1/0_1/r12/Block[6][12] Terrain2.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Form.txt",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Object2.ff9mesh",
+  "FF9_Data/WorldMap/Disc4/0_1/r12/Block[6][12] Terrain2.ff9mesh"
+ ],
+ "I2": {
+  "identical": true,
+  "rows": [
+   {
+    "table": "building2",
+    "cell": [
+     6,
+     12
+    ],
+    "building": "none",
+    "when": "(GetEventGlobalByte(1089) & 1) != 0"
+   },
+   {
+    "table": "entrance2",
+    "cell": [
+     18,
+     12
+    ],
+    "mode": "off",
+    "when": "(GetEventGlobalByte(1089) & 1) != 0"
+   }
+  ]
+ },
+ "stack": [
+  "FF9CustomMap",
+  "FF9CustomMap-world",
+  "MoguriMain",
+  "MoguriVideo",
+  "FF9CustomMap-schema",
+  "FF9CustomMap-msgs",
+  "FF9Coop"
+ ],
+ "tolerance": 0.15,
+ "targets": [
+  {
+   "key": "R1",
+   "x": 394.19,
+   "z": -796.8,
+   "live_y": 8.836939564601877,
+   "before_y": 8.836939564601877,
+   "after_y": 3.332963833212851,
+   "drop": 5.504,
+   "before_part": "Object",
+   "after_part": "Terrain"
+  },
+  {
+   "key": "R2",
+   "x": 393.19,
+   "z": -796.3,
+   "live_y": 8.284466258683587,
+   "before_y": 8.284466258683587,
+   "after_y": 3.27540204823017,
+   "drop": 5.009,
+   "before_part": "Object",
+   "after_part": "Terrain"
+  },
+  {
+   "key": "W",
+   "x": 394.69,
+   "z": -800.3,
+   "live_y": 3.014453124999993,
+   "before_y": 3.014453124999993,
+   "after_y": 3.619407585810797,
+   "drop": -0.605,
+   "before_part": "Object",
+   "after_part": "Terrain"
+  },
+  {
+   "key": "ctl",
+   "x": 431.37,
+   "z": -823.61,
+   "live_y": 12.412852968065549,
+   "before_y": 12.412852968065549,
+   "after_y": 12.412852968065549,
+   "drop": 0.0,
+   "before_part": "Terrain",
+   "after_part": "Terrain"
+  }
+ ],
+ "walk": {
+  "start": [
+   1197.37,
+   -789.63
+  ],
+  "bearing": 270.0,
+  "distance": 9.0,
+  "onto_tile_z": -795.5
+ },
+ "home": [
+  288.37,
+  -544.29
+ ],
+ "field": 300
+}
