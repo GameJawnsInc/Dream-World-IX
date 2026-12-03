@@ -243,12 +243,17 @@ RET()
   `test_mognetdonor`, `test_object_graft`, `test_platform`, `test_player_graft`, `test_playerswap`,
   `test_savepoint`, `test_spawn`, `test_textcarry`): 517 passed, none skipped. A fresh worktree does not
   collect these at all without templates; 517 is more than the 479 that trap hides, so they collected.
+- The 77 remaining test files that name the script reader or the editors (`EbScript`, `eb.edit`, the
+  `eb` package) and are not the fake-game family: 2749 passed, 7 skipped (six by design in
+  `test_opcodes_settextvar_expr`, one "field 950 camera not cached").
 - **The full kit suite was not run** (the task said not to). The diff touches `eb/model.py` and
   `eb/edit.py`, which every fork, graft and content module sits on, so the rule for a change to the
-  byte-level core applies to it. What stands in for the full run is the list above: about 3,200 tests
-  in 70 files, the 15 core files among them. Not run: the other 450 test files, of which about 70 touch
-  the script reader, mostly the fake-game co-op and harness family. The last nightly took 171 minutes
-  and holds the gate's lock, so a full run here was left to the nightly after a merge.
+  byte-level core applies to it. What stands in for the full run is the list above: about 5,800
+  distinct tests in 140 whole files, which is every test file that names the reader or the editors
+  except five of the fake-game family (`test_harness*.py`, `test_coop_*.py`; `test_harness_netsync.py`
+  was run in part, 128 tests). Not run: the other 380 files, about 13,000 tests. A test can reach the
+  reader without naming it (a build, a deploy), so this is a wide subset, not a proof. The last nightly
+  took 171 minutes and a full run holds the gate's lock, so it was left to the nightly after a merge.
 
 Two existing tests failed on the way and each changed the design, not the test:
 `test_labelasm.test_append_entry_boundary_at_255` hands the editor a buffer with no `EV` magic (so the
