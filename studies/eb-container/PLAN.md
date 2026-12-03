@@ -127,7 +127,8 @@ So a mod made with a current Hades Workshop carries version-3 scripts, whole or 
 | under this worktree | 14 | all 2 |
 
 So byte 2 alone tells the two layouts apart, and no stock data forbids the test. `eb-src --verify-all`
-now enforces the first row: a stock binary that said anything but 2 would fail it.
+now enforces part of the first row: a stock binary that said 3 or more would fail it. One that said 0 or
+1 would still pass (see "Byte 2 below 2"); this census is the measurement for those.
 
 **What the old code did with a version-3 file** (the pre-change package, run on the test files):
 
@@ -210,10 +211,40 @@ RET()
 4. **The oracle can fail.** `--break` makes the port count version-3 offsets from the table's start:
    all eight version-3 cases then fail (16 of 24), exit 1.
 5. **Tests** (`ff9mapkit/tests/test_eb_container.py`): the refusals, the reading, the round trip whole
-   and append, layouts the writer would not produce, the grammar's errors, the CLI, and the oracle
-   itself as a test that skips without an install. The module does not import against the old package,
-   and the behaviours it pins are the ones measured above.
+   and append, layouts the writer would not produce, 300 seeded random files (any mode, id, link and
+   append byte, read back and round-tripped), the grammar's errors, the CLI, and the oracle itself as a
+   test that skips without an install. The module does not import against the old package, and the
+   behaviours it pins are the ones measured above. Two mutations of a scratch copy were tried and both
+   are caught: the reader counting version-3 offsets from the table's start (3 tests fail), and the
+   assembler deriving a left-out row's offset from the cursor (the random test fails).
 6. **The standing gate**: see "Checks run".
+
+## Checks run (2026-12-03, in the worktree, after `extract-templates`)
+
+- `py -m ff9mapkit eb-src --verify-all`, on the committed package (every file of it last written before
+  the run began): **9753 of 9753 binaries round-trip byte-exact** (battle 3934, field 5726, world 93),
+  73 `raw=` entries, the stock baseline; 21 minutes. An earlier run, before byte 2 of 0 and 1 was let
+  back in, gave the same line.
+- `tests/test_eb_container.py`: 75 passed, none skipped (the engine check ran, against the live install).
+- `tests/test_ebsrc.py` + `tests/test_cmdasm.py`: in the batch below. Four places in `test_ebsrc.py`
+  changed, all of them where byte 2 = 7 or 9 was round-tripped as an opaque value.
+- A batch of 41 test files, 1955 passed, 2 skipped (both `test_storyseed.py`, "census not generated": a
+  research file a fresh worktree does not have). It is every test module that builds a script header by
+  hand (31), plus the script tooling's own files (`test_cmdasm`, `test_regen_optables`,
+  `test_eb_memoria_2026_11`, `test_labelasm`, `test_pressclosure`, `test_exprasm`, `test_disasm`) and
+  `test_forkreport`, `test_storyseed`, `test_journal`, `test_behavior`. `test_harness*.py` and
+  `test_coop_*.py` were left out (the fake-game timing family); from `test_harness_netsync.py` the two
+  tests that build a byte-2-zero script, and the 126 "dress" tests, were run alone and pass.
+- A second batch of 14 other script consumers (ledger, behavior, journal, fork donor, verbatim NPC, jump,
+  ladder, mechanism, gateway, region laws, import, deploy script): 696 passed.
+- `engine_oracle.py`: 24 of 24 on both DLL builds; `--break`: 16 of 24, exit 1.
+- **The full kit suite was not run** (the task said not to). The diff touches `eb/model.py` and
+  `eb/edit.py`; the repo's rule sends a change to the byte-level core through the full suite before it
+  merges to master. That run is owed by whoever merges this.
+
+Two existing tests failed on the way and each changed the design, not the test:
+`test_labelasm.test_append_entry_boundary_at_255` hands the editor a buffer with no `EV` magic (so the
+guard asks for the magic first), and the thirty-odd fixtures with byte 2 = 0 (so 0 and 1 stay readable).
 
 ## Not verified
 
