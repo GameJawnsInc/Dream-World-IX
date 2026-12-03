@@ -86,9 +86,9 @@ def assemble_token(tok: str) -> bytes:
         if v & 0xFFFFFFFF == u:                             # pattern, so an ordinary value has no raw alias
             raise AssembleError(f"{tok}: these bytes are the ordinary form of {v} -- write const4({v})")
         return bytes((0x7E,)) + _u32(u)
-    if tok in FLEX_FN_BY_NAME:                              # B_VECTOR / B_VECTOR_SIZE / B_DICTIONARY --
-        fid, argc = FLEX_FN_BY_NAME[tok]                    # Memoria's 0xD3 flexible_varfunc at its
-        return bytes((0xD3,)) + _u16(fid) + bytes((argc,))  # canonical arity; args are RPN operands
+    if tok in FLEX_FN_BY_NAME:                              # a sugared 0xD3 flexible_varfunc (B_VECTOR ...,
+        fid, argc = FLEX_FN_BY_NAME[tok]                    # B_CATEGORY_KILL_COUNT ...) at its canonical
+        return bytes((0xD3,)) + _u16(fid) + bytes((argc,))  # arity; args are RPN operands
     m = _RE_FLEX.match(tok)                                 # flex(id,argc) -- any other 0xD3 sub-command
     if m:                                                   # (argc rides the wire; the engine pops that
         fid, argc = int(m.group(1)), int(m.group(2))        # many CalcStack operands)

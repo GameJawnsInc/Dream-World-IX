@@ -110,7 +110,10 @@ KIND_MAP = {"ladder-navigable": "ladder", "ladder-auto": "ladder", "jump": "jump
 #: the trip-wire opcode classes (index = the class byte; 0 = no class): pressclosure's non-NEUTRAL opcode buckets
 OP_CLASS_NAMES = (None, "exit", "battle", "window", "choice", "menu", "fmv", "ate", "item_party",
                   "flex_state", "spawn", "tile_bg", "sps", "walkmesh", "timer", "world", "control_swap")
-OP_CLASS_SIZE = 0x120                             # every opcode 0x000..0x11F (0x100 + n = the 0xFF-prefixed page)
+OP_CLASS_SIZE = 0x120                             # opcodes 0x000..0x11F (0x100 + n = the 0xFF-prefixed page): the engine
+#: table's fixed length (NetSyncGuestLocalTable.OpClass, 288 rows, self-tested). Memoria v2026.11.09's enum runs on to
+#: 0x122; its four new opcodes (0x11F-0x122) are in no pressclosure bucket, so their class is 0 whether a row holds it
+#: (0x11F) or ClassOf falls off the end (0x120-0x122) -- bucket one of them and this, the .cs and its self-test grow
 MIN_FUNC_LEN = 8
 CTRL_UID = P.PLAYER_UID
 

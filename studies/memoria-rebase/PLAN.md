@@ -276,11 +276,60 @@ state.
   list) regenerate from the rebased source with NO change but the stamp line. Of the hand-written ones, the
   expression operators (123), the variable sources and types, and the battle-unit member selectors are identical
   between the bases.
-- **What the kit does NOT know yet (additive, nothing we ship uses it):** upstream added four script opcodes
-  (`MCF_DEFAULT`, `MCF_FLOOR`, `MCF_MODEL`, `ELEMENT_AFFINITY`) and three expression functions
-  (`CATEGORY_KILL_COUNT`, `MODEL_KILL_COUNT`, `ABILITY_USE_COUNT`). The opcode generator did not pick the four up
-  (its tables still count 287), so `disasm` / `eb-src` will not name them in another mod's script. Not checked:
-  the system-variable selector (upstream added sysvar 5).
+- **The script additions: the kit knows them now (2026-12-03), offline only.** Upstream added four script opcodes
+  and three expression functions. `disasm`, `eb-src` / `eb-asm`, the linter and the battle-AI view name them, and a
+  script using all seven round-trips byte for byte (`tests/test_eb_memoria_2026_11.py`). **No script using any of
+  them has been run in a game.** The standing round-trip gate over the install, run after the change
+  (`eb-src --verify-all`, about 21 minutes): 9753 of 9753 binaries byte-exact, 73 `raw=` entries, which is the
+  stock baseline.
+
+  | Engine name | Kit name | Id | Operands (each 3 bytes, or an expression) |
+  |---|---|---|---|
+  | `MCF_DEFAULT` | `SetDefaultFieldLight` | `0x11F` | kind (1 default light, 2 ladder light), r, g, b, shadow intensity, shadow scale |
+  | `MCF_FLOOR` | `SetWalkpathLight` | `0x120` | walkpath index, r, g, b, shadow intensity, shadow scale |
+  | `MCF_MODEL` | `SetModelLight` | `0x121` | model id (-1 = every model), r, g, b, shadow intensity, shadow scale |
+  | `ELEMENT_AFFINITY` | `ChangeElementalAffinity` | `0x122` | target unit(s), kind (0 immune, 1 absorb, 2 half, 3 weak, 4 boosted), element, add or remove; does nothing outside battle |
+  | `CATEGORY_KILL_COUNT` | `B_CATEGORY_KILL_COUNT` | flex 23 | enemy category; returns the kills counted for it |
+  | `MODEL_KILL_COUNT` | `B_MODEL_KILL_COUNT` | flex 24 | model id; returns the kills counted for it |
+  | `ABILITY_USE_COUNT` | `B_ABILITY_USE_COUNT` | flex 25 | active ability id; returns how often it was used |
+
+  - **Why the generator missed the four.** Memoria's own opcodes are not in the engine's static operand tables, so
+    `eb/_regen_optables.py` carried them as a dict typed by hand, and nothing compared that dict with the engine's
+    opcode enum. The run was clean and the tables stayed at 287. The generator now reads the enum
+    (`EBin.event_code_binary`) for the numbering and counts each custom opcode's operand reads in its own
+    `DoEventCode` case; it stops on a member with no case, a read inside a branch, a read that is not 3 bytes, a read
+    after a `return`, or a case with no name. The tables hold 291 opcodes. `tests/test_regen_optables.py` compares
+    the clone with the committed table, and checks that the table's stamp is the pinned base.
+  - **A second miss, left alone:** opcode `0xDF` (`OVAL`, "SetObjectOvalRatio") has always come out unnamed, because
+    its case comment is doubled (`//  // 0xDF, ...`). Naming it changes the `op_DF` spelling that committed study
+    sources use (`studies/custom-vehicle/`), so it is its own change.
+  - **The three functions get names; the other 20 non-vector functions still print as `flex(id,argc)`**, as before.
+    `flex(23,1)` still assembles, so source written before the names stays valid.
+  - **The co-op press analysis moved with the enum.** `eb/pressclosure.py` treats every code past the enum as a
+    yield; that line was `0x11F` and is `0x123` now, and the four new opcodes do not yield (each case returns 0).
+    They are in no effect bucket, so a guest-local closure holding one is refused, as any unknown opcode is. The
+    engine's opcode class table (`NetSyncGuestLocalTable.OpClass`, 288 rows) is unchanged: no DLL change.
+- **The system-variable selector: nothing was added, and one value changed.** `GetSysvar` has the same cases on both
+  bases. Sysvar 5 (`GetScriptCharacter`) used to return the sender's place among the last nine script entries
+  (0 to 8), or -1 with no sender. It now returns the `player_link` of the sender's entry, or of the entry that is
+  running when there is no sender: a `CharacterId`, 255 for an entry linked to no character. For a stock-format file
+  the first eight player entries give the same 0 to 7; the ninth gave 8 and gives 11 (Beatrix). The kit has no
+  table for this selector (`B_SYSVAR[5]` prints as a number, like every sysvar), it emits no read of sysvar 5, and
+  the read is still pure, so `exprsem.IMPURE_SYSVARS` stands. The `VariableSource`, `VariableType` and `op_binary`
+  enums are identical between the bases.
+- **Found on the way, NOT done (each is its own piece of work):**
+  - **A new `.eb` container version.** Header byte 2 is a format version (stock is 2). Above 2, a `mode` byte follows,
+    a file with a non-zero mode has no 124-byte name block, each entry row starts with `memoria_id` (int32), the
+    player link (int32) and `append_mode` (byte), and entry offsets count from the end of the table. Several script
+    files for one field are merged entry by entry (`EventEngineUtils.SetupEventData`). The kit's `EbScript` and
+    `eb-src` keep that byte as an opaque value and assume the stock layout, so they cannot read such a file. The kit
+    writes the stock format, which the engine still reads.
+  - **Three more Memoria variables:** `TOTAL_BATTLE_COUNT` (11), `TOTAL_ESCAPE_COUNT` (12), `CURRENT_LANGUAGE` (13),
+    read as `Null.SBit[n]` like the other eleven. The kit prints them as numbers, as it always has.
+  - **The completion journal's "no script can read this" list is out of date on this base.** `journal.py` marks the
+    battle count, the escape count and kills by category as unreadable without a DLL change
+    (`_EB_ABSENT_EXTRA_COUNTER`), and says there are 11 Memoria variables. The two variables above and
+    `B_CATEGORY_KILL_COUNT` read exactly those. Nothing was changed there.
 
 - **The full kit suite passes on master + the branch (2026-12-01, 21:06 to 00:10).** Run the way the nightly gate
   runs it: its lock, its provisioned worktree `C:\gd\ff9-test-gate`, its command (`-n 6 --dist worksteal`, both
@@ -387,8 +436,9 @@ Still to do, in order:
 2. A human launch, and the two-PC co-op proofs: nobody has played this engine, and no bench stands in for a second
    machine and a real network. Upstream's own changes (sound, pacing, menus, summons, movies) are what no bench
    looked at.
-3. Teach the kit the new opcodes and expression functions; examine the release notes' other format changes
-   (gap 8).
+3. ~~Teach the kit the new opcodes and expression functions~~ done 2026-12-03, offline (see "The script
+   additions" above; no script using them has run in a game). Still open here: the release notes' other format
+   changes (gap 8), and the new `.eb` container version that work found.
 4. A new engine bundle and a release (confirm-first, separate): the published bundle is still the old base's, and
    a bundle cut from this install only fits a Memoria v2026.11.09 game.
 
@@ -396,6 +446,7 @@ Still to do, in order:
 
 1. **Bench-proven on a narrow slice, never played** (see "The benches"). Upstream rewrote `.eb` loading (`StartEvents()` takes no bytes; entries are merged per file) and the
    party/UID mapping (`player_link`, `SetupPartyUID`, sysvar 5). Forks, co-op dress and the 13th character sit on both.
+   Sysvar 5 was not added: its return value changed (see "The system-variable selector" above).
 2. **Silent breaks exist that a compiler cannot see.** Two were found by reading and are fixed in the port commit: the
    lighting rows became classes (`default(DMSMapChar)` is null), and light colours are pre-shifted at read (our ghost tint
    would have shifted twice). Expect more of this class.

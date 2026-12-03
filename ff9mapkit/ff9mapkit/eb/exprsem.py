@@ -217,16 +217,18 @@ def token_sem(tok: str) -> TokenSem:
     for a token whose arity is not statically knowable (an unnamed raw operator byte)."""
     if _RE_CONST.match(tok) or _RE_CONST4.match(tok) or _RE_CONST4RAW.match(tok):
         return TokenSem(tok, 0, 1, READ)
-    if tok in FLEX_FN_BY_NAME:                              # B_VECTOR / B_VECTOR_SIZE / B_DICTIONARY
-        _fid, argc = FLEX_FN_BY_NAME[tok]                   # -- the sugar names at canonical arity
-        return TokenSem(tok, argc, 1, READ)
+    if tok in FLEX_FN_BY_NAME:                              # the sugar names (the vector trio, the three
+        _fid, argc = FLEX_FN_BY_NAME[tok]                   # v2026.11.09 counters) at canonical arity --
+        return TokenSem(tok, argc, 1, READ)                 # every one a read: see the flex() branch
     m = _RE_FLEX.match(tok)
     if m:
         # THE ARITY RIDES THE WIRE: expr_customSubCommand reads `u16 id + u8 argc` and pops exactly
         # argc operands (EBin.cs:351-359), then pushes one result -- either expr_Push_v0_Int24
         # (EBin.cs:461) or, for the VECTOR/DICTIONARY lvalue trio, a single push (EBin.cs:448-459).
-        # Every defined flexible_varfunc (EBin.cs:2388-2414) is a pure read; an UNDEFINED id falls
-        # through the switch to _v0 = 0 and still pushes one. So: arity = argc, effect READ, always.
+        # Every defined flexible_varfunc (EBin.cs:2388-2414) is a pure read -- the three counters
+        # Memoria v2026.11.09 appended (ids 23-25) included: two dictionary lookups and
+        # EventState.GetAAUsageCounter. An UNDEFINED id falls through the switch to _v0 = 0 and still
+        # pushes one. So: arity = argc, effect READ, always.
         return TokenSem(tok, int(m.group(2)), 1, READ)
     m = _RE_SYS.match(tok)
     if m:

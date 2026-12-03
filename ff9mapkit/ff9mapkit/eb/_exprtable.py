@@ -62,17 +62,29 @@ def decode_var(token: int, index: int) -> str:
 
 # flexible_varfunc (Memoria's 0xD3 expression sub-command — EBin.expr carves the byte
 # OUT of the var-token space and reads ``u16 id + u8 argc``; the args are popped from
-# the CalcStack, so they are ordinary RPN operands pushed BEFORE the token). Only the
-# gScriptVector/gScriptDictionary trio gets sugar names — VECTOR pushes a resolvable
-# LVALUE token (readable anywhere an operand is; assignable via B_LET, where index ==
-# size APPENDS and a missing id at index 0 CREATES; both stores are SAVE-SERIALIZED).
+# the CalcStack, so they are ordinary RPN operands pushed BEFORE the token). Two
+# groups get sugar names, each at its canonical arity (the id is the function's
+# position in ``enum flexible_varfunc``, EBin.cs):
+#   * the gScriptVector/gScriptDictionary trio — VECTOR pushes a resolvable LVALUE
+#     token (readable anywhere an operand is; assignable via B_LET, where index ==
+#     size APPENDS and a missing id at index 0 CREATES; both stores are
+#     SAVE-SERIALIZED);
+#   * the three counters Memoria v2026.11.09 added, each a pure read of one argument:
+#     CATEGORY_KILL_COUNT(enemy category) and MODEL_KILL_COUNT(model id) return how
+#     many such enemies the party has killed, ABILITY_USE_COUNT(active ability id)
+#     how often that ability has been used (0 for a key the game has no count for).
 # Every other id round-trips as the explicit ``flex(id,argc)`` form (argc rides the
-# wire, so no per-function arity table is needed or trusted).
-FLEX_FN_SUGAR = {(20, 2): "B_VECTOR", (21, 1): "B_VECTOR_SIZE", (22, 2): "B_DICTIONARY"}
+# wire, so no per-function arity table is needed or trusted) — and so does a sugared
+# id at any OTHER arity, so a name never hides a non-canonical argc.
+FLEX_FN_SUGAR = {
+    (20, 2): "B_VECTOR", (21, 1): "B_VECTOR_SIZE", (22, 2): "B_DICTIONARY",
+    (23, 1): "B_CATEGORY_KILL_COUNT", (24, 1): "B_MODEL_KILL_COUNT", (25, 1): "B_ABILITY_USE_COUNT",
+}
 FLEX_FN_BY_NAME = {name: pair for pair, name in FLEX_FN_SUGAR.items()}
 
 
 def flex_fn_name(fid: int, argc: int) -> str:
-    """Pretty form for a 0xD3 flexible_varfunc: the sugar name for the vector trio at
-    its canonical arity, else the explicit ``flex(id,argc)`` (both assemble back)."""
+    """Pretty form for a 0xD3 flexible_varfunc: its sugar name (the vector trio, the
+    v2026.11.09 counters) at its canonical arity, else the explicit ``flex(id,argc)``
+    (both assemble back)."""
     return FLEX_FN_SUGAR.get((fid, argc), f"flex({fid},{argc})")
