@@ -20,6 +20,12 @@
 #
 # The plugin loads at launch: install/restore need FF9 CLOSED and a full RELAUNCH, and change audio for
 # every session sharing the install -- an owner call.
+#
+# RETIRED FOR AN INSTALL ON MEMORIA v2026.11.09 (the base since 2026-12-02): that base vendors SaXAudio/, the full
+# solution build makes the plugin, and tools/deploy_memoria_full.py installs it. Its SaXAudio is NEWER than
+# PINNED_COMMIT (three more audio fixes), and every backup this tool took is older still, so --install and
+# --restore would both put an older native plugin under a newer engine. Both REFUSE on such an install;
+# --older-plugin overrides. Building without --install still works anywhere.
 import argparse
 import glob
 import io
@@ -33,12 +39,13 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tools/ -- sibling imports
 from backup_memoria_dll import canonical_name, check_label
 from build_memoria import DEFAULT_CLONE, DEFAULT_MSBUILD, sha256
-from restore_memoria_dll import ARCHES, BKP, GAME, main_repo_root
+from restore_memoria_dll import ARCHES, BKP, GAME, MANAGED, DLLS, generation, main_repo_root
 
 # The last upstream commit touching SaXAudio/ (origin/main, #1404). Bump deliberately, never "origin/main".
 PINNED_COMMIT = "5b49756ce04e752f38173544bcab74254217500d"
 DLL = "SaXAudio.dll"
 PLUGINS = {a: f"{GAME}/{a}/FF9_Data/Plugins" for a in ARCHES}
+ENGINE = {a: f"{MANAGED[a]}/{DLLS[0]}" for a in ARCHES}        # the install's engine DLL, whose generation gates us
 MSBUILD_PLATFORM = {"x64": "x64", "x86": "Win32"}
 # The vcxproj asks for v143; Build Tools 2026 ships v145, which targets the same vcruntime140 ABI.
 TOOLSET = os.environ.get("SAXAUDIO_TOOLSET", "v145")
@@ -93,7 +100,16 @@ def ff9_running():
     return "FF9.exe" in (r.stdout or "")
 
 
-def install(paths, label=""):
+def refuse_on_the_new_base(what, older_plugin):
+    """Stop ``what`` when the install's engine is Memoria v2026.11.09 or later (see the header)."""
+    if not older_plugin and any(generation(p) == "new" for p in ENGINE.values()):
+        sys.exit(f"!!! REFUSED: the install is on Memoria v2026.11.09, whose own SaXAudio is newer than anything "
+                 f"this tool can {what}. The plugin now comes from the full build "
+                 "(studies/memoria-rebase/full_build.py + tools/deploy_memoria_full.py). --older-plugin overrides.")
+
+
+def install(paths, label="", older_plugin=False):
+    refuse_on_the_new_base("install", older_plugin)
     if ff9_running():
         sys.exit("!!! FF9.exe is running -- the plugin is locked. Close the game first.")
     ts = time.strftime("%Y%m%d-%H%M%S")
@@ -124,7 +140,8 @@ def find_backup(arch, ts=None):
     return hits[-1] if hits else None
 
 
-def restore(ts=None):
+def restore(ts=None, older_plugin=False):
+    refuse_on_the_new_base("restore", older_plugin)
     if ff9_running():
         sys.exit("!!! FF9.exe is running -- the plugin is locked. Close the game first.")
     picks = {a: find_backup(a, ts) for a in ARCHES}
@@ -143,15 +160,19 @@ def main(argv=None):
     ap.add_argument("--install", action="store_true")
     ap.add_argument("--label", default="")
     ap.add_argument("--restore", nargs="?", const="", default=None, metavar="TS")
+    ap.add_argument("--older-plugin", action="store_true",
+                    help="install / restore even on a Memoria v2026.11.09 install (see the header)")
     a = ap.parse_args(argv)
     if a.restore is not None:
-        return 0 if restore(a.restore or None) else 3
+        return 0 if restore(a.restore or None, a.older_plugin) else 3
+    if a.install:
+        refuse_on_the_new_base("install", a.older_plugin)          # before the build, not after it
     check_label(a.label)
     paths = built_paths(a.commit)
     if not (a.install and all(os.path.isfile(p) for p in paths.values())):
         paths = build(a.clone, a.commit)
     if a.install:
-        if not install(paths, a.label):
+        if not install(paths, a.label, a.older_plugin):
             print("!!! the install did NOT fully land.")
             return 3
         print("Installed. RELAUNCH FF9 to load it; revert with --restore.")

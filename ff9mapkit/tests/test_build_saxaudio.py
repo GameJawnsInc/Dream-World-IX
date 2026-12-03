@@ -36,10 +36,15 @@ def fake_install(tmp_path, monkeypatch):
         p.write_bytes(b"fixed-" + arch.encode())
         built[arch] = str(p)
     bkp = tmp_path / "backups"
+    engine = {arch: str(tmp_path / "game" / arch / "FF9_Data" / "Managed" / "Assembly-CSharp.dll") for arch in bs.ARCHES}
+    for p in engine.values():                                  # an install on the OLD base, never the real one's DLL
+        pathlib.Path(p).parent.mkdir(parents=True)
+        pathlib.Path(p).write_bytes(b"an engine from the July 2025 base")
+    monkeypatch.setattr(bs, "ENGINE", engine)
     monkeypatch.setattr(bs, "PLUGINS", plugins)
     monkeypatch.setattr(bs, "BKP", str(bkp))
     monkeypatch.setattr(bs, "RUN", lambda *a, **k: types.SimpleNamespace(stdout="", returncode=0))
-    return types.SimpleNamespace(plugins=plugins, built=built, bkp=bkp)
+    return types.SimpleNamespace(plugins=plugins, built=built, bkp=bkp, engine=engine)
 
 
 def test_pinned_commit_is_a_full_sha():
@@ -72,3 +77,21 @@ def test_install_backs_up_then_lands_then_restore_reverts(fake_install):
     assert bs.restore()
     for arch, d in fake_install.plugins.items():
         assert (pathlib.Path(d) / bs.DLL).read_bytes() == b"stock-" + arch.encode()
+
+
+def test_install_and_restore_refuse_on_an_install_past_the_pin(fake_install):
+    """On Memoria v2026.11.09 the plugin comes from the full build and is NEWER than the pinned commit, and every
+    backup this tool holds is older still: both verbs would put an older native plugin under a newer engine."""
+    assert bs.install(fake_install.built, "pre-move")                       # old base: as before, and a backup exists
+    for p in fake_install.engine.values():
+        pathlib.Path(p).write_bytes(b"an engine with " + bs.generation.__globals__["GENERATION_MARK"])
+    for arch, d in fake_install.plugins.items():
+        (pathlib.Path(d) / bs.DLL).write_bytes(b"the new base's own plugin")
+    for verb in (lambda: bs.install(fake_install.built), bs.restore, lambda: bs.main(["--install"]),
+                 lambda: bs.main(["--restore"])):
+        with pytest.raises(SystemExit) as stop:
+            verb()
+        assert "REFUSED" in str(stop.value.code)
+    for d in fake_install.plugins.values():
+        assert (pathlib.Path(d) / bs.DLL).read_bytes() == b"the new base's own plugin"
+    assert bs.restore(older_plugin=True)                                    # said out loud, it still works
