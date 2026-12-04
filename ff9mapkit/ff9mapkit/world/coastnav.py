@@ -116,15 +116,27 @@ def deployed_sea_cells(mod_folder: str, disc: int, game=None):
 from .placement import INDEX_GRID as _GRID               # noqa: E402
 from .placement import build_index as _build_grid        # noqa: E402
 from .placement import REGISTRATION_ORDER                # noqa: E402  (audit rec 11: one order)
+# the hot paths' modules, bound once (a per-call `from . import` cost ~1 us on every ground query); every use is an
+# attribute read at call time, as the per-call imports were
+from . import extract as _W                               # noqa: E402
+from . import frames as _FR                               # noqa: E402
+from . import placement as _P                             # noqa: E402
 
 
 class _Loader:
     """Stacked block-part reader, cached. Reads this disc's deployed override, falling back to the
     stock tree when the disc is a real one (a synthetic namespace has no stock tree, so only what we
-    deployed exists -- which is correct)."""
+    deployed exists -- which is correct).
+
+    THE READ IS FROZEN AT FIRST TOUCH: a cell's parts are read once and never re-read, so every ground
+    query through one loader is a pure function of the point -- which is what lets :func:`_query_top`
+    remember its answers (``_memo``) and prepare each triangle's point-independent arithmetic once
+    (``_rows``). Both live and die with the loader."""
 
     def __init__(self, mod_folder, disc, game=None):
         self.mod_folder, self.disc, self.game, self._c = mod_folder, disc, game, {}
+        self._memo = {}          # wrapped (wx, wz) -> _query_top's answer over the full stack
+        self._rows = {}          # (bx, by) -> [(part, bm, grid, per-tri prepared rows)]
 
     def parts(self, bx, by):
         key = (bx, by)
@@ -157,6 +169,71 @@ class _Loader:
             self._c[key] = out
         return self._c[key]
 
+    def _prepared(self, bx, by):
+        """``parts(bx, by)`` with a lazily-filled row per triangle (``_TODO`` until first asked)."""
+        key = (bx, by)
+        got = self._rows.get(key)
+        if got is None:
+            got = self._rows[key] = [(nm, bm, grid, [_TODO] * len(bm.tris))
+                                     for nm, bm, grid in self.parts(bx, by)]
+        return got
+
+
+_LOADER_PARTS = _Loader.parts       # the fast path runs only while this is the reader (a patched one is honoured)
+_TODO = object()                    # a triangle row not prepared yet
+_MISS = object()
+
+
+def _prep_row(bm, t, ox, oz):
+    """Triangle ``t``'s point-independent half of :func:`_query_top`'s test, or None when a point-independent filter
+    drops it (the IDALL skip set, a plan-degenerate triangle, not up-facing). The SAME expressions on the same
+    operands as the per-point code, so the same floats; only the barycentric point test is left per point."""
+    tri = bm.tris[t]
+    idall = int(round(bm.tangents[tri[0]][0]))
+    if idall in _P.IDALL_SKIP:
+        return None
+    V = bm.verts
+    a, b, c = [(V[k][0] + ox, V[k][1], V[k][2] + oz) for k in tri]
+    d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+    if abs(d) < 1e-12:
+        return None
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    ny = uz * vx - ux * vz
+    if ny <= 0.0:
+        return None
+    L2 = (uy * vz - uz * vy) ** 2 + ny * ny + (ux * vy - uy * vx) ** 2
+    if ny * ny <= 0.01 * L2:
+        return None
+    #       a.x   a.z   d  c.z-a.z c.x-a.x b.x-a.x b.z-a.z a.y   b.y-a.y c.y-a.y topograph
+    return (a[0], a[2], d, vz, vx, ux, uz, a[1], uy, vy, _W.decode_id(idall)["topograph"])
+
+
+def _query_top_fast(loader, wx, wz):
+    """:func:`_query_top` over a real :class:`_Loader`'s full stack, ``(wx, wz)`` already wrapped: the same triangles
+    tried in the same order, each one's point-independent filters prepared once (:func:`_prep_row`)."""
+    bx, by = math.floor(wx / BLOCK), math.floor(-wz / BLOCK)
+    ox, oz = _W.block_world_origin(bx, by)
+    key = (math.floor((wx - ox) / _GRID), math.floor((wz - oz) / _GRID))
+    for nm, bm, grid, rows in loader._prepared(bx, by):
+        cands = grid.get(key)
+        if not cands:
+            continue
+        for t in cands:
+            r = rows[t]
+            if r is _TODO:
+                r = rows[t] = _prep_row(bm, t, ox, oz)
+            if r is None:
+                continue
+            a0, a2, d, c2a2, c0a0, b0a0, b2a2, a1, b1a1, c1a1, topo = r
+            w1 = ((wx - a0) * c2a2 - c0a0 * (wz - a2)) / d
+            w2 = (b0a0 * (wz - a2) - (wx - a0) * b2a2) / d
+            if w1 < -1e-9 or w2 < -1e-9 or w1 + w2 > 1 + 1e-9:
+                continue
+            y = a1 + w1 * b1a1 + w2 * c1a1
+            return (nm, topo, y)
+    return None
+
 
 def _query_top(loader, wx, wz, parts=None):
     """First part in registration order covering ``(wx, wz)`` -> ``(part, topo, y)`` or None.
@@ -170,13 +247,28 @@ def _query_top(loader, wx, wz, parts=None):
 
     ``parts`` optionally restricts the query to a set/tuple of part names (e.g. the seas only --
     what the boat's cache-favoured ``w_cellHit`` effectively reads under land); None = the full
-    stack."""
-    from . import extract as W
-    from .frames import wrap_world_xz
-    from .placement import IDALL_SKIP
+    stack.
+
+    THE MEMO: over a real :class:`_Loader` and the full stack, the answer is remembered per wrapped point. The
+    loader reads each cell once and never again, so a second ask of the same point can only get the same answer --
+    and the stamp's 18u margins and shared triangle corners ask the same points over and over."""
     # the one toroidal fold (audit rec 12) -- this site used to wrap X only, so an
     # off-window z silently addressed a nonexistent row instead of the wrapped block
-    wx, wz = wrap_world_xz(wx, wz)
+    wx, wz = _FR.wrap_world_xz(wx, wz)
+    if (parts is None and type(loader) is _Loader and _Loader.parts is _LOADER_PARTS
+            and "parts" not in loader.__dict__):
+        key = (wx, wz)                        # (the fold never yields -0.0 for x nor +0.0 for z: one key per point)
+        got = loader._memo.get(key, _MISS)
+        if got is _MISS:
+            got = loader._memo[key] = _query_top_fast(loader, wx, wz)
+        return got
+    return _query_top_scan(loader, wx, wz, parts)
+
+
+def _query_top_scan(loader, wx, wz, parts):
+    """:func:`_query_top`'s plain scan, ``(wx, wz)`` already wrapped: any loader, any ``parts`` filter."""
+    from . import extract as W
+    from .placement import IDALL_SKIP
     bx, by = math.floor(wx / BLOCK), math.floor(-wz / BLOCK)
     ox, oz = W.block_world_origin(bx, by)
     for nm, bm, grid in loader.parts(bx, by):
@@ -227,13 +319,156 @@ def _cell_grounds(loader, bx, by):
                 raw.append((x % WORLD_W, z, g[2]))
             z -= STEP_G
         x += STEP_G
+    return _split_by_locale(raw)
+
+
+def _split_by_locale(raw):
+    """``raw`` ground samples ``(x folded, z, y)`` -> ``(lows, highs)`` of ``(x, z)``, in raw's order: a sample is HIGH
+    when any sample within LOCALE_R (itself included) stands at or above LOCALE_HIGH_Y."""
+    R, HY = LOCALE_R, LOCALE_HIGH_Y
+    # THE LOCALE, bucketed. near_hi asks whether ANY high sample (py >= HY) lies within R of this one, so only the
+    # high samples are bucketed, and only the buckets that can hold one within R are asked -- the same predicate on
+    # every sample it could be true of (an any() has no order). A high sample is its own witness: it is in raw, at
+    # distance 0 (_tdx(g, g) is exactly 0.0), so it needs no scan at all.
+    hi = _Buckets([(px, pz, py) for px, pz, py in raw if py >= HY], _bucket_size(R))
     lows, highs = [], []
     for gx, gz, gy in raw:
-        near_hi = any(abs(_tdx(gx, px)) <= LOCALE_R and abs(gz - pz) <= LOCALE_R
-                      and math.hypot(_tdx(gx, px), gz - pz) <= LOCALE_R and py >= LOCALE_HIGH_Y
-                      for px, pz, py in raw)
+        if gy >= HY and R >= 0.0:
+            near_hi = True
+        else:
+            near_hi = any(abs(_tdx(gx, px)) <= R and abs(gz - pz) <= R
+                          and math.hypot(_tdx(gx, px), gz - pz) <= R and py >= HY
+                          for px, pz, py in hi.iter_near(gx, gz, R))
         (highs if near_hi else lows).append((gx, gz))
     return lows, highs
+
+
+def _bucket_size(r: float) -> float:
+    """The smallest bucket edge dividing the world's width (a power of two from 4u) that is wider than ``r``: one
+    ring of neighbours then covers every point within ``r``. A wider reach falls back to rings of the largest."""
+    s = 4.0
+    while s <= r + 1e-6 and s < 256.0:
+        s *= 2.0
+    return s
+
+
+class _Buckets:
+    """Points ``(x, z, ...)`` with x FOLDED into the world's width (as the ground samples are), bucketed on a torus in x
+    (the world wraps there: the predicates measure x by :func:`_tdx`) and a plain grid in z (they measure z plainly).
+
+    :meth:`near` yields every stored point that could lie within ``r`` of a query -- a SUPERSET, the caller applies
+    its own exact predicate -- in bucket order, or ALL the points in their list order when the rings would cover the
+    torus or ask more buckets than there are points. A point in a bucket ``k + 1`` rings away is more than ``k * size``
+    from the query on that axis, and ``k`` is taken so that exceeds ``r`` by a 1e-6 margin (float noise on a ~1e3
+    coordinate is ~1e-13)."""
+
+    def __init__(self, pts, size: float):
+        self.pts, self.size = pts, size
+        self.nx = int(WORLD_W / size)
+        b = {}
+        for p in pts:
+            b.setdefault((math.floor(p[0] / size) % self.nx, math.floor(p[1] / size)), []).append(p)
+        self.b = b
+
+    def rings(self, r: float) -> int:
+        return int((r + 1e-6) // self.size) + 1
+
+    def near(self, qx: float, qz: float, r: float):
+        """The candidates as a list (or ``pts`` itself, when falling back to all of them)."""
+        k = self.rings(r)
+        if 2 * k + 1 > self.nx or (2 * k + 1) ** 2 > len(self.pts):
+            return self.pts
+        size, nx, b = self.size, self.nx, self.b
+        ix, iz = math.floor(qx / size), math.floor(qz / size)
+        out = []
+        for i in range(ix - k, ix + k + 1):
+            i %= nx
+            for j in range(iz - k, iz + k + 1):
+                got = b.get((i, j))
+                if got:
+                    out.extend(got)
+        return out
+
+    def iter_near(self, qx: float, qz: float, r: float):
+        """The same candidates, lazily, the query's own bucket first and then ring by ring outward -- for an any(),
+        which stops at the first point its predicate accepts (its answer does not depend on the order)."""
+        k = self.rings(r)
+        if 2 * k + 1 > self.nx or (2 * k + 1) ** 2 > len(self.pts):
+            yield from self.pts
+            return
+        size, nx, b = self.size, self.nx, self.b
+        ix, iz = math.floor(qx / size), math.floor(qz / size)
+        for di, dj in _ring_offsets(k):           # (2k+1 <= nx: every x bucket at most once)
+            got = b.get(((ix + di) % nx, iz + dj))
+            if got:
+                yield from got
+
+
+_RINGS: dict = {}
+
+
+def _ring_offsets(k: int) -> list:
+    """Every ``(di, dj)`` with ``|di|, |dj| <= k``, nearest ring first (cached per ``k``)."""
+    got = _RINGS.get(k)
+    if got is None:
+        got = _RINGS[k] = sorted(((i, j) for i in range(-k, k + 1) for j in range(-k, k + 1)),
+                                 key=lambda o: (max(abs(o[0]), abs(o[1])), o))
+    return got
+
+
+class _Ground:
+    """A cell's LOW and HIGH ground samples (:func:`_cell_grounds`), bucketed for the per-water-triangle tests. Each
+    test asks only the buckets that can hold a point it could accept and applies the ORIGINAL expression to them."""
+
+    def __init__(self, lows, highs):
+        self.lows, self.highs = lows, highs
+        self._lo = self._hi = self._all = None
+
+    def locale(self, px, pz):
+        """:func:`_locale_of`, exactly: the candidates it could ever keep (both deltas under its 7.0 start) visited in
+        its ORIGINAL order -- highs then lows, each in list order -- so the first strict minimum still wins a tie."""
+        if self._all is None:
+            tagged = [(gx, gz, i, True) for i, (gx, gz) in enumerate(self.highs)]
+            n = len(tagged)
+            tagged += [(gx, gz, n + i, False) for i, (gx, gz) in enumerate(self.lows)]
+            self._all = _Buckets(tagged, 8.0)
+        px %= WORLD_W
+        cands = self._all.near(px, pz, 7.0)
+        if cands is not self._all.pts:
+            cands = sorted(cands, key=_order)
+        best_d, best_cls = 7.0, None
+        for gx, gz, _i, cls in cands:
+            if abs(_tdx(px, gx)) >= best_d or abs(pz - gz) >= best_d:
+                continue
+            d = math.hypot(_tdx(px, gx), pz - gz)
+            if d < best_d:
+                best_d, best_cls = d, cls
+        return best_cls
+
+    def _buckets(self, which):
+        if which:
+            if self._hi is None:
+                self._hi = _Buckets(self.highs, 8.0)
+            return self._hi
+        if self._lo is None:
+            self._lo = _Buckets(self.lows, 8.0)
+        return self._lo
+
+    def near(self, cxm, cz, which, reach):
+        """``any(hypot(_tdx(cxm, gx), cz - gz) <= reach)`` over the highs (``which``) or the lows."""
+        return any(math.hypot(_tdx(cxm, gx), cz - gz) <= reach
+                   for gx, gz in self._buckets(which).iter_near(cxm, cz, reach))
+
+    def hug(self, cxm, cz, ta, tb, tc, reach, belt):
+        """The standoff belt's test over the highs: within ``reach`` of the centroid AND within ``belt`` of the
+        triangle itself."""
+        return any(math.hypot(_tdx(cxm, gx), cz - gz) <= reach
+                   and _tri_dist2d(cxm + _tdx(gx, cxm), gz, ta, tb, tc) <= belt
+                   for gx, gz in self._buckets(True).iter_near(cxm, cz, reach))
+
+
+def _order(p):
+    return p[2]
 
 
 def _tri_dist2d(px, pz, a, b, c):
@@ -324,7 +559,7 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
     written = []
     from . import extract as W
     for bx, by in todo:
-        lows = highs = None
+        lows = highs = ground = None
         cell_out = []
         for part in SEA_PARTS:
             p = _part_path(root, disc, bx, by, part)
@@ -338,13 +573,15 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
             vcount, icount, tan_off, idx_off = _parse_header(bytes(data))
             if icount == 0:
                 continue
-            if lows is None:
-                lows, highs = _cell_grounds(loader, bx, by)
-            verts = [struct.unpack_from("<3f", data, 20 + i * 12) for i in range(vcount)]
+            flat = struct.unpack_from(f"<{3 * vcount}f", data, 20)
+            verts = list(zip(flat[0::3], flat[1::3], flat[2::3]))     # == the per-vertex "<3f" tuples
             idx = struct.unpack_from(f"<{icount}i", data, idx_off)
             ox, oz = W.block_world_origin(bx, by)
+            tan_x = struct.unpack_from(f"<{4 * vcount}f", data, tan_off)[0::4]
 
             def topo_of(vi):
+                if 0 <= vi < vcount:
+                    return (int(round(tan_x[vi])) & 0xFC) >> 2
                 return (int(round(struct.unpack_from("<f", data, tan_off + vi * 16)[0])) & 0xFC) >> 2
 
             want = {}
@@ -352,6 +589,15 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
                 tri = idx[t * 3:t * 3 + 3]
                 if any(topo_of(vi) not in WATER for vi in tri):
                     continue
+                if lows is None:
+                    # THE LAZY GROUND SCAN: only a cell with a water triangle to class needs its ground. The scan
+                    # used to fire at the first non-empty sea part -- the 1-tri hidden Sea1 stub every minted block
+                    # carries (topo 0, never water) -- so it ran for every all-land footprint cell too. Moving it
+                    # changes no answer: the loader reads a cell once, and every cell this call writes was read
+                    # (by its own scan, before its first write) in both orders; besides, a write only moves water
+                    # classes among water classes, which no ground query can tell apart.
+                    lows, highs = _cell_grounds(loader, bx, by)
+                    ground = _Ground(lows, highs)
                 cx = sum(verts[vi][0] for vi in tri) / 3 + ox
                 cz = sum(verts[vi][2] for vi in tri) / 3 + oz
                 # centroid AND all three corners: a big straddling tri whose centroid sits over
@@ -365,7 +611,7 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
                     def is_high(px, pz, g):
                         # raw height OR locale: raw alone misses a thin wall trim at the waterline,
                         # locale alone misses a mid-height bank between the two thresholds.
-                        return True if g[2] >= HIGH_Y else bool(_locale_of(px, pz, lows, highs))
+                        return True if g[2] >= HIGH_Y else bool(ground.locale(px, pz))
                     cls = KEEL if any(is_high(*gr) for gr in grounded) else BEACH
                 else:
                     cxm = cx % WORLD_W
@@ -375,22 +621,21 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
                     ta, tb, tc = [(cxm + _tdx((verts[vi][0] + ox) % WORLD_W, cxm),
                                    verts[vi][2] + oz) for vi in tri]
                     reach = BELT_R + max(math.hypot(cxm - p[0], cz - p[1]) for p in (ta, tb, tc))
-                    hug = any(math.hypot(_tdx(cxm, gx), cz - gz) <= reach
-                              and _tri_dist2d(cxm + _tdx(gx, cxm), gz, ta, tb, tc) <= BELT_R
-                              for gx, gz in highs)
-                    near_low = any(math.hypot(_tdx(cxm, gx), cz - gz) <= FRINGE_R for gx, gz in lows)
-                    near_high = any(math.hypot(_tdx(cxm, gx), cz - gz) <= FRINGE_R for gx, gz in highs)
-                    if hug:
+                    # (each test asks only the buckets that can hold a point it accepts: _Ground)
+                    if ground.hug(cxm, cz, ta, tb, tc, reach, BELT_R):
                         cls = BELT
-                    elif policy == "cliffs-refuse" and near_high and not near_low:
-                        # the stock grammar R5d measured: 53 fronts BEACHES ONLY, never cliffs.
-                        # Boat-legal (54 is in the mask) so you can sail up to it, but the get-off
-                        # gate demands 53, so a cliff-ringed island cannot be disembarked on.
-                        cls = CLIFF
-                    elif near_low or near_high:
-                        cls = BEACH
                     else:
-                        continue
+                        near_low = ground.near(cxm, cz, False, FRINGE_R)
+                        near_high = ground.near(cxm, cz, True, FRINGE_R)
+                        if policy == "cliffs-refuse" and near_high and not near_low:
+                            # the stock grammar R5d measured: 53 fronts BEACHES ONLY, never cliffs.
+                            # Boat-legal (54 is in the mask) so you can sail up to it, but the get-off
+                            # gate demands 53, so a cliff-ringed island cannot be disembarked on.
+                            cls = CLIFF
+                        elif near_low or near_high:
+                            cls = BEACH
+                        else:
+                            continue
                 for vi in tri:
                     if vi not in want or PRIORITY[cls] < PRIORITY[want[vi]]:
                         want[vi] = cls
