@@ -1871,17 +1871,34 @@ class Workspace(QMainWindow):
         # inspector (right) are unmoved; only the middle tab set swaps. Any setCurrentWidget self-heals: it
         # fires currentChanged -> _on_tab_changed -> _sync_rail reveals the tab's group (proven: switching to
         # a setTabVisible(False) tab still works + fires the signal).
+        # Grouped by WHAT YOU ARE WORKING ON, one noun per group, so a tab's group is guessable from its
+        # name. (The first cut grouped by verb -- Author/Assets/State/Ship -- and the "Assets" group became
+        # a drawer: two ways to MAKE a field, the battle editor and the summons viewer sat beside the
+        # models and sounds, while the overworld atlas sat under "Ship".)
+        #   Fields  -- one room: edit it, place on its art, its actors, its cutscenes, and the two ways
+        #              to start one (fork a real room, trace a photo).
+        #   Maps    -- how rooms join up: the campaign graph, the plan-view composer, the overworld.
+        #              Floorplan authors the TOPOLOGY the Map renders, so they sit together.
+        #   Battles -- encounters + the summon viewer (summons are battle effects).
+        #   Assets  -- the install's models and sounds, used by fields and battles alike.
+        #   Play    -- everything that touches the real game: deploy, the save it boots from, co-op.
+        # The order here IS the strip order (the tabs are moved to match below), and a rail click opens
+        # the group's FIRST tab.
         self._rail_groups = [
             ("Home", [self._welcome_tab]),
-            # Floorplan authors the TOPOLOGY; the Map renders it. They are complements, so they
-            # share the Author rail.
-            ("Author", [self.doc_scroll, self.map, self.behavior_doc, self.cutscene_doc,
-                        self.place_doc, self.floorplan_doc]),
-            ("Assets", [self.import_field, self.trace_doc, self.models_doc, self.sounds_doc,
-                        self.summons_doc, self.battle]),
-            ("State", [self.story_state, self.item_equip]),
-            ("Ship", [self.build_deploy, self.coop_doc, self.world_doc]),
+            ("Fields", [self.doc_scroll, self.place_doc, self.behavior_doc, self.cutscene_doc,
+                        self.import_field, self.trace_doc]),
+            ("Maps", [self.map, self.floorplan_doc, self.world_doc]),
+            ("Battles", [self.battle, self.summons_doc]),
+            ("Assets", [self.models_doc, self.sounds_doc]),
+            ("Play", [self.build_deploy, self.story_state, self.item_equip, self.coop_doc]),
         ]
+        # make the strip order match the group order: addTab order is construction order, which is
+        # not reading order (Battle was built before Models, so it led the old Assets strip while a
+        # rail click opened Import -- the strip and the click disagreed about which tab was first).
+        _bar = self.tabs.tabBar()
+        for _to, _w in enumerate(w for _n, ms in self._rail_groups for w in ms):
+            _bar.moveTab(self.tabs.indexOf(_w), _to)
         self._rail_busy = False
         rail = QWidget()
         rail.setObjectName("railBar")
@@ -1889,7 +1906,8 @@ class Workspace(QMainWindow):
         rl = QHBoxLayout(rail)
         rl.setContentsMargins(6, 4, 6, 0)
         rl.setSpacing(4)
-        rail_icon = {"Home": "home", "Author": "author", "Assets": "assets", "State": "state", "Ship": "rocket"}
+        rail_icon = {"Home": "home", "Fields": "field", "Maps": "pin", "Battles": "battle",
+                     "Assets": "assets", "Play": "play"}
         self._rail_segs = []
         for gi, (name, _members) in enumerate(self._rail_groups):
             seg = QToolButton()
@@ -1899,7 +1917,7 @@ class Workspace(QMainWindow):
             seg.setAutoExclusive(True)                  # arrow-key nav within the segmented control
             seg.setCursor(Qt.CursorShape.PointingHandCursor)
             seg.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)   # a leading group icon + the label
-            self._set_btn_icon(seg, rail_icon[name], "text", 16)   # (Ship shares the Deploy rocket -- the eye links them)
+            self._set_btn_icon(seg, rail_icon[name], "text", 16)   # Fields/Battles wear the tree's own glyphs
             seg.setAccessibleName(f"{name} workspace")
             seg.setToolTip(f"{name} — " + ", ".join(self.tabs.tabText(self.tabs.indexOf(m)).replace("&&", "&")
                                                      for m in _members))
@@ -10720,14 +10738,14 @@ def _smoke(win):
     # Phase 6: the workspace RAIL swaps tab sets -- switching to a tab reveals its group + checks the rail
     # segment, and hides the OTHER groups' tabs (so the strip never overflows). Every setCurrentWidget above
     # self-healed through it; assert the mechanism directly.
-    win.tabs.setCurrentWidget(win.battle)                     # Battle is in the Assets group
+    win.tabs.setCurrentWidget(win.battle)                     # Battle is in the Battles group
     _seg = {b.text(): b for b in win._rail_segs}
-    assert _seg["Assets"].isChecked() and not _seg["State"].isChecked(), "the rail follows the current tab"
-    assert win.tabs.isTabVisible(win.tabs.indexOf(win.models_doc)), "the group's sibling tabs are shown"
+    assert _seg["Battles"].isChecked() and not _seg["Play"].isChecked(), "the rail follows the current tab"
+    assert win.tabs.isTabVisible(win.tabs.indexOf(win.summons_doc)), "the group's sibling tabs are shown"
     assert not win.tabs.isTabVisible(win.tabs.indexOf(win.story_state)), "another group's tab is hidden"
-    win._activate_group([b.text() for b in win._rail_segs].index("State"))   # click the State rail segment
-    assert win.tabs.currentWidget() in (win.story_state, win.item_equip), "a rail click swaps to that workspace"
-    assert _seg["State"].isChecked() and not _seg["Assets"].isChecked(), "the clicked segment is the active one"
+    win._activate_group([b.text() for b in win._rail_segs].index("Play"))   # click the Play rail segment
+    assert win.tabs.currentWidget() is win.build_deploy, "a rail click opens that group's FIRST tab"
+    assert _seg["Play"].isChecked() and not _seg["Battles"].isChecked(), "the clicked segment is the active one"
     win.tabs.setCurrentWidget(win.doc_scroll)                 # restore the Editor for the rest of the smoke
     # per-ENTITY summaries: probe an NPC (with an HTML-ish name for the escaping path) + a member gateway,
     # a real-FF9 gateway, and an out-of-campaign gateway, then clean up
