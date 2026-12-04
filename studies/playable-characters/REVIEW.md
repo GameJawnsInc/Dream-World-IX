@@ -93,7 +93,8 @@ story flag, listed in `Data/Characters/BenchFlags.txt`, and applies it at field 
 when the Party menu or a shop opens. The proof (`bench/benchflags.py` via `bench/benchcheck_run.py on|off s172`):
 in room 30992 Grumbol (40, flag clear) is off the bench and Kestrel (no flag) on it; setting the flags puts Grumbol
 and the never-recruited Iviv (12) on it without leaving the room; all three survive stock 359's reset; clearing
-Grumbol's flag takes him off again (30/30).
+Grumbol's flag takes him off again (30/30). On the s171 engine the same run leaves Grumbol on the bench throughout
+and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
 **Save and reload at high ids is in-game proven** (`bench/savecheck.py`, two launches via `benchcheck_run.py on
 save-write|save-read`, 16/16 + 20/20). After a won battle (5 EXP each, AP on custom abilities up to 241) with Pell
 active and Grumbol, Kestrel and Iviv benched, the autosave holds all four ids with their presets 20/34/48/71. A fresh
@@ -109,7 +110,9 @@ with nothing past 11: a black background (so its dark name field and Confirm van
 and a `CharacterProfile<id>` line in `StreamingAssets/Data/Text/LocalizationPatch.txt`, proven by hand in game before
 the kit wrote them. The kit now has a choice row `rename` (the stock bytes, checked against all eight of Daguerreo's
 calls) and `[[playable]] profile` / `rename_art`, with a default background composed from the portrait
-(`bench/renamecheck.py`, 19/19, the screen shots read by eye). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
+(`bench/renamecheck.py`, 19/19, the screen shots read by eye). The harness cannot type, so the owner closed the
+last step by hand: on a fresh New Game, warped to 30993, renamed Pell, and the Renamer's next screen opened on the
+new name (owner-confirmed).
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay
