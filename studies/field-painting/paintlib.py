@@ -7,8 +7,9 @@ Units, chosen so each number can be checked in the paint program:
                 to blend mode Color shows exactly this as grey; the Info panel then reads R = G = B.
     saturation  the S of the HSB colour picker, 0..100
     hue         the H of the HSB colour picker, 0..360
-All pixel statistics are taken at the game's LOGICAL resolution (one canvas pixel of the camera's
-range), because that is the size the original pictures were finished at.
+The pixels are the ones the INSTALL shows (:func:`load_room`): a mod's upscaled atlas when one is
+active, the base game's otherwise. Statistics are taken at the game's LOGICAL resolution (one canvas
+pixel of the camera's range), where the design lives, except ``fine_detail``, which looks below it.
 """
 from __future__ import annotations
 
@@ -173,31 +174,96 @@ def picture_stats(rgb, mask=None) -> dict:
 
 
 # --------------------------------------------------------------------------- a real room, with its lights
-def room_arrays(f, camndx=0):
-    """``(plate, lit, mask, light)`` for one camera of a loaded field (censuslib.load_field, pixels=True).
+def load_room(tok, stock=False):
+    """A real room with the pixels the INSTALL shows: the highest-priority mod's atlas (Moguri, when it
+    is active) at the active tile size, else the base game's. ``f["art"]`` says which ("installed" or
+    "stock"), ``f["k"]`` is art pixels per game pixel. ``stock=True`` forces the base atlas."""
+    import io
+
+    import censuslib as L
+    import ff9mapkit.extract as X
+    from ff9mapkit.scene import bgs
+    from PIL import Image
+    mod = None
+    if not stock:
+        f = L.load_field(tok, pixels=False)
+        try:
+            mod = X._mod_field_atlas(f["folder"])
+        except Exception:                                # noqa: BLE001 - an unreadable mod atlas falls back to stock
+            mod = None
+    if mod is None:
+        f = L.load_field(tok, pixels=True)
+        f["art"], f["k"] = "stock", (f["ts"] or 16) // 16
+        return f
+    atlas = Image.open(io.BytesIO(mod)).convert("RGBA")
+    ts = X._active_tilesize(None)
+    h, overlays = bgs.parse_overlays(f["data"])          # afresh: resolving twice would double the sprites
+    bgs.resolve_sprites(f["data"], overlays, atlas.size[0], ts)
+    f["overlays"] = overlays
+    sox, soy, soz = h.bounds[2], h.bounds[3], h.bounds[0]
+    tiles = []
+    for i, o in enumerate(f["overlays"]):
+        for s in o.sprites:
+            tiles.append((i, o.camNdx, sox + o.orgX + s.offX, soy + o.orgY + s.offY,
+                          soz + o.orgZ + s.depth, int(s.trans), int(s.alpha), s.atlasX, s.atlasY))
+    f.update(tiles=tiles, atlas=np.asarray(atlas), atlas_size=atlas.size, ts=ts, art="installed", k=ts // 16)
+    return f
+
+
+def room_arrays(f, camndx=0, full=False):
+    """``(plate, lit, mask, light)`` for one camera of a room from :func:`load_room`.
 
     ``plate`` is the opaque art alone; ``lit`` is what the player sees once the blended light and shadow
     tiles are applied; ``light`` is a per-pixel record of which blend modes touched it (bit per mode).
-    Animated layers are left out of the light pass: their frames share one place and would stack."""
-    import censuslib as L
+    At game size by default (each tile averaged to 16 x 16); ``full=True`` keeps the art's own pixels,
+    ``f["k"]`` per game pixel. Animated layers are left out of the light pass: their frames share one
+    place and would stack."""
+    ts = f["ts"]
+    k = (ts // 16) if full else 1
+    side = 16 * k
     w, h = f["canvas"][camndx]
-    rgb = np.zeros((h, w, 3), np.float32)
-    mask = np.zeros((h, w), bool)
-    light = np.zeros((h, w), np.uint8)
+    W, H = w * k, h * k
+    rgb = np.zeros((H, W, 3), np.float32)
+    mask = np.zeros((H, W), bool)
+    light = np.zeros((H, W), np.uint8)
+    atlas = f["atlas"]
+
+    def cell(t):
+        c = atlas[t[8]:t[8] + ts, t[7]:t[7] + ts]
+        if c.shape[0] != ts or c.shape[1] != ts:
+            return None
+        c = c.astype(np.float32)
+        return c if full else c.reshape(16, ts // 16, 16, ts // 16, 4).mean(axis=(1, 3))
+
+    def place(t):
+        x, y = t[2] * k, t[3] * k
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + side), min(H, y + side)
+        if x1 <= x0 or y1 <= y0:
+            return None
+        c = cell(t)
+        if c is None:
+            return None
+        return x0, y0, x1, y1, c[y0 - y:y1 - y, x0 - x:x1 - x]
+
     tiles = sorted((t for t in f["tiles"] if t[1] == camndx and t[0] in f["visible"]), key=lambda t: -t[4])
     for t in tiles:                                    # opaque first: the plate
-        if not t[5]:
-            L._blit(f, t, rgb, mask)
+        if t[5]:
+            continue
+        r = place(t)
+        if r is None:
+            continue
+        x0, y0, x1, y1, sub = r
+        op = sub[..., 3] > 127
+        rgb[y0:y1, x0:x1][op] = sub[..., :3][op]
+        mask[y0:y1, x0:x1] |= op
     plate = rgb.copy()
     for t in tiles:                                    # then the blends, far to near
         if not t[5] or t[0] in f["anim"]:
             continue
-        r = L._clip(t[2], t[3], w, h)
-        cell = L._cell(f, t[7], t[8]) if r else None
-        if cell is None:
+        r = place(t)
+        if r is None:
             continue
-        x0, y0, x1, y1, ox, oy = r
-        sub = cell[oy:oy + (y1 - y0), ox:ox + (x1 - x0)]
+        x0, y0, x1, y1, sub = r
         op = sub[..., 3] > 127
         dst = rgb[y0:y1, x0:x1]
         src = sub[..., :3]

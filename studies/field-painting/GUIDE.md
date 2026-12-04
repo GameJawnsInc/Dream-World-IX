@@ -2,7 +2,8 @@
 
 A working method for painting a new FF9 field background in Photoshop so that it sits beside the real
 ones. It covers the order of work, the file setup, and the numbers to hit. The numbers are measured
-from the 671 real rooms in your install.
+from the art your install shows, which is the Moguri backgrounds: 673 real rooms, 666 of them read
+from Moguri's pictures.
 
 A visual companion, `visual.html` in this folder, shows the same material as figures: the value
 ranges, the perspective lines, the pixel rule, the stages and the layer depths. It holds no game art.
@@ -27,10 +28,13 @@ Treat those as a starting opinion.
 - **What that means for the look.** Perspective and lighting are rigid and consistent, as a render
   gives them. The surface is painterly. *(by eye)* Buildings read as solid rendered form; caves,
   forests and skies read as brushwork.
-- **What your install shows.** The game's own pictures hold their design at game size. A new kit
-  room is 384 x 448 game pixels; real rooms vary. Your install runs upscaled art at 4 canvas pixels
-  per game pixel. That art keeps about two thirds as much detail below one game pixel as at it (40-room
-  sample), so it is not a soft enlargement.
+- **What your install shows.** Your install runs the Moguri backgrounds: the same pictures at 4 art
+  pixels per game pixel. Every number, board and swatch in this guide is read from that art, not from
+  the base game's. A new kit room is 384 x 448 game pixels; real rooms vary.
+- **How Moguri differs from the base game.** It holds about 0.7 times as much detail below one game
+  pixel as at it, so it is not a soft enlargement. Averaged to game size and compared room by room,
+  it is about 2 points more saturated, about 1 point brighter in the lights, and about a tenth
+  smoother from one game pixel to the next. Middle and shadow values are the same.
 
 The practical rule that follows: **design at game size, finish at canvas size.** Every decision about
 shape, light and colour has to read in a 384 x 448 view. The finish has to hold up at 1536 x 1792.
@@ -43,38 +47,39 @@ light layers on.
 
 | | Lower quarter | Median | Upper quarter |
 |---|---|---|---|
-| Middle value of the picture | 14 | 22 | 33 |
-| Shadow value (darkest tenth starts here) | 5 | 8 | 13 |
-| Light value (lightest tenth starts here) | 37 | 53 | 70 |
-| Brightest value (top 2%) | 59 | 77 | 89 |
-| Share of the picture darker than value 10 | 5% | 15% | 32% |
-| Share of the picture lighter than value 80 | 0.2% | 1.4% | 4.8% |
-| Saturation, typical | 21 | 30 | 40 |
-| Saturation, strongest tenth | 39 | 52 | 63 |
-| Value step between neighbouring game pixels | 2.4 | 3.7 | 5.2 |
-| Share of steps that are hard (over 8) | 7% | 14% | 20% |
-| Share of the picture that is flat (4 x 4 game pixels, almost no change) | 17% | 30% | 46% |
+| Middle value of the picture | 14 | 21 | 33 |
+| Shadow value (darkest tenth ends here) | 5 | 9 | 14 |
+| Light value (lightest tenth starts here) | 36 | 54 | 72 |
+| Brightest value (top 2%) | 60 | 78 | 90 |
+| Share of the picture darker than value 10 | 4% | 14% | 32% |
+| Share of the picture lighter than value 80 | 0.2% | 1.7% | 5.7% |
+| Saturation, typical | 23 | 32 | 43 |
+| Saturation, strongest tenth | 41 | 54 | 65 |
+| Value step between neighbouring game pixels | 2.2 | 3.3 | 4.5 |
+| Share of steps that are hard (over 8) | 6% | 11% | 16% |
+| Share of the picture that is flat (4 x 4 game pixels, almost no change) | 15% | 28% | 44% |
+| Detail finer than one game pixel (full-size art) | 1.3 | 1.9 | 2.6 |
 
 What to take from the table:
 
-- **The rooms are dark.** The typical middle value is 22 out of 100. A painting that feels correctly
+- **The rooms are dark.** The typical middle value is 21 out of 100. A painting that feels correctly
   exposed on a white Photoshop canvas is usually far too light.
-- **Near-white is rare.** In a typical room 1.4% of the picture is above value 80. It is a window, a
+- **Near-white is rare.** In a typical room 1.7% of the picture is above value 80. It is a window, a
   lamp or a highlight.
-- **Black is used.** A typical room has 15% of its area below value 10.
-- **Colour is restrained.** Typical saturation is 30. The strongest tenth of the picture reaches 52.
-- **Warm rooms dominate.** Orange is the leading hue family in 369 of 671 rooms.
-- **Light is warmer than shadow** in 444 rooms, cooler in 166, about equal in 61.
-- **Shadows carry more saturation than lights** in 423 of 671 rooms. Lights are paler, not more
+- **Black is used.** A typical room has 14% of its area below value 10.
+- **Colour is restrained.** Typical saturation is 32. The strongest tenth of the picture reaches 54.
+- **Warm rooms dominate.** Orange is the leading hue family in 376 of 673 rooms.
+- **Light is warmer than shadow** in 438 rooms, cooler in 173, about equal in 62.
+- **Shadows carry more saturation than lights** in 405 of 673 rooms. Lights are paler, not more
   colourful.
-- **A third of a typical picture is quiet.** Detail is not spread evenly.
+- **More than a quarter of a typical picture is quiet.** Detail is not spread evenly.
 
 Light layers (the blended overlays the engine adds on top of the art):
 
-- 361 of 671 rooms have them. 344 use additive light. 43 use subtractive shadow, and some of those
+- 363 of 673 rooms have them. 346 use additive light. 45 use subtractive shadow, and some of those
   are only the black edge of a title card.
-- They touch 14% of a typical picture (middle half: 5% to 29%).
-- Where they touch, they raise the value by about 8 points.
+- They touch 16% of a typical picture (middle half: 6% to 32%).
+- Where they touch, they raise the value by about 6 points.
 - They move the room's middle value by less than half a point. They are accents on lamps, windows and
   shafts. They are not how a room gets its overall light.
 
@@ -89,18 +94,18 @@ A few places, for calibration (medians):
 
 | Place | Shadow | Middle | Light | Saturation | Warm hues | Pixel step |
 |---|---|---|---|---|---|---|
-| Lindblum (LDBM) | 10 | 26 | 61 | 26 | 91% | 5.3 |
-| Alexandria town (ALXT) | 11 | 33 | 67 | 29 | 94% | 4.5 |
-| Alexandria castle (ALXC) | 6 | 15 | 35 | 20 | 91% | 2.2 |
-| Dali (VGDL) | 16 | 37 | 68 | 29 | 91% | 4.8 |
-| Treno (TRNO) | 5 | 14 | 36 | 30 | 91% | 3.5 |
-| Cleyra (CLIR) | 12 | 36 | 78 | 38 | 59% | 7.3 |
-| Madain Sari (MDSR) | 11 | 28 | 62 | 50 | 97% | 4.0 |
-| Black Mage Village (BMVL) | 16 | 33 | 65 | 32 | 71% | 6.3 |
-| Burmecia (BRMC) | 6 | 15 | 28 | 24 | 2% | 1.9 |
-| Evil Forest (EVFT) | 5 | 11 | 30 | 37 | 0% | 1.9 |
-| Ice Cavern (ICCV) | 15 | 33 | 69 | 42 | 0% | 2.8 |
-| Terra (TERA) | 10 | 39 | 83 | 50 | 2% | 5.6 |
+| Lindblum (LDBM) | 10 | 26 | 63 | 29 | 94% | 4.8 |
+| Alexandria town (ALXT) | 11 | 33 | 70 | 31 | 95% | 4.2 |
+| Alexandria castle (ALXC) | 7 | 15 | 35 | 22 | 97% | 2.1 |
+| Dali (VGDL) | 16 | 38 | 70 | 32 | 92% | 4.7 |
+| Treno (TRNO) | 5 | 14 | 36 | 33 | 91% | 3.1 |
+| Cleyra (CLIR) | 13 | 36 | 80 | 40 | 60% | 6.2 |
+| Madain Sari (MDSR) | 12 | 29 | 65 | 52 | 96% | 3.8 |
+| Black Mage Village (BMVL) | 16 | 33 | 66 | 36 | 73% | 5.5 |
+| Burmecia (BRMC) | 6 | 15 | 29 | 26 | 2% | 2.0 |
+| Evil Forest (EVFT) | 6 | 12 | 30 | 42 | 0% | 1.9 |
+| Ice Cavern (ICCV) | 15 | 35 | 73 | 44 | 0% | 2.8 |
+| Terra (TERA) | 12 | 39 | 82 | 53 | 2% | 4.7 |
 
 *(by eye, from two sheets of twelve rooms)*
 
@@ -127,7 +132,7 @@ One room is set up end to end as the example. It is a small interior seen from 3
 | Horizon | above the canvas: no sky or far distance is visible |
 | Layer depth on the floor | about 1230 near the front to about 1700 at the back |
 | Mood rooms | Tantalus hideout, Madain Sari kitchen, Alexandria weapon shop |
-| Mood targets | shadow 5 to 13, middle 25 to 29, light 52 to 73, saturation 33 to 51 |
+| Mood targets | shadow 5 to 12, middle 25 to 28, light 53 to 75, saturation 37 to 54 |
 
 Make it (from the repo root; `out/` is gitignored because the boards hold game art):
 
@@ -144,8 +149,9 @@ Make it (from the repo root; `out/` is gitignored because the boards hold game a
 | `setup_preview.png` | The same guide layers flattened, to look at without Photoshop |
 | `persp_cross.png`, `persp_depth.png`, `persp_vertical.png` | Lines toward each of the room's three vanishing points |
 | `scale_people.png` | A standing person at up to 25 floor spots, each labelled with the layer depth there |
-| `board_camera.png` | Twelve real rooms seen from nearly this camera |
-| `board_mood.png` | The mood rooms at game size, with their colours |
+| `board_camera.png` | Twelve real rooms seen from nearly this camera, in the Moguri art |
+| `board_mood.png` | The mood rooms at full size, side by side, with their colours |
+| `mood_1_...png`, ... | Each mood room alone at full size, to keep open beside the canvas |
 | `palette.aco`, `palette.png` | Sixteen main colours and four accents from the mood rooms |
 | `brief.json` | All of the numbers, and the targets `check.py` reads |
 
@@ -218,8 +224,8 @@ long lines bow slightly, vary the stones and planks. Keep the perspective of sta
 ### Stage 4. Flat values
 
 Turn `values` on. Fill each surface with one flat grey. Use four or five greys in total. Choose them
-from the mood targets: in the worked room, most of the picture sits between 14 and 50, with the
-middle near 27.
+from the mood targets: in the worked room, most of the picture sits between 13 and 52, with the
+middle near 26.
 
 *Done when* the three-value view reads as the room at game size, with no lines showing.
 
@@ -239,7 +245,7 @@ Still in grey. Paint the main light: what it hits, what it misses, and the shado
 Turn `values` off. Lay colour over the grey with layers in Color or Overlay mode, or with a Gradient
 Map, using the swatches.
 
-- Keep the big masses near saturation 30 to 50 for these mood rooms.
+- Keep the big masses near saturation 35 to 55 for these mood rooms.
 - Make the lit side warmer and paler; let the shadow side keep more colour.
 - Spend the four accent swatches on small things only.
 - Turn `values` on now and then. Colour must not have moved the values.
@@ -282,7 +288,7 @@ fringe. I have not seen that in the game; a hard edge avoids the question.
 In the `light` group, on black, paint glow around each source and any shafts of light. Black adds
 nothing; a colour adds itself to whatever is under it.
 
-- Keep it small and dim. A typical real room has light on 14% of the picture, adding about 8 value
+- Keep it small and dim. A typical real room has light on 16% of the picture, adding about 6 value
   points. A dark grey-orange is often enough.
 - Do not use this layer to brighten the room. That belongs to stage 5.
 
@@ -370,8 +376,9 @@ Tested offline:
 - `check.py` was run on a mood room against its own brief (no marks), on a real room that was
   brightened, blurred and oversaturated (each marked in the right direction), and on the kit's
   placeholder art (marked on most rows).
-- Two other real warm rooms drew 5 and 6 `low`/`high` marks against the three-room mood band, and
-  none `outside the game's band`. That is why the marks are worded as differences, not errors.
+- Two other real warm rooms drew 5 and 7 `low`/`high` marks against the three-room mood band, and
+  one of them had one row `outside the game's band`. That is why the marks are worded as differences,
+  not errors.
 - A project with a plate, a front piece and an additive layer lints and builds.
 
 Not tested:
@@ -382,6 +389,11 @@ Not tested:
 
 Known limits of the numbers:
 
+- Seven rooms have no Moguri picture and were read from the base game. One very large room could not
+  be measured at all.
+- A few rooms load with a blackout layer that their script normally hides, so they measure darker
+  than they play.
+
 - Animated light layers are left out (58 rooms have them), so those rooms measure slightly dimmer
   than they play.
 - Rooms that show a title card on load count its white letters as light.
@@ -390,9 +402,12 @@ Known limits of the numbers:
 
 ## Regenerating the numbers
 
-    py studies/field-art-pastiche/census.py      # cameras and composites (about two minutes)
-    py studies/field-painting/measure.py         # values, colour, lights for every room (about one minute)
-    py studies/field-painting/measure.py --fine  # detail below one game pixel, 40 rooms
+    py studies/field-art-pastiche/census.py       # cameras, for the camera board (about two minutes)
+    py studies/field-painting/measure.py          # values, colour, lights, detail for every room (about ten minutes)
+    py studies/field-painting/measure.py --stock  # the same from the base game's art, for the comparison
     py studies/field-painting/measure.py --summary
+
+`measure.py` reads whatever art the install shows: the highest-priority mod's backgrounds when one is
+active, the base game's otherwise. `--summary` prints which was read and how the two differ.
 
 The camera readers live in the closed `field-art-pastiche` study and are reused here as they are.

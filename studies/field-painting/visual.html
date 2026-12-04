@@ -141,7 +141,7 @@ footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--ru
 
 <header>
   <h1>Painting a field background, in pictures</h1>
-  <p>The visual companion to the text guide. Every figure is drawn from numbers measured in the 671 real rooms, or from the worked room's own camera. It contains no game art.</p>
+  <p>The visual companion to the text guide. Every figure is drawn from numbers measured in the Moguri art of 673 real rooms, or from the worked room's own camera. It contains no game art.</p>
   <span class="status">method: written, not yet used</span>
 </header>
 
@@ -154,9 +154,9 @@ footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--ru
       <div class="rule-row"><div class="lab">A typical room, sorted dark to light</div><div class="ruler" id="ramp-room"></div></div>
       <div class="ticks" id="ramp-ticks"></div>
     </div>
-    <figcaption>The lower strip uses the median room's measured values: 2% of the picture is below value 4, a tenth below 8, half below 22, nine tenths below 53, and only the top 2% above 77. Value is luminosity from 0 to 100, as the Info panel shows it under a black fill layer set to Color.</figcaption>
+    <figcaption>The lower strip uses the median room's measured values: 2% of the picture is below value 5, a tenth below 9, half below 21, nine tenths below 54, and only the top 2% above 78. Value is luminosity from 0 to 100, as the Info panel shows it under a black fill layer set to Color.</figcaption>
   </figure>
-  <p class="take">Half of a typical room is darker than value 22. Check the middle value before anything else.</p>
+  <p class="take">Half of a typical room is darker than value 21. Check the middle value before anything else.</p>
 </section>
 
 <section>
@@ -181,12 +181,12 @@ footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--ru
         <div class="ticks" id="sat-ticks" style="margin-left:0"></div>
       </div>
       <div class="block">
-        <div class="t">Is the light warmer than the shadow? (671 rooms)</div>
+        <div class="t">Is the light warmer than the shadow? (673 rooms)</div>
         <div class="split" id="temp"></div>
         <div class="legend"><span style="--c:#c8641e">light is warmer</span><span style="--c:#8a9290">about equal</span><span style="--c:#2f6fb3">light is cooler</span></div>
       </div>
       <div class="block">
-        <div class="t">Which side carries more saturation? (671 rooms)</div>
+        <div class="t">Which side carries more saturation? (673 rooms)</div>
         <div class="split" id="satside"></div>
         <div class="legend"><span style="--c:#4b5560">the shadows</span><span style="--c:#b9c0c4">the lights</span></div>
       </div>
@@ -195,7 +195,7 @@ footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--ru
         <div class="swatches" id="swatches"></div>
       </div>
     </div>
-    <figcaption>Typical saturation is 30. Lights are paler and warmer; shadows keep more colour. Strong colour is spent on small things.</figcaption>
+    <figcaption>Typical saturation is 32. Lights are paler and warmer; shadows keep more colour. Strong colour is spent on small things.</figcaption>
   </figure>
 </section>
 
@@ -290,7 +290,7 @@ footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--ru
 </section>
 
 <footer>
-  Numbers: 671 real rooms measured from the local install (cameras: 600 rooms with a usable walkmesh). The perspective, scale figures and depths come from the worked room's camera: 30 degrees down, 42 degree lens. Text guide: <span class="num">studies/field-painting/GUIDE.md</span>.
+  Numbers: 673 real rooms, read from the Moguri art in the local install (7 of them from the base game; cameras: 600 rooms with a usable walkmesh). The perspective, scale figures and depths come from the worked room's camera: 30 degrees down, 42 degree lens. Text guide: <span class="num">studies/field-painting/GUIDE.md</span>.
 </footer>
 </main>
 
@@ -301,8 +301,8 @@ var D = {"cam": {"Rf": [[1.0, 0.0, 0.0], [0.0, 0.808349609375, -0.466552734375],
   "floor": [[-1264, 0, 396], [1264, 0, 396], [1264, 0, -2269], [-1264, 0, -2269]],
   "vp": {"depth": [192.0, -44.31], "vertical": [192.0, 1029.12]},
   "ruler": [[-1011,-2002],[-1011,-1470],[-1011,-936],[-1011,-404],[-1011,130],[-506,-2002],[-506,-1470],[-506,-936],[-506,-404],[-506,130],[0,-2002],[0,-1470],[0,-936],[0,-404],[0,130],[506,-2002],[506,-1470],[506,-936],[506,-404],[506,130],[1011,-2002],[1011,-1470],[1011,-936],[1011,-404],[1011,130]],
-  "palette": ["#050404", "#1a120f", "#221b16", "#272723", "#362219", "#38342d", "#453023", "#5b3520", "#4d4634", "#4d514e", "#67503e", "#835638", "#756f5e", "#a37751", "#b5986d", "#dccca7"],
-  "accents": ["#2b5751", "#415b8c", "#527589", "#7287c5"]};
+  "palette": ["#080606", "#1d130e", "#211913", "#25231d", "#322014", "#342f27", "#412d1f", "#57321c", "#4d432f", "#4a4f4b", "#694e38", "#865532", "#776f5c", "#a6774b", "#b79869", "#ddcca7"],
+  "accents": ["#325761", "#446880", "#5d7da5", "#6c8dae"]};
 var NS = "http://www.w3.org/2000/svg";
 var W = 384, H = 448, HUMAN = 560;
 
@@ -335,11 +335,11 @@ function pts(list) { return list.map(function (p) { var q = proj(p[0], p[1], p[2
 /* ---------- 1. value ramps ---------- */
 (function () {
   document.getElementById("ramp-even").style.background = "linear-gradient(90deg,#000,#fff)";
-  var stops = [[0, 1], [2, 4.2], [10, 8.2], [25, 12.8], [50, 21.6], [75, 35.6], [90, 52.5], [98, 76.5], [100, 90]];
+  var stops = [[0, 1], [2, 4.9], [10, 8.5], [25, 12.9], [50, 21.2], [75, 36.0], [90, 54.0], [98, 78.4], [100, 91]];
   document.getElementById("ramp-room").style.background = "linear-gradient(90deg," +
     stops.map(function (s) { return grey(s[1]) + " " + s[0] + "%"; }).join(",") + ")";
   var t = document.getElementById("ramp-ticks");
-  [[10, "8", "darkest tenth", 0], [25, "13", "", 1], [50, "22", "middle", 0], [75, "36", "", 1], [88, "53", "lightest tenth", 0], [98, "77", "", 1]].forEach(function (k) {
+  [[10, "9", "darkest tenth", 0], [25, "13", "", 1], [50, "21", "middle", 0], [75, "36", "", 1], [88, "54", "lightest tenth", 0], [98, "78", "", 1]].forEach(function (k) {
     var d = div("tick" + (k[3] ? " alt" : ""), t);
     d.style.left = k[0] + "%";
     var b = document.createElement("b"); b.textContent = k[1]; d.appendChild(b);
@@ -349,9 +349,9 @@ function pts(list) { return list.map(function (p) { var q = proj(p[0], p[1], p[2
 
 /* ---------- 2. places ---------- */
 (function () {
-  var P = [["Terra", 10, 39, 83, 50, 2], ["Cleyra", 12, 36, 78, 38, 59], ["Ice Cavern", 15, 33, 69, 42, 0], ["Dali", 16, 37, 68, 29, 91],
-    ["Alexandria town", 11, 33, 67, 29, 94], ["Black Mage Village", 16, 33, 65, 32, 71], ["Madain Sari", 11, 28, 62, 50, 97], ["Lindblum", 10, 26, 61, 26, 91],
-    ["Treno", 5, 14, 36, 30, 91], ["Alexandria castle", 6, 15, 35, 20, 91], ["Evil Forest", 5, 11, 30, 37, 0], ["Burmecia", 6, 15, 28, 24, 2]];
+  var P = [["Terra", 12, 39, 82, 53, 2], ["Cleyra", 13, 36, 80, 40, 60], ["Ice Cavern", 15, 35, 73, 44, 0], ["Dali", 16, 38, 70, 32, 92],
+    ["Alexandria town", 11, 33, 70, 31, 95], ["Black Mage Village", 16, 33, 66, 36, 73], ["Madain Sari", 12, 29, 65, 52, 96], ["Lindblum", 10, 26, 63, 29, 94],
+    ["Treno", 5, 14, 36, 33, 91], ["Alexandria castle", 7, 15, 35, 22, 97], ["Evil Forest", 6, 12, 30, 42, 0], ["Burmecia", 6, 15, 29, 26, 2]];
   var g = document.getElementById("places");
   ["Place", "Shadow to light, with the middle marked", "Middle", "Sat."].forEach(function (h, i) { var d = div("h" + (i > 1 ? " right" : ""), g, h); });
   P.forEach(function (p) {
@@ -381,9 +381,9 @@ function pts(list) { return list.map(function (p) { var q = proj(p[0], p[1], p[2
       (solid ? "border:2px solid #fff" : "border:2px dashed #ffd24a");
     s.appendChild(d);
   }
-  band(21, 40, true); band(39, 63, false);
+  band(23, 43, true); band(41, 65, false);
   var t = document.getElementById("sat-ticks");
-  [[0, "0", "grey", 0], [30, "30", "typical", 0], [52, "52", "strongest tenth", 0], [100, "100", "pure", 0]].forEach(function (k) {
+  [[0, "0", "grey", 0], [32, "32", "typical", 0], [54, "54", "strongest tenth", 0], [100, "100", "pure", 0]].forEach(function (k) {
     var d = div("tick", t); d.style.left = k[0] + "%";
     if (k[0] === 0) { d.style.transform = "none"; d.style.textAlign = "left"; }
     if (k[0] === 100) { d.style.transform = "translateX(-100%)"; d.style.textAlign = "right"; }
@@ -397,8 +397,8 @@ function pts(list) { return list.map(function (p) { var q = proj(p[0], p[1], p[2
       d.title = p[3] + ": " + p[0] + " of " + tot + " rooms";
     });
   }
-  split("temp", [[444, "#c8641e", "", "light is warmer"], [61, "#8a9290", "", "about equal"], [166, "#2f6fb3", "", "light is cooler"]]);
-  split("satside", [[423, "#4b5560", "", "shadows more saturated"], [248, "#b9c0c4", "#1a1f1e", "lights more saturated"]]);
+  split("temp", [[438, "#c8641e", "", "light is warmer"], [62, "#8a9290", "", "about equal"], [173, "#2f6fb3", "", "light is cooler"]]);
+  split("satside", [[405, "#4b5560", "", "shadows more saturated"], [268, "#b9c0c4", "#1a1f1e", "lights more saturated"]]);
   var sw = document.getElementById("swatches");
   D.palette.concat(D.accents).forEach(function (hx) { var d = div("", sw); d.style.background = hx; d.title = hx; });
 })();
@@ -616,8 +616,8 @@ var ROOM = (function () {
 
 /* ---------- 8. the check ---------- */
 (function () {
-  var R = [["darkest value", 19.5, [0, 7.2], [0, 12.7]], ["shadow value", 26.4, [5.3, 12.7], [1.6, 20.6]], ["middle value", 45.7, [25.1, 28.6], [8.3, 49.8]],
-    ["light value", 79.6, [51.9, 72.6], [22.9, 86.0]], ["brightest value", 95.7, [74.9, 86.6], [36.1, 99.0]]];
+  var R = [["darkest value", 19.5, [0.2, 7.9], [0.1, 14.4]], ["shadow value", 26.4, [4.8, 12.4], [1.9, 21.1]], ["middle value", 45.7, [24.5, 28.2], [8.6, 51.6]],
+    ["light value", 79.6, [53.0, 74.5], [22.2, 87.9]], ["brightest value", 95.7, [76.5, 87.6], [36.9, 99.4]]];
   var host = document.getElementById("chk");
   R.forEach(function (r) {
     div("", host, r[0]);

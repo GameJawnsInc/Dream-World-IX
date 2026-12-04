@@ -147,8 +147,7 @@ def main():
         print("\nno row is outside the mood rooms' band")
     # the side-by-side sheet
     if brief.get("mood"):
-        import censuslib as L
-        f = L.load_field(brief["mood"][0]["folder"], pixels=True)
+        f = P.load_room(brief["mood"][0]["folder"])
         _plate, lit, _mask, _light = P.room_arrays(f, 0)
         m = brief["mood"][0]
         sheet(rgb, lit, bdir / "check_sheet.png", m["v25"], m["v75"])

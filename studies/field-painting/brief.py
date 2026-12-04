@@ -13,13 +13,16 @@ Writes ``<project>/paint_brief/``:
     persp_horizon.png           the horizon, when it is on the canvas
     scale_people.png            a standing person at a lattice of floor spots, with the layer depth there
     board_camera.png            real rooms seen from nearly this camera      (game art: stays local)
-    board_mood.png              the mood rooms at game size with their colours (game art: stays local)
+    board_mood.png              the mood rooms at full size with their colours (game art: stays local)
+    mood_<n>_<room>.png         each mood room alone, full size               (game art: stays local)
     palette.png / palette.aco   the mood rooms' main colours, as a strip and as Photoshop swatches
     brief.json                  every number above, and the targets check.py reads
 
 ``--mood`` names the real rooms whose light and colour you are aiming at (any text ``ff9mapkit
 find-rooms`` would match). Without it the three nearest camera matches stand in.
-Needs out/census.json (studies/field-art-pastiche/census.py) and out/style.json (measure.py).
+Every picture and number comes from the art the INSTALL shows (a mod's upscaled atlas when one is
+active). Needs out/census.json (studies/field-art-pastiche/census.py, cameras only) and out/style.json
+(measure.py).
 """
 import argparse
 import json
@@ -36,7 +39,6 @@ import paintlib as P
 from PIL import Image, ImageDraw, ImageFont
 
 CENSUS = HERE.parent / "field-art-pastiche" / "out" / "census.json"
-COMP = HERE.parent / "field-art-pastiche" / "out" / "comp"
 STYLE = HERE / "out" / "style.json"
 HUMAN_H = 560.0
 S = 4                                    # canvas pixels per game pixel
@@ -236,68 +238,65 @@ def _label(dr, xy, text, f):
     dr.text((xy[0] + 4, xy[1] + 2), text, fill=(240, 240, 240), font=f)
 
 
-def camera_board(picks, path, cell=(420, 360), cols=4):
-    f = font(15)
+def camera_board(picks, path, cell=(560, 470), cols=4):
+    """Real rooms seen from nearly this camera, in the art the install shows."""
+    f = font(16)
     rows = (len(picks) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * cell[0], rows * cell[1]), (28, 28, 28))
     dr = ImageDraw.Draw(sheet)
     for i, p in enumerate(picks):
-        src = COMP / f"{p['folder']}.png"
         x, y = (i % cols) * cell[0], (i // cols) * cell[1]
-        if src.is_file():
-            im = Image.open(src).convert("RGB")
-            im.thumbnail((cell[0] - 8, cell[1] - 30), Image.LANCZOS)
-            sheet.paste(im, (x + 4, y + 26))
+        try:
+            room = P.load_room(p["folder"])
+            plate, lit, _mask, _light = P.room_arrays(room, 0, full=True)
+            if P.value(lit).mean() < 0.5 * P.value(plate).mean():   # a blackout layer its script normally hides
+                lit = plate
+            im = Image.fromarray(lit.clip(0, 255).astype(np.uint8), "RGB")
+            im.thumbnail((cell[0] - 8, cell[1] - 34), Image.LANCZOS)
+            sheet.paste(im, (x + 4, y + 30))
+        except Exception as e:                           # noqa: BLE001
+            print(f"note: no picture for {p['folder']} ({e})")
         _label(dr, (x + 4, y + 2), f"{p['folder'].split('_', 2)[2]}  pitch {p['pitch']:.0f}  person {p['person_px']:.0f}px", f)
     sheet.save(path)
 
 
 def mood_rooms(tokens):
-    """Load each mood room as the player sees it: [(folder, rgb uint8, mask, stats)]."""
-    import censuslib as L
+    """Load each mood room as the player sees it, in the art the install shows:
+    [(folder, rgb at game size uint8, mask, stats, rgb at full size uint8)]."""
     out = []
-    import tempfile
-
-    import ff9mapkit.extract as X
     for tok in tokens:
-        f = L.load_field(tok, pixels=True)
+        f = P.load_room(tok)
         _plate, lit, mask, _light = P.room_arrays(f, 0)
+        _p, full, _m, _l = P.room_arrays(f, 0, full=True)
         st = P.picture_stats(lit, mask)
         st["accents"] = P.accents(lit[mask])
-        try:                                             # the art the INSTALL shows, at its own scale
-            with tempfile.TemporaryDirectory() as td:
-                tmp = os.path.join(td, "full.png")
-                if X.compose_background(f["folder"], tmp, draw_footprint=False, camera_index=0):
-                    full = np.asarray(Image.open(tmp).convert("RGB"))
-                    k = full.shape[1] // lit.shape[1]
-                    if k >= 2:
-                        st["fine_detail"], st["install_scale"] = P.fine_detail(full, k), k
-        except Exception as e:                           # noqa: BLE001
-            print(f"note: no full-size art for {tok} ({e})")
-        out.append((f["folder"], lit.clip(0, 255).astype(np.uint8), mask, st))
+        st["art"], st["install_scale"] = f["art"], f["k"]
+        if f["k"] >= 2:
+            st["fine_detail"] = P.fine_detail(full, f["k"])
+        out.append((f["folder"], lit.clip(0, 255).astype(np.uint8), mask, st, full.clip(0, 255).astype(np.uint8)))
     return out
 
 
 def mood_board(rooms, pal, path):
-    f = font(15)
-    k = 2
-    W = sum(r[1].shape[1] * k + 8 for r in rooms)
-    H = max(r[1].shape[0] * k for r in rooms) + 150
+    """The mood rooms at full size, side by side, each over its own colours, above the pooled palette."""
+    f = font(22)
+    W = sum(r[4].shape[1] + 12 for r in rooms)
+    H = max(r[4].shape[0] for r in rooms) + 230
     sheet = Image.new("RGB", (max(W, 640), H), (28, 28, 28))
     dr = ImageDraw.Draw(sheet)
-    x = 4
-    for folder, rgb, _mask, st in rooms:
-        im = Image.fromarray(rgb, "RGB").resize((rgb.shape[1] * k, rgb.shape[0] * k), Image.NEAREST)
-        sheet.paste(im, (x, 26))
-        _label(dr, (x, 2), f"{folder.split('_', 2)[2]}  values {st['v10']:.0f} / {st['v50']:.0f} / {st['v90']:.0f}"
+    x = 6
+    for folder, _rgb, _mask, st, full in rooms:
+        im = Image.fromarray(full, "RGB")
+        sheet.paste(im, (x, 40))
+        _label(dr, (x, 4), f"{folder.split('_', 2)[2]}  values {st['v10']:.0f} / {st['v50']:.0f} / {st['v90']:.0f}"
                            f"  sat {st['s50']:.0f}", f)
         sw = im.width / max(1, len(st["palette"]))
         for i, (hx, _share) in enumerate(st["palette"]):
-            dr.rectangle([x + i * sw, im.height + 30, x + (i + 1) * sw - 2, im.height + 70], fill=hx)
-        x += im.width + 8
-    sw = (sheet.width - 8) / max(1, len(pal))
+            dr.rectangle([x + i * sw, im.height + 46, x + (i + 1) * sw - 3, im.height + 106], fill=hx)
+        x += im.width + 12
+    sw = (sheet.width - 12) / max(1, len(pal))
     for i, (hx, _share) in enumerate(pal):
-        dr.rectangle([4 + i * sw, H - 64, 4 + (i + 1) * sw - 2, H - 6], fill=hx)
+        dr.rectangle([6 + i * sw, H - 100, 6 + (i + 1) * sw - 3, H - 8], fill=hx)
     sheet.save(path)
 
 
@@ -323,7 +322,7 @@ def write_palette(pal, png, aco):
 
 
 def pooled_palette(rooms, n=16):
-    px = np.concatenate([rgb[mask] for _f, rgb, mask, _s in rooms])
+    px = np.concatenate([r[1][r[2]] for r in rooms])
     pal = P.palette(px, n)
     return sorted(pal, key=lambda c: float(P.value(np.array([int(c[0][i:i + 2], 16) for i in (1, 3, 5)]))))
 
@@ -333,15 +332,12 @@ def targets(rooms, style):
     game = [r["lit"] for r in style.values() if r["lit"].get("coverage", 0) >= 0.5 and "s50" in r["lit"]]
     out = {}
     for key in TARGET_KEYS:
-        mood = [st[key] for _f, _r, _m, st in rooms if key in st]
+        mood = [r[3][key] for r in rooms if key in r[3]]
         g = [r[key] for r in game if key in r]
         if not g and not mood:
             continue
         out[key] = {"mood": [round(min(mood), 3), round(max(mood), 3)] if mood else None,
                     "game": [round(float(x), 3) for x in np.percentile(g, (5, 95))] if g else None}
-    fd = HERE / "out" / "fine_detail.json"               # a 40-room sample of the installed art (measure.py --fine)
-    if "fine_detail" in out and fd.is_file():
-        out["fine_detail"]["game"] = [round(x, 2) for x in json.loads(fd.read_text(encoding="utf-8"))["band"]]
     return out
 
 
@@ -420,11 +416,14 @@ def main():
         rooms = mood_rooms(mood)
         pal = pooled_palette(rooms)
         mood_board(rooms, pal, out / "board_mood.png")
-        acc = sorted({hx for _f, _r, _m, st in rooms for hx, _ in st.get("accents", [])})
+        acc = sorted({hx for r in rooms for hx, _ in r[3].get("accents", [])})
         write_palette(pal + [(hx, 0) for hx in acc], out / "palette.png", out / "palette.aco")
-        brief["mood"] = [{"folder": f, **{k: v for k, v in st.items() if k != "hues"}} for f, _r, _m, st in rooms]
+        brief["mood"] = [{"folder": r[0], **{k: v for k, v in r[3].items() if k != "hues"}} for r in rooms]
+        brief["art"] = sorted({r[3]["art"] for r in rooms})
+        for n, r in enumerate(rooms, 1):                 # each mood room on its own, full size, to keep open beside the canvas
+            Image.fromarray(r[4], "RGB").save(out / f"mood_{n}_{r[0].split('_', 2)[2]}.png")
         brief["palette"] = [hx for hx, _ in pal]
-        brief["accents"] = sorted({hx for _f, _r, _m, st in rooms for hx, _ in st.get("accents", [])})
+        brief["accents"] = acc
         if STYLE.is_file():
             brief["targets"] = targets(rooms, json.loads(STYLE.read_text(encoding="utf-8"))["rooms"])
         else:
@@ -449,7 +448,7 @@ def main():
     if picks:
         print("  nearest real cameras:", ", ".join(p["folder"].split("_", 2)[2] for p in picks[:5]))
     if mood:
-        print("  mood rooms:", ", ".join(r[0].split("_", 2)[2] for r in rooms))
+        print("  mood rooms:", ", ".join(r[0].split("_", 2)[2] for r in rooms), "| art read:", ", ".join(brief["art"]))
 
 
 if __name__ == "__main__":

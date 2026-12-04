@@ -3,7 +3,7 @@
 and what the light layers do.
 
     py studies/field-painting/measure.py [--jobs 6] [--pattern alxt]     # -> out/style.json
-    py studies/field-painting/measure.py --fine                          # -> out/fine_detail.json (40 rooms)
+    py studies/field-painting/measure.py --stock                         # the base game's art -> out/style_stock.json
     py studies/field-painting/measure.py --summary                       # print the guide's tables
 
 Reads the user's own install through the kit; out/ is gitignored. The numbers are measurements of the
@@ -24,25 +24,28 @@ OUT = HERE / "out"
 import paintlib as P
 
 
-def _one(folder):
-    import censuslib as L
-    import paintlib as P
-    f = L.load_field(folder, pixels=True)
+def _one(folder, stock=False):
+    f = P.load_room(folder, stock=stock)
     if not f["cams"] or f["canvas"][0][0] <= 0 or f["atlas"] is None or not f["ts"]:
         return None
     plate, lit, mask, light = P.room_arrays(f, 0)
-    rec = {"folder": folder, "zone": f["zone"], "canvas": list(f["canvas"][0]), "cam": f["camdesc"][0]}
+    rec = {"folder": folder, "zone": f["zone"], "canvas": list(f["canvas"][0]), "cam": f["camdesc"][0],
+           "art": f["art"], "k": f["k"]}
     rec["plate"] = P.picture_stats(plate, mask)
     rec["lit"] = P.picture_stats(lit, mask)
     rec["lights"] = P.light_stats(f, plate, lit, mask, light)
+    if f["k"] >= 2 and rec["lit"].get("pixels", 0) >= 256:  # detail below one game pixel, in the art's own pixels
+        _p, full, _m, _l = P.room_arrays(f, 0, full=True)
+        rec["lit"]["fine_detail"] = P.fine_detail(full, f["k"])
     return rec
 
 
-def _bundle(folders):
+def _bundle(job):
+    folders, stock = job
     out = []
     for folder in folders:
         try:
-            out.append((folder, _one(folder), None))
+            out.append((folder, _one(folder, stock), None))
         except Exception:                               # noqa: BLE001 - one odd field must not end the run
             out.append((folder, None, traceback.format_exc(limit=3)))
     return out
@@ -58,54 +61,21 @@ def run(a):
     OUT.mkdir(exist_ok=True)
     t0, recs, errors = time.time(), {}, {}
     with Pool(a.jobs) as pool:
-        for chunk in pool.imap_unordered(_bundle, by_bundle.values()):
+        for chunk in pool.imap_unordered(_bundle, [(v, a.stock) for v in by_bundle.values()]):
             for folder, rec, err in chunk:
                 if err:
                     errors[folder] = err
                 elif rec:
                     recs[folder] = rec
             print(f"  {len(recs)} rooms  {time.time() - t0:.0f}s  errors={len(errors)}", flush=True)
-    (OUT / "style.json").write_text(json.dumps({"rooms": recs, "errors": errors}), encoding="utf-8")
-    print(f"done: {len(recs)} rooms, {len(errors)} errors")
+    name = "style_stock.json" if a.stock else "style.json"
+    (OUT / name).write_text(json.dumps({"rooms": recs, "errors": errors}), encoding="utf-8")
+    arts = {}
+    for r in recs.values():
+        arts[r["art"]] = arts.get(r["art"], 0) + 1
+    print(f"done: {len(recs)} rooms, {len(errors)} errors, art read: {arts} -> out/{name}")
     for k, v in list(errors.items())[:8]:
         print("ERR", k, v.strip().splitlines()[-1])
-
-
-def fine(n=40):
-    """Detail finer than one game pixel in the art the INSTALL shows (a mod's upscaled atlas when one is
-    active), on a random sample of rooms: slower than the rest, so it is its own step."""
-    import os
-    import random
-    import tempfile
-
-    import ff9mapkit.extract as X
-    import numpy as np
-    from PIL import Image
-    recs = usable(json.loads((OUT / "style.json").read_text(encoding="utf-8"))["rooms"])
-    keys = sorted(k for k, r in recs.items() if r["lit"]["coverage"] > 0.9)
-    random.Random(11).shuffle(keys)
-    out = {}
-    with tempfile.TemporaryDirectory() as td:
-        for k in keys[:n]:
-            p = os.path.join(td, "f.png")
-            try:
-                if not X.compose_background(k, p, draw_footprint=False, camera_index=0):
-                    continue
-            except Exception as e:                       # noqa: BLE001
-                print("skip", k, e)
-                continue
-            full = np.asarray(Image.open(p).convert("RGB"))
-            s = full.shape[1] // recs[k]["canvas"][0]
-            if s >= 2:
-                out[k] = {"fine_detail": P.fine_detail(full, s), "scale": s,
-                          "pixel_detail": recs[k]["plate"]["pixel_detail"]}
-    v = [o["fine_detail"] for o in out.values()]
-    ratio = [o["fine_detail"] / max(o["pixel_detail"], 0.1) for o in out.values()]
-    print(f"{len(out)} rooms, install scale {sorted({o['scale'] for o in out.values()})}")
-    print("  detail finer than a game pixel (5/25/50/75/95):", np.percentile(v, [5, 25, 50, 75, 95]).round(2))
-    print("  as a share of the detail at one game pixel (25/50/75):", np.percentile(ratio, [25, 50, 75]).round(2))
-    (OUT / "fine_detail.json").write_text(
-        json.dumps({"rooms": out, "band": [float(x) for x in np.percentile(v, [5, 95])]}), encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- the guide's tables
@@ -124,7 +94,24 @@ def _q(vals, ps=(10, 25, 50, 75, 90)):
 def summary():
     import numpy as np
     recs = usable(json.loads((OUT / "style.json").read_text(encoding="utf-8"))["rooms"])
-    print(f"{len(recs)} rooms\n")
+    arts = {}
+    for r in recs.values():
+        arts[r.get("art", "stock")] = arts.get(r.get("art", "stock"), 0) + 1
+    print(f"{len(recs)} rooms, art read: {arts}\n")
+    ratio = [r["lit"]["fine_detail"] / max(r["lit"]["pixel_detail"], 0.1)
+             for r in recs.values() if "fine_detail" in r["lit"]]
+    if ratio:
+        print("detail below one game pixel, as a share of the detail at it (25/50/75):", _q(ratio, (25, 50, 75)))
+    sp = OUT / "style_stock.json"
+    if sp.is_file():
+        stock = usable(json.loads(sp.read_text(encoding="utf-8"))["rooms"])
+        both = [k for k in recs if k in stock]
+        print(f"against the base game's art ({len(both)} rooms), median of installed minus stock:")
+        for key in ("v10", "v50", "v90", "v98", "s50", "s90", "step_mean", "pixel_detail"):
+            d = [recs[k]["lit"][key] - stock[k]["lit"][key] for k in both
+                 if key in recs[k]["lit"] and key in stock[k]["lit"]]
+            print(f"  {key:14s}{float(np.median(d)):+6.2f}   (middle half {_q(d, (25, 75))})")
+        print()
     print("as the player sees the room (lights applied)      p10    p25    p50    p75    p90")
     rows = [("darkest value (2nd percentile)", "v02"), ("shadow value (10th)", "v10"),
             ("lower quartile value", "v25"), ("middle value (median)", "v50"),
@@ -136,7 +123,7 @@ def summary():
             ("saturation in the lights", "sat_light"), ("saturation in the shadows", "sat_shadow"),
             ("value step between neighbours", "step_mean"), ("share of hard steps (> 8)", "hard_edge_share"),
             ("share of steps under 1", "soft_share"), ("one-pixel detail", "pixel_detail"),
-            ("share of flat 4x4 blocks", "flat_share")]
+            ("share of flat 4x4 blocks", "flat_share"), ("detail finer than a game pixel", "fine_detail")]
     for label, key in rows:
         mul = 100 if key.endswith("share") else 1
         q = _q([r["lit"][key] * mul for r in recs.values() if key in r["lit"]])
@@ -190,12 +177,10 @@ if __name__ == "__main__":
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--pattern", default=None)
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--fine", action="store_true")
+    ap.add_argument("--stock", action="store_true", help="measure the base game's art into style_stock.json")
     ap.add_argument("--any-tree", action="store_true")
     a = ap.parse_args()
     if a.summary:
         summary()
-    elif a.fine:
-        fine()
     else:
         run(a)
