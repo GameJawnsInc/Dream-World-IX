@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — More cards on a blank world
+- **Add forest**, **Add mountain**, **Add a hill** and **Carry a coast** now work on a blank world. The forest,
+  mountain and hill go on an island you made there; Carry a coast puts a real coastal block onto its open sea.
+- Each writes the blank world's own ground in one step (`--target-disc 9`; the carry adds `--all-sea-target`). The
+  game's own world is not touched, and nothing is mirrored to disc 4. A recipe saved on a blank world replays these
+  steps too.
+- The cards that still do not work there are greyed in **Edit the map**, each with its own reason: Add a prefab,
+  Change with the story, Shape a coast (it reshapes the game's own coastline in place), Move the river, Sink an
+  island and Save the draft as a prefab.
+
+### Fixed — the cards on a blank world read its own ground
+- On a blank world every card read the ground under its ghost from the game's own world in the same folder. Once
+  the blank world had a draft (after the first Accept), the cards said "The island could not be read", so a second
+  island or a reshape could not be placed from the Workspace. They read the blank world's own land now, and a blank
+  world with no land yet is open sea.
+- The blank world's summary line no longer ends with "its land under Disc9". At 150% text size it wrapped far
+  enough to cut a card's verdict short.
+
 ### Added — A way out of a blank world
 - **Add a landmark** now works on a blank world, where it is the world's way out. Click its land and pick the field
   it enters; in the game the party stands there, a "!" appears, and Confirm enters the field. With a door into the

@@ -779,10 +779,21 @@ class CarryTool(QWidget):
 
     def _read_soup(self, folder, seam=False):
         """Every deployed Terrain block of ``folder`` as one island soup (about half a second for 94 blocks), read in
-        [0, 1536) or, ``seam``, across x = 0 (the verbs' own unwrapped window: one contiguous frame there)."""
+        [0, 1536) or, ``seam``, across x = 0 (the verbs' own unwrapped window: one contiguous frame there).
+
+        On a BLANK WORLD the ground is its own disc's (rung C33): read from the game's own world, a card stood its ghost
+        on that world's land, and once the blank world had a draft (which holds Disc9 only) every card said "The
+        island could not be read". A blank world with no land yet is all open sea: an empty soup, not a failure."""
         from ..world import interior as IN
         (near, reach) = SEAM_MAP if seam else WHOLE_MAP
-        blocks = IN.read_deployed_blocks(str(folder), near=near, reach=reach, game=self._game_fn())
+        disc = self.disc()
+        try:
+            blocks = IN.read_deployed_blocks(str(folder), near=near, reach=reach, game=self._game_fn(),
+                                             target_disc=None if disc == 1 else disc)
+        except IN.CarveRefused as e:
+            if disc == 1 or "no deployed Terrain overrides" not in str(e):
+                raise
+            blocks = {}
         return self.FE.SoupIndex(IN.soup_from_blocks(blocks))
 
     def _drop_soups(self):
@@ -1341,6 +1352,7 @@ class ForestTool(CarryTool):
     """The forest card (rung C1): a qualified canopy, its angle and its spread, judged by ``world-forest``."""
 
     TITLE, NOUN, PART, VERB = "Forest", "forest", "canopy", "world-forest"
+    BLANK_ARGS = ("--target-disc", "{disc}")      # a blank world (C33): the island made there, the canopy stock's
     HANDLE_TABLE = "forest"
     HANDLES = {"center": "the click (and the drag)", "donor": "donor_box", "rot": "angle", "spread": "spread"}
 

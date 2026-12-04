@@ -169,6 +169,16 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C33, MORE CARDS ON A BLANK WORLD (2026-12-04)** -> [`C33.md`](C33.md). Mountain, forest, hill and Carry a coast
+  on world 9013.
+  - `BLANK_ARGS` on the four cards (`--target-disc 9`; the carry `--all-sea-target` too): one call into the blank
+    world's draft. Each card still off it says why (`BLANK_WHY`). Shape a coast stays off: it morphs stock coast in
+    place. The verbs already had Path D's read/write split; an offline oracle and an install-gated test ran all four
+    on a minted Disc9 island.
+  - FIXED, C31's latent read: every card read its island soup from Disc1, so after a blank world's first Accept the
+    cards said "The island could not be read". The summary drops "its land under Disc9" (it clipped a verdict).
+  - In game: in through door 30951, then on the hilltop, its flank, the canopy, beside the massif, its apron and the
+    carried beach, every height within 0.004 of the kit's prediction. The promote's revert put the install back.
 - **C32, THE WAY OUT OF A BLANK WORLD (2026-12-04)** -> [`C32.md`](C32.md). The landmark card on a blank world.
   - `world-landmark --disc 9 --at X,Z --enters FIELD`: the "!" + Confirm direct body (world state 9013) into the
     blank world's own script only, its Disc9 tiles, no mirror; no name, building or stock place; remove gives the

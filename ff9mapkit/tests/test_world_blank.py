@@ -407,7 +407,7 @@ def test_on_a_blank_world_the_menu_offers_the_cards_that_work_there(app, tmp_pat
     for key, act in doc.tool_actions.items():
         assert act.isEnabled() == (key in BLANK_TOOLS), key
         if key not in BLANK_TOOLS:
-            assert act.toolTip().startswith("Not on a blank world yet")
+            assert act.toolTip().startswith("Not on a blank world: ")
     doc.refresh(sync=True, folder=(game / WORLD, 1))         # back on the game's own world: all of them again
     assert all(act.isEnabled() for act in doc.tool_actions.values()) and not doc.story_box.isHidden()
     assert not any(act.toolTip().startswith("Not on a blank world") for act in doc.tool_actions.values())
