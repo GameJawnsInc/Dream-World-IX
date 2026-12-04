@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — drawing a large coast no longer freezes the island card
+- With **Draw the coast**, a large or crescent-shaped island froze the Workspace for seconds on every corner added
+  and every drag step. Finding the island's centre walked a 2u grid over the whole shape point by point (2 to 6.6 s
+  for a C about 300u across). It now finds the same point at once (0.07 s), and a drag carries the centre along
+  until the drop. Measured on the card: a corner about 150 ms, a drag step about 25 ms. The mint is centred on the
+  same point as before.
+
 ### Added — Prefabs on a blank world
 - **Add a prefab** now works on a blank world: a catalog landmass on its open sea, turned or not. From the command
   line: `ff9mapkit world-prefab NAME --cell BX,BY --mod-folder F --target-disc 9`.

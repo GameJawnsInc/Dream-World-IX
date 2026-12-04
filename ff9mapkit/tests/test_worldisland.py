@@ -256,6 +256,26 @@ def test_undo_clear_and_a_drag_move_the_corners(app, tmp_path):
     assert tool.center == (96.0, -160.0) and tool.sketch() == []
 
 
+def test_a_drag_carries_the_centre_and_the_drop_searches_it(app, tmp_path, monkeypatch):
+    """The owner's lag: a crescent's centre search ran on every drag step. A drag step now carries the last centre
+    with the coast (no search), and the drop searches it exactly where the coast landed."""
+    from ff9mapkit.world import sketch as SK
+    from .test_worldforest import Scripted
+    tool, _panel = _drawing(app, tmp_path, Scripted())
+    for c in CORNERS:
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    searched, real = [], SK.centre
+    monkeypatch.setattr(SK, "centre", lambda ring: searched.append(len(ring)) or real(ring))
+    cx, cz = tool.fcenter()
+    for k in range(1, 4):
+        tool.drag_to(cx + 4.0 * k, cz)
+    assert searched == [] and tool.center == (cx + 12.0, cz)
+    tool.drop_at(cx + 16.0, cz)
+    assert len(searched) == 1
+    assert tool.center == tuple(real(SK.dress(tool.sketch(), seed=5.0)))
+
+
 def test_a_coast_that_crosses_itself_is_refused_while_it_is_drawn(app, tmp_path):
     from .test_worldforest import Scripted
     run = Scripted()
