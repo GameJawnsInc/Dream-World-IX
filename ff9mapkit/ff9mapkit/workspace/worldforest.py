@@ -505,6 +505,11 @@ class CarryTool(QWidget):
         """``(text, state)`` for a preview the cheap laws refuse."""
         raise NotImplementedError
 
+    def job_time(self, kind) -> str:
+        """How long a job takes, in words: the check's ``CHECK_TIME``; an Accept's, "" (said when it matters: a card
+        whose jobs grow with the shape -- the island card -- says both)."""
+        return self.CHECK_TIME if kind == "check" else ""
+
     def _accept_calls(self, draft, report, report4):
         """Accept's commands (after ``python -m ff9mapkit``), run in order: one call by default. A verb whose disc-4
         step is a REPLAY (the sink, the coast morphs) adds the replay's own call, which a draft cannot make itself
@@ -1106,9 +1111,11 @@ class CarryTool(QWidget):
             calls = [calls[0] + self.blank_args()]
         self._job = (kind, key)
         self._disc4 = None
-        self._say(f"Checking every gate ({self.CHECK_TIME})…" if kind == "check"
+        took = self.job_time(kind)
+        self._say(f"Checking every gate ({took})…" if kind == "check"
                   else f"Writing the {self.NOUN} into the draft of {self.source().name}"
-                       + (", disc 1 then disc 4…" if len(calls) > 1 else "…"), "")
+                       + (", disc 1 then disc 4" if len(calls) > 1 else "") + (f" ({took})" if took else "") + "…",
+                  "")
         self._sync_buttons()
         if kind == "accept":                             # rung C3: the step's cells, snapshotted before it writes --
             from ..world import draft as D               # on a worker; the card writes from here (PERF.md tier 2)

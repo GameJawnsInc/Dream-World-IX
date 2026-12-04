@@ -169,6 +169,15 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C35, A DRAWN ISLAND UP TO 900u (2026-12-04)** -> [`C35.md`](C35.md). The drawn-coast cap 400u -> 900u.
+  - The cap was never measured; what grows is the mint's time, quadratic in the area (900u: 1284 s), 93% of it the
+    grass triangulation. Now exact and fast: a grid plus numpy columns for the bad triangles, the old ORDER kept for
+    everything mintable before (fenced against the old scan verbatim), sorted with no scan only for a drawn coast
+    past 400u; the lattice's land test by z rows. 600u 228 -> 45 s, 900u 1284 -> 86 s.
+  - The card says how long its check and its Accept take, from the blocks the coast covers; its preview refuses block
+    (3, 9) (the Water Shrine's, refused by the mint on every disc), which the lab's first placement hit.
+  - In game: an 880u C (122 blocks, 1098 files) on 9013, through the door onto it, eight probes all over it: every
+    height within 0.001. The promote's revert put the install back.
 - **C34, PREFABS ON A BLANK WORLD (2026-12-04)** -> [`C34.md`](C34.md). Add a prefab and Save as prefab on 9013.
   - Measured first: every catalog prefab composed into Disc9 is its catalog land, fingerprint for fingerprint.
     `prefab.place(target_disc=9)`: the window on that disc only, every site clean (full fingerprint), the turned

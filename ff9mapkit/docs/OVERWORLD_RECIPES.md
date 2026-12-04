@@ -128,9 +128,14 @@ reads them from a file. Everything else is the ordinary island: the same cliff w
 sketch is refused, with the reason, when its coast crosses itself, when a neck is too thin to hold ground, or when it
 is too straight or too crumpled to read as a stock coastline. `--radius` and `--lobes` do not apply to a sketch.
 
+A drawn island can be up to 900u across. Big ones take a while to mint: about 20 seconds at 400u, 45 at 600u, a
+minute and a half at 900u, and an Accept about twice that. Keep the coast off block (3, 9): the engine loads the
+Water Shrine's block in an order of its own, so the mint refuses it, on a blank world too.
+
 In the Workspace, the World tab's **Edit the map → Add an island** card has the same choice: set its shape to
 **Draw the coast** and click the corners on the map. From the third click the ghost is the coast the island will
-have; drag it to move the whole sketch, and **Undo corner** takes the last click back.
+have; drag it to move the whole sketch, and **Undo corner** takes the last click back. The card says how long its
+check and its Accept will take for the coast you drew.
 
 A rolled shape can be refused too, most often because a deep corner stands the cliff wall near vertical. The card
 says so as soon as you place it, and **New shape** only rolls shapes that pass.

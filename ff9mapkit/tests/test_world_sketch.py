@@ -120,8 +120,9 @@ def test_a_speck_a_thin_neck_and_a_continent_are_refused():
     neck = SK.check(SK.dress(dumbbell, seed=1.0, undulation=0.0, ripple=0.0))
     assert not neck["ok"] and "too close together" in neck["why"]
     assert all(abs(x - CX) < 16 for x, _z in neck["where"])          # the marks stand in the neck
-    wide = SK.check(SK.dress(_at([(-250, -40), (250, -40), (250, 40), (-250, 40)]), seed=1.0))
-    assert not wide["ok"] and "spans more than 400u" in wide["why"]
+    half = SK.MAX_SPAN / 2 + 50
+    wide = SK.check(SK.dress(_at([(-half, -40), (half, -40), (half, 40), (-half, 40)]), seed=1.0))
+    assert not wide["ok"] and f"spans more than {SK.MAX_SPAN:g}u" in wide["why"]
 
 
 def test_a_straight_coast_is_too_straight_without_its_ripple():
