@@ -5,6 +5,27 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A way out of a blank world
+- **Add a landmark** now works on a blank world, where it is the world's way out. Click its land and pick the field
+  it enters; in the game the party stands there, a "!" appears, and Confirm enters the field. With a door into the
+  world in the same field, the two make a round trip.
+- From the command line: `ff9mapkit world-landmark --mod-folder F --disc 9 --at X,Z --enters FIELD`. `--disc 9`
+  means the blank world the folder registers.
+- It is written into the blank world's own script (every language) and its own ground only. The game's own world is
+  not touched, and nothing is mirrored to disc 4. **Show in game** picks it up without a relaunch.
+- Removing it (click its cell again, or `--remove --disc 9 --at X,Z`) gives the blank world's script back exactly
+  as `world-blank` wrote it.
+- On a blank world the way out enters a field of your own and has no nameplate and no building yet. Open sea is
+  refused: place it on land you made, once that land is promoted.
+
+### Fixed — a blank world's inherited entrances
+- A blank world's script is a copy of the game's WORLD11, and `world-landmark --list` counted its 41 inherited
+  entrances as the folder's own landmarks. The landmark card then offered to remove them. Each world's landmarks
+  are now listed and removed apart, and a blank world's script is read against the copy it came from.
+- A blank world's script no longer counts as "another folder's world scripts", which refused landmarks of the
+  game's own world in every other folder.
+- The World tab lists a folder that registers a blank world even before it holds any land.
+
 ### Added — A blank world to build on
 - The World tab's folder list offers **Start a blank world in <folder>…**: a third overworld (world 9013) that
   starts as open sea, for land you make yourself. It needs the custom engine (the Path D patches, s70-s75).

@@ -7131,9 +7131,10 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
                 (r.get("name") or "(no nameplate)")
             dest = f"field {r['enters']}" if r.get("enters") is not None else f"case {r.get('case')}"
             how = "custom" if r["route"] == "direct" else "the game's own entrance"
+            where = f"; the way out of blank world {r['world']}" if r.get("world") is not None else                 f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''}"
             print(f"  cell {r['cell']} about world ({x:g}, {z:g}), block {r['block']}: {what} -> {dest} ({how}"
                   + (f", nameplate case {r['case']}" if r["route"] == "direct" and r.get("case") else "")
-                  + f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''})")
+                  + f"{where})")
         return 0
     if args.remove:
         if args.enters is not None or args.building:
@@ -7154,7 +7155,10 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
         report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["row"], "words": out["words"],
                 "dispatchers": out["dispatchers"], "deleted": out["deleted"], "tiles": out["tiles"],
                 "names": out["names"], "refused": None})
-        if not args.dry_run:
+        if not args.dry_run and out["row"].get("world") is not None:
+            print("  In the game: re-enter the blank world, or the World tab's Show in game (an in-place reload "
+                  "re-reads its script and ground: no relaunch).")
+        elif not args.dry_run:
             print("  RELAUNCH the game to apply (world scripts and names are read at launch).")
         return 0
     if args.at is None or args.enters is None:
@@ -7193,10 +7197,14 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
         print(f"  !! {w}")
     report({"ok": True, "dry_run": bool(args.dry_run), "at": list(p["at"]), "cell": list(p["cell"]),
             "block": list(info["block"]), "blocks": [list(info["block"])], "enters": p["enters"],
-            "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"],
+            "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"], "world": p.get("world"),
             "warnings": warnings, "tiles": info.get("tiles_set", 0), "center": list(p["at"]), "refused": None,
             "written": [info["terrain_override"]] if info.get("terrain_override") else []})
-    if not args.dry_run:
+    if not args.dry_run and p.get("world") is not None:          # (rung C32's lab: the in-place reload picks it up)
+        print(f"  In the game: re-enter blank world {p['world']}, or the World tab's Show in game (an in-place reload "
+              "re-reads its script and ground: no relaunch), then walk to "
+              f"({p['at'][0]:g}, {p['at'][1]:g})" + (" and press Confirm on its tiles." if not args.walk_on else "."))
+    elif not args.dry_run:
         print("  RELAUNCH the game to apply (a world script or a new name is read at launch), then walk to "
               f"({p['at'][0]:g}, {p['at'][1]:g})" + (" and press Confirm on its tiles." if not args.walk_on else "."))
     return 0
@@ -12215,7 +12223,9 @@ def build_parser() -> argparse.ArgumentParser:
     wlm.add_argument("--keep-building", action="store_true",
                      help="with --remove on a block that also carries a building: remove the entrance and leave "
                           "the building, with its blocked footprint, standing as scenery")
-    wlm.add_argument("--disc", type=int, default=1, help="world disc (default 1; disc 4 is mirrored)")
+    wlm.add_argument("--disc", type=int, default=1,
+                     help="world disc (default 1; disc 4 is mirrored). 9 = the folder's BLANK WORLD (world-blank): "
+                          "the landmark is its way out, into a field of your own, under a \"!\"")
     wlm.add_argument("--dry-run", action="store_true", help="say the whole plan, write nothing")
     wlm.add_argument("--skip-mirror", action="store_true", help="do not mirror the written ground to disc 4")
     wlm.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or the refusal as JSON")

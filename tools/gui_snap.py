@@ -1305,6 +1305,50 @@ def _snap_world_blank(ctx: _Ctx, win) -> None:
         tt._check()
         frame(1215.0, -1184.0, 160.0)
         _grab(ctx, "world-3d-blank-reshape-refused", win)
+        # Rung C32: the landmark card is the blank world's WAY OUT -- no name, no building; open sea refused before
+        # Check (``-exit-refused``), then on the island's block a "!" into a field of your own (``-exit``)
+        from ff9mapkit.world import mesh as M
+        from ff9mapkit.world.extract import CH_NRM, CH_POS, CH_TAN, CH_UV, BlockMesh
+        pos = [[0.0, 3.0, 0.0], [64.0, 3.0, 0.0], [0.0, 3.0, -64.0]]
+        M.write_ff9mesh(BlockMesh(name="Block[21][18] Terrain", disc=9, x=21, y=18, lod="0_1", vcount=3, stride=48,
+                                  channels={CH_POS: (0, 3), CH_NRM: (12, 3), CH_UV: (24, 2), CH_TAN: (32, 4)},
+                                  chan_arrays={CH_POS: pos, CH_NRM: [[0.0, 1.0, 0.0]] * 3, CH_UV: [[0.5, 0.5]] * 3,
+                                               CH_TAN: [[0.0, 0.0, 0.0, 1.0]] * 3},
+                                  flat_index=[0, 1, 2], tris=[[0, 1, 2]], raw_vbuf=b"", raw_ibuf=b"", use32=True),
+                        mod / M.override_relpath(9, 21, 18, "0_1", "Terrain"))
+
+        class Exit:
+            def start(self, argv, cwd, done):
+                at = [float(v) for v in argv[argv.index("--at") + 1].split(",")]
+                v = {"ok": True, "dry_run": "--dry-run" in argv, "at": at, "center": at, "cell": [43, 37],
+                     "block": [21, 18], "blocks": [[21, 18]], "enters": 30951, "route": "direct", "case": None,
+                     "name": None, "world": 9013, "tiles": 14, "refused": None, "written": [], "warnings": [],
+                     "words": [f"at world ({at[0]:g}, {at[1]:g}): cell (43, 37), block (21, 18)",
+                               "in blank world 9013 (FF9CustomMap-world): its way out, into its own script "
+                               "EVT_WORLD_WORLD13 and its own ground (no disc-4 mirror)"]}
+                Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._landmark_runner = Exit()
+        doc._landmark_seams = {"soup_fn": lambda folder: empty, "sync": True,
+                               "outline_fn": lambda _key: {"fields": {30951: "FF9CustomMap"}, "placed": []}}
+        lt = doc.open_landmark(sync=True)
+        lt.world_changed()                               # (the block's land written above: read it again)
+        lt.enters_box.setEditText("30951")
+        lt.place(1215.0, -1184.0, 0.0)
+        lt._timer.stop()
+        frame(1215.0, -1184.0, 160.0)
+        _grab(ctx, "world-3d-blank-exit-refused", win)
+        lt.place(1376.0, -1184.0, 0.0)
+        lt._timer.stop()
+        lt._check()
+        frame(1376.0, -1184.0, 160.0)
+        _grab(ctx, "world-3d-blank-exit", win)
     finally:
         V.load_scene = orig
 

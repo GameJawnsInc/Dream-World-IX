@@ -169,6 +169,15 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C32, THE WAY OUT OF A BLANK WORLD (2026-12-04)** -> [`C32.md`](C32.md). The landmark card on a blank world.
+  - `world-landmark --disc 9 --at X,Z --enters FIELD`: the "!" + Confirm direct body (world state 9013) into the
+    blank world's own script only, its Disc9 tiles, no mirror; no name, building or stock place; remove gives the
+    template's bytes back. `landmark.deployed` reads each world apart (C31 had listed 41 inherited WORLD11
+    entrances as the folder's), a blank world's script no longer shadows the other folders, an unlanded registered
+    folder is listed.
+  - In game, twice: door in, the way out placed while standing in 9013 and picked up by the in-place reload (no
+    relaunch), "!" without a warp, Confirm off its tiles does nothing, Confirm on them -> field 30951 (2.7 s), the
+    loop again. Run 2's remove + the promote's revert put the install back byte for byte.
 - **C31, A BLANK WORLD AS AN OPTION (2026-12-03)** -> [`C31.md`](C31.md). Path D's world 9013 from the World tab.
   - `ff9mapkit world-blank` registers one in a folder (WorldScene line + WORLD11 dispatcher copies; relaunch once);
     the folder list offers `<folder> · blank world 9013` or "Start a blank world in <folder>…"; its own

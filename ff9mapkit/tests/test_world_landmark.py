@@ -235,7 +235,7 @@ def test_the_listing_says_what_a_folder_holds(world, monkeypatch, capsys):
              "enters": 6500, "case": 61, "route": "direct", "name": "Waystation"},
             {"cell": (20, 9), "event": 1, "at": (656, -304), "block": (10, 4), "worlds": ["world09"],
              "enters": 300, "case": 4, "route": "stock", "name": "Ice Cavern"}]
-    monkeypatch.setattr(LM, "deployed", lambda mod, game=None: rows)
+    monkeypatch.setattr(LM, "deployed", lambda mod, game=None, **k: rows)
     assert cli.main(["--game", str(world), "world-landmark", "--mod-folder", "FF9CustomMap-world", "--list"]) == 0
     out = capsys.readouterr().out
     assert "2 landmarks in FF9CustomMap-world" in out
@@ -365,7 +365,7 @@ def test_remove_names_what_it_cannot_find_and_what_it_will_not_guess(world, monk
              "enters": 6500, "case": 61, "route": "direct", "name": "Waystation"},
             {"cell": (20, 9), "event": 1, "at": (656, -304), "block": (10, 4), "worlds": ["world09"],
              "enters": None, "case": 53, "route": "stock", "name": "Lantern Quay"}]
-    monkeypatch.setattr(LM, "deployed", lambda mod, game=None: rows)
+    monkeypatch.setattr(LM, "deployed", lambda mod, game=None, **k: rows)
     with pytest.raises(LM.LandmarkRefused, match="--at WX,WZ \\(a point in its cell\\) or --name"):
         LM.remove(mod_folder="W", game=world)
     with pytest.raises(LM.LandmarkRefused, match="holds no landmark in cell \\(1, 1\\)"):
@@ -452,3 +452,67 @@ def test_place_list_and_remove_leave_the_folder_as_it_was(tmp_path, monkeypatch)
     with pytest.raises(LM.LandmarkRefused, match="holds no landmark in cell"):
         LM.remove(mod_folder=mf, at=(400.0, -464.0), game=REAL_GAME)
     assert LM.plan((400.0, -464.0), 6500, **{**kw, "name": "Farthing"})["case"] == 61   # the case is free again
+
+
+# ---------------------------------------------------------------- A BLANK WORLD'S WAY OUT, on real bytes (rung C32)
+def _blank_land(mf, cell, game):
+    """Walkable grass over one 32u cell of a blank world (Disc9), in the scratch folder ``mf``."""
+    from ff9mapkit.world import mesh as M
+    from .test_world_interior import GRASS, _MAIN_U, _bm
+    bx, by = EN.cell_to_block(*cell)
+    ox, oz = 32.0 * (cell[0] % 2), -32.0 * (cell[1] % 2)
+    tris = []
+    for i in range(8):
+        for j in range(8):
+            x0, z0 = ox + 4.0 * i, oz - 4.0 * j
+            a, b, c, d = (x0, 3.0, z0), (x0 + 4, 3.0, z0), (x0, 3.0, z0 - 4), (x0 + 4, 3.0, z0 - 4)
+            tris += [((a, b, c), GRASS, _MAIN_U), ((b, d, c), GRASS, _MAIN_U)]
+    M.deploy_override(_bm(tris, name=f"Block[{bx}][{by}] Terrain", x=bx, y=by), mod_folder=mf, game=game,
+                      part="Terrain", disc=9)
+
+
+def test_a_blank_world_s_way_out_round_trips_on_the_real_template(tmp_path, monkeypatch):
+    """The blank world's script is the install's own WORLD11 (as ``world-blank`` copies it): none of its inherited
+    entrances is the folder's; a way out placed on its land adds the real direct body (world state 9013) in every
+    language and lists as the blank world's; removed, every copy is the template again, byte for byte -- also where
+    the template already tags the cell (its own body comes back)."""
+    if REAL_GAME is None:
+        warnings.warn("the blank world's way out went unchecked on the real WORLD11: no FF9 install + UnityPy. Re-run "
+                      "in the MAIN repo (C:/gd/Dream-World-IX/ff9mapkit).", UserWarning)
+        pytest.skip("needs the FF9 install + UnityPy")
+    from ff9mapkit.eb.model import EbScript
+    from ff9mapkit.world import blankworld as BW
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    mf = str(lab)
+    real = EN.load_all_dispatchers(REAL_GAME)
+    tpl = real[BW.TEMPLATE]
+    assert len(tpl) == 7
+    (lab / "DictionaryPatch.txt").write_text("WorldScene 9013 WORLD13\n", encoding="utf-8")
+    for lang, data in tpl.items():
+        p = BW.script_path(REAL_GAME, mf, "WORLD13", lang)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    monkeypatch.setattr(LM, "registered_fields", lambda game=None: {30951: "FF9CustomMap"})
+    assert LM.deployed(mf, game=REAL_GAME) == []         # 41 inherited WORLD11 entrances: none is the folder's
+    us = {n: L["us"] for n, L in real.items() if "us" in L}
+    want = EN.entrance_func_body_direct(30951, world_state=9013, prompt=True, dispatchers=us)
+    inherited = next(EN.unpack_cell_tag(f.tag) for f in EbScript.from_bytes(tpl["us"]).entry(0).funcs
+                     if EN.unpack_cell_tag(f.tag) and EN.unpack_cell_tag(f.tag)[2] == 1)
+    for cell in ((24, 20), inherited[:2]):
+        _blank_land(mf, cell, REAL_GAME)
+        at = EN.cell_world_center(*cell)
+        out = LM.place(at, 30951, mod_folder=mf, disc=9, allow_shadow=True, game=REAL_GAME)
+        assert out["info"]["tiles_set"] > 0 and out["info"]["world"] == 9013
+        tag = EN.pack_cell_tag(cell[0], cell[1], 1)
+        for lang in tpl:
+            data = BW.script_path(REAL_GAME, mf, "WORLD13", lang).read_bytes()
+            f = EbScript.from_bytes(data).entry(0).func_by_tag(tag)
+            assert data[f.abs_start:f.abs_end] == want, lang            # the same body, each language's own base
+        (row,) = LM.deployed(mf, game=REAL_GAME, disc=9)
+        assert (row["cell"], row["enters"], row["world"], row["route"]) == (tuple(cell), 30951, 9013, "direct")
+        assert LM.deployed(mf, game=REAL_GAME, disc=1) == []
+        rm = LM.remove(mod_folder=mf, at=at, disc=9, game=REAL_GAME)
+        assert rm["tiles"] == out["info"]["tiles_set"] and not rm["deleted"]
+        for lang, data in tpl.items():
+            assert BW.script_path(REAL_GAME, mf, "WORLD13", lang).read_bytes() == data, (cell, lang)

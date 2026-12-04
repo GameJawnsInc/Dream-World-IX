@@ -413,8 +413,10 @@ def world_entries(game_path: Path, trees) -> list:
 
 
 def find_world_trees(game_path: Path) -> list[Path]:
-    """Mod folders under the game root that carry a worldmap override tree (``FF9_Data/WorldMap``),
-    the conventional ``FF9CustomMap-world`` first. Top level only -- mod folders are flat siblings."""
+    """Mod folders under the game root that carry a worldmap override tree (``FF9_Data/WorldMap``), or register a
+    blank world (``world-blank``: a new world has no land yet, rung C32), the conventional ``FF9CustomMap-world``
+    first. Top level only -- mod folders are flat siblings."""
+    from ..world import blankworld as BW
     game_path = Path(game_path)
     found: list[Path] = []
     try:
@@ -423,7 +425,8 @@ def find_world_trees(game_path: Path) -> list[Path]:
         return found
     for child in kids:
         try:
-            if child.is_dir() and (child / "FF9_Data" / "WorldMap").is_dir():
+            if child.is_dir() and ((child / "FF9_Data" / "WorldMap").is_dir()
+                                   or any(BW.in_band(i) for i, _n in BW.world_scenes(game_path, child.name))):
                 found.append(child)
         except OSError:
             continue
