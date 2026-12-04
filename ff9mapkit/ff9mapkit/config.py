@@ -548,6 +548,18 @@ class ModLayout:
         return self.root / "StreamingAssets" / "Data" / "Items" / "ItemEquipPatch.txt"
 
     @property
+    def rename_screen_dir(self) -> Path:
+        """The rename screen's per-character background (``FF9_Data/EmbeddedAsset/UI/Sprites/name<id>``, an
+        extensionless PNG: NameSettingUI loads that bare path from each mod folder). content/renamescreen.py."""
+        return self.root / "FF9_Data" / "EmbeddedAsset" / "UI" / "Sprites"
+
+    @property
+    def localization_patch_txt(self) -> Path:
+        """Memoria's per-mod UI text patch (``StreamingAssets/Data/Text/LocalizationPatch.txt``, merged by key from
+        every mod folder at launch): the kit writes each custom character's ``CharacterProfile<id>``."""
+        return self.root / "StreamingAssets" / "Data" / "Text" / "LocalizationPatch.txt"
+
+    @property
     def bench_flags_txt(self) -> Path:
         """Which story flag puts each custom [[playable]] character on the bench (``Data/Characters/BenchFlags.txt``):
         ``<CharacterId> <gEventGlobal bit>`` lines, read once at launch from every mod folder low->high. A kit file

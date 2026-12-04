@@ -100,7 +100,16 @@ active and Grumbol, Kestrel and Iviv benched, the autosave holds all four ids wi
 process Continues into it (a random nonce byte proves which save loaded), and the autosave written from memory on
 that load matches the saved one field for field: level, EXP, HP/MP, preset, bench flag, gear and every AP entry. The
 Party menu shows the same bench, and Pell fights with his saved HP/MP, his minted commands and all ten spells, and
-casts one. Characters ride the Memoria extra file (`SavedData_ww_Memoria_*.dat`, `40000_Common.players`). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
+casts one. Characters ride the Memoria extra file (`SavedData_ww_Memoria_*.dat`, `40000_Common.players`).
+**4 (rename) is DONE with no engine patch**, and gap 3 above was half wrong. Stock's renamer (Daguerreo, field 2800)
+sends `Menu(1, 12 + id)`, and `12 + a custom id` (24-75, which no stock script sends) already renames the right
+character: only a RAW custom id renames someone else. What was broken is what the screen shows, looked up per id
+with nothing past 11: a black background (so its dark name field and Confirm vanish) and the raw key
+`CharacterProfile26` for a profile. Both come from mod folders: a loose `FF9_Data/EmbeddedAsset/UI/Sprites/name<id>`
+and a `CharacterProfile<id>` line in `StreamingAssets/Data/Text/LocalizationPatch.txt`, proven by hand in game before
+the kit wrote them. The kit now has a choice row `rename` (the stock bytes, checked against all eight of Daguerreo's
+calls) and `[[playable]] profile` / `rename_art`, with a default background composed from the portrait
+(`bench/renamecheck.py`, 19/19, the screen shots read by eye). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay

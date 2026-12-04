@@ -296,6 +296,11 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
         parts.append(_party.party_body(
             adds=[_party.resolve_member(n) for n in opt.get("party_add", ())],
             removes=[_party.resolve_member(n) for n in opt.get("party_remove", ())]))
+    if "rename" in opt:
+        # A RENAME row -- the stock renamer's sequence (Daguerreo): the screen opens on the character's current
+        # name and returns here on confirm. A custom id needs the custom engine for its screen (content/party.py).
+        from . import party as _party
+        parts.append(_party.rename_body(_party.resolve_rename(opt["rename"])))
     if opt.get("save"):
         # A SAVE row -- open the real save menu from a dialogue choice, so one NPC can be the
         # innkeeper/purser AND the save point instead of standing next to a twin save-moogle prop.

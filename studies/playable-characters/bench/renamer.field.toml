@@ -1,0 +1,62 @@
+# THE RENAME CHECK -- the in-game look at the rename screen for custom characters (`rename` on a choice row).
+#
+# The renamer opens stock's rename sequence (Daguerreo, field 2800): Wait(5); Menu(1, 12 + id); Wait(10). For Zidane
+# that is Menu(1, 12), byte-for-byte stock; for Pell (26) Menu(1, 38) and for Kestrel (63) Menu(1, 75), numbers no
+# stock script sends. The screen starts on the target's current name, so a shot shows who it renames.
+# No [[playable]] here: Pell and Kestrel are defined by the Odd Jobs Guild (30990).
+#
+#   py tools/deploy_field.py studies/playable-characters/bench/renamer.field.toml --id 30993
+#   py studies/playable-characters/bench/benchcheck_run.py on rename
+
+[field]
+id = 30993
+name = "RENAMER"
+area = 11
+title = "Renamer"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[[npc]]
+name = "Renamer"
+pos = [0, -570]
+model = 212
+
+[[choice]]
+npc = "Renamer"
+prompt = "Whose name shall I change?"
+cancel = 3
+
+[[choice.options]]
+text = "Pell"
+rename = 26
+
+[[choice.options]]
+text = "Kestrel"
+rename = 63
+
+[[choice.options]]
+text = "Zidane"
+rename = "zidane"
+
+[[choice.options]]
+text = "Never mind"

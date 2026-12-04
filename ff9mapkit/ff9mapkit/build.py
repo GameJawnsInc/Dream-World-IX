@@ -2819,6 +2819,12 @@ def validate(project: FieldProject) -> list[str]:
                         problems.append(f"[[choice]] #{c} option {oi} set_words must be a list of "
                                         f"{{byte = 0..{_startup.WORD_BYTE_MAX}, "
                                         f"value = 0..{_startup.WORD_VALUE_MAX}}}")
+                if "rename" in o:
+                    from .content import party as _party_mod
+                    try:
+                        _party_mod.resolve_rename(o["rename"])
+                    except ValueError as e:
+                        problems.append(f"[[choice]] #{c} option {oi} {e}")
                 for pk in ("party_add", "party_remove"):
                     if pk in o:
                         from .content import party as _party_mod
@@ -11684,6 +11690,40 @@ def _emit_item_equip_patch(projects, layout, *, base_equip=None) -> list:
     return ["[[playable]] equipment -> Data/Items/ItemEquipPatch.txt (read at LAUNCH -> RELAUNCH to apply)"]
 
 
+def _emit_rename_screen(projects, layout) -> list:
+    """Emit what the rename screen shows for every custom ``[[playable]]`` character (content/renamescreen.py): a
+    background sprite ``FF9_Data/EmbeddedAsset/UI/Sprites/name<id>`` (``rename_art``, else composed from the
+    ``portrait``, else a light panel) and its ``CharacterProfile<id>`` line in ``LocalizationPatch.txt``. Without them
+    the screen a ``rename`` choice row opens is black, with the raw key for a profile. Images are read relative to the
+    field.toml that defines the character."""
+    from .content import renamescreen as _rs
+    specs_all, warns = [], []
+    for p in projects:
+        pl = p.raw.get("playable")
+        if pl is None:
+            continue
+        try:
+            specs = _playable.parse_all(pl)
+        except _playable.PlayableError:
+            continue                                        # validate() reports a bad [[playable]]
+        for s in specs:
+            try:
+                png, w = _rs.background(rename_art=s.get("rename_art"), portrait=s.get("portrait"),
+                                        base_dir=getattr(p, "base_dir", None))
+            except _rs.RenameScreenError as ex:
+                raise BuildError(str(ex))
+            warns += w
+            layout.rename_screen_dir.mkdir(parents=True, exist_ok=True)
+            (layout.rename_screen_dir / _rs.sprite_name(s["id"])).write_bytes(png)
+            specs_all.append(s)
+    text = _rs.localization_patch(specs_all)
+    if not text:
+        return warns
+    layout.localization_patch_txt.parent.mkdir(parents=True, exist_ok=True)
+    layout.localization_patch_txt.write_text(text, encoding="utf-8", newline="\n")
+    return warns
+
+
 def _emit_bench_flags(projects, layout) -> list:
     """Emit the mod-GLOBAL ``Data/Characters/BenchFlags.txt``: one ``<CharacterId> <story flag>`` line per custom
     ``[[playable]]`` character with an ``available_when``. The custom engine (patch s172) puts that character on the
@@ -12568,6 +12608,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     start_warnings += _emit_portraits(projects, layout)
     start_warnings += _emit_item_equip_patch(projects, layout)
     start_warnings += _emit_bench_flags(projects, layout)
+    start_warnings += _emit_rename_screen(projects, layout)
     start_warnings += _emit_ability_features(projects, layout)
     start_warnings += _emit_scripts(projects, layout, mod_name)
     start_warnings += bp_warnings

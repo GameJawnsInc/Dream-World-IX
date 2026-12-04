@@ -113,6 +113,8 @@ custom_battle_model = true
 portrait = "art/pell.png"
 stats = { dexterity = 30, strength = 20 }
 equip_add = ["Feather Hat"]          # Freya can't wear it; Pell insists
+# the rename screen's top-right lines (renamecheck.py); Kestrel has none, so his stays blank
+profile = "Race: Marsh Folk\nGender: Male\nAge: 31\nDominant Hand: Left"
 
 [playable.abilities]
 preset = "custom"

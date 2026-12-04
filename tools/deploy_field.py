@@ -467,6 +467,7 @@ for src_csv, live_csv, label in ((tl.initial_items_csv, live.initial_items_csv, 
                                  (tl.item_effects_csv, live.item_effects_csv, "ItemEffects"),
                                  (tl.item_equip_patch_txt, live.item_equip_patch_txt, "ItemEquipPatch"),
                                  (tl.bench_flags_txt, live.bench_flags_txt, "BenchFlags"),
+                                 (tl.localization_patch_txt, live.localization_patch_txt, "LocalizationPatch"),
                                  (tl.actions_csv, live.actions_csv, "Actions"),
                                  (tl.status_data_csv, live.status_data_csv, "StatusData"),
                                  (tl.status_sets_csv, live.status_sets_csv, "StatusSets"),
@@ -514,6 +515,22 @@ if _abil_dir.is_dir():
         shutil.copyfile(_f, _live_f)
         csv_reverts.append((_f.stem, str(_live_f), _had))
         print(f"  + Abilities/{_f.stem}.csv (learn list)")
+# [[playable]] rename screen: one background per custom character (FF9_Data/EmbeddedAsset/UI/Sprites/name<id>, an
+# extensionless PNG that NameSettingUI loads by that bare path). Each file gets its own reversible backup (joins
+# csv_reverts). Read when the screen opens, so a re-deploy shows at the next rename.
+_rn_dir = tl.rename_screen_dir
+if _rn_dir.is_dir():
+    for _f in sorted(_rn_dir.iterdir()):
+        if not (_f.is_file() and _f.name.startswith("name") and _f.name[4:].isdigit()):
+            continue
+        _live_f = live.rename_screen_dir / _f.name
+        _live_f.parent.mkdir(parents=True, exist_ok=True)
+        _had = _live_f.exists()
+        if _had:
+            _backup(_live_f, BK / f"{_f.name}.preDEPLOY.{STAMP}")
+        shutil.copyfile(_f, _live_f)
+        csv_reverts.append((_f.name, str(_live_f), _had))
+        print(f"  + {_f.name} (rename-screen background)")
 # [playable.abilities] minted unique command -> a per-lang com_name.mes NAME overlay (FF9_Data/embeddedasset/text/
 # <lang>/command/). Each lang's file gets its own reversible backup/restore (joins csv_reverts). WITHOUT this the
 # Commands.csv pool + CommandSets slot deploy (the command works) but shows a blank/placeholder name, not the mint.
@@ -671,7 +688,7 @@ for _label, _live, _had in csv_reverts:
         csv_revert_code += f'\n_p = Path({_live!r})\nif _p.exists(): _p.unlink()'
 # These CSVs are read ONCE at engine startup (static ctors: ff9weap/ff9armor/ff9item) or at New-Game init -- the
 # menu Reload re-reads only the field's .eb/.mes/scene/walkmesh, NOT item/stat data -> a change needs a RELAUNCH.
-_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "ItemEquipPatch", "BenchFlags", "InitialItems", "ShopItems", "Synthesis",
+_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "ItemEquipPatch", "BenchFlags", "LocalizationPatch", "InitialItems", "ShopItems", "Synthesis",
                  "DefaultEquipment", "Actions", "StatusData", "StatusSets", "BaseStats", "Leveling", "AbilityGems",
                  "AbilityFeatures", "MagicSwordSets", "CharacterParameters", "BattleParameters", "CommandSets",
                  "Commands"}
