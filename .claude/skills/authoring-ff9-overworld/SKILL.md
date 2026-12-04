@@ -79,13 +79,13 @@ A third overworld that starts as open sea needs the custom engine (Path D, s70-s
 registers one (a `WorldScene 9013 WORLD13` line + WORLD11 dispatcher copies, `world/blankworld.py`; RELAUNCH once;
 `--status`, `--remove` keeps the land). Its land lives under `FF9_Data/WorldMap/Disc9`, never mirrored: write it with
 `--target-disc 9` (plus `--all-sea-target` on the verbs that read stock ground: island/transplant/reclaim/fuse). The
-World tab offers it per folder (its own `<folder>.disc9.draft`; Island + Reshape only). The way in is a field door,
+World tab offers it per folder (its own `<folder>.disc9.draft`): Island, Reshape, Landmark (its way out) and, since C33, Mountain/Forest/Hill on an island made there and Carry a coast onto its sea; the cards read the blank world's OWN ground (`CarryTool._read_soup` with `target_disc`), never Disc1's. The way in is a field door,
 `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` (arrive is required: the default point is open sea).
 The way OUT is a landmark on its land: `world-landmark --disc 9 --at X,Z --enters FIELD` (C32) writes the trigger
 into the blank world's own `EVT_WORLD_WORLD13` only and its Disc9 tiles; direct route only (no name, no building, no
 stock place); `--remove --disc 9` restores the template bytes. `landmark.deployed` reads a blank world's script
 against its WORLD11 template (its 41 inherited cell tags are not landmarks).
-Record: `studies/overworld-editor/C31.md`, `C32.md`, `[[project-ff9-path-d-new-world]]`.
+Record: `studies/overworld-editor/C31.md`, `C32.md`, `C33.md`, `[[project-ff9-path-d-new-world]]`.
 
 ## Additional resources
 

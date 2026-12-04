@@ -30,6 +30,7 @@ class MountainTool(CarryTool):
     """The mountain card (rung C2)."""
 
     TITLE, NOUN, PART, VERB = "Mountain", "mountain", "massif", "world-mountain"
+    BLANK_ARGS = ("--target-disc", "{disc}")      # a blank world (C33): the island made there, the massif stock's
     GATES = MOUNTAIN_GATES
     CHECK_TIME = "about ten seconds"                     # a passing world-mountain dry run, measured (C2)
     HANDLE_TABLE = "mountain"

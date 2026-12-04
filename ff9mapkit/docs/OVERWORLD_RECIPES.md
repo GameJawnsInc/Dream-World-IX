@@ -205,6 +205,25 @@ relaunch: the World tab's **Show in game** (or entering the world again) re-read
 In the Workspace, pick **<folder> · blank world 9013** and use **Edit the map → Add a landmark**; the name and
 building row is hidden there.
 
+### Relief and carried coasts on a blank world
+
+The relief verbs work on an island you made in a blank world, and a real coast can be carried onto its open sea.
+Add `--target-disc 9` to each; the carry also takes `--all-sea-target`, because every cell of a blank world is open
+ocean and the game's own land under it does not count:
+
+```bash
+py -m ff9mapkit world-mountain   --mod-folder FF9CustomMap-world --center 776,-696 --donor 0,0  --target-disc 9
+py -m ff9mapkit world-forest     --mod-folder FF9CustomMap-world --center 788,-672 --donor 15,15 --target-disc 9
+py -m ff9mapkit world-hill       --mod-folder FF9CustomMap-world --center 784,-672 --target-disc 9
+py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell 16,10 --donor 7,17 --target-disc 9 --all-sea-target
+```
+
+The donor canopy, massif and coast are still read from the game's own world; the island they go on, and every
+write, are the blank world's. A minted island carries meadow stamps, and the relief needs clear plain grass, so
+pick a spot the card's ghost passes. In the Workspace these are **Add mountain**, **Add forest**, **Add a hill** and
+**Carry a coast** on the blank world's 3D view. **Shape a coast** stays off there: it reshapes the game's own
+coastline in place, and a blank world's coasts are the islands you made.
+
 ## Interior relief on a deployed island
 
 ```bash

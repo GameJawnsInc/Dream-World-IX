@@ -1349,6 +1349,21 @@ def _snap_world_blank(ctx: _Ctx, win) -> None:
         lt._check()
         frame(1376.0, -1184.0, 160.0)
         _grab(ctx, "world-3d-blank-exit", win)
+        # Rung C33: the relief on the island made there -- ``-mountain``, a massif passing on it (the pinned
+        # synthetic island standing in for the land the island card made; the card writes --target-disc 9)
+        lt.close_tool()
+        _sh.rmtree(drafts, ignore_errors=True)           # (the stand-in block above post-dates the draft: not stale)
+        V.load_scene = lambda site, **_k: _synthetic_world_scene()
+        seams, runner = _mountain_seams()
+        doc._mountain_runner, doc._mountain_seams = runner, seams
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        mt = doc.open_mountain(sync=True)
+        mt.place(*MOUNTAIN_SPOTS["pass"], 20.0)
+        mt._timer.stop()
+        mt._check()
+        frame(*MOUNTAIN_SPOTS["pass"], 150.0)
+        _grab(ctx, "world-3d-blank-mountain", win)
     finally:
         V.load_scene = orig
 

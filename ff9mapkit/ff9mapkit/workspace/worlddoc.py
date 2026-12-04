@@ -58,7 +58,20 @@ def _fmt_bytes(n: int) -> str:
 
 #: The cards that work on a BLANK WORLD (rung C31): each has ``BLANK_ARGS`` (its verb writes the blank world's
 #: namespace). The rest read the game's own ground or stock places a blank world does not have.
-BLANK_TOOLS = frozenset({"island", "terrain", "landmark"})   # (the landmark: a blank world's way out, rung C32)
+BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a blank world's way out, rung C32)
+                         "forest", "mountain", "hill", "transplant"})   # (the relief and the coast carry: rung C33)
+
+#: Why each other card is not offered on a blank world (its menu tooltip there).
+BLANK_WHY = {
+    "prefab": "a prefab is placed and held to its land in the game's own world (world-prefab has no blank world "
+              "yet); add its island, then its relief, one card at a time",
+    "story": "a blank world has no story forms",
+    "coast": "Shape a coast morphs the game's own coastline in place; a blank world's coasts are the islands made "
+             "there (Carry a coast brings a real one)",
+    "river": "Move the river moves the river carried into the game's own world",
+    "sink": "Sink an island sinks one of the game's own islands, and a blank world has none",
+    "save_prefab": "a prefab is saved from a draft of the game's own world",
+}
 
 class _ChartScene(QGraphicsScene):
     """The scene owns its ground (the mapview law -- scene.render() grabs must see it too): the surface
@@ -933,7 +946,8 @@ class WorldDoc(QWidget):
         else:
             stale = len(census.stale_cells)
             if census.disc != 1:                   # a blank world (rung C31): no mirror; its registration instead
-                mirror = "its land under Disc9"
+                mirror = None                      # (rung C33: "its land under Disc9" wrapped the summary to five
+                #                                    lines at 150% and clipped a relief card's verdict to one)
             elif not census.has_disc4:
                 mirror = "no Disc4 tree — run world-mirror"
             elif stale:
@@ -941,7 +955,7 @@ class WorldDoc(QWidget):
             else:
                 mirror = "Disc4 mirror current"
             bits = [f"{n} blocks", f"{census.landmasses} landmass{'es' if census.landmasses != 1 else ''}",
-                    _fmt_bytes(census.total_bytes), mirror]
+                    _fmt_bytes(census.total_bytes)] + ([mirror] if mirror else [])
             if census.strays:
                 bits.append(f"{len(census.strays)} stray files")
             if census.disc != 1:
@@ -1751,8 +1765,8 @@ class WorldDoc(QWidget):
                 act.setProperty("tip_world", act.toolTip())
                 tip = act.toolTip()
             if not ok:
-                tip = ("Not on a blank world yet: there it is Add an island, Reshape the ground and Add a landmark. "
-                       + tip)
+                why = BLANK_WHY.get(key, "it reads the game's own world")
+                tip = f"Not on a blank world: {why}. " + tip
             elif key == "landmark" and self._disc != 1:
                 tip = ("The way out of this blank world: a place on its land where the party presses Confirm under a "
                        "\"!\" and enters a field of your own (world-landmark --disc 9). Written into its own script, "
