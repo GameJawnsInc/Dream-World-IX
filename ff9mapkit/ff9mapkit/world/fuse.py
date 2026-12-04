@@ -564,6 +564,8 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         from . import discmirror as DM
         from . import transplant as TR
         _strict_keys("sink", row, {"at", "cluster", "allow_entrances", "fresh"})
+        if rtarget != disc:
+            raise ValueError(f"[[sink]] sinks one of the game's own islands (disc {disc}); not into disc {rtarget}")
         if "at" not in row:
             raise ValueError("[[sink]] needs at = [wx, wz] (a point on the island)")
         at = tuple(float(v) for v in row["at"])
@@ -596,6 +598,8 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         from .coastedit import VERBS, command
         from .sinkedit import is_draft
         _strict_keys("morph", row, {"cell", "verb", "window", "depth", "allow_entrances"})
+        if rtarget != disc:
+            raise ValueError(f"[[morph]] morphs the game's own coast in place (disc {disc}); not into disc {rtarget}")
         if row.get("verb") not in VERBS:
             raise ValueError(f"[[morph]] verb must be one of {list(VERBS)}, not {row.get('verb')!r}")
         (x0, z0), (x1, z1) = row["window"]
@@ -630,6 +634,12 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
             "world-transplant", "--mod-folder", str(mod_folder), "--cell", c, "--donor", d,
             "--rot", str(int(row.get("rot", 0)))] + size + (["--skip-mirror"] if skip_mirror else []) + \
             (["--dry-run"] if dry_run else [])
+        # a blank world's recipe (editor rung C34): the carry writes ITS namespace, onto its open sea -- without these
+        # the row replayed the World tab's Carry a coast into Disc1, the game's own world, beside the blank one
+        if target_disc is not None:
+            argv += ["--target-disc", str(rtarget)]
+        if all_sea_target:
+            argv.append("--all-sea-target")
         if cli._cmd_world_transplant(cli.build_parser().parse_args(argv)) != 0:
             raise ValueError(f"world-transplant refused the carry of {d} to {c}")
 
@@ -639,14 +649,16 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         # land the catalog names, exactly as the World tab's card and the command do
         from . import prefab as PF
         _strict_keys("prefab", row, {"name", "cell", "turn"})
-        if disc != 1 or rtarget != 1 or lod != "0_1":
-            raise ValueError("[[prefab]] places on disc 1 (lod 0_1); its disc-4 copy is the mirror's -- no --disc or "
-                             "--target-disc")
+        from .draft import BLANK_DISC
+        if disc != 1 or rtarget not in (1, BLANK_DISC) or lod != "0_1":
+            raise ValueError(f"[[prefab]] places on disc 1 (its disc-4 copy is the mirror's) or into a blank world "
+                             f"(--target-disc {BLANK_DISC}), lod 0_1 -- not disc {disc} -> {rtarget} lod {lod}")
         if "name" not in row or "cell" not in row:
             raise ValueError("[[prefab]] needs name = \"...\" and cell = [bx, by]")
         try:
             PF.place(str(row["name"]), tuple(int(v) for v in row["cell"]), mod_folder, game=game, dry_run=dry_run,
-                     skip_mirror=skip_mirror, allow_overwrite=allow_overwrite, turn=int(row.get("turn", 0)))
+                     skip_mirror=skip_mirror, allow_overwrite=allow_overwrite, turn=int(row.get("turn", 0)),
+                     target_disc=rtarget if rtarget != 1 else None)
         except PF.PrefabRefused as e:
             raise ValueError(str(e)) from e
 

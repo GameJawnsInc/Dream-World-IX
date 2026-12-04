@@ -1049,8 +1049,8 @@ def test_the_shell_registers_the_tab_on_the_author_rail(app):
         assert isinstance(win.floorplan_doc, FloorplanDoc)
         assert win.tabs.indexOf(win.floorplan_doc) >= 0
         assert win.tabs.tabText(win.tabs.indexOf(win.floorplan_doc)) == "Floorplan"
-        author = next(members for name, members in win._rail_groups if name == "Author")
-        assert win.floorplan_doc in author, "Floorplan authors the topology; the Map renders it"
+        maps = dict(win._rail_groups)["Maps"]
+        assert win.floorplan_doc in maps and win.map in maps, "Floorplan authors the topology; the Map renders it"
         win.tabs.setCurrentWidget(win.floorplan_doc)     # the identity branch must not raise
         app.processEvents()
         assert win.tabs.currentWidget() is win.floorplan_doc

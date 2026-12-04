@@ -1,0 +1,117 @@
+{
+ "prep_t": "2026-12-04 12:34:04",
+ "t": "2026-12-04 13:06:12",
+ "steps": {
+  "D1": {
+   "world": 9013,
+   "at": [
+    800.371,
+    3.19921875,
+    -668.352
+   ],
+   "walked_frames": 144,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c33-D1-arrival.png"
+  },
+  "P": {
+   "hill_top": {
+    "y": 7.3984375,
+    "world": 9013,
+    "at": [
+     804,
+     -636
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c33-hill_top.png"
+   },
+   "hill_flank": {
+    "y": 5.30859375,
+    "world": 9013,
+    "at": [
+     813,
+     -636
+    ]
+   },
+   "forest": {
+    "y": 5.72265625,
+    "world": 9013,
+    "at": [
+     760,
+     -664
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c33-forest.png"
+   },
+   "forest_edge": {
+    "y": 5.31640625,
+    "world": 9013,
+    "at": [
+     760,
+     -650.949
+    ]
+   },
+   "mountain_tp": {
+    "y": 3.19921875,
+    "world": 9013,
+    "at": [
+     806.5,
+     -691.5
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c33-mountain_tp.png"
+   },
+   "mountain_apron": {
+    "y": 3.125,
+    "world": 9013,
+    "at": [
+     832,
+     -668.035
+    ]
+   },
+   "carry": {
+    "y": 1.22265625,
+    "world": 9013,
+    "at": [
+     1056,
+     -672
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c33-carry.png"
+   }
+  }
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 2.64,
+  "out": "IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Terrain.ff9mesh\npromoted 89 file(s) at block(s) (11,9), (11,10), (11,11), (12,9), (12,10), (12,11), (13,9), (13,10), (13,11), (16,10) in FF9CustomMap-world (89 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261204-130645-c33-lab",
+ "quit_rc": 1,
+ "game_closed": true,
+ "revert": {
+  "rc": 0,
+  "seconds": 2.52,
+  "out": "ed it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Sea4.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Sea5.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[13][9] Terrain.ff9mesh (the promote created it)\nreverted 89 file(s) at block(s) (11,9), (11,10), (11,11), (12,9), (12,10), (12,11), (13,9), (13,10), (13,11), (16,10) in FF9CustomMap-world (89 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "land_left": [],
+ "parks": "C:\\gd\\Dream-World-IX\\backups\\c33-20261204-130702\\Disc9-parks",
+ "door_reverted": true,
+ "verdict": {
+  "D1": true,
+  "hill_top": true,
+  "hill_flank": true,
+  "forest": true,
+  "forest_edge": true,
+  "mountain_tp": true,
+  "mountain_apron": true,
+  "carry": true,
+  "cleanup": true
+ },
+ "diffs": {
+  "hill_top": -0.002,
+  "hill_flank": -0.002,
+  "forest": -0.004,
+  "forest_edge": -0.004,
+  "mountain_tp": -0.001,
+  "mountain_apron": -0.003,
+  "carry": 0.0
+ }
+}

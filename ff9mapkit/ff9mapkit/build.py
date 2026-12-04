@@ -1577,6 +1577,17 @@ def validate(project: FieldProject) -> list[str]:
             if arr is not None and (not isinstance(arr, (list, tuple)) or len(arr) != 2):
                 problems.append("[[gateway]] arrive must be [x, z] world coordinates (the "
                                 "deterministic world arrival point).")
+            if "world" in gw:                       # a door into a chosen world (a blank world's way in: C31)
+                wv = gw["world"]
+                if not isinstance(wv, int) or isinstance(wv, bool) or not (9000 <= wv <= 9099):
+                    problems.append(f"[[gateway]] world {wv!r} must be a world id, 9000-9012 (the game's own) or "
+                                    "9013-9099 (a blank world: ff9mapkit world-blank registers one).")
+                if arr is None:
+                    problems.append("[[gateway]] world needs arrive = [x, z]: with no position record a blank "
+                                    "world puts the party at its default point, which is open sea.")
+                if "region_key" in gw:
+                    problems.append("[[gateway]] world goes straight to that world: region_key (the exit "
+                                    "cascade's key) does not apply.")
         z = gw.get("zone", [])
         if len(z) not in (4, 5):
             problems.append(f"[[gateway]] zone must have 4 or 5 points (got {len(z)})")
@@ -8820,7 +8831,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 region_key=int(gw.get("region_key", _wx.REGION_KEY_RETURN)),
                 arrive=(tuple(float(v) for v in arr) if arr else None),
                 arrive_face=int(gw.get("arrive_face", 0)),
-                on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm)
+                on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm,
+                world=(int(gw["world"]) if gw.get("world") is not None else None))
             eb, _slot = _region.inject_region(eb, [tuple(p) for p in zone], body)
             continue
         gf, gs = _gate_of(gw)

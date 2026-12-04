@@ -221,7 +221,7 @@ def fake(tmp_path, monkeypatch):
     cat = _catalog(tmp_path, _entry(_ISL + _FOREST, fingerprint=GOOD, footprint=FOOT, fingerprint_cell=[1, 14]))
     composed, staged = [], []
 
-    def stage(prefab, cell, game=None, keep=False):
+    def stage(prefab, cell, game=None, keep=False, target_disc=None):
         staged.append(tuple(cell))
         root = tmp_path / f"stage{len(staged)}"
         root.mkdir()
@@ -292,7 +292,7 @@ def test_another_folder_in_the_stack_refuses_on_the_footprint_and_its_ring_only(
 def test_a_broken_identity_at_a_clean_site_is_a_regression_and_writes_nothing(fake, monkeypatch):
     real = PF.stage
 
-    def stage(prefab, cell, game=None, keep=False):
+    def stage(prefab, cell, game=None, keep=False, target_disc=None):
         out = real(prefab, cell, game=game, keep=keep)
         return dict(out, fingerprint="0" * 64)
     monkeypatch.setattr(PF, "stage", stage)
@@ -303,7 +303,7 @@ def test_a_broken_identity_at_a_clean_site_is_a_regression_and_writes_nothing(fa
 
 def test_unsettled_navigation_at_a_clean_site_refuses(fake, monkeypatch):
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), nav={53: 27}))
     with pytest.raises(PF.PrefabRefused, match="regression in the stamp"):
         _place(fake)
@@ -317,7 +317,7 @@ GROUND = {(8, 10): [(10 * 64 - 70.0, -10 * 64 - 30.0)]}
 def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_site(fake, monkeypatch):
     monkeypatch.setattr(PF, "stock_ground", lambda *a, **k: GROUND)
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), fingerprint="9" * 64))   # classes differ
     masks = []
 
@@ -327,7 +327,7 @@ def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_sit
     monkeypatch.setattr(PF, "fingerprint", fp)
     with pytest.raises(PF.PrefabRefused, match="reference copy"):    # the reference's full hash must be the catalog's
         _place(fake)
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep),
                              fingerprint=GOOD if tuple(cell) == (1, 14) else "9" * 64))
     fake["staged"].clear()
@@ -339,7 +339,7 @@ def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_sit
 def test_a_difference_outside_the_margin_refuses_and_so_does_unsettled_margin_sea(fake, monkeypatch):
     monkeypatch.setattr(PF, "stock_ground", lambda *a, **k: GROUND)
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep)))
     calls = []
 
@@ -350,7 +350,7 @@ def test_a_difference_outside_the_margin_refuses_and_so_does_unsettled_margin_se
     with pytest.raises(PF.PrefabRefused, match="OUTSIDE the nav margin"):
         _place(fake)
     monkeypatch.setattr(PF, "fingerprint", lambda root, cell, blocks, **kw: GOOD)
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), nav={53: 2}))
     with pytest.raises(PF.PrefabRefused, match="would still re-class") as e:
         _place(fake)

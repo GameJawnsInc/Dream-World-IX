@@ -52,6 +52,7 @@ from pathlib import Path
 
 DRAFT_FILE = "draft.json"
 DISCS = (1, 4)                                    # the disc-1 edit and its disc-4 mirror (auto_mirror's target)
+BLANK_DISC = 9                                    # a blank world's namespace (engine s74; world.blankworld): its own draft
 LEDGER = ".ff9world.jsonl"
 
 
@@ -77,10 +78,10 @@ def _same(p: Path, rec, which: int) -> bool:
     return st.st_size == rec[1] and _sha(p) == rec[0]
 
 
-def _world_files(folder: Path):
-    """``rel -> path`` for every file a draft carries: the DISCS trees without backups, and the ledger."""
+def _world_files(folder: Path, discs=DISCS):
+    """``rel -> path`` for every file a draft carries: its disc trees (``discs``) without backups."""
     out = {}
-    for d in DISCS:
+    for d in discs:
         tree = folder / "FF9_Data" / "WorldMap" / f"Disc{d}"
         if tree.is_dir():
             for p in tree.rglob("*"):
@@ -100,10 +101,17 @@ def _inside(p: Path, root: Path) -> bool:
 DRAFT_SUFFIX = ".draft"
 
 
-def draft_path(source: Path, *, root=None) -> Path:
+def draft_path(source: Path, *, root=None, disc: int = 1) -> Path:
     """``<root>/<folder>.draft``: named apart from its source, so a point read from it says "the draft" (a file's
-    owner is its folder's name)."""
-    return Path(root or drafts_dir()) / (Path(source).name + DRAFT_SUFFIX)
+    owner is its folder's name). A blank world's draft (``disc`` 9, rung C31) is ``<folder>.disc9.draft``: the same
+    folder's other world, with its own history and recipe."""
+    tail = DRAFT_SUFFIX if int(disc) == 1 else f".disc{int(disc)}{DRAFT_SUFFIX}"
+    return Path(root or drafts_dir()) / (Path(source).name + tail)
+
+
+def discs_for(disc: int) -> tuple:
+    """The disc trees a draft of world ``disc`` carries: disc 1 and its disc-4 mirror, or a blank world's own."""
+    return DISCS if int(disc) == 1 else (int(disc),)
 
 
 def read_meta(draft: Path):
@@ -115,6 +123,25 @@ def read_meta(draft: Path):
 
 
 _IS_DRAFT: dict = {}           # draft.json path -> ((size, mtime_ns, file id), is it a draft)
+_DISCS: dict = {}              # draft.json path -> ((size, mtime_ns, file id), its discs)
+
+
+def draft_discs(draft) -> tuple:
+    """The disc trees ``draft`` carries (``draft.json``'s ``discs``; a draft made before rung C31 holds discs 1 and
+    4). Cached on the file's stat, as :func:`is_draft` is: the history asks it per step."""
+    f = Path(draft) / DRAFT_FILE
+    try:
+        st = os.stat(f)
+    except OSError:
+        return DISCS
+    key = (st.st_size, st.st_mtime_ns, st.st_ino)
+    hit = _DISCS.get(str(f))
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    meta = read_meta(draft) or {}
+    out = tuple(int(d) for d in meta.get("discs") or DISCS)
+    _DISCS[str(f)] = (key, out)
+    return out
 
 
 def is_draft(draft) -> bool:
@@ -135,8 +162,10 @@ def is_draft(draft) -> bool:
     return ok
 
 
-def ensure_draft(source: Path, *, game, root=None) -> Path:
+def ensure_draft(source: Path, *, game, root=None, disc: int = 1) -> Path:
     """The draft of mod folder ``source``: reuse the one already made from it (its edits kept), else copy one.
+    ``disc`` 9 drafts the folder's blank world (rung C31): its ``Disc9`` tree only, which may not exist yet (a new
+    world starts empty).
 
     Refuses a draft root inside the install (THE LAUNCHER LAW) and a source with no world tree."""
     source = Path(source)
@@ -144,15 +173,18 @@ def ensure_draft(source: Path, *, game, root=None) -> Path:
     if game is not None and _inside(root, Path(game)):
         raise ValueError(f"the draft folder {root} is inside the game install {game}: the launcher would activate "
                          "it as a mod on the next launch. Drafts must live outside the install.")
-    draft = draft_path(source, root=root)
+    draft = draft_path(source, root=root, disc=disc)
+    discs = discs_for(disc)
     meta = read_meta(draft)
     if meta is not None:
         if Path(meta["source"]).resolve() != source.resolve():
             raise ValueError(f"{draft} is a draft of {meta['source']}, not of {source}")
         return draft
-    files = _world_files(source)
-    if not any(r.startswith("FF9_Data/") for r in files):
+    files = _world_files(source, discs)
+    if discs == DISCS and not any(r.startswith("FF9_Data/") for r in files):
         raise ValueError(f"{source} has no FF9_Data/WorldMap disc tree to draft")
+    if not source.is_dir():
+        raise ValueError(f"{source} is not a folder")
     if draft.exists():
         raise ValueError(f"{draft} exists and is not a draft; move it aside")
     _sweep_discarded(draft)                       # (what an earlier discard could not delete yet)
@@ -168,10 +200,13 @@ def ensure_draft(source: Path, *, game, root=None) -> Path:
         manifest[rel] = [hashlib.sha256(data).hexdigest(), len(data), p.stat().st_mtime_ns, 0]
     for rel in manifest:                          # the copy's own mtimes, once the copy is whole
         manifest[rel][3] = (tmp / rel).stat().st_mtime_ns
+    for d in discs:                               # (a blank world's tree, even empty: the verbs write into it; and
+        (tmp / "FF9_Data" / "WorldMap" / f"Disc{d}").mkdir(parents=True, exist_ok=True)   # a draft of no files yet)
     led = source / LEDGER
     if led.is_file():
         shutil.copy2(led, tmp / LEDGER)
-    meta = {"source": str(source.resolve()), "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "manifest": manifest}
+    meta = {"source": str(source.resolve()), "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "manifest": manifest,
+            "discs": list(discs)}
     (tmp / DRAFT_FILE).write_text(json.dumps(meta, indent=1), encoding="utf-8")
     tmp.rename(draft)                             # whole or not at all: a half copy is never taken for a draft
     return draft
@@ -192,7 +227,7 @@ def removals(draft: Path) -> list:
     meta = read_meta(draft)
     if meta is None:
         return []
-    have = _world_files(Path(draft))
+    have = _world_files(Path(draft), draft_discs(draft))
     return sorted(rel for rel in meta["manifest"] if rel != LEDGER and rel not in have)
 
 
@@ -203,7 +238,7 @@ def edits(draft: Path) -> list:
         return []
     man = meta["manifest"]
     out = []
-    for rel, p in _world_files(Path(draft)).items():
+    for rel, p in _world_files(Path(draft), draft_discs(draft)).items():
         if rel == LEDGER:
             continue
         if rel not in man or not _same(p, man[rel], 3):
@@ -217,7 +252,7 @@ def stale(draft: Path) -> list:
     if meta is None:
         return []
     man = meta["manifest"]
-    src = _world_files(Path(meta["source"]))
+    src = _world_files(Path(meta["source"]), draft_discs(draft))
     out = [rel for rel, p in src.items() if rel != LEDGER and (rel not in man or not _same(p, man[rel], 2))]
     out += [rel for rel in man if rel not in src]
     return sorted(set(out))
@@ -277,9 +312,9 @@ def _parse_rel(rel: str):
 
 def _disc4_twin(rel: str):
     """The same world file's path on disc 4 (what a mirror of it writes), or None for a path that is on disc 4
-    already or is no world file's."""
+    already, is no world file's, or belongs to a blank world (never mirrored: rung C31)."""
     p = _parse_rel(rel)
-    if p is None or p[0] == 4:
+    if p is None or p[0] != 1:
         return None
     return re.sub(r"Disc\d+/", "Disc4/", rel, count=1)
 
@@ -299,15 +334,15 @@ def _ledger_key(rel: str):
 _HEAD = re.compile(r"^Block\[\d+\]\[\d+\] ")
 
 
-def _cell_files(folder: Path, cells) -> dict:
-    """``rel -> path`` for every live file at ``cells`` on the DISCS trees (every part, sidecars too), no backups.
+def _cell_files(folder: Path, cells, discs=DISCS) -> dict:
+    """``rel -> path`` for every live file at ``cells`` on the ``discs`` trees (every part, sidecars too), no backups.
     One listing per row directory (a glob per cell and disc was 960 globs for a whole-map step: PERF.md 3)."""
     folder = Path(folder)
     rows = {}
     for bx, by in cells:
         rows.setdefault(int(by), set()).add(f"Block[{int(bx)}][{int(by)}] ")
     out = {}
-    for d in DISCS:
+    for d in discs:
         tree = folder / "FF9_Data" / "WorldMap" / f"Disc{d}"
         try:
             lods = sorted(e.name for e in os.scandir(tree) if e.is_dir())
@@ -496,7 +531,8 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     near = sorted({(k[1], k[2]) for k, e in dl.items() if e.get("sha256") and _row_tag(e)
                    and json.dumps(e, sort_keys=True) not in live_rows})
     relabel = []
-    for rel, p in sorted(_cell_files(draft, near).items()):
+    dd = draft_discs(draft)
+    for rel, p in sorted(_cell_files(draft, near, dd).items()):
         key = _ledger_key(rel)
         if rel in rels or key is None or not (source / rel).is_file():
             continue
@@ -508,7 +544,7 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     tags.update(_ledger_tags(draft, relabel, dl))
     relabel = [rel for rel in relabel if rel in tags]   # every tag known before the first byte moves
     cells = sorted({p[1] for p in map(_parse_rel, rels + gone + relabel) if p is not None})
-    before = _cell_files(source, cells)            # (a relabelled cell's disc-4 copy is mirrored again: snapshot it)
+    before = _cell_files(source, cells, dd)        # (a relabelled cell's disc-4 copy is mirrored again: snapshot it)
     plan = {"op": "promote", "source": str(source), "folder": source.name, "cells": [list(c) for c in cells],
             "promoted": rels, "removed": gone, "relabelled": relabel}
     if dry_run:
@@ -551,6 +587,8 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
             # the discs' ground is the same it would copy the same bytes over the twin, and where it differs it
             # refused and said "NOT MIRRORED ... re-run the edit with --disc 4" of an edit disc 4 already had. A
             # group with any file the draft holds no twin of is mirrored whole, as before
+            if all((_parse_rel(r) or (1,))[0] not in DISCS for r in grp):
+                continue                           # a blank world's files: it has no disc 4 to mirror to (C31)
             twins = [t for t in map(_disc4_twin, grp) if t is not None]
             if twins and all(t in carried for t in twins):
                 from . import forms as FM                  # (the mirror's first step, which names an edit that
@@ -561,7 +599,7 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
                 continue
             with _tagged(json.loads(key)):
                 DM.auto_mirror([source / rel for rel in grp], mod_folder=source.name, log=log)
-    after = _cell_files(source, cells)
+    after = _cell_files(source, cells, dd)
     record = {**plan, "utc": time.strftime("%Y-%m-%dT%H:%M:%S"), "record": str(rec_dir),
               "before": before_sha, "tags": tags,
               "after": {rel: _sha(p) for rel, p in after.items()}, "reverted": None}
@@ -608,7 +646,7 @@ def revert(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     source = Path(rec["source"])
     if game is None or not _inside(source, Path(game)):
         raise ValueError(f"the promote's folder {source} is not a folder of the install {game}")
-    now = _cell_files(source, [tuple(c) for c in rec["cells"]])
+    now = _cell_files(source, [tuple(c) for c in rec["cells"]], draft_discs(draft))
     changed = sorted(rel for rel in set(now) | set(rec["after"])
                      if (rel in now) != (rel in rec["after"]) or (rel in now and _sha(now[rel]) != rec["after"][rel]))
     if changed:
@@ -693,7 +731,7 @@ def _snap(draft: Path, cells, dest: Path, files=None) -> dict:
     """Copy every file at ``cells`` (both discs, every part) under ``dest``; ``rel -> sha``. ``files``: the cells'
     listing, when the caller has it."""
     out, made = {}, set()
-    for rel, p in sorted((_cell_files(Path(draft), cells) if files is None else files).items()):
+    for rel, p in sorted((_cell_files(Path(draft), cells, draft_discs(draft)) if files is None else files).items()):
         data = p.read_bytes()
         q = dest / rel
         if q.parent not in made:
@@ -721,7 +759,7 @@ def _restore(draft: Path, files: dict, snap: Path, cells, unmoved=None) -> None:
     side never had them. A file a reader holds open for a moment is waited for (:func:`_retry`): an Edit clicked
     while a card still reads the island it just accepted raced its own undo here (c11_lab). ``unmoved(rel, path)``
     True leaves a file that is still the snapshot's bytes as it is."""
-    for rel in sorted(set(files) | set(_cell_files(Path(draft), cells))):
+    for rel in sorted(set(files) | set(_cell_files(Path(draft), cells, draft_discs(draft)))):
         p = Path(draft) / rel
         if rel in files and unmoved is not None and unmoved(rel, p):
             continue
@@ -748,7 +786,7 @@ def _put_ledger(draft: Path, side: Path) -> None:
 
 
 def _differs(draft: Path, files: dict, cells) -> list:
-    now = {rel: _sha(p) for rel, p in _cell_files(Path(draft), cells).items()}
+    now = {rel: _sha(p) for rel, p in _cell_files(Path(draft), cells, draft_discs(draft)).items()}
     return sorted(rel for rel in set(now) | set(files) if now.get(rel) != files.get(rel))
 
 
@@ -767,7 +805,7 @@ def begin_step(draft: Path, cells) -> None:
         shutil.rmtree(pend)
     cells = sorted({(int(bx) % 24, int(by)) for bx, by in cells})
     pend.mkdir(parents=True)                         # (a step over open sea has no file to snapshot)
-    files, at = _cell_files(draft, cells), time.time_ns()
+    files, at = _cell_files(draft, cells, draft_discs(draft)), time.time_ns()
     stat = {}                                        # each file's size and time: what commit and abort trust
     for rel, p in files.items():
         st = os.stat(p)
@@ -788,7 +826,7 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
     step = json.loads((pend / "step.json").read_text(encoding="utf-8"))
     cells = [tuple(c) for c in step["cells"]]
     before, stat, at = step["before"], step.get("stat", {}), step.get("at")
-    now = _cell_files(draft, cells)
+    now = _cell_files(draft, cells, draft_discs(draft))
     after = {rel: before[rel] if rel in before and _unmoved(p, stat.get(rel), at) else _sha(p)
              for rel, p in sorted(now.items())}
     moved = {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
@@ -829,7 +867,7 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
             owed.unlink()
         raise
     try:
-        for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set]):
+        for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set], draft_discs(draft)):
             (home / "before" / rel).unlink()         # the untouched cells' copies go (a whole-map step stays small)
         (home / "step.json").write_text(json.dumps({"cells": step["cells"], "before": step["before"]}),
                                         encoding="utf-8")

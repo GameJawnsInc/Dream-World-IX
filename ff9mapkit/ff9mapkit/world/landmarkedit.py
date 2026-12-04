@@ -39,10 +39,13 @@ def folder_arg(source, game) -> str:
     return str(src)
 
 
-def command(folder, at, enters, *, name=None, building=None, dry_run: bool = True, report=None) -> list:
-    """The ``world-landmark`` argv (after ``python -m ff9mapkit``) that places a landmark."""
+def command(folder, at, enters, *, name=None, building=None, dry_run: bool = True, report=None, disc: int = 1) -> list:
+    """The ``world-landmark`` argv (after ``python -m ff9mapkit``) that places a landmark. ``disc=9``: in the folder's
+    blank world, its way out (rung C32)."""
     argv = ["world-landmark", "--mod-folder", str(folder),
             "--at", f"{fmt_num(at[0], CENTRE_STEP)},{fmt_num(at[1], CENTRE_STEP)}", "--enters", str(int(enters))]
+    if int(disc) != 1:
+        argv += ["--disc", str(int(disc))]
     if name and str(name).strip():
         argv += ["--name", " ".join(str(name).split())]
     if building:
@@ -54,10 +57,14 @@ def command(folder, at, enters, *, name=None, building=None, dry_run: bool = Tru
     return argv
 
 
-def remove_command(folder, at, *, keep_building: bool = False, dry_run: bool = False, report=None) -> list:
-    """The ``world-landmark --remove`` argv for the landmark in the cell holding ``at``."""
+def remove_command(folder, at, *, keep_building: bool = False, dry_run: bool = False, report=None,
+                   disc: int = 1) -> list:
+    """The ``world-landmark --remove`` argv for the landmark in the cell holding ``at`` (``disc=9``: in the folder's
+    blank world)."""
     argv = ["world-landmark", "--mod-folder", str(folder), "--remove",
             "--at", f"{fmt_num(at[0], CENTRE_STEP)},{fmt_num(at[1], CENTRE_STEP)}"]
+    if int(disc) != 1:
+        argv += ["--disc", str(int(disc))]
     if keep_building:
         argv.append("--keep-building")
     if dry_run:
@@ -87,12 +94,13 @@ def ghost(at, ground_y: float = 0.0):
     return tris, np.asarray(rim, dtype=np.float64)
 
 
-def facts(source, game) -> dict:
+def facts(source, game, *, disc: int = 1) -> dict:
     """What the card reads once, on a worker, when it opens: ``{"fields": {id: folder}, "placed": [rows]}`` -- the
-    custom fields the game's folders register (what a landmark may enter) and the landmarks this folder holds."""
+    custom fields the game's folders register (what a landmark may enter) and the landmarks this folder holds in
+    the world the card edits (``disc``: 1 the game's own, 9 the folder's blank world)."""
     from . import landmark as LM
     folder = folder_arg(source, game)
-    return {"fields": LM.registered_fields(game), "placed": LM.deployed(folder, game=game)}
+    return {"fields": LM.registered_fields(game), "placed": LM.deployed(folder, game=game, disc=disc)}
 
 
 def here(placed, at):

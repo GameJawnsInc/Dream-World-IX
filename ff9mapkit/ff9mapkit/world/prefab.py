@@ -612,20 +612,21 @@ def margin_mask(points, cell):
 
 
 # ---------------------------------------------------------------- the clear window
-def window_blockers(prefab: dict, cell, mod_root, *, stack=None) -> dict:
+def window_blockers(prefab: dict, cell, mod_root, *, stack=None, discs=(1, 4)) -> dict:
     """Why the target cannot stand for the staging folder: ``{"target": {label, ...}, "stack": {folder: {label}}}``,
     empty sets when the window is clear. The target: the footprint, its ring and every relief row's read window.
     ``stack`` = the install's FolderNames roots: the footprint and its ring (the nav stamp's loader cannot see another
-    folder's land). Both disc trees count: a placement writes disc 4 too (the auto-mirror)."""
+    folder's land). Both disc trees count: a placement writes disc 4 too (the auto-mirror). A BLANK WORLD's placement
+    (rung C34) reads its own disc only (``discs=(9,)``): the game's own world's edits are another world."""
     foot = {label_of(r, cell) for r in prefab.get("footprint") or ()}
     near = foot | _ring(foot)
     want = near | reads(prefab, cell)
-    have = written_blocks(mod_root, 1) | written_blocks(mod_root, 4)
+    have = set().union(*(written_blocks(mod_root, d) for d in discs))
     out = {"target": want & have, "stack": {}}
     for root in stack or ():
         if Path(root).resolve() == Path(mod_root).resolve():
             continue
-        hit = near & (written_blocks(root, 1) | written_blocks(root, 4))
+        hit = near & set().union(*(written_blocks(root, d) for d in discs))
         if hit:
             out["stack"][Path(root).name] = hit
     return out
@@ -657,10 +658,14 @@ def check_rows_on_map(prefab: dict, cell) -> None:
 
 
 # ---------------------------------------------------------------- compose + place
-def _compose(mod_folder, rows, *, game, skip_mirror: bool, dry_run: bool = False, allow_overwrite: bool = False) -> dict:
+def _compose(mod_folder, rows, *, game, skip_mirror: bool, dry_run: bool = False, allow_overwrite: bool = False,
+             target_disc=None) -> dict:
+    """The rows through ``world-fuse``; ``target_disc`` (a blank world's 9, rung C34) composes them into that
+    namespace, all of it open ocean (``--all-sea-target``)."""
     from . import fuse as FU
     out = FU.compose_layout(str(mod_folder), doc_for(rows), game=game, skip_mirror=skip_mirror, dry_run=dry_run,
-                            allow_overwrite=allow_overwrite)
+                            allow_overwrite=allow_overwrite, target_disc=target_disc,
+                            all_sea_target=target_disc is not None)
     if not out["clean"]:
         bad = [g for g in out["gates"] if not g.get("ok")]
         raise PrefabRefused("a prefab row refused: " + "; ".join(
@@ -668,18 +673,21 @@ def _compose(mod_folder, rows, *, game, skip_mirror: bool, dry_run: bool = False
     return out
 
 
-def stage(prefab: dict, cell, *, game=None, keep: bool = False) -> dict:
+def stage(prefab: dict, cell, *, game=None, keep: bool = False, target_disc=None) -> dict:
     """Compose the prefab on ``cell`` in a fresh staging folder (outside the install, nothing mirrored) and return
     ``{"fingerprint" (full), "footprint" (relative, sorted), "blocks" (labels), "nav" (the stamp's verdict),
-    "root"}``. The folder is removed unless ``keep`` (the caller then removes ``root``)."""
+    "root", "disc"}``. The folder is removed unless ``keep`` (the caller then removes ``root``). ``target_disc`` stages
+    it in a blank world's namespace (rung C34): measured, every catalog prefab composes there as its catalog land."""
+    wd = 1 if target_disc is None else int(target_disc)
     tmp = Path(tempfile.mkdtemp(prefix="ff9-prefab-"))
     try:
-        _compose(tmp, expand(prefab, cell), game=game, skip_mirror=True)
-        labels = written_blocks(tmp)
-        return {"fingerprint": fingerprint(tmp, cell, labels),
+        _compose(tmp, expand(prefab, cell), game=game, skip_mirror=True, target_disc=target_disc)
+        labels = written_blocks(tmp, wd)
+        return {"fingerprint": fingerprint(tmp, cell, labels, disc=wd),
                 "footprint": sorted(rel_block(b, cell) for b in labels), "blocks": sorted(labels),
-                "nav": nav_settled(tmp, labels, policy=nav_policy(prefab), game=game) if stamped_nav(prefab) else {},
-                "root": tmp if keep else None}
+                "nav": (nav_settled(tmp, labels, disc=wd, policy=nav_policy(prefab), game=game)
+                        if stamped_nav(prefab) else {}),
+                "root": tmp if keep else None, "disc": wd}
     finally:
         if not keep:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -722,12 +730,13 @@ def turn_blockers(root, *, game=None) -> dict:
     return out
 
 
-def _turned_mesh(path, part: str, n: int, label):
-    """One staged ``.ff9mesh`` turned ``n`` quarter turns (THE QUARTER TURN), as a BlockMesh on block ``label``."""
+def _turned_mesh(path, part: str, n: int, label, disc: int = 1):
+    """One staged ``.ff9mesh`` turned ``n`` quarter turns (THE QUARTER TURN), as a BlockMesh on block ``label`` of
+    ``disc`` (a blank world's, rung C34)."""
     import dataclasses
     from .extract import CH_NRM, CH_POS
     from .mesh import blockmesh_from_ff9mesh
-    bm = blockmesh_from_ff9mesh(path, disc=1, x=label[0], y=label[1], part=part)
+    bm = blockmesh_from_ff9mesh(path, disc=disc, x=label[0], y=label[1], part=part)
     chan = dict(bm.chan_arrays)
     out = []
     for v in chan.get(CH_POS) or ():
@@ -743,12 +752,15 @@ def _turned_mesh(path, part: str, n: int, label):
     return dataclasses.replace(bm, name=f"Block[{label[0]}][{label[1]}] {part}", chan_arrays=chan)
 
 
-def write_turned(src_root, src_cell, prefab: dict, turn, mod_folder, cell, *, game=None, skip_mirror=False) -> list:
-    """Write the walked land staged in ``src_root`` (anchored on ``src_cell``) into ``mod_folder``, TURNED ``turn`` and
-    anchored on ``cell``: every file through the kit's ledgered writers, then the coast-nav stamp over the turned sea
-    (it decides the classes beside stock land, as for the mint) and the disc-4 mirror. Returns the written paths."""
+def write_turned(src_root, src_cell, prefab: dict, turn, mod_folder, cell, *, game=None, skip_mirror=False,
+                 target_disc=None) -> list:
+    """Write the walked land staged in ``src_root`` (anchored on ``src_cell``, its disc-1 tree) into ``mod_folder``,
+    TURNED ``turn`` and anchored on ``cell``: every file through the kit's ledgered writers, then the coast-nav stamp
+    over the turned sea (it decides the classes beside stock land, as for the mint) and the disc-4 mirror. Returns the
+    written paths. ``target_disc`` writes a blank world's namespace instead (rung C34; the mirror refuses it)."""
     from . import discmirror as DM
     from . import mesh as M
+    wd = 1 if target_disc is None else int(target_disc)
     n = _steps(turn)
     written = []
     labels = []
@@ -763,26 +775,28 @@ def write_turned(src_root, src_cell, prefab: dict, turn, mod_folder, cell, *, ga
                     raise PrefabRefused(f"a staged {p.name} is a sidecar the turn does not know how to carry", [label],
                                         gate="turn")
                 dx, dy = (int(v) for v in p.read_text(encoding="utf-8").strip().split(","))
-                written.append(M.deploy_donor_sidecar(dx, dy, mod_folder=str(mod_folder), disc=1, x=tl[0], y=tl[1],
+                written.append(M.deploy_donor_sidecar(dx, dy, mod_folder=str(mod_folder), disc=wd, x=tl[0], y=tl[1],
                                                       game=game))
             else:
-                written.append(M.deploy_override(_turned_mesh(p, part, n, tl), mod_folder=str(mod_folder), game=game,
-                                                 disc=1, part=part))
+                written.append(M.deploy_override(_turned_mesh(p, part, n, tl, disc=wd), mod_folder=str(mod_folder),
+                                                 game=game, disc=wd, part=part))
     if stamped_nav(prefab):
         from . import coastnav as CN
-        CN.stamp(str(mod_folder), disc=1, cells=sorted(labels), policy=nav_policy(prefab), deploy=True, game=game,
+        CN.stamp(str(mod_folder), disc=wd, cells=sorted(labels), policy=nav_policy(prefab), deploy=True, game=game,
                  backup=False, skip_mirror=DM.DEFERRED)
     DM.auto_mirror(written, mod_folder=str(mod_folder), skip_mirror=skip_mirror)
     return written
 
 
-def stage_turned(prefab: dict, turn, cell, *, game=None) -> dict:
+def stage_turned(prefab: dict, turn, cell, *, game=None, target_disc=None) -> dict:
     """A TURNED placement staged: the walked land composed at its catalog site (``source``, kept) and written turned
     onto ``cell`` in a second staging folder. Returns :func:`stage`'s shape plus ``source`` (its own stage dict).
-    Both folders are kept; the caller removes them (:func:`_drop`)."""
+    Both folders are kept; the caller removes them (:func:`_drop`). ``target_disc`` writes the turned land into a
+    blank world's namespace (rung C34); the source is the catalog's own (disc 1, held to its fingerprint)."""
+    wd = 1 if target_disc is None else int(target_disc)
     src = stage(prefab, source_cell(prefab), game=game, keep=True)
     tmp = Path(tempfile.mkdtemp(prefix="ff9-prefab-turn-"))
-    out = {"root": tmp, "source": src}
+    out = {"root": tmp, "source": src, "disc": wd}
     try:
         if src["fingerprint"] != prefab["fingerprint"]:
             raise PrefabRefused(f"prefab {prefab['name']!r} composed at its catalog site {source_cell(prefab)} is NOT "
@@ -794,12 +808,13 @@ def stage_turned(prefab: dict, turn, cell, *, game=None) -> dict:
             raise PrefabRefused(f"prefab {prefab['name']!r} cannot turn: on {sorted(left)} its donor prefab draws "
                                 f"{sorted({p for ps in left.values() for p in ps})}, which the prefab does not override, "
                                 f"so the engine would draw it UNTURNED beside the turned land", gate="turn")
-        write_turned(src["root"], source_cell(prefab), prefab, turn, tmp, cell, game=game, skip_mirror=True)
-        labels = written_blocks(tmp)
-        out.update({"fingerprint": fingerprint(tmp, cell, labels), "blocks": sorted(labels),
+        write_turned(src["root"], source_cell(prefab), prefab, turn, tmp, cell, game=game, skip_mirror=True,
+                     target_disc=target_disc)
+        labels = written_blocks(tmp, wd)
+        out.update({"fingerprint": fingerprint(tmp, cell, labels, disc=wd), "blocks": sorted(labels),
                     "footprint": sorted(rel_block(b, cell) for b in labels),
-                    "nav": nav_settled(tmp, labels, policy=nav_policy(prefab), game=game) if stamped_nav(prefab)
-                    else {}})
+                    "nav": (nav_settled(tmp, labels, disc=wd, policy=nav_policy(prefab), game=game)
+                            if stamped_nav(prefab) else {})})
         return out
     except BaseException:
         _drop(out)
@@ -815,9 +830,10 @@ def _drop(staged) -> None:
             shutil.rmtree(st["root"], ignore_errors=True)
 
 
-def _identity_turned(view: dict, name: str, cell, staged: dict, *, game, log) -> str:
+def _identity_turned(view: dict, name: str, cell, staged: dict, *, game, log, blank: bool = False) -> str:
     """Judge a TURNED staging: the walked land (already held to the catalog at its own site) turned is the want --
-    the full fingerprint at a clean site, the nav-margin tier beside stock land (the module docstring)."""
+    the full fingerprint at a clean site, the nav-margin tier beside stock land (the module docstring). A BLANK WORLD
+    (``blank``, rung C34) has no stock land anywhere: every site of it is clean."""
     turn = turn_of(view)
     if staged["footprint"] != sorted(tuple(b) for b in view["footprint"]):
         raise PrefabRefused(f"prefab {name!r} turned {turn} on {cell} covers {staged['footprint']}, the turn of the "
@@ -825,11 +841,11 @@ def _identity_turned(view: dict, name: str, cell, staged: dict, *, game, log) ->
                             f"nothing written", gate="identity")
     src = staged["source"]
     scell = source_cell(view)
-    ground = stock_ground(view, cell, game=game) if stamped_nav(view) else {}
+    ground = stock_ground(view, cell, game=game) if stamped_nav(view) and not blank else {}
     points = [pt for pts in ground.values() for pt in pts]
     mask = margin_mask(points, cell) if ground else None
     want = fingerprint(src["root"], scell, src["blocks"], turn=turn, prefab=view, to_cell=cell, mask_tri=mask)
-    got = fingerprint(staged["root"], cell, staged["blocks"], mask_tri=mask)
+    got = fingerprint(staged["root"], cell, staged["blocks"], mask_tri=mask, disc=staged.get("disc", 1))
     if got != want:
         where = (f"OUTSIDE the nav margin of the stock land at {sorted(ground)}" if ground else "")
         raise PrefabRefused(f"prefab {name!r} turned {turn} on {cell} is NOT the catalog's land turned {where}: the "
@@ -845,13 +861,14 @@ def _identity_turned(view: dict, name: str, cell, staged: dict, *, game, log) ->
     return f"nav margin: the catalog's land turned {turn}, the margin's classes settled by the stamp"
 
 
-def _identity(prefab: dict, name: str, cell, staged: dict, *, game, log) -> str:
-    """Judge the staged target against the catalog (the two tiers of the module docstring). Returns the tier."""
+def _identity(prefab: dict, name: str, cell, staged: dict, *, game, log, blank: bool = False) -> str:
+    """Judge the staged target against the catalog (the two tiers of the module docstring). Returns the tier. A BLANK
+    WORLD (``blank``, rung C34) has no stock land: the full fingerprint, at every site."""
     if staged["footprint"] != sorted(tuple(b) for b in prefab["footprint"]):
         raise PrefabRefused(f"prefab {name!r} staged on {cell} covers {staged['footprint']}, the catalog says "
                             f"{sorted(tuple(b) for b in prefab['footprint'])}: IDENTITY BROKEN, nothing written",
                             gate="identity")
-    ground = stock_ground(prefab, cell, game=game) if stamped_nav(prefab) else {}
+    ground = stock_ground(prefab, cell, game=game) if stamped_nav(prefab) and not blank else {}
     if not ground:
         if staged["fingerprint"] != prefab["fingerprint"]:
             raise PrefabRefused(f"prefab {name!r} staged on {cell} is NOT the land its catalog entry names "
@@ -896,14 +913,15 @@ def _stale_labels(draft) -> set:
     from .draft import stale
     out = set()
     for rel in stale(Path(draft)):
-        m = re.search(r"Disc[14]/0_1/r\d+/Block\[(\d+)\]\[(\d+)\] ", str(rel).replace("\\", "/"))
+        m = re.search(r"Disc\d+/0_1/r\d+/Block\[(\d+)\]\[(\d+)\] ", str(rel).replace("\\", "/"))   # (Disc9: C34)
         if m:
             out.add((int(m[1]), int(m[2])))
     return out
 
 
-def _draft_laws(prefab: dict, name: str, cell, draft, source: str, *, game=None) -> None:
-    """The two laws a DRAFT target adds (:func:`place`'s docstring), refused before anything is staged."""
+def _draft_laws(prefab: dict, name: str, cell, draft, source: str, *, game=None, blank: bool = False) -> None:
+    """The two laws a DRAFT target adds (:func:`place`'s docstring), refused before anything is staged. A BLANK
+    WORLD's draft (``blank``, rung C34) keeps the first only: it is never copied to disc 4."""
     from .island import _real_block_parts
     foot = set(footprint_labels(prefab, cell))
     near = foot | _ring(foot)
@@ -912,6 +930,8 @@ def _draft_laws(prefab: dict, name: str, cell, draft, source: str, *, game=None)
         raise PrefabRefused(f"{source} changed in or beside the prefab's footprint at {moved} since the draft was made: "
                             f"the draft cannot see that land; make a new draft (Discard) or place it elsewhere",
                             moved, gate="window")
+    if blank:
+        return
     d4 = sorted(b for b in foot if _real_block_parts(b, disc=4, game=game))
     if d4:
         raise PrefabRefused(f"disc 4 has land or coast of its own at {d4}: Promote's mirror would not copy the checked "
@@ -934,7 +954,8 @@ def _undo_words(draft_of) -> str:
 
 
 def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip_mirror: bool = False,
-          catalog=None, stack=None, allow_overwrite: bool = False, turn: int = 0, log=print) -> dict:
+          catalog=None, stack=None, allow_overwrite: bool = False, turn: int = 0, target_disc=None,
+          log=print) -> dict:
     """Place prefab ``name`` with its anchor on block ``cell``: the row check, the clear window, the staging
     identity, then (unless ``dry_run``) the compose into ``mod_folder`` and the identity of what it wrote on both
     discs. Raises :class:`PrefabRefused` before writing anything on any of the first three. ``stack`` = the FolderNames
@@ -948,9 +969,17 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
     and the same stock ground near it on both discs, so the mirror copies the checked bytes verbatim.
 
     ``turn`` (90 / 180 / 270) places the walked land TURNED (THE QUARTER TURN, module docstring): every law above runs
-    on the turned footprint and clear window, and identity is the catalog's land with that turn applied."""
+    on the turned footprint and clear window, and identity is the catalog's land with that turn applied.
+
+    ``target_disc`` (a BLANK WORLD's 9, editor rung C34) places it in that world's namespace: the clear window reads
+    that disc only (the target's and the stack's), every site is clean (no stock land there: the full fingerprint),
+    the compose writes that disc onto all-open ocean, and there is no disc-4 copy. Measured before this was offered:
+    every catalog prefab composed into Disc9 at its catalog site is its catalog land, fingerprint for fingerprint."""
     from .. import config
     from .render import game_stack
+    blank = target_disc is not None and int(target_disc) != 1
+    wd = int(target_disc) if blank else 1
+    td = wd if blank else None
     entry = get(name, catalog)
     turn = int(turn)
     _steps(turn)
@@ -972,9 +1001,9 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
         # a DRAFT stands in for its source (world/draft.py): the stack read skips the folder it was copied from, as
         # every World-tab card's occupancy read does -- the draft holds what it copied from there
         stack = tuple(r for r in (game_stack(game_path) or ()) if Path(r).name != draft_of)
-    blockers = window_blockers(prefab, cell, mod_root, stack=stack)
+    blockers = window_blockers(prefab, cell, mod_root, stack=stack, discs=(wd,) if blank else (1, 4))
     if draft_of is not None:
-        _draft_laws(prefab, name, cell, mod_root, draft_of, game=game)
+        _draft_laws(prefab, name, cell, mod_root, draft_of, game=game, blank=blank)
     if blockers["target"]:
         raise PrefabRefused(f"the target folder already holds land the prefab would read, cover or border at "
                             f"{sorted(blockers['target'])}: the staged bytes could not stand for these",
@@ -982,9 +1011,10 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
     for folder, hit in blockers["stack"].items():
         raise PrefabRefused(f"{folder} (in the FolderNames stack) holds overrides in or beside the prefab's footprint "
                             f"at {sorted(hit)}", hit, gate="window")
-    if turn:
+    if turn and not blank:
         # THE OPEN-OCEAN TARGET LAW. At turn 0 the composing verbs refuse stock land under the footprint themselves; a
-        # turn composes at the catalog site and writes the turned files here, so the law is checked here
+        # turn composes at the catalog site and writes the turned files here, so the law is checked here (a blank
+        # world is open ocean everywhere: its own land is the clear window's)
         from .island import _real_block_parts
         real = sorted(b for b in footprint_labels(prefab, cell) if _real_block_parts(b, disc=1, game=game))
         if real:
@@ -996,12 +1026,15 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
     elif turn and turn not in (entry.get("walked_turns") or ()):
         log(f"TURNED {turn}: the walked land, turned by transplant's in-game-proven quarter-turn law; this turn has "
             f"not itself been walked -- walk its rim once, then add {turn} to walked_turns in the catalog.")
-    staged = stage(prefab, cell, game=game, keep=True) if not turn else stage_turned(entry, turn, cell, game=game)
+    staged = (stage(prefab, cell, game=game, keep=True, target_disc=td) if not turn else
+              stage_turned(entry, turn, cell, game=game, target_disc=td))
     try:
-        tier = (_identity(prefab, name, cell, staged, game=game, log=log) if not turn else
-                _identity_turned(prefab, name, cell, staged, game=game, log=log))
+        tier = (_identity(prefab, name, cell, staged, game=game, log=log, blank=blank) if not turn else
+                _identity_turned(prefab, name, cell, staged, game=game, log=log, blank=blank))
+        if blank:
+            tier += f" (blank world, disc {wd}: no stock land near any site)"
         report = {"name": name, "cell": list(cell), "turn": turn, "status": prefab["status"],
-                  "staged": staged["fingerprint"],
+                  "staged": staged["fingerprint"], "disc": wd,
                   "footprint": staged["footprint"], "identity": tier, "dry_run": dry_run, "written_fingerprint": None,
                   "blocks": [list(b) for b in staged["blocks"]], "center": list(footprint_center(prefab, cell))}
         log(f"staged on {cell}" + (f", turned {turn}" if turn else "") + f": {tier} ({len(staged['blocks'])} blocks)")
@@ -1016,7 +1049,8 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
                 FU.manifest_step(str(mod_root), f"prefab {name} turn {turn}",
                                  {"name": name, "cell": list(cell), "turn": turn},
                                  lambda: write_turned(staged["source"]["root"], source_cell(entry), entry, turn,
-                                                      str(mod_root), cell, game=game, skip_mirror=skip_mirror),
+                                                      str(mod_root), cell, game=game, skip_mirror=skip_mirror,
+                                                      target_disc=td),
                                  game=game, allow_overwrite=allow_overwrite or draft_of is not None)
             except ValueError as e:
                 if not str(e).startswith("manifest-drift"):
@@ -1024,19 +1058,21 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
                 raise PrefabRefused(f"a prefab row refused: {e}", gate="compose") from e
         else:
             _compose(mod_root, expand(prefab, cell), game=game, skip_mirror=skip_mirror,
-                     allow_overwrite=allow_overwrite or draft_of is not None)
+                     allow_overwrite=allow_overwrite or draft_of is not None, target_disc=td)
         # (``written`` is the cards' list of written files: the land's identity goes under its own key -- review P3)
-        report["written_fingerprint"] = fingerprint(mod_root, cell, staged["blocks"])
+        report["written_fingerprint"] = fingerprint(mod_root, cell, staged["blocks"], disc=wd)
         if report["written_fingerprint"] != staged["fingerprint"]:
             raise PrefabRefused(f"prefab {name!r} was WRITTEN into {mod_folder} but its bytes there are not the staged "
                                 f"ones (fingerprint {report['written_fingerprint'][:12]}): IDENTITY BROKEN after the "
                                 f"write -- {_undo_words(draft_of)}", gate="written")
         stamped = stamped_nav(prefab)
-        left = nav_settled(mod_root, staged["blocks"], policy=nav_policy(prefab), game=game) if stamped else {}
+        left = nav_settled(mod_root, staged["blocks"], disc=wd, policy=nav_policy(prefab), game=game) if stamped else {}
         if left:
             raise PrefabRefused(f"prefab {name!r} was WRITTEN into {mod_folder} but the coast-nav stamp would still "
                                 f"re-class its sea there ({left}) -- {_undo_words(draft_of)}", gate="written")
-        if draft_of is not None:
+        if blank:
+            report["written_disc4"] = f"none: a blank world (disc {wd}) is never copied to disc 4"
+        elif draft_of is not None:
             # a DRAFT gets no disc-4 copy (the auto-mirror needs the install's bundles): Promote makes it in the live
             # folder (world/draft.py promote). Measured: the card's Accept into a draft refused here on an empty disc 4
             report["written_disc4"] = ("deferred: Promote makes a draft's disc-4 copy in the live folder, a verbatim "
@@ -1056,7 +1092,8 @@ def place(name: str, cell, mod_folder, *, game=None, dry_run: bool = False, skip
                                     f"never by hand copy", gate="disc4")
         log(f"placed {name!r} on block {cell}" + (f", turned {turn}" if turn else "")
             + f": {len(staged['blocks'])} blocks, the staged land"
-            + (" (a draft: Promote makes its disc-4 copy)" if draft_of is not None
+            + (f" in blank world disc {wd}" if blank
+               else " (a draft: Promote makes its disc-4 copy)" if draft_of is not None
                else "" if skip_mirror else " on disc 1 and disc 4"))
         return report
     finally:

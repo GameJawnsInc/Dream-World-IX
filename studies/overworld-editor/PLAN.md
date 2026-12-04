@@ -169,6 +169,50 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C35, A DRAWN ISLAND UP TO 900u (2026-12-04)** -> [`C35.md`](C35.md). The drawn-coast cap 400u -> 900u.
+  - The cap was never measured; what grows is the mint's time, quadratic in the area (900u: 1284 s), 93% of it the
+    grass triangulation. Now exact and fast: a grid plus numpy columns for the bad triangles, the old ORDER kept for
+    everything mintable before (fenced against the old scan verbatim), sorted with no scan only for a drawn coast
+    past 400u; the lattice's land test by z rows. 600u 228 -> 45 s, 900u 1284 -> 86 s.
+  - The card says how long its check and its Accept take, from the blocks the coast covers; its preview refuses block
+    (3, 9) (the Water Shrine's, refused by the mint on every disc), which the lab's first placement hit.
+  - In game: an 880u C (122 blocks, 1098 files) on 9013, through the door onto it, eight probes all over it: every
+    height within 0.001. The promote's revert put the install back.
+- **C34, PREFABS ON A BLANK WORLD (2026-12-04)** -> [`C34.md`](C34.md). Add a prefab and Save as prefab on 9013.
+  - Measured first: every catalog prefab composed into Disc9 is its catalog land, fingerprint for fingerprint.
+    `prefab.place(target_disc=9)`: the window on that disc only, every site clean (full fingerprint), the turned
+    writer into the blank world, no disc-4 copy; `world-prefab --target-disc`; the recipe's `[[prefab]]` row too.
+  - FIXED (C33's): the recipe's `[[transplant]]` runner dropped the target disc, so a blank world's recipe (Open, an
+    edit's put-back) carried Carry a coast into Disc1; `[[sink]]` and `[[morph]]` now refuse a target disc.
+  - In game: through the door onto meadow-grove-isle, then its hill, canopy and plain, and crystal-reef TURNED 90 on
+    the blank sea: every height within 0.004. The promote's revert put the install back (103 files).
+- **C33, MORE CARDS ON A BLANK WORLD (2026-12-04)** -> [`C33.md`](C33.md). Mountain, forest, hill and Carry a coast
+  on world 9013.
+  - `BLANK_ARGS` on the four cards (`--target-disc 9`; the carry `--all-sea-target` too): one call into the blank
+    world's draft. Each card still off it says why (`BLANK_WHY`). Shape a coast stays off: it morphs stock coast in
+    place. The verbs already had Path D's read/write split; an offline oracle and an install-gated test ran all four
+    on a minted Disc9 island.
+  - FIXED, C31's latent read: every card read its island soup from Disc1, so after a blank world's first Accept the
+    cards said "The island could not be read". The summary drops "its land under Disc9" (it clipped a verdict).
+  - In game: in through door 30951, then on the hilltop, its flank, the canopy, beside the massif, its apron and the
+    carried beach, every height within 0.004 of the kit's prediction. The promote's revert put the install back.
+- **C32, THE WAY OUT OF A BLANK WORLD (2026-12-04)** -> [`C32.md`](C32.md). The landmark card on a blank world.
+  - `world-landmark --disc 9 --at X,Z --enters FIELD`: the "!" + Confirm direct body (world state 9013) into the
+    blank world's own script only, its Disc9 tiles, no mirror; no name, building or stock place; remove gives the
+    template's bytes back. `landmark.deployed` reads each world apart (C31 had listed 41 inherited WORLD11
+    entrances as the folder's), a blank world's script no longer shadows the other folders, an unlanded registered
+    folder is listed.
+  - In game, twice: door in, the way out placed while standing in 9013 and picked up by the in-place reload (no
+    relaunch), "!" without a warp, Confirm off its tiles does nothing, Confirm on them -> field 30951 (2.7 s), the
+    loop again. Run 2's remove + the promote's revert put the install back byte for byte.
+- **C31, A BLANK WORLD AS AN OPTION (2026-12-03)** -> [`C31.md`](C31.md). Path D's world 9013 from the World tab.
+  - `ff9mapkit world-blank` registers one in a folder (WorldScene line + WORLD11 dispatcher copies; relaunch once);
+    the folder list offers `<folder> · blank world 9013` or "Start a blank world in <folder>…"; its own
+    `.disc9.draft`, recipe (`target_disc = 9`) and promotes, never mirrored; Island + Reshape only.
+  - The door: `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]`, rung 6's body built by the kit.
+  - In game, in the harness's own session: world 9000 -> door 30951 -> world 9013 on the island at the predicted
+    y (3.199), every island point as predicted, a Reshape raise promoted and reloaded in place (5.098, pred 5.099),
+    the wrong-world reload refused. The registration is left in place; the lab's land and door are reverted.
 - **C30, CLOSE THE STORY LOOP (2026-12-03)** -> [`C30.md`](C30.md). A story change on a flag nothing sets never
   happens; the card now says which script sets it.
   - `flagwriters.py` reads every field/world/battle script the game loads from its mod folders (cached);

@@ -6348,7 +6348,7 @@ def _cmd_world_prefab(args: argparse.Namespace) -> int:
             print("give --mod-folder (or --fingerprint / --recipe-out alone)", file=sys.stderr)
             return 2 if not args.recipe_out else 0
         rep = PF.place(args.name, cell, args.mod_folder, game=args.game, dry_run=args.dry_run,
-                       skip_mirror=args.skip_mirror, turn=args.turn)
+                       skip_mirror=args.skip_mirror, turn=args.turn, target_disc=args.target_disc)
     except (PF.PrefabRefused, ValueError) as e:
         refused = isinstance(e, PF.PrefabRefused)
         print(f"REFUSED: {e}" if refused else f"world-prefab: {e}", file=sys.stderr)
@@ -7131,9 +7131,10 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
                 (r.get("name") or "(no nameplate)")
             dest = f"field {r['enters']}" if r.get("enters") is not None else f"case {r.get('case')}"
             how = "custom" if r["route"] == "direct" else "the game's own entrance"
+            where = f"; the way out of blank world {r['world']}" if r.get("world") is not None else                 f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''}"
             print(f"  cell {r['cell']} about world ({x:g}, {z:g}), block {r['block']}: {what} -> {dest} ({how}"
                   + (f", nameplate case {r['case']}" if r["route"] == "direct" and r.get("case") else "")
-                  + f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''})")
+                  + f"{where})")
         return 0
     if args.remove:
         if args.enters is not None or args.building:
@@ -7154,7 +7155,10 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
         report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["row"], "words": out["words"],
                 "dispatchers": out["dispatchers"], "deleted": out["deleted"], "tiles": out["tiles"],
                 "names": out["names"], "refused": None})
-        if not args.dry_run:
+        if not args.dry_run and out["row"].get("world") is not None:
+            print("  In the game: re-enter the blank world, or the World tab's Show in game (an in-place reload "
+                  "re-reads its script and ground: no relaunch).")
+        elif not args.dry_run:
             print("  RELAUNCH the game to apply (world scripts and names are read at launch).")
         return 0
     if args.at is None or args.enters is None:
@@ -7193,10 +7197,14 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
         print(f"  !! {w}")
     report({"ok": True, "dry_run": bool(args.dry_run), "at": list(p["at"]), "cell": list(p["cell"]),
             "block": list(info["block"]), "blocks": [list(info["block"])], "enters": p["enters"],
-            "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"],
+            "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"], "world": p.get("world"),
             "warnings": warnings, "tiles": info.get("tiles_set", 0), "center": list(p["at"]), "refused": None,
             "written": [info["terrain_override"]] if info.get("terrain_override") else []})
-    if not args.dry_run:
+    if not args.dry_run and p.get("world") is not None:          # (rung C32's lab: the in-place reload picks it up)
+        print(f"  In the game: re-enter blank world {p['world']}, or the World tab's Show in game (an in-place reload "
+              "re-reads its script and ground: no relaunch), then walk to "
+              f"({p['at'][0]:g}, {p['at'][1]:g})" + (" and press Confirm on its tiles." if not args.walk_on else "."))
+    elif not args.dry_run:
         print("  RELAUNCH the game to apply (a world script or a new name is read at launch), then walk to "
               f"({p['at'][0]:g}, {p['at'][1]:g})" + (" and press Confirm on its tiles." if not args.walk_on else "."))
     return 0
@@ -7214,6 +7222,17 @@ def _cmd_world_fuse(args: argparse.Namespace) -> int:
     except (OSError, tomllib.TOMLDecodeError) as e:
         print(f"cannot read {args.layout}: {e}", file=sys.stderr)
         return 2
+    # a blank world's recipe (rung C31) carries its target: compose into that world's namespace, all open sea
+    if doc.get("target_disc") is not None:
+        ft = int(doc["target_disc"])
+        if args.target_disc is None:
+            args.target_disc = ft
+        elif int(args.target_disc) != ft:
+            print(f"the recipe composes into disc {ft} (its target_disc), not --target-disc {args.target_disc}",
+                  file=sys.stderr)
+            return 2
+    if doc.get("all_sea_target") and not args.all_sea_target:
+        args.all_sea_target = True
     rows = doc.get("placement", [])
     compose_tables = [t for t in FU.COMPOSE_TABLES if t != "placement" and doc.get(t)]
     if not rows and not compose_tables:
@@ -7552,6 +7571,59 @@ def _forms_report_json(args, cell, *, res=None, refused=None) -> None:
                           "where": [centre]}
     from pathlib import Path
     Path(path).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+
+def _cmd_world_blank(args: argparse.Namespace) -> int:
+    """``world-blank``: register a blank world in a mod folder, report it, or take it back (``world.blankworld``,
+    editor rung C31)."""
+    import json
+    from .world import blankworld as BW
+    game = find_game_path(args.game)
+    out = {"ok": True, "refused": None}
+    try:
+        if args.status:
+            out["status"] = BW.status(game, args.mod_folder)
+        elif args.remove:
+            out["removed"] = BW.remove(game, args.mod_folder, dry_run=args.dry_run)
+        else:
+            out["made"] = BW.make(game, args.mod_folder, world_id=args.id, name=args.name, dry_run=args.dry_run)
+        out["status"] = out.get("status") or (BW.status(game, args.mod_folder) if not args.dry_run else None)
+    except (ValueError, OSError) as e:
+        out.update(ok=False, refused={"gate": "blank", "message": str(e)})
+        print(f"refused: {e}", file=sys.stderr)
+    if args.report_json:
+        from pathlib import Path
+        Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+    if not out["ok"]:
+        return 2
+    st = out.get("status") or {}
+    if "made" in out:
+        m = out["made"]
+        verb = "would register" if m["dry_run"] else ("registers" if m["already"] else "registered")
+        print(f"{args.mod_folder} {verb} blank world {m['id']} ({m['name']}): `{m['line']}`; its dispatcher "
+              f"{'would be' if m['dry_run'] else 'was'} written in {len(m['written'])} language(s)"
+              + (" (the rest were there)" if m["already"] else ""))
+        if m["relaunch"] and not m["dry_run"]:
+            print("  RELAUNCH the game once: the world registers at launch. Its land goes under "
+                  "FF9_Data/WorldMap/Disc9 (world verbs: --target-disc 9 --all-sea-target).")
+    elif "removed" in out:
+        r = out["removed"]
+        print(f"{args.mod_folder} {'would take' if r['dry_run'] else 'took'} blank world {r['id']} ({r['name']}) back: "
+              f"its WorldScene line and {len(r['removed'])} dispatcher copies"
+              + (f"; kept {len(r['kept'])} edited copies: {', '.join(r['kept'])}" if r["kept"] else "")
+              + ". Its land (Disc9) stays.")
+    if st:
+        if st["registered"]:
+            print(f"  blank world {st['id']} ({st['name']}) in {st['folder']}: dispatcher in "
+                  f"{len(st['scripts'])} language(s), {st['blocks']} block(s) of land"
+                  + ("" if st["loaded"] else f" -- {st['folder']} is NOT in Memoria.ini's FolderNames: the game "
+                                              "does not load it"))
+        else:
+            print(f"  {st['folder']} registers no blank world"
+                  + (f" ({st['blocks']} block(s) of Disc9 land wait for one)" if st["blocks"] else ""))
+        for e in st["elsewhere"]:
+            print(f"  {e['folder']} registers blank world {e['id']} ({e['name']})")
+    return 0
 
 
 def _cmd_world_forms(args: argparse.Namespace) -> int:
@@ -12010,6 +12082,10 @@ def build_parser() -> argparse.ArgumentParser:
     wpf.add_argument("--recipe-out", metavar="PATH",
                      help="also write the placed rows as a world-fuse recipe TOML")
     wpf.add_argument("--skip-mirror", action="store_true", help="don't auto-mirror the written overrides to Disc4")
+    wpf.add_argument("--target-disc", type=int, default=None,
+                     help="place it in THIS disc's namespace: 9 = a blank world (world-blank). Its open sea is the "
+                          "whole map, its clear window reads that disc only, the identity is the catalog's full "
+                          "fingerprint, and nothing is mirrored to disc 4")
     wpf.add_argument("--save", action="store_true",
                      help="SAVE AS PREFAB: freeze --from's rows (a base island or carried coast, then its relief) as a "
                           "new catalog prefab NAME in your own catalog: composed with the prefab frame, fingerprinted at "
@@ -12151,7 +12227,9 @@ def build_parser() -> argparse.ArgumentParser:
     wlm.add_argument("--keep-building", action="store_true",
                      help="with --remove on a block that also carries a building: remove the entrance and leave "
                           "the building, with its blocked footprint, standing as scenery")
-    wlm.add_argument("--disc", type=int, default=1, help="world disc (default 1; disc 4 is mirrored)")
+    wlm.add_argument("--disc", type=int, default=1,
+                     help="world disc (default 1; disc 4 is mirrored). 9 = the folder's BLANK WORLD (world-blank): "
+                          "the landmark is its way out, into a field of your own, under a \"!\"")
     wlm.add_argument("--dry-run", action="store_true", help="say the whole plan, write nothing")
     wlm.add_argument("--skip-mirror", action="store_true", help="do not mirror the written ground to disc 4")
     wlm.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or the refusal as JSON")
@@ -12415,6 +12493,20 @@ def build_parser() -> argparse.ArgumentParser:
                           "bytes they are; foreign and unledgered files are never touched. Parks the ledger first")
     wlg.add_argument("--game", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     wlg.set_defaults(func=_cmd_world_ledger)
+
+    wbl = sub.add_parser("world-blank",
+                         help="start (or take back) a BLANK WORLD: a third overworld of open sea for land you make "
+                              "yourself (world 9013, its land under Disc9; needs the custom engine, s71-s75)")
+    wbl.add_argument("--mod-folder", default="FF9CustomMap-world",
+                     help="the mod folder that registers the world (default FF9CustomMap-world)")
+    wbl.add_argument("--id", type=int, default=9013, help="the world's id, 9013-9099 (default 9013)")
+    wbl.add_argument("--name", default="WORLD13", help="its dispatcher's name, EVT_WORLD_<NAME> (default WORLD13)")
+    wbl.add_argument("--status", action="store_true", help="say whether the folder registers one; write nothing")
+    wbl.add_argument("--remove", action="store_true",
+                     help="take the registration and its dispatcher copies back (the world's land stays)")
+    wbl.add_argument("--dry-run", action="store_true", help="say what would be written; write nothing")
+    wbl.add_argument("--report-json", default=None, metavar="PATH", help="also write the result as JSON to PATH")
+    wbl.set_defaults(func=_cmd_world_blank)
 
     wfm = sub.add_parser("world-forms",
                          help="list the 26 overworld cells that switch block form with a story place (Alexandria "

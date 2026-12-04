@@ -1,0 +1,141 @@
+{
+ "t": "2026-12-03 23:55:45",
+ "backup": "C:\\gd\\Dream-World-IX\\backups\\c31-20261203-235545\\FF9CustomMap-world\\DictionaryPatch.txt",
+ "blank": {
+  "ok": true,
+  "refused": null,
+  "made": {
+   "id": 9013,
+   "name": "WORLD13",
+   "line": "WorldScene 9013 WORLD13",
+   "written": [],
+   "already": true,
+   "relaunch": false,
+   "dry_run": false
+  },
+  "status": {
+   "folder": "FF9CustomMap-world",
+   "registered": true,
+   "id": 9013,
+   "name": "WORLD13",
+   "scripts": [
+    "es",
+    "fr",
+    "gr",
+    "it",
+    "jp",
+    "uk",
+    "us"
+   ],
+   "loaded": true,
+   "elsewhere": [],
+   "blocks": 0
+  }
+ },
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c31_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+ "seed": 11,
+ "tried": [
+  {
+   "seed": 11,
+   "rc": 0,
+   "tail": "'s Rung-F UV/relief arc). The mint is deployed; review it in-game before building on it.\ngates: 1 WARN, 0 FAIL (WARN-default -- review the rows above; --enforce-texture-gates to refuse, --allow-texture-gates to waive). ~ -> World -> Teleport to the centre; a first-time block needs a world re-entry.\n"
+  }
+ ],
+ "card": [
+  "world-island",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c31_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+  "--center",
+  "800,-672",
+  "--seed",
+  "11",
+  "--target-disc",
+  "9",
+  "--all-sea-target"
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Terrain.ff9mesh"
+ ],
+ "points": {
+  "C": [
+   800.37,
+   -672.29
+  ],
+  "E": [
+   812.37,
+   -672.29
+  ],
+  "N": [
+   800.37,
+   -660.29
+  ],
+  "W": [
+   788.37,
+   -672.29
+  ],
+  "S": [
+   800.37,
+   -684.29
+  ]
+ },
+ "before": {
+  "C": {
+   "x": 800.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "E": {
+   "x": 812.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "N": {
+   "x": 800.37,
+   "z": -660.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "W": {
+   "x": 788.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "S": {
+   "x": 800.37,
+   "z": -684.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  }
+ },
+ "door": {
+  "id": 30951,
+  "toml": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c31_lab\\door\\c31door.field.toml",
+  "deploy": "= \"auto\" -> 40 frames (warp-in delta 24px, CameraStabilizer 85)\n  + MessageFile 30951 MES_DWIX_30951  -> RELAUNCH to register the custom text block (DictionaryPatch is read once at launch, not on a menu reload)\n  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)\ndeployed TEST30951 -> field 30951 (reachable via the New-Game auto-warp)\nrevert: C:\\gd\\Dream-World-IX\\tools\\scroll_out\\revert_deploy_30951.py  (or revert_deploy.py for the latest)\n\n=== Reach it in-game: ~ -> debug menu -> Warp to field 30951 (or New Game, if the auto-warp targets 30951). ===\n"
+ },
+ "arrive": [
+  800.37,
+  -672.29
+ ],
+ "raise_": {
+  "op": "raise",
+  "radius": 10.0,
+  "amount": 2.0
+ },
+ "tolerance": 0.15
+}

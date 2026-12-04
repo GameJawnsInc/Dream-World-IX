@@ -20,6 +20,7 @@ class HillTool(CarryTool):
     """The hill card (rung 6)."""
 
     TITLE, NOUN, PART, VERB = "Hill", "hill", "hill", "world-hill"
+    BLANK_ARGS = ("--target-disc", "{disc}")      # a blank world (C33): a hill on the island made there
     GATES = HILL_GATES
     CHECK_TIME = "a few seconds"
     HANDLE_TABLE = "hill"

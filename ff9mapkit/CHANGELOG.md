@@ -5,6 +5,105 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — a drawn island can be up to 900u across (was 400u)
+- **Draw the coast** (and `world-island --sketch`) now mints islands up to 900u across; the old 400u limit was a
+  guess. An 880u drawn C was minted onto a blank world and walked into through a door, and every part of it stood
+  where the kit predicted.
+- The mint is much faster on big islands, so this is practical: about 45 s for a 600u island (was nearly 4 minutes)
+  and about 1.5 minutes for 900u (was over 20). Every island the kit could mint before comes out byte for byte the
+  same; only a drawn coast past the old limit takes the new, faster grass layout.
+- The island card says how long its check and its Accept will take, from the size of the coast you drew (an Accept
+  takes about twice the check).
+- The card now refuses a coast that reaches block (3, 9) as soon as you draw it. The mint always refused that block
+  (the engine loads the Water Shrine's block in an order of its own), but on a blank world you only found out after
+  the full check.
+
+### Fixed — drawing a large coast no longer freezes the island card
+- With **Draw the coast**, a large or crescent-shaped island froze the Workspace for seconds on every corner added
+  and every drag step. Finding the island's centre walked a 2u grid over the whole shape point by point (2 to 6.6 s
+  for a C about 300u across). It now finds the same point at once (0.07 s), and a drag carries the centre along
+  until the drop. Measured on the card: a corner about 150 ms, a drag step about 25 ms. The mint is centred on the
+  same point as before.
+
+### Added — Prefabs on a blank world
+- **Add a prefab** now works on a blank world: a catalog landmass on its open sea, turned or not. From the command
+  line: `ff9mapkit world-prefab NAME --cell BX,BY --mod-folder F --target-disc 9`.
+- A prefab there is held to the same identity as on the game's own world. Every catalog prefab composes on a blank
+  world as its catalog land, fingerprint for fingerprint (measured for all eight), and a blank world has no stock
+  land near any site, so the check is the full fingerprint everywhere. Its clear window reads the blank world only,
+  and nothing is copied to disc 4.
+- **Save the draft as a prefab** works from a blank world's draft too. The new prefab is fingerprinted on the game's
+  own world as before, and places on either world.
+- A recipe's `[[prefab]]` row places into the blank world when the recipe is a blank world's.
+
+### Fixed — a blank world's recipe carried its coasts into the game's own world
+- A recipe made on a blank world replayed each **Carry a coast** step into the folder's Disc1, the game's own world,
+  instead of the blank world. That included the World tab's own: opening a recipe, and putting the later steps back
+  after you edit a placed one. It now carries into the blank world. A sink or coast-morph row in a blank world's recipe is refused (both act on the
+  game's own world).
+
+### Added — More cards on a blank world
+- **Add forest**, **Add mountain**, **Add a hill** and **Carry a coast** now work on a blank world. The forest,
+  mountain and hill go on an island you made there; Carry a coast puts a real coastal block onto its open sea.
+- Each writes the blank world's own ground in one step (`--target-disc 9`; the carry adds `--all-sea-target`). The
+  game's own world is not touched, and nothing is mirrored to disc 4. A recipe saved on a blank world replays these
+  steps too.
+- The cards that still do not work there are greyed in **Edit the map**, each with its own reason: Add a prefab,
+  Change with the story, Shape a coast (it reshapes the game's own coastline in place), Move the river, Sink an
+  island and Save the draft as a prefab.
+
+### Fixed — the cards on a blank world read its own ground
+- On a blank world every card read the ground under its ghost from the game's own world in the same folder. Once
+  the blank world had a draft (after the first Accept), the cards said "The island could not be read", so a second
+  island or a reshape could not be placed from the Workspace. They read the blank world's own land now, and a blank
+  world with no land yet is open sea.
+- The blank world's summary line no longer ends with "its land under Disc9". At 150% text size it wrapped far
+  enough to cut a card's verdict short.
+
+### Added — A way out of a blank world
+- **Add a landmark** now works on a blank world, where it is the world's way out. Click its land and pick the field
+  it enters; in the game the party stands there, a "!" appears, and Confirm enters the field. With a door into the
+  world in the same field, the two make a round trip.
+- From the command line: `ff9mapkit world-landmark --mod-folder F --disc 9 --at X,Z --enters FIELD`. `--disc 9`
+  means the blank world the folder registers.
+- It is written into the blank world's own script (every language) and its own ground only. The game's own world is
+  not touched, and nothing is mirrored to disc 4. **Show in game** picks it up without a relaunch.
+- Removing it (click its cell again, or `--remove --disc 9 --at X,Z`) gives the blank world's script back exactly
+  as `world-blank` wrote it.
+- On a blank world the way out enters a field of your own and has no nameplate and no building yet. Open sea is
+  refused: place it on land you made, once that land is promoted.
+
+### Fixed — a blank world's inherited entrances
+- A blank world's script is a copy of the game's WORLD11, and `world-landmark --list` counted its 41 inherited
+  entrances as the folder's own landmarks. The landmark card then offered to remove them. Each world's landmarks
+  are now listed and removed apart, and a blank world's script is read against the copy it came from.
+- A blank world's script no longer counts as "another folder's world scripts", which refused landmarks of the
+  game's own world in every other folder.
+- The World tab lists a folder that registers a blank world even before it holds any land.
+
+### Added — A blank world to build on
+- The World tab's folder list offers **Start a blank world in <folder>…**: a third overworld (world 9013) that
+  starts as open sea, for land you make yourself. It needs the custom engine (the Path D patches, s70-s75).
+- Starting one registers it in that folder: a `WorldScene 9013 WORLD13` line in its `DictionaryPatch.txt`, and the
+  world's script, a copy of the game's own WORLD11 dispatcher read from your install. The game reads the line at
+  launch, so it needs one relaunch. The same from the command line: `ff9mapkit world-blank` (`--status`,
+  `--remove`, `--dry-run`, `--id`, `--name`). `--remove` takes the registration back and keeps the land.
+- Pick **<folder> · blank world 9013** in the list to edit it. Its land goes under `FF9_Data/WorldMap/Disc9`, so
+  nothing done there touches the game's own world, and nothing is mirrored to disc 4. It has its own draft
+  (`<folder>.disc9.draft`), undo history and recipe. A recipe saved on it starts with `target_disc = 9`, and
+  `world-fuse` composes it into the blank world without a flag to remember.
+- **Add an island** and **Reshape the ground** work on a blank world. The other cards are greyed in the **Edit the
+  map** menu, and their tooltips say why. Reshape refuses open sea there, since a blank world has only the land you
+  made. The Before/After story switch is hidden.
+- A way in: `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` in a field.toml is a door that goes
+  straight to that world and lands the party at `arrive`. `arrive` is required: a blank world's own arrival point
+  is open sea.
+- **Show in game** on a blank world reloads it in place when the game is already there. Otherwise it says how to
+  get in (a door, or the `~` menu's World tab).
+
+### Fixed — greyed menu entries
+- A disabled menu entry is now drawn greyed. Before, it looked the same as the entries you can pick.
+
 ### Added — Change with the story: which script sets the flag
 - A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
   story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game

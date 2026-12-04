@@ -223,7 +223,7 @@ def fake(tmp_path, monkeypatch):
                    encoding="utf-8")
     calls = {"turned": [], "written": [], "plain": []}
 
-    def stage_turned(entry, turn, cell, game=None):
+    def stage_turned(entry, turn, cell, game=None, target_disc=None):
         calls["turned"].append((turn, tuple(cell)))
         root, src = tmp_path / f"t{len(calls['turned'])}", tmp_path / f"s{len(calls['turned'])}"
         root.mkdir(), src.mkdir()
@@ -319,7 +319,7 @@ def test_turned_land_beside_stock_land_is_judged_outside_the_margin_and_its_marg
 
 def test_turn_0_is_the_plain_placement_unchanged(fake, monkeypatch):
     composed = []
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False: {
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None: {
         "fingerprint": "f" * 64, "footprint": sorted(tuple(b) for b in COMMA), "nav": {},
         "blocks": sorted(PF.label_of(b, cell) for b in COMMA), "root": None})
     monkeypatch.setattr(PF, "_compose", lambda folder, rows, **kw: composed.append(rows))
@@ -517,7 +517,7 @@ def test_staging_a_turn_refuses_a_riding_part_before_writing_anything(monkeypatc
     written = []
     src = tmp_path / "src"
     src.mkdir()
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False: {
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None: {
         "fingerprint": "f" * 64, "root": src, "blocks": [], "footprint": [], "nav": {}})
     monkeypatch.setattr(PF, "turn_blockers", lambda root, game=None: {(21, 1): ["object"]})
     monkeypatch.setattr(PF, "write_turned", lambda *a, **k: written.append(a))
@@ -530,7 +530,7 @@ def test_staging_a_turn_refuses_a_riding_part_before_writing_anything(monkeypatc
 def test_a_turned_stage_that_covers_other_blocks_is_not_the_turned_footprint(fake, monkeypatch):
     stage = PF.stage_turned
 
-    def walked_foot(entry, turn, cell, game=None):
+    def walked_foot(entry, turn, cell, game=None, target_disc=None):
         st = stage(entry, turn, cell, game=game)
         st["footprint"] = sorted(tuple(b) for b in entry["footprint"])      # the walked rect, not the turned one
         return st

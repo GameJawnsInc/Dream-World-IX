@@ -650,6 +650,25 @@ def resolve_destination(*, field=None, case=None, game=None) -> dict:
 
 # --------------------------------------------------------------------------- stacked block reads (compose edits)
 
+BLANK_DISC = 9                   # a blank world's ground (world/blankworld.SENTINEL_DISC, engine patch s74)
+
+
+def blank_world_of(mod_folder: str, game=None) -> dict | None:
+    """The blank world ``mod_folder`` registers (rung C31), as an entrance writes into it: ``{"id", "name",
+    "dispatcher", "template"}`` (``dispatcher`` = its ``evt_world_<name>`` script, ``template`` = the stock dispatcher
+    it is a copy of), or None when the folder registers none."""
+    from . import blankworld as BW
+    try:
+        root = config.find_game_path(game)
+    except config.ConfigError:
+        return None
+    mine = [(i, n) for i, n in BW.world_scenes(root, mod_folder) if BW.in_band(i)]
+    if not mine:
+        return None
+    wid, name = mine[0]
+    return {"id": int(wid), "name": name, "dispatcher": f"evt_world_{name.lower()}", "template": BW.TEMPLATE}
+
+
 def read_block_stacked(mod_folder: str, x: int, y: int, *, disc: int = 1, lod: str = "0_1", part: str = "terrain",
                        game=None, missing_ok: bool = False, fresh: bool = False):
     """Read block ``(x, y)``'s ``part`` mesh, preferring an already-deployed mod-folder ``.ff9mesh`` OVERRIDE (so a
@@ -888,7 +907,14 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
     then the name, exactly like a real town (faithful; the bit == navi marker ``locId case-1`` too).
 
     A real (non-``trigger_only``) deploy auto-mirrors the written terrain/building overrides to Disc4 (THE
-    DISC-4 GAP; ``skip_mirror=True`` opts out)."""
+    DISC-4 GAP; ``skip_mirror=True`` opts out).
+
+    A BLANK WORLD (rung C32): ``disc=9`` places the entrance in ``mod_folder``'s blank world -- the way OUT of it. The
+    trigger goes into that world's own dispatcher only (``EVT_WORLD_<NAME>``, the WORLD11 copy ``world-blank`` wrote,
+    each language its own base) and records the blank world's id as the world state; the tiles go on its ``Disc9``
+    ground; nothing is mirrored. Only the direct route (``direct_field``, with or without ``prompt``): no stock case,
+    no nameplate, no building (none is proven there yet). Refused, before any write: a folder that registers no blank
+    world, and a cell whose block is open sea (a blank world has only the land made in it)."""
     from ..eb.model import EbScript
     from ..eb import edit as E
 
@@ -897,6 +923,24 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
     tag = pack_cell_tag(cell_x, cell_z, event)
     bx, by = cell_to_block(cell_x, cell_z)
     cwx, cwz = cell_world_center(cell_x, cell_z)
+
+    blank = blank_world_of(mod_folder, game) if int(disc) == BLANK_DISC else None
+    if int(disc) == BLANK_DISC:                            # the way out of a blank world (rung C32)
+        if blank is None:
+            raise ValueError(f"{mod_folder} registers no blank world (world-blank registers one): disc "
+                             f"{BLANK_DISC} is a blank world's ground")
+        if field is not None or case is not None or direct_field is None:
+            raise ValueError("a blank world's entrance enters a field of your own directly (direct_field): its "
+                             "dispatcher is a copy, and a stock place's case belongs to the game's own world")
+        if nameplate_name is not None or nameplate:
+            raise ValueError("a nameplate in a blank world is not built yet: leave the name out (the place waits "
+                             "for Confirm under a \"!\")")
+        if building:
+            raise ValueError("a building in a blank world is not built yet: place the entrance without one")
+        if not trigger_only and M.deployed_override(mod_folder, bx, by, disc=disc, lod=lod, part="Terrain",
+                                                    game=game) is None:
+            raise ValueError(f"block ({bx}, {by}) of blank world {blank['id']} is open sea in {mod_folder}: an "
+                             "entrance stands on land made there (add an island first, and promote it)")
 
     if building and not Path(building["obj"]).is_file():   # fail BEFORE any write, so a bad path can't half-deploy
         raise ValueError(f"--building OBJ not found: {building['obj']}")
@@ -972,8 +1016,13 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
         dest = {"case": None, "field": int(direct_field),
                 "note": f"DIRECT Field({int(direct_field)}) -- custom destination, no dispatcher case"}
         body = None                                        # per-dispatcher (the state record)
-        targets = sorted(name for name, L in alld.items()
-                         if "us" in L and dispatcher_cases(L["us"]) is not None)
+        if blank is not None:                              # ONE dispatcher: the blank world's own (its base each
+            alld[blank["dispatcher"]] = alld[blank["template"]]   # language's copy in the folder, else the template)
+            targets = [blank["dispatcher"]]
+            dest["note"] += f", out of blank world {blank['id']}"
+        else:
+            targets = sorted(name for name, L in alld.items()
+                             if "us" in L and dispatcher_cases(L["us"]) is not None)
     else:
         dest = resolve_destination(field=field, case=case, game=game)
         the_case = dest["case"]
@@ -993,6 +1042,7 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
         "case": the_case, "field": dest["field"], "dest_note": dest["note"], "event": event,
         "cell_center": [cwx, cwz], "dispatchers_all": targets, "langs": list(LANGS),
         "dispatchers_written": [], "dispatchers_skipped": [], "backups": [], "dry_run": dry_run,
+        "world": blank["id"] if blank is not None else None,
     }
     if surgery:
         summary.update({"surgery": True, "nameplate_name": nameplate_name, "name_locid": the_case - 1,
@@ -1052,8 +1102,8 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
                 nameplate_case=the_case, explored_case=the_case, dispatchers=us_disp)
         else:
             b = entrance_func_body_direct(
-                int(direct_field), world_state=9000 + int(name[-2:]), prompt=prompt, nameplate=nameplate,
-                dispatchers=us_disp)
+                int(direct_field), world_state=blank["id"] if blank is not None else 9000 + int(name[-2:]),
+                prompt=prompt, nameplate=nameplate, dispatchers=us_disp)
 
         def _patch(base_l, _b=b):
             """Write the trigger func into object-0 (retagged to the cell) and, in switch-surgery mode, ALSO
@@ -1110,7 +1160,7 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
         summary.update(fresh_discard_note(mod_folder, bx, by, disc=disc, lod=lod, game=game))
     ter = read_block_stacked(mod_folder, bx, by, disc=disc, lod=lod, part="terrain", game=game, fresh=fresh)
     try:                                                    # WARN if the cell is a poor spot (river/cliff or a town)
-        _stock_obj = W.read_block(bx, by, disc=disc, lod=lod, part="object", game=game)
+        _stock_obj = None if blank is not None else W.read_block(bx, by, disc=disc, lod=lod, part="object", game=game)
     except (ValueError, FileNotFoundError):
         _stock_obj = None
     _cell_openness_note(ter, cwx, cwz, *W.block_world_origin(bx, by), summary, stock_obj=_stock_obj)
@@ -1190,7 +1240,7 @@ def author_entrance(*, cell, mod_folder: str, field=None, case=None, direct_fiel
         else:
             summary["building"] = _build_building(ter, False)
             entrance_written.extend(summary["building"].get("written") or [])
-    if not dry_run:
+    if not dry_run and blank is None:                       # (a blank world's ground has no disc-4 twin)
         from . import discmirror as DM
         DM.auto_mirror(entrance_written, mod_folder=mod_folder, skip_mirror=skip_mirror)
     return summary
