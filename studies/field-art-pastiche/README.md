@@ -10,6 +10,9 @@ below are kept so the question does not have to be measured again.
 
 The census builds no art; it is a measurement, and its outputs regenerate from the user's own install.
 
+Its readers (`censuslib.py`) and its `out/census.json` are still used: the painting guide in
+`studies/field-painting/` reads cameras and room pictures through them.
+
 ## Run it
 
 From the repo root (about two minutes, six processes):
