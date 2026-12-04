@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-WT = Path(r"C:\gd\Dream-World-IX\.claude\worktrees\terrain-shaping-continue-4647b2")
+WT = Path(__file__).resolve().parents[3]                 # the worktree these probes live in
 KIT = WT / "ff9mapkit"
 if str(KIT) not in sys.path:
     sys.path.insert(0, str(KIT))
