@@ -94,7 +94,15 @@ when the Party menu or a shop opens. The proof (`bench/benchflags.py` via `bench
 in room 30992 Grumbol (40, flag clear) is off the bench and Kestrel (no flag) on it; setting the flags puts Grumbol
 and the never-recruited Iviv (12) on it without leaving the room; all three survive stock 359's reset; clearing
 Grumbol's flag takes him off again (30/30). On the s171 engine the same run leaves Grumbol on the bench throughout
-and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
+and never shows Iviv (27/27, the control). **The shop path is in-game proven too** (`bench/shopcheck.py` via
+`benchcheck_run.py on shop`, 27/27): room 30994 is 30992's party with a merchant opening stock shop 0 (Dali's weapon
+shop), whose avatar row shows one portrait per character on the bench. Flags flipped from the harness inside the room,
+with no field load and no Party menu between flip and shop: Grumbol off, then on with Iviv, then off again, and s172
+logs all four changes as `shop:`, the only site that ran. The reader (`bench/shop_cells.py`) uses normalised
+correlation, because the shop dims the avatar of anyone who cannot equip the highlighted item: own art 0.993+, any
+other 0.30 or less, calibrated on a first run and judged on a second. No s171 control here: that engine has no flags,
+so the same reader seeing Grumbol absent, present and absent in one run is the control. Not covered in game: a co-op
+guest.
 **Save and reload at high ids is in-game proven** (`bench/savecheck.py`, two launches via `benchcheck_run.py on
 save-write|save-read`, 16/16 + 20/20). After a won battle (5 EXP each, AP on custom abilities up to 241) with Pell
 active and Grumbol, Kestrel and Iviv benched, the autosave holds all four ids with their presets 20/34/48/71. A fresh

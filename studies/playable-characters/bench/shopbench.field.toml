@@ -1,0 +1,49 @@
+# THE SHOP CHECK -- engine patch s172's shop path ([[playable]] available_when).
+#
+# s172 applies a custom character's bench flag at field load, after SetPartyReserve, when the Party menu opens, and
+# when a shop opens (ShopUI.UpdatePartyInfo). A weapon shop draws one avatar per character on the bench, so a flag
+# flipped mid-room must show the next time a shop opens, with no field load and no Party menu in between.
+# Like 30992, this room takes Grumbol (40) and Kestrel (63) out of the active four; its merchant opens stock shop 0,
+# Dali's weapon shop (all weapons and armour, so the engine runs the weapon-shop path). No [[shop]] here: the shared
+# install's ShopItems.csv is left alone. No [[playable]] either: the Odd Jobs Guild (30990) defines the characters.
+#
+#   py tools/deploy_field.py studies/playable-characters/bench/shopbench.field.toml --id 30994
+#   py studies/playable-characters/bench/benchcheck_run.py on shop
+
+[field]
+id = 30994
+name = "BENCHSHP"
+area = 11
+title = "Bench Shop"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[party]
+remove = [40, 63]          # Grumbol and Kestrel leave the active four
+
+[[npc]]
+name = "Merchant"
+pos = [0, -570]
+model = 212
+dialogue = "Weapons and armour, straight from Dali."
+opens_shop = 0             # stock shop 0, Dali Weapon Shop
