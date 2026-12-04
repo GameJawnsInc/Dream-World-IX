@@ -5,6 +5,29 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A blank world to build on
+- The World tab's folder list offers **Start a blank world in <folder>…**: a third overworld (world 9013) that
+  starts as open sea, for land you make yourself. It needs the custom engine (the Path D patches, s70-s75).
+- Starting one registers it in that folder: a `WorldScene 9013 WORLD13` line in its `DictionaryPatch.txt`, and the
+  world's script, a copy of the game's own WORLD11 dispatcher read from your install. The game reads the line at
+  launch, so it needs one relaunch. The same from the command line: `ff9mapkit world-blank` (`--status`,
+  `--remove`, `--dry-run`, `--id`, `--name`). `--remove` takes the registration back and keeps the land.
+- Pick **<folder> · blank world 9013** in the list to edit it. Its land goes under `FF9_Data/WorldMap/Disc9`, so
+  nothing done there touches the game's own world, and nothing is mirrored to disc 4. It has its own draft
+  (`<folder>.disc9.draft`), undo history and recipe. A recipe saved on it starts with `target_disc = 9`, and
+  `world-fuse` composes it into the blank world without a flag to remember.
+- **Add an island** and **Reshape the ground** work on a blank world. The other cards are greyed in the **Edit the
+  map** menu, and their tooltips say why. Reshape refuses open sea there, since a blank world has only the land you
+  made. The Before/After story switch is hidden.
+- A way in: `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` in a field.toml is a door that goes
+  straight to that world and lands the party at `arrive`. `arrive` is required: a blank world's own arrival point
+  is open sea.
+- **Show in game** on a blank world reloads it in place when the game is already there. Otherwise it says how to
+  get in (a door, or the `~` menu's World tab).
+
+### Fixed — greyed menu entries
+- A disabled menu entry is now drawn greyed. Before, it looked the same as the entries you can pick.
+
 ### Added — Change with the story: which script sets the flag
 - A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
   story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game

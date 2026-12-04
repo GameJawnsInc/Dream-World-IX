@@ -319,12 +319,18 @@ def _value(v) -> str:
     raise ValueError(f"a recipe value cannot be {type(v).__name__}")
 
 
-def dumps(rows, *, base: str | None = None) -> str:
+def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> str:
     """The recipe as TOML: one ``[[table]]`` per row, in the order given, each with its ``step``. ``base`` names the
-    folder it was made on (a comment: compose it onto that folder as the draft found it)."""
+    folder it was made on (a comment: compose it onto that folder as the draft found it). ``target_disc`` (a blank
+    world's 9, rung C31) heads the file with ``target_disc`` and ``all_sea_target``, which ``world-fuse`` reads: the
+    rows compose into that world's namespace, every cell of it open sea, with no flag to remember."""
     out = [HEADER]
     if base:
         out.append(f"# Made on {base}, as the draft found it.\n")
+    if target_disc is not None and int(target_disc) != 1:
+        out.append(f"# A blank world's recipe: world-fuse composes it into Disc{int(target_disc)}, every cell of it "
+                   "open sea.\n")
+        out.append(f"target_disc = {int(target_disc)}\nall_sea_target = true\n")
     for n, row in enumerate(rows, 1):
         table = row["table"]
         out.append(f"\n[[{table}]]\nstep = {n}\n")
@@ -351,9 +357,15 @@ def loads(text: str) -> list:
     return rows
 
 
-def dumps_one(row: dict) -> str:
+def dumps_one(row: dict, *, target_disc: int | None = None) -> str:
     """One row as a recipe of its own (what the editor composes, one step at a time, when it opens a recipe)."""
-    return dumps([row])
+    return dumps([row], target_disc=target_disc)
+
+
+def recipe_target(text: str):
+    """A recipe's ``target_disc`` (a blank world's recipe, :func:`dumps`), or None (the game's own world)."""
+    v = tomllib.loads(text).get("target_disc")
+    return None if v is None else int(v)
 
 
 def row_cells(row: dict) -> list:

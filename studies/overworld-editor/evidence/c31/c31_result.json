@@ -1,0 +1,148 @@
+{
+ "prep_t": "2026-12-03 23:55:45",
+ "t": "2026-12-03 23:56:11",
+ "steps": {
+  "D1": {
+   "from_world": 9000,
+   "walked_frames": 144,
+   "last_field_xz": [
+    204895,
+    -172106
+   ],
+   "world": 9013,
+   "at": [
+    800.371,
+    3.19921875,
+    -670.977
+   ],
+   "off": 1.313,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c31-D1-arrival.png"
+  },
+  "P1": {
+   "C": 3.19921875,
+   "E": 3.19921875,
+   "N": 3.19921875,
+   "W": 3.19921875,
+   "S": 3.19921875
+  },
+  "R1": {
+   "reload": {
+    "ok": true,
+    "x": 800.37,
+    "z": -672.29,
+    "world_x": 800.367,
+    "world_y": 5.09765625,
+    "world_z": -672.289,
+    "world": 9013,
+    "scenario": 4000,
+    "flag": null,
+    "seconds": {
+     "reload": 2.21,
+     "teleport": 0.17
+    },
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c31-R1.png",
+    "run_dir": null,
+    "error": null
+   },
+   "C": 5.09765625,
+   "E": 3.19921875,
+   "N": 3.203125,
+   "W": 3.203125,
+   "S": 3.19921875
+  },
+  "R0": {
+   "refused": "the game is on world 9013, not the blank world 9014: go into it first (a door into it, or the ~ menu's World tab: world state 9014, Reload overworld on state), then Show in game again"
+  }
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 3.38,
+  "out": "promoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh\npromoted 9 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261203-235644-c31-lab",
+ "reshape_card": [
+  "world-terrain",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c31_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+  "--at",
+  "800.4,-672.3",
+  "--radius",
+  "10",
+  "--raise",
+  "2",
+  "--target-disc",
+  "9"
+ ],
+ "after": {
+  "C": {
+   "x": 800.37,
+   "z": -672.29,
+   "y": 5.0989226412773165,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "E": {
+   "x": 812.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "N": {
+   "x": 800.37,
+   "z": -660.29,
+   "y": 3.203699008226394,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "W": {
+   "x": 788.37,
+   "z": -672.29,
+   "y": 3.205500153899194,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "S": {
+   "x": 800.37,
+   "z": -684.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  }
+ },
+ "promote2": {
+  "rc": 0,
+  "seconds": 6.29,
+  "out": "promoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh\npromoted 1 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "revert": [
+  {
+   "rc": 0,
+   "seconds": 3.68,
+   "out": "restored -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh\nreverted 1 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+   "err": ""
+  },
+  {
+   "rc": 0,
+   "seconds": 3.76,
+   "out": "_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea3.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea4.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea5.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh (the promote created it)\nreverted 9 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+   "err": ""
+  }
+ ],
+ "quit_rc": 2,
+ "game_closed": false,
+ "door_reverted": true,
+ "land_left": [],
+ "verdict": {
+  "D1": true,
+  "P1": true,
+  "R1": true,
+  "R0": true,
+  "revert": true,
+  "door": true,
+  "quit": false
+ }
+}

@@ -73,6 +73,16 @@ Both carries were proven by ZERO-BYTE-DIFF identity against the deployed referen
 
 `world-entrance --cell X Z --field N [--building m.obj]` authors a new overworld entrance in one command: per-language trigger func into every dispatcher carrying the case + tile event bits + an optional seated building (render-only Object; collision = terrain-59 under the building's convex hull, exact via `split_retarget_by_polygon`; entrance tiles excluded from the footprint). Placement obeys the engine ground-query spec (down-ray, first-mesh/first-tri wins, geometric-winding up-facing filter, movement-cache shadow). The 13 world-state dispatchers + the exit cascade and the vehicle system (`.eb` owns policy, C# owns mechanism) gate what loads where. Detail -> `references/terrain-entrance.md` + `references/overworld-engine.md`.
 
+## A blank world (Path D's world 9013)
+
+A third overworld that starts as open sea needs the custom engine (Path D, s70-s75). `world-blank --mod-folder F`
+registers one (a `WorldScene 9013 WORLD13` line + WORLD11 dispatcher copies, `world/blankworld.py`; RELAUNCH once;
+`--status`, `--remove` keeps the land). Its land lives under `FF9_Data/WorldMap/Disc9`, never mirrored: write it with
+`--target-disc 9` (plus `--all-sea-target` on the verbs that read stock ground: island/transplant/reclaim/fuse). The
+World tab offers it per folder (its own `<folder>.disc9.draft`; Island + Reshape only). The way in is a field door,
+`[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` (arrive is required: the default point is open sea).
+Record: `studies/overworld-editor/C31.md`, `[[project-ff9-path-d-new-world]]`.
+
 ## Additional resources
 
 - Canonical doc (Layer 3): `ff9mapkit/docs/OVERWORLD_ENGINE.md` — tick/actor model, the 13 dispatchers + exit cascade, minimap/place-names, environment, encounters + the world-pack binary, `world-water`, the entrance flow.

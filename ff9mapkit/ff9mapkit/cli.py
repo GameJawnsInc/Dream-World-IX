@@ -7214,6 +7214,17 @@ def _cmd_world_fuse(args: argparse.Namespace) -> int:
     except (OSError, tomllib.TOMLDecodeError) as e:
         print(f"cannot read {args.layout}: {e}", file=sys.stderr)
         return 2
+    # a blank world's recipe (rung C31) carries its target: compose into that world's namespace, all open sea
+    if doc.get("target_disc") is not None:
+        ft = int(doc["target_disc"])
+        if args.target_disc is None:
+            args.target_disc = ft
+        elif int(args.target_disc) != ft:
+            print(f"the recipe composes into disc {ft} (its target_disc), not --target-disc {args.target_disc}",
+                  file=sys.stderr)
+            return 2
+    if doc.get("all_sea_target") and not args.all_sea_target:
+        args.all_sea_target = True
     rows = doc.get("placement", [])
     compose_tables = [t for t in FU.COMPOSE_TABLES if t != "placement" and doc.get(t)]
     if not rows and not compose_tables:
@@ -7552,6 +7563,59 @@ def _forms_report_json(args, cell, *, res=None, refused=None) -> None:
                           "where": [centre]}
     from pathlib import Path
     Path(path).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+
+def _cmd_world_blank(args: argparse.Namespace) -> int:
+    """``world-blank``: register a blank world in a mod folder, report it, or take it back (``world.blankworld``,
+    editor rung C31)."""
+    import json
+    from .world import blankworld as BW
+    game = find_game_path(args.game)
+    out = {"ok": True, "refused": None}
+    try:
+        if args.status:
+            out["status"] = BW.status(game, args.mod_folder)
+        elif args.remove:
+            out["removed"] = BW.remove(game, args.mod_folder, dry_run=args.dry_run)
+        else:
+            out["made"] = BW.make(game, args.mod_folder, world_id=args.id, name=args.name, dry_run=args.dry_run)
+        out["status"] = out.get("status") or (BW.status(game, args.mod_folder) if not args.dry_run else None)
+    except (ValueError, OSError) as e:
+        out.update(ok=False, refused={"gate": "blank", "message": str(e)})
+        print(f"refused: {e}", file=sys.stderr)
+    if args.report_json:
+        from pathlib import Path
+        Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+    if not out["ok"]:
+        return 2
+    st = out.get("status") or {}
+    if "made" in out:
+        m = out["made"]
+        verb = "would register" if m["dry_run"] else ("registers" if m["already"] else "registered")
+        print(f"{args.mod_folder} {verb} blank world {m['id']} ({m['name']}): `{m['line']}`; its dispatcher "
+              f"{'would be' if m['dry_run'] else 'was'} written in {len(m['written'])} language(s)"
+              + (" (the rest were there)" if m["already"] else ""))
+        if m["relaunch"] and not m["dry_run"]:
+            print("  RELAUNCH the game once: the world registers at launch. Its land goes under "
+                  "FF9_Data/WorldMap/Disc9 (world verbs: --target-disc 9 --all-sea-target).")
+    elif "removed" in out:
+        r = out["removed"]
+        print(f"{args.mod_folder} {'would take' if r['dry_run'] else 'took'} blank world {r['id']} ({r['name']}) back: "
+              f"its WorldScene line and {len(r['removed'])} dispatcher copies"
+              + (f"; kept {len(r['kept'])} edited copies: {', '.join(r['kept'])}" if r["kept"] else "")
+              + ". Its land (Disc9) stays.")
+    if st:
+        if st["registered"]:
+            print(f"  blank world {st['id']} ({st['name']}) in {st['folder']}: dispatcher in "
+                  f"{len(st['scripts'])} language(s), {st['blocks']} block(s) of land"
+                  + ("" if st["loaded"] else f" -- {st['folder']} is NOT in Memoria.ini's FolderNames: the game "
+                                              "does not load it"))
+        else:
+            print(f"  {st['folder']} registers no blank world"
+                  + (f" ({st['blocks']} block(s) of Disc9 land wait for one)" if st["blocks"] else ""))
+        for e in st["elsewhere"]:
+            print(f"  {e['folder']} registers blank world {e['id']} ({e['name']})")
+    return 0
 
 
 def _cmd_world_forms(args: argparse.Namespace) -> int:
@@ -12415,6 +12479,20 @@ def build_parser() -> argparse.ArgumentParser:
                           "bytes they are; foreign and unledgered files are never touched. Parks the ledger first")
     wlg.add_argument("--game", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     wlg.set_defaults(func=_cmd_world_ledger)
+
+    wbl = sub.add_parser("world-blank",
+                         help="start (or take back) a BLANK WORLD: a third overworld of open sea for land you make "
+                              "yourself (world 9013, its land under Disc9; needs the custom engine, s71-s75)")
+    wbl.add_argument("--mod-folder", default="FF9CustomMap-world",
+                     help="the mod folder that registers the world (default FF9CustomMap-world)")
+    wbl.add_argument("--id", type=int, default=9013, help="the world's id, 9013-9099 (default 9013)")
+    wbl.add_argument("--name", default="WORLD13", help="its dispatcher's name, EVT_WORLD_<NAME> (default WORLD13)")
+    wbl.add_argument("--status", action="store_true", help="say whether the folder registers one; write nothing")
+    wbl.add_argument("--remove", action="store_true",
+                     help="take the registration and its dispatcher copies back (the world's land stays)")
+    wbl.add_argument("--dry-run", action="store_true", help="say what would be written; write nothing")
+    wbl.add_argument("--report-json", default=None, metavar="PATH", help="also write the result as JSON to PATH")
+    wbl.set_defaults(func=_cmd_world_blank)
 
     wfm = sub.add_parser("world-forms",
                          help="list the 26 overworld cells that switch block form with a story place (Alexandria "

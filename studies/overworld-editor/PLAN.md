@@ -169,6 +169,14 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C31, A BLANK WORLD AS AN OPTION (2026-12-03)** -> [`C31.md`](C31.md). Path D's world 9013 from the World tab.
+  - `ff9mapkit world-blank` registers one in a folder (WorldScene line + WORLD11 dispatcher copies; relaunch once);
+    the folder list offers `<folder> · blank world 9013` or "Start a blank world in <folder>…"; its own
+    `.disc9.draft`, recipe (`target_disc = 9`) and promotes, never mirrored; Island + Reshape only.
+  - The door: `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]`, rung 6's body built by the kit.
+  - In game, in the harness's own session: world 9000 -> door 30951 -> world 9013 on the island at the predicted
+    y (3.199), every island point as predicted, a Reshape raise promoted and reloaded in place (5.098, pred 5.099),
+    the wrong-world reload refused. The registration is left in place; the lab's land and door are reverted.
 - **C30, CLOSE THE STORY LOOP (2026-12-03)** -> [`C30.md`](C30.md). A story change on a flag nothing sets never
   happens; the card now says which script sets it.
   - `flagwriters.py` reads every field/world/battle script the game loads from its mod folders (cached);

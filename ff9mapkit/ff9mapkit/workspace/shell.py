@@ -9943,12 +9943,14 @@ class Workspace(QMainWindow):
                             fail_hint="The game must be running and on the world map; see the Output panel."):
             self.statusBar().showMessage("Another job is running — teleport after it finishes.", 4000)
 
-    def _world_reload(self, x, z, flag=None):
+    def _world_reload(self, x, z, flag=None, world=None):
         """The forest card's "Show in game" after a Promote: the running game re-reads the world map's files where it
         stands (the ~ menu's in-place world reload, memoria-patch s170; rung C27 retired the bench-6603 round trip) and the
         party lands at the edit. ``flag`` = ``(bit, on)``: the story card's Show before / Show after sets or clears that
         story flag in the running game first (rung C28). Dev checkout only, like the teleport."""
         argv = [sys.executable, str(WORLD_RELOAD), f"{x:.2f}", f"{z:.2f}"]
+        if world is not None:                       # a blank world's edit (rung C31): only in that world
+            argv += ["--world", str(int(world))]
         story = ""
         if flag is not None:
             argv += ["--flag", str(int(flag[0])), "1" if flag[1] else "0"]

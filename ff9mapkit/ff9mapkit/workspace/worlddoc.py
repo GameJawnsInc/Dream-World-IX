@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPainterPath, QPen
@@ -54,6 +55,10 @@ def _fmt_bytes(n: int) -> str:
         return f"{n / (1 << 10):.0f} KB"
     return f"{n} B"
 
+
+#: The cards that work on a BLANK WORLD (rung C31): each has ``BLANK_ARGS`` (its verb writes the blank world's
+#: namespace). The rest read the game's own ground or stock places a blank world does not have.
+BLANK_TOOLS = frozenset({"island", "terrain"})
 
 class _ChartScene(QGraphicsScene):
     """The scene owns its ground (the mapview law -- scene.render() grabs must see it too): the surface
@@ -455,7 +460,7 @@ class WorldDoc(QWidget):
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
                  terrain_seams=None, landmark_runner=None, landmark_seams=None, story_runner=None,
-                 story_seams=None):
+                 story_seams=None, blank_runner=None, blank_ask=None):
         super().__init__()
         self.pal = pal
         self.on_setup = on_setup
@@ -516,6 +521,10 @@ class WorldDoc(QWidget):
         self._recipe_runner = recipe_runner        # ...its world-fuse runner and its seams (ask, file dialogs)
         self._recipe_seams = recipe_seams or {}
         self._on_reload = on_reload                # (x, z) -> None: the shell's dev-checkout world reload, or None
+        self._disc = 1                             # the world shown: 1 (the game's own), or a blank world's 9 (C31)
+        self._worlds = []                          # the folder box's worlds (worldscan.world_entries)
+        self._blank_runner = blank_runner          # world-blank's job runner (a test's seam)
+        self._blank_ask = blank_ask                # its confirm dialog (title, text) -> bool (a test's seam)
         self._point_done.connect(self._finish_point)
         self._busy = False
         self._guide_state = ("scan", "")
@@ -856,34 +865,44 @@ class WorldDoc(QWidget):
         if not self._trees:
             self._show_guide("notrees", str(game))
             return
-        current = folder
-        if current is None and 0 <= self.folder_box.currentIndex() < len(self._trees):
+        self._worlds = worldscan.world_entries(game, self._trees)
+        keys = [(Path(p), d) for p, d, _label in self._worlds if d != "new"]
+        current = folder if not isinstance(folder, Path) else (folder, 1)
+        if current is None and self.folder_box.currentIndex() >= 0:
             picked = self.folder_box.currentData()
-            current = picked if picked in self._trees else None
-        target = current or self._trees[0]
+            current = picked if picked in keys else None
+        target = current if current in keys else keys[0]
         self.folder_box.blockSignals(True)
         self.folder_box.clear()
-        for t in self._trees:
-            self.folder_box.addItem(t.name, t)
-        self.folder_box.setCurrentIndex(self._trees.index(target))
+        for p, d, label in self._worlds:
+            self.folder_box.addItem(label, (Path(p), d))
+        self.folder_box.setCurrentIndex(self.world_index(target))
         self.folder_box.blockSignals(False)
+        world_moved = target[1] != self._disc
+        self._disc = target[1]
+        if world_moved:
+            for tool in self._carry_tools():       # (its per-world reads: stock land, occupancy, outlines)
+                tool.world_changed()
+        target = target[0]
         self._busy = True
         self.rescan_btn.setEnabled(False)
         self.rescan_btn.setText("Scanning…")
         if sync:
             try:
-                self._finish(worldscan.scan_tree(target), worldscan.stock_context(game), None)
+                self._finish(worldscan.scan_tree(target, self._disc),
+                             worldscan.stock_context(game) if self._disc == 1 else {}, None)
             except Exception as e:                 # noqa: BLE001 -- surfaced, never swallowed
                 self._finish(None, None, str(e))
             return
-        threading.Thread(target=self._worker, args=(target, game), daemon=True).start()
+        threading.Thread(target=self._worker, args=(target, game, self._disc), daemon=True).start()
 
-    def _worker(self, target, game):
+    def _worker(self, target, game, disc=1):
         try:
-            census = worldscan.scan_tree(target)
+            census = worldscan.scan_tree(target, disc)
             # The stock geography rides the same worker: first-ever call reads a p0data bundle
             # (seconds), every later call is one cached JSON. None = underivable -> no layer.
-            stock, err = worldscan.stock_context(game), None
+            # A blank world has no stock land: every cell is open sea (rung C31).
+            stock, err = (worldscan.stock_context(game) if disc == 1 else {}), None
         except Exception as e:                     # noqa: BLE001 -- surfaced on the GUI thread
             census, stock, err = None, None, str(e)
         try:
@@ -905,12 +924,17 @@ class WorldDoc(QWidget):
         self._stock_known = stock is not None
         self._stack.setCurrentWidget(self._atlas_page)
         self.canvas.set_census(census, stock)
+        self._sync_world_tools()
         n = len(census.cells)
-        if n == 0:
+        if n == 0 and census.disc != 1:
+            self.summary_lbl.setText(f"{self._blank_words()}: open sea. Add an island in the 3D view.")
+        elif n == 0:
             self.summary_lbl.setText("No Block[x][y] overrides in this folder.")
         else:
             stale = len(census.stale_cells)
-            if not census.has_disc4:
+            if census.disc != 1:                   # a blank world (rung C31): no mirror; its registration instead
+                mirror = "its land under Disc9"
+            elif not census.has_disc4:
                 mirror = "no Disc4 tree — run world-mirror"
             elif stale:
                 mirror = f"Disc4 mirror: {stale} stale — rerun world-mirror"
@@ -920,6 +944,8 @@ class WorldDoc(QWidget):
                     _fmt_bytes(census.total_bytes), mirror]
             if census.strays:
                 bits.append(f"{len(census.strays)} stray files")
+            if census.disc != 1:
+                bits.insert(0, self._blank_words())
             self.summary_lbl.setText(" · ".join(bits))
         self._on_select(self._selected)            # re-derive the strip: the block may have changed
         #                                            class (deployed <-> empty) across the rescan
@@ -941,7 +967,7 @@ class WorldDoc(QWidget):
         """``(RenderSite, caption)`` for the 3D page (:meth:`_folder_site`), and THE STORY SWITCH (rung C28): After
         draws the blocks a story change switches with the ground they switch to (``RenderSite.form`` 2), and says so."""
         site, caption = self._folder_site()
-        if self.story_box.currentData() == 2:
+        if self.story_box.currentData() == 2 and self._disc == 1:     # (a blank world has no story forms: C31)
             import dataclasses
             site = dataclasses.replace(site, form=2)
             caption += (" After the story changes: blocks a story change switches are drawn with the ground they "
@@ -957,20 +983,21 @@ class WorldDoc(QWidget):
         from ..world import render as R
         cells = tuple((bx, by) for by in range(M.GRID_ROWS) for bx in range(M.GRID_COLS))
         here = self._census.root.name
-        one = R.RenderSite(cells=cells, disc=1, game=self._game, mod_root=self._census.root)
+        disc = self._disc                          # a blank world draws its own Disc9 over open sea (rung C31)
+        one = R.RenderSite(cells=cells, disc=disc, game=self._game, mod_root=self._census.root)
         mode = self.draw_box.currentData()
         draft = self._draft() if mode == "draft" else None
         if draft is not None:
             stack = R.game_stack(self._game)
             if stack is None:
-                return (R.RenderSite(cells=cells, disc=1, game=self._game, mod_root=draft),
+                return (R.RenderSite(cells=cells, disc=disc, game=self._game, mod_root=draft),
                         f"Drawn: only the draft of {here} over stock (Memoria.ini could not be read). The game "
                         "does not load the draft.")
             names = [p.name for p in stack]
             roots = [draft if p.name == here else p for p in stack] if here in names else [draft] + list(stack)
             order = " › ".join((f"the draft of {here}" if p == draft else p.name) for p in roots)
             self._caption_plain = True
-            return (R.RenderSite(cells=cells, disc=1, game=self._game, stack=tuple(roots)),
+            return (R.RenderSite(cells=cells, disc=disc, game=self._game, stack=tuple(roots)),
                     f"Drawn with your draft in place of {here}: {order} › stock. The game does not load the draft.")
         if mode == "folder":
             return one, (f"Drawn: only {here} over stock. The game reads every folder in Memoria.ini's "
@@ -987,14 +1014,14 @@ class WorldDoc(QWidget):
                     "view; choose Only this folder to see it.")
         else:
             self._caption_plain = True
-        return R.RenderSite(cells=cells, disc=1, game=self._game, stack=stack), cap
+        return R.RenderSite(cells=cells, disc=disc, game=self._game, stack=stack), cap
 
     def _draft(self):
-        """The shown folder's draft (``world.draft``), or None."""
+        """The shown world's draft (``world.draft``; a blank world's is its own), or None."""
         if self._census is None:
             return None
         from ..world import draft as D
-        p = D.draft_path(self._census.root, root=self._drafts_root)
+        p = D.draft_path(self._census.root, root=self._drafts_root, disc=self._disc)
         return p if D.is_draft(p) else None
 
     def _sync_draw_box(self):
@@ -1022,6 +1049,8 @@ class WorldDoc(QWidget):
         deleted the draft and what the game was owed (review of the C19 fixes, third round)."""
         if self._census is None or self._chain_writes() or (self._held() and not edit):
             return None
+        if self._disc != 1 and which not in BLANK_TOOLS:
+            return None                            # not on a blank world yet (rung C31): the menu says so
         if not self._mode3d:
             self._on_view3d(True, sync=sync)
         tool = getattr(self, f"_{which}")
@@ -1052,7 +1081,9 @@ class WorldDoc(QWidget):
                 from .worldmountain import MountainTool as Tool
             tool = Tool(self.pal, self._view3d, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
                         on_changed=self._draft_changed, runner=getattr(self, f"_{which}_runner"),
-                        drafts_root=self._drafts_root, on_reload=self._on_reload, **getattr(self, f"_{which}_seams"))
+                        drafts_root=self._drafts_root,
+                        on_reload=self._card_reload if self._on_reload is not None else None,
+                        disc_fn=lambda: self._disc, **getattr(self, f"_{which}_seams"))
             setattr(self, f"_{which}", tool)
             self._forest_slot.addWidget(tool)
             tool.opened.connect(lambda _on: self._sync_card_room())
@@ -1190,7 +1221,7 @@ class WorldDoc(QWidget):
         act = self.tool_actions.get("save_prefab")
         if act is not None:
             act.setText("Save the draft as a prefab…")
-            act.setEnabled(True)
+            act.setEnabled(self._disc == 1)            # (not on a blank world: rung C31)
         try:
             v = json.loads(report.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -1310,10 +1341,11 @@ class WorldDoc(QWidget):
         self._mode3d = bool(on)
         self._label_view_btn()
         self.draw_box.setVisible(bool(on))
-        self.story_box.setVisible(bool(on))
+        self.story_box.setVisible(bool(on) and self._disc == 1)
         if on and self._recipe is None and self._census is not None:
             from .worldrecipe import RecipeBar
             self._recipe = RecipeBar(self.pal, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
+                                     disc_fn=lambda: self._disc,
                                      on_changed=self._draft_changed, runner=self._recipe_runner,
                                      drafts_root=self._drafts_root, on_select=self._mark_step,
                                      on_edit=self._edit_step, on_hold=self._on_bar_hold,
@@ -1627,7 +1659,96 @@ class WorldDoc(QWidget):
         if c is not None and c.dirpath is not None:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(c.dirpath)))
 
+    def world_index(self, key) -> int:
+        """The folder list's row of ``(folder, disc)`` (or ``(folder, "new")``), -1 if none. ``QComboBox.findData``
+        never matches a tuple (it compares the wrapped Python objects by identity), so the list is walked."""
+        return next((i for i in range(self.folder_box.count()) if self.folder_box.itemData(i) == key), -1)
+
     def _on_folder_pick(self, _ix):
         picked = self.folder_box.currentData()
-        if picked is not None:
-            self.refresh(folder=picked)
+        if picked is None:
+            return
+        if picked[1] == "new":
+            self.start_blank(picked[0])
+            return
+        self.refresh(folder=picked)
+
+    # -- a blank world (rung C31) --
+    def _blank_words(self) -> str:
+        """The summary's name for the shown blank world, and what keeps the game from reaching it."""
+        from ..world import blankworld as BW
+        try:
+            st = BW.status(self._game, self._census.root.name)
+        except Exception:                          # noqa: BLE001 -- a summary never fails the scan
+            return "Blank world"
+        if not st["registered"]:
+            return "Blank world ⚠ not registered yet (world-blank registers it)"
+        bits = f"Blank world {st['id']}"
+        if not st["loaded"]:
+            bits += f" ⚠ {st['folder']} is not in FolderNames"
+        return bits
+
+    def start_blank(self, folder, *, sync=False):
+        """"Start a blank world in <folder>…": confirm, then ``world-blank`` registers one there (its WorldScene line
+        and dispatcher: the game needs one relaunch to load it); the World tab then shows it, as open sea."""
+        import sys
+        import tempfile
+        from .worldforest import JobRunner, kit_cwd
+        folder = Path(folder)
+        ask = self._blank_ask or self._ask_blank_dialog
+        if not ask("Start a blank world?",
+                   f"Register a blank world in {folder.name}: a third overworld of open sea for land you make "
+                   "yourself (world 9013; its land goes under FF9_Data/WorldMap/Disc9). This writes a WorldScene line "
+                   f"into {folder.name}'s DictionaryPatch.txt and the world's script (a copy of the game's WORLD11 "
+                   "dispatcher), so the game needs one relaunch to load it. world-blank --remove takes it back."):
+            self.refresh(folder=(folder, self._disc), sync=sync)
+            return
+        report = Path(tempfile.mkdtemp(prefix="ff9_blank_")) / "blank.json"
+        argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-blank", "--mod-folder",
+                folder.name, "--report-json", str(report)]
+        self.summary_lbl.setText(f"Starting a blank world in {folder.name}…")
+        runner = self._blank_runner or JobRunner()
+        self._blank_job = runner                   # (kept: a QProcess runner must outlive this call)
+
+        def done(code, text):
+            try:
+                v = __import__("json").loads(report.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                v = {"ok": False, "refused": {"message": (text.strip().splitlines() or [f"exit {code}"])[-1]}}
+            from ..world import blankworld as BW
+            self.refresh(folder=(folder, BW.SENTINEL_DISC) if v.get("ok") else (folder, 1), sync=sync)
+            if v.get("ok"):
+                st = v.get("status") or {}
+                self.summary_lbl.setText(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
+                                         "game once so it loads it; meanwhile its open sea is here to build on.")
+            else:
+                self.summary_lbl.setText(f"No blank world: {(v.get('refused') or {}).get('message')}")
+        runner.start(argv, kit_cwd(), done)
+
+    def _ask_blank_dialog(self, title, text) -> bool:
+        from PySide6.QtWidgets import QMessageBox
+        return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
+
+    def _card_reload(self, x, z, **kw):
+        """A card's Show in game: on a blank world the game must be in that world (``tools/world_reload.py --world``
+        refuses another, saying how to get in), since the reload stays on the world the game is on."""
+        if self._disc != 1 and self._census is not None:
+            from ..world import blankworld as BW
+            st = BW.status(self._game, self._census.root.name)
+            if st["id"] is not None:
+                kw["world"] = int(st["id"])
+        self._on_reload(x, z, **kw)
+
+    def _sync_world_tools(self):
+        """On a blank world the Edit the map menu offers the cards that work there (``BLANK_TOOLS``); the rest say
+        why not, and the story switch is gone (a blank world has no story forms). Rung C31."""
+        self.story_box.setVisible(self._mode3d and self._disc == 1)
+        for key, act in self.tool_actions.items():
+            ok = self._disc == 1 or key in BLANK_TOOLS
+            act.setEnabled(ok)
+            tip = act.property("tip_world")
+            if tip is None:
+                act.setProperty("tip_world", act.toolTip())
+                tip = act.toolTip()
+            act.setToolTip(tip if ok else "Not on a blank world yet: there it is Add an island and Reshape the "
+                                          "ground. " + tip)

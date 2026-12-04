@@ -36,6 +36,7 @@ class IslandTool(CarryTool):
     """The island card (rung C5)."""
 
     TITLE, NOUN, PART, VERB = "Island", "island", "open ocean", "world-island"
+    BLANK_ARGS = ("--target-disc", "{disc}", "--all-sea-target")    # a blank world: all of it open ocean (C31)
     GATES = {**GATE_WORDS, "mint": "the mint's gates", "sketch": "the sketch's laws", "error": "the mint"}
     CHECK_TIME = "a few seconds"
 
@@ -46,7 +47,8 @@ class IslandTool(CarryTool):
         self._sketch_err = None                          # why the corners cannot be dressed, when they cannot
         self._fill = (None, [])                          # (shape key, ear triangles): the ghost's fill, per shape
         super().__init__(pal, panel, game_fn=game_fn,
-                         outline_fn=outline_fn or (lambda _d: IE.stock_land(game=game_fn())), **kw)
+                         outline_fn=outline_fn or (lambda _d: set() if self.disc() != 1      # (a blank world:
+                                                   else IE.stock_land(game=game_fn())), **kw)    # no stock land)
         self._mode_changed()
 
     def _edit_module(self):
@@ -376,7 +378,8 @@ class IslandTool(CarryTool):
             if stack is None:
                 stack = self._stack_fn() if self._stack_fn else self._live_stack()
                 folders = [self.target()] + [f for f in stack if Path(str(f)).name != self.source().name]
-            cache[b] = sorted({Path(str(fo)).name for fo in folders for d in (1, 4)
+            discs = (1, 4) if self.disc() == 1 else (self.disc(),)     # a blank world's own namespace (C31)
+            cache[b] = sorted({Path(str(fo)).name for fo in folders for d in discs
                                if M.existing_overrides([b], str(fo), disc=d, game=self._game_fn())})
         return {tuple(b): cache[tuple(b)] for b in blocks if cache[tuple(b)]}
 
