@@ -5,7 +5,10 @@ from existing art without painting or image generation. It measures three things
 cameras are, what the separable pieces of each room are, and how the game itself makes variants of a
 room.
 
-Nothing here builds art. It is a measurement, and its outputs regenerate from the user's own install.
+**Status: closed, not pursued.** The owner looked at the first bench and dropped the idea. The numbers
+below are kept so the question does not have to be measured again.
+
+The census builds no art; it is a measurement, and its outputs regenerate from the user's own install.
 
 ## Run it
 
@@ -97,6 +100,8 @@ What choosing the prop showed, before anything was deployed:
 - For the hideout, one piece of 32 candidates was a whole object in matching light, and even that one
   is cut where the donor's stair covers it and where the donor's frame ends.
 - No contact shadow comes with a piece; the shadow is in the donor's floor.
+
+The deploy was reverted when the idea was dropped, and the bench was never photographed in the engine.
 
 Reproduce: the commands are in the header of `bench_hideout.toml`, then
 `py tools/deploy_field.py studies/field-art-pastiche/out/bench/PASTICHE_BENCH.field.toml --id 31500`.
