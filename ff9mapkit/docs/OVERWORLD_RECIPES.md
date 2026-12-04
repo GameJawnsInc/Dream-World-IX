@@ -185,6 +185,26 @@ carries the map's shape, not the world's scripts). Click a cell that already hol
 
 `world-entrance` remains for the cases this verb does not cover, with every option exposed.
 
+### The way out of a blank world
+
+On a blank world (`world-blank`, world 9013) a landmark is its way out: the party stands on it, a "!" appears, and
+Confirm enters a field of your own.
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --disc 9 --at 792,-680 --enters 30951
+```
+
+`--disc 9` means the blank world this folder registers. The trigger goes into that world's own script only (its
+copy of WORLD11, in every language), and the tiles into its own ground; the game's own world is not touched and
+nothing is mirrored to disc 4. It stands on land you made there, after it is promoted: open sea is refused. It
+enters a field you deployed (a stock place belongs to the game's own world), with no nameplate and no building yet.
+`--remove --disc 9 --at WX,WZ` gives the blank world's script back exactly as it was. With a door into the world
+(`[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` in the same field) the two make a round trip. No
+relaunch: the World tab's **Show in game** (or entering the world again) re-reads the blank world's script and ground.
+
+In the Workspace, pick **<folder> · blank world 9013** and use **Edit the map → Add a landmark**; the name and
+building row is hidden there.
+
 ## Interior relief on a deployed island
 
 ```bash

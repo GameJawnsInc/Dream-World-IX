@@ -58,7 +58,7 @@ def _fmt_bytes(n: int) -> str:
 
 #: The cards that work on a BLANK WORLD (rung C31): each has ``BLANK_ARGS`` (its verb writes the blank world's
 #: namespace). The rest read the game's own ground or stock places a blank world does not have.
-BLANK_TOOLS = frozenset({"island", "terrain"})
+BLANK_TOOLS = frozenset({"island", "terrain", "landmark"})   # (the landmark: a blank world's way out, rung C32)
 
 class _ChartScene(QGraphicsScene):
     """The scene owns its ground (the mapview law -- scene.render() grabs must see it too): the surface
@@ -1750,5 +1750,11 @@ class WorldDoc(QWidget):
             if tip is None:
                 act.setProperty("tip_world", act.toolTip())
                 tip = act.toolTip()
-            act.setToolTip(tip if ok else "Not on a blank world yet: there it is Add an island and Reshape the "
-                                          "ground. " + tip)
+            if not ok:
+                tip = ("Not on a blank world yet: there it is Add an island, Reshape the ground and Add a landmark. "
+                       + tip)
+            elif key == "landmark" and self._disc != 1:
+                tip = ("The way out of this blank world: a place on its land where the party presses Confirm under a "
+                       "\"!\" and enters a field of your own (world-landmark --disc 9). Written into its own script, "
+                       "not a draft; clicking its cell again offers to remove it.")
+            act.setToolTip(tip)
