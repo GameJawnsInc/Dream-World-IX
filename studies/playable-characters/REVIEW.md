@@ -86,6 +86,14 @@ same run leaves Vivi and Garnet only (9/9, the control). The bench grid publishe
 `bench/bench_cells.py` reads its 8 cells from the screenshot (Kestrel's portrait scores 8 against his own art,
 every other portrait 63 or more). The owner's install runs `AllCharactersAvailable = 1`, under which the Party menu
 lists every character whatever its flag, so the runs go through an instance root with the hack off. 4 is open.
+**A follow-up beyond this review is DONE and in-game proven: engine patch s172** (`[[playable]] available_when`).
+Once s171 kept custom characters through the resets, nothing could take one off the bench, and `partyadd` with a full
+party fails silently, so a story could not send a character away or bring one in. s172 hands the bench place to a
+story flag, listed in `Data/Characters/BenchFlags.txt`, and applies it at field load, after `SetPartyReserve`, and
+when the Party menu or a shop opens. The proof (`bench/benchflags.py` via `bench/benchcheck_run.py on|off s172`):
+in room 30992 Grumbol (40, flag clear) is off the bench and Kestrel (no flag) on it; setting the flags puts Grumbol
+and the never-recruited Iviv (12) on it without leaving the room; all three survive stock 359's reset; clearing
+Grumbol's flag takes him off again (30/30). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay

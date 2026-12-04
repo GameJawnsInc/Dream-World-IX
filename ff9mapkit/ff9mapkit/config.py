@@ -548,6 +548,13 @@ class ModLayout:
         return self.root / "StreamingAssets" / "Data" / "Items" / "ItemEquipPatch.txt"
 
     @property
+    def bench_flags_txt(self) -> Path:
+        """Which story flag puts each custom [[playable]] character on the bench (``Data/Characters/BenchFlags.txt``):
+        ``<CharacterId> <gEventGlobal bit>`` lines, read once at launch from every mod folder low->high. A kit file
+        that only the custom engine reads (patch s172, ff9play.FF9Play_SyncBenchFlags); stock Memoria ignores it."""
+        return self.root / "StreamingAssets" / "Data" / "Characters" / "BenchFlags.txt"
+
+    @property
     def actions_csv(self) -> Path:
         """Shared player abilities (``Data/Battle/Actions.csv``). MERGED by id low->high (whole-row replace) ->
         a partial delta (only the abilities you change) works; the base supplies the other 192 rows."""

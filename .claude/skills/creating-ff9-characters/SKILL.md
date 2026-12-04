@@ -1,6 +1,6 @@
 ---
 name: creating-ff9-characters
-description: Create a genuinely new playable FF9 character (a 13th/14th `CharacterId`, zero DLL) via the `[[playable]]` TOML block. Use when the user adds a new party member or playable character, authors a bespoke ability kit / minted command / custom ability / status / effect, sets `[party]` or `[playable.abilities]`, swaps the controlled player (`--swap-player`), or works with the thirteenth-character example. Covers the CSV allocator + `CharacterDefaultName` + `B_PARTYADD` recruit path, `custom_battle_model` / `custom_battle_anims` / `portrait`, own `CharacterPresetId>=20` command menu + learn list, minted `command1`/`command2` -> new `BattleCommandId`, custom `Actions.csv` ability (192-383), `status=[names]` auto-mint, `effect='[code=...]'`, PC-control vs party-state, and the caveats (rename screen, leader-only field render). Compiles at build time (no dedicated CLI verb). For the engine battle-formula engine see `authoring-ff9-battles`; for the model mesh see `authoring-ff9-models`.
+description: Create a genuinely new playable FF9 character (a 13th/14th `CharacterId`, zero DLL) via the `[[playable]]` TOML block. Use when the user adds a new party member or playable character, authors a bespoke ability kit / minted command / custom ability / status / effect, sets `[party]`, `[playable.abilities]` or a bench flag (`available_when`), swaps the controlled player (`--swap-player`), or works with the thirteenth-character example. Covers the CSV allocator + `CharacterDefaultName` + `B_PARTYADD` recruit path, `custom_battle_model` / `custom_battle_anims` / `portrait`, own `CharacterPresetId>=20` command menu + learn list, minted `command1`/`command2` -> new `BattleCommandId`, custom `Actions.csv` ability (192-383), `status=[names]` auto-mint, `effect='[code=...]'`, PC-control vs party-state, and the caveats (rename screen, leader-only field render). Compiles at build time (no dedicated CLI verb). For the engine battle-formula engine see `authoring-ff9-battles`; for the model mesh see `authoring-ff9-models`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -35,6 +35,13 @@ Stock `Items.csv` has an equip column per canon character only, so the build wri
 its `borrow` can, following any `[[item]] equippable_by` change to that character. `equip_like` (a base
 character / `true` / `false`), `equip_add`, `equip_remove` adjust it. Without that file the character can
 change nothing beyond its starting gear.
+
+## Bench place (custom engine only)
+
+`available_when = "<[[flag]] name or bit>"` puts the character on the bench exactly while that story flag is
+set (engine patch s172 reads `Data/Characters/BenchFlags.txt`; stock Memoria ignores it). It works without a
+recruit and with a full party; an ACTIVE member is left alone (pair a clear with `[party] remove`). `recruit =
+true` sets no flag: the build warns when nothing in the mod sets it. Schema: `FORMAT.md` "Bench place".
 
 ## Battle model / animset / portrait
 
@@ -98,7 +105,8 @@ recruit` for a custom one — read memory `[[project-ff9-pc-party-system]]`. `im
 - On STOCK Memoria, stock fields drop a custom character from the BENCH: `SetPartyReserve` (0xB4) clears
   `party` on every PLAYER and re-adds only the mask's bits, and every stock mask is a constant below 0x1000.
   An active member keeps its slot; once swapped out it is gone until re-recruited. The custom engine's s171
-  skips ids 12+ in that reset (harness-proven with a pre-s171 control: `studies/playable-characters/bench/`).
+  skips ids 12+ in that reset, and s172 hands the place to `available_when` (both harness-proven with a
+  control: `studies/playable-characters/bench/`).
   Testing a bench in-game needs `AllCharactersAvailable = 0`: at 1 the Party menu lists everyone.
 - The Playable Character Pack mod uses ids 12-25 the same way; on one install the higher folder's rows win
   and two characters merge. Prefer ids above 25 for a mod players may run beside it.

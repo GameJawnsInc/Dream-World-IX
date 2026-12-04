@@ -46,11 +46,22 @@ z = 3000
 [player]
 spawn = [0, -837]
 
+# Two story flags for engine patch s172 ([[playable]] available_when; benchflags.py is the check). Nothing here sets
+# them: the check flips them from the harness. Grumbol is recruited, so the build warns that his flag has no setter.
+[[flag]]
+name  = "grumbol_in_guild"
+index = 14000
+
+[[flag]]
+name  = "iviv_on_call"
+index = 14001
+
 # ============================ carried over from slot 30301 (do not edit here) ============================
 [[playable]]
 name = "Iviv"
 borrow = "vivi"
 recruit = false
+available_when = "iviv_on_call"      # s172 check only; writes Data/Characters/BenchFlags.txt, no character CSV
 custom_battle_model = true
 custom_battle_anims = true
 portrait = "art/iviv_portrait.png"   # byte-identical copy of the slot-30301 portrait
@@ -133,6 +144,7 @@ id = 40
 name = "Grumbol"
 borrow = "quina"
 recruit = true
+available_when = "grumbol_in_guild"  # s172: on the bench only while this flag is set
 custom_battle_model = true
 portrait = "art/grumbol.png"
 stats = { magic = 24, will = 30 }

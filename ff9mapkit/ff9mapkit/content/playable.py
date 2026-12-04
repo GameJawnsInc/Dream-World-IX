@@ -157,6 +157,7 @@ def parse_playable(entry, *, n: int = 0) -> dict:
     recruit = entry.get("recruit", False)
     if not isinstance(recruit, bool):
         raise PlayableError(f"[[playable]] id {nid}: 'recruit' must be true/false")
+    available_when = _parse_available_when(entry.get("available_when"), nid)
     # EQUIPMENT (content/itemequip.py): stock Items.csv has no column for a custom id, so without an ItemEquipPatch
     # line the character can equip nothing beyond its starting gear. Default: equip what the borrow can.
     equip_like = entry.get("equip_like", True)
@@ -324,7 +325,8 @@ def parse_playable(entry, *, n: int = 0) -> dict:
                                 f"params.menu_type/preset")
         params["menu_type"] = ability_preset_id            # point CharacterParameters col-4 at the custom preset
     return {"id": nid, "name": name, "names": names, "borrow_id": borrow_id,
-            "stats": dict(stats), "params": params, "recruit": recruit, "portrait": portrait, "avatar": avatar,
+            "stats": dict(stats), "params": params, "recruit": recruit, "available_when": available_when,
+            "portrait": portrait, "avatar": avatar,
             "equip_like": equip_like_id, "equip_add": equip_lists["equip_add"],
             "equip_remove": equip_lists["equip_remove"],
             "custom_battle_model": custom_battle, "custom_battle_anims": custom_anims, "anim_edits": anim_edits,
@@ -334,6 +336,31 @@ def parse_playable(entry, *, n: int = 0) -> dict:
             "ability_preset_id": ability_preset_id, "ability_menu_from": ability_menu_from,
             "ability_slots": ability_slots, "ability_learn": ability_learn,
             "minted_commands": minted_commands}
+
+
+def _parse_available_when(val, nid):
+    """``available_when`` -> the story-flag BIT that puts the character on the bench (engine patch s172, which reads
+    ``Data/Characters/BenchFlags.txt``), or ``None``. A ``[[flag]]`` name was already resolved to its index at load
+    (flags.resolve_project_flags); a stock story bit is allowed, engine/kit-owned state is not."""
+    if val is None:
+        return None
+    from .. import flags as _flags
+    if isinstance(val, str):
+        raise PlayableError(f"[[playable]] id {nid}: available_when {val!r} is not a defined story flag -- add a "
+                            f"[[flag]] name = {val!r}, index = N (N >= {_flags.FIRST_SAFE_FLAG}) to this field, "
+                            f"or give the bit index")
+    if isinstance(val, bool) or not isinstance(val, int) or not 0 <= val < 2048 * 8:
+        raise PlayableError(f"[[playable]] id {nid}: available_when must be a story flag (a [[flag]] name or a bit "
+                            f"index 0-16383), got {val!r}")
+    if _flags.is_reserved(val):
+        raise PlayableError(f"[[playable]] id {nid}: available_when {val} is inside FF9's reserved "
+                            f"'{_flags.bit_region(val).name}' region -- use a story flag (>= {_flags.FIRST_SAFE_FLAG}, "
+                            f"or a real stock story bit), not engine/kit state")
+    word = _flags.named_word_at(val)
+    if word is not None:
+        raise PlayableError(f"[[playable]] id {nid}: available_when {val} is a bit of the engine's "
+                            f"{word.name} value, not a story flag -- pick a flag >= {_flags.FIRST_SAFE_FLAG}")
+    return val
 
 
 def _parse_minted_command(val, nid, key) -> dict:

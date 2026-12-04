@@ -1,0 +1,45 @@
+# THE BENCH-FLAG CHECK -- the in-game test for engine patch s172 ([[playable]] available_when).
+#
+# The Odd Jobs Guild (30990) gives Grumbol (40) and Iviv (12) a story flag each: s172 puts a custom character on the
+# bench exactly while its flag is set. This room takes Grumbol and Kestrel (63) OUT of the active four. Kestrel has
+# no flag, so he stays on the bench (s171). Grumbol's flag is clear, so s172 takes him off the bench. Iviv was never
+# recruited; his flag alone puts him on it. The save moogle's "Switch party members" row opens the Party menu.
+# No [[playable]] here, so deploying it leaves the live character tables alone.
+#
+#   py tools/deploy_field.py studies/playable-characters/bench/benchflags.field.toml --id 30992
+#   py studies/playable-characters/bench/benchcheck_run.py on s172
+
+[field]
+id = 30992
+name = "BENCHFLG"
+area = 11
+title = "Bench Flags"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[party]
+remove = [40, 63]          # Grumbol and Kestrel leave the active four
+
+[[savepoint]]
+zone = [[-220, -420], [220, -420], [220, -720], [-220, -720]]
+party = true               # the "Switch party members" row: Party + UpdatePartyUID

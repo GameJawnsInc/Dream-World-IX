@@ -64,7 +64,7 @@ VOCAB = {
     'npc.anims': ('left', 'right', 'run', 'stand', 'walk'),
     'party': ('add', 'remove'),
     'photo': ('close_button', 'grade', 'grade_button', 'hide', 'hide_button', 'open_button'),
-    'playable': ('abilities', 'anim_edits', 'battle_borrow_serial', 'battle_model_from', 'battle_model_id', 'battle_serial', 'borrow', 'custom_battle_anims', 'custom_battle_model', 'equip_add', 'equip_like', 'equip_remove', 'id', 'name', 'names', 'params', 'portrait', 'recruit', 'stats'),
+    'playable': ('abilities', 'anim_edits', 'available_when', 'battle_borrow_serial', 'battle_model_from', 'battle_model_id', 'battle_serial', 'borrow', 'custom_battle_anims', 'custom_battle_model', 'equip_add', 'equip_like', 'equip_remove', 'id', 'name', 'names', 'params', 'portrait', 'recruit', 'stats'),
     'playable.abilities': ('command1', 'command1_trance', 'command2', 'command2_trance', 'learn', 'menu_from', 'preset'),
     'playable.abilities.command1': ('abilities', 'name'),
     'playable.abilities.command1.abilities': ('animation1', 'animation2', 'camera', 'category', 'code', 'default_ally', 'default_on_dead', 'effect', 'element', 'elements', 'feature', 'for_dead', 'from', 'menu_window', 'mp', 'name', 'power', 'rate', 'script', 'script_id', 'status', 'targets', 'type', 'vfx1', 'vfx2'),

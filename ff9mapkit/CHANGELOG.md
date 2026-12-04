@@ -59,6 +59,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   member who was not in the active four used to vanish from every later Party menu. s171 leaves custom characters
   out of that reset; canon characters behave exactly as before. On stock Memoria the old behaviour remains. Proved
   by the harness against the engine before the patch (`studies/playable-characters/bench/benchcheck.py`).
+- New `[[playable]] available_when`: a story flag decides whether a custom character is on the bench, on the
+  custom engine (patch s172). Set the flag to bring the character in, even with a full party or without ever
+  recruiting it; clear it to send the character away. The build writes `Data/Characters/BenchFlags.txt`, and
+  `deploy_field` ships and reverts it. The build warns when a character has `recruit = true` and nothing in the
+  mod sets its flag, since it would leave the bench the first time it left the party. Stock Memoria ignores the
+  file. Proved by the harness against the s171 engine
+  (`studies/playable-characters/bench/benchflags.py`).
 
 ### Added — Change with the story: ground that changes when the story does, from the World tab
 - A new card in the World tab's **Edit the map** menu stamps a raise, lower or level, like **Reshape the ground**.

@@ -644,3 +644,11 @@ def test_item_equip_patch_ships_with_the_item_deltas():
     assert '(tl.item_equip_patch_txt, live.item_equip_patch_txt, "ItemEquipPatch")' in _SRC
     startup = _assignments("_STARTUP_CSVS")
     assert startup and any(isinstance(e, ast.Constant) and e.value == "ItemEquipPatch" for e in startup[0].elts)
+
+
+def test_bench_flags_ship_with_the_item_deltas():
+    """``[[playable]] available_when`` rides Data/Characters/BenchFlags.txt (custom engine patch s172): reversible
+    copy, and a launch-time file (relaunch to apply)."""
+    assert '(tl.bench_flags_txt, live.bench_flags_txt, "BenchFlags")' in _SRC
+    startup = _assignments("_STARTUP_CSVS")
+    assert startup and any(isinstance(e, ast.Constant) and e.value == "BenchFlags" for e in startup[0].elts)
