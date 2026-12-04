@@ -46,7 +46,7 @@ builds applies.
 
 ## 1. A scene on entry
 
-Open the **Cutscene** tab (Author rail, next to Behavior). Its left rail lists every scene of
+Open the **Cutscene** tab (Fields rail, next to Behavior). Its left rail lists every scene of
 the field — none yet, so press **Add a scene**:
 
 ![The Cutscene tab — the scene rail, the step ladder, and the step editor open](../../../docsite/assets/shots/editor-cutscene_light.png)

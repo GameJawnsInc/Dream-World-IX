@@ -28,7 +28,7 @@ REQUIRED = {
     "chocobo", "pin",                                                       # the two former emoji
     "search", "settings", "rocket", "chevron-right", "plus", "minus",       # toolbar/chrome
     "alert-error", "alert-warn", "alert-ok", "alert-info",                   # status severity shapes
-    "home", "author", "assets", "state", "download",                        # rail groups (+ ship=rocket)
+    "home", "author", "assets", "state", "download",                        # rail groups (+ field/pin/battle/play)
 }
 
 

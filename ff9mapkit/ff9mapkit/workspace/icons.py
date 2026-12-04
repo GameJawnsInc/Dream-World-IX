@@ -95,17 +95,17 @@ _ICONS: dict[str, str] = {
     "minus": '<path d="M5 12h14"/>',
     # ---- workspace RAIL groups ----
     "home": '<path d="M3 11l9-8 9 8"/><path d="M5 9.4V20h14V9.4"/>',
-    # author (Editor / Map): a pencil.
+    # (the rail now wears field / pin / battle / assets / play; author + state are kept for
+    # their old call sites' sake and the icon fence.)
+    # author: a pencil.
     "author": '<path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path d="M14 7l3 3"/>',
-    # assets (Import / Models / Battle): a package.
+    # assets (Models / Sounds): a package.
     "assets": '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7.5l8.7 5 8.7-5"/>'
               '<path d="M12 12.5V21"/><path d="M7.5 4.5l9 5"/>',
-    # state (Story State / Item & Equip — the save layer): a database.
+    # state (the save layer): a database.
     "state": '<ellipse cx="12" cy="5.5" rx="8" ry="3"/>'
              '<path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
              '<path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
-    # ship (Build & Deploy / Co-op) reuses the rocket, so the Ship rail and the Deploy
-    # button wear the same glyph — the eye connects "Ship workspace" with "Deploy".
     "download": '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
     # The transport family (the Behavior tab's tick-stepper) — SVG, never the unicode
     # media glyphs: U+23F1/U+23F8 fall back to the Windows EMOJI face and render as
