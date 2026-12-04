@@ -139,21 +139,61 @@ def centre(ring) -> tuple:
                  * (ring[i][0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * ring[i][1]) for i in range(n)) / (3 * a2)
         if _inside(cx, cz, ring) and _coast_distance(cx, cz, ring) >= 4.0:
             return (round(cx * 2) / 2, round(cz * 2) / 2)
-    xs, zs = [p[0] for p in ring], [p[1] for p in ring]
-    best = None
-    x = math.floor(min(xs) / 2.0) * 2.0 + 1.0
-    while x < max(xs):
-        z = math.floor(min(zs) / 2.0) * 2.0 + 1.0
-        while z < max(zs):
-            if _inside(x, z, ring):
-                d = _coast_distance(x, z, ring)
-                if best is None or d > best[0]:
-                    best = (d, x, z)
-            z += 2.0
-        x += 2.0
+    best = _farthest_inside(ring)
     if best is None:
         raise SketchRefused("the sketch encloses no land", ring[:1])
-    return (best[1], best[2])
+    return best
+
+
+def _farthest_inside(ring):
+    """The 2u-grid point inside ``ring`` farthest from its coast (the first such in x-then-z order), or None.
+
+    THE SAME POINT, FAST (the owner: "adding corners past the ~10th started to lag the editor badly"). Walked point
+    by point in Python, a crescent about 300u across took 2 to 6.6 s -- 28,000 grid points, each tested against the
+    whole ~550-point coast twice -- and the island card ran it on the window's thread on every corner and every drag
+    step. Here the grid is judged at once with numpy, segment by segment: the inside test is the same float64
+    operations in the same order (bit-identical), and the distances are within an ulp of ``math.hypot``'s, so the few
+    points within 1e-9 of the best are measured again with :func:`_coast_distance` itself and the first strict
+    maximum in the old x-then-z order wins, as it did. Fenced against the old loop in ``test_world_sketch.py``."""
+    import numpy as np
+    xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+    gx, x = [], math.floor(min(xs) / 2.0) * 2.0 + 1.0    # the grid as the old loop stepped it (accumulated)
+    while x < max(xs):
+        gx.append(x)
+        x += 2.0
+    gz, z = [], math.floor(min(zs) / 2.0) * 2.0 + 1.0
+    while z < max(zs):
+        gz.append(z)
+        z += 2.0
+    if not gx or not gz:
+        return None
+    px = np.repeat(np.asarray(gx, dtype=np.float64), len(gz))       # x-major: for x, for z
+    pz = np.tile(np.asarray(gz, dtype=np.float64), len(gx))
+    n = len(ring)
+    inside = np.zeros(px.shape, dtype=bool)
+    for i in range(n):
+        (ax, az), (bx, bz) = ring[i], ring[(i + 1) % n]
+        if az == bz:
+            continue                                     # (no point has (az > pz) != (bz > pz): the old test skips)
+        crosses = (az > pz) != (bz > pz)
+        inside ^= crosses & (px < ax + (pz - az) / (bz - az) * (bx - ax))
+    if not inside.any():
+        return None
+    qx, qz = px[inside], pz[inside]
+    best = np.full(qx.shape, np.inf)
+    for i in range(n):
+        (ax, az), (bx, bz) = ring[i], ring[(i + 1) % n]
+        ex, ez = bx - ax, bz - az
+        L2 = ex * ex + ez * ez
+        t = np.zeros(qx.shape) if L2 <= 0 else np.clip(((qx - ax) * ex + (qz - az) * ez) / L2, 0.0, 1.0)
+        np.minimum(best, np.hypot(qx - ax - t * ex, qz - az - t * ez), out=best)
+    near = np.flatnonzero(best >= best.max() - 1e-9)     # (in grid order: x-major, as the old loop walked it)
+    win = None
+    for k in near:
+        d = _coast_distance(float(qx[k]), float(qz[k]), ring)
+        if win is None or d > win[0]:
+            win = (d, float(qx[k]), float(qz[k]))
+    return (win[1], win[2])
 
 
 def rounded(points, *, per_span: int = 24) -> list:

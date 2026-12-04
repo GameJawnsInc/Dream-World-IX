@@ -209,23 +209,29 @@ class IslandTool(CarryTool):
             self._sketch_err = str(e)
             return None
 
-    def _sketch_changed(self, *, at_once=False):
+    def _sketch_changed(self, *, at_once=False, moved=None):
         """The corners moved: fold the sketch so its centre stands in [0, 1536) (the verb's one frame), put the
-        card's centre there, and judge."""
+        card's centre there, and judge. ``moved`` = ``(dx, dz)`` when the drawn coast only moved whole (a drag step):
+        its centre moves with it, so the last one is carried instead of searched again -- a crescent's search was the
+        drag's whole cost (the owner's lag); the drop searches it exactly (:meth:`drop_at`)."""
         from ..world import sketch as SK
         if len(self._sketch) < SK.MIN_POINTS:
-            self.center = None
+            self.center = self._sk_centre = None
             self._handles_changed()
             return
-        ring = self._dressed()
-        try:
-            cx, cz = SK.centre(ring) if ring is not None else self._mean()
-        except SK.SketchRefused:
-            cx, cz = self._mean()
+        if moved is not None and getattr(self, "_sk_centre", None) is not None:
+            cx, cz = self._sk_centre[0] + moved[0], self._sk_centre[1] + moved[1]
+        else:
+            ring = self._dressed()
+            try:
+                cx, cz = SK.centre(ring) if ring is not None else self._mean()
+            except SK.SketchRefused:
+                cx, cz = self._mean()
         fold = math.floor(cx / WORLD_W) * WORLD_W
         if fold:
             self._sketch = SK.moved(self._sketch, -fold, 0.0)
             cx -= fold
+        self._sk_centre = (cx, cz)
         self._set_center(cx, cz)
         self._handles_changed(at_once=at_once)
 
@@ -262,7 +268,7 @@ class IslandTool(CarryTool):
         if dx or dz:
             self._sketch = SK.moved(self._sketch, dx, dz)
         self._timer.stop()
-        self._sketch_changed()
+        self._sketch_changed(moved=(dx, dz))             # (the centre carried along: searched again on the drop)
         self._timer.stop()                               # (judged on the drop, as a rolled shape's drag is)
 
     def drop_at(self, x, z):
@@ -270,7 +276,7 @@ class IslandTool(CarryTool):
             super().drop_at(x, z)
             return
         self.drag_to(x, z)
-        self._handles_changed(at_once=True)
+        self._sketch_changed(at_once=True)               # the exact centre where it landed, then the check
 
     def close_tool(self):
         super().close_tool()
