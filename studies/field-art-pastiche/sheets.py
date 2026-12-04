@@ -104,5 +104,63 @@ def props(n=40):
     _sheet(cells, 8, (200, 200), OUT / "sheet_props.png", labels)
 
 
+def walk_overlay(f, img, scale=1):
+    """Draw the walkmesh outline (as the camera sees it) on a composite of camera 0."""
+    from ff9mapkit.scene import cam as C
+    pf = C.canvas_projector(f["cams"][0])
+    dr = ImageDraw.Draw(img)
+    s = f["samples"]
+    if s:
+        for a, b, c in s["tris"]:
+            pts = [tuple(v * scale for v in pf(*s["verts"][i])) for i in (a, b, c)]
+            dr.polygon(pts, outline=(0, 255, 255))
+    return img
+
+
+def targets(n=8):
+    """The top target rooms from out/targets.json with their walkmesh drawn, to choose a bench by eye."""
+    import censuslib as L
+    rows = json.loads((OUT / "targets.json").read_text(encoding="utf-8"))
+    cells, labels = [], []
+    for cnt, folder, pitch, hpx, _don in rows[:n]:
+        f = L.load_field(folder, pixels=True)
+        cells.append(walk_overlay(f, L.composite(f)))
+        labels.append(f"{folder.split('_', 2)[2]} p{pitch} h{hpx} n{cnt}")
+    _sheet(cells, 4, (400, 400), OUT / "sheet_targets.png", labels)
+
+
+def donors(target, n=48):
+    """Object-candidate pieces from the target's donor rooms, cut out, each labelled folder#piece."""
+    import numpy as np
+    import censuslib as L
+    rows = json.loads((OUT / "targets.json").read_text(encoding="utf-8"))
+    don = next(r[4] for r in rows if target in r[1])
+    d = json.loads((OUT / "census.json").read_text(encoding="utf-8"))["fields"]
+    cells, labels = [], []
+    for folder, _n, dp, ratio in don:
+        f = L.load_field(folder, pixels=True)
+        ps = L.pieces(f)
+        rgb, _ = L._composite_arrays(f, 0)
+        h, w = rgb.shape[:2]
+        for i, p in enumerate(ps):
+            b = p["bbox"]
+            if not (p["prop"] and p["cam"] == 0 and b[0] > 0 and b[1] > 0 and b[2] < w and b[3] < h
+                    and p["tiles"] >= 6 and (p["opaque_px"] or 0) / (p["tiles"] * 256.0) < 0.85):
+                continue
+            dim = rgb * 0.3
+            cut = np.zeros((h, w, 3), np.float32)
+            m = np.zeros((h, w), bool)
+            for t in sorted(p["_tiles"], key=lambda t: -t[4]):
+                L._blit(f, t, cut, m)
+            dim[m] = cut[m]
+            pad = 24
+            box = (max(0, b[0] - pad), max(0, b[1] - pad), min(w, b[2] + pad), min(h, b[3] + pad))
+            im = Image.fromarray(dim.clip(0, 255).astype(np.uint8), "RGB").crop(box)
+            cells.append(im.resize((im.width * 2, im.height * 2), Image.NEAREST))
+            labels.append(f"{folder.split('_', 2)[2][:16]}#{i} x{ratio}")
+    _sheet(cells[:n], 8, (200, 200), OUT / f"sheet_donors_{target}.png", labels[:n])
+
+
 if __name__ == "__main__":
-    {"pairs": pairs, "props": props, "reuse": reuse}[sys.argv[1]]()
+    cmd = {"pairs": pairs, "props": props, "reuse": reuse, "targets": targets, "donors": donors}[sys.argv[1]]
+    cmd(*sys.argv[2:])

@@ -1,0 +1,18 @@
+# Prop-transplant bench 1: a barrel from the Madain Sari kitchen into the Tantalus hideout.
+#
+# The project is a native fork made on this machine (it holds game art, so it lives in the gitignored out/):
+#   cd ff9mapkit
+#   py -m ff9mapkit import ldbm_map173 --native --out ../studies/field-art-pastiche/out/bench --name PASTICHE_BENCH --id 31500
+#   py -m ff9mapkit repaint-native ../studies/field-art-pastiche/out/bench
+#   py ../studies/field-art-pastiche/bench.py ../studies/field-art-pastiche/bench_hideout.toml
+#   py -m ff9mapkit repaint-native ../studies/field-art-pastiche/out/bench --pack
+name = "hideout"
+project = "out/bench"
+target = "ldbm_map173"
+
+[[prop]]
+donor = "fbg_n34_mdsr_map579_ms_ktn_0"   # camera pitch 19.5 deg against the hideout's 18.9
+overlay = 13
+bbox = [208, 176, 256, 256]              # the occluder piece, as the census lists it
+at = [70, 192]                           # where its floor point lands on the hideout's canvas (logical px)
+floor_y = -100                           # the main floor (the room also has a loft and a stair below)
