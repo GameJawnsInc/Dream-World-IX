@@ -1067,13 +1067,22 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     placements, stamped_cell = ([], {}) if not stamps else G.place_stamps(
         cells_used, stamps, box_ok=box_ok, seed=stamp_seed, n_patches=n_patches, ordered=prefab_frame)
 
+    shore_memo = {}                                      # (x, z) -> its arc length: a wall corner is asked ~6 times
+
     def shore_s(x, z):
+        # memoized on the exact point: the scan below is a pure function of it (outline, cum and shore_origin are
+        # fixed by now), and the keys a dict merges (0.0 / -0.0, 2 / 2.0) give the same squared distances
+        got = shore_memo.get((x, z))
+        if got is not None:
+            return got
         bi, bd = 0, None
         for i, (ox, oz) in enumerate(outline):
             d = (x - ox) ** 2 + (z - oz) ** 2
             if bd is None or d < bd:
                 bd, bi = d, i
-        return cum[bi] + shore_origin if shore_origin else cum[bi]
+        s = cum[bi] + shore_origin if shore_origin else cum[bi]
+        shore_memo[(x, z)] = s
+        return s
 
     idw = float(encode_id(topograph=CLIFF_TOPO))
     idg = float(encode_id(topograph=gspec["topo"]))
@@ -1233,20 +1242,26 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
 
     # per-block BlockMesh in block-LOCAL coordinates, with globally-smoothed welded normals
     gpos, gtris, gmeta = [], [], []                      # the split soup, still in world coords
+    blk_run = {}                                         # blk -> its run of gtris (laid block by block, in order)
     for blk, items in sorted(by_block.items()):
+        t0 = len(gtris)
         for corners, idall, fam in items:
             base = len(gpos)
             for c in corners:
                 gpos.append([c[0], c[1], c[2]])
             gtris.append([base, base + 1, base + 2])
             gmeta.append((blk, idall, fam, [(c[3], c[4]) for c in corners]))
+        blk_run[blk] = (t0, len(gtris))
     gnrm = G.smooth_normals(gpos, gtris, range(len(gpos)))
 
     blocks = {}
     for blk in sorted(by_block):
         bx, by = blk
         pos, nrm, uv, tan, flat, tris = [], [], [], [], [], []
-        for tidx, tri in enumerate(gtris):
+        # the block's own run of gtris: the soup above was laid one block at a time in this very order, so the run
+        # holds exactly the tris a walk over all of gtris keeps for this block, in the walk's order
+        for tidx in range(*blk_run[blk]):
+            tri = gtris[tidx]
             tblk, idall, fam, uvv = gmeta[tidx]
             if tblk != blk:
                 continue
@@ -1332,9 +1347,56 @@ def lip_streak_tris(built: dict, **kw) -> list:
     return out
 
 
+def _footprint_hit_test(gpos, gtris):
+    """The footprint-holes probe of :func:`verify_landmass`: ``covers(px, pz)`` -- does any soup tri hold the point,
+    within its barycentric slack of 0.02?
+
+    With numpy, every tri is judged at once: each tri's sample-free terms are the loop's own subtractions and its
+    ``d`` the loop's own sum of products, computed once; per sample the same operations follow in the same order
+    (IEEE float64 ufuncs give Python's float results bit for bit, and numpy fuses no multiply-add). The loop broke
+    at its first hit; ``any`` over all of them is the same answer, since each tri's test stands alone. A tri the
+    loop skipped (``abs(d) < 1e-9``) is left out. Without numpy, the loop itself."""
+    try:
+        import numpy as np
+    except ImportError:                                  # pragma: no cover -- the base install may carry no numpy
+        np = None
+    if np is None or not gtris:
+        def covers(px, pz):
+            for tri in gtris:
+                a, b, c = gpos[tri[0]], gpos[tri[1]], gpos[tri[2]]
+                d = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2])
+                if abs(d) < 1e-9:
+                    continue
+                w0 = ((b[2]-c[2])*(px-c[0]) + (c[0]-b[0])*(pz-c[2])) / d
+                w1 = ((c[2]-a[2])*(px-c[0]) + (a[0]-c[0])*(pz-c[2])) / d
+                if w0 >= -.02 and w1 >= -.02 and 1-w0-w1 >= -.02:
+                    return True
+            return False
+        return covers
+    T = np.asarray(gtris, dtype=np.intp).reshape(-1, 3)
+    X = np.asarray([v[0] for v in gpos], dtype=np.float64)
+    Z = np.asarray([v[2] for v in gpos], dtype=np.float64)
+    ax, az, bx, bz, cx, cz = X[T[:, 0]], Z[T[:, 0]], X[T[:, 1]], Z[T[:, 1]], X[T[:, 2]], Z[T[:, 2]]
+    k_bc = bz - cz                                       # b[2]-c[2]
+    k_ac = ax - cx                                       # a[0]-c[0]
+    k_cb = cx - bx                                       # c[0]-b[0]
+    d = k_bc * k_ac + k_cb * (az - cz)                   # ... + (c[0]-b[0])*(a[2]-c[2])
+    keep = ~(np.abs(d) < 1e-9)                           # (a NaN d is kept, as the loop kept it: no w passes)
+    k_bc, k_ac, k_cb, d, cx, cz = k_bc[keep], k_ac[keep], k_cb[keep], d[keep], cx[keep], cz[keep]
+    k_ca = (cz - az[keep])                               # c[2]-a[2]
+
+    def covers(px, pz):
+        dx = px - cx                                     # px-c[0]
+        dz = pz - cz                                     # pz-c[2]
+        w0 = (k_bc * dx + k_cb * dz) / d
+        w1 = (k_ca * dx + k_ac * dz) / d
+        return bool(((w0 >= -.02) & (w1 >= -.02) & (1 - w0 - w1 >= -.02)).any())
+    return covers
+
+
 def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
                     texgates: bool = True, enforce_texgates: bool = False,
-                    allow_texgates: bool = False) -> dict:
+                    allow_texgates: bool = False, _sea_cuts=None) -> dict:
     """The offline gate suite over a :func:`build_landmass` result: watertight (cracks), the
     closed-surface once-edge audit (``open_edges`` / ``missing_faces`` -- no boundary above the y=0
     sea skirt), winding (down-facing / engine walk-filter fails, wall AND grass), on-grain (grass
@@ -1354,7 +1416,12 @@ def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
     then. Purely read-only -- it mutates no byte of ``built`` and changes no output byte.
 
     ``lip_streaks`` counts :func:`lip_streak_tris` (THE LIP-STREAK DETECTOR, report-only: a cell-lip mint reads 0;
-    a ``cell_lip=False`` or beach mint can read more, and ``clean`` does not move for it)."""
+    a ``cell_lip=False`` or beach mint can read more, and ``clean`` does not move for it).
+
+    THE SEA CUT ONCE PER BLOCK: each block's Sea4 is cut from ``sea_plane`` once and shared by the texture + sea
+    gates and the placement census (it was cut for each); neither writes to a mesh. ``_sea_cuts`` (a dict, private to
+    :func:`landmass`) receives the cuts, ``{blk: (cut_cells, under, sea)}``, so the Accept's
+    :func:`_sea4_override` reuses them rather than cutting a third time."""
     from .extract import decode_id
     gpos = built["world"]["pos"]
     gtris = built["world"]["tris"]
@@ -1409,6 +1476,7 @@ def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
     xs = [p[0] for p in top]
     zs = [p[2] for p in top]
     holes = tot = 0
+    covers = _footprint_hit_test(gpos, gtris)
     for i in range(30):
         for j in range(30):
             px = min(xs) + (max(xs) - min(xs)) * i / 29
@@ -1416,18 +1484,7 @@ def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
             if not was_land(px, pz):
                 continue
             tot += 1
-            hit = False
-            for tri in gtris:
-                a, b, c = gpos[tri[0]], gpos[tri[1]], gpos[tri[2]]
-                d = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2])
-                if abs(d) < 1e-9:
-                    continue
-                w0 = ((b[2]-c[2])*(px-c[0]) + (c[0]-b[0])*(pz-c[2])) / d
-                w1 = ((c[2]-a[2])*(px-c[0]) + (a[0]-c[0])*(pz-c[2])) / d
-                if w0 >= -.02 and w1 >= -.02 and 1-w0-w1 >= -.02:
-                    hit = True
-                    break
-            if not hit:
+            if not covers(px, pz):
                 holes += 1
     # THE CLOSED-SURFACE GATE (the seed-42 grass sliver, 2026-07-13): a position-welded once-edge
     # (an edge used by exactly one triangle) may lie ONLY on the sea-skirt boundary -- the y=0
@@ -1482,6 +1539,18 @@ def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
     shape["ok"] = 8.0 <= shape["med_turn"] <= 35.0 and shape["acute"] <= 0.12 and shape["max_turn"] < 150.0
     report["shape"] = shape
 
+    sea_cuts = {} if _sea_cuts is None else _sea_cuts
+
+    def _sea4(blk, bm, cut_cells):
+        """The block's Sea4 cut, once per block: a pure function of the plane, the block, the cut cells and
+        ``bm``'s positions (the gates below only read it)."""
+        got = sea_cuts.get(blk)
+        if got is not None and got[0] == cut_cells and got[1] is bm:
+            return got[2]
+        sea = _cut_plane(sea_plane, blk[0], blk[1], cut_cells, bm)
+        sea_cuts[blk] = (cut_cells, bm, sea)
+        return sea
+
     def _meshlist(blk, bm):
         """The block's full deploy part list (Terrain + the sea/beach parts) in the engine's
         scan order (``placement.build_meshlist`` owns the sort -- audit rec 11; the beach
@@ -1490,15 +1559,16 @@ def verify_landmass(built: dict, *, sea_plane=None, land_height: float = 3.2,
         from . import mesh as M
         bx, by = blk
         beach = built.get("beach")
+        is_beach = beach is not None and tuple(beach["block"]) == blk
         hid = lambda nm: M.hidden_block_mesh(name=nm, disc=bm.disc, x=bx, y=by)  # noqa: E731
         parts = {"Object": hid("Object"), "Terrain": bm,
                  "Sea1": hid("Sea1"), "Sea2": hid("Sea2"), "Sea3": hid("Sea3"),
-                 "Sea4": _cut_plane(sea_plane, bx, by, frozenset(), bm), "Sea5": hid("Sea5")}
-        if beach is not None and tuple(beach["block"]) == blk:
+                 "Sea4": None if is_beach else _sea4(blk, bm, frozenset()), "Sea5": hid("Sea5")}
+        if is_beach:                                     # (its uncut-cells plane was cut only to be replaced here)
             parts.update(
                 Sea1=_part_blockmesh("Sea1", blk, beach["sea1"], bm.disc),
                 Sea2=_part_blockmesh("Sea2", blk, beach["wash"], bm.disc),
-                Sea4=_cut_plane(sea_plane, bx, by, beach["sea4_cut"], bm),
+                Sea4=_sea4(blk, bm, beach["sea4_cut"]),
                 Sea5=_part_blockmesh("Sea5", blk, beach["sea5"], bm.disc),
                 Beach1=_part_blockmesh("Beach1", blk, beach["foam"], bm.disc))
         return P.build_meshlist(parts)
@@ -1569,10 +1639,70 @@ def _part_blockmesh(part, blk, tris, disc, label_x=None):
                      submeshes=[])
 
 
+#: The cover index's cell (u). A power of two, so ``x / _COVER_CELL`` is exact and ``floor`` of it is monotone in x:
+#: a row whose AABB holds x is always in the bucket of x's cell.
+_COVER_CELL = 8.0
+_COVER_MAX_CELLS = 4096          # a query box over more cells than this walks the rows instead (same rows, same order)
+
+
+class _TriCover(list):
+    """:func:`_xz_tri_cover`'s rows (a plain list of them), plus an index over them, built once.
+
+    ``grid`` maps a ``_COVER_CELL`` cell to the ascending indices of the rows whose AABB touches it (``None`` when a
+    row's AABB is not finite: then every query walks the whole list, as before). ``ccw`` and ``flat`` are each row's
+    :func:`_ccw` corners and its plan-degenerate test, the very calls :func:`_xz_uncovered_area` made per query.
+    THE INDEX IS AN ACCELERATOR, NEVER A FILTER: a query takes the rows of the cells its point or box touches, in the
+    ORIGINAL row order, and still runs each row's own AABB reject -- so the rows that pass are exactly the rows the
+    full walk passes, in the same order (the area clipping is order-sensitive in float). Build a fresh cover for
+    a changed mesh: the index does not follow edits to the list."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.ccw = []
+        self.flat = []
+        grid = {}
+        for k, (minx, maxx, minz, maxz, a, b, c) in enumerate(self):
+            self.flat.append(abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-12)
+            self.ccw.append(_ccw((a, b, c)))
+            if grid is None:
+                continue
+            if not all(math.isfinite(v) for v in (minx, maxx, minz, maxz)):
+                grid = None                              # a NaN/inf corner: no index, the full walk decides
+                continue
+            for gx in range(math.floor(minx / _COVER_CELL), math.floor(maxx / _COVER_CELL) + 1):
+                for gz in range(math.floor(minz / _COVER_CELL), math.floor(maxz / _COVER_CELL) + 1):
+                    grid.setdefault((gx, gz), []).append(k)
+        self.grid = grid
+
+    def at_point(self, x, z):
+        """The indices of the rows whose AABB can hold ``(x, z)`` (ascending), or ``None``: walk every row."""
+        if self.grid is None or not (math.isfinite(x) and math.isfinite(z)):
+            return None
+        return self.grid.get((math.floor(x / _COVER_CELL), math.floor(z / _COVER_CELL)), ())
+
+    def in_box(self, lox, hix, loz, hiz):
+        """The indices of the rows whose AABB can meet the box (ascending, each once), or ``None``: walk every row."""
+        if self.grid is None or not all(math.isfinite(v) for v in (lox, hix, loz, hiz)):
+            return None
+        gx0, gx1 = math.floor(lox / _COVER_CELL), math.floor(hix / _COVER_CELL)
+        gz0, gz1 = math.floor(loz / _COVER_CELL), math.floor(hiz / _COVER_CELL)
+        if (gx1 - gx0 + 1) * (gz1 - gz0 + 1) > _COVER_MAX_CELLS:
+            return None
+        grid = self.grid
+        if gx0 == gx1 and gz0 == gz1:
+            return grid.get((gx0, gz0), ())
+        got = set()
+        for gx in range(gx0, gx1 + 1):
+            for gz in range(gz0, gz1 + 1):
+                got.update(grid.get((gx, gz), ()))
+        return sorted(got)
+
+
 def _xz_tri_cover(bm):
     """The block's Terrain triangles projected to LOCAL XZ, as ``(minx, maxx, minz, maxz, a, b, c)``
     rows -- the footprint test used by THE SEA4-UNDER-LAND LAW. ``bm`` and the Sea4 plane share the
-    block-local frame (both span x 0..BLOCK, z -BLOCK..0), so no world transform is needed."""
+    block-local frame (both span x 0..BLOCK, z -BLOCK..0), so no world transform is needed. The rows come as a
+    :class:`_TriCover` (a list, indexed for :func:`_xz_inside` and :func:`_xz_uncovered_area`)."""
     from .extract import CH_POS
     P = bm.chan_arrays[CH_POS]
     rows = []
@@ -1580,13 +1710,15 @@ def _xz_tri_cover(bm):
         a, b, c = (P[tri[0]][0], P[tri[0]][2]), (P[tri[1]][0], P[tri[1]][2]), (P[tri[2]][0], P[tri[2]][2])
         rows.append((min(a[0], b[0], c[0]), max(a[0], b[0], c[0]),
                      min(a[1], b[1], c[1]), max(a[1], b[1], c[1]), a, b, c))
-    return rows
+    return _TriCover(rows)
 
 
 def _xz_inside(cover, x, z) -> bool:
     """Is ``(x, z)`` inside any triangle of ``cover``? Barycentric, sign-agnostic (the land mesh's
-    winding is not guaranteed), with an AABB reject first."""
-    for minx, maxx, minz, maxz, a, b, c in cover:
+    winding is not guaranteed), with an AABB reject first. A :class:`_TriCover` is asked only the rows of the
+    point's cell -- every row whose AABB holds the point is among them, so the answer is the full walk's."""
+    ks = cover.at_point(x, z) if isinstance(cover, _TriCover) else None
+    for minx, maxx, minz, maxz, a, b, c in (cover if ks is None else [cover[k] for k in ks]):
         if x < minx or x > maxx or z < minz or z > maxz:
             continue
         d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
@@ -1605,23 +1737,27 @@ SEA_CUT_EPS_AREA = 1e-3          # u^2 of a sea tri left uncovered below which i
 
 def _clip_halfplane(poly, a, b):
     """``poly`` (a convex polygon, CCW, list of (x, z)) cut to the left of the directed line ``a``->``b``."""
+    # Each vertex's side is measured once, by the edge's own expression operand for operand: vertex i's ``sq`` was
+    # vertex i+1's ``sp`` -- the same floats from the same operations -- so it is read back, not measured again.
     out = []
     n = len(poly)
+    ax, az = a[0], a[1]
+    dx, dz = b[0] - ax, b[1] - az
+    side = [dx * (p[1] - az) - dz * (p[0] - ax) for p in poly]
     for i in range(n):
-        p, q = poly[i], poly[(i + 1) % n]
-        sp = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-        sq = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+        p, sp, sq = poly[i], side[i], side[(i + 1) % n]
         if sp >= 0:
             out.append(p)
         if (sp >= 0) != (sq >= 0):
+            q = poly[(i + 1) % n]
             t = sp / (sp - sq)
             out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
     return out
 
 
 def _poly_area(poly) -> float:
-    return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
-                     for i in range(len(poly)))
+    # the same terms, in the same order, into the same ``sum`` (a list rather than a generator: sum reads it alike)
+    return 0.5 * sum([p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1])])
 
 
 def _ccw(tri):
@@ -1635,12 +1771,22 @@ def _xz_uncovered_area(cover, tri) -> float:
     xs, zs = [p[0] for p in tri], [p[1] for p in tri]
     lox, hix, loz, hiz = min(xs), max(xs), min(zs), max(zs)
     pieces = [_ccw(tri)]
-    for minx, maxx, minz, maxz, a, b, c in cover:
+    # a _TriCover hands over only the rows its box's cells hold (ascending = the original order) and each row's own
+    # degenerate test and _ccw corners, computed once at build; a plain list is walked whole, as before
+    ks = cover.in_box(lox, hix, loz, hiz) if isinstance(cover, _TriCover) else None
+    if ks is None:
+        rows = ((k, row) for k, row in enumerate(cover))
+        flat = ccw = None
+    else:
+        rows = ((k, cover[k]) for k in ks)
+        flat, ccw = cover.flat, cover.ccw
+    for k, (minx, maxx, minz, maxz, a, b, c) in rows:
         if maxx < lox or minx > hix or maxz < loz or minz > hiz:
             continue
-        if abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-12:
+        if (flat[k] if flat is not None
+                else abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-12):
             continue                                     # a plan-degenerate (vertical) cover tri covers nothing
-        ct = _ccw((a, b, c))
+        ct = ccw[k] if ccw is not None else _ccw((a, b, c))
         nxt = []
         for poly in pieces:
             rest = poly
@@ -1658,9 +1804,15 @@ def _xz_uncovered_area(cover, tri) -> float:
     return sum(_poly_area(p) for p in pieces)
 
 
-def _sea4_override(plane, bx, by, cut_cells, under, wbx):
+def _sea4_override(plane, bx, by, cut_cells, under, wbx, cut=None):
     """The block's Sea4 override: the cut plane, or -- when the land footprint consumed the WHOLE
     plane -- a hidden blanking stub.
+
+    ``cut``: :func:`verify_landmass`' own cut of this block, ``(cut_cells, under, sea)`` (its ``_sea_cuts`` entry),
+    taken in place of cutting again when it was cut from these very cells and this very ``under`` -- the cut reads
+    only ``under``'s positions, which nothing between the verify and the write moves (``stamp_area`` sets tangent
+    x). It is relabelled to ``wbx`` and its vertex lists copied, exactly what ``_cut_plane(..., label_x=wbx)``
+    returns.
 
     THE INTERIOR-BLOCK SEA (found by the first continent-scale mint, r144 at (1520,-464),
     2026-08-28): every prior mint (r20..r72) kept some sea in every footprint block, so
@@ -1671,7 +1823,13 @@ def _sea4_override(plane, bx, by, cut_cells, under, wbx):
     (the free-ride trap), which here would render the donor's real sea beneath our land. The
     blanking stub is exactly how ``HIDDEN_PARTS`` already suppresses the donor's other parts."""
     from . import mesh as M
-    sea = _cut_plane(plane, bx, by, cut_cells, under, label_x=wbx)
+    if cut is not None and cut[1] is under and cut[0] == cut_cells and cut[2].x == bx and cut[2].y == by:
+        done = cut[2]
+        sea = dataclasses.replace(done, x=wbx, name=f"Block[{wbx}][{by}] Sea4",
+                                  chan_arrays={ci: [list(v) for v in arr] for ci, arr in done.chan_arrays.items()},
+                                  flat_index=list(done.flat_index), tris=[list(t) for t in done.tris])
+    else:
+        sea = _cut_plane(plane, bx, by, cut_cells, under, label_x=wbx)
     if sea.vcount == 0:
         return M.hidden_block_mesh(name=f"Block[{wbx}][{by}] Sea4", disc=plane.disc, x=wbx, y=by)
     return sea
@@ -1825,14 +1983,15 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
         # ONE CANONICAL FRAME, as for a blob's centre below: the sketch whole, moved by the world's width until
         # its centre stands in [0, 1536)
         outline, center = SK.dress(sketch, seed=seed), None
-        fold = SK.centre(outline)[0] // (BLOCK * M.GRID_COLS) * (BLOCK * M.GRID_COLS)
+        centre0 = SK.centre(outline)
+        fold = centre0[0] // (BLOCK * M.GRID_COLS) * (BLOCK * M.GRID_COLS)
         if fold:
             sketch = SK.moved(sketch, -fold, 0.0)
             outline = SK.dress(sketch, seed=seed)
         ck = SK.check(outline)
         if not ck["ok"]:
             raise SK.SketchRefused(f"the sketch is not an island the mint can build: {ck['why']}", ck["where"])
-        center = SK.centre(outline)
+        center = SK.centre(outline) if fold else centre0  # unfolded, the same outline: its centre is found already
         keep_order = SK.span(outline) <= SK.ORDER_SPAN   # past the pre-C35 cap: new land, the fast grass order
     elif center is None:
         if cell is None:
@@ -1889,7 +2048,8 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
     M.mod_overwrite_gate(wlabels, mod_folder, disc=wdisc, lod=lod, game=game,
                          allow_overwrite=allow_overwrite, what="landmass footprint")
     plane = _sea_plane(disc, game)
-    report = verify_landmass(built, sea_plane=plane, land_height=land_height)
+    sea_cuts = {}                                        # the verify's Sea4 cuts, reused by the write below
+    report = verify_landmass(built, sea_plane=plane, land_height=land_height, _sea_cuts=sea_cuts)
     if not report["clean"]:
         # name the failing placement probes too: the report minus 'placement' (it is long) once printed every
         # gate clean while a block's centre probe had failed -- an island centred on a block corner
@@ -1940,7 +2100,8 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
             written.append(M.deploy_override(bmw, mod_folder=mod_folder, game=game, lod=lod, disc=target, part="Terrain"))
             # THE SEA4-UNDER-LAND LAW -- the land footprint is cut from the plane on EVERY land block,
             # beach or cliff (see _cut_plane). Leaving it whole makes the island boat-permeable.
-            sea = _sea4_override(plane, bx, by, bch["sea4_cut"] if is_bch else frozenset(), bm, wbx)
+            sea = _sea4_override(plane, bx, by, bch["sea4_cut"] if is_bch else frozenset(), bm, wbx,
+                                 cut=sea_cuts.get(blk))
             written.append(M.deploy_override(sea, mod_folder=mod_folder, game=game, lod=lod, disc=target, part="Sea4"))
             if is_bch:
                 # the beach block: real ladder parts + the beach-bearing divert donor
