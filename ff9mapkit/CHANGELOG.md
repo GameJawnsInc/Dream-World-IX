@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — a drawn island can be up to 900u across (was 400u)
+- **Draw the coast** (and `world-island --sketch`) now mints islands up to 900u across; the old 400u limit was a
+  guess. An 880u drawn C was minted onto a blank world and walked into through a door, and every part of it stood
+  where the kit predicted.
+- The mint is much faster on big islands, so this is practical: about 45 s for a 600u island (was nearly 4 minutes)
+  and about 1.5 minutes for 900u (was over 20). Every island the kit could mint before comes out byte for byte the
+  same; only a drawn coast past the old limit takes the new, faster grass layout.
+- The island card says how long its check and its Accept will take, from the size of the coast you drew (an Accept
+  takes about twice the check).
+- The card now refuses a coast that reaches block (3, 9) as soon as you draw it. The mint always refused that block
+  (the engine loads the Water Shrine's block in an order of its own), but on a blank world you only found out after
+  the full check.
+
 ### Fixed — drawing a large coast no longer freezes the island card
 - With **Draw the coast**, a large or crescent-shaped island froze the Workspace for seconds on every corner added
   and every drag step. Finding the island's centre walked a 2u grid over the whole shape point by point (2 to 6.6 s
