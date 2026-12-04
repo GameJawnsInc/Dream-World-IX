@@ -330,9 +330,16 @@ class CarryTool(QWidget):
     opened = Signal(bool)                                # the card opened (True) or was put away (False)
     writing_changed = Signal(bool)                       # a job that writes started (True) or ended (False)
 
+    #: A BLANK WORLD (rung C31): the verb's arguments that send this card's writes into a blank world's namespace
+    #: (``{disc}`` is filled in), or None when the card does not work on a blank world yet (the World tab then keeps
+    #: it out of its Edit the map menu there).
+    BLANK_ARGS = None
+
     def __init__(self, pal, panel, *, game_fn, source_fn, on_changed=None, runner=None, drafts_root=None,
-                 ask=None, outline_fn=None, soup_fn=None, sync=False, on_reload=None, seam_soup_fn=None):
+                 ask=None, outline_fn=None, soup_fn=None, sync=False, on_reload=None, seam_soup_fn=None,
+                 disc_fn=None):
         super().__init__()
+        self._disc_fn = disc_fn or (lambda: 1)           # the world edited: 1 (the game's own), or a blank world's 9
         self.FE = FE = self._edit_module()
         self.pal, self.panel = pal, panel
         self._game_fn, self._source_fn, self._on_changed = game_fn, source_fn, on_changed
@@ -609,10 +616,45 @@ class CarryTool(QWidget):
     def source(self) -> Path:
         return Path(self._source_fn())
 
+    def disc(self) -> int:
+        """The world this card edits: 1 (the game's own, with its disc-4 mirror), or a blank world's 9 (rung C31)."""
+        return int(self._disc_fn())
+
+    def blank_args(self) -> list:
+        """The arguments that send a write into the blank world (``BLANK_ARGS``); ``[]`` on the game's own world."""
+        if self.disc() == 1 or self.BLANK_ARGS is None:
+            return []
+        return [str(a).format(disc=self.disc()) for a in self.BLANK_ARGS]
+
+    def _world_land(self, blocks) -> set:
+        """The ``blocks`` that hold land in the world this card edits: a ``Terrain`` override in its disc, in the draft
+        or a folder of the stack (a blank world has no other land: rung C31). Cached per block until the draft
+        moves."""
+        from pathlib import Path as _P
+        from ..world import mesh as M
+        from ..world import river as R
+        cache = self.__dict__.setdefault("_land", {})
+        game, disc, folders = self._game_fn(), self.disc(), None
+        for b in map(tuple, blocks):
+            if b in cache:
+                continue
+            if folders is None:
+                folders = [str(self.target())] + [str(_P(game) / f) for f in R.stack_folders(game)
+                                                  if _P(f).name != self.source().name]
+            cache[b] = any(M.existing_overrides([b], fo, disc=disc, game=game, parts=["Terrain"]) for fo in folders)
+        return {tuple(b) for b in blocks if cache[tuple(b)]}
+
+    def world_changed(self):
+        """The World tab switched worlds (the game's own <-> a blank one): every per-world read goes (rung C31)."""
+        self._outlines = {}
+        self.__dict__.pop("_occ", None)
+        self.__dict__.pop("_land", None)
+        self.island_changed()
+
     def draft(self):
-        """The source's draft folder if one was made, else None."""
+        """The source's draft folder if one was made, else None (a blank world's is its own: rung C31)."""
         from ..world import draft as D
-        p = D.draft_path(self.source(), root=self._drafts_root)
+        p = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())
         return p if D.is_draft(p) else None             # (a stat while draft.json stands: PERF.md 7)
 
     def target(self) -> Path:
@@ -705,6 +747,7 @@ class CarryTool(QWidget):
         """The draft moved under the tool (an Accept, an undo, a redo, an opened recipe): read the island and the
         draft again. A hidden card only forgets: it reads both when it opens, and its line's walk of the draft cost
         every change 1-9 s on a worker for a label nobody saw (PERF.md 2)."""
+        self.__dict__.pop("_land", None)
         self._drop_soups()
         self._verdict = None
         if not self.isHidden():
@@ -1024,18 +1067,18 @@ class CarryTool(QWidget):
         """Make the draft first if there is none (a worker copies the folder's world files, once), then run."""
         if self.draft() is None:
             from ..world import draft as D
-            src, game, root = self.source(), self._game_fn(), self._drafts_root
+            src, game, root, disc = self.source(), self._game_fn(), self._drafts_root, self.disc()
             self._job = (kind, self.handles())
             self._say(f"Making a draft of {src.name} outside the install (once)…", "")
             self._sync_buttons()
-            self._bg("draft", lambda: (kind, D.ensure_draft(src, game=game, root=root)))
+            self._bg("draft", lambda: (kind, D.ensure_draft(src, game=game, root=root, disc=disc)))
             return
         self._run_job(kind, self.draft())
 
     def argv(self, kind, draft, report):
         game = self._game_fn()
         return [sys.executable, "-m", "ff9mapkit", "--game", str(game)] + self._cmd(
-            draft, dry_run=kind == "check", report=report)
+            draft, dry_run=kind == "check", report=report) + self.blank_args()
 
     def _run_job(self, kind, draft):
         key = self.handles()
@@ -1048,6 +1091,8 @@ class CarryTool(QWidget):
             calls = self._accept_calls(draft, report, tmp / "verdict4.json")
         else:
             calls = [self._cmd(draft, dry_run=True, report=report)]
+        if self.blank_args():                            # a blank world: ONE call into its namespace (no disc 4)
+            calls = [calls[0] + self.blank_args()]
         self._job = (kind, key)
         self._disc4 = None
         self._say(f"Checking every gate ({self.CHECK_TIME})…" if kind == "check"
@@ -1188,7 +1233,8 @@ class CarryTool(QWidget):
         if self.center is None:
             return
         from ..world import draft as D
-        argv = ["ff9mapkit"] + self._cmd(D.draft_path(self.source(), root=self._drafts_root), dry_run=False)
+        argv = ["ff9mapkit"] + self._cmd(D.draft_path(self.source(), root=self._drafts_root, disc=self.disc()),
+                                         dry_run=False) + self.blank_args()
         QGuiApplication.clipboard().setText(subprocess.list2cmdline(argv))
 
     # -- promote and the game follows (rung C4; the CLI is the oracle here too: world-promote) --

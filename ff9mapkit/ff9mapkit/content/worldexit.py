@@ -224,8 +224,14 @@ def exit_fade() -> bytes:
 
 def worldmap_exit_body(*, region_key: int = REGION_KEY_RETURN, arrive=None,
                        arrive_face: int = 0, on_exit_body: bytes = b"", fade: bool = True,
-                       gate: bool = True, game=None) -> bytes:
+                       gate: bool = True, game=None, world: int | None = None) -> bytes:
     """The Range body of a walk-out worldmap exit.
+
+    With ``world = N`` and ``arrive`` (A DOOR INTO A CHOSEN WORLD -- a blank world's way in, editor rung C31): [guard]
+    -> [writes] -> [FADE-OUT] -> [the arrive coords into the position vars] -> [``D8:2`` = the position-preset key,
+    so the destination Init leaves them alone] -> ``WorldMap(N)`` -> ``KILL(This)`` (an unreachable tail). The
+    body Path D's rung 6 walked into world 9013 (``studies/path-d-new-world/rung6/fieldside/inject_worldjump.py``);
+    no recorded world state, no cascade: the door always goes to N.
 
     With ``arrive = (x, z)`` (THE DETERMINISTIC RETURN): [usercontrol guard] ->
     [on-exit story writes] -> [FADE-OUT to black] -> [write the arrive coords into the
@@ -255,6 +261,16 @@ def worldmap_exit_body(*, region_key: int = REGION_KEY_RETURN, arrive=None,
     import struct
     from . import region as R
     pre = exit_fade() if fade else b""
+    if world is not None:
+        from ..eb import opcodes as O
+        if arrive is None:
+            raise ValueError("a door into world N needs arrive = [x, z]: with no position record a blank world "
+                             "puts the party at its default point, which is open sea")
+        ax, az = arrive
+        return ((R.MOVEMENT_GATE if gate else b"") + bytes(on_exit_body) + pre
+                + arrive_writes(float(ax), float(az), face=arrive_face)
+                + R.set_var(R.GLOB_INT16, R.FIELD_ENTRANCE_IDX, POSITION_PRESET_KEY)
+                + O.world_map(int(world)) + O.terminate_entry(255))
     if arrive is not None:
         ax, az = arrive
         wm = worldmap_to_var()

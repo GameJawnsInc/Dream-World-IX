@@ -569,6 +569,9 @@ _QSS = Template(
     QMenu { background: $surface; border: 1px solid $border; border-radius: $radius_md; padding: 4px; }
     QMenu::item { padding: $menu_pad; border-radius: $radius_sm; }
     QMenu::item:selected { background: $accent; color: $accent_fg; }
+    /* a disabled entry reads as one (the World tab's menu on a blank world greys the cards that do not work
+       there): without this rule it painted in the enabled ink, indistinguishable from the rest */
+    QMenu::item:disabled { color: $muted; }
     QMenu::separator { height: 1px; background: $border; margin: 4px 6px; }
 
     /* GEOMETRIC, not a token: the groove is 12px, so 6 is the handle's TRUE pill (exactly half-width).
