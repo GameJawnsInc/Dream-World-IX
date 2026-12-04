@@ -75,6 +75,32 @@ view is its own render.
 
 Mirroring and cropping a room were not measured here.
 
+## Bench 1: one prop carried between rooms
+
+`bench.py` compiles a recipe (`bench_hideout.toml`) against the install: a barrel from the Madain Sari
+kitchen painted into a native fork of the Tantalus hideout, deployed as scratch field 31500.
+
+How the carry works:
+
+- The pixels and the outline are the donor's own. The only change is a resize.
+- The resize is the ratio of how tall a person stands at the two spots. The donor side comes from the
+  piece's own tile depth, so no floor has to be guessed there (guessing it from the nearest walkmesh
+  point was off by a factor of two in this stepped room).
+- It is painted only into layers farther than its own floor depth, so the room's nearer layers still
+  cover it. It is plate art: a character is never hidden behind it. The script measures how much of
+  the prop a character could stand behind and prints it; the recipe's spot scores 0%.
+
+What choosing the prop showed, before anything was deployed:
+
+- Camera match is not the tight constraint. The best-ranked outdoor room had 28 candidate pieces from
+  12 matching rooms and none was usable: wrong light (blue Terra, dark Burmecia) or a fragment.
+- For the hideout, one piece of 32 candidates was a whole object in matching light, and even that one
+  is cut where the donor's stair covers it and where the donor's frame ends.
+- No contact shadow comes with a piece; the shadow is in the donor's floor.
+
+Reproduce: the commands are in the header of `bench_hideout.toml`, then
+`py tools/deploy_field.py studies/field-art-pastiche/out/bench/PASTICHE_BENCH.field.toml --id 31500`.
+
 ## Limits of the instrument
 
 - Tile matching only sees reuse on the 16 px grid, and recovers about 55% of tiles in pairs known to be
