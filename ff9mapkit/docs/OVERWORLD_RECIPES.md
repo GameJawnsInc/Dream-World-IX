@@ -224,6 +224,21 @@ pick a spot the card's ghost passes. In the Workspace these are **Add mountain**
 **Carry a coast** on the blank world's 3D view. **Shape a coast** stays off there: it reshapes the game's own
 coastline in place, and a blank world's coasts are the islands you made.
 
+### Prefabs on a blank world
+
+A catalog prefab places on a blank world's open sea with `--target-disc 9`, turned or not:
+
+```bash
+py -m ff9mapkit world-prefab meadow-grove-isle --cell 12,10 --mod-folder FF9CustomMap-world --target-disc 9
+py -m ff9mapkit world-prefab crystal-reef --cell 17,9 --turn 90 --mod-folder FF9CustomMap-world --target-disc 9
+```
+
+It is the catalog's land, held to the same fingerprint: a blank world has no stock land near any site, so every site
+is a clean one. The clear window reads the blank world only (its folder and the other folders' Disc9), and nothing
+is copied to disc 4. In the Workspace this is **Add a prefab** on the blank world, and **Save the draft as a
+prefab** saves from a blank world's draft. A recipe saved on a blank world replays its prefab and Carry a coast
+steps into the blank world.
+
 ## Interior relief on a deployed island
 
 ```bash

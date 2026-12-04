@@ -59,18 +59,16 @@ def _fmt_bytes(n: int) -> str:
 #: The cards that work on a BLANK WORLD (rung C31): each has ``BLANK_ARGS`` (its verb writes the blank world's
 #: namespace). The rest read the game's own ground or stock places a blank world does not have.
 BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a blank world's way out, rung C32)
-                         "forest", "mountain", "hill", "transplant"})   # (the relief and the coast carry: rung C33)
+                         "forest", "mountain", "hill", "transplant",    # (the relief and the coast carry: rung C33)
+                         "prefab", "save_prefab"})            # (a prefab placed, and one saved: rung C34)
 
 #: Why each other card is not offered on a blank world (its menu tooltip there).
 BLANK_WHY = {
-    "prefab": "a prefab is placed and held to its land in the game's own world (world-prefab has no blank world "
-              "yet); add its island, then its relief, one card at a time",
     "story": "a blank world has no story forms",
     "coast": "Shape a coast morphs the game's own coastline in place; a blank world's coasts are the islands made "
              "there (Carry a coast brings a real one)",
     "river": "Move the river moves the river carried into the game's own world",
     "sink": "Sink an island sinks one of the game's own islands, and a blank world has none",
-    "save_prefab": "a prefab is saved from a draft of the game's own world",
 }
 
 class _ChartScene(QGraphicsScene):
@@ -1235,7 +1233,7 @@ class WorldDoc(QWidget):
         act = self.tool_actions.get("save_prefab")
         if act is not None:
             act.setText("Save the draft as a prefab…")
-            act.setEnabled(self._disc == 1)            # (not on a blank world: rung C31)
+            act.setEnabled(self._disc == 1 or "save_prefab" in BLANK_TOOLS)   # (a blank world too: rung C34)
         try:
             v = json.loads(report.read_text(encoding="utf-8"))
         except (OSError, ValueError):

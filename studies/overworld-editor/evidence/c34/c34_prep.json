@@ -1,0 +1,345 @@
+{
+ "t": "2026-12-04 13:42:15",
+ "blank": {
+  "folder": "FF9CustomMap-world",
+  "registered": true,
+  "id": 9013,
+  "name": "WORLD13",
+  "scripts": [
+   "es",
+   "fr",
+   "gr",
+   "it",
+   "jp",
+   "uk",
+   "us"
+  ],
+  "loaded": true,
+  "elsewhere": [],
+  "blocks": 0
+ },
+ "prefabs": {
+  "A": {
+   "name": "meadow-grove-isle",
+   "cell": [
+    12,
+    10
+   ],
+   "turn": 0,
+   "identity": "clean site: the full fingerprint (blank world, disc 9: no stock land near any site)",
+   "staged": "78196ce1e7e11c6b8aafc58efd0aa65cbb6f68a55eb2e5d31d80cf3e94a1ada7",
+   "catalog": "78196ce1e7e11c6b8aafc58efd0aa65cbb6f68a55eb2e5d31d80cf3e94a1ada7",
+   "blocks": [
+    [
+     11,
+     9
+    ],
+    [
+     11,
+     10
+    ],
+    [
+     11,
+     11
+    ],
+    [
+     12,
+     9
+    ],
+    [
+     12,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     13,
+     9
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ],
+   "argv": [
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-prefab",
+    "meadow-grove-isle",
+    "--cell",
+    "12,10",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c34_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+    "--target-disc",
+    "9",
+    "--report-json",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c34_lab\\A-accept.json"
+   ]
+  },
+  "B": {
+   "name": "crystal-reef",
+   "cell": [
+    17,
+    9
+   ],
+   "turn": 90,
+   "identity": "clean site: the catalog's land turned 90, the full fingerprint (blank world, disc 9: no stock land near any site)",
+   "staged": "8f2178827532300546d70ff88c0b85370c7af57617c88faaf74654ddde4e6e6c",
+   "catalog": "fd9e3b22d0300c16c9e4ba332cb7f40317b44d7de78e0f9aceb35cbdca92a014",
+   "blocks": [
+    [
+     17,
+     9
+    ],
+    [
+     17,
+     10
+    ],
+    [
+     18,
+     9
+    ],
+    [
+     18,
+     10
+    ]
+   ],
+   "argv": [
+    "--game",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+    "world-prefab",
+    "crystal-reef",
+    "--cell",
+    "17,9",
+    "--mod-folder",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c34_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+    "--turn",
+    "90",
+    "--target-disc",
+    "9",
+    "--report-json",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c34_lab\\B-accept.json"
+   ]
+  }
+ },
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c34_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+ "edits": [
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[17][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[18][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[18][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[18][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[18][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[18][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[17][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[18][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[18][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[18][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[18][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[18][9] Terrain.ff9mesh"
+ ],
+ "points": {
+  "arrive": [
+   800.37,
+   -672.29
+  ],
+  "A_hill": [
+   772.0,
+   -680.0
+  ],
+  "A_forest": [
+   820.0,
+   -684.0
+  ],
+  "A_high": [
+   816.0,
+   -688.0
+  ],
+  "A_low": [
+   752.0,
+   -688.0
+  ],
+  "A_mid": [
+   784.0,
+   -688.0
+  ],
+  "B_high": [
+   1161.6,
+   -688.0
+  ],
+  "B_low": [
+   1148.8,
+   -636.8
+  ],
+  "B_mid": [
+   1148.8,
+   -636.8
+  ]
+ },
+ "before": {
+  "arrive": {
+   "x": 800.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "A_hill": {
+   "x": 772.0,
+   "z": -680.0,
+   "y": 7.400000095367432,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "A_forest": {
+   "x": 820.0,
+   "z": -684.0,
+   "y": 5.7263111872215795,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "A_high": {
+   "x": 816.0,
+   "z": -688.0,
+   "y": 6.970032803714275,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "A_low": {
+   "x": 752.0,
+   "z": -688.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "A_mid": {
+   "x": 784.0,
+   "z": -688.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "B_high": {
+   "x": 1161.6,
+   "z": -688.0,
+   "y": 3.965625000000017,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "B_low": {
+   "x": 1148.8,
+   "z": -636.8,
+   "y": 1.5625,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "B_mid": {
+   "x": 1148.8,
+   "z": -636.8,
+   "y": 1.5625,
+   "part": "Terrain",
+   "modelled": true
+  }
+ },
+ "door": {
+  "id": 30951,
+  "deploy": "= \"auto\" -> 40 frames (warp-in delta 24px, CameraStabilizer 85)\n  + MessageFile 30951 MES_DWIX_30951  -> RELAUNCH to register the custom text block (DictionaryPatch is read once at launch, not on a menu reload)\n  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)\ndeployed TEST30951 -> field 30951 (reachable via the New-Game auto-warp)\nrevert: C:\\gd\\Dream-World-IX\\tools\\scroll_out\\revert_deploy_30951.py  (or revert_deploy.py for the latest)\n\n=== Reach it in-game: ~ -> debug menu -> Warp to field 30951 (or New Game, if the auto-warp targets 30951). ===\n"
+ },
+ "tolerance": 0.15
+}

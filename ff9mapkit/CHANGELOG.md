@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Prefabs on a blank world
+- **Add a prefab** now works on a blank world: a catalog landmass on its open sea, turned or not. From the command
+  line: `ff9mapkit world-prefab NAME --cell BX,BY --mod-folder F --target-disc 9`.
+- A prefab there is held to the same identity as on the game's own world. Every catalog prefab composes on a blank
+  world as its catalog land, fingerprint for fingerprint (measured for all eight), and a blank world has no stock
+  land near any site, so the check is the full fingerprint everywhere. Its clear window reads the blank world only,
+  and nothing is copied to disc 4.
+- **Save the draft as a prefab** works from a blank world's draft too. The new prefab is fingerprinted on the game's
+  own world as before, and places on either world.
+- A recipe's `[[prefab]]` row places into the blank world when the recipe is a blank world's.
+
+### Fixed — a blank world's recipe carried its coasts into the game's own world
+- A recipe made on a blank world replayed each **Carry a coast** step into the folder's Disc1, the game's own world,
+  instead of the blank world. That included the World tab's own: opening a recipe, and putting the later steps back
+  after you edit a placed one. It now carries into the blank world. A sink or coast-morph row in a blank world's recipe is refused (both act on the
+  game's own world).
+
 ### Added — More cards on a blank world
 - **Add forest**, **Add mountain**, **Add a hill** and **Carry a coast** now work on a blank world. The forest,
   mountain and hill go on an island you made there; Carry a coast puts a real coastal block onto its open sea.
