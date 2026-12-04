@@ -93,7 +93,14 @@ story flag, listed in `Data/Characters/BenchFlags.txt`, and applies it at field 
 when the Party menu or a shop opens. The proof (`bench/benchflags.py` via `bench/benchcheck_run.py on|off s172`):
 in room 30992 Grumbol (40, flag clear) is off the bench and Kestrel (no flag) on it; setting the flags puts Grumbol
 and the never-recruited Iviv (12) on it without leaving the room; all three survive stock 359's reset; clearing
-Grumbol's flag takes him off again (30/30). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
+Grumbol's flag takes him off again (30/30).
+**Save and reload at high ids is in-game proven** (`bench/savecheck.py`, two launches via `benchcheck_run.py on
+save-write|save-read`, 16/16 + 20/20). After a won battle (5 EXP each, AP on custom abilities up to 241) with Pell
+active and Grumbol, Kestrel and Iviv benched, the autosave holds all four ids with their presets 20/34/48/71. A fresh
+process Continues into it (a random nonce byte proves which save loaded), and the autosave written from memory on
+that load matches the saved one field for field: level, EXP, HP/MP, preset, bench flag, gear and every AP entry. The
+Party menu shows the same bench, and Pell fights with his saved HP/MP, his minted commands and all ten spells, and
+casts one. Characters ride the Memoria extra file (`SavedData_ww_Memoria_*.dat`, `40000_Common.players`). On the s171 engine the same run leaves Grumbol on the bench throughout and never shows Iviv (27/27, the control). Not covered in game: the shop path and a co-op guest.
 
 1. **Kit only, no DLL:** raise the character band to 12-63 and the preset band with it (20-71); extend
    minted commands past the 7 low ids into 100+ (keep 46, 35-40 first so existing builds stay

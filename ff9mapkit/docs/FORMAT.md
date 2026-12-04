@@ -1888,6 +1888,9 @@ abilities = [
   custom engine fixes it** (patch s171): the reset leaves custom characters where they were, or puts them where
   their `available_when` flag says (s172). (With Memoria's
   `[Hacks] AllCharactersAvailable` on, the Party menu lists everyone anyway, so the gap never shows there.)
+- **Saves keep a custom character only while its mod is installed.** Saving and reloading keeps everything
+  (level, EXP, HP/MP, gear, AP, bench place; checked in game for ids 12, 26, 40 and 63). But loading a save while
+  the mod that defines the character is missing drops that character, and the next save loses it for good.
 - **Never open the in-game rename screen for a custom id** — the engine reads ids ≥ 12 as "rename a canon
   character", so it would rename someone else. The name comes from `name`/`names`.
 - FF9 draws only the party **leader** walking in a field, so a custom member shows in the menu and battle.
