@@ -1780,6 +1780,31 @@ leaves that character (an `[[item]] equippable_by` that changes the borrow's gea
 | `equip_add` | extra items it may equip (names or ids), e.g. `["Excalibur", "Mythril Gloves"]`. |
 | `equip_remove` | items to take off the inherited list. |
 
+**Bench place** (optional — **needs the custom engine**, patch s172; stock Memoria ignores it). By default a
+recruited custom character stays on the bench for good. `available_when` hands that to a story flag instead: the
+character is on the bench exactly while the flag is set, recruited or not. Set the flag to bring the character
+in, including when the party is full (where `recruit`/`[party] add` fails silently); clear it to send the
+character away. A character in the active party is left alone: take it out with `[party] remove` as well.
+
+| key | meaning |
+|---|---|
+| `available_when` | a story flag: a `[[flag]]` name or a bit index (`8712`+ for your own flags, or a real stock story bit). The build writes `Data/Characters/BenchFlags.txt` (read at launch → relaunch). The engine applies it at field load, after the story's party resets, and when the Party menu or a shop opens. |
+
+```toml
+[[flag]]
+name  = "pell_in_guild"
+index = 8712
+
+[[playable]]
+id = 26
+name = "Pell"
+borrow = "freya"
+available_when = "pell_in_guild"   # set this flag from any script to put Pell on the bench
+```
+
+`recruit = true` sets no flag, so a recruited character with `available_when` leaves the bench the first time it
+leaves the active party unless a script sets its flag. The build warns when nothing in the mod does.
+
 **Custom battle model + animset** (optional — the look; a separate pillar, see [CUSTOM_MODELS.md](CUSTOM_MODELS.md))
 
 | key | meaning |
@@ -1860,7 +1885,8 @@ abilities = [
   the available roster with `SetPartyReserve` before a party change, using fixed masks that never include an
   id ≥ 12. An active custom member keeps its slot, but once swapped out it won't appear in later party menus
   until a field recruits it again. Fields the kit builds never do this; forks and stock fields do. **The
-  custom engine fixes it** (patch s171): the reset leaves custom characters where they were. (With Memoria's
+  custom engine fixes it** (patch s171): the reset leaves custom characters where they were, or puts them where
+  their `available_when` flag says (s172). (With Memoria's
   `[Hacks] AllCharactersAvailable` on, the Party menu lists everyone anyway, so the gap never shows there.)
 - **Never open the in-game rename screen for a custom id** — the engine reads ids ≥ 12 as "rename a canon
   character", so it would rename someone else. The name comes from `name`/`names`.

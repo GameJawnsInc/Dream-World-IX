@@ -466,6 +466,7 @@ for src_csv, live_csv, label in ((tl.initial_items_csv, live.initial_items_csv, 
                                  (tl.stats_csv, live.stats_csv, "Stats"),
                                  (tl.item_effects_csv, live.item_effects_csv, "ItemEffects"),
                                  (tl.item_equip_patch_txt, live.item_equip_patch_txt, "ItemEquipPatch"),
+                                 (tl.bench_flags_txt, live.bench_flags_txt, "BenchFlags"),
                                  (tl.actions_csv, live.actions_csv, "Actions"),
                                  (tl.status_data_csv, live.status_data_csv, "StatusData"),
                                  (tl.status_sets_csv, live.status_sets_csv, "StatusSets"),
@@ -670,7 +671,7 @@ for _label, _live, _had in csv_reverts:
         csv_revert_code += f'\n_p = Path({_live!r})\nif _p.exists(): _p.unlink()'
 # These CSVs are read ONCE at engine startup (static ctors: ff9weap/ff9armor/ff9item) or at New-Game init -- the
 # menu Reload re-reads only the field's .eb/.mes/scene/walkmesh, NOT item/stat data -> a change needs a RELAUNCH.
-_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "ItemEquipPatch", "InitialItems", "ShopItems", "Synthesis",
+_STARTUP_CSVS = {"Weapons", "Armors", "Items", "Stats", "ItemEffects", "ItemEquipPatch", "BenchFlags", "InitialItems", "ShopItems", "Synthesis",
                  "DefaultEquipment", "Actions", "StatusData", "StatusSets", "BaseStats", "Leveling", "AbilityGems",
                  "AbilityFeatures", "MagicSwordSets", "CharacterParameters", "BattleParameters", "CommandSets",
                  "Commands"}

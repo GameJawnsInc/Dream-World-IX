@@ -638,6 +638,17 @@ _FLAG_PAIR_KEYS = ("set_flag",)
 # the content sections whose items (and nested options/steps) carry flag fields.
 # (``chest``: its ``flag`` = the opened-bit + ``requires_flag``/``requires_flag_clear`` = the appearance gate.)
 _FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_entry", "chest", "mechanism")
+# ``[[playable]] available_when`` = the story flag that puts a custom character on the bench (engine patch s172).
+# Resolved in that section ALONE: in _FLAG_INDEX_KEYS every content section would accept the key, and lint would
+# stop catching a stray ``available_when`` on a chest or a cutscene.
+_PLAYABLE_FLAG_KEY = "available_when"
+
+
+def _playable_items(raw: dict) -> list:
+    """The ``[[playable]]`` tables (a single ``[playable]`` table counts as one)."""
+    val = raw.get("playable")
+    items = val if isinstance(val, list) else ([val] if isinstance(val, dict) else [])
+    return [it for it in items if isinstance(it, dict)]
 
 
 def _norm(s) -> str:
@@ -767,6 +778,8 @@ def collect_safe_flag_indices(raw: dict) -> set:
         elif isinstance(val, list):
             for it in val:
                 _walk(it)
+    for it in _playable_items(raw):
+        _take(it.get(_PLAYABLE_FLAG_KEY))
     return out
 
 
@@ -834,6 +847,9 @@ def resolve_project_flags(raw: dict, extra_names: dict | None = None) -> dict:
     su = raw.get("startup")                        # [startup] is a single table; its `flags` presets carry names
     if isinstance(su, dict):
         _resolve_flag_dicts(su.get("flags"), name_map)
+    for it in _playable_items(raw):
+        if _PLAYABLE_FLAG_KEY in it:
+            it[_PLAYABLE_FLAG_KEY] = resolve(it[_PLAYABLE_FLAG_KEY], name_map)
     return name_map
 
 

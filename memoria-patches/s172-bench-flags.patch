@@ -1,0 +1,145 @@
+diff --git a/Assembly-CSharp/Global/ff9play.cs b/Assembly-CSharp/Global/ff9play.cs
+index 3a9f72b..2f387fa 100644
+--- a/Assembly-CSharp/Global/ff9play.cs
++++ b/Assembly-CSharp/Global/ff9play.cs
+@@ -212,6 +212,95 @@ public static class ff9play
+         player.info.party = 0;
+     }
+ 
++    // [ff9mapkit s172] A custom character (CharacterId 12+, a `[[playable]]`) can name a story flag that decides
++    // whether it is on the bench: `Data/Characters/BenchFlags.txt`, one `<CharacterId> <gEventGlobal bit>` line each,
++    // read from every mod folder low->high (a higher folder's line wins). The engine has no other way to take a
++    // custom character off the bench (s171 keeps it through the story's resets) or to bench one while the party is
++    // full (`partyadd` then fails silently). A character with no line keeps the s171 behaviour.
++    public const String BenchFlagsFile = "BenchFlags.txt";
++    private static Dictionary<CharacterId, Int32> _benchFlags;
++
++    public static Dictionary<CharacterId, Int32> BenchFlags
++    {
++        get
++        {
++            if (_benchFlags == null)
++                _benchFlags = LoadBenchFlags();
++            return _benchFlags;
++        }
++    }
++
++    private static Dictionary<CharacterId, Int32> LoadBenchFlags()
++    {
++        Dictionary<CharacterId, Int32> rules = new Dictionary<CharacterId, Int32>();
++        try
++        {
++            String inputPath = DataResources.Characters.PureDirectory + BenchFlagsFile;
++            foreach (AssetManager.AssetFolder folder in AssetManager.FolderLowToHigh)
++            {
++                if (!folder.TryFindAssetInModOnDisc(inputPath, out String fullPath, AssetManagerUtil.GetStreamingAssetsPath() + "/"))
++                    continue;
++                foreach (String rawLine in File.ReadAllLines(fullPath))
++                {
++                    String line = rawLine.Trim();
++                    if (line.Length == 0 || line.StartsWith("#") || line.StartsWith("//"))
++                        continue;
++                    String[] parts = line.Split(new Char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
++                    if (parts.Length < 2 || !Int32.TryParse(parts[0], out Int32 id) || !Int32.TryParse(parts[1], out Int32 bit)
++                        || id <= (Int32)CharacterId.Beatrix || id >= (Int32)CharacterId.NONE || bit < 0 || bit >= 2048 * 8)
++                    {
++                        Log.Warning("[ff9mapkit s172] " + fullPath + ": skipped '" + line + "' (want '<CharacterId 12-254> <story flag 0-16383>')");
++                        continue;
++                    }
++                    rules[(CharacterId)id] = bit;
++                }
++            }
++        }
++        catch (Exception ex)
++        {
++            Log.Error(ex, "[ff9mapkit s172] reading " + BenchFlagsFile + " failed; no custom character follows a story flag");
++        }
++        if (rules.Count > 0)
++        {
++            List<String> pairs = new List<String>();
++            foreach (KeyValuePair<CharacterId, Int32> rule in rules)
++                pairs.Add((Int32)rule.Key + "->" + rule.Value);
++            Log.Message("[ff9mapkit s172] " + BenchFlagsFile + ": " + rules.Count + " custom character(s) follow a story flag onto the bench (" + String.Join(", ", pairs.ToArray()) + ")");
++        }
++        return rules;
++    }
++
++    /// <summary>[ff9mapkit s172] Put each custom character that has a `BenchFlags.txt` line on the bench exactly when its
++    /// story flag is set. A character in the active four is left alone: taking it out of the party is the script's
++    /// job (`RemoveParty`). Called at field load, after SetPartyReserve, and before the Party menu and a shop read the
++    /// bench, so a flag a script flips mid-field shows the next time either opens.</summary>
++    public static void FF9Play_SyncBenchFlags(String where)
++    {
++        Dictionary<CharacterId, Int32> rules = BenchFlags;
++        if (rules.Count == 0)
++            return;
++        FF9StateGlobal ff9 = FF9StateSystem.Common.FF9;
++        Byte[] flags = FF9StateSystem.EventState.gEventGlobal;
++        foreach (KeyValuePair<CharacterId, Int32> rule in rules)
++        {
++            PLAYER p = ff9.GetPlayer(rule.Key);
++            if (p == null)
++                continue;
++            Boolean active = false;
++            for (Int32 i = 0; i < 4; ++i)
++                if (ff9.party.member[i] == p)
++                    active = true;
++            if (active)
++                continue;
++            Byte want = (Byte)((flags[rule.Value >> 3] & (1 << (rule.Value & 7))) != 0 ? 1 : 0);
++            if (p.info.party == want)
++                continue;
++            p.info.party = want;
++            Log.Message("[ff9mapkit s172] " + where + ": character " + (Int32)rule.Key + (want != 0 ? " joined" : " left")
++                + " the bench (story flag " + rule.Value + (want != 0 ? " set)" : " clear)"));
++        }
++    }
++
+     public static void FF9Play_Build(PLAYER play, Int32 lv, Boolean init, Boolean lvup)
+     {
+         if (!lvup && play.level != lv)
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+index 077a3e2..59f2f80 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.cs
+@@ -627,6 +627,8 @@ public partial class EventEngine : PersistenSingleton<EventEngine>
+         this._context.twist_d = 0;
+         ETb.gMesCount = this.gAnimCount = 10;
+         this._noEvents = false;
++        if (this.gMode == 1 || this.gMode == 3)
++            ff9play.FF9Play_SyncBenchFlags("field load"); // [ff9mapkit s172] a custom character's bench place follows its story flag
+         this.InitEncount();
+         NewThread(0, 0);
+         this._context.activeObj.obj.state = stateInit;
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+index 235dd6a..5be1a98 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.DoEventCode.cs
+@@ -2378,6 +2378,7 @@ public partial class EventEngine
+                 List<CharacterId> selectList = new List<CharacterId>();
+                 sPartyInfo.party_ct = this.getv1(); // arg1: minimal party size (if characters occupy slots beyond it, they are locked)
+                 sPartyInfo.exact_party_ct = -1;
++                ff9play.FF9Play_SyncBenchFlags("Party menu"); // [ff9mapkit s172] a flag flipped since field load shows here
+                 foreach (PLAYER p in FF9StateSystem.Common.FF9.PlayerList)
+                     if (p.info.party != 0)
+                         selectList.Add(p.info.slot_no);
+@@ -2823,6 +2824,7 @@ public partial class EventEngine
+                 if (keptCustom > 0)
+                     Log.Message("[ff9mapkit s171] SetPartyReserve 0x" + reserveList.ToString("X")
+                         + " kept " + keptCustom + " custom member(s) on the bench");
++                ff9play.FF9Play_SyncBenchFlags("SetPartyReserve"); // [ff9mapkit s172] one with a story flag follows the flag instead
+                 return 0;
+             }
+             case EBin.event_code_binary.PARTYDELETE: // 0xDD, "RemoveParty", "Remove a character from the player's team"
+diff --git a/Assembly-CSharp/Global/ShopUI.cs b/Assembly-CSharp/Global/ShopUI.cs
+index 874b406..da4868c 100644
+--- a/Assembly-CSharp/Global/ShopUI.cs
++++ b/Assembly-CSharp/Global/ShopUI.cs
+@@ -1138,6 +1138,7 @@ public class ShopUI : UIScene
+ 
+     private void UpdatePartyInfo()
+     {
++        ff9play.FF9Play_SyncBenchFlags("shop"); // [ff9mapkit s172] a flag flipped since field load shows here too
+         foreach (PLAYER player in FF9StateSystem.Common.FF9.PlayerList)
+             if (player.info.party != 0)
+                 this.availableCharaList.Add(player.info.slot_no);

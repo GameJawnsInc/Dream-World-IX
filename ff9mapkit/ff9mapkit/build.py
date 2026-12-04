@@ -11684,6 +11684,40 @@ def _emit_item_equip_patch(projects, layout, *, base_equip=None) -> list:
     return ["[[playable]] equipment -> Data/Items/ItemEquipPatch.txt (read at LAUNCH -> RELAUNCH to apply)"]
 
 
+def _emit_bench_flags(projects, layout) -> list:
+    """Emit the mod-GLOBAL ``Data/Characters/BenchFlags.txt``: one ``<CharacterId> <story flag>`` line per custom
+    ``[[playable]]`` character with an ``available_when``. The custom engine (patch s172) puts that character on the
+    bench exactly when the flag is set -- at field load, after the story's party resets, and when the Party menu or
+    a shop opens. Stock Memoria ignores the file, so the warning says the feature needs the custom engine."""
+    from .content import benchflags as _bf
+    play_blocks = [b for p in projects for b in
+                   (p.raw.get("playable") if isinstance(p.raw.get("playable"), list)
+                    else ([p.raw["playable"]] if p.raw.get("playable") else []))]
+    if not play_blocks:
+        return []
+    try:
+        specs = _playable.parse_all(play_blocks)
+    except _playable.PlayableError:
+        return []                                          # validate() reports a bad [[playable]]
+    text = _bf.build_file(specs)
+    if not text:
+        return []
+    path = layout.bench_flags_txt
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    warns = ["[[playable]] available_when -> Data/Characters/BenchFlags.txt: needs the custom engine (patch s172; "
+             "stock Memoria ignores it), read at LAUNCH -> RELAUNCH to apply"]
+    # `recruit = true` puts the character in the active party but sets no flag: with the flag clear, the character
+    # leaves the bench the first time it leaves the party. Say so unless something in the mod sets the flag.
+    for s in specs:
+        bit = s.get("available_when")
+        if s.get("recruit") and bit is not None and not any(_bf.sets_flag(p.raw, bit) for p in projects):
+            warns.append(f"[[playable]] {s['name']} (id {s['id']}): recruit = true does not set its available_when "
+                         f"flag {bit}, and nothing in this build does -- set it from a script ([startup] flags, a "
+                         f"set_flag), or {s['name']} leaves the bench the first time it leaves the active party")
+    return warns
+
+
 def _emit_ability_features(projects, layout) -> list:
     """Emit the mod-GLOBAL ``AbilityFeatures.txt`` from every project's ``[[ability_feature]]`` blocks (the
     no-DLL ability-effect DSL). Always-on global data, aggregated across ALL fields; a PARTIAL file (only the
@@ -12533,6 +12567,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     start_warnings += _emit_character_data(projects, layout)
     start_warnings += _emit_portraits(projects, layout)
     start_warnings += _emit_item_equip_patch(projects, layout)
+    start_warnings += _emit_bench_flags(projects, layout)
     start_warnings += _emit_ability_features(projects, layout)
     start_warnings += _emit_scripts(projects, layout, mod_name)
     start_warnings += bp_warnings
