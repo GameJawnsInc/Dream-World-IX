@@ -4,6 +4,9 @@ A working method for painting a new FF9 field background in Photoshop so that it
 ones. It covers the order of work, the file setup, and the numbers to hit. The numbers are measured
 from the 671 real rooms in your install.
 
+A visual companion, `visual.html` in this folder, shows the same material as figures: the value
+ranges, the perspective lines, the pixel rule, the stages and the layer depths. It holds no game art.
+
 **Status: written, not yet used.** Nobody has painted a room with this. The tools are tested offline
 (section 9); the method is not. Expect to correct it after the first room.
 
