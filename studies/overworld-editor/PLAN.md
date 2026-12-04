@@ -169,6 +169,14 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C34, PREFABS ON A BLANK WORLD (2026-12-04)** -> [`C34.md`](C34.md). Add a prefab and Save as prefab on 9013.
+  - Measured first: every catalog prefab composed into Disc9 is its catalog land, fingerprint for fingerprint.
+    `prefab.place(target_disc=9)`: the window on that disc only, every site clean (full fingerprint), the turned
+    writer into the blank world, no disc-4 copy; `world-prefab --target-disc`; the recipe's `[[prefab]]` row too.
+  - FIXED (C33's): the recipe's `[[transplant]]` runner dropped the target disc, so a blank world's recipe (Open, an
+    edit's put-back) carried Carry a coast into Disc1; `[[sink]]` and `[[morph]]` now refuse a target disc.
+  - In game: through the door onto meadow-grove-isle, then its hill, canopy and plain, and crystal-reef TURNED 90 on
+    the blank sea: every height within 0.004. The promote's revert put the install back (103 files).
 - **C33, MORE CARDS ON A BLANK WORLD (2026-12-04)** -> [`C33.md`](C33.md). Mountain, forest, hill and Carry a coast
   on world 9013.
   - `BLANK_ARGS` on the four cards (`--target-disc 9`; the carry `--all-sea-target` too): one call into the blank

@@ -1364,6 +1364,45 @@ def _snap_world_blank(ctx: _Ctx, win) -> None:
         mt._check()
         frame(*MOUNTAIN_SPOTS["pass"], 150.0)
         _grab(ctx, "world-3d-blank-mountain", win)
+        # Rung C34: a PREFAB on the blank world's open sea (``-prefab``): an invented island fan for its land (the
+        # surface never reads the install), passing with the blank world's identity words (world-prefab --target-disc 9)
+        import math as _m
+        mt.close_tool()
+        _sh.rmtree(drafts, ignore_errors=True)
+        V.load_scene = lambda site, **_k: _synthetic_sea_scene()
+        cx, cz = 32.0, -32.0
+        ring = [(cx + 52 * _m.cos(a), cz + 44 * _m.sin(a)) for a in np.linspace(0, 2 * _m.pi, 33)[:-1]]
+        fan = np.array([[(cx, 3.2, cz), (ring[k][0], 3.2, ring[k][1]),
+                         (ring[(k + 1) % 32][0], 3.2, ring[(k + 1) % 32][1])] for k in range(32)])
+
+        class Prefab:
+            def start(self, argv, cwd, done):
+                cell = [int(v) for v in argv[argv.index("--cell") + 1].split(",")]
+                v = {"ok": True, "dry_run": "--dry-run" in argv, "refused": None, "written": None, "disc": 9,
+                     "identity": "clean site: the full fingerprint (blank world, disc 9: no stock land near any site)",
+                     "blocks": [[cell[0] + dx, cell[1] + dy] for dx in (-1, 0, 1) for dy in (-1, 0, 1)],
+                     "center": [64.0 * cell[0] + 32.0, -(64.0 * cell[1] + 32.0)]}
+                Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._prefab_runner = Prefab()
+        doc._prefab_seams = {"ghost_fn": lambda p: fan, "ocean_fn": lambda: set(), "stack_fn": lambda: [],
+                             "soup_fn": lambda folder: empty, "sync": True}
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        pt = doc.open_prefab(sync=True)
+        pt._occupied_in = lambda blocks, stack: {}
+        pt.prefab_box.setCurrentIndex(pt.prefab_box.findData("desert-peak-isle"))
+        pt.place(1248.0, -1184.0, 0.0)
+        pt._timer.stop()
+        pt._check()
+        frame(1248.0, -1184.0, 360.0)
+        _grab(ctx, "world-3d-blank-prefab", win)
     finally:
         V.load_scene = orig
 

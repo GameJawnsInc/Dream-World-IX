@@ -6348,7 +6348,7 @@ def _cmd_world_prefab(args: argparse.Namespace) -> int:
             print("give --mod-folder (or --fingerprint / --recipe-out alone)", file=sys.stderr)
             return 2 if not args.recipe_out else 0
         rep = PF.place(args.name, cell, args.mod_folder, game=args.game, dry_run=args.dry_run,
-                       skip_mirror=args.skip_mirror, turn=args.turn)
+                       skip_mirror=args.skip_mirror, turn=args.turn, target_disc=args.target_disc)
     except (PF.PrefabRefused, ValueError) as e:
         refused = isinstance(e, PF.PrefabRefused)
         print(f"REFUSED: {e}" if refused else f"world-prefab: {e}", file=sys.stderr)
@@ -12082,6 +12082,10 @@ def build_parser() -> argparse.ArgumentParser:
     wpf.add_argument("--recipe-out", metavar="PATH",
                      help="also write the placed rows as a world-fuse recipe TOML")
     wpf.add_argument("--skip-mirror", action="store_true", help="don't auto-mirror the written overrides to Disc4")
+    wpf.add_argument("--target-disc", type=int, default=None,
+                     help="place it in THIS disc's namespace: 9 = a blank world (world-blank). Its open sea is the "
+                          "whole map, its clear window reads that disc only, the identity is the catalog's full "
+                          "fingerprint, and nothing is mirrored to disc 4")
     wpf.add_argument("--save", action="store_true",
                      help="SAVE AS PREFAB: freeze --from's rows (a base island or carried coast, then its relief) as a "
                           "new catalog prefab NAME in your own catalog: composed with the prefab frame, fingerprinted at "
