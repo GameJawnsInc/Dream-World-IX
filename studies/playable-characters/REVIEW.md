@@ -101,8 +101,20 @@ with no field load and no Party menu between flip and shop: Grumbol off, then on
 logs all four changes as `shop:`, the only site that ran. The reader (`bench/shop_cells.py`) uses normalised
 correlation, because the shop dims the avatar of anyone who cannot equip the highlighted item: own art 0.993+, any
 other 0.30 or less, calibrated on a first run and judged on a second. No s171 control here: that engine has no flags,
-so the same reader seeing Grumbol absent, present and absent in one run is the control. Not covered in game: a co-op
-guest.
+so the same reader seeing Grumbol absent, present and absent in one run is the control.
+**A co-op guest is in-game proven too** (`bench/benchcoop_duo.py` via `tools/harness/duo.py ... --root-ini
+Hacks.AllCharactersAvailable=0`, two real games paired on 30994, 20/20). From the engine source first: the story mirror
+copies the host's whole `gEventGlobal` onto the guest at each field load (bar the co-op cells 2032-2041), so the guest's
+OWN s172 reads the host's flags; the guest menu (s168) seats only the host's active four and fingerprints every
+character's `info.party` at the seat and at the restore. In game: the host sets Grumbol's flag and the guest's s172
+puts him on the guest's bench on the same field load as the host's (the mirror applies before the sync); the guest's
+menu seats the host's Zidane and Pell (custom, preset 34, his own portrait; shot read) and its Cancel restores with
+fp_after == fp_before; with the flag cleared, the host's warp force-closes the guest's seated Equip (closes.leave +1,
+fp equal) and the guest's `restored at the door` line comes before its s172 `left` line, so s172 never wrote the guest's
+bench while the host's party was seated; no alarm line, no exception in either game. The first run's one red was the
+scenario's (its log mark came after the pairing's own reloads, where the baseline change lands); fixed and rerun.
+Not covered: the other forced closes (to the world map, into a battle, to the title, the session's end), which the
+`leave` close stands for here.
 **Save and reload at high ids is in-game proven** (`bench/savecheck.py`, two launches via `benchcheck_run.py on
 save-write|save-read`, 16/16 + 20/20). After a won battle (5 EXP each, AP on custom abilities up to 241) with Pell
 active and Grumbol, Kestrel and Iviv benched, the autosave holds all four ids with their presets 20/34/48/71. A fresh
