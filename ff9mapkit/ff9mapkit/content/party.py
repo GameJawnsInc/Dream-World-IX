@@ -67,6 +67,39 @@ def resolve_member(name, extra=None) -> int:
     return NAME_TO_INDEX[key]
 
 
+# THE RENAME SCREEN (Menu 1). Its number packs two things (NameSettingUI.InitID): below 12 = a canon character's
+# FIRST naming (the field starts from the default name); 12 and up = rename character `n - 12`, starting from its
+# current name. Stock's renamer (Daguerreo, field 2800) sends `Wait(5); Menu(1, 12 + id); Wait(10)` for the eight
+# mains, so 12 + a custom id (24-75, which no stock script sends) names that custom character exactly. A raw custom
+# id would rename someone else: 12-23 a canon character, 24+ another custom one.
+RENAME_MENU_ID = 1
+RENAME_FROM_CURRENT = 12
+
+
+def resolve_rename(token) -> int:
+    """The CharacterId (NOT the party opcode's old index: Beatrix is 11 here) a choice row's ``rename`` names: a
+    canon name (aliases dagger, salamander) or an id 0-11, or a custom 12-63 by id. Raises ``ValueError``."""
+    from ..battle.characterdelta import CHARACTER_IDS
+    if isinstance(token, bool) or not isinstance(token, (int, str)):
+        raise ValueError(f"rename must be a character name or an id, not {token!r}")
+    if isinstance(token, int) or token.strip().isdigit():
+        cid = int(token)
+        if 0 <= cid <= 11 or CUSTOM_MIN <= cid <= CUSTOM_MAX:
+            return cid
+        raise ValueError(f"rename id {cid} out of range (0-11, or a custom {CUSTOM_MIN}-{CUSTOM_MAX})")
+    key = ALIASES.get(token.strip().lower(), token.strip().lower())
+    if key not in CHARACTER_IDS:
+        raise ValueError(f"rename: unknown character {token!r} -- a canon name "
+                         f"({', '.join(n.title() for n in CHARACTER_IDS)}) or a custom id {CUSTOM_MIN}-{CUSTOM_MAX}")
+    return CHARACTER_IDS[key]
+
+
+def rename_body(char_id: int) -> bytes:
+    """Open the rename screen for ``char_id``, starting from its current name: stock Daguerreo's exact sequence,
+    ``Wait(5); Menu(1, 12 + id); Wait(10)``. Byte-identical to stock for a canon character."""
+    return opcodes.wait(5) + opcodes.menu(RENAME_MENU_ID, RENAME_FROM_CURRENT + int(char_id)) + opcodes.wait(10)
+
+
 def add_member(char_id: int) -> bytes:
     """``partyadd(char_id)`` -> ``05 C5 93 7D <id:i16> 6D 2C 7F`` -- the in-game-proven JOIN form (push the
     MAP scratch result var, push the CharacterOldIndex const, apply B_PARTYADD, assign the result, end)."""

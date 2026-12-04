@@ -99,9 +99,11 @@ recruit` for a custom one — read memory `[[project-ff9-pc-party-system]]`. `im
 
 ## Known caveats
 
-- NEVER open the in-game rename screen for a custom id — `NameSettingUI`'s hardcoded `<12` reseed makes
-  ids 12-23 rename canon 0-11 (id 12 overwrites Zidane) and 24+ rename another custom id. The name comes
-  from the DictionaryPatch.
+- Rename a custom character ONLY through a choice row's `rename = <id>` (zero DLL): it sends stock Daguerreo's
+  `Menu(1, 12 + id)`. A raw `Menu(1, id)` is read as "rename `id - 12`" (12-23 = a canon character). The screen's
+  art and profile are per id and absent past 11, so the build writes `name<id>` + `CharacterProfile<id>` for every
+  custom character (`profile`, `rename_art`; default = the portrait fading into a light panel). Harness-checked:
+  `studies/playable-characters/bench/renamecheck.py`.
 - On STOCK Memoria, stock fields drop a custom character from the BENCH: `SetPartyReserve` (0xB4) clears
   `party` on every PLAYER and re-adds only the mask's bits, and every stock mask is a constant below 0x1000.
   An active member keeps its slot; once swapped out it is gone until re-recruited. The custom engine's s171

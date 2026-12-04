@@ -1805,6 +1805,16 @@ available_when = "pell_in_guild"   # set this flag from any script to put Pell o
 `recruit = true` sets no flag, so a recruited character with `available_when` leaves the bench the first time it
 leaves the active party unless a script sets its flag. The build warns when nothing in the mod does.
 
+**Rename screen** (optional — zero-DLL). A `[[choice]]` row with `rename = <id>` opens the stock rename screen for a
+custom character. The screen looks up its background art and profile text by id, and the game has none past 11, so
+the build writes both for every custom character: a background (`FF9_Data/EmbeddedAsset/UI/Sprites/name<id>`) and a
+`CharacterProfile<id>` line in Memoria's `StreamingAssets/Data/Text/LocalizationPatch.txt` (read at launch → relaunch).
+
+| key | meaning |
+|---|---|
+| `profile` | the screen's top-right lines, e.g. `"Race: Marsh Folk\nGender: Male\nAge: 31\nDominant Hand: Left"` (the canon screens use those four). Every language shows the same text. Omit it for none. |
+| `rename_art` | a background image, shown at 1048×720 (other sizes are stretched). Keep its right ~40% light: the name field and buttons are dark. Default: the `portrait` on the left, fading into a light panel; without a portrait, the light panel alone. |
+
 **Custom battle model + animset** (optional — the look; a separate pillar, see [CUSTOM_MODELS.md](CUSTOM_MODELS.md))
 
 | key | meaning |
@@ -1891,8 +1901,9 @@ abilities = [
 - **Saves keep a custom character only while its mod is installed.** Saving and reloading keeps everything
   (level, EXP, HP/MP, gear, AP, bench place; checked in game for ids 12, 26, 40 and 63). But loading a save while
   the mod that defines the character is missing drops that character, and the next save loses it for good.
-- **Never open the in-game rename screen for a custom id** — the engine reads ids ≥ 12 as "rename a canon
-  character", so it would rename someone else. The name comes from `name`/`names`.
+- **Open the rename screen through a `rename` choice row, never with a raw custom id.** The row sends `12 + id`.
+  The screen reads a number under 12 as a canon character's first naming and 12 and up as "rename `n - 12`", so a
+  raw custom id renames someone else (12-23 a canon character). Until renamed, the name comes from `name`/`names`.
 - FF9 draws only the party **leader** walking in a field, so a custom member shows in the menu and battle.
 
 ---
@@ -2409,6 +2420,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].reply` | optional line shown after the player picks it. |
 | `options[].give_item` / `remove_item` / `gil` / `set_flag` | optional actions, same as `[[event]]` — `give_item`/`remove_item = ["Potion", 1]` (id or name; a trade row gives one item and takes another), `gil` negative charges, `set_flag` raises a story flag. |
 | `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
+| `options[].rename` | *(optional)* a character — a canon name (`"vivi"`, `"dagger"`…) or an id, custom `12`–`63` included — whose **rename screen** this row opens, starting from the current name, then returns here. Stock's own renamer sequence (Daguerreo's `Wait(5); Menu(1, 12 + id); Wait(10)`); a custom character's screen shows its `[[playable]]` `profile` and `rename_art`. |
 | `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to** — the World-Hub journey destination the choice launches. |
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |

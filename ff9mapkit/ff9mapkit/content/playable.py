@@ -26,9 +26,10 @@ working, fightable, save-persistent party member -- then applies the author's ov
     stats  = { strength = 24, magic = 30 }   # optional BaseStats overrides (same keys as [[character]])
     params = { equip_set = "vivi" }          # optional CharacterParameters overrides (same keys as [[character_param]])
 
-Caveats carried by the recon (do NOT open the in-game name-entry screen for the custom char -- its name comes
-from the DictionaryPatch; and FF9 renders only the party LEADER in fields, so the 13th shows in the menu/battle,
-not as a walking field follower). See ``project-ff9-13th-character`` and ``project-ff9-pc-party-system``.
+Caveats carried by the recon (open the rename screen only through a choice row's ``rename``, which sends stock's
+``Menu(1, 12 + id)`` -- a raw custom id renames someone else -- and ``profile``/``rename_art`` dress that screen;
+and FF9 renders only the party LEADER in fields, so the 13th shows in the menu/battle, not as a walking field
+follower). See ``project-ff9-13th-character`` and ``project-ff9-pc-party-system``.
 """
 from __future__ import annotations
 
@@ -158,6 +159,14 @@ def parse_playable(entry, *, n: int = 0) -> dict:
     if not isinstance(recruit, bool):
         raise PlayableError(f"[[playable]] id {nid}: 'recruit' must be true/false")
     available_when = _parse_available_when(entry.get("available_when"), nid)
+    # the RENAME SCREEN (content/renamescreen.py): its profile text and background art, both optional
+    profile = entry.get("profile")
+    if profile is not None and not isinstance(profile, str):
+        raise PlayableError(f"[[playable]] id {nid}: 'profile' must be text (the rename screen's top-right lines, "
+                            f"e.g. \"Race: Human\\nAge: 20\")")
+    rename_art = entry.get("rename_art")
+    if rename_art is not None and not (isinstance(rename_art, str) and rename_art.strip()):
+        raise PlayableError(f"[[playable]] id {nid}: 'rename_art' must be a path to an image")
     # EQUIPMENT (content/itemequip.py): stock Items.csv has no column for a custom id, so without an ItemEquipPatch
     # line the character can equip nothing beyond its starting gear. Default: equip what the borrow can.
     equip_like = entry.get("equip_like", True)
@@ -326,6 +335,7 @@ def parse_playable(entry, *, n: int = 0) -> dict:
         params["menu_type"] = ability_preset_id            # point CharacterParameters col-4 at the custom preset
     return {"id": nid, "name": name, "names": names, "borrow_id": borrow_id,
             "stats": dict(stats), "params": params, "recruit": recruit, "available_when": available_when,
+            "profile": profile, "rename_art": rename_art,
             "portrait": portrait, "avatar": avatar,
             "equip_like": equip_like_id, "equip_add": equip_lists["equip_add"],
             "equip_remove": equip_lists["equip_remove"],

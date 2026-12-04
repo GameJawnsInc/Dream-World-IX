@@ -646,6 +646,16 @@ def test_item_equip_patch_ships_with_the_item_deltas():
     assert startup and any(isinstance(e, ast.Constant) and e.value == "ItemEquipPatch" for e in startup[0].elts)
 
 
+def test_rename_screen_files_ship_and_revert():
+    """``[[playable]]`` rename screen: the profile lines ride LocalizationPatch.txt (a launch-time file in the
+    reversible copy list) and each background ``name<id>`` is copied with its own backup, joining csv_reverts."""
+    assert '(tl.localization_patch_txt, live.localization_patch_txt, "LocalizationPatch")' in _SRC
+    startup = _assignments("_STARTUP_CSVS")
+    assert startup and any(isinstance(e, ast.Constant) and e.value == "LocalizationPatch" for e in startup[0].elts)
+    assert "_rn_dir = tl.rename_screen_dir" in _SRC
+    assert "csv_reverts.append((_f.name, str(_live_f), _had))" in _SRC
+
+
 def test_bench_flags_ship_with_the_item_deltas():
     """``[[playable]] available_when`` rides Data/Characters/BenchFlags.txt (custom engine patch s172): reversible
     copy, and a launch-time file (relaunch to apply)."""

@@ -6,6 +6,7 @@
     py studies/playable-characters/bench/benchcheck_run.py off s172     # ... on the s171 engine just before it
     py studies/playable-characters/bench/benchcheck_run.py on save-write   # savecheck.py: save ...
     py studies/playable-characters/bench/benchcheck_run.py on save-read    # ... then Continue in a fresh process
+    py studies/playable-characters/bench/benchcheck_run.py on rename       # renamecheck.py: the rename screen
 
 The owner's install runs with [Hacks] AllCharactersAvailable = 1, under which the Party menu lists every character
 whatever its bench flag -- so the menu cannot show what s171 or s172 changes. An instance root (tools/harness/instance.py)
@@ -32,7 +33,8 @@ from harness.instance import Instance                              # noqa: E402
 ROOT = Path(r"C:\gd\ff9-inst\host")
 # the check -> (its scenario module, its BENCH_PHASE)
 SCENARIOS = {"s171": ("benchcheck", ""), "s172": ("benchflags", ""),
-             "save-write": ("savecheck", "write"), "save-read": ("savecheck", "read")}
+             "save-write": ("savecheck", "write"), "save-read": ("savecheck", "read"),
+             "rename": ("renamecheck", "")}
 
 
 def main() -> int:
@@ -41,7 +43,7 @@ def main() -> int:
     variant = (sys.argv[1] if len(sys.argv) > 1 else "on").strip()
     patch = (sys.argv[2] if len(sys.argv) > 2 else "s171").strip()
     if variant not in ("on", "off") or patch not in SCENARIOS:
-        print("usage: benchcheck_run.py on|off [s171|s172|save-write|save-read]", file=sys.stderr)
+        print("usage: benchcheck_run.py on|off [s171|s172|save-write|save-read|rename]", file=sys.stderr)
         return 2
     refusals, notes = bench_blockers()
     for n in notes:

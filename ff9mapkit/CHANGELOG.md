@@ -66,6 +66,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   mod sets its flag, since it would leave the bench the first time it left the party. Stock Memoria ignores the
   file. Proved by the harness against the s171 engine
   (`studies/playable-characters/bench/benchflags.py`).
+- Custom characters can be renamed, on stock Memoria too. A `[[choice]]` row's new `rename` key opens the game's
+  rename screen, using the same script bytes as the game's own renamer in Daguerreo. Before this the kit had no way to
+  open it, and the screen was black for a custom character, with its name field barely visible and a raw text key
+  where the profile goes. Every custom character now gets a background (new `rename_art`, or by default its
+  `portrait` fading into a light panel) and a profile (new `profile`), and `deploy_field` ships and reverts both.
+- Saving and reloading keeps custom characters intact at ids 12, 26, 40 and 63, checked in the game across two
+  launches (`studies/playable-characters/bench/savecheck.py`).
 
 ### Added — Change with the story: ground that changes when the story does, from the World tab
 - A new card in the World tab's **Edit the map** menu stamps a raise, lower or level, like **Reshape the ground**.
