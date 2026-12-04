@@ -32,7 +32,8 @@ import math
 SPACING = 2.5                      # ring vertex spacing along the coast (u): the blob mints run 1.6 to 3.9
 MIN_POINTS, MAX_POINTS = 3, 48     # corners in one sketch
 MIN_PERIMETER = 60.0               # under this no ground is left inside the wall (a blob of radius 12 runs ~75)
-MAX_SPAN = 400.0                   # a sketch wider than this is a continent: mint it in pieces
+MAX_SPAN = 900.0                   # wider is past what was proven in game (C35: an 880u C): mint it in pieces
+ORDER_SPAN = 400.0                 # the cap before C35: a coast at or under it mints its old bytes (island._delaunay)
 #: (wavelength u, amplitude u) of the gentle undulation: the blob's f = 2, 3, 5 harmonics at radius 24
 UNDULATION = ((75.0, 0.95), (50.0, 0.63), (30.0, 0.38))
 #: ...and of the 8u-scale ripple: ``multi_blob_outline``'s f = 9, 13, 17 at radius 26
@@ -405,6 +406,12 @@ def narrows(ring, *, width: float = 6.0) -> list:
     return out
 
 
+def span(ring) -> float:
+    """The ring's width or depth, whichever is greater (world units)."""
+    xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+    return max(max(xs) - min(xs), max(zs) - min(zs))
+
+
 def check(ring) -> dict:
     """The cheap laws for a dressed ring: ``{"ok", "why", "where", "shape"}``. The shape entry is the gate's own
     measurement (``mesh.outline_shape_stats``)."""
@@ -413,8 +420,7 @@ def check(ring) -> dict:
 
     def refuse(why, where=(), shape=None):
         return {"ok": False, "why": why, "where": [tuple(w) for w in where][:24], "shape": shape}
-    xs, zs = [p[0] for p in ring], [p[1] for p in ring]
-    if max(max(xs) - min(xs), max(zs) - min(zs)) > MAX_SPAN:
+    if span(ring) > MAX_SPAN:
         return refuse(f"it spans more than {MAX_SPAN:g}u: mint a landmass that size as several islands")
     cross = _crossings(ring)
     if cross:

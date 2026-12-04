@@ -80,8 +80,12 @@ BEACH_PINS = {"grass": (7, 17), "desert": (20, 5)}
 
 # --------------------------------------------------------------------------- geometry helpers
 
-def _delaunay(pts):
-    """Bowyer-Watson in the XZ plane over ``[(x, z), ...]``; returns index triples."""
+def _delaunay(pts, keep_order: bool = True):
+    """Bowyer-Watson in the XZ plane over ``[(x, z), ...]``; returns index triples.
+
+    ``keep_order`` (the default) returns them in the order the original scan did, which every mint before C35 was
+    built on; off, the same triangles come back sorted and the per-point scan that kept the order is skipped -- only
+    a drawn coast past the pre-C35 cap asks for that (``sketch.ORDER_SPAN``): no recipe from before could hold one."""
     minx = min(p[0] for p in pts)
     maxx = max(p[0] for p in pts)
     minz = min(p[1] for p in pts)
@@ -103,18 +107,118 @@ def _delaunay(pts):
         o = (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
         return det > 0 if o > 0 else det < 0
 
+    # THE SAME TRIANGULATION, FAST (editor rung C35). The scan above every triangle per point was 93% of a large
+    # drawn island's mint (a 600u C: 278 of 299 s, 282M incirc calls; quadratic in the island's area). The set of
+    # BAD triangles is now found from candidates -- a grid of each triangle's circumcircle box, padded, plus the
+    # triangles too big to grid (the super triangle's, slivers, a circle over 16 cells), always tested -- with the
+    # same ``incirc``: a
+    # triangle a point is inside the circumcircle of is in the cells that circle's box covers, so the set is the old
+    # one exactly. Its ORDER is the old one too: the bad list is still the scan of ``tris`` in the set's own order,
+    # now a C-level membership filter instead of a Python call per triangle, and every set operation runs as before
+    # -- so the triangles come back in the same order, and every mint's bytes are unchanged (fenced against the old
+    # scan in test_world_delaunay.py, order included).
+    # THE BIG SET, AS COLUMNS: the triangles on the super triangle (one per hull edge: the whole coast ring) were 95%
+    # of what was left, every one tested for every point; and while the lattice fills column by column, the long thin
+    # triangles at its front spanned dozens of cells each. Both are tested at once with numpy: the same float64
+    # operations in the same order as ``incirc``, so the same verdicts. Without numpy, the loop.
+    # Past the pre-C35 cap (``keep_order=False``) the order is not kept: no scan, and the triangles come back sorted.
+    span = max(maxx - minx, maxz - minz, 1.0)
+    cell = max(8.0, span / 128.0)
+    big_cells = 16                                       # a box over more cells than this joins the big set
+    grid, big, where = {}, {}, {}
+    try:
+        import numpy as np
+    except ImportError:                                  # numpy is optional for the kit
+        np = None
+    cols = np.zeros((6, 64)) if np is not None else None  # ax az bx bz cx cz of each big triangle, one column a slot
+    alive = np.zeros(64, dtype=bool) if np is not None else None
+    slot_tri, free = [None] * 64, list(range(63, -1, -1))
+
+    def big_add(t):
+        nonlocal cols, alive
+        if cols is None:
+            big[t] = None
+            return
+        if not free:
+            m = len(slot_tri)
+            cols = np.concatenate([cols, np.zeros((6, m))], axis=1)
+            alive = np.concatenate([alive, np.zeros(m, dtype=bool)])
+            slot_tri.extend([None] * m)
+            free.extend(range(2 * m - 1, m - 1, -1))
+        k = free.pop()
+        (ax, az), (bx, bz), (cx, cz) = P_[t[0]], P_[t[1]], P_[t[2]]
+        cols[:, k] = (ax, az, bx, bz, cx, cz)
+        alive[k] = True
+        slot_tri[k] = t
+        big[t] = k
+
+    def big_drop(t):
+        k = big.pop(t)
+        if cols is not None:
+            alive[k] = False
+            slot_tri[k] = None
+            free.append(k)
+
+    def big_hits(i):
+        if cols is None:
+            return [t for t in big if incirc(t[0], t[1], t[2], i)]
+        px, pz = P_[i]
+        ax, az, bx, bz, cx, cz = cols[0] - px, cols[1] - pz, cols[2] - px, cols[3] - pz, cols[4] - px, cols[5] - pz
+        det = ((ax*ax+az*az)*(bx*cz-cx*bz) - (bx*bx+bz*bz)*(ax*cz-cx*az) + (cx*cx+cz*cz)*(ax*bz-bx*az))
+        o = (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
+        return [slot_tri[k] for k in np.flatnonzero(np.where(o > 0, det > 0, det < 0) & alive)]
+
+    def register(t):
+        (ax, az), (bx, bz), (cx, cz) = P_[t[0]], P_[t[1]], P_[t[2]]
+        dd = 2.0 * (ax * (bz - cz) + bx * (cz - az) + cx * (az - bz))
+        if t[0] >= n or t[1] >= n or t[2] >= n or abs(dd) < 1e-12:
+            big_add(t)
+            where[t] = None
+            return
+        a2, b2, c2 = ax * ax + az * az, bx * bx + bz * bz, cx * cx + cz * cz
+        ux = (a2 * (bz - cz) + b2 * (cz - az) + c2 * (az - bz)) / dd
+        uz = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / dd
+        r = math.hypot(ax - ux, az - uz)
+        pad = 1e-6 * (r + abs(ux) + abs(uz)) + 1e-3      # far wider than incirc's own float error at this scale
+        x0, x1 = int(math.floor((ux - r - pad) / cell)), int(math.floor((ux + r + pad) / cell))
+        z0, z1 = int(math.floor((uz - r - pad) / cell)), int(math.floor((uz + r + pad) / cell))
+        if (x1 - x0 + 1) * (z1 - z0 + 1) > big_cells:
+            big_add(t)
+            where[t] = None
+            return
+        keys = [(gx, gz) for gx in range(x0, x1 + 1) for gz in range(z0, z1 + 1)]
+        for k in keys:
+            grid.setdefault(k, set()).add(t)
+        where[t] = keys
+
+    def unregister(t):
+        keys = where.pop(t)
+        if keys is None:
+            big_drop(t)
+            return
+        for k in keys:
+            grid[k].discard(t)
+
+    register((n, n + 1, n + 2))
     for i in range(n):
-        bad = [t for t in tris if incirc(t[0], t[1], t[2], i)]
+        px, pz = P_[i]
+        cand = grid.get((int(math.floor(px / cell)), int(math.floor(pz / cell))), ())
+        hits = {t for t in cand if incirc(t[0], t[1], t[2], i)}
+        hits.update(big_hits(i))
+        bad = list(filter(hits.__contains__, tris)) if keep_order else list(hits)   # the old scan's order
         ec = {}
         for t in bad:
             for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
                 k = (min(e), max(e))
                 ec[k] = ec.get(k, 0) + 1
         tris -= set(bad)
+        for t in bad:
+            unregister(t)
         for (a, b), c in ec.items():
             if c == 1:
                 tris.add((a, b, i))
-    return [t for t in tris if all(v < n for v in t)]
+                register((a, b, i))
+    return [t for t in (tris if keep_order else sorted(tris)) if all(v < n for v in t)]
 
 
 def _seg_cross(p, q, r, s):
@@ -417,6 +521,28 @@ def _pip(px, pz, poly):
     return inside
 
 
+def _pip_index(poly, band: float = GRID):
+    """:func:`_pip` over ``poly``, fast for many queries (editor rung C35): the edges filed by the ``band``-tall z
+    rows they span. An edge only toggles a point whose z it straddles (``(z1 > pz) != (z2 > pz)``: ``min z <= pz <
+    max z``), and such an edge spans the point's own row -- so the row's edges, tested with the same expression, give
+    the same parity as every edge. -> ``inside(px, pz)``."""
+    rows = {}
+    n = len(poly)
+    for i in range(n):
+        (x1, z1), (x2, z2) = poly[i], poly[(i + 1) % n]
+        for r in range(math.floor(min(z1, z2) / band), math.floor(max(z1, z2) / band) + 1):
+            rows.setdefault(r, []).append((x1, z1, x2, z2))
+
+    def inside(px, pz):
+        hit = False
+        for x1, z1, x2, z2 in rows.get(math.floor(pz / band), ()):
+            if (z1 > pz) != (z2 > pz):
+                if px < x1 + (pz - z1) / (z2 - z1) * (x2 - x1):
+                    hit = not hit
+        return hit
+    return inside
+
+
 def _clip_poly(poly, axis, val, keep_ge):
     """Sutherland-Hodgman half-plane clip of ``[(x, y, z, u, v), ...]`` (all attributes lerped)."""
     out = []
@@ -538,7 +664,7 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
                    relief_amp: float = 0.0, relief_seed=None,
                    beach=None, disc: int = 1, game=None,
                    outline=None, rim_at=None, shore_origin: float = 0.0, cell_lip: bool = True,
-                   prefab_frame: bool = False) -> dict:
+                   prefab_frame: bool = False, keep_order: bool = True) -> dict:
     """Build a synthetic cliff landmass around WORLD ``center = (cx, cz)`` as per-block ``Terrain``
     meshes. ``lobes=1`` = the perturbed-circle outline; ``lobes>=2`` = the ASYMMETRIC multi-lobe union
     (:func:`mesh.multi_blob_outline` -- elongation, waists, natural corner creases; the shape gate in
@@ -578,7 +704,11 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     in sorted order (:func:`grassland.place_stamps` ``ordered``), and the rolling relief is read in the frame of the
     block holding the centre, its seed from ``seed`` rather than the centre. ``seed`` is then required (its default
     comes from the centre too). Off (the default), every mint is byte-for-byte what it was: each recipe on disk replays
-    its own bytes. A shift that is not a whole block re-clips the cells and is different land either way (measured)."""
+    its own bytes. A shift that is not a whole block re-clips the cells and is different land either way (measured).
+
+    ``keep_order`` (the default) lays the grass in the triangulation's original order. Off, it lays the same triangles
+    sorted, which skips a scan quadratic in the island's area (:func:`_delaunay`): a drawn coast past
+    ``sketch.ORDER_SPAN`` mints that way, since no recipe from before C35 could hold one."""
     from . import mesh as M
     from .extract import BlockMesh, encode_id, CH_POS, CH_NRM, CH_UV, CH_TAN
     gspec = G.GROUNDS[ground]
@@ -727,9 +857,10 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         cell-lip mint), not the grass the mint writes -- so a crest edge over 8u is left as it is (see the
         refinement)."""
         poly = [(p[0], p[2]) for p in ring_pts]
-
-        def was_land(px, pz):
-            return _pip(px, pz, poly)
+        was_land = _pip_index(poly)                      # _pip over poly, by rows (C35: it was O(coast) a query)
+        near_ring = {}                                   # the crest's points by 4u cell: those a lattice point can be
+        for (tx, _ty, tz) in ring_pts:                   # within GRID*0.4 of stand in its own cell or the 8 around it
+            near_ring.setdefault((math.floor(tx / GRID), math.floor(tz / GRID)), []).append((tx, tz))
 
         # grass interior: rim weld ring + a lattice-aligned interior grid
         xs = [p[0] for p in ring_pts]
@@ -739,13 +870,16 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         while gx <= max(xs):
             gz = math.floor(min(zs) / GRID) * GRID
             while gz <= max(zs):
-                if was_land(gx, gz) and all((gx-tx)**2 + (gz-tz)**2 > (GRID*0.4)**2 for (tx, _, tz) in ring_pts):
+                ci, cj = math.floor(gx / GRID), math.floor(gz / GRID)
+                if was_land(gx, gz) and all((gx-tx)**2 + (gz-tz)**2 > (GRID*0.4)**2
+                                            for di in (-1, 0, 1) for dj in (-1, 0, 1)
+                                            for (tx, tz) in near_ring.get((ci + di, cj + dj), ())):
                     interior.append((gx, land_height, gz))
                 gz += GRID
             gx += GRID
         allpts = list(ring_pts) + interior
         xz = [(p[0], p[2]) for p in allpts]
-        tri_idx, flips = _recover_ring_edges(xz, _delaunay(xz), len(ring_pts))
+        tri_idx, flips = _recover_ring_edges(xz, _delaunay(xz, keep_order), len(ring_pts))
         keep = []
         for (i, j, k) in tri_idx:
             ccx = (xz[i][0] + xz[j][0] + xz[k][0]) / 3
@@ -1675,6 +1809,7 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
     from .terrain import minted_area
     stamp = minted_area(area)
     outline = None
+    keep_order = True
     if sketch is not None:
         from . import sketch as SK
         if center is not None or cell is not None:
@@ -1698,6 +1833,7 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
         if not ck["ok"]:
             raise SK.SketchRefused(f"the sketch is not an island the mint can build: {ck['why']}", ck["where"])
         center = SK.centre(outline)
+        keep_order = SK.span(outline) <= SK.ORDER_SPAN   # past the pre-C35 cap: new land, the fast grass order
     elif center is None:
         if cell is None:
             raise ValueError("give center=(wx, wz), cell=(bx, by) or sketch=[(wx, wz), ...]")
@@ -1711,7 +1847,8 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
                            land_height=land_height, rim_run=rim_run, n_patches=n_patches,
                            stamps=None if flat else "auto",
                            ground=ground, relief_amp=relief_amp, relief_seed=relief_seed,
-                           beach=beach, disc=disc, game=game, prefab_frame=prefab_frame, outline=outline)
+                           beach=beach, disc=disc, game=game, prefab_frame=prefab_frame, outline=outline,
+                           keep_order=keep_order)
     # THE OPEN-OCEAN TARGET LAW (the world-transplant gate, ported here 2026-07-12): every
     # footprint block must be TRUE open ocean. No escape hatch -- on a sea-only real block the
     # Terrain override has no transform to bind to (the fragment silently never renders), and

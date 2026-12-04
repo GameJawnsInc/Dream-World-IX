@@ -38,7 +38,6 @@ class IslandTool(CarryTool):
     TITLE, NOUN, PART, VERB = "Island", "island", "open ocean", "world-island"
     BLANK_ARGS = ("--target-disc", "{disc}", "--all-sea-target")    # a blank world: all of it open ocean (C31)
     GATES = {**GATE_WORDS, "mint": "the mint's gates", "sketch": "the sketch's laws", "error": "the mint"}
-    CHECK_TIME = "a few seconds"
 
     def __init__(self, pal, panel, *, game_fn, outline_fn=None, stack_fn=None, **kw):
         from ..world import islandedit as IE
@@ -54,6 +53,16 @@ class IslandTool(CarryTool):
     def _edit_module(self):
         from ..world import islandedit
         return islandedit
+
+    def job_time(self, kind) -> str:
+        """How long the mint takes, for the blocks the preview counted (C35): a drawn coast's mint grows with its land,
+        from seconds to minutes, and an Accept runs the same mint and writes every file (about twice the check) --
+        so the card says it for both. A small island's Accept says nothing, as before: it is quick."""
+        pv = self._preview if self._preview is not None and self._preview.get("ok") else {}
+        n = len(pv.get("blocks") or ())
+        if kind == "accept" and self.FE.mint_time(n) == "a few seconds":
+            return ""
+        return self.FE.mint_time(n, kind)
 
     def _build_handles(self, row):
         IE = self.FE
