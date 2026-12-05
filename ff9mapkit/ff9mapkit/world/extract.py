@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+import zlib
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, field as _dcfield, replace as _dc_replace
 from pathlib import Path
@@ -142,14 +143,20 @@ def _worldmap_env(disc: int = 1, game=None):
     basename next to StreamingAssets so we don't rescan ~50 bundles every call (p0data3 first -- where they live).
     A disc with NO winning bundle is memoized too (see ``_WM_ENV_MEMO``) and re-raises without rescanning. A root
     with no bundle at all (a draft's parent: every world-* job into a draft attempts its disc-4 mirror there)
-    refuses so without importing UnityPy, about 1 s of each such job (PERF.md 5)."""
+    refuses so without importing UnityPy, about 1 s of each such job (PERF.md 5).
+
+    THE STOCK CACHE (S1): when the hint's bundle is in the disk cache (:func:`_stock_view`), the answer is a
+    :class:`_StockView` of it -- its container keys and its meshes' decoder inputs -- and UnityPy is never imported;
+    otherwise everything below runs as before, and a bundle it finds is written to the cache (:func:`_stock_prime`)."""
     sa = _streaming_assets(game)
     memo_key = (str(sa), int(disc))
     if memo_key in _WM_ENV_MEMO:
         env, err = _WM_ENV_MEMO[memo_key]
         if err is not None:
             raise ValueError(err)
-        return env
+        if not isinstance(env, _StockView) or _stock_usable():
+            return env
+        # a view memoized before a collaborator was patched or the cache turned off: the bundle itself, below
     needle = f"worldmap/disc{disc}/0_1/"
     missing = (f"no worldmap terrain meshes (container {needle!r}) found in StreamingAssets/p0data*.bin "
                f"-- is this a full FF9 install?")
@@ -160,11 +167,16 @@ def _worldmap_env(disc: int = 1, game=None):
     if not has:
         _WM_ENV_MEMO[memo_key] = (None, missing)
         raise ValueError(missing)
-    _unitypy()                                       # surface the install/UnityPy error early
     hint = sa / _WM_BUNDLE_HINT
 
     def _has(env) -> bool:
         return any(needle in (k or "").lower() and "terrain" in (k or "").lower() for k in env.container)
+
+    view = _stock_view(sa, hint, disc, _has)         # None: the bundle itself, exactly as before
+    if view is not None:
+        _WM_ENV_MEMO[memo_key] = (view, None)
+        return view
+    _unitypy()                                       # surface the install/UnityPy error early
 
     if hint.is_file():
         try:
@@ -173,6 +185,7 @@ def _worldmap_env(disc: int = 1, game=None):
                 env = _load_env(str(sa / bn))
                 if _has(env):
                     _WM_ENV_MEMO[memo_key] = (env, None)
+                    _stock_prime(sa, sa / bn, env)
                     return env
         except (OSError, ValueError, KeyError):
             pass
@@ -190,6 +203,7 @@ def _worldmap_env(disc: int = 1, game=None):
             except OSError:
                 pass
             _WM_ENV_MEMO[memo_key] = (env, None)
+            _stock_prime(sa, Path(path), env)
             return env
     _WM_ENV_MEMO[memo_key] = (None, missing)
     raise ValueError(missing)
@@ -235,20 +249,61 @@ class BlockMesh:
         return self.chan_arrays.get(CH_TAN)
 
 
+class _UnityMesh:
+    """The decoder's reads of one UnityPy Mesh object, one method per plain field, each made when
+    :func:`_build_block_mesh` asks for it -- the same reads, in the same order, as the decoder made inline (so a
+    mesh it refuses is refused at the same read, with nothing read past it)."""
+
+    __slots__ = ("md", "vd")
+
+    def __init__(self, mesh_pptr):
+        self.md = mesh_pptr.read()
+        self.vd = self.md.m_VertexData
+
+    def vertex_bytes(self) -> bytes:
+        return bytes(self.vd.m_DataSize)
+
+    def vertex_count(self) -> int:
+        return int(self.vd.m_VertexCount)
+
+    def channel_layout(self) -> list:
+        """``[(ci, offset, dimension)]`` for every channel with a dimension, in channel order (format 0 == float32)."""
+        return [(ci, int(c.offset), int(c.dimension)) for ci, c in enumerate(self.vd.m_Channels) if c.dimension]
+
+    def index_bytes(self) -> bytes:
+        return bytes(self.md.m_IndexBuffer)
+
+    def use32(self) -> bool:
+        md = self.md
+        return getattr(md, "m_IndexFormat", None) == 1 or getattr(md, "m_Use16BitIndices", 1) in (0, False)
+
+    def submeshes(self) -> list:
+        return [(int(s.firstByte), int(s.indexCount)) for s in self.md.m_SubMeshes]
+
+    def name(self) -> str:
+        return self.md.m_Name
+
+
 def _decode_world_mesh(mesh_pptr, *, disc: int, x: int, y: int, lod: str) -> BlockMesh:
-    md = mesh_pptr.read()
-    vd = md.m_VertexData
-    raw = bytes(vd.m_DataSize)
-    vcount = int(vd.m_VertexCount)
+    """Decode one block mesh: a UnityPy Mesh pointer, or a :class:`_StockRef` the disk cache resolved (its stored
+    fields, or the bundle's own object when it has none). Either way the BlockMesh comes out of
+    :func:`_build_block_mesh`, so a hit and a miss build it with the same code."""
+    src = mesh_pptr.source() if isinstance(mesh_pptr, _StockRef) else _UnityMesh(mesh_pptr)
+    return _build_block_mesh(src, disc=disc, x=x, y=y, lod=lod)
+
+
+def _build_block_mesh(src, *, disc: int, x: int, y: int, lod: str) -> BlockMesh:
+    """The decoder proper, PURE: the BlockMesh from a mesh's plain fields (``src``: :class:`_UnityMesh` or a
+    :class:`_StoredMesh`), its numpy path, NaN fallback and refusals unchanged."""
+    raw = src.vertex_bytes()
+    vcount = src.vertex_count()
     if not raw:
         raise ValueError(f"block[{x}][{y}] terrain: vertex data is streamed (m_DataSize empty) -- "
                          f"streamed-mesh decode not implemented yet")
-    chans = vd.m_Channels
     channels, stride = {}, 0
-    for ci, c in enumerate(chans):
-        if c.dimension:
-            channels[ci] = (int(c.offset), int(c.dimension))   # format 0 == float32
-            stride = max(stride, int(c.offset) + int(c.dimension) * 4)
+    for ci, off, dim in src.channel_layout():
+        channels[ci] = (off, dim)                    # format 0 == float32
+        stride = max(stride, off + dim * 4)
     if vcount * stride != len(raw):
         raise ValueError(f"block[{x}][{y}] vertex stride mismatch (v{vcount} * s{stride} != {len(raw)})")
 
@@ -274,15 +329,368 @@ def _decode_world_mesh(mesh_pptr, *, disc: int, x: int, y: int, lod: str) -> Blo
 
         chan_arrays = {ci: [rd(ci, i) for i in range(vcount)] for ci in channels}
 
-    ib = bytes(md.m_IndexBuffer)
-    use32 = getattr(md, "m_IndexFormat", None) == 1 or getattr(md, "m_Use16BitIndices", 1) in (0, False)
+    ib = src.index_bytes()
+    use32 = src.use32()
     ent = 4 if use32 else 2
     flat = list(struct.unpack("<%d%s" % (len(ib) // ent, "I" if use32 else "H"), ib))
-    submeshes = [(int(s.firstByte), int(s.indexCount)) for s in md.m_SubMeshes]
+    submeshes = src.submeshes()
     tris = [[flat[i], flat[i + 1], flat[i + 2]] for i in range(0, len(flat) - 2, 3)]
-    return BlockMesh(name=md.m_Name, disc=disc, x=x, y=y, lod=lod, vcount=vcount, stride=stride,
+    return BlockMesh(name=src.name(), disc=disc, x=x, y=y, lod=lod, vcount=vcount, stride=stride,
                      channels=channels, chan_arrays=chan_arrays, flat_index=flat, tris=tris,
                      raw_vbuf=raw, raw_ibuf=ib, use32=use32, submeshes=submeshes)
+
+
+# ---- THE STOCK CACHE (S1): the stock world on disk, so a World-tab job never imports UnityPy -------------------
+# Every World-tab card's Check and Accept imported UnityPy (about 1.0 s, nearly all of it UnityPy.classes.generated
+# executing) and opened p0data3.bin, only to read block meshes and the bundle's container keys
+# (studies/overworld-editor/perf/bundle_census.py). Both are written once into ONE PACK per bundle, under
+# provision.cache_dir()/worldstock/, and read back without UnityPy:
+#
+#   * the container keys in m_Container order, iterated as UnityPy's ContainerHelper iterates them (a SET of them,
+#     so the order is the process's own string-hash order -- the same order the bundle gives in that process);
+#   * the Mesh containers in _mesh_index order (lowercased, the first one kept), so _suffix_map resolves a block
+#     part to the same container, or to none (read_block then raises the same "mesh not found");
+#   * per Mesh container, the decoder's plain fields (name, vertex count, channel layout, the raw vertex and index
+#     bytes, use32, submeshes), taken from the BlockMesh the decoder built -- so a container whose decode FAILS has
+#     no entry and is decoded from the bundle, raising as it always did.
+#
+# A hit builds the BlockMesh with _build_block_mesh, the decoder's own code: same inputs, same BlockMesh. The pack is
+# keyed on the bundle's identity (the StreamingAssets path, the hinted bundle, its size and mtime_ns, UnityPy's own
+# __init__ file, _STOCK_FORMAT); anything missing, changed, foreign or corrupt (every entry and the header carry a
+# crc32) is a miss: the bundle itself, exactly as before, and the pack is written again. It is written whole, to a
+# temp file then os.replace, so concurrent jobs can only ever race to write the same bytes. A patched collaborator
+# (the test suite's doubles) or FF9MAPKIT_NO_STOCK_CACHE=1 turns it off: the bundle, as before.
+_STOCK_FORMAT = 1
+_STOCK_MAGIC = b"FF9WSTK1"
+_STOCK_TRAILER = struct.Struct("<QII8s")             # header offset, header length, header crc32, magic
+_STOCK_OFF_ENV = "FF9MAPKIT_NO_STOCK_CACHE"
+
+
+def _stock_cache_root() -> Path:
+    """Where the stock packs live: ``provision.cache_dir()/worldstock`` (a checkout's gitignored
+    ``.ff9mapkit-cache/``). The one seam a test pins (never ``$FF9MAPKIT_DATA``, which also moves the templates)."""
+    from .. import provision
+    return provision.cache_dir() / "worldstock"
+
+
+def _stock_enabled() -> bool:
+    return os.environ.get(_STOCK_OFF_ENV, "") in ("", "0")
+
+
+#: the functions the cache stands in for or calls through: a test double on any of them means the bundle's own
+#: path, so the double is what answers. This module's are compared with themselves as defined (the snapshot at its
+#: end); the field extractor's bundle layer by being its own function of that name (a double, a lambda or a wrapper
+#: from anywhere else is not), so no import order can let a double into the snapshot.
+_STOCK_SEAMS = ("_worldmap_env", "_load_env", "_bundles", "_unitypy", "_streaming_assets", "_decode_world_mesh",
+                "_build_block_mesh", "_find_block_part", "_mesh_index", "_suffix_index", "_suffix_map",
+                "_block_memo", "_copy_blockmesh", "_class_id_mesh", "_UnityMesh")
+_STOCK_FX_SEAMS = ("_load_env", "_unitypy", "_bundles", "_streaming_assets")
+_STOCK_PRISTINE: dict = {}                           # name -> as defined; filled at the end of the module
+
+
+def _stock_usable() -> bool:
+    """The cache may answer: it is on, and nothing it stands in for has been replaced."""
+    if not _stock_enabled() or not _STOCK_PRISTINE:
+        return False
+    g = globals()
+    if any(g.get(n) is not f for n, f in _STOCK_PRISTINE.items()):
+        return False
+    import sys
+    FX = sys.modules.get(__name__.rsplit(".", 2)[0] + ".extract")
+    if FX is None:                                   # never imported, so never patched (and not imported for this)
+        return True
+    own = vars(FX)
+    for n in _STOCK_FX_SEAMS:
+        f = own.get(n)
+        if (getattr(f, "__globals__", None) is not own or getattr(getattr(f, "__code__", None), "co_name", None) != n
+                or hasattr(f, "__wrapped__")):
+            return False
+    return True
+
+
+def _stock_identity(sa: Path, bundle_name) -> dict | None:
+    """What a pack is keyed on, or ``None`` when there is nothing to key it on (no such bundle file, no UnityPy --
+    the bundle's own path then answers, or refuses, as it always did)."""
+    import importlib.util
+    import stat as _stat
+    bp = sa / bundle_name
+    st = os.stat(bp)
+    if not _stat.S_ISREG(st.st_mode):
+        return None
+    spec = importlib.util.find_spec("UnityPy")
+    if spec is None or not spec.origin:
+        return None
+    ust = os.stat(spec.origin)
+    return {"format": _STOCK_FORMAT, "streaming_assets": str(sa), "bundle": str(bundle_name),
+            "size": st.st_size, "mtime_ns": st.st_mtime_ns,
+            "unitypy": [str(spec.origin), ust.st_size, ust.st_mtime_ns]}
+
+
+def _stock_pack_path(ident: dict) -> Path:
+    """``<root>/<install>-<identity>.pack``: one pack per bundle identity, its name led by the install's own hash.
+    A superseded pack (a game update, a new UnityPy) is left where it is: another interpreter may still key on it."""
+    import hashlib
+    site = hashlib.sha1(ident["streaming_assets"].encode("utf-8", "surrogatepass")).hexdigest()[:12]
+    full = hashlib.sha1(json.dumps(ident, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+    return _stock_cache_root() / f"{site}-{full}.pack"
+
+
+def _stock_open(path: Path, ident: dict):
+    """The pack's header (``{"identity", "container", "meshes"}``) when ``path`` is a whole, uncorrupted pack for
+    exactly ``ident``; else ``None``."""
+    try:
+        with open(path, "rb") as f:
+            if f.read(len(_STOCK_MAGIC)) != _STOCK_MAGIC:
+                return None
+            size = f.seek(0, 2)
+            if size < len(_STOCK_MAGIC) + _STOCK_TRAILER.size:
+                return None
+            f.seek(size - _STOCK_TRAILER.size)
+            hoff, hlen, hcrc, magic = _STOCK_TRAILER.unpack(f.read(_STOCK_TRAILER.size))
+            if magic != _STOCK_MAGIC or hoff < len(_STOCK_MAGIC) or hoff + hlen != size - _STOCK_TRAILER.size:
+                return None
+            f.seek(hoff)
+            hb = f.read(hlen)
+        if len(hb) != hlen or zlib.crc32(hb) != hcrc:
+            return None
+        h = json.loads(hb)
+        if not isinstance(h, dict) or h.get("identity") != ident:
+            return None
+        keys, meshes = h.get("container"), h.get("meshes")
+        if not isinstance(keys, list) or not all(k is None or type(k) is str for k in keys):
+            return None
+        if not isinstance(meshes, list) or not all(
+                isinstance(m, list) and m and type(m[0]) is str and (
+                    len(m) == 1 or (len(m) == 4 and all(type(v) is int and v >= 0 for v in m[1:])))
+                for m in meshes):
+            return None
+        return h
+    except Exception:                                # noqa: BLE001 -- an unreadable pack is a miss
+        return None
+
+
+def _stock_entry(bm: BlockMesh) -> bytes | None:
+    """One Mesh container's entry: ``<u32 meta length><meta JSON><raw vertex bytes><raw index bytes>``, from the
+    BlockMesh the decoder built -- or ``None`` when a field is not of the exact type the decoder makes (then the
+    container stays on the bundle's path), so the JSON round trip gives back equal values."""
+    chans = list(bm.channels.items())
+    if not (type(bm.name) is str and type(bm.vcount) is int and type(bm.use32) is bool
+            and type(bm.raw_vbuf) is bytes and type(bm.raw_ibuf) is bytes
+            and all(type(ci) is int and type(v) is tuple and len(v) == 2 and all(type(n) is int for n in v)
+                    for ci, v in chans)
+            and type(bm.submeshes) is list
+            and all(type(s) is tuple and len(s) == 2 and all(type(n) is int for n in s) for s in bm.submeshes)):
+        return None
+    meta = json.dumps({"name": bm.name, "vcount": bm.vcount, "layout": [[ci, off, dim] for ci, (off, dim) in chans],
+                       "use32": bm.use32, "submeshes": [list(s) for s in bm.submeshes],
+                       "nv": len(bm.raw_vbuf), "ni": len(bm.raw_ibuf)}, separators=(",", ":")).encode("ascii")
+    return struct.pack("<I", len(meta)) + meta + bm.raw_vbuf + bm.raw_ibuf
+
+
+class _StoredMesh:
+    """A pack entry's plain fields, read back as :class:`_UnityMesh` reads them off the bundle (the same types:
+    tuples where the decoder makes tuples)."""
+
+    __slots__ = ("_name", "_vcount", "_layout", "_raw", "_ib", "_use32", "_subs")
+
+    def __init__(self, name, vcount, layout, raw, ib, use32, subs):
+        if not (type(name) is str and type(vcount) is int and type(use32) is bool
+                and isinstance(layout, list) and all(isinstance(t, list) and len(t) == 3
+                                                     and all(type(n) is int for n in t) for t in layout)
+                and isinstance(subs, list) and all(isinstance(s, list) and len(s) == 2
+                                                   and all(type(n) is int for n in s) for s in subs)):
+            raise ValueError("a malformed stock-cache entry")
+        self._name, self._vcount, self._raw, self._ib, self._use32 = name, vcount, raw, ib, use32
+        self._layout = [tuple(t) for t in layout]
+        self._subs = [tuple(s) for s in subs]
+
+    def vertex_bytes(self) -> bytes:
+        return self._raw
+
+    def vertex_count(self) -> int:
+        return self._vcount
+
+    def channel_layout(self) -> list:
+        return list(self._layout)
+
+    def index_bytes(self) -> bytes:
+        return self._ib
+
+    def use32(self) -> bool:
+        return self._use32
+
+    def submeshes(self) -> list:
+        return list(self._subs)
+
+    def name(self) -> str:
+        return self._name
+
+
+def _stock_read_entry(path: Path, off: int, length: int, crc: int):
+    """The :class:`_StoredMesh` at ``off`` in the pack, or ``None`` when it is short, fails its crc32 or does not
+    parse (a corrupt entry: the caller decodes from the bundle and writes the pack again)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(off)
+            b = f.read(length)
+        if len(b) != length or zlib.crc32(b) != crc:
+            return None
+        (mlen,) = struct.unpack_from("<I", b)
+        meta = json.loads(b[4:4 + mlen])
+        nv, ni = meta["nv"], meta["ni"]
+        if type(nv) is not int or type(ni) is not int or 4 + mlen + nv + ni != length:
+            return None
+        return _StoredMesh(meta["name"], meta["vcount"], meta["layout"], b[4 + mlen:4 + mlen + nv],
+                           b[4 + mlen + nv:], meta["use32"], meta["submeshes"])
+    except Exception:                                # noqa: BLE001 -- an unreadable entry is a miss
+        return None
+
+
+class _StockContainer:
+    """A pack's container keys, iterated exactly as UnityPy's ``ContainerHelper`` iterates ``env.container``:
+    ``iter(list({key for key, _ in container}))`` -- a set built from the keys in m_Container order, so its order is
+    this process's own string-hash order, the one the bundle gives in this process. Only iteration is offered:
+    every caller of an env's container (the ``_has`` check, ``_real_parts``, ``list_*``, ``block_parts``) iterates
+    it, and anything else fails loudly rather than answering from a partial stand-in."""
+
+    __slots__ = ("_keys",)
+
+    def __init__(self, keys: list):
+        self._keys = keys
+
+    def __iter__(self):
+        return iter(list({key for key in self._keys}))
+
+
+class _StockView:
+    """What :func:`_worldmap_env` answers from a pack: ``.container`` (:class:`_StockContainer`) and, for
+    :func:`read_block`, :meth:`find` (the container a block part resolves to) and :meth:`source` (its decoder
+    inputs). One per pack, as ``_load_env`` keeps one env per bundle, so both discs share it as they share the env.
+    A container with no entry, or a corrupt one, is decoded from the bundle itself (loaded on first need), and a
+    corrupt pack is written again."""
+
+    def __init__(self, path: Path, header: dict, sa: Path, bundle: Path):
+        self.container = _StockContainer(header["container"])
+        self._path, self._sa, self._bundle = path, sa, bundle
+        self._meshes = header["meshes"]
+        self._suffix = None
+        self._env = None
+        self._bad = False
+
+    def find(self, target: str):
+        if self._suffix is None:
+            self._suffix = _suffix_map((m[0], m) for m in self._meshes)
+        m = self._suffix.get(target)
+        return None if m is None else _StockRef(self, m)
+
+    def source(self, m):
+        corrupt = False
+        if len(m) == 4 and not self._bad:
+            got = _stock_read_entry(self._path, m[1], m[2], m[3])
+            if got is not None:
+                return got
+            self._bad = corrupt = True               # this process reads the bundle from here on
+        if self._env is None:
+            self._env = _load_env(str(self._bundle))
+        o = _mesh_index(self._env)[m[0]]
+        if corrupt:
+            _stock_prime(self._sa, self._bundle, self._env, force=True)
+        return _UnityMesh(o)
+
+
+class _StockRef:
+    """One Mesh container a :class:`_StockView` resolved: :func:`_decode_world_mesh` builds from :meth:`source`."""
+
+    __slots__ = ("view", "entry")
+
+    def __init__(self, view: _StockView, entry: list):
+        self.view, self.entry = view, entry
+
+    def source(self):
+        return self.view.source(self.entry)
+
+
+_STOCK_VIEWS: dict = {}                              # pack path -> _StockView
+
+
+def _stock_view(sa: Path, hint: Path, disc: int, has):
+    """The :class:`_StockView` of the bundle the hint names for ``disc``, when the cache may answer, its pack is
+    whole and current, and ``has(view)`` (the caller's own terrain check) holds; else ``None`` -- and the caller
+    takes the bundle's own path, which reads the same hint and loads that same bundle."""
+    if not _stock_usable():
+        return None
+    try:
+        bn = json.loads(hint.read_text(encoding="utf-8")).get(str(disc))
+        if not bn:
+            return None
+        ident = _stock_identity(sa, bn)
+        if ident is None:
+            return None
+        path = _stock_pack_path(ident)
+        view = _STOCK_VIEWS.get(str(path))
+        if view is None:
+            header = _stock_open(path, ident)
+            if header is None:
+                return None
+            view = _StockView(path, header, sa, sa / bn)
+            _STOCK_VIEWS[str(path)] = view
+        return view if has(view) else None
+    except Exception:                                # noqa: BLE001 -- the bundle's own path answers (or refuses)
+        return None
+
+
+def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
+    """Write ``env``'s pack (best effort, silent: a cache never changes what a job prints or raises): every Mesh
+    container in :func:`_mesh_index` order, each with the entry of the BlockMesh :func:`_decode_world_mesh` builds
+    from it, or none when that decode raises. Skipped when the cache may not answer, or (unless ``force``) when
+    the pack is already whole. Holds ``env_lock`` while it reads the env (about 1 s, once per bundle)."""
+    tmp = None
+    try:
+        if not _stock_usable():
+            return
+        ident = _stock_identity(sa, Path(bundle).name)
+        if ident is None:
+            return
+        path = _stock_pack_path(ident)
+        if not force and _stock_open(path, ident) is not None:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}-{os.urandom(4).hex()}.tmp")
+        from ..extract import env_lock
+        with open(tmp, "wb") as f, env_lock:         # the temp file first: an unwritable cache costs no decode
+            f.write(_STOCK_MAGIC)
+            keys = [k for k, _v in env.container.container]
+            if list(env.container) != list({k for k in keys}):
+                return                               # not the ContainerHelper _StockContainer mirrors: no pack
+            meshes = []
+            for c, o in _mesh_index(env).items():
+                try:
+                    blob = _stock_entry(_decode_world_mesh(o, disc=0, x=0, y=0, lod=""))
+                except Exception:                    # noqa: BLE001 -- a decode failure is not cached
+                    blob = None
+                if blob is None:
+                    meshes.append([c])
+                    continue
+                meshes.append([c, f.tell(), len(blob), zlib.crc32(blob)])
+                f.write(blob)
+            head = json.dumps({"identity": ident, "container": keys, "meshes": meshes},
+                              separators=(",", ":")).encode("ascii")
+            hoff = f.tell()
+            f.write(head)
+            f.write(_STOCK_TRAILER.pack(hoff, len(head), zlib.crc32(head), _STOCK_MAGIC))
+        try:
+            os.replace(tmp, path)
+        except OSError:                              # another process holds the pack it wrote: that one stands
+            return
+        tmp = None
+    except Exception:                                # noqa: BLE001 -- a cache that cannot be written is no cache
+        pass
+    finally:
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 # read_block() is the hot path of every worldmap sweep (world-morphs/transplant/coastmorph/island/...):
@@ -341,16 +749,23 @@ def _suffix_index(env) -> dict:
     is one read where it was a walk of every container (1.02M matches, 0.54 s of the first 3D view: PERF.md 5)."""
     idx = getattr(env, "_ff9mapkit_suffix_index", None)
     if idx is None:
-        idx = {}
-        for c, o in _mesh_index(env).items():
-            head, slash, base = c.rpartition("/")
-            dot = base.rfind(".")
-            if dot >= 0:                                 # the one file extension, as _is_block_part_container drops it
-                base = base[:dot]
-            parts = (head + slash + base).split("/")
-            for k in range(len(parts)):
-                idx.setdefault("/".join(parts[k:]), o)
+        idx = _suffix_map(_mesh_index(env).items())
         env._ff9mapkit_suffix_index = idx
+    return idx
+
+
+def _suffix_map(pairs) -> dict:
+    """``{stem or suffix: value}`` over ``(container_lower, value)`` pairs in order, the first one kept -- the index
+    :func:`_suffix_index` builds over a bundle's Mesh objects and a :class:`_StockView` over its stored containers."""
+    idx = {}
+    for c, o in pairs:
+        head, slash, base = c.rpartition("/")
+        dot = base.rfind(".")
+        if dot >= 0:                                 # the one file extension, as _is_block_part_container drops it
+            base = base[:dot]
+        parts = (head + slash + base).split("/")
+        for k in range(len(parts)):
+            idx.setdefault("/".join(parts[k:]), o)
     return idx
 
 
@@ -359,8 +774,12 @@ def _find_block_part(env, disc: int, lod: str, x: int, y: int, part: str):
     none: the first container in ``env.objects`` order that the EXACT :func:`_is_block_part_container` rule
     matches, read from :func:`_suffix_index`, so the first hit can only lose to a true duplicate container.
     Seeks nothing itself, but builds the indexes on first use -- call it under ``env_lock``, as
-    :func:`read_block` does."""
-    return _suffix_index(env).get(_block_part_target(disc, lod, x, y, part))
+    :func:`read_block` does. On a :class:`_StockView` (the disk cache) the same rule over the same container list
+    answers a :class:`_StockRef`."""
+    target = _block_part_target(disc, lod, x, y, part)
+    if isinstance(env, _StockView):
+        return env.find(target)
+    return _suffix_index(env).get(target)
 
 
 _BLOCK_MEMO_MAX = 512          # masters are ~0.4 MB avg; unbounded, a host that read every key would retain ~800 MB
@@ -578,3 +997,6 @@ def extract_block(x: int, y: int, *, disc: int = 1, lod: str = "0_1", out_dir, g
     j.write_text(json.dumps({"summary": summ, "tri_mapids": block_mapids(bm)}, indent=1), encoding="utf-8")
     summ["files"] = {"obj": str(obj), "mapids": str(j)}
     return summ
+
+
+_STOCK_PRISTINE.update({n: globals()[n] for n in _STOCK_SEAMS})     # the stock cache's seams, as defined
