@@ -516,6 +516,35 @@ def _stock_dep_state(names) -> list:
     return out
 
 
+_STOCK_RACY_NS = 2_000_000_000                       # a file written this close before the import is not trusted
+
+
+def _stock_loaded_matches(ident: dict, deps: list, bundle) -> bool:
+    """THE LOADED CODE IS THE KEYED CODE (C37 review): a pack's key is read from the files on disk, its values come from
+    the UnityPy and the bundle env THIS process loaded. They are the same only when this process's own ``_unitypy()``
+    did the import after every file the key names was last written, ``sys.modules["UnityPy"]`` is the keyed file, and
+    the bundle env was loaded from a file still of the keyed size and time. Otherwise -- a long-lived Workspace that
+    loaded UnityPy before a reinstall or a bundle before a game update, or UnityPy imported elsewhere first -- no pack
+    is written here; a later job writes it from what it loaded."""
+    import sys
+    from .. import extract as FX
+    t0 = getattr(FX, "_UNITYPY_IMPORT_NS", None)
+    if t0 is None:
+        return False
+    lim = t0 - _STOCK_RACY_NS
+    for origin, _size, mtime in [ident["unitypy"]] + [d[1:] for d in deps]:
+        if origin is None:                           # (no file behind it: nothing that could have changed)
+            continue
+        if mtime is None or mtime >= lim:
+            return False
+    mod = sys.modules.get("UnityPy")
+    here = getattr(mod, "__file__", None)
+    if not here or os.path.normcase(os.path.abspath(here)) != os.path.normcase(os.path.abspath(ident["unitypy"][0])):
+        return False
+    stamp = getattr(FX, "_STREAM_ENV_STAT", {}).get(os.path.abspath(str(bundle)))
+    return stamp is not None and stamp == (ident["size"], ident["mtime_ns"])
+
+
 def _stock_sweep(path: Path, *, any_age: bool) -> None:
     """Remove the temp packs killed primes left beside ``path``: a job terminated while it primes (the Workspace
     kills a superseded Check: TerminateProcess skips the prime's ``finally``) leaves ``<pack>.<pid>-<hex>.tmp``.
@@ -825,6 +854,8 @@ def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
             if not names or "UnityPy" not in names:
                 return                               # no metadata for what UnityPy's import loaded: no pack
             deps = _stock_dep_state(names)
+            if not _stock_loaded_matches(ident, deps, bundle):
+                return                               # what this process loaded is not what the key names: no pack
             keys = [k for k, _v in env.container.container]
             if list(env.container) != list({k for k in keys}):
                 return                               # not the ContainerHelper _StockContainer mirrors: no pack

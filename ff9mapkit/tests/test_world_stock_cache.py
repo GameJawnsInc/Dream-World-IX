@@ -276,6 +276,16 @@ def _items():
     return out
 
 
+def _stamp(FX, X, game):
+    """What a real load leaves behind for the fake env placed in the field extractor's cache: ``_load_env``'s stamp of
+    the bundle file, and ``_unitypy()``'s import time (C37 review: a pack is written only from what was loaded)."""
+    import time as _time
+    b = X._streaming_assets(game) / "p0data3.bin"
+    st = os.stat(b)
+    FX._STREAM_ENV_STAT[os.path.abspath(str(b))] = (st.st_size, st.st_mtime_ns)
+    FX._UNITYPY_IMPORT_NS = _time.time_ns()
+
+
 @pytest.fixture
 def bundle(tmp_path, monkeypatch):
     """A game root whose p0data3.bin the field extractor's own env cache already holds (so ``_load_env``, as
@@ -293,6 +303,9 @@ def bundle(tmp_path, monkeypatch):
     from collections import OrderedDict
     monkeypatch.setattr(FX, "_STREAM_ENV_CACHE", OrderedDict())          # (whatever a scan loads stays here)
     FX._STREAM_ENV_CACHE[os.path.abspath(str(sa_real / "p0data3.bin"))] = env
+    monkeypatch.setattr(FX, "_STREAM_ENV_STAT", {})
+    monkeypatch.setattr(FX, "_UNITYPY_IMPORT_NS", None)
+    _stamp(FX, X, game)                                                 # as a real load of the bundle leaves it
     root = tmp_path / "stock"
     monkeypatch.setattr(X, "_stock_cache_root", lambda: root)
     monkeypatch.setattr(X, "_WM_ENV_MEMO", {})
@@ -459,6 +472,12 @@ def test_a_stale_bundle_or_a_foreign_pack_is_a_miss(bundle, monkeypatch):
     assert head is not None
     # stale: the bundle changed (its size and mtime are its identity) -> another pack path, a miss, then a new pack
     os.utime(bundle.sa / "p0data3.bin", ns=(1, 1_000_000_000))
+    _fresh(monkeypatch)
+    assert not _is_view(bundle)
+    # C37 review: the env this process holds was loaded from the file BEFORE it changed, so no pack comes from it
+    # (it would key the old values on the new file) ...
+    assert len(list(bundle.root.glob("*.pack"))) == 1
+    _stamp(FX, X, bundle.game)                         # ... a process that loads the bundle as it is now writes one
     _fresh(monkeypatch)
     assert not _is_view(bundle)
     assert len(list(bundle.root.glob("*.pack"))) == 2
@@ -633,6 +652,7 @@ from ff9mapkit.world import extract as X
 game = Path(sys.argv[2])
 X._stock_cache_root = lambda: Path(sys.argv[1])
 FX._STREAM_ENV_CACHE[os.path.abspath(str(X._streaming_assets(game) / "p0data3.bin"))] = T._FakeEnv(T._items())
+T._stamp(FX, X, game)
 X._worldmap_env(1, game=game)
 X._WM_ENV_MEMO.clear(); X._STOCK_VIEWS.clear()
 print("@@" + json.dumps({"view": isinstance(X._worldmap_env(1, game=game), X._StockView)}))
@@ -674,6 +694,7 @@ from ff9mapkit.world import extract as X
 game = Path(sys.argv[2])
 X._stock_cache_root = lambda: Path(sys.argv[1])
 FX._STREAM_ENV_CACHE[os.path.abspath(str(X._streaming_assets(game) / "p0data3.bin"))] = T._FakeEnv(T._items())
+T._stamp(FX, X, game)
 real = T._Obj.read
 def stall(self):                                       # the prime's first mesh decode: its temp pack is open
     print("@@STALLED", flush=True)
@@ -728,6 +749,25 @@ def test_a_stale_temp_pack_is_swept_by_the_first_open_and_a_live_one_is_kept(bun
     left = sorted(q.name for q in bundle.root.iterdir())
     assert left == sorted([p.name, f"{p.name}.222-bbbbbbbb.tmp", "0123-other.pack.444-dddddddd.tmp", "notes.tmp",
                            "readme.txt"]), left
+
+
+@pytest.mark.parametrize("how", ["imported-elsewhere", "reinstalled-after-import", "another-unitypy-file"])
+def test_no_pack_is_written_from_a_unitypy_other_than_the_keyed_one(bundle, monkeypatch, how):
+    """C37 review: a pack's key is read from the files on disk, its values come from the UnityPy THIS process loaded. A
+    long-lived Workspace that loaded UnityPy before a reinstall (or that got it from an import elsewhere, with no
+    stamp) must write no pack -- the jobs after it would read the old code's values under the new key."""
+    if how == "imported-elsewhere":
+        monkeypatch.setattr(FX, "_UNITYPY_IMPORT_NS", None)
+    elif how == "reinstalled-after-import":
+        monkeypatch.setattr(FX, "_UNITYPY_IMPORT_NS", 1)                 # every file on disk is newer than the import
+    else:
+        import sys as _sys
+        monkeypatch.setattr(_sys.modules["UnityPy"], "__file__", str(bundle.tmp / "elsewhere" / "__init__.py"))
+    want = _answers(bundle.game)
+    assert not _is_view(bundle)
+    assert not list(bundle.root.glob("*.pack")) and not list(bundle.root.glob("*.tmp"))
+    _fresh(monkeypatch)
+    assert _answers(bundle.game) == want and not _is_view(bundle)        # (the bundle answers, as before)
 
 
 def test_a_new_pack_prunes_its_install_s_older_packs_to_the_newest_two(bundle, monkeypatch):
@@ -834,6 +874,7 @@ from ff9mapkit import extract as FX
 from ff9mapkit.world import extract as X
 X._stock_cache_root = lambda: root
 FX._STREAM_ENV_CACHE[os.path.abspath(str(X._streaming_assets(game) / "p0data3.bin"))] = T._FakeEnv(T._items())
+T._stamp(FX, X, game)
 from ff9mapkit import cli
 rc = cli.main(sys.argv[5:])
 print("@@" + json.dumps({"rc": rc, "view": isinstance(X._WM_ENV_MEMO.get((str(X._streaming_assets(game)), 1),
