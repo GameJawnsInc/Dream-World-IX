@@ -44,6 +44,7 @@ GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 SOURCE = GAME / "FF9CustomMap-world"
 OUT = WT / "studies" / "overworld-editor" / "out" / "perf" / "island"
 NEW_KIT = WT / "ff9mapkit"
+REAL_KIT = NEW_KIT                                   # break mode reassigns NEW_KIT; copies come from here
 OLD_ROOT = OUT / "oldpkg"
 OLD_KIT = OLD_ROOT / "ff9mapkit"
 
@@ -361,7 +362,7 @@ def broken_kit(name: str) -> Path:
     root = OUT / "broken" / name
     if root.exists():
         shutil.rmtree(root)
-    shutil.copytree(NEW_KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REAL_KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
     f = root / "ff9mapkit" / rel
     src = f.read_text(encoding="utf-8")
     assert src.count(old) == 1, (name, src.count(old))
