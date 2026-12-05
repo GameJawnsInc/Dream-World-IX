@@ -226,8 +226,11 @@ py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell 16,10 --
 The donor canopy, massif and coast are still read from the game's own world; the island they go on, and every
 write, are the blank world's. A minted island carries meadow stamps, and the relief needs clear plain grass, so
 pick a spot the card's ghost passes. In the Workspace these are **Add mountain**, **Add forest**, **Add a hill** and
-**Carry a coast** on the blank world's 3D view. **Shape a coast** stays off there: it reshapes the game's own
-coastline in place, and a blank world's coasts are the islands you made.
+**Carry a coast** on the blank world's 3D view. **Shape a coast** works there on the islands you made (a blank world
+has no coast of the game's own to morph): click an island's coast, set how much of it (Width) and how far out or in
+(Move), and Accept writes the island's step again with that stretch shaped (`world-island ... --coast-edit
+X,Z:WIDTH:DEPTH --target-disc 9 --all-sea-target`), putting the steps after it back on top. The same card does this
+on the game's own world, for the islands your draft made there.
 
 ### Prefabs on a blank world
 

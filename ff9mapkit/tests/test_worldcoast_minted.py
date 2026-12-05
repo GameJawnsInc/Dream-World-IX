@@ -60,14 +60,20 @@ def _tree(d) -> dict:
 
 
 class Fuse:
-    """The bar's world-fuse put-backs, scripted: each row composed again writes nothing new (the fake bytes stand)."""
+    """The bar's jobs: its world-fuse put-backs scripted (each row composed again writes nothing new, or, ``refuse``,
+    refuses on the new ground), its world-promote (an in-game step's chain) run here, as the CLI runs it."""
 
     def __init__(self):
-        self.argvs = []
+        self.argvs, self.refuse = [], False
 
     def start(self, argv, cwd, done):
-        self.argvs.append([str(a) for a in argv])
-        done(0, "")
+        argv = [str(a) for a in argv]
+        self.argvs.append(argv)
+        if "world-promote" in argv:
+            from ff9mapkit import cli
+            done(cli.main(argv[3:]), "")
+            return
+        done(2, "the forest's ground is gone") if self.refuse else done(0, "")
 
     def kill(self):
         pass
@@ -100,9 +106,9 @@ def _empty_soup():
                       "blocks": []})
 
 
-def _doc(app, tmp_path, rows, *, disc=1):
+def _doc(app, tmp_path, rows, *, disc=1, cells=None):
     """The World tab on a tmp install whose draft holds ``rows`` as steps (an island at block (1, 2), the rest far
-    off), the coast card's jobs and the bar's put-backs scripted."""
+    off, or each at its ``cells``), the coast card's jobs and the bar's put-backs scripted."""
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace.worlddoc import WorldDoc
     from .test_worldforest import Scripted
@@ -118,8 +124,9 @@ def _doc(app, tmp_path, rows, *, disc=1):
     doc._census, doc._game = SimpleNamespace(root=src), game
     doc._disc = disc
     d = D.ensure_draft(src, game=game, root=tmp_path / "drafts", disc=disc)
-    for row in rows:
-        _step(d, row, [(1, 2)] if row["table"] == "island" else [(12, 4)], disc=9 if disc != 1 else 1)
+    for n, row in enumerate(rows):
+        blocks = cells[n] if cells else [(1, 2)] if row["table"] == "island" else [(12, 4)]
+        _step(d, row, blocks, y=3.2 + n, disc=9 if disc != 1 else 1)
     doc.set_view_mode("3d", sync=True)
     return doc, d, run, fuse
 
@@ -346,6 +353,52 @@ def test_a_click_on_the_island_s_middle_asks_for_its_coast_and_stock_still_scans
     assert len(doc._view3d._overlays) == 1                # its coast drawn, nothing to drag
     tool.place(205.0, -521.0, 2.0)                        # a stock coast: the windows, as before (rung C5)
     assert not tool.minted() and scans == ["3,8"] and not tool.verb_box.isHidden() and tool.width.isHidden()
+
+
+def test_a_later_step_that_refuses_on_the_new_ground_leaves_the_draft_as_it_was(app, tmp_path):
+    """The put-back is the bar's own: a step after the island that refuses on the edited ground (composed again by
+    world-fuse) cancels the edit, the draft exactly as it was, and the card comes back for another try."""
+    on = {"table": "forest", "center": [100.0, -150.0], "donor": "15,15"}     # on the island: it reads its block
+    doc, d, run, fuse = _doc(app, tmp_path, [ROLLED, on], cells=[[(1, 2)], [(1, 2)]])
+    fuse.refuse = True
+    before = _tree(d)
+    tool = doc.open_coast(sync=True)
+    tool.place(*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 3.2)
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert fuse.argvs and fuse.argvs[-1][5] == "world-fuse"                   # the forest composed again: refused
+    text = doc._recipe.status_lbl.text()
+    assert text.startswith("Not edited: on the new ground, forest") and "exactly as it was" in text, text
+    assert _tree(d) == before and D.recipe_rows(d) == [ROLLED, on] and D.history(d)["edit"] is None
+    assert not tool.isHidden() and not tool.editing()
+
+
+def test_an_island_step_in_the_game_comes_out_for_the_edit_and_goes_back_in(app, monkeypatch, tmp_path):
+    """Rung C19's chain carries the coast card's opener: the step's promote reverted, the edit written by this card,
+    the recipe promoted again."""
+    from .test_world_forestedit import _fake_mirror
+    _fake_mirror(monkeypatch)
+    doc, d, run, fuse = _doc(app, tmp_path, [ROLLED, FOREST])
+    D.promote(d, game=doc._game, log=lambda *a: None)
+    bar = doc._recipe
+    bar.refresh()
+    asked = []
+    bar._ask = lambda title, text: asked.append(title) or True
+    tool = doc.open_coast(sync=True)
+    pt = CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25))
+    tool.place(*pt, 3.2)
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert asked == ["Edit a step that is in the game?"]
+    promotes = [a for a in fuse.argvs if "world-promote" in a]
+    assert "--revert" in promotes[0] and "--revert" not in promotes[-1]
+    assert D.recipe_rows(d) == [{**ROLLED, "coast_edits": [[pt[0], pt[1], 40.0, 4.0]]}, FOREST]
+    h = D.history(d)
+    assert h["promoted"] == 2 and h["edit"] is None
+    assert "Promoted into FF9CustomMap-world again" in bar.status_lbl.text(), bar.status_lbl.text()
+    assert not tool.isHidden() and not tool.editing()
 
 
 # ---------------------------------------------------------------- a blank world: the card, for minted coast only

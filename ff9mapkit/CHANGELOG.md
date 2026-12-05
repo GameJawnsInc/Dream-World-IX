@@ -21,6 +21,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   `--relief` (its rolling ground eases to the cliff top, so it would move with the coast).
 - Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
   bytes it always did.
+- In the World tab, **Shape a coast** now shapes the coast of an island your draft made, on the game's own world or a
+  blank one (where the card is now offered, for those islands only). Click the island's coast: the card draws the
+  island's coast and the stretch that will move, with two handles, Width (how much of the coast) and Move (plus pushes
+  it out, minus pulls it in). Click by a stretch already shaped (its marker) to drag it along the coast, retune it, or
+  Remove it; click anywhere else on the coast to shape another stretch. Check runs the island's own command with the
+  stretch added and says what the island's gates say, with the island card's time estimate.
+- Accept writes it as an edit of the island's step: the step and the ones after it come out of the draft, the island
+  goes back with its coast shaped, and the steps after it go back on top -- so Undo, Redo, Edit and Delete work on it
+  as on any step, and a step whose ground the stretch takes refuses, leaving the draft exactly as it was. The recipe
+  bar's Edit of an island whose coast is shaped opens this card on it. Stock coasts are morphed exactly as before.
 
 ### Changed — every World-tab check and Accept about a second faster
 - Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
