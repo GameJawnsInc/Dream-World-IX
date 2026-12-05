@@ -48,7 +48,8 @@ GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 SOURCE = GAME / "FF9CustomMap-world"
 OUT = WT / "studies" / "overworld-editor" / "out" / "c38card" / ("broken-run" if os.environ.get("C38_KIT") else "")
 #: THE BREAK: one token the card's own jobs read and world-fuse's rows do not (world-island's wall-run default; a
-#: [[island]] row composes with the mint's own 1.0): the run on this copy must find the states DIFFER
+#: [[island]] row composes with the mint's own 1.0; a drawn coast refuses any other run, so the rolled case): the run
+#: on this copy must find the states DIFFER
 BREAK = ("ff9mapkit/cli.py", 'wis.add_argument("--rim-run", type=float, default=1.0,',
          'wis.add_argument("--rim-run", type=float, default=1.25,')
 SKETCH = [(725.0, -680.0), (745.0, -735.0), (800.0, -752.0), (860.0, -735.0), (878.0, -672.0), (850.0, -610.0),
@@ -316,7 +317,10 @@ def fuse(recipe_text, disc, root):
         r = subprocess.run(argv, cwd=KIT, capture_output=True, text=True, timeout=3600,
                            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
         log(f"    fuse: rc {r.returncode} in {time.time() - t0:.1f} s")
-        assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+        if r.returncode:
+            # world-fuse REFUSED this state's recipe: the state cannot equal it (a break lands here too)
+            log("      " + (r.stdout + r.stderr).strip().splitlines()[-1][:300])
+            return {"<world-fuse refused>": f"rc {r.returncode}"}
     return world_files(d)
 
 
@@ -402,7 +406,7 @@ def main(only=""):
     return summ
 
 
-def run_break(only="disc9-drawn"):
+def run_break(only="disc9-rolled"):
     """Run ``only`` on a copy of the package carrying :data:`BREAK`, in its own process: it must NOT come out ok."""
     root = guard(OUT / "broken")
     if root.exists():
@@ -416,6 +420,8 @@ def run_break(only="disc9-drawn"):
     r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--only", only], cwd=WT, text=True,
                        capture_output=True, env=dict(os.environ, C38_KIT=str(root), PYTHONDONTWRITEBYTECODE="1"))
     log(r.stdout[-3000:])
+    if r.returncode:
+        log(r.stderr[-3000:])
     res = json.loads((OUT / "broken-run" / "result.json").read_text(encoding="utf-8"))
     caught = not all(v["ok"] for v in res["summary"].values())
     log(f"BREAK {rel}: {'CAUGHT' if caught else 'MISSED'}")
@@ -427,5 +433,5 @@ def run_break(only="disc9-drawn"):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if "--break" in a:
-        sys.exit(0 if run_break(a[a.index("--only") + 1] if "--only" in a else "disc9-drawn") else 1)
+        sys.exit(0 if run_break(a[a.index("--only") + 1] if "--only" in a else "disc9-rolled") else 1)
     main(a[a.index("--only") + 1] if "--only" in a else "")
