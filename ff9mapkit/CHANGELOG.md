@@ -11,11 +11,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   it move along the coast's outward direction, the whole DEPTH at the point, easing to nothing at the stretch's ends.
   It works on a drawn coast (`--sketch`) and on a rolled island (`--center`/`--cell`).
 - The rest of the island comes out exactly as it was without the edit: its rock texture, its grass tiles, its meadow
-  patches, and every block the edit does not reach, byte for byte. A meadow patch whose ground the edit takes is
-  dropped, and the command says so.
+  patches, and every block the edit does not reach, byte for byte. Adding another edit far away leaves the earlier
+  ones' stretches exactly as they were too. A meadow patch whose ground the edit takes is dropped, and the command
+  says so. An island minted with its own `--rim-run` keeps that cliff run along the edited stretch.
 - An edit is refused in plain words when its point is not on this island's coast, when its width (16 to 120) or depth
   (-10 to +12) is outside what was measured to mint, or when it would make the coast cross itself, pinch a neck, sharpen
   a tip past what the cliff wall can follow, take the island's centre, or leave the coastline off the game's own shape.
+  Edits whose stretches together leave none of the coast where it was are refused too, and so is an island with
+  `--relief` (its rolling ground eases to the cliff top, so it would move with the coast).
 - Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
   bytes it always did.
 

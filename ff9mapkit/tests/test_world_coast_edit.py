@@ -388,6 +388,23 @@ def test_the_window_covers_where_an_edit_pushed_the_coast():
     assert not bad["ok"] and "from this island's coast" in bad["why"] and bad["where"]
 
 
+def test_the_window_judges_a_row_s_edits_with_its_own_wall_run(monkeypatch):
+    """A world-fuse row may carry rim_run: the edit's laws (a blob's steep wall) read it, so the window's edited ring
+    must be the one the mint will judge -- a law refusing it at the default run would leave the window the unedited
+    island's alone."""
+    seen = []
+    real = SK.apply_coast_edits
+
+    def spy(ring, edits, **kw):
+        seen.append(kw.get("rim_run"))
+        return real(ring, edits, **kw)
+    monkeypatch.setattr(SK, "apply_coast_edits", spy)
+    row = {"table": "island", "center": [800.0, -672.0], "radius": 40.0, "seed": 5.0, "rim_run": 1.6,
+           "coast_edits": [[841.0, -672.0, 30.0, 2.5]]}
+    RC.replay_window({"row": row, "cells": []})
+    assert seen == [1.6]
+
+
 def _hermetic(monkeypatch):
     monkeypatch.setattr(I, "_real_block_parts", lambda blk, **k: {})
     monkeypatch.setattr(M, "mod_overwrite_gate", lambda *a, **k: None)

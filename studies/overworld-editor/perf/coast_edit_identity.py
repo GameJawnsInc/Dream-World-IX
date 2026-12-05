@@ -17,6 +17,8 @@ never written); the package is this worktree's, asserted.
   deploy     the unedited and the edited island DEPLOYED (island.landmass) into scratch drafts, on the blank world
              (disc 9) and on disc 1: every file compared, the Sea4 (its cut and its coast-nav stamp) of every block the
              edit did not reach -- out/.../deploy.json.
+  deploy-incremental  [A] then [A, B] deployed on the blank world: every block whose files differ must be within
+             reach of B -- out/.../deploy-incremental.json.
   putback    the real RecipeBar edit of an island step with a mountain, a forest and a hill on it (the map's
              island-edit lab): a coast edit far from them must put them back; one that takes their ground must
              refuse in words -- out/.../putback.json.
@@ -609,6 +611,65 @@ def deploy(only=""):
     return res
 
 
+def deploy_incremental(only=""):
+    """[A] then [A, B] DEPLOYED (island.landmass into scratch blank-world drafts): every file compared; each block
+    whose files differ must be within FAR (+ B's depth) of B's moved coast -- its Terrain, Sea4 cut and coast-nav
+    stamp anywhere else byte for byte [A]'s (the review's file-level repro: Block[13][9] Terrain 106u from B)."""
+    import re
+    from ff9mapkit.world import draft as D
+    res = {}
+    for name in ("blob-r40", "blob-r72", "crescent", "bigC-380"):
+        if only and only not in name:
+            continue
+        lk = landmass_kw(name)
+        ring, _r, _c = ring_of(name)
+        for fa, fb in ((0.1, 0.6), (0.6, 0.1)):
+            A, B = (*on_coast(ring, fa), 64.0, 8.0), (*on_coast(ring, fb), 64.0, 8.0)
+            key = f"{name}/A@{fa}+B@{fb}"
+
+            def mint(tag, ce):
+                root = guard(OUT / "drafts-incr" / name / tag)
+                if root.exists():
+                    shutil.rmtree(root)
+                d = D.ensure_draft(SOURCE, game=GAME, root=root, disc=9)
+                s = I.landmass(str(d), game=str(GAME), coast_edits=ce, target_disc=9, all_sea_target=True, **lk)
+                return d, s
+            try:
+                d1, _s1 = mint("A", [A])
+                d2, _s2 = mint("AB", [A, B])
+            except ValueError as e:
+                res[key] = {"refused": str(e)[:300]}
+                print(f"{key:40s} REFUSED {str(e)[:140]}", flush=True)
+                continue
+            f1, f2 = _files(d1), _files(d2)
+            diff = sorted(k for k in set(f1) | set(f2) if f1.get(k) != f2.get(k))
+            b1 = I.build_landmass(game=GAME, stamps="auto", coast_edits=[A], **island_kw(name))
+            b2 = I.build_landmass(game=GAME, stamps="auto", coast_edits=[A, B], **island_kw(name))
+            o1, o2 = b1["outline"], b2["outline"]
+            moved = [p for k in range(len(o1)) if tuple(o1[k]) != tuple(o2[k]) for p in (tuple(o1[k]), tuple(o2[k]))]
+            blk = collections.defaultdict(list)
+            for k in diff:
+                m = re.search(r"Block\[(\d+)\]\[(\d+)\] (\w+)", k)
+                if m:
+                    blk[(int(m.group(1)), int(m.group(2)))].append(m.group(3))
+            reach = {}
+            for (bx, by) in blk:
+                x0, x1, z1, z0 = 64.0 * bx, 64.0 * bx + 64.0, -64.0 * by, -64.0 * by - 64.0
+                reach[(bx, by)] = min(math.hypot(max(x0 - x, 0.0, x - x1), max(z0 - z, 0.0, z - z1)) for x, z in moved)
+            beyond = sorted([list(b) for b, r in reach.items() if r > FAR + abs(B[3])])
+            res[key] = {"files_differ": diff, "blocks": {f"{b[0]},{b[1]}": sorted(v) for b, v in sorted(blk.items())},
+                        "reach": {f"{b[0]},{b[1]}": round(r, 1) for b, r in sorted(reach.items())},
+                        "beyond_reach": beyond, "other_files": [k for k in diff if "Block[" not in k]}
+            print(f"{key:40s} files differ {len(diff)}: blocks {res[key]['reach']} beyond B's reach {beyond} "
+                  f"other {res[key]['other_files']}", flush=True)
+        shutil.rmtree(OUT / "drafts-incr" / name, ignore_errors=True)
+    done = [r for r in res.values() if "refused" not in r]
+    summ = {"cases": len(res), "deployed": len(done), "beyond_reach": sum(len(r["beyond_reach"]) for r in done)}
+    print(json.dumps(summ), flush=True)
+    save("deploy-incremental" + (f"-{only}" if only else "") + ".json", {"summary": summ, "cases": res})
+    return res
+
+
 # ----------------------------------------------------------------------------------------------------- timing
 
 def timing(only=""):
@@ -769,6 +830,8 @@ if __name__ == "__main__":
         classes(only)
     elif mode == "deploy":
         deploy(only)
+    elif mode == "deploy-incremental":
+        deploy_incremental(only)
     elif mode == "timing":
         timing(only)
     elif mode == "break":

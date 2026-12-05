@@ -510,7 +510,8 @@ def replay_window(step: dict) -> set:
     if table == "island" and (row.get("center") or row.get("sketch")):
         from . import islandedit as IE
         kw = dict(radius=float(row.get("radius", 24.0)), seed=float(row["seed"]), lobes=int(row.get("lobes", 1)),
-                  sketch=row.get("sketch"), height=float(row.get("height", 3.2)))
+                  sketch=row.get("sketch"), height=float(row.get("height", 3.2)),
+                  rim_run=float(row.get("rim_run", 1.0)))        # (a fuse row's own wall run: the edit's laws read it)
         centre = tuple(row.get("center") or (0.0, 0.0))
         ring = IE.outline(centre, **kw)
         foot = set(IE.footprint(ring))

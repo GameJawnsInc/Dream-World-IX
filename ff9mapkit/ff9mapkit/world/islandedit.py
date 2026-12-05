@@ -84,12 +84,12 @@ def grounds() -> list:
 
 
 def outline(center, *, radius: float = 24.0, seed: float, lobes: int = 1, sketch=None, coast_edits=None,
-            height: float = 3.2) -> np.ndarray:
+            height: float = 3.2, rim_run: float = 1.0) -> np.ndarray:
     """The coast ring the mint builds, ``(n, 2)`` world ``(x, z)``: ``build_landmass``' own outline call. A
     ``sketch`` (corner points) is dressed by ``world.sketch.dress``, the call ``island.landmass`` makes for it; the
     centre, the radius and the lobes do not apply then. ``coast_edits`` (rung C38): the ring those edits leave
     (``sketch.apply_coast_edits``, the mint's own call: raises ``sketch.CoastEditRefused`` for an edit it refuses;
-    ``height`` is the island's, which a blob's steep-wall law reads)."""
+    ``height`` and ``rim_run`` are the island's, which a blob's steep-wall law reads)."""
     from . import mesh as M
     radii = None
     if sketch is not None:
@@ -106,7 +106,7 @@ def outline(center, *, radius: float = 24.0, seed: float, lobes: int = 1, sketch
         from . import sketch as SK
         c = SK.centre(pts) if sketch is not None else (float(center[0]), float(center[1]))
         pts = SK.apply_coast_edits(pts, [tuple(map(float, e)) for e in coast_edits], radii=radii, center=c,
-                                   land_height=height)["ring"]
+                                   land_height=height, rim_run=rim_run)["ring"]
     return np.asarray(pts, dtype=np.float64)
 
 
