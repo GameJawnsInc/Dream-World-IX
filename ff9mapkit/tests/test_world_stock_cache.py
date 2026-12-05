@@ -658,3 +658,211 @@ def test_a_pack_held_open_elsewhere_is_left_standing(bundle, monkeypatch):
         X._stock_prime(bundle.sa, bundle.sa / "p0data3.bin", bundle.env, force=True)
     assert p.read_bytes() == good
     assert [q.suffix for q in bundle.root.iterdir()] == [".pack"]
+
+
+# --------------------------------------------------------------------------- a killed prime (review of S1)
+_STALL = r'''
+import json, os, sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+import test_world_stock_cache as T
+from ff9mapkit import extract as FX
+from ff9mapkit.world import extract as X
+game = Path(sys.argv[2])
+X._stock_cache_root = lambda: Path(sys.argv[1])
+FX._STREAM_ENV_CACHE[os.path.abspath(str(X._streaming_assets(game) / "p0data3.bin"))] = T._FakeEnv(T._items())
+real = T._Obj.read
+def stall(self):                                       # the prime's first mesh decode: its temp pack is open
+    print("@@STALLED", flush=True)
+    time.sleep(600)
+T._Obj.read = stall
+X._worldmap_env(1, game=game)
+'''
+
+
+def test_a_killed_prime_leaves_no_temp_pack_behind(bundle, monkeypatch):
+    """The Workspace kills a running Check when a handle moves (QProcess.kill: TerminateProcess, so the prime's
+    ``finally`` never runs). The temp pack it was writing must not outlive the next prime."""
+    env = {k: v for k, v in os.environ.items() if k != X._STOCK_OFF_ENV}
+    env["PYTHONPATH"] = str(KIT)
+    for _round in range(2):                            # two killed primes: two orphans
+        p = subprocess.Popen([sys.executable, "-c", _STALL, str(bundle.root), str(bundle.game),
+                              str(Path(__file__).parent)], cwd=str(KIT), env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True)
+        try:
+            line = p.stdout.readline()
+            assert line.strip() == "@@STALLED", (line, p.stderr.read()[-2000:] if p.poll() is not None else "")
+        finally:
+            p.kill()                                   # TerminateProcess on Windows, SIGKILL elsewhere
+            p.communicate(timeout=60)
+    orphans = [q.name for q in bundle.root.iterdir()]
+    assert len(orphans) == 2 and all(n.endswith(".tmp") for n in orphans), orphans    # what a kill leaves
+    assert isinstance(X._worldmap_env(1, game=bundle.game), _FakeEnv)                 # the next job: cold, primes
+    assert [q.suffix for q in bundle.root.iterdir()] == [".pack"], list(bundle.root.iterdir())
+    _fresh(monkeypatch)
+    assert _is_view(bundle)
+
+
+def test_a_stale_temp_pack_is_swept_by_the_first_open_and_a_live_one_is_kept(bundle, monkeypatch):
+    """A prime killed after another process's prime already wrote the pack: no later prime comes to remove it, so the
+    first process to open the pack removes every temp pack untouched for _STOCK_STALE_S -- never a young one (a live
+    prime's, on a system that lets an open file be removed), nor any other file."""
+    import time
+    X._worldmap_env(1, game=bundle.game)
+    p = _pack(bundle)
+    old = time.time() - 3600
+    made = {}
+    for name, stale in ((f"{p.name}.111-aaaaaaaa.tmp", True), (f"{p.name}.222-bbbbbbbb.tmp", False),
+                        ("0123-other.pack.333-cccccccc.tmp", True), ("0123-other.pack.444-dddddddd.tmp", False),
+                        ("notes.tmp", True), ("readme.txt", True)):
+        q = bundle.root / name
+        q.write_bytes(b"partial")
+        if stale:
+            os.utime(q, (old, old))
+        made[name] = stale
+    _fresh(monkeypatch)
+    assert _is_view(bundle)
+    left = sorted(q.name for q in bundle.root.iterdir())
+    assert left == sorted([p.name, f"{p.name}.222-bbbbbbbb.tmp", "0123-other.pack.444-dddddddd.tmp", "notes.tmp",
+                           "readme.txt"]), left
+
+
+# --------------------------------------------------------------------------- what the pack is keyed on (review of S1)
+def test_a_pack_records_what_unitypys_import_resolved_to_and_a_change_is_a_miss(bundle, monkeypatch):
+    X._worldmap_env(1, game=bundle.game)
+    p = _pack(bundle)
+    ident = X._stock_identity(bundle.sa, "p0data3.bin")
+    head = X._stock_open(p, ident)
+    names = [d[0] for d in head["deps"]]
+    assert {"UnityPy", "attrs", "lz4"} <= set(names), names
+    import zlib
+    raw = p.read_bytes()
+    hoff, hlen, _crc, _m = X._STOCK_TRAILER.unpack(raw[-X._STOCK_TRAILER.size:])
+    for k in range(len(head["deps"])):                 # each recorded file moved on: the pack is a miss
+        h = json.loads(raw[hoff:hoff + hlen])
+        h["deps"][k][3] = (h["deps"][k][3] or 0) + 1
+        hb = json.dumps(h, separators=(",", ":")).encode("ascii")
+        p.write_bytes(raw[:hoff] + hb + X._STOCK_TRAILER.pack(hoff, len(hb), zlib.crc32(hb), X._STOCK_MAGIC))
+        assert X._stock_open(p, ident) is None, h["deps"][k]
+    p.write_bytes(raw)
+    assert X._stock_open(p, ident) is not None
+
+
+_BROKEN = r'''
+import importlib.abc, json, sys
+from pathlib import Path
+root, how, shadow = sys.argv[1], sys.argv[2], sys.argv[3]
+if how == "blocked":                                   # the import machinery cannot find it: as if uninstalled
+    class Block(importlib.abc.MetaPathFinder):
+        def find_spec(self, name, path=None, target=None):
+            if name in ("attr", "attrs") or name.startswith(("attr.", "attrs.")):
+                raise ImportError(f"No module named {name!r}")
+            return None
+    sys.meta_path.insert(0, Block())
+else:                                                  # another attrs, broken, ahead of the real one
+    sys.path.insert(0, shadow)
+from ff9mapkit.world import extract as X
+X._stock_cache_root = lambda: Path(root)
+from ff9mapkit import cli
+rc = cli.main(sys.argv[4:])
+print("@@" + json.dumps({"rc": rc, "unitypy": "UnityPy" in sys.modules}))
+'''
+
+
+@pytest.mark.parametrize("how", ["shadowed", "blocked"])
+def test_a_broken_unitypy_dependency_refuses_as_it_does_without_the_cache(bundle, tmp_path, how):
+    """UnityPy's own __init__ unchanged, one of its dependencies broken (a ``pip uninstall attrs``, a broken
+    reinstall): the bundle's path refuses ("extraction needs UnityPy", rc 2), so a warm pack must too."""
+    X._worldmap_env(1, game=bundle.game)               # the pack, primed by a healthy process
+    assert list(bundle.root.glob("*.pack"))
+    shadow = tmp_path / "shadow"
+    (shadow / "attrs").mkdir(parents=True)
+    (shadow / "attrs" / "__init__.py").write_text("raise ImportError('a broken attrs')\n", encoding="utf-8")
+    argv = ["--game", str(bundle.game), "world-extract", "--block", "3", "5", "--out", str(tmp_path / "o")]
+
+    def job(off):
+        env = {k: v for k, v in os.environ.items() if k != X._STOCK_OFF_ENV}
+        env["PYTHONPATH"] = str(KIT)
+        if off:
+            env[X._STOCK_OFF_ENV] = "1"
+        r = subprocess.run([sys.executable, "-c", _BROKEN, str(bundle.root), how, str(shadow)] + argv, cwd=str(KIT),
+                           env=env, capture_output=True, text=True, timeout=300)
+        tail = [ln for ln in r.stdout.splitlines() if ln.startswith("@@")]
+        assert tail, r.stderr[-2000:]
+        return json.loads(tail[-1][2:]), [ln for ln in r.stdout.splitlines() if not ln.startswith("@@")], r.stderr
+    off = job(True)
+    assert off[0]["rc"] == 2 and "extraction needs UnityPy" in off[2], off
+    assert job(False) == off
+
+
+_CODE = r'''
+import json, os, sys
+from pathlib import Path
+kit, tests, root, game = sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
+sys.path.insert(0, kit)
+sys.path.insert(1, tests)
+import ff9mapkit
+assert Path(ff9mapkit.__file__).resolve().is_relative_to(Path(kit).resolve()), ff9mapkit.__file__
+import test_world_stock_cache as T
+from ff9mapkit import extract as FX
+from ff9mapkit.world import extract as X
+X._stock_cache_root = lambda: root
+FX._STREAM_ENV_CACHE[os.path.abspath(str(X._streaming_assets(game) / "p0data3.bin"))] = T._FakeEnv(T._items())
+from ff9mapkit import cli
+rc = cli.main(sys.argv[5:])
+print("@@" + json.dumps({"rc": rc, "view": isinstance(X._WM_ENV_MEMO.get((str(X._streaming_assets(game)), 1),
+                                                                         (None,))[0], X._StockView)}))
+'''
+
+
+def test_a_pack_another_version_of_the_code_wrote_is_a_miss(bundle, tmp_path):
+    """A checkout pulls a commit that changes what the pack stores (here the decoder's name read), _STOCK_FORMAT not
+    bumped: a warm pack must not hand the old code's values to the new code. The package copied, primed, edited,
+    then the same job with the cache on and off: the same answer."""
+    import shutil
+    kit = tmp_path / "kit"
+    shutil.copytree(KIT / "ff9mapkit", kit / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    tests = str(Path(__file__).parent)
+
+    def job(argv, off=False):
+        env = {k: v for k, v in os.environ.items() if k not in (X._STOCK_OFF_ENV, "PYTHONPATH")}
+        if off:
+            env[X._STOCK_OFF_ENV] = "1"
+        r = subprocess.run([sys.executable, "-c", _CODE, str(kit), tests, str(bundle.root), str(bundle.game)]
+                           + [str(a) for a in argv], cwd=str(kit), env=env, capture_output=True, text=True,
+                           timeout=300)
+        tail = [ln for ln in r.stdout.splitlines() if ln.startswith("@@")]
+        assert tail, r.stderr[-3000:]
+        return json.loads(tail[-1][2:]), [ln for ln in r.stdout.splitlines() if not ln.startswith("@@")]
+    ext = ["--game", bundle.game, "world-extract", "--block", "3", "5", "--out"]
+    first = job(ext + [tmp_path / "o0"])               # cold: the pack written by this code
+    assert first[0] == {"rc": 0, "view": False} and list(bundle.root.glob("*.pack"))
+    assert job(ext + [tmp_path / "o1"])[0] == {"rc": 0, "view": True}      # the same code: a hit
+    f = kit / "ff9mapkit" / "world" / "extract.py"
+    src = f.read_text(encoding="utf-8")
+    assert src.count("        return self.md.m_Name\n") == 1
+    f.write_text(src.replace("        return self.md.m_Name\n", "        return self.md.m_Name.upper()\n"),
+                 encoding="utf-8")
+    on = job(ext + [tmp_path / "on"])
+    off = job(ext + [tmp_path / "off"], off=True)
+    assert "block[3][5] 'BLOCK[3][5] TERRAIN'" in off[1][0], off
+    assert on[0]["rc"] == off[0]["rc"] == 0
+    assert [ln.replace(str(tmp_path / "on"), "<o>") for ln in on[1]] == [ln.replace(str(tmp_path / "off"), "<o>")
+                                                                      for ln in off[1]]
+    for name in ("block_3_5.obj", "block_3_5.mapids.json"):
+        assert (tmp_path / "on" / name).read_bytes() == (tmp_path / "off" / name).read_bytes()
+
+
+# --------------------------------------------------------------------------- a probe that walks the bundle (review)
+def test_a_view_tells_a_probe_that_walks_the_bundle_how_to_get_it(bundle, monkeypatch):
+    X._worldmap_env(1, game=bundle.game)
+    _fresh(monkeypatch)
+    view = X._worldmap_env(1, game=bundle.game)
+    assert isinstance(view, X._StockView)
+    for walk in (lambda: view.objects, lambda: X._mesh_index(view)):
+        with pytest.raises(AttributeError, match=r"FF9MAPKIT_NO_STOCK_CACHE=1 for the bundle itself"):
+            walk()
+    assert getattr(view, "_ff9mapkit_anything", 7) == 7
+    monkeypatch.setenv(X._STOCK_OFF_ENV, "1")         # the switch the message names: the bundle, walkable
+    env = X._worldmap_env(1, game=bundle.game)
+    assert env is bundle.env and len(X._mesh_index(env)) == len(_items())

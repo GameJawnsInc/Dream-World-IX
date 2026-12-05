@@ -355,15 +355,22 @@ def _build_block_mesh(src, *, disc: int, x: int, y: int, lod: str) -> BlockMesh:
 #     no entry and is decoded from the bundle, raising as it always did.
 #
 # A hit builds the BlockMesh with _build_block_mesh, the decoder's own code: same inputs, same BlockMesh. The pack is
-# keyed on the bundle's identity (the StreamingAssets path, the hinted bundle, its size and mtime_ns, UnityPy's own
-# __init__ file, _STOCK_FORMAT); anything missing, changed, foreign or corrupt (every entry and the header carry a
-# crc32) is a miss: the bundle itself, exactly as before, and the pack is written again. It is written whole, to a
-# temp file then os.replace, so concurrent jobs can only ever race to write the same bytes. A patched collaborator
-# (the test suite's doubles) or FF9MAPKIT_NO_STOCK_CACHE=1 turns it off: the bundle, as before.
+# keyed on everything its values come from: the bundle (the StreamingAssets path, the hinted bundle, its size and
+# mtime_ns), the CODE that wrote it (_STOCK_CODE: this module's and the field extractor's source, so a pull or an
+# upgrade never reads an older code's pack -- _STOCK_FORMAT is the layout's version only), the Python and UnityPy's
+# own __init__ file -- and its header records the files UnityPy's import resolved to (_stock_deps: UnityPy and the
+# distributions it requires), so a broken or changed dependency is the bundle's path again, which refuses as it
+# always did ("extraction needs UnityPy"). Anything missing, changed, foreign or corrupt (every entry and the header
+# carry a crc32) is a miss: the bundle itself, exactly as before, and the pack is written again. It is written whole,
+# to a temp file then os.replace, so concurrent jobs can only ever race to write the same bytes; the temp file of a
+# prime that was killed (TerminateProcess skips its `finally`) is removed by the next prime, or by the first process
+# to open the pack once it is _STOCK_STALE_S old (_stock_sweep). A patched collaborator (the test suite's doubles) or
+# FF9MAPKIT_NO_STOCK_CACHE=1 turns it off: the bundle, as before.
 _STOCK_FORMAT = 1
 _STOCK_MAGIC = b"FF9WSTK1"
 _STOCK_TRAILER = struct.Struct("<QII8s")             # header offset, header length, header crc32, magic
 _STOCK_OFF_ENV = "FF9MAPKIT_NO_STOCK_CACHE"
+_STOCK_STALE_S = 600                                 # a temp pack untouched this long is no live prime's (one is ~1 s)
 
 
 def _stock_cache_root() -> Path:
@@ -408,11 +415,35 @@ def _stock_usable() -> bool:
     return True
 
 
+def _stock_code_digest() -> str | None:
+    """sha1 of the source of the code a pack's values come from, read as this module is loaded: this module (the
+    decoder's field reads, the ``_mesh_index`` order and first-kept rule, the entry layout) and the field extractor
+    (``_load_env``: how the bundle becomes an env), found by its spec, never imported. Part of every pack's identity,
+    so a pack another version of that code wrote is another pack -- a ``git pull`` or a kit upgrade cannot hand a
+    warm pack's values to new code, and nobody has to remember to bump ``_STOCK_FORMAT``. ``None`` (unreadable)
+    turns the cache off."""
+    try:
+        import hashlib
+        import importlib.util
+        fx = importlib.util.find_spec(__name__.rsplit(".", 2)[0] + ".extract")
+        h = hashlib.sha1()
+        for p in (__file__, fx.origin):
+            b = Path(p).read_bytes()
+            h.update(len(b).to_bytes(8, "little"))
+            h.update(b)
+        return h.hexdigest()
+    except Exception:                                # noqa: BLE001 -- no digest, no cache
+        return None
+
+
 def _stock_identity(sa: Path, bundle_name) -> dict | None:
-    """What a pack is keyed on, or ``None`` when there is nothing to key it on (no such bundle file, no UnityPy --
-    the bundle's own path then answers, or refuses, as it always did)."""
+    """What a pack is keyed on, or ``None`` when there is nothing to key it on (no such bundle file, no UnityPy, no
+    code digest -- the bundle's own path then answers, or refuses, as it always did)."""
     import importlib.util
     import stat as _stat
+    import sys
+    if _STOCK_CODE is None:
+        return None
     bp = sa / bundle_name
     st = os.stat(bp)
     if not _stat.S_ISREG(st.st_mode):
@@ -421,9 +452,95 @@ def _stock_identity(sa: Path, bundle_name) -> dict | None:
     if spec is None or not spec.origin:
         return None
     ust = os.stat(spec.origin)
-    return {"format": _STOCK_FORMAT, "streaming_assets": str(sa), "bundle": str(bundle_name),
-            "size": st.st_size, "mtime_ns": st.st_mtime_ns,
+    return {"format": _STOCK_FORMAT, "code": _STOCK_CODE, "python": sys.version,
+            "streaming_assets": str(sa), "bundle": str(bundle_name), "size": st.st_size, "mtime_ns": st.st_mtime_ns,
             "unitypy": [str(spec.origin), ust.st_size, ust.st_mtime_ns]}
+
+
+def _stock_dep_names() -> list | None:
+    """The top-level module names of UnityPy and of every distribution it requires, recursively (extras left out),
+    from the installed metadata, that are imported in this process -- the priming one, which has imported UnityPy:
+    what ``import UnityPy`` resolved. ``None`` when UnityPy has no metadata (then no pack is written)."""
+    import importlib.metadata as md
+    import re
+    import sys
+    seen, todo, names = set(), ["UnityPy"], set()
+    while todo:
+        req = todo.pop()
+        key = re.sub(r"[-_.]+", "-", req).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            dist = md.distribution(req)
+        except md.PackageNotFoundError:
+            if key == "unitypy":
+                return None
+            continue                                 # not installed, so not what UnityPy's import loaded
+        tops = (dist.read_text("top_level.txt") or "").split()
+        if not tops:                                 # no top_level.txt: the RECORD's top-level entries
+            for f in dist.files or ():
+                head = f.parts[0] if f.parts else ""
+                if not head or head == ".." or head == "__pycache__" or head.endswith((".dist-info", ".data")):
+                    continue
+                if len(f.parts) > 1:
+                    tops.append(head)
+                elif head.endswith((".py", ".pyd", ".so")):
+                    tops.append(head.split(".")[0])
+        names.update(t for t in tops if t.isidentifier())
+        for r in dist.requires or ():
+            spec_, _sep, marker = r.partition(";")
+            if "extra" in marker:
+                continue
+            m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", spec_)
+            if m:
+                todo.append(m.group(1))
+    return sorted(n for n in names if n in sys.modules)
+
+
+def _stock_dep_state(names) -> list:
+    """``[[name, origin, size, mtime_ns]]``: the file each top-level module name resolves to now (``find_spec``: no
+    import, so no UnityPy) and its stat -- what a pack's header records at its prime and a reader compares, so a
+    dependency since removed, shadowed or reinstalled is a miss: the bundle's own path, which imports UnityPy and
+    refuses (or answers) exactly as it always did."""
+    import importlib.util
+    out = []
+    for n in names:
+        spec = importlib.util.find_spec(n)
+        origin = None if spec is None else spec.origin
+        try:
+            st = os.stat(origin)
+            out.append([n, origin, st.st_size, st.st_mtime_ns])
+        except (OSError, TypeError, ValueError):
+            out.append([n, origin, None, None])
+    return out
+
+
+def _stock_sweep(path: Path, *, any_age: bool) -> None:
+    """Remove the temp packs killed primes left beside ``path``: a job terminated while it primes (the Workspace
+    kills a superseded Check: TerminateProcess skips the prime's ``finally``) leaves ``<pack>.<pid>-<hex>.tmp``.
+    ``any_age`` (right after this process wrote ``path``): every temp of THIS pack; else, and for other packs, only
+    one untouched for ``_STOCK_STALE_S`` -- never a live prime's (each writes for about 1 s; and on Windows a temp
+    still open cannot be removed). A live writer of this pack that loses its temp only fails its replace, silently:
+    the pack it would have written, byte for byte, already stands. Best effort, silent."""
+    import time
+    try:
+        now = time.time()
+        with os.scandir(path.parent) as it:
+            names = [e.name for e in it]
+        for n in names:
+            if not n.endswith(".tmp") or ".pack." not in n:
+                continue
+            p = path.parent / n
+            try:
+                if not (any_age and n.startswith(path.name + ".")):
+                    if now - os.stat(p).st_mtime < _STOCK_STALE_S:     # (os.stat: a listing lags an open file's writes)
+                        continue
+                p.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 def _stock_pack_path(ident: dict) -> Path:
@@ -436,8 +553,9 @@ def _stock_pack_path(ident: dict) -> Path:
 
 
 def _stock_open(path: Path, ident: dict):
-    """The pack's header (``{"identity", "container", "meshes"}``) when ``path`` is a whole, uncorrupted pack for
-    exactly ``ident``; else ``None``."""
+    """The pack's header (``{"identity", "deps", "container", "meshes"}``) when ``path`` is a whole, uncorrupted
+    pack for exactly ``ident`` whose recorded dependencies (:func:`_stock_dep_state`) still resolve to the same
+    files; else ``None``."""
     try:
         with open(path, "rb") as f:
             if f.read(len(_STOCK_MAGIC)) != _STOCK_MAGIC:
@@ -455,6 +573,12 @@ def _stock_open(path: Path, ident: dict):
             return None
         h = json.loads(hb)
         if not isinstance(h, dict) or h.get("identity") != ident:
+            return None
+        deps = h.get("deps")
+        if not isinstance(deps, list) or not deps or not all(
+                isinstance(d, list) and len(d) == 4 and type(d[0]) is str for d in deps):
+            return None
+        if _stock_dep_state([d[0] for d in deps]) != deps:
             return None
         keys, meshes = h.get("container"), h.get("meshes")
         if not isinstance(keys, list) or not all(k is None or type(k) is str for k in keys):
@@ -577,6 +701,13 @@ class _StockView:
         self._env = None
         self._bad = False
 
+    def __getattr__(self, name):
+        """Only what the kit reads from an env is here. A probe that walks the bundle itself (``.objects``,
+        ``_mesh_index``) is told how to get it, rather than handed a stand-in (``getattr(view, n, default)`` still
+        gives its default)."""
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r} -- the stock cache answered "
+                             f"_worldmap_env; set {_STOCK_OFF_ENV}=1 for the bundle itself")
+
     def find(self, target: str):
         if self._suffix is None:
             self._suffix = _suffix_map((m[0], m) for m in self._meshes)
@@ -634,6 +765,7 @@ def _stock_view(sa: Path, hint: Path, disc: int, has):
                 return None
             view = _StockView(path, header, sa, sa / bn)
             _STOCK_VIEWS[str(path)] = view
+            _stock_sweep(path, any_age=False)        # a killed prime's temp the next prime never came to remove
         return view if has(view) else None
     except Exception:                                # noqa: BLE001 -- the bundle's own path answers (or refuses)
         return None
@@ -642,8 +774,10 @@ def _stock_view(sa: Path, hint: Path, disc: int, has):
 def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
     """Write ``env``'s pack (best effort, silent: a cache never changes what a job prints or raises): every Mesh
     container in :func:`_mesh_index` order, each with the entry of the BlockMesh :func:`_decode_world_mesh` builds
-    from it, or none when that decode raises. Skipped when the cache may not answer, or (unless ``force``) when
-    the pack is already whole. Holds ``env_lock`` while it reads the env (about 1 s, once per bundle)."""
+    from it, or none when that decode raises; the header records what UnityPy's import resolved to
+    (:func:`_stock_dep_state`). Skipped when the cache may not answer, or (unless ``force``) when the pack is
+    already whole. Holds ``env_lock`` while it reads the env (about 1 s, once per bundle). A written pack sweeps
+    the temp files killed primes of it left (:func:`_stock_sweep`)."""
     tmp = None
     try:
         if not _stock_usable():
@@ -659,6 +793,10 @@ def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
         from ..extract import env_lock
         with open(tmp, "wb") as f, env_lock:         # the temp file first: an unwritable cache costs no decode
             f.write(_STOCK_MAGIC)
+            names = _stock_dep_names()
+            if not names or "UnityPy" not in names:
+                return                               # no metadata for what UnityPy's import loaded: no pack
+            deps = _stock_dep_state(names)
             keys = [k for k, _v in env.container.container]
             if list(env.container) != list({k for k in keys}):
                 return                               # not the ContainerHelper _StockContainer mirrors: no pack
@@ -673,7 +811,7 @@ def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
                     continue
                 meshes.append([c, f.tell(), len(blob), zlib.crc32(blob)])
                 f.write(blob)
-            head = json.dumps({"identity": ident, "container": keys, "meshes": meshes},
+            head = json.dumps({"identity": ident, "deps": deps, "container": keys, "meshes": meshes},
                               separators=(",", ":")).encode("ascii")
             hoff = f.tell()
             f.write(head)
@@ -683,6 +821,7 @@ def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
         except OSError:                              # another process holds the pack it wrote: that one stands
             return
         tmp = None
+        _stock_sweep(path, any_age=True)
     except Exception:                                # noqa: BLE001 -- a cache that cannot be written is no cache
         pass
     finally:
@@ -1000,3 +1139,4 @@ def extract_block(x: int, y: int, *, disc: int = 1, lod: str = "0_1", out_dir, g
 
 
 _STOCK_PRISTINE.update({n: globals()[n] for n in _STOCK_SEAMS})     # the stock cache's seams, as defined
+_STOCK_CODE = _stock_code_digest()                   # this module's source (and the field extractor's) as loaded
