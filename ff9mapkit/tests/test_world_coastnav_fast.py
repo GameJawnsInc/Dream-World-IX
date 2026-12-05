@@ -82,16 +82,23 @@ def test_ground_locale_is_locale_of(x0):
         assert G.locale(px, pz) is CN._locale_of(px, pz, lows, highs), (px, pz)
 
 
-def test_ground_locale_keeps_the_first_strict_minimum():
-    """A probe equidistant from a high and a low: the scan meets the high first (highs before lows) and keeps it."""
-    highs, lows = [(100.0, -100.0)], [(104.0, -100.0)]
+#: far-off ground, so a _Ground holds enough points to take its BUCKETED path ((2k+1)^2 = 9 <= len) rather than the
+#: whole-list fallback, which keeps list order by construction and so could never show an ordering bug
+_FAR = [(1000.0 + 4.0 * i, -900.0) for i in range(10)]
+
+
+@pytest.mark.parametrize("high, low, probe", [
+    ((104.0, -100.0), (100.0, -100.0), (102.0, -100.0)),     # the low's x bucket (12) comes before the high's (13)
+    ((100.0, -96.0), (100.0, -104.0), (100.0, -100.0)),      # the low's z bucket (-13) comes before the high's (-12)
+])
+def test_ground_locale_keeps_the_first_strict_minimum(high, low, probe):
+    """A probe exactly equidistant from a high and a low: the scan meets the high first (highs before lows) and keeps
+    it, though the buckets meet the low first -- the candidates must be put back in the scan's order."""
+    highs, lows = [high] + _FAR, [low]
     G = CN._Ground(lows, highs)
-    assert CN._locale_of(102.0, -100.0, lows, highs) is True
-    assert G.locale(102.0, -100.0) is True
-    # and within one list, the earlier of two equidistant points (different classes would differ)
-    G2 = CN._Ground([(96.0, -100.0)], [(100.0, -96.0), (100.0, -104.0)])
-    assert G2.locale(100.0, -100.0) is CN._locale_of(100.0, -100.0, [(96.0, -100.0)],
-                                                     [(100.0, -96.0), (100.0, -104.0)])
+    assert CN._locale_of(*probe, lows, highs) is True
+    assert G.locale(*probe) is True
+    assert G._all.near(*probe, 7.0) is not G._all.pts, "the bucketed path, not the whole-list fallback"
 
 
 @pytest.mark.parametrize("x0", [700.0, 1500.0])
@@ -110,6 +117,25 @@ def test_ground_near_and_hug_match_the_scans(x0):
             assert G.near(cx, cz, True, f) == _scan_near(cx, cz, highs, f)
         for rr in (reach, reach * 9.0, 800.0):
             assert G.hug(cx, cz, ta, tb, tc, rr, CN.BELT_R) == _scan_hug(cx, cz, ta, tb, tc, highs, rr, CN.BELT_R)
+
+
+@pytest.mark.parametrize("r", [math.nan, math.inf, -math.inf, -1.0, 2e9])
+def test_a_reach_with_no_rings_to_count_asks_every_point(monkeypatch, r):
+    """A tuned constant the scans still answer -- NaN, inf, negative, past the torus many times -- has no ring count;
+    the bucketed tests ask every point then (the scan's own answer), never raise where the scan did not."""
+    rng = random.Random(31)
+    raw = _lattice_raw(rng, 1500.0, -300.0)
+    monkeypatch.setattr(CN, "LOCALE_R", r)
+    assert CN._split_by_locale(raw) == _scan_split(raw)
+    monkeypatch.setattr(CN, "LOCALE_R", 3.0)
+    lows, highs = CN._split_by_locale(raw)
+    G = CN._Ground(lows, highs)
+    for _ in range(50):
+        cx, cz = (1500.0 + rng.uniform(-20, 100)) % CN.WORLD_W, -300.0 - rng.uniform(-20, 100)
+        ta, tb, tc = [(cx + rng.uniform(-3, 3), cz + rng.uniform(-3, 3)) for _ in range(3)]
+        for which, pts in ((False, lows), (True, highs)):
+            assert G.near(cx, cz, which, r) == _scan_near(cx, cz, pts, r)
+        assert G.hug(cx, cz, ta, tb, tc, r, r) == _scan_hug(cx, cz, ta, tb, tc, highs, r, r)
 
 
 def test_buckets_cover_every_point_within_reach():
@@ -207,25 +233,133 @@ def test_query_top_parts_filter_and_a_patched_loader_take_the_scan(tmp_path, mon
     assert len(calls) == 2 and not ld2._memo, "a patched reader is asked every time, as before"
 
 
-# ---------------------------------------------------------------- the lazy ground scan
-def test_ground_scan_runs_only_for_a_cell_with_water_to_class(tmp_path, monkeypatch):
-    """The hidden Sea1 stub (1 tri, topo 0) is a non-empty sea part, but no water: its cell needs no ground."""
+def _one_tri_world(tmp_path, monkeypatch):
+    """Block (1, 3) holding ONE up-facing triangle, legs 8u along +x and -z from world (100, -200): there
+    w1 = (wx - 100) / 8 and w2 = (-200 - wz) / 8, so a point can be put a chosen distance outside an edge."""
     from ff9mapkit import config
     monkeypatch.setattr(config, "find_game_path", lambda game=None: tmp_path)
-    root = tmp_path / "MOD" / "FF9_Data" / "WorldMap"
-    stub = _mesh_bytes([(0.0, -9.0, 0.0), (1.0, -9.0, 0.0), (0.0, -9.0, -1.0)], [(0, 1, 2)], [1])
+    a, b, c = (36.0, 2.0, -8.0), (44.0, 2.5, -8.0), (36.0, 3.0, -16.0)       # local; block origin (64, -192)
+    p = CN._part_path(tmp_path / "MOD" / "FF9_Data" / "WorldMap", 9, 1, 3, "Terrain")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(_mesh_bytes([a, b, c], [(0, 1, 2)], [13 << 2]))
+
+
+def test_query_top_fast_keeps_the_edge_tolerance(tmp_path, monkeypatch):
+    """The point test's 1e-9 band: a point just OUTSIDE an edge by less than the band is still on the triangle, just
+    beyond it is not. Random soups never land within 1e-9 of an edge, so this pins the band on purpose."""
+    _one_tri_world(tmp_path, monkeypatch)
+    fast, plain = CN._Loader("MOD", 9), CN._Loader("MOD", 9)
+    inside_band = [(100.0 - 4e-9, -202.0),            # w1 = -5e-10
+                   (102.0, -200.0 + 4e-9),            # w2 = -5e-10
+                   (104.0 + 2e-9, -204.0 - 2e-9)]     # w1 + w2 = 1 + 5e-10
+    beyond = [(100.0 - 1.6e-8, -202.0), (102.0, -200.0 + 1.6e-8), (104.0 + 8e-9, -204.0 - 8e-9)]
+    for x, z in inside_band + beyond:
+        want = CN._query_top_scan(plain, *wrap_world_xz(x, z), None)
+        got = CN._query_top(fast, x, z)
+        assert got == want, (x, z)
+    for x, z in inside_band:
+        assert CN._query_top(fast, x, z) is not None, ("inside the band", x, z)
+    for x, z in beyond:
+        assert CN._query_top(fast, x, z) is None, ("beyond the band", x, z)
+    assert len(fast._memo) == 6, "every ask took the fast path"
+
+
+def test_query_top_memo_takes_plain_floats_only(tmp_path, monkeypatch):
+    """np.float32(v) == v and hashes alike, but the scan keeps float32 sums for it: one point asked as both types,
+    in either order, through ONE loader, must give each type its own answer (the scan's), never the other's."""
+    np = pytest.importorskip("numpy")
+    rng = random.Random(4)
+    _synthetic_world(tmp_path, monkeypatch, rng)
+    pts = [(5 * 64.0 + rng.uniform(0, 64), -3 * 64.0 - rng.uniform(0, 64)) for _ in range(300)]
+    pts = [(float(np.float32(x)), float(np.float32(z))) for x, z in pts]        # values every type holds exactly
+    hits = 0
+    for kinds in ((float, np.float32), (np.float32, float), (np.float64, float), (float, np.float64)):
+        ld, plain = CN._Loader("MOD", 9), CN._Loader("MOD", 9)
+        for x, z in pts:
+            for k in kinds:
+                qx, qz = k(x), k(z)
+                want = CN._query_top_scan(plain, *wrap_world_xz(qx, qz), None)
+                got = CN._query_top(ld, qx, qz)
+                assert repr(got) == repr(want), (kinds, k, x, z)
+                hits += got is not None and type(got[2]) is not float
+    assert hits > 100, "numpy inputs really do give numpy answers here"
+
+
+# ---------------------------------------------------------------- the ground scan's place, and the reads it makes
+_STUB = _mesh_bytes([(0.0, -9.0, 0.0), (1.0, -9.0, 0.0), (0.0, -9.0, -1.0)], [(0, 1, 2)], [1])
+_LAND = _mesh_bytes([(0.0, 3.0, 0.0), (64.0, 3.0, 0.0), (0.0, 3.0, -64.0), (64.0, 3.0, -64.0)],
+                    [(0, 1, 2), (1, 3, 2)], [13 << 2, 13 << 2])
+_SEA = _mesh_bytes([(0.0, 0.0, 0.0), (64.0, 0.0, 0.0), (0.0, 0.0, -64.0), (64.0, 0.0, -64.0)],
+                   [(0, 2, 1), (1, 2, 3)], [57 << 2, 57 << 2])
+
+
+def _put(tmp_path, disc, cell, part, data):
+    p = CN._part_path(tmp_path / "MOD" / "FF9_Data" / "WorldMap", disc, *cell, part)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+
+
+def test_ground_scan_runs_at_the_first_non_empty_sea_part(tmp_path, monkeypatch):
+    """The hidden Sea1 stub (1 tri, topo 0) is a non-empty sea part with no water in it: its cell is STILL scanned,
+    as it always was -- the scan reads every part within 18u, so where it runs is part of what can fail."""
+    from ff9mapkit import config
+    monkeypatch.setattr(config, "find_game_path", lambda game=None: tmp_path)
     for cell in ((4, 4), (5, 4)):
-        p = CN._part_path(root, 9, *cell, "Sea1")
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(stub)
-    sea = _mesh_bytes([(0.0, 0.0, 0.0), (64.0, 0.0, 0.0), (0.0, 0.0, -64.0), (64.0, 0.0, -64.0)],
-                      [(0, 2, 1), (1, 2, 3)], [57 << 2, 57 << 2])
-    CN._part_path(root, 9, 5, 4, "Sea4").write_bytes(sea)
-    land = _mesh_bytes([(0.0, 3.0, 0.0), (64.0, 3.0, 0.0), (0.0, 3.0, -64.0)], [(0, 1, 2)], [13 << 2])   # up-facing
-    CN._part_path(root, 9, 4, 4, "Terrain").write_bytes(land)
+        _put(tmp_path, 9, cell, "Sea1", _STUB)
+    _put(tmp_path, 9, (5, 4), "Sea4", _SEA)
+    _put(tmp_path, 9, (4, 4), "Terrain", _LAND)
     scanned = []
     real = CN._cell_grounds
     monkeypatch.setattr(CN, "_cell_grounds", lambda ld, bx, by: scanned.append((bx, by)) or real(ld, bx, by))
     out = CN.stamp("MOD", disc=9, deploy=False)
-    assert scanned == [(5, 4)]
+    assert scanned == [(4, 4), (5, 4)]
     assert out["totals"], "the water beside the land was classed"
+
+
+@pytest.mark.parametrize("disc, broken, err", [(9, "version", ValueError), (9, "cut", struct.error),
+                                               (1, "cut", struct.error)])
+def test_a_broken_neighbour_fails_an_all_land_cell(tmp_path, monkeypatch, disc, broken, err):
+    """An all-land cell (only the Sea1 stub) beside a neighbour whose Terrain cannot be read: the scan reaches into
+    the neighbour and the stamp fails, as it always did. (Disc 1/4's stacked reader takes a ValueError as a missing
+    part, so there only a cut file fails.)"""
+    from ff9mapkit import config
+    monkeypatch.setattr(config, "find_game_path", lambda game=None: tmp_path)
+    _put(tmp_path, disc, (10, 10), "Sea1", _STUB)
+    _put(tmp_path, disc, (10, 10), "Terrain", _LAND)
+    bad = bytearray(_LAND)
+    if broken == "version":
+        struct.pack_into("<i", bad, 4, 2)
+    else:
+        bad = bad[:40]
+    _put(tmp_path, disc, (11, 10), "Terrain", bytes(bad))
+    with pytest.raises(err):
+        CN.stamp("MOD", disc=disc, cells=[(10, 10)], deploy=False)
+
+
+def _err_of(fn):
+    try:
+        fn()
+    except Exception as e:                       # noqa: BLE001
+        return type(e), str(e)
+    return None
+
+
+@pytest.mark.parametrize("case", ["cut-in-verts", "negative-vcount"])
+def test_a_broken_sea_part_fails_as_the_per_vertex_reads_did(tmp_path, monkeypatch, case):
+    """The stamp unpacks a sea part one channel at a time only where the header's sizes fit the file; a cut file or a
+    negative count takes the old per-vertex reads, so it raises the error they raised, word for word. (Version 2 makes
+    disc 1's stacked reader skip the part, so the ground scan gets past it and the stamp's own reads are reached.)"""
+    from ff9mapkit import config
+    monkeypatch.setattr(config, "find_game_path", lambda game=None: tmp_path)
+    data = bytearray(_SEA)
+    struct.pack_into("<i", data, 4, 2)
+    if case == "cut-in-verts":
+        data = data[:20 + 12 * 2 + 5]
+        want = _err_of(lambda: [struct.unpack_from("<3f", data, 20 + i * 12) for i in range(4)])
+    else:
+        struct.pack_into("<i", data, 8, -1)                                     # vcount -1: no vertices to read
+        vcount, icount, tan_off, idx_off = CN._parse_header(bytes(data))
+        want = _err_of(lambda: struct.unpack_from(f"<{icount}i", data, idx_off))
+    _put(tmp_path, 1, (5, 4), "Sea4", bytes(data))
+    assert want is not None and want[0] is struct.error
+    assert _err_of(lambda: CN.stamp("MOD", disc=1, cells=[(5, 4)], deploy=False)) == want

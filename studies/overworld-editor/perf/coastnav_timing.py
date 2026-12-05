@@ -36,7 +36,7 @@ def old_kit() -> Path:
     if not (kit / "ff9mapkit" / "__init__.py").exists():
         if root.exists():
             shutil.rmtree(root)
-        data = subprocess.check_output(["git", "-C", str(C.WT), "archive", "--format=tar", C.BASE,
+        data = subprocess.check_output(["git", "-C", str(C.REPO), "archive", "--format=tar", C.BASE,
                                         "ff9mapkit/ff9mapkit"])
         with tarfile.open(fileobj=io.BytesIO(data)) as tf:
             tf.extractall(root, filter="data")

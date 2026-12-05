@@ -14,6 +14,7 @@ import contextlib
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,6 +30,8 @@ import ff9mapkit  # noqa: E402
 assert Path(ff9mapkit.__file__).resolve().is_relative_to(KIT.resolve()), ff9mapkit.__file__
 
 BASE = "ae42dd7e"
+# git runs in REPO: this worktree, or (for a copy of these files outside any checkout) the checkout $COASTNAV_REPO names
+REPO = Path(os.environ.get("COASTNAV_REPO") or WT)
 GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 SOURCE = GAME / "FF9CustomMap-world"
 OUT = WT / "studies" / "overworld-editor" / "out" / "perf" / "coastnav"
@@ -52,7 +55,7 @@ def guard(p) -> Path:
 
 def load_old():
     """The base commit's coastnav.py, loaded as a module of the same package."""
-    src = subprocess.check_output(["git", "-C", str(WT), "show", f"{BASE}:ff9mapkit/ff9mapkit/world/coastnav.py"])
+    src = subprocess.check_output(["git", "-C", str(REPO), "show", f"{BASE}:ff9mapkit/ff9mapkit/world/coastnav.py"])
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "_old_coastnav.py"
     path.write_bytes(src)
@@ -107,11 +110,26 @@ def _drop_at(obj):
     return obj
 
 
-def tree_digest(root: Path, *, skip=(LEDGER,)) -> dict:
-    """``{relative path: sha256}`` over every file under ``root``. Wall-clock stamps the WRITERS put in (none of them
-    coastnav's) are taken out, nothing else: the ledger is skipped (a utc per row), deploy_override's ``.bak-<time>``
-    backups compare as the multiset of their contents per backed-up file, and world_manifest.json compares with its
-    ``"at"`` times dropped."""
+def ledger_rows(data: bytes) -> bytes:
+    """The ``.ff9world.jsonl`` ledger with each row's ``"utc"`` dropped and NOTHING else: every row (cell, part, disc,
+    the post-write sha256, the argv) in its file order -- the order is the write order, which later ownership checks
+    read. A line that is not JSON is kept as it is."""
+    out = []
+    for line in data.decode("utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            out.append(line)
+            continue
+        out.append(json.dumps({k: v for k, v in row.items() if k != "utc"}) if isinstance(row, dict) else line)
+    return "\n".join(out).encode("utf-8")
+
+
+def tree_digest(root: Path, *, skip=()) -> dict:
+    """``{relative path: sha256}`` over every file under ``root``. Wall-clock stamps the WRITERS put in are taken out,
+    nothing else: the ledger compares row by row with its ``"utc"`` dropped (:func:`ledger_rows`), deploy_override's
+    ``.bak-<time>`` backups compare as the multiset of their contents per backed-up file, and world_manifest.json
+    compares with its ``"at"`` times dropped."""
     out, baks = {}, {}
     for p in sorted(Path(root).rglob("*")):
         if not p.is_file() or p.name in skip:
@@ -125,6 +143,8 @@ def tree_digest(root: Path, *, skip=(LEDGER,)) -> dict:
             continue
         if p.name == "world_manifest.json":
             data = json.dumps(_drop_at(json.loads(data.decode("utf-8"))), sort_keys=True).encode()
+        elif p.name == LEDGER:
+            data = ledger_rows(data)
         out[rel] = hashlib.sha256(data).hexdigest()
     out.update({k: sorted(v) for k, v in baks.items()})
     return out

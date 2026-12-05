@@ -251,12 +251,17 @@ def _query_top(loader, wx, wz, parts=None):
 
     THE MEMO: over a real :class:`_Loader` and the full stack, the answer is remembered per wrapped point. The
     loader reads each cell once and never again, so a second ask of the same point can only get the same answer --
-    and the stamp's 18u margins and shared triangle corners ask the same points over and over."""
+    and the stamp's 18u margins and shared triangle corners ask the same points over and over.
+
+    The fast path and the memo take PLAIN FLOATS only (every kit caller; an int folds to one). Equal keys must mean
+    the same arithmetic, and a numpy scalar breaks that: ``np.float32(v) == v`` and they hash alike, yet the scan
+    keeps float32 sums for one and float64 sums for the other -- a shared entry would hand one input type the other's
+    answer. Any other type takes the plain scan, exactly as before."""
     # the one toroidal fold (audit rec 12) -- this site used to wrap X only, so an
     # off-window z silently addressed a nonexistent row instead of the wrapped block
     wx, wz = _FR.wrap_world_xz(wx, wz)
-    if (parts is None and type(loader) is _Loader and _Loader.parts is _LOADER_PARTS
-            and "parts" not in loader.__dict__):
+    if (parts is None and type(wx) is float and type(wz) is float and type(loader) is _Loader
+            and _Loader.parts is _LOADER_PARTS and "parts" not in loader.__dict__):
         key = (wx, wz)                        # (the fold never yields -0.0 for x nor +0.0 for z: one key per point)
         got = loader._memo.get(key, _MISS)
         if got is _MISS:
@@ -360,7 +365,8 @@ class _Buckets:
     its own exact predicate -- in bucket order, or ALL the points in their list order when the rings would cover the
     torus or ask more buckets than there are points. A point in a bucket ``k + 1`` rings away is more than ``k * size``
     from the query on that axis, and ``k`` is taken so that exceeds ``r`` by a 1e-6 margin (float noise on a ~1e3
-    coordinate is ~1e-13)."""
+    coordinate is ~1e-13). A reach that is not a plain number in ``[0, 1e9]`` (NaN, inf, negative: a tuned constant
+    the scans still answer) or a query off the finite line takes ALL the points too: there are no rings to count."""
 
     def __init__(self, pts, size: float):
         self.pts, self.size = pts, size
@@ -373,10 +379,17 @@ class _Buckets:
     def rings(self, r: float) -> int:
         return int((r + 1e-6) // self.size) + 1
 
+    def _whole(self, qx, qz, r) -> int | None:
+        """``k``, the rings to ask, or None when every point is the answer (in list order)."""
+        if not (0.0 <= r <= 1e9 and math.isfinite(qx) and math.isfinite(qz)):
+            return None
+        k = self.rings(r)
+        return None if 2 * k + 1 > self.nx or (2 * k + 1) ** 2 > len(self.pts) else k
+
     def near(self, qx: float, qz: float, r: float):
         """The candidates as a list (or ``pts`` itself, when falling back to all of them)."""
-        k = self.rings(r)
-        if 2 * k + 1 > self.nx or (2 * k + 1) ** 2 > len(self.pts):
+        k = self._whole(qx, qz, r)
+        if k is None:
             return self.pts
         size, nx, b = self.size, self.nx, self.b
         ix, iz = math.floor(qx / size), math.floor(qz / size)
@@ -392,8 +405,8 @@ class _Buckets:
     def iter_near(self, qx: float, qz: float, r: float):
         """The same candidates, lazily, the query's own bucket first and then ring by ring outward -- for an any(),
         which stops at the first point its predicate accepts (its answer does not depend on the order)."""
-        k = self.rings(r)
-        if 2 * k + 1 > self.nx or (2 * k + 1) ** 2 > len(self.pts):
+        k = self._whole(qx, qz, r)
+        if k is None:
             yield from self.pts
             return
         size, nx, b = self.size, self.nx, self.b
@@ -573,14 +586,28 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
             vcount, icount, tan_off, idx_off = _parse_header(bytes(data))
             if icount == 0:
                 continue
-            flat = struct.unpack_from(f"<{3 * vcount}f", data, 20)
-            verts = list(zip(flat[0::3], flat[1::3], flat[2::3]))     # == the per-vertex "<3f" tuples
+            if lows is None:
+                # the ground scan stays HERE, at the cell's first non-empty sea part -- even the 1-tri hidden Sea1
+                # stub of an all-land cell, which has no water to class. Running it only for a cell with a water
+                # triangle saved one scan in nine and changed no answer on valid data, but the scan READS: it opens
+                # every part within 18u, so a broken neighbour must fail this cell's stamp the way it always did.
+                lows, highs = _cell_grounds(loader, bx, by)
+                ground = _Ground(lows, highs)
+            # one unpack per channel where the header's sizes fit the file -- the same values the per-vertex reads
+            # give; anything else (a cut file, a negative count) takes those reads, so it fails as and where it did
+            if 0 <= vcount and 20 + 12 * vcount <= len(data):
+                flat = struct.unpack_from(f"<{3 * vcount}f", data, 20)
+                verts = list(zip(flat[0::3], flat[1::3], flat[2::3]))     # == the per-vertex "<3f" tuples
+            else:
+                verts = [struct.unpack_from("<3f", data, 20 + i * 12) for i in range(vcount)]
             idx = struct.unpack_from(f"<{icount}i", data, idx_off)
             ox, oz = W.block_world_origin(bx, by)
-            tan_x = struct.unpack_from(f"<{4 * vcount}f", data, tan_off)[0::4]
+            tan_x = (struct.unpack_from(f"<{4 * vcount}f", data, tan_off)[0::4]
+                     if 0 <= vcount and 0 <= tan_off and tan_off + 16 * vcount <= len(data) else ())
+            n_tan = len(tan_x)
 
             def topo_of(vi):
-                if 0 <= vi < vcount:
+                if 0 <= vi < n_tan:
                     return (int(round(tan_x[vi])) & 0xFC) >> 2
                 return (int(round(struct.unpack_from("<f", data, tan_off + vi * 16)[0])) & 0xFC) >> 2
 
@@ -589,15 +616,6 @@ def stamp(mod_folder: str, *, disc: int = 1, cells=None, policy: str = "land-any
                 tri = idx[t * 3:t * 3 + 3]
                 if any(topo_of(vi) not in WATER for vi in tri):
                     continue
-                if lows is None:
-                    # THE LAZY GROUND SCAN: only a cell with a water triangle to class needs its ground. The scan
-                    # used to fire at the first non-empty sea part -- the 1-tri hidden Sea1 stub every minted block
-                    # carries (topo 0, never water) -- so it ran for every all-land footprint cell too. Moving it
-                    # changes no answer: the loader reads a cell once, and every cell this call writes was read
-                    # (by its own scan, before its first write) in both orders; besides, a write only moves water
-                    # classes among water classes, which no ground query can tell apart.
-                    lows, highs = _cell_grounds(loader, bx, by)
-                    ground = _Ground(lows, highs)
                 cx = sum(verts[vi][0] for vi in tri) / 3 + ox
                 cz = sum(verts[vi][2] for vi in tri) / 3 + oz
                 # centroid AND all three corners: a big straddling tri whose centroid sits over
