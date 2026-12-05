@@ -179,6 +179,12 @@ def test_the_other_minted_clusters_do_not_harvest(us):
     assert _harvest(list(us) * 2) == []
 
 
+def test_a_near_coincident_pair_does_not_harvest():
+    # the review's shape for the old spacing rule: phases 0 / 0.01 / 0.125 / 0.1875 round the strip (a pair almost on
+    # top of each other) passed it as "one tile apart". A wall that clusters so is not one the game authored
+    assert _harvest([0.75, 0.76, 0.875, 0.9375] * 2) == []
+
+
 def test_one_column_between_texels_spoils_the_window():
     us = list(CRESCENT) * 2
     assert _harvest(us)
