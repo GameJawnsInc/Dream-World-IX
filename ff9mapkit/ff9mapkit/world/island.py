@@ -1071,8 +1071,11 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
 
     def shore_s(x, z):
         # memoized on the exact point: the scan below is a pure function of it (outline, cum and shore_origin are
-        # fixed by now), and the keys a dict merges (0.0 / -0.0, 2 / 2.0) give the same squared distances
-        got = shore_memo.get((x, z))
+        # fixed by now), and the keys a dict merges (0.0 / -0.0) give the same squared distances. PLAIN FLOATS
+        # only: a numpy scalar equals and hashes like its float yet does its sums in its own width, so a shared key
+        # could hand one type the other's nearest corner (coastnav's ground memo keeps the same rule)
+        plain = type(x) is float and type(z) is float
+        got = shore_memo.get((x, z)) if plain else None
         if got is not None:
             return got
         bi, bd = 0, None
@@ -1081,7 +1084,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
             if bd is None or d < bd:
                 bd, bi = d, i
         s = cum[bi] + shore_origin if shore_origin else cum[bi]
-        shore_memo[(x, z)] = s
+        if plain:
+            shore_memo[(x, z)] = s
         return s
 
     idw = float(encode_id(topograph=CLIFF_TOPO))
