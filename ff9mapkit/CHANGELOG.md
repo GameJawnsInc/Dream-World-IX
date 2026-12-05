@@ -5,15 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — island and prefab checks and Accepts are faster
+- **Add a prefab** accepts in about 10 s (was 21) and checks in 6 (was 10). **Add an island** accepts a round island in
+  half the time, and a 900u drawn coast in about 30 s (was over 2 minutes).
+- Two pieces of the mint were slow: the step that marks where boats may land around new land, and the cut of the
+  deep sea from under it. Both are faster, and both write exactly the same bytes as before: every card's Accept was
+  compared file for file against the previous code.
+- The island card's time estimates were measured again. An Accept now says how long it will take whenever that is
+  more than a few seconds.
+
 ### Changed — a drawn island can be up to 900u across (was 400u)
 - **Draw the coast** (and `world-island --sketch`) now mints islands up to 900u across; the old 400u limit was a
   guess. An 880u drawn C was minted onto a blank world and walked into through a door, and every part of it stood
   where the kit predicted.
-- The mint is much faster on big islands, so this is practical: about 45 s for a 600u island (was nearly 4 minutes)
-  and about 1.5 minutes for 900u (was over 20). Every island the kit could mint before comes out byte for byte the
+- The mint is much faster on big islands, so this is practical: a 600u island checks in about 10 s (was nearly 4
+  minutes) and a 900u one in about 20 s (was over 20 minutes). Every island the kit could mint before comes out byte for byte the
   same; only a drawn coast past the old limit takes the new, faster grass layout.
 - The island card says how long its check and its Accept will take, from the size of the coast you drew (an Accept
-  takes about twice the check).
+  takes about one and a half times the check).
 - The card now refuses a coast that reaches block (3, 9) as soon as you draw it. The mint always refused that block
   (the engine loads the Water Shrine's block in an order of its own), but on a blank world you only found out after
   the full check.
