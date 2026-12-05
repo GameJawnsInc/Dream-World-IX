@@ -1,11 +1,13 @@
 """The history's pending step in ONE file (C37, lane P): a wide step's before-images go into ``before.pack`` (step.json's
-``pack``: each image's offset and length) instead of one file each, and every law the history was hardened with
-still holds on it.
+``images``: each one's sha-256, and ``pack``: its offset and length) instead of one file each, and every law the
+history was hardened with still holds on it.
 
 * THE COMMITTED HISTORY IS WHAT IT WAS: twin drafts of one source, one stepped with every snapshot packed and one with
   one file per image (the format before the pack), hold the same draft, history.json and committed step folders
   after every operation -- steps, an abort, undo, redo, an edit replayed and finished, an edit cancelled;
 * a pending folder an OLDER KIT wrote (one file per image, no ``pack``) is aborted and taken back as it always was;
+* a packed pending folder an older kit meets (this change reverted, an older checkout of the main repo) is REFUSED by
+  that kit, the draft held as it is -- never dropped as a trimmed step with the half step's writes left in it;
 * a pack cut short, overwritten or gone never writes a byte back: it refuses, loudly, the draft as it was;
 * a CRASH or a REFUSAL at every write begin_step, commit_step and abort_step make leaves the draft back as it was or
   the step recorded whole, once the next abort has run;
@@ -30,6 +32,8 @@ import pytest
 from ff9mapkit.world import draft as D
 
 from .test_world_forestedit import _game, _mod, _no_real_install  # noqa: F401
+from .test_world_river_move import river  # noqa: F401  (the law tests' own fixtures, LAWS)
+from .test_world_sink import world  # noqa: F401
 
 ROW = {"table": "forest", "center": [1.0, -1.0], "donor": "15,15"}
 WIDE = tuple((bx, by) for by in (0, 1) for bx in range(6))          # 12 cells, 3 files each: 36 >= PACK_MIN
@@ -132,7 +136,7 @@ def test_a_wide_step_snapshots_into_one_pack_and_commits_the_folder_it_always_di
     D.begin_step(d, D.all_cells())
     pend = _pend(d)
     step = json.loads((pend / "step.json").read_text(encoding="utf-8"))
-    assert (pend / D._PACK).is_file() and set(step["pack"]) == set(step["before"])
+    assert (pend / D._PACK).is_file() and set(step["pack"]) == set(step["images"]) and "before" not in step
     assert sorted(p.relative_to(pend).as_posix() for p in pend.rglob("*") if p.is_file()) == \
         sorted(["step.json", D._PACK, f"before/{D.LEDGER}"])
     _write(d, {_t(1, 0): b"the forest", _t(1, 0, "Sea1"): b"its sea"})
@@ -143,8 +147,8 @@ def test_a_wide_step_snapshots_into_one_pack_and_commits_the_folder_it_always_di
         sorted([_t(1, 0), _t(1, 0, "Object"), _t(1, 0, disc=4), D.LEDGER])
     for rel in (_t(1, 0), _t(1, 0, "Object"), _t(1, 0, disc=4)):
         assert (home / "before" / rel).read_bytes() == (src / rel).read_bytes()
-    assert json.loads((home / "step.json").read_text(encoding="utf-8")) == {"cells": step["cells"],
-                                                                           "before": step["before"]}
+    assert (home / "step.json").read_text(encoding="utf-8") == json.dumps({"cells": step["cells"],   # (byte for byte)
+                                                                          "before": step["images"]})
     D.undo(d)
     assert _world(d) == s0
     D.redo(d)
@@ -304,6 +308,126 @@ def test_an_older_kit_s_trimmed_pending_step_is_dropped_not_half_replayed(tmp_pa
     assert _world(d) == now
 
 
+# ---------------------------------------------------------------- a packed pending folder an OLDER kit meets
+#: The abort of the kit before the pack (d81349fd), verbatim: what a revert of this change, or an older checkout of
+#: the main repo (whose drafts live in that checkout's cache, whatever branch it holds), runs on the next step, Undo,
+#: Redo, Edit, Promote or Revert. Its H2 rule drops a pending step whose before/<rel> are not all there.
+_OLDER_KIT = '''
+def abort_step(draft):
+    owed = Path(draft) / HISTORY_DIR / _OWED_BACK
+    if owed.is_file():
+        try:
+            folder = Path(draft) / json.loads(owed.read_text(encoding="utf-8"))["dir"]
+        except (ValueError, KeyError, TypeError):
+            folder = None
+        if folder is not None and (folder / "step.json").is_file():
+            _take_back(draft, folder)
+        elif folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+        owed.unlink()
+    pend = Path(draft) / HISTORY_DIR / _PENDING
+    if not (pend / "step.json").is_file():
+        return
+    _take_back(draft, pend)
+
+
+def _take_back(draft, folder):
+    step = json.loads((folder / "step.json").read_text(encoding="utf-8"))
+    if any(not (folder / "before" / rel).is_file() for rel in step["before"]):
+        shutil.rmtree(folder)
+        return
+    stat, at = step.get("stat", {}), step.get("at")
+    _restore(draft, step["before"], folder / "before", [tuple(c) for c in step["cells"]],
+             unmoved=lambda rel, p: _unmoved(p, stat.get(rel), at))
+    _put_ledger(draft, folder / "before")
+    shutil.rmtree(folder)
+
+
+def _restore(draft, files, snap, cells, unmoved=None):
+    for rel in sorted(set(files) | set(_cell_files(Path(draft), cells, draft_discs(draft)))):
+        p = Path(draft) / rel
+        if rel in files and unmoved is not None and unmoved(rel, p):
+            continue
+        if rel in files:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            data = (snap / rel).read_bytes()
+            _retry(lambda p=p, data=data: p.write_bytes(data))
+        elif p.is_file():
+            _retry(p.unlink)
+'''
+
+
+def _older_kit_abort(d):
+    ns = dict(vars(D))                                               # (its helpers are this module's, unchanged)
+    exec(_OLDER_KIT, ns)                                             # noqa: S102 -- the older kit's own source
+    ns["abort_step"](d)
+
+
+def _left_pending(d, shape, monkeypatch):
+    """A wide step left pending by THIS kit in ``shape``: ``half write`` (the Workspace died mid-step), ``commit
+    refused`` (its history write refused, its folder back to pending: R4-1) or ``take-back owed`` (that rename back
+    refused too and the take-back as well: history/take-back.json names the step's folder, R5-4)."""
+    D.begin_step(d, D.all_cells())
+    _write(d, {_t(1, 0): b"half", _t(2, 1, "Sea1"): b"a new sea", _t(3, 0, "Object"): None,
+               _t(4, 1, disc=4): b"half on disc 4"})
+    _ledgered(d, "half")
+    if shape == "half write":
+        return
+    with monkeypatch.context() as m:
+        m.setattr(D, "_retry", lambda fn, **k: fn())
+        m.setattr(D, "_write_history", lambda *a: (_ for _ in ()).throw(PermissionError(5, "history held")))
+        if shape == "take-back owed":
+            real_rename = type(d).rename
+
+            def rename(self, target):
+                if Path(target).name == D._PENDING:
+                    raise PermissionError(5, "a handle is open in it")
+                return real_rename(self, target)
+            m.setattr(type(d), "rename", rename)
+            m.setattr(D, "_restore", lambda *a, **k: (_ for _ in ()).throw(PermissionError(32, "in use")))
+        with pytest.raises(PermissionError):
+            D.commit_step(d, ROW, "half")
+    owed = (d / D.HISTORY_DIR / D._OWED_BACK).is_file()
+    assert owed == (shape == "take-back owed") and _pend(d).is_dir() == (shape != "take-back owed")
+
+
+SHAPES = ["half write", "commit refused", "take-back owed"]
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_an_older_kit_refuses_a_packed_pending_step_and_holds_the_draft(tmp_path, monkeypatch, shape):
+    """THE DOWNGRADE (review of lane P): a packed pending step's step.json holds no ``before``, so the kit before the
+    pack, which reads it, raises on it -- before any write -- instead of finding none of its before/<rel> and dropping
+    the step as a trimmed one (H2), the half step's writes left in the draft unrecorded for a Promote to ship. Every
+    file of the draft stays as it was, the pending folder too, and this kit then takes the step back whole."""
+    _g, _s, d = _wide(tmp_path)
+    _aged(d)
+    s0 = _world(d)
+    _left_pending(d, shape, monkeypatch)
+    held = _state(d, pending=True)
+    assert _world(d) != s0
+    for _ in range(2):                                               # (every later call of it: the same refusal)
+        with pytest.raises(KeyError, match="before"):
+            _older_kit_abort(d)
+        assert _state(d, pending=True) == held
+    D.abort_step(d)                                                  # this kit: back as before the step
+    assert _world(d) == s0 and not _pend(d).exists()
+    assert [p.name for p in (d / D.HISTORY_DIR).iterdir()] == []
+
+
+def test_an_older_kit_still_takes_back_a_narrow_pending_step(tmp_path):
+    """A narrow step's pending folder is the format before the pack, byte for byte: the older kit takes it back."""
+    _g, _s, d = _wide(tmp_path)
+    _aged(d)
+    s0 = _world(d)
+    D.begin_step(d, [(1, 0), (2, 1)])
+    assert "before" in json.loads((_pend(d) / "step.json").read_text(encoding="utf-8"))
+    _write(d, {_t(1, 0): b"half", _t(2, 1, "Sea1"): b"a new sea"})
+    _ledgered(d, "half")
+    _older_kit_abort(d)
+    assert _world(d) == s0 and not _pend(d).exists()
+
+
 # ---------------------------------------------------------------- a damaged pack refuses
 def _damage(pend, how, rel):
     step = json.loads((pend / "step.json").read_text(encoding="utf-8"))
@@ -324,9 +448,12 @@ def _damage(pend, how, rel):
     elif how == "its record gone":
         del step["pack"][rel]
         (pend / "step.json").write_text(json.dumps(step), encoding="utf-8")
+    elif how == "the images' record gone":                          # (step.json no longer says what the pack holds)
+        del step["images"]
+        (pend / "step.json").write_text(json.dumps(step), encoding="utf-8")
 
 
-DAMAGE = ["cut short", "a byte changed", "gone", "its record garbled", "its record gone"]
+DAMAGE = ["cut short", "a byte changed", "gone", "its record garbled", "its record gone", "the images' record gone"]
 
 
 @pytest.mark.parametrize("how", DAMAGE)
@@ -590,7 +717,8 @@ def test_a_take_back_whose_folder_is_half_deleted_is_not_taken_back_again(tmp_pa
 
 
 # ---------------------------------------------------------------- every history law, every step packed
-#: The kit's history law tests (each the fence of a review round's fix), run again with every step packed. The one
+#: The kit's history law tests (each the fence of a review round's fix), run again with every step packed: the recipe
+#: bar's, the edit's, the cards' (the sink card's: the packed step of real use) and the river's ledger undo. The one
 #: test of an older kit's trimmed pending folder is left out: it builds that folder from begin_step's own files, which
 #: a packed step does not make (its law, on a wide step, is test_an_older_kit_s_trimmed_pending_step_is_dropped...).
 LAWS = [("test_worldrecipe", n) for n in (
@@ -630,6 +758,15 @@ LAWS = [("test_worldrecipe", n) for n in (
     "test_a_deleted_step_leaves_the_recipe_without_it",
     "test_a_step_that_refuses_on_the_new_ground_leaves_the_draft_as_it_was",
     "test_an_undo_waits_for_a_reader_that_holds_a_file_open",
+    # (the bar's refusals and holds, each over a pending step: review of lane P listed them unpacked)
+    "test_closing_the_card_cancels_the_edit_and_a_promoted_step_says_it_is_in_the_game",
+    "test_a_second_revert_refusing_puts_the_first_back_into_the_game",
+    "test_a_cancel_that_cannot_undo_the_draft_never_promotes_it",
+    "test_an_edit_or_delete_that_the_disk_refuses_says_so",
+    "test_a_cancel_the_disk_refuses_holds_the_draft_until_cancel_edit_closes_it",
+    "test_a_cancel_refused_once_is_never_retried_in_the_same_click",
+    "test_a_launch_whose_owed_cancel_the_disk_refuses_holds_the_draft",
+    "test_a_cancel_the_draft_refuses_holds_the_draft_and_offers_discard",
 )] + [("test_worldforest", n) for n in (
     "test_an_accept_records_its_step_off_the_window_s_thread",
     "test_closing_a_card_mid_snapshot_waits_for_the_whole_accept",
@@ -637,7 +774,15 @@ LAWS = [("test_worldrecipe", n) for n in (
     "test_a_job_that_died_without_a_verdict_is_never_called_unchanged",
     "test_an_accept_whose_step_cannot_be_recorded_is_taken_back_and_says_so",
     "test_a_take_back_refused_in_an_open_edit_names_the_way_out_it_has",
+)] + [("test_worldsink", n) for n in (                  # the sink card: THE packed step of real use (all 480 cells)
+    "test_a_disc4_call_that_died_is_never_called_a_refusal",
+    "test_a_sink_s_two_call_accept_is_never_cut_between_its_calls",
+    "test_a_sink_edited_through_the_recipe_bar_writes_what_world_fuse_writes",
+    "test_an_edit_whose_disc4_call_died_says_so_in_the_bar",
+)] + [("test_world_river_move", n) for n in (
+    "test_undo_and_redo_put_the_ledger_back_with_the_bytes",
 )]
+_GUI = {"test_worldforest", "test_worldsink"}
 
 
 @pytest.fixture(scope="module")
@@ -652,7 +797,7 @@ def app():
 def test_every_history_law_holds_with_every_step_packed(module, name, request, monkeypatch):
     """The law tests ran with the drafts they build, a few files each: below PACK_MIN, one file per image. Here they
     run again with PACK_MIN 0, every step packed, and each checks again what its review round paid for."""
-    if module == "test_worldforest":
+    if module in _GUI:
         pytest.importorskip("PySide6", reason="GUI extra not installed")
     fn = getattr(importlib.import_module(f"{__package__}.{module}"), name)
     if getattr(fn, "pytestmark", None):

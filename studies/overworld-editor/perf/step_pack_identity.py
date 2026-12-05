@@ -25,9 +25,17 @@ untouched cells' emptied row folders in each committed step's ``before/``).
           row, a carry row and a terrain row composed by world-fuse, an edit of the carry card's step put back and
           finished, a step deleted, an edit cancelled, every step undone and redone
 
+CROSS-VERSION (``--xver``; the review of lane P): a pending folder outlives the kit that wrote it, so each package is
+handed the OTHER's -- BACKWARD, every pending state the old package can leave, finished by old vs new (must be the
+same bytes, back as before the step); DOWNGRADE, a packed pending step the new package left, met by the old package
+(must REFUSE and hold the draft, never drop the step with its half write left in it). See XV below.
+
     py studies/overworld-editor/perf/step_pack_identity.py                -> out/perf/steppack/result.json
     py studies/overworld-editor/perf/step_pack_identity.py --compare      (re-judge the last run's sides.json)
     py studies/overworld-editor/perf/step_pack_identity.py --break        (the BREAK mutant must DIFFER)
+    py studies/overworld-editor/perf/step_pack_identity.py --xver         -> out/perf/steppack/xver.json
+    py studies/overworld-editor/perf/step_pack_identity.py --xver-break   (XV_BREAK must DIFFER; the lane's first
+                                                                            cut must be DROPPED by the old package)
     py studies/overworld-editor/perf/step_pack_identity.py --timing [N]   (begin/commit/abort and a sink Accept,
                                                                             old/new back to back, N rounds)
 
@@ -575,16 +583,407 @@ def timing(rounds: int):
         print(f"{k:22s} old {summary['old'][k]!s:>14s}   new {summary['new'][k]!s:>14s}")
 
 
+# ---------------------------------------------------------------- CROSS-VERSION: a pending step handed between packages
+#: The pending folder is the one thing on disk this lane changes, and a draft outlives the kit that wrote it (drafts
+#: live in a checkout's cache whatever branch it holds; a merge can be reverted). Each side its own process
+#: (``ff9mapkit.__file__`` asserted), on copies of one draft of the frozen source:
+#:   BACKWARD   the OLD package leaves each pending state of XV_BACKWARD; the draft is copied twice, the OLD package
+#:              finishes one and the NEW the other: every file and directory, each op's exception and the world after
+#:              each op must be the same, and the world back as it was before the step.
+#:   DOWNGRADE  the NEW package commits a whole-map step, then leaves a whole-map (packed) step pending in each shape
+#:              of XV_DOWNGRADE; the OLD package then runs every entry that finishes a pending step first
+#:              (XV_OLD_OPS): each must REFUSE and leave every file of the draft as it was -- HELD, never the step
+#:              dropped with its half write left in the draft (the review's finding) -- and the NEW package then
+#:              takes the step back, the world as it was before it.
+#: ``--xver-break``: BACKWARD with XV_BREAK (one token: the old-format take-back's racy-clean predicate inverted) must
+#: DIFFER, and DOWNGRADE with the lane's first cut (FIRST_CUT, the code the review read) must be DROPPED.
+XV = OUT / "xver"
+XV_ROW = {"table": "harness", "note": "xver"}
+XV_BACKWARD = ["abort", "begin", "undo", "r41", "r54", "abortcut", "crash", "young", "committed"]
+XV_DOWNGRADE = ["half write", "commit refused", "take-back owed"]
+XV_OLD_OPS = ["abort_step", "begin_step", "undo", "redo", "begin_edit", "cancel_edit", "promote"]
+XV_BREAK = ("world/draft.py", "unmoved=lambda rel, p: _unmoved(p, stat.get(rel), at))",
+            "unmoved=lambda rel, p: not _unmoved(p, stat.get(rel), at))")
+FIRST_CUT = "fc56074a"
+
+
+class XvCrash(BaseException):
+    """The process dying mid-commit: no handler runs."""
+
+
+def _archive(rev: str, dest: Path) -> Path:
+    if not (dest / "ff9mapkit" / "__init__.py").exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tar = dest.parent / f"{rev}.tar"
+        with open(tar, "wb") as f:
+            subprocess.run(["git", "-C", str(WT), "archive", rev, "ff9mapkit/ff9mapkit"], stdout=f, check=True)
+        subprocess.run(["tar", "-xf", str(tar), "-C", str(dest.parent)], check=True)
+        tar.unlink()
+    return dest
+
+
+def _xv_load(kit: Path):
+    import ff9mapkit
+    assert Path(ff9mapkit.__file__).resolve().is_relative_to(Path(kit).resolve()), (ff9mapkit.__file__, kit)
+    from ff9mapkit.world import draft as D
+    assert Path(D.__file__).resolve().is_relative_to(Path(kit).resolve()), D.__file__
+    return D
+
+
+def _xv_world(d: Path) -> dict:
+    """The world files and the ledger: what a step writes."""
+    out = {p.relative_to(d).as_posix(): _sha(p.read_bytes()) for p in sorted((d / "FF9_Data").rglob("*"))
+           if p.is_file()}
+    led = d / LEDGER
+    out[LEDGER] = _sha(led.read_bytes()) if led.is_file() else None
+    return out
+
+
+def _xv_tree(d: Path) -> dict:
+    """Every file (by content) and directory of the draft, the pending folder and the history included."""
+    files, dirs = {}, []
+    for p in sorted(Path(d).rglob("*")):
+        rel = p.relative_to(d).as_posix()
+        if p.is_dir():
+            dirs.append(rel)
+        else:
+            files[rel] = _sha(p.read_bytes())
+    return {"files": files, "dirs": dirs}
+
+
+def _xv_writes(d: Path, D, tag: str) -> dict:
+    """A whole-map step's writes on real files: every 9th (A) or 5th (half) disc-1 Terrain and its disc-4 twin, an
+    Object deleted, a Donor.txt sidecar rewritten, a Sea1 added where a cell has none."""
+    files = D._cell_files(d, D.all_cells(), D.draft_discs(d))
+    terr = sorted(r for r in files if "/Disc1/" in r and r.endswith(" Terrain.ff9mesh"))
+    objs = sorted(r for r in files if "/Disc1/" in r and r.endswith(" Object.ff9mesh"))
+    donors = sorted(r for r in files if "/Disc1/" in r and r.endswith(" Donor.txt"))
+    start, stride = {"A": (0, 9), "half": (1, 5)}[tag]
+    w = {}
+    for r in terr[start::stride]:
+        w[r] = (d / r).read_bytes() + f" edit {tag}".encode()
+        r4 = r.replace("/Disc1/", "/Disc4/", 1)
+        if r4 in files:
+            w[r4] = (d / r4).read_bytes() + f" edit4 {tag}".encode()
+    if objs:
+        w[objs[(start * 7 + 3) % len(objs)]] = None
+    if donors:
+        r = donors[(start * 5 + 2) % len(donors)]
+        w[r] = (d / r).read_bytes() + f"\n# {tag}".encode()
+    for r in terr[start + 1:]:
+        sea = r.replace(" Terrain.ff9mesh", " Sea1.ff9mesh")
+        if sea not in files and sea not in w:
+            w[sea] = f"F9WM a new sea {tag}".encode()
+            break
+    return w
+
+
+def _xv_write(d: Path, D, tag: str) -> None:
+    for rel, data in sorted(_xv_writes(d, D, tag).items()):
+        p = d / rel
+        if data is None:
+            p.unlink()
+        else:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+    with open(d / LEDGER, "a", encoding="utf-8", newline="\n") as f:   # a verb ledgers what it wrote
+        f.write(json.dumps({"pipeline": "harness", "label": tag}) + "\n")
+
+
+def _xv_patch(obj, name, new):
+    old = getattr(obj, name)
+    setattr(obj, name, new)
+    return lambda: setattr(obj, name, old)
+
+
+def _xv_fail(D, d: Path, how: set) -> list:
+    """Patches making the next history call fail as ``how`` says: ``history`` (its write refused), ``back`` (the
+    rename back to pending refused), ``restore2`` (the disk refuses world writes after two), ``restore`` (a take-back's
+    restore refused before it writes), ``crash`` (the process dies at the commit's rename). The undo list back."""
+    P = type(Path(d))
+    undo = []
+    real_retry = D._retry
+    undo.append(_xv_patch(D, "_retry", lambda fn, **k: real_retry(fn, wait=0)))
+    if "history" in how:
+        def refused(*a, **k):
+            raise PermissionError(13, "history write refused (harness)")
+        undo.append(_xv_patch(D, "_write_history", refused))
+    if "back" in how:
+        real_rn = P.rename
+
+        def rn(self, target, _real=real_rn):
+            if Path(target).name == "pending":
+                raise PermissionError(13, "rename back refused (harness)")
+            return _real(self, target)
+        undo.append(_xv_patch(P, "rename", rn))
+    if "crash" in how:
+        def rn2(self, target):
+            raise XvCrash("died at the rename")
+        undo.append(_xv_patch(P, "rename", rn2))
+    if "restore2" in how:
+        real_wb, n = P.write_bytes, {"k": 0}
+
+        def wb(self, data, _real=real_wb):
+            if str(self).startswith(str(d / "FF9_Data")):
+                n["k"] += 1
+                if n["k"] > 2:                          # two files written back, then the disk refuses
+                    raise PermissionError(13, "refused write (harness)")
+            return _real(self, data)
+        undo.append(_xv_patch(P, "write_bytes", wb))
+    if "restore" in how:
+        def rs(*a, **k):
+            raise PermissionError(32, "in use (harness)")
+        undo.append(_xv_patch(D, "_restore", rs))
+    return undo
+
+
+def _xv_run(fn):
+    try:
+        fn()
+    except BaseException as e:  # noqa: BLE001     (a crash is the scenario's own)
+        return f"{type(e).__name__}: {e}"
+    return None
+
+
+def xv_side(kit: Path, verb: str, scenario: str, d: Path, out_json: Path) -> None:
+    D = _xv_load(kit)
+    d = guard(Path(d))
+    res = {"kit": str(Path(D.__file__).resolve())}
+    clean = lambda s: s and s.replace(str(d), "<D>").replace(str(d).replace("\\", "/"), "<D>")   # noqa: E731
+    if verb == "old-prep":                           # BACKWARD: the OLD package leaves ``scenario``
+        sc = scenario
+        if sc == "young":                            # every file written this instant: no stat is trusted
+            for p in (d / "FF9_Data").rglob("*"):
+                if p.is_file():
+                    os.utime(p, None)
+        res["expect"] = _xv_world(d)
+        if sc in ("undo", "committed"):
+            D.begin_step(d, D.all_cells())
+            _xv_write(d, D, "A")
+            D.commit_step(d, XV_ROW, "A")
+            if sc == "undo":
+                D.begin_step(d, D.all_cells())
+                _xv_write(d, D, "half")
+        else:
+            D.begin_step(d, D.all_cells())
+            _xv_write(d, D, "half" if sc in ("abort", "begin", "abortcut", "young") else "A")
+            how = {"r41": {"history"}, "r54": {"history", "back", "restore2"}, "abortcut": {"restore2"},
+                   "crash": {"crash"}}.get(sc, set())
+            undo = _xv_fail(D, d, how) if how else []
+            try:
+                if sc in ("r41", "r54", "crash"):
+                    res["prep_exc"] = _xv_run(lambda: D.commit_step(d, XV_ROW, "A"))
+                elif sc == "abortcut":
+                    res["prep_exc"] = _xv_run(lambda: D.abort_step(d))
+            finally:
+                for u in reversed(undo):
+                    u()
+        res["left"] = sorted(p.relative_to(d).as_posix() for p in (d / "history").rglob("*")
+                             if p.is_file() and "/FF9_Data/" not in p.as_posix())
+    elif verb == "finish":                           # BACKWARD: a package finishes it
+        ops = {"begin": [("begin_step one cell (F2)", lambda: D.begin_step(d, [(0, 5)])),
+                         ("abort_step", lambda: D.abort_step(d))],
+               "undo": [("undo (F2 first)", lambda: D.undo(d))],
+               "committed": [("undo", lambda: D.undo(d)), ("redo", lambda: D.redo(d)), ("undo", lambda: D.undo(d))]}
+        res["ops"] = []
+        for name, fn in ops.get(scenario, [("abort_step", lambda: D.abort_step(d)),
+                                           ("begin_step all, abort_step", lambda: (D.begin_step(d, D.all_cells()),
+                                                                                   D.abort_step(d)))]):
+            exc = clean(_xv_run(fn))
+            res["ops"].append({"op": name, "exc": exc, "world": _xv_world(d), "cursor": D.history(d)["cursor"]})
+        res["tree"] = _xv_tree(d)
+    elif verb == "new-prep":                         # DOWNGRADE: the NEW package leaves a packed step pending
+        D.begin_step(d, D.all_cells())
+        _xv_write(d, D, "A")
+        D.commit_step(d, XV_ROW, "A")
+        res["expect"] = _xv_world(d)
+        D.begin_step(d, D.all_cells())
+        res["packed"] = (d / "history" / "pending" / "before.pack").is_file()
+        _xv_write(d, D, "half")
+        how = {"commit refused": {"history"}, "take-back owed": {"history", "back", "restore"}}.get(scenario, set())
+        if how:
+            undo = _xv_fail(D, d, how)
+            try:
+                res["prep_exc"] = _xv_run(lambda: D.commit_step(d, XV_ROW, "half"))
+            finally:
+                for u in reversed(undo):
+                    u()
+        res["left"] = sorted(p.relative_to(d).as_posix() for p in (d / "history").rglob("*")
+                             if p.is_file() and "/FF9_Data/" not in p.as_posix())
+        res["half"] = _xv_world(d)
+    elif verb == "old-ops":                          # DOWNGRADE: the OLD package meets it
+        ops = {"abort_step": lambda: D.abort_step(d), "begin_step": lambda: D.begin_step(d, [(0, 5)]),
+               "undo": lambda: D.undo(d), "redo": lambda: D.redo(d), "begin_edit": lambda: D.begin_edit(d, 0),
+               "cancel_edit": lambda: D.cancel_edit(d),
+               "promote": lambda: D.promote(d, game=XV / "no-game", log=lambda *a: None)}
+        res["ops"] = []
+        for name in XV_OLD_OPS:
+            t0 = _xv_tree(d)
+            exc = clean(_xv_run(ops[name]))
+            t1 = _xv_tree(d)
+            res["ops"].append({"op": name, "exc": exc, "held": exc is not None and t0 == t1,
+                               "changed": sorted(k for k in set(t0["files"]) | set(t1["files"])
+                                                 if t0["files"].get(k) != t1["files"].get(k))[:6]})
+        res["world"] = _xv_world(d)
+    elif verb == "new-finish":                       # DOWNGRADE: the NEW package takes it back
+        res["exc"] = clean(_xv_run(lambda: D.abort_step(d)))
+        res["world"] = _xv_world(d)
+        res["history"] = sorted(p.name for p in (d / "history").iterdir())
+    Path(out_json).write_text(json.dumps(res, indent=1), encoding="utf-8")
+
+
+def _xv_call(kit: Path, verb: str, scenario: str, d: Path, tag: str) -> dict:
+    out = XV / "sides" / f"{re.sub(r'[^a-z0-9]+', '-', scenario)}-{verb}-{tag}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    env = dict(os.environ, PYTHONPATH=str(kit), PYTHONDONTWRITEBYTECODE="1")
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--xv-side", str(kit), verb, scenario, str(d),
+                        str(out)], env=env, capture_output=True, text=True, check=False)
+    if r.returncode != 0 or not out.is_file():       # (a side that dies is a difference, said as such)
+        return {"died": (r.stdout + r.stderr)[-2000:]}
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def _xv_seed() -> Path:
+    """One draft of the frozen source (made by the OLD package), every world file last written an hour ago."""
+    root = guard(XV / "seed")
+    d = root / f"{FROZEN.name}.draft"
+    if not (d / "draft.json").is_file():
+        if root.exists():
+            shutil.rmtree(root)
+        env = dict(os.environ, PYTHONPATH=str(old_kit()), PYTHONDONTWRITEBYTECODE="1")
+        subprocess.run([sys.executable, "-c", "import sys; from pathlib import Path; "
+                        "from ff9mapkit.world import draft as D; "
+                        f"D.ensure_draft(Path(r'{FROZEN}'), game=Path(r'{GAME}'), root=Path(r'{root}'))"],
+                       env=env, check=True)
+        then = time.time_ns() - 3600 * 10 ** 9
+        for p in (d / "FF9_Data").rglob("*"):
+            if p.is_file():
+                os.utime(p, ns=(then, then))
+    return d
+
+
+def xver(new: Path, first_cut: bool = False) -> dict:
+    """BACKWARD and DOWNGRADE (above), ``new`` as the new package; their verdicts."""
+    old = old_kit()
+    seed = _xv_seed()
+    print(f"seed {seed}: {len(_xv_world(seed)) - 1} world files   old={old}   new={new}", flush=True)
+    verdicts = {}
+    for sc in XV_BACKWARD:
+        base = guard(XV / "backward" / sc)
+        if base.exists():
+            shutil.rmtree(base)
+        prep = base / "prep" / seed.name
+        shutil.copytree(seed, prep)
+        p = _xv_call(old, "old-prep", sc, prep, "old")
+        res = {}
+        for tag, kit in (("old", old), ("new", new)):
+            d = base / tag / seed.name
+            shutil.copytree(prep, d)
+            res[tag] = _xv_call(kit, "finish", sc, d, tag)
+        a, b = res["old"], res["new"]
+        if "died" in p or "died" in a or "died" in b:
+            verdicts[f"backward {sc}"] = False
+            print(f"backward {sc:10s} DIED {p.get('died') or a.get('died') or b.get('died')}")
+            continue
+        files = sorted(k for k in set(a["tree"]["files"]) | set(b["tree"]["files"])
+                       if a["tree"]["files"].get(k) != b["tree"]["files"].get(k))
+        dirs = sorted(set(a["tree"]["dirs"]) ^ set(b["tree"]["dirs"]))
+        ops = [(x["op"], x["exc"], x["world"] == y["world"], x["cursor"] == y["cursor"], y["exc"])
+               for x, y in zip(a["ops"], b["ops"])]
+        same = not files and not dirs and len(a["ops"]) == len(b["ops"]) and all(
+            o[1] == o[4] and o[2] and o[3] for o in ops)
+        back = {t: res[t]["ops"][-1]["world"] == p["expect"] for t in res}
+        verdicts[f"backward {sc}"] = same and back["old"] and back["new"]
+        print(f"backward {sc:10s} {'EQUAL' if same else 'DIFFER'}  back as before the step old/new="
+              f"{back['old']}/{back['new']}  prep_exc={p.get('prep_exc')!r}  left="
+              f"{[x for x in p['left'] if '/before/' not in x and '/after/' not in x]}", flush=True)
+        print(f"                    ops={[(o[0], o[1]) for o in ops]}"
+              + (f" new_exc={[o[4] for o in ops]}" if any(o[1] != o[4] for o in ops) else "")
+              + (f" files differ {len(files)} {files[:3]} dirs differ {len(dirs)} {dirs[:3]}" if not same else ""),
+              flush=True)
+    for shape in XV_DOWNGRADE:
+        base = guard(XV / "downgrade" / re.sub(r"[^a-z0-9]+", "-", shape))
+        if base.exists():
+            shutil.rmtree(base)
+        d = base / seed.name
+        shutil.copytree(seed, d)
+        p = _xv_call(new, "new-prep", shape, d, "new")
+        o = _xv_call(old, "old-ops", shape, d, "old") if "died" not in p else p
+        n = _xv_call(new, "new-finish", shape, d, "new") if "died" not in o else o
+        if "died" in n:
+            verdicts[f"downgrade {shape}"] = False
+            print(f"downgrade {shape:15s} DIED {n['died']}")
+            continue
+        held = all(x["held"] for x in o["ops"])
+        left = sorted(k for k in set(p["expect"]) | set(o["world"]) if p["expect"].get(k) != o["world"].get(k))
+        back = n["world"] == p["expect"]
+        verdicts[f"downgrade {shape}"] = held and back
+        print(f"downgrade {shape:15s} {'HELD' if held else 'DROPPED'} by the old package; then taken back by the "
+              f"new: {back}  packed={p['packed']} prep_exc={p.get('prep_exc')!r}  left="
+              f"{[x for x in p['left'] if '/before/' not in x and '/after/' not in x]}", flush=True)
+        for x in o["ops"]:
+            print(f"                    old {x['op']:12s} {'held' if x['held'] else 'NOT HELD'}  exc={x['exc']!r}"
+                  + (f"  changed={x['changed']}" if x["changed"] else ""), flush=True)
+        if not held:
+            print(f"                    after the old package: {len(left)} file(s) not as before the step, the half "
+                  f"write's {left[:4]}", flush=True)
+    allq = all(verdicts.values())
+    print(f"XVER: {'ALL HELD AND EQUAL' if allq else 'NOT ALL'}  {verdicts}", flush=True)
+    return {"old_kit": str(old), "new_kit": str(new), "first_cut": first_cut, "all": allq, "verdicts": verdicts}
+
+
+def xver_break() -> dict:
+    """XV_BREAK in a copy of the new package (BACKWARD must DIFFER), and the lane's first cut as the new package
+    (DOWNGRADE must be DROPPED): the cross-version checks can fail."""
+    rel, a, b = XV_BREAK
+    broken = guard(XV / "broken" / "ff9mapkit")
+    if broken.exists():
+        shutil.rmtree(broken)
+    shutil.copytree(NEW_KIT / "ff9mapkit", broken / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    f = broken / "ff9mapkit" / rel
+    src = f.read_bytes()
+    assert src.count(a.encode()) == 1, src.count(a.encode())
+    f.write_bytes(src.replace(a.encode(), b.encode()))
+    print(f"XV_BREAK {a!r} -> {b!r}", flush=True)
+    r1 = xver(broken)
+    back = {k: v for k, v in r1["verdicts"].items() if k.startswith("backward")}
+    print(f"XV_BREAK: {'CAUGHT' if not all(back.values()) else 'MISSED'}  "
+          f"({sum(not v for v in back.values())} of {len(back)} backward scenarios DIFFER)", flush=True)
+    first = _archive(FIRST_CUT, XV / "firstcut" / "ff9mapkit")
+    print(f"FIRST CUT {FIRST_CUT} as the new package", flush=True)
+    r2 = xver(first, first_cut=True)
+    down = {k: v for k, v in r2["verdicts"].items() if k.startswith("downgrade")}
+    print(f"FIRST CUT: {'CAUGHT' if not any(down.values()) else 'MISSED'}  "
+          f"({sum(not v for v in down.values())} of {len(down)} downgrade shapes DROPPED)", flush=True)
+    shutil.rmtree(XV / "broken", ignore_errors=True)
+    return {"xv_break": {"break": XV_BREAK, "caught": not all(back.values()), **r1},
+            "first_cut": {"rev": FIRST_CUT, "caught": not any(down.values()), **r2}}
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["--side"]:
         return run_chain(Path(args[1]), args[2], Path(args[3]))
+    if args[:1] == ["--xv-side"]:
+        return xv_side(Path(args[1]), args[2], args[3], Path(args[4]), Path(args[5]))
     if args[:1] == ["--timing-side"]:
         return run_timing(Path(args[1]), args[2], Path(args[3]), int(args[4]))
     OUT.mkdir(parents=True, exist_ok=True)
     freeze()
     if args[:1] == ["--timing"]:
         return timing(int(args[1]) if len(args) > 1 else 3)
+    if args == ["--xver"]:
+        live0 = live_digest()
+        r = xver(NEW_KIT)
+        r["live_folder_unchanged"] = live_digest() == live0
+        (OUT / "xver.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
+        print(f"live folder unchanged: {r['live_folder_unchanged']}")
+        return
+    if args == ["--xver-break"]:
+        r = xver_break()
+        (OUT / "xver-break.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
+        return
     if args == ["--compare"]:
         d = json.loads((OUT / "sides.json").read_text(encoding="utf-8"))
         live = d.get("live_folder_unchanged")
