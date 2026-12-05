@@ -85,6 +85,13 @@ work without a game install.
 Memoria's editable item tables) and caches it in-memory. Nothing is baked into the repo or the wheel; if the
 install isn't reachable the Info Hub simply shows id + name. Only `_itemdb.py` (item **names**) stays committed.
 
+**The stock world cache is yours and stays local.** The World tab's jobs read the stock world map's meshes from
+**your** install's `p0data3.bin`. To spare every job the second it takes to load the asset reader, the first job
+writes what it decoded into one cache file (about 56 MB) in the kit's local cache: `.ff9mapkit-cache/worldstock/` in
+a checkout (gitignored), the per-user cache for an installed kit. It is never committed or redistributed, it is
+rebuilt when your install, the kit or UnityPy changes, and an install keeps only its two newest. Set
+`FF9MAPKIT_NO_STOCK_CACHE=1` to turn it off.
+
 ## What about the `research/` story-flag digests?
 
 The story-flag research folder (`research/`) ships mostly *derived numbers* — flag indices, field
