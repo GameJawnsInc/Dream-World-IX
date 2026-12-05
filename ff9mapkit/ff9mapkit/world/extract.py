@@ -358,8 +358,8 @@ def _build_block_mesh(src, *, disc: int, x: int, y: int, lod: str) -> BlockMesh:
 # keyed on everything its values come from: the bundle (the StreamingAssets path, the hinted bundle, its size and
 # mtime_ns), the CODE that wrote it (_STOCK_CODE: this module's and the field extractor's source, so a pull or an
 # upgrade never reads an older code's pack -- _STOCK_FORMAT is the layout's version only), the Python and UnityPy's
-# own __init__ file -- and its header records the files UnityPy's import resolved to (_stock_deps: UnityPy and the
-# distributions it requires), so a broken or changed dependency is the bundle's path again, which refuses as it
+# own __init__ file -- and its header records the files UnityPy's import resolved to (_stock_dep_names/_state: UnityPy
+# and the distributions it requires), so a broken or changed dependency is the bundle's path again, which refuses as it
 # always did ("extraction needs UnityPy"). Anything missing, changed, foreign or corrupt (every entry and the header
 # carry a crc32) is a miss: the bundle itself, exactly as before, and the pack is written again. It is written whole,
 # to a temp file then os.replace, so concurrent jobs can only ever race to write the same bytes; the temp file of a

@@ -12,7 +12,10 @@ is the bundle's own path, exactly as before, which then writes the pack. The fen
   * a job with a primed pack never imports UnityPy (a subprocess: ``world-extract`` and ``--list``);
   * a corrupt, truncated, stale or foreign pack is a miss, and is written again;
   * a double on any collaborator, or ``FF9MAPKIT_NO_STOCK_CACHE=1``, means the bundle's path;
-  * concurrent writers leave one whole pack.
+  * concurrent writers leave one whole pack;
+  * (the review of S1) a prime killed mid-write leaves no temp pack past the next prime, nor past a stale age; a pack
+    another version of the code wrote is a miss (the package copied and edited); a broken UnityPy dependency refuses
+    as it does without the cache; a probe that walks the bundle through a view is told the switch.
 
 Every pack goes to a per-test tmp root through the one seam ``_stock_cache_root`` (the suite turns the cache off in
 conftest; these tests turn it back on for themselves). The real-install identity (every part of discs 1 and 4, every
