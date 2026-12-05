@@ -7161,12 +7161,45 @@ def cliff_lobes(donor, start, end, depths, *, size=(1, 1), disc: int = 1,
                           game=game)
 
 
+#: one 64px rock tile of the wall strip, in U (THE COLUMN QUANTIZATION LAW: a wall column
+#: advances one tile, the strip is exactly 4 tiles = 0.25)
+WALL_TILE_U = 0.0625
+
+
+def _one_tile_cycle(us):
+    """True when the 4 U values are 4 phases ONE TILE apart round the 0.25 strip: taken mod
+    0.25 (the +0.25 wrap fold -- a seam form and its canonical are one phase) and walked in
+    order round the strip, they sit one per tile of a common one-tile lattice, each within
+    HALF A TILE of its own slot (the spread of phase - k tiles stays under one tile).
+
+    Half a tile is what stock needs, measured: of the harvested cycles every stock window on
+    discs 1 and 4 builds with, most are exact and the worst ((5,14): 0.6992/0.7773/0.7852/
+    0.8711, two phases 8 texels apart) spreads 0.0546. A minted wall's U runs by along-shore
+    length (about 0.02 per column), and the fake cycles its clean gaps cluster into spread
+    0.08-0.10 (0.7421/0.7615/0.8057/0.8265: all four inside 1.4 tiles, then a 2.6-tile gap
+    round the strip, spreads 0.1031). studies/overworld-editor/perf/harvest_identity.py
+    holds the measure."""
+    if len(us) != 4:
+        return False
+    ph = sorted(u % 0.25 for u in us)
+    for j in range(4):                                     # which phase takes slot 0
+        r = [ph[(j + k) % 4] + (0.25 if j + k >= 4 else 0.0) - k * WALL_TILE_U for k in range(4)]
+        # the harvest's values are rounded to 4 places: so is their spread, or a phase exactly halfway between two
+        # slots (stock (8,8) and (8,12) carry such sets) would pass or fail on float noise
+        if round(max(r) - min(r), 4) < WALL_TILE_U:
+            return True
+    return False
+
+
 def _harvest_wall_cycles(win, bk, ck, gaps):
     """Candidate wall U 4-cycles harvested from the window's OWN clean gaps (D-5: the
     grass CYC constants are one wall family's ramp, not the law): cluster the left-column
     U values (tol 0.004), fold +0.25 wrap-seam clusters onto their canonical, keep the 4
     heaviest, and return every cyclic order -- the caller keeps the one that is
-    ramp-consistent and refuses on none or many. Returns [] under 4 canonical values."""
+    ramp-consistent and refuses on none or many. Returns [] under 4 canonical values,
+    and [] when the 4 are not one tile apart (:func:`_one_tile_cycle`): every cycle a stock
+    window builds with is, while a minted wall's length-ramped U harvested a fake cycle
+    (0.7421/0.7615/0.8057/0.8265) that the ramp check let through."""
     import itertools
     vals = []
     for qi in range(gaps):
@@ -7197,6 +7230,8 @@ def _harvest_wall_cycles(win, bk, ck, gaps):
     if len(folded) < 4:
         return []
     canon = sorted(round(c[0], 4) for c in sorted(folded, key=lambda c: -c[1])[:4])
+    if not _one_tile_cycle(canon):
+        return []
     return [(canon[0],) + rest for rest in itertools.permutations(canon[1:])]
 
 

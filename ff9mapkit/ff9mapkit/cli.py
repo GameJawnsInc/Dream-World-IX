@@ -5639,6 +5639,20 @@ def _cmd_world_transplant(args: argparse.Namespace) -> int:
         strips = args.strips.strip().lower()
         if strips not in ("auto", "all", "none"):
             strips = tuple(d.strip() for d in args.strips.split(","))
+        if args.in_place:
+            # An in-place morph reads and writes ONE disc of the game's own map (disc 1, or disc 4 for its replay):
+            # it has no separate target, so a --target-disc used to be ignored and the morph read and wrote the
+            # game's own disc instead. Refuse both before anything is read (tests/test_world_inplace_guards.py).
+            if args.target_disc is not None:
+                raise ConfigError(
+                    f"--in-place reshapes a coast of the game's own map where it stands, reading and writing the "
+                    f"one disc it is given (--disc 1 or --disc 4); it cannot put the result on another disc, so "
+                    f"--target-disc {args.target_disc} is not allowed with it. A blank world (disc 9) has no game "
+                    f"coast to reshape.")
+            if args.disc not in (1, 4):
+                raise ConfigError(
+                    f"--in-place reshapes a coast of the game's own map, which has two maps: disc 1's (discs 2 "
+                    f"and 3 use it too) and disc 4's. Pass --disc 1 or --disc 4, not --disc {args.disc}.")
         # region grow cuts are census-validated with boundary fills + spill clips
         # auto-wired (the shared world-transplant/world-fuse core in transplant.py)
         tweaks, notes = TR.build_grow_tweaks(
@@ -11720,7 +11734,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtp.add_argument("--target-disc", type=int, default=None,
                      help="deploy the produced overrides (and run the mod-overwrite gate) in THIS disc's "
                           "namespace instead of --disc's. --disc stays the STOCK read disc for every donor "
-                          "byte. Use 9 for a Path D synthetic world.")
+                          "byte. Use 9 for a Path D synthetic world. Not with --in-place, which reshapes the "
+                          "game's own disc 1 or 4 where it stands (refused).")
     wtp.add_argument("--all-sea-target", action="store_true",
                      help="the target grid is ALL SEA (a blank Path D world), so skip the open-ocean/"
                           "real-land probe that reads the unrelated real disc. Do NOT pass this for an s75 "

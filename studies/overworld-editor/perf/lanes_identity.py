@@ -22,7 +22,7 @@ Three things differ between the sides on every run and are taken out before comp
 temp folder a prefab stages in (``ff9-prefab-<random>``), the folder a coast-nav stamp parks its backups in (beside
 each package, with the time), and the draft's own file times in draft.json (the draft is made afresh for each side).
 
-    py studies/overworld-editor/perf/lanes_identity.py [chain ...]     -> out/perf/lanes/result.json
+    py studies/overworld-editor/perf/lanes_identity.py [chain ...] [--base REV]     -> out/perf/lanes/result.json
     py studies/overworld-editor/perf/lanes_identity.py --compare       (re-judge the last run's sides.json)
     py studies/overworld-editor/perf/lanes_identity.py --break         (each BREAKS mutant must DIFFER: breaks.json)
 """
@@ -52,6 +52,9 @@ SEA = ["--all-sea-target"]
 
 
 def old_kit() -> Path:
+    stamp = OLD_ROOT / "BASE"                            # the commit the old package was cut from: never reuse another
+    if (OLD_KIT / "ff9mapkit" / "__init__.py").exists() and not (stamp.is_file() and stamp.read_text().strip() == BASE):
+        shutil.rmtree(OLD_ROOT)
     if not (OLD_KIT / "ff9mapkit" / "__init__.py").exists():
         OLD_ROOT.mkdir(parents=True, exist_ok=True)
         tar = OUT / "oldpkg.tar"
@@ -59,6 +62,7 @@ def old_kit() -> Path:
             subprocess.run(["git", "-C", str(J.WT), "archive", BASE, "ff9mapkit/ff9mapkit"], stdout=f, check=True)
         subprocess.run(["tar", "-xf", str(tar), "-C", str(OLD_ROOT)], check=True)
         tar.unlink()
+        stamp.write_text(BASE)
     return OLD_KIT
 
 
@@ -249,7 +253,12 @@ def breaks():
 
 
 def main():
+    global BASE
     which = sys.argv[1:]
+    if "--base" in which:                                # the commit the old side is cut from (default BASE above)
+        i = which.index("--base")
+        BASE = which[i + 1]
+        which = which[:i] + which[i + 2:]
     OUT.mkdir(parents=True, exist_ok=True)
     if which == ["--break"]:
         return breaks()

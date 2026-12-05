@@ -14,8 +14,10 @@ runs in its OWN process (one package per process, asserted), digests the same ca
 Digests are bit-exact: a float is its ``float.hex()`` (so -0.0 and every ulp count), dicts keep insertion order, lists
 keep order, sets are sorted. Nothing is written under the install: drafts and outputs live under out/perf/island/.
 
-    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR]
-    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR]
+    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py mint --break [--only SUBSTR]   (the new side is BREAK applied
+        to a copy of this worktree's package: every case it reaches must DIFFER, or the harness proves nothing)
     py studies/overworld-editor/perf/island_identity.py worker <old|new> <kitdir> <out.json> <mode> <shard> <n> <only>
 """
 from __future__ import annotations
@@ -359,6 +361,23 @@ def ensure_old():
     stamp.write_text(BASE)
 
 
+#: THE HARNESS MUST BE ABLE TO FAIL: a one-token slip in the mint (the wall's texel density along the shore)
+BREAK = ("world/island.py", "ROCK_DENSITY = 0.0125 ", "ROCK_DENSITY = 0.0126 ")
+
+
+def broken_kit() -> Path:
+    rel, old, new = BREAK
+    root = OUT / "broken"
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(NEW_KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    f = root / "ff9mapkit" / rel
+    src = f.read_text(encoding="utf-8")
+    assert src.count(old) == 1, src.count(old)
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    return root
+
+
 def spawn(side, kit, out, mode, shard, n, only):
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
@@ -385,15 +404,15 @@ def compare(old: dict, new: dict, label: str) -> int:
     return bad
 
 
-def main_run(mode, shards, only):
+def main_run(mode, shards, only, brk=False):
     ensure_old()
     OUT.mkdir(parents=True, exist_ok=True)
     procs = []
     outs = {"old": [], "new": []}
     n = shards if mode == "mint" else 1
-    for side, kit in (("old", OLD_KIT), ("new", NEW_KIT)):
+    for side, kit in (("old", OLD_KIT), ("new", broken_kit() if brk else NEW_KIT)):
         for s in range(n):
-            o = OUT / f"{mode}-{side}-{s}.json"
+            o = OUT / f"{mode}-{side}{'-break' if brk else ''}-{s}.json"
             if o.exists():
                 o.unlink()
             outs[side].append(o)
@@ -419,12 +438,17 @@ def main_run(mode, shards, only):
     blocks = sum(r.get("n_blocks") or 0 for r in merged["new"].values())
     t_old = sum(r.get("wall_s", 0) for r in merged["old"].values())
     t_new = sum(r.get("wall_s", 0) for r in merged["new"].values())
-    summary = {"mode": mode, "only": only, "cases": tot, "identical": tot - bad, "differ": bad, "clean": clean,
+    summary = {"mode": mode, "base": BASE, "break": BREAK[1:] if brk else None, "only": only, "cases": tot,
+               "identical": tot - bad, "differ": bad, "clean": clean,
                "refused_or_raised": refused, "blocks": blocks, "old_case_s": round(t_old, 1),
                "new_case_s": round(t_new, 1)}
-    (OUT / f"{mode}-summary{('-' + only) if only else ''}.json").write_text(json.dumps(summary, indent=1),
-                                                                             encoding="utf-8")
+    (OUT / f"{mode}-summary{'-break' if brk else ''}{('-' + only) if only else ''}.json").write_text(
+        json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary))
+    if brk:
+        shutil.rmtree(OUT / "broken", ignore_errors=True)
+        print(f"BREAK {'CAUGHT' if bad else 'MISSED'}: {bad} of {tot} cases differ")
+        return 0 if bad else 1
     return 1 if bad else 0
 
 
@@ -433,7 +457,9 @@ if __name__ == "__main__":
     if a and a[0] == "worker":
         worker(*a[1:8])
         sys.exit(0)
-    mode = a[0] if a else "mint"
+    if "--base" in a:                                    # the commit the old side is cut from (default BASE above)
+        BASE = a[a.index("--base") + 1]
+    mode = a[0] if a and not a[0].startswith("--") else "mint"
     shards = int(a[a.index("--shards") + 1]) if "--shards" in a else 3
     only = a[a.index("--only") + 1] if "--only" in a else ""
-    sys.exit(main_run(mode, shards, only))
+    sys.exit(main_run(mode, shards, only, brk="--break" in a))
