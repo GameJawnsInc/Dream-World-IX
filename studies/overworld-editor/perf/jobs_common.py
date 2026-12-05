@@ -31,7 +31,15 @@ def draft(root=DRAFTS) -> Path:
 
 
 def kit_cwd() -> Path:
-    """workspace/worldforest.kit_cwd, without importing Qt: the dir holding the package."""
+    """workspace/worldforest.kit_cwd, without importing Qt: the dir holding the package. ``JOBS_KIT`` names another
+    kit dir to run the jobs from (``lanes_identity.old_kit()``: the package before a change, for a before/after on
+    the same machine state); the argv are still built by this worktree's package."""
+    import os
+    other = os.environ.get("JOBS_KIT")
+    if other:
+        kit = Path(other).resolve()
+        assert (kit / "ff9mapkit" / "__init__.py").is_file(), kit
+        return kit
     return Path(ff9mapkit.__file__).resolve().parents[1]
 
 

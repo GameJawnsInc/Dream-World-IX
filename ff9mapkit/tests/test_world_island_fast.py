@@ -174,6 +174,24 @@ def test_a_cover_with_a_corner_not_finite_walks_every_row():
     assert clean.in_box(-1e6, 1e6, -1e6, 1e6) is None    # a box over too many cells walks the rows
 
 
+def test_a_cover_with_a_corner_far_off_walks_every_row_and_builds_at_once():
+    """C36 review: a corrupt Terrain with a vertex tens of thousands of units out (read as ``under`` by the census or a
+    river's sea cut) must not file its row under millions of 8u cells -- the old walk answered at once."""
+    import time
+    land = _land_square(16.0, 48.0, -48.0, -16.0)
+    land.chan_arrays[CH_POS].append([-40000.0, 3.2, -30.0])
+    land.chan_arrays[CH_POS].append([40.0, 3.2, 30000.0])
+    land.chan_arrays[CH_POS].append([40.0, 3.2, -20.0])
+    land.tris.append([6, 7, 8])
+    t = time.perf_counter()
+    cover = I._xz_tri_cover(land)
+    assert time.perf_counter() - t < 1.0 and cover.grid is None
+    for x, z in [(32.0, -32.0), (8.0, -8.0), (40.0, -25.0), (-100.0, -10.0), (0.0, 100.0)]:
+        assert I._xz_inside(cover, x, z) == _old_xz_inside(list(cover), x, z)
+    tri = [(30.0, -30.0), (34.0, -30.0), (30.0, -34.0)]
+    assert repr(I._xz_uncovered_area(cover, tri)) == repr(_old_xz_uncovered_area(list(cover), tri))
+
+
 def test_the_clipping_helpers_give_the_old_floats():
     rng = random.Random(7)
     for _ in range(3000):

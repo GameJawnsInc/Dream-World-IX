@@ -1673,8 +1673,13 @@ class _TriCover(list):
             if not all(math.isfinite(v) for v in (minx, maxx, minz, maxz)):
                 grid = None                              # a NaN/inf corner: no index, the full walk decides
                 continue
-            for gx in range(math.floor(minx / _COVER_CELL), math.floor(maxx / _COVER_CELL) + 1):
-                for gz in range(math.floor(minz / _COVER_CELL), math.floor(maxz / _COVER_CELL) + 1):
+            gx0, gx1 = math.floor(minx / _COVER_CELL), math.floor(maxx / _COVER_CELL)
+            gz0, gz1 = math.floor(minz / _COVER_CELL), math.floor(maxz / _COVER_CELL)
+            if (gx1 - gx0 + 1) * (gz1 - gz0 + 1) > _COVER_MAX_CELLS:
+                grid = None                              # a corrupt far corner: filing it would take minutes (the
+                continue                                 # walk answers at once, as it always did)
+            for gx in range(gx0, gx1 + 1):
+                for gz in range(gz0, gz1 + 1):
                     grid.setdefault((gx, gz), []).append(k)
         self.grid = grid
 

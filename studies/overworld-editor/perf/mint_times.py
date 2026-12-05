@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jobs_common as J  # noqa: E402
 import lanes_identity as L  # noqa: E402
+from jobs_wall import job_env  # noqa: E402   (the Workspace's own: bytecode cached, as a card's job runs)
 
 OUT = J.WT / "studies" / "overworld-editor" / "out" / "perf" / "mint_times"
 B9 = ["--target-disc", "9", "--all-sea-target"]
@@ -35,6 +37,13 @@ def lumpy_c(span, cx=768.0, cz=-640.0):
     return pts
 
 
+def octagon(span, cx=768.0, cz=-640.0):
+    """A fat drawn coast: a regular octagon ``span`` across (the most blocks a coast under the span cap covers)."""
+    r = 0.5 * span / math.cos(math.pi / 8)
+    return [(round(cx + r * math.cos(math.pi / 8 + k * math.pi / 4), 1),
+             round(cz + r * math.sin(math.pi / 8 + k * math.pi / 4), 1)) for k in range(8)]
+
+
 CASES = {
     "r24": dict(center=(800.0, -672.0), radius=24.0, seed=17.0),
     "r72": dict(center=(800.0, -672.0), radius=72.0, seed=17.0),
@@ -42,6 +51,7 @@ CASES = {
     "C380": dict(sketch=lumpy_c(380.0), seed=5.0),
     "C600": dict(sketch=lumpy_c(600.0), seed=5.0),
     "C900": dict(sketch=lumpy_c(900.0), seed=5.0),
+    "O800": dict(sketch=octagon(800.0), seed=5.0),
 }
 
 
@@ -62,9 +72,11 @@ def main():
     pinned = L.pin(kit)
     want = sys.argv[2:] or list(CASES)
     OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / f"{side}.json"
+    path = OUT / f"{side}{os.environ.get('MINT_TAG', '')}.json"
     res = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     res["kit"] = pinned
+    subprocess.run([sys.executable, "-m", "ff9mapkit", "--help"], cwd=str(kit), env=job_env(),   # bytecode warm
+                   capture_output=True)
     for case in want:
         root = OUT / "drafts" / case
         if root.exists():
@@ -75,7 +87,7 @@ def main():
             rep = OUT / f"{side}-{case}-{kind}.json"
             rep.unlink(missing_ok=True)
             t = time.perf_counter()
-            r = subprocess.run(argv(case, draft, kind == "check", rep), cwd=str(kit), env=L.env(),
+            r = subprocess.run(argv(case, draft, kind == "check", rep), cwd=str(kit), env=job_env(),
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             w = time.perf_counter() - t
             v = json.loads(rep.read_text(encoding="utf-8")) if rep.exists() else {}

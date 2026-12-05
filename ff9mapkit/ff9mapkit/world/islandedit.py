@@ -30,13 +30,15 @@ LOBES_RANGE = (1, 3)
 HEIGHT_RANGE = (2.0, 6.0)
 SEED_MAX = 996                     # the centre-derived seed's own range (int(...) % 997)
 DEFAULTS = {"radius": 24.0, "lobes": 1, "height": 3.2, "ground": "grass"}
-#: (blocks, seconds) of a ``world-island`` job, measured (editor rung C35): dry runs on a blank world, the default
-#: rolled island and a lumpy drawn C of 200, 380, 600, 900 and 1200u, plus the 3 s a job takes to start the kit. The
-#: time grows with the land: a big coast is minutes, not seconds.
-MINT_SECONDS = ((4, 8.0), (12, 11.2), (27, 22.1), (57, 48.3), (120, 88.9), (207, 146.2))
-#: an Accept runs the same mint and writes every file: C35's 880u C (122 blocks, 1098 files) checked in 66.6 s and
-#: was accepted in 131.4 s
-ACCEPT_FACTOR = 2.0
+#: (blocks, seconds) of a ``world-island`` check job, measured as the card runs it (editor rung C36, ``perf/
+#: mint_times.py``: a fresh ``python -m ff9mapkit`` with its bytecode warm, in a fresh blank-world draft): a rolled
+#: island of radius 24 and 72, a lumpy drawn C 200, 380, 600 and 900u across, and a drawn octagon 800u across (the
+#: most blocks a coast under the span cap covers). The time grows with the land. (C35's table, before the sea cut and
+#: the coast-nav stamp were made fast, ran to 89 s at 120 blocks; C36 measured 49 s before and 21 s after.)
+MINT_SECONDS = ((1, 2.2), (9, 2.5), (12, 2.9), (27, 7.0), (57, 10.0), (120, 20.7), (172, 34.3))
+#: an Accept runs the same mint and writes every file: 1.33 to 1.47 times its check from 9 blocks up (C36; C35's
+#: slower stamp made it 2)
+ACCEPT_FACTOR = 1.5
 
 
 def mint_seconds(blocks: int) -> float:

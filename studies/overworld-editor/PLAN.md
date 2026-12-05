@@ -169,6 +169,16 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C36, ISLAND AND PREFAB CHECKS AND ACCEPTS FASTER (2026-12-04)** -> [`C36.md`](C36.md). The same bytes, sooner.
+  - The triage timed every card's Check and Accept. The two worst waits, a prefab (13 s to check, 24 s to accept) and a
+    big drawn coast, ran the same two pieces: the coast-nav stamp (60% of an island Accept) and the island's verify
+    and sea cut (each block's sea cut three times, against every land triangle).
+  - Both made exact-fast: bucketed ground samples and a per-point memo in the stamp; the sea cut once and an 8u cover
+    index visited in the original order in the island. Each lane proved against the code before it; together, 15 of
+    15 card Accepts byte-equal over three chains (`perf/lanes_identity.py`, which catches a one-token break in either).
+  - Before -> after: a prefab Accept 21.3 -> 10.5 s, its check 10.2 -> 6.0 s; a 900u C 49 / 127 s -> 21 / 31 s; the
+    other cards unchanged. The card's time table refit (`MINT_SECONDS`, Accept factor 2 -> 1.5).
+  - Not done: the sink Accept's 480-cell snapshot (4 s); a click's 600 ms debounce.
 - **C35, A DRAWN ISLAND UP TO 900u (2026-12-04)** -> [`C35.md`](C35.md). The drawn-coast cap 400u -> 900u.
   - The cap was never measured; what grows is the mint's time, quadratic in the area (900u: 1284 s), 93% of it the
     grass triangulation. Now exact and fast: a grid plus numpy columns for the bad triangles, the old ORDER kept for
