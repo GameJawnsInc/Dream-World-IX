@@ -212,7 +212,7 @@ def test_a_click_on_a_minted_coast_shows_the_stretch_and_checks_the_island_s_own
     assert (tool.move.minimum(), tool.move.maximum()) == SK.EDIT_DEPTH
     assert tool.way_lbl.text() == "push out" and tool.window_lbl.text() == "Step 1: new stretch"
     pt = CE.snap(CE.ring(ROLLED), x + 1.5, z)
-    assert tool.center == pt
+    assert tool.center == pt and tool.width.isEnabled() and tool.move.isEnabled()
     ghost = doc._view3d._ghost
     ch = CE.change(ROLLED, [(*pt, CE.NEW_WIDTH, CE.NEW_DEPTH)])
     assert ghost["center"] == pt and np.allclose(ghost["poly"], CE.band(ch["before"], ch["after"], ch["runs"][0],
@@ -292,6 +292,7 @@ def test_edits_stack_and_a_placed_one_moves_or_comes_out(app, tmp_path):
     assert [a for a in run.argvs[-1] if a.startswith("--coast-edit=")] == [
         f"--coast-edit={SK.fmt_coast_edit((*tool.center, 40.0, 4.0))}"]
     tool.remove_btn.click()                               # taken out: the island with no edit at all
+    assert not tool.width.isEnabled() and not tool.move.isEnabled()      # it comes out: its handles wait
     tool._timer.stop()
     tool._check()
     assert not [a for a in run.argvs[-1] if a.startswith("--coast-edit=")]
@@ -349,6 +350,7 @@ def test_a_click_on_the_island_s_middle_asks_for_its_coast_and_stock_still_scans
     tool = doc.open_coast(sync=True)
     tool.place(96.0, -160.0, 3.2)                         # the island's middle
     assert tool.minted() and tool.center is None and "click its coast" in tool.window_lbl.text()
+    assert not tool.width.isEnabled() and not tool.move.isEnabled()      # no stretch named: nothing to set
     assert "Click this island's coast" in tool.verdict_lbl.text() and not scans
     assert len(doc._view3d._overlays) == 1                # its coast drawn, nothing to drag
     tool.place(205.0, -521.0, 2.0)                        # a stock coast: the windows, as before (rung C5)

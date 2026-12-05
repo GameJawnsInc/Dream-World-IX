@@ -355,6 +355,9 @@ class CoastTool(CarryTool):
     def _say_window(self):
         if self._isl is not None:
             self.window_lbl.setText(self._island_words())
+            on = self.center is not None and not self._isl.get("why") and not self._remove
+            for w in (self.width, self.move):            # no stretch named (or it is coming out): nothing to set
+                w.setEnabled(on)
             return
         w = self._window
         if self._cell is None:

@@ -36,7 +36,7 @@ from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 WT = HERE.parents[2]
-KIT = (WT / "ff9mapkit").resolve()
+KIT = Path(os.environ.get("C38_KIT") or (WT / "ff9mapkit")).resolve()     # (--break runs on a broken copy)
 if str(KIT) not in sys.path:
     sys.path.insert(0, str(KIT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -46,7 +46,11 @@ assert Path(ff9mapkit.__file__).resolve().is_relative_to(KIT), ff9mapkit.__file_
 
 GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 SOURCE = GAME / "FF9CustomMap-world"
-OUT = WT / "studies" / "overworld-editor" / "out" / "c38card"
+OUT = WT / "studies" / "overworld-editor" / "out" / "c38card" / ("broken-run" if os.environ.get("C38_KIT") else "")
+#: THE BREAK: one token the card's own jobs read and world-fuse's rows do not (world-island's wall-run default; a
+#: [[island]] row composes with the mint's own 1.0): the run on this copy must find the states DIFFER
+BREAK = ("ff9mapkit/cli.py", 'wis.add_argument("--rim-run", type=float, default=1.0,',
+         'wis.add_argument("--rim-run", type=float, default=1.25,')
 SKETCH = [(725.0, -680.0), (745.0, -735.0), (800.0, -752.0), (860.0, -735.0), (878.0, -672.0), (850.0, -610.0),
           (790.0, -595.0), (740.0, -625.0)]
 CASES = {"disc1-rolled": (1, "rolled"), "disc1-drawn": (1, "drawn"), "disc9-rolled": (9, "rolled"),
@@ -398,6 +402,30 @@ def main(only=""):
     return summ
 
 
+def run_break(only="disc9-drawn"):
+    """Run ``only`` on a copy of the package carrying :data:`BREAK`, in its own process: it must NOT come out ok."""
+    root = guard(OUT / "broken")
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    rel, old, new = BREAK
+    f = root / rel
+    src = f.read_text(encoding="utf-8")
+    assert src.count(old) == 1, src.count(old)
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--only", only], cwd=WT, text=True,
+                       capture_output=True, env=dict(os.environ, C38_KIT=str(root), PYTHONDONTWRITEBYTECODE="1"))
+    log(r.stdout[-3000:])
+    res = json.loads((OUT / "broken-run" / "result.json").read_text(encoding="utf-8"))
+    caught = not all(v["ok"] for v in res["summary"].values())
+    log(f"BREAK {rel}: {'CAUGHT' if caught else 'MISSED'}")
+    guard(OUT / "break.json").write_text(json.dumps({"break": BREAK, "only": only, "caught": caught,
+                                                     "summary": res["summary"]}, indent=1), encoding="utf-8")
+    return caught
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if "--break" in a:
+        sys.exit(0 if run_break(a[a.index("--only") + 1] if "--only" in a else "disc9-drawn") else 1)
     main(a[a.index("--only") + 1] if "--only" in a else "")
