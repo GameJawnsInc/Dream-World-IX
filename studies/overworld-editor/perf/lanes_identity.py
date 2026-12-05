@@ -22,7 +22,7 @@ Three things differ between the sides on every run and are taken out before comp
 temp folder a prefab stages in (``ff9-prefab-<random>``), the folder a coast-nav stamp parks its backups in (beside
 each package, with the time), and the draft's own file times in draft.json (the draft is made afresh for each side).
 
-    py studies/overworld-editor/perf/lanes_identity.py [chain ...]     -> out/perf/lanes/result.json
+    py studies/overworld-editor/perf/lanes_identity.py [chain ...] [--base REV]     -> out/perf/lanes/result.json
     py studies/overworld-editor/perf/lanes_identity.py --compare       (re-judge the last run's sides.json)
     py studies/overworld-editor/perf/lanes_identity.py --break         (each BREAKS mutant must DIFFER: breaks.json)
     ... [--base REV]                   (the OLD package's commit; default this lane's own base, rung C38's 6f88c45b)
