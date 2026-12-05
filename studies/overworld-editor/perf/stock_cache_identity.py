@@ -577,8 +577,12 @@ def main():
     else:
         raise SystemExit(__doc__)
     (OUT / f"{mode}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-    flag = res.get("all_equal", not res.get("any_unitypy", False))
-    print(f"{mode}: {'ALL EQUAL' if flag is True else flag}")
+    if mode == "break":
+        print(f"break: {'EVERY BREAK CAUGHT' if all(r['caught'] for r in res.values()) else 'A BREAK WAS MISSED'}")
+    elif mode == "census":
+        print(f"census: {'UnityPy IMPORTED by a warm job' if res['any_unitypy'] else 'no warm job imported UnityPy'}")
+    elif mode in ("reads", "jobs", "chains"):
+        print(f"{mode}: {'ALL EQUAL' if res['all_equal'] else 'DIFFER'}")
 
 
 if __name__ == "__main__":
