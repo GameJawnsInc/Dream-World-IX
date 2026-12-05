@@ -291,7 +291,7 @@ def assign_mains(cells, seed: int = 0xF91):
     return cell_quad, cell_ori
 
 
-def assign_mains_seeded(cells, pre_quad, pre_ori, seed: int = 0xF92):
+def assign_mains_seeded(cells, pre_quad, pre_ori, seed: int = 0xF92, *, per_cell: bool = False):
     """:func:`assign_mains`' exact loop body extended to a CONSTRAINED boundary (the UV-arc
     repair, ``studies/overworld-topography/uvf_fix2.py``): ``pre_quad``/``pre_ori`` hold
     ground-truth cells (decoded from real bytes) consulted for the W/S anti-repeat and the
@@ -300,11 +300,17 @@ def assign_mains_seeded(cells, pre_quad, pre_ori, seed: int = 0xF92):
     already resolved (pre-seed or earlier cell) when a cell is drawn -- with an empty
     pre-seed the output is bit-identical to :func:`assign_mains`. THE DIVERSITY POLICY: an
     uncoupled per-cell uniform pick reads as a chevron quilt at region scale (same-rotation
-    ~0.25 vs the real map's ~0.49). Returns ``(quad, ori)`` dicts for ``cells`` only."""
+    ~0.25 vs the real map's ~0.49). Returns ``(quad, ori)`` dicts for ``cells`` only.
+
+    ``per_cell`` (a coast edit's new cells, :func:`assign_mains_pinned`): each cell draws from
+    its OWN stream, seeded by ``seed`` and the cell, the same neighbour policy -- so a cell's
+    tile depends on its W/S neighbours and itself, never on how many cells sort before it."""
     rng = random.Random(seed)
     cell_quad, cell_ori = dict(pre_quad), dict(pre_ori)
     out_quad, out_ori = {}, {}
     for (i, j) in sorted(cells):
+        if per_cell:
+            rng = random.Random(f"{seed}:{i}:{j}")       # (a str seed hashes by sha512: the same in every process)
         nb_q = [cell_quad[n] for n in ((i - 1, j), (i, j - 1)) if n in cell_quad]
         choices = [(u, v) for u in (0, 1) for v in (0, 1)]
         if nb_q:
@@ -329,8 +335,10 @@ def assign_mains_pinned(cells, pin_quad, pin_ori, *, pre_quad=None, pre_ori=None
     new draw -- through :func:`assign_mains_seeded`, the kept cells and ``pre_quad`` / ``pre_ori`` its pre-seed. The
     field is one stream over the cells in sorted order (:func:`assign_mains`), so a single new or lost cell re-rolled
     every cell after it, the far side of the island included (the critic's measurement: 242 to 560 of ~690 far
-    ground tris re-textured); pinned, a cell's tile changes only where the edit made the cell. Returns ``(quad, ori)``
-    for ``cells``."""
+    ground tris re-textured); pinned, a cell's tile changes only where the edit made the cell. The new cells draw
+    each from its own stream (``per_cell``): from one stream, a second edit's new cells that sort before the first's
+    re-rolled the first's (the review's measurement: adding B re-tiled 13 cells round A, far from B). Returns
+    ``(quad, ori)`` for ``cells``."""
     quad = {c: pin_quad[c] for c in cells if c in pin_quad}
     ori = {c: pin_ori[c] for c in quad}
     new = [c for c in cells if c not in pin_quad]
@@ -338,7 +346,7 @@ def assign_mains_pinned(cells, pin_quad, pin_ori, *, pre_quad=None, pre_ori=None
         pq, po = dict(pre_quad or {}), dict(pre_ori or {})
         pq.update(quad)
         po.update(ori)
-        q2, o2 = assign_mains_seeded(new, pq, po, seed=seed)
+        q2, o2 = assign_mains_seeded(new, pq, po, seed=seed, per_cell=True)
         quad.update(q2)
         ori.update(o2)
     return quad, ori

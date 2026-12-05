@@ -11854,7 +11854,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "apply in order. The rest of the island -- its rock, its grass tiles, its meadow patches, "
                           "every block the edit does not reach -- comes out exactly as the island without the edit; a "
                           "meadow patch whose ground the edit takes is dropped, and said. Either kind of island "
-                          "(--sketch, or --center/--cell); not with --beach or --prefab-frame. WIDTH "
+                          "(--sketch, or --center/--cell); not with --beach, --prefab-frame or --relief (rolling "
+                          "relief eases to the cliff top, so it would move with the coast). WIDTH "
                           f"{_SK.EDIT_WIDTH[0]:g} to {_SK.EDIT_WIDTH[1]:g}, DEPTH {_SK.EDIT_DEPTH[0]:g} to "
                           f"+{_SK.EDIT_DEPTH[1]:g}")
     wis.add_argument("--radius", type=float, default=24.0,
@@ -11915,6 +11916,11 @@ def build_parser() -> argparse.ArgumentParser:
                           "land-anywhere = the Southern Ring's get-off-at-any-beach property; "
                           "cliffs-refuse = stock grammar, a shore with no low ground can be sailed "
                           "to but never disembarked on)")
+    # THE OLD ABBREVIATIONS: argparse takes any unique prefix of an option, and before --coast-edit these four named
+    # --coastnav-policy alone; --coast-edit made them ambiguous (exit 2). An exact option string beats a prefix, so
+    # these hidden spellings keep every command line that worked before working the same
+    wis.add_argument("--co", "--coa", "--coas", "--coast", dest="coastnav_policy",
+                     choices=("land-anywhere", "cliffs-refuse"), default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     wis.add_argument("--skip-coastnav", action="store_true",
                      help="don't stamp vehicle navigation classes after the deploy. The mint's water "
                           "then ships boat-permeable straddling triangles with no standoff belt and "

@@ -299,6 +299,10 @@ class IslandTool(CarryTool):
 
     def load_row(self, row):
         IE = self.FE
+        if row.get("coast_edits"):                       # (a recipe row: world-island --coast-edit, rung C38)
+            n = len(row["coast_edits"])
+            raise ValueError(f"its coast is shaped in {n} place{'s' if n != 1 else ''}, and this card cannot shape a "
+                             "coast yet")
         ix = self.ground_box.findData(str(row.get("ground", "grass")))
         if ix < 0:
             raise ValueError(f"its ground {row.get('ground')} is not one the card offers")

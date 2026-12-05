@@ -484,3 +484,138 @@ def test_the_mint_refuses_an_edit_through_the_real_call(monkeypatch, tmp_path):
     assert s["coast_edit"]["edits"][0]["points"] > 0 and "stamps_dropped" in s["coast_edit"]
     plain = I.landmass("modx", **BLOB, game=tmp_path, dry_run=True)
     assert "coast_edit" not in plain and "coast_edits" not in plain
+
+
+# ---------------------------------------------------------------- the review's findings, each fenced
+R24 = dict(center=(400.0, -400.0), base_radius=24.0, seed=3.0)
+#: two edits on the r24 blob whose stretches leave ONE of its 96 coast points where it was
+ONE_LEFT = [(424.1, -399.8, 90.0, 2.0), (382.0, -409.9, 103.1, 2.0)]
+
+
+def test_an_edit_that_leaves_one_coast_point_mints_and_one_that_leaves_none_is_refused_in_words():
+    """The arc pin walked a stretch from its unmoved end to the next; with ONE point unmoved that walk stopped at once
+    and divided by a zero length (ZeroDivisionError, past every refusal the CLI catches: a traceback, no report)."""
+    ring, radii, c = _ring(R24)
+    ed = SK.apply_coast_edits(ring, ONE_LEFT, radii=radii, center=c)
+    assert len(ed["moved"]) == len(ring) - 1
+    built = I.build_landmass(**R24, stamps=None, coast_edits=ONE_LEFT)
+    assert built["coast_edit"]["moved"] == len(ring) - 1
+    (kept,) = [k for k in range(len(ring)) if tuple(built["outline"][k]) == ring[k]]
+    # the arc pin itself: the one unmoved point keeps its arc, the rest re-spaced once round from it
+    pins = {}
+    I.build_landmass(**R24, stamps=None, _pins_out=pins)
+    arc, stretch = I._arc_override(ed["ring"], pins["cum"], pins["perim"], ed["moved"])
+    assert arc[kept] == pins["cum"][kept] and len(stretch) == 1
+    unwrapped = [arc[(kept + s) % len(ring)] + (pins["perim"] if (kept + s) % len(ring) < kept else 0.0)
+                 for s in range(len(ring))]
+    assert unwrapped == sorted(unwrapped) and unwrapped[-1] < arc[kept] + pins["perim"]
+    with pytest.raises(SK.CoastEditRefused, match="all round this island's coast.*leave some of it as it was"):
+        SK.apply_coast_edits(ring, [ONE_LEFT[0], (382.0, -409.9, 108.0, 2.0)], radii=radii, center=c)
+
+
+def test_a_blob_s_edited_crest_stands_its_own_wall_run_in():
+    """A blob minted with another wall run (--rim-run) kept it everywhere but the edited stretch, whose crest stood
+    the default 1u in: a step in the cliff top at both ends of the stretch that every gate passed."""
+    for rim_run in (2.0, 1.6):
+        kw = dict(BLOB, rim_run=rim_run)
+        base = I.build_landmass(**kw, stamps=None)
+        ring = [tuple(p) for p in base["outline"]]
+        _k, pt = _on(ring, 0.1)
+        ed = I.build_landmass(**kw, stamps=None, coast_edits=[(*pt, 32.0, 4.0)])
+        o1, rim = ed["outline"], ed["rim"]
+        moved = [k for k in range(len(ring)) if tuple(o1[k]) != ring[k]]
+        inset = [math.dist(o1[k], rim[k]) for k in moved]
+        # (the cell-clipped lip snaps a crest onto a lattice line it nearly sits on: up to LATTICE_SNAP each way)
+        assert moved and all(abs(d - rim_run) <= math.sqrt(2.0) * I.LATTICE_SNAP + 1e-6 for d in inset), \
+            (rim_run, min(inset), max(inset))
+
+
+def test_a_coast_edit_on_an_island_with_rolling_relief_is_refused_in_words():
+    """Relief eases to the cliff top over 12u, so moving the crest moves the ground's height 12u in, and the smoothed
+    normals a triangle further: ~20u, and blocks the edit never reached, changed (the review's measurement)."""
+    ring, _r, _c = _ring()
+    _k, pt = _on(ring, 0.3)
+    with pytest.raises(ValueError, match="only on a flat island.*without the relief"):
+        I.build_landmass(**BLOB, stamps=None, relief_amp=1.3, coast_edits=[(*pt, 32.0, 3.0)])
+    I.build_landmass(**BLOB, stamps=None, relief_amp=0.0, coast_edits=[(*pt, 32.0, 3.0)])     # flat: as before
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_a_row_s_non_finite_number_is_refused_as_the_command_refuses_it(bad):
+    """TOML reads nan and inf as numbers, and a recipe row reaches the mint without the CLI's parse."""
+    ring, radii, c = _ring()
+    for edit in ((bad, -652.3, 32.0, 4.0), (830.0, bad, 32.0, 4.0), (830.0, -652.3, bad, 4.0),
+                 (830.0, -652.3, 32.0, bad)):
+        with pytest.raises(SK.CoastEditRefused, match="numbers must be finite") as e:
+            SK.apply_coast_edits(ring, [edit], radii=radii, center=c)
+        assert "infu" not in str(e.value) and "nanu" not in str(e.value)
+
+
+def test_the_new_cells_of_one_edit_draw_their_tiles_whatever_another_edit_adds():
+    """THE MAINS PIN's new cells each draw from their own stream: two groups of new cells far apart -- the first's
+    tiles are the same with or without the second (one stream re-rolled them whenever the second sorted first)."""
+    pin = {(i, j): ((i + j) % 2, j % 2) for i in range(20) for j in range(20) if 2 < i < 17 and 2 < j < 17}
+    ori = {c: 90 for c in pin}
+    a = [(18, j) for j in range(5, 9)] + [(19, 6)]
+    b = [(1, j) for j in range(10, 14)] + [(0, 11)]          # sorts before a
+    qa, oa = G.assign_mains_pinned(list(pin) + a, pin, ori, seed=7)
+    qab, oab = G.assign_mains_pinned(list(pin) + a + b, pin, ori, seed=7)
+    assert all(qa[c] == qab[c] and oa[c] == oab[c] for c in a)
+    assert all(qab[c] == pin[c] for c in pin)
+    # (assign_mains_seeded's single stream, the old lip path, is unchanged: per_cell is off by default)
+    assert G.assign_mains_seeded(a, {}, {}, seed=7) == G.assign_mains(a, seed=7)
+
+
+def test_the_order_pin_sorts_what_the_unedited_island_lacked():
+    a, b, c, d = (("a",), 1.0, "x"), (("b",), 1.0, "x"), (("c",), 1.0, "x"), (("d",), 1.0, "x")
+    old = {(0, 0): [b, a]}
+    for new in ([d, c, a, b], [c, b, d, a], [a, d, b, c]):
+        out = I._keep_order({(0, 0): new, (1, 0): list(reversed(new))}, old)
+        assert out[(0, 0)] == [b, a, c, d] and out[(1, 0)] == [a, b, c, d]
+
+
+@pytest.mark.parametrize("kind", ["blob", "drawn"])
+def test_adding_an_edit_changes_nothing_far_from_it(kind):
+    """THE REVIEW'S INCREMENTAL CASE: the island with edit A, then with A and B, B far from A. Each was local against
+    the UNEDITED island, but adding B re-tiled and re-normaled A's stretch, far from B (blocks only A reached got
+    other bytes): the new cells' tiles came from one stream, and the order pin left new triangles in the ring's own
+    numbering. Now [A] -> [A, B] changes nothing more than 12u from B, and every block B does not reach is byte for
+    byte [A]'s."""
+    if kind == "blob":
+        kw = dict(BLOB)
+    else:
+        ring = SK.dress(HOOK, seed=9.0)
+        kw = dict(center=SK.centre(ring), outline=ring, seed=9.0)
+    base = I.build_landmass(**kw, stamps=STAMPS)
+    ring = [tuple(p) for p in base["outline"]]
+    for fa, fb in ((0.1, 0.6), (0.6, 0.1)):
+        _k, pa = _on(ring, fa)
+        _k, pb = _on(ring, fb)
+        one = I.build_landmass(**kw, stamps=STAMPS, coast_edits=[(*pa, 48.0, 6.0)])
+        two = I.build_landmass(**kw, stamps=STAMPS, coast_edits=[(*pa, 48.0, 6.0), (*pb, 48.0, 6.0)])
+        n, blocks = _far_changes(one, two)
+        assert n == 0, (kind, fa, fb, n)
+        o1, o2 = one["outline"], two["outline"]
+        moved = [tuple(o1[k]) for k in range(len(o1)) if tuple(o1[k]) != tuple(o2[k])]
+        assert moved
+        for bx, by in blocks:
+            x0, z1 = 64.0 * bx, -64.0 * by
+            near = min(math.hypot(max(x0 - x, 0.0, x - x0 - 64.0), max(z1 - 64.0 - z, 0.0, z - z1)) for x, z in moved)
+            assert near <= 12.0 + 6.0, (kind, (bx, by), near)
+
+
+def test_the_old_abbreviations_of_the_landing_policy_still_name_it():
+    """argparse takes any unique prefix of an option: before --coast-edit, --coast (and --co, --coa, --coas) meant
+    --coastnav-policy alone, and the new option made them ambiguous (exit 2)."""
+    p = cli.build_parser()
+    head = ["world-island", "--mod-folder", "m", "--center", "800,-672", "--seed", "5"]
+    for ab in ("--co", "--coa", "--coas", "--coast", "--coastn", "--coastnav-policy"):
+        a = p.parse_args(head + [ab, "cliffs-refuse"])
+        assert a.coastnav_policy == "cliffs-refuse" and a.coast_edit is None, ab
+    assert p.parse_args(head + ["--coast=cliffs-refuse"]).coastnav_policy == "cliffs-refuse"
+    assert p.parse_args(head).coastnav_policy == "land-anywhere"                      # its default, unchanged
+    assert p.parse_args(head + ["--coast-edit=841,-672:30:2.5"]).coast_edit == ["841,-672:30:2.5"]
+    assert p.parse_args(head + ["--coast-e", "841,-672:30:2.5"]).coast_edit == ["841,-672:30:2.5"]
+    sub = next(a for a in p._actions if isinstance(a, __import__("argparse")._SubParsersAction))
+    import re
+    assert not re.search(r"--co(a|as|ast)?[\s\],]", sub.choices["world-island"].format_help())   # hidden from help

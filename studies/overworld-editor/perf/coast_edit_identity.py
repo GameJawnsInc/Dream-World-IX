@@ -8,6 +8,12 @@ never written); the package is this worktree's, asserted.
   locality   real mints in memory (rolled blobs r24 to r90, one to three lobes; drawn coasts; a 380u and a 600u drawn
              C), three edits each plus one two-edit row: what changed more than FAR (12u) from the edited stretch, in
              geometry and in texture, which blocks changed, and the gates -- out/.../locality.json.
+  incremental  the island with edit A, then with A and B (B far from A), the way a user adds them: what adding B
+             changed more than FAR from B, and which blocks B does not reach changed (the review's finding: each edit
+             was local against the UNEDITED island, but adding B re-tiled A's stretch) -- out/.../incremental.json.
+  classes    the inputs an edit refuses or must honour: a relief island (refused in words), blobs with another wall
+             run (the edited crest stands that run in), a seam-crossing blob, an edit leaving one coast point
+             unmoved, a non-finite row number -- out/.../classes.json.
   deploy     the unedited and the edited island DEPLOYED (island.landmass) into scratch drafts, on the blank world
              (disc 9) and on disc 1: every file compared, the Sea4 (its cut and its coast-nav stamp) of every block the
              edit did not reach -- out/.../deploy.json.
@@ -17,8 +23,8 @@ never written); the package is this worktree's, asserted.
   putback-unpinned  the same lab with all four pins broken together (the counterfactual) -- putback-unpinned-*.json.
   timing     what an edit costs the island card's own Check and Accept jobs (the unedited island's pins are built
              first) -- out/.../timing.json.
-  break      THE HARNESS MUST BE ABLE TO FAIL: locality on copies of the package with one pin broken (one token each):
-             each must be CAUGHT -- out/.../breaks.json.
+  break      THE HARNESS MUST BE ABLE TO FAIL: locality (or incremental) on copies of the package with one pin broken
+             (one token each): each must be CAUGHT -- out/.../breaks.json.
 
 The old-bytes proof is the two lane harnesses run against the base: ``island_identity.py mint|accept|break --base
 6f88c45b`` and ``lanes_identity.py [--break] --base 6f88c45b``.
@@ -275,6 +281,154 @@ def locality(only=""):
     return summ
 
 
+# ----------------------------------------------------------------------------------------------------- incremental
+
+#: (A's fraction round the coast, B's, A's (width, depth), B's): the review's four pairs
+INCR_PAIRS = ((0.1, 0.6, (64.0, 8.0), (64.0, 8.0)),
+              (0.6, 0.1, (64.0, 8.0), (64.0, 8.0)),
+              (0.1, 0.55, (32.0, 4.0), (40.0, -5.0)),
+              (0.85, 0.35, (48.0, 6.0), (48.0, 6.0)))
+
+
+def incremental(only=""):
+    """[A] -> [A, B]: compare_builds of the two (its moved set is then B's points alone)."""
+    res = {}
+    for name in NAMES:
+        if only and only not in name:
+            continue
+        kw = island_kw(name)
+        ring, _r, _c = ring_of(name)
+        for fa, fb, ea, eb in INCR_PAIRS:
+            A, B = (*on_coast(ring, fa), *ea), (*on_coast(ring, fb), *eb)
+            key = f"{name}/A{ea}@{fa}+B{eb}@{fb}"
+            try:
+                one = I.build_landmass(game=GAME, stamps="auto", coast_edits=[A], **kw)
+                two = I.build_landmass(game=GAME, stamps="auto", coast_edits=[A, B], **kw)
+            except ValueError as e:
+                res[key] = {"refused": str(e)[:300]}
+                print(f"{key:64s} REFUSED {str(e)[:110]}", flush=True)
+                continue
+            row = compare_builds(one, two)
+            res[key] = row
+            print(f"{key:64s} far geom {row['far_geom']} tex {row['far_tex']} (decal {row['far_in_dropped_decal']}) "
+                  f"farthest {row['farthest_change']:5.1f}u beyond B's reach {row['changed_beyond_reach']}", flush=True)
+    done = [r for r in res.values() if "refused" not in r]
+    summ = {"cases": len(res), "minted": len(done), "refused": len(res) - len(done),
+            "far_geom": sum(r["far_geom"] for r in done), "far_tex": sum(r["far_tex"] for r in done),
+            "far_in_dropped_decal": sum(r["far_in_dropped_decal"] for r in done),
+            "farthest_change": max((r["farthest_change"] for r in done), default=0.0),
+            "blocks_changed_beyond_reach": sum(len(r["changed_beyond_reach"]) for r in done)}
+    print(json.dumps(summ), flush=True)
+    save("incremental" + (f"-{only}" if only else "") + ".json", {"summary": summ, "cases": res})
+    return summ
+
+
+# ----------------------------------------------------------------------------------------------------- classes
+
+def classes(only=""):
+    """The review's other input classes, on real mints: relief (refused), another wall run (honoured), the seam, one
+    coast point left, a non-finite row number."""
+    res = {}
+    plane = _plane()
+
+    def case(key, fn):
+        if only and only not in key:
+            return
+        try:
+            res[key] = fn()
+        except ValueError as e:
+            res[key] = {"refused": str(e)[:400]}
+        print(f"{key:40s} {json.dumps(res[key])[:300]}", flush=True)
+
+    def relief():                                        # the reviewers' relief islands: every edit refused in words
+        ring, _r, _c = ring_of("blob-r40")
+        jobs = [(dict(center=(7.6, -537.3), base_radius=44.0, seed=374.0, lobes=3), (33.3, -537.1, 83.0, -4.9))]
+        jobs += [(dict(BLOBS["blob-r40"]), (*on_coast(ring, f), w, d))
+                 for f, w, d in ((0.1, 32.0, 4.0), (0.4, 40.0, -5.0), (0.7, 64.0, 8.0))]
+        out = []
+        for kw, e in jobs:
+            for ground in ("grass", "desert"):
+                try:
+                    I.build_landmass(game=GAME, stamps="auto", relief_amp=1.3, ground=ground, coast_edits=[e], **kw)
+                    out.append({"edit": list(e), "ground": ground, "refused": None})
+                except ValueError as ex:
+                    out.append({"edit": list(e), "ground": ground, "refused": str(ex)[:200]})
+        return {"edits": len(out), "refused_in_words": sum(1 for o in out if o["refused"] and "flat island"
+                                                           in o["refused"]), "rows": out}
+
+    def rimrun():                                        # the edited crest stands the island's own run in
+        out = {}
+        for rr in (0.7, 1.6, 2.0):
+            kw = dict(BLOBS["blob-r40"], rim_run=rr)
+            base = I.build_landmass(game=GAME, stamps="auto", **kw)
+            ring = [tuple(p) for p in base["outline"]]
+            rows = [{"unedited_clean": I.verify_landmass(base, sea_plane=plane)["clean"]}]   # 0.7: steep already
+            for f, w, d in ((0.1, 32.0, 4.0), (0.4, 40.0, -5.0), (0.7, 64.0, 8.0)):
+                try:
+                    ed = I.build_landmass(game=GAME, stamps="auto", coast_edits=[(*on_coast(ring, f), w, d)], **kw)
+                except ValueError as e:
+                    rows.append({"refused": str(e)[:160]})
+                    continue
+                o1, rim = ed["outline"], ed["rim"]
+                mv = [k for k in range(len(ring)) if tuple(o1[k]) != ring[k]]
+                ins = [math.dist(o1[k], rim[k]) for k in mv]
+                rep = I.verify_landmass(ed, sea_plane=plane)
+                rows.append({"inset": [round(min(ins), 3), round(max(ins), 3)], "clean": rep["clean"],
+                             **{k: v for k, v in compare_builds(base, ed).items()
+                                if k in ("far_geom", "far_tex", "changed_beyond_reach")}})
+            out[str(rr)] = rows
+        return out
+
+    def seam():                                          # a blob across x = 0, edits given raw and wrapped
+        kw = dict(center=(4.0, -672.0), base_radius=40.0, seed=5.0)
+        base = I.build_landmass(game=GAME, stamps="auto", **kw)
+        ring = [tuple(p) for p in base["outline"]]
+        rows = []
+        for f, w, d in ((0.1, 32.0, 4.0), (0.45, 40.0, -5.0), (0.7, 48.0, 6.0)):
+            pt = on_coast(ring, f)
+            got = []
+            for x in (pt[0], pt[0] + 1536.0 if pt[0] < 768.0 else pt[0] - 1536.0):
+                ed = I.build_landmass(game=GAME, stamps="auto", coast_edits=[(x, pt[1], w, d)], **kw)
+                got.append(ed)
+            r = compare_builds(base, got[0])
+            same = sorted(got[0]["blocks"]) == sorted(got[1]["blocks"]) and all(
+                _block_equal(got[0]["blocks"][b], got[1]["blocks"][b]) for b in got[0]["blocks"])
+            rows.append({"far_geom": r["far_geom"], "far_tex": r["far_tex"],
+                         "beyond_reach": r["changed_beyond_reach"], "wrapped_point_same_bytes": same})
+        return rows
+
+    def onepoint():                                      # one coast point left: mints (was a ZeroDivisionError)
+        kw = dict(center=(400.0, -400.0), base_radius=24.0, seed=3.0)
+        ed = I.build_landmass(game=GAME, stamps="auto", coast_edits=[(424.1, -399.8, 90.0, 2.0),
+                                                                     (382.0, -409.9, 103.1, 2.0)], **kw)
+        rep = I.verify_landmass(ed, sea_plane=plane)
+        try:
+            I.build_landmass(game=GAME, stamps="auto", coast_edits=[(424.1, -399.8, 90.0, 2.0),
+                                                                     (382.0, -409.9, 108.0, 2.0)], **kw)
+            none_left = "minted"
+        except SK.CoastEditRefused as e:
+            none_left = str(e)[:200]
+        return {"moved": ed["coast_edit"]["moved"], "of": len(ed["outline"]), "clean": rep["clean"],
+                "none_left": none_left}
+
+    def nonfinite():
+        out = []
+        for bad in (math.nan, math.inf):
+            try:
+                I.build_landmass(game=GAME, stamps=None, coast_edits=[(bad, -652.3, 32.0, 4.0)], **BLOBS["blob-r40"])
+            except SK.CoastEditRefused as e:
+                out.append(str(e))
+        return out
+
+    case("relief", relief)
+    case("rimrun", rimrun)
+    case("seam", seam)
+    case("onepoint", onepoint)
+    case("nonfinite", nonfinite)
+    save("classes" + (f"-{only}" if only else "") + ".json", res)
+    return res
+
+
 # ----------------------------------------------------------------------------------------------------- the sweep
 
 SWEEP_W = (8.0, 12.0, 16.0, 20.0, 24.0, 32.0, 48.0, 64.0, 96.0, 120.0, 160.0)
@@ -518,22 +672,28 @@ def timing(only=""):
 
 # ----------------------------------------------------------------------------------------------------- breaks
 
-#: one-token breaks of each pin, applied to a copy of this worktree's package: locality must FAIL on each
+#: one-token breaks of each pin, applied to a copy of this worktree's package: the mode named must FAIL on each
+#: (locality: against the unedited island; incremental: [A] against [A, B])
 BREAKS = {
     "arc-pin-off": ("world/island.py", 'arc, arc_perim = (cum, perim) if _edit is None else (_edit["arc"], _edit["perim"])',
-                    'arc, arc_perim = (cum, perim) if _edit is None else (cum, perim)'),
+                    'arc, arc_perim = (cum, perim) if _edit is None else (cum, perim)', "locality"),
     "mains-pin-off": ("world/grassland.py", "new = [c for c in cells if c not in pin_quad]",
-                      "new = [c for c in cells if c not in ()]"),
+                      "new = [c for c in cells if c not in ()]", "locality"),
     "order-pin-off": ("world/island.py", "        by_block = _keep_order(by_block, _edit[\"order\"])",
-                      "        by_block = by_block"),
+                      "        by_block = by_block", "locality"),
     "stamp-pin-off": ("world/island.py", "    if _edit is None:\n        placements, stamped_cell = ([], {})",
-                      "    if True:\n        placements, stamped_cell = ([], {})"),
+                      "    if True:\n        placements, stamped_cell = ([], {})", "locality"),
+    # the review's incremental coupling, each half: the new cells from one stream; the new triangles unsorted
+    "mains-one-stream": ("world/grassland.py", "assign_mains_seeded(new, pq, po, seed=seed, per_cell=True)",
+                         "assign_mains_seeded(new, pq, po, seed=seed, per_cell=False)", "incremental"),
+    "order-tail-unsorted": ("world/island.py", "out[blk] = [it for _s, it in kept] + sorted(new)",
+                            "out[blk] = [it for _s, it in kept] + list(new)", "incremental"),
 }
 
 
 def breaks(only="blob-r40"):
     res = {}
-    for bname, (rel, old, new) in BREAKS.items():
+    for bname, (rel, old, new, mode) in BREAKS.items():
         root = guard(OUT / "broken" / bname)
         if root.exists():
             shutil.rmtree(root)
@@ -543,7 +703,7 @@ def breaks(only="blob-r40"):
         assert src.count(old) == 1, (bname, src.count(old))
         f.write_text(src.replace(old, new), encoding="utf-8")
         env = dict(os.environ, C38_KIT=str(root), PYTHONDONTWRITEBYTECODE="1")
-        r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), "locality", "--only", only],
+        r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), mode, "--only", only],
                            cwd=str(WT), env=env, capture_output=True, text=True)
         lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
         if not lines:                                    # a crash is not a catch: the break must run and be SEEN
@@ -553,8 +713,8 @@ def breaks(only="blob-r40"):
             continue
         summ = json.loads(lines[-1])
         caught = bool(summ["far_geom"] or summ["far_tex"] or summ["blocks_changed_beyond_reach"])
-        res[bname] = {"caught": caught, "summary": summ}
-        print(f"BREAK {bname}: {'CAUGHT' if caught else 'MISSED'} {summ}", flush=True)
+        res[bname] = {"caught": caught, "mode": mode, "summary": summ}
+        print(f"BREAK {bname} ({mode}): {'CAUGHT' if caught else 'MISSED'} {summ}", flush=True)
         shutil.rmtree(root, ignore_errors=True)
     save("breaks.json", res)
     return res
@@ -603,6 +763,10 @@ if __name__ == "__main__":
         sweep(only, procs)
     elif mode == "locality":
         locality(only)
+    elif mode == "incremental":
+        incremental(only)
+    elif mode == "classes":
+        classes(only)
     elif mode == "deploy":
         deploy(only)
     elif mode == "timing":

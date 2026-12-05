@@ -1368,9 +1368,11 @@ def _arc_override(ring, cum, perim, moved):
             b = (b + 1) % n
         lo, hi = (a - 1) % n, (b + 1) % n                # the stretch's unmoved end points
         run, k = [lo], lo
-        while k != hi:
-            k = (k + 1) % n
-            run.append(k)
+        while True:                                      # lo == hi: ONE point unmoved, the stretch runs all round
+            k = (k + 1) % n                              # back to it (a while-k-!=-hi walk stopped at once there and
+            run.append(k)                                # divided by a zero length)
+            if k == hi:
+                break
         t_lo = cum[lo]
         t_hi = cum[hi] + (perim if hi <= lo else 0.0)    # walked past the ring's start: one more time round
         lc = [0.0]
@@ -1389,28 +1391,35 @@ def _keep_order(by_block, old_by_block):
     and the triangles come out in another order -- the same triangles, so the same land, but other bytes (the critic's
     measurement: three untouched blocks of a pinned notch differed in order alone), and the editor's put-back judges
     a block by its bytes. A triangle the unedited island also had (its corners, texture, kind: every float equal) takes
-    that island's place in the block; any other follows, in its own order. A block the edit did not reach is then
-    the unedited block byte for byte. Only an edit's mint is reordered: a mint without edits never comes here."""
+    that island's place in the block; any other follows, SORTED by its own floats (as is every triangle of a block
+    the unedited island did not have). A block the edit did not reach is then the unedited block byte for byte. Only
+    an edit's mint is reordered: a mint without edits never comes here.
+
+    Why sorted, not in the triangulation's own order: that order is the whole ring's numbering, so a second edit far
+    away renumbered the first's new triangles, and the smoothed normals (a sum over each corner's triangles, in order)
+    changed in their last bits -- adding an edit re-wrote blocks only an earlier edit had reached (the review's
+    measurement: [A] then [A, B] changed 24 to 138 tris round A, 47u to 141u from B, with the grass tiles' own share,
+    ``grassland.assign_mains_pinned``). Sorted, a new triangle's place is its own."""
     out = {}
     for blk, items in by_block.items():
         old = old_by_block.get(blk)
         if not old:
-            out[blk] = list(items)
+            out[blk] = sorted(items)
             continue
         where = collections.defaultdict(list)
         for k, it in enumerate(old):
             where[it].append(k)
         used = collections.Counter()
-        keyed = []
-        for k, it in enumerate(items):
+        kept, new = [], []
+        for it in items:
             slots = where.get(it)
             if slots is not None and used[it] < len(slots):
-                keyed.append((0, slots[used[it]], k))
+                kept.append((slots[used[it]], it))
                 used[it] += 1
             else:
-                keyed.append((1, k, k))
-        keyed.sort()
-        out[blk] = [items[k] for _a, _b, k in keyed]
+                new.append(it)
+        kept.sort(key=lambda s: s[0])
+        out[blk] = [it for _s, it in kept] + sorted(new)
     return out
 
 
@@ -1427,10 +1436,15 @@ def _edited_landmass(kw: dict, edits) -> dict:
     * THE ARC PIN -- the wall's rock U is the arc length round the coast from its first point, so a stretch that grew
       re-phased all the rock after it: :func:`_arc_override`.
     * THE MAINS PIN -- the grass tiles are one random stream over the cells in sorted order:
-      ``grassland.assign_mains_pinned``.
+      ``grassland.assign_mains_pinned`` (the cells an edit makes new draw each from its own stream).
     * THE STAMP PIN -- the meadow decals are a shuffle over every cell: ``grassland.keep_stamps``; a decal whose ground
       the edit took is dropped and REPORTED (``coast_edit["stamps_dropped"]``), never re-placed elsewhere.
-    * THE ORDER PIN -- :func:`_keep_order`, so a block the edit did not reach is its unedited bytes.
+    * THE ORDER PIN -- :func:`_keep_order`, so a block the edit did not reach is its unedited bytes (and the new
+      triangles sorted, so a block one edit reached keeps its bytes when another edit is added far away).
+
+    So the pins hold against the unedited island AND against an earlier list of edits: [A] then [A, B] changes
+    nothing far from B (``perf/coast_edit_identity.py incremental``). Not on an island with rolling relief: its
+    ground eases to the cliff top over 12u, so it moves wherever the crest moves (refused in words).
 
     A ROLLED BLOB stays a blob: its edited points and their radii replace the blob's own (``_edit["blob"]``), and its
     crest stays the blob's radial inset wherever no edit reached, the very float it was; where one did, the crest
@@ -1454,6 +1468,15 @@ def _edited_landmass(kw: dict, edits) -> dict:
         raise ValueError("a coast edit builds on the cell-clipped lip (cell_lip=True)")
     if kw["rim_at"] or kw["shore_origin"]:
         raise ValueError("a coast edit does not apply to a coast joined to stock (rim_at / shore_origin)")
+    if kw["relief_amp"] * G.GROUNDS[kw["ground"]].get("relief_scale", 1.0) != 0.0:
+        # THE RELIEF FADE: rolling relief eases to nothing over the 12u inside the cliff top (grassland.relief_fade,
+        # the weld), so wherever the crest moves the ground's height moves with it 12u inland, and the smoothed
+        # normals carry it a triangle further (measured: ground changed 18 to 23u from the edited coast, and blocks
+        # the edit did not reach changed bytes); the flat island is what an edit is measured to keep
+        raise ValueError(f"a coast edit keeps the rest of the island as it was only on a flat island: rolling relief "
+                         f"eases to the cliff top over its last {G.relief_fade.__kwdefaults__['fade_hi']:g}u, so "
+                         "moving the coast would reshape the ground about 20u inland of the stretch. Mint the island "
+                         "without the relief to shape its coast")
     t0 = time.perf_counter()
     pins = {}
     try:
@@ -1463,7 +1486,7 @@ def _edited_landmass(kw: dict, edits) -> dict:
     pin_s = time.perf_counter() - t0
     cx, cz = kw["center"]
     ed = SK.apply_coast_edits(pins["outline"], edits, radii=pins["radii"], center=(cx, cz),
-                              land_height=kw["land_height"])
+                              land_height=kw["land_height"], rim_run=kw["rim_run"])
     arc, stretch = _arc_override(ed["ring"], pins["cum"], pins["perim"], ed["moved"])
     edit = {"arc": arc, "perim": pins["perim"], "quad": pins["quad"], "ori": pins["ori"],
             "placements": pins["placements"], "order": pins["by_block"], "dropped": []}
@@ -2161,7 +2184,8 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
     Mist Continent battles on the grass and "Gunitas Basin" in the title.
 
     COAST EDITS (``coast_edits = [(x, z, width, depth), ...]``, rung C38): stretches of the island's coast pushed out
-    or pulled in, the rest of it kept as it was (:func:`_edited_landmass`); either kind of island. The island keeps
+    or pulled in, the rest of it kept as it was (:func:`_edited_landmass`); either kind of island, flat (no
+    ``relief_amp``). The island keeps
     its place (a drawn island's centre is its unedited coast's). The summary then says what each edit did and which
     meadow decals it took the ground of (``coast_edit``). None or empty: the mint without them, byte for byte."""
     from . import mesh as M
