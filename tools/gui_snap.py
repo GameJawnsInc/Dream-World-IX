@@ -275,7 +275,8 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 
 # --------------------------------------------------------------------------------------- world states
-WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
+WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
+                "3d-coast-minted", "3d-island", "3d-transplant",
                 "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-blank")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
@@ -797,6 +798,176 @@ def _snap_world_coast(ctx: _Ctx, win) -> None:
             view.update()
         _settle(12)
         _grab(ctx, "world-3d-coast", win)
+    finally:
+        V.load_scene = orig
+
+
+def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
+    """Rung C38: the coast card on a MINTED island -- a rolled island the draft's recipe minted (one stretch of its
+    coast already pushed out), drawn as land on open sea. ``world-3d-coast-minted`` (a new stretch pushed out, passing:
+    the band of land it adds, the island's coast, the placed stretch's marker), ``-pull`` (the same stretch pulled in),
+    ``-picked`` (the placed stretch picked by its marker: as it is, its handles, Remove, the marker in the warning
+    colour), ``-retuned`` (it, a smaller push, judged), ``-refused`` (a narrow deep push: the wall too steep, marked),
+    ``-middle`` (a click on the island's middle: click its coast), ``-edit`` (the recipe bar's Edit of the island step:
+    Edit coast) and ``-blank`` (on a blank world, a pull in; ``-blank-menu``: the card offered there).
+    The island, its edit and the verdicts are invented; the coast is the mint's own outline call."""
+    import shutil as _sh
+    import numpy as np
+    from ff9mapkit.world import coastedit as CE
+    from ff9mapkit.world import draft as D
+    from ff9mapkit.world import recipe as RC
+    from ff9mapkit.world import sketch as SK
+    from ff9mapkit.world.forestedit import SoupIndex
+    from ff9mapkit.workspace import worldview3d as V
+    base = {"table": "island", "center": [1418.0, -1180.0], "seed": 5.0, "radius": 40.0}
+    ring0 = CE.ring(base)
+    e1 = (*CE.snap(ring0, *ring0[len(ring0) // 8]), 40.0, 6.0)
+    row = {**base, "coast_edits": [list(e1)]}
+    ring = CE.ring(row)
+
+    def island_scene():
+        sea_packed, tex = _synthetic_sea_scene()
+        h = 3.2
+        top = np.c_[ring[:, 0], np.full(len(ring), h), ring[:, 1]]
+        foot = np.c_[ring[:, 0], np.zeros(len(ring)), ring[:, 1]]
+        ears = np.asarray(SK.fill([tuple(p) for p in ring]), dtype=np.int64).reshape(-1, 3)
+        n = len(ring)
+        verts = np.concatenate([top, foot])
+        wall = [(k, (k + 1) % n, n + (k + 1) % n) for k in range(n)] + [(k, n + (k + 1) % n, n + k) for k in range(n)]
+        tris = np.concatenate([ears[:, ::-1], np.asarray(wall)])
+        cx, cz = 1248.0, -1184.0
+        sea = np.array([[cx - 400, 0.0, cz - 400], [cx + 400, 0.0, cz - 400], [cx - 400, 0.0, cz + 400],
+                        [cx + 400, 0.0, cz + 400]])
+        rng = np.random.default_rng(7)
+        grass = np.zeros((64, 64, 4), np.uint8)
+        grass[...] = (88, 140, 52, 255)
+        grass[..., :3] = np.clip(grass[..., :3] + rng.integers(-18, 18, (64, 64, 1)), 0, 255)
+        packed = V.pack([("Terrain", verts, verts[:, [0, 2]] / 16.0, tris),
+                         ("Sea4", sea, sea[:, [0, 2]] / 24.0, np.array([(0, 2, 1), (1, 2, 3)]))])
+        return packed, {"Terrain": V.texture_rgba(grass), **tex}
+
+    def answer(argv):
+        eds = [SK.parse_coast_edit(a.split("=", 1)[1]) for a in argv if str(a).startswith("--coast-edit=")]
+        return {"ok": True, "dry_run": "--dry-run" in argv, "center": base["center"], "seed": 5.0,
+                "blocks": [[21, 17], [21, 18], [22, 17], [22, 18]], "written": [], "report": {"clean": True},
+                "refused": None, "coast_edits": [list(e) for e in eds],
+                "coast_edit": {"edits": [{"at": [e[0], e[1]], "width": e[2], "depth": e[3], "points": 19,
+                                          "most": abs(e[3])} for e in eds], "moved": 19, "stretch": [0.97],
+                               "stamps_kept": 2, "stamps_dropped": [], "pin_s": 0.4}}
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(answer(argv)), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+
+    doc = win.world_doc
+    game, mod = doc._game, doc._game / "FF9CustomMap-world"
+    drafts = _SCRATCH / "world_drafts"
+    empty = SoupIndex({"pos": np.zeros((0, 3)), "tris": np.zeros((0, 3), dtype=np.int64), "meta": [], "coast": [],
+                       "blocks": []})
+
+    def fresh_draft(disc):
+        _sh.rmtree(drafts, ignore_errors=True)
+        d = D.ensure_draft(mod, game=game, root=drafts, disc=disc)
+        for step, cells in ((row, [(21, 17), (21, 18), (22, 17), (22, 18)]),
+                            ({"table": "forest", "center": [1424.0, -1176.0], "donor": "15,15"}, [(22, 18)])):
+            D.begin_step(d, cells)
+            for bx, by in cells:
+                p = d / "FF9_Data" / "WorldMap" / f"Disc{disc}" / "0_1" / f"r{by}" / f"Block[{bx}][{by}] Terrain.ff9mesh"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(json.dumps([step["table"], bx, by]).encode())
+            D.commit_step(d, step, RC.label(step))
+        return d
+
+    doc._drafts_root, doc._coast_runner = drafts, Scripted()
+    doc._coast_seams = {"soup_fn": lambda folder: empty, "stack_fn": lambda: [], "land_fn": lambda: set(),
+                        "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: island_scene()
+
+    def frame(x, z, dist, yaw=20.0, pitch=52.0):
+        view = doc._view3d.view if doc._view3d is not None else None
+        if view is not None:
+            view.focus(x, z, dist=dist, y=0.0)
+            view.camera.yaw, view.camera.pitch = yaw, pitch
+            view.update()
+        _settle(12)
+
+    def judged(ct):
+        ct._timer.stop()
+        ct._check()
+    try:
+        fresh_draft(1)
+        doc.set_view_mode("3d", sync=True)
+        ct = doc.open_coast(sync=True)
+        far = ring[len(ring) // 2]
+        ct.place(float(far[0]) - 1.0, float(far[1]), 3.2)
+        ct.width.setValue(48.0)
+        ct.move.setValue(8.0)
+        judged(ct)
+        frame(float(far[0]) + 12.0, float(far[1]), 120.0, yaw=60.0, pitch=48.0)
+        _grab(ctx, "world-3d-coast-minted", win)
+        ct.move.setValue(-6.0)
+        judged(ct)
+        _grab(ctx, "world-3d-coast-minted-pull", win)
+        (mx, mz), = CE.placed_points(row)
+        ct.place(mx, mz, 3.2)
+        judged(ct)
+        frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-picked", win)
+        ct.move.setValue(3.0)                            # ...retuned: a smaller push, judged
+        judged(ct)
+        _grab(ctx, "world-3d-coast-minted-retuned", win)
+        steep = ring[int(len(ring) * 0.6)]               # a narrow deep push there stands the wall too steep
+        ct.place(float(steep[0]), float(steep[1]), 3.2)
+        ct.width.setValue(16.0)
+        ct.move.setValue(12.0)
+        judged(ct)
+        frame(float(steep[0]), float(steep[1]), 110.0, yaw=-60.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-refused", win)
+        ct.place(1418.0, -1180.0, 3.2)
+        frame(1418.0, -1180.0, 170.0)
+        _grab(ctx, "world-3d-coast-minted-middle", win)
+        ct.close_tool()
+        bar = doc._recipe
+        bar.select(0)
+        bar.edit()
+        judged(doc._coast)
+        frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-edit", win)
+        doc._coast.close_tool()                          # (cancels the edit: the draft as it was)
+    finally:
+        V.load_scene = orig
+    # ...and on a blank world
+    from ff9mapkit.world import blankworld as BW
+    with open(mod / "DictionaryPatch.txt", "a", encoding="utf-8") as f:
+        f.write("WorldScene 9013 WORLD13\n")
+    for lang in ("us", "jp"):
+        q = BW.script_path(game, mod.name, "WORLD13", lang)
+        q.parent.mkdir(parents=True, exist_ok=True)
+        q.write_bytes(b"pinned stand-in")
+    V.load_scene = lambda site, **_k: island_scene()
+    try:
+        fresh_draft(BW.SENTINEL_DISC)                    # (before the switch: the bar reads its steps there)
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        ct = doc.open_coast(sync=True)
+        far = ring[len(ring) // 2]
+        ct.place(float(far[0]) - 1.0, float(far[1]), 3.2)
+        ct.move.setValue(-5.0)
+        judged(ct)
+        frame(1418.0, -1180.0, 190.0)
+        _grab(ctx, "world-3d-coast-minted-blank", win)
+        menu = doc.tools_btn.menu()
+        menu.adjustSize()
+        menu.resize(menu.sizeHint())
+        _grab(ctx, "world-3d-coast-minted-blank-menu", menu)
     finally:
         V.load_scene = orig
 
@@ -1719,6 +1890,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-coast":
             _snap_world_coast(ctx, win)
+            _close(win)
+            return
+        if state == "3d-coast-minted":
+            _snap_world_coast_minted(ctx, win)
             _close(win)
             return
         if state == "3d-island":

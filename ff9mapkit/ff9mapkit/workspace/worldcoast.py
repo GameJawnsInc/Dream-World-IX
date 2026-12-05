@@ -15,7 +15,7 @@ A MINTED ISLAND'S COAST (rung C38): a click on the coast of an island THIS draft
 world or a blank one -- shapes a stretch of it instead (``world.coastedit``'s second half). The card names the island
 step, draws its coast with the stretch that moves, and offers two handles: how far along the coast (Width) and how far
 out or in (Move: plus pushes the coast out to sea, minus pulls it in). A click by a stretch already shaped (its marker)
-picks that one, to drag along the coast, retune or take out (Remove it); anywhere else on the coast starts another, so
+picks that one, to drag along the coast, retune or take out (Remove); anywhere else on the coast starts another, so
 the island's edits stack. Check runs the island's own command with the new edit list (``world-island --coast-edit``,
 a dry run) and says what the mint's gates say. Accept is an EDIT OF THE ISLAND STEP, never a second writer of its
 blocks: the World tab's recipe bar lifts the island step and the steps after it (``edit_island_fn``, rung C9's
@@ -40,6 +40,7 @@ VERB_WORDS = {"cliff-bump": "push the cliff out", "cliff-headland": "a headland"
               "beach-bump": "move the beach", "beach-reshape": "reshape the beach", "beach-slide": "slide the beach"}
 RING_H = 0.5                    # the island's coast as a low band (world units) under the stretch's ghost
 MARK_PIN_H = 5.0                # a shaped stretch's marker
+GHOST_LIFT = 0.3                # the stretch's band stands this far above the land (a pulled-in band lies on it)
 
 
 class CoastTool(CarryTool):
@@ -92,13 +93,15 @@ class CoastTool(CarryTool):
                               "window's gates pass (for a beach: negative moves it landward).")
         self.depth.valueChanged.connect(lambda _v: self._handles_changed())
         row.addWidget(self.depth)
-        # a minted island's stretch (rung C38): its two handles, in the same row (the stock ones hide)
+        # a minted island's stretch (rung C38): its handles in the same row, the stock ones hidden. Its words stay short
+        # (a row of their own pushed the verdict past the window at 150%: clipped; long words here floored the window
+        # at 1427px at 150%, the stock card's 1191)
         from ..world import sketch as SK
         self.width_lbl = widgets.role_label("Width", "caption")
         row.addWidget(self.width_lbl)
         self.width = QDoubleSpinBox()
-        self.width.setDecimals(1)
-        self.width.setRange(*SK.EDIT_WIDTH)
+        self.width.setDecimals(0)                        # whole units (the 4u steps; the digit kept the edit row
+        self.width.setRange(*SK.EDIT_WIDTH)              # past a 1280 window at 150%)
         self.width.setSingleStep(self.FE.WIDTH_STEP)
         self.width.setSuffix(" u")
         self.width.setValue(self.FE.NEW_WIDTH)
@@ -125,7 +128,7 @@ class CoastTool(CarryTool):
         self.way_lbl = widgets.role_label("", "caption")
         self.way_lbl.setAccessibleName("Stretch way")
         row.addWidget(self.way_lbl)
-        self.remove_btn = QPushButton("Remove it")
+        self.remove_btn = QPushButton("Remove")
         self.remove_btn.setProperty("role", "quiet")
         self.remove_btn.setCheckable(True)
         self.remove_btn.setToolTip("Take this shaped stretch out of the island's coast: Check and Accept write the "
@@ -152,11 +155,18 @@ class CoastTool(CarryTool):
         self.NOUN = "coast edit" if minted else cls.NOUN
         self.PART = "island's coast" if minted else cls.PART
         self.GATES = MINTED_GATES if minted else cls.GATES
+        if self._editing is None and hasattr(self, "accept_btn"):       # (built after the handles)
+            self.accept_btn.setToolTip(
+                "Write the island's step again with this stretch shaped (world-island --coast-edit, against the "
+                "draft), in the step's place, then put the steps after it back on top. A step whose ground the "
+                "stretch takes refuses, and the draft goes back exactly as it was." if minted else
+                f"Write this {self.NOUN} into the draft ({self.VERB} without --dry-run, against the draft folder). "
+                "The install is not touched.")
         self._say_way()
 
     def _say_way(self):
         v = self.move.value()
-        self.way_lbl.setText("pushes the coast out" if v > 0 else "pulls the coast in" if v < 0 else "")
+        self.way_lbl.setText("push out" if v > 0 else "pull in" if v < 0 else "")
 
     def _leave_minted(self):
         if self._isl is not None:
@@ -300,7 +310,7 @@ class CoastTool(CarryTool):
     def edit_row(self, row, *, label, on_accepted, on_cancel):
         super().edit_row(row, label=label, on_accepted=on_accepted, on_cancel=on_cancel)
         if self._isl is not None:
-            self.title_lbl.setText("Edit the island's coast")
+            self.title_lbl.setText("Edit coast")
             self.title_lbl.setToolTip(f"Editing the placed step {label}: shape its coast, then Accept the edit.")
 
     def _pick_window(self):
@@ -437,14 +447,16 @@ class CoastTool(CarryTool):
         super()._handles_changed(at_once=at_once)
 
     def _island_words(self) -> str:
-        i = self._isl
-        who = "The island" if i.get("lifted") or i.get("k") is None else f"Island step {i['k'] + 1}"
+        i = self._isl                                    # (short: the row floors the window; the verdict says more)
+        who = "" if i.get("lifted") or i.get("k") is None else f"Step {i['k'] + 1}: "
         if i.get("why") or self.center is None:
-            return f"{who}: click its coast." if not i.get("why") else f"{who}: not one the card can shape."
-        n = len(self.FE._edits(i["row"]))
-        if self._pick is None:
-            return f"{who}: a new stretch" + (f" ({n} shaped already)" if n else "")
-        return f"{who}: stretch {self._pick + 1} of {n}" + (", taken out" if self._remove else "")
+            text = "click its coast" if not i.get("why") else "not one to shape"
+        elif self._pick is None:
+            n = len(self.FE._edits(i["row"]))
+            text = "new stretch" + (f" ({n} shaped)" if n else "")
+        else:
+            text = f"stretch {self._pick + 1} of {len(self.FE._edits(i['row']))}" + (", out" if self._remove else "")
+        return (who + text) if who else text[:1].upper() + text[1:]
 
     def _show_island_only(self):
         """The island named, no stretch yet (the click was not on its coast, or the card cannot shape it): its coast
@@ -561,7 +573,8 @@ class CoastTool(CarryTool):
             raise ValueError(why)
         eds = self.FE._edits(row)
         for n, e in enumerate(eds, 1):
-            if not (SK.EDIT_WIDTH[0] <= e[2] <= SK.EDIT_WIDTH[1] and SK.EDIT_DEPTH[0] <= e[3] <= SK.EDIT_DEPTH[1]):
+            if not (SK.EDIT_WIDTH[0] <= e[2] <= SK.EDIT_WIDTH[1] and SK.EDIT_DEPTH[0] <= e[3] <= SK.EDIT_DEPTH[1]
+                    and e[2] == int(e[2])):              # (the width handle holds whole units)
                 raise ValueError(f"its coast's stretch {n} is shaped past what the card's handles can say "
                                  f"({e[2]:g} u wide, moved {e[3]:+g} u)")
         from ..world import draft as D
@@ -670,6 +683,13 @@ class CoastTool(CarryTool):
         import numpy as np
         h = self._height()
         ch = self._change()
+        if ch["after"] is not None and not ch["runs"] and self._pick is not None:
+            key = ("made", self._pick)                   # a placed stretch, unchanged: the land it made, outlined
+            if key not in self._memo:
+                row = self._isl["row"]
+                self._memo[key] = self.FE.change(row, self.FE._edits(row),
+                                                 base=self.FE.edits_with(row, pick=self._pick, remove=True))
+            ch = self._memo[key]
         if ch["after"] is None or not ch["runs"]:
             x, z = self.center
             ring = np.array([(x - 2, h, z - 2), (x + 2, h, z - 2), (x + 2, h, z + 2), (x - 2, h, z + 2)])
@@ -678,8 +698,8 @@ class CoastTool(CarryTool):
         near = int(np.argmin(np.hypot(ch["after"][:, 0] - self.FE._wrap_to(ch["after"], cx), ch["after"][:, 1] - cz)))
         main = next((r for r in ch["runs"] if near in r), max(ch["runs"], key=len))
         tris, rim = [], None
-        for run in ch["runs"]:
-            t, r = self.FE.band(ch["before"], ch["after"], run, h)
+        for run in ch["runs"]:                           # (a hair above the land: a pulled-in band lies on it)
+            t, r = self.FE.band(ch["before"], ch["after"], run, h + GHOST_LIFT)
             tris.append(t)
             if run is main:
                 rim = r
@@ -705,12 +725,21 @@ class CoastTool(CarryTool):
             out.append((pin_tris((x, h, z), MARK_PIN_H, w_frac=0.16), colour, 1.0, False))
         return out
 
+    def _unchanged(self) -> bool:
+        """The handles say the island's coast as it is (a placed stretch picked, not yet moved, retuned or taken
+        out)."""
+        return self._isl is not None and self._edits_now() == self.FE._edits(self._isl["row"])
+
     def _preview_at(self, ol, rim):
         if self._isl is not None:
             key = ("preview", tuple(self._edits_now()))
             if key not in self._memo:
                 if self._isl.get("why"):
                     pv = {"ok": False, "why": self._isl["why"], "where": [], "blocks": []}
+                elif self._unchanged() and not self._isl.get("lifted"):
+                    # nothing to write: an Accept would lift the island and write it back the same, so no Check runs
+                    # (drawn as a pending ghost, not a refusal; an open edit may Accept it unchanged, as any card's)
+                    pv = {"ok": True, "why": "", "where": [], "blocks": [], "same": True}
                 else:
                     pv = self.FE.preview(self._isl["row"], self._edits_now(), land=self._land(),
                                          occupied=self._occupied)
@@ -756,10 +785,19 @@ class CoastTool(CarryTool):
     def _explain(self):
         if self._isl is not None and self._job is None and self._current_verdict() is None \
                 and self._preview is not None and self._preview.get("ok"):
+            if self._preview.get("same"):
+                self._say(f"Stretch {self._pick + 1} as it is: drag it along the coast, change its width or how far "
+                          "it moves, or Remove; the island's gates then judge the change.", "")
+                return
             self._say(f"The coast's laws pass for this stretch. Checking the island's gates when you let go "
                       f"({self.job_time('check')})…", "")
             return
         super()._explain()
+
+    def _check(self):
+        if self._isl is not None and self._preview is not None and self._preview.get("same"):
+            return                                       # nothing changes: nothing to judge (or to write)
+        super()._check()
 
     def _pass_text(self, v, where):
         if self._isl is not None:
@@ -774,7 +812,7 @@ class CoastTool(CarryTool):
         recs = ce.get("edits") or []
         if self._remove:
             what = (f"stretch {self._pick + 1} taken out, the coast there as the island's own"
-                    + (f"; {len(recs)} stretch{'es' if len(recs) != 1 else ''} stay shaped" if recs else ""))
+                    + (f" ({len(recs)} more stay{'s' if len(recs) == 1 else ''})" if recs else ""))
         else:
             k = self._pick if self._pick is not None else len(recs) - 1
             rec = recs[k] if 0 <= k < len(recs) else {}
@@ -785,11 +823,11 @@ class CoastTool(CarryTool):
                        for d in ce.get("stamps_dropped") or [])
         took = self.job_time("accept")
         after = self._later_steps()
-        later = (f" The {after} step{'s' if after != 1 else ''} after it go{'' if after != 1 else 'es'} back on top "
-                 "(one whose ground the stretch takes refuses, and the draft stays as it was)." if after else "")
+        later = (f"; the {after} step{'s' if after != 1 else ''} after it go{'' if after != 1 else 'es'} back on top"
+                 if after else "")
         how = ("Accept the edit writes the island with it" if self._isl.get("lifted")
-               else f"Accept writes island step {self._isl['k'] + 1} again with it, in its place")
-        return (f"Passes the island's gates: {what}.{gone} {how}" + (f" ({took})" if took else "") + f".{later}",
+               else f"Accept writes island step {self._isl['k'] + 1} again with it")
+        return (f"Passes the island's gates: {what}.{gone} {how}" + (f" ({took})" if took else "") + f"{later}.",
                 "warn" if gone else "ok")
 
     def _later_steps(self) -> int:

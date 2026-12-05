@@ -203,7 +203,7 @@ def test_a_click_on_a_minted_coast_shows_the_stretch_and_checks_the_island_s_own
         and tool.depth.isHidden() and tool.remove_btn.isHidden()
     assert (tool.width.minimum(), tool.width.maximum()) == SK.EDIT_WIDTH
     assert (tool.move.minimum(), tool.move.maximum()) == SK.EDIT_DEPTH
-    assert tool.way_lbl.text() == "pushes the coast out" and "Island step 1: a new stretch" in tool.window_lbl.text()
+    assert tool.way_lbl.text() == "push out" and tool.window_lbl.text() == "Step 1: new stretch"
     pt = CE.snap(CE.ring(ROLLED), x + 1.5, z)
     assert tool.center == pt
     ghost = doc._view3d._ghost
@@ -218,9 +218,10 @@ def test_a_click_on_a_minted_coast_shows_the_stretch_and_checks_the_island_s_own
                                          allow_overwrite=True)
     text = tool.verdict_lbl.text()
     assert text.startswith("Passes the island's gates: 21 coast points move out, 4 u at most, over 40 u of shore.")
-    assert "The 1 step after it goes back on top" in text and tool.accept_btn.isEnabled()
+    assert text.endswith("Accept writes island step 1 again with it; the 1 step after it goes back on top.")
+    assert tool.accept_btn.isEnabled()
     tool.move.setValue(-3.0)                             # pull it in: the words follow, the check is new
-    assert tool.way_lbl.text() == "pulls the coast in" and not tool.accept_btn.isEnabled()
+    assert tool.way_lbl.text() == "pull in" and not tool.accept_btn.isEnabled()
 
 
 def test_accept_is_an_edit_of_the_island_step_and_undo_and_redo_walk_it(app, tmp_path):
@@ -257,7 +258,7 @@ def test_edits_stack_and_a_placed_one_moves_or_comes_out(app, tmp_path):
     tool = doc.open_coast(sync=True)
     far = CE.snap(CE.ring(shaped), *_coast_point(shaped, 0.7))
     tool.place(*far, 3.2)                                 # another stretch: the list grows
-    assert tool._pick is None and "1 shaped already" in tool.window_lbl.text()
+    assert tool._pick is None and "(1 shaped)" in tool.window_lbl.text()
     tool.move.setValue(-2.5)
     tool._timer.stop()
     tool._check()
@@ -267,6 +268,14 @@ def test_edits_stack_and_a_placed_one_moves_or_comes_out(app, tmp_path):
     tool.place(mx, mz, 3.2)                               # its marker: the placed stretch, its own handles
     assert tool._pick == 0 and tool.center == e1[:2] and (tool.width.value(), tool.move.value()) == (40.0, 4.0)
     assert not tool.remove_btn.isHidden() and "stretch 1 of 1" in tool.window_lbl.text()
+    n = len(run.argvs)
+    tool._timer.stop()
+    tool._check()                                         # as it is: nothing to judge, nothing to write
+    assert len(run.argvs) == n and not tool.accept_btn.isEnabled()
+    assert tool.verdict_lbl.text().startswith("Stretch 1 as it is: drag it along the coast")
+    made = CE.change(shaped, [list(e1)], base=[])         # its ghost: the land the stretch made, outlined
+    assert np.allclose(doc._view3d._ghost["poly"], CE.band(made["before"], made["after"], made["runs"][0],
+                                                           3.2)[1][:, [0, 2]])
     assert [o[1] for o in doc._view3d._overlays[2:]][-1] != [o[1] for o in doc._view3d._overlays[2:]][0]   # warn pin
     moved = CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.3))
     tool.drop_at(moved[0] + 0.7, moved[1])                # dragged along the coast: it moves there
@@ -293,7 +302,7 @@ def test_the_bar_s_edit_of_a_shaped_island_opens_the_coast_card_and_says_it_back
     bar.edit_btn.click()
     tool = doc._coast
     assert tool is not None and tool.editing() and tool.minted() and tool._isl["lifted"] and tool._pick == 0
-    assert RC.canon(tool.row()) == RC.canon(shaped) and tool.title_lbl.text() == "Edit the island's coast"
+    assert RC.canon(tool.row()) == RC.canon(shaped) and tool.title_lbl.text() == "Edit coast"
     assert D.history(d)["edit"] is not None                # lifted: the Check judges the island without the overwrite
     tool._timer.stop()
     tool._check()

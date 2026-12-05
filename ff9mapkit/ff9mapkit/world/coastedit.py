@@ -421,11 +421,14 @@ def edit_base(row, pick=None) -> np.ndarray:
     return ring(row, eds if pick is None else eds[:pick])
 
 
-def change(row, edits) -> dict:
+def change(row, edits, base=None) -> dict:
     """What a new edit list does to the island's coast: ``{"before", "after", "runs", "why", "where"}`` -- the coast
-    as it stands and with ``edits`` (``after`` None, with ``why`` and ``where``, when the laws refuse them), and the
-    runs of ring points whose place changes (each a list of indices, in ring order)."""
-    before = ring(row)
+    as it stands (or with the edit list ``base``) and with ``edits`` (``after`` None, with ``why`` and ``where``, when
+    the laws refuse them), and the runs of ring points whose place changes (each a list of indices, in ring order)."""
+    try:
+        before = ring(row) if base is None else ring(row, base)
+    except ValueError as e:                              # (a base list the laws refuse: no band to draw)
+        return {"before": ring(row), "after": None, "runs": [], "why": str(e), "where": list(getattr(e, "where", []))}
     try:
         after = ring(row, edits)
     except ValueError as e:
