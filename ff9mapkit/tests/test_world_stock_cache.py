@@ -225,8 +225,10 @@ def test_a_field_of_an_unexpected_type_is_never_packed():
 
 
 # --------------------------------------------------------------------------- a fake bundle, the real env layer
-UnityPy = pytest.importorskip("UnityPy")
-from UnityPy.helpers.ContainerHelper import ContainerHelper  # noqa: E402
+def ContainerHelper(pairs):                            # noqa: N802 -- UnityPy's own class (the pure tests above
+    pytest.importorskip("UnityPy")                    # need no UnityPy; everything below does)
+    from UnityPy.helpers.ContainerHelper import ContainerHelper as CH
+    return CH(pairs)
 
 
 class _Obj:
@@ -276,6 +278,7 @@ def bundle(tmp_path, monkeypatch):
     """A game root whose p0data3.bin the field extractor's own env cache already holds (so ``_load_env``, as
     defined, answers with the fake env and UnityPy never parses a file), the hint naming it for discs 1 and 4,
     the pack root pinned under tmp, every process memo emptied, the cache switched on."""
+    pytest.importorskip("UnityPy")
     game = tmp_path / "game"
     sa = game / "StreamingAssets"
     sa.mkdir(parents=True)
