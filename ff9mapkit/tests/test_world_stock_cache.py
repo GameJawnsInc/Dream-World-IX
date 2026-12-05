@@ -730,6 +730,29 @@ def test_a_stale_temp_pack_is_swept_by_the_first_open_and_a_live_one_is_kept(bun
                            "readme.txt"]), left
 
 
+def test_a_new_pack_prunes_its_install_s_older_packs_to_the_newest_two(bundle, monkeypatch):
+    """C37: every kit upgrade or decoder edit writes a new ~56 MB pack. A written pack keeps its install's two newest
+    (itself and the one before) and removes the older ones; another install's packs, temp packs and other files stay."""
+    import time
+    X._worldmap_env(1, game=bundle.game)
+    p = _pack(bundle)
+    site = p.name.split("-", 1)[0]
+    now = time.time()
+    for name, age in ((f"{site}-old1.pack", 300), (f"{site}-old2.pack", 200), (f"{site}-old3.pack", 100),
+                      ("0123456789ab-other.pack", 900), (f"{site}-old0.pack.555-eeeeeeee.tmp", 10), ("notes.txt", 900)):
+        q = bundle.root / name
+        q.write_bytes(b"x")
+        os.utime(q, (now - age, now - age))
+    p.unlink()                                         # the next process primes again: a new pack is written
+    _fresh(monkeypatch)
+    assert not _is_view(bundle) and p.is_file()        # (the miss reads the bundle, then writes the pack)
+    left = sorted(q.name for q in bundle.root.iterdir())
+    assert left == sorted([p.name, f"{site}-old3.pack", "0123456789ab-other.pack",
+                           f"{site}-old0.pack.555-eeeeeeee.tmp", "notes.txt"]), left
+    _fresh(monkeypatch)
+    assert _is_view(bundle)
+
+
 # --------------------------------------------------------------------------- what the pack is keyed on (review of S1)
 def test_a_pack_records_what_unitypys_import_resolved_to_and_a_change_is_a_miss(bundle, monkeypatch):
     X._worldmap_env(1, game=bundle.game)

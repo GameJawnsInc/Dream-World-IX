@@ -543,9 +543,37 @@ def _stock_sweep(path: Path, *, any_age: bool) -> None:
         pass
 
 
+_STOCK_KEEP = 2                                      # packs kept per install: this code's and the one before it
+
+
+def _stock_prune(path: Path) -> None:
+    """Keep the ``_STOCK_KEEP`` newest packs of ``path``'s install (``<install>-*.pack``, ``path`` among them) and
+    remove the rest: each kit upgrade or edit of the decoder writes a new ~56 MB pack, and nothing else ever removes
+    the superseded ones. Two, not one, so two kits sharing a cache (an installed tool beside a venv) do not rewrite
+    each other's pack on every switch. A process still reading a removed pack gets a miss: the bundle, as before.
+    Other installs' packs and every other file are left alone. Best effort, silent."""
+    try:
+        site = path.name.split("-", 1)[0] + "-"
+        packs = []
+        with os.scandir(path.parent) as it:
+            for e in it:
+                if e.name.startswith(site) and e.name.endswith(".pack") and e.is_file():
+                    packs.append((e.stat().st_mtime_ns, e.name))
+        keep = {path.name} | {n for _t, n in sorted(packs, reverse=True)[:_STOCK_KEEP]}
+        for _t, n in packs:
+            if n not in keep:
+                try:
+                    (path.parent / n).unlink()
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
 def _stock_pack_path(ident: dict) -> Path:
     """``<root>/<install>-<identity>.pack``: one pack per bundle identity, its name led by the install's own hash.
-    A superseded pack (a game update, a new UnityPy) is left where it is: another interpreter may still key on it."""
+    A superseded pack (a game update, a new UnityPy or kit) stays until a newer one is written: the install keeps
+    its ``_STOCK_KEEP`` newest (:func:`_stock_prune`)."""
     import hashlib
     site = hashlib.sha1(ident["streaming_assets"].encode("utf-8", "surrogatepass")).hexdigest()[:12]
     full = hashlib.sha1(json.dumps(ident, sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()[:16]
@@ -822,6 +850,7 @@ def _stock_prime(sa: Path, bundle: Path, env, *, force: bool = False) -> None:
             return
         tmp = None
         _stock_sweep(path, any_age=True)
+        _stock_prune(path)
     except Exception:                                # noqa: BLE001 -- a cache that cannot be written is no cache
         pass
     finally:
