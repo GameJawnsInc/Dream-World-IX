@@ -229,11 +229,13 @@ def ghost(ring, *, height: float):
 
 
 def command(mod_folder, center, *, seed: float, radius: float = 24.0, lobes: int = 1, height: float = 3.2,
-            ground: str = "grass", dry_run: bool = True, report=None, sketch=None, coast_edits=None) -> list:
+            ground: str = "grass", dry_run: bool = True, report=None, sketch=None, coast_edits=None,
+            allow_overwrite: bool = False) -> list:
     """The ``world-island`` argv (after ``python -m ff9mapkit``). The seed is always given; other defaults omitted.
     A ``sketch`` (corner points on the editor's grid) places itself: ``--sketch`` in place of ``--center``, and no
     radius or lobes. ``coast_edits`` (rung C38, ``[(x, z, width, depth), ...]``): one ``--coast-edit`` each, in
-    order."""
+    order. ``allow_overwrite`` (the coast card's Check of an island still in the draft, ``coastedit``): the dry run
+    judges the island over its own blocks; a row never carries it."""
     argv = ["world-island", "--mod-folder", str(mod_folder)]
     if sketch is not None:
         from . import sketch as SK
@@ -253,6 +255,8 @@ def command(mod_folder, center, *, seed: float, radius: float = 24.0, lobes: int
         from . import sketch as SK
         for e in coast_edits:
             argv += [f"--coast-edit={SK.fmt_coast_edit(e)}"]   # one token: a negative X would read as a flag
+    if allow_overwrite:
+        argv.append("--allow-overwrite")
     if dry_run:
         argv.append("--dry-run")
     if report is not None:

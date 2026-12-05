@@ -60,13 +60,17 @@ def _fmt_bytes(n: int) -> str:
 #: namespace). The rest read the game's own ground or stock places a blank world does not have.
 BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a blank world's way out, rung C32)
                          "forest", "mountain", "hill", "transplant",    # (the relief and the coast carry: rung C33)
-                         "prefab", "save_prefab"})            # (a prefab placed, and one saved: rung C34)
+                         "prefab", "save_prefab",             # (a prefab placed, and one saved: rung C34)
+                         "coast"})                            # (the coast of an island made there only: rung C38)
+
+#: Shape a coast's menu tooltip on a blank world, where it shapes only the islands this draft made (rung C38).
+BLANK_COAST_TIP = ("Shape the coast of an island this draft made here: click its coast, set how much of it and how far "
+                   "out or in, and world-island judges the island with the stretch shaped. A blank world has no stock "
+                   "coast to morph.")
 
 #: Why each other card is not offered on a blank world (its menu tooltip there).
 BLANK_WHY = {
     "story": "a blank world has no story forms",
-    "coast": "Shape a coast morphs the game's own coastline in place; a blank world's coasts are the islands made "
-             "there (Carry a coast brings a real one)",
     "river": "Move the river moves the river carried into the game's own world",
     "sink": "Sink an island sinks one of the game's own islands, and a blank world has none",
 }
@@ -498,6 +502,7 @@ class WorldDoc(QWidget):
         self._sink_runner = sink_runner
         self._sink_seams = sink_seams or {}
         self._coast = None                         # the coast tool (rung C5): built on the first Coast click
+        self._coast_reopen = False                 # its island edit is open: the card comes back when it closes (C38)
         self._coast_runner = coast_runner
         self._coast_seams = coast_seams or {}
         self._island = None                        # the island tool (rung C5): built on the first Island click
@@ -682,7 +687,9 @@ class WorldDoc(QWidget):
                  "world-landmark plans it and says each choice; it is written into the folder itself (not a draft), "
                  "and clicking its cell again offers to remove it."),
                 ("coast", "Shape a coast", "Morph a real island's coast in place: click a cliff or a beach; only the "
-                 "lawful windows and depths are offered, and world-transplant judges it."),
+                 "lawful windows and depths are offered, and world-transplant judges it. On an island this draft "
+                 "made, push a stretch of its coast out or pull it in: world-island judges the island with it, and "
+                 "Accept edits the island's step."),
                 ("transplant", "Carry a coast", "Carry a real coastal block, whole, onto an open-ocean cell: pick "
                  "the donor and the turn, click the cell; world-transplant judges it."),
                 ("river", "Move the river", "Move the carried river, whole, to another open-ocean placement: click "
@@ -1091,11 +1098,15 @@ class WorldDoc(QWidget):
                 from .worldlandmark import LandmarkTool as Tool
             else:
                 from .worldmountain import MountainTool as Tool
+            # the coast card writes a minted island's stretch as an edit of the island's step (rung C38): the bar's
+            seams = dict(getattr(self, f"_{which}_seams"))        # lift and put-back, through the tab
+            if which == "coast":
+                seams.setdefault("edit_island_fn", self._coast_edit_island)
             tool = Tool(self.pal, self._view3d, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
                         on_changed=self._draft_changed, runner=getattr(self, f"_{which}_runner"),
                         drafts_root=self._drafts_root,
                         on_reload=self._card_reload if self._on_reload is not None else None,
-                        disc_fn=lambda: self._disc, **getattr(self, f"_{which}_seams"))
+                        disc_fn=lambda: self._disc, **seams)
             setattr(self, f"_{which}", tool)
             self._forest_slot.addWidget(tool)
             tool.opened.connect(lambda _on: self._sync_card_room())
@@ -1280,6 +1291,8 @@ class WorldDoc(QWidget):
         which = self.EDIT_CARDS.get(row.get("table"))
         if which == "terrain" and int(row.get("form", 1)) == 2:
             which = "story"                        # a story stamp is a [[terrain]] row with form = 2 (rung C28)
+        if which == "island" and row.get("coast_edits"):
+            which = "coast"                        # an island whose coast is shaped: the coast card says it (C38)
         if which == "story" and self.story_box.currentData() != 2:
             self.story_box.setCurrentIndex(self.story_box.findData(2))
             self._load_view3d()
@@ -1293,6 +1306,39 @@ class WorldDoc(QWidget):
         except ValueError as e:
             tool.close_tool()
             self._recipe.cancel_edit(f"Not opened in its card: {e}. Delete still works.", "error")
+
+    def _coast_edit_island(self, k, row, then) -> bool:
+        """The coast card's Accept of a stretch of a minted island's coast (rung C38): an EDIT OF THE ISLAND STEP, the
+        recipe bar's own (rung C9: lift step ``k`` and the steps after it, the island written again in its place, the
+        later steps put back). The bar opens it with this card as its card, which says the step back (``row``, the
+        island the card judged) and then writes (``then(tool)``); the card opens again once the edit closes, for the
+        next stretch. True when the edit opened (or its chain began); a refusal is the bar's to say."""
+        from ..world import recipe as RC
+        bar = self._recipe
+        if bar is None:
+            return False
+
+        def opened(srow, label):
+            if RC.canon(srow) != RC.canon(row):          # (the step under the index is not the island judged)
+                bar.cancel_edit(f"Not written: step {k + 1} is not the island the coast card judged.", "error")
+                return
+            tool = self._open_carry("coast", edit=True)
+            if tool is None:
+                bar.cancel_edit("Not written: the coast card could not open on the island's step.", "error")
+                return
+            try:
+                tool.edit_row(srow, label=label, on_accepted=bar.edit_accepted,
+                              on_cancel=lambda note=None: bar.cancel_edit(note, "error" if note else ""))
+            except ValueError as e:
+                tool.close_tool()
+                bar.cancel_edit(f"Not written: {e}.", "error")
+                return
+            then(tool)
+        self._coast_reopen = True
+        if not bar.edit(k, opener=opened):
+            self._coast_reopen = False
+            return False
+        return True
 
     def _held(self) -> bool:
         return self._recipe is not None and self._recipe.holding()
@@ -1328,6 +1374,10 @@ class WorldDoc(QWidget):
             for tool in self._carry_tools():       # Accept or Discard wrote the draft under a put-back or a recipe
                 if not tool.isHidden() and not tool.editing() and not tool.writing():    # (fourth round; a card
                     tool.close_tool()              # that writes was refused the bar's start)
+        elif getattr(self, "_coast_reopen", False) and not writes:
+            self._coast_reopen = False             # the coast card's island edit closed (written, refused or
+            if self._coast is not None and self._coast.isHidden():   # cancelled): the card is back for the next
+                self._open_carry("coast")          # stretch (rung C38); a refusal before the lift never closed it
 
     def _chain_writes(self) -> bool:
         return self._recipe is not None and self._recipe.writing_live()
@@ -1769,4 +1819,6 @@ class WorldDoc(QWidget):
                 tip = ("The way out of this blank world: a place on its land where the party presses Confirm under a "
                        "\"!\" and enters a field of your own (world-landmark --disc 9). Written into its own script, "
                        "not a draft; clicking its cell again offers to remove it.")
+            elif key == "coast" and self._disc != 1:
+                tip = BLANK_COAST_TIP
             act.setToolTip(tip)

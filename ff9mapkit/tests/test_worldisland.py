@@ -399,8 +399,8 @@ def test_a_step_whose_coast_was_shaped_is_refused_in_words_not_its_key(app, tmp_
         with pytest.raises(ValueError) as e:
             tool.edit_row(row, label="island", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
         n = len(row["coast_edits"])
-        assert str(e.value) == (f"its coast is shaped in {n} place{'s' if n != 1 else ''}, and this card cannot "
-                                "shape a coast yet")
+        assert str(e.value) == (f"its coast is shaped in {n} place{'s' if n != 1 else ''}, which this card has no "
+                                "handle for: the Shape a coast card opens it")
         assert "_" not in str(e.value) and not tool.editing()
         tool.close_tool()
 

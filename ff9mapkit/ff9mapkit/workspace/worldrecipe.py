@@ -85,7 +85,7 @@ class RecipeBar(QWidget):
         # window's floor to 871px at 150%, past a 1280x850 window, and squeezed an open card's verdict
         for attr, text, tip, slot in (
                 ("edit_btn", "Edit", "Open this step's card on its handles: move, turn or retune it, then Accept. The "
-                 "steps after it go back on top.", self.edit),
+                 "steps after it go back on top.", lambda: self.edit()),    # (clicked's bool is no step index)
                 ("delete_btn", "Delete", "Take this step out of the recipe; the steps after it go back on top.",
                  self.delete),
                 ("cancel_btn", "Cancel edit", "Stop putting the steps back and leave the draft exactly as it was.",
@@ -272,16 +272,20 @@ class RecipeBar(QWidget):
             self._on_select(steps[i] if i is not None and i < len(steps) else None)
 
     # -- edit and delete (rung C9) --
-    def edit(self):
+    def edit(self, k=None, *, opener=None) -> bool:
         """Open the picked step in its card: the draft goes back to before it (the step and the ones after it lifted
         out), and the card opens on its row. A step that is in the game (promoted) is taken out of it first
-        (:meth:`_unpromote`, rung C19)."""
+        (:meth:`_unpromote`, rung C19). True when the edit opened (or its chain began).
+
+        ``k`` opens step ``k`` instead of the picked one, and ``opener(row, label)`` opens its card instead of the
+        tab's ``on_edit``, this once: the coast card writes a stretch of a minted island's coast as an edit of the
+        island's step (rung C38) -- the same lift, the same put-back."""
         from ..world import draft as D
-        d, i = self.draft(), self._sel
+        d, i = self.draft(), (self._sel if k is None else k)
         if d is None or i is None or self._edit is not None or self._job is not None:
-            return
+            return False
         if self._card_writes("opened") or self._out_of_game(i, "opened"):
-            return
+            return False
         if i < D.history(d)["promoted"]:
             s = self.steps()[i]
             if not self._ask("Edit a step that is in the game?", f"Step {i + 1}, {s['label']}, is in the game. To edit "
@@ -289,10 +293,11 @@ class RecipeBar(QWidget):
                              f"{self.source().name} exactly as it was before it), the step opens in its card, and when "
                              "you accept or cancel the recipe is promoted again. The game shows it on its next world "
                              "load."):
-                return
-            self._unpromote(d, i, "edit")
-            return
-        self._open_edit(d, i)
+                return False
+            self._unpromote(d, i, "edit", opener=opener)
+            return True
+        self._open_edit(d, i, opener=opener)
+        return self._edit is not None
 
     def _later_out_of_game(self, i):
         """For step ``i`` in the game: how many steps after the game's are applied but not in it (0 for a step not in
@@ -342,9 +347,10 @@ class RecipeBar(QWidget):
                 "Promote them (from a card) or Undo them first: an in-game step opens with nothing after the "
                 "game's steps on top.")
 
-    def _open_edit(self, d, i, *, fence=None):
+    def _open_edit(self, d, i, *, fence=None, opener=None):
         """``fence``: the steps that were in the game before the chain took them out (rung C19), promoted again when
-        the edit closes; None for a step that was not in the game."""
+        the edit closes; None for a step that was not in the game. ``opener``: who opens the step's card (:meth:`edit`),
+        else the tab's ``on_edit``."""
         from ..world import draft as D
         s = D.history(d)["steps"][i]                     # the step of the draft it opens in, not the folder shown
         try:
@@ -357,8 +363,8 @@ class RecipeBar(QWidget):
         self._moved()
         if self._on_select is not None:
             self._on_select(None)
-        if self._on_edit is not None:
-            self._on_edit(s["row"], s["label"])
+        if (opener or self._on_edit) is not None:
+            (opener or self._on_edit)(s["row"], s["label"])
 
     def _edit_draft(self, e):
         """The draft edit ``e`` is open in (it never changes under the edit), else the shown folder's."""
@@ -537,7 +543,7 @@ class RecipeBar(QWidget):
             self._on_select(steps[e["k"]] if e["k"] < len(steps) else None)
 
     # -- a step that is in the game (rung C19): out of it, the edit, back into it --
-    def _unpromote(self, d, i, mode):
+    def _unpromote(self, d, i, mode, opener=None):
         """Take the draft's promotes back out of the game, newest first, until step ``i`` is no longer promoted, then
         open the edit (or the delete); when it closes, :meth:`_closed` promotes the recipe again. Each revert is
         ``world-promote --revert`` (it refuses over later work at its blocks); one refusing after another went
@@ -545,7 +551,7 @@ class RecipeBar(QWidget):
         the game when the chain began: the promote back is those steps, never a step placed after them that was not
         promoted (:meth:`_repromote`)."""
         from ..world import draft as D
-        self._prep = {"k": i, "mode": mode, "reverted": 0, "fence": D.history(d)["promoted"]}
+        self._prep = {"k": i, "mode": mode, "reverted": 0, "fence": D.history(d)["promoted"], "opener": opener}
         D.owe_promote(d, self._prep["fence"])            # on disk: a Workspace that dies mid-chain owes it still
         self._revert_next(d)
 
@@ -559,7 +565,10 @@ class RecipeBar(QWidget):
                 self._repromote(d, p["fence"], f"Not {what}: the tab moved to another folder while the step's promote "
                                 "came out of the game.", "error")
                 return
-            (self._open_edit if p["mode"] == "edit" else self._run_delete)(d, p["k"], fence=p["fence"])
+            if p["mode"] == "edit":
+                self._open_edit(d, p["k"], fence=p["fence"], opener=p.get("opener"))
+            else:
+                self._run_delete(d, p["k"], fence=p["fence"])
             return
         if D.last_promote(d) is None:
             self._fail_revert(d, "the step is marked in the game but the draft holds no promote to revert")
