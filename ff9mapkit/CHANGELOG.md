@@ -5,6 +5,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — every World-tab check and Accept about a second faster
+- Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
+  the stock world map. The first job now saves what it read into one cache file (about 56 MB, in the kit's local
+  cache, rebuilt when your install or the kit changes), and every job after it reads that instead. A carry, island,
+  terrain or coast check now takes about half a second (was nearly 2); forest and mountain about 2 (were over 3).
+- **Remove an island** accepts in about 2.5 s (was 5.5): besides the faster jobs, the undo copy it takes of the whole
+  map is now written as one file instead of a thousand.
+- Every job writes exactly the same bytes as before. Set `FF9MAPKIT_NO_STOCK_CACHE=1` to turn the cache off.
+
 ### Changed — island and prefab checks and Accepts are faster
 - **Add a prefab** accepts in about 10 s (was 21) and checks in 6 (was 10). **Add an island** accepts a round island in
   half the time, and a 900u drawn coast in about 30 s (was over 2 minutes).

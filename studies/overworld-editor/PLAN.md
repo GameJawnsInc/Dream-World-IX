@@ -169,6 +169,16 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C37, EVERY WORLD-TAB JOB ABOUT A SECOND FASTER (2026-12-05)** -> [`C37.md`](C37.md). The same bytes, sooner.
+  - "Yes, the sink": its 4 s snapshot was the sweep's fresh draft (first-open antivirus scans); warm it was 0.67 s. The
+    real cost, in EVERY card's Check and Accept: ~1.2 s importing UnityPy and opening the bundle, only to reach
+    `read_block` and the container index.
+  - S1, a disk cache of the stock world (one ~56 MB pack per bundle identity, written by the first job, keyed on the
+    install, UnityPy and the decoder's source; a hit runs the decoder's own builder). P, the pending step snapshot in
+    one file (from 32 files up; the committed history unchanged). Each lane proven old-vs-new and reviewed; together
+    15 of 15 card Accepts byte-equal over three chains.
+  - Checks: carry 1.81 -> 0.60 s, island 1.86 -> 0.64, terrain 1.65 -> 0.43, coast 1.77 -> 0.55, forest 3.20 -> 1.93,
+    mountain 3.25 -> 1.64, sink 2.65 -> 1.33. A sink Accept 5.45 -> 2.44 s.
 - **C36, ISLAND AND PREFAB CHECKS AND ACCEPTS FASTER (2026-12-04)** -> [`C36.md`](C36.md). The same bytes, sooner.
   - The triage timed every card's Check and Accept. The two worst waits, a prefab (13 s to check, 24 s to accept) and a
     big drawn coast, ran the same two pieces: the coast-nav stamp (60% of an island Accept) and the island's verify
