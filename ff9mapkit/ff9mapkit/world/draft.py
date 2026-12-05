@@ -702,6 +702,14 @@ HISTORY = "history.json"                          # <draft>/history.json: the st
 HISTORY_DIR = "history"                           # <draft>/history/<n>/{before,after}/<rel>: each step's cells
 _PENDING = "pending"
 _OWED_BACK = "take-back.json"                     # history/take-back.json: a commit's folder whose take-back is owed
+_PACK = "before.pack"                             # pending/before.pack: a wide step's before-images, in ONE file
+PACK_MIN = 32                                     # a step snapshotting fewer files keeps them one file each
+
+
+class SnapshotDamaged(OSError):
+    """A step's packed before-images are not the bytes its step.json records (the pack cut short, overwritten or
+    gone): nothing is written back from them. An OSError, as the disk's other refusals are, so every caller that meets
+    the history says so and leaves the draft as it was."""
 
 
 def history(draft: Path) -> dict:
@@ -742,6 +750,68 @@ def _snap(draft: Path, cells, dest: Path, files=None) -> dict:
     return out
 
 
+def _pack(dest: Path, files: dict) -> tuple:
+    """Every file of ``files`` (``rel -> path``) into ONE file ``dest``, one after another in ``rel`` order: ``(rel ->
+    sha-256, rel -> [offset, length])``, the hashes from the bytes in hand (what :func:`_snap` records)."""
+    shas, index, end = {}, {}, 0
+    with open(dest, "wb") as f:
+        for rel, p in sorted(files.items()):
+            data = p.read_bytes()
+            f.write(data)
+            shas[rel] = hashlib.sha256(data).hexdigest()
+            index[rel] = [end, len(data)]
+            end += len(data)
+    return shas, index
+
+
+def _unpack(folder: Path, step: dict, rels) -> dict:
+    """``rel -> bytes``: the images ``rels`` out of the pack of the step snapshotted in ``folder``, every one checked
+    against its record (inside the pack, and the sha-256 step.json holds) before any is given back. A pack cut short,
+    overwritten or gone raises :class:`SnapshotDamaged`, naming what does not match: nothing is written back from a
+    guess."""
+    rels = sorted(rels)
+    if not rels:
+        return {}
+    pack = Path(folder) / _PACK
+    index, shas = step.get("pack") or {}, step.get("before") or {}
+    out, bad = {}, []
+    try:
+        f = open(pack, "rb")
+    except FileNotFoundError:
+        raise SnapshotDamaged(f"the step's snapshot {pack} is gone: nothing was written back from it") from None
+    with f:
+        size = os.fstat(f.fileno()).st_size
+        for rel in rels:
+            try:
+                off, n = (int(v) for v in index[rel])
+            except (KeyError, TypeError, ValueError):
+                off = n = -1
+            data = None
+            if 0 <= off and 0 <= n and off + n <= size:      # (a record past the pack's end: cut short, never read)
+                f.seek(off)
+                data = f.read(n)
+            if data is None or hashlib.sha256(data).hexdigest() != shas.get(rel):
+                bad.append(rel)
+                continue
+            out[rel] = data
+    if bad:
+        raise SnapshotDamaged(f"the step's snapshot {pack} is damaged: {len(bad)} image(s) cut short or not the bytes "
+                              f"recorded ({bad[:3]}), so nothing was written back from it")
+    return out
+
+
+def _unpack_into(folder: Path, step: dict, rels) -> None:
+    """The images ``rels`` out of the step's pack into ``folder``'s ``before/``, one file each, where a snapshot of
+    one file per image holds them (checked first: :func:`_unpack`)."""
+    made = set()
+    for rel, data in _unpack(folder, step, rels).items():
+        q = Path(folder) / "before" / rel
+        if q.parent not in made:
+            q.parent.mkdir(parents=True, exist_ok=True)
+            made.add(q.parent)
+        q.write_bytes(data)
+
+
 def _retry(fn, *, tries: int = 60, wait: float = 0.05):
     """``fn()``, again while Windows refuses it (``PermissionError``: another thread or process holds the file open,
     as a card's island read does for a moment after an Accept), for up to ``tries * wait`` seconds."""
@@ -754,18 +824,19 @@ def _retry(fn, *, tries: int = 60, wait: float = 0.05):
             time.sleep(wait)
 
 
-def _restore(draft: Path, files: dict, snap: Path, cells, unmoved=None) -> None:
-    """Put the files at ``cells`` back to ``files`` (from the snapshot ``snap``): written back, or removed when that
-    side never had them. A file a reader holds open for a moment is waited for (:func:`_retry`): an Edit clicked
-    while a card still reads the island it just accepted raced its own undo here (c11_lab). ``unmoved(rel, path)``
-    True leaves a file that is still the snapshot's bytes as it is."""
+def _restore(draft: Path, files: dict, snap, cells, unmoved=None) -> None:
+    """Put the files at ``cells`` back to ``files`` (from the snapshot ``snap``: its folder, or the images themselves,
+    ``rel -> bytes``, out of a pack and checked: :func:`_unpack`): written back, or removed when that side never had
+    them. A file a reader holds open for a moment is waited for (:func:`_retry`): an Edit clicked while a card still
+    reads the island it just accepted raced its own undo here (c11_lab). ``unmoved(rel, path)`` True leaves a file
+    that is still the snapshot's bytes as it is."""
     for rel in sorted(set(files) | set(_cell_files(Path(draft), cells, draft_discs(draft)))):
         p = Path(draft) / rel
         if rel in files and unmoved is not None and unmoved(rel, p):
             continue
         if rel in files:
             p.parent.mkdir(parents=True, exist_ok=True)
-            data = (snap / rel).read_bytes()
+            data = snap[rel] if isinstance(snap, dict) else (snap / rel).read_bytes()
             _retry(lambda p=p, data=data: p.write_bytes(data))
         elif p.is_file():
             _retry(p.unlink)
@@ -798,7 +869,15 @@ def all_cells() -> list:
 def begin_step(draft: Path, cells) -> None:
     """Before a step writes the draft: snapshot every file at the ``cells`` it may write (a superset is fine). A
     pending step left by an abort that failed is aborted first: its snapshot holds the before-images of the half
-    step, which deleting it left in the draft unrecorded (review of the perf commits, F2)."""
+    step, which deleting it left in the draft unrecorded (review of the perf commits, F2).
+
+    A WIDE STEP'S SNAPSHOT IS ONE FILE: from :data:`PACK_MIN` files up the before-images go into ``before.pack``,
+    step.json's ``pack`` giving each its offset and length. A sink step snapshots all 480 cells (1,102 files on the
+    live folder's draft) and keeps one: creating its copies one file each was 0.5 s of a 0.67 s begin, and deleting
+    them again most of its commit (C37). :func:`commit_step` takes the kept cells' images out of the pack, so a
+    committed step's folder is what it always was. Fewer files keep one file each: a narrow step keeps most of what
+    it snapshots, whose images a pack would only move from begin to commit. step.json is still written last: a
+    pending folder without it was never a step."""
     pend = Path(draft) / HISTORY_DIR / _PENDING
     abort_step(draft)
     if pend.exists():
@@ -810,10 +889,14 @@ def begin_step(draft: Path, cells) -> None:
     for rel, p in files.items():
         st = os.stat(p)
         stat[rel] = [st.st_size, st.st_mtime_ns]
-    before = _snap(draft, cells, pend / "before", files)
+    step = {"cells": [list(c) for c in cells], "before": None, "stat": stat, "at": at}
+    if len(files) >= PACK_MIN:
+        (pend / "before").mkdir()
+        step["before"], step["pack"] = _pack(pend / _PACK, files)
+    else:
+        step["before"] = _snap(draft, cells, pend / "before", files)
     _keep_ledger(draft, pend / "before")
-    (pend / "step.json").write_text(json.dumps({"cells": [list(c) for c in cells], "before": before,
-                                                "stat": stat, "at": at}), encoding="utf-8")
+    (pend / "step.json").write_text(json.dumps(step), encoding="utf-8")
 
 
 def commit_step(draft: Path, row: dict, label: str) -> dict:
@@ -835,6 +918,8 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
     _snap(draft, keep, pend / "after", {rel: p for rel, p in now.items()        # the kept cells' after side only
                                         if _parse_rel(rel) and _parse_rel(rel)[1] in keep_set})
     _keep_ledger(draft, pend / "after")
+    if "pack" in step:                               # a wide step: its kept cells' images out of the pack, checked
+        _unpack_into(pend, step, [rel for rel in before if _parse_rel(rel) and _parse_rel(rel)[1] in keep_set])
     before = {rel: h for rel, h in before.items() if _parse_rel(rel) and _parse_rel(rel)[1] in keep}
     after = {rel: h for rel, h in after.items() if _parse_rel(rel) and _parse_rel(rel)[1] in keep}
     # THE ORDER: the pending folder goes in place first, under a name no step holds, retried while a handle is open
@@ -867,8 +952,11 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
             owed.unlink()
         raise
     try:
-        for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set], draft_discs(draft)):
-            (home / "before" / rel).unlink()         # the untouched cells' copies go (a whole-map step stays small)
+        if "pack" in step:                           # the untouched cells' images go with the pack
+            (home / _PACK).unlink(missing_ok=True)
+        else:
+            for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set], draft_discs(draft)):
+                (home / "before" / rel).unlink()     # the untouched cells' copies go (a whole-map step stays small)
         (home / "step.json").write_text(json.dumps({"cells": step["cells"], "before": step["before"]}),
                                         encoding="utf-8")
     except OSError:                                  # (a copy left over costs room, never the history)
@@ -901,8 +989,23 @@ def abort_step(draft: Path) -> None:
 
 def _take_back(draft: Path, folder: Path) -> None:
     """Put the cells of the step snapshotted in ``folder`` (its ``step.json`` and ``before/``) back as they were,
-    then drop the folder: the pending step's (:func:`abort_step`), or a commit's whose history was refused."""
+    then drop the folder: the pending step's (:func:`abort_step`), or a commit's whose history was refused.
+
+    A wide step's images come out of its pack, every one checked before anything is written (:func:`_unpack`: a
+    damaged pack refuses, the draft untouched); once they are back its step.json goes first, so a folder the disk
+    will not delete whole is no step to take back again. A step.json with no ``pack`` -- a narrow step's, or one an
+    older kit wrote -- is taken back from ``before/`` as it always was."""
     step = json.loads((folder / "step.json").read_text(encoding="utf-8"))
+    if "pack" in step:
+        stat, at = step.get("stat", {}), step.get("at")
+        images = _unpack(folder, step, [rel for rel in step["before"]
+                                        if not _unmoved(Path(draft) / rel, stat.get(rel), at)])
+        _restore(draft, step["before"], images, [tuple(c) for c in step["cells"]],
+                 unmoved=lambda rel, p: rel not in images)
+        _put_ledger(draft, folder / "before")
+        (folder / "step.json").unlink()
+        shutil.rmtree(folder)
+        return
     if any(not (folder / "before" / rel).is_file() for rel in step["before"]):
         shutil.rmtree(folder)                        # a commit's, trimmed before a rename that failed (an older kit):
         return                                       # its writes are in the draft; replayed in part it wedged it (H2)
