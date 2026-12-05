@@ -14,9 +14,14 @@ runs in its OWN process (one package per process, asserted), digests the same ca
 Digests are bit-exact: a float is its ``float.hex()`` (so -0.0 and every ulp count), dicts keep insertion order, lists
 keep order, sets are sorted. Nothing is written under the install: drafts and outputs live under out/perf/island/.
 
-    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR]
-    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR]
+    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py break [--only SUBSTR] [--base REV]
     py studies/overworld-editor/perf/island_identity.py worker <old|new> <kitdir> <out.json> <mode> <shard> <n> <only>
+
+``--base REV`` names the OLD package's commit (default: this lane's own base below; rung C38 ran it at 6f88c45b).
+``break`` runs ``mint`` with the NEW package swapped for a copy carrying one deliberate one-token break (BREAKS): the
+run must DIFFER, or the harness proves nothing.
 """
 from __future__ import annotations
 
@@ -344,6 +349,23 @@ def worker(side, kit, out_path, mode, shard, n, only):
 
 # ----------------------------------------------------------------------------------------------------- the driver
 
+#: one-token breaks a real edit could make (``break`` mode): each must make the run DIFFER
+BREAKS = {"lip-mains-seed": ("world/island.py", "LIP_MAINS_SEED = 0x11F", "LIP_MAINS_SEED = 0x120")}
+
+
+def broken_kit(name: str) -> Path:
+    rel, old, new = BREAKS[name]
+    root = OUT / "broken" / name
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(NEW_KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    f = root / "ff9mapkit" / rel
+    src = f.read_text(encoding="utf-8")
+    assert src.count(old) == 1, (name, src.count(old))
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    return root
+
+
 def ensure_old():
     stamp = OLD_ROOT / "BASE"
     if stamp.is_file() and stamp.read_text().strip() == BASE:
@@ -436,4 +458,17 @@ if __name__ == "__main__":
     mode = a[0] if a else "mint"
     shards = int(a[a.index("--shards") + 1]) if "--shards" in a else 3
     only = a[a.index("--only") + 1] if "--only" in a else ""
+    if "--base" in a:
+        BASE = a[a.index("--base") + 1]
+    if mode == "break":                                  # the NEW side swapped for each broken copy: must DIFFER
+        got = {}
+        for name in BREAKS:
+            NEW_KIT = broken_kit(name)
+            rc = main_run("mint", shards, only)
+            got[name] = "CAUGHT" if rc else "MISSED"
+            print(f"BREAK {name}: {got[name]}")
+            shutil.rmtree(NEW_KIT, ignore_errors=True)
+        (OUT / "breaks.json").write_text(json.dumps({"base": BASE, "only": only, "breaks": got}, indent=1),
+                                         encoding="utf-8")
+        sys.exit(0 if all(v == "CAUGHT" for v in got.values()) else 1)
     sys.exit(main_run(mode, shards, only))

@@ -5,6 +5,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — shape a stretch of a minted island's coast
+- `world-island ... --coast-edit X,Z:WIDTH:DEPTH` (repeatable, applied in order) pushes one stretch of the island's
+  coast out to sea (DEPTH > 0) or pulls it in (DEPTH < 0): the coast point nearest X,Z and WIDTH units of shore around
+  it move along the coast's outward direction, the whole DEPTH at the point, easing to nothing at the stretch's ends.
+  It works on a drawn coast (`--sketch`) and on a rolled island (`--center`/`--cell`).
+- The rest of the island comes out exactly as it was without the edit: its rock texture, its grass tiles, its meadow
+  patches, and every block the edit does not reach, byte for byte. A meadow patch whose ground the edit takes is
+  dropped, and the command says so.
+- An edit is refused in plain words when its point is not on this island's coast, when its width (16 to 120) or depth
+  (-10 to +12) is outside what was measured to mint, or when it would make the coast cross itself, pinch a neck, sharpen
+  a tip past what the cliff wall can follow, take the island's centre, or leave the coastline off the game's own shape.
+- Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
+  bytes it always did.
+
 ### Changed — every World-tab check and Accept about a second faster
 - Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
   the stock world map. The first job now saves what it read into one cache file (about 56 MB, in the kit's local

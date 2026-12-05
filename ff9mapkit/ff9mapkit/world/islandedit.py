@@ -39,24 +39,31 @@ MINT_SECONDS = ((1, 2.2), (9, 2.5), (12, 2.9), (27, 7.0), (57, 10.0), (120, 20.7
 #: an Accept runs the same mint and writes every file: 1.33 to 1.47 times its check from 9 blocks up (C36; C35's
 #: slower stamp made it 2)
 ACCEPT_FACTOR = 1.5
+#: an island with coast edits (rung C38) is built once without them first, to keep the rest of it as it was: its
+#: job takes up to this many times the same island's without them (perf/coast_edit_identity.py timing, the card's
+#: own jobs in a fresh blank-world draft, one +4u edit: a check 1.43 to 1.70 times, an Accept 1.05 to 1.69, over
+#: drawn coasts of 12 to 172 blocks -- e.g. a 900u C checks in 39 s, was 23)
+EDIT_FACTOR = 1.7
 
 
-def mint_seconds(blocks: int) -> float:
+def mint_seconds(blocks: int, *, edited: bool = False) -> float:
     """About how long a ``world-island`` job over ``blocks`` blocks takes: the measured points joined straight, the
-    last stretch's slope carried on past them (never less than the smallest)."""
+    last stretch's slope carried on past them (never less than the smallest). ``edited``: with coast edits."""
     pts = MINT_SECONDS
+    k = EDIT_FACTOR if edited else 1.0
     if blocks <= pts[0][0]:
-        return pts[0][1]
+        return pts[0][1] * k
     for (b0, s0), (b1, s1) in zip(pts, pts[1:]):
         if blocks <= b1:
-            return s0 + (s1 - s0) * (blocks - b0) / (b1 - b0)
+            return (s0 + (s1 - s0) * (blocks - b0) / (b1 - b0)) * k
     (b0, s0), (b1, s1) = pts[-2], pts[-1]
-    return s1 + (s1 - s0) * (blocks - b1) / (b1 - b0)
+    return (s1 + (s1 - s0) * (blocks - b1) / (b1 - b0)) * k
 
 
-def mint_time(blocks: int, kind: str = "check") -> str:
-    """:func:`mint_seconds` in the island card's words: a check's, or an Accept's (``kind="accept"``)."""
-    s = mint_seconds(blocks) * (ACCEPT_FACTOR if kind == "accept" else 1.0)
+def mint_time(blocks: int, kind: str = "check", *, edited: bool = False) -> str:
+    """:func:`mint_seconds` in the island card's words: a check's, or an Accept's (``kind="accept"``); ``edited``:
+    an island with coast edits."""
+    s = mint_seconds(blocks, edited=edited) * (ACCEPT_FACTOR if kind == "accept" else 1.0)
     if s < 15:
         return "a few seconds"
     if s < 55:
@@ -76,34 +83,58 @@ def grounds() -> list:
     return [name for name, g in GROUNDS.items() if g.get("cls") == "island" and g.get("wall_coastal")]
 
 
-def outline(center, *, radius: float = 24.0, seed: float, lobes: int = 1, sketch=None) -> np.ndarray:
+def outline(center, *, radius: float = 24.0, seed: float, lobes: int = 1, sketch=None, coast_edits=None,
+            height: float = 3.2) -> np.ndarray:
     """The coast ring the mint builds, ``(n, 2)`` world ``(x, z)``: ``build_landmass``' own outline call. A
     ``sketch`` (corner points) is dressed by ``world.sketch.dress``, the call ``island.landmass`` makes for it; the
-    centre, the radius and the lobes do not apply then."""
+    centre, the radius and the lobes do not apply then. ``coast_edits`` (rung C38): the ring those edits leave
+    (``sketch.apply_coast_edits``, the mint's own call: raises ``sketch.CoastEditRefused`` for an edit it refuses;
+    ``height`` is the island's, which a blob's steep-wall law reads)."""
     from . import mesh as M
+    radii = None
     if sketch is not None:
         from . import sketch as SK
-        return np.asarray(SK.dress(sketch, seed=seed), dtype=np.float64)
-    cx, cz = float(center[0]), float(center[1])
-    if lobes >= 2:
-        pts, _r = M.multi_blob_outline(cx, cz, lobes=lobes, base_radius=radius, seed=seed, undulation=0.11)
+        pts = SK.dress(sketch, seed=seed)
     else:
-        pts, _r = M.blob_outline(cx, cz, base_radius=radius, seed=seed, undulation=0.11,
-                                 n=max(96, int(math.ceil(radius * 1.6))), n_corners=3, corner_strength=0.26)
+        cx, cz = float(center[0]), float(center[1])
+        if lobes >= 2:
+            pts, radii = M.multi_blob_outline(cx, cz, lobes=lobes, base_radius=radius, seed=seed, undulation=0.11)
+        else:
+            pts, radii = M.blob_outline(cx, cz, base_radius=radius, seed=seed, undulation=0.11,
+                                        n=max(96, int(math.ceil(radius * 1.6))), n_corners=3, corner_strength=0.26)
+    if coast_edits:
+        from . import sketch as SK
+        c = SK.centre(pts) if sketch is not None else (float(center[0]), float(center[1]))
+        pts = SK.apply_coast_edits(pts, [tuple(map(float, e)) for e in coast_edits], radii=radii, center=c,
+                                   land_height=height)["ring"]
     return np.asarray(pts, dtype=np.float64)
 
 
 def coast_laws(center, *, radius: float = 24.0, seed: float, lobes: int = 1, height: float = 3.2,
-               sketch=None) -> dict:
+               sketch=None, coast_edits=None) -> dict:
     """The gates the mint runs on the COAST ALONE, before any block is read: ``{"ok", "why", "where"}``.
 
     * a drawn coast: ``sketch.check`` (it crosses itself, a neck too thin, a tip too sharp, the shape gate);
     * a rolled one: the shape gate (``verify_landmass``' bounds over ``mesh.outline_shape_stats``) and the steep
       wall (``island.steep_wall_points``: a deep corner dent stands the cliff near vertical, and the mint's walk
-      filter gate refuses it -- about one rolled shape in fifteen).
+      filter gate refuses it -- about one rolled shape in fifteen);
+    * ``coast_edits`` (rung C38), on either: the island's coast laws first, then each edit's own
+      (``sketch.apply_coast_edits``: its point on this coast, its width and depth in range, and the laws above on
+      what it changed).
 
     Both are the mint's own measurements, so a coast that fails here fails ``world-island`` the same way; the
     card shows it while you drag, and New shape rolls only seeds that pass."""
+    if coast_edits:
+        got = coast_laws(center, radius=radius, seed=seed, lobes=lobes, height=height, sketch=sketch)
+        if not got["ok"]:
+            return got
+        from . import sketch as SK
+        try:
+            outline(center, radius=radius, seed=seed, lobes=lobes, sketch=sketch, coast_edits=coast_edits,
+                    height=height)
+        except SK.CoastEditRefused as e:
+            return {"ok": False, "why": str(e), "where": list(e.where)}
+        return {"ok": True, "why": "", "where": []}
     from . import island as I
     from . import mesh as M
     if sketch is not None:
@@ -198,10 +229,11 @@ def ghost(ring, *, height: float):
 
 
 def command(mod_folder, center, *, seed: float, radius: float = 24.0, lobes: int = 1, height: float = 3.2,
-            ground: str = "grass", dry_run: bool = True, report=None, sketch=None) -> list:
+            ground: str = "grass", dry_run: bool = True, report=None, sketch=None, coast_edits=None) -> list:
     """The ``world-island`` argv (after ``python -m ff9mapkit``). The seed is always given; other defaults omitted.
     A ``sketch`` (corner points on the editor's grid) places itself: ``--sketch`` in place of ``--center``, and no
-    radius or lobes."""
+    radius or lobes. ``coast_edits`` (rung C38, ``[(x, z, width, depth), ...]``): one ``--coast-edit`` each, in
+    order."""
     argv = ["world-island", "--mod-folder", str(mod_folder)]
     if sketch is not None:
         from . import sketch as SK
@@ -217,6 +249,10 @@ def command(mod_folder, center, *, seed: float, radius: float = 24.0, lobes: int
         argv += ["--height", fmt_num(height, 0.1)]
     if ground != DEFAULTS["ground"]:
         argv += ["--ground", ground]
+    if coast_edits:
+        from . import sketch as SK
+        for e in coast_edits:
+            argv += [f"--coast-edit={SK.fmt_coast_edit(e)}"]   # one token: a negative X would read as a flag
     if dry_run:
         argv.append("--dry-run")
     if report is not None:

@@ -5988,10 +5988,14 @@ def _island_report_json(args, *, summary=None, refused=None) -> None:
                    report={k: v for k, v in summary["report"].items() if k not in ("placement", "texgates")})
         if summary.get("sketch"):
             out["sketch"] = summary["sketch"]
+        if summary.get("coast_edit"):                    # what each coast edit did, and the decals it took
+            out["coast_edits"] = summary["coast_edits"]
+            out["coast_edit"] = summary["coast_edit"]
     if refused is not None:
         cells = {(int(a), int(b)) for a, b in re.findall(r"\((-?\d+), (-?\d+)\)", str(refused))}
         where = [[64.0 * a + 32.0, -(64.0 * b + 32.0)] for a, b in sorted(cells)][:12]
-        if getattr(refused, "where", None) is not None and getattr(refused, "gate", None) in ("sketch", "mint"):
+        if getattr(refused, "where", None) is not None and getattr(refused, "gate", None) in ("sketch", "mint",
+                                                                                              "coast-edit"):
             where = [list(w) for w in refused.where][:24]   # a sketch's or a mint gate's own marks (the report's
         #                                                     numbers are not block labels)
         # the card's banner says the reasons; the full report stays in the printed text (and in the log)
@@ -6044,6 +6048,9 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
                   all_sea_target=args.all_sea_target,
                   coastnav=not args.skip_coastnav, coastnav_policy=args.coastnav_policy,
                   allow_overwrite=args.allow_overwrite, area=args.area, prefab_frame=args.prefab_frame)
+        if getattr(args, "coast_edit", None):            # (left out when none: the call is the one without them)
+            from .world import sketch as SK
+            kw["coast_edits"] = [SK.parse_coast_edit(t) for t in args.coast_edit]
         if getattr(args, "sketch", None):
             from .world import sketch as SK
             text = args.sketch
@@ -6080,6 +6087,17 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
             gy, nm, topo = place["centre"]
             extra = f"; centre grounds y={gy} on {nm} topo {topo}"
         print(f"  block {blk}: {b['tris']} tris ({b['verts']} verts){extra}")
+    ce = summary.get("coast_edit")
+    if ce:
+        for k, e in enumerate(ce["edits"], 1):
+            way = "out" if e["depth"] > 0 else "in"
+            print(f"  coast edit {k} at {e['at'][0]:g}, {e['at'][1]:g}: {e['points']} coast points moved {way}, "
+                  f"{e['most']:g}u at most, over {e['width']:g}u of shore")
+        for d in ce["stamps_dropped"]:
+            print(f"  !! a meadow patch at {d['at'][0]:g}, {d['at'][1]:g} ({d['cells'][0]}x{d['cells'][1]} cells) is "
+                  "gone: the coast edit took its ground. The rest of the island is as it was without the edit.")
+        print(f"  (the island without its edits was built first to keep the rest of it as it was: "
+              f"{ce['pin_s']:.1f} s of the job)")
     if summary.get("area"):
         _print_minted_area(summary["area"])
     for g in summary["report"].get("texgates", []):
@@ -11827,6 +11845,18 @@ def build_parser() -> argparse.ArgumentParser:
                             "the same undulation and ripple the blob mints draw with (--seed picks the wobble), and "
                             "every gate judges the island as it judges a blob. Places itself (no --cell/--center); "
                             "--radius and --lobes do not apply")
+    from .world import sketch as _SK
+    wis.add_argument("--coast-edit", action="append", default=None, metavar="X,Z:WIDTH:DEPTH",
+                     help="shape one stretch of this island's coast: the coast point nearest X,Z (world coords, within "
+                          f"{_SK.EDIT_REACH:g}u of the coast) and the coast either side of it over WIDTH units along "
+                          "the shore are pushed out to sea by DEPTH units at the point, easing to nothing at the "
+                          "stretch's ends (a negative DEPTH pulls the coast in). Repeat it for more stretches; they "
+                          "apply in order. The rest of the island -- its rock, its grass tiles, its meadow patches, "
+                          "every block the edit does not reach -- comes out exactly as the island without the edit; a "
+                          "meadow patch whose ground the edit takes is dropped, and said. Either kind of island "
+                          "(--sketch, or --center/--cell); not with --beach or --prefab-frame. WIDTH "
+                          f"{_SK.EDIT_WIDTH[0]:g} to {_SK.EDIT_WIDTH[1]:g}, DEPTH {_SK.EDIT_DEPTH[0]:g} to "
+                          f"+{_SK.EDIT_DEPTH[1]:g}")
     wis.add_argument("--radius", type=float, default=24.0,
                      help="base coastline radius in units (default 24 ~ one block; bigger spans blocks)")
     wis.add_argument("--seed", type=float, default=None,

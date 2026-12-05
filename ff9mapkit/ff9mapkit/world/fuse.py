@@ -417,9 +417,14 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         _strict_keys("island", row, {"center", "cell", "sketch", "radius", "height", "patches",
                                      "seed", "lobes", "rim_run", "flat", "ground",
                                      "relief_amp", "relief_seed", "coastnav",
-                                     "coastnav_policy", "prefab_frame"})
+                                     "coastnav_policy", "prefab_frame", "coast_edits"})
         ren = {"radius": "base_radius", "height": "land_height", "patches": "n_patches"}
-        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch")}
+        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch", "coast_edits")}
+        if row.get("coast_edits"):                           # world-island --coast-edit's own call (rung C38)
+            edits = row["coast_edits"]
+            if not isinstance(edits, list) or not all(isinstance(e, list) and len(e) == 4 for e in edits):
+                raise ValueError("[[island]] coast_edits = [[x, z, width, depth], ...]")
+            kw["coast_edits"] = [tuple(float(v) for v in e) for e in edits]
         if "sketch" in row:                                  # a drawn island: world-island --sketch's own call
             if "center" in row or "cell" in row:
                 raise ValueError("[[island]] sketch = [[wx,wz], ...] places itself: no center or cell beside it")

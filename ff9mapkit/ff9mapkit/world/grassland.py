@@ -323,6 +323,48 @@ def assign_mains_seeded(cells, pre_quad, pre_ori, seed: int = 0xF92):
     return out_quad, out_ori
 
 
+def assign_mains_pinned(cells, pin_quad, pin_ori, *, pre_quad=None, pre_ori=None, seed: int = 0xF91):
+    """THE MAINS PIN of a coast edit (rung C38): ``cells``' ``(quad, ori)`` where every cell the island had before the
+    edit keeps its own (``pin_quad`` / ``pin_ori``: the unedited mint's whole field), and only cells the edit made
+    new draw -- through :func:`assign_mains_seeded`, the kept cells and ``pre_quad`` / ``pre_ori`` its pre-seed. The
+    field is one stream over the cells in sorted order (:func:`assign_mains`), so a single new or lost cell re-rolled
+    every cell after it, the far side of the island included (the critic's measurement: 242 to 560 of ~690 far
+    ground tris re-textured); pinned, a cell's tile changes only where the edit made the cell. Returns ``(quad, ori)``
+    for ``cells``."""
+    quad = {c: pin_quad[c] for c in cells if c in pin_quad}
+    ori = {c: pin_ori[c] for c in quad}
+    new = [c for c in cells if c not in pin_quad]
+    if new:
+        pq, po = dict(pre_quad or {}), dict(pre_ori or {})
+        pq.update(quad)
+        po.update(ori)
+        q2, o2 = assign_mains_seeded(new, pq, po, seed=seed)
+        quad.update(q2)
+        ori.update(o2)
+    return quad, ori
+
+
+def keep_stamps(placements, cells, *, box_ok):
+    """THE STAMP PIN of a coast edit (rung C38): the unedited mint's meadow ``placements`` (:func:`place_stamps`'
+    own), each kept where it still fits -- every cell of its box still grass (in ``cells``) and ``box_ok`` (the
+    edited island's own geometry guard) passing -- in their order. The shuffle that placed them runs over every cell
+    of the island, so any edit re-rolled both decals to new places, where a mountain or hill already standing could
+    refuse (edit-outline's measurement: 0 of 24 stamped cells kept). Nothing new is placed: a new decal could land
+    anywhere. Returns ``(kept, stamped_cell, dropped)``, ``dropped`` the placements the edit took the ground of."""
+    cs = set(cells)
+    kept, stamped, dropped = [], {}, []
+    for pl in placements:
+        oi, oj, wc, hc = pl[0], pl[1], pl[2], pl[3]
+        box = [(oi + di, oj + dj) for di in range(wc) for dj in range(hc)]
+        if all(c in cs for c in box) and box_ok(box):
+            for c in box:
+                stamped[c] = len(kept)
+            kept.append(pl)
+        else:
+            dropped.append(pl)
+    return kept, stamped, dropped
+
+
 def mains_uv(x: float, z: float, cell, quad, ori: int):
     """The mains map for one corner: linear-in-position into the cell's quadrant rect, with the
     DIRECTION-AWARE bleed clamp (inward/cross-split bleed like real conforming tris; never outside the
