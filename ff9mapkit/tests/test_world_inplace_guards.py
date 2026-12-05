@@ -5,16 +5,18 @@
    draft (disc 9), it read the game's own disc-1 coast, passed every gate and would have written ``Disc1`` into the
    blank world's draft. It now refuses that, and any ``--disc`` outside 1 and 4, in plain words before anything is
    read (every reader here explodes if it is called).
-2. The wall-cycle harvest (``coastmorph._harvest_wall_cycles``) takes a window's own 4-phase wall U cycle only when
-   its 4 phases are ONE TILE (0.0625) apart round the 0.25 strip, the +0.25 wrap fold included: each within half a
-   tile of its own slot of one common one-tile lattice (stock's own cycles drift that far). A minted wall's U runs by
-   along-shore length, and on minted bytes the harvest took the fake cycle 0.7421/0.7615/0.8057/0.8265, which the
-   ramp check let through. Every stock window is unchanged: ``studies/overworld-editor/perf/harvest_identity.py``
-   scans every block of discs 1 and 4 old vs new.
+2. The wall-cycle harvest (``coastmorph._harvest_wall_cycles``) reads a window's own 4-phase wall U cycle only from
+   a wall the game authored: every left-column U on the atlas's texel grid (x/1024). Every stock wall vertex of discs
+   1 and 4 is; a minted wall's U runs by along-shore length and falls between texels, and on minted bytes the harvest
+   took the fake cycle 0.7421/0.7615/0.8057/0.8265, which the ramp check let through. The cycle's SPACING is not the
+   test: stock windows build with cycles that are not one tile apart ((21,9), (6,15)), looser than the fakes, and a
+   spacing rule refused them. ``studies/overworld-editor/perf/harvest_identity.py`` holds it old vs new (every stock
+   wall vertex, every sub-window of every stock cliff run, the scanner, the minted sketch).
 """
 from __future__ import annotations
 
 import json
+import struct
 from types import SimpleNamespace
 
 import pytest
@@ -23,12 +25,24 @@ from ff9mapkit import cli, config
 from ff9mapkit.world import coastmorph as CM, extract as X, transplant as TR
 
 BUMP = ["--cliff-bump", "1,2:3,4:2.5"]
+
+
+def _texels(*ks):
+    """Stock wall U values are whole texels of the 1024-wide atlas."""
+    return tuple(k / 1024.0 for k in ks)
+
+
 #: the fake cycle the harvest took on a minted island's wall (research map, sketch B on disc 1)
 MINTED = (0.7421, 0.7615, 0.8057, 0.8265)
-#: a stock non-grass wall's own ramp (the comma's and the crescent's desert walls)
-CRESCENT = (0.4277, 0.4902, 0.5527, 0.6152)
-#: the grass wall's phases (coastmorph's CYC)
-GRASS = (0.8242, 0.7617, 0.6992, 0.8867)
+#: more of the same mint's wall clusters: the two fakes the old harvest handed the builder on a fresh mint of the
+#: sketch (both accepted), and a near-lattice one only the ramp check stopped
+MINTED_MORE = [(0.7415, 0.7743, 0.8076, 0.8409), (0.774, 0.7921, 0.8378, 0.8598), (0.7403, 0.8033, 0.8653, 0.947)]
+#: a stock non-grass wall's own ramp (the comma's and the crescent's desert walls): 0.4277/0.4902/0.5527/0.6152
+CRESCENT = _texels(438, 502, 566, 630)
+#: stock walls whose cycle is NOT one tile apart, and the builder takes it (the review's census): (21,9)
+#: 0.752/0.7598/0.8164/0.8242 and (6,15) 0.6992/0.8242/0.8379/0.8906
+STOCK_21_9 = _texels(770, 778, 836, 844)
+STOCK_6_15 = _texels(716, 844, 858, 912)
 
 
 def _args(*extra):
@@ -114,7 +128,7 @@ def test_a_carry_still_takes_its_target_disc(monkeypatch):
     assert got["target_disc"] == 9 and got["disc"] == 1
 
 
-# ------------------------------------------------------------------------------- 2. the one-tile wall-cycle harvest
+# ------------------------------------------------------------------------- 2. the wall-cycle harvest reads stock walls
 
 def _window(left_us):
     """A synthetic wall: one clean 2-tri gap per value, its left column (base + crease) carrying that U."""
@@ -137,53 +151,69 @@ def _harvest(left_us):
     return CM._harvest_wall_cycles(win, bk, ck, len(left_us))
 
 
+def _cycle(got):
+    return sorted(got[0]) if got else None
+
+
+@pytest.mark.parametrize("us", [STOCK_21_9, STOCK_6_15])
+def test_a_stock_cycle_that_is_not_one_tile_apart_still_harvests(us):
+    # THE REVIEW'S FINDING: a rule on the cycle's spacing refused these, and stock windows built on them went from
+    # gates-clean to refused. Two columns per phase, as the 6- and 8-gap windows on them give.
+    got = _harvest(list(us) * 2)
+    assert len(got) == 6                                       # every cyclic order of the 4 phases, as before
+    assert _cycle(got) == [round(u, 4) for u in us]
+
+
 def test_the_minted_fake_cycle_does_not_harvest(monkeypatch):
-    # the minted wall, two columns per phase: four clean clusters, so the old rule took them as a cycle
+    # the minted wall, two columns per phase: four clean clusters, so the old harvest took them as a cycle
     us = list(MINTED) * 2
     assert _harvest(us) == []
-    assert not CM._one_tile_cycle(MINTED)
-    # THE CHECK CAN FAIL: without the one-tile rule the same specimen harvests the fake cycle again
-    monkeypatch.setattr(CM, "_one_tile_cycle", lambda us_: True)
+    # THE CHECK CAN FAIL: without the texel rule the same specimen harvests the fake cycle again
+    monkeypatch.setattr(CM, "_texel_exact", lambda us_: True)
     got = _harvest(us)
-    assert len(got) == 6 and sorted(got[0]) == list(MINTED)
+    assert len(got) == 6 and _cycle(got) == list(MINTED)
+
+
+@pytest.mark.parametrize("us", MINTED_MORE)
+def test_the_other_minted_clusters_do_not_harvest(us):
+    assert _harvest(list(us) * 2) == []
+
+
+def test_one_column_between_texels_spoils_the_window():
+    us = list(CRESCENT) * 2
+    assert _harvest(us)
+    us[5] += 0.0004                                            # 0.4 texel: not a wall the game authored
+    assert _harvest(us) == []
 
 
 def test_a_stock_one_tile_cycle_still_harvests():
     got = _harvest(list(CRESCENT) * 2)
-    assert len(got) == 6                                       # every cyclic order of the 4 phases, as before
-    assert sorted(got[0]) == list(CRESCENT)
-    assert all(sorted(c) == list(CRESCENT) and c[0] == CRESCENT[0] for c in got)
+    assert len(got) == 6
+    assert _cycle(got) == [0.4277, 0.4902, 0.5527, 0.6152]
+    assert all(c[0] == 0.4277 for c in got)
 
 
-def test_the_wrap_fold_still_yields_the_one_tile_cycle():
-    # two wrap gaps carry the seam form 0.6777 (= 0.4277 + 0.25): unfolded, the heavier seam cluster pushes 0.6152
-    # out of the top 4 and the set comes out wrong; folded onto 0.4277 it is the crescent's cycle
-    got = _harvest(list(CRESCENT) + [0.6777, 0.6777])
-    assert got and sorted(got[0]) == list(CRESCENT)
+def test_the_wrap_fold_still_yields_the_stock_cycle():
+    # two wrap gaps carry the seam form 0.6777 (= 0.4277 + 0.25, a whole texel too): unfolded, the heavier seam
+    # cluster pushes 0.6152 out of the top 4; folded onto 0.4277 it is the crescent's cycle
+    seam = CRESCENT[0] + 0.25
+    got = _harvest(list(CRESCENT) + [seam, seam])
+    assert _cycle(got) == [0.4277, 0.4902, 0.5527, 0.6152]
 
 
-#: the loosest cycle any stock window builds with (block (5,14), discs 1 and 4): two phases 8 texels apart, each
-#: still within half a tile of its own slot -- the rule must keep it (harvest_identity.py measured every one)
-STOCK_LOOSEST = (0.6992, 0.7773, 0.7852, 0.8711)
+def _f32_next(x):
+    """The float32 one step above ``x`` (a whole-texel U that went through float32 arithmetic)."""
+    return struct.unpack("<f", struct.pack("<I", struct.unpack("<I", struct.pack("<f", x))[0] + 1))[0]
 
 
-@pytest.mark.parametrize("us", [CRESCENT, GRASS, (0.9277, 0.4902, 0.5527, 0.6152),       # a +0.25 form folds
-                                (0.7617, 0.8242, 0.8867, 0.9473),                         # stock (7,17)
-                                (0.2588, 0.3115, 0.3818, 0.4443),                         # stock (9,0)
-                                STOCK_LOOSEST])
-def test_one_tile_cycles(us):
-    assert CM._one_tile_cycle(us)
+@pytest.mark.parametrize("us", [CRESCENT, STOCK_21_9, STOCK_6_15, _texels(716, 780, 844, 908),   # the grass CYC
+                                _texels(0, 4, 970), (), (_f32_next(872 / 1024.0),)])              # 0.9473 the seam
+def test_texel_exact(us):
+    assert CM._texel_exact(us)
 
 
-@pytest.mark.parametrize("us", [MINTED,
-                                # the two fake cycles the old harvest handed the builder on a fresh mint of the
-                                # same sketch (harvest_identity.py minted: both ramp-consistent, both accepted)
-                                (0.7415, 0.7743, 0.8076, 0.8409), (0.774, 0.7921, 0.8378, 0.8598),
-                                (0.70, 0.71, 0.72, 0.73),                                 # four phases in one tile
-                                (0.4277, 0.4902, 0.5527),                                 # not four
-                                (0.4277, 0.4902, 0.5527, 0.6152, 0.6777),
-                                # stock (8,12)'s and (8,8)'s non-cycles: a phase exactly halfway between two slots,
-                                # refused whatever the float noise (no stock window builds with either)
-                                (0.4824, 0.4902, 0.6152, 0.6758), (0.4805, 0.4883, 0.5566, 0.6758)])
-def test_not_one_tile_cycles(us):
-    assert not CM._one_tile_cycle(us)
+@pytest.mark.parametrize("us", [MINTED, *MINTED_MORE, (0.4277,), _texels(438, 502) + (0.5 / 1024 + 0.5,),
+                                # the minted sketch's nearest miss: 0.001 texel off, inside a looser tolerance
+                                (0.8515615463256836,)])
+def test_not_texel_exact(us):
+    assert not CM._texel_exact(us)
