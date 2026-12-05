@@ -503,6 +503,7 @@ class WorldDoc(QWidget):
         self._sink_seams = sink_seams or {}
         self._coast = None                         # the coast tool (rung C5): built on the first Coast click
         self._coast_reopen = False                 # its island edit is open: the card comes back when it closes (C38)
+        self._coast_note = False                   # ...it came back: it says the bar's closing note (_on_bar_note)
         self._coast_runner = coast_runner
         self._coast_seams = coast_seams or {}
         self._island = None                        # the island tool (rung C5): built on the first Island click
@@ -1378,6 +1379,25 @@ class WorldDoc(QWidget):
             self._coast_reopen = False             # the coast card's island edit closed (written, refused or
             if self._coast is not None and self._coast.isHidden():   # cancelled): the card is back for the next
                 self._open_carry("coast")          # stretch (rung C38); a refusal before the lift never closed it
+            if self._coast is not None and not self._coast.isHidden():
+                self._coast_note = self._coast.island_edit_closed()   # ...and says how the edit ended, the bar's
+                if self._coast_note:               # closing note too, which comes next in the same call
+                    QTimer.singleShot(0, lambda: setattr(self, "_coast_note", False))   # (_on_bar_note; never a
+                    #                                later note's: review of C38's card)
+
+    def _on_bar_note(self, note, state):
+        """The recipe bar's closing note, just after the coast card came back from the island edit its Accept opened:
+        the card says it whole, on its full width, and the bar keeps one short line (the note in its tooltip). Beside
+        the open card the note -- "Edited step 1: <island> is now <island> ... The 1 step after it is back on top
+        (...)" -- wrapped the bar's narrow line to seven lines at 150% in a 1280x850 window and clipped the card's
+        own words and buttons (review of C38's card). None: the bar says it, as for every other note."""
+        if not getattr(self, "_coast_note", False):
+            return None
+        self._coast_note = False
+        if self._coast is None or self._coast.isHidden() or not self._coast.island_edit_note(note, state):
+            return None
+        head = note.split(":", 1)[0] if ":" in note[:40] else "The edit closed"
+        return f"{head}: the coast card below says {'how' if state in ('ok', '') else 'why'}."
 
     def _chain_writes(self) -> bool:
         return self._recipe is not None and self._recipe.writing_live()
@@ -1411,6 +1431,7 @@ class WorldDoc(QWidget):
                                      on_changed=self._draft_changed, runner=self._recipe_runner,
                                      drafts_root=self._drafts_root, on_select=self._mark_step,
                                      on_edit=self._edit_step, on_hold=self._on_bar_hold,
+                                     on_note=self._on_bar_note,
                                      cards_writing=lambda: any(t.writing() for t in self._carry_tools()),
                                      **self._recipe_seams)
             self._forest_slot.insertWidget(0, self._recipe)

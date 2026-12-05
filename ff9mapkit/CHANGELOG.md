@@ -31,6 +31,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   goes back with its coast shaped, and the steps after it go back on top -- so Undo, Redo, Edit and Delete work on it
   as on any step, and a step whose ground the stretch takes refuses, leaving the draft exactly as it was. The recipe
   bar's Edit of an island whose coast is shaped opens this card on it. Stock coasts are morphed exactly as before.
+- When you move, retune or Remove a stretch, every stretch shaped after it keeps its place along the coast, even one
+  you placed on the land the earlier stretch pushed out (that one used to be refused with "pick it on the coast"),
+  and the card says so.
+- When the island's edit closes, the card says how it went, in full: the recipe bar's report of the edit (with the
+  steps put back on top, or why it was not written), while the bar keeps one short line. An island with a stretch the
+  handles cannot show (a hand-written width like 30.5) is refused when you click it, in the same words the bar's Edit
+  uses, before any Check. Copy command waits for the bar's Edit of the island (an Accept here is no single command),
+  and the card's words name `world-island`. A stretch moved or retuned reads "its handles changed" on the bar, not
+  "X is now X".
 
 ### Changed — every World-tab check and Accept about a second faster
 - Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read

@@ -809,7 +809,10 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
     ``-picked`` (the placed stretch picked by its marker: as it is, its handles, Remove, the marker in the warning
     colour), ``-retuned`` (it, a smaller push, judged), ``-refused`` (a narrow deep push: the wall too steep, marked),
     ``-middle`` (a click on the island's middle: click its coast), ``-edit`` (the recipe bar's Edit of the island step:
-    Edit coast) and ``-blank`` (on a blank world, a pull in; ``-blank-menu``: the card offered there).
+    Edit coast), ``-carried`` (a stretch clicked on another's headland, that one Removed: the later one keeps its place
+    along the coast), ``-written`` (its Accept: the card back, its line saying the write landed), ``-odd`` (an island
+    whose stretch is 30.5u wide: refused at the click) and ``-blank`` (on a blank world, a pull in; ``-blank-menu``:
+    the card offered there).
     The island, its edit and the verdicts are invented; the coast is the mint's own outline call."""
     import shutil as _sh
     import numpy as np
@@ -872,10 +875,10 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
     empty = SoupIndex({"pos": np.zeros((0, 3)), "tris": np.zeros((0, 3), dtype=np.int64), "meta": [], "coast": [],
                        "blocks": []})
 
-    def fresh_draft(disc):
+    def fresh_draft(disc, island=None):
         _sh.rmtree(drafts, ignore_errors=True)
         d = D.ensure_draft(mod, game=game, root=drafts, disc=disc)
-        for step, cells in ((row, [(21, 17), (21, 18), (22, 17), (22, 18)]),
+        for step, cells in ((island or row, [(21, 17), (21, 18), (22, 17), (22, 18)]),
                             ({"table": "forest", "center": [1424.0, -1176.0], "donor": "15,15"}, [(22, 18)])):
             D.begin_step(d, cells)
             for bx, by in cells:
@@ -942,6 +945,47 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
         frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
         _grab(ctx, "world-3d-coast-minted-edit", win)
         doc._coast.close_tool()                          # (cancels the edit: the draft as it was)
+        # the review of the card: a stretch clicked on another's headland, that one Removed (the later one keeps its
+        # place along the coast, said); its Accept (the card back, its line saying the write landed); and an island
+        # whose stretch the handles cannot say (refused at the click)
+        a = (*CE.snap(ring0, *ring0[0]), 80.0, 12.0)
+        ring_a = [tuple(p) for p in CE.ring({**base, "coast_edits": [list(a)]})]
+        ia = SK.nearest_vertex(ring_a, *a[:2])
+        b = (*CE.snap(np.asarray(ring_a), *SK._along(ring_a, ia, 18.0)), 32.0, 4.0)
+        stacked = {**base, "coast_edits": [list(a), list(b)]}
+        fresh_draft(1, stacked)
+        doc._recipe.refresh()
+
+        class Fuse:                                      # (the bar's put-back of the forest: composed, no bytes)
+            def start(self, argv, cwd, done):
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._recipe._runner = Fuse()
+        ct = doc.open_coast(sync=True)
+        (ma, mza), _mb = CE.placed_points(stacked)
+        ct.place(ma, mza, 3.2)
+        ct.remove_btn.click()
+        judged(ct)
+        frame(ma, mza - 10.0, 150.0, yaw=10.0, pitch=52.0)
+        _grab(ctx, "world-3d-coast-minted-carried", win)
+        ct.accept_btn.click()
+        _settle(6)
+        _grab(ctx, "world-3d-coast-minted-written", win)
+        odd = {**base, "coast_edits": [[*e1[:2], 30.5, 4.0]]}
+        fresh_draft(1, odd)
+        doc._recipe.refresh()
+        ct = doc.open_coast(sync=True)
+        (mx2, mz2), = CE.placed_points(odd)
+        ct.place(mx2, mz2, 3.2)
+        judged(ct)
+        frame(mx2, mz2 - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-odd", win)
+        ct.close_tool()
     finally:
         V.load_scene = orig
     # ...and on a blank world

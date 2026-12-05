@@ -246,7 +246,9 @@ def test_accept_is_an_edit_of_the_island_step_and_undo_and_redo_walk_it(app, tmp
     h = D.history(d)
     assert h["edit"] is None and h["cursor"] == 2         # the island step edited in its place, the forest on top
     assert D.recipe_rows(d) == [{**ROLLED, "coast_edits": [[pt[0], pt[1], 40.0, 4.0]]}, FOREST]
-    assert "Edited step 1" in doc._recipe.status_lbl.text()
+    note = doc._recipe.status_lbl.toolTip()               # the bar's note: said whole by the card, one line here
+    assert note.startswith("Edited step 1") and tool.verdict_lbl.text().startswith(note)
+    assert doc._recipe.status_lbl.text() == "Edited step 1: the coast card below says how."
     edited = _tree(d)
     assert edited != before
     assert not tool.isHidden() and not tool.editing() and not tool.minted()   # back for the next stretch
@@ -370,8 +372,10 @@ def test_a_later_step_that_refuses_on_the_new_ground_leaves_the_draft_as_it_was(
     tool._check()
     tool.accept_btn.click()
     assert fuse.argvs and fuse.argvs[-1][5] == "world-fuse"                   # the forest composed again: refused
-    text = doc._recipe.status_lbl.text()
+    text = doc._recipe.status_lbl.toolTip()               # (the bar's note, said whole by the card that came back)
     assert text.startswith("Not edited: on the new ground, forest") and "exactly as it was" in text, text
+    assert tool.verdict_lbl.text() == text + " Click its coast to try again."
+    assert doc._recipe.status_lbl.text() == "Not edited: the coast card below says why."
     assert _tree(d) == before and D.recipe_rows(d) == [ROLLED, on] and D.history(d)["edit"] is None
     assert not tool.isHidden() and not tool.editing()
 
@@ -399,8 +403,228 @@ def test_an_island_step_in_the_game_comes_out_for_the_edit_and_goes_back_in(app,
     assert D.recipe_rows(d) == [{**ROLLED, "coast_edits": [[pt[0], pt[1], 40.0, 4.0]]}, FOREST]
     h = D.history(d)
     assert h["promoted"] == 2 and h["edit"] is None
-    assert "Promoted into FF9CustomMap-world again" in bar.status_lbl.text(), bar.status_lbl.text()
+    assert "Promoted into FF9CustomMap-world again" in bar.status_lbl.toolTip(), bar.status_lbl.toolTip()
+    assert "Promoted into FF9CustomMap-world again" in tool.verdict_lbl.text()       # (said whole by the card)
     assert not tool.isHidden() and not tool.editing()
+
+
+# ---------------------------------------------------------------- the review of the card (C38): each finding fenced
+BIG = {"table": "island", "center": [800.0, -672.0], "seed": 5.0, "radius": 56.0}    # r56: blocks (11-13, 9-11)
+BIG_CELLS = [(bx, by) for bx in (11, 12, 13) for by in (9, 10, 11)]
+
+
+def _on_headland():
+    """BIG with stretch 1 pushed out (+10 over 60u) and stretch 2 placed ON that headland's new coast, more than 8u
+    along from its marker (so the click started a new stretch), its point 8u off the island's bare coast."""
+    e1 = (858.7, -672.0, 60.0, 10.0)
+    row1 = {**BIG, "coast_edits": [list(e1)]}
+    r1 = CE.ring(row1)
+    (m1,) = CE.placed_points(row1)
+    i = int(np.argmin(np.hypot(r1[:, 0] - m1[0], r1[:, 1] - m1[1])))
+    q = next(r1[(i + k) % len(r1)] for k in range(1, 12) if math_dist(r1[(i + k) % len(r1)], m1) > 9.0)
+    assert CE.pick_edit(row1, *q) is None
+    e2 = (*CE.snap(CE.edit_base(row1), *q), 32.0, 3.0)
+    assert CE.coast_distance(CE.ring(BIG), *e2[:2]) > SK.EDIT_REACH      # it stands on stretch 1's land only
+    return {**BIG, "coast_edits": [list(e1), list(e2)]}, e1, e2
+
+
+def test_two_shaped_islands_each_draw_and_judge_their_own_stretch(app, tmp_path):
+    """The card's reads were memoised by stretch index and edit list alone: B's stretch 1 drew A's band (the drag's
+    hold too), and B's Remove judged A's blocks."""
+    other = {"table": "island", "center": [480.0, -160.0], "seed": 5.0}       # r24: block (7, 2) alone
+    a = {**ROLLED, "coast_edits": [[*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 40.0, 4.0]]}
+    b = {**other, "coast_edits": [[*CE.snap(CE.ring(other), *_coast_point(other, 0.25)), 40.0, 4.0]]}
+    doc, d, run, _fuse = _doc(app, tmp_path, [a, b], cells=[[(1, 2)], [(7, 2)]])
+    tool = doc.open_coast(sync=True)
+    for k, row in enumerate((a, b)):
+        (mx, mz), = CE.placed_points(row)
+        tool.place(mx, mz, 3.2)
+        assert tool._isl["k"] == k and tool._pick == 0
+        poly, ring = np.asarray(doc._view3d._ghost["poly"]), CE.ring(row)
+        assert ring[:, 0].min() - 1 <= poly[:, 0].min() and poly[:, 0].max() <= ring[:, 0].max() + 1, (k, poly)
+    for k, (row, blk) in enumerate(((a, (1, 2)), (b, (7, 2)))):
+        (mx, mz), = CE.placed_points(row)
+        tool.place(mx, mz, 3.2)
+        tool.remove_btn.click()
+        assert [tuple(x) for x in tool._preview["blocks"]] == [blk], (k, tool._preview)
+
+
+def test_the_card_says_how_its_island_edit_ended(app, monkeypatch, tmp_path):
+    """Its line after the edit closed: the write's own "Writing ..." stood on an idle card (jobs that end later, as
+    the real runner's do), and jobs that end at once said "Not written" over a write that landed. The card says the
+    bar's closing note whole and the bar keeps one line: beside the open card that note wrapped the bar to seven lines
+    at 150% and clipped the card's own words (gui_snap world:3d-coast-minted, -written)."""
+    doc, d, run, fuse = _doc(app, tmp_path / "one", [ROLLED, FOREST])
+    tool = doc.open_coast(sync=True)
+    pt = CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25))
+    tool.place(*pt, 3.2)
+    tool._timer.stop()
+    tool._check()
+    run.hold = True                                       # the island's write ends later, as a real job's does
+    tool.accept_btn.click()
+    assert tool.editing() and tool.verdict_lbl.text().startswith("Writing the coast edit into the draft")
+    run.wait()
+    assert D.history(d)["edit"] is None and D.recipe_rows(d)[0]["coast_edits"] == [[pt[0], pt[1], 40.0, 4.0]]
+    assert not tool.isHidden() and not tool.editing()
+    bar = doc._recipe
+    note = bar.status_lbl.toolTip()
+    assert note.startswith("Edited step 1: ") and "back on top" in note, note
+    assert tool.verdict_lbl.text() == note + " Click a coast to shape another stretch."
+    assert bar.status_lbl.text() == "Edited step 1: the coast card below says how."
+    run.hold = False
+    far = CE.snap(CE.edit_base(D.recipe_rows(d)[0]), *_coast_point(D.recipe_rows(d)[0], 0.7))
+    tool.place(*far, 3.2)                                 # inline jobs: the edit opens and closes inside the click
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert len(D.recipe_rows(d)[0]["coast_edits"]) == 2
+    assert tool.verdict_lbl.text().startswith("Edited step 1: "), tool.verdict_lbl.text()
+    bar.undo_btn.click()                                  # a later note is the bar's own again (never the card's)
+    assert bar.status_lbl.text().startswith("Undone: ") and not bar.status_lbl.toolTip()
+    assert tool.verdict_lbl.text().startswith("Edited step 1: ")
+    # a step put back refuses: the edit closes without the coast, the draft as it was
+    on = {"table": "forest", "center": [100.0, -150.0], "donor": "15,15"}
+    doc2, d2, run2, fuse2 = _doc(app, tmp_path / "two", [ROLLED, on], cells=[[(1, 2)], [(1, 2)]])
+    fuse2.refuse = True
+    t2 = doc2.open_coast(sync=True)
+    t2.place(*pt, 3.2)
+    t2._timer.stop()
+    t2._check()
+    t2.accept_btn.click()
+    assert "exactly as it was" in doc2._recipe.status_lbl.toolTip()
+    assert t2.verdict_lbl.text().startswith("Not edited: on the new ground") and t2.verdict_lbl.text().endswith(
+        "Click its coast to try again.")
+    # the bar never lifts the step (an in-game step's chain, declined): the card says so, and nothing comes back
+    from .test_world_forestedit import _fake_mirror
+    _fake_mirror(monkeypatch)
+    doc3, d3, run3, _fuse3 = _doc(app, tmp_path / "three", [ROLLED, FOREST])
+    D.promote(d3, game=doc3._game, log=lambda *a: None)
+    doc3._recipe.refresh()
+    doc3._recipe._ask = lambda title, text: False
+    t3 = doc3.open_coast(sync=True)
+    t3.place(*pt, 3.2)
+    t3._timer.stop()
+    t3._check()
+    t3.accept_btn.click()
+    assert t3.verdict_lbl.text().startswith("Not written: the recipe bar did not open"), t3.verdict_lbl.text()
+    assert t3._handed is None and not doc3._coast_reopen and D.history(d3)["edit"] is None
+
+
+def test_a_stretch_the_handles_cannot_say_is_refused_at_the_click(app, tmp_path):
+    """A row with a stretch 30.5u wide (a recipe written by hand): the click took it and its Check passed, and only the
+    lifted Accept refused it; a pick of that stretch showed 31 and offered an Accept the user never asked for."""
+    e1 = (*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 30.5, 4.0)
+    odd = {**ROLLED, "coast_edits": [list(e1)]}
+    words = "its coast's stretch 1 is shaped past what the card's handles can say (30.5 u wide, moved +4 u)"
+    assert CE.carried(odd) == words
+    assert "stretch 1 is shaped past" in CE.carried({**ROLLED, "coast_edits": [[*e1[:2], 40.0, 14.0]]})
+    doc, d, run, _fuse = _doc(app, tmp_path, [odd, FOREST])
+    tool = doc.open_coast(sync=True)
+    (mx, mz), = CE.placed_points(odd)
+    for x, z in ((mx, mz), CE.snap(CE.ring(odd), *_coast_point(odd, 0.7))):     # its marker, and a new stretch
+        tool.place(x, z, 3.2)
+        tool._timer.stop()
+        tool._check()
+        assert tool.minted() and tool.verdict_lbl.text() == f"Not this island: {words}."
+        assert not run.argvs and not tool.accept_btn.isEnabled()
+    tool.close_tool()
+    doc._recipe.select(0)
+    doc._recipe.edit_btn.click()                          # the bar's Edit: the same words, the draft as it was
+    assert f"Not opened in its card: {words}" in doc._recipe.status_lbl.text()
+    assert D.history(d)["edit"] is None
+
+
+def test_on_a_minted_coast_the_words_name_world_island_and_copy_waits_for_the_edit(app, tmp_path):
+    """The words named the stock morph's command, and Copy command copied a bare world-island against the un-lifted
+    draft -- not what Accept runs, refused on the island's own blocks."""
+    from PySide6.QtGui import QGuiApplication
+    from ff9mapkit.workspace import worldcoast as WC
+    shaped = {**ROLLED, "coast_edits": [[*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 40.0, 4.0]]}
+    doc, d, run, _fuse = _doc(app, tmp_path, [shaped, FOREST])
+    tool = doc.open_coast(sync=True)
+    assert "world-transplant" in tool.copy_btn.toolTip()                 # a stock coast: as before
+    tool.place(*CE.snap(CE.ring(shaped), *_coast_point(shaped, 0.7)), 3.2)
+    assert tool.minted() and not tool.copy_btn.isEnabled() and tool.copy_btn.toolTip() == WC.COPY_WAITS
+    QGuiApplication.clipboard().setText("-")
+    tool._copy_command()
+    assert QGuiApplication.clipboard().text() == "-"
+    tool.close_tool()
+    assert "world-transplant" in tool.copy_btn.toolTip()
+    doc._recipe.select(0)
+    doc._recipe.edit_btn.click()                          # lifted: the copy is the command Accept runs
+    tool = doc._coast
+    assert tool.editing() and tool.minted()
+    for tip in (tool.accept_btn.toolTip(), tool.copy_btn.toolTip()):
+        assert "world-island" in tip and "world-transplant" not in tip, tip
+    assert tool.copy_btn.isEnabled()
+    tool.copy_btn.click()
+    got = QGuiApplication.clipboard().text()
+    assert got.startswith("ff9mapkit world-island --mod-folder") and "--coast-edit=" in got \
+        and "--allow-overwrite" not in got and "--dry-run" not in got
+
+
+def test_a_stretch_on_another_s_headland_keeps_its_place_when_that_one_moves_or_goes(app, tmp_path):
+    """Stretch 2 placed on stretch 1's headland named a ring point by a point on stretch 1's land: Remove or a move of
+    stretch 1 left it off the coast ("pick it on the coast", for a Remove), or re-anchored it elsewhere. Now every
+    later stretch keeps its ring point (``coastedit.carry_later``), and the card says so in its own numbers."""
+    from ff9mapkit.world import sketch as SKm
+    row, e1, e2 = _on_headland()
+    bare = [tuple(p) for p in CE.ring(BIG)]
+    i2 = SKm.nearest_vertex([tuple(p) for p in CE.edit_base(row, 1)], *e2[:2])
+    kept = (round(bare[i2][0], 1), round(bare[i2][1], 1), *e2[2:])      # stretch 2 on its ring point, bare coast
+    doc, d, run, _fuse = _doc(app, tmp_path, [row], cells=[BIG_CELLS])
+    tool = doc.open_coast(sync=True)
+    (m1, _m2) = CE.placed_points(row)
+    tool.place(*m1, 3.2)
+    assert tool._pick == 0
+    tool.remove_btn.click()
+    tool._timer.stop()
+    tool._check()
+    text = tool.verdict_lbl.text()
+    assert run.argvs, text                                # (it was refused before any job: "pick it on the coast")
+    assert [a for a in run.argvs[-1] if a.startswith("--coast-edit=")] == [f"--coast-edit={SK.fmt_coast_edit(kept)}"]
+    assert "stretch 1 taken out" in text and "stretch 2 after it keeps its place along the coast" in text, text
+    eds, carried = CE.carry_later(row, 0, CE.edits_with(row, pick=0, remove=True))     # the kit's own call
+    assert eds == [kept] and carried == [1] and CE.coast_distance(CE.ring(BIG), *kept[:2]) < 0.1
+    assert CE.preview(row, eds, land=set(), occupied=lambda b: {})["ok"]
+    assert CE.carry_later(row, 0, CE._edits(row)) == (CE._edits(row), [])           # nothing changed: as written
+    tool.remove_btn.click()                               # (Remove off) dragged far round the coast instead
+    far = CE.snap(CE.edit_base(row, 0), *bare[(i2 + len(bare) // 2) % len(bare)])
+    tool.drop_at(*far)
+    tool._timer.stop()
+    tool._check()
+    (a1, a2) = [SK.parse_coast_edit(a.split("=", 1)[1]) for a in run.argvs[-1] if a.startswith("--coast-edit=")]
+    assert a1[:2] == far and SKm.nearest_vertex(bare, *a2[:2]) == i2 and a2[2:] == e2[2:]
+    assert "stretch 2 after it keeps its place" in tool.verdict_lbl.text()
+    # the laws' own words number the list the job ran; the card's line numbers its stretches as it shows them
+    run.answer = lambda kind, argv: {"ok": False, "dry_run": True, "refused": {
+        "gate": "coast-edit", "message": "coast edit 1 at 1.0, 2.0 makes the coast cross itself: make it shallower or "
+        "wider", "where": []}}
+    tool.place(*m1, 3.2)
+    tool.remove_btn.click()
+    tool._timer.stop()
+    tool._check()
+    assert tool.verdict_lbl.text().startswith("Refused by the coast edit's laws: stretch 2 at 1.0, 2.0 makes"), \
+        tool.verdict_lbl.text()
+
+
+def test_a_retuned_stretch_s_edit_says_its_handles_changed(app, tmp_path):
+    """The bar's line read "X is now X" for a stretch moved or retuned (the label counts stretches only)."""
+    e1 = (*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 40.0, 4.0)
+    shaped = {**ROLLED, "coast_edits": [list(e1)]}
+    doc, d, run, _fuse = _doc(app, tmp_path, [shaped, FOREST])
+    tool = doc.open_coast(sync=True)
+    (mx, mz), = CE.placed_points(shaped)
+    tool.place(mx, mz, 3.2)
+    tool.width.setValue(48.0)
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert D.recipe_rows(d)[0]["coast_edits"] == [[e1[0], e1[1], 48.0, 4.0]]
+    text = doc._recipe.status_lbl.toolTip()               # (the bar's note; the card says it whole)
+    assert text.startswith(f"Edited step 1: {RC.label(shaped)}: its handles changed, though its words read the "
+                           "same."), text
+    assert tool.verdict_lbl.text().startswith(text)
 
 
 # ---------------------------------------------------------------- a blank world: the card, for minted coast only

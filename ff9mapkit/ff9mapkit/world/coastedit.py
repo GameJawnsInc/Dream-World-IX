@@ -295,8 +295,11 @@ def ring(row, edits=None) -> np.ndarray:
 
 def carried(row):
     """None when the card can write this island step again with another edit list (its keys are the island card's
-    handles and its command says the row back exactly); else why not, in words."""
+    handles, every placed stretch is one its handles can say, and its command says the row back exactly); else why
+    not, in words. One judge for the click, the Check and the bar's Edit: a row the click took and only the lifted
+    Accept refused failed every Accept after a passing Check (review of C38's card)."""
     from . import recipe as RC
+    from . import sketch as SK
     if row.get("table") != "island":
         return "it is not an island step"
     odd = sorted({_NOT_CARRIED.get(k, "a setting the cards do not make") for k in row if k not in CARRIED})
@@ -304,6 +307,16 @@ def carried(row):
         return f"its island step has {' and '.join(odd)}, which the coast card cannot write back"
     if not (row.get("center") or row.get("sketch")):
         return "its island step names no place"
+    try:
+        eds = _edits(row)
+    except (TypeError, ValueError):
+        return "its coast's stretches are not numbers the card can read"
+    for n, e in enumerate(eds, 1):                       # (the Width handle holds whole units, Move tenths: a
+        if len(e) != 4 or not (SK.EDIT_WIDTH[0] <= e[2] <= SK.EDIT_WIDTH[1]      # stretch it cannot say would be
+                               and SK.EDIT_DEPTH[0] <= e[3] <= SK.EDIT_DEPTH[1]  # rewritten by a pick it never
+                               and e[2] == int(e[2])):                           # moved)
+            what = f" ({e[2]:g} u wide, moved {e[3]:+g} u)" if len(e) == 4 else ""
+            return f"its coast's stretch {n} is shaped past what the card's handles can say{what}"
     try:
         back = RC.row_for(island_command(row, _edits(row), "-", dry_run=False))
     except (ValueError, KeyError, TypeError):
@@ -412,6 +425,46 @@ def edits_with(row, *, pick=None, edit=None, remove: bool = False) -> list:
     if remove:
         return eds[:pick] + eds[pick + 1:]
     return eds[:pick] + [tuple(float(v) for v in edit)] + eds[pick + 1:]
+
+
+def carry_later(row, pick, eds) -> tuple:
+    """``(eds, carried)``: ``eds`` -- the row's edit list with placed edit ``pick`` moved, retuned or taken out
+    (:func:`edits_with`) -- with every edit AFTER it kept where it stands along the coast.
+
+    An edit's point names the ring point nearest it on the coast the edits before it left (the mint applies them in
+    order), so a stretch placed on the coast an earlier one pushed out stands on that one's land: change the earlier
+    one and the later point names another ring point, or none at all (too far off the new coast -- a Remove the laws
+    refused in words that made no sense for it, review of C38's card). So each later edit keeps its RING POINT, the
+    same point round the coast wherever the change leaves it, and its own width and move: its point is that ring point
+    on the coast the edits before it now leave (on the command's 0.1u grid). A later edit whose ring point did not
+    move keeps its point exactly as written. ``carried``: the indices, in the row's own list, of the later edits whose
+    point moved with the coast under it."""
+    from . import sketch as SK
+    old = _edits(row)
+    eds = [tuple(float(v) for v in e) for e in eds]
+    if pick is None or not 0 <= pick < len(old):
+        return eds, []
+    gone = len(eds) < len(old)
+    out = eds[:pick if gone else pick + 1]
+    carried = []
+    for j in range(pick + 1, len(old)):
+        e = old[j]
+        try:
+            was, now = ring(row, old[:j]), ring(row, out)
+        except ValueError:                               # the laws refuse an edit before it: the rest as written
+            return out + old[j:], carried                # (the preview says why)
+        i = SK.nearest_vertex([tuple(p) for p in was], _wrap_to(was, e[0]), e[1])
+        pts = [tuple(p) for p in now]
+        if float(np.hypot(*(now[i] - was[i]))) <= 1e-9 and SK.nearest_vertex(pts, _wrap_to(now, e[0]), e[1]) == i:
+            out.append(e)                                # (its ring point stands where it stood: as written)
+            continue
+        q = (round(float(now[i][0]), 1), round(float(now[i][1]), 1), e[2], e[3])
+        if SK.nearest_vertex(pts, q[0], q[1]) != i:      # (the grid names a neighbour: as written, the laws judge)
+            out.append(e)
+            continue
+        out.append(q)
+        carried.append(j)
+    return out, carried
 
 
 def edit_base(row, pick=None) -> np.ndarray:
