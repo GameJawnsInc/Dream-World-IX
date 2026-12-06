@@ -3005,6 +3005,10 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         "music": "[music]\nloop_start = 0\n",
         # [[npc]] model takes an exact GEO name too (build.resolve_npc_model), same defect, same spec file
         "npc": None,
+        # ONE BAD VALUE: the error notice under Position. The subject is every OTHER row -- a notice used
+        # to crush the tallest one (the dialogue row's wrap preview), so the still must show the preview
+        # box whole with its "fits" footer BELOW it, and no row with a stray gap before its hint.
+        "npc-notice": None,
         # the spine tutorials' teaching subjects (S3/S4): a filled gateway + a named-flag chest
         "gateway": ('[[gateway]]\nto = 30002\nentrance = 0\n'
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
@@ -3046,21 +3050,32 @@ def snap_form(ctx: _Ctx, state: str) -> None:
     guided = ctx.guided
     ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
     try:
-        win = _make_win(ctx)
-        assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
-        sect = state.split("-")[0]
-        if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
-            win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
-            win._select_object("GLADE", f"{sect}:0")
-            assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
-                f"form:{state}: never reached the {sect} row"
-        else:
-            win._goto_tree_section("GLADE", sect)
-        _settle(6)
-        _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints, not a thumb)
-        if state == "surface":                      # + the tree's label for a nameless row, and the badge
-            _grab(ctx, f"form-{state}-window", win)
-        _close(win)
+        with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
+            win = _make_win(ctx)
+            assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
+            sect = state.split("-")[0]
+            if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
+                win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
+                win._select_object("GLADE", f"{sect}:0")
+                assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
+                    f"form:{state}: never reached the {sect} row"
+            else:
+                win._goto_tree_section("GLADE", sect)
+            _settle(6)
+            if state == "npc-notice":
+                from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
+                _child_named(win.doc_host, QLineEdit, "Position (x, z)").setText("abc")
+                _settle(8)
+                pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
+                panel = pv.parentWidget()
+                print(f"      wrap-preview panel {panel.height()}px against a "
+                      f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
+                assert panel.height() >= panel.minimumSizeHint().height(), \
+                    "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+            _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints)
+            if state == "surface":                      # + the tree's label for a nameless row, and the badge
+                _grab(ctx, f"form-{state}-window", win)
+            _close(win)
     finally:
         ctx.guided = guided
 
@@ -3279,7 +3294,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "gateway", "chest", "cutscene",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "gateway", "chest", "cutscene",
                "cutscene-dispatch", "surface")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")

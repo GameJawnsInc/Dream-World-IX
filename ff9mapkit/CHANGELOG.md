@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — Workspace: five display faults in the field editor
+- **The Inspector no longer cuts off its text.** Selecting a row with a long title (a `[[surface]]` row, whose
+  title is a sentence) cut every line of the Inspector off at the pane's edge. The title now wraps, and nothing
+  the card says can push it wider than the pane.
+- **A mistyped value no longer squashes another field.** When any field showed an error under it, the tallest
+  other field lost height to make room: on an NPC, the dialogue preview was cut short and its "fits the
+  window" line printed over the preview. Every field now keeps its own height.
+- **The selected row in a tree has one highlight.** It drew two accent bars with a gap between them, and a
+  hovered row drew two blocks. Both are one shape now, in the project tree and the Behavior tab's unit list.
+- **"Open Save…" shows its ellipsis** in the toolbar. At the default window width the search button beside it
+  reads "Search anything" and no longer loses a letter.
+- **The Cutscene summary page** keeps its text and buttons together at the top.
+
 ### Added — Change with the story: which script sets the flag
 - A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
   story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game
