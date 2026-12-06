@@ -45,9 +45,13 @@ COPY_WAITS = ("A stretch of an island this draft made is written as an edit of t
               "takes the step and the ones after it out of the draft, world-island writes the island in its place, "
               "and the rest go back on top -- no one command to run by hand. The bar's Edit of the island's step "
               "opens this card on it, and Copy command there copies the world-island command its Accept runs.")
+#: the card's opening line on a blank world: it shapes only the coast of an island the draft made (rung C38)
+BLANK_OPEN = "On a blank world the card shapes the coast of an island this draft made: click on its coast."
 RING_H = 0.5                    # the island's coast as a low band (world units) under the stretch's ghost
 MARK_PIN_H = 5.0                # a shaped stretch's marker
 GHOST_LIFT = 0.3                # the stretch's band stands this far above the land (a pulled-in band lies on it)
+SHOW_INLAND = 4.0               # Show in game after a stretch: at least this far inside the coast as written (u)
+SHOW_STEP = 0.5                 # ...walked toward the island's centre in steps this long
 
 
 class CoastTool(CarryTool):
@@ -76,6 +80,8 @@ class CoastTool(CarryTool):
         super().__init__(pal, panel, game_fn=game_fn,
                          outline_fn=outline_fn or (lambda cell: [] if cell == "-" else
                                                    CE.windows(game_fn(), _cell_of(cell))), **kw)
+        if self.disc() != 1:                             # (the frame's opening line names the stock morph)
+            self._say(BLANK_OPEN, "")
 
     def _edit_module(self):
         from ..world import coastedit
@@ -149,35 +155,65 @@ class CoastTool(CarryTool):
         self._set_mode(False)
 
     def donor(self):
-        if self._isl is not None:
-            return "-"                                   # a minted coast reads no stock windows
+        if self._isl is not None or self.disc() != 1:
+            return "-"                                   # a minted coast, or a blank world, reads no stock windows
         return "{},{}".format(*self._cell) if self._cell is not None else "-"
 
     # -- the two modes --
     def _set_mode(self, minted):
-        """The stock morph's handles, or a minted island's stretch's (rung C38): only one set shows."""
+        """The stock morph's handles, or a minted island's stretch's (rung C38): only one set shows. A blank world
+        shows neither until a click names one of its islands, and its words are the island's (it has no stock coast:
+        review of C38's card)."""
+        blank = self.disc() != 1
         for w in (self.verb_box, self.depth_lbl, self.depth):
-            w.setVisible(not minted)
+            w.setVisible(not minted and not blank)
         for w in (self.width_lbl, self.width, self.move_lbl, self.move, self.way_lbl):
             w.setVisible(bool(minted))
         self.remove_btn.setVisible(bool(minted) and self._pick is not None)
+        words = minted or blank
         cls = type(self)
-        self.NOUN = "coast edit" if minted else cls.NOUN
-        self.PART = "island's coast" if minted else cls.PART
-        self.GATES = MINTED_GATES if minted else cls.GATES
-        self.VERB = "world-island" if minted else cls.VERB     # (the words name the command the jobs run)
+        self.NOUN = "coast edit" if words else cls.NOUN
+        self.PART = "island's coast" if words else cls.PART
+        self.GATES = MINTED_GATES if words else cls.GATES
+        self.VERB = "world-island" if words else cls.VERB      # (the words name the command the jobs run)
         if hasattr(self, "accept_btn"):                  # (built after the handles)
             if self._editing is None:
                 self.accept_btn.setToolTip(
                     "Write the island's step again with this stretch shaped (world-island --coast-edit, against the "
                     "draft), in the step's place, then put the steps after it back on top. A step whose ground the "
-                    "stretch takes refuses, and the draft goes back exactly as it was." if minted else
+                    "stretch takes refuses, and the draft goes back exactly as it was." if words else
                     f"Write this {self.NOUN} into the draft ({self.VERB} without --dry-run, against the draft "
                     "folder). The install is not touched.")
-            self.copy_btn.setToolTip(COPY_WAITS if minted and not self._isl.get("lifted") else
+                self.close_btn.setToolTip(f"Put the {self.NOUN} tool away (the draft keeps what you accepted).")
+            lifted = self._isl is not None and self._isl.get("lifted")
+            self.copy_btn.setToolTip(COPY_WAITS if words and not lifted else
                                      f"Copy the {self.VERB} command Accept runs, to run it by hand.")
             self._sync_buttons()
         self._say_way()
+
+    def world_changed(self):
+        """The World tab switched worlds: the stock click (its block, its window) and an island of the other world's
+        draft go, and the handles and words are the new world's. A blank world never reads a stock window, so a disc-1
+        click must not come back when the card opens there (review of C38's card)."""
+        self._timer.stop()
+        self._drop_check()
+        self._cell = self._window = None
+        self._edited_by = []
+        self._isl, self._pick, self._remove = None, None, False
+        self.center = self._ghost = None
+        self._memo = {}
+        self._fill_verbs()
+        self._set_mode(False)
+        super().world_changed()
+        self._say(BLANK_OPEN if self.disc() != 1 else
+                  f"Click the map where the {self.NOUN} goes. Drag its ghost to move it.", "")
+        self._say_window()
+
+    def _drop_check(self):
+        """A running Check, now moot (the click left the island, or the island left the draft), is stopped."""
+        if self._job is not None and self._job[0] == "check":
+            self._runner.kill()
+            self._job = None
 
     def _say_way(self):
         v = self.move.value()
@@ -203,6 +239,7 @@ class CoastTool(CarryTool):
         if self.disc() != 1:                             # a blank world has no stock coast (rung C38)
             self._cell = self._window = self.center = self._ghost = None
             self._timer.stop()
+            self._drop_check()                           # (a Check of the island the click left is moot)
             self.panel.set_overlays([])
             self.panel.set_ghost(None)
             self.window_lbl.setText("Click an island's coast.")
@@ -379,7 +416,7 @@ class CoastTool(CarryTool):
             return
         w = self._window
         if self._cell is None:
-            text = "Click a coast."
+            text = "Click a coast." if self.disc() == 1 else "Click an island's coast."
         elif self._edited_by:
             text = f"Block ({self._cell[0]}, {self._cell[1]}) is already edited in {', '.join(self._edited_by)}."
         elif w is None:
@@ -511,11 +548,17 @@ class CoastTool(CarryTool):
             if s.get("row") == i["row"]:
                 i["k"], i["cells"] = k2, [tuple(c) for c in s.get("cells") or []]
                 return
+        self._timer.stop()
+        self._drop_check()
         self._leave_minted()
-        self.center = self._ghost = None
+        self.center = self._ghost = self._verdict = None
         self.panel.set_overlays([])
         self.panel.set_ghost(None)
         self._say_window()
+        step = f"Island step {k + 1}" if k is not None else "The island"      # (its pass words named it: they go)
+        where = "a coast" if self.disc() == 1 else "an island's coast"
+        self._say(f"{step} is no longer in the draft (undone or taken out): click {where}.", "")
+        self._sync_buttons()
 
     def _edit_plan(self) -> tuple:
         """``(edits, carried)``: the island's edit list the handles say -- its placed edits with the new stretch, a
@@ -567,14 +610,21 @@ class CoastTool(CarryTool):
                 self._memo["land"] = IE.stock_land(game=self._game_fn())
         return self._memo["land"]
 
-    def _lifted_later(self) -> set:
-        """While the island's step is lifted (an edit open), the blocks the steps after it hold: they go back on top,
-        so a stretch must keep off them too (they are not in the draft to be seen)."""
+    def _later_lifted(self) -> list:
+        """While the island's step is lifted (an edit open), the steps after it that go back on top: the lifted steps
+        that were applied. The edit lifts the undone ones too (the redo stack), but the bar puts back only
+        ``lifted[1:applied]`` and the edit's close drops the rest (review of C38's card: an undone step refused a
+        stretch and was said to go back on top)."""
         from ..world import draft as D
         d = self.draft()
-        e = D.history(d)["edit"] if d is not None else None
+        e = (D.history(d)["edit"] if d is not None else None) or {}
+        return list((e.get("lifted") or [])[1:int(e.get("applied") or 0)])
+
+    def _lifted_later(self) -> set:
+        """While the island's step is lifted, the blocks the steps after it hold (:meth:`_later_lifted`): they go back
+        on top, so a stretch must keep off them too (they are not in the draft to be seen)."""
         out = set()
-        for s in (e or {}).get("lifted", [])[1:]:
+        for s in self._later_lifted():
             out |= {(int(c[0]) % 24, int(c[1])) for c in s.get("cells") or ()}
         return out
 
@@ -827,8 +877,8 @@ class CoastTool(CarryTool):
         return [tuple(self._cell)]
 
     def _show_point(self, v):
-        if self._isl is not None:
-            return self.center
+        if self._isl is not None:                        # (the stretch's point on the old coast: a pull or a Remove
+            return show_point(self._isl["row"], self._edits_now(), self.center)   # made it sea, review of C38)
         if self._window is None:
             return None
         (x0, z0), (x1, z1) = self.FE.span(self._window, self.verb())
@@ -844,6 +894,9 @@ class CoastTool(CarryTool):
         return "" if kind == "accept" and took == "a few seconds" else took
 
     def _accepted(self, v):
+        if self._handed is not None and self._isl is not None and self._isl.get("lifted"):
+            self._handed["row"] = self.row()             # the row THIS Accept wrote: a refused one may come first,
+            #                                              and the handles retuned since (review of C38's card)
         super()._accepted(v)                             # (a minted island's stretch is always an edit: the card
         self._window = None                              # closes, and the bar puts the later steps back)
         self._edited_by = self._edited(self._cell) if self._cell is not None else []
@@ -931,10 +984,7 @@ class CoastTool(CarryTool):
 
     def _later_steps(self) -> int:
         if self._isl.get("lifted"):
-            from ..world import draft as D
-            d = self.draft()
-            e = D.history(d)["edit"] if d is not None else None
-            return max(0, len((e or {}).get("lifted") or []) - 1)
+            return len(self._later_lifted())
         return max(0, len(self._applied_steps()) - 1 - int(self._isl["k"]))
 
     def _preview_text(self, pv):
@@ -949,6 +999,31 @@ class CoastTool(CarryTool):
         if pv["why"] == "no lawful coast window here":
             return ("Not a coast window: click near a real island's cliff base or beach waterline.", "warn")
         return f"Not here: {pv['why']}.", "warn"
+
+
+def show_point(row, edits, at):
+    """Where Show in game puts the party after a minted island is written with ``edits``: LAND on the island as
+    written. The stretch's point ``at`` (on the coast as it was) is taken to the nearest point of the new coast, then
+    walked toward the island's centre until it stands at least ``SHOW_INLAND`` inside that coast; failing that (a
+    small or thin island), the centre itself, which the mint keeps on land (``sketch.CENTRE_CLEAR``). A pulled-in
+    stretch's old point is sea, and so is a removed headland's (review of C38's card)."""
+    import numpy as np
+    from ..world import coastedit as CE
+    from ..world import sketch as SK
+    ring = CE.ring(row, edits)
+    kw = CE.island_kw(row)
+    c = kw["center"] if kw["center"] is not None else SK.centre([tuple(p) for p in CE.ring(row, [])])
+    cx, cz = float(c[0]), float(c[1])
+    if at is None:
+        return (round(cx, 2), round(cz, 2))
+    i = SK.nearest_vertex([tuple(p) for p in ring], CE._wrap_to(ring, at[0]), float(at[1]))
+    px, pz = float(ring[i][0]), float(ring[i][1])
+    n = max(1, int(np.ceil(np.hypot(cx - px, cz - pz) / SHOW_STEP)))
+    for s in range(1, n):
+        x, z = px + (cx - px) * s / n, pz + (cz - pz) * s / n
+        if CE._inside(ring, x, z) and CE.coast_distance(ring, x, z) >= SHOW_INLAND:
+            return (round(x, 2), round(z, 2))
+    return (round(cx, 2), round(cz, 2))
 
 
 def _cell_of(spec):
