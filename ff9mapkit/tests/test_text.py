@@ -312,20 +312,20 @@ def test_the_verbatim_appended_text_ladder_end_to_end(tmp_path):
     assert la == {0: 1001}
     assert npc == {0: 1002, 1: 1003}
     assert ev == {0: 1004}
-    assert ch == {0: 1005}
-    assert cho == {0: {"prompt": 1006, "replies": {1: 1007}}}
-    assert pr == {0: 1008}
-    assert cs == [1009, 1010]
+    assert ch == {0: 1005, build.CHEST_FULL_KEY: 1006}     # an item chest brings the shared "Cannot carry" box
+    assert cho == {0: {"prompt": 1007, "replies": {1: 1008}}}
+    assert pr == {0: 1009}
+    assert cs == [1010, 1011]
     # the lockstep law, per rung: what a block COUNTS is exactly what it HANDS OUT
     assert build._on_entry_message_count(proj) == len(oe) == 1
     assert build._logic_add_message_count(proj) == len(la) == 1
     assert build._verbatim_npc_message_count(proj) == len(npc) == 2
     assert build._verbatim_event_message_count(proj) == len(ev) == 1
-    assert build._verbatim_chest_message_count(proj) == len(ch) == 1
+    assert build._verbatim_chest_message_count(proj) == len(ch) == 2
     assert build._verbatim_choice_message_count(proj) == sum(1 + len(c["replies"]) for c in cho.values()) == 2
     assert build._verbatim_prop_message_count(proj) == len(pr) == 1
     # the rungs never overlap, and together they are one contiguous window
     ids = (list(oe.values()) + list(la.values()) + list(npc.values()) + list(ev.values()) + list(ch.values())
            + [c["prompt"] for c in cho.values()] + [r for c in cho.values() for r in c["replies"].values()]
            + list(pr.values()) + cs)
-    assert sorted(ids) == list(range(1000, 1011)) and len(set(ids)) == len(ids)
+    assert sorted(ids) == list(range(1000, 1012)) and len(set(ids)) == len(ids)

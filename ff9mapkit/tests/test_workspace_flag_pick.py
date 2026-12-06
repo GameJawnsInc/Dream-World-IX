@@ -164,7 +164,9 @@ def test_a_new_chest_comes_with_its_flag(loose, app):
     assert _input(loose, "Opened-flag").text() == "8714", "the form it lands in shows the number"
     second = _add(loose, app, "T", "chest")
     assert second["flag"] == 8715, "two chests never share one"
-    assert loose._node_problems("chest", second, "T") == []
+    # its flag is clean; the one thing its card says is true -- both new chests sit at [0, 0] until placed
+    got = loose._node_problems("chest", second, "T")
+    assert all("too close to chest #0" in p for p in got), got
 
 
 def test_the_added_chest_is_saved_with_its_flag_and_the_build_takes_it(loose, app, tmp_path):

@@ -226,7 +226,8 @@ CHEST_SPEC = [
           "or place it in Blender", group="The chest"),
     Field("model", "Chest model", STR, "leave blank for the default wooden chest. Advanced: F0 / F1 (two chest "
           "looks), or a raw model id (e.g. 75 / 91 / 701 / 702)"),
-    Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" (set item OR gil)',
+    Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" -- 1 to 99 (set item '
+          'OR gil). When the bag is too full to take it all, the chest says so and shuts again, still unopened',
           catalog="item", group="What is inside"),
     Field("gil", "Reward gil", OPTINT, "give gil instead of an item (set item OR gil)"),
     Field("flag", "Opened-flag", FLAGREF, "the save bit that marks it looted, so it stays open across saves -- filled in when the chest is added. Put a [[flag]] name here instead to read it from another row; one bit per chest.", catalog="flag"),

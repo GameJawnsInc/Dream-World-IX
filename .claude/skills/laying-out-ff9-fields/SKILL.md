@@ -58,7 +58,7 @@ The screen mapping above holds **only at yaw 0**. Real fields ship yaws up to +/
 | Thing | Value | Consequence |
 |---|---|---|
 | Player controller radius | **80u** (`cam.COLLISION_RADIUS_W` = `routes.WALL_CLEARANCE_W` = `floorplan.R_WALK`) | The player CENTRE can never get within 80u of a walkmesh edge; extend the mesh 80u past painted floor edges the player should reach. ⚠ Was 48 until measured in-game 2026-07-30 — one literal still lags, see the split note below. |
-| Object<->object collision | **96u each** (`cam.OBJECT_COLLISION_W`) | Two characters **jam at < ~192u centre distance**. Anything under that = actors shoving each other. |
+| Object<->object collision | **each model's own** (`SetObjectLogicalSize` collRad x4): the player **96u** (`cam.OBJECT_COLLISION_W`); Vivi, the moogles, most NPCs and props **56u**; a bigger rig 80u; a chest **160u** -- read off a built script | Two rows jam when closer than their reaches added: two vivis **< 112u**, an NPC and the player **< 152u**, the player and a chest < 256u. `ff9mapkit lint` and the Workspace's Check name every jammed pair (`ff9mapkit/crowding.py`). The old "two characters jam under 192" is the PLAYER's reach twice -- a kit NPC is no longer a player clone. The probe still measures every pair at 192 (stricter). |
 | Standing-NPC spacing | **>= 300u** | What real fields use; 192-300u is walkable but reads cramped. Conversation partners: ~250-400u. |
 | Human height / width | **560u / ~100u** | Moogle 440, chest 300, tent 680, ladder 700 (`paint.HEIGHT_BY_NAME`). |
 | Canonical room | **~2400-2800 x 1600-2200u** | Scaffold camera: pitch 48, distance 4500, fov 42.2, canvas 384x448. A room is ~25 character-widths across -- 5 NPCs is roomy, not crowded. |

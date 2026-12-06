@@ -36,6 +36,7 @@ from .content import conductor as _conductor
 from .content import encounter as _enc
 from .content import entrylock as _entrylock
 from .content import event as _event
+from .content.chest import ITEM_CAP as _CHEST_ITEM_CAP   # the bag holds 99 of an item (FF9Item_Add)
 from .content import gateway as _gw
 from .content import jump as _jump
 from .content import ladder as _ladder
@@ -74,6 +75,7 @@ from . import animations as _animations
 from . import deploystack as _deploystack     # the REAL-mesID table (vanilla_fields_on); imports no build code
 from . import archetypes as _archetypes
 from . import blockmodel as _blockmodel          # THE model/anims precedence, shared with the GUI
+from . import crowding as _crowding              # rows standing too close; the Inspector reads the same
 from . import prop_archetypes as _prop_archetypes
 from ._held_poses import HELD_POSES                  # (carrier_model, prop_model) -> (bone, held_pose)
 from . import catalog as _catalog
@@ -1649,6 +1651,15 @@ def validate(project: FieldProject) -> list[str]:
                     _items.resolve(ev[k][0])
                 except (ValueError, IndexError, TypeError) as e:
                     problems.append(f"[[event]] {k}: {e}")
+        if "give_item" in ev:
+            try:
+                _n = _event_item_count(ev)
+            except (TypeError, ValueError):
+                problems.append("[[event]] give_item's count must be a whole number")
+            else:
+                if not 1 <= _n <= _CHEST_ITEM_CAP:
+                    problems.append(f"[[event]] give_item gives {_n} -- give 1 to {_CHEST_ITEM_CAP}: the bag holds "
+                                    f"{_CHEST_ITEM_CAP} of an item and drops the rest")
         if "give_folklore" in ev:
             from .content import folklore as _folklore
             try:
@@ -1698,6 +1709,14 @@ def validate(project: FieldProject) -> list[str]:
                 _items.resolve(ch["item"][0] if isinstance(ch["item"], list) else ch["item"])
             except (ValueError, IndexError, TypeError) as e:
                 problems.append(f"[[chest]] #{k} item: {e}")
+            try:
+                _n = _chest_item_count(ch)
+            except (TypeError, ValueError):
+                problems.append(f"[[chest]] #{k} count must be a whole number")
+            else:
+                if not 1 <= _n <= _CHEST_ITEM_CAP:
+                    problems.append(f"[[chest]] #{k} holds {_n} -- a chest holds 1 to {_CHEST_ITEM_CAP}: the bag "
+                                    f"holds {_CHEST_ITEM_CAP} of an item, so it could never be opened")
         if "gil" in ch:
             try:
                 _gil = int(ch["gil"])
@@ -3558,6 +3577,7 @@ def lint_logic(project: FieldProject) -> list[str]:
       * synthesize-path content authored on a VERBATIM fork (silently dropped -- the donor's real .eb runs);
       * a `requires_flag` (appears/fires when SET) that NO event ever sets -> dead content;
       * an explicit flag index that collides with an auto-allocated `once`-event flag (base 200+);
+      * two solid rows standing closer than their collision reaches allow (:mod:`ff9mapkit.crowding`);
       * duplicate entity names (the scene<->field merge key would be ambiguous)."""
     raw = project.raw
     out = []
@@ -3603,6 +3623,9 @@ def lint_logic(project: FieldProject) -> list[str]:
                        f"Set preset = \"<character>\" or model = <id> for a different character. (Often a "
                        f"spatial marker placed in Blender whose [[npc]] logic was never authored.)")
     out += _lint_rotating_cast(raw.get("npc", []) or [])
+    # two solid rows whose collision reaches overlap jam -- each reach read off the size the built script
+    # gives that row (crowding.py, the one owner; the Workspace's Inspector draws the same pairs)
+    out += [_crowding.lint_words(c) for c in _crowding.crowded(raw)]
     enc = raw.get("encounter")                     # a model-bucket [encounter] scene crashes in-game (the picker
     # `scene` is the key that ARMS the block: _encounter_armed tests it alone, so a block
     # carrying only the tuning keys injects nothing. `scenes` counts as a tuning key here -- a pool with no
@@ -7762,6 +7785,33 @@ def _chest_received_box(ch: dict) -> tuple[str, tuple, str]:
     return "[WDTH=0,69,14,0,-1][IMME]\n Received [ITEM=0]! \n", (69, 3), "DEFT"
 
 
+CHEST_FULL_KEY = "full"     # chest_txids[CHEST_FULL_KEY] = the field's one "Cannot carry" line (item chests share it)
+
+
+def _chest_full_box() -> tuple[str, tuple, str]:
+    """The box an item ``[[chest]]`` shows when the bag cannot take what it holds, as ``(text, strt, tail)``
+    -- stock's own line (Dali/Storage 407 txid 55, the same ``[ITEM=0]`` bound by the chest's
+    ``SetTextVariable(0, item)``). ONE line per field serves every item chest, as in stock."""
+    return "[WDTH=0,139,14,0,-1][IMME]\n Cannot carry another [ITEM=0]. \n", (139, 3), "DEFT"
+
+
+def _has_item_chest(project: FieldProject) -> bool:
+    """Whether any ``[[chest]]`` holds an item -- the only kind that needs the "Cannot carry" line."""
+    return any("item" in ch for ch in (project.raw.get("chest", []) or []))
+
+
+def _chest_item_count(ch: dict) -> int:
+    """How many of its item a ``[[chest]]`` gives: ``item = [name, n]`` or ``item = name`` + ``count``."""
+    it = ch.get("item")
+    return int(it[1]) if isinstance(it, list) and len(it) > 1 else int(ch.get("count", 1))
+
+
+def _event_item_count(ev: dict) -> int:
+    """How many of its item an ``[[event]]`` gives (``give_item = [name, n]``; 1 when absent)."""
+    gi = ev.get("give_item")
+    return int(gi[1]) if isinstance(gi, list) and len(gi) > 1 else 1
+
+
 def _event_received_box(ev: dict) -> tuple[str, tuple, str]:
     """A ``received`` ``[[event]]``'s item-get window: the chest's own canonical box (ONE owner —
     :func:`_chest_received_box`), narrowed to the ITEM form (an event's separate ``gil`` key must
@@ -7775,8 +7825,9 @@ def _verbatim_chest_messages(project: FieldProject, langs) -> tuple[dict, dict]:
     """For a verbatim fork's ``[[chest]]`` blocks: every chest shows a window-7 "Received X" box, so each
     gets a txid ABOVE the donor `.mes` + the on_entry/logic_add/npc/event blocks (all disjoint), plus the
     per-language `.mes` lines to append. The box (text + auto-centering ``[STRT]`` geometry + ``DEFT`` tail)
-    comes from :func:`_chest_received_box` (the same centered box the synth path uses). Returns
-    ``(txid_by_chest_index, suffix_by_lang)``."""
+    comes from :func:`_chest_received_box` (the same centered box the synth path uses). A field with an
+    item chest appends ONE more line after them, the shared "Cannot carry" box (:func:`_chest_full_box`),
+    handed out as ``txid_by_chest_index[CHEST_FULL_KEY]``. Returns ``(txid_by_chest_index, suffix_by_lang)``."""
     chests = project.raw.get("chest", []) or []
     if not chests:
         return {}, {}
@@ -7790,13 +7841,20 @@ def _verbatim_chest_messages(project: FieldProject, langs) -> tuple[dict, dict]:
         tails.append(ch.get("tail") or tail)
         strts.append(strt)
         txid_by_idx[k] = base + k
+    if _has_item_chest(project):
+        text, strt, tail = _chest_full_box()
+        txid_by_idx[CHEST_FULL_KEY] = base + len(lines)
+        lines.append(text)
+        tails.append(tail)
+        strts.append(strt)
     suffix, _ = _text.build_mes(lines, start_txid=base, tails=tails, strts=strts)
     return txid_by_idx, {lang: suffix for lang in langs}
 
 
 def _verbatim_chest_message_count(project: FieldProject) -> int:
-    """How many ``[[chest]]`` Received-X lines the verbatim channel appends (so the NPC-choice block sits above)."""
-    return len(project.raw.get("chest", []) or [])
+    """How many ``[[chest]]`` lines the verbatim channel appends (so the NPC-choice block sits above): one
+    Received-X box per chest, and the one shared "Cannot carry" box when any chest holds an item."""
+    return len(project.raw.get("chest", []) or []) + (1 if _has_item_chest(project) else 0)
 
 
 def _verbatim_npc_choices(project: FieldProject) -> list:
@@ -7983,16 +8041,18 @@ def _inject_chests(project: FieldProject, eb: bytes, chest_txids: dict, *,
                              f"bit -- a named [[flag]] or a safe-band index).")    # belt-and-suspenders here
         flag_idx = int(flag)
         txid = chest_txids.get(k, _text.DEFAULT_BASE_TXID)
+        # an item chest checks the bag before it gives (stock's full-bag arm); a gil chest needs no check
+        full_txid = chest_txids.get(CHEST_FULL_KEY, _text.DEFAULT_BASE_TXID) if has_item else None
         pos = ch["pos"]
         kw = ({"item": ch["item"][0] if isinstance(ch["item"], list) else ch["item"],
-               "count": int(ch["item"][1]) if isinstance(ch["item"], list) and len(ch["item"]) > 1
-               else int(ch.get("count", 1))} if has_item else {"gil": int(ch["gil"])})
+               "count": _chest_item_count(ch)} if has_item else {"gil": int(ch["gil"])})
         gf, gs = _gate_of(ch)                          # an OPTIONAL appearance gate (requires_flag[_clear])
         eb = _chest.inject_chest(eb, int(pos[0]), int(pos[1]), flag_idx=flag_idx, received_text_id=txid,
                                  model=ch.get("model") or "F0", face=int(ch.get("face", 0)),
                                  gate=(gf, gs) if gf is not None else None,
                                  reserve_party_band=reserve_party_band,
-                                 shadow=(ch.get("shadow", True) if shadows or mcf else None), mcf=mcf, **kw)
+                                 shadow=(ch.get("shadow", True) if shadows or mcf else None), mcf=mcf,
+                                 full_text_id=full_txid, **kw)
     return eb
 
 
@@ -8064,7 +8124,7 @@ def _inject_verbatim_events(project: FieldProject, eb: bytes, event_txids: dict,
         _act = (ev.get("trigger") or "walk") == "action"
         specs.append({"zone": [tuple(p) for p in ev["zone"][:4]], "body": b"".join(parts),
                       "once_flag": once_flag, "requires_flag": gf, "requires_set": gs,
-                      "space_item": space_item,
+                      "space_item": space_item, "space_count": _event_item_count(ev),
                       "action": _act,
                       # stock's law: a press body ALWAYS locks (1,108/1,108 talk handlers); a tread
                       # body's default stays free (the kit's proven toast idiom = stock's passive
@@ -9090,6 +9150,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             specs.append({"zone": [tuple(p) for p in ev["zone"][:4]],
                           "body": b"".join(parts), "once_flag": once_flag,
                           "requires_flag": gf, "requires_set": gs, "space_item": space_item,
+                          "space_count": _event_item_count(ev),
                           "action": _act,
                           # stock's law: a press body ALWAYS locks (1,108/1,108 talk handlers); a
                           # tread body's default stays free (the toast idiom = stock's passive
@@ -10831,7 +10892,8 @@ def collect_text(project: FieldProject):
     (so a field with no events/cutscene/choices/on_entry/ate/chests/coop is byte-identical to the old layout).
     ``cutscene_txids`` is a list (one per 'say' step); ``choice_txids[c]`` = ``{"prompt": id, "replies":
     {opt_index: id}}``; ``on_entry_txids[k]`` = the txid of hook ``k``'s message (only for hooks that have
-    one); ``chest_txids[k]`` = the txid of chest ``k``'s Received box. A dialogue-less default-talk
+    one); ``chest_txids[k]`` = the txid of chest ``k``'s Received box, and ``chest_txids[CHEST_FULL_KEY]``
+    the field's one "Cannot carry" box when any chest holds an item. A dialogue-less default-talk
     ``[[npc]]`` (:func:`_npc_needs_default_talk`) allocates its OWN silent line, added LAST -- its talk
     never points at the bare allocation base (which rendered whichever entry allocated txid 500 first).
 
@@ -10933,6 +10995,9 @@ def collect_text(project: FieldProject):
     for k, ch in enumerate(project.raw.get("chest", [])):
         text, strt, tail = _chest_received_box(ch)
         ch_pos[k] = _add_raw(text, ch.get("tail") or tail, strt=strt)
+    if _has_item_chest(project):                # one "Cannot carry another X." box for every item chest
+        text, strt, tail = _chest_full_box()
+        ch_pos[CHEST_FULL_KEY] = _add_raw(text, tail, strt=strt)
     # forced-ATE gateway titles: the winATE-captioned, CENTERED "title window" a `[[gateway]] ate = true` shows
     # as it warps. Geometry verified vs real grey ATEs 956/2211: `[STRT=W,1][IMME][CENT=W]title` -- the engine
     # auto-centers a system window from its [STRT] width (like the chest box) + [CENT] centers the text + [IMME]

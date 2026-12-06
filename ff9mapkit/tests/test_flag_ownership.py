@@ -231,7 +231,7 @@ def test_a_chest_with_no_flag_is_told_a_free_one(tmp_path):
 
 
 # =========================================================================== build.lint_logic
-NPC_ON = '[[npc]]\nname = "Guard"\npos = [40, 40]\npreset = "vivi"\ndialogue = "Nice."\nrequires_flag = {}\n\n'
+NPC_ON = '[[npc]]\nname = "Guard"\npos = [600, 40]\npreset = "vivi"\ndialogue = "Nice."\nrequires_flag = {}\n\n'
 
 
 def test_a_chest_sets_its_flag_so_the_documented_pair_is_clean(tmp_path):
@@ -244,9 +244,9 @@ def test_a_chest_sets_its_flag_so_the_documented_pair_is_clean(tmp_path):
 
 
 def test_two_chests_on_one_flag_are_named(tmp_path):
-    got = flag_warnings(tmp_path, chest(8720) + chest(8720, "[50, 60]"))
+    got = flag_warnings(tmp_path, chest(8720) + chest(8720, "[700, 60]"))      # apart: a crowded pair is its own lint
     assert len(got) == 1 and "[[chest]] #0 and [[chest]] #1 share opened-flag 8720" in got[0], got
-    assert flag_warnings(tmp_path, chest(8720) + chest(8721, "[50, 60]"), tag="apart") == []
+    assert flag_warnings(tmp_path, chest(8720) + chest(8721, "[700, 60]"), tag="apart") == []
 
 
 def test_a_chest_sharing_another_rows_once_flag_is_named(tmp_path):

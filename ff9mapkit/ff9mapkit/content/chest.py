@@ -60,6 +60,10 @@ LID_SFX = (637, 638)         # the two lid-creak sound ids the real chest plays
 ITEM_JINGLE = 108            # the item-get jingle the real chest plays when the Received box appears
 SFX_BANK = 53248             # 0xD000 -- the sound bank the chest SFX live in
 SFX_PARAMS = (0, 128, 125)   # the pan/volume params (byte-faithful to fields 200/407)
+ITEM_CAP = 99                # the most of one item the bag holds: FF9Item_Add clamps there (ff9item.2.cs), so
+                             # anything given past it is lost -- the reason stock checks before it gives
+T_ANIM_DURATION = 0x6A       # GetAnimDuration: unary expression token -- pops an animation id, pushes its
+                             # frame count (real-field verified: the Dali/Storage 407 chest's full-bag arm)
 
 # The 4 FF9 treasure-chest models (GEO_ACC_F0..F3_TBX) and their per-model animation ids -- decoded byte-for-byte
 # from real fields (the Init's [neutral, open, closed] SetStandAnimation order + the tag-2 lid RunAnimation) and
@@ -108,6 +112,22 @@ def chest_lid_sfx() -> bytes:
     return out
 
 
+def lid_close(lid_anim: int = OPEN_ANIM) -> bytes:
+    """Play the lid clip BACKWARDS, so a chest the player could not loot shuts again -- stock's full-bag
+    arm, byte-for-byte (Dali/Storage 407): ``SetAnimationInOut(GetAnimDuration(lid) - 1, 0)`` runs the
+    clip from its last frame to its first, then ``SetAnimationFlags(0, 0)`` + ``RunAnimation(lid)`` +
+    ``WaitAnimation()``, and ``SetAnimationInOut(0, 255)`` puts the window back. The stand pose is never
+    switched to OPEN on that arm, so the chest rests closed afterwards."""
+    last_frame = (bytes([_region.T_CONST]) + _region._i16(lid_anim) + bytes([T_ANIM_DURATION, _region.T_CONST])
+                  + _region._i16(1) + bytes([_region.T_MINUS, _region.T_END]))
+    return b"".join([
+        opcodes.encode(0x3D, last_frame, 0, arg_flags=0b01),     # SetAnimationInOut(last frame, 0): backwards
+        opcodes.set_animation_flags(0, 0),
+        opcodes.run_animation(lid_anim), opcodes.wait_animation(),
+        opcodes.set_animation_in_out(0, 255),                     # the clip's window back to normal
+    ])
+
+
 def build_chest_init(*, x: int, z: int, flag_idx: int, model: int = CHEST_MODEL, animset: int | None = None,
                      face: int = 0, neutral_pose: int = NEUTRAL_POSE, open_pose: int = OPEN_POSE,
                      closed_pose: int = CLOSED_POSE, shadow: bytes = b"") -> bytes:
@@ -141,14 +161,28 @@ def build_chest_init(*, x: int, z: int, flag_idx: int, model: int = CHEST_MODEL,
 
 
 def build_chest_open(flag_idx: int, *, give: bytes, received_text_id: int, payload_value: int,
-                     open_anim: int = OPEN_ANIM, open_pose: int = OPEN_POSE) -> bytes:
+                     open_anim: int = OPEN_ANIM, open_pose: int = OPEN_POSE, space_item: int | None = None,
+                     count: int = 1, full_text_id: int | None = None) -> bytes:
     """The chest press handler (tag 3): no-op if already opened, else animate the lid open, give the
     payload, show the Received box, latch the opened flag, and set the disable-talk flag (so it shows no
-    more "!" and ignores presses for the rest of the visit -- the Init handles it on the next load)."""
-    return b"".join([
+    more "!" and ignores presses for the rest of the visit -- the Init handles it on the next load).
+
+    ``space_item`` (an item chest -- the build always passes it) checks the bag first, as stock does
+    (Dali/Storage 407): with room for all ``count`` the chest gives as above; without, it shows
+    ``full_text_id`` ("Cannot carry another X."), shuts its lid again (:func:`lid_close`) and stays
+    unopened, so the player can come back once there is room. Without the check the item was lost: the
+    chest latched open and AddItem clamped at 99. ``None`` (a gil chest: AddGil clamps at 9,999,999 on
+    its own) keeps the handler byte-identical to before."""
+    if space_item is not None and full_text_id is None:
+        raise ValueError("a chest that checks the bag needs full_text_id (its 'Cannot carry' box)")
+    if space_item is not None and not 1 <= int(count) <= ITEM_CAP:
+        raise ValueError(f"a chest gives 1..{ITEM_CAP} of an item, not {count}: the bag holds {ITEM_CAP}")
+    head = b"".join([
         _region.flag_gate(CHEST_FLAG_CLASS, flag_idx, require_set=False),    # already opened -> return
         chest_lid_sfx(),                                                     # the lid-creak SFX (637/638)
         opcodes.run_animation(open_anim), opcodes.wait_animation(),          # lid opens (on the chest's own model)
+    ])
+    looted = b"".join([
         opcodes.set_stand_animation(open_pose),                             # hold the open pose for this visit
         opcodes.encode(RUN_SOUND_CODE3, SFX_BANK, ITEM_JINGLE, *SFX_PARAMS),  # the item-get jingle (with the box)
         give,                                                               # AddItem / AddGil
@@ -156,14 +190,22 @@ def build_chest_open(flag_idx: int, *, give: bytes, received_text_id: int, paylo
         opcodes.window_sync(7, 0, received_text_id),                        # window TYPE 7 = the "Received X" box
         _region.set_var(CHEST_FLAG_CLASS, flag_idx, 1),                     # latch the opened flag (save-backed)
         opcodes.encode(SET_OBJECT_FLAGS, CHEST_FLAGS_OPEN),                 # disable talk -> no "!" the rest of the visit
-        opcodes.RETURN,
     ])
+    if space_item is None:
+        return head + looted + opcodes.RETURN
+    full = b"".join([
+        opcodes.set_text_variable(0, int(space_item)),                      # bind the item for the box
+        opcodes.window_sync(7, 0, full_text_id),                            # "Cannot carry another X."
+        lid_close(open_anim),                                               # shut again; the flag stays clear
+    ])
+    room = _region.cond_item_count_lt(int(space_item), ITEM_CAP + 1 - int(count))   # held + count <= 99
+    return head + _region.if_else(room, looted, full) + opcodes.RETURN
 
 
 def inject_chest(data, x, z, *, flag_idx: int, item=None, gil=None, count: int = 1,
                  received_text_id: int = 62, model="F0", face: int = 0, gate=None,
                  reserve_party_band: bool = False, spawn_wait_n: int = 2, spawn_wait_occurrence: int = 0,
-                 shadow=None, mcf: bool = False):
+                 shadow=None, mcf: bool = False, full_text_id: int | None = None):
     """Inject an openable, savable treasure chest at world (x, z) -- ONE object (tag 0 Init + tag 3 open).
     Exactly one of ``item`` (id/name + ``count``) or ``gil`` (amount). ``flag_idx`` (a GLOB_BOOL save index)
     is the opened bit -- it drives the Init open/closed pose+flags and the open handler's once-guard + latch.
@@ -175,13 +217,17 @@ def inject_chest(data, x, z, *, flag_idx: int, item=None, gil=None, count: int =
     ``None`` (the default) emits nothing, so every caller that does not pass it -- the verbatim-fork lane, a
     field shipping MapConfigData -- builds byte-identically. With ``mcf`` (the field ships MapConfigData) the
     only op is stock's ``DisableShadow`` for a ``shadow`` of False (:func:`ff9mapkit.content.shadow.mcf_ops`).
+    ``full_text_id`` (the build always passes it) makes an ITEM chest check the bag before it gives -- the
+    txid of its "Cannot carry another X." box (:func:`build_chest_open`); ``None`` builds the old handler.
     Returns new ``.eb`` bytes."""
     if (item is None) == (gil is None):
         raise ValueError("inject_chest needs exactly one of item= or gil=")
     model_id, neutral_pose, open_pose, closed_pose, lid_anim = resolve_chest_variant(model)
+    space_item = None
     if item is not None:
         item_id = _items.resolve(item)
         give, payload = _event.give_item(item_id, count), item_id
+        space_item = item_id if full_text_id is not None else None
     else:
         give, payload = _event.give_gil(int(gil)), int(gil)
     shadow_ops = b""
@@ -192,7 +238,8 @@ def inject_chest(data, x, z, *, flag_idx: int, item=None, gil=None, count: int =
                             neutral_pose=neutral_pose, open_pose=open_pose, closed_pose=closed_pose,
                             shadow=shadow_ops)
     openb = build_chest_open(flag_idx, give=give, received_text_id=received_text_id, payload_value=payload,
-                             open_anim=lid_anim, open_pose=open_pose)
+                             open_anim=lid_anim, open_pose=open_pose, space_item=space_item, count=count,
+                             full_text_id=full_text_id)
     if len(openb) < 9:                              # IsActuallyTalkable polls tag3[ip+7/8]; keep it >= 9 bytes
         openb += b"\x00" * (9 - len(openb))
     table_len = 2 * 4
