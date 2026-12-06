@@ -792,11 +792,13 @@ class CutsceneDoc(QWidget):
     _stage_done = Signal(object)                   # (gen, StagingResult, verdict_rows, wmesh|None)
 
     def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None,
-                 pick_anim=None, open_toml=None, pick=None):
+                 pick_anim=None, open_toml=None, pick=None, flag_fn=None):
         super().__init__()
         self.pal = pal
         self._scale = scale
         self.on_edit = on_edit                     # (member, label) -> the shell's checkpoint hook
+        self.flag_fn = flag_fn                     # (member, raw, "cutscene", skip) -> a once-flag to
+        #                                            write into a NEW scene, or None (the build numbers it)
         self.flag_names_fn = flag_names_fn         # the campaign's [[flag]] table for the mesh load
         self.pick_anim = pick_anim                 # (member, actor, cast, current) -> anim | None
         self.open_toml = open_toml                 # (member) -> open the file in the OS editor
@@ -1404,11 +1406,20 @@ class CutsceneDoc(QWidget):
         self._reveal_editor()
         return True
 
+    def _new_flag(self, skip=None):
+        """The once-flag to WRITE INTO a new scene (the shell's pick), or None to leave it to the build.
+        A scene numbered by its place in the list changes number when an earlier scene is added or
+        deleted, and a saved game then remembers the wrong scene as played; a stored number stays.
+        ``skip``: the new scene's own ``("cutscene", index)`` when it is already in the list."""
+        if not (self.flag_fn and self._member and self._raw is not None):
+            return None
+        return self.flag_fn(self._member, self._raw, "cutscene", skip)
+
     def _add_scene(self):
         if self._raw is None or self._editor_refuses():
             return
         self._close_editor()                       # the selection moves to the new scene
-        label = cutscenescan.add_scene(self._raw)
+        label = cutscenescan.add_scene(self._raw, flag=self._new_flag())
         self._scene = len(cutscenescan.scene_rows(self._raw)) - 1
         self._selected_step = None
         self._after_edit(label)
@@ -1417,7 +1428,8 @@ class CutsceneDoc(QWidget):
         if self._raw is None or self._editor_refuses():
             return
         self._close_editor()                       # the selection moves to the copy
-        label = cutscenescan.duplicate_scene(self._raw, self._scene)
+        label = cutscenescan.duplicate_scene(
+            self._raw, self._scene, flag_fn=lambda j: self._new_flag(("cutscene", j)))
         self._scene += 1
         self._after_edit(label)
 

@@ -126,12 +126,17 @@ def place_gateway(data: dict, quad, to, entrance=0, taken=()) -> str:
     return f"draw gateway {nm} -> {int(to)}"
 
 
-def place_event(data: dict, quad, taken=()) -> str:
+def place_event(data: dict, quad, taken=(), flag=None) -> str:
     """Append a walk-in ``[[event]]`` zone from a drawn quad (message placeholder — the
-    Editor form owns the words). ``taken``: the scene.toml's names."""
+    Editor form owns the words). ``taken``: the scene.toml's names. ``flag``: the once-flag to
+    write into the row (the shell's pick -- a stored number does not move when another zone is
+    drawn or deleted); None leaves it to the build."""
     lst = data.setdefault("event", [])
     nm = _fresh_name("zone", lst, taken)
-    lst.append({"name": nm, "message": "...", "zone": _zone_ints(quad)})
+    row = {"name": nm, "message": "...", "zone": _zone_ints(quad)}
+    if flag is not None:
+        row["flag"] = int(flag)
+    lst.append(row)
     return f"draw event {nm}"
 
 
@@ -587,11 +592,12 @@ class PlaceDoc(QWidget):
                    "number, the number the source field's gateway sends. Drawn as a diamond.",
     }
 
-    def __init__(self, pal, *, on_edit, on_open=None, scale=100):
+    def __init__(self, pal, *, on_edit, on_open=None, scale=100, flag_fn=None):
         super().__init__()
         self.pal = pal
         self.on_edit = on_edit
         self.on_open = on_open
+        self.flag_fn = flag_fn                  # (member, data, kind) -> a once-flag to store | None
         self._member = None
         self._data = None                       # the OPEN doc's dict (the shell's reference)
         self._path = None
@@ -1229,7 +1235,10 @@ class PlaceDoc(QWidget):
                                   taken=self._scene_names("gateway"))
             note = label + ("" if to else " — set its target ('to field', or the Editor form)")
         else:
-            note = label = place_event(self._data, quad, taken=self._scene_names("event"))
+            note = label = place_event(
+                self._data, quad, taken=self._scene_names("event"),
+                flag=(self.flag_fn(self._member, self._data, "event")
+                      if self.flag_fn and self._member else None))
             if asked is not None:
                 try:
                     set_event_message(self._data, len(self._data["event"]) - 1, asked)

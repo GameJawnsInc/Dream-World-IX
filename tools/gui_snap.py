@@ -3627,6 +3627,13 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
         # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
         "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
+        # an event and a walk-on choice as the Workspace now adds them: each carries its once-flag,
+        # and the subject is the ADVANCED Once-flag box that shows it (and lets the author clear it)
+        "event": ('[[event]]\nname = "lever"\nmessage = "Click."\nflag = 14664\n'
+                  'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
+        "choice": ('[[choice]]\nzone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'
+                   'trigger = "walk"\nprompt = "Pull the lever?"\nflag = 14744\n'
+                   'options = [{ text = "Yes" }, { text = "No" }]\n'),
         # [[surface]]: the two ENUM combos filled, a floor index and a 4-point zone -- and a second,
         # floor-only row so the tree shows how a nameless row is labelled. No footstep_alt: the
         # Inspector beside it must say the alt surface is inaudible (912 on both).
@@ -3669,7 +3676,7 @@ def snap_form(ctx: _Ctx, state: str) -> None:
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
             sect = "npc" if state == "facing" else state.split("-")[0]
-            if sect in ("npc", "gateway", "chest", "flag", "surface"):   # array tables: the group header has no
+            if sect in ("npc", "gateway", "chest", "flag", "event", "choice", "surface"):   # array tables: the group header has no
                 win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
                 win._select_object("GLADE", f"{sect}:0")
                 assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
@@ -4138,7 +4145,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
-               "chest", "flag", "cutscene",
+               "chest", "flag", "event", "choice", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")

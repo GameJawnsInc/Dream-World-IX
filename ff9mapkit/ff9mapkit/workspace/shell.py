@@ -231,7 +231,7 @@ _LIST_DEFAULTS = {
     "npc": {"name": "NPC", "preset": "vivi"},
     "prop": {"name": "prop", "prop": "barrel", "pos": [0, 0]},  # static set-dressing (no dialogue, no turn)
     "gateway": {"name": "door", "to": 0, "entrance": 0},
-    "event": {"name": "event", "message": "..."},
+    "event": {"name": "event", "message": "..."},     # + a `flag`, picked per add (_free_flag)
     # A new [[surface]] row is EMPTY, so LOUDLY invalid: the tree badges it and Check/the build refuse it
     # ("sets nothing") until the author picks what it does. Any quiet default -- footstep = "alt" -- would
     # re-mark EVERY triangle of the field (no floor and no zone picks them all).
@@ -1930,14 +1930,14 @@ class Workspace(QMainWindow):
                                         flag_names_fn=self._campaign_flag_names,
                                         open_toml=self._open_member_toml,
                                         pick_anim=self._pick_cutscene_anim,
-                                        pick=self._pick)
+                                        pick=self._pick, flag_fn=self._new_once_flag)
         self.tabs.addTab(self.cutscene_doc, "Cutscene")
         # click-authoring Rung 3 (studies/click-authoring): place NPCs/props/spawn/arrival by
         # clicking a forked room's OWN art (every click raycasts the donor walkmesh). The shell
         # PUSHES the open doc (tab show / tree select, the Behavior contract); the doc's one
         # disk touch is the user's own 'Load the room' click.
         self.place_doc = PlaceDoc(self.pal, on_edit=self._on_place_edit, on_open=self._open_from_place,
-                                  scale=self._text_scale)
+                                  scale=self._text_scale, flag_fn=self._new_once_flag)
         self.tabs.addTab(self.place_doc, "Place")
         # click-authoring Rung 6c (studies/click-authoring/RUNG6.md): lay several rooms out on a
         # plan-view chart, declare which shared walls are doors, Compose a wired dungeon through
@@ -7888,6 +7888,10 @@ class Workspace(QMainWindow):
             free = self._free_flag(member, doc.data)  # IN THE ROW, which is what lets it be automatic: a
             if free is not None:                      # stored number does not move when rows are added or
                 new["flag"] = free                    # reordered (a number worked out at build time does)
+        elif kind == "event":                         # an event's once-flag, for the same reason: left to
+            free = self._free_flag(member, doc.data, kind="event")   # the build it is numbered by its
+            if free is not None:                      # place among the events, and deleting an earlier one
+                new["flag"] = free                    # makes a saved game remember the wrong event as fired
         lst.append(new)
         idx = len(lst) - 1
         self._touch(member)                           # the new default entity is an unsaved change
@@ -7898,7 +7902,7 @@ class Workspace(QMainWindow):
         self._select_object(member, f"{kind}:{idx}")  # fires _on_select -> mounts the new item's form (no-op fold)
         self.tabs.setCurrentWidget(self.doc_scroll)   # adding is an explicit edit -> show the Editor
 
-    def _free_flag(self, member, data) -> "int | None":
+    def _free_flag(self, member, data, *, kind=None, skip=None) -> "int | None":
         """A free story-flag index for a NEW flag in ``member``'s field, or None when nothing is free.
 
         "The next number after this field's own flags" was the old pick, and every field counts from the
@@ -7906,14 +7910,82 @@ class Workspace(QMainWindow):
         member's automatic cutscene flag. So a campaign member is given the top free bit of its OWN flag
         block (:func:`ff9mapkit.campaign.pick_member_flag`); a field in no campaign keeps the lowest free
         index. Either way the pick steps around every number the file writes down, not just its [[flag]]
-        list (a chest's raw `flag = 8713` is as taken as a named one), and around a journey's flags."""
+        list (a chest's raw `flag = 8713` is as taken as a named one), and around a journey's flags.
+
+        ``kind`` = "event" / "cutscene" / "choice": the flag is a new row's ONCE-flag, which the build
+        would otherwise number itself. In a field in no campaign it stays in that row type's own band
+        (:func:`ff9mapkit.build.stored_once_flag` -- where the build would have put it, so nothing moves
+        into the lane a campaign's blocks live in); a band that is full falls back to the plain pick.
+        ``skip`` = that row's ``(kind, index)`` when it is already in ``data``."""
         from .. import flags as _flags
         journey = {f.get("index") for f in (getattr(getattr(self, "manifest", None), "flags", None) or [])
                    if isinstance(f, dict)}
         plan = getattr(self, "plan", None)
         if plan is not None and any(m.name == member for m in plan.members):
-            return C.pick_member_flag(plan, member, data, also_taken=journey)
+            own = C.pick_member_flag(plan, member, data, also_taken=journey)
+            k = max(1, int(plan.flags_per_field or 1))
+            lo = plan.flag_base + k * next(n for n, m in enumerate(plan.members) if m.name == member)
+            if own is not None and not lo <= own < lo + k:
+                # THE BLOCK IS FULL: this number is from the range above every block, and that range is
+                # every field's fallback -- two full fields were handed the same first number. There the
+                # pick must also be clear of what the OTHER fields write down.
+                own = C.pick_member_flag(plan, member, data,
+                                         also_taken=journey | self._other_members_flags(member))
+            return own
+        if kind is not None:
+            from .. import build as _build
+            own = _build.stored_once_flag(data, kind, also_taken=journey, skip=skip)
+            if own is not None:
+                return own
         return _flags.pick_free_flag(_flags.authored_flag_indices(data) | journey)
+
+    def _other_members_flags(self, member) -> set:
+        """Every flag number the OTHER fields of the open campaign write down: an open field's buffer
+        (its unsaved rows count), else its file. A file that will not read contributes nothing."""
+        from .. import flags as _flags
+        out = set()
+        for name, path in (getattr(self, "member_paths", None) or {}).items():
+            if name == member:
+                continue
+            doc = self._docs.get(name)
+            try:
+                raw = doc.data if doc is not None else tomllib.loads(Path(path).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            out |= _flags.authored_flag_indices(raw)
+        return out
+
+    def _new_once_flag(self, member, data, kind, skip=None) -> "int | None":
+        """The seam the Cutscene and Place tabs call for the once-flag of a row THEY add (a scene, a
+        drawn event zone): :meth:`_free_flag`, by the row's kind."""
+        return self._free_flag(member, data, kind=kind, skip=skip)
+
+    @staticmethod
+    def _is_walk_choice(row) -> bool:
+        """A [[choice]] the build gives a once-flag: it has its own zone and fires when walked into."""
+        return isinstance(row, dict) and "zone" in row and (row.get("trigger") or "action") == "walk"
+
+    def _store_walk_choice_flag(self, member, section, data, row, was_walk) -> None:
+        """A choice that has just BECOME a walk trigger gets its once-flag written into the row, as a new
+        event does. The Workspace adds every choice as a talk choice; the edit that gives it a zone and
+        `trigger = walk` is where it starts to need a flag. Only on that change: a row that already was
+        a walk trigger keeps the number it has (an automatic one included), and a flag the author blanks
+        afterwards stays blank. The mounted form is shown the number, or its next fold would write the
+        empty box back over it."""
+        if section != "choice" or was_walk or not self._is_walk_choice(row) or "flag" in row:
+            return
+        rows = data.get("choice") or []
+        j = next((i for i, r in enumerate(rows) if r is row), None)
+        free = self._free_flag(member, data, kind="choice", skip=None if j is None else ("choice", j))
+        if free is None:
+            return
+        row["flag"] = free
+        label = next((f.label for f in forms.CHOICE_SPEC if f.key == "flag"), None)
+        for box in self.doc_host.findChildren(QLineEdit):
+            if label and box.accessibleName() == label:
+                box.blockSignals(True)                # this is the fold's own write, not a new edit
+                box.setText(str(free))
+                box.blockSignals(False)
 
     def _refresh_objects(self, member):
         """Rebuild a member's object subtree in place (after an add) so the new item + updated count show."""
@@ -8497,9 +8569,11 @@ class Workspace(QMainWindow):
         target = (_single_block(doc.data, section, create=True) if single
                   else doc.data.get(section, [])[idx])
         was = target.get("name") if not single else None
+        was_walk = self._is_walk_choice(target)
         for f in spec:
             target.pop(f.key, None)
         target.update(entity)
+        self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
         renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
         try:
             doc.save()
@@ -8632,9 +8706,11 @@ class Workspace(QMainWindow):
         # drop default-equal BOOLs (build_entity omits e.g. once=true) and falsely dirty a merely-VIEWED node.
         if forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], target)) != entity:
             was = target.get("name") if not ctx["single"] else None
+            was_walk = self._is_walk_choice(target)
             for f in ctx["spec"]:
                 target.pop(f.key, None)
             target.update(entity)
+            self._store_walk_choice_flag(ctx["member"], ctx["section"], doc.data, target, was_walk)
             if not ctx["single"]:                  # a new NAME takes the rows that named it along -- here
                 renamed, cautions = self._follow_rename(ctx["member"], ctx["section"], was, target)   # too,
                 if renamed or cautions:            # not only on Save: a fold is where most edits land

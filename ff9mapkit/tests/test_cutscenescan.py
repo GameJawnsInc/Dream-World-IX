@@ -508,6 +508,29 @@ def test_duplicate_scene_never_copies_a_pinned_once_flag():
     assert "flag" not in cs.duplicate_scene(plain, 0), "nothing to say when nothing was pinned"
 
 
+def test_a_new_scene_and_a_copy_can_be_given_a_flag_of_their_own():
+    """The Workspace writes a once-flag into the scene it adds (a scene numbered by its place in the
+    list changes number when an earlier scene is added or deleted). The picker is the caller's; the
+    copy is asked for by ITS index, once it is in the list, and never keeps its source's flag."""
+    raw = _raw([{"flag": 8712, "steps": [{"say": "a"}]}])
+    cs.add_scene(raw, flag=14705)
+    assert raw["cutscene"][1]["flag"] == 14705
+    asked = []
+    lbl = cs.duplicate_scene(raw, 0, flag_fn=lambda j: asked.append(j) or 14706)
+    assert asked == [1]
+    assert [s.get("flag") for s in raw["cutscene"]] == [8712, 14706, 14705]
+    assert "of its own" in lbl
+    replay = _raw([{"once": False, "steps": [{"say": "a"}]}])
+    cs.duplicate_scene(replay, 0, flag_fn=lambda j: 14707)
+    assert "flag" not in replay["cutscene"][1], "a scene that replays has no once-flag to store"
+    nothing_free = _raw([{"flag": 8712, "steps": []}])
+    lbl = cs.duplicate_scene(nothing_free, 0, flag_fn=lambda j: None)
+    assert "flag" not in nothing_free["cutscene"][1] and "does not keep" in lbl
+    single = _raw({"steps": [{"say": "a"}]})
+    cs.add_scene(single, flag=14708)
+    assert "flag" not in single["cutscene"][0] and single["cutscene"][1]["flag"] == 14708
+
+
 def test_scene_problems_flags_two_scenes_sharing_one_once_flag():
     raw = _raw([{"requires_scenario": 5, "flag": 8712, "steps": [{"say": "a"}]},
                 {"requires_scenario": 6, "flag": 8712, "steps": [{"say": "b"}]}])
