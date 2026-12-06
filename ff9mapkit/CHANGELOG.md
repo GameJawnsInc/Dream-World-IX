@@ -23,6 +23,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
   that is a guess.
 
+### Changed — Workspace: the console's minimum height follows the text size
+- **At its smallest the console shows a whole result line and a whole row.** Its minimum height was
+  a fixed 120 pixels, which fits one result line and the first line of the Problems list at the 100%
+  text size and cut both in half at 150%. It is now worked out from the text size and density in use.
+- **A result too long for its room ends in an ellipsis.** It shows the whole lines that fit, and the
+  full text is in its tooltip. It used to show the bottom of one line and the top of the next.
+- **The collapsed console strip grows with the text.** It kept the height it had when it was collapsed,
+  so a larger text size cut its header off.
+- The window's own minimum height rises with it at the larger text sizes: by 4 pixels at 110%, 18 at
+  125% and 32 at 150%. At 100% nothing changes.
+
 ### Changed — Workspace: the Problems list wraps its rows
 - **A long row wraps to the column.** It used to run off the right edge behind a sideways scrollbar,
   and in a short console that scrollbar covered the one row there was room for. A file path breaks

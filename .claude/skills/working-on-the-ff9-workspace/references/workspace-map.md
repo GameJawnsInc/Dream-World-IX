@@ -18,7 +18,7 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 |---|---|
 | `shell.py` | The Workspace window: rail tabs, tree, inspector, Output dock, status bar (drift chip), Ctrl-K wiring, prefs + layout persistence (`_repair_central_split`, `_save_layout`), theme + `_apply_text_scale`, `run_job` |
 | `style.py` | The QSS generator — **PySide6-free**, a `string.Template` over a palette dict (so it is unit-testable headless). The 4px spacing grid, the radius language, the type ramp |
-| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` · `wrap_rows(list)` (rows that wrap to the column, each as tall as its text, icon on the first line: the Problems list and the Cutscene tab's staging list) with `WrapRowsDelegate` and `soften` |
+| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` · `wrap_rows(list)` (rows that wrap to the column, each as tall as its text, icon on the first line: the Problems list and the Cutscene tab's staging list) with `WrapRowsDelegate` and `soften` · `ClampLabel` (a wrapped label that, short of height, shows the whole lines that fit and an ellipsis: the console's result line) with `clamp_lines` · `first_line_bottom(view)` (what a list's first line needs, for a pane's minimum height) |
 | `forms_qt.py` | The generic Qt renderer for `editor/forms.py` specs — plus `CatalogLibrary`, the **Info Hub** dialog (its rich text is HTML, so no QSS role reaches it — it takes the CALIBRE scale explicitly via `set_text_scale`) |
 | `palette.py` | The **Ctrl-K command palette** (fuzzy subsequence search over commands + project content). NOT colour — colour is `editor/theme.py` |
 | `hero.py` | The Signet hero band on Home (QPainter; `band_metrics(scale)`) |
@@ -64,7 +64,7 @@ models:cliplist|player|filling|filtered|restpose|cachemenu
 sounds:guide|nogame|list|playing|naming
 summons:guide|nogame|browse|recolour|selfcheck|refused|view   (summons:real reads YOUR install; never in `all`)
 coop:nogame|stock|s36|s37|ready|live                 map:empty|plain|art
-world:guide|nogame|atlas                             console:log|find|miss|jobs|rows
+world:guide|nogame|atlas                             console:log|find|miss|jobs|rows|floor
 drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
@@ -79,6 +79,13 @@ console's default height, pulled taller, and with the column dragged narrow. It 
 with its own QTextLayout at the width the style says the text is painted at, and is void if the
 list can scroll sideways, a row is too short for its text (Qt would end it in an ellipsis), a row
 carries a spare line, or any line is wider than the row.
+
+`console:floor` squeezes the console to its MINIMUM height (the documents take all they can) and
+must be run at every rung: `--scale 100`, `110`, `125`, `150`. The floor is where the console sits
+in a window of ordinary height, so it is the state to judge. It prints the window's own minimum
+height (the price of the floor), the floor's parts, and is void unless: a one-line result is whole,
+the first row's first line is whole, the column's parts add up to the column, and a result that
+WRAPS shows one whole line (its ink clear of both edges of its box) with the rest in its tooltip.
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
 open again over the SHOWCASE example, and PRINTS the native Tab walk: a stop at 0 px is focus landing in
@@ -200,12 +207,17 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | A tree mark kept as item data | `_PROBLEM` paints nothing by itself, and a row's icon is rebuilt in four places (load, retheme, the unsaved-dot refresh, a relabel) | Every rebuild goes through `_type_icon_for`, which reads the item's own `_PROBLEM`. The mark takes the TOP-right corner; the unsaved dot owns the bottom-right |
 | A `QListWidget` holding sentences | It scrolls sideways: every long row is a stub, and in a short pane the scrollbar sits on the one row there is room for. `setWordWrap(True)` alone is not the cure: the stock size hint wraps at the VIEW's width while the row is painted inside the sheet's padding and beside its icon, so the row is a line short and ends in an ellipsis | `widgets.wrap_rows(list)`. Its delegate asks the style for the width the text is painted at; scrolling goes per PIXEL (per item, a row taller than the pane never shows its last lines); the icon is redrawn on the first line; `soften` gives a path somewhere to break. Fenced on a bare list under `style.qss` in three looks |
 | A bare widget in a test, "under the app's sheet" | `_apply_app_theme` sets the Fusion base and the palette only. The stylesheet is set on the WINDOW, so a bare `QListWidget` in a test had no item padding at all and a delegate fence measured nothing the app paints | `w.setStyleSheet(style.qss(pal))` on the test widget, and one calibration test that the sheet really changes what is measured |
+| A pane's minimum height typed in px | Right at one text size, wrong at every larger one: the console body's `120` is exactly a result line plus one row line at 100%, and at 150% it showed 32 px of a 46 px line. And the floor is not a rare state: the documents hold their own minimum, so in an ordinary window the console SITS at its floor | Measure it from the widgets (`shell._console_floors`: `ensurePolished`, the label's contents margins, `widgets.first_line_bottom`) and re-apply it wherever the sheet is re-rendered (`_sync_console_floor`, from `_apply_text_scale` and `_apply_density`). Scaling 120 instead overshoots: the sheet's paddings do not grow with the type, and every px is a px of WINDOW minimum |
+| A box layout short of its items' minimums | Qt takes from the BIGGEST first, so two items end at the same height whatever each needs. A `QListWidget`'s minimum hint is ~76 px, so the Problems column was always in this state at the floor: the result line had 36 of its 37 px at 100% for as long as the floor was 120 | Give the stretchy item an explicit minimum of exactly what it needs, so the layout is not short. When one item can still ask for more (a wrapping label), budget the LARGER need twice, or the cap lands a px under the other's minimum and that widget sticks out of the column |
+| A `QLabel` given less height than its text | It draws from above its own box: the first line's top is cut off and the next line's top shows under it. `AlignTop` is not the cure: a framed label indents its text on the ALIGNED sides, which moves the text down and makes every one-line result taller | `widgets.ClampLabel`: the whole lines that fit, an ellipsis, the full text in the tooltip while cut. Offscreen pixels cannot tell the two apart (stub font); `gui_snap console:floor` can, and was calibrated by breaking it |
+| An escape typed into an edit (`\u2028`) | It arrives in the file as the literal character. That is legal inside a Python string, and it breaks every line-based reader: `str.splitlines` splits there, patch anchors stop matching, and a subprocess whose traceback quotes the line returns undecodable output (a mutation run printed nothing) | Write such a line from a script that holds the escape, and check the bytes. Fenced: `test_no_workspace_source_holds_a_literal_line_separator` |
+| A test that needs a font but not a window | `QApplication.font()` / `QTextLayout` with no QApplication is a hard crash with NO output; it passed in the full file because an earlier test had made the app | Every test that touches a font takes the `app` fixture, and is run ALONE once |
 
 ## Test suites
 
 `py -m pytest -n 6` from `ff9mapkit/`. GUI-relevant: `tests/test_workspace_*.py`
 (`smoke` `style` `a11y` `widgets` `prefs` `drift` `logfind` `mapview` `hero` `icons` `anim`
-`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `editor_page` `encounters`),
+`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `console_floor` `editor_page` `encounters`),
 `test_editor_fieldrefs.py` + `test_editor_fieldrefs_rename.py` (the Qt-free ties, rename and delete reads),
 `test_gui_mode_lever.py`, `test_gui_wave2_wiring.py` (the call-site fences), `test_editor_theme.py`
 (the token/contrast fences), `test_prefs.py`, `test_coop_tab.py`, `test_worldscan.py`,
