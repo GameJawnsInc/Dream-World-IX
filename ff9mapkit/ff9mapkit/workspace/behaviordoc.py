@@ -24,6 +24,7 @@ persisted in rung A (nothing to fossilize); the doc EDITS nothing -- rung B owns
 
 from __future__ import annotations
 
+import math
 import threading
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
@@ -35,6 +36,8 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .. import crowding
+from ..editor.theme import derive
 from . import behaviorscan, behaviorsim, icons, widgets
 
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
@@ -42,7 +45,31 @@ _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
 
 
-SPACING_U = 192                                   # actors jam under ~192u (the layout skill's law)
+#: two members of one unit closer than this (Chebyshev, world units) share ONE "name xN" label -- a display
+#: rule for a squad standing in a knot ([siege]'s park ranks them 400u apart, and a rank chains). It was
+#: written as 2.5 x the old 192u jam ring; the span is kept, and the jam guide is each row's own reach now.
+KNOT_SPAN_U = 480
+
+
+def post_guides(raw, handles) -> dict:
+    """The drag guide for each post and the player's spawn (:meth:`StageCanvas.set_guides`), from
+    ``crowding.guide`` -- the rule Check judges with, so a ring the drag turns red is a pair Check reports."""
+    first = {}
+    for i, n in enumerate((raw or {}).get("npc", []) or []):
+        if isinstance(n, dict) and isinstance(n.get("name"), str):
+            first.setdefault(n["name"], i)
+    out = {}
+    for h in handles or []:
+        if h["kind"] == "post" and h["id"][0] == "pos" and h["id"][1] in first:
+            key = f"npc:{first[h['id'][1]]}"
+        elif h["kind"] == "player":
+            key = "player"
+        else:
+            continue
+        g = crowding.guide(raw, key)
+        if g is not None:
+            out[h["id"]] = g
+    return out
 
 
 class StageCanvas(QGraphicsView):
@@ -53,8 +80,8 @@ class StageCanvas(QGraphicsView):
 
     Rung C adds EDIT mode: draggable handles over every writable point (the pure ids from
     :func:`behaviorscan.stage_handles`), a resize grip on the selected unit's rings, the
-    layout-probe guides (world compass, the ~192u jam-spacing ring, live coordinates while
-    dragging), and painted sweep verdicts. The canvas never touches the raw dict — a drag
+    layout-probe guides (world compass, the dragged row's jam ring -- :meth:`set_guides` --, live
+    coordinates while dragging), and painted sweep verdicts. The canvas never touches the raw dict — a drag
     ends in ONE callback (``on_move``/``on_radius``/``on_insert``/``on_delete``) and the
     host doc owns the write + the undo step.
 
@@ -62,12 +89,8 @@ class StageCanvas(QGraphicsView):
     model-agnostic — frame/zoom/fit, the anchor/child/label primitives (the GC laws live
     there, inherit them, never copy), the drag machinery keyed on ``stage_handles``-schema
     rows, and the de-collision pass. A subclass overrides ``_draw`` (call ``_reset_scene()``
-    first, ``_draw_handles()`` + ``_decollide_labels()`` last) and may widen
-    :attr:`SPACING_KINDS`."""
-
-    # handle kinds whose drag shows the ~192u jam-spacing guide (a class attr so a subclass
-    # can widen it -- e.g. a cutscene walk target is a "target")
-    SPACING_KINDS = ("post", "player")
+    first, ``_draw_handles()`` + ``_decollide_labels()`` last) and hands its own handles' jam
+    guides to :meth:`set_guides`."""
 
     def __init__(self, palette, *, scale=100, on_move=None, on_radius=None,
                  on_insert=None, on_delete=None):
@@ -80,6 +103,8 @@ class StageCanvas(QGraphicsView):
         self._fit_pending = False
         self._edit = False
         self._handles = []                        # behaviorscan.stage_handles rows
+        self._guides = {}                         # {handle id: (reach, others)} -- set_guides
+        self._hint_yielded = False                # the zoom hint hid for the drag's chip (_update_coords)
         self._verdicts = None                     # behaviorscan.SweepResult (persists redraws)
         self._drag = None                         # live drag state, cleared by every _draw
         self._move_items = []                     # [{anchor, handle}] rebuilt per draw
@@ -150,6 +175,11 @@ class StageCanvas(QGraphicsView):
         self._coords.setStyleSheet(sheet.replace(self.pal["muted"], self.pal["text"], 1))
         self._place_hint()
 
+    def _hint_wanted(self) -> bool:
+        """Whether the idle zoom hint belongs on the stage at its size (a subclass may say no: the Cutscene
+        stage hides it on a short stage). Never consulted to show it over a drag's chip (``_hint_yielded``)."""
+        return True
+
     def _place_hint(self):
         self._hint.adjustSize()                    # measure AFTER polish -- construction adjustSize lies
         vp = self.viewport()
@@ -173,6 +203,17 @@ class StageCanvas(QGraphicsView):
             self._zoom = 1.0
             self._fit_pending = True
         self._draw()
+
+    def set_guides(self, guides):
+        """The jam guide each draggable handle carries: ``{handle id: (reach, others)}`` -- the room the
+        handle's row takes up (its collision reach, world units) and the solid things it must keep clear
+        of, ``[(label, x, z, reach)]``, already filtered to what can be on the floor with it. While the
+        handle is dragged, a dashed ring at its own reach rides along. Where it comes closer to another
+        than their two reaches -- where the engine stops a walker (EventCollision.cs) -- both rings turn
+        the warning ink and the coordinates chip names the other. A handle not named here has no ring.
+        The host builds this from the rule its own check judges with (:func:`post_guides`; the Cutscene
+        stage, the build's walk obstacles), so the canvas never invents a distance."""
+        self._guides = dict(guides or {})
 
     def set_edit(self, on):
         """Edit mode: handles + guides appear; panning stays (a drag starts only ON a
@@ -373,14 +414,11 @@ class StageCanvas(QGraphicsView):
                 return False
             row = self._move_items[i]
             h = row["handle"]
-            d = {"kind": "move", "row": row, "x": h["x"], "z": h["z"], "spacing": None}
-            if h["kind"] in self.SPACING_KINDS:    # the jam-spacing guide rides the drag
-                pen = QPen(QColor(self.pal["muted"]), 1.0)
-                pen.setCosmetic(True)
-                pen.setDashPattern([2, 3])
-                rr = SPACING_U * _WORLD
-                sx, sy = self._pt(h["x"], h["z"])
-                d["spacing"] = self._scene.addEllipse(sx - rr, sy - rr, 2 * rr, 2 * rr, pen)
+            d = {"kind": "move", "row": row, "x": h["x"], "z": h["z"], "guide": None}
+            g = self._guides.get(h["id"])
+            if g is not None:                      # the jam guide rides the drag
+                d["guide"] = {"reach": float(g[0]), "others": list(g[1]), "hits": [], "items": []}
+                self._paint_guide(d)
             self._drag = d
         else:
             if not 0 <= i < len(self._grip_items):
@@ -399,9 +437,8 @@ class StageCanvas(QGraphicsView):
             d["x"], d["z"] = int(round(x)), int(round(z))
             sx, sy = self._pt(d["x"], d["z"])
             d["row"]["anchor"].setPos(sx, sy)
-            if d["spacing"] is not None:
-                rr = SPACING_U * _WORLD
-                d["spacing"].setRect(sx - rr, sy - rr, 2 * rr, 2 * rr)
+            if d["guide"] is not None:
+                self._paint_guide(d)
         else:
             g = d["g"]
             from math import hypot
@@ -417,11 +454,14 @@ class StageCanvas(QGraphicsView):
         """Commit: exactly one callback; the host's re-render rebuilds the scene."""
         d, self._drag = self._drag, None
         self._coords.hide()
+        if self._hint_yielded:                     # the zoom hint gave the chip its line: give it back
+            self._hint_yielded = False
+            self._hint.setVisible(self._hint_wanted())
         if not d:
             return
         if d["kind"] == "move":
-            if d["spacing"] is not None:
-                self._scene.removeItem(d["spacing"])
+            for it in (d["guide"] or {}).get("items", []):
+                self._scene.removeItem(it)
             h = d["row"]["handle"]
             if (d["x"], d["z"]) != (h["x"], h["z"]) and self.on_move:
                 self.on_move(h["id"], d["x"], d["z"])
@@ -430,16 +470,58 @@ class StageCanvas(QGraphicsView):
             if d["r"] != g["r"] and self.on_radius:
                 self.on_radius(g["rid"], d["r"])
 
+    def guide_rings(self):
+        """``[(x, z, reach, hot)]`` the live drag's guide draws, world units -- the dragged row first,
+        then each row it stands too close to (always hot). Empty outside a guided drag."""
+        d = self._drag
+        g = (d or {}).get("guide") if d and d.get("kind") == "move" else None
+        if not g:
+            return []
+        return ([(d["x"], d["z"], g["reach"], bool(g["hits"]))]
+                + [(o[1], o[2], o[3], True) for o in g["hits"]])
+
+    def _paint_guide(self, d):
+        """Re-draw the drag's jam guide at ``d``'s point: its own ring, and the ring of every row now
+        closer than the two reaches -- both in ``warn_text`` (derived: the base palette lacks it), solid
+        and heavier, so a clash reads by weight as well as by hue. World geometry: the ring IS the room
+        the row takes up, so it scales with the zoom."""
+        g = d["guide"]
+        for it in g["items"]:
+            self._scene.removeItem(it)
+        g["items"] = []
+        g["hits"] = [o for o in g["others"]
+                     if math.hypot(d["x"] - o[1], d["z"] - o[2]) < g["reach"] + o[3]]
+        warn = derive(dict(self.pal))["warn_text"]
+        rings = [(d["x"], d["z"], g["reach"], bool(g["hits"]))] + [(o[1], o[2], o[3], True) for o in g["hits"]]
+        for x, z, r, hot in rings:
+            pen = QPen(QColor(warn if hot else self.pal["muted"]), 1.6 if hot else 1.0)
+            pen.setCosmetic(True)
+            if not hot:
+                pen.setDashPattern([2, 3])
+            rr = r * _WORLD
+            sx, sy = self._pt(x, z)
+            g["items"].append(self._scene.addEllipse(sx - rr, sy - rr, 2 * rr, 2 * rr, pen))
+
     def _update_coords(self):
         d = self._drag
         if not d:
             return
         if d["kind"] == "move":
-            self._coords.setText(f"{d['row']['handle']['label']} · x {d['x']} · z {d['z']}")
+            text = f"{d['row']['handle']['label']} · x {d['x']} · z {d['z']}"
+            hits = (d["guide"] or {}).get("hits") or []
+            if hits:
+                text += f" · too close to {hits[0][0]}" + (f" and {len(hits) - 1} more" if len(hits) > 1 else "")
         else:
-            self._coords.setText(f"radius {d['r']}u")
+            text = f"radius {d['r']}u"
+        room = max(40, self.viewport().width() - 20 - 2 * 9)          # the viewport, less the chip's own padding
+        self._coords.setText(QFontMetrics(self._coords.font()).elidedText(text, Qt.TextElideMode.ElideRight, room))
+        self._coords.setToolTip(text)
         self._coords.show()
         self._place_hint()
+        # one line, two corners: while the live chip would run into the idle zoom hint, the hint gives way
+        if self._hint.isVisible() and self._coords.geometry().right() + 8 > self._hint.geometry().left():
+            self._hint.hide()
+            self._hint_yielded = True
 
     def mousePressEvent(self, event):              # noqa: N802 (Qt override)
         if self._sim_mode and event.button() == Qt.MouseButton.LeftButton \
@@ -673,7 +755,7 @@ class StageCanvas(QGraphicsView):
                         if done[j]:                # everyone past the first)
                             continue
                         if any(max(abs(ps[j]["x"] - q["x"]),
-                                   abs(ps[j]["z"] - q["z"])) <= 2.5 * SPACING_U
+                                   abs(ps[j]["z"] - q["z"])) <= KNOT_SPAN_U
                                for q in knot):     # Chebyshev, the house metric
                             done[j] = True
                             knot.append(ps[j])
@@ -1707,10 +1789,11 @@ class BehaviorDoc(QWidget):
         if refit:
             self._fit_rail()                       # the rail asks for its own longest row
         self._fill_ladder(cast)
-        self.canvas.set_model(
-            behaviorscan.stage_model(raw), self._selected_unit, refit=refit,
-            handles=behaviorscan.stage_handles(raw) if self.edit_btn.isChecked()
-            and not self._readonly else None)
+        handles = (behaviorscan.stage_handles(raw) if self.edit_btn.isChecked()
+                   and not self._readonly else None)
+        self.canvas.set_guides(post_guides(raw, handles))
+        self.canvas.set_model(behaviorscan.stage_model(raw), self._selected_unit, refit=refit,
+                              handles=handles)
         problems = behaviorscan.validate_problems(raw)
         if problems:
             self.problems_lbl.setText("\n".join(f"• {p}" for p in problems))

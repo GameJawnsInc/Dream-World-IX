@@ -6,8 +6,8 @@ Renders what a field's authored content actually looks like, before any deploy:
   topdown.png   -- the world X/Z plane seen from above (+Z/north UP, +X/east RIGHT): walkmesh floors
                    EACH IN ITS OWN TINT (a raised terrace reads at a glance), cross-floor SEAM edges
                    in green (the ONLY places a walker legally changes floors -- everywhere else two
-                   floors meeting in 2D is a wall), true-scale collision footprints (48u controller /
-                   96u object radius), facing arrows, zone quads, the camera's position + look
+                   floors meeting in 2D is a wall), true-scale collision footprints (the 80u controller
+                   disc, filled, and each row's own collision reach, the thin ring), facing arrows, zone quads, the camera's position + look
                    direction, a compass rose that ALSO shows which way "screen-up" points.
   camview.png   -- the painted-canvas view through the exact engine projection (cam.to_canvas):
                    walkmesh outline, zone quads, each point marker with its projected HEIGHT pole
@@ -33,7 +33,7 @@ import sys
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ff9mapkit"))
 sys.path.insert(0, KIT)
 
-from ff9mapkit import build  # noqa: E402
+from ff9mapkit import build, crowding  # noqa: E402
 from ff9mapkit.scene import bgi, cam as C, paint  # noqa: E402
 from ff9mapkit.scene import routes as R  # noqa: E402  (the shared sweep core)
 
@@ -202,11 +202,40 @@ def compass(camera, ref_xz) -> dict:
 
 
 # --- analysis ------------------------------------------------------------------------------
-def analyze(items, camera, wmesh, cw, ch, scrolling=False) -> tuple:
+def _spot(kind, xz) -> tuple:
+    return (kind, round(xz[0]), round(xz[1]))
+
+
+def item_spot(it) -> tuple:
+    """Where a probe item stands, as a key ``crowding``'s standers share (the player's placements are one kind)."""
+    return _spot("player" if it["type"] in ("spawn", "arrival") else it["type"], it["pos"])
+
+
+def stander_spot(s) -> tuple:
+    return _spot("player" if s.player else s.key.split(":")[0], s.xz)
+
+
+def reaches(raw) -> dict:
+    """``{spot: reach}`` of every solid row (``crowding.standers``): each ring the top-down draws is the
+    row's OWN collision reach -- the player 96, most NPCs and props 56, a bigger rig more, a chest 160. A held
+    or walk-through prop and a pooled behavior unit take no room at load, so they have none."""
+    return {stander_spot(s): s.reach for s in crowding.standers(raw)}
+
+
+def analyze(items, camera, wmesh, cw, ch, scrolling=False, *, raw) -> tuple:
     """Per-item records + warnings. Returns (records, warnings). ``scrolling``: the
     canvas pans across a larger painting, so off-canvas content is NORMAL (the
-    OFF-CANVAS check would flag everything beyond one static screen -- skip it)."""
+    OFF-CANVAS check would flag everything beyond one static screen -- skip it).
+    ``raw`` (the loaded field, scene merged): the COLLIDING pairs are ``crowding.crowded``'s -- the pairs
+    Check reports, each judged by the two rows' own reaches and its never-together exemptions."""
     recs, warns = [], []
+    crowd = crowding.crowded(raw)
+    for c in crowd:
+        warns.append(f"{c.a.label} <-> {c.b.label}: {c.apart:.0f}u apart -- COLLIDING (closer than their two "
+                     f"collision reaches, {c.a.reach:.0f} + {c.b.reach:.0f} = {c.need:.0f}u; the pair Check "
+                     f"reports); they will jam/shove")
+    jam = {frozenset((stander_spot(c.a), stander_spot(c.b))) for c in crowd}
+    by_spot = {stander_spot(s): s for s in crowding.standers(raw)}
     # seam-aware: cross-floor seams are NOT walls (multi-floor meshes have disjoint
     # per-floor vertex sets, so the raw one-triangle edge count would flag them)
     bedges = R.mesh_boundary_edges(wmesh) if wmesh is not None else []
@@ -264,27 +293,30 @@ def analyze(items, camera, wmesh, cw, ch, scrolling=False) -> tuple:
             # rows are likewise never simultaneous.
             if a["item"]["type"] in ("spawn", "arrival") and b["item"]["type"] in ("spawn", "arrival"):
                 continue
+            ka, kb = item_spot(a["item"]), item_spot(b["item"])
+            sa, sb = by_spot.get(ka), by_spot.get(kb)
+            if sa is not None and sb is not None and crowding.never_together(sa, sb):
+                continue        # never on the floor at once: opposite gates on one flag, beat windows that never meet
+            if frozenset((ka, kb)) in jam:
+                continue        # COLLIDING, reported above in Check's own terms
             d = math.hypot(a["item"]["pos"][0] - b["item"]["pos"][0],
                            a["item"]["pos"][1] - b["item"]["pos"][1])
             la, lb = a["item"]["label"], b["item"]["label"]
-            if d < 2 * C.OBJECT_COLLISION_W:
-                warns.append(f"{la} <-> {lb}: {d:.0f}u apart -- COLLIDING (object collision blocks at "
-                             f"~{2 * C.OBJECT_COLLISION_W:.0f}u centre distance); they will jam/shove")
-            elif d < 300:
+            if d < 300:
                 warns.append(f"{la} <-> {lb}: {d:.0f}u apart -- tight (walkable but cramped; real fields "
                              "space standing NPCs 300u+)")
             # screen overlap: spaced in world but stacked on screen (depth foreshortening)
             ga = math.hypot(a["canvas"][0] - b["canvas"][0], a["canvas"][1] - b["canvas"][1])
             wa = CHAR_WIDTH_W * camera.proj / max(a["depth"], 1e-6)
             wb = CHAR_WIDTH_W * camera.proj / max(b["depth"], 1e-6)
-            if d >= 2 * C.OBJECT_COLLISION_W and ga < (wa + wb) / 2:
+            if ga < (wa + wb) / 2:
                 warns.append(f"{la} <-> {lb}: {d:.0f}u apart in world but only {ga:.0f}px apart on screen "
                              "-- they visually overlap (one hides the other at this camera)")
     return recs, warns
 
 
 # --- top-down render -----------------------------------------------------------------------
-def render_topdown(path, items, camera, wmesh, comp, routes=(), swept=None):
+def render_topdown(path, items, camera, wmesh, comp, routes=(), swept=None, reach=None):
     xs, zs = [], []
     wv = wmesh.world_verts() if wmesh is not None else []
     for v in wv:
@@ -391,9 +423,11 @@ def render_topdown(path, items, camera, wmesh, comp, routes=(), swept=None):
         x, z = it["pos"]
         col = tuple(paint.TYPE_COLOR.get(it["type"], (255, 255, 255, 255))[:3])
         c = px(x, z)
-        ro = C.OBJECT_COLLISION_W * scale                # object-collision ring (96u)
-        ri = C.COLLISION_RADIUS_W * scale                # controller radius (48u)
-        dr.ellipse([c[0] - ro, c[1] - ro, c[0] + ro, c[1] + ro], outline=col + (110,), width=1)
+        own = (reach or {}).get(item_spot(it))           # the row's own collision reach (none: takes no room)
+        ri = C.COLLISION_RADIUS_W * scale                # the player's controller radius against walls (80u)
+        if own is not None:
+            ro = own * scale
+            dr.ellipse([c[0] - ro, c[1] - ro, c[0] + ro, c[1] + ro], outline=col + (110,), width=1)
         dr.ellipse([c[0] - ri, c[1] - ri, c[0] + ri, c[1] + ri], outline=col, fill=col + (70,), width=2)
         face = it.get("face")
         if face is not None:
@@ -432,7 +466,7 @@ def render_topdown(path, items, camera, wmesh, comp, routes=(), swept=None):
 
     dr.text((6, H + 6), "TOP-DOWN  world frame: +Z=north=BACK (up)  -Z=south=FRONT/camera (down)  "
             "+X=east (right)  |  green arrow = which world way is UP-SCREEN for this camera  |  "
-            "grid 500u  |  rings: 48u controller / 96u object  |  floors tinted, green edges = "
+            "grid 500u  |  filled: 80u controller, thin ring: the row's own reach  |  floors tinted, green edges = "
             "seams, magenta X = unseamed floor break", fill=(150, 155, 170), font=font)
     im.save(path)
 
@@ -585,8 +619,10 @@ def write_report(path, field, camera, cam_idx, ncams, comp, recs, warns, wmesh, 
         L.append("WARNINGS: none")
     L.append("")
     L.append("Reminders: FRONT of a room = -z (toward camera) = down-screen at yaw 0. Facing byte: "
-             "0=south(front) 64=west 128=north(back) 192=east. Actors jam under ~192u centre distance; "
-             "real fields keep standing NPCs 300u+ apart; the player centre stays 48u off walls. "
+             "0=south(front) 64=west 128=north(back) 192=east. Two solid rows jam closer than the SUM of "
+             "their collision reaches (the player 96, most NPCs and props 56, a chest 160: two NPCs under 112, "
+             "an NPC and the player under 152); real fields keep standing NPCs 300u+ apart; the player centre "
+             "stays 80u off walls. "
              "Multi-floor: a walker changes floors ONLY at a seam -- content on another floor is "
              "unreachable to it anywhere else, even where the floors touch in this top-down view.")
     txt = "\n".join(L) + "\n"
@@ -647,7 +683,7 @@ def main() -> int:
     cw = int(camera.range[0]) or 384
     ch = int(camera.range[1]) or 448
     scrolling = build.is_scrolling(project)
-    recs, warns = analyze(items, camera, wmesh, cw, ch, scrolling=scrolling)
+    recs, warns = analyze(items, camera, wmesh, cw, ch, scrolling=scrolling, raw=project.raw)
     if scrolling:
         print("note: scrolling field -- OFF-CANVAS checks skipped (the viewport pans)",
               file=sys.stderr)
@@ -658,7 +694,7 @@ def main() -> int:
     warns += route_warns
 
     render_topdown(os.path.join(out, "topdown.png"), items, camera, wmesh, comp,
-                   routes=routes, swept=swept)
+                   routes=routes, swept=swept, reach=reaches(project.raw))
     render_camview(os.path.join(out, "camview.png"), items, camera, wmesh, comp,
                    scale=args.scale, routes=routes)
     txt = write_report(os.path.join(out, "report.txt"), args.field, camera, args.camera, len(cams),

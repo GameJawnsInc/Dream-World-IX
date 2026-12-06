@@ -952,8 +952,8 @@ def generated_view(raw: dict):
 
 
 def _mint_beat_marker(raw: dict, npc_name: str, pos) -> str:
-    """A closed 4-point diamond beat around the post (220u legs — clear of the ~192u
-    actor-jam spacing), name-deduped. Rung C's drag handles shape it from there."""
+    """A closed 4-point diamond beat around the post (220u legs — clear of any two rows' reach: an
+    NPC and the player jam under 152u), name-deduped. Rung C's drag handles shape it from there."""
     taken = {str(m.get("name")) for m in raw.get("marker", []) or []}
     base = f"{npc_name}_beat"
     name, n = base, 2

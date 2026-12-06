@@ -508,7 +508,7 @@ def test_a_post_drag_commits_one_step_and_shows_the_guides(edoc):
     edoc.edit_btn.setChecked(True)
     i = _handle_index(edoc.canvas, ("pos", "watchman"))
     assert edoc.canvas._begin_drag(("handle", i))
-    assert edoc.canvas._drag["spacing"] is not None    # the ~192u jam-spacing ring rides along
+    assert edoc.canvas._drag["guide"] is not None      # the watchman's own jam ring rides along
     assert edoc.canvas._coords.isVisibleTo(edoc.canvas)
     edoc.canvas._drag_world(640, 210)
     assert "640" in edoc.canvas._coords.text()

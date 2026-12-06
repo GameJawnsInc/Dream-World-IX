@@ -1,6 +1,6 @@
 ---
 name: laying-out-ff9-fields
-description: Spatial layout for FF9 fields -- world axes, cardinals, facing bytes, model scale, spacing, and the offline layout probe. Use this EVERY time you place content in a field.toml (NPC/prop/spawn/arrival/gateway/zone positions, `face` values, cutscene walk/path coordinates) or narrate a direction in FF9 ("the goblin walks north", "the door on the left", "behind the player") -- in dialogue text, commit messages, study notes, or questions to the playtester. Also for "how big is a character / how far apart should NPCs be / will these overlap on screen / which way does W move". The recurring failure this prevents -- content packed too close (actors jam under ~192u) and inverted cardinals (FF9's camera sits at NEGATIVE z, the room's FRONT is -z, and yawed cameras rotate the whole screen<->world mapping). Run `tools/field_layout_probe.py` and READ its PNGs before claiming any layout is correct.
+description: Spatial layout for FF9 fields -- world axes, cardinals, facing bytes, model scale, spacing, and the offline layout probe. Use this EVERY time you place content in a field.toml (NPC/prop/spawn/arrival/gateway/zone positions, `face` values, cutscene walk/path coordinates) or narrate a direction in FF9 ("the goblin walks north", "the door on the left", "behind the player") -- in dialogue text, commit messages, study notes, or questions to the playtester. Also for "how big is a character / how far apart should NPCs be / will these overlap on screen / which way does W move". The recurring failure this prevents -- content packed too close (two rows jam closer than their two collision reaches -- 112u for two NPCs, 152u for an NPC and the player) and inverted cardinals (FF9's camera sits at NEGATIVE z, the room's FRONT is -z, and yawed cameras rotate the whole screen<->world mapping). Run `tools/field_layout_probe.py` and READ its PNGs before claiming any layout is correct.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -58,7 +58,7 @@ The screen mapping above holds **only at yaw 0**. Real fields ship yaws up to +/
 | Thing | Value | Consequence |
 |---|---|---|
 | Player controller radius | **80u** (`cam.COLLISION_RADIUS_W` = `routes.WALL_CLEARANCE_W` = `floorplan.R_WALK`) | The player CENTRE can never get within 80u of a walkmesh edge; extend the mesh 80u past painted floor edges the player should reach. ⚠ Was 48 until measured in-game 2026-07-30 — one literal still lags, see the split note below. |
-| Object<->object collision | **each model's own** (`SetObjectLogicalSize` collRad x4): the player **96u** (`cam.OBJECT_COLLISION_W`); Vivi, the moogles, most NPCs and props **56u**; a bigger rig 80u; a chest **160u** -- read off a built script | Two rows jam when closer than their reaches added: two vivis **< 112u**, an NPC and the player **< 152u**, the player and a chest < 256u. `ff9mapkit lint` and the Workspace's Check name every jammed pair (`ff9mapkit/crowding.py`). The old "two characters jam under 192" is the PLAYER's reach twice -- a kit NPC is no longer a player clone. The probe still measures every pair at 192 (stricter). |
+| Object<->object collision | **each model's own** (`SetObjectLogicalSize` collRad x4): the player **96u** (`cam.OBJECT_COLLISION_W`); Vivi, the moogles, most NPCs and props **56u**; a bigger rig 80u; a chest **160u** -- read off a built script | Two rows jam when closer than their reaches added: two vivis **< 112u**, an NPC and the player **< 152u**, the player and a chest < 256u. `ff9mapkit lint` and the Workspace's Check name every jammed pair (`ff9mapkit/crowding.py`). The old "two characters jam under 192" is the PLAYER's reach twice -- a kit NPC is no longer a player clone. The layout probe, the Behavior/Cutscene drag guides and the build's cutscene walk check use the same per-row reaches. |
 | Standing-NPC spacing | **>= 300u** | What real fields use; 192-300u is walkable but reads cramped. Conversation partners: ~250-400u. |
 | Human height / width | **560u / ~100u** | Moogle 440, chest 300, tent 680, ladder 700 (`paint.HEIGHT_BY_NAME`). |
 | Canonical room | **~2400-2800 x 1600-2200u** | Scaffold camera: pitch 48, distance 4500, fov 42.2, canvas 384x448. A room is ~25 character-widths across -- 5 NPCs is roomy, not crowded. |
@@ -119,13 +119,13 @@ Outputs (default `tools/scroll_out/layout_probe/<name>/`) -- **Read all three**:
 
 - **`topdown.png`** -- world X/Z from above (+z UP, matching yaw-0 screen): walkmesh floors EACH IN
   ITS OWN TINT with cross-floor SEAM edges in green (a raised terrace reads at a glance), zone
-  quads, true-scale 80u/96u collision rings, facing arrows, the camera's position (the FRONT is the
+  quads, a true-scale 80u controller ring and each row's own collision-reach ring, facing arrows, the camera's position (the FRONT is the
   edge nearest it), and a compass rose whose green arrow shows which world way is UP-SCREEN.
 - **`camview.png`** -- the painted-canvas view through the exact `cam.to_canvas` projection:
   walkmesh outline, zones, each marker with its projected height pole = how big the model actually
   renders at that depth.
 - **`report.txt`** -- the COMPASS table (quote it when narrating), every item world->canvas with its
-  facing named, and WARNINGS: colliding pairs (<192u), tight pairs (<300u), wall-huggers (<80u from
+  facing named, and WARNINGS: colliding pairs (closer than their two reaches -- the pairs Check reports), tight pairs (<300u), wall-huggers (<80u from
   an edge), off-mesh, off-canvas, content inside trigger zones, world-spaced-but-screen-overlapping
   pairs.
 
