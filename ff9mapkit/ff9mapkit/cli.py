@@ -269,8 +269,15 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         try:
             rep = memoria.install_engine_bundle(game, zp, stamp=stamp)
             print(f"  backed up {len(rep['backed_up'])} DLL(s) -> {rep['backup_root']}")
-            print(f"  installed {len(rep['installed'])} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
+            n_dlls = len(rep['installed']) - (rep.get("launcher") == "installed")
+            print(f"  installed {n_dlls} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
                   "  carries the audio fix). Relaunch FF9 to load it.")
+            if rep.get("launcher") == "installed":
+                print("  replaced the Memoria launcher (FF9_Launcher.exe) with our build of it: it shows which Dream World IX\n"
+                      "  engine is installed, beside MEMORIA ENGINE.")
+            elif rep.get("launcher"):
+                print(f"  the Memoria launcher was {rep['launcher']} -- the engine is installed all the same;\n"
+                      "  close the launcher and re-run with --force to get its Dream World IX badge.")
             print("  NOTE: a later Memoria update / re-patch OVERWRITES these -- just re-run this to reapply.")
             print("  (Undo: copy the backed-up DLLs back to the same place under x64/x86 FF9_Data.)")
         except Exception as e:                           # noqa: BLE001
