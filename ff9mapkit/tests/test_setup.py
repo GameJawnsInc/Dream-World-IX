@@ -373,11 +373,76 @@ def test_engine_report_stock_stale(tmp_path, monkeypatch):
 
 
 def test_engine_report_detects_our_bundle_by_backup_dir(tmp_path, monkeypatch):
+    """The off-Windows fallback: the version resource can't be read, so the installer's backups are the only hint."""
     monkeypatch.setattr(memoria, "read_assembly_version", lambda p: "1.1.9670.29463")
+    monkeypatch.setattr(memoria, "read_product_version", lambda p: None)
     game = _make_game(tmp_path)
     (game / "dwix-engine-backups" / "20260629-120000" / "x64").mkdir(parents=True)
     rep = memoria.engine_report(game)
     assert rep["dwix_bundle_applied"] is True and rep["dwix_backup_count"] == 1
+    assert rep["dwix_evidence"] == "backups" and rep["dwix_stamp"] is None
+
+
+# ---- the engine stamp (s173+) and the fork-gate code beat the backup dirs ---------------------------------
+STAMP = "DWIX dev (s173) on Memoria 2026.11.09"       # what the live install's engine reads (measured 2026-12-05)
+STOCK_PV = "1.1.9835.41763"                           # an unstamped engine's ProductVersion is its FileVersion
+
+
+def _read_pv_only_from_x64(game, value):
+    """A read_product_version fake that answers for the x64 engine DLL only -- engine_report must read THAT one."""
+    want = (Path(game) / "x64" / "FF9_Data" / "Managed" / "Assembly-CSharp.dll").resolve()
+    return lambda p: value if Path(p).resolve() == want else None
+
+
+def test_engine_report_reads_the_stamp(tmp_path, monkeypatch):
+    game = _make_game(tmp_path)
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, STAMP))
+    rep = memoria.engine_report(game)
+    assert rep["dwix_stamp"] == {"version": "dev", "top_patch": "s173", "base": "2026.11.09"}
+    assert rep["dwix_evidence"] == "stamp" and rep["dwix_bundle_applied"] is True
+    assert rep["dwix_backup_count"] == 0                  # no installer backups needed: the DLL names itself
+
+
+def test_engine_report_stock_dll_reads_stock_despite_backups(tmp_path, monkeypatch):
+    """THE BUG: a Memoria update puts stock DLLs back and leaves dwix-engine-backups/ behind; the backups used to
+    keep claiming the Dream World IX engine. A readable, unstamped DLL with no fork-gate code is stock."""
+    game = _make_game(tmp_path)                           # DLL bytes b"OLD": no fork-gate code
+    (game / "dwix-engine-backups" / "20261022-202722" / "x64").mkdir(parents=True)
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, STOCK_PV))
+    rep = memoria.engine_report(game)
+    assert rep["dwix_bundle_applied"] is False and rep["dwix_evidence"] is None
+    assert rep["dwix_stamp"] is None and rep["dwix_fork_gates"] is False and rep["dwix_backup_count"] == 1
+
+
+def test_engine_report_unstamped_fork_gate_engine_is_ours(tmp_path, monkeypatch):
+    """An engine from before s173 (the b22 bundle, a self-built one) carries no stamp but does carry the
+    fork-gate code -- ours, with or without installer backups."""
+    game = _make_game(tmp_path, dll_bytes=b"MZ ... EffectiveFieldId\x00 ...")
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, "1.1.9791.24714"))
+    rep = memoria.engine_report(game)
+    assert rep["dwix_evidence"] == "fork_gates" and rep["dwix_bundle_applied"] is True
+    assert rep["dwix_fork_gates"] is True and rep["dwix_stamp"] is None
+
+
+def test_engine_stamp_summary_names_only_what_the_stamp_holds():
+    full = memoria.parse_engine_stamp("DWIX 1.0.0b23 (s173) on Memoria 2026.11.09")
+    assert memoria.engine_stamp_summary(full) == "1.0.0b23 (through s173), built on Memoria 2026.11.09"
+    assert memoria.engine_stamp_summary(memoria.parse_engine_stamp("DWIX dev")) == "dev"
+    assert memoria.engine_stamp_summary(memoria.parse_engine_stamp("DWIX dev (s180)")) == "dev (through s180)"
+
+
+def test_has_fork_gates_degrades_on_a_missing_file(tmp_path):
+    assert memoria.has_fork_gates(tmp_path / "nope.dll") is None
+
+
+def test_fork_gate_mark_is_the_s23_gate_name():
+    """The mark must be what the fork-gate suite adds -- if s23 stopped adding it, every unstamped engine would
+    read as stock. (Its absence from stock Memoria was measured against the base's source and a stock DLL.)"""
+    patch = Path(__file__).resolve().parents[2] / "memoria-patches" / "s23-narrow-map-fork-width.patch"
+    if not patch.is_file():
+        pytest.skip("memoria-patches/ is not in this checkout")
+    added = [ln for ln in patch.read_text(encoding="utf-8").splitlines() if ln.startswith("+")]
+    assert any(memoria._FORK_GATE_MARK.decode() in ln for ln in added)
 
 
 # ---- `doctor`'s engine block: the words the user actually reads -------------------------------------
@@ -417,6 +482,45 @@ def test_doctor_reports_stock_engine_with_reassurance(tmp_path, monkeypatch, cap
     assert "FORKED real fields" in out and "world-*" in out
     assert "docs/ENGINE.md" in out and "--install-engine" in out
     assert "option 3" not in out                          # on-base -> no drift note
+
+
+def test_doctor_names_the_stamped_engine(tmp_path, monkeypatch, capsys):
+    game = _make_game(tmp_path)
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, STAMP))
+    rc, out = _doctor(game, monkeypatch, capsys)
+    assert rc == 0
+    assert "Dream World IX engine dev (through s173), built on Memoria 2026.11.09" in out
+    assert "Forked real fields" in out and "should work" in out
+    assert "no Dream World IX" not in out and "guess" not in out
+
+
+def test_doctor_stock_dll_reads_stock_despite_backups(tmp_path, monkeypatch, capsys):
+    game = _make_game(tmp_path)
+    (game / "dwix-engine-backups" / "20261022-202722" / "x64").mkdir(parents=True)
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, STOCK_PV))
+    rc, out = _doctor(game, monkeypatch, capsys)
+    assert rc == 0 and "stock; no Dream World IX engine installed" in out
+    assert "left from an earlier install" in out          # the leftover backups, explained
+    assert "should work" not in out and "Dream World IX patches" not in out
+    assert "If you built the memoria-patches/ stack yourself" not in out   # a self-built one WOULD show up
+    assert "--install-engine" in out and "novel from-scratch fields" in out
+
+
+def test_doctor_names_an_unstamped_engine_as_older_than_s173(tmp_path, monkeypatch, capsys):
+    game = _make_game(tmp_path, dll_bytes=b"MZ ... EffectiveFieldId\x00 ...")
+    monkeypatch.setattr(memoria, "read_product_version", _read_pv_only_from_x64(game, "1.1.9791.24714"))
+    rc, out = _doctor(game, monkeypatch, capsys)
+    assert rc == 0 and "Dream World IX engine from before s173" in out
+    assert "should work" in out and "no Dream World IX" not in out
+
+
+def test_doctor_off_windows_keeps_the_backup_guess(tmp_path, monkeypatch, capsys):
+    """No readable version resource: today's wording stays, and doctor says it is a guess."""
+    game = _make_game(tmp_path)
+    (game / "dwix-engine-backups" / "20261022-202722" / "x64").mkdir(parents=True)
+    monkeypatch.setattr(memoria, "read_product_version", lambda p: None)
+    rc, out = _doctor(game, monkeypatch, capsys)
+    assert rc == 0 and "Memoria + Dream World IX patches" in out and "A guess" in out
 
 
 def test_doctor_stock_engine_adds_drift_note_when_stale(tmp_path, monkeypatch, capsys):

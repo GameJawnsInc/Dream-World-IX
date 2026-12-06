@@ -194,6 +194,39 @@ def test_health_report_has_co_op_engine_row_from_shared_source(tmp_path, monkeyp
     assert row["value"] == gen["summary"] and row["level"] == gen["level"] == "ok"
 
 
+def _dwix_row(game, monkeypatch, product_version):
+    from ff9mapkit import memoria
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    monkeypatch.setattr(memoria, "read_product_version", lambda p: product_version)
+    return next((r for r in health.health_report() if r["label"] == "Dream World IX engine"), None)
+
+
+def test_health_names_the_stamped_dwix_engine(tmp_path, monkeypatch):
+    """Setup & Health says which Dream World IX engine is installed, from the stamp the DLL carries (s173+)."""
+    row = _dwix_row(_write_engine(tmp_path, b"MZ"), monkeypatch, "DWIX dev (s173) on Memoria 2026.11.09")
+    assert row["value"] == "dev (through s173), built on Memoria 2026.11.09" and row["level"] == "ok"
+
+
+def test_health_stock_dll_reads_stock_despite_backups(tmp_path, monkeypatch):
+    game = _write_engine(tmp_path, b"MZ")                 # no stamp, no fork-gate code
+    (game / "dwix-engine-backups" / "20261022-202722" / "x64").mkdir(parents=True)
+    row = _dwix_row(game, monkeypatch, "1.1.9835.41763")
+    assert row["level"] == "warn" and "stock" in row["value"]
+    assert "Install engine patches" in row["advice"] and "left from an earlier install" in row["advice"]
+
+
+def test_health_unstamped_fork_gate_engine_reads_as_older_than_s173(tmp_path, monkeypatch):
+    row = _dwix_row(_write_engine(tmp_path, b"MZ EffectiveFieldId\x00"), monkeypatch, "1.1.9791.24714")
+    assert row["level"] == "ok" and "before s173" in row["value"]
+
+
+def test_health_no_dwix_row_when_the_version_cannot_be_read(tmp_path, monkeypatch):
+    """Off Windows the DLL's version resource can't be read: no row, as before -- backup dirs alone don't make one."""
+    game = _write_engine(tmp_path, b"MZ")
+    (game / "dwix-engine-backups" / "20261022-202722" / "x64").mkdir(parents=True)
+    assert _dwix_row(game, monkeypatch, None) is None
+
+
 def test_worst_level_ordering():
     assert health.worst_level([{"level": "ok"}]) == "ok"
     assert health.worst_level([{"level": "ok"}, {"level": "warn"}]) == "warn"
