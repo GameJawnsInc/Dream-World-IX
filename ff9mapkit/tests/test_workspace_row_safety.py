@@ -266,10 +266,11 @@ def test_the_tab_and_the_breadcrumb_take_the_new_name(win, app):
     """The tree row and the form's title already did; these two went on showing the old name."""
     _select(win, app, "npc:0")
     tab = win.tabs.indexOf(win.doc_scroll)
-    assert win.tabs.tabText(tab) == "Editor — bob" and win._content_crumbs[-1].label == "bob"
+    assert win.tabs.tabToolTip(tab) == "Editor — bob" and win._content_crumbs[-1].label == "bob"
+    assert win.tabs.tabText(tab) == "Editor", "the Editor tab label must not move with the selection"
     _input(win, "Name").setText("rob")
     _save(win, app)
-    assert win.tabs.tabText(tab) == "Editor — rob"
+    assert win.tabs.tabToolTip(tab) == "Editor — rob"
     assert win._content_crumbs[-1].label == "rob", [c.label for c in win._content_crumbs]
 
 

@@ -25,6 +25,48 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   before/after pair on one spot), beat windows that never meet, the spawn and the arrivals, and a pooled
   behavior unit that only appears when spawned.
 
+### Changed — Workspace: each tab decides what sits beside it
+- **The Place, Behavior, Cutscene and Trace tabs get their width back.** Before, the project tree and the
+  Inspector took about 540 of a 1280 px window on every tab. These four tabs each show one whole field, so
+  the tree on their left is now a narrow **field switcher**: one row per field of the open project, with
+  the same icon and unsaved dot as the tree. Picking a row shows that field without leaving the tab.
+  Behavior, Cutscene and Trace keep their own column on the right (Problems, Compile, Staging). Place has
+  nothing there, so its canvas runs the full width. Measured at 1280 px and 100 %, the Place canvas went
+  from 708 to 1105 px wide.
+- **Tabs that don't work on the project's fields show no side panes.** Home, Import, Floorplan, World,
+  Battle, Summons, Models, Sounds, Build & Deploy, Story State, Item & Equip and Co-op now run the full
+  width of the window. Both panes start shut, and either can still be dragged open from the window's
+  edge; the tab remembers it. The Editor and the Map keep the project tree and the Inspector.
+- **Each tab keeps its own sizes.** Drag a divider on the Behavior tab and Behavior remembers it, across
+  tab changes and restarts, while the Editor keeps its own. Only a drag is remembered. A size the window
+  forced, a pane pinned at its narrowest, is forgotten the next time the tab shows, and a pane dragged
+  fully shut stays shut. A layout saved by an earlier version still applies to the tree-and-Inspector tabs.
+- **A narrow window shares out the space.** When the window cannot fit both side panes at their usual
+  width, each gives up some width in proportion to how much it has above its narrowest, instead of one
+  of them dropping to a sliver. This happens again whenever the window is resized. The window's narrowest
+  width now depends on the tab showing, not on the widest tab: at 125 % text, with a field open on the
+  Behavior tab, it fell from 1102 to 836 px.
+- **The Behavior rule ladder wraps instead of cutting off.** A rule that does not fit on one line continues
+  on the next, so the verb (what the rule does) is never hidden off the right edge. "AND" stays with its
+  condition and "→" stays with its verb. The unit bar's four buttons move under the unit's name when the
+  bar is narrow.
+- **The Editor tab's label stays "Editor".** It used to change to "Editor — Field", "Editor — NPCs" and so
+  on with every click, which moved every tab after it along the strip. What the Editor holds is now in
+  the tab's tooltip.
+
+### Changed — Workspace: more of the window is work area
+- **The status line shares the breadcrumb row.** "You have unsaved edits", "Your field is ready" and
+  "Deployed to your test slot" used to take a full-width row of their own under the breadcrumb, for one
+  sentence and a button or two. They now sit between the breadcrumb and Deploy, on one line; a sentence
+  that does not fit ends in "…" and shows in full on hover.
+- **Place and Trace open straight onto their work.** The large "Place" and "Trace" titles repeated the
+  tab's own name, and their one-line descriptions took another line; both are gone, and the description
+  is now the tab's tooltip.
+- **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
+  Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
+  Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
+
 ### Changed — New events, scenes and walk-on choices come with their once-flag
 - **The number is written into the row.** An event, a cutscene scene or a walk-on choice with no `flag`
   is numbered at every build from its place in the file. Deleting or inserting an earlier row moved it,

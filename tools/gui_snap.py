@@ -3537,7 +3537,7 @@ def snap_console(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-PANE_STATES = ("shut", "reopened")
+PANE_STATES = ("shut", "reopened", "editor", "roundtrip")
 
 
 def _tab_walk(win) -> None:
@@ -3557,28 +3557,63 @@ def _tab_walk(win) -> None:
 
 
 def snap_panes(ctx: _Ctx, state: str) -> None:
-    """The central splitter's outer panes dragged SHUT -- the owner's real [0, N, 0] layout -- and open again.
+    """The central splitter's outer panes, per tab (direction C -- workspace/panes.py).
 
-    QSplitter parks a collapsed pane off-screen at 0 px without hiding it, so its widgets stayed on the Tab
-    chain until shell._collapsible_pane hid the pane's BODY instead. 'shut' must still show both handles
-    (the only way back) and walk Tab with no 0-px stop; 'reopened' is the risk that fix carries -- a body
-    that was hidden has to come back laid out, not blank."""
+    'shut' / 'reopened': the owner's real [0, N, 0] layout, DRAGGED shut (moveSplitter is what a mouse drag
+    calls and what emits splitterMoved; a setSizes is the app's own arithmetic and is not a preference, so a
+    later tab change or resize would rightly undo it) and dragged open again. QSplitter parks a collapsed
+    pane off-screen at 0 px without hiding it, so 'shut' must still show both handles and walk Tab with no
+    0-px stop; 'reopened' is the risk that fix carries -- a body that was hidden has to come back laid out.
+
+    'editor': the Editor tab, window-level, with a field open and its row selected -- the classic layout
+    (tree + card) that the field-rendering tabs now swap away from. 'roundtrip': Behavior after its
+    switcher was dragged wider, a trip to the Editor and back -- the tab must come back at ITS width."""
     if state not in PANE_STATES:
         raise ValueError(f"unknown panes state {state!r} (know: {', '.join(PANE_STATES)})")
     with _pin_setup_state(game=True, templates=True):
         win = _make_win(ctx)
-        f = REPO / "ff9mapkit/examples/SHOWCASE/showcase.field.toml"
-        if f.exists():
-            win.open_field(f)            # a populated navigator + a real Inspector card to lose and regain
+        if state in ("editor", "roundtrip"):
+            toml = _load_behavior_demo().make_behavior_field(_SCRATCH / "behavior_demo")
+        else:
+            toml = REPO / "ff9mapkit/examples/SHOWCASE/showcase.field.toml"
+        if toml.exists():
+            win.open_field(toml)         # a populated navigator + a real Inspector card to lose and regain
         _settle(8)
         sp = win._central_split
-        before = sp.sizes()
-        sp.setSizes([0, sum(before), 0])
-        _settle(8)
-        if state == "reopened":
-            sp.setSizes(before)
+        if state in ("shut", "reopened"):
+            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
+            _settle(8)                                   # and the other no-field tabs start them shut)
+            before = sp.sizes()
+            sp.moveSplitter(0, 1)
+            sp.moveSplitter(sp.width(), 2)
             _settle(8)
-        print(f"      central_split {sp.sizes()}  handles visible {[sp.handle(i).isVisible() for i in (1, 2)]}")
+            if state == "reopened":
+                sp.moveSplitter(before[0], 1)
+                sp.moveSplitter(sp.width() - before[2], 2)
+                _settle(8)
+        elif state == "editor":
+            win.tabs.setCurrentWidget(win.doc_scroll)
+            member = next(iter(win._member_items), None)
+            if member:
+                win._select_member(member)
+            _settle(8)
+        else:                                # roundtrip
+            win.tabs.setCurrentWidget(win.behavior_doc)
+            _settle(8)
+            asked = sp.sizes()[0] + 60
+            sp.moveSplitter(asked, 1)
+            _settle(4)
+            got = sp.sizes()
+            win.tabs.setCurrentWidget(win.doc_scroll)
+            _settle(8)
+            on_editor = sp.sizes()
+            win.tabs.setCurrentWidget(win.behavior_doc)
+            _settle(8)
+            print(f"      behavior dragged {got}  editor {on_editor}  behavior again {sp.sizes()}")
+            assert sp.sizes()[0] == got[0], "Behavior did not come back at its own width"
+        print(f"      tab {win.tabs.tabText(win.tabs.currentIndex())!r}  central_split {sp.sizes()}  "
+              f"handles visible {[sp.handle(i).isVisible() for i in (1, 2)]}  "
+              f"window floor {win.minimumSizeHint().width()}")
         _tab_walk(win)
         _grab(ctx, f"panes-{state}", win)
         _close(win)

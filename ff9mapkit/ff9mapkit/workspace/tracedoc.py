@@ -129,6 +129,10 @@ class TraceDoc(QWidget):
     """Trace a photo into a walkable field, entirely on the art. ``run`` = ``shell.run_job``."""
 
     _TEACH = ""                 # the bare tab's status: the centred prompt already says it
+    # What the tab is for, said ONCE -- as the tab's tooltip and this page's accessible description.
+    # It was a display title ("Trace", the tab's own label again) + this line + a rule over the work,
+    # ~60px the canvas needed (the owner: "the title and its tagline use up a non negligible percent").
+    TAGLINE = "Click a photo's floor to make a walkable field."
     _DETECT_TIP = ("Find the floor from the photo's colours and lay down a STARTING outline — then "
                    "drag its vertices onto the floor's real edges (it cannot tell where a doorway "
                    "ends). Works on an empty floor; one Undo takes it back.")
@@ -189,14 +193,13 @@ class TraceDoc(QWidget):
         self._distance = imagefield.DEFAULT_DISTANCE
         self._fov = imagefield.DEFAULT_FOV
 
+        self.setAccessibleDescription(self.TAGLINE)
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 10)
         root.setSpacing(8)
-        # ONE line of standing prose — at CALIBRE 150 every fixed row here is height the canvas
-        # (the primary surface) loses; the tracing teach lives in the status line's empty state.
-        # Short enough to stay ONE line at 150% (the crop promise lives on Open's tooltip).
-        crown, _ = widgets.nameplate("", "Trace", "Click a photo's floor to make a walkable field.")
-        root.addWidget(crown)
+        # NO standing prose over the work: at CALIBRE 150 every fixed row here is height the canvas
+        # (the primary surface) loses. The tab's tooltip carries TAGLINE; the tracing teach lives in
+        # the centred empty-state prompt and the status line (the crop promise on Open's tooltip).
 
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -396,7 +399,9 @@ class TraceDoc(QWidget):
         root.addWidget(self.empty_msg, 1)
         self._sync_region_cluster()                    # the boxes exist now: settle visibility
 
-        out_row = QHBoxLayout()
+        out_lead = QWidget()
+        out_row = QHBoxLayout(out_lead)
+        out_row.setContentsMargins(0, 0, 0, 0)
         out_row.setSpacing(8)
         nl = QLabel("Name")
         out_row.addWidget(nl)
@@ -418,12 +423,15 @@ class TraceDoc(QWidget):
         self.gen_btn.clicked.connect(self.on_generate)
         out_row.addWidget(self.gen_btn)
         out_row.addStretch(1)
-        root.addLayout(out_row)
-
-        self.status = QLabel("")
-        self.status.setProperty("role", "muted")
-        self.status.setWordWrap(True)                  # its text width is never the page minimum
-        root.addWidget(self.status)
+        # The status line rides the Generate row's own empty width -- not a row of its own under it
+        # (the owner: "the bottom reopened note" was height the canvas needed). A SpillRow: beside the
+        # row when the sentence fits on ONE line, under it (wrapping full width) when it does not, so a
+        # narrow window never pays more height than the old row did. It reports what Generate /
+        # Regenerate / Reopen just did, on the row of the button that did it.
+        self.status = widgets.LineNote("")
+        self.status.setProperty("role", "muted")       # its floor is its longest word, never the page's
+        self.out_row = widgets.SpillRow(out_lead, self.status, margins=(0, 0, 0, 0))
+        root.addWidget(self.out_row)
         self.instruments = self._build_instruments()   # docked into the shell's Inspector (T41)
         self._refresh()
 

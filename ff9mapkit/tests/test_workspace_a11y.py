@@ -609,6 +609,10 @@ def test_a_collapsed_pane_leaves_the_tab_chain(win, app, pane):
     Collapsed is a CHOICE here (`_repair_central_split` keeps a 0), so the fix cannot be "never collapse";
     the pane's content has to leave the chain while the splitter keeps the pane and its handle.
 
+    PER TAB since direction C: every tab applies its OWN pane layout on a tab change (panes.TAB_SPECS), so a
+    pane shut on one tab is not shut on the next. The fence therefore shuts and re-opens the pane ON EACH
+    TAB, and a pane a tab declares shut (Place's right) is opened first -- a drag must still find it.
+
     NON-VACUOUS ON PURPOSE. A Workspace with nothing open shows the navigator's empty state, which has NO
     Tab stop -- so the navigator case seeds one row (the app's own `_sync_nav_stack` then shows the tree
     and its filter), and the re-open half asserts the pane's stops are back on every tab. Without that
@@ -619,46 +623,57 @@ def test_a_collapsed_pane_leaves_the_tab_chain(win, app, pane):
     win.raise_()
     _settle(app)
     sp = win._central_split
-    before, tab = sp.sizes(), win.tabs.currentIndex()
+    tab = win.tabs.currentIndex()
     box = sp.widget(pane)
     seeded = None
     if pane == 0 and win.tree.topLevelItemCount() == 0:
         seeded = QTreeWidgetItem(["a row, so the navigator has Tab stops to lose"])
         win.tree.addTopLevelItem(seeded)
         _settle(app)
-    try:
-        shut = list(before)
-        shut[1], shut[pane] = shut[1] + shut[pane], 0
-        sp.setSizes(shut)
+    stuck, lost, measured = [], [], 0
+    records = dict(win._pane_records)        # the drags below are recorded; put the user's back after
+
+    def drag(width):                         # a REAL drag (moveSplitter emits splitterMoved, as a mouse
+        if pane == 0:                        # does): a setSizes is the app's arithmetic, and the resize
+            sp.moveSplitter(width, 1)        # re-fit rightly puts a declared-shut pane back shut
+        else:
+            sp.moveSplitter(sp.width() - width, 2)
         _settle(app)
-        assert sp.sizes()[pane] == 0, "the pane did not collapse -- this fence is measuring nothing"
-        stuck = []
+
+    try:
         for i in range(win.tabs.count()):
             win.tabs.setCurrentIndex(i)
             _settle(app)
+            name = win.tabs.tabText(i)
+            # a field switcher with no project open is a teaching caption -- nothing to focus, so the
+            # re-open half has nothing to find there (the shut half still holds)
+            expect_stop = not (pane == 0 and win._switcher_col.isVisibleTo(win) and win.switcher.count() == 0)
+            before = sp.sizes()
+            if before[pane] == 0:            # declared shut on this tab: drag it open first
+                drag(220)
+            assert sp.sizes()[pane] > 0, "the pane did not open -- this fence is measuring nothing"
+            if expect_stop and not any(box.isAncestorOf(w) for w in _tab_chain(win)):
+                lost.append(name)
+            drag(0)                          # and drag it shut
+            assert sp.sizes()[pane] == 0, "the pane did not collapse -- this fence is measuring nothing"
+            measured += 1
             for w in _tab_chain(win):
                 if box.isAncestorOf(w) or w.width() <= 0 or w.height() <= 0:
                     tag = f"{type(w).__name__}#{w.objectName() or '-'} {w.accessibleName() or ''}".strip()
-                    stuck.append(f"{tag} @ {w.width()}x{w.height()} in tab {win.tabs.tabText(i)!r}")
+                    stuck.append(f"{tag} @ {w.width()}x{w.height()} in tab {name!r}")
+            win._pane_records = dict(records)    # this tab's drags were the fence's, not a choice
+            sp.setSizes(before)
+            _settle(app)
+        assert measured == win.tabs.count(), f"only {measured} tabs were measured -- the fence went vacuous"
         assert not stuck, (
             f"with pane {pane} dragged shut, Tab still lands inside it (or on another 0-px stop) -- focus "
             f"goes where nobody can see it: {sorted(set(stuck))}"
         )
-
-        sp.setSizes(before)
-        _settle(app)
-        assert sp.sizes()[pane] > 0, "the pane did not re-open"
-        lost = []
-        for i in range(win.tabs.count()):
-            win.tabs.setCurrentIndex(i)
-            _settle(app)
-            if not any(box.isAncestorOf(w) for w in _tab_chain(win)):
-                lost.append(win.tabs.tabText(i))
         assert not lost, (
-            f"pane {pane} was dragged open again but Tab never reaches it on these tabs: {lost}"
+            f"pane {pane} was dragged open but Tab never reaches it on these tabs: {lost}"
         )
     finally:
-        sp.setSizes(before)
+        win._pane_records = dict(records)
         if seeded is not None:
             win.tree.takeTopLevelItem(win.tree.indexOfTopLevelItem(seeded))
         win.tabs.setCurrentIndex(tab)        # leave the shared fixture exactly as it was found

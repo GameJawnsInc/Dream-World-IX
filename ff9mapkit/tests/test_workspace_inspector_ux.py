@@ -148,6 +148,8 @@ def test_the_inspector_thumbnail_bakes_the_pane_width_and_refits_on_resize(win, 
     pm.fill()                                          # an uninitialized pixmap saves garbage
     assert pm.save(str(png))
     win.thumbs.request = lambda *a, **k: str(png)      # the warm-cache answer, no install touched
+    win.tabs.setCurrentWidget(win.doc_scroll)          # the card's own tab: Home declares no side panes
+    app.processEvents()
     win._insp_scroll.setFixedWidth(320)                # a known-wide pane first: offscreen's default is
     app.processEvents()                                # cramped enough to sit ON the 160 floor already
     _open_test_field(win, tmp_path, app)

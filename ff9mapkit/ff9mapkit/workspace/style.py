@@ -855,16 +855,17 @@ _QSS = Template(
     QToolButton#consoleToggle:hover { color: $text; }
     QToolButton#consoleToggle:pressed { background: $pressed; color: $pressed_fg; }
     QToolButton#consoleToggle:focus { border: 1px solid $focus; color: $text; }
-    /* the cohesion SPINE (Phase 7): a slim 'what do I do next' guidance strip below the breadcrumb.
-       BOTH edges, and it owns them. This band hides, so the line above it must come and go WITH it --
-       that line used to live on the crumb row, where it outlived the thing it delineated and spent the
-       rest of its time separating surface from surface (1.000).
-       It needs both because tone cannot carry it alone: surface_2 against surface is 1.168 in dark and
-       1.046 in LIGHT, so with no edges an inset strip would simply not exist in half the palettes. This
-       is the one band in the chrome that is a delineated inset rather than part of the plate. */
+    /* the cohesion SPINE (Phase 7): a slim 'what do I do next' guidance pill INSIDE the crumb row,
+       between the trail and Deploy (it was a 43px band of its own below the row; the owner called that
+       "a large chunk of space just for 2 buttons"). It hides when it has nothing to say, and its edge
+       hides with it -- the reason the line it needs is its OWN, never the crumb row's (a line that
+       outlived the spine separated surface from surface, 1.000).
+       It needs an edge because tone cannot carry it alone: surface_2 against surface is 1.168 in dark
+       and 1.046 in LIGHT, so with no edge an inset would simply not exist in half the palettes. Now a
+       rounded all-round edge: it is an inset in a row, not a band across the window. */
     QWidget#spineRow {
         background: $surface_2;
-        border-top: 1px solid $border; border-bottom: 1px solid $border;
+        border: 1px solid $border; border-radius: $radius_md;
     }
 
     /* the workspace RAIL (Phase 6): a segmented control above the tabs that swaps which tab set shows, so
