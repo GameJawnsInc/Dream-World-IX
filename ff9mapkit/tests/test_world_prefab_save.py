@@ -459,3 +459,113 @@ def test_the_card_s_picker_survives_a_catalog_that_refuses_to_read(app, tmp_path
     with pytest.raises(ValueError):
         tool.reload_catalog()
     assert tool.prefab_box.count() == 1 and tool.donor() == "my-isle" and not tool.prefab_box.signalsBlocked()
+
+
+# ---------------------------------------------------------------- THE SHAPED COAST (rung C38, review C38 "prefab")
+#: An island the coast card shaped: one stretch of its coast pushed out (the points are ABSOLUTE world points).
+SHAPED = {**{k: v for k, v in ISLE.items() if k != "prefab_frame"}, "coast_edits": [[672.0, -548.0, 40.0, 4.0]]}
+
+
+def test_a_shaped_island_refuses_at_the_save_in_words_before_anything_is_staged(fake):
+    """The finding: the Save took the row, staged it with the prefab frame the Save adds itself, and the mint refused
+    late, telling the user to drop a frame they never set; the entry copied coast_edits with absolute points."""
+    with pytest.raises(PF.PrefabRefused, match="shaped coast cannot be saved as a prefab yet") as e:
+        PF.entry_from_rows("shaped-isle", [SHAPED, PEAK])
+    assert e.value.gate == "rows" and "coast card" in str(e.value) and "prefab frame" not in str(e.value)
+    with pytest.raises(PF.PrefabRefused, match="shaped coast cannot be saved as a prefab yet"):
+        _save(fake, "shaped-isle", rows=(SHAPED, PEAK))
+    assert fake["stages"] == [] and not fake["cat"].exists()           # refused up front: nothing staged or written
+    # an EMPTY coast_edits is the default (no edit): it saves as it always did
+    assert _save(fake, "plain-isle", rows=({**SHAPED, "coast_edits": []}, PEAK))["ok"]
+    assert PF.load_catalog(fake["cat"])[0]["rows"][0]["coast_edits"] == []
+
+
+def test_the_cli_refuses_a_draft_s_shaped_island_before_any_staging(tmp_path, monkeypatch):
+    from ff9mapkit import cli
+    staged = []
+
+    def stage(*a, **k):
+        staged.append(a)
+        raise AssertionError("the refusal must come before any staging")
+    monkeypatch.setattr(PF, "stage", stage)
+    _g, d = _draft_with(tmp_path, [{k: v for k, v in SHAPED.items() if k != "step"}])
+    out = tmp_path / "v.json"
+    assert cli.main(["world-prefab", "mine", "--save", "--from", str(d), "--report-json", str(out)]) == 1
+    why = json.loads(out.read_text(encoding="utf-8"))["refused"]
+    assert why["gate"] == "rows" and "shaped coast cannot be saved as a prefab yet" in why["message"]
+    assert staged == []
+
+
+def test_a_hand_written_catalog_entry_with_coast_edits_refuses_in_words(tmp_path):
+    entry, _a = PF.entry_from_rows("my-isle", [ISLE])
+    entry.update(fingerprint="f" * 64, fingerprint_cell=[1, 14], footprint=FOOT)
+    entry["rows"][0]["coast_edits"] = [[672.0, -548.0, 40.0, 4.0]]
+    cat = tmp_path / "c.toml"
+    cat.write_text(PF.entry_toml(entry), encoding="utf-8")
+    with pytest.raises(ValueError, match="coast_edits, and a shaped coast cannot be saved as a prefab yet"):
+        PF.load_catalog(cat)                                           # one file: strict
+    user = PF.user_catalog()                                           # the user's: that entry skipped, named
+    user.parent.mkdir(parents=True, exist_ok=True)
+    user.write_text(PF._USER_HEADER + PF.entry_toml(entry), encoding="utf-8")
+    assert "my-isle" not in [p["name"] for p in PF.load_catalog()]
+    assert any("coast_edits" in w and "skipped" in w for w in PF.catalog_problems())
+    entry["rows"][0]["coast_edits"] = []                               # the empty default still loads
+    cat.write_text(PF.entry_toml(entry), encoding="utf-8")
+    assert PF.load_catalog(cat)[0]["name"] == "my-isle"
+
+
+def test_the_dialog_does_not_offer_a_shaped_island_and_says_why(app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialogButtonBox
+    from ff9mapkit.workspace import worldprefabsave as S
+    hill = {"table": "hill", "center": [670.0, -600.0]}
+    steps = _steps([ISLE, PEAK, SHAPED, hill])
+    assert not S.offered(SHAPED) and S.offered({**SHAPED, "coast_edits": []})
+    assert S.default_selection(steps) == [0, 1]           # the last base that CAN be saved, not the hill on the shaped
+    assert S.why_not(steps, [2]) == S.SHAPED_WHY and S.why_not(steps, [3]) == S.SHAPED_WHY
+    assert S.why_not(steps, [0, 1]) == ""
+    assert S.SHAPED_WHY == ("A shaped coast cannot be saved as a prefab yet: remove its stretches with the coast "
+                            "card first.")
+    only = _steps([SHAPED, hill])
+    assert S.default_selection(only) == [] and S.why_not(only, []) == S.SHAPED_WHY
+    dlg = S.SavePrefabDialog(only, taken=set())
+    save = dlg.buttons.button(QDialogButtonBox.StandardButton.Save)
+    it = dlg.list.item(0)
+    assert not (it.flags() & Qt.ItemFlag.ItemIsEnabled)
+    assert it.text().endswith("(not part of a prefab yet)") and it.toolTip() == S.SHAPED_TIP
+    assert "save another island" in S.SHAPED_TIP
+    assert dlg.picked() == [] and not save.isEnabled() and dlg.why_lbl.text() == S.SHAPED_WHY
+
+
+def test_the_world_tab_tells_a_draft_whose_only_island_is_shaped_why_not_nothing(app, monkeypatch, tmp_path):
+    """Review round 2: mint an island, shape its coast -- the coast card's Accept rewrites the island step in place, so
+    the draft is ONE shaped island. The menu entry said 'Nothing to save ... the draft needs an island' to a user who
+    has one; it says the shaped-coast words, and the dialog is not opened."""
+    from ff9mapkit.workspace import worldprefabsave as S
+    from .test_worldmountain import _doc
+    from ff9mapkit.world import draft as D
+    doc, game = _doc(app, monkeypatch, tmp_path)
+    doc.set_view_mode("3d", sync=True)
+    d = D.ensure_draft(doc._census.root, game=game, root=tmp_path / "drafts") if doc._census.root.is_dir() else None
+    if d is None:
+        _mod(game, "FF9CustomMap-world", ((0, 0),))
+        d = D.ensure_draft(doc._census.root, game=game, root=tmp_path / "drafts")
+    r = {k: v for k, v in SHAPED.items() if k != "step"}
+    D.begin_step(d, [(0, 0)])
+    D.commit_step(d, r, r["table"])
+    doc._recipe.refresh()
+    asked = []
+    doc._prefab_save_ask = lambda parent, steps, taken: asked.append(len(steps))
+    assert doc.open_save_prefab() is None and asked == []
+    assert doc._recipe.status_lbl.text() == S.SHAPED_WHY
+    assert S.nothing_to_save(_steps([SHAPED])) == S.SHAPED_WHY            # the words, and the plain cases as before
+    assert S.nothing_to_save([]) == S.NOTHING and S.nothing_to_save(_steps([{"table": "sink"}])) == S.NOTHING
+    assert S.nothing_to_save(_steps([SHAPED, {"table": "hill", "center": [670.0, -600.0]}])) == ""   # (opens; says why)
+
+
+def test_with_nothing_ticked_the_name_is_left_empty_not_a_ground_it_does_not_have(app):
+    from ff9mapkit.workspace import worldprefabsave as S
+    only = _steps([SHAPED, {"table": "hill", "center": [670.0, -600.0]}])
+    assert S.suggest_name(only, [], set()) == ""
+    assert S.SavePrefabDialog(only, taken=set()).name_edit.text() == ""
+    assert S.suggest_name(_steps([ISLE, PEAK]), [0, 1], set()) == "desert-isle"     # a ticked base names it as before

@@ -1190,14 +1190,14 @@ class WorldDoc(QWidget):
     def open_save_prefab(self):
         """The Save-the-draft-as-a-prefab menu entry: the dialog on the draft's steps, then ``world-prefab --save`` as a
         job (the draft is only read). Returns the argv started, or None."""
-        from .worldprefabsave import ask_save, offered, save_argv
+        from .worldprefabsave import ask_save, nothing_to_save, save_argv
         bar = self._recipe
         if bar is None or self._prefab_saving is not None:
             return None
         d, steps = bar.draft(), bar.steps()
-        if d is None or not any(offered(s["row"]) for s in steps):
-            self._prefab_note("Nothing to save as a prefab yet: the draft needs an island or a carried coast "
-                              "(Add an island, Carry a coast), and the forest, mountain or hill on it.", "warn")
+        why = nothing_to_save(steps if d is not None else ())    # (an island the coast card shaped says so: rung C38)
+        if why:
+            self._prefab_note(why, "warn")
             return None
         from ..world import prefab as PF
         try:
