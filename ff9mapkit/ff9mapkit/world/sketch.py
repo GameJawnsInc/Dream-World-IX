@@ -719,8 +719,8 @@ def coast_edit(ring, edit, *, radii=None, center=None, weight=None, land_height:
         # (a recipe row reaches here without parse_coast_edit: TOML reads nan and inf as numbers)
         raise CoastEditRefused(f"coast edit {index}: a coast edit's numbers must be finite, not "
                                f"{', '.join(f'{v:g}' for v in (x, z, width, depth))}")
+    tag = f"coast edit {index} at {x:.1f}, {z:.1f}"       # the point as given: the words name what the user wrote
     x = _wrapped_to(ring, x)
-    tag = f"coast edit {index} at {x:.1f}, {z:.1f}"
     mark = [(x, z)]
     if not EDIT_WIDTH[0] <= width <= EDIT_WIDTH[1]:
         raise CoastEditRefused(f"{tag}: a stretch {width:g}u wide is outside what an edit can shape "
@@ -783,17 +783,17 @@ def coast_edit(ring, edit, *, radii=None, center=None, weight=None, land_height:
 def apply_coast_edits(ring, edits, *, radii=None, center=None, land_height: float = 3.2,
                       rim_run: float = RIM_RUN) -> dict:
     """Every edit in ``edits`` (``[(x, z, width, depth), ...]``) in order, each on the ring the one before it left:
-    ``{"ring", "radii", "crest", "moved", "edits"}`` -- ``crest`` a rolled blob's crest at every point an edit reached
-    (:func:`blob_crest`, ``rim_run`` in from the coast as the island's own wall stands; None for a drawn coast, whose
-    crest the mint insets from the ring itself), ``moved`` the indices of every point any edit moved, ``edits`` one
-    record per edit (its point, the coast point it picked, how many points it moved and how far at most). Raises
+    ``{"ring", "radii", "crest", "moved", "moved_by", "edits"}`` -- ``crest`` a rolled blob's crest at every point an
+    edit reached (:func:`blob_crest`, ``rim_run`` in from the coast as the island's own wall stands; None for a drawn
+    coast, whose crest the mint insets from the ring itself), ``moved`` the indices of every point any edit moved,
+    ``moved_by`` each edit's own (a list of sets, in order), ``edits`` one record per edit (its point, the coast point it picked, how many points it moved and how far at most). Raises
     :class:`CoastEditRefused` at the first edit the island cannot take -- among them one whose stretch, with the
     stretches before it, leaves no point of the coast where it was (an edit shapes a stretch of a coast, not all of
     it: the rest of the island is kept against what the edits did not move)."""
     ring = [tuple(map(float, p)) for p in ring]
     radii = None if radii is None else list(radii)
     weight = None if radii is None else [0.0] * len(ring)
-    moved, recs = set(), []
+    moved, moved_by, recs = set(), [], []
     for n, e in enumerate(edits, 1):
         if len(e) != 4:
             raise CoastEditRefused(f"coast edit {n} is not X,Z:WIDTH:DEPTH: {e!r}")
@@ -804,6 +804,7 @@ def apply_coast_edits(ring, edits, *, radii=None, center=None, land_height: floa
                      "most": round(max(abs(v) for v in r["moved"].values()), 3) if r["moved"] else 0.0})
         ring, radii, weight = r["ring"], r["radii"], r["weight"]
         moved |= set(r["moved"])
+        moved_by.append(set(r["moved"]))
         if len(moved) >= len(ring):
             raise CoastEditRefused(f"coast edit {n} at {float(e[0]):.1f}, {float(e[1]):.1f}"
                                    + {1: " reaches", 2: " and the edit before it reach"}.get(
@@ -814,4 +815,4 @@ def apply_coast_edits(ring, edits, *, radii=None, center=None, land_height: floa
     if radii is not None:
         full = blob_crest(ring, radii, center, weight, rim_run=rim_run)
         crest = {k: full[k] for k in range(len(ring)) if weight[k] > 0.0}
-    return {"ring": ring, "radii": radii, "crest": crest, "moved": moved, "edits": recs}
+    return {"ring": ring, "radii": radii, "crest": crest, "moved": moved, "moved_by": moved_by, "edits": recs}
