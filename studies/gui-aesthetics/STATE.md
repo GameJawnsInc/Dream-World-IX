@@ -1,5 +1,40 @@
 # GUI aesthetics — state + next steps
 
+> ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
+>
+> **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the
+> Behavior ladder clipped its verbs behind a sideways scroll, the Place canvas was squeezed, and at
+> 1000 px / 125 % the Inspector was a 64 px sliver. Direction A (the forms) was done; B (merge Editor and
+> Place) is not started.
+>
+> **What shipped:**
+> - `workspace/panes.py` (pure, PySide6-free): `TAB_SPECS` declares every tab's left (tree / field
+>   switcher / none) and right (card / its own instruments / none) and a persistence key; `repair` is
+>   round 7's law per tab, `fit` shares a short budget in proportion to what each pane holds ABOVE its
+>   floor. Place/Behavior/Cutscene/Trace = switcher (+ instruments; Place none). Everything else classic
+>   -- whether the asset/play tabs drop the tree is one line each, the owner's call.
+> - `shell._apply_panes` on every tab change: mount, THEN repair (the floors are the mounted content's),
+>   then fit. Sizes are RECORDED only from `splitterMoved` (a real drag); save writes records, never live
+>   sizes; `central_split` stays the classic key, the rest ride `tab_splits`. A resize re-fits.
+> - **THE MAX-OVER-PAGES FLOOR.** `QStackedLayout.minimumSize` takes the max over every page, hidden or
+>   not -- so the WINDOW was floored by the fattest tab (932/1043/1142 at 100/125/150, set by Cutscene and
+>   Behavior) on every tab, and the navigator's hidden "Nothing open yet" teach floored the tree at 198 px
+>   while the tree needs ~90. `_RailTabs.minimumSizeHint` and `_CurrentPageStack` floor at the CURRENT
+>   page. A window narrowed on a thin tab grows to a fat tab's floor when it shows (better than a clip).
+> - Behavior: rule rows are `widgets.FlowLayout` (floor = widest item, height-for-width; "AND"+cond and
+>   "→"+verb glued), the unit bar a `SpillRow` (its four buttons were the page's floor: 666 px at 125 %).
+> - The Editor tab's label stays "Editor"; the subject moved to its tooltip (the strip stopped shifting).
+>
+> **Measured, native:** Place canvas 708→1105 px wide at 1280/100; Behavior window floor 946→761 (100),
+> 1102→836 (125), →895 (150); at 1000/125 Behavior's instruments 200 px and the Editor's card 133 px
+> (was a 64 px sliver). New pinned surfaces `panes:editor` and `panes:roundtrip`; `panes:shut|reopened`
+> now DRAG (moveSplitter) -- a setSizes is arithmetic, and the next tab change rightly undoes it.
+> Fences: `tests/test_workspace_panes.py` (19; five deliberate breakages each turned it red).
+>
+> **Instrument note:** an ad-hoc Workspace probe built OUTSIDE pytest/gui_snap reads and WRITES the real
+> prefs -- `open_campaign` alone appends to the owner's recent list (paid this round, reverted by hand).
+> Build probes on `gui_snap` (it pins LOCALAPPDATA before the first ff9mapkit import).
+
 > ## ROUND 14 — THE SCRIPT SPEAKS THE USER'S LANGUAGE (the verbatim Script presentation)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the verbatim Script section presents raw decode ("npc_talk / tag 3", "shared_routine /

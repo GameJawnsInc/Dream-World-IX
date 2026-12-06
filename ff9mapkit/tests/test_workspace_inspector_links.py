@@ -569,6 +569,13 @@ def test_the_map_never_floors_the_pane(win):
 
 
 def test_the_map_follows_the_text_size_dial(win, app):
+    # The map's height is held to the PANE's width (test below), and since direction C a window too
+    # narrow for both side panes shares the shortfall between them (panes.fit). Offscreen's stub font
+    # DB roughly doubles the Editor's floor at 150 %, so at 1500 px the fit trims the card and the map
+    # shrinks -- the fiction, not the dial (native 1280 / 150 %: the card went 171 -> 231 px). Give the
+    # fiction room so this fence measures the dial alone.
+    win.resize(2600, 800)
+    _pump(app)
     _select(win, app, "npc:0")
     sk = win.insp_sketch
     h100 = sk.height()
