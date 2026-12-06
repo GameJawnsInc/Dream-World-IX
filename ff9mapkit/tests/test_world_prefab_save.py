@@ -17,6 +17,7 @@ import pytest
 from ff9mapkit.world import prefab as PF
 
 from .test_world_forestedit import _game, _mod, _no_real_install  # noqa: F401  (the install guard)
+from .test_world_prefab import REAL_GAME, _install  # (imported at COLLECTION: the install resolves before the guard)
 from .test_worldforest import app  # noqa: F401  (the Qt app the GUI tests use)
 
 ISLE = {"table": "island", "center": [672.0, -608.0], "radius": 60.0, "seed": 5.0, "ground": "desert", "step": 1,
@@ -349,14 +350,29 @@ def test_the_world_tab_saves_the_draft_as_a_prefab_and_the_card_offers_it(app, m
 def test_the_desert_peak_isle_s_own_rows_save_back_as_its_catalog_fingerprint(tmp_path):
     """The oracle: the walked prefab's rows, placed where it stands live and saved as a new prefab, are the same
     land -- the same rows, the same footprint, the catalog's fingerprint bit for bit -- and every turn passes."""
-    from .test_world_prefab import _install
-    _install()
+    game = _install()
     p = PF.get("desert-peak-isle")
-    rep = PF.save("peak-again", PF.expand(p, (10, 9)), catalog=tmp_path / "c.toml", log=lambda *a: None)
+    rep = PF.save("peak-again", PF.expand(p, (10, 9)), catalog=tmp_path / "c.toml", game=game, log=lambda *a: None)
     assert rep["fingerprint"] == p["fingerprint"] and sorted(map(tuple, rep["footprint"])) == sorted(
         map(tuple, p["footprint"]))
     (e,) = PF.load_catalog(tmp_path / "c.toml")
     assert e["rows"] == p["rows"] and e["turns"] == [0, 90, 180, 270]
+
+
+def test_the_install_guard_cannot_hide_the_install_from_the_real_bytes_oracle():
+    """THE FENCE: this module's autouse guard closes every ``find_game_path`` fall-through, and the oracle above sat
+    behind it -- an ``_install`` that resolved at CALL time skipped it on every run, with only a warning to show. The
+    install is resolved at import instead; with the guard on, ``_install`` must still hand it over, never skip."""
+    from ff9mapkit import config
+    with pytest.raises(config.ConfigError):
+        config.find_game_path(None)                                     # the guard IS on in this module
+    if REAL_GAME is None:
+        pytest.skip("no FF9 install resolved at import -- nothing for the guard to hide")
+    try:
+        got = _install()
+    except pytest.skip.Exception as e:
+        pytest.fail(f"the guard hid a resolved install from the real-bytes oracle: {e}")
+    assert got == REAL_GAME
 
 
 def test_a_transplant_base_needs_its_whole_target_rect_open_not_just_its_footprint(monkeypatch):
