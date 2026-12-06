@@ -452,8 +452,12 @@ def test_a_restored_collapse_starts_off_the_keyboard_with_its_handles_live(app, 
                 f"pane {i}'s minimum reads 0 while shut: QSplitter stops treating it as collapsed, and "
                 f"_repair_central_split loses its squeeze floor"
             )
-        sp.setSizes(list(shell._DEFAULT_CENTRAL_SPLIT))
-        app.processEvents()
+        # re-open by DRAGGING (moveSplitter emits splitterMoved, as a mouse does): a setSizes is the app's
+        # arithmetic, and the resize re-fit (direction C) rightly re-applies the restored collapse over it
+        sp.moveSplitter(shell._DEFAULT_CENTRAL_SPLIT[0], 1)
+        sp.moveSplitter(sp.width() - shell._DEFAULT_CENTRAL_SPLIT[2], 2)
+        for _ in range(4):
+            app.processEvents()
         assert all(w._pane_bodies[sp.widget(i)].isVisible() for i in (0, 2)), "a re-opened pane stayed blank"
     finally:
         w.close()

@@ -1046,6 +1046,29 @@ class SpillRow(QWidget):
         self.updateGeometry()                 # the height changed; the width hints did not
 
 
+class LineNote(QLabel):
+    """A status line that WRAPS, but whose width HINT is its one-line length.
+
+    A word-wrapped QLabel answers sizeHint with a guessed narrow column, so a SpillRow reading it
+    believes the note always fits beside its row -- and then wraps it three lines deep there (Trace's
+    Generate note at 1000 px / 125 %, snap-caught: taller than the row it replaced). This one says how
+    long its sentence really is, so a SpillRow puts it beside the controls when it fits on ONE line and
+    under them when it does not, where it wraps at the full width. Its floor stays the longest word.
+    """
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        base = super().sizeHint()
+        self.ensurePolished()                      # the app sheet's font, not the pre-polish one
+        fm = self.fontMetrics()
+        m = self.contentsMargins()
+        w = max((fm.horizontalAdvance(ln) for ln in self.text().splitlines()), default=0)
+        return QSize(w + m.left() + m.right() + 2, base.height())
+
+
 class FlowLayout(QLayout):
     """A row of small items that WRAPS onto further lines instead of demanding the sum of their widths.
 

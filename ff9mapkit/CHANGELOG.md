@@ -34,6 +34,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   on with every click, which moved every tab after it along the strip. What the Editor holds is now in
   the tab's tooltip.
 
+### Changed — Workspace: more of the window is work area
+- **The status line shares the breadcrumb row.** "You have unsaved edits", "Your field is ready" and
+  "Deployed to your test slot" used to take a full-width row of their own under the breadcrumb, for one
+  sentence and a button or two. They now sit between the breadcrumb and Deploy, on one line; a sentence
+  that does not fit ends in "…" and shows in full on hover.
+- **Place and Trace open straight onto their work.** The large "Place" and "Trace" titles repeated the
+  tab's own name, and their one-line descriptions took another line; both are gone, and the description
+  is now the tab's tooltip.
+- **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
+  Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
+  Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
+
 ### Changed — New events, scenes and walk-on choices come with their once-flag
 - **The number is written into the row.** An event, a cutscene scene or a walk-on choice with no `flag`
   is numbered at every build from its place in the file. Deleting or inserting an earlier row moved it,

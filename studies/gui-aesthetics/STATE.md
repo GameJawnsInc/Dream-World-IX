@@ -33,6 +33,22 @@
 > now DRAG (moveSplitter) -- a setSizes is arithmetic, and the next tab change rightly undoes it.
 > Fences: `tests/test_workspace_panes.py` (19; five deliberate breakages each turned it red).
 >
+> **+ VERTICAL SPACE (owner, same day: "a tiny section to work in, filled with horizontal empty space").**
+> Measured at 1280x800/100: 207 px of chrome above the work (toolbar 57, crumb 33, spine 43, rail 38, tabs
+> 36), Place's crown 73 + its status 19. Moves, each into room already there: the SPINE is now a pill INSIDE
+> the crumb row (ElideLabel sentence, stretch handed between trail and pill in `_refresh_spine`); Trace's
+> and Place's nameplate crowns are gone (`TAGLINE` -> the tab tooltip + accessibleDescription, set by the
+> shell for any page that has one); Trace's status is the tail of a SpillRow on its Generate row
+> (`widgets.LineNote`: a wrapping label whose width HINT is its one-line length -- a wrapped QLabel's
+> guessed column made SpillRow wrap it 3 deep beside the row, snap-caught); Place's status is
+> `BackdropCanvas.note`, an opaque click-through pill pinned top-left (the bottom is the floor's). Place
+> canvas 352 -> 499 px tall; window min height 577 -> 538 (100), 638 -> 590 (125), 699 -> 636 (150); min
+> widths unchanged. ★ Two fences went flaky under load because they reopened panes with setSizes: the
+> resize re-fit rightly re-applies a declared/restored collapse over app arithmetic -- fences DRAG
+> (moveSplitter). ★ A wrapped QLabel measured before polish under-reads its font: `ensurePolished()` first,
+> and for a one-line width ask Qt with the wrap OFF rather than summing metrics by hand (two snaps caught
+> one-liners wrapped in two). Page crowns (Import, Build, Co-op) and the Editor form header are untouched.
+>
 > **Instrument note:** an ad-hoc Workspace probe built OUTSIDE pytest/gui_snap reads and WRITES the real
 > prefs -- `open_campaign` alone appends to the owner's recent list (paid this round, reverted by hand).
 > Build probes on `gui_snap` (it pins LOCALAPPDATA before the first ff9mapkit import).

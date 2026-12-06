@@ -1781,7 +1781,8 @@ class Workspace(QMainWindow):
         ch.setSpacing(6)
         self.crumb = BreadcrumbBar(self.pal)
         self.crumb.on_nav = self._on_crumb
-        ch.addWidget(self.crumb, 1)
+        ch.addWidget(self.crumb, 1)                    # stretch 0 while the spine speaks (_refresh_spine)
+        self._crumb_lay = ch
         self.deploy_btn = QPushButton("Deploy   F9")      # the ▶ glyph -> the SVG rocket (set in _refresh_deploy_btn)
         self.deploy_btn.setObjectName("accent")
         self.deploy_btn.setToolTip(
@@ -1791,7 +1792,6 @@ class Workspace(QMainWindow):
         self.deploy_btn.clicked.connect(self._deploy_now)
         self.deploy_btn.setEnabled(False)
         ch.addWidget(self.deploy_btn)
-        self._refresh_deploy_btn()
         v.addWidget(crumb_row)
 
         # Phase 7: the cohesion SPINE -- a modest 'what do I do next' strip below the breadcrumb, driven by the
@@ -1802,19 +1802,22 @@ class Workspace(QMainWindow):
         # those were restating Home's lede and the visible Deploy button respectively -- 43px on every tab
         # for a sentence the screen already carried. The full argument is in _next_actions. A strip that is
         # usually silent is what makes it worth reading when it speaks.
+        # IT LIVES IN THE CRUMB ROW, between the trail and Deploy -- not on a row of its own. A whole 43px
+        # band for one sentence and one or two buttons was the owner's complaint ("a large chunk of space
+        # just for 2 buttons"), and its buttons are verbs about the very thing the trail names, next to
+        # the Deploy button its sentence points at. One line, elided; the full sentence is the tooltip.
         spine = QWidget()
         spine.setObjectName("spineRow")
         spine.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         sh = QHBoxLayout(spine)
-        sh.setContentsMargins(12, 5, 8, 5)
+        sh.setContentsMargins(10, 2, 3, 2)
         sh.setSpacing(8)
         _sglyph = QLabel("→")
         # muted, not accent: a pointer glyph is not a verb you press, and accent-as-text measures 2.44:1
         # on nord / 3.06 solarized-dark (sub-AA). It now matches the guidance text it introduces.
         _sglyph.setProperty("role", "muted")
         sh.addWidget(_sglyph)
-        self._spine_text = QLabel("")
-        self._spine_text.setProperty("role", "muted")
+        self._spine_text = widgets.ElideLabel("", "muted", min_ch=8)   # yields to the row, never floors it
         sh.addWidget(self._spine_text, 1)
         self._spine_btns_lay = QHBoxLayout()
         self._spine_btns_lay.setContentsMargins(0, 0, 0, 0)
@@ -1822,7 +1825,8 @@ class Workspace(QMainWindow):
         sh.addLayout(self._spine_btns_lay)
         self._spine_row = spine
         spine.setVisible(False)
-        v.addWidget(spine)
+        ch.insertWidget(ch.indexOf(self.deploy_btn), spine, 1)
+        self._refresh_deploy_btn()                     # (it refreshes the spine: both exist by now)
 
         # The console (Problems · Output) is the bottom pane of a VERTICAL splitter, not a QDockWidget --
         # see _build_console. Floating/re-docking it was never useful and its drag machinery mis-sized the
@@ -2199,6 +2203,12 @@ class Workspace(QMainWindow):
             self.models_doc: "models", self.sounds_doc: "sounds", self.build_deploy: "build",
             self.story_state: "story", self.item_equip: "items", self.coop_doc: "coop",
         }
+        # A page that dropped its display title says what it is for here instead (its TAGLINE): the tab
+        # strip names the tab, the tooltip teaches it, and the work area keeps the height.
+        for _i in range(self.tabs.count()):
+            _tag = getattr(self.tabs.widget(_i), "TAGLINE", "")
+            if _tag:
+                self.tabs.setTabToolTip(_i, _tag)
         self._pane_records = {}                    # spec key -> [l, m, r] the user's own drag (raw)
         self._pane_key = _panes.CLASSIC.key        # whose layout the splitter is showing now
         split.splitterMoved.connect(self._on_central_drag)
@@ -9834,7 +9844,11 @@ class Workspace(QMainWindow):
                 b.setObjectName("accent")
             b.clicked.connect(lambda _=False, c=cb: c())
             self._spine_btns_lay.addWidget(b)
-        self._spine_row.setVisible(bool(guidance or actions))
+        speaks = bool(guidance or actions)
+        self._spine_row.setVisible(speaks)
+        # the trail takes the row's slack only while the spine is silent; speaking, the spine takes it,
+        # so its sentence starts right after the trail instead of half way along the row
+        self._crumb_lay.setStretchFactor(self.crumb, 0 if speaks else 1)
 
     def _deploy_now(self):
         """F9 — the dev loop in one keystroke: fold + save every unsaved edit, then run the Build tab's
