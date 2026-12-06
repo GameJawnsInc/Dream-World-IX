@@ -243,7 +243,7 @@ scope* differs:
 ```toml
 [[flag]]                 # journey-global: cross-campaign story state
 name  = "met_quina"
-index = 12000            # safe band [8712, 16320) AND above every campaign's flag window
+index = 12000            # safe band [8712, 16048) AND above every campaign's flag window
 ```
 
 Each index must be in the safe custom band **and ABOVE every campaign's auto-flag window** (so it can't

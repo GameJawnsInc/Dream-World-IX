@@ -1736,7 +1736,7 @@ def validate(project: FieldProject) -> list[str]:
                 _flags.FIRST_SAFE_FLAG <= _flag < _flags.CHOICE_SCRATCH_FLOOR):
             problems.append(
                 f"[[chest]] #{k} flag {_flag} is outside the safe custom band [{_flags.FIRST_SAFE_FLAG}, "
-                f"{_flags.CHOICE_SCRATCH_FLOOR}) -- pick an index there (or a named [[flag]]) so it can't "
+                f"{_flags.SAFE_CUSTOM_END}) -- pick an index there (or a named [[flag]]) so it can't "
                 f"collide with FF9's Mognet locks ([{_flags.MOGNET_LOCK_LO}, {_flags.MOGNET_LOCK_HI}]) or other state.")
         elif isinstance(_flag, int) and not isinstance(_flag, bool) and _flags.is_reserved(_flag):
             _r = _flags.bit_region(_flag)
@@ -6923,7 +6923,7 @@ def max_auto_events(project) -> int:
 class _FlagAlloc:
     """Auto once-flag allocator. ``base is None`` (single-field build): each category allocates from
     its own safe-band auto band (``flags.AUTO_*_BASE`` -- event/cutscene/choice/on_entry/[ate], all in
-    [FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR)), SKIPPING any index the project itself references
+    [KIT_STANDING_FLOOR, SAFE_CUSTOM_END)), SKIPPING any index the project itself references
     (``reserved``, from :func:`flags.collect_safe_flag_indices`) so a defaulted block never aliases an
     authored story flag. The per-category index is a pure function of ``(i, reserved)`` -- order-
     independent, so :func:`lint_logic` mirrors :func:`build_script` regardless of which allocates
@@ -6985,7 +6985,7 @@ class _FlagAlloc:
         raise BuildError(
             f"too many auto-flagged {what} blocks (or too many authored flags inside this lane's auto "
             f"band [{band_base}, {band_base + _flags.AUTO_BAND_WIDTH})) -- give later blocks an "
-            f"explicit `flag = N` in [{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}).")
+            f"explicit `flag = N` in [{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
 
     def event(self, i: int) -> int:
         return self._band(_event.EVENT_FLAG_BASE, i, "[[event]]") if self.base is None \

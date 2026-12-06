@@ -41,7 +41,7 @@ CHEST_FLAGS_CLOSED = 49      # show(1) + can't-walk-through(16) + don't-hide(32)
 CHEST_FLAGS_OPEN = 57       # CHEST_FLAGS_CLOSED + disable-talk(8): solid but NO "!" / inert once looted
 CHEST_FLAG_CLASS = _region.GLOB_BOOL   # 0xC4 -- save-persistent gEventGlobal bool
 # The opened-flag is REQUIRED (no auto-allocation): inject_chest takes it as `flag_idx`, and build.validate
-# enforces a DEFINED flag in the safe custom band [flags.FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR) -- so it can't
+# enforces a DEFINED flag in the safe custom band [flags.FIRST_SAFE_FLAG, SAFE_CUSTOM_END) -- so it can't
 # shift on reorder (a positional bit would). A named [[flag]] is the ergonomic, campaign-unique choice.
 # The requirement stands on that reorder-stability argument ALONE. Its old second justification -- "or collide
 # with FF9's own chest bitfield ([8376, 8511])" -- was a mislabel twice over: 8376-8511 is the MOGNET give/read

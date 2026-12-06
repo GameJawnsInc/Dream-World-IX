@@ -370,7 +370,7 @@ MARKER_SPEC = [
 FLAG_SPEC = [
     Field("name", "Name", STR, "the story-flag name you reference in events / gateways / choices "
           "(set_flag, show-while-unset, …)"),
-    Field("index", "gEventGlobal bit", INT, "a save-persistent bit in the custom band [8712, 16320); "
+    Field("index", "gEventGlobal bit", INT, "a save-persistent bit in the custom band [8712, 16048), filled in when the flag is added; "
           "Story State labels a set bit with this name"),
 ]
 CHOICE_SPEC = [

@@ -26,11 +26,11 @@ from . import chain
 # Safe GLOB story-flag allocation band -- single source of truth in ``flags`` (re-censused 2026-07-19
 # with byte-addressed vars included): real FF9 uses the Mognet lock band 8376-8511 AND the read-mail
 # payload bytes 1064-1088 (bits 8512-8711, whole-byte-clobbered by ordinary play); the choice scratch
-# is at bit 16320+; custom flags live in [8712, 16320). History: flag_base=8300 + 64/field collided
+# is at bit 16320+; custom flags live in [8712, 16048), a campaign's own below 14664. History: flag_base=8300 + 64/field collided
 # with the lock band from member index 1 onward; the 8512 default sat on the payload bytes.
 from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
                     MOGNET_LOCK_HI, MOGNET_LOCK_LO,
-                    READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO,
+                    READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO, SAFE_CUSTOM_END,
                     _norm as _flag_norm, authored_flag_indices, collect_flag_defs, pick_free_flag,
                     resolve_project_flags)
 from .tomlcache import load_toml
@@ -459,7 +459,7 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
     if plan.flags:
         L += ["# Shared NAMED flags -- members gate by NAME (requires_flag = \"<name>\"). Place ABOVE the",
               f"# per-member auto-flag blocks; indices must be in [{FIRST_SAFE_FLAG}, "
-              f"{CHOICE_SCRATCH_FLOOR}), clear of real-FF9 usage."]
+              f"{KIT_STANDING_FLOOR}), clear of real-FF9 usage."]
         for fdef in plan.flags:
             L += ["[[flag]]", f'name = "{fdef.get("name", "")}"', f"index = {int(fdef.get('index', 0))}", ""]
     L += ["[initial_flags]", "# GLOB flags pre-set at campaign entry (empty by default)", ""]
@@ -998,7 +998,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                 errors.append(f"member {m.name}: explicit flag {idx} is inside real-FF9's Mognet band "
                               f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                               f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- use "
-                              f"an index in [{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}).")
+                              f"an index in [{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
             elif idx >= FIRST_SAFE_FLAG and idx >= CHOICE_SCRATCH_FLOOR:
                 warnings.append(f"member {m.name}: explicit flag {idx} is at/above the choice-scratch floor "
                                 f"{CHOICE_SCRATCH_FLOOR} (engine-owned) -- pick a lower index.")
@@ -1456,7 +1456,7 @@ def _save_plan(plan: CampaignPlan, manifest_dir) -> Path:
 def validate_shared_flags(flags) -> list:
     """Normalize + validate a campaign's SHARED named flags (a list of ``{name, index}``): non-empty unique
     names, integer indices that are UNIQUE and in the provably-safe custom band ``[FIRST_SAFE_FLAG,
-    CHOICE_SCRATCH_FLOOR)`` (so a shared flag can't collide with FF9's real bits or the choice scratch).
+    SAFE_CUSTOM_END)`` (so a shared flag can't collide with FF9's real bits or the kit's regions above it).
     Returns the cleaned list; raises :class:`CampaignError` on the first problem."""
     out, seen_n, seen_i = [], set(), set()
     for f in flags or []:
@@ -1469,9 +1469,9 @@ def validate_shared_flags(flags) -> list:
             idx = int(f.get("index"))
         except (TypeError, ValueError):
             raise CampaignError(f"shared flag {nm!r} needs an integer index")
-        if not (FIRST_SAFE_FLAG <= idx < CHOICE_SCRATCH_FLOOR):
+        if not (FIRST_SAFE_FLAG <= idx < SAFE_CUSTOM_END):
             raise CampaignError(f"shared flag {nm!r} index {idx} is outside the safe band "
-                                f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR})")
+                                f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END})")
         if idx in seen_i:
             raise CampaignError(f"shared-flag index {idx} is used by two flags")
         seen_n.add(nm)

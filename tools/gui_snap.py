@@ -3624,6 +3624,9 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
+        # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
+        "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
         # [[surface]]: the two ENUM combos filled, a floor index and a 4-point zone -- and a second,
         # floor-only row so the tree shows how a nameless row is labelled. No footstep_alt: the
         # Inspector beside it must say the alt surface is inaudible (912 on both).
@@ -3666,7 +3669,7 @@ def snap_form(ctx: _Ctx, state: str) -> None:
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
             sect = "npc" if state == "facing" else state.split("-")[0]
-            if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
+            if sect in ("npc", "gateway", "chest", "flag", "surface"):   # array tables: the group header has no
                 win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
                 win._select_object("GLADE", f"{sect}:0")
                 assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
@@ -4135,7 +4138,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
-               "chest", "cutscene",
+               "chest", "flag", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")

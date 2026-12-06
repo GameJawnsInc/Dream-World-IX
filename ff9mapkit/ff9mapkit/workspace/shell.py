@@ -4274,7 +4274,7 @@ class Workspace(QMainWindow):
         note = QLabel(f"Named story flags shared across fields. The bit is GLOBAL (one gEventGlobal save "
                       f"array) — the name just lets every field gate by it. A new flag auto-picks the next free "
                       f"index at/above {floor} (clear of the other tiers + the auto-flag windows); safe band "
-                      f"[{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}).")
+                      f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
         note.setWordWrap(True)
         note.setProperty("role", "muted")
         lay.addWidget(note)
@@ -10523,7 +10523,7 @@ class Workspace(QMainWindow):
                     from .. import flags
                     if not (flags.FIRST_SAFE_FLAG <= int(fl) < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"chest flag {fl} is outside the safe band [{flags.FIRST_SAFE_FLAG}, "
-                             f"{flags.CHOICE_SCRATCH_FLOOR}) -- use a name or a safe index")
+                             f"{flags.SAFE_CUSTOM_END}) -- use a name or a safe index")
                     elif flags.is_reserved(int(fl)):         # in the band, but a region the kit keeps
                         _r = flags.bit_region(int(fl))       # (build.validate refuses the same number)
                         warn(f"chest flag {fl} is inside '{_r.name}' ({_r.lo}-{_r.hi}), which the kit "
@@ -10535,7 +10535,11 @@ class Workspace(QMainWindow):
                     n = int(idx)
                     if not (flags.FIRST_SAFE_FLAG <= n < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"flag index {n} is outside the safe custom band "
-                             f"[{flags.FIRST_SAFE_FLAG}, {flags.CHOICE_SCRATCH_FLOOR})")
+                             f"[{flags.FIRST_SAFE_FLAG}, {flags.SAFE_CUSTOM_END})")
+                    elif flags.is_reserved(n):               # in the band, but a region the kit keeps
+                        _r = flags.bit_region(n)             # (collect_flag_defs refuses it at the build)
+                        warn(f"flag index {n} is inside '{_r.name}' ({_r.lo}-{_r.hi}), which the kit "
+                             f"keeps for itself -- pick a free index below {flags.KIT_STANDING_FLOOR}")
             elif kind == "surface":                        # the build's own judges, through Place's one
                 from .placedoc import surface_row_problems   # owner of a row's words (its canvas says
                 doc = self._safe_doc(member)                 # the same)

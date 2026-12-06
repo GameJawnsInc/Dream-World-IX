@@ -4,11 +4,11 @@
 
 | Namespace | Band | Defined at | Alloc scope TODAY | Persistence |
 |---|---|---|---|---|
-| Event once-flags | 9100+ (single-field; `flags.AUTO_EVENT_BASE`) | `content/event.py` | single-field default (skips the project's authored flags); campaign → per-member block via `build._FlagAlloc` | GLOB / save |
-| Cutscene once-flags | 9200+ (single-field; `flags.AUTO_CUTSCENE_BASE`) | `content/cutscene.py` | single-field default (authored-flag skip); campaign → member `base+0` | GLOB / save |
-| Choice gate flags | 9300+ (single-field; `flags.AUTO_CHOICE_BASE`) | `content/choice.py` | single-field default (authored-flag skip); campaign → member `base+32..` | GLOB / save |
-| on_entry once-flags | 9400+ (single-field; `flags.AUTO_ONENTRY_BASE`) | `content/onentry.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
-| [ate] availability flag | 9500+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
+| Event once-flags | 14664+ (single-field; `flags.AUTO_EVENT_BASE`) | `content/event.py` | single-field default (skips the project's authored flags); campaign → per-member block via `build._FlagAlloc` | GLOB / save |
+| Cutscene once-flags | 14704+ (single-field; `flags.AUTO_CUTSCENE_BASE`) | `content/cutscene.py` | single-field default (authored-flag skip); campaign → member `base+0` | GLOB / save |
+| Choice gate flags | 14744+ (single-field; `flags.AUTO_CHOICE_BASE`) | `content/choice.py` | single-field default (authored-flag skip); campaign → member `base+32..` | GLOB / save |
+| on_entry once-flags | 14784+ (single-field; `flags.AUTO_ONENTRY_BASE`) | `content/onentry.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
+| [ate] availability flag | 14824+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
 | Campaign flags | **8712+** (`FIRST_SAFE_FLAG`), 64/field | `campaign.py` | per-member `flag_base+i*K`, lint-bounded | GLOB / save |
 | Choice mask scratch | byte 2040 (bits 16320+) | `content/region.py:57` | campaign-global | GLOB / save |
 | Field ids | 10–3100 real (locked) · 4000–9899 content · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
@@ -27,13 +27,15 @@ Band notes:
 - **Campaign flags:** each member gets its own `flag_base + i*K` block (packed cutscene `+0`,
   events `+1..+31`, choices `+32..+63`), so two members' auto-allocated once-flags can never
   share a bit; `lint_campaign` errors on any member block or explicit flag inside the Mognet
-  band 8376–8711 or at/above the choice scratch (bit 16320).
+  band 8376–8711, and on a member block that crosses the kit-standing floor (bit 14664,
+  `flags.KIT_STANDING_FLOOR`), where the kit's own bands begin.
 - **Named cross-field flags:** a gate one field sets and another reads goes through the campaign
   `[[flag]]` table (`{name, index}`), which resolves the name to one campaign-wide index — the
   only safe cross-field gate; shared/named flags live in a band above the per-member blocks
   (lint asserts it).
-- **Single-field auto bands (9100+–9500+):** placed above the behavior compiler's flag band
-  (8860–9080) and below its blackboard byte band, and the allocator skips any index the project
+- **Single-field auto bands (14664–14863, five lanes of 40 bits):** the bottom of the kit-standing
+  lane, above every campaign's member blocks and below the behavior compiler's bands; the allocator
+  skips any index the project
   references explicitly (`flags.collect_safe_flag_indices`), so a defaulted once-flag never
   aliases an authored story flag in the same build.
 - **Field ids:** must be globally distinct across *every installed mod folder*, not just within
