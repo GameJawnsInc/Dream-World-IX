@@ -7161,12 +7161,37 @@ def cliff_lobes(donor, start, end, depths, *, size=(1, 1), disc: int = 1,
                           game=game)
 
 
+#: one texel of the wall's rock atlas, in U: the atlas is 1024 texels wide, so a 64px rock
+#: tile (one wall column, THE COLUMN QUANTIZATION LAW) is 0.0625 = 64 texels
+WALL_TEXEL_U = 1.0 / 1024.0
+
+
+def _texel_exact(us):
+    """True when every U value sits on the wall atlas's texel grid (a whole number of
+    :data:`WALL_TEXEL_U` steps). The game's own walls are authored in whole texels: every
+    cliff-wall (topo-58) vertex of discs 1 and 4, at both LODs, measures EXACTLY on this grid,
+    so this never refuses a stock wall, whatever window is picked on it. A minted wall's U
+    runs by along-shore length (island.ROCK_DENSITY) and falls between texels: none of a
+    minted sketch's 1659 wall U values is within the tolerance (1e-4 texel, one float32 step
+    of a whole-texel value; the nearest sits 0.001 texel off).
+    studies/overworld-editor/perf/harvest_identity.py ``texel`` holds the measure."""
+    return all(abs(u / WALL_TEXEL_U - round(u / WALL_TEXEL_U)) < 1e-4 for u in us)
+
+
 def _harvest_wall_cycles(win, bk, ck, gaps):
     """Candidate wall U 4-cycles harvested from the window's OWN clean gaps (D-5: the
     grass CYC constants are one wall family's ramp, not the law): cluster the left-column
     U values (tol 0.004), fold +0.25 wrap-seam clusters onto their canonical, keep the 4
     heaviest, and return every cyclic order -- the caller keeps the one that is
-    ramp-consistent and refuses on none or many. Returns [] under 4 canonical values."""
+    ramp-consistent and refuses on none or many. Returns [] under 4 canonical values.
+
+    Returns [] too when a left-column U is off the texel grid (:func:`_texel_exact`): only
+    a wall the game authored carries a cycle to read. On a minted wall (U by along-shore
+    length) the harvest clustered fake cycles (0.7421/0.7615/0.8057/0.8265) that the ramp
+    check let through: with one gap per phase, the ramp check only asks that the four gaps
+    sit in four different slots. The cycle's SPACING cannot tell the two apart: stock
+    windows build with cycles whose phases are not one tile apart ((21,9): 0.752/0.7598/
+    0.8164/0.8242, (6,15): 0.6992/0.8242/0.8379/0.8906), looser than the minted fakes."""
     import itertools
     vals = []
     for qi in range(gaps):
@@ -7177,6 +7202,8 @@ def _harvest_wall_cycles(win, bk, ck, gaps):
             for v in t3:
                 if _pk(v[0]) in left:
                     vals.append(v[2][0])
+    if not _texel_exact(vals):
+        return []
     clusters = []                                          # [mean, count]
     for u in sorted(vals):
         for c in clusters:

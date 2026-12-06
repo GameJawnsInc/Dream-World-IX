@@ -22,9 +22,10 @@ Three things differ between the sides on every run and are taken out before comp
 temp folder a prefab stages in (``ff9-prefab-<random>``), the folder a coast-nav stamp parks its backups in (beside
 each package, with the time), and the draft's own file times in draft.json (the draft is made afresh for each side).
 
-    py studies/overworld-editor/perf/lanes_identity.py [chain ...]     -> out/perf/lanes/result.json
+    py studies/overworld-editor/perf/lanes_identity.py [chain ...] [--base REV]     -> out/perf/lanes/result.json
     py studies/overworld-editor/perf/lanes_identity.py --compare       (re-judge the last run's sides.json)
     py studies/overworld-editor/perf/lanes_identity.py --break         (each BREAKS mutant must DIFFER: breaks.json)
+    ... [--base REV]                   (the OLD package's commit; default this lane's own base, rung C38's 6f88c45b)
 """
 from __future__ import annotations
 
@@ -52,13 +53,18 @@ SEA = ["--all-sea-target"]
 
 
 def old_kit() -> Path:
-    if not (OLD_KIT / "ff9mapkit" / "__init__.py").exists():
+    stamp = OLD_ROOT / "BASE"                            # the commit the old package was archived from (``--base``)
+    if not (OLD_KIT / "ff9mapkit" / "__init__.py").exists() or not stamp.is_file() \
+            or stamp.read_text().strip() != BASE:
+        if OLD_ROOT.exists():
+            shutil.rmtree(OLD_ROOT)
         OLD_ROOT.mkdir(parents=True, exist_ok=True)
         tar = OUT / "oldpkg.tar"
         with open(tar, "wb") as f:
             subprocess.run(["git", "-C", str(J.WT), "archive", BASE, "ff9mapkit/ff9mapkit"], stdout=f, check=True)
         subprocess.run(["tar", "-xf", str(tar), "-C", str(OLD_ROOT)], check=True)
         tar.unlink()
+        stamp.write_text(BASE)
     return OLD_KIT
 
 
@@ -249,7 +255,12 @@ def breaks():
 
 
 def main():
+    global BASE
     which = sys.argv[1:]
+    if "--base" in which:                                # the OLD package's commit (rung C38 ran it at 6f88c45b)
+        k = which.index("--base")
+        BASE = which[k + 1]
+        which = which[:k] + which[k + 2:]
     OUT.mkdir(parents=True, exist_ok=True)
     if which == ["--break"]:
         return breaks()

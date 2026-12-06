@@ -14,9 +14,15 @@ runs in its OWN process (one package per process, asserted), digests the same ca
 Digests are bit-exact: a float is its ``float.hex()`` (so -0.0 and every ulp count), dicts keep insertion order, lists
 keep order, sets are sorted. Nothing is written under the install: drafts and outputs live under out/perf/island/.
 
-    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR]
-    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR]
+    py studies/overworld-editor/perf/island_identity.py mint [--shards 3] [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py accept [--only SUBSTR] [--base REV]
+    py studies/overworld-editor/perf/island_identity.py break [--only SUBSTR] [--base REV]   (each BREAKS entry applied
+        to a copy of this worktree's package: the cases it reaches must DIFFER, or the harness proves nothing)
     py studies/overworld-editor/perf/island_identity.py worker <old|new> <kitdir> <out.json> <mode> <shard> <n> <only>
+
+``--base REV`` names the OLD package's commit (default: this lane's own base below; rung C38 ran it at 6f88c45b).
+``break`` runs ``mint`` with the NEW package swapped for a copy carrying one deliberate one-token break (BREAKS): the
+run must DIFFER, or the harness proves nothing.
 """
 from __future__ import annotations
 
@@ -38,6 +44,7 @@ GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 SOURCE = GAME / "FF9CustomMap-world"
 OUT = WT / "studies" / "overworld-editor" / "out" / "perf" / "island"
 NEW_KIT = WT / "ff9mapkit"
+REAL_KIT = NEW_KIT                                   # break mode reassigns NEW_KIT; copies come from here
 OLD_ROOT = OUT / "oldpkg"
 OLD_KIT = OLD_ROOT / "ff9mapkit"
 
@@ -344,6 +351,25 @@ def worker(side, kit, out_path, mode, shard, n, only):
 
 # ----------------------------------------------------------------------------------------------------- the driver
 
+#: one-token breaks a real edit could make (``break`` mode): each must make the run DIFFER
+BREAKS = {"lip-mains-seed": ("world/island.py", "LIP_MAINS_SEED = 0x11F", "LIP_MAINS_SEED = 0x120"),
+          # the wall's texel density along the shore (the hardening lane's slip)
+          "rock-density": ("world/island.py", "ROCK_DENSITY = 0.0125 ", "ROCK_DENSITY = 0.0126 ")}
+
+
+def broken_kit(name: str) -> Path:
+    rel, old, new = BREAKS[name]
+    root = OUT / "broken" / name
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(REAL_KIT / "ff9mapkit", root / "ff9mapkit", ignore=shutil.ignore_patterns("__pycache__"))
+    f = root / "ff9mapkit" / rel
+    src = f.read_text(encoding="utf-8")
+    assert src.count(old) == 1, (name, src.count(old))
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    return root
+
+
 def ensure_old():
     stamp = OLD_ROOT / "BASE"
     if stamp.is_file() and stamp.read_text().strip() == BASE:
@@ -419,11 +445,12 @@ def main_run(mode, shards, only):
     blocks = sum(r.get("n_blocks") or 0 for r in merged["new"].values())
     t_old = sum(r.get("wall_s", 0) for r in merged["old"].values())
     t_new = sum(r.get("wall_s", 0) for r in merged["new"].values())
-    summary = {"mode": mode, "only": only, "cases": tot, "identical": tot - bad, "differ": bad, "clean": clean,
+    summary = {"mode": mode, "base": BASE, "only": only, "cases": tot,
+               "identical": tot - bad, "differ": bad, "clean": clean,
                "refused_or_raised": refused, "blocks": blocks, "old_case_s": round(t_old, 1),
                "new_case_s": round(t_new, 1)}
-    (OUT / f"{mode}-summary{('-' + only) if only else ''}.json").write_text(json.dumps(summary, indent=1),
-                                                                             encoding="utf-8")
+    (OUT / f"{mode}-summary{('-' + only) if only else ''}.json").write_text(
+        json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary))
     return 1 if bad else 0
 
@@ -433,7 +460,20 @@ if __name__ == "__main__":
     if a and a[0] == "worker":
         worker(*a[1:8])
         sys.exit(0)
-    mode = a[0] if a else "mint"
+    if "--base" in a:                                    # the commit the old side is cut from (default BASE above)
+        BASE = a[a.index("--base") + 1]
+    mode = a[0] if a and not a[0].startswith("--") else "mint"
     shards = int(a[a.index("--shards") + 1]) if "--shards" in a else 3
     only = a[a.index("--only") + 1] if "--only" in a else ""
+    if mode == "break":                                  # the NEW side swapped for each broken copy: must DIFFER
+        got = {}
+        for name in BREAKS:
+            NEW_KIT = broken_kit(name)
+            rc = main_run("mint", shards, only)
+            got[name] = "CAUGHT" if rc else "MISSED"
+            print(f"BREAK {name}: {got[name]}")
+            shutil.rmtree(NEW_KIT, ignore_errors=True)
+        (OUT / "breaks.json").write_text(json.dumps({"base": BASE, "only": only, "breaks": got}, indent=1),
+                                         encoding="utf-8")
+        sys.exit(0 if all(v == "CAUGHT" for v in got.values()) else 1)
     sys.exit(main_run(mode, shards, only))

@@ -361,7 +361,8 @@ def _wall_lean(tris) -> float:
 WALK_FILTER_NY = 0.1               # the engine's walkmesh filter drops a triangle whose |normal.y| is at or under this
 
 
-def steep_wall_points(outline, *, center=None, radii=None, land_height: float = 3.2, rim_run: float = 1.0) -> list:
+def steep_wall_points(outline, *, center=None, radii=None, land_height: float = 3.2, rim_run: float = 1.0,
+                      rim=None) -> list:
     """Where the mint's cliff wall would stand too steep: the plan ``(x, z)`` middle of every coast segment whose
     wall triangles the engine's walkmesh filter would drop (``|normal.y| <= WALK_FILTER_NY``) -- the mint's
     ``walk_filter_fails``, which ``verify_landmass`` refuses, from the outline alone and in a millisecond.
@@ -374,9 +375,12 @@ def steep_wall_points(outline, *, center=None, radii=None, land_height: float = 
     This is :func:`build_landmass`' own wall, step for step: the crest (the radial inset for ``radii`` -- a blob's,
     from ``mesh.blob_outline`` -- else :func:`_inset_ring`), the lattice snap, and the diagonal rule of the
     cell-clipped lip (the pieces a crest cut makes lie in their triangle's plane, so they lean as it does).
-    ``tests/test_world_sketch.py`` holds it to the mint's count. A beach or join mint is not modelled."""
+    ``tests/test_world_sketch.py`` holds it to the mint's count. A beach or join mint is not modelled. ``rim`` gives
+    the crest outright (an edited blob's, ``sketch.blob_crest``; or a mint's own ``rim``), in place of either rule."""
     n = len(outline)
-    if radii is None:
+    if rim is not None:
+        rim = [(float(p[0]), float(p[1])) for p in rim]
+    elif radii is None:
         rim = _inset_ring([(float(x), float(z)) for x, z in outline], rim_run)
     else:
         cx, cz = center
@@ -664,7 +668,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
                    relief_amp: float = 0.0, relief_seed=None,
                    beach=None, disc: int = 1, game=None,
                    outline=None, rim_at=None, shore_origin: float = 0.0, cell_lip: bool = True,
-                   prefab_frame: bool = False, keep_order: bool = True) -> dict:
+                   prefab_frame: bool = False, keep_order: bool = True, coast_edits=None,
+                   _edit=None, _pins_out=None) -> dict:
     """Build a synthetic cliff landmass around WORLD ``center = (cx, cz)`` as per-block ``Terrain``
     meshes. ``lobes=1`` = the perturbed-circle outline; ``lobes>=2`` = the ASYMMETRIC multi-lobe union
     (:func:`mesh.multi_blob_outline` -- elongation, waists, natural corner creases; the shape gate in
@@ -708,7 +713,19 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
 
     ``keep_order`` (the default) lays the grass in the triangulation's original order. Off, it lays the same triangles
     sorted, which skips a scan quadratic in the island's area (:func:`_delaunay`): a drawn coast past
-    ``sketch.ORDER_SPAN`` mints that way, since no recipe from before C35 could hold one."""
+    ``sketch.ORDER_SPAN`` mints that way, since no recipe from before C35 could hold one.
+
+    COAST EDITS (``coast_edits = [(x, z, width, depth), ...]``, rung C38; ``sketch.apply_coast_edits``): the island
+    with stretches of its coast pushed out or pulled in, and the rest of it as it was -- see :func:`_edited_landmass`.
+    None or empty is the mint above, byte for byte (``_edit`` and ``_pins_out`` are that function's own)."""
+    if coast_edits:
+        return _edited_landmass(dict(
+            center=center, base_radius=base_radius, seed=seed, lobes=lobes, land_height=land_height, rim_run=rim_run,
+            undulation=undulation, n_corners=n_corners, corner_strength=corner_strength, n_patches=n_patches,
+            stamps=stamps, mains_seed=mains_seed, stamp_seed=stamp_seed, ground=ground, relief_amp=relief_amp,
+            relief_seed=relief_seed, beach=beach, disc=disc, game=game, outline=outline, rim_at=rim_at,
+            shore_origin=shore_origin, cell_lip=cell_lip, prefab_frame=prefab_frame, keep_order=keep_order),
+            coast_edits)
     from . import mesh as M
     from .extract import BlockMesh, encode_id, CH_POS, CH_NRM, CH_UV, CH_TAN
     gspec = G.GROUNDS[ground]
@@ -764,6 +781,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
         outline, radii = M.blob_outline(cx, cz, base_radius=base_radius, seed=seed, undulation=undulation,
                                         n=max(96, int(math.ceil(base_radius * 1.6))),
                                         n_corners=n_corners, corner_strength=corner_strength)
+    if _edit is not None and _edit.get("blob") is not None:
+        outline, radii = _edit["blob"]                   # a rolled blob's edited ring: still the blob's (radial) crest
     nring = len(outline)
     # THE LADDER MINT (islandbeach): a beach arc pulls its rim back to the bank run,
     # so the berm profile replaces the wall there (beach=None = byte-identical mints)
@@ -781,6 +800,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
             ux, uz = (ox - cx) / r, (oz - cz) / r
             ins = bank_run if i in arc_interior else rim_run
             rim.append((cx + ux * (r - ins), cz + uz * (r - ins)))
+        for i, p in ((_edit or {}).get("crest") or {}).items():
+            rim[i] = (float(p[0]), float(p[1]))          # an edited blob's crest where an edit reached (sketch.blob_crest)
     rim_y = {}                                           # THE JOIN CRESTS: fixed rim points, exact floats
     for i, (x, y, z) in sorted((rim_at or {}).items()):
         if not 0 <= i < nring:
@@ -808,6 +829,13 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     for i in range(1, nring):
         cum[i] = cum[i-1] + math.hypot(outline[i][0]-outline[i-1][0], outline[i][1]-outline[i-1][1])
     perim = cum[-1] + math.hypot(outline[0][0]-outline[-1][0], outline[0][1]-outline[-1][1])
+    # THE ARC PIN (a coast edit, rung C38): the wall's rock U reads each corner's arc length from ``arc``, the unedited
+    # island's own ``cum`` with the edited stretches re-spaced inside themselves (:func:`_arc_override`), round the
+    # unedited perimeter -- so the rock outside an edit keeps its texture float for float. Unedited, the same lists.
+    arc, arc_perim = (cum, perim) if _edit is None else (_edit["arc"], _edit["perim"])
+    if _pins_out is not None:
+        _pins_out.update(outline=[tuple(p) for p in outline], radii=None if radii is None else list(radii),
+                         cum=list(cum), perim=perim)
 
     # THE CELL-CLIPPED LIP (the lip-streak fix). A mains UV is its 4u cell's own map, CLAMPED to the cell's window,
     # so a grass tri spanning two cells collapses: two corners clamp onto one edge and the tri wears a rank-1 stripe
@@ -1010,12 +1038,21 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     cells_used = sorted({(math.floor((a[0]+b[0]+c[0])/3 / 4), math.floor((a[2]+b[2]+c[2])/3 / 4))
                          for (a, b, c) in fill0}
                         | (set(bch["berm_cells"]) if bch is not None else set()))
-    cell_quad, cell_ori = G.assign_mains(cells_used, seed=mains_seed)
+    if _edit is None:
+        cell_quad, cell_ori = G.assign_mains(cells_used, seed=mains_seed)
+    else:                                                # THE MAINS PIN (rung C38): the unedited island's tiles kept
+        cell_quad, cell_ori = G.assign_mains_pinned(cells_used, _edit["quad"], _edit["ori"], seed=mains_seed)
     lip_cells = sorted({cell for cell, _tri in pieces} - set(cells_used))
     if lip_cells:
-        q2, o2 = G.assign_mains_seeded(lip_cells, cell_quad, cell_ori, seed=mains_seed + LIP_MAINS_SEED)
+        if _edit is None:
+            q2, o2 = G.assign_mains_seeded(lip_cells, cell_quad, cell_ori, seed=mains_seed + LIP_MAINS_SEED)
+        else:
+            q2, o2 = G.assign_mains_pinned(lip_cells, _edit["quad"], _edit["ori"], pre_quad=cell_quad,
+                                           pre_ori=cell_ori, seed=mains_seed + LIP_MAINS_SEED)
         cell_quad.update(q2)
         cell_ori.update(o2)
+    if _pins_out is not None:
+        _pins_out.update(quad=dict(cell_quad), ori=dict(cell_ori))
 
     if ground != "grass":
         stamps = None                                    # meadow stamps are GRASS vocabulary
@@ -1064,8 +1101,13 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
                     return False
         return True
 
-    placements, stamped_cell = ([], {}) if not stamps else G.place_stamps(
-        cells_used, stamps, box_ok=box_ok, seed=stamp_seed, n_patches=n_patches, ordered=prefab_frame)
+    if _edit is None:
+        placements, stamped_cell = ([], {}) if not stamps else G.place_stamps(
+            cells_used, stamps, box_ok=box_ok, seed=stamp_seed, n_patches=n_patches, ordered=prefab_frame)
+    else:                                                # THE STAMP PIN (rung C38): the unedited island's decals kept
+        placements, stamped_cell, _edit["dropped"] = G.keep_stamps(_edit["placements"], cells_used, box_ok=box_ok)
+    if _pins_out is not None:
+        _pins_out["placements"] = list(placements)
 
     shore_memo = {}                                      # (x, z) -> its arc length: a wall corner is asked ~6 times
 
@@ -1083,7 +1125,7 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
             d = (x - ox) ** 2 + (z - oz) ** 2
             if bd is None or d < bd:
                 bd, bi = d, i
-        s = cum[bi] + shore_origin if shore_origin else cum[bi]
+        s = arc[bi] + shore_origin if shore_origin else arc[bi]
         if plain:
             shore_memo[(x, z)] = s
         return s
@@ -1104,7 +1146,7 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     def rock_uvs(pts3):
         s = [shore_s(p[0], p[2]) for p in pts3]
         ref = s[0]
-        s = [ref + ((sk - ref + perim / 2.0) % perim) - perim / 2.0 for sk in s]
+        s = [ref + ((sk - ref + arc_perim / 2.0) % arc_perim) - arc_perim / 2.0 for sk in s]
         ph = [sk * ROCK_DENSITY for sk in s]
         base = math.floor(min(ph) / strip_w)
         off = min(ph) - base * strip_w
@@ -1212,6 +1254,11 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
                 parent.append((item, id_sand, "sand"))
 
     by_block = _split_at_borders(parent)
+    if _pins_out is not None:                            # the unedited island's cheap parts are all a coast edit needs
+        _pins_out["by_block"] = by_block
+        return None
+    if _edit is not None:                                # THE ORDER PIN (rung C38): see _keep_order
+        by_block = _keep_order(by_block, _edit["order"])
 
     # THE GRID-BOUNDS GATE, seam-aware since 2026-08-27 (was: 2026-07-21, the dunes off-grid
     # incident). ROWS stay EDGED: overrides on rows outside 0..19 are dead files and every census
@@ -1227,6 +1274,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     # must refuse.
     off_rows = sorted(blk for blk in by_block if not (0 <= blk[1] < M.GRID_ROWS))
     if off_rows:
+        if _edit is not None:                            # the rows, for _edited_landmass' words (the edit's)
+            _edit["off_rows"] = sorted({b[1] for b in off_rows})
         raise ValueError(
             f"landmass footprint {sorted(by_block)} spills OFF the {M.GRID_COLS}x{M.GRID_ROWS} "
             f"overworld block grid at rows {sorted({b[1] for b in off_rows})} (rows 0..{M.GRID_ROWS - 1}; "
@@ -1297,6 +1346,212 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
             # reproduces <20% of lawful stock ground -- see texgates' calibration docstring).
             "mains_field": {cell: (cell_quad[cell], cell_ori[cell]) for cell in cell_quad},
             "world": {"pos": gpos, "tris": gtris, "meta": gmeta, "nrm": gnrm}}
+
+
+# --------------------------------------------------------------------------- coast edits (rung C38)
+
+def _arc_override(ring, cum, perim, moved):
+    """THE ARC PIN: the arc length the wall's rock U reads at each ring point of an edited coast. Outside every
+    edited stretch it is the unedited island's own ``cum`` (the very floats); inside one, the stretch's two unmoved
+    end points keep theirs and the points between are re-spaced by the EDITED ring's own lengths, so the rock runs on
+    unbroken into the stretch and out of it. ``shore_origin`` is one offset for the whole ring: it cannot pin both
+    sides of a stretch whose length changed (the critic's reading), and a ring rotated to put the stretch last pins
+    only against itself. Returns ``(arc, stretch)``, ``stretch`` per edited stretch: the rock's texels per unit
+    there, relative to the rest of the coast (1 = as before; a stretch pushed out lengthens and reads under 1)."""
+    n = len(ring)
+    arc, stretch = list(cum), []
+    if len(moved) >= n:
+        raise ValueError("the coast edits move every point of the coast: nothing is left to keep")
+    for a in sorted(moved):
+        if (a - 1) % n in moved:
+            continue                                     # not the first point of its stretch
+        b = a
+        while (b + 1) % n in moved:
+            b = (b + 1) % n
+        lo, hi = (a - 1) % n, (b + 1) % n                # the stretch's unmoved end points
+        run, k = [lo], lo
+        while True:                                      # lo == hi: ONE point unmoved, the stretch runs all round
+            k = (k + 1) % n                              # back to it (a while-k-!=-hi walk stopped at once there and
+            run.append(k)                                # divided by a zero length)
+            if k == hi:
+                break
+        t_lo = cum[lo]
+        t_hi = cum[hi] + (perim if hi <= lo else 0.0)    # walked past the ring's start: one more time round
+        lc = [0.0]
+        for p, q in zip(run, run[1:]):
+            lc.append(lc[-1] + math.hypot(ring[q][0] - ring[p][0], ring[q][1] - ring[p][1]))
+        for pos, k in enumerate(run[1:-1], 1):
+            t = t_lo + (t_hi - t_lo) * lc[pos] / lc[-1]
+            arc[k] = t - perim if k < lo else t           # past the start: the arc the ring's own numbering gives
+        stretch.append(round((t_hi - t_lo) / lc[-1], 4))
+    return arc, stretch
+
+
+def _keep_order(by_block, old_by_block):
+    """THE ORDER PIN: each block's triangles in the unedited island's order. The grass triangulation numbers the
+    coast's points first and the lattice after them, so an edit that adds or loses a crest cut renumbers every point
+    and the triangles come out in another order -- the same triangles, so the same land, but other bytes (the critic's
+    measurement: three untouched blocks of a pinned notch differed in order alone), and the editor's put-back judges
+    a block by its bytes. A triangle the unedited island also had (its corners, texture, kind: every float equal) takes
+    that island's place in the block; any other follows, SORTED by its own floats (as is every triangle of a block
+    the unedited island did not have). A block the edit did not reach is then the unedited block byte for byte. Only
+    an edit's mint is reordered: a mint without edits never comes here.
+
+    Why sorted, not in the triangulation's own order: that order is the whole ring's numbering, so a second edit far
+    away renumbered the first's new triangles, and the smoothed normals (a sum over each corner's triangles, in order)
+    changed in their last bits -- adding an edit re-wrote blocks only an earlier edit had reached (the review's
+    measurement: [A] then [A, B] changed 24 to 138 tris round A, 47u to 141u from B, with the grass tiles' own share,
+    ``grassland.assign_mains_pinned``). Sorted, a new triangle's place is its own."""
+    out = {}
+    for blk, items in by_block.items():
+        old = old_by_block.get(blk)
+        if not old:
+            out[blk] = sorted(items)
+            continue
+        where = collections.defaultdict(list)
+        for k, it in enumerate(old):
+            where[it].append(k)
+        used = collections.Counter()
+        kept, new = [], []
+        for it in items:
+            slots = where.get(it)
+            if slots is not None and used[it] < len(slots):
+                kept.append((slots[used[it]], it))
+                used[it] += 1
+            else:
+                new.append(it)
+        kept.sort(key=lambda s: s[0])
+        out[blk] = [it for _s, it in kept] + sorted(new)
+    return out
+
+
+def _off_map_refusal(rows, ed):
+    """The grid-bounds refusal for an island its coast edits took off the map (the island without them fits): a
+    ``sketch.CoastEditRefused`` naming each PUSH whose stretch, as the edits leave the coast, has a point on an
+    off-map row (``rows``, the gate's own), marked at the coast point it picked; "its coast edits" when no push's
+    point is off the map (the footprint spilled past the coast itself). A pull never takes land off the map, so one
+    that shares a point with an off-map push is not named."""
+    from . import mesh as M
+    from . import sketch as SK
+    ring, recs = ed["ring"], ed["edits"]
+
+    def row(z):
+        return -math.floor(z / BLOCK) - 1
+
+    def off(p):                                          # off in every row _split_at_borders could give the point: it
+        z = p[1]                                         # reads a top edge as max - 1e-9 and a bottom edge as min, so
+        return not any(0 <= row(v) < M.GRID_ROWS for v in (z, z - 1e-9))   # a point exactly on z 0 is on the map
+    named = [n for n, idx in enumerate(ed.get("moved_by") or (), 1)
+             if recs[n - 1]["depth"] > 0 and any(off(ring[i]) for i in idx)]
+
+    def at(n):                                           # the point as the edit gave it (the record's 'at')
+        return f"{n} at {recs[n - 1]['at'][0]:.1f}, {recs[n - 1]['at'][1]:.1f}"
+    if len(named) == 1:
+        who, them = f"coast edit {at(named[0])} pushes", "that stretch"
+    elif named:
+        who, them = f"coast edits {', '.join(at(n) for n in named[:-1])} and {at(named[-1])} push", "those stretches"
+    else:
+        who, them = "its coast edits push", "them"
+    edges = [w for w, hit in (("top edge (world z 0)", any(r < 0 for r in rows)),
+                              (f"bottom edge (world z {M.GRID_WORLD_Z_MIN})", any(r >= M.GRID_ROWS for r in rows)))
+             if hit]
+    return SK.CoastEditRefused(
+        f"{who} the island off the map, past its {' and '.join(edges)}: the island would reach rows {list(rows)} "
+        f"(the map's rows are 0..{M.GRID_ROWS - 1}), where without its coast edits it stays on the map. Push "
+        f"{them} out less, or shape the coast further from the edge",
+        [tuple(recs[n - 1]["picked"]) for n in named] or [tuple(r["picked"]) for r in recs])
+
+
+def _edited_landmass(kw: dict, edits) -> dict:
+    """:func:`build_landmass` with coast edits (rung C38): the island as ``kw`` mints it, with stretches of its coast
+    pushed out or pulled in (``sketch.apply_coast_edits``: the ring point nearest each edit's point and the ring round
+    it, along the outward normals, a zero-end-slope profile), and everything the edits did not reach AS IT WAS.
+
+    A re-mint from an edited outline is local in geometry but not in texture or decals (the map's measurement: 25-27%
+    of triangles kept their UVs). Three draws read the WHOLE island, and each is pinned to the unedited mint, which is
+    built first from the same arguments (``_pins_out``: its cheap parts, no gates, no meshes) -- so a replay of the
+    same row rebuilds the same pins:
+
+    * THE ARC PIN -- the wall's rock U is the arc length round the coast from its first point, so a stretch that grew
+      re-phased all the rock after it: :func:`_arc_override`.
+    * THE MAINS PIN -- the grass tiles are one random stream over the cells in sorted order:
+      ``grassland.assign_mains_pinned`` (the cells an edit makes new draw each from its own stream).
+    * THE STAMP PIN -- the meadow decals are a shuffle over every cell: ``grassland.keep_stamps``; a decal whose ground
+      the edit took is dropped and REPORTED (``coast_edit["stamps_dropped"]``), never re-placed elsewhere.
+    * THE ORDER PIN -- :func:`_keep_order`, so a block the edit did not reach is its unedited bytes (and the new
+      triangles sorted, so a block one edit reached keeps its bytes when another edit is added far away).
+
+    So the pins hold against the unedited island AND against an earlier list of edits: [A] then [A, B] changes
+    nothing far from B (``perf/coast_edit_identity.py incremental``). Not on an island with rolling relief: its
+    ground eases to the cliff top over 12u, so it moves wherever the crest moves (refused in words).
+
+    A ROLLED BLOB stays a blob: its edited points and their radii replace the blob's own (``_edit["blob"]``), and its
+    crest stays the blob's radial inset wherever no edit reached, the very float it was; where one did, the crest
+    turns toward the coast's own inward normal by the edit's weight (``_edit["crest"]``, ``sketch.blob_crest``: a
+    radial crest stands the wall near vertical on a stretch that runs toward the centre). (Re-basing the blob onto a
+    custom outline instead re-insets the whole crest along the normals -- the whole island repainted once, 505 of 588
+    tris -- and ``rim_at`` is no clean seam for it: it also suppresses the lattice snap and changes the wall rule
+    beside each fixed point.)
+
+    The mint's own gates judge the result as they judge any island. Returns :func:`build_landmass`' dict plus
+    ``"coast_edit"``: the edits (where each picked the coast), how many coast points moved, the rock's stretch per
+    edited stretch, the decals kept and dropped, the radii (a blob's) and the seconds the unedited island's pins
+    took."""
+    import time
+    from . import sketch as SK
+    if kw["beach"] is not None:
+        raise ValueError("a coast edit shapes a cliff coast: it does not apply to a beach mint")
+    if kw["prefab_frame"]:
+        raise ValueError("a coast edit is not measured under the prefab frame: edit the island without it")
+    if not kw["cell_lip"]:
+        raise ValueError("a coast edit builds on the cell-clipped lip (cell_lip=True)")
+    if kw["rim_at"] or kw["shore_origin"]:
+        raise ValueError("a coast edit does not apply to a coast joined to stock (rim_at / shore_origin)")
+    if kw["relief_amp"] * G.GROUNDS[kw["ground"]].get("relief_scale", 1.0) != 0.0:
+        # THE RELIEF FADE: rolling relief eases to nothing over the 12u inside the cliff top (grassland.relief_fade,
+        # the weld), so wherever the crest moves the ground's height moves with it 12u inland, and the smoothed
+        # normals carry it a triangle further (measured: ground changed 18 to 23u from the edited coast, and blocks
+        # the edit did not reach changed bytes); the flat island is what an edit is measured to keep
+        raise ValueError(f"a coast edit keeps the rest of the island as it was only on a flat island: rolling relief "
+                         f"eases to the cliff top over its last {G.relief_fade.__kwdefaults__['fade_hi']:g}u, so "
+                         "moving the coast would reshape the ground about 20u inland of the stretch. Mint the island "
+                         "without the relief to shape its coast")
+    t0 = time.perf_counter()
+    pins = {}
+    try:
+        build_landmass(**kw, _pins_out=pins)
+    except ValueError as e:
+        raise ValueError(f"the island before its coast edits cannot be minted, so there is nothing to edit: {e}") from e
+    pin_s = time.perf_counter() - t0
+    cx, cz = kw["center"]
+    ed = SK.apply_coast_edits(pins["outline"], edits, radii=pins["radii"], center=(cx, cz),
+                              land_height=kw["land_height"], rim_run=kw["rim_run"])
+    arc, stretch = _arc_override(ed["ring"], pins["cum"], pins["perim"], ed["moved"])
+    edit = {"arc": arc, "perim": pins["perim"], "quad": pins["quad"], "ori": pins["ori"],
+            "placements": pins["placements"], "order": pins["by_block"], "dropped": []}
+    kw2 = dict(kw, stamps=None)                          # the decals come from the pins: no library to read
+    if pins["radii"] is None:
+        kw2["outline"] = ed["ring"]
+    else:
+        edit["blob"] = (ed["ring"], ed["radii"])
+        edit["crest"] = ed["crest"]
+    try:
+        built = build_landmass(**kw2, _edit=edit)
+    except ValueError as e:
+        from . import mesh as M
+        if "off_rows" not in edit or any(not 0 <= blk[1] < M.GRID_ROWS for blk in pins["by_block"]):
+            raise                                        # another gate, or off the map unedited too: its words
+        raise _off_map_refusal(edit["off_rows"], ed) from e
+
+    def dropped(pl):
+        oi, oj, wc, hc = pl[0], pl[1], pl[2], pl[3]
+        return {"at": [round(4.0 * (oi + wc / 2.0), 2), round(4.0 * (oj + hc / 2.0), 2)], "cells": [wc, hc],
+                "box": [4.0 * oi, 4.0 * oj, 4.0 * (oi + wc), 4.0 * (oj + hc)]}
+    built["coast_edit"] = {"edits": ed["edits"], "moved": len(ed["moved"]), "stretch": stretch,
+                           "stamps_kept": len(built["placements"]),
+                           "stamps_dropped": [dropped(pl) for pl in edit["dropped"]],
+                           "radii": ed["radii"], "pin_s": round(pin_s, 3)}
+    return built
 
 
 #: THE LIP-STREAK DETECTOR's thresholds: a flat (|normal.y| > 0.5), real (area > 0.05 u^2) Terrain tri whose in-plane
@@ -1943,7 +2198,8 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
              game=None, dry_run: bool = False, skip_mirror: bool = False,
              target_disc: int | None = None, all_sea_target: bool = False,
              coastnav: bool = True, coastnav_policy: str = "land-anywhere",
-             allow_overwrite: bool = False, area: int | None = None, prefab_frame: bool = False) -> dict:
+             allow_overwrite: bool = False, area: int | None = None, prefab_frame: bool = False,
+             coast_edits=None) -> dict:
     """Build, GATE, and deploy a synthetic landmass. ``cell=(bx, by)`` centres it on that block;
     ``center=(wx, wz)`` places it anywhere (a multi-block landmass splits per block automatically).
     ``sketch=[(wx, wz), ...]`` mints the shape YOU drew instead of a seeded blob: its corners, in world units, are
@@ -1970,7 +2226,13 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
     default :data:`ff9mapkit.world.mesh.SAFE_ROAD_AREA` (14, the safe road: no random battles on kit ground under the
     s60 engine patch; reads "Lindblum Plateau"). The open-ocean target law means an island never joins stock land, so
     there is no host area to inherit. Its sea keeps area 0, as the stock ocean does. Mints used to stamp area 0: zone 0,
-    Mist Continent battles on the grass and "Gunitas Basin" in the title."""
+    Mist Continent battles on the grass and "Gunitas Basin" in the title.
+
+    COAST EDITS (``coast_edits = [(x, z, width, depth), ...]``, rung C38): stretches of the island's coast pushed out
+    or pulled in, the rest of it kept as it was (:func:`_edited_landmass`); either kind of island, flat (no
+    ``relief_amp``). The island keeps
+    its place (a drawn island's centre is its unedited coast's). The summary then says what each edit did and which
+    meadow decals it took the ground of (``coast_edit``). None or empty: the mint without them, byte for byte."""
     from . import mesh as M
     from . import discmirror as DM
     from .terrain import minted_area
@@ -2016,7 +2278,7 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
                            stamps=None if flat else "auto",
                            ground=ground, relief_amp=relief_amp, relief_seed=relief_seed,
                            beach=beach, disc=disc, game=game, prefab_frame=prefab_frame, outline=outline,
-                           keep_order=keep_order)
+                           keep_order=keep_order, coast_edits=coast_edits)
     # THE OPEN-OCEAN TARGET LAW (the world-transplant gate, ported here 2026-07-12): every
     # footprint block must be TRUE open ocean. No escape hatch -- on a sea-only real block the
     # Terrain override has no transform to bind to (the fragment silently never renders), and
@@ -2070,10 +2332,13 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
                   else "Roll another --seed, or nudge --radius or the centre.")
         where = []
         if report.get("walk_filter_fails") and beach is None:
-            where = steep_wall_points(built["outline"], center=built["center"],
-                                      radii=None if outline is not None else _blob_radii(
-                                          built["center"], base_radius, built["seed"], lobes),
-                                      land_height=land_height, rim_run=rim_run)
+            if coast_edits:                              # an edited island: its own crest, as minted
+                where = steep_wall_points(built["outline"], rim=built["rim"], land_height=land_height)
+            else:
+                where = steep_wall_points(built["outline"], center=built["center"],
+                                          radii=None if outline is not None else _blob_radii(
+                                              built["center"], base_radius, built["seed"], lobes),
+                                          land_height=land_height, rim_run=rim_run)
         raise LandmassRefused(
             "landmass NOT CLEAN -- refusing to deploy: " + ("; ".join(reasons) or "a gate failed") + f". {advice} "
             f"Full report: { {k: v for k, v in report.items() if k != 'placement'} }"
@@ -2084,6 +2349,11 @@ def landmass(mod_folder: str, *, center=None, cell=None, sketch=None, base_radiu
         summary.update(radius=None, sketch=[list(p) for p in sketch])
     if prefab_frame:
         summary["prefab_frame"] = list(built["prefab_frame"])
+    if coast_edits:
+        ce = built["coast_edit"]
+        summary["coast_edits"] = [[float(v) for v in e] for e in coast_edits]
+        summary["coast_edit"] = {k: ce[k] for k in ("edits", "moved", "stretch", "stamps_kept", "stamps_dropped",
+                                                    "pin_s")}
     # THE READ/WRITE DISC SPLIT. `disc` stays the READ disc -- which stock tree the meshes, sea plane, stamps
     # and donor prefabs borrow real bytes from. It MUST remain 1 or 4: extract._worldmap_env has no other
     # `worldmap/disc{N}/` bundle tree to scan and raises for anything else. `target` is purely where the

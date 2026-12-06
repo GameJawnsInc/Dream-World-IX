@@ -5,6 +5,61 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — shape a stretch of a minted island's coast
+- `world-island ... --coast-edit X,Z:WIDTH:DEPTH` (repeatable, applied in order) pushes one stretch of the island's
+  coast out to sea (DEPTH > 0) or pulls it in (DEPTH < 0): the coast point nearest X,Z and WIDTH units of shore around
+  it move along the coast's outward direction, the whole DEPTH at the point, easing to nothing at the stretch's ends.
+  It works on a drawn coast (`--sketch`) and on a rolled island (`--center`/`--cell`).
+- The rest of the island comes out exactly as it was without the edit: its rock texture, its grass tiles, its meadow
+  patches, and every block the edit does not reach, byte for byte. Adding another edit far away leaves the earlier
+  ones' stretches exactly as they were too. A meadow patch whose ground the edit takes is dropped, and the command
+  says so. An island minted with its own `--rim-run` keeps that cliff run along the edited stretch.
+- An edit is refused in plain words when its point is not on this island's coast, when its width (16 to 120) or depth
+  (-10 to +12) is outside what was measured to mint, or when it would make the coast cross itself, pinch a neck, sharpen
+  a tip past what the cliff wall can follow, take the island's centre, or leave the coastline off the game's own shape.
+  Edits whose stretches together leave none of the coast where it was are refused too, and so is an island with
+  `--relief` (its rolling ground eases to the cliff top, so it would move with the coast).
+- Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
+  bytes it always did.
+- In the World tab, **Shape a coast** now shapes the coast of an island your draft made, on the game's own world or a
+  blank one (where the card is now offered, for those islands only). Click the island's coast: the card draws the
+  island's coast and the stretch that will move, with two handles, Width (how much of the coast) and Move (plus pushes
+  it out, minus pulls it in). Click by a stretch already shaped (its marker) to drag it along the coast, retune it, or
+  Remove it; click anywhere else on the coast to shape another stretch. Check runs the island's own command with the
+  stretch added and says what the island's gates say, with the island card's time estimate.
+- Accept writes it as an edit of the island's step: the step and the ones after it come out of the draft, the island
+  goes back with its coast shaped, and the steps after it go back on top -- so Undo, Redo, Edit and Delete work on it
+  as on any step, and a step whose ground the stretch takes refuses, leaving the draft exactly as it was. The recipe
+  bar's Edit of an island whose coast is shaped opens this card on it. Stock coasts are morphed exactly as before.
+- When you move, retune or Remove a stretch, every stretch shaped after it keeps its place along the coast, even one
+  you placed on the land the earlier stretch pushed out (that one used to be refused with "pick it on the coast"),
+  and the card says so.
+- When the island's edit closes, the card says how it went, in full: the recipe bar's report of the edit (with the
+  steps put back on top, or why it was not written), while the bar keeps one short line. An island with a stretch the
+  handles cannot show (a hand-written width like 30.5) is refused when you click it, in the same words the bar's Edit
+  uses, before any Check. Copy command waits for the bar's Edit of the island (an Accept here is no single command),
+  and the card's words name `world-island`. A stretch moved or retuned reads "its handles changed" on the bar, not
+  "X is now X".
+- Show in game after a shaped stretch puts the party on the island as written, at least 4 u inside its new coast (a
+  pulled-in stretch's old point is sea). On a blank world the card shows only the island's handles and words.
+- An edit that would push an island over the map's top or bottom edge is refused as that edit's doing ("push that
+  stretch out less"), not with advice to move the island; a refusal names the x you typed, even across the world seam.
+- A prefab cannot carry a shaped coast yet: Save as prefab greys a shaped island and says why, and `world-prefab
+  --save` and the catalog reader refuse one up front, in the same words.
+
+### Changed — `world-transplant --in-place` refuses a disc it cannot reshape
+- `--in-place` reshapes the game's own map on disc 1 or 4. `--target-disc` with it, or `--disc 2`, `3` or `9`, is now
+  refused before anything is read (exit 2); before, `--target-disc` was silently ignored and other discs were
+  accepted. The coast morphs' wall-cycle reader takes only the game's own whole-texel walls, so a minted wall never
+  feeds a stock morph.
+
+### Fixed — coast morphs run on the disc they name
+- A recipe's `[[morph]]` row now morphs the disc `world-fuse --disc` composes (disc 4 reshapes disc 4's coast; before,
+  it morphed disc 1 and, with `--skip-mirror`, left disc 4 alone); `--disc 2`, `3` or `9` is refused in words before
+  any step runs. The World tab composes on disc 1, as before.
+- `world-morphs --disc 4` judges every window on disc 4's own bytes and prints deploy lines that carry `--disc 4`
+  (before, it found disc-4 windows but tested them on disc 1 and printed disc-1 commands). Disc-1 output is unchanged.
+
 ### Changed — every World-tab check and Accept about a second faster
 - Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
   the stock world map. The first job now saves what it read into one cache file (about 56 MB, in the kit's local

@@ -393,6 +393,12 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
     plus one gate per step (with the files each real step wrote)."""
     import json
     rtarget = disc if target_disc is None else int(target_disc)
+    # A [[morph]] row reshapes the game's own coast on the compose disc (world-transplant --in-place --disc N), and
+    # the game has two maps: disc 1's (discs 2 and 3 use it too) and disc 4's. Any other disc is refused here, before
+    # a step runs, not after the earlier tiers have deployed (tests/test_world_morphs_disc.py)
+    if doc.get("morph") and disc not in (1, 4):
+        raise ValueError(f"[[morph]] reshapes a coast of the game's own map, which has two maps: disc 1's (discs 2 "
+                         f"and 3 use it too) and disc 4's. Compose with --disc 1 or --disc 4, not --disc {disc}.")
     game_path = config.find_game_path(game)
     mod_root = game_path / mod_folder
     man_path = mod_root / "FF9_Data" / "WorldMap" / _MANIFEST_NAME
@@ -417,9 +423,14 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         _strict_keys("island", row, {"center", "cell", "sketch", "radius", "height", "patches",
                                      "seed", "lobes", "rim_run", "flat", "ground",
                                      "relief_amp", "relief_seed", "coastnav",
-                                     "coastnav_policy", "prefab_frame"})
+                                     "coastnav_policy", "prefab_frame", "coast_edits"})
         ren = {"radius": "base_radius", "height": "land_height", "patches": "n_patches"}
-        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch")}
+        kw = {ren.get(k, k): v for k, v in row.items() if k not in ("center", "cell", "sketch", "coast_edits")}
+        if row.get("coast_edits"):                           # world-island --coast-edit's own call (rung C38)
+            edits = row["coast_edits"]
+            if not isinstance(edits, list) or not all(isinstance(e, list) and len(e) == 4 for e in edits):
+                raise ValueError("[[island]] coast_edits = [[x, z, width, depth], ...]")
+            kw["coast_edits"] = [tuple(float(v) for v in e) for e in edits]
         if "sketch" in row:                                  # a drawn island: world-island --sketch's own call
             if "center" in row or "cell" in row:
                 raise ValueError("[[island]] sketch = [[wx,wz], ...] places itself: no center or cell beside it")
@@ -593,7 +604,9 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
 
     def _morph_runner(row):
         # `world-transplant --in-place` itself (its tweak builders, its gates and its disc-4 replay): the row is that
-        # command's own arguments, parsed by the CLI's parser, so a recipe writes the bytes the command writes
+        # command's own arguments, parsed by the CLI's parser, so a recipe writes the bytes the command writes. It
+        # morphs the compose disc, as [[sink]] sinks it: disc 1 (its disc-4 half the mirror's or the replay's), or
+        # disc 4 alone -- it used to run disc 1 whatever the compose disc was
         from .. import cli
         from .coastedit import VERBS, command
         from .sinkedit import is_draft
@@ -605,9 +618,9 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
         (x0, z0), (x1, z1) = row["window"]
         spec_str = f"{float(x0):.4f},{float(z0):.4f}:{float(x1):.4f},{float(z1):.4f}:{float(row['depth']):g}"
         ent = bool(row.get("allow_entrances", False))
-        calls = [command(mod_folder, row["cell"], row["verb"], spec_str, skip_mirror=skip_mirror, allow_entrances=ent,
-                         dry_run=dry_run)]
-        if not dry_run and not skip_mirror and is_draft(mod_folder, game):
+        calls = [command(mod_folder, row["cell"], row["verb"], spec_str, disc=disc, skip_mirror=skip_mirror,
+                         allow_entrances=ent, dry_run=dry_run)]
+        if disc == 1 and not dry_run and not skip_mirror and is_draft(mod_folder, game):
             # A DRAFT CANNOT MIRROR: its disc-4 half is the replay's own call (world.coastedit), as the tab makes it
             calls.append(command(mod_folder, row["cell"], row["verb"], spec_str, disc=4, skip_mirror=True,
                                  allow_entrances=ent, dry_run=False))

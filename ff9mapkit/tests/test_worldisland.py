@@ -386,6 +386,25 @@ def test_the_card_opens_a_drawn_step_again(app, tmp_path):
     assert not tool2.drawn() and tool2.center == (96.0, -160.0)
 
 
+def test_a_step_whose_coast_was_shaped_is_refused_in_words_not_its_key(app, tmp_path):
+    """A recipe row with coast edits (world-island --coast-edit; Open recipe brings one in): the card has no handle
+    for them, so it must not open the step (its Accept would mint the island without them), and the bar's banner
+    ("Not opened in its card: <this>. Delete still works.") says why in words -- it said the row's key, coast_edits."""
+    from .test_worldforest import Scripted
+    for sub, row in (("r", {"table": "island", "center": [96.0, -160.0], "seed": 5.0,
+                            "coast_edits": [[119.0, -160.0, 30.0, 2.5]]}),
+                     ("d", {"table": "island", "sketch": [list(c) for c in CORNERS], "seed": 9.0,
+                            "coast_edits": [[96.0, -140.0, 30.0, 2.5], [80.0, -150.0, 24.0, -2.0]]})):
+        tool, _p = _card(app, tmp_path / sub, Scripted())
+        with pytest.raises(ValueError) as e:
+            tool.edit_row(row, label="island", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+        n = len(row["coast_edits"])
+        assert str(e.value) == (f"its coast is shaped in {n} place{'s' if n != 1 else ''}, which this card has no "
+                                "handle for: the Shape a coast card opens it")
+        assert "_" not in str(e.value) and not tool.editing()
+        tool.close_tool()
+
+
 # ---------------------------------------------------------------- a rolled shape's coast-only gates
 STEEP = dict(center=(1214.2, -308.5), radius=31.4, seed=216.0)     # a blob whose corner dent stands the wall up
 

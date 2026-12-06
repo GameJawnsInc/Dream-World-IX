@@ -91,6 +91,17 @@ _NAV_PARTS = ("Sea1", "Sea2", "Sea3", "Sea4", "Sea5")
 _NAV_WATER = {53, 54, 55, 56, 57}
 #: The quarter turns (degrees); 0 is the walked land as it is.
 TURNS = (0, 90, 180, 270)
+#: THE SHAPED COAST (rung C38). An island's ``coast_edits`` are measured on its own ring at its own site, in ABSOLUTE
+#: world points, and never under the prefab frame (``island._edited_landmass`` refuses the pair). A prefab cannot carry
+#: them yet, so a shaped island is refused at every door, in these words: the Save (:func:`entry_from_rows`, before
+#: anything is staged), the catalog (:func:`load_catalog`) and the World tab's Save-as-prefab dialog.
+SHAPED_COAST = ("a shaped coast cannot be saved as a prefab yet: remove its stretches with the coast card first, "
+                "or save another island")
+
+
+def shaped(row) -> bool:
+    """True when ``row`` carries coast edits (an empty ``coast_edits`` is the default, no edit: ``recipe.canon``)."""
+    return bool((row or {}).get("coast_edits"))
 
 
 class PrefabRefused(ValueError):
@@ -127,7 +138,8 @@ def load_catalog(path=None) -> list:
     """Every ``[[prefab]]`` in the catalog TOML(s), validated: unique names (across the kit's catalog and the user's),
     a known status, exactly one BASE row first (an island with an explicit seed -- the frame refuses without one -- or
     a transplant with ``cell`` and ``donor``), only :data:`PREFAB_TABLES`, a relative ``center`` on every other row,
-    no ``near`` / ``prefab_frame`` / ``step`` written by hand (placement sets them), and a ``fingerprint_cell`` beside
+    no ``near`` / ``prefab_frame`` / ``step`` written by hand (placement sets them), no ``coast_edits`` (a prefab
+    cannot carry a shaped coast yet: :data:`SHAPED_COAST`), and a ``fingerprint_cell`` beside
     any island prefab's fingerprint. ``path`` reads that one file, strictly; ``None`` reads the kit's catalog strictly
     and then the USER's leniently (:func:`catalog_problems`).
 
@@ -204,6 +216,8 @@ def _check_entry(cat, i: int, p: dict, seen: set) -> None:
             raise ValueError(f"{where}: every row is an exact placement: center = [dx, dz] from the frame origin")
         if "near" in r or "prefab_frame" in r or "step" in r:
             raise ValueError(f"{where}: near / prefab_frame / step are set by placement, not the catalog")
+        if shaped(r):
+            raise ValueError(f"{where}: a row carries coast_edits, and {SHAPED_COAST} (drop the key from the entry)")
     foot = p.get("footprint")
     if foot is not None and not all(len(b) == 2 for b in foot):
         raise ValueError(f"{where}: footprint = [[dx, dy], ...] blocks relative to the anchor")
@@ -1127,6 +1141,11 @@ def entry_from_rows(name: str, rows) -> tuple:
         if r.get("table") not in RELIEF_TABLES:
             raise PrefabRefused(f"a prefab holds one base and its relief ({RELIEF_TABLES}); "
                                 f"{r.get('table')!r} cannot ride along", gate="rows")
+    for r in rows:
+        if shaped(r):
+            at = " at " + ", ".join(f"{float(v):g}" for v in r["center"]) if r.get("center") else ""
+            raise PrefabRefused(f"the {r['table']}{at} has its coast shaped in "
+                                f"{len(r['coast_edits'])} place(s), and {SHAPED_COAST}", gate="rows")
     base = rows[0]
     if base["table"] == "island":
         if "seed" not in base or "center" not in base:
