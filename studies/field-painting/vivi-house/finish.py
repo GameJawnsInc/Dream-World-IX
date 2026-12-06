@@ -7,7 +7,8 @@ Stages, in the order the painting guide gives them (GUIDE.md section 5):
     values   exposure and a tone curve, then the value percentiles are pulled onto the mood rooms' band
     light    distance haze from the depth pass, and darker frame edges
     colour   warm lights over quieter shadows, saturation to the mood band
-    surface  a brush-like smoothing (generalised Kuwahara) so the render's edges and grain read as paint
+    surface  the picture is repainted in brush strokes (strokes.py), coarse to fine, along the forms; the
+             render's own drawing is then let back through along its strongest edges
 Then the layers the engine needs: the plate, one hard-edged front piece per occluder, and the lamp glow
 as an additive layer. Numbers come from out/paint_brief/brief.json (brief.py); check.py judges the result.
 """
@@ -17,6 +18,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import strokes
 from PIL import Image
 from scipy import ndimage, signal
 
@@ -58,13 +60,16 @@ def tone(lin, exposure):
     return to_srgb(x)
 
 
-def match_values(img, targets, strength=1.0, curve=None):
+def match_values(img, targets, strength=1.0, curve=None, block=1):
     """Pull the picture's value percentiles onto the middle of the mood band: one tone curve, colour kept.
-    Returns ``(picture, curve)``; pass the curve back in to give a second picture the very same treatment."""
+    Returns ``(picture, curve)``; pass the curve back in to give a second picture the very same treatment.
+    ``block`` measures the percentiles on the picture averaged down by that much (4 = at game size, which
+    is where check.py reads them: brush strokes change what an average of 16 pixels comes to)."""
     v = lum(img) * 100
     if curve is None:
         ps = [2, 10, 25, 50, 75, 90, 98]
-        cur = np.percentile(v, ps)
+        h, w = v.shape[0] // block * block, v.shape[1] // block * block
+        cur = np.percentile(v[:h, :w].reshape(h // block, block, w // block, block).mean(axis=(1, 3)), ps)
         want = np.array([sum(targets[f"v{p:02d}"]["mood"]) / 2 for p in ps])
         xs = np.concatenate([[0.0], cur, [100.0]])
         ys = np.concatenate([[max(0.0, want[0] - 6)], want, [min(100.0, want[-1] + 9)]])
@@ -173,15 +178,24 @@ def sharpen(img, sigma, amount):
     return (img + (img - blur) * amount).clip(0, 1)
 
 
+def drawing(img, lo=0.05, hi=0.22):
+    """0..1 per pixel: 1 on the picture's strongest edges (a silhouette, a plank's gap, a crack), 0 on its
+    surfaces. Strokes are let go there so the drawing under the paint stays as sharp as the render made it."""
+    v = ndimage.gaussian_filter(lum(img).astype(np.float32), 0.9)
+    g = np.hypot(ndimage.sobel(v, axis=1), ndimage.sobel(v, axis=0)) / 4.0
+    e = np.clip((g - lo) / (hi - lo), 0, 1)
+    return ndimage.gaussian_filter(ndimage.maximum_filter(e, 3), 1.0)
+
+
 # --------------------------------------------------------------------------- the whole pass
-def develop(lin, depth, brief, a, frozen=None):
+def develop(lin, depth, brief, a, index=None, frozen=None):
     """One render -> one picture. Returns ``(picture, frozen)``: the curves and scale it settled on. Give
     ``frozen`` to a second render (the lamps-out one) so the two differ only by what the lamps added."""
     fz = dict(frozen or {})
     img = tone(lin, a.exposure)
     img = haze(img, depth, a.haze_near, a.haze_far, (0.36, 0.52, 0.47), a.haze)
     img = vignette(img, a.vignette)
-    if a.paint > 0:
+    if a.paint > 0 and a.strokes <= 0:
         k = kuwahara(img, a.radius)
         img = img * (1 - a.paint) + k * a.paint
     img = split_tone(img, (1.0 + a.warm, 1.0, 1.0 - a.warm * 1.6), (1.0 + a.warm * 0.15, 1.0, 1.0 - a.warm * 0.1))
@@ -192,7 +206,23 @@ def develop(lin, depth, brief, a, frozen=None):
     img, fz["c2"] = match_values(img, tg, a.match, fz.get("c2"))
     img = sharpen(img, 3.2, a.clarity)                 # contrast at the scale of one game pixel
     img = sharpen(img, 1.1, a.sharpen)
-    img, fz["c3"] = match_values(img, tg, 1.0, fz.get("c3"))
+    if a.strokes > 0:
+        painted, fz["plan"] = strokes.paint(img, index, fz.get("plan"), piece_ids=tuple(PIECES),
+                                            jitter=a.jitter, say=print)
+        if "keep" not in fz:
+            # How much of the render shows through the paint, per pixel. A little everywhere; more along
+            # its strongest edges (the drawing); and more wherever the strokes came out lighter or darker
+            # than the render by a visible amount: the small darks between grass blades and under things,
+            # and the small lights, which are the accents a painter puts in last with a fine brush.
+            miss = np.abs(lum(img) - lum(painted))
+            accent = ndimage.gaussian_filter(np.clip((miss - a.accent_from) / 0.07, 0, 1), 0.7)
+            fz["keep"] = np.maximum.reduce([np.full(accent.shape, 1 - a.strokes, np.float32),
+                                            a.strokes * a.edges * drawing(img), a.accents * accent])
+        img = painted + (img - painted) * fz["keep"][..., None]
+        img = sharpen(img, 3.2, a.stroke_clarity)      # the edge of one stroke against the next
+        if a.soften > 0:                               # a drawn stroke's edge is harder than a brushed one
+            img = np.stack([ndimage.gaussian_filter(img[..., c], a.soften) for c in range(3)], -1)
+    img, fz["c3"] = match_values(img, tg, 1.0, fz.get("c3"), block=4)
     return img, fz
 
 
@@ -205,7 +235,15 @@ def main():
     ap.add_argument("--tag", default="final", help="the render with the lamps lit")
     ap.add_argument("--unlit", default=None, help="the same render with the lamps out (splits off the glow layer)")
     ap.add_argument("--exposure", type=float, default=2.4)
-    ap.add_argument("--paint", type=float, default=0.55)
+    ap.add_argument("--strokes", type=float, default=0.9, help="how much of the picture is brush strokes")
+    ap.add_argument("--edges", type=float, default=0.7, help="how much the render's edges show through them")
+    ap.add_argument("--accents", type=float, default=0.85, help="how much its small darks and lights show")
+    ap.add_argument("--accent-from", dest="accent_from", type=float, default=0.03,
+                    help="how far (value, 0..1) a stroke must miss the render to count as a lost accent")
+    ap.add_argument("--jitter", type=float, default=0.05, help="how much one stroke's colour varies")
+    ap.add_argument("--stroke-clarity", dest="stroke_clarity", type=float, default=0.25)
+    ap.add_argument("--soften", type=float, default=0.6, help="final blur of the strokes, canvas pixels")
+    ap.add_argument("--paint", type=float, default=0.55, help="smoothing, used only when --strokes is 0")
     ap.add_argument("--radius", type=int, default=5)
     ap.add_argument("--warm", type=float, default=0.10)
     ap.add_argument("--match", type=float, default=0.85)
@@ -226,7 +264,7 @@ def main():
     scale = lin.shape[1] / 1536.0
     a.radius = max(2, int(round(a.radius * scale)))
     a.haze_near, a.haze_far = a.haze_near, a.haze_far
-    img, frozen = develop(lin, depth, brief, a)
+    img, frozen = develop(lin, depth, brief, a, index)
     save(img, OUT / f"flat_{name}.png")
     print("wrote", OUT / f"flat_{name}.png", img.shape[1], "x", img.shape[0])
     if lin.shape[1] != 1536:
@@ -236,7 +274,7 @@ def main():
     plate = img
     if a.unlit:
         lin0, _i, _d = load(a.unlit)
-        plate, _ = develop(lin0, depth, brief, a, frozen)
+        plate, _ = develop(lin0, depth, brief, a, index, frozen)
         glow = np.clip(img - plate, 0, 1)
         # Two renders never agree to the last grain, and the engine ADDS every pixel of this layer. Keep
         # only light that holds together over an area (a lamp's spill), not the scattered differences.
