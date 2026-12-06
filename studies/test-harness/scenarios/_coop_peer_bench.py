@@ -2079,9 +2079,10 @@ def _world_battle_rows(cp) -> list:
 #: latest-world.json or latest-world-battle.json).
 WORLD_WALK_POINTER = "latest-world-walk.json"
 #: coop_world_wait.FS_LANDING / ICE_TILE (a test pins them equal): where 6603's door sets the party down on 9011, and the Ice
-#: Cavern's walk-on tile the host is teleported to -- ~1183 u apart in plain x/z, but only ~538 u the short way round the torus (the
-#: x seam: 68 + 1536 lies 407 u east of the tile)
-WK_LANDING = (68.0, -444.0)
+#: Cavern's walk-on tile the host is teleported to -- ~916 u apart in plain x/z, but only ~692 u the short way round the torus (the
+#: x seam: 312 + 1536 lies 651 u east of the tile). A world-walk tape recorded before 2026-12-05 stands at the OLD landing (68, -444,
+#: open sea since the world reset): wk4 refuses it -- re-record
+WK_LANDING = (312.0, -560.0)     # stock land since 2026-12-05 (was (68, -444): open sea since the 2026-11-08 reset)
 WK_TILE = (1197.37, -796.7)
 #: WORLD11's world index ([102]) on the walk's b6 frames (9000 + it = the world the host stands on)
 WK_WORLD_IDX = 11

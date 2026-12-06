@@ -585,7 +585,7 @@ def test_the_tables_are_the_docstring_and_each_others(tables):
     c = t["consts"]
     assert (c["FARSHORE"], c["WORLD"], c["ICE_CAVERN"], c["SCENE"], c["GROUP"], c["PROBE"]) == \
         (6603, 9011, 300, 67, 0, "netsync.world.freeze")
-    assert c["FS_LANDING"] == [68.0, -444.0] and c["ICE_TILE"] == [1197.37, -796.7] and c["HELD_U"] == 2.0
+    assert c["FS_LANDING"] == [312.0, -560.0] and c["ICE_TILE"] == [1197.37, -796.7] and c["HELD_U"] == 2.0
     assert c["PORT"] == 49231 and c["PORT"] != 49201 and t["values"]["RelayUrl"] == "ws://127.0.0.1:49231"
     assert t["values"]["Role"] == "client" and t["values"]["FollowHost"] == "1" and t["values"]["SessionGraceMs"] == "30000"
     assert c["PAIR"] == {"field": 6603} and c["LEGS"] == ["solo", "rejoin", "wait"] and c["LEG"] == "solo"
@@ -612,7 +612,7 @@ def test_the_route_constants_are_the_landing_tomls_and_round_8s():
     doc = tomllib.loads((REPO / "studies" / "overworld-topography" / "west-seam-continent" / "landing.field.toml")
                         .read_text(encoding="utf-8"))
     gw = next(g for g in doc["gateway"] if g.get("to") == "worldmap")
-    assert gw["zone"] == [[285, -352], [875, -460], [424, -2944], [-166, -2836]] and gw["arrive"] == [68.0, -444.0]
+    assert gw["zone"] == [[285, -352], [875, -460], [424, -2944], [-166, -2836]] and gw["arrive"] == [312.0, -560.0]   # stock land (2026-12-05)
     src = (REPO / "studies" / "terrain-malleability" / "ingame" / "r8_build.py").read_text(encoding="utf-8")
     assert 'WALK = {"start": (1197.37, -789.63), "bearing": 270.0, "distance": 9.0, "onto_tile_z": -795.5}' in src
     assert "the walk lane crosses the tile: every point of x = 1197.37 between z -795.2 and -798.3 lies on it" in src
@@ -982,8 +982,9 @@ out["probe"] = [cw.judge_probe(full, proof)[0], cw.judge_probe(st(), proof)[0], 
 out["rest"] = [cw.judge_rest(st(freeze={}), lever=False)[0], cw.judge_rest(st(freeze={"off": True}), lever=False)[0],
                cw.judge_rest(st(freeze={}, bench=False), lever=False)[0], cw.judge_rest(st(), lever=False)[0],
                cw.judge_rest(st(freeze={"off": True}), lever=True)[0]]
-out["route"] = [cw.judge_route(st())[0], cw.judge_route(st(world=9000))[0], cw.judge_route(st(x=90.0))[0],
-                cw.judge_route(st(ui="FieldHUD"))[0]]
+LX, LZ = cw.FS_LANDING                                     # stock land since 2026-12-05 (st()'s default pose is the OLD landing)
+out["route"] = [cw.judge_route(st(x=LX, z=LZ))[0], cw.judge_route(st(x=LX, z=LZ, world=9000))[0],
+                cw.judge_route(st(x=LX + 22.0, z=LZ))[0], cw.judge_route(st(x=LX, z=LZ, ui="FieldHUD"))[0]]
 hl = L(BW.log_world_hold_latched(6603, 9011))
 out["hold"] = [cw.judge_hold(st(follow={"hold": 6603}), hl)[0], cw.judge_hold(st(follow={"hold": -1}), hl)[0],
                cw.judge_hold(st(follow={"hold": 6603}), hl + hl)[0], cw.judge_hold(st(follow={"hold": 6603}), [])[0],
