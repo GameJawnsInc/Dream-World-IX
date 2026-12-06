@@ -5,6 +5,22 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Workspace: the field editor's forms are easier to read and to save
+- **A form is titled with its row's name.** The title was the row's internal key ("npc:0"). It is now the
+  name the tree shows ("Sage"), with the kind of thing beside the field's name above it. A chest is named
+  for what is inside it ("Potion x1") and an unnamed prop for what it is ("barrel"), in the tree too.
+- **Save stays on screen.** Save, Reset and Delete are pinned under the form instead of sitting at its end,
+  so they are in view however far the form is scrolled. Delete sits alone at the far end of the bar. When
+  the field has unsaved changes the bar names the field, and Save's tooltip names the file it writes.
+- **Long forms have sections.** The NPC, event, chest and prop forms are cut into headed groups such as
+  "Who it is", "What it says", "Where it stands" and "When it appears".
+- **Hints point at the app.** Position and zone hints name the Place tab, which sets them with a click;
+  the footstep-sound hint names the Sounds tab, which lists every sound with its id.
+- **Inputs stop at a readable width.** A form no longer stretches across a wide window, and boxes that
+  take a whole number (Facing, Field ID, Gil) are short.
+- **Plainer wording.** "2 NPCs on this field" (was "2 npc(s)"), and "Remove player setup" (was "Remove
+  player").
+
 ### Fixed — Workspace: five display faults in the field editor
 - **The Inspector no longer cuts off its text.** Selecting a row with a long title (a `[[surface]]` row, whose
   title is a sentence) cut every line of the Inspector off at the pane's edge. The title now wraps, and nothing

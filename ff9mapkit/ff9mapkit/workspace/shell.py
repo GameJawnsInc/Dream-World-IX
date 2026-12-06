@@ -239,6 +239,31 @@ _LIST_DEFAULTS = {
     "sps": {"id": 5000, "template": "fire", "pos": [0, 0]},   # a from-scratch particle effect (Tier-2 creator)
     "playable": {"name": "Newhero", "borrow": "Vivi", "recruit": True},   # a custom 13th+ party member
 }
+# What a single section is called when it is REMOVED. The button used to be built from the storage key --
+# "Remove player", which reads as removing the player, over a confirm that said "Delete this player".
+_SINGLE_NOUN = {"player": "player setup", "dialogue": "dialogue setup", "party": "party change",
+                "startup": "startup beat"}
+
+
+def _single_noun(section):
+    """The plain noun for a single section (the key itself where it already reads as one)."""
+    return _SINGLE_NOUN.get(section, section)
+
+
+def _list_noun(kind, n):
+    """A list kind as a common noun for ``n`` rows: ``NPC`` / ``NPCs``, ``gateway`` / ``gateways``. An
+    acronym keeps its capitals."""
+    sing = _LIST_SINGULAR.get(kind, kind)
+    word = sing if sing.isupper() else sing.lower()
+    return word if n == 1 else word + "s"
+
+
+def _count_noun(kind, n):
+    """``2 NPCs`` / ``1 gateway`` / ``0 props``: a count of a list's rows, in words. The old
+    ``2 npc(s)`` lower-cased the acronym and left the plural to the reader."""
+    return f"{n} {_list_noun(kind, n)}"
+
+
 _ROLE = Qt.UserRole                                # per-item payload: (kind, label, key)
 _DETAIL = Qt.UserRole + 1                           # read-only decoded detail (logic-map nodes): list[str]
 _TINT = Qt.UserRole + 2                             # optional per-item icon tint hex (a field's _health colour)
@@ -588,6 +613,8 @@ class Workspace(QMainWindow):
         self._active_save = None                   # the mounted form's Save handler (Ctrl-S target)
         self._save_btn = None                      # the mounted form's Save button (greys when clean)
         self._reset_btn = None                     # the mounted form's Reset button (revert to last save)
+        self._save_state = None                    # the save bar's line saying what is unsaved
+        self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
         self._undo_stack = []                      # [_UndoRec] -- applied edits (Ctrl-Z pops the last)
         self._redo_stack = []                      # [_UndoRec] -- undone edits (Ctrl-Shift-Z re-applies)
@@ -1752,7 +1779,9 @@ class Workspace(QMainWindow):
         self.tabs.setDocumentMode(True)
         self._welcome()
         # the Editor tab: a scrollable host we refill with the selected node's form (Phase 4)
-        self.doc_scroll = QScrollArea()
+        # A FooterScrollArea: a mounted form's Save row is pinned UNDER the scrolled page (see _add_save),
+        # so it is on screen for the whole of a form that is twice the viewport's height.
+        self.doc_scroll = widgets.FooterScrollArea()
         # NoFrame like the other 7: Qt draws its own frame here otherwise, in a colour taken from the
         # STYLE palette rather than ours -- it is in no palette, never re-tints on a theme switch, and
         # measured #eaebee/1.011 in light and ~1.24 in the darks. Quiet, but un-chosen. 7 of 10 already
@@ -1760,6 +1789,7 @@ class Workspace(QMainWindow):
         self.doc_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.doc_scroll.setWidgetResizable(True)
         self.doc_host = QWidget()
+        self.doc_host.setObjectName("docHost")     # the sheet's form-column rule keys on it (_cap_doc)
         self.doc_host_lay = QVBoxLayout(self.doc_host)
         self.doc_host_lay.setContentsMargins(14, 14, 14, 14)
         self.doc_host_lay.setSpacing(8)
@@ -4892,16 +4922,7 @@ class Workspace(QMainWindow):
             glabel = f"{label} ({len(lst)})" + (f"  ·  +{len(undef)} spatial" if undef else "")
             grp = self._mk("group", glabel, key)        # key stays the section name (Add/refresh match on it)
             for i, e in enumerate(lst):
-                if key == "choice":
-                    lbl = forms.choice_summary(e)
-                elif key == "sps":                          # effects have no name: label by template/base + id
-                    base = e.get("template") or (e.get("copy_from") or {}).get("sps") or "custom"
-                    lbl = f"{base} ({e.get('id', '?')})"
-                elif key == "surface":                      # no name either (the build reads none): what it does
-                    lbl = forms.surface_summary(e)
-                else:
-                    lbl = e.get("name") or f"#{i}"
-                grp.addChild(self._mk("object", lbl, f"{key}:{i}"))
+                grp.addChild(self._mk("object", self._row_label(key, i, e), f"{key}:{i}"))
             for nm in undef:
                 un = self._mk("undef_spatial", f"{nm}  (needs definition)", f"{key}:{nm}")
                 un.setForeground(0, QBrush(QColor(self.pal["warn"])))
@@ -4915,6 +4936,26 @@ class Workspace(QMainWindow):
             grp = self._mk("logic_root", "Script (verbatim .eb)", "logic")
             grp.addChild(self._mk("__lazy_logic__", "loading…"))
             member_item.addChild(grp)
+
+    @staticmethod
+    def _row_label(section, i, e):
+        """What a list row is CALLED -- in the tree and as its form's title. ONE owner, because there
+        were two: the tree said "Sage" (and the breadcrumb, the tab and the Inspector after it) while
+        the form titled itself with the row's storage key, "npc:0"."""
+        if section == "surface":                        # no name (the build reads none): what it does
+            return forms.surface_summary(e)
+        if not isinstance(e, dict):                     # a malformed inline row (npc = ["x"]) still lists
+            return f"#{i}"
+        if section == "choice":
+            return forms.choice_summary(e)
+        if section == "sps":                           # effects have no name: label by template/base + id
+            base = e.get("template") or (e.get("copy_from") or {}).get("sps") or "custom"
+            return f"{base} ({e.get('id', '?')})"
+        if section == "chest":                          # no name key: what is inside it
+            return forms.chest_summary(e) or f"#{i}"
+        if section == "prop":                           # the name is optional: then what it is
+            return e.get("name") or e.get("prop") or f"#{i}"
+        return e.get("name") or f"#{i}"
 
     # ---- selection -> breadcrumb + inspector ----
     def _ancestor_field(self, item):
@@ -6027,13 +6068,24 @@ class Workspace(QMainWindow):
             self.tabs.setTabText(idx, "Editor" + (f" — {suffix}" if suffix else ""))
 
     def _refresh_save_button(self):
-        """Enable the mounted form's Save + Reset only when its field has something to save (clean -> grey)."""
+        """Enable the mounted form's Save + Reset only when its field has something to save (clean -> grey),
+        and say WHICH field that is: Save writes the field's whole file, so it can be lit by an edit made
+        on another form of the same field."""
         if not self._save_ctx:
             return
-        enabled = self._save_ctx.get("member") in self._unsaved()
+        member = self._save_ctx.get("member")
+        enabled = member in self._unsaved()
         for btn in (getattr(self, "_save_btn", None), getattr(self, "_reset_btn", None)):
             if btn is not None:
                 btn.setEnabled(enabled)
+        save = getattr(self, "_save_btn", None)
+        if save is not None:
+            path = self.member_paths.get(member)
+            fname = path.name if path is not None else f"{member}'s file"
+            save.setToolTip(f"Write {fname} (Ctrl+S) — every unsaved change in this field, not only this form")
+        state = getattr(self, "_save_state", None)
+        if state is not None:
+            state.setText(f"Unsaved changes in {member}" if enabled else "")
 
     def _reset_active(self):
         """Reset = the opposite of Save: discard this form's unsaved edits by restoring its section/entity
@@ -6075,7 +6127,24 @@ class Workspace(QMainWindow):
         self._active_save = None                   # ...and Ctrl-S has nothing to save until a form mounts
         self._save_btn = None
         self._reset_btn = None
+        self._save_state = None                    # the save bar's "what is unsaved" line
+        self._form_name = None                     # the mounted form's title label (re-pointed on a rename)
+        self.doc_scroll.set_footer(None)           # the save bar belongs to the form that is leaving
+        self._cap_doc(False)                       # ...and so does the form's column width
         self._clear_layout(self.doc_host_lay)
+
+    def _cap_doc(self, on):
+        """Hold the Editor page to a readable COLUMN while a form is mounted (off for every other page).
+
+        A form's inputs grow with the pane, so with the side panes shut a four-digit field id sat in a
+        text box nearly the width of the window, its hint a third of the way across beneath it. The
+        column is the sheet's (the docHost rule), so the text-size dial moves it with the type; only the
+        forms take it -- the script panels and the journey overview mounted in this same host use the
+        width they are given."""
+        if bool(self.doc_host.property("column")) == bool(on):
+            return
+        self.doc_host.setProperty("column", bool(on))
+        repolish(self.doc_host)
 
     def _clear_layout(self, lay):
         """Empty a layout, deleting its widgets AND recursing into nested sub-layouts. ``takeAt`` pops a nested
@@ -6153,7 +6222,7 @@ class Workspace(QMainWindow):
         block 0). On a verbatim fork the key is dead weight (lint says so) -- shown read-only."""
         self._clear_doc()
         self._set_editor_tab("Camera")
-        self._header(f"{member}  ·  camera", forms.SECTION_HELP.get("camera"))
+        self._header(f"{member}  ·  Camera", forms.SECTION_HELP.get("camera"))
         doc = self._doc(member)
         if doc.data.get("verbatim_eb"):
             self._doc_placeholder("A verbatim fork ships the donor's whole .eb — its real entry sequence "
@@ -6233,7 +6302,8 @@ class Workspace(QMainWindow):
         self._set_editor_tab(f"{sing}s")            # so the tab reflects the group, not the prior leaf's name
         n = len(self._doc(member).data.get(kind, []) or [])
         self._header(f"{member}  ·  {sing}s",
-                     f"{n} {sing.lower()}(s) on this field — add one below.")
+                     f"{_count_noun(kind, n)} on this field. Add one below."
+                     if n else f"No {_list_noun(kind, 0)} on this field yet. Add one below.")
         btn = QPushButton(f"Add {sing}")
         btn.setObjectName("accent")
         btn.setIcon(icons.icon("plus", self.pal["accent_fg"], 15))
@@ -7563,7 +7633,8 @@ class Workspace(QMainWindow):
             return [(f"Delete {sing}",
                      lambda: self._delete_object(member, section, single=False, idx=int(idx), label=sing))]
         if kind == "object" and key in dict(_SINGLE) and key in self._doc(member).data:  # an existing single
-            return [(f"Remove {key}", lambda: self._delete_object(member, key, single=True, label=key))]
+            noun = _single_noun(key)
+            return [(f"Remove {noun}", lambda: self._delete_object(member, key, single=True, label=noun))]
         return []
 
     def _tree_menu(self, pos):
@@ -7858,7 +7929,7 @@ class Workspace(QMainWindow):
                     flags.append(f)
         return SimpleNamespace(flags=flags, members=(getattr(self.plan, "members", None) or []))
 
-    def _header(self, title, note=None):
+    def _header(self, title, note=None, *, kicker=None):
         """The panel's CROWN: a quiet kicker (where you are) over the subject's name (what this is).
 
         Every caller already passes both halves, as "<member>  ·  <what>" -- and the app stamped the whole
@@ -7868,10 +7939,18 @@ class Workspace(QMainWindow):
 
         The split is `rpartition` on the separator ALREADY IN THE DATA, so no call site changes -- and the
         journey site, which passes a bare name with no separator, falls out correctly as kicker="".
+
+        A caller whose NAME is free text passes ``kicker`` itself: a row's name is whatever its author
+        typed, and one that happened to hold the separator would lose its first half to the overline.
+        Returns the name label, so a rename can re-point it without a re-mount.
         """
-        kicker, _, name = title.rpartition("  ·  ")
-        plate, _lab = nameplate(kicker, name, note or "")
+        if kicker is None:
+            kicker, _, name = title.rpartition("  ·  ")
+        else:
+            name = title
+        plate, lab = nameplate(kicker, name, note or "")
         self.doc_host_lay.addWidget(plate)
+        return lab
 
     def _wrap_width(self, member):
         """The FF9-window wrap width for this field's dialogue preview, from its ``[dialogue] wrap`` (a
@@ -7890,12 +7969,24 @@ class Workspace(QMainWindow):
 
     def _mount_form(self, member, key, spec, entity, *, single, section, idx=None):
         self._clear_doc()
-        self._header(f"{member}  ·  {key}", forms.SECTION_HELP.get(section))
+        # THE TITLE IS THE ROW'S NAME, the same words the tree shows -- not its storage key. "npc:0"
+        # is an address: it told the author nothing the tree had not, and it CHANGED under them when
+        # an earlier row was deleted. What kind of thing this is goes in the overline beside the field.
+        if single:
+            title = "Field" if section == "field" else dict(_SINGLE).get(section, section.title())
+            kicker = member
+        else:
+            title = self._row_label(section, idx or 0, entity)
+            kicker = f"{member}  ·  {_LIST_SINGULAR.get(section, section)}"
+        self._cap_doc(True)
+        self._form_name = self._header(title, forms.SECTION_HELP.get(section), kicker=kicker)
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
         self._set_editor_tab(str(tab)[:24])
         self._scene_pos_banner(member, section, entity, single=single)
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
-                                   wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m))
+                                   wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
+                                   short_numbers=True)
+        self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
                           "single": single, "section": section, "idx": idx,
@@ -7910,9 +8001,23 @@ class Workspace(QMainWindow):
             lbl = _LIST_SINGULAR.get(section, section)
             delete = (f"Delete {lbl}", lambda: self._delete_mounted_row(member, section, lbl))
         elif section != "field" and section in self._doc(member).data:   # an OPTIONAL single that exists
-            delete = (f"Remove {section}",
-                      lambda: self._delete_object(member, section, single=True, label=section))
+            noun = _single_noun(section)
+            delete = (f"Remove {noun}",
+                      lambda: self._delete_object(member, section, single=True, label=noun),
+                      f"Delete the [{section}] section from {self.member_paths[member].name}")
         self._add_save(self._save, delete)
+
+    @staticmethod
+    def _flush_form(form):
+        """Take the side margins off a form mounted on the Editor page, so its rows start and end on the
+        page's own edges: the title's rule above, the section rules inside the form, and the save bar
+        below then share one left edge and one right edge. (A form layout's default margin set every
+        row ~10px inside the title -- invisible while the labels were the only thing in that column,
+        a visible step once a section rule ran the width.)"""
+        lay = form.layout()
+        if lay is not None:
+            m = lay.contentsMargins()
+            lay.setContentsMargins(0, m.top(), 0, m.bottom())
 
     def _placed_note(self, text):
         """A muted 'placed in Blender' note: a pin icon (was the 📍 emoji) + a wrapped muted label."""
@@ -7957,9 +8062,33 @@ class Workspace(QMainWindow):
         self.doc_host_lay.addWidget(self._placed_note(msg))
 
     def _add_save(self, handler, delete=None):
+        """The mounted form's SAVE BAR, pinned under the page (see widgets.FooterScrollArea).
+
+        Three things this row got wrong while it was the last widget of the scrolled form:
+
+        * it was off screen for most of an edit -- the forms run to twice the viewport's height;
+        * Delete sat beside Save at the same weight, one mis-click from the button you press all day.
+          It is now alone at the far end, in the quiet (outline) style;
+        * Save lights up when the FIELD has unsaved changes, because it writes the field's whole file --
+          so on a form you had not touched it lit up with nothing on screen to say why. The line
+          between the buttons now says what is unsaved, and the tooltip says what Save writes.
+        """
         self._active_save = handler                            # Ctrl-S saves the mounted form
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
+        bar = QWidget()
+        bar.setObjectName("saveBar")
+        col = QVBoxLayout(bar)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        rule = QFrame(bar)                                     # the page scrolls UNDER this line
+        rule.setFrameShape(QFrame.Shape.HLine)
+        rule.setFixedHeight(1)
+        col.addWidget(rule)
+        inner = QWidget(bar)
+        inner.setObjectName("saveBarRow")                      # held to the form's own column (the sheet)
+        row = QHBoxLayout(inner)
+        m = self.doc_host_lay.contentsMargins()                # Save lines up with the form's left edge
+        row.setContentsMargins(m.left(), space("space_2"), m.right(), space("space_2"))
+        row.setSpacing(space("space_2"))
         save = QPushButton("Save")
         save.setObjectName("accent")
         save.clicked.connect(lambda _=False: handler())
@@ -7970,14 +8099,26 @@ class Workspace(QMainWindow):
         reset.clicked.connect(lambda _=False: self._reset_active())
         row.addWidget(reset)
         self._reset_btn = reset
-        if delete is not None:                                 # (label, callback) -> a Delete/Remove button
+        state = widgets.ElideLabel("", "caption")              # elides: a long field name never pushes
+        row.addWidget(state, 1)                                # Delete out of the bar
+        self._save_state = state
+        if delete is not None:                                 # (label, callback[, tooltip]) -> Delete/Remove
             db = QPushButton(delete[0])
+            db.setProperty("role", "quiet")
+            if len(delete) > 2 and delete[2]:
+                db.setToolTip(delete[2])
             db.clicked.connect(lambda _=False, cb=delete[1]: cb())
             row.addWidget(db)
-        row.addStretch(1)
-        holder = QWidget()
-        holder.setLayout(row)
-        self.doc_host_lay.addWidget(holder)
+        # The row is held to the form's column and kept LEFT. A bare addWidget would CENTRE a widget
+        # that hits its maximum, and an alignment flag would shrink it to its size hint; a stretch
+        # beside it does neither -- the row takes the width up to its cap and the stretch the rest.
+        wrap = QHBoxLayout()
+        wrap.setContentsMargins(0, 0, 0, 0)
+        wrap.setSpacing(0)
+        wrap.addWidget(inner, 1)
+        wrap.addStretch(0)
+        col.addLayout(wrap)
+        self.doc_scroll.set_footer(bar)
         self.doc_host_lay.addStretch(1)
         self._refresh_save_button()                            # initial enabled/grey state
         # NB: mounting a form no longer steals the active tab -- single-click selection stays put
@@ -8133,11 +8274,16 @@ class Workspace(QMainWindow):
                                        f"wrote {self.member_paths[member].name}"), [])
         if single and section in dict(_SINGLE):     # un-dim a just-authored optional single's tree node
             self._refresh_single_dim(member, section)
-        if not single and "name" in entity:        # a renamed list entity -> refresh ITS tree row (located
-            it = self._object_item(member, key)     # by key, NOT the selection -- a save needn't be selected)
-            if it is not None:
-                it.setText(0, entity["name"])
-                it.setData(0, _ROLE, ("object", entity["name"], key))
+        if not single:                             # the row may be CALLED something else now (a rename,
+            lbl = self._row_label(section, idx, target)   # or a surface/effect whose label is its values)
+            it = self._object_item(member, key)     # located by key, NOT the selection -- a save needn't
+            if it is not None and it.text(0) != lbl:   # be selected
+                it.setText(0, lbl)
+                it.setData(0, _ROLE, ("object", lbl, key))
+            ctx = self._save_ctx
+            if (self._form_name is not None and ctx and ctx.get("member") == member
+                    and ctx.get("key") == key):
+                self._form_name.setFullText(lbl)    # ...and the form's own title says the same
         return True
 
     def _commit_active(self) -> bool:
@@ -8330,7 +8476,7 @@ class Workspace(QMainWindow):
         tree's context action and this button share `_delete_object`'s scene-#0 semantics."""
         doc = self._doc(member)
         self._clear_doc()
-        self._header(f"{member}  ·  cutscene", forms.SECTION_HELP.get("cutscene"))
+        self._header(f"{member}  ·  Cutscene", forms.SECTION_HELP.get("cutscene"))
         self._set_editor_tab("Cutscene")
         rows = cutscenescan.scene_rows(doc.data)
         if not rows:
@@ -8378,11 +8524,14 @@ class Workspace(QMainWindow):
         def ensure_opts():
             return ch.setdefault("options", [])
         self._clear_doc()
-        self._header(f"{member}  ·  choice[{idx}]", forms.SECTION_HELP.get("choice"))
+        self._cap_doc(True)                         # a form page: the readable column (see _cap_doc)
+        self._form_name = self._header(forms.choice_summary(ch), forms.SECTION_HELP.get("choice"),
+                                       kicker=f"{member}  ·  Choice")
         self._set_editor_tab(f"Choice {idx + 1}")
         form, getters = build_form(forms.CHOICE_SPEC, forms.entity_to_values(forms.CHOICE_SPEC, ch),
                                    self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
-                                   on_change=lambda m=member: self._on_form_change(m))
+                                   on_change=lambda m=member: self._on_form_change(m), short_numbers=True)
+        self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self.doc_host_lay.addWidget(QLabel("Options (top-to-bottom; Cancel/B picks the last):"))
         opts_list = QListWidget()
@@ -9302,9 +9451,8 @@ class Workspace(QMainWindow):
     def _inspect_group(self, member, key):
         doc = self._safe_doc(member)
         n = len(doc.data.get(key, []) or []) if doc else 0
-        sing = _LIST_SINGULAR.get(key, key)
         return [f"in field: {self._goto_link(member)}",
-                self._muted(f"{n} {sing.lower()}{'' if n == 1 else 's'} — pick one to edit, or add a new one")]
+                self._muted(f"{_count_noun(key, n)} — pick one to edit, or add a new one")]
 
     def _inspect_object(self, member, key):
         if key == "field":                             # the 'Field' child node -> the SAME rich view as the row

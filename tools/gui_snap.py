@@ -3423,6 +3423,11 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # to crush the tallest one (the dialogue row's wrap preview), so the still must show the preview
         # box whole with its "fits" footer BELOW it, and no row with a stray gap before its hint.
         "npc-notice": None,
+        # THE SAVE BAR, with the form scrolled to its END and one unsaved edit: the bar is pinned under
+        # the page (it used to be the page's last row, off screen for most of an edit), Save is lit and
+        # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
+        # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
+        "npc-bar": None,
         # the spine tutorials' teaching subjects (S3/S4): a filled gateway + a named-flag chest
         "gateway": ('[[gateway]]\nto = 30002\nentrance = 0\n'
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
@@ -3486,7 +3491,21 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                       f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
-            _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints)
+            subject = win.doc_host                      # the document BODY, not the window (read the hints)
+            if state == "npc-bar":
+                from PySide6.QtWidgets import QLineEdit
+                name = _child_named(win.doc_host, QLineEdit, "Name")
+                name.setText(name.text() + " the Elder")
+                bar = win.doc_scroll.verticalScrollBar()
+                bar.setValue(bar.maximum())
+                _settle(8)
+                foot, vp = win.doc_scroll.footer(), win.doc_scroll.viewport().geometry()
+                assert foot is not None and foot.isVisible(), "form:npc-bar: no save bar is pinned -- snap void"
+                print(f"      save bar {foot.width()}x{foot.height()} under a {vp.width()}x{vp.height()} "
+                      f"viewport; the form is {win.doc_host.height()}px tall and scrolled to its end")
+                assert foot.geometry().top() == vp.bottom() + 1,                     "form:npc-bar: the save bar is not directly under the viewport -- it overlaps the page"
+                subject = win.doc_scroll
+            _grab(ctx, f"form-{state}", subject)
             if state == "surface":                      # + the tree's label for a nameless row, and the badge
                 _grab(ctx, f"form-{state}-window", win)
             _close(win)
@@ -3708,7 +3727,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "gateway", "chest", "cutscene",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
+               "cutscene",
                "cutscene-dispatch", "surface")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
