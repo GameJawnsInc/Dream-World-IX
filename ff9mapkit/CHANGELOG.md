@@ -13,6 +13,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   Behavior, Cutscene and Trace keep their own column on the right (Problems, Compile, Staging). Place has
   nothing there, so its canvas runs the full width. Measured at 1280 px and 100 %, the Place canvas went
   from 708 to 1105 px wide.
+- **Tabs that don't work on the project's fields show no side panes.** Home, Import, Floorplan, World,
+  Battle, Summons, Models, Sounds, Build & Deploy, Story State, Item & Equip and Co-op now run the full
+  width of the window. Both panes start shut, and either can still be dragged open from the window's
+  edge; the tab remembers it. The Editor and the Map keep the project tree and the Inspector.
 - **Each tab keeps its own sizes.** Drag a divider on the Behavior tab and Behavior remembers it, across
   tab changes and restarts, while the Editor keeps its own. Only a drag is remembered. A size the window
   forced, a pane pinned at its narrowest, is forgotten the next time the tab shows, and a pane dragged

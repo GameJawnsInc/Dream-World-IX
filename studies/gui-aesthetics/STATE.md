@@ -11,8 +11,10 @@
 > - `workspace/panes.py` (pure, PySide6-free): `TAB_SPECS` declares every tab's left (tree / field
 >   switcher / none) and right (card / its own instruments / none) and a persistence key; `repair` is
 >   round 7's law per tab, `fit` shares a short budget in proportion to what each pane holds ABOVE its
->   floor. Place/Behavior/Cutscene/Trace = switcher (+ instruments; Place none). Everything else classic
->   -- whether the asset/play tabs drop the tree is one line each, the owner's call.
+>   floor. Place/Behavior/Cutscene/Trace = switcher (+ instruments; Place none). Editor + Map classic.
+>   **Owner's call, same day:** every tab that works on no field of the project (Home, Import, Floorplan,
+>   World, Battle, Summons, Models, Sounds, Build, Story, Items, Co-op) declares BOTH panes shut, each
+>   under its own key -- a drag from the window edge opens either onto the classic content.
 > - `shell._apply_panes` on every tab change: mount, THEN repair (the floors are the mounted content's),
 >   then fit. Sizes are RECORDED only from `splitterMoved` (a real drag); save writes records, never live
 >   sizes; `central_split` stays the classic key, the rest ride `tab_splits`. A resize re-fits.

@@ -98,6 +98,19 @@ def test_the_field_rendering_tabs_give_the_tree_back():
     assert panes.TAB_SPECS["editor"] == panes.CLASSIC          # the Editor's index IS the tree
 
 
+def test_tabs_that_work_on_no_field_give_both_panes_back():
+    """The owner's call, pinned: only the tabs that work through the project's fields keep a pane on the
+    left (the tree, or the switcher); every other tab declares BOTH panes shut, each under its own key
+    so it keeps its own sizes if a pane is dragged open there."""
+    field_tabs = {"editor", "map", "place", "behavior", "cutscene", "trace"}
+    for tab, spec in panes.TAB_SPECS.items():
+        if tab in field_tabs:
+            assert spec.left is not None, tab
+        else:
+            assert (spec.left, spec.right, spec.key) == (None, None, tab), tab
+    assert panes.TAB_SPECS["map"] == panes.CLASSIC
+
+
 def test_an_instruments_tab_has_a_column_and_every_column_is_declared(win):
     """INSTRUMENTS may only be declared by a doc that HAS one, and every doc that has one declares it --
     a column with no declaration would never be docked again (the call-site law's inverse)."""
@@ -222,6 +235,30 @@ def test_each_tab_keeps_its_own_drag(opened, app):
     assert sp.sizes()[0] == rec[0], "Behavior lost its own width across a tab round trip"
 
 
+def test_a_no_field_tab_opens_bare_and_keeps_a_pane_dragged_open(win, app):
+    """Home (where the app opens) and the other no-field tabs show NEITHER pane, with both handles still
+    there. A pane dragged open on Models is that tab's record alone: Sounds stays bare, Models comes
+    back open, and what the opened pane holds is the classic content (the tree), never a blank."""
+    sp = win._central_split
+    assert win.tabs.currentWidget() is win._welcome_tab
+    assert sp.sizes()[0] == 0 and sp.sizes()[2] == 0, f"Home declared no side panes: {sp.sizes()}"
+    assert sp.handle(1).isVisible() and sp.handle(2).isVisible(), "a shut pane must keep its handle"
+    win.tabs.setCurrentWidget(win.models_doc)
+    _pump(app)
+    assert sp.sizes()[0] == 0 and sp.sizes()[2] == 0
+    sp.moveSplitter(240, 1)                              # drag the tree open
+    _pump(app)
+    opened = sp.sizes()
+    assert opened[0] > 0 and win._pane_records.get("models") == opened
+    assert win._tree_col.isVisibleTo(win), "an opened no-field pane must hold the tree, not a blank"
+    win.tabs.setCurrentWidget(win.sounds_doc)
+    _pump(app)
+    assert sp.sizes()[0] == 0, "Sounds wore Models' drag"
+    win.tabs.setCurrentWidget(win.models_doc)
+    _pump(app)
+    assert sp.sizes()[0] == opened[0], "Models lost the pane it was given"
+
+
 def test_a_programmatic_size_is_not_a_preference(win, app):
     """setSizes is the app's arithmetic; only a drag is a choice. (splitterMoved never fires for it.)"""
     win._central_split.setSizes([10, 2000, 10])
@@ -274,6 +311,8 @@ def test_the_layout_persists_per_tab_and_only_what_was_dragged(opened, app, monk
 def test_the_classic_record_keeps_its_old_key(win, app, monkeypatch):
     """A layout saved before per-tab panes is still read: ``central_split`` IS the classic record, and a
     classic drag is written back under it (not under tab_splits)."""
+    win.tabs.setCurrentWidget(win.doc_scroll)
+    _pump(app)
     sp = win._central_split
     sp.moveSplitter(sp.sizes()[0] + 30, 1)
     _pump(app)

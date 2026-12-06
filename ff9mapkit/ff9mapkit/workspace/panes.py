@@ -75,20 +75,29 @@ CLASSIC = PaneSpec(TREE, INSPECTOR, "classic")
 
 # EVERY tab, by the shell's tab id. A tab missing here is a tab nobody decided about, and the shell's
 # fence fails on it (test_workspace_panes) -- the classic layout is a declaration, not a fallback.
+def _solo(key: str) -> PaneSpec:
+    """A tab that works on no field of the open project: both outer panes start SHUT (their handles
+    stay, so a drag still opens either one, and that tab remembers it)."""
+    return PaneSpec(None, None, key)
+
+
 TAB_SPECS: dict[str, PaneSpec] = {
-    "home": CLASSIC,
-    "editor": CLASSIC,       # tree-driven: the tree IS its index
-    "map": CLASSIC,          # the graph highlights the selected member; the card describes it
+    # The FIELD tabs. The Editor and the Map work THROUGH the project's fields row by row -- the tree is
+    # the Editor's index, and the Map highlights the selected member while the card describes it.
+    "editor": CLASSIC,
+    "map": CLASSIC,
     # The FIELD-RENDERING tabs. Each draws one whole field, so the tree shrinks to a switcher.
     "place": PaneSpec(SWITCHER, None, "place"),             # the canvas IS the room: no card beside it
     "behavior": PaneSpec(SWITCHER, INSTRUMENTS, "behavior"),  # Problems / Walkability / Compile
     "cutscene": PaneSpec(SWITCHER, INSTRUMENTS, "cutscene"),  # Problems / Staging / Open .toml
     "trace": PaneSpec(SWITCHER, INSTRUMENTS, "trace"),        # the session summary (T41)
-    # Self-contained documents keep the classic layout for now: they neither read nor need the
-    # tree, but whether they give it up is the owner's call, one line each, here.
-    "import": CLASSIC, "floorplan": CLASSIC, "world": CLASSIC, "battle": CLASSIC,
-    "summons": CLASSIC, "models": CLASSIC, "sounds": CLASSIC, "build": CLASSIC,
-    "story": CLASSIC, "items": CLASSIC, "coop": CLASSIC,
+    # Every tab that works on no field of the open project gives both panes back (the owner's call):
+    # the landing page, forking a real room, the plan-view composer, the overworld, battles, summons,
+    # the install's models and sounds, deploy, the save editors and co-op. Each keeps its own sizes.
+    "home": _solo("home"), "import": _solo("import"), "floorplan": _solo("floorplan"),
+    "world": _solo("world"), "battle": _solo("battle"), "summons": _solo("summons"),
+    "models": _solo("models"), "sounds": _solo("sounds"), "build": _solo("build"),
+    "story": _solo("story"), "items": _solo("items"), "coop": _solo("coop"),
 }
 
 

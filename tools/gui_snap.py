@@ -3581,6 +3581,8 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
         _settle(8)
         sp = win._central_split
         if state in ("shut", "reopened"):
+            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
+            _settle(8)                                   # and the other no-field tabs start them shut)
             before = sp.sizes()
             sp.moveSplitter(0, 1)
             sp.moveSplitter(sp.width(), 2)

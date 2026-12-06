@@ -9658,7 +9658,6 @@ class Workspace(QMainWindow):
             for _key, _sizes in (lay.get("tab_splits") or {}).items():
                 if _key != _panes.CLASSIC.key:
                     self._pane_records[_key] = list(_sizes)
-            self._apply_panes(self.tabs.currentWidget())
             # The Floorplan tab's chart/findings rail. The doc owns both the repair and the floors
             # (they are read from its own canvas chips and list font, so only it can know them); the
             # shell owns the one layout pref, so this is the call site that spends them.
@@ -9682,6 +9681,12 @@ class Workspace(QMainWindow):
             if csplit or collapsed:
                 self._toggle_console(expand=not collapsed)
         except Exception:   # noqa: BLE001  (never let a bad layout block launch)
+            pass
+        # The first tab's own panes, OUTSIDE the try above: a corrupt saved layout must not leave the
+        # opening tab in someone else's layout (Home declares none; the restore's catch-all would skip it).
+        try:
+            self._apply_panes(self.tabs.currentWidget())
+        except Exception:   # noqa: BLE001  (never let a pane decision block launch)
             pass
 
     def _save_layout(self):
