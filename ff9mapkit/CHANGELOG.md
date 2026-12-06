@@ -39,7 +39,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   out. The file still gets the code.
 - **The Inspector's room map shows which way is up on screen** when the camera is turned: an arrow
   under its N mark, and a sentence on the card. The card's facing lines add where a row looks on screen.
-- A facing outside 0–255 is refused as it is typed. The build already refused it at Check.
+- A facing outside 0–255 is refused as it is typed. The build already refused it for an NPC and the
+  player spawn; for a prop it wrapped around without a word (300 became 44).
 - Not changed: the facing inside a per-door arrival row and the cutscene editor's turn step are still
   plain numbers.
 
