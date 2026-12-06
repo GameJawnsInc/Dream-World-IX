@@ -921,7 +921,11 @@ def main():
     setup_camera(sc)
     setup_light(sc)
     setup_render(sc)
-    out = HERE / "out"
+    render_and_save(sc, HERE / "out")
+
+
+def render_and_save(sc, out):
+    """Render the scene and write out/render_<tag>.npz (linear colour, object index, depth)."""
     tag = ARGS["tag"]
     if ARGS["save_blend"]:
         bpy.ops.wm.save_as_mainfile(filepath=str(out / f"scene_{tag}.blend"))
@@ -947,4 +951,5 @@ def main():
     print("wrote", out / f"render_{tag}.npz", rgb.shape, "linear mean", float(rgb.mean()))
 
 
-main()
+if __name__ == "__main__":
+    main()

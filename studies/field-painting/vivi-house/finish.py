@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The paint-over: a raw Blender render -> the finished picture and its field layers.
 
-    py studies/field-painting/vivi-house/finish.py [--tag final] [--lit final --unlit nolamp]
+    py studies/field-painting/vivi-house/finish.py [--room house|room] [--tag final] [--unlit nolamp]
 
 Stages, in the order the painting guide gives them (GUIDE.md section 5):
     values   exposure and a tone curve, then the value percentiles are pulled onto the mood rooms' band
@@ -10,21 +10,27 @@ Stages, in the order the painting guide gives them (GUIDE.md section 5):
     surface  the picture is repainted in brush strokes (strokes.py), coarse to fine, along the forms; the
              render's own drawing is then let back through along its strongest edges
 Then the layers the engine needs: the plate, one hard-edged front piece per occluder, and the lamp glow
-as an additive layer. Numbers come from out/paint_brief/brief.json (brief.py); check.py judges the result.
+as an additive layer. Numbers come from the room's paint_brief/brief.json (brief.py); check.py judges the
+result. ``--room`` picks the picture: the outside of the house (default) or the room inside (rooms.py).
 """
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
-import strokes
 from PIL import Image
 from scipy import ndimage, signal
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
-PIECES = {10: "fence", 11: "lantern", 12: "sign", 13: "stump", 14: "mailbox", 15: "birch_front"}
+sys.path.insert(0, str(HERE))
+import rooms
+import strokes
+
+ROOM = rooms.from_argv(sys.argv)
+OUT = ROOM.out
+PIECES = ROOM.pieces
 
 
 def lum(rgb):
@@ -232,6 +238,7 @@ def save(img, path):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--room", default="house", help="which picture: house (the outside) or room (the inside)")
     ap.add_argument("--tag", default="final", help="the render with the lamps lit")
     ap.add_argument("--unlit", default=None, help="the same render with the lamps out (splits off the glow layer)")
     ap.add_argument("--exposure", type=float, default=2.4)
@@ -269,7 +276,7 @@ def main():
     print("wrote", OUT / f"flat_{name}.png", img.shape[1], "x", img.shape[0])
     if lin.shape[1] != 1536:
         return
-    art = HERE / "VIVI_HOUSE" / "art"
+    art = ROOM.art
     art.mkdir(exist_ok=True)
     plate = img
     if a.unlit:
