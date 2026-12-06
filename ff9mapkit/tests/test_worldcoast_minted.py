@@ -816,7 +816,7 @@ def test_show_in_game_after_a_stretch_stands_on_the_island_as_written(app, tmp_p
     assert math_dist(t, old) < 24.0                       # by the stretch, not the far side of the island
 
 
-def test_the_show_point_falls_back_to_the_island_s_centre():
+def test_the_show_point_stands_inland_of_the_coast_as_written():
     from ff9mapkit.workspace import worldcoast as WC
     for row in (ROLLED, DRAWN, BIG):
         ring = CE.ring(row)
@@ -824,6 +824,14 @@ def test_the_show_point_falls_back_to_the_island_s_centre():
             t = WC.show_point(row, [], _coast_point(row, frac))
             assert CE._inside(ring, *t) and CE.coast_distance(ring, *t) >= WC.SHOW_INLAND - 0.01, (row, frac, t)
     assert WC.show_point(ROLLED, [], None) == (96.0, -160.0)
+
+
+def test_the_show_point_falls_back_to_the_island_s_centre(monkeypatch):
+    """No step of the walk stands far enough inland (a thin island; here an inland margin no island has): the
+    centre, which the mint keeps on land."""
+    from ff9mapkit.workspace import worldcoast as WC
+    monkeypatch.setattr(WC, "SHOW_INLAND", 1e6)
+    assert WC.show_point(ROLLED, [], _coast_point(ROLLED, 0.3)) == (96.0, -160.0)
 
 
 def test_a_stock_coast_s_show_point_is_its_window_s_midpoint_as_before(app, tmp_path):

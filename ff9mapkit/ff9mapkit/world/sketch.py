@@ -786,7 +786,8 @@ def apply_coast_edits(ring, edits, *, radii=None, center=None, land_height: floa
     ``{"ring", "radii", "crest", "moved", "moved_by", "edits"}`` -- ``crest`` a rolled blob's crest at every point an
     edit reached (:func:`blob_crest`, ``rim_run`` in from the coast as the island's own wall stands; None for a drawn
     coast, whose crest the mint insets from the ring itself), ``moved`` the indices of every point any edit moved,
-    ``moved_by`` each edit's own (a list of sets, in order), ``edits`` one record per edit (its point, the coast point it picked, how many points it moved and how far at most). Raises
+    ``moved_by`` each edit's own (a list of sets, in order), ``edits`` one record per edit (its point, the coast
+    point it picked, how many points it moved and how far at most). Raises
     :class:`CoastEditRefused` at the first edit the island cannot take -- among them one whose stretch, with the
     stretches before it, leaves no point of the coast where it was (an edit shapes a stretch of a coast, not all of
     it: the rest of the island is kept against what the edits did not move)."""

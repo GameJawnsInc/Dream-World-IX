@@ -699,7 +699,7 @@ def test_a_refusal_names_an_edit_s_point_as_given_across_the_seam():
 
 def test_the_off_map_words_name_every_edit_whose_stretch_is_off_the_map_and_no_other():
     ring = [(0.0, 1.0), (5.0, -5.0), (10.0, 0.5), (5.0, -1281.0)]
-    recs = [{"at": [float(x), float(z)], "picked": [float(x), float(z)]} for x, z in ring]
+    recs = [{"at": [float(x), float(z)], "picked": [float(x), float(z)], "depth": 4.0} for x, z in ring]
     ed = {"ring": ring, "edits": recs, "moved_by": [{0}, {1}, {2}]}
     e = I._off_map_refusal([-1], ed)
     assert str(e).startswith("coast edits 1 at 0.0, 1.0 and 3 at 10.0, 0.5 push the island off the map, past its "
@@ -711,3 +711,13 @@ def test_the_off_map_words_name_every_edit_whose_stretch_is_off_the_map_and_no_o
     e = I._off_map_refusal([-1], dict(ed, moved_by=[{1}]))   # the footprint spilled past the coast itself
     assert str(e).startswith("its coast edits push the island off the map") and "Push them out less" in str(e)
     assert e.where == [tuple(r["picked"]) for r in recs]
+
+
+def test_the_off_map_words_never_name_a_pull_nor_a_point_on_the_edge():
+    """The integrated review's nits: a pull that shares an off-map point with a push is not named (a pull takes no
+    land off the map), and a point exactly on world z 0 is on the map, as _split_at_borders reads it."""
+    ring = [(0.0, 1.0), (5.0, 0.0), (10.0, 0.5)]
+    recs = [{"at": [x, z], "picked": [x, z], "depth": d} for (x, z), d in zip(ring, (12.0, 6.0, -3.0))]
+    e = I._off_map_refusal([-1], {"ring": ring, "edits": recs, "moved_by": [{0}, {1}, {0, 2}]})
+    assert str(e).startswith("coast edit 1 at 0.0, 1.0 pushes the island off the map"), str(e)
+    assert e.where == [(0.0, 1.0)]

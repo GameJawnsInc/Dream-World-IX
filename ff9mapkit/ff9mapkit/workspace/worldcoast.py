@@ -243,8 +243,7 @@ class CoastTool(CarryTool):
             self.panel.set_overlays([])
             self.panel.set_ghost(None)
             self.window_lbl.setText("Click an island's coast.")
-            self._say("On a blank world the card shapes the coast of an island this draft made: click on its "
-                      "coast.", "warn")
+            self._say(BLANK_OPEN, "warn")
             self._sync_buttons()
             return
         from ..world import frames

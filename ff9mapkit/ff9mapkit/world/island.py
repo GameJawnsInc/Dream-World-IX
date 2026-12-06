@@ -1427,16 +1427,22 @@ def _keep_order(by_block, old_by_block):
 
 def _off_map_refusal(rows, ed):
     """The grid-bounds refusal for an island its coast edits took off the map (the island without them fits): a
-    ``sketch.CoastEditRefused`` naming each edit whose stretch, as the edits leave the coast, has a point on an
-    off-map row (``rows``, the gate's own), marked at the coast point it picked; "its coast edits" when no stretch's
-    point is off the map (the footprint spilled past the coast itself)."""
+    ``sketch.CoastEditRefused`` naming each PUSH whose stretch, as the edits leave the coast, has a point on an
+    off-map row (``rows``, the gate's own), marked at the coast point it picked; "its coast edits" when no push's
+    point is off the map (the footprint spilled past the coast itself). A pull never takes land off the map, so one
+    that shares a point with an off-map push is not named."""
     from . import mesh as M
     from . import sketch as SK
     ring, recs = ed["ring"], ed["edits"]
 
-    def off(p):                                          # the row _split_at_borders puts the point in
-        return not 0 <= -math.floor(p[1] / BLOCK) - 1 < M.GRID_ROWS
-    named = [n for n, idx in enumerate(ed.get("moved_by") or (), 1) if any(off(ring[i]) for i in idx)]
+    def row(z):
+        return -math.floor(z / BLOCK) - 1
+
+    def off(p):                                          # off in every row _split_at_borders could give the point: it
+        z = p[1]                                         # reads a top edge as max - 1e-9 and a bottom edge as min, so
+        return not any(0 <= row(v) < M.GRID_ROWS for v in (z, z - 1e-9))   # a point exactly on z 0 is on the map
+    named = [n for n, idx in enumerate(ed.get("moved_by") or (), 1)
+             if recs[n - 1]["depth"] > 0 and any(off(ring[i]) for i in idx)]
 
     def at(n):                                           # the point as the edit gave it (the record's 'at')
         return f"{n} at {recs[n - 1]['at'][0]:.1f}, {recs[n - 1]['at'][1]:.1f}"
