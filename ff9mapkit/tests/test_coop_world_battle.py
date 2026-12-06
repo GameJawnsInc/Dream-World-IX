@@ -1542,7 +1542,7 @@ out["return"] = [wb.judge_return(first, first, 400, 0, 0, rlines, [st(ui="Battle
                                                             "resumed through Main_Reinit from a battle-return copy this "
                                                             "diorama did NOT prime (the engine's own slot)"), [])[0]]
 out["place"] = [wb.judge_place(st(x=159.0), a)[0], wb.judge_place(st(x=170.0), a)[0],
-                wb.judge_place(st(x=70.0), st(x=68.0))[0]]
+                wb.judge_place(st(x=314.0, z=-560.0), st(x=312.0, z=-560.0))[0]]   # beside FS_LANDING (stock land since 2026-12-05)
 out["cam"] = [wb.judge_camera(st(wit={"cam_rot": SET}), a)[0], wb.judge_camera(st(wit={"cam_rot": 61.25}), a)[0],
               wb.judge_camera(st(wit={"cam_upper": 9}), a)[0], wb.judge_camera(st(wit={"cam_rot": None}), a)[0]]
 a365 = st(freeze={"on": True, "why": "bench"}, wit={"battle_prob": 365})   # A as the bench takes it: after a Main_Init load
@@ -1809,7 +1809,7 @@ class C:
     pass
 def held_ctx(walk_s, a_hold, at_ui, at_hold, lines=True):
     c = C()
-    c.a = st(x=68.0, z=-444.0, follow={"hold": a_hold}, freeze={"on": True, "why": "live"})
+    c.a = st(x=312.0, z=-560.0, follow={"hold": a_hold}, freeze={"on": True, "why": "live"})
     c.anchors = {"walk": T(walk_s), "held_why": "x",
                  "held_lines": L(BW.log_world_hold_latched(6603, 9011)) if lines else []}
     c.samples = [(T(2), st(ui="FieldHUD")), (T(6), st(ui=at_ui, follow={"hold": at_hold}))]

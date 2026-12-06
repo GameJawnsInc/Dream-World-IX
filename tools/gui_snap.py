@@ -275,7 +275,8 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 
 # --------------------------------------------------------------------------------------- world states
-WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
+WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
+                "3d-coast-minted", "3d-island", "3d-transplant",
                 "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-blank")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
@@ -797,6 +798,220 @@ def _snap_world_coast(ctx: _Ctx, win) -> None:
             view.update()
         _settle(12)
         _grab(ctx, "world-3d-coast", win)
+    finally:
+        V.load_scene = orig
+
+
+def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
+    """Rung C38: the coast card on a MINTED island -- a rolled island the draft's recipe minted (one stretch of its
+    coast already pushed out), drawn as land on open sea. ``world-3d-coast-minted`` (a new stretch pushed out, passing:
+    the band of land it adds, the island's coast, the placed stretch's marker), ``-pull`` (the same stretch pulled in),
+    ``-picked`` (the placed stretch picked by its marker: as it is, its handles, Remove, the marker in the warning
+    colour), ``-retuned`` (it, a smaller push, judged), ``-refused`` (a narrow deep push: the wall too steep, marked),
+    ``-middle`` (a click on the island's middle: click its coast), ``-edit`` (the recipe bar's Edit of the island step:
+    Edit coast), ``-carried`` (a stretch clicked on another's headland, that one Removed: the later one keeps its place
+    along the coast), ``-written`` (its Accept: the card back, its line saying the write landed), ``-odd`` (an island
+    whose stretch is 30.5u wide: refused at the click) and ``-blank`` (on a blank world, a pull in; ``-blank-menu``:
+    the card offered there).
+    The island, its edit and the verdicts are invented; the coast is the mint's own outline call."""
+    import shutil as _sh
+    import numpy as np
+    from ff9mapkit.world import coastedit as CE
+    from ff9mapkit.world import draft as D
+    from ff9mapkit.world import recipe as RC
+    from ff9mapkit.world import sketch as SK
+    from ff9mapkit.world.forestedit import SoupIndex
+    from ff9mapkit.workspace import worldview3d as V
+    base = {"table": "island", "center": [1418.0, -1180.0], "seed": 5.0, "radius": 40.0}
+    ring0 = CE.ring(base)
+    e1 = (*CE.snap(ring0, *ring0[len(ring0) // 8]), 40.0, 6.0)
+    row = {**base, "coast_edits": [list(e1)]}
+    ring = CE.ring(row)
+
+    def island_scene():
+        sea_packed, tex = _synthetic_sea_scene()
+        h = 3.2
+        top = np.c_[ring[:, 0], np.full(len(ring), h), ring[:, 1]]
+        foot = np.c_[ring[:, 0], np.zeros(len(ring)), ring[:, 1]]
+        ears = np.asarray(SK.fill([tuple(p) for p in ring]), dtype=np.int64).reshape(-1, 3)
+        n = len(ring)
+        verts = np.concatenate([top, foot])
+        wall = [(k, (k + 1) % n, n + (k + 1) % n) for k in range(n)] + [(k, n + (k + 1) % n, n + k) for k in range(n)]
+        tris = np.concatenate([ears[:, ::-1], np.asarray(wall)])
+        cx, cz = 1248.0, -1184.0
+        sea = np.array([[cx - 400, 0.0, cz - 400], [cx + 400, 0.0, cz - 400], [cx - 400, 0.0, cz + 400],
+                        [cx + 400, 0.0, cz + 400]])
+        rng = np.random.default_rng(7)
+        grass = np.zeros((64, 64, 4), np.uint8)
+        grass[...] = (88, 140, 52, 255)
+        grass[..., :3] = np.clip(grass[..., :3] + rng.integers(-18, 18, (64, 64, 1)), 0, 255)
+        packed = V.pack([("Terrain", verts, verts[:, [0, 2]] / 16.0, tris),
+                         ("Sea4", sea, sea[:, [0, 2]] / 24.0, np.array([(0, 2, 1), (1, 2, 3)]))])
+        return packed, {"Terrain": V.texture_rgba(grass), **tex}
+
+    def answer(argv):
+        eds = [SK.parse_coast_edit(a.split("=", 1)[1]) for a in argv if str(a).startswith("--coast-edit=")]
+        return {"ok": True, "dry_run": "--dry-run" in argv, "center": base["center"], "seed": 5.0,
+                "blocks": [[21, 17], [21, 18], [22, 17], [22, 18]], "written": [], "report": {"clean": True},
+                "refused": None, "coast_edits": [list(e) for e in eds],
+                "coast_edit": {"edits": [{"at": [e[0], e[1]], "width": e[2], "depth": e[3], "points": 19,
+                                          "most": abs(e[3])} for e in eds], "moved": 19, "stretch": [0.97],
+                               "stamps_kept": 2, "stamps_dropped": [], "pin_s": 0.4}}
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(answer(argv)), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+
+    doc = win.world_doc
+    game, mod = doc._game, doc._game / "FF9CustomMap-world"
+    drafts = _SCRATCH / "world_drafts"
+    empty = SoupIndex({"pos": np.zeros((0, 3)), "tris": np.zeros((0, 3), dtype=np.int64), "meta": [], "coast": [],
+                       "blocks": []})
+
+    def fresh_draft(disc, island=None):
+        _sh.rmtree(drafts, ignore_errors=True)
+        d = D.ensure_draft(mod, game=game, root=drafts, disc=disc)
+        for step, cells in ((island or row, [(21, 17), (21, 18), (22, 17), (22, 18)]),
+                            ({"table": "forest", "center": [1424.0, -1176.0], "donor": "15,15"}, [(22, 18)])):
+            D.begin_step(d, cells)
+            for bx, by in cells:
+                p = d / "FF9_Data" / "WorldMap" / f"Disc{disc}" / "0_1" / f"r{by}" / f"Block[{bx}][{by}] Terrain.ff9mesh"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(json.dumps([step["table"], bx, by]).encode())
+            D.commit_step(d, step, RC.label(step))
+        return d
+
+    doc._drafts_root, doc._coast_runner = drafts, Scripted()
+    doc._coast_seams = {"soup_fn": lambda folder: empty, "stack_fn": lambda: [], "land_fn": lambda: set(),
+                        "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: island_scene()
+
+    def frame(x, z, dist, yaw=20.0, pitch=52.0):
+        view = doc._view3d.view if doc._view3d is not None else None
+        if view is not None:
+            view.focus(x, z, dist=dist, y=0.0)
+            view.camera.yaw, view.camera.pitch = yaw, pitch
+            view.update()
+        _settle(12)
+
+    def judged(ct):
+        ct._timer.stop()
+        ct._check()
+    try:
+        fresh_draft(1)
+        doc.set_view_mode("3d", sync=True)
+        ct = doc.open_coast(sync=True)
+        far = ring[len(ring) // 2]
+        ct.place(float(far[0]) - 1.0, float(far[1]), 3.2)
+        ct.width.setValue(48.0)
+        ct.move.setValue(8.0)
+        judged(ct)
+        frame(float(far[0]) + 12.0, float(far[1]), 120.0, yaw=60.0, pitch=48.0)
+        _grab(ctx, "world-3d-coast-minted", win)
+        ct.move.setValue(-6.0)
+        judged(ct)
+        _grab(ctx, "world-3d-coast-minted-pull", win)
+        (mx, mz), = CE.placed_points(row)
+        ct.place(mx, mz, 3.2)
+        judged(ct)
+        frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-picked", win)
+        ct.move.setValue(3.0)                            # ...retuned: a smaller push, judged
+        judged(ct)
+        _grab(ctx, "world-3d-coast-minted-retuned", win)
+        steep = ring[int(len(ring) * 0.6)]               # a narrow deep push there stands the wall too steep
+        ct.place(float(steep[0]), float(steep[1]), 3.2)
+        ct.width.setValue(16.0)
+        ct.move.setValue(12.0)
+        judged(ct)
+        frame(float(steep[0]), float(steep[1]), 110.0, yaw=-60.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-refused", win)
+        ct.place(1418.0, -1180.0, 3.2)
+        frame(1418.0, -1180.0, 170.0)
+        _grab(ctx, "world-3d-coast-minted-middle", win)
+        ct.close_tool()
+        bar = doc._recipe
+        bar.select(0)
+        bar.edit()
+        judged(doc._coast)
+        frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-edit", win)
+        doc._coast.close_tool()                          # (cancels the edit: the draft as it was)
+        # the review of the card: a stretch clicked on another's headland, that one Removed (the later one keeps its
+        # place along the coast, said); its Accept (the card back, its line saying the write landed); and an island
+        # whose stretch the handles cannot say (refused at the click)
+        a = (*CE.snap(ring0, *ring0[0]), 80.0, 12.0)
+        ring_a = [tuple(p) for p in CE.ring({**base, "coast_edits": [list(a)]})]
+        ia = SK.nearest_vertex(ring_a, *a[:2])
+        b = (*CE.snap(np.asarray(ring_a), *SK._along(ring_a, ia, 18.0)), 32.0, 4.0)
+        stacked = {**base, "coast_edits": [list(a), list(b)]}
+        fresh_draft(1, stacked)
+        doc._recipe.refresh()
+
+        class Fuse:                                      # (the bar's put-back of the forest: composed, no bytes)
+            def start(self, argv, cwd, done):
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._recipe._runner = Fuse()
+        ct = doc.open_coast(sync=True)
+        (ma, mza), _mb = CE.placed_points(stacked)
+        ct.place(ma, mza, 3.2)
+        ct.remove_btn.click()
+        judged(ct)
+        frame(ma, mza - 10.0, 150.0, yaw=10.0, pitch=52.0)
+        _grab(ctx, "world-3d-coast-minted-carried", win)
+        ct.accept_btn.click()
+        _settle(6)
+        _grab(ctx, "world-3d-coast-minted-written", win)
+        odd = {**base, "coast_edits": [[*e1[:2], 30.5, 4.0]]}
+        fresh_draft(1, odd)
+        doc._recipe.refresh()
+        ct = doc.open_coast(sync=True)
+        (mx2, mz2), = CE.placed_points(odd)
+        ct.place(mx2, mz2, 3.2)
+        judged(ct)
+        frame(mx2, mz2 - 12.0, 120.0, yaw=0.0, pitch=50.0)
+        _grab(ctx, "world-3d-coast-minted-odd", win)
+        ct.close_tool()
+    finally:
+        V.load_scene = orig
+    # ...and on a blank world
+    from ff9mapkit.world import blankworld as BW
+    with open(mod / "DictionaryPatch.txt", "a", encoding="utf-8") as f:
+        f.write("WorldScene 9013 WORLD13\n")
+    for lang in ("us", "jp"):
+        q = BW.script_path(game, mod.name, "WORLD13", lang)
+        q.parent.mkdir(parents=True, exist_ok=True)
+        q.write_bytes(b"pinned stand-in")
+    V.load_scene = lambda site, **_k: island_scene()
+    try:
+        fresh_draft(BW.SENTINEL_DISC)                    # (before the switch: the bar reads its steps there)
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        ct = doc.open_coast(sync=True)
+        far = ring[len(ring) // 2]
+        ct.place(float(far[0]) - 1.0, float(far[1]), 3.2)
+        ct.move.setValue(-5.0)
+        judged(ct)
+        frame(1418.0, -1180.0, 190.0)
+        _grab(ctx, "world-3d-coast-minted-blank", win)
+        menu = doc.tools_btn.menu()
+        menu.adjustSize()
+        menu.resize(menu.sizeHint())
+        _grab(ctx, "world-3d-coast-minted-blank-menu", menu)
     finally:
         V.load_scene = orig
 
@@ -1719,6 +1934,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-coast":
             _snap_world_coast(ctx, win)
+            _close(win)
+            return
+        if state == "3d-coast-minted":
+            _snap_world_coast_minted(ctx, win)
             _close(win)
             return
         if state == "3d-island":
@@ -3078,7 +3297,187 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor")
+
+
+def _snap_console_floor(ctx: _Ctx) -> None:
+    """``console:floor`` -- the console squeezed to its MINIMUM height, at the asked text size.
+
+    The floor used to be 120 px at every size, so at 150% it cut the result line in half and left the
+    list less than one line. The floor is what a small window gives the console (the documents above
+    hold their own minimum and take the rest), so it has to be judged squeezed, and at EVERY rung:
+    run it with ``--scale 100``, ``110``, ``125`` and ``150``. Void unless a one-line result is whole
+    and the first line of the first row is whole. Prints what the floor costs: the window's own
+    minimum height, which is the price of raising it."""
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    from ff9mapkit.workspace import widgets as W
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved GLADE"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place")])
+    _settle(8)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([sum(sizes), 0])                      # the documents take all they can
+    _settle(8)
+    lst, banner = win.problems, win.banner
+    it = lst.item(0)
+    opt = QStyleOptionViewItem()
+    lst.initViewItemOption(opt)
+    opt.rect = lst.visualItemRect(it)
+    lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+    tr = lst.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+    tm = lst.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+    n, line, total = W.wrapped_lines(opt.text, opt.font, tr.width() - 2 * tm)
+    first_line_ends = tr.top() + (tr.height() - total) / 2 + line
+    print(f"      text {ctx.scale}%: window minimum height {win.minimumSizeHint().height()} "
+          f"(shown {win.height()}), split {win._vsplit.sizes()}")
+    print(f"      console: head {win._console_head.height()}, body {win.console_body.height()} "
+          f"(its minimum {win.console_body.minimumHeight()})")
+    # a word-wrapped label's sizeHint is a "nice" two-line rectangle; what one line needs at THIS width
+    # is heightForWidth (the headline above is short enough to be one line in any column)
+    banner_needs = banner.heightForWidth(banner.width())
+    print(f"      result line: {banner.height()} px for a line that needs {banner_needs}")
+    print(f"      list: {lst.viewport().height()} px showing; the first row's first line ends at "
+          f"{first_line_ends:.0f} (a line is {line:.0f}, the row has {n})")
+    lay, head, box = win.problems_page.layout(), win._prob_head, banner.contentsMargins()
+    print(f"      parts: margins {lay.contentsMargins().top()}+{lay.contentsMargins().bottom()}, gap "
+          f"{lay.spacing()}, heading {head.height()} (hint {head.sizeHint().height()}), result box "
+          f"{box.top()}+{box.bottom()} around a {banner.fontMetrics().height()} px line, list frame "
+          f"{lst.height() - lst.viewport().height()} (2 x frameWidth {lst.frameWidth()}), the floor "
+          f"says {win._console_body_floor()}, Output's own minimum "
+          f"{win.console_split.widget(1).minimumSizeHint().height()}")
+    _grab(ctx, "console-floor", win.problems_page)
+    _grab(ctx, "console-floor-window", win)
+    ok_banner = banner.height() >= banner_needs
+    ok_row = lst.viewport().height() >= first_line_ends - 0.5
+
+    def parts():
+        m = lay.contentsMargins()
+        return m.top() + head.height() + lay.spacing() + banner.height() + lay.spacing() + lst.height() + m.bottom()
+
+    fits = parts() == win.problems_page.height()
+    # ...and with a result that WRAPS: it asks for more than the floor has, and the list must neither
+    # lose its line to it nor be pushed out of the column
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved the field and every other field of the campaign that had unsaved "
+                            "changes, eleven of them in all, though two could not be written"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)")])
+    _settle(8)
+    one_line = banner.heightForWidth(100_000)
+    print(f"      a result that wraps: {banner.height()} px (one line is {one_line}, all of it "
+          f"{banner.heightForWidth(banner.width())}), list {lst.viewport().height()} px showing, the column's "
+          f"parts {parts()} in {win.problems_page.height()}")
+    _grab(ctx, "console-floor-wrapped", win.problems_page)
+    ok_wrapped = (banner.height() >= one_line and lst.viewport().height() >= first_line_ends - 0.5
+                  and parts() == win.problems_page.height())
+    # THE PICTURE of a cut result, which no offscreen test can judge: a plain QLabel in this state
+    # draws from above its own box, so its ink touches the box's first row (a line with its top cut
+    # off). A whole line keeps clear of both edges.
+    img = banner.grab().toImage()
+    dpr = img.devicePixelRatio()
+    ink = banner.palette().color(banner.foregroundRole()).rgb()
+    rows = [y for y in range(img.height()) if any(img.pixel(x, y) == ink for x in range(img.width()))]
+    inner = banner.contentsRect()
+    top, bottom = round(inner.top() * dpr), round((inner.bottom() + 1) * dpr) - 1
+    print(f"      its ink: rows {min(rows) if rows else '-'}..{max(rows) if rows else '-'} in a box "
+          f"{top}..{bottom}; cut {banner.clamped()}, tooltip {'kept' if banner.toolTip() else 'EMPTY'}")
+    ok_ink = bool(rows) and min(rows) > top and max(rows) < bottom and banner.clamped() and bool(banner.toolTip())
+    _close(win)
+    assert ok_banner, "console:floor: the result line is cut at the console's minimum height -- snap void"
+    assert ok_row, "console:floor: less than one line of the list shows at the console's minimum -- snap void"
+    assert fits, "console:floor: the column's parts do not add up to the column -- snap void"
+    assert ok_wrapped, "console:floor: a result that wraps cuts the list's line or pushes it out -- snap void"
+    assert ok_ink, "console:floor: a result that is cut does not show one WHOLE line -- snap void"
+
+
+def _snap_console_rows(ctx: _Ctx) -> None:
+    """``console:rows`` -- the Problems column holding rows longer than it is wide: a note, a warning, an
+    error whose point is the file name at the END of a path with no spaces in it, and a short row.
+
+    Rows must WRAP (``widgets.wrap_rows``): the snap is void if the list can scroll sideways, or if any
+    row's text rect is shorter than its text needs (Qt would end it in an ellipsis) or a whole line
+    taller (a blank line under every row). The need is measured HERE, with a QTextLayout at the width
+    the style says it paints the text at -- not by asking the delegate under test. Grabbed twice: at the
+    console's default height, where the list has room for about one row, and pulled taller."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QTextLayout, QTextOption
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.ERROR, "Save failed"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place"),
+         fb.Problem(fb.ERROR, r"[Errno 13] Permission denied: "
+                              r"'C:\Users\mog\Documents\DreamWorldProjects\glade-of-the-first-snow\boletta.field.toml'"),
+         fb.Problem(fb.WARN, "npc 'Typo': unknown archetype 'vivvi'")])
+    _settle(8)
+    lst = win.problems
+
+    def needs(text, font, width):
+        lay = QTextLayout(text, font)
+        opt = QTextOption()
+        opt.setWrapMode(QTextOption.WrapMode.WordWrap)        # the mode Qt's item painter uses
+        lay.setTextOption(opt)
+        lay.beginLayout()
+        h, n, widest = 0.0, 0, 0.0
+        while True:
+            line = lay.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0, h))
+            h += line.height()
+            widest = max(widest, line.naturalTextWidth())
+            n += 1
+        lay.endLayout()
+        return h, n, widest
+
+    def measure(tag):
+        style = lst.style()
+        tm = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+        vw = lst.viewport().width()
+        print(f"      {tag}: list {lst.width()}x{lst.height()}, viewport {vw}x{lst.viewport().height()}, "
+              f"sideways scroll range {lst.horizontalScrollBar().maximum()}")
+        assert lst.horizontalScrollBar().maximum() == 0, "console:rows: the list scrolls sideways -- snap void"
+        for i in range(lst.count()):
+            it = lst.item(i)
+            rect = lst.visualItemRect(it)
+            opt = QStyleOptionViewItem()
+            lst.initViewItemOption(opt)
+            opt.rect = rect
+            lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+            tr = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+            h, n, widest = needs(opt.text, opt.font, tr.width() - 2 * tm)
+            one = needs("Ag", opt.font, 10_000)[0]
+            print(f"        row {i}: {rect.width()}x{rect.height()}, text rect {tr.width()}x{tr.height()}, "
+                  f"needs {h:.0f} in {n} line(s), widest line {widest:.0f} of {tr.width() - 2 * tm}")
+            assert rect.right() < vw + 1, f"console:rows: row {i} runs past the list's edge -- snap void"
+            assert tr.height() >= h - 0.5, f"console:rows: row {i} is too short for its text -- snap void"
+            assert tr.height() < h + one, f"console:rows: row {i} carries a spare line -- snap void"
+            assert widest <= tr.width() - 2 * tm + 0.5, \
+                f"console:rows: a line of row {i} is wider than the row (an unbroken run) -- snap void"
+        assert any(lst.visualItemRect(lst.item(i)).height() > lst.visualItemRect(lst.item(lst.count() - 1)).height()
+                   for i in range(lst.count() - 1)), "console:rows: no row wrapped -- snap void"
+
+    measure("default height")
+    _grab(ctx, "console-rows-default", win.problems_page)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([max(sum(sizes) - 380, 200), 380])
+    _settle(8)
+    measure("pulled taller")
+    _grab(ctx, "console-rows-tall", win.problems_page)
+    win.console_split.setSizes([200, 880])                     # ...and the column dragged narrow
+    _settle(8)
+    measure("narrow column")
+    _grab(ctx, "console-rows-narrow", win.problems_page)
+    _close(win)
 
 
 def _seed_console(win) -> list[dict]:
@@ -3113,6 +3512,12 @@ def snap_console(ctx: _Ctx, state: str) -> None:
     state, and the Jobs menu."""
     if state not in CONSOLE_STATES:
         raise ValueError(f"unknown console state {state!r} (know: {', '.join(CONSOLE_STATES)})")
+    if state == "rows":
+        _snap_console_rows(ctx)
+        return
+    if state == "floor":
+        _snap_console_floor(ctx)
+        return
     win = _make_win(ctx)
     _seed_console(win)
     win._raise_console()
@@ -3200,6 +3605,15 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         "music": "[music]\nloop_start = 0\n",
         # [[npc]] model takes an exact GEO name too (build.resolve_npc_model), same defect, same spec file
         "npc": None,
+        # ONE BAD VALUE: the error notice under Position. The subject is every OTHER row -- a notice used
+        # to crush the tallest one (the dialogue row's wrap preview), so the still must show the preview
+        # box whole with its "fits" footer BELOW it, and no row with a stray gap before its hint.
+        "npc-notice": None,
+        # THE SAVE BAR, with the form scrolled to its END and one unsaved edit: the bar is pinned under
+        # the page (it used to be the page's last row, off screen for most of an edit), Save is lit and
+        # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
+        # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
+        "npc-bar": None,
         # the spine tutorials' teaching subjects (S3/S4): a filled gateway + a named-flag chest
         "gateway": ('[[gateway]]\nto = 30002\nentrance = 0\n'
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
@@ -3241,23 +3655,205 @@ def snap_form(ctx: _Ctx, state: str) -> None:
     guided = ctx.guided
     ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
     try:
-        win = _make_win(ctx)
-        assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
-        sect = state.split("-")[0]
-        if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
-            win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
-            win._select_object("GLADE", f"{sect}:0")
-            assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
-                f"form:{state}: never reached the {sect} row"
-        else:
-            win._goto_tree_section("GLADE", sect)
-        _settle(6)
-        _grab(ctx, f"form-{state}", win.doc_host)   # the document BODY, not the window (read the hints, not a thumb)
-        if state == "surface":                      # + the tree's label for a nameless row, and the badge
-            _grab(ctx, f"form-{state}-window", win)
-        _close(win)
+        with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
+            win = _make_win(ctx)
+            assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
+            sect = state.split("-")[0]
+            if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
+                win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
+                win._select_object("GLADE", f"{sect}:0")
+                assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
+                    f"form:{state}: never reached the {sect} row"
+            else:
+                win._goto_tree_section("GLADE", sect)
+            _settle(6)
+            if state == "npc-notice":
+                from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
+                _child_named(win.doc_host, QLineEdit, "Position (x, z)").setText("abc")
+                _settle(8)
+                pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
+                panel = pv.parentWidget()
+                print(f"      wrap-preview panel {panel.height()}px against a "
+                      f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
+                assert panel.height() >= panel.minimumSizeHint().height(), \
+                    "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+            subject = win.doc_host                      # the document BODY, not the window (read the hints)
+            if state == "npc-bar":
+                from PySide6.QtWidgets import QLineEdit
+                name = _child_named(win.doc_host, QLineEdit, "Name")
+                name.setText(name.text() + " the Elder")
+                bar = win.doc_scroll.verticalScrollBar()
+                bar.setValue(bar.maximum())
+                _settle(8)
+                foot, vp = win.doc_scroll.footer(), win.doc_scroll.viewport().geometry()
+                assert foot is not None and foot.isVisible(), "form:npc-bar: no save bar is pinned -- snap void"
+                print(f"      save bar {foot.width()}x{foot.height()} under a {vp.width()}x{vp.height()} "
+                      f"viewport; the form is {win.doc_host.height()}px tall and scrolled to its end")
+                assert foot.geometry().top() == vp.bottom() + 1,                     "form:npc-bar: the save bar is not directly under the viewport -- it overlaps the page"
+                subject = win.doc_scroll
+            _grab(ctx, f"form-{state}", subject)
+            if state == "surface":                      # + the tree's label for a nameless row, and the badge
+                _grab(ctx, f"form-{state}-window", win)
+            _close(win)
     finally:
         ctx.guided = guided
+
+
+INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
+                  "field": "field", "tree": "npc:0", "rename": "npc:0"}
+
+
+def _snap_inspector_doors(ctx: _Ctx) -> None:
+    """``insp:doors`` -- a two-field campaign, built in scratch: GLADE (the entry) has two doors into
+    TRAIL, one whose entrance TRAIL has an arrival row for and one it does not, and TRAIL has an
+    arrival row no door uses. The subject is TRAIL's Player card: which door lands where."""
+    from ff9mapkit import campaign as C
+    root = _SCRATCH / "insp_doors"
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    members = [C.Member(100, 30100, "GLADE", "borrow", 11, "", "GLADE/GLADE.field.toml", False),
+               C.Member(101, 30101, "TRAIL", "borrow", 11, "", "TRAIL/TRAIL.field.toml", False)]
+    edges = [{"frm": "GLADE", "to": "TRAIL", "entrance": 2, "story_conditional": False},
+             {"frm": "GLADE", "to": "TRAIL", "entrance": 5, "story_conditional": False}]
+    plan = C.CampaignPlan(name="Demo", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+                          flags_per_field=64, entry_name="GLADE", entry_entrance=0,
+                          members=members, edges=edges, seams=[])
+    (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
+    for nm in ("GLADE", "TRAIL"):
+        (root / nm).mkdir()
+    (root / "GLADE" / "GLADE.field.toml").write_text(
+        '[field]\nid = 30100\nname = "GLADE"\narea = 11\n\n[player]\nspawn = [0, 0]\n\n'
+        '[[gateway]]\nname = "east gate"\nto = 30101\nentrance = 2\n'
+        'zone = [[900, -400], [1100, -400], [1100, -800], [900, -800]]\n\n'
+        '[[gateway]]\nname = "west gate"\nto = 30101\nentrance = 5\n'
+        'zone = [[-1100, -400], [-900, -400], [-900, -800], [-1100, -800]]\n', encoding="utf-8")
+    (root / "TRAIL" / "TRAIL.field.toml").write_text(
+        '[field]\nid = 30101\nname = "TRAIL"\narea = 11\n\n'
+        '[walkmesh]\nquad = [[-1200, 400], [1200, 400], [1200, -1800], [-1200, -1800]]\n\n'
+        '[player]\nspawn = [0, -700]\n\n'
+        '[[player.arrival]]\nentrance = 2\npos = [-900, -600]\nface = 192\n\n'
+        '[[player.arrival]]\nentrance = 7\npos = [600, 100]\n', encoding="utf-8")
+    win = _make_win(ctx)
+    assert win.open_campaign(root / "campaign.toml"), "insp:doors: the scratch campaign must open -- snap void"
+    win._goto_row("TRAIL", "player")
+    _settle(8)
+    body = win.insp_body.text()
+    assert "DOORS THAT ARRIVE HERE" in body, "insp:doors: the Player card lists no doors -- snap void"
+    print(f"      {body.count('goto:obj:GLADE:gateway:')} door link(s); "
+          f"{'an' if 'no arrival row for entrance' in body else 'NO'} uncovered entrance, "
+          f"{'an' if 'no door in this campaign arrives' in body else 'NO'} unused arrival row")
+    _grab(ctx, "insp-doors", win._insp_scroll)
+    _close(win)
+
+
+def _snap_inspector_rename(ctx: _Ctx, proj) -> None:
+    """Rename the NPC three other rows name, through its form's own Name box and Save button."""
+    from PySide6.QtWidgets import QLineEdit, QPushButton
+    win = _make_win(ctx)
+    assert win.open_field(proj), "insp:rename: open_field refused the copy -- snap void"
+    win._goto_tree_section("GLADE", "choice")              # so the choice's row exists to be relabelled
+    win._goto_tree_section("GLADE", "npc")
+    win._select_object("GLADE", "npc:0")
+    _settle(8)
+    _child_named(win.doc_host, QLineEdit, "Name").setText("Morel")
+    next(b for b in win.doc_scroll.footer().findChildren(QPushButton) if b.text() == "Save").click()
+    _settle(8)
+    data = win._doc("GLADE").data
+    # ASCII on the way out: the banner leads with a check mark, and a cp1252 console refuses it
+    def _ascii(s):
+        return str(s).strip().encode("ascii", "replace").decode()
+    rows = [win.problems.item(i).text() for i in range(win.problems.count())]
+    print(f"      banner: {_ascii(win.banner.text())}")
+    print(f"      rows:   {[_ascii(r) for r in rows]}")
+    print(f"      save bar: {_ascii(win._save_state.fullText())}")
+    assert any("renamed in" in r for r in rows) and "renamed" not in win.banner.text(), \
+        "insp:rename: the rename is not reported as a row under the result line -- snap void"
+    assert data["choice"][0]["npc"] == "Morel" and data["prop"][0]["attach_to"] == "Morel", \
+        "insp:rename: the rows that named the NPC were not renamed with it -- snap void"
+    assert win._object_item("GLADE", "choice:0").text(0).startswith("Morel:"), \
+        "insp:rename: the choice's tree row still wears the old name -- snap void"
+    _grab(ctx, "insp-rename", win)
+    _close(win)
+
+
+def snap_inspector(ctx: _Ctx, state: str) -> None:
+    """The INSPECTOR's card and the project TREE beside it -- the two side panes of the field editor.
+
+    One field with every kind of tie in it (a flag an NPC waits on, a prop it holds, a choice it
+    opens, an event and a choice option that set the flag, a chest that keeps its opened state in a
+    second flag) plus one row with a problem and one unplaced row. Each state selects a row and grabs
+    the PANE, not the window -- a 16px glyph or a 3px map mark judged inside an 850px screenshot is
+    the downscaled-review mistake:
+
+    * ``npc``     a placed row: the room map with it picked, then what it is, then its ties as links
+    * ``problem`` a row with a problem: the problem is the FIRST thing its card says
+    * ``list``    a list: every placed row of the kind picked on the map, the problem rows named
+    * ``flag``    a row with no place: no map, and everything that sets or reads it
+    * ``held``    a row with no place of its OWN: the map picks its holder and the card says so
+    * ``field``   the whole room, nothing picked, and the field's problem rows as links
+    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section, and the
+                  problem mark on the row that has one, on its list and on the field
+    * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
+                  (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
+    * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
+    """
+    if state not in INSPECTOR_STATES:
+        raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
+    if state == "doors":
+        _snap_inspector_doors(ctx)
+        return
+    body = (
+        '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
+        '[[npc]]\nname = "Typo"\npreset = "vivvi"\npos = [800, -1200]\nface = 64\n\n'
+        '[[npc]]\nname = "Unplaced"\npreset = "vivi"\n\n'
+        '[[prop]]\nname = "Staff"\nprop = "barrel"\nattach_to = "Boletta"\n\n'
+        '[[prop]]\nprop = "barrel"\npos = [-900, -1300]\n\n'
+        '[[event]]\nname = "Lever"\nmessage = "Click."\nset_flag = ["gate_open", 1]\n'
+        'zone = [[500, -100], [900, -100], [900, -500], [500, -500]]\n\n'
+        '[[gateway]]\nname = "Exit"\nto = 100\nentrance = 0\nrequires_flag = "gate_open"\n'
+        'zone = [[-300, -1650], [300, -1650], [300, -1931], [-300, -1931]]\n\n'
+        '[[chest]]\npos = [-1000, 0]\nitem = ["Potion", 1]\nflag = "spare"\n\n'
+        '[[marker]]\nname = "stage"\npos = [200, -900]\n\n'
+        '[[choice]]\nnpc = "Boletta"\nprompt = "Shall I open the gate?"\n'
+        '[[choice.options]]\ntext = "Yes"\nset_flag = ["gate_open", 1]\n'
+        '[[choice.options]]\ntext = "No"\n')
+    src = REPO / "ff9mapkit" / "examples" / "boletta"
+    assert src.is_dir(), "cannot find the boletta example -- snap void"
+    dst = _SCRATCH / f"insp_{state}"
+    if dst.exists():
+        shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)                     # NEVER the bundled example
+    proj = dst / "boletta.field.toml"
+    txt = proj.read_text(encoding="utf-8")
+    assert 'name = "Boletta"\n' in txt, "boletta's npc is no longer called Boletta -- snap void"
+    txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
+    proj.write_text(txt + "\n" + body, encoding="utf-8")
+    if state == "rename":
+        with _no_modals():
+            _snap_inspector_rename(ctx, proj)
+        return
+    win = _make_win(ctx)
+    assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
+    key = INSPECTOR_ROWS[state]
+    win._goto_tree_section("GLADE", key.split(":")[0])
+    if ":" in key or key == "field":
+        win._select_object("GLADE", key)
+    _settle(8)
+    assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
+    sk = win.insp_sketch
+    print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
+          f"{len(sk.marks())} placed, picked {sorted(sk.selected()) or 'nothing'}")
+    if state == "flag":
+        assert not sk.isVisible(), "insp:flag: a room map over a row that has no place -- snap void"
+    else:
+        assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
+    if state == "held":
+        assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
+    _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
+    if state == "npc":
+        _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
+    _close(win)
 
 
 # The tab -> Workspace-attribute map, module-level so docsite/shots.py (the Manual's screenshot
@@ -3474,8 +4070,10 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "gateway", "chest", "cutscene",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
+               "cutscene",
                "cutscene-dispatch", "surface")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
@@ -3500,7 +4098,8 @@ def all_surfaces() -> list[str]:
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
             + [f"floorplan:{s}" for s in FLOORPLAN_STATES]
-            + [f"form:{s}" for s in FORM_STATES])
+            + [f"form:{s}" for s in FORM_STATES]
+            + [f"insp:{s}" for s in INSPECTOR_STATES])
 
 
 def main() -> None:
@@ -3570,6 +4169,8 @@ def main() -> None:
                 snap_floorplan(ctx, rest)
             elif kind == "form":
                 snap_form(ctx, rest)
+            elif kind == "insp":
+                snap_inspector(ctx, rest)
             else:
                 print(f"  unknown surface {s!r} (try --list)")
         except Exception as e:                                        # noqa: BLE001 -- one bad surface

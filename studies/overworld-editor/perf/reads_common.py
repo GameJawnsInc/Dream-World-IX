@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-WT = Path(r"C:\gd\Dream-World-IX\.claude\worktrees\terrain-shaping-continue-4647b2")
+WT = Path(__file__).resolve().parents[3]                 # the worktree these probes live in
 sys.path.insert(0, str(WT / "ff9mapkit"))
 import ff9mapkit  # noqa: E402
 

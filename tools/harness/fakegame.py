@@ -1756,8 +1756,9 @@ WORLD_MUSIC_FAULTS = ("bwe_stop_missing", "latch_before_settle")
 #:                          out the whole fight (the in-game T2 / duo failure: "a dialogue window is open", then the late join
 #:                          DECLINED)
 WORLD_PROMPT_FAULTS = ("prompts_busy",)
-#: [ff9mapkit netsync s145] the world's Main_Init spawn (a cold return lands here): 9011's is the FARSHORE landing
-FAKE_WORLD_SPAWN = {9011: (68.0, -444.0)}
+#: [ff9mapkit netsync s145] the world's Main_Init spawn (a cold return lands here): 9011's is the FARSHORE landing -- 6603's door
+#: arrival, coop_world_wait.FS_LANDING: stock land (312, -560) since 2026-12-05 (it was (68, -444), open sea since the world reset)
+FAKE_WORLD_SPAWN = {9011: (312.0, -560.0)}
 #: [ff9mapkit netsync s145] the stand-in's stall cap on a booted wire diorama whose lane went stale with the peer alive (frames)
 FAKE_DIO_STALL_FRAMES = 120
 #: [ff9mapkit netsync s144 review 2] the stand-in's FIELD follow (opt-in ``FakeGame.coop_field_follow``): StartFollowWarp's fade, in
@@ -8588,7 +8589,7 @@ class FakeGame:
             w["n"]["veg_zeroed"] += 1
             self.story_bytes[181] = 0
         if "pose_exit" in F or fixed == 0:
-            x, z = FAKE_WORLD_SPAWN.get(wid, (68.0, -444.0))      # the exit's arrival constant / the dispatcher's default
+            x, z = FAKE_WORLD_SPAWN.get(wid, FAKE_WORLD_SPAWN[9011])   # the exit's arrival constant / the dispatcher's default
         v = fixed & 0xFFFF
         self.story_bytes[2:4] = bytes((v & 0xFF, v >> 8))
         self.story_bytes[102], self.story_bytes[190] = (wid - BW.WORLD_BASE) & 0xFF, aboard & 0xFF

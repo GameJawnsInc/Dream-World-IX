@@ -16,9 +16,9 @@ no wire change); R3 the rejoin may arm from 9012 (it waits on the player); R4 a 
 THE ROUTE (every leg): New Game -> 6603 FARSHORE (FF9CustomMap-world; RE-READ its registration first) -> world 9011 (WORLD11 at the
 New-Game scenario) -- the follow-out's own commit, or the proven walk out (coop_world_wait.walk_out) where a row needs the world map
 without it. A route that leaves the host at its landing cannot tell the live pose from the exit's arrival constant (both read
-FS_LANDING (68, -444)), so EVERY LIVE-POSE ROW MAKES THE HOST STAND AT ICE_TILE (1197.37, -796.7): 1183 u away in plain x/z (only ~538 u
-the short way round the torus: 68 + 1536 lies 407 u east of the tile -- so FAR_U is judged in PLAIN x/z, and the torus distance is
-reported beside it), and ~59 u from WORLD11's own default pose (1145.7, -825.5: what a FieldEntrance 0 would reset the walker to).
+FS_LANDING (312, -560): stock land since 2026-12-05; it was (68, -444), open sea since the 2026-11-08 world reset), so EVERY LIVE-POSE
+ROW MAKES THE HOST STAND AT ICE_TILE (1197.37, -796.7): ~916 u away in plain x/z (only ~692 u the short way round the torus: 312 + 1536
+lies 651 u east of the tile -- so FAR_U is judged in PLAIN x/z, and the torus distance is reported beside it), and ~59 u from WORLD11's own default pose (1145.7, -825.5: what a FieldEntrance 0 would reset the walker to).
 THE PRE-INIT SAMPLE: every world landing is judged only on a sample with `world.block_ready` true AND `world.ticks` advancing (the first
 WorldHUD frame precedes the guest's ~4.4 s all-block load). THE ACTOR-BRICK LAW: no world-map save; R4's rows refuse the save they
 open, and run only on a sandboxed save root (`save_sandboxed`).
@@ -68,7 +68,7 @@ section (the design's bench order: the follow-out first and alone, with `dot off
     DOT-SELF  `host self` (my own live 64-72): shown, ON MY OWN ARROW within DOT_PX_TOL px (px / py against own_px / own_py), not at
               the edge, the donor census read
     DOT-MARK  `host 1197.3 -799.6` (the Ice Cavern marker): the raw map point (sx, sy) = DOT_MARK_SXSY within SXSY_TOL
-    DOT-EDGE  `host 68 -444` (FS_LANDING, just EAST of the window's right edge): shown, `edge` true, the raw sx < 0 (the raw map puts it
+    DOT-EDGE  `host 68 -444` (DOT_EDGE_AT -- the old landing, just EAST of the window's right edge): shown, `edge` true, the raw sx < 0 (the raw map puts it
               far LEFT) and px at the RIGHT edge -- the minimap's width read off DOT-MARK's own px / sx
     DOT-STALE `host self` then `host stale`: past DotFreshMs, why_not 'stale', hidden
     DOT-NOB6  `host self` then `host nob6`: why_not 'no_b6', hidden
@@ -239,7 +239,11 @@ OTHER_IDX = 2                                              # DOT-OTHER: a host o
 
 # ------------------------------------------------------------------------------------------------ the measures
 POSE_TOL = 8.0           # a landing within this (torus) of the pose the host frame carried (coop_world_wait.ROUTE_TOL)
-FAR_U = 1000.0           # ...and at least this far (PLAIN x/z) from FS_LANDING: 1183 u plain (the torus' 538 u is reported beside it)
+FAR_U = 800.0            # ...and at least this far (PLAIN x/z) from FS_LANDING: ~916 u plain (the torus' ~692 u is reported beside it;
+#                          1000 until 2026-12-05, when the landing moved from (68, -444) to stock land and the tile came ~267 u nearer)
+#: DOT-EDGE's fabricated host point: just EAST of the disc-1 Mist window's right edge (the raw map puts it far LEFT). A MINIMAP point,
+#: never stood on -- it was FS_LANDING until the landing moved to stock land (2026-12-05), and stays where the edge row measured it
+DOT_EDGE_AT = (68.0, -444.0)
 DEFAULT_MIN_U = 30.0     # ...and this far from WORLD11's default (ICE_TILE stands 59.2 u from it)
 HELD_U = cw.HELD_U
 WALK_FRAMES = cw.WALK_FRAMES
@@ -315,7 +319,7 @@ SOLO_DOT = {
     "S165-DOT-HUD": "Select once (a New Game lands minimap-off): dot.hud 'HUD', the minimap on",
     "S165-DOT-SELF": "`host self`: the dot shown ON MY OWN ARROW (within 1 px), not at the edge, the donor census read",
     "S165-DOT-MARK": "`host 1197.3 -799.6`: the raw map point (0.620, 0.564)",
-    "S165-DOT-EDGE": "`host 68 -444` (FS_LANDING, east of the Mist window): shown, edge true, the raw sx < 0 and px at the RIGHT edge",
+    "S165-DOT-EDGE": "`host 68 -444` (DOT_EDGE_AT, the old landing, east of the Mist window): shown, edge true, the raw sx < 0 and px at the RIGHT edge",
     "S165-DOT-STALE": "`host stale`: why_not 'stale', hidden",
     "S165-DOT-NOB6": "`host nob6`: why_not 'no_b6', hidden",
     "S165-DOT-OTHER": "a host on 9002: why_not 'other_world', hidden",
@@ -1331,7 +1335,7 @@ def _section_dot(g, led: cb.Ledger, ctx: dict) -> None:
     mark = _dot_after(g, DOT_MARK, until=lambda d: d.get("want") is True and _num(d.get("host_x")) is not None
                       and abs(d["host_x"] - DOT_MARK[0]) < 1.0)
     led.check("S165-DOT-MARK", *judge_dot_mark(mark))
-    edge = _dot_after(g, FS_LANDING, until=lambda d: d.get("edge") is True)
+    edge = _dot_after(g, DOT_EDGE_AT, until=lambda d: d.get("edge") is True)
     led.check("S165-DOT-EDGE", *judge_dot_edge(edge, edge_width(mark)))
     _dot_after(g, "self", until=lambda d: d.get("want") is True)
     stale = _dot_after(g, "stale", seconds=STALE_S + DOT_S, until=lambda d: d.get("why_not") == "stale" and d.get("shown") is False)

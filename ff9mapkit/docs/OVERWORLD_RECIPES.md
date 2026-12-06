@@ -128,8 +128,8 @@ reads them from a file. Everything else is the ordinary island: the same cliff w
 sketch is refused, with the reason, when its coast crosses itself, when a neck is too thin to hold ground, or when it
 is too straight or too crumpled to read as a stock coastline. `--radius` and `--lobes` do not apply to a sketch.
 
-A drawn island can be up to 900u across. Big ones take a while to mint: about 20 seconds at 400u, 45 at 600u, a
-minute and a half at 900u, and an Accept about twice that. Keep the coast off block (3, 9): the engine loads the
+A drawn island can be up to 900u across. Big ones take a while to mint: a check takes about 7 seconds at 400u, 10 at
+600u and 20 at 900u, and an Accept about one and a half times that. Keep the coast off block (3, 9): the engine loads the
 Water Shrine's block in an order of its own, so the mint refuses it, on a blank world too.
 
 In the Workspace, the World tab's **Edit the map → Add an island** card has the same choice: set its shape to
@@ -226,8 +226,11 @@ py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell 16,10 --
 The donor canopy, massif and coast are still read from the game's own world; the island they go on, and every
 write, are the blank world's. A minted island carries meadow stamps, and the relief needs clear plain grass, so
 pick a spot the card's ghost passes. In the Workspace these are **Add mountain**, **Add forest**, **Add a hill** and
-**Carry a coast** on the blank world's 3D view. **Shape a coast** stays off there: it reshapes the game's own
-coastline in place, and a blank world's coasts are the islands you made.
+**Carry a coast** on the blank world's 3D view. **Shape a coast** works there on the islands you made (a blank world
+has no coast of the game's own to morph): click an island's coast, set how much of it (Width) and how far out or in
+(Move), and Accept writes the island's step again with that stretch shaped (`world-island ... --coast-edit
+X,Z:WIDTH:DEPTH --target-disc 9 --all-sea-target`), putting the steps after it back on top. The same card does this
+on the game's own world, for the islands your draft made there.
 
 ### Prefabs on a blank world
 

@@ -70,16 +70,33 @@ def _print_engine_status(game) -> None:
         print("engine       : Memoria NOT detected -- no mod of any kind will load without it.")
         print("  Install Memoria first (https://github.com/Albeoris/Memoria), then re-run doctor.")
         return
-    if rep["dwix_bundle_applied"]:
-        print(f"engine       : Memoria + Dream World IX patches{ver}")
+    evidence = rep["dwix_evidence"]
+    if evidence:
+        if evidence == "stamp":                   # the engine names itself (every build since s173)
+            print(f"engine       : Dream World IX engine {memoria.engine_stamp_summary(rep['dwix_stamp'])}")
+        elif evidence == "fork_gates":            # an older build: the fork-gate code, but no stamp
+            print(f"engine       : Memoria + a Dream World IX engine from before s173{ver}")
+            print("  Engines before s173 don't record their version, so which one this is can't be read.")
+        else:                                     # off Windows: only the installer's backups to go on
+            print(f"engine       : Memoria + Dream World IX patches{ver}")
+            print("  (A guess: ff9mapkit's installer left backups here, but the engine file can't be read")
+            print("  on this system to confirm it is still installed.)")
         print("  Forked real fields and the world-* overworld commands should work.")
         print("  (A Memoria update or re-patch reverts this -- re-run setup --install-engine to reapply.)")
         return
-    # The signal is "our installer left backups here", so a SELF-BUILT patched engine (msbuild deploys
-    # straight into Managed, no backup dir) reads as stock -- hence "not detected", never "you have stock".
-    print(f"engine       : Memoria{ver} -- no Dream World IX patches detected.")
-    print("  (If you built the memoria-patches/ stack yourself, that won't show up here -- this only")
-    print("  detects the bundle installed via ff9mapkit.)")
+    if rep["product_version"] is not None:
+        # The DLL's version resource read and named no Dream World IX engine, and it has no fork-gate code: stock,
+        # even a self-built one would have shown up. Backup dirs here are only an earlier install's leftovers.
+        print(f"engine       : Memoria{ver} -- stock; no Dream World IX engine installed.")
+        if rep["dwix_backup_count"]:
+            print("  (dwix-engine-backups/ is left from an earlier install -- a Memoria update or a restore")
+            print("  has put stock Memoria back since.)")
+    else:
+        # The DLL can't be read here (off Windows), so the only signal is "our installer left backups here",
+        # and a SELF-BUILT patched engine (no backup dir) reads as stock -- hence "not detected", never "stock".
+        print(f"engine       : Memoria{ver} -- no Dream World IX patches detected.")
+        print("  (If you built the memoria-patches/ stack yourself, that won't show up here -- this only")
+        print("  detects the bundle installed via ff9mapkit.)")
     print("  Already works unmodified: novel from-scratch fields, custom models, battle content,")
     print("  audio, and playable characters.")
     print("  Needs the patched engine: FORKED real fields, and the world-* overworld commands.")
@@ -269,8 +286,15 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         try:
             rep = memoria.install_engine_bundle(game, zp, stamp=stamp)
             print(f"  backed up {len(rep['backed_up'])} DLL(s) -> {rep['backup_root']}")
-            print(f"  installed {len(rep['installed'])} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
+            n_dlls = len(rep['installed']) - (rep.get("launcher") == "installed")
+            print(f"  installed {n_dlls} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
                   "  carries the audio fix). Relaunch FF9 to load it.")
+            if rep.get("launcher") == "installed":
+                print("  replaced the Memoria launcher (FF9_Launcher.exe) with our build of it: it shows which Dream World IX\n"
+                      "  engine is installed, beside MEMORIA ENGINE.")
+            elif rep.get("launcher"):
+                print(f"  the Memoria launcher was {rep['launcher']} -- the engine is installed all the same;\n"
+                      "  close the launcher and re-run with --force to get its Dream World IX badge.")
             print("  NOTE: a later Memoria update / re-patch OVERWRITES these -- just re-run this to reapply.")
             print("  (Undo: copy the backed-up DLLs back to the same place under x64/x86 FF9_Data.)")
         except Exception as e:                           # noqa: BLE001
@@ -5639,6 +5663,20 @@ def _cmd_world_transplant(args: argparse.Namespace) -> int:
         strips = args.strips.strip().lower()
         if strips not in ("auto", "all", "none"):
             strips = tuple(d.strip() for d in args.strips.split(","))
+        if args.in_place:
+            # An in-place morph reads and writes ONE disc of the game's own map (disc 1, or disc 4 for its replay):
+            # it has no separate target, so a --target-disc used to be ignored and the morph read and wrote the
+            # game's own disc instead. Refuse both before anything is read (tests/test_world_inplace_guards.py).
+            if args.target_disc is not None:
+                raise ConfigError(
+                    f"--in-place reshapes a coast of the game's own map where it stands, reading and writing the "
+                    f"one disc it is given (--disc 1 or --disc 4); it cannot put the result on another disc, so "
+                    f"--target-disc {args.target_disc} is not allowed with it. A blank world (disc 9) has no game "
+                    f"coast to reshape.")
+            if args.disc not in (1, 4):
+                raise ConfigError(
+                    f"--in-place reshapes a coast of the game's own map, which has two maps: disc 1's (discs 2 "
+                    f"and 3 use it too) and disc 4's. Pass --disc 1 or --disc 4, not --disc {args.disc}.")
         # region grow cuts are census-validated with boundary fills + spill clips
         # auto-wired (the shared world-transplant/world-fuse core in transplant.py)
         tweaks, notes = TR.build_grow_tweaks(
@@ -5906,6 +5944,12 @@ def _cmd_world_morphs(args: argparse.Namespace) -> int:
     verbs = tuple(v.strip() for v in args.verbs.split(",")) if args.verbs else None
     mod = args.mod_folder or "<MOD>"
     try:
+        # the windows, their limits and their deploy lines are one disc's (tests/test_world_morphs_disc.py): the
+        # lines run world-transplant --in-place, which takes the game's own two maps only
+        if args.disc not in (1, 4):
+            raise ConfigError(
+                f"world-morphs scans a coast of the game's own map, which has two maps: disc 1's (discs 2 and 3 "
+                f"use it too) and disc 4's. Pass --disc 1 or --disc 4, not --disc {args.disc}.")
         if args.block:
             bx, by = (int(v) for v in args.block.split(","))
             cells = [(bx, by)]
@@ -5922,7 +5966,7 @@ def _cmd_world_morphs(args: argparse.Namespace) -> int:
                 print(f"({bx},{by}): scan error -- {e}", file=sys.stderr)
                 continue
             if windows:
-                print(CS.format_catalog(windows, mod_folder=mod))
+                print(CS.format_catalog(windows, mod_folder=mod, disc=args.disc))
                 total += len(windows)
             elif args.block:
                 print(f"({bx},{by}): no beach or cliff windows found")
@@ -5988,10 +6032,14 @@ def _island_report_json(args, *, summary=None, refused=None) -> None:
                    report={k: v for k, v in summary["report"].items() if k not in ("placement", "texgates")})
         if summary.get("sketch"):
             out["sketch"] = summary["sketch"]
+        if summary.get("coast_edit"):                    # what each coast edit did, and the decals it took
+            out["coast_edits"] = summary["coast_edits"]
+            out["coast_edit"] = summary["coast_edit"]
     if refused is not None:
         cells = {(int(a), int(b)) for a, b in re.findall(r"\((-?\d+), (-?\d+)\)", str(refused))}
         where = [[64.0 * a + 32.0, -(64.0 * b + 32.0)] for a, b in sorted(cells)][:12]
-        if getattr(refused, "where", None) is not None and getattr(refused, "gate", None) in ("sketch", "mint"):
+        if getattr(refused, "where", None) is not None and getattr(refused, "gate", None) in ("sketch", "mint",
+                                                                                              "coast-edit"):
             where = [list(w) for w in refused.where][:24]   # a sketch's or a mint gate's own marks (the report's
         #                                                     numbers are not block labels)
         # the card's banner says the reasons; the full report stays in the printed text (and in the log)
@@ -6044,6 +6092,9 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
                   all_sea_target=args.all_sea_target,
                   coastnav=not args.skip_coastnav, coastnav_policy=args.coastnav_policy,
                   allow_overwrite=args.allow_overwrite, area=args.area, prefab_frame=args.prefab_frame)
+        if getattr(args, "coast_edit", None):            # (left out when none: the call is the one without them)
+            from .world import sketch as SK
+            kw["coast_edits"] = [SK.parse_coast_edit(t) for t in args.coast_edit]
         if getattr(args, "sketch", None):
             from .world import sketch as SK
             text = args.sketch
@@ -6080,6 +6131,17 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
             gy, nm, topo = place["centre"]
             extra = f"; centre grounds y={gy} on {nm} topo {topo}"
         print(f"  block {blk}: {b['tris']} tris ({b['verts']} verts){extra}")
+    ce = summary.get("coast_edit")
+    if ce:
+        for k, e in enumerate(ce["edits"], 1):
+            way = "out" if e["depth"] > 0 else "in"
+            print(f"  coast edit {k} at {e['at'][0]:g}, {e['at'][1]:g}: {e['points']} coast points moved {way}, "
+                  f"{e['most']:g}u at most, over {e['width']:g}u of shore")
+        for d in ce["stamps_dropped"]:
+            print(f"  !! a meadow patch at {d['at'][0]:g}, {d['at'][1]:g} ({d['cells'][0]}x{d['cells'][1]} cells) is "
+                  "gone: the coast edit took its ground. The rest of the island is as it was without the edit.")
+        print(f"  (the island without its edits was built first to keep the rest of it as it was: "
+              f"{ce['pin_s']:.1f} s of the job)")
     if summary.get("area"):
         _print_minted_area(summary["area"])
     for g in summary["report"].get("texgates", []):
@@ -11720,7 +11782,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtp.add_argument("--target-disc", type=int, default=None,
                      help="deploy the produced overrides (and run the mod-overwrite gate) in THIS disc's "
                           "namespace instead of --disc's. --disc stays the STOCK read disc for every donor "
-                          "byte. Use 9 for a Path D synthetic world.")
+                          "byte. Use 9 for a Path D synthetic world. Not with --in-place, which reshapes the "
+                          "game's own disc 1 or 4 where it stands (refused).")
     wtp.add_argument("--all-sea-target", action="store_true",
                      help="the target grid is ALL SEA (a blank Path D world), so skip the open-ocean/"
                           "real-land probe that reads the unrelated real disc. Do NOT pass this for an s75 "
@@ -11784,7 +11847,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "beach-slide,cliff-bump,cliff-headland,cliff-bay")
     wms.add_argument("--mod-folder", default=argparse.SUPPRESS,
                      help="printed into the ready-to-run deploy lines (display only; default FF9CustomMap)")
-    wms.add_argument("--disc", type=int, default=1, help="world disc (default 1)")
+    wms.add_argument("--disc", type=int, default=1,
+                     help="world disc, 1 or 4 (default 1): the windows are found, probed and deployed on it")
     wms.set_defaults(func=_cmd_world_morphs)
 
     wis = sub.add_parser("world-island",
@@ -11827,6 +11891,19 @@ def build_parser() -> argparse.ArgumentParser:
                             "the same undulation and ripple the blob mints draw with (--seed picks the wobble), and "
                             "every gate judges the island as it judges a blob. Places itself (no --cell/--center); "
                             "--radius and --lobes do not apply")
+    from .world import sketch as _SK
+    wis.add_argument("--coast-edit", action="append", default=None, metavar="X,Z:WIDTH:DEPTH",
+                     help="shape one stretch of this island's coast: the coast point nearest X,Z (world coords, within "
+                          f"{_SK.EDIT_REACH:g}u of the coast) and the coast either side of it over WIDTH units along "
+                          "the shore are pushed out to sea by DEPTH units at the point, easing to nothing at the "
+                          "stretch's ends (a negative DEPTH pulls the coast in). Repeat it for more stretches; they "
+                          "apply in order. The rest of the island -- its rock, its grass tiles, its meadow patches, "
+                          "every block the edit does not reach -- comes out exactly as the island without the edit; a "
+                          "meadow patch whose ground the edit takes is dropped, and said. Either kind of island "
+                          "(--sketch, or --center/--cell); not with --beach, --prefab-frame or --relief (rolling "
+                          "relief eases to the cliff top, so it would move with the coast). WIDTH "
+                          f"{_SK.EDIT_WIDTH[0]:g} to {_SK.EDIT_WIDTH[1]:g}, DEPTH {_SK.EDIT_DEPTH[0]:g} to "
+                          f"+{_SK.EDIT_DEPTH[1]:g}")
     wis.add_argument("--radius", type=float, default=24.0,
                      help="base coastline radius in units (default 24 ~ one block; bigger spans blocks)")
     wis.add_argument("--seed", type=float, default=None,
@@ -11885,6 +11962,11 @@ def build_parser() -> argparse.ArgumentParser:
                           "land-anywhere = the Southern Ring's get-off-at-any-beach property; "
                           "cliffs-refuse = stock grammar, a shore with no low ground can be sailed "
                           "to but never disembarked on)")
+    # THE OLD ABBREVIATIONS: argparse takes any unique prefix of an option, and before --coast-edit these four named
+    # --coastnav-policy alone; --coast-edit made them ambiguous (exit 2). An exact option string beats a prefix, so
+    # these hidden spellings keep every command line that worked before working the same
+    wis.add_argument("--co", "--coa", "--coas", "--coast", dest="coastnav_policy",
+                     choices=("land-anywhere", "cliffs-refuse"), default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     wis.add_argument("--skip-coastnav", action="store_true",
                      help="don't stamp vehicle navigation classes after the deploy. The mint's water "
                           "then ships boat-permeable straddling triangles with no standoff belt and "

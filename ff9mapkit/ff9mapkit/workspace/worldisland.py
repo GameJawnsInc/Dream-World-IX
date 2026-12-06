@@ -56,13 +56,13 @@ class IslandTool(CarryTool):
 
     def job_time(self, kind) -> str:
         """How long the mint takes, for the blocks the preview counted (C35): a drawn coast's mint grows with its land,
-        from seconds to minutes, and an Accept runs the same mint and writes every file (about twice the check) --
-        so the card says it for both. A small island's Accept says nothing, as before: it is quick."""
+        and an Accept runs the same mint and writes every file (about one and a half times the check, C36) -- so the
+        card says it for both. An Accept that takes only a few seconds says nothing, as before: it is quick. (Keyed on
+        the Accept's own time: since C36 a coast can check in a few seconds and still take about 20 to accept.)"""
         pv = self._preview if self._preview is not None and self._preview.get("ok") else {}
         n = len(pv.get("blocks") or ())
-        if kind == "accept" and self.FE.mint_time(n) == "a few seconds":
-            return ""
-        return self.FE.mint_time(n, kind)
+        took = self.FE.mint_time(n, kind)
+        return "" if kind == "accept" and took == "a few seconds" else took
 
     def _build_handles(self, row):
         IE = self.FE
@@ -299,6 +299,10 @@ class IslandTool(CarryTool):
 
     def load_row(self, row):
         IE = self.FE
+        if row.get("coast_edits"):                       # (a recipe row: world-island --coast-edit, rung C38; the
+            n = len(row["coast_edits"])                  # World tab opens such a step in the coast card)
+            raise ValueError(f"its coast is shaped in {n} place{'s' if n != 1 else ''}, which this card has no handle "
+                             "for: the Shape a coast card opens it")
         ix = self.ground_box.findData(str(row.get("ground", "grass")))
         if ix < 0:
             raise ValueError(f"its ground {row.get('ground')} is not one the card offers")

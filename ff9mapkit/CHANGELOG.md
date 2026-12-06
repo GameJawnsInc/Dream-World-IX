@@ -5,15 +5,193 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — The Memoria launcher shows which Dream World IX engine is installed
+- With the Dream World IX engine installed, the Memoria launcher shows a **DREAM WORLD IX** badge beside
+  **MEMORIA ENGINE**, naming the engine's version. Its tooltip gives the engine patch it was built through and the
+  Memoria release it is built on. It also warns that updating Memoria from the launcher replaces the Dream World IX
+  engine with stock Memoria.
+- The badge reads the engine file itself, so it goes away when a Memoria update or a restore puts stock Memoria back.
+  The launcher's own Memoria version now names that release instead of the engine's build date.
+- `ff9mapkit setup --install-engine` installs the launcher too when the engine bundle carries it, backing up the old
+  one. If the launcher is open it is left alone, and the engine is still installed.
+- `tools/build_memoria.py --dwix-version VER` sets the version the badge shows; local builds say `dev`.
+- `ff9mapkit doctor` and the Workspace's **Setup & Health** page read the same version from the engine file, e.g.
+  "Dream World IX engine dev (through s173), built on Memoria 2026.11.09". They used to judge from the
+  `dwix-engine-backups/` folders the installer leaves, which stay behind after a Memoria update puts stock Memoria back,
+  so they could claim the Dream World IX engine when it was gone. Stock Memoria now reads as stock whatever backups
+  are left. An engine from before s173, such as the 1.0.0b22 bundle, has no version to read and is named as "from
+  before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
+  that is a guess.
+
+### Changed — Workspace: the console's minimum height follows the text size
+- **At its smallest the console shows a whole result line and a whole row.** Its minimum height was
+  a fixed 120 pixels, which fits one result line and the first line of the Problems list at the 100%
+  text size and cut both in half at 150%. It is now worked out from the text size and density in use.
+- **A result too long for its room ends in an ellipsis.** It shows the whole lines that fit, and the
+  full text is in its tooltip. It used to show the bottom of one line and the top of the next.
+- **The collapsed console strip grows with the text.** It kept the height it had when it was collapsed,
+  so a larger text size cut its header off.
+- The window's own minimum height rises with it at the larger text sizes: by 4 pixels at 110%, 18 at
+  125% and 32 at 150%. At 100% nothing changes.
+
+### Changed — Workspace: the Problems list wraps its rows
+- **A long row wraps to the column.** It used to run off the right edge behind a sideways scrollbar,
+  and in a short console that scrollbar covered the one row there was room for. A file path breaks
+  after its separators, so the file name at the end of an error stays in view.
+- **A row's icon sits on its first line**, so the mark that says whether a row is an error shows even
+  when only one line of it does.
+- **The list scrolls smoothly** instead of a row at a time, so a row taller than the console can be
+  read to its end.
+
+### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
+- **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
+  renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the
+  cutscene it is cast in or walks to, the Behavior tab's units, and every place a flag is set or read.
+  It used to leave those rows naming something that no longer existed. The save bar and the Problems
+  list say which rows were changed, and one Undo takes all of it back.
+- **What a rename cannot follow is said.** If a Blender scene beside the field places the row by its
+  old name, or a part of the file the rename does not read still holds that name, the save warns
+  about it. When two rows share the name being changed, the rows that name it are left alone.
+- **Delete says what depends on the row.** The question asked before a row is deleted lists the other
+  rows that name it and would be left naming nothing.
+- **Rows with a problem are marked in the tree.** A row with a problem wears a small warning corner on
+  its icon, and so do its list and its field, so a problem is in view without selecting each row.
+- **The Player card lists the doors that arrive.** In a campaign, a field's Player card lists each
+  gateway that leads into the field and where its player lands, says when a door falls back to the
+  spawn because the field has no arrival row for it, and names an arrival row no door uses. Each door
+  is a link to its gateway. The card also writes the spawn and each arrival row in words.
+- **A renamed row is renamed everywhere on screen.** The Editor tab and the breadcrumb went on showing
+  the old name after a save; they now change with the tree and the form's title.
+
+### Changed — Workspace: the project tree and the Inspector say more about each row
+- **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read
+  as a column of unticked checkboxes. NPCs, props, gateways, events, chests, flags, markers, choices and
+  the rest now each have their own, and the breadcrumb above the form wears the same one.
+- **An empty list is dimmed.** A list with nothing in it ("Surfaces (0)") is drawn dim, the way a section
+  that is not set yet already was, and hovering a dim row says what dim means.
+- **A row's problems come first.** The Inspector lists what is wrong with the selected row before
+  anything else. A field, and each list, names the rows that have a problem as links — it used to say
+  "2 object(s) with issues — select one to see" without saying which two.
+- **Rows link to the rows they are tied to.** An NPC's card links to the choice it opens, the prop it
+  holds and the cutscene it is cast in; a story flag's card lists everything that sets or reads it; a
+  gateway into another field of the campaign says where the player lands there. Each is a link that
+  selects that row.
+- **A small map of the room.** Above the card is a top-down drawing of the field: its floor, its
+  gateways and event zones, and everything placed in it, with the selected row picked out and a tick
+  showing which way it faces. North is up. Hovering a mark names it and clicking one selects its row.
+  The map is for finding your way; the Place tab is still where things are moved.
+
+### Changed — Workspace: the field editor's forms are easier to read and to save
+- **A form is titled with its row's name.** The title was the row's internal key ("npc:0"). It is now the
+  name the tree shows ("Sage"), with the kind of thing beside the field's name above it. A chest is named
+  for what is inside it ("Potion x1") and an unnamed prop for what it is ("barrel"), in the tree too.
+- **Save stays on screen.** Save, Reset and Delete are pinned under the form instead of sitting at its end,
+  so they are in view however far the form is scrolled. Delete sits alone at the far end of the bar. When
+  the field has unsaved changes the bar names the field, and Save's tooltip names the file it writes.
+- **Long forms have sections.** The NPC, event, chest and prop forms are cut into headed groups such as
+  "Who it is", "What it says", "Where it stands" and "When it appears".
+- **Hints point at the app.** Position and zone hints name the Place tab, which sets them with a click;
+  the footstep-sound hint names the Sounds tab, which lists every sound with its id.
+- **Inputs stop at a readable width.** A form no longer stretches across a wide window, and boxes that
+  take a whole number (Facing, Field ID, Gil) are short.
+- **Plainer wording.** "2 NPCs on this field" (was "2 npc(s)"), and "Remove player setup" (was "Remove
+  player").
+
+### Fixed — Workspace: five display faults in the field editor
+- **The Inspector no longer cuts off its text.** Selecting a row with a long title (a `[[surface]]` row, whose
+  title is a sentence) cut every line of the Inspector off at the pane's edge. The title now wraps, and nothing
+  the card says can push it wider than the pane.
+- **A mistyped value no longer squashes another field.** When any field showed an error under it, the tallest
+  other field lost height to make room: on an NPC, the dialogue preview was cut short and its "fits the
+  window" line printed over the preview. Every field now keeps its own height.
+- **The selected row in a tree has one highlight.** It drew two accent bars with a gap between them, and a
+  hovered row drew two blocks. Both are one shape now, in the project tree and the Behavior tab's unit list.
+- **"Open Save…" shows its ellipsis** in the toolbar. At the default window width the search button beside it
+  reads "Search anything" and no longer loses a letter.
+- **The Cutscene summary page** keeps its text and buttons together at the top.
+
+### Added — shape a stretch of a minted island's coast
+- `world-island ... --coast-edit X,Z:WIDTH:DEPTH` (repeatable, applied in order) pushes one stretch of the island's
+  coast out to sea (DEPTH > 0) or pulls it in (DEPTH < 0): the coast point nearest X,Z and WIDTH units of shore around
+  it move along the coast's outward direction, the whole DEPTH at the point, easing to nothing at the stretch's ends.
+  It works on a drawn coast (`--sketch`) and on a rolled island (`--center`/`--cell`).
+- The rest of the island comes out exactly as it was without the edit: its rock texture, its grass tiles, its meadow
+  patches, and every block the edit does not reach, byte for byte. Adding another edit far away leaves the earlier
+  ones' stretches exactly as they were too. A meadow patch whose ground the edit takes is dropped, and the command
+  says so. An island minted with its own `--rim-run` keeps that cliff run along the edited stretch.
+- An edit is refused in plain words when its point is not on this island's coast, when its width (16 to 120) or depth
+  (-10 to +12) is outside what was measured to mint, or when it would make the coast cross itself, pinch a neck, sharpen
+  a tip past what the cliff wall can follow, take the island's centre, or leave the coastline off the game's own shape.
+  Edits whose stretches together leave none of the coast where it was are refused too, and so is an island with
+  `--relief` (its rolling ground eases to the cliff top, so it would move with the coast).
+- Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
+  bytes it always did.
+- In the World tab, **Shape a coast** now shapes the coast of an island your draft made, on the game's own world or a
+  blank one (where the card is now offered, for those islands only). Click the island's coast: the card draws the
+  island's coast and the stretch that will move, with two handles, Width (how much of the coast) and Move (plus pushes
+  it out, minus pulls it in). Click by a stretch already shaped (its marker) to drag it along the coast, retune it, or
+  Remove it; click anywhere else on the coast to shape another stretch. Check runs the island's own command with the
+  stretch added and says what the island's gates say, with the island card's time estimate.
+- Accept writes it as an edit of the island's step: the step and the ones after it come out of the draft, the island
+  goes back with its coast shaped, and the steps after it go back on top -- so Undo, Redo, Edit and Delete work on it
+  as on any step, and a step whose ground the stretch takes refuses, leaving the draft exactly as it was. The recipe
+  bar's Edit of an island whose coast is shaped opens this card on it. Stock coasts are morphed exactly as before.
+- When you move, retune or Remove a stretch, every stretch shaped after it keeps its place along the coast, even one
+  you placed on the land the earlier stretch pushed out (that one used to be refused with "pick it on the coast"),
+  and the card says so.
+- When the island's edit closes, the card says how it went, in full: the recipe bar's report of the edit (with the
+  steps put back on top, or why it was not written), while the bar keeps one short line. An island with a stretch the
+  handles cannot show (a hand-written width like 30.5) is refused when you click it, in the same words the bar's Edit
+  uses, before any Check. Copy command waits for the bar's Edit of the island (an Accept here is no single command),
+  and the card's words name `world-island`. A stretch moved or retuned reads "its handles changed" on the bar, not
+  "X is now X".
+- Show in game after a shaped stretch puts the party on the island as written, at least 4 u inside its new coast (a
+  pulled-in stretch's old point is sea). On a blank world the card shows only the island's handles and words.
+- An edit that would push an island over the map's top or bottom edge is refused as that edit's doing ("push that
+  stretch out less"), not with advice to move the island; a refusal names the x you typed, even across the world seam.
+- A prefab cannot carry a shaped coast yet: Save as prefab greys a shaped island and says why, and `world-prefab
+  --save` and the catalog reader refuse one up front, in the same words.
+
+### Changed — `world-transplant --in-place` refuses a disc it cannot reshape
+- `--in-place` reshapes the game's own map on disc 1 or 4. `--target-disc` with it, or `--disc 2`, `3` or `9`, is now
+  refused before anything is read (exit 2); before, `--target-disc` was silently ignored and other discs were
+  accepted. The coast morphs' wall-cycle reader takes only the game's own whole-texel walls, so a minted wall never
+  feeds a stock morph.
+
+### Fixed — coast morphs run on the disc they name
+- A recipe's `[[morph]]` row now morphs the disc `world-fuse --disc` composes (disc 4 reshapes disc 4's coast; before,
+  it morphed disc 1 and, with `--skip-mirror`, left disc 4 alone); `--disc 2`, `3` or `9` is refused in words before
+  any step runs. The World tab composes on disc 1, as before.
+- `world-morphs --disc 4` judges every window on disc 4's own bytes and prints deploy lines that carry `--disc 4`
+  (before, it found disc-4 windows but tested them on disc 1 and printed disc-1 commands). Disc-1 output is unchanged.
+
+### Changed — every World-tab check and Accept about a second faster
+- Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
+  the stock world map. The first job now saves what it read into one cache file (about 56 MB, in the kit's local
+  cache, rebuilt when your install or the kit changes), and every job after it reads that instead. A carry, island,
+  terrain or coast check now takes about half a second (was nearly 2); forest and mountain about 2 (were over 3).
+- **Remove an island** accepts in about 2.5 s (was 5.5): besides the faster jobs, the undo copy it takes of the whole
+  map is now written as one file instead of a thousand.
+- Every job writes exactly the same bytes as before. Set `FF9MAPKIT_NO_STOCK_CACHE=1` to turn the cache off.
+
+### Changed — island and prefab checks and Accepts are faster
+- **Add a prefab** accepts in about 10 s (was 21) and checks in 6 (was 10). **Add an island** accepts a round island in
+  half the time, and a 900u drawn coast in about 30 s (was over 2 minutes).
+- Two pieces of the mint were slow: the step that marks where boats may land around new land, and the cut of the
+  deep sea from under it. Both are faster, and both write exactly the same bytes as before: every card's Accept was
+  compared file for file against the previous code.
+- The island card's time estimates were measured again. An Accept now says how long it will take whenever that is
+  more than a few seconds.
+
 ### Changed — a drawn island can be up to 900u across (was 400u)
 - **Draw the coast** (and `world-island --sketch`) now mints islands up to 900u across; the old 400u limit was a
   guess. An 880u drawn C was minted onto a blank world and walked into through a door, and every part of it stood
   where the kit predicted.
-- The mint is much faster on big islands, so this is practical: about 45 s for a 600u island (was nearly 4 minutes)
-  and about 1.5 minutes for 900u (was over 20). Every island the kit could mint before comes out byte for byte the
+- The mint is much faster on big islands, so this is practical: a 600u island checks in about 10 s (was nearly 4
+  minutes) and a 900u one in about 20 s (was over 20 minutes). Every island the kit could mint before comes out byte for byte the
   same; only a drawn coast past the old limit takes the new, faster grass layout.
 - The island card says how long its check and its Accept will take, from the size of the coast you drew (an Accept
-  takes about twice the check).
+  takes about one and a half times the check).
 - The card now refuses a coast that reaches block (3, 9) as soon as you draw it. The mint always refused that block
   (the engine loads the Water Shrine's block in an order of its own), but on a blank world you only found out after
   the full check.

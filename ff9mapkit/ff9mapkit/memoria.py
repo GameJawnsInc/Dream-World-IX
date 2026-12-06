@@ -11,6 +11,7 @@ DLLs, plus since b20 the leak-fixed native SaXAudio.dll). The bundle is a separa
 """
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import tempfile
@@ -29,6 +30,10 @@ ENGINE_DLLS = ("Assembly-CSharp.dll", "Memoria.Prime.dll", "UnityEngine.UI.dll")
 # still installs; they land in ``<arch>/FF9_Data/Plugins``, next to Managed.
 ENGINE_PLUGINS = ("SaXAudio.dll",)
 PLUGIN_ARCHES = ("x64", "x86")
+
+# [s173] The Memoria launcher, as the game folder names it. A bundle MAY carry our build of it (Memoria's own launcher
+# plus the Dream World IX badge that reads the engine stamp); it installs over ``<game>/FF9_Launcher.exe``.
+LAUNCHER_EXE = "FF9_Launcher.exe"
 
 # The Memoria base commit the shipped engine bundle is built against (for the install-time notice).
 # Memoria stamps no commit hash into its DLLs (Assembly-CSharp is AssemblyVersion("1.1.*") -> a
@@ -66,31 +71,85 @@ def assembly_build_date(version: str | None) -> date | None:
 def dwix_backup_dirs(game) -> list[Path]:
     """The per-install ``<game>/dwix-engine-backups/<stamp>/`` dirs, sorted (oldest stamp first).
 
-    Their presence is the cheap, reliable signal that OUR installer applied the engine bundle here --
-    :func:`install_engine_bundle` is the only thing that creates them. Fingerprinting the live DLL bytes
-    would be stronger but needs a bundle to compare against, which ``doctor`` doesn't have."""
+    :func:`install_engine_bundle` is the only thing that creates them, so they say OUR installer ran here
+    ONCE -- not that its engine is still installed: a Memoria update or a restore puts stock DLLs back and
+    leaves them behind. :func:`engine_report` trusts them only when the DLL's version resource can't be
+    read (off Windows), and then as a guess."""
     root = Path(game) / "dwix-engine-backups"
     if not root.is_dir():
         return []
     return sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name)
 
 
+# The fork-gate suite (s23 onward) keys every fidelity wrap on ``EffectiveFieldId``; the name sits in the engine DLL's
+# metadata string heap in every Dream World IX build since s23, and in no stock Memoria (absent from the base's source
+# and from a stock DLL, measured). It tells an UNSTAMPED Dream World IX engine (every build before s173, the b22 bundle
+# included) from stock. No leading NUL, for the reason _ELEMENT_SET_MARK gives below.
+_FORK_GATE_MARK = b"EffectiveFieldId"
+
+
+def has_fork_gates(dll_path) -> bool | None:
+    """True when an ``Assembly-CSharp.dll`` carries the fork-gate suite's code (a Dream World IX engine of any age),
+    False for one that doesn't (stock Memoria), ``None`` when the file can't be read."""
+    try:
+        return _FORK_GATE_MARK in Path(dll_path).read_bytes()
+    except OSError:
+        return None
+
+
+def engine_stamp_summary(stamp: dict) -> str:
+    """``"<version> (through <top patch>), built on Memoria <base>"`` for a parsed engine stamp -- the words
+    ``doctor`` and the Setup & Health page both put after "Dream World IX engine". The patch and the base are
+    optional in a stamp, so each clause appears only when the stamp has it."""
+    text = str(stamp["version"])
+    if stamp.get("top_patch"):
+        text += f" (through {stamp['top_patch']})"
+    if stamp.get("base"):
+        text += f", built on Memoria {stamp['base']}"
+    return text
+
+
 def engine_report(game) -> dict:
     """Everything ``doctor`` (and the GUI's Setup & Health page) needs to explain the engine situation in
     plain language, with no bundle zip in hand. Purely read-only + advisory; every field may be ``None``.
 
-    Returns ``{memoria_installed, assembly_version, assembly_build_date, base_commit_date,
-    dwix_bundle_applied, dwix_backup_count}``."""
+    Returns ``{memoria_installed, assembly_version, assembly_build_date, base_commit_date, product_version,
+    dwix_stamp, dwix_fork_gates, dwix_evidence, dwix_bundle_applied, dwix_backup_count}``.
+
+    Which Dream World IX engine is installed comes from the best evidence the x64 ``Assembly-CSharp.dll`` gives
+    (``dwix_evidence``): ``"stamp"`` -- it names itself (``dwix_stamp``, every build since s173); ``"fork_gates"``
+    -- no stamp, but it carries the fork-gate code, so it is a Dream World IX engine from before s173;
+    ``"backups"`` -- its version resource can't be read (``product_version`` is None: off Windows), so the
+    installer's backup dirs are the only hint, and a guess; ``None`` -- none of these. A readable DLL with no
+    stamp and no fork-gate code is stock, whatever backup dirs a past install left."""
     game = Path(game)
     installed = memoria_status(game)["installed"]
-    version = read_assembly_version(managed_dirs(game)[0] / "Assembly-CSharp.dll") if installed else None
+    dll = managed_dirs(game)[0] / "Assembly-CSharp.dll"
+    version = read_assembly_version(dll) if installed else None
+    product = read_product_version(dll) if installed else None
+    stamp = parse_engine_stamp(product)
     backups = dwix_backup_dirs(game)
+    gates = None
+    evidence = None
+    if not installed:
+        pass
+    elif stamp:
+        evidence = "stamp"
+    elif product is not None:
+        gates = has_fork_gates(dll)
+        evidence = "fork_gates" if gates else None
+    elif backups:
+        evidence = "backups"
     return {
         "memoria_installed": installed,
         "assembly_version": version,
         "assembly_build_date": assembly_build_date(version),
         "base_commit_date": BASE_COMMIT_DATE,
-        "dwix_bundle_applied": bool(installed and backups),
+        "product_version": product,
+        "dwix_stamp": stamp,
+        "dwix_fork_gates": gates,
+        "dwix_evidence": evidence,
+        "dwix_bundle_applied": evidence is not None,
         "dwix_backup_count": len(backups),
     }
 
@@ -166,6 +225,89 @@ def read_assembly_version(dll_path) -> str | None:
         return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
     except Exception:                                       # noqa: BLE001 - version read is advisory
         return None
+
+
+# [s173] THE ENGINE STAMP. tools/build_memoria.py passes it to the engine build, which writes it into
+# Assembly-CSharp.dll's ProductVersion (an AssemblyInformationalVersion); the Memoria launcher (s173's launcher half)
+# reads it back to show which Dream World IX engine patch is installed. The stamp lives in the DLL it describes, so
+# a stock DLL put back by a Memoria update or a restore carries none. The launcher's regex
+# (Memoria.Launcher/Launcher/DwixEngineMarker.cs) is the same pattern; test_engine_stamp pins the two together.
+ENGINE_STAMP_RE = re.compile(
+    r"^DWIX (?P<version>[0-9A-Za-z][0-9A-Za-z.+\-]*)(?: \((?P<top>s\d+)\))?(?: on Memoria (?P<base>\d{4}\.\d{2}\.\d{2}))?$")
+ENGINE_STAMP_DEV = "dev"
+
+
+def format_engine_stamp(version: str, top_patch: str | None = None, base: date | None = None) -> str:
+    """``"DWIX <version> (<top patch>) on Memoria <base>"``, e.g. ``"DWIX 1.0.0b23 (s173) on Memoria 2026.11.09"``.
+
+    ``version`` is a release (``1.0.0b23``) or :data:`ENGINE_STAMP_DEV`; ``top_patch`` the newest patch of the stack
+    (``s173``); ``base`` the Memoria release the stack is cut against. Raises ``ValueError`` for a stamp the launcher
+    could not parse back, so a bad stamp never reaches a build."""
+    stamp = f"DWIX {version}"
+    if top_patch:
+        stamp += f" ({top_patch})"
+    if base is not None:
+        stamp += f" on Memoria {base:%Y.%m.%d}"
+    if not ENGINE_STAMP_RE.match(stamp):
+        raise ValueError(f"not a valid engine stamp: {stamp!r} (a version is letters, digits and . + - only)")
+    return stamp
+
+
+def parse_engine_stamp(text: str | None) -> dict | None:
+    """``{version, top_patch, base}`` from a ProductVersion string, or ``None`` when it is not a DWIX stamp."""
+    m = ENGINE_STAMP_RE.match((text or "").strip())
+    if not m:
+        return None
+    return {"version": m["version"], "top_patch": m["top"], "base": m["base"]}
+
+
+def read_product_version(dll_path) -> str | None:
+    """The ProductVersion string of a DLL's Win32 version resource (an assembly's AssemblyInformationalVersion), read
+    in pure stdlib like :func:`read_assembly_version`. Windows-only; ``None`` off Windows, on a missing file or when the
+    resource has no ProductVersion string."""
+    if sys.platform != "win32":
+        return None
+    p = Path(dll_path)
+    if not p.is_file():
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        ver = ctypes.windll.version
+        ver.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+        ver.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+        ver.GetFileVersionInfoW.restype = wintypes.BOOL
+        ver.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+        ver.VerQueryValueW.restype = wintypes.BOOL
+        ver.VerQueryValueW.argtypes = [
+            ctypes.c_void_p, wintypes.LPCWSTR,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT)]
+
+        size = ver.GetFileVersionInfoSizeW(str(p), None)
+        if not size:
+            return None
+        buf = ctypes.create_string_buffer(size)
+        if not ver.GetFileVersionInfoW(str(p), 0, size, buf):
+            return None
+        ptr = ctypes.c_void_p()
+        length = wintypes.UINT()
+        tables = []
+        if ver.VerQueryValueW(buf, "\\VarFileInfo\\Translation", ctypes.byref(ptr), ctypes.byref(length)):
+            words = ctypes.cast(ptr, ctypes.POINTER(wintypes.WORD))
+            tables = [f"{words[i]:04x}{words[i + 1]:04x}" for i in range(0, length.value // 2, 2)]
+        for table in tables + ["000004b0", "040904b0"]:     # the .NET compilers write 000004b0 (neutral, Unicode)
+            if ver.VerQueryValueW(buf, f"\\StringFileInfo\\{table}\\ProductVersion",
+                                  ctypes.byref(ptr), ctypes.byref(length)) and length.value:
+                return ctypes.wstring_at(ptr, length.value).rstrip("\x00") or None
+        return None
+    except Exception:                                       # noqa: BLE001 - version read is advisory
+        return None
+
+
+def read_engine_stamp(dll_path) -> dict | None:
+    """The parsed engine stamp of an ``Assembly-CSharp.dll`` (:func:`parse_engine_stamp`), or ``None``."""
+    return parse_engine_stamp(read_product_version(dll_path))
 
 
 def bundle_assembly_version(zip_path) -> str | None:
@@ -259,11 +401,22 @@ def bundle_plugin_members(zip_path) -> dict:
     return found
 
 
+def bundle_launcher_member(zip_path) -> str | None:
+    """The bundle's patched Memoria launcher (:data:`LAUNCHER_EXE`, optionally nested in a folder), or ``None``
+    for a bundle that carries none (every bundle before s173)."""
+    with zipfile.ZipFile(zip_path) as z:
+        names = z.namelist()
+    cand = [n for n in names if n.replace("\\", "/").rsplit("/", 1)[-1].lower() == LAUNCHER_EXE.lower()]
+    return cand[0] if cand else None
+
+
 def install_engine_bundle(game, zip_path, *, stamp: str) -> dict:
     """Install the Dream World IX engine bundle (the 3 patched managed DLLs) into BOTH the x64 and x86
     ``FF9_Data/Managed`` dirs, backing up the originals first to ``<game>/dwix-engine-backups/<stamp>/``.
     A bundle that carries native plugins (:func:`bundle_plugin_members`) also installs each into
-    ``<arch>/FF9_Data/Plugins``, backed up to ``<stamp>/<arch>/Plugins/``.
+    ``<arch>/FF9_Data/Plugins``, backed up to ``<stamp>/<arch>/Plugins/``. A bundle that carries the patched
+    launcher (:func:`bundle_launcher_member`) installs it last over ``<game>/FF9_Launcher.exe``, backed up to
+    ``<stamp>/FF9_Launcher.exe``; ``report["launcher"]`` says how that went (None = the bundle has no launcher).
 
     Fully reversible (copy the backed-up DLLs back) and does NOT touch ``Memoria.ini``. Requires Memoria to
     be installed already (this swaps Memoria's managed DLLs for the patched build). Returns a report dict
@@ -289,6 +442,8 @@ def install_engine_bundle(game, zip_path, *, stamp: str) -> dict:
         fsutil.atomic_write_bytes(dst, data)             # path (a live DLL must never be observed truncated)
         report["installed"].append(str(dst))
 
+    launcher = bundle_launcher_member(zip_path)
+    report["launcher"] = None
     with zipfile.ZipFile(zip_path) as z:
         for mgd in managed_dirs(game):
             if not mgd.is_dir():
@@ -300,4 +455,12 @@ def install_engine_bundle(game, zip_path, *, stamp: str) -> dict:
             for (parch, plugin), member in plugins.items():
                 if parch == arch and plug.is_dir():
                     _swap(z, member, plug / plugin, backup_root / arch / "Plugins")
+        # [s173] LAST, and never fatal: the engine above is the part forked fields need. A launcher that is open
+        # cannot be replaced (Windows maps a running exe); the engine still runs, only the badge is missing.
+        if launcher:
+            try:
+                _swap(z, launcher, game / LAUNCHER_EXE, backup_root)
+                report["launcher"] = "installed"
+            except OSError as e:
+                report["launcher"] = f"not replaced ({e.__class__.__name__}: is the launcher open?)"
     return report

@@ -32,9 +32,11 @@ _GLYPH = {OK: "✓", WARN: "⚠", ERROR: "✕", RUNNING: "…"}  # ✓ ⚠ ✕ �
 
 @dataclass(frozen=True)
 class Problem:
-    """One row in the problems list: an error or a warning, with an optional location label."""
+    """One row in the problems list: an error or a warning, with an optional location label.
+    ``OK`` is a NOTE -- something the app did on the author's behalf (a rename that took the rows
+    naming it along), which the Workspace lists with its own quiet icon and never counts as a problem."""
 
-    severity: str          # ERROR | WARN
+    severity: str          # ERROR | WARN | OK (a note)
     message: str
     where: str = ""        # optional: a field/member/line the problem belongs to (for a future jump-to)
 

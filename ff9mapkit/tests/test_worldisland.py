@@ -303,8 +303,9 @@ def _big_c(cx=768.0, cz=-640.0, r=420.0, n=14):
 
 
 def test_a_big_drawn_coast_says_how_long_its_check_and_accept_take(app, tmp_path):
-    """C35: a drawn coast's mint grows with its land -- seconds for a small one, minutes past the old 400u cap -- so
-    the card says how long, from the blocks its preview counted, for the check and for the Accept (the same mint)."""
+    """C35: a drawn coast's mint grows with its land -- a few seconds for a small one, tens of seconds for one near
+    the 900u cap (C36; it was minutes before) -- so the card says how long, from the blocks its preview counted, for
+    the check and for the Accept (the same mint, and every file written)."""
     from ff9mapkit.world import sketch as SK
     from .test_worldforest import Scripted
     run = Scripted()
@@ -324,7 +325,7 @@ def test_a_big_drawn_coast_says_how_long_its_check_and_accept_take(app, tmp_path
     tool._timer.stop()
     n = len(tool._preview["blocks"])
     took = IE.mint_time(n)
-    assert n > 80 and "minute" in took and took != IE.mint_time(4)
+    assert n > 80 and took not in ("a few seconds", "") and took != IE.mint_time(4)
     tool._check()
     assert f"Checking every gate ({took})" in tool.verdict_lbl.text()
     run.pending()
@@ -332,7 +333,18 @@ def test_a_big_drawn_coast_says_how_long_its_check_and_accept_take(app, tmp_path
     tool.accept_btn.click()
     accepting = IE.mint_time(n, "accept")
     assert "Writing the island into the draft" in tool.verdict_lbl.text() and f"({accepting})" in tool.verdict_lbl.text()
-    assert accepting != took
+    assert IE.mint_seconds(n) * IE.ACCEPT_FACTOR > IE.mint_seconds(n)
+
+
+def test_an_accept_says_its_own_time_when_the_check_is_quick(app, tmp_path):
+    """C36: a coast can check in a few seconds and still take about 20 to accept (57 blocks: 10 s, 15 s); the Accept
+    says its time whenever that time is more than a few seconds, and nothing when it is quick."""
+    from .test_worldforest import Scripted
+    tool, _panel = _drawing(app, tmp_path, Scripted())
+    for n, check, accept in ((4, "a few seconds", ""), (57, "a few seconds", "about 20 seconds"),
+                             (120, "about 20 seconds", "about 30 seconds")):
+        tool._preview = {"ok": True, "blocks": [(0, k) for k in range(n)]}
+        assert (tool.job_time("check"), tool.job_time("accept")) == (check, accept), n
 
 
 def test_the_mint_time_is_the_measured_one_in_words():
@@ -342,8 +354,9 @@ def test_the_mint_time_is_the_measured_one_in_words():
     assert secs == sorted(secs) and all(s > 0 for s in secs)          # more land never takes less time
     for b, s in IE.MINT_SECONDS:
         assert abs(IE.mint_seconds(b) - s) < 1e-9                     # it passes through every measurement
-    assert "minute" in IE.mint_time(IE.MINT_SECONDS[-1][0])
-    assert IE.mint_time(122) == "about a minute and a half" and IE.mint_time(122, "accept") == "about 3 minutes"
+    assert IE.mint_time(122) == "about 20 seconds" and IE.mint_time(122, "accept") == "about 30 seconds"   # C35's C
+    assert IE.mint_time(IE.MINT_SECONDS[-1][0]) == "about 30 seconds"                  # the fattest coast the cap allows
+    assert IE.mint_time(400) == "about a minute and a half"                            # (past it, the slope carried on)
 
 
 def test_a_coast_that_crosses_itself_is_refused_while_it_is_drawn(app, tmp_path):
@@ -371,6 +384,25 @@ def test_the_card_opens_a_drawn_step_again(app, tmp_path):
     tool2.edit_row({"table": "island", "center": [96.0, -160.0], "seed": 5.0}, label="island",
                    on_accepted=lambda *a: None, on_cancel=lambda *a: None)
     assert not tool2.drawn() and tool2.center == (96.0, -160.0)
+
+
+def test_a_step_whose_coast_was_shaped_is_refused_in_words_not_its_key(app, tmp_path):
+    """A recipe row with coast edits (world-island --coast-edit; Open recipe brings one in): the card has no handle
+    for them, so it must not open the step (its Accept would mint the island without them), and the bar's banner
+    ("Not opened in its card: <this>. Delete still works.") says why in words -- it said the row's key, coast_edits."""
+    from .test_worldforest import Scripted
+    for sub, row in (("r", {"table": "island", "center": [96.0, -160.0], "seed": 5.0,
+                            "coast_edits": [[119.0, -160.0, 30.0, 2.5]]}),
+                     ("d", {"table": "island", "sketch": [list(c) for c in CORNERS], "seed": 9.0,
+                            "coast_edits": [[96.0, -140.0, 30.0, 2.5], [80.0, -150.0, 24.0, -2.0]]})):
+        tool, _p = _card(app, tmp_path / sub, Scripted())
+        with pytest.raises(ValueError) as e:
+            tool.edit_row(row, label="island", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+        n = len(row["coast_edits"])
+        assert str(e.value) == (f"its coast is shaped in {n} place{'s' if n != 1 else ''}, which this card has no "
+                                "handle for: the Shape a coast card opens it")
+        assert "_" not in str(e.value) and not tool.editing()
+        tool.close_tool()
 
 
 # ---------------------------------------------------------------- a rolled shape's coast-only gates

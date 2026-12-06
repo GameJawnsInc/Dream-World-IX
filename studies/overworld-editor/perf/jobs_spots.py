@@ -91,14 +91,24 @@ def judge(tool, r, tries, budget_s=900):
 
 
 def hill():
+    """A lawful hill: every grass main of the whole map in random order, at the card's default height and at the
+    smallest radius the card allows and its default (near the landing every main meets forest or coast rock)."""
     from ff9mapkit.workspace.worldhill import HillTool
     from ff9mapkit.world import hilledit as HE
     tool, r = make(HillTool)
     ix = tool._ix
-    mains = ix.cent[HE._fam(ix) == "main"]
-    cands = sorted({(round(x / 8) * 8.0, round(z / 8) * 8.0) for x, z in mains[::7]},
-                   key=lambda c: (c[0] - LANDING[0]) ** 2 + (c[1] - LANDING[1]) ** 2)
-    return judge(tool, r, (lambda c=c: tool.place(*c, 0.0) for c in cands))
+    mains = [tuple(map(float, c)) for c in ix.cent[HE._fam(ix) == "main"]]
+    random.Random(7).shuffle(mains)
+    radii = (tool.radius_spin.value(), tool.radius_spin.minimum())
+
+    def tries():
+        for rad in radii:
+            for c in mains:
+                def setup(c=c, rad=rad):
+                    tool.radius_spin.setValue(rad)
+                    tool.place(*c, 0.0)
+                yield setup
+    return judge(tool, r, tries())
 
 
 def mountain():
@@ -173,14 +183,24 @@ def river():
 
 
 def forest():
+    """A random lawful forest (the lab spot of July is built over): random land points, random donor, random turn --
+    the mountain's search."""
     from ff9mapkit.workspace.worldforest import ForestTool
     tool, r = make(ForestTool)
-    s = J.SPOTS["forest"]
+    rng = random.Random(5)
+    cents = tool._ix.cent
 
-    def setup():
-        tool.donor_box.setCurrentIndex(tool.donor_box.findData("{},{}".format(*s["donor"])))
-        tool.place(*s["center"], 3.2)
-    return judge(tool, r, [setup])
+    def tries():
+        for _ in range(6000):
+            x, z = (float(v) for v in cents[rng.randrange(len(cents))])
+
+            def setup(x=x, z=z):
+                tool.donor_box.setCurrentIndex(rng.randrange(tool.donor_box.count()))
+                if hasattr(tool, "angle"):
+                    tool.angle.setValue(rng.randrange(0, 360, 5))
+                tool.place(x, z, 3.2)
+            yield setup
+    return judge(tool, r, tries())
 
 
 def carry():
@@ -196,8 +216,32 @@ def carry():
     return judge(tool, r, [setup])
 
 
+def terrain():
+    """Reshape the ground (C25's card): a raise on stock land nearest the landing, as the hill's candidates."""
+    from ff9mapkit.workspace.worldterrain import TerrainTool
+    from ff9mapkit.workspace.worldhill import HillTool
+    from ff9mapkit.world import hilledit as HE
+    probe, _r = make(HillTool)                                       # the hill card's index: where stock land is
+    ix = probe._ix
+    mains = ix.cent[HE._fam(ix) == "main"]
+    cands = sorted({(round(x / 8) * 8.0, round(z / 8) * 8.0) for x, z in mains[::7]},
+                   key=lambda c: (c[0] - LANDING[0]) ** 2 + (c[1] - LANDING[1]) ** 2)
+    tool, r = make(TerrainTool)
+    return judge(tool, r, (lambda c=c: tool.place(*c, 3.2) for c in cands))
+
+
+def prefab():
+    """Add a prefab (C34's card on the game's own world): the card's first catalog prefab at the open-ocean anchor
+    nearest the landing."""
+    from ff9mapkit.workspace.worldprefab import PrefabTool
+    tool, r = make(PrefabTool)
+    cands = [(64.0 * bx + 32.0, -(64.0 * by + 32.0)) for by in range(20) for bx in range(24)]
+    cands.sort(key=lambda c: (c[0] - LANDING[0]) ** 2 + (c[1] - LANDING[1]) ** 2)
+    return judge(tool, r, (lambda c=c: tool.place(*c, 0.0) for c in cands))
+
+
 def main():
-    want = sys.argv[1:] or ["hill", "mountain", "island", "sink", "coast", "river"]
+    want = sys.argv[1:] or ["hill", "mountain", "island", "sink", "coast", "river", "terrain", "prefab"]
     path = J.OUT / "spots.json"
     res = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     J.draft()

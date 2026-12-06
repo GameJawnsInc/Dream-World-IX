@@ -129,6 +129,39 @@ def test_msbuild_args_are_the_mandated_recipe_as_a_list():
     assert env["PATH"].endswith("X") and bm.DOTNET_DIR in env["PATH"] and bm.VS_INSTALLER_DIR in env["PATH"]
 
 
+def test_the_engine_stamp_rides_the_invocation_last():
+    # [s173] the stamp becomes -p:DwixEngineStamp=..., one list element (spaces and parentheses need no quoting)
+    args = bm.msbuild_args("m", "c", "C:\\clone", "DWIX dev (s173) on Memoria 2026.11.09")
+    assert args[-1] == "-p:DwixEngineStamp=DWIX dev (s173) on Memoria 2026.11.09"
+    assert args[:-1] == bm.msbuild_args("m", "c", "C:\\clone")
+    for bad in ("DWIX a;b", "DWIX a,b", "DWIX $(x)", "DWIX @(x)", "DWIX %(x)"):   # msbuild would split or expand
+        with pytest.raises(ValueError):
+            bm.msbuild_args("m", "c", "C:\\clone", bad)
+
+
+def test_top_patch_is_the_newest_live_patch(tmp_path):
+    for n in ("s9-a.patch", "s172-b.patch", "s23-c.PR.md", "s99-d.patch", "README.md", "BASE_COMMIT"):
+        (tmp_path / n).write_text("")
+    assert bm.top_patch(str(tmp_path), dead=set()) == "s172"
+    assert bm.top_patch(str(tmp_path), dead={"s172-b.patch"}) == "s99"      # a DEAD patch never names the stack
+    assert bm.top_patch(str(tmp_path / "missing"), dead=set()) is None
+    assert bm.top_patch(dead=set()).startswith("s")                         # the real folder reads too
+
+
+def test_engine_stamp_names_the_base_only_while_the_pins_agree(tmp_path):
+    (tmp_path / "s173-x.patch").write_text("")
+    pinned = tmp_path / "BASE_COMMIT"
+    pinned.write_text("# comment\n" + bm.kit_memoria.BASE_COMMIT + "aaeee8c856cc10921234d017f1187b45b\n")
+    assert bm.engine_stamp("dev", str(tmp_path), str(pinned)) == "DWIX dev (s173) on Memoria 2026.11.09"
+    assert bm.engine_stamp("1.0.0b23", str(tmp_path), str(pinned)) == "DWIX 1.0.0b23 (s173) on Memoria 2026.11.09"
+    pinned.write_text("6b8bb2d5\n")                           # memoria-patches moved, the kit did not
+    assert bm.engine_stamp("dev", str(tmp_path), str(pinned)) == "DWIX dev (s173)"
+    with pytest.raises(ValueError):
+        bm.engine_stamp("1.0;b23", str(tmp_path), str(pinned))
+    # and the real pins agree today, so a real build names its base
+    assert bm.engine_stamp("dev").endswith(" on Memoria 2026.11.09")
+
+
 def test_no_deploy_supported_reads_the_csproj_condition(tmp_path):
     assert bm.no_deploy_supported(str(_clone(tmp_path / "a") / "Assembly-CSharp" / "Assembly-CSharp.csproj"))
     assert not bm.no_deploy_supported(

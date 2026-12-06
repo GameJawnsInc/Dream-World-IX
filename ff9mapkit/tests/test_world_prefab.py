@@ -398,15 +398,29 @@ def test_off_the_map_rows_and_an_unfingerprinted_prefab_refuse(fake, tmp_path):
 
 
 # ---------------------------------------------------------------- install-gated: the shipped fingerprints are true
-def _install():
+def _resolve_install():
+    """The install, resolved ONCE at import -- before any test's guard closes the fall-through. ``_install`` must not
+    resolve at CALL time: test_world_prefab_save imports it into a module whose autouse ``_no_real_install`` closes
+    every ``find_game_path`` fall-through, so a call-time lookup skipped its real-bytes oracle on EVERY run (the
+    gate showed it as a "PREFAB CATALOG WENT UNVERIFIED" warning, never a failure)."""
     from ff9mapkit import config
     try:
         game = config.find_game_path(None)
         if (game / "StreamingAssets").is_dir():
-            return game
-        why = "no StreamingAssets under the resolved FF9 install"
+            return game, ""
+        return None, "no StreamingAssets under the resolved FF9 install"
     except Exception as e:                                   # noqa: BLE001 -- any resolution failure is a skip
-        why = f"the FF9 install did not resolve ({type(e).__name__}: {e})"
+        return None, f"the FF9 install did not resolve ({type(e).__name__}: {e})"
+
+
+REAL_GAME, _WHY_NO_GAME = _resolve_install()
+
+
+def _install():
+    """The real install (resolved at import), or a LOUD skip. Callers pass it on as an explicit ``game=``."""
+    if REAL_GAME is not None:
+        return REAL_GAME
+    why = _WHY_NO_GAME
     warnings.warn("THE PREFAB CATALOG WENT UNVERIFIED in this run: " + why + ". This is the WORKTREE SKIP TRAP -- "
                   "re-run where the install resolves.", UserWarning)
     pytest.skip(why)

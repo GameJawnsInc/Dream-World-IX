@@ -32,9 +32,21 @@ from ._modeldb import MODELS
 from .scene import bgart, bgs, bgi, cam
 
 
+#: When THIS function imported UnityPy in this process (``time.time_ns()`` taken just before the import), else None
+#: (not imported yet, or imported elsewhere first). The stock world cache writes a pack only from a process whose
+#: UnityPy files on disk predate this moment: the code in memory is then the code its key names (C37 review).
+_UNITYPY_IMPORT_NS = None
+
+
 def _unitypy():
+    global _UNITYPY_IMPORT_NS
+    fresh = "UnityPy" not in sys.modules
+    import time as _time
+    t0 = _time.time_ns()
     try:
         import UnityPy  # noqa: PLC0415
+        if fresh and _UNITYPY_IMPORT_NS is None:
+            _UNITYPY_IMPORT_NS = t0
         return UnityPy
     except ImportError as e:  # pragma: no cover - environment dependent
         raise RuntimeError(
@@ -85,6 +97,9 @@ def _bundles(game=None):
 # while the constantly-touched event bundle naturally stays resident (LRU recency keeps the hot one).
 _STREAM_ENV_CACHE: "OrderedDict[str, object]" = OrderedDict()
 _STREAM_ENV_CACHE_MAX = 8
+#: each cached env's bundle file as it stood when it was loaded, ``(size, mtime_ns)`` (None: unreadable): the stock
+#: world cache writes a pack only from an env whose file is still the one its key names (C37 review)
+_STREAM_ENV_STAT: dict = {}
 
 # Cached UnityPy environments are NOT thread-safe: each object read seeks a SHARED stateful reader inside
 # the SerializedFile, so two threads parsing the same env interleave into garbage. Historically everything
@@ -103,10 +118,17 @@ def _load_env(path):
         if env is not None:
             _STREAM_ENV_CACHE.move_to_end(key)
             return env
+        try:
+            st = os.stat(key)
+            stamp = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            stamp = None
         env = _unitypy().load(key)
         _STREAM_ENV_CACHE[key] = env
+        _STREAM_ENV_STAT[key] = stamp
         while len(_STREAM_ENV_CACHE) > _STREAM_ENV_CACHE_MAX:
-            _STREAM_ENV_CACHE.popitem(last=False)
+            gone, _env = _STREAM_ENV_CACHE.popitem(last=False)
+            _STREAM_ENV_STAT.pop(gone, None)
         return env
 
 

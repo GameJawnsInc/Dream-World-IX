@@ -50,6 +50,18 @@ def test_relpath():
     assert B._relpath("docs/a.html", "docs/b.html") == "a.html"
 
 
+def test_a_hidden_option_stays_off_its_verb_s_page():
+    """An option argparse's own --help hides (help=SUPPRESS: world-island's old --coast abbreviations, the hidden
+    --game of a few verbs) is not a row of the page: it printed as '==SUPPRESS==' beside its flags."""
+    import argparse
+    p = argparse.ArgumentParser(prog="v")
+    p.add_argument("--coastnav-policy", choices=("a", "b"), default="a", help="the shown one")
+    p.add_argument("--coast", dest="coastnav_policy", choices=("a", "b"), default=argparse.SUPPRESS,
+                   help=argparse.SUPPRESS)
+    html = B._verb_page_html("v", p, "")
+    assert "the shown one" in html and "SUPPRESS" not in html and "<code>--coast COASTNAV_POLICY" not in html
+
+
 # --------------------------------------------------------------------------- the corpus build
 
 @pytest.fixture(scope="module")

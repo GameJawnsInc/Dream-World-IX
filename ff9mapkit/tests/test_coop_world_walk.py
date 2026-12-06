@@ -714,7 +714,7 @@ def test_the_tables_are_the_docstring_and_each_others(tables):
     assert tables["solo"][-1] == "S166-R" and tables["cal"][-1] == "S166-CAL" and "S166-A-FERRYOFF" not in tables["cal"]
     c = tables["consts"]
     assert c["PROBE"] == "netsync.world.kitcell" and c["ROUTE_PROBE"] == "netsync.world.out" and c["LEGS"] == ["kitoff", "ferryoff"]
-    assert (c["FARSHORE"], c["WORLD"], c["FS_LANDING"]) == (6603, 9011, [68.0, -444.0])
+    assert (c["FARSHORE"], c["WORLD"], c["FS_LANDING"]) == (6603, 9011, [312.0, -560.0])   # stock land since 2026-12-05
     assert c["KIT_CELL"] == [2, 13] and c["KIT_FIELD"] == 6603 and c["SOLO_LEGS"] == ["kitoff", "ferryoff"]
     assert c["KIT_TRIGGER"] == [80.0, -444.0] == c["KIT_STAND"] and c["KIT_TRIGGER_R"] == BW.KIT_6603_TRIGGER_R
     assert BW.kit_trigger_field(9011, *c["KIT_STAND"]) == 6603 and BW.kit_trigger_field(9011, *c["FS_LANDING"]) is None
@@ -962,12 +962,14 @@ assert ww.ferry_hazard([st(mv=mapvar(m50=2))])[0] and not ww.ferry_hazard(fgood)
 assert ww.map_byte(st(mv=mapvar(m50=7, m24=100)), 50) == 7 and ww.map_byte(st(mv=mapvar(m24=100)), 24) == 100
 # the instruments: the landing (judged, the pose, on foot), the kit stand (ON the 6603 trigger's tiles, within 3 u, on foot, FROZEN),
 # the ferry stand (the box, never a kit cell, Map[50] / [51], FROZEN)
-green(ww.judge_landing(st()))
+LX, LZ = ww.FS_LANDING                                                     # stock land since 2026-12-05 (st()'s pose is the OLD one)
+green(ww.judge_landing(st(x=LX, z=LZ)))
 red(ww.judge_landing(None), "not judged")
-red(ww.judge_landing(st(x=100.0, z=-444.0)), "32.0u from")
-red(ww.judge_landing(st(x=50.0, z=-444.0)), "18.0u from")
-red(ww.judge_landing(st(vehicle=6)), "[190] 6")
-red(ww.judge_landing(st(world=9010)), "not on world 9011")
+red(ww.judge_landing(st(x=LX + 32.0, z=LZ)), "32.0u from")
+red(ww.judge_landing(st(x=LX - 18.0, z=LZ)), "18.0u from")
+red(ww.judge_landing(st()), "270.2u from")                                  # the OLD landing (68, -444): open sea since the reset
+red(ww.judge_landing(st(x=LX, z=LZ, vehicle=6)), "[190] 6")
+red(ww.judge_landing(st(x=LX, z=LZ, world=9010)), "not on world 9011")
 green(ww.judge_kit_stand(st(x=80.0, z=-444.0)))
 green(ww.judge_kit_stand(st(x=81.5, z=-445.5)))
 red(ww.judge_kit_stand(st()), "12.0u from the 6603 trigger")                 # FS_LANDING: in the cell, off the trigger

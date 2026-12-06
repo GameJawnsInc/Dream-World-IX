@@ -45,12 +45,14 @@ dialogue = "Kupo... nothing out here but wind and gulls and a whole lot of sand 
 # =====================================================================================
 # THE DOOR -- the shore walk-off, seated on 1659's own vestigial-trigger boundary
 # =====================================================================================
-# Lands beside the beacon at THE ONE LANDING POINT (68,-444) f64 -- 12u WEST (inland) of the
-# case-62 trigger (80,-444), 8u clear of its 8u rect, facing west AWAY from the tiles (the
-# Larkspur idiom: east coast, inland = west). The 6601 [[ferry]] row and the WORLD11 director's
-# port-5 shore snap land at THIS SAME point -- ferry, theater, and door alike.
+# Lands on STOCK land (2026-12-05): (312, -560), the Forgotten Continent's open grass ~120u south-east of
+# Ipsen's Castle -- block (4, 8), every part file stock, the engine's ground walkable on foot (topograph
+# 19, area 42) on rings of 4..24u all round, no entrance tile within 24u (the kit's point_info over the
+# live FolderNames stack). It was (68,-444), beside the East Bay beacon on the west-seam continent:
+# that land went with the 2026-11-08 world reset and the door set the party down on open sea (Sea4).
+# The co-op world benches stand here (coop_world_wait.FS_LANDING): keep the two equal.
 [[gateway]]
 zone = [[285, -352], [875, -460], [424, -2944], [-166, -2836]]
 to = "worldmap"
-arrive = [68.0, -444.0]
+arrive = [312.0, -560.0]
 arrive_face = 64

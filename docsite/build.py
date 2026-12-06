@@ -565,8 +565,8 @@ def _verb_page_html(name: str, sp: argparse.ArgumentParser, one_liner: str) -> s
     out.append(f'<pre class="usage"><code>{usage}</code></pre>')
     rows = []
     for act in sp._actions:
-        if isinstance(act, argparse._HelpAction):
-            continue
+        if isinstance(act, argparse._HelpAction) or act.help == argparse.SUPPRESS:
+            continue                                     # (a hidden option: argparse's own --help leaves it out too)
         if act.option_strings:
             label = ", ".join(act.option_strings)
             if act.nargs != 0 and not isinstance(act, (argparse._StoreTrueAction,

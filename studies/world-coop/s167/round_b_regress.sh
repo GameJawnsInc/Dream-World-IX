@@ -36,7 +36,7 @@ leg "A: duo (round A)" duo reg_a_duo.log -- $DUO $SC/coop_world_walk_t2.py
 
 # ---- round A's regression set (round_a_regress.sh's list, unchanged)
 # A0 / A0b
-leg "A0 solo kitoff + ferryoff" solo reg_a0.log -- $SOLO s167-reg-a0 -- py tools/play.py $SC/coop_world_walk.py --field 6603
+skip_leg "A0 solo kitoff + ferryoff" "RETIRED 2026-12-05: the 6603 kit cell and the ferryman went with the 2026-11-08 world reset"
 leg "A0b T2 pair" t2 reg_a0b_pair.log -- env COOP_WW_LEG=pair py tools/play.py $SC/coop_world_walk.py
 # s165 (the follow-out, the dot, the save guard)
 for s in out dot save; do

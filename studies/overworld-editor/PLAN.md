@@ -169,6 +169,37 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C38, SHAPE A MINTED ISLAND'S COAST (2026-12-05)** -> [`C38.md`](C38.md). "2" from "what's next for world editing?".
+  - Kit: `world-island --coast-edit X,Z:WIDTH:DEPTH` (`[[island]] coast_edits`) re-mints the island from its edited
+    ring, four draws pinned to the unedited mint, so every block the edit does not reach is byte for byte as it was.
+  - Card: Shape a coast on a minted island (disc 1 or a blank world): Width and Move handles, Check = the island's own
+    command, Accept = an edit of the island step through the recipe bar (lift, write, put back), never a second writer.
+  - Hardening: `--in-place` refuses `--target-disc` and discs but 1/4; the wall-cycle harvest reads only whole-texel
+    (game-authored) walls.
+  - Proofs: the card e2e 52/52 states byte-equal to world-fuse; island_identity 132/132; lanes_identity 15/15; in game
+    on 9013 the pushed headland is land at y 3.199 (sea before), bay and control unchanged.
+  - The integrated review: 12 findings, all fixed with fences (3 card bugs, 2 pre-existing disc leaks in `world-fuse`
+    `[[morph]]` and `world-morphs --disc 4`, Show in game on land, prefabs refuse a shaped coast). Owner walk owed.
+- **C37, EVERY WORLD-TAB JOB ABOUT A SECOND FASTER (2026-12-05)** -> [`C37.md`](C37.md). The same bytes, sooner.
+  - "Yes, the sink": its 4 s snapshot was the sweep's fresh draft (first-open antivirus scans); warm it was 0.67 s. The
+    real cost, in EVERY card's Check and Accept: ~1.2 s importing UnityPy and opening the bundle, only to reach
+    `read_block` and the container index.
+  - S1, a disk cache of the stock world (one ~56 MB pack per bundle identity, written by the first job, keyed on the
+    install, UnityPy and the decoder's source; a hit runs the decoder's own builder). P, the pending step snapshot in
+    one file (from 32 files up; the committed history unchanged). Each lane proven old-vs-new and reviewed; together
+    15 of 15 card Accepts byte-equal over three chains.
+  - Checks: carry 1.81 -> 0.60 s, island 1.86 -> 0.64, terrain 1.65 -> 0.43, coast 1.77 -> 0.55, forest 3.20 -> 1.93,
+    mountain 3.25 -> 1.64, sink 2.65 -> 1.33. A sink Accept 5.45 -> 2.44 s.
+- **C36, ISLAND AND PREFAB CHECKS AND ACCEPTS FASTER (2026-12-04)** -> [`C36.md`](C36.md). The same bytes, sooner.
+  - The triage timed every card's Check and Accept. The two worst waits, a prefab (13 s to check, 24 s to accept) and a
+    big drawn coast, ran the same two pieces: the coast-nav stamp (60% of an island Accept) and the island's verify
+    and sea cut (each block's sea cut three times, against every land triangle).
+  - Both made exact-fast: bucketed ground samples and a per-point memo in the stamp; the sea cut once and an 8u cover
+    index visited in the original order in the island. Each lane proved against the code before it; together, 15 of
+    15 card Accepts byte-equal over three chains (`perf/lanes_identity.py`, which catches a one-token break in either).
+  - Before -> after: a prefab Accept 21.3 -> 10.5 s, its check 10.2 -> 6.0 s; a 900u C 49 / 127 s -> 21 / 31 s; the
+    other cards unchanged. The card's time table refit (`MINT_SECONDS`, Accept factor 2 -> 1.5).
+  - Not done: the sink Accept's 480-cell snapshot (4 s); a click's 600 ms debounce.
 - **C35, A DRAWN ISLAND UP TO 900u (2026-12-04)** -> [`C35.md`](C35.md). The drawn-coast cap 400u -> 900u.
   - The cap was never measured; what grows is the mint's time, quadratic in the area (900u: 1284 s), 93% of it the
     grass triangulation. Now exact and fast: a grid plus numpy columns for the bad triangles, the old ORDER kept for
