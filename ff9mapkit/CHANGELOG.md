@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — A treasure chest checks the bag before it gives
+- **The item is no longer lost.** A `[[chest]]` opened with 99 of its item already held said "Received",
+  latched open and gave nothing. It now does what FF9's own chests do: it opens, and only with room for
+  the whole count gives the item and stays open. Without room it shows the game's "Cannot carry another
+  …" box, closes its lid again and stays unopened, so the player can come back. Gil chests are unchanged
+  (gil stops at 9,999,999 by itself).
+- **A chest holds 1 to 99,** and so does an `[[event]]`'s `give_item` -- a bigger count can never fit, so
+  the build refuses it. An event's *Skip if bag full* now checks for room for its whole gift, not just one.
+
+### Added — Rows standing too close
+- **Check warns when two solid rows jam.** NPCs, props, chests and the player's start each take up room
+  on the floor; two closer than that block each other -- a walk that reaches either one stops, and nothing
+  passes between them. Each row's size is the one its built script gives it: 56 for Vivi, the moogles and
+  most NPCs and props, 96 for the player, 160 for a chest.
+- **The Inspector shows it too.** The row's card says what it stands too close to, the field counts it
+  among its problem rows, and the room map rings both rows of each pair and ties them with a line.
+- **Rows that are never there together are left alone:** two NPCs on opposite gates of one flag (the
+  before/after pair on one spot), beat windows that never meet, the spawn and the arrivals, and a pooled
+  behavior unit that only appears when spawned.
+
 ### Changed — Workspace: each tab decides what sits beside it
 - **The Place, Behavior, Cutscene and Trace tabs get their width back.** Before, the project tree and the
   Inspector took about 540 of a 1280 px window on every tab. These four tabs each show one whole field, so

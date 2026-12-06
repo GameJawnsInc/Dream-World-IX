@@ -944,10 +944,10 @@ def test_lint_dangling_requires_flag(tmp_path):
 
 
 def test_lint_satisfied_flag_is_clean(tmp_path):
-    lints = _lint(tmp_path,
-                  '[[npc]]\nname="g"\npreset="vivi"\npos=[0,-200]\ndialogue="hi"\nrequires_flag=200\n'
+    lints = _lint(tmp_path,                                     # (the NPC stands clear of the spawn: a
+                  '[[npc]]\nname="g"\npreset="vivi"\npos=[400,-200]\ndialogue="hi"\nrequires_flag=200\n'
                   '[[event]]\nname="e"\nzone=[[100,-100],[200,-100],[200,-200],[100,-200]]\n'
-                  'set_flag=[200,1]\nonce=false\n')
+                  'set_flag=[200,1]\nonce=false\n')            # crowded pair is a lint of its own)
     assert lints == []                                          # 200 is set by the event -> no warning
 
 

@@ -44,7 +44,7 @@ def test_form_entities_are_builder_valid(tmp_path):
                        {"id": 4003, "name": "FORMROOM", "area": 11, "text_block": 1073})
     npc = _via_forms(forms.NPC_SPEC,
                      {"name": "Vivi", "preset": "vivi", "dialogue": "hello there",
-                      "pos": [0, -400], "requires_flag": 8050})
+                      "pos": [-400, -400], "requires_flag": 8050})   # clear of the spawn (crowding)
     gateway = _via_forms(forms.GATEWAY_SPEC,
                          {"name": "door", "to": 100, "entrance": 204,
                           "zone": [[-200, -1200], [200, -1200], [200, -1350], [-200, -1350]]})

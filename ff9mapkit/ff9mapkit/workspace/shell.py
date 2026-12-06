@@ -335,7 +335,7 @@ _PROBLEM = Qt.UserRole + 4                          # True on a row that wears t
 _LOGIC_KINDS = ("logic_root", "logic_entry", "logic_node")   # read-only logic-map nodes (not editable)
 # the rows _node_problems judges -- the field's tally and its links walk exactly these
 _PROBLEM_LISTS = ("npc", "prop", "event", "chest", "flag", "choice", "surface")
-_PROBLEM_SINGLES = ("encounter", "cutscene", "music")
+_PROBLEM_SINGLES = ("encounter", "cutscene", "music", "player")
 # a block with no row in the tree, as a link calls it (the link opens the tab that edits it)
 _OTHER_BLOCKS = {"behavior": "the Behavior tab"}
 # a row with no place of its own is WHERE the NPC it hangs on stands (fieldrefs' own words for the tie)
@@ -10394,7 +10394,14 @@ class Workspace(QMainWindow):
                 self._fit_sketch()
                 floor = self._floor_tris(member)
                 frame = self._screen_frame(member, self._room_middle(marks, floor))
-                sk.set_room(marks, floor, picked, note, frame)
+                crowds, reaches = self._crowds(member), {}
+                try:                                    # each solid row's ring at its own collision reach
+                    from .. import crowding
+                    reaches = {s.key: s.reach for s in crowding.standers(
+                        self._safe_doc(member).data, self._scene_positions(member)) if not s.player}
+                except Exception:                       # noqa: BLE001 -- the ring falls back to the player's
+                    reaches = {}
+                sk.set_room(marks, floor, picked, note, frame, crowds=crowds, reaches=reaches)
         except Exception:                               # noqa: BLE001 -- a sketch, never a broken card
             marks = []
         self._sketch_wanted = bool(marks)
@@ -10852,8 +10859,10 @@ class Workspace(QMainWindow):
         UNRESOLVABLE battle scene name (a raw id AND a known BSC_ name both pass -- the build resolves names
         via build.resolve_encounter_scenes); a set_flag into a reserved gEventGlobal bit;
         and a choice/cutscene reference to an NPC/marker that exists in NEITHER the field.toml NOR the
-        sibling scene.toml. The geometric/structural lint (off-walkmesh, seams, dialogue overflow) stays
-        with Check. Never raises. Returns colored ⚠ lines."""
+        sibling scene.toml; and a solid row (or the player's spawn / arrival) standing too close to
+        another -- Check's own rule, :mod:`ff9mapkit.crowding`, which the room map draws too. The rest of
+        the geometric/structural lint (off-walkmesh, seams, dialogue overflow) stays with Check. Never
+        raises. Returns colored ⚠ lines."""
         # a maybe-plural single (the [[cutscene]] dispatch) arrives as a LIST -- bailing here is how a
         # whole dispatch went un-linted and the health badge scored 0.
         if not isinstance(obj, dict) and not (kind == "cutscene" and isinstance(obj, list)):
@@ -10861,6 +10870,8 @@ class Workspace(QMainWindow):
         out = []
         warn = lambda msg: out.append(f'<span style="color:{self.pal["warn"]};">⚠ {_esc(msg)}</span>')  # noqa: E731
         try:
+            for line in self._crowd_lines(kind, obj, member):    # too close to another row (Check's rule)
+                warn(line)
             if kind == "npc":
                 arch = obj.get("archetype") or obj.get("preset")
                 if arch is not None and not isinstance(arch, bool):
@@ -11017,6 +11028,43 @@ class Workspace(QMainWindow):
                             warn(f"{at}actor '{actor}' isn't in this scene's cast")
         except Exception:                              # noqa: BLE001 -- a predicate quirk must never break inspect
             return out
+        return out
+
+    def _crowds(self, member) -> list:
+        """The field's rows standing too close -- :func:`ff9mapkit.crowding.crowded` over the open buffer
+        with the Blender scene's positions laid on it, the same pairs Check reports. ``[]`` on any error:
+        a card or a map never breaks over it."""
+        doc = self._safe_doc(member) if member else None
+        if doc is None:
+            return []
+        try:
+            from .. import crowding
+            return crowding.crowded(doc.data, self._scene_positions(member))
+        except Exception:                              # noqa: BLE001
+            return []
+
+    def _crowd_lines(self, kind, obj, member) -> list:
+        """One line per pair a row is part of -- an NPC, prop or chest, or the player's card (its spawn
+        and its arrivals). The row is matched by IDENTITY: ``obj`` is the buffer's own dict, as the
+        crowding rule holds it."""
+        if kind not in ("npc", "prop", "chest", "player") or not isinstance(obj, dict):
+            return []
+        from .. import crowding
+        mine = [obj]
+        if kind == "player":
+            mine += [r for r in (obj.get("arrival") or []) if isinstance(r, dict)]
+        out = []
+        for c in self._crowds(member):
+            for row in mine:
+                other = c.other(row)
+                if other is None:
+                    continue
+                said = crowding.row_words(c, other)
+                if kind == "player":                   # one card holds several placements: say which
+                    own = c.a if c.a.row is row else c.b
+                    said = f"{own.label[:1].upper()}{own.label[1:]} is {said}"
+                out.append(said)
+                break
         return out
 
     def _count_node_problems(self, member):

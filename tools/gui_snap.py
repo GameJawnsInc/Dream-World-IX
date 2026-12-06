@@ -3793,7 +3793,8 @@ def _snap_facing_row(ctx: _Ctx, win) -> None:
 
 
 INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
-                  "field": "field", "tree": "npc:0", "rename": "npc:0", "turned": "npc:0"}
+                  "field": "field", "tree": "npc:0", "rename": "npc:0", "turned": "npc:0",
+                  "crowded": "npc:3"}
 
 
 def _snap_inspector_doors(ctx: _Ctx) -> None:
@@ -3890,6 +3891,8 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
                   (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
     * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
+    * ``crowded`` a guard standing 78 from Boletta (two NPCs take up 112): the pair ringed and tied on the
+                  map in the warning ink, and the guard's card saying so first
     """
     if state not in INSPECTOR_STATES:
         raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
@@ -3923,6 +3926,8 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
     if state == "turned":                         # the same room through a camera turned 60 degrees
         txt = _turn_camera(txt)
+    if state == "crowded":                        # a guard at Boletta's elbow: npc:3, after Typo + Unplaced
+        body += '\n[[npc]]\nname = "Guard"\npreset = "vivi"\npos = [-160, -400]\nface = 192\n'
     proj.write_text(txt + "\n" + body, encoding="utf-8")
     if state == "rename":
         with _no_modals():
@@ -3956,6 +3961,14 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
         assert said in body_txt and " on screen)" in body_txt, \
             "insp:turned: the card does not say where the row faces on screen -- snap void"
         _grab_strip(ctx, "insp-turned-map", sk, 3)
+    if state == "crowded":
+        pairs = [(c.a.label, c.b.label, round(c.apart), round(c.need)) for c in sk.crowds()]
+        print(f"      too close: {pairs}; rings {[(round(q.x()), round(q.y()), round(r, 1)) for q, r in sk.crowd_rings()]}")
+        assert any({a, b} == {"NPC 'Boletta'", "NPC 'Guard'"} for a, b, _d, _n in pairs), \
+            "insp:crowded: the map holds no Boletta/Guard pair -- snap void"
+        assert "too close to NPC &#x27;Boletta&#x27;" in win.insp_body.text(), \
+            "insp:crowded: the guard's card does not say it stands too close -- snap void"
+        _grab_strip(ctx, "insp-crowded-map", sk, 3)
     else:                                         # a camera that is NOT turned draws no mark and says nothing
         assert sk.screen_mark_rect() is None and not said, \
             f"insp:{state}: a screen mark on a camera that is not turned -- snap void"
@@ -4182,7 +4195,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
                "chest", "flag", "event", "choice", "cutscene",
                "cutscene-dispatch", "surface")
-INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
+                    "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
