@@ -503,6 +503,9 @@ def stage_model(raw, scene_idx: int) -> dict:
         cast_rows.append({"name": name, "x": (p[0] if p else None), "z": (p[1] if p else None),
                           "is_player": name == "player", "placed": p is not None})
     obstacles = [{"name": nm, "x": p[0], "z": p[1]} for nm, p in npcs.items() if nm not in cast]
+    # solid props and chests: a walk must clear them too (build._walk_obstacles); crowding owns which are solid
+    from .. import crowding as _crowding
+    solids = [{"name": lb, "x": int(xz[0]), "z": int(xz[1])} for _k, lb, xz in _crowding.placed_solids(raw)]
 
     def _pt(v):
         if isinstance(v, str):
@@ -538,7 +541,7 @@ def stage_model(raw, scene_idx: int) -> dict:
                 continue
             legs.append({"actor": actor, "step": i, "kind": kk, "points": [pos[actor], p]})
             pos[actor] = p
-    return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "player": player,
+    return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
             "legs": legs, "unresolved": unresolved}
 
 

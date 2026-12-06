@@ -254,3 +254,43 @@ def test_a_resize_mid_drag_does_not_bring_the_hint_back_over_the_chip(app, tmp_p
         d.hide()
         d.instruments.setParent(None)
         d.deleteLater()
+
+
+def test_the_cutscene_stage_marks_solid_props_and_chests_and_the_guide_rings_them(cdoc):
+    raw = cdoc._merged()
+    raw["chest"] = [{"item": "Potion", "pos": [500, 250]}]
+    raw["prop"] = [{"name": "keg", "prop": "barrel", "pos": [700, 250]},
+                   {"name": "rug", "prop": "barrel", "pos": [300, 250], "collision": False}]
+    cdoc._raw = raw
+    cdoc._render()
+    from ff9mapkit.workspace import cutscenescan
+    assert [s["name"] for s in cutscenescan.stage_model(raw, 0)["solids"]] == ["prop 'keg'", "chest #0"]
+    tags = [it.data(0) for it in cdoc.canvas._scene.items()]
+    assert tags.count("solid") == 2, "a hollow marker for each solid one, none for the rug"
+    cdoc._on_step_select(0)
+    (hid,) = cdoc.canvas._guides
+    names = [o[0] for o in cdoc.canvas._guides[hid][1]]
+    assert "chest #0" in names and "prop 'keg'" in names and "prop 'rug'" not in names
+    assert cdoc.canvas._begin_drag(("handle", 0))
+    cdoc.canvas._drag_world(500, 250 + 100)
+    assert [o[0] for o in cdoc.canvas._drag["guide"]["hits"]] == ["chest #0"]
+
+
+def test_the_chip_names_the_tightest_clash_first(app):
+    """Two rows clash at once: the chip names the one the drag sits deepest in (apart / the two reaches, the
+    order crowding.crowded lists pairs in), not whichever the host listed first."""
+    raw = demo_raw()
+    c = behaviordoc.StageCanvas(theme.pick_palette("mist"))
+    try:
+        handles = behaviorscan.stage_handles(raw)
+        hid = ("pos", "watchman")
+        c.set_guides({hid: (56.0, [("NPC 'listed first'", 0, 100, 56.0), ("chest #0", 0, -120, 160.0)])})
+        c.set_edit(True)
+        c.set_model(behaviorscan.stage_model(raw), None, handles=handles)
+        i = next(k for k, r in enumerate(c._move_items) if r["handle"]["id"] == hid)
+        assert c._begin_drag(("handle", i))
+        c._drag_world(0, 0)                              # 100 of 112 from the NPC, 120 of 216 from the chest
+        assert [o[0] for o in c._drag["guide"]["hits"]] == ["chest #0", "NPC 'listed first'"]
+        assert "too close to chest #0 and 1 more" in c._coords.toolTip()
+    finally:
+        c.deleteLater()

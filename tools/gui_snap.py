@@ -3307,7 +3307,10 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
-    elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep
+    elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
+        doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:
+        doc._raw.setdefault("prop", []).append({"name": "keg", "prop": "barrel", "pos": [520, 300]})   # nothing saved)
+        doc._render()
         doc._on_step_select(0)
         _settle(4)
         _hold_clash(doc.canvas, doc.canvas._move_items[0]["handle"]["id"], (250, 420), (250, 470))

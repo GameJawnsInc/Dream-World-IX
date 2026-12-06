@@ -197,16 +197,10 @@ def _label(section, i, row):
     return f"chest #{i}"
 
 
-def standers(raw, scene_pos=None) -> list:
-    """Every solid thing a field places on its floor. ``scene_pos`` is the Workspace's
-    ``{(section, name): spatial}`` overlay of the Blender scene beside the field (``build._merge_scene``
-    already folded it into ``raw`` at build time); it moves an NPC by name and the player's keys, as
-    ``editor.fieldrefs.sketch`` draws them."""
-    if not isinstance(raw, dict):
-        return []
-    scene_pos = scene_pos or {}
-    names, pooled = _flag_names(raw), _pooled(raw)
-    out = []
+def _solid_rows(raw, scene_pos):
+    """``(section, i, row, xz)`` of every ``[[npc]]`` / ``[[prop]]`` / ``[[chest]]`` that takes room on the
+    floor at load -- THE one place that decides which rows are solid (:func:`standers`, :func:`placed_solids`)."""
+    pooled = _pooled(raw)
     for section in SOLID_SECTIONS:
         for i, row in enumerate(raw.get(section, []) or []):
             if not isinstance(row, dict):
@@ -219,11 +213,32 @@ def standers(raw, scene_pos=None) -> list:
             if section == "npc" and row.get("name") and ("npc", row["name"]) in scene_pos:
                 pos = scene_pos[("npc", row["name"])]
             xz = _pt(pos)
-            if xz is None:
-                continue
-            out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
-                               gate=_gate(row, names), window=_window(row) if section == "npc" else None,
-                               row=row))
+            if xz is not None:
+                yield section, i, row, xz
+
+
+def placed_solids(raw, sections=("prop", "chest")) -> list:
+    """``[(key, label, (x, z))]`` of the solid rows of ``sections`` -- where they stand, WITHOUT resolving a
+    model (the Cutscene stage's cheap per-keystroke lane marks the props and chests a walk must clear)."""
+    if not isinstance(raw, dict):
+        return []
+    return [(f"{s}:{i}", _label(s, i, row), xz) for s, i, row, xz in _solid_rows(raw, {}) if s in sections]
+
+
+def standers(raw, scene_pos=None) -> list:
+    """Every solid thing a field places on its floor. ``scene_pos`` is the Workspace's
+    ``{(section, name): spatial}`` overlay of the Blender scene beside the field (``build._merge_scene``
+    already folded it into ``raw`` at build time); it moves an NPC by name and the player's keys, as
+    ``editor.fieldrefs.sketch`` draws them."""
+    if not isinstance(raw, dict):
+        return []
+    scene_pos = scene_pos or {}
+    names = _flag_names(raw)
+    out = []
+    for section, i, row, xz in _solid_rows(raw, scene_pos):
+        out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
+                           gate=_gate(row, names), window=_window(row) if section == "npc" else None,
+                           row=row))
     player = raw.get("player") if isinstance(raw.get("player"), dict) else {}
     scene_player = scene_pos.get(("player", None))
     merged = {**player, **scene_player} if isinstance(scene_player, dict) else player

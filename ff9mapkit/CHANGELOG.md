@@ -15,6 +15,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   away, not 232.
 - **The player's own walk is no longer blocked by the spot the player started on.** In a cutscene where the
   player walks, every walk away from the start was flagged as "passing through the player's spawn".
+- **Solid props and chests block a cutscene walk too.** The walk warnings and the automatic detour knew only
+  the player and the NPCs, so a walk straight through a chest compiled as written and stopped against it in
+  the game. A chest (160) and every solid prop now count, each at its own size; a walk-through prop
+  (`collision = false`) and a held one don't. A prop or chest that only appears after a flag still counts,
+  because the build can't know which flags a scene runs under. The Cutscene tab marks them on its stage, and
+  when a drag comes too close to two rows at once its coordinates line names the closer clash first.
 - **The Behavior and Cutscene tabs show each row's real size while you drag.** Dragging a post, the player's
   start or a walk target shows a ring at that row's own size. When it comes too close to another row, both rings
   turn the warning colour and the coordinates line names the other row; the zoom hint steps aside while that line
