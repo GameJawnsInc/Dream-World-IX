@@ -650,3 +650,187 @@ def test_the_blank_world_offers_the_card_for_its_own_islands_only(app, tmp_path)
     acc = run.argvs[-1]
     assert acc[-3:] == ["--target-disc", "9", "--all-sea-target"] and "--allow-overwrite" not in acc
     assert D.recipe_rows(d) == [{**ROLLED, "coast_edits": [[pt[0], pt[1], 40.0, 4.0]]}] and not scans
+
+
+# ---------------------------------------------------------------- the integrated review of C38 (the card): each fenced
+def _east_push(tool):
+    east = max(CE.ring(ROLLED), key=lambda p: p[0])
+    tool.place(float(east[0]), float(east[1]), 3.2)
+    tool.width.setValue(60.0)
+    tool.move.setValue(12.0)                              # pushed out past x = 128, into block (2, 2)
+    tool._timer.stop()
+    tool._check()
+
+
+def test_an_undone_step_is_not_a_later_step_of_an_open_island_edit(app, tmp_path):
+    """The edit lifts the undone steps too (the redo stack), but only the applied ones go back on top: the card read
+    every lifted step as a later one, refused a stretch on a block only an undone step held, and said "the 1 step after
+    it goes back on top" when none would."""
+    shaped = {**ROLLED, "coast_edits": [[*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.75)), 40.0, 4.0]]}
+    east = {"table": "forest", "center": [160.0, -160.0], "donor": "15,15"}
+    for undone in (True, False):
+        doc, d, run, _fuse = _doc(app, tmp_path / str(undone), [shaped, east], cells=[[(1, 2)], [(2, 2)]])
+        bar = doc._recipe
+        if undone:
+            bar.undo_btn.click()                          # the forest on the redo stack: (2, 2) is free
+        bar.select(0)
+        bar.edit_btn.click()
+        tool = doc._coast
+        assert tool.editing() and tool._isl["lifted"] and len(D.history(d)["edit"]["lifted"]) == 2
+        _east_push(tool)
+        text = tool.verdict_lbl.text()
+        if undone:
+            assert tool._lifted_later() == set() and tool._later_steps() == 0
+            assert text.startswith("Passes the island's gates") and "back on top" not in text, text
+        else:                                             # applied: it goes back on top, and holds its block
+            assert tool._lifted_later() == {(2, 2)} and tool._later_steps() == 1
+            assert "block (2, 2) already holds an edit in a later step of this draft" in text, text
+        tool.close_tool()
+
+
+def test_a_blank_world_never_reads_the_stock_click_made_on_disc_1(app, tmp_path):
+    """On disc 1 a stock coast click held its block; on a blank world the card opened on it again, read that block's
+    stock windows and said "No lawful window near the click in block (3, 8)." over the stock verb box."""
+    from .test_worldcoast import CLIFF
+    doc, d, run, _fuse = _doc(app, tmp_path, [ROLLED])
+    scans = []
+    doc._coast_seams["outline_fn"] = lambda cell: [] if cell == "-" else (scans.append(cell) or [CLIFF])
+    tool = doc.open_coast(sync=True)
+    tool.place(205.0, -521.0, 2.0)                        # a stock coast on disc 1
+    assert scans == ["3,8"] and tool._cell == (3, 8)
+    tool.close_tool()
+    doc._disc = 9                                         # the switch WorldDoc.refresh makes
+    for t in doc._carry_tools():
+        t.world_changed()
+    doc._sync_world_tools()
+    scans.clear()
+    tool = doc.open_coast(sync=True)
+    assert not scans and tool._cell is None and tool.donor() == "-"
+    assert tool.window_lbl.text() == "Click an island's coast." and "block" not in tool.verdict_lbl.text()
+    assert tool.verb_box.isHidden() and tool.depth.isHidden()
+    for tip in (tool.copy_btn.toolTip(), tool.accept_btn.toolTip(), tool.close_btn.toolTip()):
+        assert "world-transplant" not in tip and "coast morph" not in tip, tip
+    doc._disc = 1                                         # back: the stock card as it was
+    for t in doc._carry_tools():
+        t.world_changed()
+    tool = doc.open_coast(sync=True)
+    assert tool.window_lbl.text() == "Click a coast." and not tool.verb_box.isHidden()
+    tool.place(205.0, -521.0, 2.0)
+    assert scans == ["3,8"] and "cliff run in block (3, 8)" in tool.window_lbl.text()
+
+
+def test_undo_of_the_island_the_card_holds_takes_its_pass_words_too(app, tmp_path):
+    """The card let the island go (Undo took its step out) but its line still said "Accept writes island step 2 again
+    with it"."""
+    doc, d, run, _fuse = _doc(app, tmp_path, [FOREST, ROLLED], cells=[[(12, 4)], [(1, 2)]])
+    tool = doc.open_coast(sync=True)
+    tool.place(*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25)), 3.2)
+    tool._timer.stop()
+    tool._check()
+    assert "Accept writes island step 2 again" in tool.verdict_lbl.text()
+    doc._recipe.undo_btn.click()                          # the island's step undone
+    assert not tool.minted() and not tool.accept_btn.isEnabled()
+    text = tool.verdict_lbl.text()
+    assert text == "Island step 2 is no longer in the draft (undone or taken out): click a coast.", text
+
+
+def test_a_retuned_accept_after_a_refused_one_says_it_was_written(app, tmp_path):
+    """The card froze the row its first Accept handed the edit; a refused lifted write, then a retuned one that
+    landed, ended the bar's success note with "Click its coast to try again."."""
+    doc, d, run, _fuse = _doc(app, tmp_path, [ROLLED, FOREST])
+    good, n = _island_answer([]), {"acc": 0}
+
+    def answer(kind, argv):
+        if kind == "accept":
+            n["acc"] += 1
+            if n["acc"] == 1:
+                return {"ok": False, "dry_run": False, "refused": {"gate": "mint", "message": "the lip refused",
+                                                                   "where": []}}
+        return good(kind, argv)
+    run.answer = answer
+    tool = doc.open_coast(sync=True)
+    pt = CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25))
+    tool.place(*pt, 3.2)
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert tool.editing() and "Refused by the mint's gates" in tool.verdict_lbl.text()
+    tool.width.setValue(48.0)
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    assert D.recipe_rows(d)[0]["coast_edits"] == [[pt[0], pt[1], 48.0, 4.0]] and D.history(d)["edit"] is None
+    text = tool.verdict_lbl.text()
+    assert text.startswith("Edited step 1: ") and text.endswith(" Click a coast to shape another stretch."), text
+
+
+def test_a_blank_world_shows_no_stock_handle_or_word_and_a_click_off_the_island_stops_its_check(app, tmp_path):
+    """A blank world showed the stock morph's verb box and Depth, Copy command named world-transplant, and a Check
+    still running when the click left the island ran on."""
+    from ff9mapkit.workspace import worldcoast as WC
+    doc, d, run, _fuse = _doc(app, tmp_path, [ROLLED], disc=9)
+    tool = doc.open_coast(sync=True)
+    assert tool.verb_box.isHidden() and tool.depth.isHidden() and tool.depth_lbl.isHidden()
+    assert tool.width.isHidden() and tool.move.isHidden()
+    assert tool.window_lbl.text() == "Click an island's coast." and tool.verdict_lbl.text() == WC.BLANK_OPEN
+    for tip in (tool.copy_btn.toolTip(), tool.accept_btn.toolTip(), tool.close_btn.toolTip()):
+        assert "world-transplant" not in tip and "coast morph" not in tip, tip
+    tool.place(*CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.6)), 3.2)
+    run.hold = True
+    tool._timer.stop()
+    tool._check()
+    assert tool._job and tool._job[0] == "check"
+    tool.place(700.0, -700.0, 0.0)                        # open sea while it runs
+    assert tool._job is None and run.killed >= 1 and run.pending is None
+    assert tool.verb_box.isHidden() and tool.depth.isHidden() and "world-transplant" not in tool.copy_btn.toolTip()
+
+
+@pytest.mark.parametrize("move,remove", [(-8.0, False), (10.0, False), (10.0, True)], ids=["pull", "push", "remove"])
+def test_show_in_game_after_a_stretch_stands_on_the_island_as_written(app, tmp_path, move, remove):
+    """Show in game went to the stretch's point on the coast as it was: a pull-in, or a pushed headland's Remove, made
+    that point sea. It goes to land on the island as written, at least SHOW_INLAND inside its coast."""
+    pt = CE.snap(CE.ring(ROLLED), *_coast_point(ROLLED, 0.25))
+    rows = [{**ROLLED, "coast_edits": [[pt[0], pt[1], 48.0, move]]} if remove else ROLLED, FOREST]
+    doc, d, run, _fuse = _doc(app, tmp_path, rows)
+    tool = doc.open_coast(sync=True)
+    if remove:
+        tool.place(*CE.placed_points(rows[0])[0], 3.2)
+        tool.remove_btn.click()
+    else:
+        tool.place(*pt, 3.2)
+        tool.width.setValue(48.0)
+        tool.move.setValue(move)
+    old = tool.center
+    tool._timer.stop()
+    tool._check()
+    tool.accept_btn.click()
+    row = D.recipe_rows(d)[0]
+    assert ("coast_edits" not in row) if remove else row["coast_edits"] == [[pt[0], pt[1], 48.0, move]]
+    ring = CE.ring(row)
+    t = tool._show_target()
+    assert CE._inside(ring, *t) and CE.coast_distance(ring, *t) >= 4.0 - 0.01, (t, old)     # (SHOW_INLAND)
+    if move < 0:                                         # (the point it stood on is sea now)
+        assert not CE._inside(ring, *old), old
+    elif remove:                                         # (the stretch's own point, on the shore: no land to stand on)
+        assert CE.coast_distance(ring, *old) < 1.0, old
+    assert math_dist(t, old) < 24.0                       # by the stretch, not the far side of the island
+
+
+def test_the_show_point_falls_back_to_the_island_s_centre():
+    from ff9mapkit.workspace import worldcoast as WC
+    for row in (ROLLED, DRAWN, BIG):
+        ring = CE.ring(row)
+        for frac in (0.0, 0.3, 0.55, 0.8):
+            t = WC.show_point(row, [], _coast_point(row, frac))
+            assert CE._inside(ring, *t) and CE.coast_distance(ring, *t) >= WC.SHOW_INLAND - 0.01, (row, frac, t)
+    assert WC.show_point(ROLLED, [], None) == (96.0, -160.0)
+
+
+def test_a_stock_coast_s_show_point_is_its_window_s_midpoint_as_before(app, tmp_path):
+    from .test_worldcoast import CLIFF
+    doc, d, run, _fuse = _doc(app, tmp_path, [ROLLED])
+    doc._coast_seams["outline_fn"] = lambda cell: [] if cell == "-" else [CLIFF]
+    tool = doc.open_coast(sync=True)
+    tool.place(205.0, -521.0, 2.0)
+    (x0, z0), (x1, z1) = CE.span(tool._window, tool.verb())
+    assert tool._show_point({}) == ((x0 + x1) / 2, (z0 + z1) / 2)
