@@ -95,6 +95,8 @@ _THUMB_QUIET_STARTUP_MS = 3000                     # the CONSTRUCTION hold's gra
                                                    # the workers into the restore (measured: 0.9s -> 1.7s);
                                                    # any open re-arms down to the short grace anyway
 _DEFAULT_CONSOLE_SPLIT = [560, 220]                # [documents, console] px when nothing is persisted
+_CONSOLE_BODY_FLOOR = 120                          # the console body is never shorter than this; at a larger
+#                                                    text size its floor is MEASURED (_console_body_floor)
 _DEFAULT_CENTRAL_SPLIT = [300, 640, 240]           # [tree, documents, inspector] px when nothing is persisted
 
 # The detached PowerShell helper for the one-click "Upgrade & restart" (see Workspace._run_upgrade). It
@@ -1049,6 +1051,7 @@ class Workspace(QMainWindow):
         no palette change. Used by Preferences' live preview and the Ctrl-K toggle."""
         self._density = density if density in prefs.DENSITIES else "comfortable"
         self.setStyleSheet(qss(self.pal, self._density, self._text_scale))
+        self._sync_console_floor()                 # row padding is part of what the console's floor holds
         if getattr(self, "_hero", None) is not None:
             self._hero.set_density(self._density, self._text_scale)   # the band's metrics are PYTHON -- a QSS
                                                                       # re-render alone leaves its old height
@@ -1072,6 +1075,7 @@ class Workspace(QMainWindow):
         """
         self._text_scale = pct if pct in prefs.TEXT_SCALES else 100
         self.setStyleSheet(qss(self.pal, self._density, self._text_scale))
+        self._sync_console_floor()                 # the console's floors are px set from Python
         # The Info Hub / concept cards are HTML in a QTextEdit -- a widget stylesheet OUT-RANKS the sheet
         # above and survives its re-render, so they have to be told. Same owner + lifecycle as set_guided.
         # Imported HERE, not at module scope: `_fq` in __init__ is a LOCAL, and reaching for it from this
@@ -2179,8 +2183,12 @@ class Workspace(QMainWindow):
         _w = space("space_2")                        # the console's inset, on the grid (was a hand-typed 8)
         pv.setContentsMargins(_w, _w, _w, _w)
         pv.setSpacing(6)
-        pv.addWidget(self._panel_header("Problems"))
-        self.banner = QLabel("")
+        self._prob_head = self._panel_header("Problems")
+        pv.addWidget(self._prob_head)
+        # A ClampLabel: a result of three lines in the ONE line of room the console's floor gives it
+        # shows that line whole and ends in an ellipsis. A plain QLabel drew the text from above its
+        # own box -- the top of the first line cut off, the top of the second showing under it.
+        self.banner = widgets.ClampLabel("")
         self.banner.setProperty("role", "banner")   # a per-verdict accent stripe; state set in _show_problems
         self.banner.setVisible(False)
         self.banner.setWordWrap(True)
@@ -2270,7 +2278,7 @@ class Workspace(QMainWindow):
         split.setSizes([360, 720])                  # Output starts wider (build/deploy logs run long); draggable
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
-        split.setMinimumHeight(120)
+        split.setMinimumHeight(_CONSOLE_BODY_FLOOR)  # provisional: _sync_console_floor measures it below
         self.console_split = split
         self.console_body = split
         panel_v.addWidget(split, 1)
@@ -2289,10 +2297,67 @@ class Workspace(QMainWindow):
         # empty placeholders) and the reclaimed height goes to the documents. Any job re-expands it
         # (run_job -> _raise_console); a restored session (below, opt-in) overrides this if it was open.
         self._toggle_console(expand=False)
+        self._sync_console_floor()                   # the body's floor, measured at this text size
 
     # ---- the collapsible console (was a QDockWidget) ----
     def _console_head_h(self):
         return self._console_head.sizeHint().height()
+
+    def _console_floors(self) -> tuple:
+        """``(the Problems list's least height, the console BODY's least height)``: room in the
+        Problems column for its heading, a one-line result and the first line of the first row, at
+        the text size and density in force.
+
+        The body's floor was ``120`` at every size -- "a px constant cannot hear the dial". 120 is
+        what those three need at 100%, and the floor is not a rare state: the documents above hold
+        their own minimum, so in a window of ordinary height the console sits AT its floor. At 150%
+        that showed 32 px of a 46 px result line and 22 px of a list whose first line ends at 38
+        (native, ``gui_snap console:floor``). Measured from the widgets, not scaled from 120: the
+        sheet's paddings do not grow with the type, and every px here is a px of window minimum.
+
+        THE LIST'S OWN FLOOR is what makes the sum come out. A QListWidget's minimum size hint is
+        about 76 px, so at the body's floor the column's layout is short of its items' minimums --
+        and a box layout in that state takes from the biggest first, which ends with the result line
+        and the list sharing the room EVENLY whatever each needs (the result line got 36 of its 37 px
+        at 100% for as long as the floor was 120). An explicit minimum of exactly one line on the
+        list puts the layout back in the case where every item gets what it asked for.
+
+        ...UNLESS THE RESULT WRAPS. A result of two lines asks for more than the floor has, the
+        layout is short again, and it caps the result and the list at the SAME height. So the room
+        the two share is the list's line twice over when that is the larger of the two (it is, from
+        125% up, by a pixel or two): otherwise the cap lands one px under the list's own minimum and
+        the list sticks out of the column by that pixel, its bottom border cut off."""
+        lay = self.problems_page.layout()
+        for w in (self._prob_head, self.banner, self.problems):
+            w.ensurePolished()                       # the sheet's font and box, even before first show
+        m, gap = lay.contentsMargins(), lay.spacing()
+        box = self.banner.contentsMargins()          # a styled QLabel's padding and stripe ARE its margins
+        result = self.banner.fontMetrics().height() + box.top() + box.bottom()
+        rows = 2 * self.problems.frameWidth() + widgets.first_line_bottom(self.problems)
+        need = (m.top() + self._prob_head.sizeHint().height() + gap + max(result, rows) + gap + rows
+                + m.bottom())
+        return rows, max(_CONSOLE_BODY_FLOOR, need)
+
+    def _console_body_floor(self) -> int:
+        return self._console_floors()[1]
+
+    def _sync_console_floor(self):
+        """Put the console's floors back in step with the text: the open body's minimum (and the
+        Problems list's, see ``_console_floors``), and the collapsed strip's pinned height. Called
+        when the console is built and whenever the sheet is re-rendered at another text size or
+        density -- all three are px set from Python, which a re-render of the sheet cannot reach
+        (the strip stayed 32 px tall under a 41 px header at 150%)."""
+        if getattr(self, "console_body", None) is None:
+            return
+        rows, body = self._console_floors()
+        self.problems.setMinimumHeight(rows)
+        self.console_body.setMinimumHeight(body)
+        if not self._console_open:
+            head = self._console_head_h()
+            if self.console_panel.maximumHeight() != head:
+                self.console_panel.setMaximumHeight(head)
+                total = sum(self._vsplit.sizes())
+                self._vsplit.setSizes([max(total - head, 200), head])
 
     def _elapsed_str(self):
         """``m:ss`` of the running job, or ``""`` when nothing runs (the clock is fenced to the busy window)."""

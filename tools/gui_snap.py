@@ -3297,7 +3297,101 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor")
+
+
+def _snap_console_floor(ctx: _Ctx) -> None:
+    """``console:floor`` -- the console squeezed to its MINIMUM height, at the asked text size.
+
+    The floor used to be 120 px at every size, so at 150% it cut the result line in half and left the
+    list less than one line. The floor is what a small window gives the console (the documents above
+    hold their own minimum and take the rest), so it has to be judged squeezed, and at EVERY rung:
+    run it with ``--scale 100``, ``110``, ``125`` and ``150``. Void unless a one-line result is whole
+    and the first line of the first row is whole. Prints what the floor costs: the window's own
+    minimum height, which is the price of raising it."""
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    from ff9mapkit.workspace import widgets as W
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved GLADE"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place")])
+    _settle(8)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([sum(sizes), 0])                      # the documents take all they can
+    _settle(8)
+    lst, banner = win.problems, win.banner
+    it = lst.item(0)
+    opt = QStyleOptionViewItem()
+    lst.initViewItemOption(opt)
+    opt.rect = lst.visualItemRect(it)
+    lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+    tr = lst.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+    tm = lst.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+    n, line, total = W.wrapped_lines(opt.text, opt.font, tr.width() - 2 * tm)
+    first_line_ends = tr.top() + (tr.height() - total) / 2 + line
+    print(f"      text {ctx.scale}%: window minimum height {win.minimumSizeHint().height()} "
+          f"(shown {win.height()}), split {win._vsplit.sizes()}")
+    print(f"      console: head {win._console_head.height()}, body {win.console_body.height()} "
+          f"(its minimum {win.console_body.minimumHeight()})")
+    # a word-wrapped label's sizeHint is a "nice" two-line rectangle; what one line needs at THIS width
+    # is heightForWidth (the headline above is short enough to be one line in any column)
+    banner_needs = banner.heightForWidth(banner.width())
+    print(f"      result line: {banner.height()} px for a line that needs {banner_needs}")
+    print(f"      list: {lst.viewport().height()} px showing; the first row's first line ends at "
+          f"{first_line_ends:.0f} (a line is {line:.0f}, the row has {n})")
+    lay, head, box = win.problems_page.layout(), win._prob_head, banner.contentsMargins()
+    print(f"      parts: margins {lay.contentsMargins().top()}+{lay.contentsMargins().bottom()}, gap "
+          f"{lay.spacing()}, heading {head.height()} (hint {head.sizeHint().height()}), result box "
+          f"{box.top()}+{box.bottom()} around a {banner.fontMetrics().height()} px line, list frame "
+          f"{lst.height() - lst.viewport().height()} (2 x frameWidth {lst.frameWidth()}), the floor "
+          f"says {win._console_body_floor()}, Output's own minimum "
+          f"{win.console_split.widget(1).minimumSizeHint().height()}")
+    _grab(ctx, "console-floor", win.problems_page)
+    _grab(ctx, "console-floor-window", win)
+    ok_banner = banner.height() >= banner_needs
+    ok_row = lst.viewport().height() >= first_line_ends - 0.5
+
+    def parts():
+        m = lay.contentsMargins()
+        return m.top() + head.height() + lay.spacing() + banner.height() + lay.spacing() + lst.height() + m.bottom()
+
+    fits = parts() == win.problems_page.height()
+    # ...and with a result that WRAPS: it asks for more than the floor has, and the list must neither
+    # lose its line to it nor be pushed out of the column
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved the field and every other field of the campaign that had unsaved "
+                            "changes, eleven of them in all, though two could not be written"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)")])
+    _settle(8)
+    one_line = banner.heightForWidth(100_000)
+    print(f"      a result that wraps: {banner.height()} px (one line is {one_line}, all of it "
+          f"{banner.heightForWidth(banner.width())}), list {lst.viewport().height()} px showing, the column's "
+          f"parts {parts()} in {win.problems_page.height()}")
+    _grab(ctx, "console-floor-wrapped", win.problems_page)
+    ok_wrapped = (banner.height() >= one_line and lst.viewport().height() >= first_line_ends - 0.5
+                  and parts() == win.problems_page.height())
+    # THE PICTURE of a cut result, which no offscreen test can judge: a plain QLabel in this state
+    # draws from above its own box, so its ink touches the box's first row (a line with its top cut
+    # off). A whole line keeps clear of both edges.
+    img = banner.grab().toImage()
+    dpr = img.devicePixelRatio()
+    ink = banner.palette().color(banner.foregroundRole()).rgb()
+    rows = [y for y in range(img.height()) if any(img.pixel(x, y) == ink for x in range(img.width()))]
+    inner = banner.contentsRect()
+    top, bottom = round(inner.top() * dpr), round((inner.bottom() + 1) * dpr) - 1
+    print(f"      its ink: rows {min(rows) if rows else '-'}..{max(rows) if rows else '-'} in a box "
+          f"{top}..{bottom}; cut {banner.clamped()}, tooltip {'kept' if banner.toolTip() else 'EMPTY'}")
+    ok_ink = bool(rows) and min(rows) > top and max(rows) < bottom and banner.clamped() and bool(banner.toolTip())
+    _close(win)
+    assert ok_banner, "console:floor: the result line is cut at the console's minimum height -- snap void"
+    assert ok_row, "console:floor: less than one line of the list shows at the console's minimum -- snap void"
+    assert fits, "console:floor: the column's parts do not add up to the column -- snap void"
+    assert ok_wrapped, "console:floor: a result that wraps cuts the list's line or pushes it out -- snap void"
+    assert ok_ink, "console:floor: a result that is cut does not show one WHOLE line -- snap void"
 
 
 def _snap_console_rows(ctx: _Ctx) -> None:
@@ -3420,6 +3514,9 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         raise ValueError(f"unknown console state {state!r} (know: {', '.join(CONSOLE_STATES)})")
     if state == "rows":
         _snap_console_rows(ctx)
+        return
+    if state == "floor":
+        _snap_console_floor(ctx)
         return
     win = _make_win(ctx)
     _seed_console(win)

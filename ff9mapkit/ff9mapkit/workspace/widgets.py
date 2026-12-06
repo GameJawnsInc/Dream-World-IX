@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QTextLayout, QTextOption,
 )
@@ -414,6 +414,106 @@ def wrapped_lines(text: str, font, width: float) -> tuple:
     return n, first, total
 
 
+def clamp_lines(text: str, font, width: float, height: float) -> tuple:
+    """``(the lines to draw, the height of one line, whether anything was cut)`` for ``text``
+    word-wrapped at ``width`` px in ``height`` px of room: every WHOLE line that fits (always at
+    least one), the last ending in an ellipsis when the text goes on. Pure layout -- no painting --
+    so the rule can be tested without a pixel."""
+    if not text:
+        return [], 0.0, False
+    lay = QTextLayout(text.replace("\n", "\u2028"), font)
+    opt = QTextOption()
+    opt.setWrapMode(QTextOption.WrapMode.WordWrap)
+    lay.setTextOption(opt)
+    lay.beginLayout()
+    spans, line_h, y = [], 0.0, 0.0
+    while True:
+        line = lay.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(max(1.0, float(width)))
+        line.setPosition(QPointF(0, y))
+        y += line.height()
+        line_h = line_h or line.height()
+        spans.append((line.textStart(), line.textLength()))
+    lay.endLayout()
+    if not spans:
+        return [], 0.0, False
+    shown = max(1, min(len(spans), int((height + 0.5) // line_h))) if line_h > 0 else len(spans)
+    src = lay.text()
+    lines = [src[a:a + n].rstrip() for a, n in spans[:shown]]
+    cut = shown < len(spans)
+    if cut:                                        # the last line we can show carries the rest, elided
+        # rstrip only: leading spaces are the author's indent (the result line opens with two before
+        # its glyph), and stripping them moved a cut result 7 px left of where a whole one starts
+        rest = src[spans[shown - 1][0]:].replace("\u2028", " ").rstrip()
+        lines[-1] = QFontMetricsF(font).elidedText(rest, Qt.TextElideMode.ElideRight, max(1.0, float(width)))
+    return lines, line_h, cut
+
+
+class ClampLabel(QLabel):
+    """A word-wrapped label that, given LESS height than its text needs, shows the whole lines that
+    fit and ends the last one in an ellipsis. Given all it asks for, it is a QLabel and paints as one.
+
+    A QLabel in that state draws its text from above its own box: the top of the first line is cut
+    off and the top of the next shows under it, so no line can be read (the console's result line,
+    whenever a result wrapped while the console sat at its minimum height -- native render,
+    ``gui_snap console:floor``). Top-aligning it is not the cure: a label with a frame indents its
+    text on the ALIGNED sides, so that moves the text down and costs every result a taller box.
+
+    The whole text stays in ``text()`` and, while it is cut, in the tooltip. Plain text only."""
+
+    def clamped(self) -> bool:
+        """True while the label has less height than its text needs at its width."""
+        return self.wordWrap() and bool(self.text()) and self.height() < self.heightForWidth(self.width())
+
+    def _text_rect(self) -> QRect:
+        """Where QLabel itself lays the text: its contents, less its margin, less the indent a
+        framed label takes on its aligned side (``QLabelPrivate::documentRect``)."""
+        r = self.contentsRect()
+        mg = self.margin()
+        r = r.adjusted(mg, mg, -mg, -mg)
+        indent = self.indent()
+        if indent < 0 and self.frameWidth():
+            indent = self.fontMetrics().horizontalAdvance("x") - mg * 2
+        if indent > 0:
+            r.setLeft(r.left() + indent)
+        return r
+
+    def _sync_tip(self):
+        self.setToolTip(self.text() if self.clamped() else "")
+
+    def setText(self, text):                       # noqa: N802 (Qt override)
+        super().setText(text)
+        self._sync_tip()
+
+    def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        super().resizeEvent(ev)
+        self._sync_tip()
+
+    def paintEvent(self, ev):                      # noqa: N802 (Qt override)
+        if not self.clamped():
+            super().paintEvent(ev)
+            return
+        painter = QPainter(self)
+        self.drawFrame(painter)                    # the sheet's box, exactly as QLabel draws it
+        rect = self._text_rect()
+        lines, line_h, _cut = clamp_lines(self.text(), self.font(), rect.width(), rect.height())
+        if not lines:
+            painter.end()
+            return
+        painter.setFont(self.font())
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.setClipRect(rect)
+        y = rect.top() + max(0.0, (rect.height() - len(lines) * line_h) / 2.0)   # centred, as a label is
+        for s in lines:
+            painter.drawText(QRectF(rect.left(), y, rect.width(), line_h),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                                 | Qt.TextFlag.TextSingleLine), s)
+            y += line_h
+        painter.end()
+
+
 class WrapRowsDelegate(QStyledItemDelegate):
     """Rows that wrap to the list's width, each as tall as its own text, with the row's icon on its
     FIRST line. Install with :func:`wrap_rows`, which also sets the view up for it.
@@ -513,6 +613,33 @@ class WrapRowsDelegate(QStyledItemDelegate):
                 else QIcon.Mode.Selected if state & QStyle.StateFlag.State_Selected else QIcon.Mode.Normal)
         on = QIcon.State.On if state & QStyle.StateFlag.State_Open else QIcon.State.Off
         opt.icon.paint(painter, rect, opt.decorationAlignment, mode, on)   # as Qt's item painter does
+
+
+def first_line_bottom(view: QAbstractItemView) -> int:
+    """How many px of ``view``'s viewport it takes to show the FIRST LINE of its first row, whole:
+    the sheet's padding above the text plus one line of the view's own font. Measured on a ONE-LINE
+    row, which is the larger case: where the icon is taller than a line of text, a one-line row
+    centres its text against the icon and so starts it lower than a wrapped row does.
+
+    For a pane's minimum height. A floor typed in px is right at one text size and cuts the line at
+    every larger one; this is asked of the style and the font, so it follows the text dial and the
+    density with nothing to keep in step."""
+    view.ensurePolished()
+    opt = QStyleOptionViewItem()
+    view.initViewItemOption(opt)
+    opt.features |= QStyleOptionViewItem.ViewItemFeature.HasDisplay
+    opt.text = "Ag"
+    if view.iconSize().isValid():
+        # a row with an icon is laid out 2 px taller than one without (Qt's "prevent icons from
+        # overlapping"), which moves its text down by one: measure the row this list really shows
+        opt.features |= QStyleOptionViewItem.ViewItemFeature.HasDecoration
+        opt.decorationSize = view.iconSize()
+    st = view.style()
+    row = st.sizeFromContents(QStyle.ContentsType.CT_ItemViewItem, opt, QSize(), view)
+    opt.rect = QRect(0, 0, max(row.width(), 200), row.height())      # a one-line row, as it is laid out
+    text = st.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, view)
+    _n, line, _total = wrapped_lines(opt.text, opt.font, 10_000)      # the painter's own line height
+    return math.ceil(text.top() + (text.height() + line) / 2.0)       # the line is centred in its rect
 
 
 def wrap_rows(view: QListView) -> WrapRowsDelegate:

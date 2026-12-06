@@ -291,6 +291,186 @@ def test_a_row_with_no_icon_gets_none(lists):
     assert _ink(lst)[1] == 0
 
 
+# =========================================================================== a pane's floor
+def _first_line_end(lst, i):
+    opt, _rect, tr, w = _row(lst, i)
+    h, n, _widest = _needs(opt.text, opt.font, w)
+    return tr.top() + (tr.height() - h) / 2 + h / n
+
+
+@pytest.mark.parametrize("look", ("comfortable", "compact", "no sheet"))
+@pytest.mark.parametrize("icon", (False, True))
+def test_first_line_bottom_is_where_the_first_line_really_ends(lists, look, icon):
+    """``first_line_bottom`` is what a pane's minimum height is built from, so it is held to rows as
+    the view really lays them out -- with their icon, which makes a row 2 px taller and moves its
+    text down by one (the first cut measured a row with no icon and was a pixel short at three sizes).
+
+    EXACT for a one-line first row, and never short of a wrapped one: where the icon is taller than
+    a line of text (the offscreen stub font; never the app's), a one-line row centres its text
+    against the icon and starts it lower, so that is the case the floor has to hold."""
+    lst = lists(300, [SHORT, LONG], icon=icon, sheet=look != "no sheet",
+                density=look if look != "no sheet" else "comfortable")
+    if not icon:
+        lst.setIconSize(QSize())                  # a list that shows no icons says so
+    got = widgets.first_line_bottom(lst)
+    one, wrapped = _first_line_end(lst, 0), _first_line_end(lst, 1) - lst.visualItemRect(lst.item(1)).top()
+    assert one - 0.01 <= got < one + 1, f"{look}, icon={icon}: said {got}, a one-line row's line ends at {one:.1f}"
+    assert got >= wrapped - 0.01, f"{look}, icon={icon}: said {got}, a wrapped row's first line ends at {wrapped:.1f}"
+
+
+# =========================================================================== a label that is cut
+def _font():
+    return QApplication.font()        # needs the application: every caller takes the `app` fixture
+
+
+def test_clamp_lines_shows_whole_lines_and_says_when_it_stops(app):
+    font = _font()
+    _n, line, total = widgets.wrapped_lines(LONG, font, 180)
+    n = round(total / line)
+    assert n >= 4, "the sample does not wrap enough for this test to mean anything"
+    every, _lh, cut = widgets.clamp_lines(LONG, font, 180, total)
+    assert not cut and len(every) == n and "…" not in "".join(every)
+    assert " ".join(every).split() == LONG.split(), "the lines are not the text"
+    two, _lh, cut = widgets.clamp_lines(LONG, font, 180, 2 * line)
+    assert cut and len(two) == 2 and two[0] == every[0] and two[1].endswith("…"), two
+    one, _lh, cut = widgets.clamp_lines(LONG, font, 180, line)
+    assert cut and len(one) == 1 and one[0].endswith("…") and one[0][:6] == every[0][:6]
+
+
+def test_clamp_lines_always_shows_one_line_and_never_half_of_another(app):
+    font = _font()
+    _n, line, _total = widgets.wrapped_lines(LONG, font, 180)
+    assert len(widgets.clamp_lines(LONG, font, 180, 2)[0]) == 1, "no room at all still shows a line"
+    assert len(widgets.clamp_lines(LONG, font, 180, 1.9 * line)[0]) == 1, "0.9 of a line was counted as a line"
+    assert widgets.clamp_lines("", font, 180, 100) == ([], 0.0, False)
+    assert widgets.clamp_lines(None, font, 180, 100) == ([], 0.0, False)
+
+
+def test_a_cut_line_keeps_its_leading_spaces(app):
+    """The result line opens with two spaces before its glyph. Stripped, a cut result started 7 px
+    left of where a whole one does (seen in the render)."""
+    font = _font()
+    _n, line, _total = widgets.wrapped_lines("  " + LONG, font, 180)
+    assert widgets.clamp_lines("  " + LONG, font, 180, line)[0][0].startswith("  t")
+
+
+def _label(app, text, width, height, *, sheet=True):
+    lab = widgets.ClampLabel(text)
+    lab.setProperty("role", "banner")
+    lab.setProperty("state", "warn")
+    if sheet:
+        lab.setStyleSheet(style.qss(pick_palette("dark")))
+    lab.setWordWrap(True)
+    lab.resize(width, height)
+    lab.show()
+    _pump(app)
+    return lab
+
+
+def _text_rows(lab):
+    """Rows of the grab that hold the label's text ink (its foreground colour)."""
+    img = lab.grab().toImage()
+    want = lab.palette().color(lab.foregroundRole()).rgb()
+    return [y for y in range(img.height()) if any(img.pixel(x, y) == want for x in range(img.width()))]
+
+
+def test_a_label_with_room_is_a_plain_label(app):
+    lab = _label(app, LONG, 300, 10)
+    try:
+        lab.resize(300, lab.heightForWidth(300))
+        _pump(app)
+        assert not lab.clamped() and lab.toolTip() == ""
+    finally:
+        lab.close()
+        lab.deleteLater()
+
+
+def test_a_label_cut_short_shows_a_whole_line_and_keeps_the_rest_in_its_tooltip(app):
+    """What a QLabel does here is draw from above its own box: the first line's top is cut off and
+    the next line's top shows under it. A cut label must look like a ONE-LINE label instead."""
+    one = _label(app, "the Blender", 300, 10)
+    try:
+        h = one.heightForWidth(300)                     # the box of a one-line result
+        one.resize(300, h)
+        cut = _label(app, LONG, 300, h)                 # ...and a five-line result given the same box
+        try:
+            _pump(app)
+            assert cut.clamped() and cut.toolTip() == LONG and cut.text() == LONG
+            a, b = _text_rows(one), _text_rows(cut)
+            assert a and b, "no text was painted"
+            box = cut.contentsRect()
+            assert min(b) >= box.top() and max(b) <= box.bottom(), \
+                f"the cut text runs outside its box: rows {min(b)}..{max(b)} in {box.top()}..{box.bottom()}"
+            assert abs(min(a) - min(b)) <= 2 and abs(max(a) - max(b)) <= 2, \
+                f"a cut result does not sit where a one-line result does: {min(a)}..{max(a)} vs {min(b)}..{max(b)}"
+        finally:
+            cut.close()
+            cut.deleteLater()
+    finally:
+        one.close()
+        one.deleteLater()
+
+
+def test_a_cut_label_is_painted_by_the_clamp_and_a_whole_one_by_qt(app, monkeypatch):
+    """The wiring. The pixel test above cannot tell a cut ClampLabel from a QLabel in the same box
+    under the offscreen stub font (proved by making one paint as the other: it still passed); the
+    picture is judged natively, by ``gui_snap console:floor``. What CAN be held here is which code
+    paints: the clamp's own lines when the label is cut, and Qt, untouched, when it is not."""
+    calls = []
+    real = widgets.clamp_lines
+    monkeypatch.setattr(widgets, "clamp_lines", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
+    lab = _label(app, LONG, 300, 10)
+    try:
+        lab.resize(300, lab.heightForWidth(10_000))     # one line of room for a five-line text
+        _pump(app)
+        calls.clear()
+        lab.grab()
+        assert calls == [LONG], "a cut label was not painted from the clamp's lines"
+        lab.resize(300, lab.heightForWidth(300))        # all the room it asks for
+        _pump(app)
+        calls.clear()
+        lab.grab()
+        assert calls == [], "a label with room for its text was not left to Qt"
+    finally:
+        lab.close()
+        lab.deleteLater()
+
+
+def test_the_tooltip_goes_when_the_label_gets_its_room_back(app):
+    lab = _label(app, LONG, 300, 10)
+    try:
+        lab.resize(300, lab.heightForWidth(10_000))     # one line of room
+        _pump(app)
+        assert lab.clamped() and lab.toolTip() == LONG
+        lab.resize(300, lab.heightForWidth(300))
+        _pump(app)
+        assert not lab.clamped() and lab.toolTip() == ""
+        lab.setText("ok")
+        assert lab.toolTip() == ""
+    finally:
+        lab.close()
+        lab.deleteLater()
+
+
+# =========================================================================== the source itself
+def test_no_workspace_source_holds_a_literal_line_separator():
+    """U+2028 / U+2029 inside a string literal is legal Python and breaks every LINE-BASED reader of
+    the file: ``str.splitlines`` splits there, so a grep, a patch anchor and a test that reads source
+    lines all see a line cut in two. Two of them reached widgets.py through an edit that meant to
+    write the escape (and a mutation run then printed nothing at all). Written here by code point,
+    so this file cannot fail its own check."""
+    from pathlib import Path
+
+    import ff9mapkit.workspace as pkg
+    bad = {}
+    for f in sorted(Path(pkg.__file__).parent.glob("*.py")):
+        text = f.read_text(encoding="utf-8")
+        n = sum(text.count(chr(c)) for c in (0x2028, 0x2029))
+        if n:
+            bad[f.name] = n
+    assert not bad, f"literal line/paragraph separators in source: {bad} -- write the escape instead"
+
+
 # =========================================================================== the call sites
 def test_the_cutscene_tabs_staging_list_wraps_through_the_same_helper(app):
     """It was the first list to wrap, with a delegate of its own. One mechanism now."""
