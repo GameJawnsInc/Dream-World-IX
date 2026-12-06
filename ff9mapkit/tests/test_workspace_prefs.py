@@ -408,6 +408,12 @@ def test_the_restore_path_spends_the_repair(app, monkeypatch):
     monkeypatch.setattr(shell, "QSplitter", SpySplitter)
     monkeypatch.setattr(shell.prefs, "layout", lambda: {"central_split": [76, 1138, 64]})
     w = _win(app)                                        # __init__ runs _restore_layout
+    # `central_split` is the CLASSIC tabs' record and the app opens on Home, which declares no side panes
+    # (direction C), so the record is first spent when a classic tab shows. Clear what construction
+    # asked for (it always seeds the default) so the assertion is about the restored record alone.
+    assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
+    seen.clear()
+    w.tabs.setCurrentWidget(w.doc_scroll)
     assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
     assert list(shell._DEFAULT_CENTRAL_SPLIT) in seen, "restore never asked for the healed layout"
     w.close()
@@ -430,6 +436,8 @@ def test_a_restored_collapse_starts_off_the_keyboard_with_its_handles_live(app, 
     """
     monkeypatch.setattr(shell.prefs, "layout", lambda: {"central_split": [0, 1918, 0]})
     w = _win(app)                                        # __init__ runs _restore_layout
+    w.tabs.setCurrentWidget(w.doc_scroll)                # the CLASSIC record's tab, still before show (Home
+    #                                                      declares its panes shut, which would make this vacuous)
     w.show()
     app.processEvents()
     sp = w._central_split
