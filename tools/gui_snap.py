@@ -3513,6 +3513,78 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         ctx.guided = guided
 
 
+INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
+                  "field": "field", "tree": "npc:0"}
+
+
+def snap_inspector(ctx: _Ctx, state: str) -> None:
+    """The INSPECTOR's card and the project TREE beside it -- the two side panes of the field editor.
+
+    One field with every kind of tie in it (a flag an NPC waits on, a prop it holds, a choice it
+    opens, an event and a choice option that set the flag, a chest that keeps its opened state in a
+    second flag) plus one row with a problem and one unplaced row. Each state selects a row and grabs
+    the PANE, not the window -- a 16px glyph or a 3px map mark judged inside an 850px screenshot is
+    the downscaled-review mistake:
+
+    * ``npc``     a placed row: the room map with it picked, then what it is, then its ties as links
+    * ``problem`` a row with a problem: the problem is the FIRST thing its card says
+    * ``list``    a list: every placed row of the kind picked on the map, the problem rows named
+    * ``flag``    a row with no place: no map, and everything that sets or reads it
+    * ``held``    a row with no place of its OWN: the map picks its holder and the card says so
+    * ``field``   the whole room, nothing picked, and the field's problem rows as links
+    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section
+    """
+    if state not in INSPECTOR_STATES:
+        raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
+    body = (
+        '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
+        '[[npc]]\nname = "Typo"\npreset = "vivvi"\npos = [800, -1200]\nface = 64\n\n'
+        '[[npc]]\nname = "Unplaced"\npreset = "vivi"\n\n'
+        '[[prop]]\nname = "Staff"\nprop = "barrel"\nattach_to = "Boletta"\n\n'
+        '[[prop]]\nprop = "barrel"\npos = [-900, -1300]\n\n'
+        '[[event]]\nname = "Lever"\nmessage = "Click."\nset_flag = ["gate_open", 1]\n'
+        'zone = [[500, -100], [900, -100], [900, -500], [500, -500]]\n\n'
+        '[[gateway]]\nname = "Exit"\nto = 100\nentrance = 0\nrequires_flag = "gate_open"\n'
+        'zone = [[-300, -1650], [300, -1650], [300, -1931], [-300, -1931]]\n\n'
+        '[[chest]]\npos = [-1000, 0]\nitem = ["Potion", 1]\nflag = "spare"\n\n'
+        '[[marker]]\nname = "stage"\npos = [200, -900]\n\n'
+        '[[choice]]\nnpc = "Boletta"\nprompt = "Shall I open the gate?"\n'
+        '[[choice.options]]\ntext = "Yes"\nset_flag = ["gate_open", 1]\n'
+        '[[choice.options]]\ntext = "No"\n')
+    src = REPO / "ff9mapkit" / "examples" / "boletta"
+    assert src.is_dir(), "cannot find the boletta example -- snap void"
+    dst = _SCRATCH / f"insp_{state}"
+    if dst.exists():
+        shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)                     # NEVER the bundled example
+    proj = dst / "boletta.field.toml"
+    txt = proj.read_text(encoding="utf-8")
+    assert 'name = "Boletta"\n' in txt, "boletta's npc is no longer called Boletta -- snap void"
+    txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
+    proj.write_text(txt + "\n" + body, encoding="utf-8")
+    win = _make_win(ctx)
+    assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
+    key = INSPECTOR_ROWS[state]
+    win._goto_tree_section("GLADE", key.split(":")[0])
+    if ":" in key or key == "field":
+        win._select_object("GLADE", key)
+    _settle(8)
+    assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
+    sk = win.insp_sketch
+    print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
+          f"{len(sk.marks())} placed, picked {sorted(sk.selected()) or 'nothing'}")
+    if state == "flag":
+        assert not sk.isVisible(), "insp:flag: a room map over a row that has no place -- snap void"
+    else:
+        assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
+    if state == "held":
+        assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
+    _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
+    if state == "npc":
+        _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
+    _close(win)
+
+
 # The tab -> Workspace-attribute map, module-level so docsite/shots.py (the Manual's screenshot
 # job) can open the same surfaces without re-owning the mapping.
 TAB_ATTRS = {"build": "build_deploy", "import": "import_field",
@@ -3730,6 +3802,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
                "cutscene",
                "cutscene-dispatch", "surface")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
@@ -3754,7 +3827,8 @@ def all_surfaces() -> list[str]:
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
             + [f"floorplan:{s}" for s in FLOORPLAN_STATES]
-            + [f"form:{s}" for s in FORM_STATES])
+            + [f"form:{s}" for s in FORM_STATES]
+            + [f"insp:{s}" for s in INSPECTOR_STATES])
 
 
 def main() -> None:
@@ -3824,6 +3898,8 @@ def main() -> None:
                 snap_floorplan(ctx, rest)
             elif kind == "form":
                 snap_form(ctx, rest)
+            elif kind == "insp":
+                snap_inspector(ctx, rest)
             else:
                 print(f"  unknown surface {s!r} (try --list)")
         except Exception as e:                                        # noqa: BLE001 -- one bad surface

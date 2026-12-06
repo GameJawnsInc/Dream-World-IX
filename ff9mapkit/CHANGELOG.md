@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Workspace: the project tree and the Inspector say more about each row
+- **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read
+  as a column of unticked checkboxes. NPCs, props, gateways, events, chests, flags, markers, choices and
+  the rest now each have their own, and the breadcrumb above the form wears the same one.
+- **An empty list is dimmed.** A list with nothing in it ("Surfaces (0)") is drawn dim, the way a section
+  that is not set yet already was, and hovering a dim row says what dim means.
+- **A row's problems come first.** The Inspector lists what is wrong with the selected row before
+  anything else. A field, and each list, names the rows that have a problem as links — it used to say
+  "2 object(s) with issues — select one to see" without saying which two.
+- **Rows link to the rows they are tied to.** An NPC's card links to the choice it opens, the prop it
+  holds and the cutscene it is cast in; a story flag's card lists everything that sets or reads it; a
+  gateway into another field of the campaign says where the player lands there. Each is a link that
+  selects that row.
+- **A small map of the room.** Above the card is a top-down drawing of the field: its floor, its
+  gateways and event zones, and everything placed in it, with the selected row picked out and a tick
+  showing which way it faces. North is up. Hovering a mark names it and clicking one selects its row.
+  The map is for finding your way; the Place tab is still where things are moved.
+
 ### Changed — Workspace: the field editor's forms are easier to read and to save
 - **A form is titled with its row's name.** The title was the row's internal key ("npc:0"). It is now the
   name the tree shows ("Sage"), with the kind of thing beside the field's name above it. A chest is named
