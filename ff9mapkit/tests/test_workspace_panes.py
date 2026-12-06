@@ -425,3 +425,88 @@ def test_the_behavior_ladder_spends_the_flow_and_the_unit_bar_spills(app):
     lv.deleteLater()
     doc.deleteLater()
 
+
+
+# ------------------------------------------------------------------------------ vertical space (owner, same arc)
+# "Not a fan of how much room is wasted vertically": the status line had its own 43 px band for one sentence
+# and a button or two, each field-rendering tab opened with a display title repeating its own tab label plus
+# a tagline, and Trace/Place ended in a status row. Each moved into room that was already there.
+
+def test_the_status_line_rides_the_breadcrumb_row(opened, app):
+    """★ THE CALL-SITE LAW for the move: the status line is a child of the crumb row, between the trail
+    and Deploy -- never a band of its own in the central column -- and its sentence is an ElideLabel, so
+    it yields to the row instead of flooring the window."""
+    w = opened
+    row = w.crumb.parentWidget()
+    assert w._spine_row.parentWidget() is row and w.deploy_btn.parentWidget() is row
+    lay = row.layout()
+    assert lay.indexOf(w.crumb) < lay.indexOf(w._spine_row) < lay.indexOf(w.deploy_btn)
+    central = w.centralWidget().layout()
+    assert all(central.itemAt(i).widget() is not w._spine_row for i in range(central.count()))
+    assert isinstance(w._spine_text, widgets.ElideLabel)
+    w._refresh_spine()                                   # a field just opened: the line speaks
+    _pump(app)
+    assert w._spine_row.isVisibleTo(w) and w._spine_text.fullText(), "this fence needs the line speaking"
+    assert lay.stretch(lay.indexOf(w._spine_row)) > 0 and lay.stretch(lay.indexOf(w.crumb)) == 0, (
+        "speaking, the line takes the row's slack (else its sentence starts half way along)")
+
+
+def test_the_field_canvases_carry_no_display_title(win):
+    """Trace and Place open straight onto their work: no NameLabel crown repeating the tab's own label.
+    What each is for is said once -- the tab's tooltip and the page's accessible description."""
+    for doc in (win.trace_doc, win.place_doc):
+        assert not doc.findChildren(widgets.NameLabel), f"{type(doc).__name__} still wears a display title"
+        i = win.tabs.indexOf(doc)
+        assert doc.TAGLINE and win.tabs.tabToolTip(i) == doc.TAGLINE
+        assert doc.accessibleDescription() == doc.TAGLINE
+
+
+def test_place_says_its_status_on_the_canvas(win, app):
+    """Place's status line is the canvas's note: pinned over the art's top-left (the bottom is where the
+    floor, doors and contacts are), click-through, hidden when there is nothing to say, and inked by its
+    state from the theme's fenced *_text tokens."""
+    d = win.place_doc
+    assert d.status is d.canvas.note and d.status.parentWidget() is d.canvas.viewport()
+    from PySide6.QtCore import Qt as _Qt
+    assert d.status.testAttribute(_Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    d.canvas.set_note("", "")
+    assert d.status.isHidden()
+    d.canvas.set_note("a wall here", "warn")
+    assert not d.status.isHidden() and d.status.text() == "a wall here"
+    assert d.canvas._ink["warn_text"].lower() in d.status.styleSheet().lower()
+    root = d.layout()
+    assert all(root.itemAt(i).widget() is not d.status for i in range(root.count())), "a row of its own again"
+
+
+def test_trace_says_its_status_beside_generate(win):
+    """Trace's status line rides its Generate row (the row's own empty width), not a row of its own
+    under it -- a SpillRow, so it drops UNDER the controls when its sentence will not fit on one line
+    beside them (beside, wrapped three lines deep, it cost more height than the row it replaced)."""
+    d = win.trace_doc
+    assert isinstance(d.out_row, widgets.SpillRow) and isinstance(d.status, widgets.LineNote)
+    assert d.status.parentWidget() is d.out_row and d.out_row.isAncestorOf(d.gen_btn)
+    root = d.layout()
+    assert all(root.itemAt(i).widget() is not d.status for i in range(root.count())), "a row of its own again"
+
+
+def test_a_line_note_spills_rather_than_wrapping_beside_its_row(app):
+    """LineNote's width hint is its one-line length, so a SpillRow puts it beside its row only when the
+    whole sentence fits there. Relations from the widgets' own hints, so the offscreen fonts cannot lie."""
+    from PySide6.QtWidgets import QPushButton
+    lead = QWidget()
+    from PySide6.QtWidgets import QHBoxLayout as _H
+    _H(lead).addWidget(QPushButton("Generate field project…"))
+    note = widgets.LineNote("short")
+    row = widgets.SpillRow(lead, note, margins=(0, 0, 0, 0))
+    plain = QLabel("a sentence long enough to wrap " * 4)
+    plain.setWordWrap(True)
+    note.setText(plain.text())
+    full = note.fontMetrics().horizontalAdvance(plain.text())
+    assert note.sizeHint().width() >= full > plain.sizeHint().width(), "the hint is not the one-line length"
+    note.setText("short")
+    row.resize(row.sizeHint().width() + 5, 60)
+    row._fit()
+    assert not row.spilled(), "a note that fits must sit beside its row"
+    note.setText(plain.text())
+    row._fit()
+    assert row.spilled(), "a note that cannot fit on one line beside the row must drop under it"

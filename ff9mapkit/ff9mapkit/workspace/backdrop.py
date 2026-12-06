@@ -148,6 +148,18 @@ class BackdropCanvas(QGraphicsView):
         self._coords.setObjectName("backdropHint")
         self._coords.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._coords.hide()
+        # THE NOTE: the host doc's status line, pinned over the canvas's top-left instead of a row of
+        # its own under it (the owner: the bottom note took height the canvas needed). Top-left, because
+        # the bottom is where the near floor edge, doors and contacts live -- the hint pill yields that
+        # corner after one click for the same reason. Click-through, wraps to a measure, and it sits on
+        # an OPAQUE plate in an ink the theme fences at 4.5:1 on its surface (the P20 text rule): a
+        # warning here is read over arbitrary art, so no glyph may touch the art.
+        self.note = QLabel("", self.viewport())
+        self.note.setObjectName("backdropNote")
+        self.note.setWordWrap(True)
+        self.note.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.note.hide()
+        self._note_state = ""
         self._style_hint()
         self._sync_hint()
 
@@ -228,6 +240,14 @@ class BackdropCanvas(QGraphicsView):
             lab.setFont(self._font(8))
             lab.setStyleSheet(sheet)
         self._coords.setStyleSheet(sheet.replace(self.pal["muted"], self.pal["text"], 1))
+        ink = {"warn": "warn_text", "error": "error_text"}.get(self._note_state, "muted")
+        self.note.setFont(self._font(9))
+        self.note.setStyleSheet(
+            "QLabel#backdropNote {"
+            f"color: {self._ink.get(ink, self.pal['muted'])};"
+            f"background: {self.pal['surface']};"           # opaque: the art never touches a glyph
+            f"border: 1px solid {self.pal['border']};"
+            "border-radius: 9px; padding: 3px 10px; }")
         self._place_hint()
 
     def _child(self, item, parent):
@@ -376,7 +396,33 @@ class BackdropCanvas(QGraphicsView):
             self._set_label_pos(lab, *pick)
             placed.append(rect(pick))
 
+    def set_note(self, text, state=""):
+        """Show the host doc's status line on the canvas (empty hides it). ``state`` is the
+        widgets.set_state tier ("", "warn", "error") and picks the ink."""
+        self._note_state = state or ""
+        self.note.setText(text or "")
+        self.note.setVisible(bool(text))
+        self._style_hint()
+
+    def _place_note(self):
+        """The note's measure: a readable column, never wider than the view leaves -- its height then
+        follows from the wrap, read off the label itself."""
+        vp = self.viewport()
+        self.note.ensurePolished()
+        room = max(80, vp.width() - 20)
+        want = self.note.fontMetrics().averageCharWidth() * 72 + 26   # a readable measure: ~72 chars
+        # The ONE-LINE width, measured by Qt itself (font, QSS padding and border included): a
+        # word-wrapped QLabel's sizeHint guesses a narrow column, and hand arithmetic over the
+        # metrics wrapped one-liners in two (snap-caught). So ask with the wrap off, then restore it.
+        self.note.setWordWrap(False)
+        natural = self.note.sizeHint().width() + 2
+        self.note.setWordWrap(True)
+        w = min(room, want, natural)
+        self.note.resize(w, self.note.heightForWidth(w))
+        self.note.move(10, 8)
+
     def _place_hint(self):
+        self._place_note()
         self._hint.adjustSize()                    # measure AFTER polish -- construction adjustSize lies
         vp = self.viewport()
         self._hint.move(vp.width() - self._hint.width() - 10,

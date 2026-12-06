@@ -592,9 +592,15 @@ class PlaceDoc(QWidget):
                    "number, the number the source field's gateway sends. Drawn as a diamond.",
     }
 
+    # What the tab is for, said ONCE -- as the tab's tooltip and this page's accessible description,
+    # not as a display title over the work: the tab strip already names it "Place", and the crown
+    # (title + this line + a rule) cost the canvas ~80px (the owner: the work area was a "tiny section").
+    TAGLINE = "Click the room's own art to place content — every click raycasts the real walkmesh."
+
     def __init__(self, pal, *, on_edit, on_open=None, scale=100, flag_fn=None):
         super().__init__()
         self.pal = pal
+        self.setAccessibleDescription(self.TAGLINE)
         self.on_edit = on_edit
         self.on_open = on_open
         self.flag_fn = flag_fn                  # (member, data, kind) -> a once-flag to store | None
@@ -618,10 +624,6 @@ class PlaceDoc(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 10)
         root.setSpacing(8)
-        crown, _ = widgets.nameplate(
-            "", "Place",
-            "Click the room's own art to place content — every click raycasts the real walkmesh.")
-        root.addWidget(crown)
 
         # The control row is a SpillRow (the Cutscene scene bar's cure, finding P17): one
         # non-wrapping row floored the whole window at its SUM (1391px at 150% with a fork open,
@@ -757,10 +759,10 @@ class PlaceDoc(QWidget):
         self.refused_msg.setVisible(False)
         root.addWidget(self.refused_msg, 1)
 
-        self.status = QLabel("")
+        # the status line is the CANVAS's note (pinned over its top-left), not a row under it: the row
+        # cost the canvas its height. Same QLabel contract -- text() reads what it says.
+        self.status = self.canvas.note
         self.status.setProperty("role", "muted")
-        self.status.setWordWrap(True)
-        root.addWidget(self.status)
         self.show_none()
 
     # ---------------------------------------------------------------- the shell feed
@@ -1687,13 +1689,13 @@ class PlaceDoc(QWidget):
                 note += " · drag one to move it, right-click it to delete it"
             if self._verbatim:
                 note += " · verbatim fork: new content seats below the donor's party band"
-        self.status.setText(note)
         widgets.set_state(self.status, state)
         refused = self._blocked is not None
+        self.canvas.set_note(note, state)              # refused: the canvas (and so its note) hides,
+        #                                                the refusal below says it once
         self.refused_msg.setText(note if refused else "")
         self.refused_msg.setVisible(refused)
         self.canvas.setVisible(not refused)
-        self.status.setVisible(not refused)
 
     # ---------------------------------------------------------------- shell plumbing
     def crumb_label(self):

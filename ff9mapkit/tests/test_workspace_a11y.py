@@ -631,6 +631,15 @@ def test_a_collapsed_pane_leaves_the_tab_chain(win, app, pane):
         win.tree.addTopLevelItem(seeded)
         _settle(app)
     stuck, lost, measured = [], [], 0
+    records = dict(win._pane_records)        # the drags below are recorded; put the user's back after
+
+    def drag(width):                         # a REAL drag (moveSplitter emits splitterMoved, as a mouse
+        if pane == 0:                        # does): a setSizes is the app's arithmetic, and the resize
+            sp.moveSplitter(width, 1)        # re-fit rightly puts a declared-shut pane back shut
+        else:
+            sp.moveSplitter(sp.width() - width, 2)
+        _settle(app)
+
     try:
         for i in range(win.tabs.count()):
             win.tabs.setCurrentIndex(i)
@@ -640,23 +649,19 @@ def test_a_collapsed_pane_leaves_the_tab_chain(win, app, pane):
             # re-open half has nothing to find there (the shut half still holds)
             expect_stop = not (pane == 0 and win._switcher_col.isVisibleTo(win) and win.switcher.count() == 0)
             before = sp.sizes()
-            opened = list(before)
-            if opened[pane] == 0:            # declared shut on this tab: drag it open first
-                opened[pane], opened[1] = 220, opened[1] - 220
-            sp.setSizes(opened)
-            _settle(app)
+            if before[pane] == 0:            # declared shut on this tab: drag it open first
+                drag(220)
+            assert sp.sizes()[pane] > 0, "the pane did not open -- this fence is measuring nothing"
             if expect_stop and not any(box.isAncestorOf(w) for w in _tab_chain(win)):
                 lost.append(name)
-            shut = list(sp.sizes())
-            shut[1], shut[pane] = shut[1] + shut[pane], 0
-            sp.setSizes(shut)
-            _settle(app)
+            drag(0)                          # and drag it shut
             assert sp.sizes()[pane] == 0, "the pane did not collapse -- this fence is measuring nothing"
             measured += 1
             for w in _tab_chain(win):
                 if box.isAncestorOf(w) or w.width() <= 0 or w.height() <= 0:
                     tag = f"{type(w).__name__}#{w.objectName() or '-'} {w.accessibleName() or ''}".strip()
                     stuck.append(f"{tag} @ {w.width()}x{w.height()} in tab {name!r}")
+            win._pane_records = dict(records)    # this tab's drags were the fence's, not a choice
             sp.setSizes(before)
             _settle(app)
         assert measured == win.tabs.count(), f"only {measured} tabs were measured -- the fence went vacuous"
@@ -668,6 +673,7 @@ def test_a_collapsed_pane_leaves_the_tab_chain(win, app, pane):
             f"pane {pane} was dragged open but Tab never reaches it on these tabs: {lost}"
         )
     finally:
+        win._pane_records = dict(records)
         if seeded is not None:
             win.tree.takeTopLevelItem(win.tree.indexOfTopLevelItem(seeded))
         win.tabs.setCurrentIndex(tab)        # leave the shared fixture exactly as it was found
