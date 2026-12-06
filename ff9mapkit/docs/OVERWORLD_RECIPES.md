@@ -128,9 +128,14 @@ reads them from a file. Everything else is the ordinary island: the same cliff w
 sketch is refused, with the reason, when its coast crosses itself, when a neck is too thin to hold ground, or when it
 is too straight or too crumpled to read as a stock coastline. `--radius` and `--lobes` do not apply to a sketch.
 
+A drawn island can be up to 900u across. Big ones take a while to mint: a check takes about 7 seconds at 400u, 10 at
+600u and 20 at 900u, and an Accept about one and a half times that. Keep the coast off block (3, 9): the engine loads the
+Water Shrine's block in an order of its own, so the mint refuses it, on a blank world too.
+
 In the Workspace, the World tab's **Edit the map → Add an island** card has the same choice: set its shape to
 **Draw the coast** and click the corners on the map. From the third click the ghost is the coast the island will
-have; drag it to move the whole sketch, and **Undo corner** takes the last click back.
+have; drag it to move the whole sketch, and **Undo corner** takes the last click back. The card says how long its
+check and its Accept will take for the coast you drew.
 
 A rolled shape can be refused too, most often because a deep corner stands the cliff wall near vertical. The card
 says so as soon as you place it, and **New shape** only rolls shapes that pass.
@@ -184,6 +189,63 @@ carries the map's shape, not the world's scripts). Click a cell that already hol
 **Remove it**.
 
 `world-entrance` remains for the cases this verb does not cover, with every option exposed.
+
+### The way out of a blank world
+
+On a blank world (`world-blank`, world 9013) a landmark is its way out: the party stands on it, a "!" appears, and
+Confirm enters a field of your own.
+
+```bash
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --disc 9 --at 792,-680 --enters 30951
+```
+
+`--disc 9` means the blank world this folder registers. The trigger goes into that world's own script only (its
+copy of WORLD11, in every language), and the tiles into its own ground; the game's own world is not touched and
+nothing is mirrored to disc 4. It stands on land you made there, after it is promoted: open sea is refused. It
+enters a field you deployed (a stock place belongs to the game's own world), with no nameplate and no building yet.
+`--remove --disc 9 --at WX,WZ` gives the blank world's script back exactly as it was. With a door into the world
+(`[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` in the same field) the two make a round trip. No
+relaunch: the World tab's **Show in game** (or entering the world again) re-reads the blank world's script and ground.
+
+In the Workspace, pick **<folder> · blank world 9013** and use **Edit the map → Add a landmark**; the name and
+building row is hidden there.
+
+### Relief and carried coasts on a blank world
+
+The relief verbs work on an island you made in a blank world, and a real coast can be carried onto its open sea.
+Add `--target-disc 9` to each; the carry also takes `--all-sea-target`, because every cell of a blank world is open
+ocean and the game's own land under it does not count:
+
+```bash
+py -m ff9mapkit world-mountain   --mod-folder FF9CustomMap-world --center 776,-696 --donor 0,0  --target-disc 9
+py -m ff9mapkit world-forest     --mod-folder FF9CustomMap-world --center 788,-672 --donor 15,15 --target-disc 9
+py -m ff9mapkit world-hill       --mod-folder FF9CustomMap-world --center 784,-672 --target-disc 9
+py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell 16,10 --donor 7,17 --target-disc 9 --all-sea-target
+```
+
+The donor canopy, massif and coast are still read from the game's own world; the island they go on, and every
+write, are the blank world's. A minted island carries meadow stamps, and the relief needs clear plain grass, so
+pick a spot the card's ghost passes. In the Workspace these are **Add mountain**, **Add forest**, **Add a hill** and
+**Carry a coast** on the blank world's 3D view. **Shape a coast** works there on the islands you made (a blank world
+has no coast of the game's own to morph): click an island's coast, set how much of it (Width) and how far out or in
+(Move), and Accept writes the island's step again with that stretch shaped (`world-island ... --coast-edit
+X,Z:WIDTH:DEPTH --target-disc 9 --all-sea-target`), putting the steps after it back on top. The same card does this
+on the game's own world, for the islands your draft made there.
+
+### Prefabs on a blank world
+
+A catalog prefab places on a blank world's open sea with `--target-disc 9`, turned or not:
+
+```bash
+py -m ff9mapkit world-prefab meadow-grove-isle --cell 12,10 --mod-folder FF9CustomMap-world --target-disc 9
+py -m ff9mapkit world-prefab crystal-reef --cell 17,9 --turn 90 --mod-folder FF9CustomMap-world --target-disc 9
+```
+
+It is the catalog's land, held to the same fingerprint: a blank world has no stock land near any site, so every site
+is a clean one. The clear window reads the blank world only (its folder and the other folders' Disc9), and nothing
+is copied to disc 4. In the Workspace this is **Add a prefab** on the blank world, and **Save the draft as a
+prefab** saves from a blank world's draft. A recipe saved on a blank world replays its prefab and Carry a coast
+steps into the blank world.
 
 ## Interior relief on a deployed island
 

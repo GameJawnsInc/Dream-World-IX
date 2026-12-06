@@ -1,0 +1,155 @@
+{
+ "t": "2026-12-04 09:59:55",
+ "blank": {
+  "folder": "FF9CustomMap-world",
+  "registered": true,
+  "id": 9013,
+  "name": "WORLD13",
+  "scripts": [
+   "es",
+   "fr",
+   "gr",
+   "it",
+   "jp",
+   "uk",
+   "us"
+  ],
+  "loaded": true,
+  "elsewhere": [],
+  "blocks": 0
+ },
+ "scripts_before": {
+  "us": "f071c646db2e59b84188a72a51275799dcff9337058f458708824360a1f1dcd6",
+  "uk": "f071c646db2e59b84188a72a51275799dcff9337058f458708824360a1f1dcd6",
+  "jp": "74a6203e90b81ea1cf177eb5785b8829ca2eac455550b76add4d5aa9988931b5",
+  "es": "cb31f482c3d3d855fb67c0c43ae987a4d811e97c485e173afc8af4b18e80a0ba",
+  "fr": "3f1fee9c74d30f9131133ffd9a04cd4a7e4b538691f5ab81626d858e79472f11",
+  "gr": "69a000060f31b0b01a2b0a38048f727f0b1f52dbdfe4e48c312621b905d9a669",
+  "it": "9f0e0e5f72f2276785b46cd431f6de4da9b51a8843ab8fef719fc6051cafff4d"
+ },
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c32_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+ "seed": 11,
+ "tried": [
+  {
+   "seed": 11,
+   "rc": 0,
+   "tail": "'s Rung-F UV/relief arc). The mint is deployed; review it in-game before building on it.\ngates: 1 WARN, 0 FAIL (WARN-default -- review the rows above; --enforce-texture-gates to refuse, --allow-texture-gates to waive). ~ -> World -> Teleport to the centre; a first-time block needs a world re-entry.\n"
+  }
+ ],
+ "card": [
+  "world-island",
+  "--mod-folder",
+  "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c32_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+  "--center",
+  "800,-672",
+  "--seed",
+  "11",
+  "--target-disc",
+  "9",
+  "--all-sea-target"
+ ],
+ "edits": [
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Terrain.ff9mesh"
+ ],
+ "points": {
+  "arrive": [
+   800.37,
+   -672.29
+  ],
+  "exit": [
+   792.0,
+   -680.0
+  ],
+  "control": [
+   820.37,
+   -672.29
+  ],
+  "exit_E": [
+   797.0,
+   -680.0
+  ],
+  "exit_N": [
+   792.0,
+   -675.0
+  ],
+  "exit_W": [
+   787.0,
+   -680.0
+  ],
+  "exit_S": [
+   792.0,
+   -685.0
+  ]
+ },
+ "before": {
+  "arrive": {
+   "x": 800.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "exit": {
+   "x": 792.0,
+   "z": -680.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "control": {
+   "x": 820.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "exit_E": {
+   "x": 797.0,
+   "z": -680.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "exit_N": {
+   "x": 792.0,
+   "z": -675.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "exit_W": {
+   "x": 787.0,
+   "z": -680.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "exit_S": {
+   "x": 792.0,
+   "z": -685.0,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  }
+ },
+ "trigger": {
+  "centre": [
+   792.0,
+   -680.0
+  ],
+  "radius": 8.0
+ },
+ "door": {
+  "id": 30951,
+  "deploy": "= \"auto\" -> 40 frames (warp-in delta 24px, CameraStabilizer 85)\n  + MessageFile 30951 MES_DWIX_30951  -> RELAUNCH to register the custom text block (DictionaryPatch is read once at launch, not on a menu reload)\n  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)\ndeployed TEST30951 -> field 30951 (reachable via the New-Game auto-warp)\nrevert: C:\\gd\\Dream-World-IX\\tools\\scroll_out\\revert_deploy_30951.py  (or revert_deploy.py for the latest)\n\n=== Reach it in-game: ~ -> debug menu -> Warp to field 30951 (or New Game, if the auto-warp targets 30951). ===\n"
+ },
+ "tolerance": 0.15
+}

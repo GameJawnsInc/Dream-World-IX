@@ -198,3 +198,49 @@ def test_the_tool_s_command_line_refuses_a_bad_flag(capsys):
     for argv in (["1", "2", "--flag", "8712"], ["1", "2", "--flag", "8712", "on"], ["1", "--flag", "8712", "1"]):
         assert WR.main(argv) == 2
     assert "--flag 8712 1" in capsys.readouterr().out          # the usage names the story card's form
+
+
+def test_on_a_blank_world_the_tool_refuses_another_world_and_says_how_to_get_in(game):
+    """A blank world's Show in game (rung C31): the reload stays on the world the game is on, so the card names its
+    world and the tool refuses any other, before anything is sent."""
+    fake = FakeGame(game)
+    with session(game, fake) as g:
+        on_world(g, fake, world=9011)
+        with pytest.raises(RuntimeError, match="on world 9011, not the blank world 9013: go into it first"):
+            WR.reload_and_teleport(g, 800.0, -672.0, world=9013)
+        assert fake.world_reloads == 0
+        fake.world.update(id=9013)
+        published(g, lambda s: s.world_id == 9013)
+        out = WR.reload_and_teleport(g, 800.0, -672.0, world=9013)
+    assert fake.world_reloads == 1 and out["world"] == 9013
+
+
+def test_the_tool_s_command_line_takes_the_world(monkeypatch, capsys):
+    """``--world N`` reaches the reload (the card's ``world=``), with or without a story flag beside it."""
+    import harness.session as HS
+    seen = []
+
+    class Attached:
+        run_dir = "run"
+
+        def __init__(self, **_kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def reload(s, x, z, shot, out, flag=None, world=None):
+        seen.append((x, z, flag, world))
+        out["ok"] = True
+        return out
+    monkeypatch.setattr(HS, "Session", Attached)
+    monkeypatch.setattr(WR, "reload_and_teleport", reload)
+    assert WR.main(["800", "-672", "--world", "9013"]) == 0
+    assert WR.main(["1", "2", "--flag", "8712", "1", "--world", "9020"]) == 0
+    assert WR.main(["1", "2"]) == 0
+    assert seen == [(800.0, -672.0, None, 9013), (1.0, 2.0, (8712, True), 9020), (1.0, 2.0, None, None)]
+    assert WR.main(["1", "2", "--world"]) == 2               # a --world with no id is the usage
+    assert "--world N" in capsys.readouterr().out

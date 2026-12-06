@@ -61,6 +61,7 @@ class StoryTool(TerrainTool):
     """The story card."""
 
     TITLE, NOUN, PART, VERB = "Change with the story", "story change", "ground", "world-terrain or world-forms"
+    BLANK_ARGS = None                             # not on a blank world: its story forms are unproven there (C31)
     GATES = STORY_GATES
 
     def __init__(self, pal, panel, *, pick_file=None, flag_scan=None, flag_names=None, **kw):

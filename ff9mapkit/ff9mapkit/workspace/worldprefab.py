@@ -30,6 +30,7 @@ class PrefabTool(CarryTool):
     """The prefab card (rung P3)."""
 
     TITLE, NOUN, PART, VERB = "Add a prefab", "prefab", "prefab's land", "world-prefab"
+    BLANK_ARGS = ("--target-disc", "{disc}")      # a blank world (C34): the walked land on its open sea
     GATES = PREFAB_GATES
     # measured on a real draft: a check 31 s, an accept 57 s (the prefab is built outside the install, then written)
     CHECK_TIME = "about half a minute: the prefab is built outside the install and held to its catalog"
@@ -209,7 +210,8 @@ class PrefabTool(CarryTool):
         for b in blocks:
             key = (tuple(b), stack)
             if key not in cache:
-                cache[key] = sorted({Path(str(fo)).name for fo in self._folders(stack=stack) for d in (1, 4)
+                discs = (1, 4) if self.disc() == 1 else (self.disc(),)     # a blank world's own disc (C34)
+                cache[key] = sorted({Path(str(fo)).name for fo in self._folders(stack=stack) for d in discs
                                      if M.existing_overrides([tuple(b)], str(fo), disc=d, game=self._game_fn())})
             if cache[key]:
                 out[tuple(b)] = cache[key]
@@ -243,7 +245,9 @@ class PrefabTool(CarryTool):
         return [str(self._game_fn() / f) for f in R.stack_folders(self._game_fn())]
 
     def _preview_at(self, ol, rim):
-        return self.FE.preview(self._anchor, self.prefab(), land=getattr(self, "_ocean", set()),
+        # a blank world (C34) has no stock land: its open-ocean law reads only the edits made there (occupied)
+        land = getattr(self, "_ocean", set()) if self.disc() == 1 else set()
+        return self.FE.preview(self._anchor, self.prefab(), land=land,
                                occupied=lambda bs: self._occupied_in(bs, stack=True),
                                occupied_target=lambda bs: self._occupied_in(bs, stack=False))
 

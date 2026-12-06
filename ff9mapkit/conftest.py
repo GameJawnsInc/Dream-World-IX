@@ -28,6 +28,7 @@ Run ``ff9mapkit extract-templates`` (needs your FF9 install) to enable the full 
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -149,6 +150,11 @@ def _isolate_user_config(tmp_path, monkeypatch):
 
 
 def pytest_configure(config):
+    # THE STOCK CACHE (world/extract.py) writes a pack of the install's world meshes under the checkout's
+    # .ff9mapkit-cache/ the first time a stock read misses: off for the whole suite, and for every job a test
+    # spawns (they inherit the environment), so no test writes the developer's cache. Its own tests
+    # (test_world_stock_cache.py) turn it back on with a pinned tmp root.
+    os.environ["FF9MAPKIT_NO_STOCK_CACHE"] = "1"
     if not provision.templates_present():
         config.issue_config_time_warning(
             UserWarning("ff9mapkit: base templates not extracted -- byte-level tests are skipped. "

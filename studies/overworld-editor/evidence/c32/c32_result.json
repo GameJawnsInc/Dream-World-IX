@@ -1,0 +1,226 @@
+{
+ "prep_t": "2026-12-04 09:59:55",
+ "t": "2026-12-04 10:00:11",
+ "steps": {
+  "D1": {
+   "world": 9013,
+   "at": [
+    800.371,
+    3.19921875,
+    -668.352
+   ],
+   "walked_frames": 144,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-D1-arrival.png"
+  },
+  "X0": {
+   "rc": 0,
+   "out": "placed a landmark into field 30951\n  at world (792, -680): cell (24, 21), block (12, 10)\n  in blank world 9013 (FF9CustomMap-world): its way out, into its own script EVT_WORLD_WORLD13 and its own ground (no disc-4 mirror)\n  enters custom field 30951 (registered by FF9CustomMap): a \"!\" over the party on its tiles, Confirm to enter. Give it a --name for a nameplate.\n  trigger tiles within 8u of (792, -680)\n  wrote its trigger into 1 world state x 7 languages\n  26 ground triangles are now its trigger tiles on block (12, 10)\n  !! POOR SPOT: the entrance cell is 39% BLOCKED terrain (topo not on-foot-walkable -- river/cliff); the player may get trapped. Prefer an open, all-walkable cell.\n  In the game: re-enter blank world 9013, or the World tab's Show in game (an in-place reload re-reads its script and ground: no relaunch), then walk to (792, -680) and press Confirm on its tiles.\n",
+   "err": "",
+   "report": {
+    "ok": true,
+    "dry_run": false,
+    "at": [
+     792.0,
+     -680.0
+    ],
+    "cell": [
+     24,
+     21
+    ],
+    "block": [
+     12,
+     10
+    ],
+    "blocks": [
+     [
+      12,
+      10
+     ]
+    ],
+    "enters": 30951,
+    "route": "direct",
+    "case": null,
+    "name": null,
+    "words": [
+     "at world (792, -680): cell (24, 21), block (12, 10)",
+     "in blank world 9013 (FF9CustomMap-world): its way out, into its own script EVT_WORLD_WORLD13 and its own ground (no disc-4 mirror)",
+     "enters custom field 30951 (registered by FF9CustomMap): a \"!\" over the party on its tiles, Confirm to enter. Give it a --name for a nameplate.",
+     "trigger tiles within 8u of (792, -680)"
+    ],
+    "world": 9013,
+    "warnings": [
+     "POOR SPOT: the entrance cell is 39% BLOCKED terrain (topo not on-foot-walkable -- river/cliff); the player may get trapped. Prefer an open, all-walkable cell."
+    ],
+    "tiles": 26,
+    "center": [
+     792.0,
+     -680.0
+    ],
+    "refused": null,
+    "written": [
+     "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh"
+    ]
+   },
+   "scripts_after": {
+    "us": "af6073357a94dab911097b387abf1e45879ede3f4a4f4abf9185b880060d3534",
+    "uk": "af6073357a94dab911097b387abf1e45879ede3f4a4f4abf9185b880060d3534",
+    "jp": "24ed039749c272151a9235877573b84f0416cd9e06a8d8abcaaee5a338ccf526",
+    "es": "2342fc4ffd439dae2150ad4ac54eff3ba95b1ce2df9fea08ca99b6fcbf2d4a30",
+    "fr": "a62321ed8c9b0f2866fdb446d09ba585c7a67b6215a0b57bb89e676e828d8038",
+    "gr": "00113b425136f74e90e02645f456d9ea43e5c489033e008c44c028af0ca91169",
+    "it": "0413c76cc34519d20820fb9b96ab6450afe442c41de49eb2f57c08a695b4c084"
+   },
+   "reload": {
+    "ok": true,
+    "x": 792.0,
+    "z": -680.0,
+    "world_x": 792,
+    "world_y": 3.19921875,
+    "world_z": -680,
+    "world": 9013,
+    "scenario": 4000,
+    "flag": null,
+    "seconds": {
+     "reload": 1.37,
+     "teleport": 0.17
+    },
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-X0.png",
+    "run_dir": null,
+    "error": null
+   }
+  },
+  "X1": {
+   "in_world": true,
+   "at": [
+    792,
+    3.19921875,
+    -680
+   ],
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-X1-bang.png"
+  },
+  "XC": {
+   "stayed": 9013
+  },
+  "X2": {
+   "field": 30951,
+   "seconds": 2.69,
+   "at": [
+    0,
+    0
+   ],
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-X2-field.png"
+  },
+  "L1": {
+   "world": 9013,
+   "at": [
+    800.371,
+    3.19921875,
+    -672.289
+   ],
+   "walked_frames": 104,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-L1-arrival.png"
+  },
+  "L2": {
+   "field": 30951,
+   "seconds": 2.7,
+   "at": [
+    0,
+    0
+   ],
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c32-L2-field.png"
+  }
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 2.25,
+  "out": "promoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh\npromoted 9 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261204-100040-c32-lab",
+ "hot_reload": true,
+ "quit_rc": 1,
+ "game_closed": true,
+ "remove": {
+  "rc": 0,
+  "out": "removed\n  the landmark in cell (24, 21) (block (12, 10)), into field 30951\n  its trigger out of 7 dispatcher files\n  the event bits off 26 trigger tiles on block (12, 10)\n  In the game: re-enter the blank world, or the World tab's Show in game (an in-place reload re-reads its script and ground: no relaunch).\n",
+  "err": "",
+  "report": {
+   "ok": true,
+   "dry_run": false,
+   "removed": {
+    "cell": [
+     24,
+     21
+    ],
+    "event": 1,
+    "at": [
+     784,
+     -688
+    ],
+    "block": [
+     12,
+     10
+    ],
+    "worlds": [
+     "world13"
+    ],
+    "disc": 9,
+    "world": 9013,
+    "enters": 30951,
+    "case": null,
+    "route": "direct",
+    "name": null
+   },
+   "words": [
+    "the landmark in cell (24, 21) (block (12, 10)), into field 30951",
+    "its trigger out of 7 dispatcher files",
+    "the event bits off 26 trigger tiles on block (12, 10)"
+   ],
+   "dispatchers": [
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\es\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\fr\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\gr\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\it\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\jp\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\uk\\EVT_WORLD_WORLD13.eb.bytes",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\assets\\resources\\commonasset\\eventengine\\eventbinary\\world\\us\\EVT_WORLD_WORLD13.eb.bytes"
+   ],
+   "deleted": [],
+   "tiles": 26,
+   "names": [],
+   "refused": null
+  }
+ },
+ "scripts_restored": true,
+ "revert": {
+  "rc": 0,
+  "seconds": 2.51,
+  "out": "_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea3.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea4.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea5.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh (the promote created it)\nreverted 9 file(s) at block(s) (12,10) in FF9CustomMap-world (9 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "land_left": [
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Beach1.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Donor.txt.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Object.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea1.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea2.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea3.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea4.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Sea5.ff9mesh.bak-20261204-100126",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh.bak-20261204-100050",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh.bak-20261204-100123",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh.bak-20261204-100126"
+ ],
+ "door_reverted": true,
+ "verdict": {
+  "D1": true,
+  "X0": true,
+  "X1": true,
+  "XC": true,
+  "X2": true,
+  "L1": true,
+  "L2": true,
+  "cleanup": false
+ }
+}

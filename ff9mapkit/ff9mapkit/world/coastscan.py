@@ -194,15 +194,17 @@ _STRUCTURAL = re.compile(
     r"pinned end-caps|welded to the grass|no strip to fill")
 
 
-def _probe(builder, cell, start, end, ladder, *, game=None):
+def _probe(builder, cell, start, end, ladder, *, disc=1, game=None):
     """Walk the ladder deepest-first; the first rung that BUILDS and certifies through a
     morph_in_place dry-run is the ceiling. A STRUCTURAL refusal (window decode / seam
     law -- depth-independent) settles the whole ladder at one rung.
+    ``disc`` is the disc the window was found on: the builders and the dry run read that disc's
+    own bytes, so a disc-4 window is judged on disc 4, not disc 1 (tests/test_world_morphs_disc.py).
     Returns (ceiling, binding_refusal)."""
     binding = None
     for d in ladder:
         try:
-            tweaks = builder(cell, start, end, d, game=game)
+            tweaks = builder(cell, start, end, d, disc=disc, game=game)
         except ValueError as e:
             msg = str(e).splitlines()[0]
             binding = f"D={d:g}: {msg[:110]}"
@@ -210,7 +212,7 @@ def _probe(builder, cell, start, end, ladder, *, game=None):
                 break
             continue
         try:
-            s = TR.morph_in_place("", cell=cell, tweaks=list(tweaks), game=game,
+            s = TR.morph_in_place("", cell=cell, tweaks=list(tweaks), disc=disc, game=game,
                                   dry_run=True)
         except ValueError as e:
             binding = f"D={d:g}: in-place: {str(e).splitlines()[0][:100]}"
@@ -223,7 +225,7 @@ def _probe(builder, cell, start, end, ladder, *, game=None):
     return None, binding
 
 
-def _probe_cliff(fn, cell, run, ladder, *, game=None, depth_limit=16):
+def _probe_cliff(fn, cell, run, ladder, *, disc=1, game=None, depth_limit=16):
     """Refusal-steered sub-window search over a maximal cliff base run -- the builders'
     POSITIONAL refusals drive the cuts: a ``window gap K`` refusal names the defective
     column gap (a corner, a non-column wall patch), a ``touches seaX ... first at (X,Z)``
@@ -232,7 +234,7 @@ def _probe_cliff(fn, cell, run, ladder, *, game=None, depth_limit=16):
     retries. Returns ``(ceiling, binding, (start, end))``."""
     if len(run) < 3:
         return None, None, None
-    best, binding = _probe(fn, cell, run[0], run[-1], ladder, game=game)
+    best, binding = _probe(fn, cell, run[0], run[-1], ladder, disc=disc, game=game)
     if best is not None:
         return best, binding, (run[0], run[-1])
     cut = None
@@ -252,14 +254,14 @@ def _probe_cliff(fn, cell, run, ladder, *, game=None, depth_limit=16):
     if cut and depth_limit > 0:
         deep = None
         for half in halves:
-            b2, r2, w2 = _probe_cliff(fn, cell, half, ladder, game=game,
+            b2, r2, w2 = _probe_cliff(fn, cell, half, ladder, disc=disc, game=game,
                                       depth_limit=depth_limit - 1)
             if b2 is not None and (deep is None or b2 > deep[0]):
                 deep = (b2, r2, w2)
         return deep if deep else (None, binding, None)
     for sub in (run[1:], run[:-1], run[1:-1]):
         if len(sub) >= 3:
-            b2, r2 = _probe(fn, cell, sub[0], sub[-1], ladder, game=game)
+            b2, r2 = _probe(fn, cell, sub[0], sub[-1], ladder, disc=disc, game=game)
             if b2 is not None:
                 return b2, r2, (sub[0], sub[-1])
     return None, binding, None
@@ -280,17 +282,17 @@ def scan_block(bx, by, *, verbs=None, disc=1, lod="0_1", game=None):
                 if verb not in verbs:
                     continue
                 sea, sea_r = _probe(fn, cell, w["start"], w["end"],
-                                    BEACH_LADDER, game=game)
+                                    BEACH_LADDER, disc=disc, game=game)
                 land, land_r = _probe(fn, cell, w["start"], w["end"],
-                                      tuple(-d for d in BEACH_LADDER), game=game)
+                                      tuple(-d for d in BEACH_LADDER), disc=disc, game=game)
                 w["probes"][verb] = {"seaward": sea, "landward": land,
                                      "seaward_binding": sea_r, "landward_binding": land_r,
                                      "window": (w["start"], w["end"])}
             if "beach-slide" in verbs:
                 sea, sea_r = _probe(CM.beach_slide, cell, w["start"], w["end"],
-                                    SLIDE_SEA_LADDER, game=game)
+                                    SLIDE_SEA_LADDER, disc=disc, game=game)
                 land, land_r = _probe(CM.beach_slide, cell, w["start"], w["end"],
-                                      tuple(-d for d in SLIDE_LADDER), game=game)
+                                      tuple(-d for d in SLIDE_LADDER), disc=disc, game=game)
                 w["probes"]["beach-slide"] = {
                     "seaward": sea, "landward": land,
                     "seaward_binding": sea_r, "landward_binding": land_r,
@@ -301,13 +303,16 @@ def scan_block(bx, by, *, verbs=None, disc=1, lod="0_1", game=None):
                     continue
                 fn = {"cliff-bump": CM.cliff_bump, "cliff-headland": CM.cliff_headland,
                       "cliff-bay": CM.cliff_bay}[verb]
-                best, binding, win = _probe_cliff(fn, cell, w["run"], ladder, game=game)
+                best, binding, win = _probe_cliff(fn, cell, w["run"], ladder, disc=disc, game=game)
                 w["probes"][verb] = {"depth": best, "binding": binding, "window": win}
     return windows
 
 
-def format_catalog(windows, mod_folder="<MOD>"):
-    """The human catalog: one block per window, ceilings + a ready-to-run deploy line."""
+def format_catalog(windows, mod_folder="<MOD>", *, disc=1):
+    """The human catalog: one block per window, ceilings + a ready-to-run deploy line. The windows were
+    scanned and probed on ``disc``, so a disc-4 deploy line carries ``--disc 4`` and morphs disc 4,
+    where its window is; a disc-1 line is as it always was."""
+    on = f" --disc {int(disc)}" if int(disc) != 1 else ""
     lines = []
     for w in windows:
         bx, by = w["cell"]
@@ -333,7 +338,7 @@ def format_catalog(windows, mod_folder="<MOD>"):
                     spec = f"{sxz[0]:.4f},{sxz[1]:.4f}:{exz[0]:.4f},{exz[1]:.4f}:{d:g}"
                     lines.append(f"      deploy: ff9mapkit world-transplant --mod-folder "
                                  f"\"{mod_folder}\" --cell {bx},{by} --donor {bx},{by} "
-                                 f"--in-place --{verb} \"{spec}\"")
+                                 f"--in-place --{verb} \"{spec}\"{on}")
             else:
                 if pr["depth"] is not None:
                     (sxz, exz) = pr["window"]
@@ -342,7 +347,7 @@ def format_catalog(windows, mod_folder="<MOD>"):
                     lines.append(f"    {verb}: D={pr['depth']:g}")
                     lines.append(f"      deploy: ff9mapkit world-transplant --mod-folder "
                                  f"\"{mod_folder}\" --cell {bx},{by} --donor {bx},{by} "
-                                 f"--in-place --{verb} \"{spec}\"")
+                                 f"--in-place --{verb} \"{spec}\"{on}")
                 else:
                     lines.append(f"    {verb}: -- ({pr['binding'] or 'no window variant'})")
     return "\n".join(lines)

@@ -122,6 +122,7 @@ class WorldCensus:
     strays: list[str] = field(default_factory=list)                   # off-grid / unparseable Block files
     total_bytes: int = 0
     names: dict[tuple[int, int], str] = field(default_factory=dict)   # atlas-names.json, deployed keys only
+    disc: int = 1                                  # 1: the game's own world (Disc1 + its Disc4 mirror); 9: a blank one
 
     def components(self) -> list[frozenset]:
         """Connected components over the deployed cells (4-adjacency) -- the landmasses."""
@@ -233,15 +234,16 @@ def _compare_cell(d1: dict[str, Path], d4: dict[str, Path]) -> tuple[str, int]:
     return "current", pins
 
 
-def scan_tree(mod_root: Path) -> WorldCensus:
+def scan_tree(mod_root: Path, disc: int = 1) -> WorldCensus:
     """Census ``<mod_root>/FF9_Data/WorldMap`` (read-only). Disc1 is the canonical view; Disc4 is
-    judged against it as the mirror. Raises nothing on a missing tree -- an empty census is a finding."""
+    judged against it as the mirror. Raises nothing on a missing tree -- an empty census is a finding.
+    ``disc`` 9 scans the folder's BLANK WORLD instead (rung C31): its own ``Disc9`` tree, never mirrored."""
     mod_root = Path(mod_root)
-    census = WorldCensus(root=mod_root)
+    census = WorldCensus(root=mod_root, disc=int(disc))
     wm = mod_root / "FF9_Data" / "WorldMap"
-    d1_files, d1_baks, strays1 = _scan_disc(wm / "Disc1")
-    d4_files, _d4_baks, strays4 = _scan_disc(wm / "Disc4")
-    census.has_disc4 = (wm / "Disc4").is_dir() and bool(d4_files)
+    d1_files, d1_baks, strays1 = _scan_disc(wm / f"Disc{int(disc)}")
+    d4_files, _d4_baks, strays4 = _scan_disc(wm / "Disc4") if int(disc) == 1 else ({}, {}, [])
+    census.has_disc4 = int(disc) == 1 and (wm / "Disc4").is_dir() and bool(d4_files)
     census.strays = strays1 + [f"Disc4/{s}" for s in strays4]
     for key in sorted(d1_files):
         bx, by = key
@@ -272,7 +274,7 @@ def scan_tree(mod_root: Path) -> WorldCensus:
             cell.mirror, cell.pins = _compare_cell(mesh_only, d4_cell)
         census.cells[key] = cell
     census.disc4_only = sorted(k for k in d4_files if k not in d1_files)
-    raw = _load_names(mod_root)
+    raw = _load_names(mod_root) if int(disc) == 1 else {}      # (a blank world's land has no plates yet)
     census.names = {k: v for k, v in raw.items() if k in census.cells}   # a name whose landmass is
     return census                                  # gone stays in the FILE (it may come back) but
     #                                                never draws a plate over empty water
@@ -392,9 +394,29 @@ def stock_context(game_path, *, disc: int = 1, cache_root=None,
     return grid
 
 
+def world_entries(game_path: Path, trees) -> list:
+    """The worlds the World tab offers, in order (rung C31): ``(folder, 1, label)`` for each folder's edits of the
+    game's own world, then ``(folder, 9, label)`` for a folder's BLANK WORLD (``world.blankworld``: one it registers,
+    or Disc9 land with no registration yet), and ``(folder, "new", label)`` to start one in a folder that has
+    none."""
+    from ..world import blankworld as BW
+    out, starts = [], []
+    for t in trees:
+        out.append((Path(t), 1, Path(t).name))
+        st = BW.status(game_path, Path(t).name)
+        if st["registered"] or st["blocks"]:
+            what = f"blank world {st['id']}" if st["registered"] else "blank world (not registered)"
+            out.append((Path(t), BW.SENTINEL_DISC, f"{Path(t).name} · {what}"))
+        else:
+            starts.append((Path(t), "new", f"Start a blank world in {Path(t).name}…"))
+    return out + starts
+
+
 def find_world_trees(game_path: Path) -> list[Path]:
-    """Mod folders under the game root that carry a worldmap override tree (``FF9_Data/WorldMap``),
-    the conventional ``FF9CustomMap-world`` first. Top level only -- mod folders are flat siblings."""
+    """Mod folders under the game root that carry a worldmap override tree (``FF9_Data/WorldMap``), or register a
+    blank world (``world-blank``: a new world has no land yet, rung C32), the conventional ``FF9CustomMap-world``
+    first. Top level only -- mod folders are flat siblings."""
+    from ..world import blankworld as BW
     game_path = Path(game_path)
     found: list[Path] = []
     try:
@@ -403,7 +425,8 @@ def find_world_trees(game_path: Path) -> list[Path]:
         return found
     for child in kids:
         try:
-            if child.is_dir() and (child / "FF9_Data" / "WorldMap").is_dir():
+            if child.is_dir() and ((child / "FF9_Data" / "WorldMap").is_dir()
+                                   or any(BW.in_band(i) for i, _n in BW.world_scenes(game_path, child.name))):
                 found.append(child)
         except OSError:
             continue

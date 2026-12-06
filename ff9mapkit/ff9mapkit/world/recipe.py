@@ -65,6 +65,12 @@ def row_for(argv) -> dict:
                 row[key] = val
         if a.prefab_frame:
             row["prefab_frame"] = True
+        if getattr(a, "coast_edit", None):
+            # THE COAST EDITS (rung C38): a key no older row carries, so every row from before replays its own bytes
+            from . import sketch as SK
+            if a.prefab_frame:
+                raise ValueError("an [[island]] row with coast edits has no prefab frame")
+            row["coast_edits"] = [list(SK.parse_coast_edit(t)) for t in a.coast_edit]
         return row
     if verb == "world-river":
         if a.remove or a.at.strip().lower() == "auto" or a.donor != "cluster-c" or a.skip_mirror or a.area is not None \
@@ -201,7 +207,8 @@ def row_for(argv) -> dict:
 _ROW_DEFAULTS = {"forest": {"spread": 1.0, "reach": 96.0, "rot": 0.0},
                  "mountain": {"spread": 1.0, "reach": 96.0, "rot": 0.0, "rock_height": 1.0, "ground": "grass",
                               "prefab_frame": False},
-                 "island": {"radius": 24.0, "lobes": 1, "height": 3.2, "ground": "grass", "prefab_frame": False},
+                 "island": {"radius": 24.0, "lobes": 1, "height": 3.2, "ground": "grass", "prefab_frame": False,
+                            "coast_edits": []},
                  "sink": {"cluster": False, "allow_entrances": False},
                  "morph": {"allow_entrances": False},
                  "transplant": {"rot": 0, "size": [1, 1]},
@@ -238,13 +245,16 @@ def label(row: dict) -> str:
         d, c = row.get("donor") or (0, 0), row.get("cell") or (0, 0)
         what = f"block ({d[0]}, {d[1]})" if not row.get("size") else             f"blocks ({d[0]}, {d[1]}) {row['size'][0]}x{row['size'][1]}"
         return f"carry {what} to ({c[0]}, {c[1]})" + (f", turned {row['rot']}" if row.get("rot") else "")
+    edits = (row.get("coast_edits") or ()) if table == "island" else ()
+    shaped = f", its coast shaped in {len(edits)} place{'s' if len(edits) != 1 else ''}" if edits else ""
     if table == "island" and row.get("sketch"):
         c = anchor(row) or (0, 0)
         return (f"island drawn with {len(row['sketch'])} corners, seed {_num(row.get('seed', 0))} at {_num(c[0])}, "
-                f"{_num(c[1])}")
+                f"{_num(c[1])}{shaped}")
     if table == "island":
         c = row.get("center") or (0, 0)
-        return f"island r{_num(row.get('radius', 24))} seed {_num(row.get('seed', 0))} at {_num(c[0])}, {_num(c[1])}"
+        return (f"island r{_num(row.get('radius', 24))} seed {_num(row.get('seed', 0))} at {_num(c[0])}, "
+                f"{_num(c[1])}{shaped}")
     if table == "prefab":
         c = row.get("cell") or (0, 0)
         return (f"prefab {row.get('name', '?')} on block ({c[0]}, {c[1]})"
@@ -319,12 +329,18 @@ def _value(v) -> str:
     raise ValueError(f"a recipe value cannot be {type(v).__name__}")
 
 
-def dumps(rows, *, base: str | None = None) -> str:
+def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> str:
     """The recipe as TOML: one ``[[table]]`` per row, in the order given, each with its ``step``. ``base`` names the
-    folder it was made on (a comment: compose it onto that folder as the draft found it)."""
+    folder it was made on (a comment: compose it onto that folder as the draft found it). ``target_disc`` (a blank
+    world's 9, rung C31) heads the file with ``target_disc`` and ``all_sea_target``, which ``world-fuse`` reads: the
+    rows compose into that world's namespace, every cell of it open sea, with no flag to remember."""
     out = [HEADER]
     if base:
         out.append(f"# Made on {base}, as the draft found it.\n")
+    if target_disc is not None and int(target_disc) != 1:
+        out.append(f"# A blank world's recipe: world-fuse composes it into Disc{int(target_disc)}, every cell of it "
+                   "open sea.\n")
+        out.append(f"target_disc = {int(target_disc)}\nall_sea_target = true\n")
     for n, row in enumerate(rows, 1):
         table = row["table"]
         out.append(f"\n[[{table}]]\nstep = {n}\n")
@@ -351,9 +367,15 @@ def loads(text: str) -> list:
     return rows
 
 
-def dumps_one(row: dict) -> str:
+def dumps_one(row: dict, *, target_disc: int | None = None) -> str:
     """One row as a recipe of its own (what the editor composes, one step at a time, when it opens a recipe)."""
-    return dumps([row])
+    return dumps([row], target_disc=target_disc)
+
+
+def recipe_target(text: str):
+    """A recipe's ``target_disc`` (a blank world's recipe, :func:`dumps`), or None (the game's own world)."""
+    v = tomllib.loads(text).get("target_disc")
+    return None if v is None else int(v)
 
 
 def row_cells(row: dict) -> list:
@@ -487,9 +509,18 @@ def replay_window(step: dict) -> set:
         return _ring(set(row_cells(row)) | cells)
     if table == "island" and (row.get("center") or row.get("sketch")):
         from . import islandedit as IE
-        ring = IE.outline(tuple(row.get("center") or (0.0, 0.0)), radius=float(row.get("radius", 24.0)),
-                          seed=float(row["seed"]), lobes=int(row.get("lobes", 1)), sketch=row.get("sketch"))
-        return _ring({(bx % 24, by) for bx, by in IE.footprint(ring)} | cells)
+        kw = dict(radius=float(row.get("radius", 24.0)), seed=float(row["seed"]), lobes=int(row.get("lobes", 1)),
+                  sketch=row.get("sketch"), height=float(row.get("height", 3.2)),
+                  rim_run=float(row.get("rim_run", 1.0)))        # (a fuse row's own wall run: the edit's laws read it)
+        centre = tuple(row.get("center") or (0.0, 0.0))
+        ring = IE.outline(centre, **kw)
+        foot = set(IE.footprint(ring))
+        if row.get("coast_edits"):                       # an edit can push the coast into another block: both rings
+            try:
+                foot |= set(IE.footprint(IE.outline(centre, coast_edits=row["coast_edits"], **kw)))
+            except ValueError:
+                pass                                     # (a row whose edits the mint refuses wrote nothing)
+        return _ring({(bx % 24, by) for bx, by in foot} | cells)
     if table == "transplant" and row.get("cell"):
         from .transplantedit import cells as rect
         return _ring(set(rect(tuple(row["cell"]), tuple(row.get("size") or (1, 1)), int(row.get("rot") or 0)))

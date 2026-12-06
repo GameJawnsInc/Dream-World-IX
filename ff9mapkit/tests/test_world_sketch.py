@@ -120,8 +120,9 @@ def test_a_speck_a_thin_neck_and_a_continent_are_refused():
     neck = SK.check(SK.dress(dumbbell, seed=1.0, undulation=0.0, ripple=0.0))
     assert not neck["ok"] and "too close together" in neck["why"]
     assert all(abs(x - CX) < 16 for x, _z in neck["where"])          # the marks stand in the neck
-    wide = SK.check(SK.dress(_at([(-250, -40), (250, -40), (250, 40), (-250, 40)]), seed=1.0))
-    assert not wide["ok"] and "spans more than 400u" in wide["why"]
+    half = SK.MAX_SPAN / 2 + 50
+    wide = SK.check(SK.dress(_at([(-half, -40), (half, -40), (half, 40), (-half, 40)]), seed=1.0))
+    assert not wide["ok"] and f"spans more than {SK.MAX_SPAN:g}u" in wide["why"]
 
 
 def test_a_straight_coast_is_too_straight_without_its_ripple():
@@ -158,6 +159,57 @@ def test_the_centre_stands_on_the_land():
     assert SK._inside(cx, cz, ring) and SK._coast_distance(cx, cz, ring) >= 8.0
     built = I.build_landmass(center=(cx, cz), outline=ring, seed=2.0, n_patches=0)
     assert I.verify_landmass(built)["clean"]             # ...and a horseshoe mints clean
+
+
+def _farthest_inside_by_the_old_loop(ring):
+    """``sketch.centre``'s fallback as it was, point by point (the reference the fast search must equal)."""
+    xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+    best = None
+    x = math.floor(min(xs) / 2.0) * 2.0 + 1.0
+    while x < max(xs):
+        z = math.floor(min(zs) / 2.0) * 2.0 + 1.0
+        while z < max(zs):
+            if SK._inside(x, z, ring):
+                d = SK._coast_distance(x, z, ring)
+                if best is None or d > best[0]:
+                    best = (d, x, z)
+            z += 2.0
+        x += 2.0
+    return None if best is None else (best[1], best[2])
+
+
+def _c_shape(n, r, cx=768.0, cz=-640.0):
+    """``n`` corners round a C (a 300-degree arc, outer then inner) about ``2 r`` across: the owner's drawn shape."""
+    m = n // 2 + n % 2
+    out = [(cx + r * math.cos(math.radians(30 + 300 * k / (m - 1))),
+            cz + 0.8 * r * math.sin(math.radians(30 + 300 * k / (m - 1)))) for k in range(m)]
+    inner = [(cx + 0.5 * r * math.cos(math.radians(330 - 300 * k / (n - m - 1))),
+              cz + 0.4 * r * math.sin(math.radians(330 - 300 * k / (n - m - 1)))) for k in range(n - m)]
+    return [(round(x, 1), round(z, 1)) for x, z in out + inner]
+
+
+@pytest.mark.parametrize("shape,seed", [("shoe", 2.0), ("crescent", 3.0), ("c24", 5.0), ("c60", 7.0), ("c60", 8.0)])
+def test_the_farthest_land_point_is_the_old_loop_s_own(shape, seed):
+    """THE SAME POINT, FAST: the numpy search returns the old point-by-point loop's point exactly (the mint is centred
+    on it), on a crescent's bay-side centroid and on drawn Cs of 24 and 60 units' radius."""
+    arc = [math.radians(a) for a in (-140, -90, -45, 0, 45, 90, 140)]
+    pts = {"shoe": _at([(52 * math.cos(a), 52 * math.sin(a)) for a in arc]
+                       + [(30 * math.cos(a), 30 * math.sin(a)) for a in reversed(arc)]),
+           "crescent": CRESCENT, "c24": _c_shape(8, 24.0 * 2), "c60": _c_shape(10, 60.0)}[shape]
+    ring = SK.dress(pts, seed=seed)
+    assert SK._farthest_inside(ring) == _farthest_inside_by_the_old_loop(ring)
+
+
+def test_a_big_drawn_c_finds_its_centre_without_freezing_the_editor():
+    """The owner's lag: a C about 300u across took the old loop 2 to 6.6 s per corner and drag step, on the window's
+    thread. The bound here is loose (a loaded machine), the old loop's best was 2.2 s."""
+    import time
+    ring = SK.dress(_c_shape(12, 170.0), seed=5.0)
+    assert len(ring) > 500
+    t0 = time.perf_counter()
+    cx, cz = SK.centre(ring)
+    took = time.perf_counter() - t0
+    assert SK._inside(cx, cz, ring) and took < 1.0, took
 
 
 # ---------------------------------------------------------------- the mint: every gate, hermetic

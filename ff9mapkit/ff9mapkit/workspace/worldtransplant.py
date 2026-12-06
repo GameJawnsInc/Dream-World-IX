@@ -25,6 +25,7 @@ class TransplantTool(CarryTool):
     """The transplant card (rung C5)."""
 
     TITLE, NOUN, PART, VERB = "Carry a coast", "carry", "donor's land", "world-transplant"
+    BLANK_ARGS = ("--target-disc", "{disc}", "--all-sea-target")    # a blank world (C33): all of it open ocean
     GATES = TRANSPLANT_GATES
     CHECK_TIME = "about five seconds"
 
@@ -180,13 +181,16 @@ class TransplantTool(CarryTool):
         return tris, self.FE.rim(self.cell(), self.size(), self.rot())
 
     def _occupied(self, blocks):
+        """The ``blocks`` an edit already holds, per folder: in the world this card edits (a blank world's own disc,
+        rung C33; the game's own world's two)."""
         from pathlib import Path
         from ..world import mesh as M
         stack = self._stack_fn() if self._stack_fn else self._live_stack()
         folders = [self.target()] + [f for f in stack if Path(str(f)).name != self.source().name]
+        discs = (1, 4) if self.disc() == 1 else (self.disc(),)
         out = {}
         for b in blocks:
-            hits = sorted({Path(str(fo)).name for fo in folders for d in (1, 4)
+            hits = sorted({Path(str(fo)).name for fo in folders for d in discs
                            if M.existing_overrides([tuple(b)], str(fo), disc=d, game=self._game_fn())})
             if hits:
                 out[tuple(b)] = hits
@@ -197,7 +201,9 @@ class TransplantTool(CarryTool):
         return [str(self._game_fn() / f) for f in R.stack_folders(self._game_fn())]
 
     def _preview_at(self, ol, rim):
-        return self.FE.preview(self.cell(), land=getattr(self, "_ocean", set()), occupied=self._occupied,
+        # a blank world (rung C33) has no stock land: its open-ocean law reads only the edits made there (occupied)
+        land = getattr(self, "_ocean", set()) if self.disc() == 1 else set()
+        return self.FE.preview(self.cell(), land=land, occupied=self._occupied,
                                size=self.size(), rot=self.rot(), donor_tris=ol)
 
     def _step_cells(self, verdict):

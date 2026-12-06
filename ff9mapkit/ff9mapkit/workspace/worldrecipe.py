@@ -47,15 +47,20 @@ class RecipeBar(QWidget):
     ``on_edit(row, label)`` opens the step's card on its row; ``on_hold(held)`` says when the bar holds the draft
     (:meth:`holding`: the folder must not change under it); ``cards_writing()`` says a card's job is writing now. ``runner``, ``ask``, ``save_path_fn(default)`` /
     ``open_path_fn()`` (file dialogs) and ``drafts_root`` are the test and snap seams. ``sync``: Open...'s draft
-    copy and history steps inline (default: when a runner is injected, a test's or a snap's), else on a worker."""
+    copy and history steps inline (default: when a runner is injected, a test's or a snap's), else on a worker.
+    ``on_note(note, state)``: a card that says the bar's closing word itself -- the coast card back after the island
+    edit its Accept opened (rung C38) -- returns the bar's own short line for it (the whole note in its tooltip), else
+    None: beside an open card a long note wrapped the bar's narrow line to seven lines at 150% and clipped the card."""
 
     def __init__(self, pal, *, game_fn, source_fn, on_changed=None, runner=None, drafts_root=None, ask=None,
                  save_path_fn=None, open_path_fn=None, on_select=None, on_edit=None, on_hold=None,
-                 cards_writing=None, sync=None):
+                 cards_writing=None, sync=None, disc_fn=None, on_note=None):
         super().__init__()
         self.pal = pal
+        self._disc_fn = disc_fn or (lambda: 1)           # the world: 1, or a blank world's 9 (its own draft: C31)
         self._game_fn, self._source_fn, self._on_changed = game_fn, source_fn, on_changed
         self._on_hold = on_hold
+        self._on_note = on_note
         self._cards_writing = cards_writing or (lambda: False)
         self._steps = StepWorker(sync=(runner is not None) if sync is None else bool(sync))
         self._runner = runner or JobRunner()
@@ -84,7 +89,7 @@ class RecipeBar(QWidget):
         # window's floor to 871px at 150%, past a 1280x850 window, and squeezed an open card's verdict
         for attr, text, tip, slot in (
                 ("edit_btn", "Edit", "Open this step's card on its handles: move, turn or retune it, then Accept. The "
-                 "steps after it go back on top.", self.edit),
+                 "steps after it go back on top.", lambda: self.edit()),    # (clicked's bool is no step index)
                 ("delete_btn", "Delete", "Take this step out of the recipe; the steps after it go back on top.",
                  self.delete),
                 ("cancel_btn", "Cancel edit", "Stop putting the steps back and leave the draft exactly as it was.",
@@ -126,7 +131,7 @@ class RecipeBar(QWidget):
 
     def draft(self):
         from ..world import draft as D
-        p = D.draft_path(self.source(), root=self._drafts_root)
+        p = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())
         return p if D.is_draft(p) else None
 
     def refresh(self):
@@ -271,16 +276,20 @@ class RecipeBar(QWidget):
             self._on_select(steps[i] if i is not None and i < len(steps) else None)
 
     # -- edit and delete (rung C9) --
-    def edit(self):
+    def edit(self, k=None, *, opener=None) -> bool:
         """Open the picked step in its card: the draft goes back to before it (the step and the ones after it lifted
         out), and the card opens on its row. A step that is in the game (promoted) is taken out of it first
-        (:meth:`_unpromote`, rung C19)."""
+        (:meth:`_unpromote`, rung C19). True when the edit opened (or its chain began).
+
+        ``k`` opens step ``k`` instead of the picked one, and ``opener(row, label)`` opens its card instead of the
+        tab's ``on_edit``, this once: the coast card writes a stretch of a minted island's coast as an edit of the
+        island's step (rung C38) -- the same lift, the same put-back."""
         from ..world import draft as D
-        d, i = self.draft(), self._sel
+        d, i = self.draft(), (self._sel if k is None else k)
         if d is None or i is None or self._edit is not None or self._job is not None:
-            return
+            return False
         if self._card_writes("opened") or self._out_of_game(i, "opened"):
-            return
+            return False
         if i < D.history(d)["promoted"]:
             s = self.steps()[i]
             if not self._ask("Edit a step that is in the game?", f"Step {i + 1}, {s['label']}, is in the game. To edit "
@@ -288,10 +297,10 @@ class RecipeBar(QWidget):
                              f"{self.source().name} exactly as it was before it), the step opens in its card, and when "
                              "you accept or cancel the recipe is promoted again. The game shows it on its next world "
                              "load."):
-                return
-            self._unpromote(d, i, "edit")
-            return
-        self._open_edit(d, i)
+                return False
+            self._unpromote(d, i, "edit", opener=opener)
+            return True
+        return self._open_edit(d, i, opener=opener)
 
     def _later_out_of_game(self, i):
         """For step ``i`` in the game: how many steps after the game's are applied but not in it (0 for a step not in
@@ -341,23 +350,27 @@ class RecipeBar(QWidget):
                 "Promote them (from a card) or Undo them first: an in-game step opens with nothing after the "
                 "game's steps on top.")
 
-    def _open_edit(self, d, i, *, fence=None):
+    def _open_edit(self, d, i, *, fence=None, opener=None) -> bool:
         """``fence``: the steps that were in the game before the chain took them out (rung C19), promoted again when
-        the edit closes; None for a step that was not in the game."""
+        the edit closes; None for a step that was not in the game. ``opener``: who opens the step's card (:meth:`edit`),
+        else the tab's ``on_edit``. True when the step was lifted and its card asked to open -- even if the edit has
+        closed since (a card whose jobs run inline writes and closes it before this returns): ``self._edit`` being
+        None then said "not opened" after a write that landed (review of C38's card)."""
         from ..world import draft as D
         s = D.history(d)["steps"][i]                     # the step of the draft it opens in, not the folder shown
         try:
             e = D.begin_edit(d, i)
         except (ValueError, OSError) as err:            # (an OSError: the disk refused a pending abort, H2)
             self._closed(d, {"fence": fence}, f"Not opened: {err}.", "error")
-            return
+            return False
         self._edit = {"k": i, "mode": "edit", "label": s["label"], "lifted": e["lifted"], "applied": e["applied"],
                       "fence": fence, "draft": d}
         self._moved()
         if self._on_select is not None:
             self._on_select(None)
-        if self._on_edit is not None:
-            self._on_edit(s["row"], s["label"])
+        if (opener or self._on_edit) is not None:
+            (opener or self._on_edit)(s["row"], s["label"])
+        return True
 
     def _edit_draft(self, e):
         """The draft edit ``e`` is open in (it never changes under the edit), else the shown folder's."""
@@ -374,7 +387,7 @@ class RecipeBar(QWidget):
         if d is None or e is None:
             return
         new = D.history(d)["steps"][e["k"]]
-        e["new_label"], e["note"] = new["label"], note
+        e["new_label"], e["new_row"], e["note"] = new["label"], new["row"], note
         self._start_put_back(d, D.dirty_after(set(), e["lifted"][0], new))
 
     def delete(self):
@@ -462,10 +475,23 @@ class RecipeBar(QWidget):
             return
         self._sel = e["k"]
         said = f" {e['note']}" if e.get("note") else ""
-        self._closed(d, e, f"Edited step {e['k'] + 1}: {e['label']} is now {e.get('new_label', e['label'])}.{back}"
-                     f"{said}", "warn" if said else "ok")
+        self._closed(d, e, f"Edited step {e['k'] + 1}: {self._edited_words(e)}.{back}{said}", "warn" if said else "ok")
         if self._on_select is not None:
             self._on_select(self.steps()[e["k"]])
+
+    @staticmethod
+    def _edited_words(e) -> str:
+        """What an accepted edit made of its step: "X is now Y"; or, when the step's words read the same -- a coast
+        stretch moved or retuned ("its coast shaped in 2 places" on both sides) -- that its handles changed, or that it
+        went back as it was (review of C38's card: "X is now X" read as an edit that did nothing)."""
+        from ..world import recipe as RC
+        was, now = e["label"], e.get("new_label", e["label"])
+        if now != was:
+            return f"{was} is now {now}"
+        lifted = ((e.get("lifted") or [{}])[0] or {}).get("row")
+        if e.get("new_row") is not None and lifted is not None and RC.canon(e["new_row"]) == RC.canon(lifted):
+            return f"{was}, written again as it was"
+        return f"{was}: its handles changed, though its words read the same"
 
     def _put_back_done(self, d, s, code, text):
         from ..world import draft as D
@@ -536,7 +562,7 @@ class RecipeBar(QWidget):
             self._on_select(steps[e["k"]] if e["k"] < len(steps) else None)
 
     # -- a step that is in the game (rung C19): out of it, the edit, back into it --
-    def _unpromote(self, d, i, mode):
+    def _unpromote(self, d, i, mode, opener=None):
         """Take the draft's promotes back out of the game, newest first, until step ``i`` is no longer promoted, then
         open the edit (or the delete); when it closes, :meth:`_closed` promotes the recipe again. Each revert is
         ``world-promote --revert`` (it refuses over later work at its blocks); one refusing after another went
@@ -544,7 +570,7 @@ class RecipeBar(QWidget):
         the game when the chain began: the promote back is those steps, never a step placed after them that was not
         promoted (:meth:`_repromote`)."""
         from ..world import draft as D
-        self._prep = {"k": i, "mode": mode, "reverted": 0, "fence": D.history(d)["promoted"]}
+        self._prep = {"k": i, "mode": mode, "reverted": 0, "fence": D.history(d)["promoted"], "opener": opener}
         D.owe_promote(d, self._prep["fence"])            # on disk: a Workspace that dies mid-chain owes it still
         self._revert_next(d)
 
@@ -558,7 +584,10 @@ class RecipeBar(QWidget):
                 self._repromote(d, p["fence"], f"Not {what}: the tab moved to another folder while the step's promote "
                                 "came out of the game.", "error")
                 return
-            (self._open_edit if p["mode"] == "edit" else self._run_delete)(d, p["k"], fence=p["fence"])
+            if p["mode"] == "edit":
+                self._open_edit(d, p["k"], fence=p["fence"], opener=p.get("opener"))
+            else:
+                self._run_delete(d, p["k"], fence=p["fence"])
             return
         if D.last_promote(d) is None:
             self._fail_revert(d, "the step is marked in the game but the draft holds no promote to revert")
@@ -742,8 +771,11 @@ class RecipeBar(QWidget):
         if self._on_changed is not None:
             self._on_changed(self.draft())               # (the tab refreshes this bar too: the note goes last)
         if note:
+            short = self._on_note(note, state) if self._on_note is not None else None
             widgets.set_state(self.status_lbl, state)
-            self.status_lbl.setText(note)
+            self.status_lbl.setText(short or note)
+            if short:                                    # (a card below says it whole; the next refresh clears it)
+                self.status_lbl.setToolTip(note)
 
     # -- undo, redo --
     def undo(self):
@@ -774,7 +806,8 @@ class RecipeBar(QWidget):
     def recipe_text(self) -> str:
         from ..world import draft as D
         from ..world import recipe as RC
-        return RC.dumps(D.recipe_rows(self.draft()), base=self.source().name)
+        return RC.dumps(D.recipe_rows(self.draft()), base=self.source().name,
+                        target_disc=self.disc() if self.disc() != 1 else None)
 
     def save(self):
         d = self.draft()
@@ -795,7 +828,13 @@ class RecipeBar(QWidget):
         if not path:
             return
         try:
-            rows = RC.loads(Path(path).read_text(encoding="utf-8"))
+            text = Path(path).read_text(encoding="utf-8")
+            rows = RC.loads(text)
+            want = None if self.disc() == 1 else self.disc()
+            got = RC.recipe_target(text)
+            if got != want:                              # a blank world's recipe goes into a blank world (C31)
+                raise ValueError("it is a blank world's recipe: pick the folder's blank world first" if got else
+                                 "it is a recipe for the game's own world, and this is a blank world")
         except (OSError, ValueError) as e:
             self._moved(f"Not opened: {e}.", "error")
             return
@@ -807,12 +846,12 @@ class RecipeBar(QWidget):
                 return
         self._queue = {"name": Path(path).name, "rows": list(rows), "done": 0}   # held from here to the last row
         self.refresh()
-        source, game, root = self.source(), self._game_fn(), self._drafts_root
+        source, game, root, disc = self.source(), self._game_fn(), self._drafts_root, self.disc()
 
         def fresh():                                     # (2-10 s on the window's thread: PERF.md 7)
             if d is not None:
                 D.discard(d, root=root)
-            return D.ensure_draft(source, game=game, root=root)
+            return D.ensure_draft(source, game=game, root=root, disc=disc)
         self._steps.start(fresh, self._opened)
 
     def _opened(self, d, err):
@@ -868,8 +907,14 @@ class RecipeBar(QWidget):
         live folder means another session wrote them; in a draft they change by design (an undo, an edit's lifted
         steps, a card's Accept), and the draft's history is its record. An edit of an opened recipe refused its own
         put-back on it. The ownership refusal at the write seam (another session's bytes) still stands."""
-        return [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn()), "world-fuse", str(recipe),
+        argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn()), "world-fuse", str(recipe),
                 "--mod-folder", str(d), "--allow-overwrite"]
+        if self.disc() != 1:                             # a blank world's rows compose into its namespace (C31)
+            argv += ["--target-disc", str(self.disc()), "--all-sea-target"]
+        return argv
+
+    def disc(self) -> int:
+        return int(self._disc_fn())
 
     def _row_done(self, d, row, code, text):
         from ..world import draft as D
