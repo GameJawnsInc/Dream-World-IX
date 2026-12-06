@@ -39,6 +39,13 @@ the build; any drift exits 4 and keeps the drifted DLLs' pre-run bytes for `rest
 the shared clone's in-flight edit count first: a build deploys other sessions' edits too. Tests:
 `ff9mapkit/tests/test_build_memoria.py`.
 
+Every build is **stamped** (s173): the DLL's ProductVersion reads `DWIX <version> (<top patch>) on Memoria <base>`,
+and the Memoria launcher shows it as a badge. `--dwix-version` defaults to `dev`; **a release bundle build passes its
+kit version** (`--dwix-version 1.0.0b23`), or the shipped badge says "dev build". The wrapper prints whether the
+stamp landed in the built DLL. The launcher half is built alone, never through the solution:
+`Memoria.Launcher.csproj` with `-p:CI=true -p:BuildProjectReferences=false` (its references are build-order only, and
+building them rebuilds `Assembly-CSharp` without the stamp).
+
 **NEVER build `Memoria.sln` bare.** Its solution-level deploy (`Memoria.Launcher`, `Memoria.Patcher`) copies the
 WHOLE `Output` tree over the live install — `StreamingAssets`, `FF9_Data`, both arches' DLLs, the launcher, the
 plugins — and `CI=true` is the only off switch. For a whole-solution build use

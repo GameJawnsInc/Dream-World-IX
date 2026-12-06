@@ -13,10 +13,13 @@ world map are s145: this bench only proves the harness's world battle verb (a re
 THE ROUTE (every leg): New Game -> warp 6603 FARSHORE (the kit's FF9CustomMap-world landing: registered as FieldScene 6603
 31 on 2026-10-20 -- RE-READ before each run, other sessions edit that folder) -> calibrate_axes with its door quad FS_DOOR
 as a hazard -> walk_to FS_EXIT (strict=False, halt_on_transition) -> wait_world: world 9011 (WORLD11, the benign free-roam
-state the 6603 exit cascade picks at the New-Game scenario), the landing FS_LANDING (68, -444). Proven by the terrain study
+state the 6603 exit cascade picks at the New-Game scenario), the landing FS_LANDING (312, -560): STOCK land since 2026-12-05 (the
+Forgotten Continent's grass ~120 u south-east of Ipsen's Castle, block (4, 8); the old (68, -444) was the west-seam continent's lawn,
+which the 2026-11-08 world reset took -- the party landed on open sea and no walk moved). The route itself is the terrain study's
 (r3 / r8 / veh_session1-4, rimwalk 20/20). Encounters off (noencounter, the s94 booster) at every arrival: round 8's first
-launch died in a random battle at level 1. THE TELEPORT SPOTS are only ones proven inside a tri: the landing lawn (68,
--444) -- world_face probes walk ~30u there, so every unfrozen walk here stays inside WALK_FRAMES' reach -- and the stock
+launch died in a random battle at level 1. THE TELEPORT SPOTS are only ones proven inside a tri: the landing (312,
+-560) -- the engine's ground walkable on foot on rings of 4..24 u all round it (world.pointinfo over the live stack), so every
+unfrozen walk here stays inside WALK_FRAMES' reach -- and the stock
 Ice Cavern entrance tile on block (18,12) at ICE_TILE (1197.37, -796.7): r8_build's walk lane crosses it at x 1197.37 for z
 -795.2..-798.3 (every point on the tile), dispatch case 4 -> field 300 in every free-roam world script, round 8 10/10 (its
 prompt, and Confirm entering 300). THE ACTOR-BRICK LAW: a world map never autosaves; the bench's only saves are the sandbox
@@ -306,7 +309,10 @@ LEG = _leg(_RAW_LEG)
 FARSHORE = 6603                                            # the kit's FARSHORE landing (FF9CustomMap-world)
 FS_DOOR = [[285, -352], [875, -460], [424, -2944], [-166, -2836]]   # its walk-off quad (landing.field.toml [[gateway]])
 FS_EXIT = (400.0, -1400.0)                                 # a point inside it (r3_session's FS_EXIT)
-FS_LANDING = (68.0, -444.0)                                # where the door sets the party down on world 9011
+#: where the door sets the party down on world 9011: STOCK land (block (4, 8), topograph 19, walkable 24 u all round, no entrance tile
+#: within 24 u). landing.field.toml's [[gateway]] arrive holds the same point (S144-OR reads it). It was (68, -444) until 2026-12-05:
+#: the west-seam continent's lawn, open sea (Sea4) since the 2026-11-08 world reset
+FS_LANDING = (312.0, -560.0)
 WORLD = 9011                                               # WORLD11, the exit cascade's pick at the New-Game scenario
 ICE_CAVERN = 300                                           # the stock Ice Cavern entrance (field 300)
 ICE_TILE = (1197.37, -796.7)                               # its walk-on entrance tile on block (18,12) (r8_build's lane)
@@ -607,13 +613,15 @@ def deployed_world_eb(game: Path, name: str = WORLD_EB_NAME) -> tuple:
 
 
 def block_overrides(game: Path, block=ICE_BLOCK) -> list:
-    """Every stacked folder's override of world ``block`` (its Terrain / Terrain2 / Object meshes), READ-ONLY."""
+    """Every stacked folder's override of world ``block`` (its Terrain / Terrain2 / Object meshes, its Donor.txt / Form.txt), READ-ONLY.
+    Only a file the engine READS counts: ``Block[X][Y] <Part>.ff9mesh`` or ``.txt`` -- never a writer's ``.bak-<stamp>`` backup
+    beside it (the World tab's story-form revert left two on (18, 12) on 2026-12-03, and the bare glob named them overrides)."""
     x, y = block
     hits = []
     for folder in folder_order(game):
         root = Path(game) / folder / "FF9_Data" / "WorldMap"
         if root.is_dir():
-            hits += [str(p) for p in root.rglob(f"Block[[]{x}][[]{y}]*")]
+            hits += [str(p) for p in root.rglob(f"Block[[]{x}][[]{y}]*") if p.suffix.lower() in (".ff9mesh", ".txt")]
     return hits
 
 

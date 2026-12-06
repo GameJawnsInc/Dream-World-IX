@@ -1,8 +1,8 @@
-"""Exercise install-s172.ps1 / check-s172.ps1 against a FAKE old-base laptop install (never the real game folder).
+"""Exercise install-s173.ps1 / check-s173.ps1 against a FAKE old-base laptop install (never the real game folder).
 
-  py studies/field-coop/pkg-s172/test_install_s172.py <built package folder> <empty scratch folder> [<s168 package folder>]
+  py studies/field-coop/pkg-s173/test_install_s173.py <built package folder> <empty scratch folder> [<s168 package folder>]
 
-The package folder is one build_package_s172.py made (any --out-dir); the current scripts are copied into it first. It
+The package folder is one build_package_s173.py made (any --out-dir); the current scripts are copied into it first. It
 builds <scratch>/fakegame from the package's own lists plus the s168 package's DLLs and mod folders, then proves:
 install + check + restore is byte-exact (a stale old-base file and a stray world file left alone, a missing FF9Coop put
 back as missing); a copy failing midway rolls everything back by itself; a restore that cannot finish says so and exits 1;
@@ -80,24 +80,24 @@ def last_backup():
 
 def main():
     # the package must carry the CURRENT scripts
-    for s in ("install-s172.ps1", "check-s172.ps1"):
+    for s in ("install-s173.ps1", "check-s173.ps1"):
         (PKG / s).write_bytes((REPO_PKG / s).read_text(encoding="ascii").replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     ok = True
 
     # 1. the happy path: install, check, restore, byte-exact
     make_fake()
     before = tree(FAKE)
-    rc, out = ps("install-s172.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
+    rc, out = ps("install-s173.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
     print("== install rc", rc); print(out[-1500:])
     ok &= rc == 0 and "INSTALLED and checked." in out
-    rc, out = ps("check-s172.ps1", "-Game", str(FAKE))
+    rc, out = ps("check-s173.ps1", "-Game", str(FAKE))
     print("== check rc", rc); print(out)
     differs = [l for l in out.splitlines() if l.startswith("DIFFERS")]
     ok &= rc == 1 and len(differs) == 1 and "FF9CustomMap: 1 world-map file" in differs[0]
     ok &= (FAKE / "StreamingAssets" / "OnlyOldBase.txt").exists()
     bk = last_backup()
     ok &= (bk / "saves" / "Steam" / "EncryptedSavedData" / "SavedData_ww.dat").exists() and (bk / "Memoria.ini").exists()
-    rc, out = ps("install-s172.ps1", "-Game", str(FAKE), "-Restore", str(bk))
+    rc, out = ps("install-s173.ps1", "-Game", str(FAKE), "-Restore", str(bk))
     print("== restore rc", rc); print(out[-600:])
     after = tree(FAKE)
     same = before == after
@@ -114,7 +114,7 @@ def main():
     victim = next(FAKE / r for i, r in enumerate(rels) if i % 5 == 0 and i > 600 and (FAKE / r).exists())
     os.chmod(victim, stat.S_IREAD)
     before = tree(FAKE)
-    rc, out = ps("install-s172.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
+    rc, out = ps("install-s173.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
     print("== failing install rc", rc); print(out[-1200:])
     after = tree(FAKE)
     same = before == after
@@ -129,7 +129,7 @@ def main():
     bad.mkdir()
     (bad / "RESTORE-LIST.txt").write_text("changed *x64/nothere.dll\n", encoding="utf-8")
     (FAKE / "x64" / "nothere.dll").write_bytes(b"current")
-    rc, out = ps("install-s172.ps1", "-Game", str(FAKE), "-Restore", str(bad))
+    rc, out = ps("install-s173.ps1", "-Game", str(FAKE), "-Restore", str(bad))
     print("== broken restore rc", rc); print(out[-500:])
     ok &= rc == 1 and "RESTORE INCOMPLETE" in out and "RESTORED:" not in out
     (FAKE / "x64" / "nothere.dll").unlink()
@@ -142,8 +142,8 @@ def main():
     keep = one.read_bytes()
     one.write_bytes(keep + b" ")
     try:
-        rc, out = ps("install-s172.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
-        rc2, out2 = ps("check-s172.ps1", "-Game", str(FAKE))
+        rc, out = ps("install-s173.ps1", "-Game", str(FAKE), "-BackupRoot", str(BK))
+        rc2, out2 = ps("check-s173.ps1", "-Game", str(FAKE))
     finally:
         one.write_bytes(keep)
     print("== damaged package: install rc", rc, out.strip().splitlines()[-1]); print("   check rc", rc2, out2.strip().splitlines()[-1])

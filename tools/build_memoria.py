@@ -57,6 +57,11 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tools/ -- sibling imports
 from backup_memoria_dll import backup as take_backup, canonical_name, check_label
 from restore_memoria_dll import ARCHES, BKP, DLLS, MANAGED, find_backups
+from memoria_stack_replay import DEAD as DEAD_PATCHES
+
+KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ff9mapkit"))
+sys.path.insert(0, KIT)                                           # THIS tree's kit, ahead of any installed one
+from ff9mapkit import memoria as kit_memoria                      # noqa: E402 - the s173 engine stamp lives there
 
 DEFAULT_CLONE = os.environ.get("MEMORIA_CLONE", r"C:\gd\FFIX\Memoria")
 DEFAULT_MSBUILD = os.environ.get(
@@ -64,6 +69,7 @@ DEFAULT_MSBUILD = os.environ.get(
     r"C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\amd64\MSBuild.exe")
 BASE_COMMIT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                 "memoria-patches", "BASE_COMMIT")
+PATCHES_DIR = os.path.dirname(BASE_COMMIT_FILE)
 FRESH_BACKUP_MAX_AGE_S = 24 * 3600
 NO_DEPLOY_GATE = re.compile(r"'\$\(CI\)'\s*!=\s*'true'")   # upstream's own switch on every Deploy it kept
 GENERATION_MARK = b"ElementSet" + bytes(1)        # a type Memoria v2026.11.09 added (ff9mapkit.memoria probes it too)
@@ -95,7 +101,7 @@ def base_commit(path=BASE_COMMIT_FILE):
     return None
 
 
-def msbuild_args(msbuild, csproj, clone):
+def msbuild_args(msbuild, csproj, clone, stamp=None):
     """The exact invocation the recipe mandates, as a LIST (no shell => no MSYS mangling).
 
     The SolutionDir trailing backslash is load-bearing: without it FrameworkPathOverride
@@ -103,10 +109,58 @@ def msbuild_args(msbuild, csproj, clone):
     deploy off-switch and is ALWAYS passed (the wrapper deploys, never the build). -nr:false and
     UseSharedCompilation=false leave no idle MSBuild / compiler workers: those hold Build Tools files
     and make the Visual Studio Installer refuse (exit 8006).
+    ``stamp`` is the s173 engine stamp (:func:`engine_stamp`), passed as DwixEngineStamp.
     """
     soldir = clone.rstrip("\\/") + "\\"
-    return [msbuild, csproj, "-restore", "-t:Build", "-p:Configuration=Release",
+    args = [msbuild, csproj, "-restore", "-t:Build", "-p:Configuration=Release",
             f"-p:SolutionDir={soldir}", "-p:CI=true", "-m", "-nr:false", "-p:UseSharedCompilation=false"]
+    if stamp:
+        if any(c in stamp for c in ";,%$@"):    # msbuild splits -p on ; and , and expands $( @( %(
+            raise ValueError(f"engine stamp {stamp!r} cannot pass through -p:")
+        args.append(f"-p:DwixEngineStamp={stamp}")
+    return args
+
+
+def report_stamp(dll, stamp):
+    """Say whether the built DLL carries the stamp the build was given. Advisory: an unstamped engine runs exactly
+    as a stamped one, the launcher just shows no DWIX marker for it. Returns True / False / None (unreadable)."""
+    got = kit_memoria.read_product_version(dll)
+    if got is None:
+        print("  engine stamp: could not read the built DLL's ProductVersion (off Windows?) -- not verified")
+        return None
+    if got == stamp:
+        print(f"  engine stamp: verified in the built DLL ({got})")
+        return True
+    print(f"  !!! engine stamp DID NOT LAND: the built DLL's ProductVersion is {got!r}, not {stamp!r}. The engine is\n"
+          "      fine, but the launcher will show no DWIX marker: does the clone carry s173's DwixEngineStamp target?")
+    return False
+
+
+PATCH_NUMBER = re.compile(r"^s(\d+)-.*\.patch$")
+
+
+def top_patch(patches_dir=PATCHES_DIR, dead=None):
+    """The newest LIVE patch of the stack, as ``"s<N>"`` (the highest number; the replay tool's DEAD set skipped),
+    or None when the folder holds none."""
+    dead = DEAD_PATCHES if dead is None else dead
+    try:
+        names = os.listdir(patches_dir)
+    except OSError:
+        return None
+    nums = [int(m.group(1)) for n in names if n not in dead for m in [PATCH_NUMBER.match(n)] if m]
+    return f"s{max(nums)}" if nums else None
+
+
+def engine_stamp(version, patches_dir=PATCHES_DIR, base_file=BASE_COMMIT_FILE):
+    """The s173 engine stamp this build writes into Assembly-CSharp.dll's ProductVersion, which the Memoria launcher
+    shows: ``DWIX <version> (<top patch>) on Memoria <base release>``. The base release comes from the kit's
+    ``memoria.BASE_COMMIT_DATE``, but only while the kit's ``BASE_COMMIT`` names the same commit as
+    memoria-patches/BASE_COMMIT: a pin moved without the kit would stamp the wrong Memoria, so the stamp then
+    names none."""
+    pinned = base_commit(base_file) or ""
+    kit = kit_memoria.BASE_COMMIT
+    base = kit_memoria.BASE_COMMIT_DATE if pinned and (pinned.startswith(kit) or kit.startswith(pinned)) else None
+    return kit_memoria.format_engine_stamp(version, top_patch(patches_dir), base)
 
 
 def build_env(base=None):
@@ -362,7 +416,16 @@ def main(argv):
     ap.add_argument("--skip-backup", action="store_true",
                     help="skip the snapshot -- allowed only when a full set <24h old exists")
     ap.add_argument("--clone", default=DEFAULT_CLONE, help="Memoria source clone")
+    ap.add_argument("--dwix-version", default=kit_memoria.ENGINE_STAMP_DEV,
+                    help="the Dream World IX version the launcher shows for this engine: a release bundle passes "
+                         "its kit version (e.g. 1.0.0b23); default 'dev'")
     args = ap.parse_args(argv[1:])
+
+    try:
+        stamp = engine_stamp(args.dwix_version)
+    except ValueError as e:
+        print(f"!!! REFUSED: {e}. Nothing built.")
+        return 2
 
     clone = args.clone
     csproj = os.path.join(clone, "Assembly-CSharp", "Assembly-CSharp.csproj")
@@ -395,6 +458,7 @@ def main(argv):
 
     print("Pre-flight:")
     preflight_report(clone)
+    print(f"  engine stamp (the launcher's DWIX marker): {stamp}")
 
     ts = None
     if not args.no_deploy:
@@ -422,7 +486,7 @@ def main(argv):
     # too (a sibling deploys BEFORE Assembly-CSharp compiles, so a failed build can still deploy).
     before = live_snapshot(MANAGED) if args.no_deploy else None
     print(f"\nBuilding ({'compile-check only' if args.no_deploy else 'the wrapper deploys on success'}):")
-    argv_ms = msbuild_args(DEFAULT_MSBUILD, csproj, clone)
+    argv_ms = msbuild_args(DEFAULT_MSBUILD, csproj, clone, stamp)
     r = RUN(argv_ms, capture_output=True, text=True, env=build_env())
     tail = "\n".join((r.stdout or "").splitlines()[-12:])
     print(tail)
@@ -449,6 +513,7 @@ def main(argv):
     if r.returncode:
         print(f"\n!!! BUILD FAILED (msbuild exit {r.returncode}). Nothing was copied to the install.")
         return r.returncode or 1
+    report_stamp(os.path.join(output_dir, "Assembly-CSharp.dll"), stamp)
 
     if args.no_deploy:
         absent = sum(b is None for b in before.values())

@@ -1626,7 +1626,11 @@ def _leg_world(d, check, rest, ctx: dict) -> None:
         return
     wch = close_watch(guest, base, "ending", PAST_GRACE_S + RAMP_S)
     poll(guest, lambda s: cb.count(cb.new(guest, at), "session ended -> reloading own autosave") > 0, PAST_GRACE_S + RAMP_S, "the ramp")
-    st = poll(guest, lambda s: s.ui_state in HUDS and s.control, RAMP_S, "the HUD after the Autoload")
+    # the HUD read once the close record is WHOLE (its `end` stamped): on the world map the first HUD-with-control sample after the ramp's
+    # line can be the pre-reload WorldHUD, published before the record's end -- the 2026-12-05 reruns read end None twice while the engine
+    # logged 'ended at a clear point after 125 ms (the exit ramp's fire)'. An end that never lands still times out here: ui_ok False, red
+    st = poll(guest, lambda s: s.ui_state in HUDS and s.control and (_gm(s).get("last_close") or {}).get("end") is not None, RAMP_S,
+              "the HUD after the Autoload, the close record whole")
     bh.done.wait(PAST_GRACE_S + 5.0)
     check("GM0-RAMP-WORLD-D", *judge_ramp(base, snap(st or guest.state), cb.new(guest, at), ui_ok=st is not None, words=wch.stop()))
 

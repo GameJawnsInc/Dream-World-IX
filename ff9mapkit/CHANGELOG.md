@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — The Memoria launcher shows which Dream World IX engine is installed
+- With the Dream World IX engine installed, the Memoria launcher shows a **DREAM WORLD IX** badge beside
+  **MEMORIA ENGINE**, naming the engine's version. Its tooltip gives the engine patch it was built through and the
+  Memoria release it is built on. It also warns that updating Memoria from the launcher replaces the Dream World IX
+  engine with stock Memoria.
+- The badge reads the engine file itself, so it goes away when a Memoria update or a restore puts stock Memoria back.
+  The launcher's own Memoria version now names that release instead of the engine's build date.
+- `ff9mapkit setup --install-engine` installs the launcher too when the engine bundle carries it, backing up the old
+  one. If the launcher is open it is left alone, and the engine is still installed.
+- `tools/build_memoria.py --dwix-version VER` sets the version the badge shows; local builds say `dev`.
+- `ff9mapkit doctor` and the Workspace's **Setup & Health** page read the same version from the engine file, e.g.
+  "Dream World IX engine dev (through s173), built on Memoria 2026.11.09". They used to judge from the
+  `dwix-engine-backups/` folders the installer leaves, which stay behind after a Memoria update puts stock Memoria back,
+  so they could claim the Dream World IX engine when it was gone. Stock Memoria now reads as stock whatever backups
+  are left. An engine from before s173, such as the 1.0.0b22 bundle, has no version to read and is named as "from
+  before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
+  that is a guess.
 ### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
 - **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
   renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the

@@ -70,16 +70,33 @@ def _print_engine_status(game) -> None:
         print("engine       : Memoria NOT detected -- no mod of any kind will load without it.")
         print("  Install Memoria first (https://github.com/Albeoris/Memoria), then re-run doctor.")
         return
-    if rep["dwix_bundle_applied"]:
-        print(f"engine       : Memoria + Dream World IX patches{ver}")
+    evidence = rep["dwix_evidence"]
+    if evidence:
+        if evidence == "stamp":                   # the engine names itself (every build since s173)
+            print(f"engine       : Dream World IX engine {memoria.engine_stamp_summary(rep['dwix_stamp'])}")
+        elif evidence == "fork_gates":            # an older build: the fork-gate code, but no stamp
+            print(f"engine       : Memoria + a Dream World IX engine from before s173{ver}")
+            print("  Engines before s173 don't record their version, so which one this is can't be read.")
+        else:                                     # off Windows: only the installer's backups to go on
+            print(f"engine       : Memoria + Dream World IX patches{ver}")
+            print("  (A guess: ff9mapkit's installer left backups here, but the engine file can't be read")
+            print("  on this system to confirm it is still installed.)")
         print("  Forked real fields and the world-* overworld commands should work.")
         print("  (A Memoria update or re-patch reverts this -- re-run setup --install-engine to reapply.)")
         return
-    # The signal is "our installer left backups here", so a SELF-BUILT patched engine (msbuild deploys
-    # straight into Managed, no backup dir) reads as stock -- hence "not detected", never "you have stock".
-    print(f"engine       : Memoria{ver} -- no Dream World IX patches detected.")
-    print("  (If you built the memoria-patches/ stack yourself, that won't show up here -- this only")
-    print("  detects the bundle installed via ff9mapkit.)")
+    if rep["product_version"] is not None:
+        # The DLL's version resource read and named no Dream World IX engine, and it has no fork-gate code: stock,
+        # even a self-built one would have shown up. Backup dirs here are only an earlier install's leftovers.
+        print(f"engine       : Memoria{ver} -- stock; no Dream World IX engine installed.")
+        if rep["dwix_backup_count"]:
+            print("  (dwix-engine-backups/ is left from an earlier install -- a Memoria update or a restore")
+            print("  has put stock Memoria back since.)")
+    else:
+        # The DLL can't be read here (off Windows), so the only signal is "our installer left backups here",
+        # and a SELF-BUILT patched engine (no backup dir) reads as stock -- hence "not detected", never "stock".
+        print(f"engine       : Memoria{ver} -- no Dream World IX patches detected.")
+        print("  (If you built the memoria-patches/ stack yourself, that won't show up here -- this only")
+        print("  detects the bundle installed via ff9mapkit.)")
     print("  Already works unmodified: novel from-scratch fields, custom models, battle content,")
     print("  audio, and playable characters.")
     print("  Needs the patched engine: FORKED real fields, and the world-* overworld commands.")
@@ -269,8 +286,15 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         try:
             rep = memoria.install_engine_bundle(game, zp, stamp=stamp)
             print(f"  backed up {len(rep['backed_up'])} DLL(s) -> {rep['backup_root']}")
-            print(f"  installed {len(rep['installed'])} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
+            n_dlls = len(rep['installed']) - (rep.get("launcher") == "installed")
+            print(f"  installed {n_dlls} DLL(s) into x64 + x86 Managed (and Plugins, when the bundle\n"
                   "  carries the audio fix). Relaunch FF9 to load it.")
+            if rep.get("launcher") == "installed":
+                print("  replaced the Memoria launcher (FF9_Launcher.exe) with our build of it: it shows which Dream World IX\n"
+                      "  engine is installed, beside MEMORIA ENGINE.")
+            elif rep.get("launcher"):
+                print(f"  the Memoria launcher was {rep['launcher']} -- the engine is installed all the same;\n"
+                      "  close the launcher and re-run with --force to get its Dream World IX badge.")
             print("  NOTE: a later Memoria update / re-patch OVERWRITES these -- just re-run this to reapply.")
             print("  (Undo: copy the backed-up DLLs back to the same place under x64/x86 FF9_Data.)")
         except Exception as e:                           # noqa: BLE001

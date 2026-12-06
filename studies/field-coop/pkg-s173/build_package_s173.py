@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the s172 laptop update package: the first on Memoria v2026.11.09 (the README is TWO-PC-CHECKS-S172.md).
+"""Build the s173 laptop update package: the first on Memoria v2026.11.09 (the README is TWO-PC-CHECKS-S173.md).
 
 Every package before this one (s164-s168) swapped six engine DLLs on a laptop that already ran the same Memoria base. The
 desktop moved to Memoria v2026.11.09 on 2026-12-02, and that move replaced the data tables, scripts, shaders and plugins
@@ -13,8 +13,8 @@ the engine reads, not only the engine. So this package carries the WHOLE Memoria
                           and `*.lock` left out)
   MEMORIA-MANIFEST.txt    "<sha256> *<path under the game folder>" for every memoria/ file
   FOLDERS-MANIFEST.txt    "<sha256> *<folder>/<path>" for every mods/ file
-  install-s172.ps1        backs up, installs, verifies; -Restore puts the laptop back (ASCII, CRLF)
-  check-s172.ps1          the read-only compare (ASCII, CRLF)
+  install-s173.ps1        backs up, installs, verifies; -Restore puts the laptop back (ASCII, CRLF)
+  check-s173.ps1          the read-only compare (ASCII, CRLF)
   README.md               the sheet with every <PLACEHOLDER> filled and the packaging comment removed, CRLF
 
 THE REFUSALS: the live Assembly-CSharp.dll must be --engine-sha256 on both arches and equal to the clone's own build
@@ -23,7 +23,7 @@ except the two launcher files the move itself ran without (KNOWN_MISSING); a fil
 refuses; an existing package folder or zip refuses. It READS the install and the clone and WRITES only the new package
 folder and its .zip. Run it with FF9 closed.
 
-  py studies/field-coop/pkg-s172/build_package_s172.py --date 2026-12-05 --engine-sha256 <sha> --bench-summary "<one line>"
+  py studies/field-coop/pkg-s173/build_package_s173.py --date 2026-12-05 --engine-sha256 <sha> --bench-summary "<one line>"
       [--out-dir C:\\Users\\<you>\\Desktop] [--game <FF9 folder>] [--clone C:\\gd\\FFIX\\Memoria]
 """
 import argparse
@@ -42,8 +42,8 @@ import deploy_memoria_full as dmf  # noqa: E402  (upstream's deploy list, read t
 
 assert Path(dmf.__file__).resolve().parent == REPO / "tools", f"deploy_memoria_full imported from {dmf.__file__}"
 
-SHEET = REPO / "studies" / "field-coop" / "TWO-PC-CHECKS-S172.md"
-SCRIPTS = ("check-s172.ps1", "install-s172.ps1")
+SHEET = REPO / "studies" / "field-coop" / "TWO-PC-CHECKS-S173.md"
+SCRIPTS = ("check-s173.ps1", "install-s173.ps1")
 GAME = Path(r"C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX")
 CLONE = Path(r"C:\gd\FFIX\Memoria")
 ARCHES = ("x64", "x86")
@@ -113,7 +113,7 @@ def main(argv=None) -> int:
         raise SystemExit("--engine-sha256 must be 64 lower-case hex digits")
     game, clone = Path(a.game), Path(a.clone)
     stamp = a.date.replace("-", "")
-    name = f"FF9Coop-laptop-update-{stamp}-s172"
+    name = f"FF9Coop-laptop-update-{stamp}-s173"
     out = Path(a.out_dir) / name
     if out.exists() or out.with_suffix(".zip").exists():
         raise SystemExit(f"refused: {out} (or its .zip) already exists")
