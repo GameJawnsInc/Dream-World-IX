@@ -11,7 +11,7 @@ Vivi on his doorstep and he asks you in; say yes and you are inside, say no and 
 **Status: both fields are deployed to scratch slots. The owner walked the first version of the outside,
 liked it and asked for a painterly pass and then for the inside. The brush strokes and the room are in,
 and the invitation has been played end to end by the test harness (13 checks, all passed). The owner
-has not yet judged the stroked outside or the room.**
+then played both fields by hand and said "very cool".**
 
 ## What is in the picture
 
@@ -161,8 +161,7 @@ value reads 82 against 86 to 88.
   shapes under the paint are still geometric leaves and grass.
 - The strokes are softer than the real rooms at full size. Beside a real village room the real one has
   harder small darks and more grit.
-- Neither the stroked outside nor the room has been judged by the owner in the game. Harness frames
-  show both drawing correctly, with the characters at a sensible size against the furniture, but
-  whether the room feels right to walk in is not something a frame settles.
+- The owner's verdict after playing both was two words, "very cool". Nothing more specific about the
+  brushwork or the room's feel has been said yet.
 - The room's furniture is simple turned and boxed shapes. It reads at game size; close up it is a
   stage set.
