@@ -225,7 +225,7 @@ CHEST_SPEC = [
     Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" (set item OR gil)',
           catalog="item", group="What is inside"),
     Field("gil", "Reward gil", OPTINT, "give gil instead of an item (set item OR gil)"),
-    Field("flag", "Opened-flag", FLAGREF, "REQUIRED save bit that marks it looted (stays open across saves) -- a [[flag]] name (recommended) or a safe-band index >= 8712.", catalog="flag"),
+    Field("flag", "Opened-flag", FLAGREF, "the save bit that marks it looted, so it stays open across saves -- filled in when the chest is added. Put a [[flag]] name here instead to read it from another row; one bit per chest.", catalog="flag"),
     Field("requires_flag", "Appears when flag set", FLAGREF,
           "story gate: the chest only appears after this flag (name or index) is set", catalog="flag",
           group="When it appears"),

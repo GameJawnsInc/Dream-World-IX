@@ -1715,22 +1715,35 @@ def validate(project: FieldProject) -> list[str]:
                 _chest.resolve_chest_variant(ch["model"])
             except ValueError as e:
                 problems.append(f"[[chest]] #{k} model: {e}")
-        # the opened-flag must be a DEFINED story flag in the safe custom band -- NOT a positional auto bit
-        # (which would shift when chests are reordered) and NOT FF9's Mognet lock band [8376, 8511] (which a
-        # player's existing save may already have set). A named [[flag]] is easiest (readable + campaign-unique);
-        # a raw safe-band index works too. (`flag` is resolved name->int at load, so by here it's int or absent.)
+        # THE OPENED-FLAG IS A STORED NUMBER, NEVER ONE WORKED OUT AT BUILD TIME. An automatic once-flag is
+        # counted off the row order, so it moves when a row is added or removed -- and in a saved game the
+        # wrong chest would then read as looted. A chest's flag is therefore written in its row: by the
+        # Workspace when it adds the chest (flags.pick_free_flag), or by hand. What the build owes it is that
+        # the number is SAFE: in the custom band, and not inside a region the kit keeps for itself (the plain
+        # band test let 14900 = compiled behavior state and 16260 = the co-op cells through, while the same
+        # number typed into a [[flag]] row was refused). (`flag` is resolved name->int at load, so by here it
+        # is an int or absent.)
         _flag = ch.get("flag")
         if _flag is None:
+            _free = _suggest_free_flag(project)
             problems.append(
-                f"[[chest]] #{k} needs a flag -- a DEFINED save bit for its opened state. Add a named [[flag]] "
-                f"(e.g. flag = \"chest_{k}\" + [[flag]] name = \"chest_{k}\", index = {_flags.FIRST_SAFE_FLAG}) "
-                f"or a safe-band index; an auto bit isn't resilient to reordering or to a player's save state.")
+                f"[[chest]] #{k} needs a flag -- the save bit that records it as looted"
+                + (f" (e.g. flag = {_free}, which nothing else in this field uses)" if _free else "")
+                + ". Any free index in the safe band works, or a [[flag]] name; the Workspace fills one in "
+                  "when it adds a chest. The build does not pick it: a number worked out from the row order "
+                  "moves when a chest is added or removed, and a saved game would then open the wrong chest.")
         elif isinstance(_flag, int) and not isinstance(_flag, bool) and not (
                 _flags.FIRST_SAFE_FLAG <= _flag < _flags.CHOICE_SCRATCH_FLOOR):
             problems.append(
                 f"[[chest]] #{k} flag {_flag} is outside the safe custom band [{_flags.FIRST_SAFE_FLAG}, "
                 f"{_flags.CHOICE_SCRATCH_FLOOR}) -- pick an index there (or a named [[flag]]) so it can't "
                 f"collide with FF9's Mognet locks ([{_flags.MOGNET_LOCK_LO}, {_flags.MOGNET_LOCK_HI}]) or other state.")
+        elif isinstance(_flag, int) and not isinstance(_flag, bool) and _flags.is_reserved(_flag):
+            _r = _flags.bit_region(_flag)
+            problems.append(
+                f"[[chest]] #{k} flag {_flag} is inside '{_r.name}' ({_r.lo}-{_r.hi}), a region the kit keeps "
+                f"for itself -- {_r.meaning.split('.')[0]}. A chest's bit there is overwritten by that owner, "
+                f"or overwrites it. Pick a free index below {_flags.KIT_STANDING_FLOOR}.")
     for k, p in enumerate(project.raw.get("prop", [])):
         _plabel = f"[[prop]] {p.get('prop', p.get('name', '#' + str(k)))!r}"
         _validate_gate_exclusive(p, _plabel, problems)
@@ -3630,13 +3643,25 @@ def lint_logic(project: FieldProject) -> list[str]:
             else:
                 auto_once.add(_auto.event(counter))
             counter += 1
+    # A CHEST LATCHES ITS OPENED-FLAG WHEN IT IS LOOTED, so it is a setter like any once-event, and its flag
+    # is an authored one. It was in neither set: the documented pair (a chest sets the flag, an NPC appears on
+    # it) warned "no event sets it", and a chest whose flag IS an automatic once-flag was never seen.
+    chest_latch = {}                               # flag -> the chests that latch it
+    for _k, _ch in enumerate(raw.get("chest", []) or []):
+        _f = _ch.get("flag") if isinstance(_ch, dict) else None
+        if isinstance(_f, int) and not isinstance(_f, bool):
+            settable.add(_f); explicit.add(_f)
+            chest_latch.setdefault(_f, []).append(f"[[chest]] #{_k}")
     for _ck, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):   # a cutscene also sets flags
         for step in cs.get("steps", []):                               # (set_flag steps + its own once-flag)
             if "set_flag" in step:
                 settable.add(int(step["set_flag"][0])); explicit.add(int(step["set_flag"][0]))
         if cs.get("once", True):
-            f = int(cs["flag"]) if "flag" in cs else _auto.cutscene(_ck)
-            settable.add(f); explicit.add(f)
+            if "flag" in cs:
+                settable.add(int(cs["flag"])); explicit.add(int(cs["flag"]))
+            else:                                  # an AUTOMATIC flag, like an event's. It used to be filed
+                auto_once.add(_auto.cutscene(_ck))  # under `explicit`, so an authored flag landing on it (a
+                #                                     campaign member's block starts on it) raised no clash
         for p in cs.get("set_flags", []) or []:    # end-of-scene story advance (#13 director) sets bits too
             if isinstance(p, dict) and "flag" in p:
                 settable.add(int(p["flag"])); explicit.add(int(p["flag"]))
@@ -3732,10 +3757,35 @@ def lint_logic(project: FieldProject) -> list[str]:
     # this catches the lanes outside that net (e.g. a [[coop]] gate's set_flag) landing in an auto band.
     clash = sorted(explicit & auto_once)
     if clash:
+        _from = (f"this member's flag block starts at {_auto.base}" if _auto.base is not None
+                 else f"the auto bands start at {_event.EVENT_FLAG_BASE}")
         out.append(f"flag index(es) {clash} are used explicitly AND auto-allocated for a defaulted "
-                   f"'once' block (the auto bands start at {_event.EVENT_FLAG_BASE}) -- they will "
+                   f"'once' block ({_from}) -- they will "
                    f"clash. Put an explicit `flag = N` on the defaulted blocks, or move the explicit "
                    f"flags out of the auto bands.")
+    # ONE LATCH, ONE ROW. Two chests on one opened-flag open together: looting one leaves the other open and
+    # empty. A chest sharing its flag with another row's once-flag couples the two the same way. Advisory:
+    # "pick one of these two chests" is a real design, and it is built exactly like this.
+    _once_rows = []
+    for _j, _ev in enumerate(raw.get("event", []) or []):
+        if isinstance(_ev, dict) and _ev.get("once", True) and "flag" in _ev:
+            _once_rows.append((int(_ev["flag"]), f"event {(_ev.get('name') or '#' + str(_j))!r}"))
+    for _j, _cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        if _cs.get("once", True) and "flag" in _cs:
+            _once_rows.append((int(_cs["flag"]), f"[[cutscene]] #{_j}"))
+    for _j, _h in enumerate(raw.get("on_entry", []) or []):
+        if isinstance(_h, dict) and _h.get("once", True) and isinstance(_h.get("flag"), int):
+            _once_rows.append((int(_h["flag"]), f"[[on_entry]] #{_j}"))
+    for _f, _whos in sorted(chest_latch.items()):
+        if len(_whos) > 1:
+            out.append(f"{' and '.join(_whos)} share opened-flag {_f} -- looting one leaves the other open "
+                       f"and empty. Give each chest its own flag, unless picking one of them is the point. "
+                       f"(advisory)")
+        _also = [w for g, w in _once_rows if g == _f]
+        if _also:
+            out.append(f"{_whos[0]} uses opened-flag {_f}, which is also the once-flag of "
+                       f"{', '.join(_also)} -- when either happens the other counts as done. Give the "
+                       f"chest its own flag. (advisory)")
     for coll, label in (("npc", "NPC"), ("gateway", "gateway"), ("event", "event")):
         counts = {}
         for e in raw.get(coll, []):
@@ -6980,6 +7030,74 @@ class _FlagAlloc:
             "an [ate] block in a campaign member needs an explicit `flag = N` -- the per-member flag "
             "block is fully reserved for cutscene/events/choices, so an auto availability flag would "
             "alias a sibling member. Pick an index in this member's free band or use a shared [[flag]].")
+
+
+def auto_flag_slots(raw: dict, alloc: "_FlagAlloc", *, flags_per_field=None) -> dict:
+    """``{flag index: the row it goes to}`` for every AUTOMATIC once-flag ``alloc`` hands this field's rows
+    -- the rows that carry no explicit ``flag``. Rows are counted the way :func:`build_script` counts them (an
+    event's slot is its place among the once-events, explicit ones included; a walk-choice's is its place
+    among the unflagged ones; a cutscene block's is its index), so the answer is what the built script
+    writes. ``tests/test_flag_ownership.py`` holds it to the built bytes, because a second count that drifts
+    from the build's is worse than none.
+
+    Three callers need exactly this and must agree: the campaign lint (does an authored flag in ANY member
+    land on one?), the Workspace's next-free pick, and validate's suggestion. A campaign member's caps are
+    the build's (``flags_per_field``): a row past them gets no slot here because the build refuses it.
+    Never raises -- an exhausted band, or a member row that needs an explicit flag, is the build's to say."""
+    out: dict = {}
+    in_member = alloc.base is not None
+    k = int(flags_per_field) if flags_per_field else 64
+    ev_cap = max(0, min(EVENTS_PER_FIELD, k - 1)) if in_member else None        # max_auto_events
+    ch_cap = max(0, k - 1 - EVENTS_PER_FIELD) if in_member else None            # the walk-choice guard
+
+    def _give(fn, who, *a):
+        try:
+            out.setdefault(int(fn(*a)), who)
+        except BuildError:
+            pass
+
+    n = 0
+    for j, ev in enumerate(raw.get("event", []) or []):
+        if not (isinstance(ev, dict) and ev.get("once", True)):
+            continue
+        if "flag" not in ev and (ev_cap is None or n < ev_cap):
+            _give(alloc.event, f"[[event]] {ev.get('name') or '#' + str(j)}", n)
+        n += 1
+    for j, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        if cs.get("once", True) and "flag" not in cs:
+            _give(alloc.cutscene, f"[[cutscene]] #{j}", j)
+    n = 0
+    for j, ch in enumerate(raw.get("choice", []) or []):
+        if (isinstance(ch, dict) and "zone" in ch and (ch.get("trigger") or "action") == "walk"
+                and "flag" not in ch):
+            if ch_cap is None or n < ch_cap:
+                _give(alloc.choice, f"walk-[[choice]] #{j}", n)
+            n += 1
+    if not in_member:                              # a member has no slot for these: the build asks for a flag
+        for j, h in enumerate(raw.get("on_entry", []) or []):
+            if isinstance(h, dict) and h.get("once", True) and "flag" not in h:
+                _give(alloc.on_entry, f"[[on_entry]] #{j}", j)
+        if isinstance(raw.get("ate"), dict) and "flag" not in raw["ate"]:
+            _give(alloc.ate, "[ate]")
+    return out
+
+
+def _suggest_free_flag(project) -> "int | None":
+    """A free flag index to NAME in a message (never applied): clear of every number the field writes down
+    and of the automatic once-flags its rows are handed. A campaign member is offered a bit from its own
+    block, and nothing when that block is full -- the build cannot see the other members from here."""
+    try:
+        alloc = _FlagAlloc.for_project(project)
+        kpf = getattr(project, "flags_per_field", None)
+        taken = _flags.authored_flag_indices(project.raw) | set(auto_flag_slots(project.raw, alloc,
+                                                                                flags_per_field=kpf))
+        if alloc.base is None:
+            return _flags.pick_free_flag(taken)
+        width = max(1, int(kpf or 64))
+        return _flags.pick_free_flag(taken, window=(alloc.base, alloc.base + width - 1),
+                                     floor=_flags.KIT_STANDING_FLOOR)
+    except Exception:                              # noqa: BLE001 -- a hint must never break validate
+        return None
 
 
 def _deathrules_prologue(raw: dict) -> bytes:

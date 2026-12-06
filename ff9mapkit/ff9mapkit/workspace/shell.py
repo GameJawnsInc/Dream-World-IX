@@ -236,10 +236,10 @@ _LIST_DEFAULTS = {
     # ("sets nothing") until the author picks what it does. Any quiet default -- footstep = "alt" -- would
     # re-mark EVERY triangle of the field (no floor and no zone picks them all).
     "surface": {},
-    "chest": {"pos": [0, 0], "item": ["Potion", 1]},
-    "flag": {"name": "flag", "index": 8712},          # index re-minted per add (_add_list_item) -- a
-                                                      # fixed index would alias every added flag onto
-                                                      # ONE save bit
+    "chest": {"pos": [0, 0], "item": ["Potion", 1]},  # + a `flag`, picked per add (_free_flag)
+    "flag": {"name": "flag", "index": 8712},          # index picked per add (_free_flag) -- a fixed
+                                                      # index would alias every added flag onto ONE
+                                                      # save bit
     "marker": {"name": "spot", "pos": [0, 0]},
     "choice": {"npc": "", "prompt": "What'll it be?", "options": [{"text": "Yes"}, {"text": "No"}]},
     "sps": {"id": 5000, "template": "fire", "pos": [0, 0]},   # a from-scratch particle effect (Tier-2 creator)
@@ -7881,9 +7881,13 @@ class Workspace(QMainWindow):
         elif kind == "npc":                           # never a field of twins named "NPC" — names are
             new["name"] = names.fresh_npc_name(       # load-bearing (behavior units + the scene merge
                 n.get("name") for n in lst)           # bind by name); playtest-asked FF9 flavour
-        if kind == "flag":                            # each flag gets the NEXT free save bit — a fixed
-            taken = [f.get("index") for f in lst if isinstance(f.get("index"), int)]
-            new["index"] = max([new["index"] - 1] + taken) + 1
+        if kind == "flag":                            # a flag IS a save bit: it gets one nothing else uses.
+            free = self._free_flag(member, doc.data)  # None = nothing free -> 0, which Problems refuses
+            new["index"] = free if free is not None else 0   # out loud (never a guess that looks valid)
+        elif kind == "chest":                         # ...and so does a chest's opened-flag. It is WRITTEN
+            free = self._free_flag(member, doc.data)  # IN THE ROW, which is what lets it be automatic: a
+            if free is not None:                      # stored number does not move when rows are added or
+                new["flag"] = free                    # reordered (a number worked out at build time does)
         lst.append(new)
         idx = len(lst) - 1
         self._touch(member)                           # the new default entity is an unsaved change
@@ -7893,6 +7897,23 @@ class Workspace(QMainWindow):
         self.tree.blockSignals(False)
         self._select_object(member, f"{kind}:{idx}")  # fires _on_select -> mounts the new item's form (no-op fold)
         self.tabs.setCurrentWidget(self.doc_scroll)   # adding is an explicit edit -> show the Editor
+
+    def _free_flag(self, member, data) -> "int | None":
+        """A free story-flag index for a NEW flag in ``member``'s field, or None when nothing is free.
+
+        "The next number after this field's own flags" was the old pick, and every field counts from the
+        same place: each field's first flag was save bit 8712 -- which in a campaign is ALSO the first
+        member's automatic cutscene flag. So a campaign member is given the top free bit of its OWN flag
+        block (:func:`ff9mapkit.campaign.pick_member_flag`); a field in no campaign keeps the lowest free
+        index. Either way the pick steps around every number the file writes down, not just its [[flag]]
+        list (a chest's raw `flag = 8713` is as taken as a named one), and around a journey's flags."""
+        from .. import flags as _flags
+        journey = {f.get("index") for f in (getattr(getattr(self, "manifest", None), "flags", None) or [])
+                   if isinstance(f, dict)}
+        plan = getattr(self, "plan", None)
+        if plan is not None and any(m.name == member for m in plan.members):
+            return C.pick_member_flag(plan, member, data, also_taken=journey)
+        return _flags.pick_free_flag(_flags.authored_flag_indices(data) | journey)
 
     def _refresh_objects(self, member):
         """Rebuild a member's object subtree in place (after an add) so the new item + updated count show."""
@@ -10503,6 +10524,10 @@ class Workspace(QMainWindow):
                     if not (flags.FIRST_SAFE_FLAG <= int(fl) < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"chest flag {fl} is outside the safe band [{flags.FIRST_SAFE_FLAG}, "
                              f"{flags.CHOICE_SCRATCH_FLOOR}) -- use a name or a safe index")
+                    elif flags.is_reserved(int(fl)):         # in the band, but a region the kit keeps
+                        _r = flags.bit_region(int(fl))       # (build.validate refuses the same number)
+                        warn(f"chest flag {fl} is inside '{_r.name}' ({_r.lo}-{_r.hi}), which the kit "
+                             f"keeps for itself -- pick a free index below {flags.KIT_STANDING_FLOOR}")
             elif kind == "flag":                           # mirror collect_flag_defs: the index must be in-band
                 from .. import flags
                 idx = obj.get("index")
@@ -11469,14 +11494,17 @@ def _smoke(win):
     win._add_list_item("IC_ENT", "choice")             # a choice routes to the choice sub-editor
     assert win._doc("IC_ENT").data["choice"][-1]["prompt"] == "What'll it be?"
     win._add_list_item("IC_ENT", "flag")               # the [[flag]] section (audit #7 -> story flags are GUI-authorable)
-    assert win._doc("IC_ENT").data["flag"][-1] == {"name": "flag", "index": 8712} and win._save_ctx["section"] == "flag"
+    # IC_ENT is member 0 of a campaign whose blocks start at 8712 (64 wide): its new flag is the TOP free
+    # bit of its own block, 8775 -- not 8712, which is that member's automatic cutscene flag and was every
+    # other field's first flag too.
+    assert win._doc("IC_ENT").data["flag"][-1] == {"name": "flag", "index": 8775} and win._save_ctx["section"] == "flag"
     # the flag Browse picker surfaces the OPEN FIELD's own [[flag]] (not just a campaign's shared flags)
     assert any(f.get("name") == "flag" for f in win._flag_pick_context().flags), "a field's [[flag]] reaches the flag picker"
     assert forms.build_entity(forms.FLAG_SPEC, {"name": "got_sword", "index": "8720"}) == {"name": "got_sword", "index": 8720}
     assert win._node_problems("flag", {"name": "x", "index": 8720}, "IC_ENT") == []   # in-band: clean
     assert win._node_problems("flag", {"name": "x", "index": 100}, "IC_ENT")          # out-of-band: warns
     win._add_list_item("IC_ENT", "flag")               # a SECOND flag mints the NEXT free save bit --
-    assert win._doc("IC_ENT").data["flag"][-1]["index"] == 8713   # a fixed default would alias one bit
+    assert win._doc("IC_ENT").data["flag"][-1]["index"] == 8774   # a fixed default would alias one bit
     win._confirm = lambda *a: True
     win._delete_object("IC_ENT", "flag", single=False, idx=len(win._doc("IC_ENT").data["flag"]) - 1, label="Flag")
     win._delete_object("IC_ENT", "flag", single=False, idx=len(win._doc("IC_ENT").data["flag"]) - 1, label="Flag")

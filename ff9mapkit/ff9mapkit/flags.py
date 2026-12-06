@@ -733,6 +733,119 @@ def _fmt_bits(bits, names=None) -> str:
     return "[" + ", ".join(shown) + "]" + (" ..." if len(bits) > 20 else "")
 
 
+def _iter_flag_refs(raw: dict):
+    """Every value a field dict holds where a story-flag reference goes, OUTSIDE its ``[[flag]]`` table:
+    ``[startup].flags``, each content section's flag fields (recursing options/steps) and
+    ``[[playable]] available_when``. Yields the values AS WRITTEN -- an index, or a name while the dict has
+    not been through :func:`resolve_project_flags` -- so each caller filters for itself. ONE walk on
+    purpose: the allocator's reservation net and the Workspace's "next free flag" must agree on which
+    rows hold a flag, and two walks drift the day a section is added to one of them."""
+    su = raw.get("startup")
+    if isinstance(su, dict):
+        for p in su.get("flags", []) or []:
+            if isinstance(p, dict):
+                yield p.get("flag")
+
+    def _walk(item):
+        if not isinstance(item, dict):
+            return
+        for k in _FLAG_INDEX_KEYS:
+            yield item.get(k)
+        for k in _FLAG_PAIR_KEYS:
+            pair = item.get(k)
+            if isinstance(pair, list) and pair:
+                yield pair[0]
+        for sf in (item.get("set_flags") or []):
+            if isinstance(sf, dict):
+                yield sf.get("flag")
+        for sub in ("options", "steps"):
+            for it in (item.get(sub) or []):
+                yield from _walk(it)
+    for sec in _FLAG_SECTIONS:
+        val = raw.get(sec)
+        if isinstance(val, dict):
+            yield from _walk(val)
+        elif isinstance(val, list):
+            for it in val:
+                yield from _walk(it)
+    for it in _playable_items(raw):
+        yield it.get(_PLAYABLE_FLAG_KEY)
+
+
+# sections whose rows hold a flag but sit outside _FLAG_SECTIONS (their keys are never name-resolved, or
+# resolve elsewhere). authored_flag_indices reads them so a NEW flag does not land on one.
+_EXTRA_FLAG_ROWS = (("logic_add", ("guard", "flag")), ("qte", ("flag",)), ("ate", ("flag",)),
+                    ("coop", ("set_flag",)))
+
+
+def authored_flag_indices(raw: dict) -> set:
+    """Every story-flag INDEX a field dict writes down as a number, in any band: each ``[[flag]]`` row's
+    ``index`` and every numeric flag reference in its rows. A NAME is skipped -- it points at a ``[[flag]]``
+    row, whose index is already counted. Works on the dict as typed (names unresolved) and never raises on
+    a half-typed table: it feeds the "next free flag" pick, which has to work on a file the build would
+    still refuse. Not the allocator's net -- that is :func:`collect_safe_flag_indices`, which must stay
+    exactly what the build skips."""
+    out: set = set()
+
+    def _take(v):
+        if isinstance(v, (list, tuple)):                    # a set_flag pair written [index, value]
+            v = v[0] if v else None
+        if isinstance(v, bool):
+            return
+        if isinstance(v, int):
+            out.add(v)
+        elif isinstance(v, str) and v.strip().isdigit():
+            out.add(int(v.strip()))
+
+    if not isinstance(raw, dict):
+        return out
+    rows = raw.get("flag")
+    for f in rows if isinstance(rows, list) else []:
+        if isinstance(f, dict):
+            _take(f.get("index"))
+    try:
+        for v in _iter_flag_refs(raw):
+            _take(v)
+    except (TypeError, AttributeError):                     # a row of the wrong shape, mid-edit
+        pass
+    for sec, keys in _EXTRA_FLAG_ROWS:
+        val = raw.get(sec)
+        for row in val if isinstance(val, list) else [val]:
+            if isinstance(row, dict):
+                for k in keys:
+                    _take(row.get(k))
+    return out
+
+
+def pick_free_flag(taken=(), *, window=None, floor=None) -> "int | None":
+    """An unused story-flag index for a NEW authored flag, or ``None`` when nothing is free.
+
+    ``window = (lo, hi)`` is a campaign member's OWN flag block. It is searched first, from the TOP DOWN:
+    the build hands that member's automatic once-flags out from the BOTTOM of the same block
+    (:class:`ff9mapkit.build._FlagAlloc`), so a picked flag and an automatic one meet last. A full or
+    absent window falls back to the lowest free index from ``floor`` (default ``FIRST_SAFE_FLAG``) up to
+    ``KIT_STANDING_FLOOR`` -- a campaign passes the first bit ABOVE all its members' blocks, because the
+    lowest free bit of the lane would otherwise be some other member's block.
+
+    THE PICK IS A NUMBER TO WRITE DOWN (a ``[[flag]] index``, a chest's ``flag``). That is the whole
+    difference from an automatic once-flag: one is worked out from the row order at every build and moves
+    when a row is added or removed; this one is stored, so it never moves."""
+    used = {int(t) for t in taken if isinstance(t, int) and not isinstance(t, bool)}
+
+    def free(i):
+        return i not in used and is_safe_custom(i)
+
+    if window is not None:
+        lo, hi = int(window[0]), int(window[1])
+        for i in range(hi, lo - 1, -1):
+            if free(i):
+                return i
+    for i in range(max(FIRST_SAFE_FLAG, int(floor) if floor is not None else FIRST_SAFE_FLAG), KIT_STANDING_FLOOR):
+        if free(i):
+            return i
+    return None
+
+
 def collect_safe_flag_indices(raw: dict) -> set:
     """Every SAFE-BAND gEventGlobal bit index the project references as a story flag -- ``[[flag]]`` defs,
     ``[startup].flags``, and every content section's flag fields (``requires_flag``/``flag``/``set_flag``/
@@ -750,36 +863,8 @@ def collect_safe_flag_indices(raw: dict) -> set:
             _take(idx)
     except ValueError:                                 # a malformed [[flag]] table -> load already failed; ignore here
         pass
-    su = raw.get("startup")
-    if isinstance(su, dict):
-        for p in su.get("flags", []) or []:
-            if isinstance(p, dict):
-                _take(p.get("flag"))
-
-    def _walk(item):
-        if not isinstance(item, dict):
-            return
-        for k in _FLAG_INDEX_KEYS:
-            _take(item.get(k))
-        for k in _FLAG_PAIR_KEYS:
-            pair = item.get(k)
-            if isinstance(pair, list) and pair:
-                _take(pair[0])
-        for sf in (item.get("set_flags") or []):
-            if isinstance(sf, dict):
-                _take(sf.get("flag"))
-        for sub in ("options", "steps"):
-            for it in (item.get(sub) or []):
-                _walk(it)
-    for sec in _FLAG_SECTIONS:
-        val = raw.get(sec)
-        if isinstance(val, dict):
-            _walk(val)
-        elif isinstance(val, list):
-            for it in val:
-                _walk(it)
-    for it in _playable_items(raw):
-        _take(it.get(_PLAYABLE_FLAG_KEY))
+    for v in _iter_flag_refs(raw):
+        _take(v)
     return out
 
 
