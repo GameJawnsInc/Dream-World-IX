@@ -6351,10 +6351,23 @@ class Workspace(QMainWindow):
 
     # ---- the document editor (Phase 4) ----
     def _set_editor_tab(self, suffix=None):
-        """Title the Editor tab with what's open (e.g. 'Editor — Vivi'), or plain 'Editor' when empty."""
+        """Say what the Editor holds -- in the tab's TOOLTIP, never its label.
+
+        The label used to carry it ('Editor — Vivi', 'Editor — NPCs'), so every tree click resized the
+        first tab and slid every tab after it along the strip: the one control a user aims at by position
+        moved under the pointer. And it was the fourth place the same name was printed (breadcrumb, tree
+        row, the form's own crown). The label is now just 'Editor'; the subject rides the tooltip and the
+        accessible description, where a screen reader still announces it."""
         idx = self.tabs.indexOf(self.doc_scroll)
         if idx >= 0:
-            self.tabs.setTabText(idx, "Editor" + (f" — {suffix}" if suffix else ""))
+            self.tabs.setTabText(idx, "Editor")
+            self.tabs.setTabToolTip(idx, f"Editor — {suffix}" if suffix else "Editor")
+            self.doc_scroll.setAccessibleDescription(f"Editing {suffix}" if suffix else "")
+
+    def _editor_tab_subject(self):
+        """What the Editor holds, as its tooltip says it ('' when it holds nothing)."""
+        tip = self.tabs.tabToolTip(self.tabs.indexOf(self.doc_scroll))
+        return tip.partition(" — ")[2]
 
     def _refresh_save_button(self):
         """Enable the mounted form's Save + Reset only when its field has something to save (clean -> grey),
@@ -8374,7 +8387,7 @@ class Workspace(QMainWindow):
         self._cap_doc(True)
         self._form_name = self._header(title, forms.SECTION_HELP.get(section), kicker=kicker)
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
-        self._set_editor_tab(str(tab)[:24])
+        self._set_editor_tab(str(tab))
         self._scene_pos_banner(member, section, entity, single=single)
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
@@ -8690,7 +8703,7 @@ class Workspace(QMainWindow):
                     and ctx.get("key") == key):
                 self._form_name.setFullText(lbl)    # ...and the form's own title says the same
                 tab = target.get("name") or _LIST_SINGULAR.get(section) or section.title()
-                self._set_editor_tab(str(tab)[:24])  # ...and so does the Editor tab
+                self._set_editor_tab(str(tab))  # ...and so does the Editor tab
         self._refresh_problem_marks(member)         # a save can fix a problem, or make one
         self._reinspect(member)                     # the card and its room map show what was just saved
         return True
@@ -12190,14 +12203,15 @@ def _smoke(win):
     win._mark_clean("IC_COR")
     # the type icon + unsaved dot must not resize tree rows (uniform height + fixed 16px icon slot)
     assert win.tree.uniformRowHeights() and win.tree.iconSize() == QSize(16, 16)
-    # (b) the Editor tab reflects what's open; placeholder resets it
-    et = lambda: win.tabs.tabText(win.tabs.indexOf(win.doc_scroll))
+    # (b) the Editor tab says what's open (its tooltip -- the LABEL stays put); placeholder resets it
+    et = win._editor_tab_subject
     win._open_editor("IC_ENT", "field", "field")
-    assert et() == "Editor — Field", et()
+    assert et() == "Field", et()
     win._open_editor("IC_ENT", "object", "cutscene")
-    assert et() == "Editor — Cutscene", et()
+    assert et() == "Cutscene", et()
+    assert win.tabs.tabText(win.tabs.indexOf(win.doc_scroll)) == "Editor", "the Editor tab label moved"
     win._doc_placeholder("nothing")
-    assert et() == "Editor", "placeholder resets the Editor tab title"
+    assert et() == "", "placeholder resets the Editor tab's subject"
     # (c) the Save button greys out when there's nothing to save, enables on edit
     win._mark_clean("IC_ENT")
     win._open_editor("IC_ENT", "field", "field")
@@ -12879,9 +12893,8 @@ def _smoke(win):
     assert win._delegate_text_history(redo=False) is False
     assert win.output.isReadOnly(), "the Output console is read-only -> _delegate_text_history must skip it"
     # review fix: a list-group header retitles the Editor tab (no stale prior-leaf name)
-    et = lambda: win.tabs.tabText(win.tabs.indexOf(win.doc_scroll))                       # noqa: E731
     win._open_editor("U1", "group", "npc")
-    assert et() == "Editor — NPCs", et()
+    assert win._editor_tab_subject() == "NPCs", win._editor_tab_subject()
     # review fix: viewing a [[choice]] with NO `options` key must not materialize it (dirty-on-view)
     win._doc("U1").data["choice"] = [{"npc": "Z", "prompt": "Hm?"}]
     win._mark_clean("U1")

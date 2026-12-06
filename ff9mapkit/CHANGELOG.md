@@ -26,6 +26,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   on the next, so the verb (what the rule does) is never hidden off the right edge. "AND" stays with its
   condition and "→" stays with its verb. The unit bar's four buttons move under the unit's name when the
   bar is narrow.
+- **The Editor tab's label stays "Editor".** It used to change to "Editor — Field", "Editor — NPCs" and so
+  on with every click, which moved every tab after it along the strip. What the Editor holds is now in
+  the tab's tooltip.
 
 ### Changed — New events, scenes and walk-on choices come with their once-flag
 - **The number is written into the row.** An event, a cutscene scene or a walk-on choice with no `flag`
