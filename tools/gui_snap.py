@@ -3614,6 +3614,11 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
         # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
         "npc-bar": None,
+        # THE COMPASS ON A TURNED CAMERA: the example's camera turned 60 degrees and its NPC given a
+        # facing. The dial's letters must be turned with it, the words must name the SCREEN direction,
+        # and a click at the bottom of the dial must come out "down on screen" -- on this camera that
+        # is not south. The subject is the facing ROW, grabbed upscaled.
+        "facing": None,
         # the spine tutorials' teaching subjects (S3/S4): a filled gateway + a named-flag chest
         "gateway": ('[[gateway]]\nto = 30002\nentrance = 0\n'
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
@@ -3652,13 +3657,15 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         txt = proj.read_text(encoding="utf-8")
         assert "model = 6300" in txt, "boletta's npc no longer carries `model = 6300` -- snap void"
         proj.write_text(txt.replace("model = 6300", 'model = "GEO_NPC_F0_BAR"'), encoding="utf-8")
+    elif state == "facing":
+        proj.write_text(_turn_camera(proj.read_text(encoding="utf-8"), face=32), encoding="utf-8")
     guided = ctx.guided
     ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
     try:
         with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
-            sect = state.split("-")[0]
+            sect = "npc" if state == "facing" else state.split("-")[0]
             if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
                 win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
                 win._select_object("GLADE", f"{sect}:0")
@@ -3678,6 +3685,8 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
             subject = win.doc_host                      # the document BODY, not the window (read the hints)
+            if state == "facing":
+                _snap_facing_row(ctx, win)
             if state == "npc-bar":
                 from PySide6.QtWidgets import QLineEdit
                 name = _child_named(win.doc_host, QLineEdit, "Name")
@@ -3699,8 +3708,47 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         ctx.guided = guided
 
 
+def _turn_camera(txt: str, yaw: int = -60, face=None) -> str:
+    """The boletta example's toml with its camera TURNED (and, with ``face``, its NPC given a facing).
+    A camera that is not turned cannot show what these states are for: on it north is up on screen,
+    and a compass that ignored the camera would look exactly right."""
+    assert "[camera]\npitch = " in txt, "boletta's [camera] no longer opens with pitch -- snap void"
+    txt = txt.replace("[camera]\npitch = ", f"[camera]\nyaw = {yaw}\npitch = ", 1)
+    if face is not None:
+        assert "model = 6300" in txt, "boletta's npc no longer carries `model = 6300` -- snap void"
+        txt = txt.replace("model = 6300", f"model = 6300\nface = {face}", 1)
+    return txt
+
+
+def _snap_facing_row(ctx: _Ctx, win) -> None:
+    """``form:facing``: the facing row of the NPC form on a turned camera, before and after a click
+    at the bottom of the dial. Void unless the compass read the camera (its top is "up on screen", its
+    words name a screen direction) and that click lands on "down on screen"."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel, QLineEdit
+    from ff9mapkit.workspace import facingdial
+    dial = win.doc_host.findChild(facingdial.FacingDial)
+    assert dial is not None, "form:facing: the NPC form has no compass -- snap void"
+    box = _child_named(win.doc_host, QLineEdit, "Facing")
+    words = next(w for w in win.doc_host.findChildren(QLabel) if w.objectName() == "facingWords")
+    print(f"      facing {box.text()!r} reads {words.text()!r}; the top of the dial is world bearing "
+          f"{dial.up():.1f} (0 = north), {dial.width()}x{dial.height()} px")
+    assert dial.screen_up() and abs(dial.up()) > 20.0, \
+        "form:facing: the compass is not turned to the camera -- snap void"
+    assert " on screen" in words.text(), "form:facing: the words do not name a screen direction -- snap void"
+    _grab_strip(ctx, "form-facing-row", dial.parentWidget(), 3)
+    QTest.mouseClick(dial, Qt.MouseButton.LeftButton, pos=QPoint(dial.width() // 2, dial.height() - 14))
+    _settle(4)
+    print(f"      a click at the bottom of the dial: facing {box.text()!r} reads {words.text()!r}")
+    assert words.text().endswith("down on screen"), \
+        "form:facing: the bottom of the dial is not 'down on screen' -- snap void"
+    assert box.text() not in ("", "0"), "form:facing: on a turned camera 'down on screen' is not south -- snap void"
+    _grab_strip(ctx, "form-facing-row-clicked", dial.parentWidget(), 3)
+
+
 INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
-                  "field": "field", "tree": "npc:0", "rename": "npc:0"}
+                  "field": "field", "tree": "npc:0", "rename": "npc:0", "turned": "npc:0"}
 
 
 def _snap_inspector_doors(ctx: _Ctx) -> None:
@@ -3828,6 +3876,8 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     txt = proj.read_text(encoding="utf-8")
     assert 'name = "Boletta"\n' in txt, "boletta's npc is no longer called Boletta -- snap void"
     txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
+    if state == "turned":                         # the same room through a camera turned 60 degrees
+        txt = _turn_camera(txt)
     proj.write_text(txt + "\n" + body, encoding="utf-8")
     if state == "rename":
         with _no_modals():
@@ -3850,6 +3900,20 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
         assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
     if state == "held":
         assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
+    said = getattr(win, "_sketch_screen", "")
+    if state == "turned":
+        # the screen mark under the N mark, the sentence it stands for at the top of the card, and the
+        # row's facing said twice over: the world's word, then where that is on the picture
+        body_txt = win.insp_body.text()
+        print(f"      screen mark at {sk.screen_mark_rect()}; the card says {said!r}")
+        assert sk.screen_mark_rect() is not None and said.startswith("Up on screen is "), \
+            "insp:turned: the map draws no screen mark for a turned camera -- snap void"
+        assert said in body_txt and " on screen)" in body_txt, \
+            "insp:turned: the card does not say where the row faces on screen -- snap void"
+        _grab_strip(ctx, "insp-turned-map", sk, 3)
+    else:                                         # a camera that is NOT turned draws no mark and says nothing
+        assert sk.screen_mark_rect() is None and not said, \
+            f"insp:{state}: a screen mark on a camera that is not turned -- snap void"
     _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
     if state == "npc":
         _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
@@ -4070,10 +4134,10 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
-               "cutscene",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
+               "chest", "cutscene",
                "cutscene-dispatch", "surface")
-INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",

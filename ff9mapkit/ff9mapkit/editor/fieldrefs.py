@@ -14,12 +14,11 @@ may declare the flag in another file), so nothing here can contradict Check.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import flags as _flags
-from . import forms
+from . import forms, screenframe
 
 __all__ = ["Ref", "Mark", "RENAMABLE", "row_label", "split_key", "row_named", "flag_row", "connections",
            "dependents", "rename_refs", "stray_mentions", "sketch", "bounds", "facing_vector", "facing_word",
@@ -550,19 +549,22 @@ def bounds(marks, floor=()):
 
 
 # 0 = south, 64 = west, 128 = north, 192 = east: the game's own compass, clockwise seen from above.
-_FACING_WORDS = ("south", "south-west", "west", "north-west", "north", "north-east", "east", "south-east")
+# ONE vocabulary: the words and the vector live in editor.screenframe, beside the function that says
+# where the same facing points ON SCREEN -- so the card, the room map and the form's compass cannot
+# name one number two ways. (The old table here rounded with round(), which sends 16 to "south" and
+# 48 to "west": halves went to the even neighbour. A half now always goes clockwise.)
 
 
 def facing_vector(face) -> tuple:
-    """A facing byte -> the unit ``(dx, dz)`` it looks along (south is -z, toward the camera)."""
-    a = (int(face) % 256) / 256.0 * 2.0 * math.pi
-    return (-math.sin(a), -math.cos(a))
+    """A facing byte -> the unit ``(dx, dz)`` it looks along (south is -z)."""
+    return screenframe.facing_vector(face)
 
 
 def facing_word(face) -> str:
     """A facing byte in words, to the nearest of eight directions. WORLD directions: only on a camera
-    that is not turned does south also mean "toward the viewer"."""
-    return _FACING_WORDS[int(round((int(face) % 256) / 32.0)) % 8]
+    that is not turned does south also mean "toward the viewer" -- ``screenframe.ScreenFrame`` says
+    where it points on screen."""
+    return screenframe.world_word(screenframe.facing_bearing(face))
 
 
 def floor_triangles(walkmesh, base_dir, extra_root=None) -> list:
