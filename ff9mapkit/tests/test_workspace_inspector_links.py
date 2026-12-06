@@ -214,9 +214,13 @@ def test_every_section_has_a_glyph_that_exists():
 def test_a_list_and_its_rows_wear_one_glyph_and_lists_differ(win, app):
     _select(win, app, "npc:0")
     _select(win, app, "prop:0")
-    npc_group, npc_row = _group(win, "npc"), win._object_item(_M, "npc:0")
+    _select(win, app, "marker:0")
+    npc_row = win._object_item(_M, "npc:0")
     prop_group, prop_row = _group(win, "prop"), win._object_item(_M, "prop:0")
-    assert _img(npc_group.icon(0)) == _img(npc_row.icon(0)), "an NPC row does not wear the NPCs glyph"
+    # (the NPC list itself wears a problem mark here -- one of its rows has a problem -- so the
+    # list-and-row pairs compared are the ones with nothing wrong in them)
+    assert _img(_group(win, "marker").icon(0)) == _img(win._object_item(_M, "marker:0").icon(0)), \
+        "a marker row does not wear the Markers glyph"
     assert _img(prop_group.icon(0)) == _img(prop_row.icon(0))
     assert _img(npc_row.icon(0)) != _img(prop_row.icon(0)), \
         "an NPC and a prop wear the same glyph -- the column of identical squares is back"

@@ -3514,7 +3514,81 @@ def snap_form(ctx: _Ctx, state: str) -> None:
 
 
 INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
-                  "field": "field", "tree": "npc:0"}
+                  "field": "field", "tree": "npc:0", "rename": "npc:0"}
+
+
+def _snap_inspector_doors(ctx: _Ctx) -> None:
+    """``insp:doors`` -- a two-field campaign, built in scratch: GLADE (the entry) has two doors into
+    TRAIL, one whose entrance TRAIL has an arrival row for and one it does not, and TRAIL has an
+    arrival row no door uses. The subject is TRAIL's Player card: which door lands where."""
+    from ff9mapkit import campaign as C
+    root = _SCRATCH / "insp_doors"
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    members = [C.Member(100, 30100, "GLADE", "borrow", 11, "", "GLADE/GLADE.field.toml", False),
+               C.Member(101, 30101, "TRAIL", "borrow", 11, "", "TRAIL/TRAIL.field.toml", False)]
+    edges = [{"frm": "GLADE", "to": "TRAIL", "entrance": 2, "story_conditional": False},
+             {"frm": "GLADE", "to": "TRAIL", "entrance": 5, "story_conditional": False}]
+    plan = C.CampaignPlan(name="Demo", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+                          flags_per_field=64, entry_name="GLADE", entry_entrance=0,
+                          members=members, edges=edges, seams=[])
+    (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
+    for nm in ("GLADE", "TRAIL"):
+        (root / nm).mkdir()
+    (root / "GLADE" / "GLADE.field.toml").write_text(
+        '[field]\nid = 30100\nname = "GLADE"\narea = 11\n\n[player]\nspawn = [0, 0]\n\n'
+        '[[gateway]]\nname = "east gate"\nto = 30101\nentrance = 2\n'
+        'zone = [[900, -400], [1100, -400], [1100, -800], [900, -800]]\n\n'
+        '[[gateway]]\nname = "west gate"\nto = 30101\nentrance = 5\n'
+        'zone = [[-1100, -400], [-900, -400], [-900, -800], [-1100, -800]]\n', encoding="utf-8")
+    (root / "TRAIL" / "TRAIL.field.toml").write_text(
+        '[field]\nid = 30101\nname = "TRAIL"\narea = 11\n\n'
+        '[walkmesh]\nquad = [[-1200, 400], [1200, 400], [1200, -1800], [-1200, -1800]]\n\n'
+        '[player]\nspawn = [0, -700]\n\n'
+        '[[player.arrival]]\nentrance = 2\npos = [-900, -600]\nface = 192\n\n'
+        '[[player.arrival]]\nentrance = 7\npos = [600, 100]\n', encoding="utf-8")
+    win = _make_win(ctx)
+    assert win.open_campaign(root / "campaign.toml"), "insp:doors: the scratch campaign must open -- snap void"
+    win._goto_row("TRAIL", "player")
+    _settle(8)
+    body = win.insp_body.text()
+    assert "DOORS THAT ARRIVE HERE" in body, "insp:doors: the Player card lists no doors -- snap void"
+    print(f"      {body.count('goto:obj:GLADE:gateway:')} door link(s); "
+          f"{'an' if 'no arrival row for entrance' in body else 'NO'} uncovered entrance, "
+          f"{'an' if 'no door in this campaign arrives' in body else 'NO'} unused arrival row")
+    _grab(ctx, "insp-doors", win._insp_scroll)
+    _close(win)
+
+
+def _snap_inspector_rename(ctx: _Ctx, proj) -> None:
+    """Rename the NPC three other rows name, through its form's own Name box and Save button."""
+    from PySide6.QtWidgets import QLineEdit, QPushButton
+    win = _make_win(ctx)
+    assert win.open_field(proj), "insp:rename: open_field refused the copy -- snap void"
+    win._goto_tree_section("GLADE", "choice")              # so the choice's row exists to be relabelled
+    win._goto_tree_section("GLADE", "npc")
+    win._select_object("GLADE", "npc:0")
+    _settle(8)
+    _child_named(win.doc_host, QLineEdit, "Name").setText("Morel")
+    next(b for b in win.doc_scroll.footer().findChildren(QPushButton) if b.text() == "Save").click()
+    _settle(8)
+    data = win._doc("GLADE").data
+    # ASCII on the way out: the banner leads with a check mark, and a cp1252 console refuses it
+    def _ascii(s):
+        return str(s).strip().encode("ascii", "replace").decode()
+    rows = [win.problems.item(i).text() for i in range(win.problems.count())]
+    print(f"      banner: {_ascii(win.banner.text())}")
+    print(f"      rows:   {[_ascii(r) for r in rows]}")
+    print(f"      save bar: {_ascii(win._save_state.fullText())}")
+    assert any("renamed in" in r for r in rows) and "renamed" not in win.banner.text(), \
+        "insp:rename: the rename is not reported as a row under the result line -- snap void"
+    assert data["choice"][0]["npc"] == "Morel" and data["prop"][0]["attach_to"] == "Morel", \
+        "insp:rename: the rows that named the NPC were not renamed with it -- snap void"
+    assert win._object_item("GLADE", "choice:0").text(0).startswith("Morel:"), \
+        "insp:rename: the choice's tree row still wears the old name -- snap void"
+    _grab(ctx, "insp-rename", win)
+    _close(win)
 
 
 def snap_inspector(ctx: _Ctx, state: str) -> None:
@@ -3532,10 +3606,17 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     * ``flag``    a row with no place: no map, and everything that sets or reads it
     * ``held``    a row with no place of its OWN: the map picks its holder and the card says so
     * ``field``   the whole room, nothing picked, and the field's problem rows as links
-    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section
+    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section, and the
+                  problem mark on the row that has one, on its list and on the field
+    * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
+                  (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
+    * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
     """
     if state not in INSPECTOR_STATES:
         raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
+    if state == "doors":
+        _snap_inspector_doors(ctx)
+        return
     body = (
         '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
         '[[npc]]\nname = "Typo"\npreset = "vivvi"\npos = [800, -1200]\nface = 64\n\n'
@@ -3562,6 +3643,10 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     assert 'name = "Boletta"\n' in txt, "boletta's npc is no longer called Boletta -- snap void"
     txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
     proj.write_text(txt + "\n" + body, encoding="utf-8")
+    if state == "rename":
+        with _no_modals():
+            _snap_inspector_rename(ctx, proj)
+        return
     win = _make_win(ctx)
     assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
     key = INSPECTOR_ROWS[state]
@@ -3802,7 +3887,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
                "cutscene",
                "cutscene-dispatch", "surface")
-INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",

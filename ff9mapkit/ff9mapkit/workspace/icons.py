@@ -27,8 +27,8 @@ one, like any Qt pixmap work, but importing/enumerating the set does not).
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
@@ -278,6 +278,38 @@ def with_corner_dot(base: QPixmap, dot_color: str) -> QPixmap:
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
     p.setBrush(QColor(dot_color))
     p.drawEllipse(QRectF(cx - r, cy - r, r * 2, r * 2))
+    p.end()
+    return pm
+
+
+_MARK_K = 0.44          # the problem mark's side, as a share of the icon: 7px of a 16px icon
+
+
+def with_corner_mark(base: QPixmap, color: str) -> QPixmap:
+    """Return a copy of ``base`` with a small filled TRIANGLE in the TOP-right corner: "this row has a
+    problem". The unsaved dot owns the BOTTOM-right corner and is round, so the two are told apart by
+    place and by shape as well as by what they sit on, and one row can wear both. The keyline rules are
+    :func:`with_corner_dot`'s: a punched transparent halo so it reads over any glyph, and sub-pixel
+    geometry (no ``int()``), so the halo is one clean ring at any size and dpr."""
+    pm = QPixmap(base.size())
+    pm.setDevicePixelRatio(base.devicePixelRatio())
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.drawPixmap(0, 0, base)
+    w = base.width() / base.devicePixelRatio()
+    s = w * _MARK_K
+    tri = QPolygonF([QPointF(w - s / 2.0, 0.0), QPointF(w, s * 0.9), QPointF(w - s, s * 0.9)])
+    halo = QPen(QColor(0, 0, 0, 0), _DOT_PAD * 2.0)
+    halo.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(halo)
+    p.setBrush(QColor(0, 0, 0, 0))
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+    p.drawPolygon(tri)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(color))
+    p.drawPolygon(tri)
     p.end()
     return pm
 

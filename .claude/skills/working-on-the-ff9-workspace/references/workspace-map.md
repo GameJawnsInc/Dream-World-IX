@@ -45,7 +45,13 @@ time) · `picker.py` `dialogs.py` `feedback.py` `breadcrumb.py` `graphview.py` `
 the Inspector, Qt-free and install-free: `connections(data, key)` (the rows a row is tied to, each read
 from both ends — a name that matches no row is not a tie, so it cannot contradict Check) and
 `sketch(data, scene_pos)` (every row with a place, in world x/z). It also owns `row_label`, the one name
-a list row is called in the tree, on its form and in a link.
+a list row is called in the tree, on its form and in a link. The same table of name and flag slots
+(`_sites`) drives three more readers: `rename_refs(data, section, old, new)` (point every row that
+named a renamed NPC / marker / flag at the new name; nothing moves while a namesake still answers to
+the old one), `dependents(data, key)` (the rows a delete would strand) and `stray_mentions(data,
+name)` (blocks the table does not model that still hold the name). Its flag slots are `flags.py`'s
+own constants, and `test_a_flag_rename_reaches_every_slot_the_build_resolves` builds a file from
+those constants, so a slot added to the build without the rename following it fails a test.
 
 ## gui_snap surfaces
 
@@ -64,7 +70,7 @@ behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
 form:encounter|encounter-named|music|npc|npc-notice|npc-bar|gateway|chest|cutscene|cutscene-dispatch|surface
-insp:npc|problem|list|flag|held|field|tree
+insp:npc|problem|list|flag|held|field|tree|rename|doors
 ```
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
@@ -88,7 +94,13 @@ the flag), one row with a problem and one unplaced row. It grabs the Inspector's
 grabs the tree): `npc` a placed row with the room map, `problem` a row whose card must LEAD with what is
 wrong, `list` a group, `flag` a row with no place (the snap is void if a map shows), `held` a prop with
 no place of its own (void unless the map picks its holder), `field` the whole room. Each prints the
-map's size, how many marks it holds and which are picked.
+map's size, how many marks it holds and which are picked. `tree` also shows the PROBLEM MARK (a
+warning corner on a row with a problem, on its list and on its field). `insp:rename` renames an NPC
+through its form's own Name box and Save button and grabs the WINDOW: the subject is the result (a
+note row under the banner, the line beside Save, the tab, the breadcrumb, the relabelled choice),
+and it prints the banner, the rows and the save-bar line. `insp:doors` builds a two-field campaign
+in scratch and grabs the Player card: which door lands where, the door with no arrival row, the
+arrival row no door uses.
 
 `models:*` and `dlg:anim*-picker` render the animation preview, seeded by `_pin_anim_cache` (a scratch
 `FF9MAPKIT_DATA` holding the still + its sidecar in the real posed shape + 16 deterministic frame PNGs +
@@ -175,12 +187,17 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | Words painted inside a custom widget | A painted line cannot wrap: at 150% in a 171px pane the map's caption was cut to "Shown where S…" | Paint no sentence. Put it in the rich-text card under the widget (`shell._sketch_caption`), where it wraps and follows the dial |
 | `self.pal["focus"]` in the shell | `KeyError` in paintEvent: `Workspace.pal` is the RAW palette, and `focus` / `text_subtle` / `selection_*` are DERIVED keys | A painted widget calls `theme.derive(dict(pal))` itself, in its ctor and in `retheme` |
 | Contrast of a custom-painted mark | Sampling one glyph's pixel passed while a ZONE outline, inked on another line of the painter, was the wrong token | Measure each KIND of stroke from pixels (`render` onto a ground-filled image WITHOUT `DrawWindowBackground`); a 2px axis-aligned stroke always covers one pixel row whole |
+| A result written into the Problems BANNER | It is ONE line tall at the default console height (it and the list share ~70px, and Qt takes from the taller first): "Saved GLADE · npc:0 — wrote" and nothing after it. `banner.text()` held the whole sentence, so every test passed | A short headline; the detail is a ROW (`fb.Problem(fb.OK, ...)` is a NOTE: `alert-ok` in `muted`, tooltip = the whole sentence) and a line where the eye is (the save bar, `_save_said`). Judge a result line in a WINDOW render, never from the label's text |
+| A fold that reports, inside an action that reports | Save All and Check fold the open form first, then write their own verdict over what the fold said: a rename's note flashed and was gone | The fold leaves its rows in `_carry`; the action empties it before the fold and takes it after (`_take_carry`). Undo must NOT take it: it would say "renamed" about the edit it just took back |
+| Renaming a row that other rows name | Every tie is BY NAME (`choice.npc`, `prop.attach_to`, the cutscene cast and steps, each flag slot): the renamed row's users were left naming nothing | `fieldrefs.rename_refs`, called AFTER the row carries its new name, from both `_commit` and the fold (`_follow_rename`). It never writes the Blender scene.toml: that join is by name too, so it warns |
+| A tree mark kept as item data | `_PROBLEM` paints nothing by itself, and a row's icon is rebuilt in four places (load, retheme, the unsaved-dot refresh, a relabel) | Every rebuild goes through `_type_icon_for`, which reads the item's own `_PROBLEM`. The mark takes the TOP-right corner; the unsaved dot owns the bottom-right |
 
 ## Test suites
 
 `py -m pytest -n 6` from `ff9mapkit/`. GUI-relevant: `tests/test_workspace_*.py`
 (`smoke` `style` `a11y` `widgets` `prefs` `drift` `logfind` `mapview` `hero` `icons` `anim`
-`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `editor_page` `encounters`),
+`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `editor_page` `encounters`),
+`test_editor_fieldrefs.py` + `test_editor_fieldrefs_rename.py` (the Qt-free ties, rename and delete reads),
 `test_gui_mode_lever.py`, `test_gui_wave2_wiring.py` (the call-site fences), `test_editor_theme.py`
 (the token/contrast fences), `test_prefs.py`, `test_coop_tab.py`, `test_worldscan.py`,
 `test_worlddoc.py`, `test_builddoc_dest_ledger.py`, `test_home_beginner.py`, `test_field_cards.py`,
