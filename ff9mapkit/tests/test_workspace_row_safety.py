@@ -191,9 +191,26 @@ def test_the_save_says_what_else_it_changed(win, app):
     note = _note(win)
     assert note is not None and "renamed in 3 other rows that named “bob”" in note.text(), _said(win)
     assert "staff" in note.text() and "Cutscene" in note.text(), "the rows it changed are not named"
-    assert note.toolTip() == note.text(), "a row elides in a narrow column: the whole sentence is its tooltip"
     assert "renamed" not in win.banner.text(), "the note is back in the line that gets cut off"
     assert "wrote T.field.toml" in win.banner.text()
+
+
+def test_the_problems_rows_wrap_to_the_column(win, app):
+    """The list scrolled sideways, and at the console's default height its scrollbar sat on the one
+    row there is room for. The mechanism's own fences are tests/test_workspace_wrap_rows.py; this is
+    the call site."""
+    from ff9mapkit.editor import feedback as fb
+    from ff9mapkit.workspace import widgets
+    long = ("the Blender scene beside this field still places “bob” by name — rename it there too, or "
+            "“rob” loses its place, and nothing in the game will say why he is standing at the origin")
+    win._show_problems(fb.Verdict(fb.WARN, "Saved"), [fb.Problem(fb.WARN, long), fb.Problem(fb.WARN, "short")])
+    _pump(app)
+    lst = win.problems
+    assert isinstance(lst.itemDelegate(), widgets.WrapRowsDelegate)
+    assert lst.horizontalScrollBar().maximum() == 0, "the Problems list scrolls sideways again"
+    assert lst.visualItemRect(lst.item(0)).height() > lst.visualItemRect(lst.item(1)).height(), \
+        "a long row is no taller than a short one: it did not wrap"
+    assert lst.visualItemRect(lst.item(0)).right() <= lst.viewport().width()
 
 
 def test_a_note_is_not_drawn_as_a_warning(win, app, tmp_path):

@@ -23,6 +23,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
   that is a guess.
 
+### Changed — Workspace: the Problems list wraps its rows
+- **A long row wraps to the column.** It used to run off the right edge behind a sideways scrollbar,
+  and in a short console that scrollbar covered the one row there was room for. A file path breaks
+  after its separators, so the file name at the end of an error stays in view.
+- **A row's icon sits on its first line**, so the mark that says whether a row is an error shows even
+  when only one line of it does.
+- **The list scrolls smoothly** instead of a row at a time, so a row taller than the console can be
+  read to its end.
+
 ### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
 - **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
   renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the

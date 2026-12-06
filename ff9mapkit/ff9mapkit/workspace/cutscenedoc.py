@@ -34,8 +34,7 @@ from PySide6.QtCore import QEvent, Qt, Signal, QTimer
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QStyle,
-    QStyledItemDelegate, QStyleOptionViewItem, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from .. import dialogue as _dlg
@@ -784,23 +783,6 @@ class StepLadder(QWidget):
         return frame
 
 
-class _WrapHintDelegate(QStyledItemDelegate):
-    """A word-wrapped row's height, measured at the width the row's text is PAINTED at. The
-    stock hint wraps at the whole row width while the sheet's item padding and rail narrow the
-    painted text, so a long sentence lost its last line to an ellipsis."""
-
-    def sizeHint(self, option, index):             # noqa: N802 (Qt override)
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        w = opt.widget
-        st = w.style() if w is not None else QApplication.style()
-        inset = opt.rect.width() - st.subElementRect(
-            QStyle.SubElement.SE_ItemViewItemText, opt, w).width()
-        if 0 < inset < opt.rect.width():
-            opt.rect.setWidth(opt.rect.width() - inset)
-        return super().sizeHint(opt, index)
-
-
 class CutsceneDoc(QWidget):
     """The Cutscene tab. The shell feeds it the OPEN field's parsed dict (``show_field``) on
     tab show / tree select — never a file read; the doc's ONE disk touch is the staging
@@ -1123,11 +1105,9 @@ class CutsceneDoc(QWidget):
         self.stage_list.setAccessibleName("Cutscene staging problems")
         self.stage_list.setToolTip("Click a problem to select its step and show it on the stage.")
         # the docked inspector is narrow: the build's sentence WRAPS (a sideways-scrolling list
-        # showed a stub of it), and a row is a door to its step and its spot on the stage
-        self.stage_list.setWordWrap(True)
-        self.stage_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.stage_list.setResizeMode(QListWidget.ResizeMode.Adjust)   # re-wrap when docked
-        self.stage_list.setItemDelegate(_WrapHintDelegate(self.stage_list))
+        # showed a stub of it), and a row is a door to its step and its spot on the stage. The
+        # wrapping was born here and now lives in widgets.wrap_rows, shared with the Problems list.
+        widgets.wrap_rows(self.stage_list)
         self.stage_list.itemClicked.connect(self._on_stage_item)
         self.stage_list.itemActivated.connect(self._on_stage_item)   # Enter: the keyboard's click
         self.stage_list.setVisible(False)

@@ -7,13 +7,17 @@ PySide6-only: the application-wide wheel guard (:class:`WheelGuard`) and the emp
 from __future__ import annotations
 
 import math
+import re
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontInfo, QFontMetricsF, QPainter
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QTextLayout, QTextOption,
+)
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame, QGraphicsDropShadowEffect,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
-    QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
+    QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem,
+    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from . import anim, style
@@ -350,6 +354,188 @@ class PlaceholderListWidget(QListWidget):
             painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
                              | Qt.TextFlag.TextWordWrap, self.placeholder)
             painter.end()
+
+
+# --- rows that wrap (the Problems list, the Cutscene tab's staging problems) ----------------
+_SOFT_AFTER = "\\/_.,:;=|"                # a line may break after one of these INSIDE a long run
+_SOFT_RUN = 16                            # a run longer than this is one that may need the help
+_SOFT_CHUNK = 28                          # ...and a piece with no separator is cut every this many
+_ZWSP = "\u200b"                          # ZERO WIDTH SPACE: draws nothing, lets the line break
+
+
+def soften(text: str, room: int = 0) -> str:
+    """``text`` for DISPLAY, with a zero-width break opportunity after each separator inside a long
+    unbroken run, and inside any piece of it that has no separator at all.
+
+    Qt wraps a row at word boundaries only, and a Windows path has none: with the list's sideways
+    scrollbar gone, ``Permission denied: 'C:\\Users\\...\\boletta.field.toml'`` ran off the right edge
+    and the file name -- the part that matters -- could no longer be reached.
+
+    ``room`` is about how many characters fit on one line of the row (0 = unknown). A run that fits is
+    left whole, so an ordinary long word is never split in a column wide enough to hold it, and a
+    piece with no separator is cut to what the column can hold. Never stored: the item's own
+    ``text()`` is what code compares and copies."""
+    run_max = max(4, min(_SOFT_RUN, room)) if room > 0 else _SOFT_RUN
+    chunk = max(4, min(_SOFT_CHUNK, room)) if room > 0 else _SOFT_CHUNK
+    out = []
+    for run in re.split(r"(\s+)", text or ""):
+        if len(run) <= run_max or run.isspace():
+            out.append(run)
+            continue
+        since, last = 0, len(run) - 1
+        for i, ch in enumerate(run):
+            out.append(ch)
+            since += 1
+            if i < last and (ch in _SOFT_AFTER or since >= chunk):
+                out.append(_ZWSP)
+                since = 0
+    return "".join(out)
+
+
+def wrapped_lines(text: str, font, width: float) -> tuple:
+    """``(lines, line height, total height)`` of ``text`` word-wrapped at ``width`` px -- laid out the
+    way Qt's item painter lays a row out, so a caller can find the FIRST line of a wrapped row."""
+    lay = QTextLayout((text or "").replace("\n", "\u2028"), font)
+    opt = QTextOption()
+    opt.setWrapMode(QTextOption.WrapMode.WordWrap)
+    lay.setTextOption(opt)
+    lay.beginLayout()
+    n, first, total = 0, 0.0, 0.0
+    while True:
+        line = lay.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(max(1.0, float(width)))
+        line.setPosition(QPointF(0, total))
+        total += line.height()
+        first = first or line.height()
+        n += 1
+    lay.endLayout()
+    return n, first, total
+
+
+class WrapRowsDelegate(QStyledItemDelegate):
+    """Rows that wrap to the list's width, each as tall as its own text, with the row's icon on its
+    FIRST line. Install with :func:`wrap_rows`, which also sets the view up for it.
+
+    THE HEIGHT. The stock size hint wraps at the VIEW's width, while the row is painted in the
+    viewport, inside the sheet's item padding and rail and beside its icon. A hint wrapped wider than
+    the paint is one line short, and Qt then ends the row in an ellipsis -- the last line of a long
+    sentence was lost (first met on the Cutscene tab's staging list, where this class was born). So
+    the hint is asked for at the width the text is really painted at, read from the style itself
+    rather than from the sheet's numbers.
+
+    THE ICON. Qt centres a row's icon on the whole row. On a three-line row that is the second line,
+    and the Problems list at the console's default height shows ONE line: the first line of a result
+    was on screen and the mark that says whether it is an error was not. So the row is painted with
+    its icon held back, and the icon is then drawn centred on the first line (a one-line row is
+    painted exactly where Qt would have put it)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hold_icon = False
+
+    @staticmethod
+    def _row_width(option) -> int:
+        view = option.widget
+        if isinstance(view, QAbstractItemView) and view.viewport().width() > 0:
+            return view.viewport().width()         # a row is as wide as the viewport, not the frame
+        return option.rect.width()
+
+    def initStyleOption(self, option, index):      # noqa: N802 (Qt override)
+        super().initStyleOption(option, index)
+        # about how many characters one line of this row holds: the row, less the icon's column and
+        # the sheet's padding (three icon widths is a round figure for both), over an average glyph
+        avg = max(1, option.fontMetrics.averageCharWidth())
+        room = int(0.8 * (self._row_width(option) - 3 * option.decorationSize.width()) / avg)
+        option.text = soften(option.text, max(4, room))   # painted AND measured; never the item's text
+        if self._hold_icon:
+            option.icon = QIcon()                  # the column stays reserved (features, decorationSize)
+
+    def sizeHint(self, option, index):             # noqa: N802 (Qt override)
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        view = opt.widget
+        st = view.style() if view is not None else QApplication.style()
+        row = self._row_width(opt)
+        # The style subtracts the icon's column from the width it is given before it wraps, so it
+        # must be given the row's CONTENT width (the row less the sheet's padding and rail): the
+        # width the text would have with no icon.
+        bare = QStyleOptionViewItem(opt)
+        bare.features &= ~QStyleOptionViewItem.ViewItemFeature.HasDecoration
+        bare.icon = QIcon()
+        bare.rect = QRect(0, 0, row, max(opt.rect.height(), 1))
+        content = st.subElementRect(QStyle.SubElement.SE_ItemViewItemText, bare, view).width()
+        if 0 < content <= row:
+            opt.rect.setWidth(content)
+        hint = super().sizeHint(opt, index)
+        return QSize(min(hint.width(), row), hint.height())   # never wider than the list: no h-scroll
+
+    def first_line_icon_rect(self, option, index) -> QRect:
+        """Where the row's icon is drawn: Qt's own icon rect, moved up so its centre is the centre of
+        the text's first line. A null rect when the row has no icon."""
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        if not opt.features & QStyleOptionViewItem.ViewItemFeature.HasDecoration:
+            return QRect()
+        view = opt.widget
+        st = view.style() if view is not None else QApplication.style()
+        deco = st.subElementRect(QStyle.SubElement.SE_ItemViewItemDecoration, opt, view)
+        text = st.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, view)
+        margin = st.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, view) + 1
+        n, line_h, _total = wrapped_lines(opt.text, opt.font, text.width() - 2 * margin)
+        if n <= 1:
+            return deco                            # one line: exactly where Qt puts it
+        # the text block is centred in its rect, so its first line's centre is the rect's centre
+        # less half of the lines under it
+        cy = text.top() + text.height() / 2.0 - (n - 1) * line_h / 2.0
+        top = round(cy - deco.height() / 2.0)
+        # a line shorter than the icon (no row padding, a small font): stay inside the row, where
+        # centring on the line would put the icon's top edge above it and lose it to the clip
+        top = max(opt.rect.top(), min(top, opt.rect.bottom() + 1 - deco.height()))
+        return QRect(deco.x(), top, deco.width(), deco.height())
+
+    def paint(self, painter, option, index):       # noqa: N802 (Qt override)
+        self._hold_icon = True
+        try:
+            super().paint(painter, option, index)  # the row and its text; the icon's column left empty
+        finally:
+            self._hold_icon = False
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        if opt.icon.isNull():
+            return
+        rect = self.first_line_icon_rect(option, index)
+        if rect.isNull():
+            return
+        state = opt.state
+        mode = (QIcon.Mode.Disabled if not state & QStyle.StateFlag.State_Enabled
+                else QIcon.Mode.Selected if state & QStyle.StateFlag.State_Selected else QIcon.Mode.Normal)
+        on = QIcon.State.On if state & QStyle.StateFlag.State_Open else QIcon.State.Off
+        opt.icon.paint(painter, rect, opt.decorationAlignment, mode, on)   # as Qt's item painter does
+
+
+def wrap_rows(view: QListView) -> WrapRowsDelegate:
+    """Make a list's rows WRAP to the column instead of running off its right edge.
+
+    A list that scrolls sideways shows a stub of every long row, and in a short pane its scrollbar
+    sits ON the one row there is room for (the Problems list at the console's default height: a
+    result nobody could read without dragging two things). Four settings and a delegate that have
+    to travel together, which is why this is one call:
+
+    * ``wordWrap`` + the delegate: a row grows to hold its sentence;
+    * no horizontal scrollbar, and ``Adjust``: rows re-wrap when the column is resized;
+    * scrolling by PIXEL: by item, a row taller than the pane can never show its last lines."""
+    view.setWordWrap(True)
+    view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    # NOT load-bearing today, and no fence can make it so: Qt re-lays a word-wrapped list on every
+    # resize by itself (qlistview.cpp, resizeEvent's `listWrap`). That is an implementation detail;
+    # Adjust is the documented way to ask for the same thing, so it stays.
+    view.setResizeMode(QListView.ResizeMode.Adjust)
+    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    delegate = WrapRowsDelegate(view)
+    view.setItemDelegate(delegate)
+    return delegate
 
 
 # --- component factories (Phase 1 token foundation) ----------------------------------------
