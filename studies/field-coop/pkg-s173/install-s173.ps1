@@ -1,11 +1,11 @@
-# install-s172.ps1 -- put the s172 co-op package (Memoria v2026.11.09) on THIS machine, with a backup, or take it back off.
+# install-s173.ps1 -- put the s173 co-op package (Memoria v2026.11.09) on THIS machine, with a backup, or take it back off.
 #
 # Run it with FF9 and the Memoria launcher closed, from the package folder:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1
 # If FF9 is not in the default Steam folder, name it:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
 # To put the machine back exactly as it was, name the backup folder the install printed:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Restore "C:\Users\<you>\Desktop\FF9-backup-before-s172-<time>"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Restore "C:\Users\<you>\Desktop\FF9-backup-before-s173-<time>"
 #
 # What the install does, in this order:
 #   1. checks the package itself (every file against its list) and stops if anything is damaged
@@ -95,7 +95,7 @@ function Do-Restore([string]$bk) {
     }
     if ($failed -gt 0) {
         Write-Output ('RESTORE INCOMPLETE: ' + $failed + ' item(s) failed (above). Close anything using the FF9 folder and run the restore again:')
-        Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Restore "' + $bk + '"')
+        Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Restore "' + $bk + '"')
         return
     }
     $script:restored = $true
@@ -108,7 +108,7 @@ if ($Restore -ne '') {
 }
 
 # ---------------------------------------------------------------- install
-Write-Output ('Installing the s172 package into ' + $Game)
+Write-Output ('Installing the s173 package into ' + $Game)
 Write-Output '1. checking the package itself...'
 $mem = ReadList (Join-Path $pkg 'MEMORIA-MANIFEST.txt')
 $mods = ReadList (Join-Path $pkg 'FOLDERS-MANIFEST.txt')
@@ -124,7 +124,7 @@ Write-Output ('   OK: ' + $mem.Count + ' Memoria files, ' + $mods.Count + ' mod-
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if ($BackupRoot -eq '') { $BackupRoot = [Environment]::GetFolderPath('Desktop') }
-$bk = Join-Path $BackupRoot ('FF9-backup-before-s172-' + $stamp)
+$bk = Join-Path $BackupRoot ('FF9-backup-before-s173-' + $stamp)
 Write-Output ('2. backing up into ' + $bk)
 New-Item -ItemType Directory -Path $bk -Force | Out-Null
 $list = New-Object System.Collections.Generic.List[string]
@@ -192,10 +192,10 @@ foreach ($rel in $mods.Keys) {
 }
 if ($bad -gt 0) {
     Write-Output ('INSTALL CHECK FAILED on ' + $bad + ' file(s). To put the machine back:')
-    Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Restore "' + $bk + '"')
+    Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Restore "' + $bk + '"')
     exit 1
 }
-Write-Output 'INSTALLED and checked. Next: run check-s172.ps1 (README, step 0).'
+Write-Output 'INSTALLED and checked. Next: run check-s173.ps1 (README, step 0).'
 Write-Output ('The backup is ' + $bk + '. To undo the install:')
-Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Restore "' + $bk + '"')
+Write-Output ('  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Restore "' + $bk + '"')
 exit 0

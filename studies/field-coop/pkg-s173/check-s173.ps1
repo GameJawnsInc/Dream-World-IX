@@ -1,9 +1,9 @@
-# check-s172.ps1 -- the s172 co-op package (Memoria v2026.11.09): a READ-ONLY compare of this machine's FF9 folder with the package.
+# check-s173.ps1 -- the s173 co-op package (Memoria v2026.11.09): a READ-ONLY compare of this machine's FF9 folder with the package.
 #
 # Run it on BOTH machines (the desktop and the laptop), with FF9 closed, from the package folder:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s172.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s173.ps1
 # If FF9 is not in the default Steam folder, name it:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s172.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s173.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
 #
 # It changes nothing. Four parts:
 #   0. the package itself: every file in memoria\ and mods\ against its two lists (a bad unzip or copy shows here)
@@ -19,6 +19,7 @@ $script:bad = 0
 $folders = @('FF9CustomMap-world', 'FF9CustomMap-schema', 'FF9CustomMap-msgs', 'FF9Coop')
 # engines this check can name (the Assembly-CSharp.dll sha256 of each)
 $KNOWN = @{
+    'd9530aa92def8fd473ede770dfa1c7e18f2495faa0d11dc5451785049c76c17d' = 's172 on Memoria v2026.11.09 (an earlier build, before the s173 stamp)';
     '4b106fd0ca87afb6326e82844cca78383b11cc25289096b9e60464ee1b99c4ff' = 's168 on the OLD Memoria (the previous package)';
     '12be3220520813a6dd4bc365b38a1f257eefe7819552b4f290bcefc9b0464096' = 's167 on the OLD Memoria';
     'b24e0123ac93960c78a841a12cb30587756c422e2f0b4fc406dd3bd51fc128e7' = 's166 on the OLD Memoria'
@@ -40,7 +41,7 @@ function ReadList([string]$name) {
 }
 function Finish {
     if ($script:bad -eq 0) {
-        Write-Output 'ALL OK: this machine matches the s172 package.'
+        Write-Output 'ALL OK: this machine matches the s173 package.'
         exit 0
     }
     Write-Output ([string]$script:bad + ' check(s) DIFFER: fix those lines before playing (see the README, step 0).')
@@ -78,7 +79,7 @@ if ($script:bad -gt 0) {
 $engineSha = $mem['x64/FF9_Data/Managed/Assembly-CSharp.dll']
 function EngineName([string]$sha) {
     if ($sha -eq '') { return 'none (no Assembly-CSharp.dll)' }
-    if ($sha -eq $engineSha) { return 's172 on Memoria v2026.11.09 (the package)' }
+    if ($sha -eq $engineSha) { return 's173 on Memoria v2026.11.09 (the package)' }
     if ($KNOWN.ContainsKey($sha)) { return $KNOWN[$sha] }
     return ('other ' + $sha.Substring(0, 16))
 }

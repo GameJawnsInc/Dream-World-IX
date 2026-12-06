@@ -1,6 +1,6 @@
-# FF9 Co-op: laptop update package (<DATE>, s172 on Memoria v2026.11.09)
+# FF9 Co-op: laptop update package (<DATE>, s173 on Memoria v2026.11.09)
 
-<!-- Packaging (delete this comment when done). build_package_s172.py fills every placeholder and removes this comment:
+<!-- Packaging (delete this comment when done). build_package_s173.py fills every placeholder and removes this comment:
 <DATE>, <YYYYMMDD>, <ENGINE_SHA16>, <ENGINE_SHA256>, <BENCH_SUMMARY>, <MEMORIA_FILES>, <WORLD_FILES>, <MOD_FILES>. -->
 
 This package moves the laptop onto the engine the desktop runs now. It is bigger than every package before it, because the
@@ -27,8 +27,9 @@ minutes), Part 0 (about 15 minutes), Part A with the guest's main menu never ope
 hour). About two hours in all; the optional steps add more. A video of the guest's screen helps most.
 
 **Engine in this package:** `Assembly-CSharp.dll` `<ENGINE_SHA16>...` (both arches; sha256 `<ENGINE_SHA256>`). It holds every
-co-op patch through s168, unchanged in what it does, plus s169 (the re-cut onto the new Memoria), s170 (a bench tool) and s171
-and s172 (custom playable characters; they do nothing without one). The desktop already runs this build.
+co-op patch through s168, unchanged in what it does, plus s169 (the re-cut onto the new Memoria), s170 (a bench tool), s171
+and s172 (custom playable characters; they do nothing without one) and s173 (the engine names itself). The desktop already
+runs this build.
 
 **No older engine in this package.** The s168 package carried s167's engine for a version check and for telling an s167 fault
 from an s168 one. There is no s167 build on this Memoria (the old DLL belongs to the old Memoria), so this package has no
@@ -42,7 +43,7 @@ minus its tool backups (`*.bak-*`) and empty `.lock` files, which the game never
 **The version rule.** The co-op wire is still version 15, so this engine would still pair with an older one. Do not rely on
 it: an older engine on the laptop now means an older Memoria under it. Both machines run this package.
 
-**In the package:** `install-s172.ps1` (backs up, installs, checks; `-Restore` takes it all back), `check-s172.ps1` (the
+**In the package:** `install-s173.ps1` (backs up, installs, checks; `-Restore` takes it all back), `check-s173.ps1` (the
 read-only compare, as before), `memoria\` (Memoria's files as the desktop runs them, listed in `MEMORIA-MANIFEST.txt`) and
 `mods\` (the four mod folders).
 
@@ -55,6 +56,8 @@ read-only compare, as before), `memoria\` (Memoria's files as the desktop runs t
 - **s170** lets Claude's bench reload the world map in place. Nothing you will see.
 - **s171 and s172:** a custom playable character stays on the bench through the story's party resets, and a story flag can
   put one on the bench or take it off. Nothing changes without such a character.
+- **s173:** the engine carries a version stamp, and the Memoria launcher (its new copy is in this package) shows which Dream
+  World IX engine is installed. Nothing in the game changes.
 - **The world map reset** (above). The ferry went with it, so s167's ferry step (A10) and s168's (B29) are gone.
 
 ## What's new (s167: the guest walks)
@@ -131,28 +134,28 @@ map as the host, and one more for s168's menu. Claude will ask for them separate
 ## Install on the laptop (close FF9 and the Memoria launcher on both machines first)
 
 Unzip the package anywhere outside the FF9 folder (for example the Desktop). It holds one folder,
-`FF9Coop-laptop-update-<YYYYMMDD>-s172`. The desktop has the same folder on its own Desktop. **Do not run the install on the
+`FF9Coop-laptop-update-<YYYYMMDD>-s173`. The desktop has the same folder on its own Desktop. **Do not run the install on the
 desktop:** it already runs this package; only the check runs there.
 
 ### Step 0: install on the laptop, then check both machines (before any test)
 
 1. **Install on the laptop.** With FF9 and the Memoria launcher closed, open PowerShell in the folder that holds
-   `install-s172.ps1` (Windows' Extract All can nest it one folder deeper; in Explorer, right-click an empty spot in that
+   `install-s173.ps1` (Windows' Extract All can nest it one folder deeper; in Explorer, right-click an empty spot in that
    folder and choose Open in Terminal) and run:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1
    ```
 
    If FF9 is not in the default Steam folder, name it:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Game "D:\SteamLibrary\steamapps\common\FINAL FANTASY IX"
    ```
 
    It takes a few minutes and prints four numbered stages:
    1. it checks the package itself, and stops with nothing changed if a file is damaged (unzip it again);
-   2. it makes a backup folder on your Desktop, `FF9-backup-before-s172-<time>`, holding every Memoria file it will replace,
+   2. it makes a backup folder on your Desktop, `FF9-backup-before-s173-<time>`, holding every Memoria file it will replace,
       the four mod folders as they were, `Memoria.ini` and a copy of your save folder;
    3. it replaces the four mod folders and copies Memoria's files over the FF9 folder;
    4. it checks every file it wrote.
@@ -168,14 +171,14 @@ desktop:** it already runs this package; only the check runs there.
 2. **Run the check, on BOTH machines.** With FF9 closed, in the same folder:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s172.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\check-s173.ps1
    ```
 
    (with `-Game "..."` as above if needed). It changes nothing. It prints `OK` or `DIFFERS` on each line, in four parts (0 the
    package itself, 1 Memoria's files and the engine, 2 the mod folders, 3 the mod folder list and world-map files in other mod
-   folders), and ends with either `ALL OK: this machine matches the s172 package.` or
+   folders), and ends with either `ALL OK: this machine matches the s173 package.` or
    `N check(s) DIFFER: fix those lines before playing (see the README, step 0).` In part 1 a line names the engine; on both
-   machines it must read `engine in this install now: s172 on Memoria v2026.11.09 (the package)`.
+   machines it must read `engine in this install now: s173 on Memoria v2026.11.09 (the package)`.
    **Both machines must end with ALL OK.** Keep both outputs: run the command again with ` > check-laptop.txt` (or
    ` > check-desktop.txt`) at the end. What to do for each kind of `DIFFERS` line:
    - **0. the package itself:** the unzip or the copy damaged the package. Unzip it again; do not play until part 0 says OK.
@@ -1275,7 +1278,7 @@ to change too: they were not answered either.
 - Both `Memoria.log` files (`FINAL FANTASY IX\Memoria.log` on each machine), named `Memoria-desktop.log` and
   `Memoria-laptop.log`. Copy each one before starting that game again; add `-first`, `-before-B20`, `-B15`, `-B32`, `-alarm`, `-crash`, `-after-crash` or `-stuck` for the runs named above. If B33 was run, name
   each machine's later log `-extras` (`Memoria-desktop-extras.log`, `Memoria-laptop-extras.log`). Do not trim them.
-- Both machines' `check-s172.ps1` output (`check-desktop.txt`, `check-laptop.txt`) and the laptop's install output
+- Both machines' `check-s173.ps1` output (`check-desktop.txt`, `check-laptop.txt`) and the laptop's install output
   (`install-laptop.txt`, or the window's text).
 - What the laptop's first start (step 0, item 6) looked and sounded like, and anything different from before.
 - Every save listing (`saves-1.txt`, `saves-2.txt`, ...).
@@ -1294,7 +1297,7 @@ to change too: they were not answered either.
 - **The laptop:** with FF9 closed, run the line the install printed, from the package folder:
 
   ```
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s172.ps1 -Restore "<the backup folder on your Desktop>"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\install-s173.ps1 -Restore "<the backup folder on your Desktop>"
   ```
 
   It puts back every file the install replaced, removes the ones it added, and puts the four mod folders back as they were.
