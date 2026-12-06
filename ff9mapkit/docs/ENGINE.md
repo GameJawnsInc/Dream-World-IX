@@ -149,7 +149,9 @@ get it:
 Memoria's launcher, built from the same patch series, shows it as a **DREAM WORLD IX** badge beside **MEMORIA
 ENGINE**, with the engine version, the last engine patch it holds and the Memoria release it is built on. The
 engine bundle carries that launcher from the first release that ships `s173`. Updating Memoria from the launcher puts stock Memoria
-back and the badge goes with it: install the engine bundle again afterwards.
+back and the badge goes with it: install the engine bundle again afterwards. `ff9mapkit doctor` and the Workspace's
+Setup & Health page name the same engine on Windows, and say when the installed Memoria is stock. An engine from before
+`s173` has no version to read; they call it a Dream World IX engine "from before s173".
 
 The fidelity wraps (`s23`–`s33` and the later fork-fidelity gates) are small and
 `EffectiveFieldId`-gated, so stock-game behavior is untouched. They are maintained locally in

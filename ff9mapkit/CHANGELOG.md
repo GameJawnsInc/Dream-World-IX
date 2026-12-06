@@ -15,6 +15,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - `ff9mapkit setup --install-engine` installs the launcher too when the engine bundle carries it, backing up the old
   one. If the launcher is open it is left alone, and the engine is still installed.
 - `tools/build_memoria.py --dwix-version VER` sets the version the badge shows; local builds say `dev`.
+- `ff9mapkit doctor` and the Workspace's **Setup & Health** page read the same version from the engine file, e.g.
+  "Dream World IX engine dev (through s173), built on Memoria 2026.11.09". They used to judge from the
+  `dwix-engine-backups/` folders the installer leaves, which stay behind after a Memoria update puts stock Memoria back,
+  so they could claim the Dream World IX engine when it was gone. Stock Memoria now reads as stock whatever backups
+  are left. An engine from before s173, such as the 1.0.0b22 bundle, has no version to read and is named as "from
+  before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
+  that is a guess.
 
 ### Changed — Workspace: the project tree and the Inspector say more about each row
 - **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read

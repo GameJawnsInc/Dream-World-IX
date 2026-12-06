@@ -71,31 +71,85 @@ def assembly_build_date(version: str | None) -> date | None:
 def dwix_backup_dirs(game) -> list[Path]:
     """The per-install ``<game>/dwix-engine-backups/<stamp>/`` dirs, sorted (oldest stamp first).
 
-    Their presence is the cheap, reliable signal that OUR installer applied the engine bundle here --
-    :func:`install_engine_bundle` is the only thing that creates them. Fingerprinting the live DLL bytes
-    would be stronger but needs a bundle to compare against, which ``doctor`` doesn't have."""
+    :func:`install_engine_bundle` is the only thing that creates them, so they say OUR installer ran here
+    ONCE -- not that its engine is still installed: a Memoria update or a restore puts stock DLLs back and
+    leaves them behind. :func:`engine_report` trusts them only when the DLL's version resource can't be
+    read (off Windows), and then as a guess."""
     root = Path(game) / "dwix-engine-backups"
     if not root.is_dir():
         return []
     return sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name)
 
 
+# The fork-gate suite (s23 onward) keys every fidelity wrap on ``EffectiveFieldId``; the name sits in the engine DLL's
+# metadata string heap in every Dream World IX build since s23, and in no stock Memoria (absent from the base's source
+# and from a stock DLL, measured). It tells an UNSTAMPED Dream World IX engine (every build before s173, the b22 bundle
+# included) from stock. No leading NUL, for the reason _ELEMENT_SET_MARK gives below.
+_FORK_GATE_MARK = b"EffectiveFieldId"
+
+
+def has_fork_gates(dll_path) -> bool | None:
+    """True when an ``Assembly-CSharp.dll`` carries the fork-gate suite's code (a Dream World IX engine of any age),
+    False for one that doesn't (stock Memoria), ``None`` when the file can't be read."""
+    try:
+        return _FORK_GATE_MARK in Path(dll_path).read_bytes()
+    except OSError:
+        return None
+
+
+def engine_stamp_summary(stamp: dict) -> str:
+    """``"<version> (through <top patch>), built on Memoria <base>"`` for a parsed engine stamp -- the words
+    ``doctor`` and the Setup & Health page both put after "Dream World IX engine". The patch and the base are
+    optional in a stamp, so each clause appears only when the stamp has it."""
+    text = str(stamp["version"])
+    if stamp.get("top_patch"):
+        text += f" (through {stamp['top_patch']})"
+    if stamp.get("base"):
+        text += f", built on Memoria {stamp['base']}"
+    return text
+
+
 def engine_report(game) -> dict:
     """Everything ``doctor`` (and the GUI's Setup & Health page) needs to explain the engine situation in
     plain language, with no bundle zip in hand. Purely read-only + advisory; every field may be ``None``.
 
-    Returns ``{memoria_installed, assembly_version, assembly_build_date, base_commit_date,
-    dwix_bundle_applied, dwix_backup_count}``."""
+    Returns ``{memoria_installed, assembly_version, assembly_build_date, base_commit_date, product_version,
+    dwix_stamp, dwix_fork_gates, dwix_evidence, dwix_bundle_applied, dwix_backup_count}``.
+
+    Which Dream World IX engine is installed comes from the best evidence the x64 ``Assembly-CSharp.dll`` gives
+    (``dwix_evidence``): ``"stamp"`` -- it names itself (``dwix_stamp``, every build since s173); ``"fork_gates"``
+    -- no stamp, but it carries the fork-gate code, so it is a Dream World IX engine from before s173;
+    ``"backups"`` -- its version resource can't be read (``product_version`` is None: off Windows), so the
+    installer's backup dirs are the only hint, and a guess; ``None`` -- none of these. A readable DLL with no
+    stamp and no fork-gate code is stock, whatever backup dirs a past install left."""
     game = Path(game)
     installed = memoria_status(game)["installed"]
-    version = read_assembly_version(managed_dirs(game)[0] / "Assembly-CSharp.dll") if installed else None
+    dll = managed_dirs(game)[0] / "Assembly-CSharp.dll"
+    version = read_assembly_version(dll) if installed else None
+    product = read_product_version(dll) if installed else None
+    stamp = parse_engine_stamp(product)
     backups = dwix_backup_dirs(game)
+    gates = None
+    evidence = None
+    if not installed:
+        pass
+    elif stamp:
+        evidence = "stamp"
+    elif product is not None:
+        gates = has_fork_gates(dll)
+        evidence = "fork_gates" if gates else None
+    elif backups:
+        evidence = "backups"
     return {
         "memoria_installed": installed,
         "assembly_version": version,
         "assembly_build_date": assembly_build_date(version),
         "base_commit_date": BASE_COMMIT_DATE,
-        "dwix_bundle_applied": bool(installed and backups),
+        "product_version": product,
+        "dwix_stamp": stamp,
+        "dwix_fork_gates": gates,
+        "dwix_evidence": evidence,
+        "dwix_bundle_applied": evidence is not None,
         "dwix_backup_count": len(backups),
     }
 

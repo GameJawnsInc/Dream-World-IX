@@ -90,6 +90,27 @@ def netsync_generation(game) -> dict:
             "level": "ok" if current else "warn"}
 
 
+def _dwix_engine_row(rep) -> dict | None:
+    """The "Dream World IX engine" row from :func:`memoria.engine_report`: which engine the DLL names (its stamp,
+    since s173), an older unstamped one (its fork-gate code), or stock. ``None`` -- no row, as before s173 -- when
+    the DLL's version resource can't be read (off Windows): the installer's backup dirs alone are too weak a
+    signal to put on this page."""
+    from . import memoria
+    if not rep or rep.get("product_version") is None:
+        return None
+    if rep.get("dwix_evidence") == "stamp":
+        return _row("Dream World IX engine", memoria.engine_stamp_summary(rep["dwix_stamp"]))
+    if rep.get("dwix_evidence") == "fork_gates":
+        return _row("Dream World IX engine", "installed, from before s173", "ok",
+                    "engines before s173 don't record their version, so which one this is can't be read")
+    advice = ("novel fields run on stock Memoria; FORKED fields need the Dream World IX engine — "
+              "Install engine patches…")
+    if rep.get("dwix_backup_count"):
+        advice += (" (dwix-engine-backups/ is left from an earlier install: a Memoria update or a restore "
+                   "has put stock Memoria back since.)")
+    return _row("Dream World IX engine", "not installed — this Memoria is stock", "warn", advice)
+
+
 def health_report(game=None, mod_folder=None, *, start=None) -> list:
     """Every check, in reading order. ``game`` (optional) overrides the resolved install path; ``mod_folder``
     (optional) overrides the folder the Mod folder row + the custom-DLL probe read, else the documented order
@@ -140,13 +161,16 @@ def health_report(game=None, mod_folder=None, *, start=None) -> list:
         from . import memoria
         st = memoria.memoria_status(game)
         if st.get("installed"):
-            ver = None
+            rep = None
             try:
-                ver = memoria.read_assembly_version(Path(game) / "x64" / "FF9_Data" / "Managed"
-                                                    / "Assembly-CSharp.dll")
+                rep = memoria.engine_report(game)
             except Exception:   # noqa: BLE001
                 pass
+            ver = (rep or {}).get("assembly_version")
             rows.append(_row("Memoria engine", f"installed{f' (Assembly {ver})' if ver else ''}"))
+            dwix = _dwix_engine_row(rep)
+            if dwix:
+                rows.append(dwix)
             # The co-op engine generation, from the SAME derivation the Co-op status card reads (one
             # source -- the two used to probe the DLL separately). warn below s37; the summary carries
             # the "install the custom engine" / "needs the newer s40" remedy in its own words.
