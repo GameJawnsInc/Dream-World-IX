@@ -1274,6 +1274,8 @@ def build_landmass(*, center, base_radius: float = 24.0, seed=None, lobes: int =
     # must refuse.
     off_rows = sorted(blk for blk in by_block if not (0 <= blk[1] < M.GRID_ROWS))
     if off_rows:
+        if _edit is not None:                            # the rows, for _edited_landmass' words (the edit's)
+            _edit["off_rows"] = sorted({b[1] for b in off_rows})
         raise ValueError(
             f"landmass footprint {sorted(by_block)} spills OFF the {M.GRID_COLS}x{M.GRID_ROWS} "
             f"overworld block grid at rows {sorted({b[1] for b in off_rows})} (rows 0..{M.GRID_ROWS - 1}; "
@@ -1423,6 +1425,37 @@ def _keep_order(by_block, old_by_block):
     return out
 
 
+def _off_map_refusal(rows, ed):
+    """The grid-bounds refusal for an island its coast edits took off the map (the island without them fits): a
+    ``sketch.CoastEditRefused`` naming each edit whose stretch, as the edits leave the coast, has a point on an
+    off-map row (``rows``, the gate's own), marked at the coast point it picked; "its coast edits" when no stretch's
+    point is off the map (the footprint spilled past the coast itself)."""
+    from . import mesh as M
+    from . import sketch as SK
+    ring, recs = ed["ring"], ed["edits"]
+
+    def off(p):                                          # the row _split_at_borders puts the point in
+        return not 0 <= -math.floor(p[1] / BLOCK) - 1 < M.GRID_ROWS
+    named = [n for n, idx in enumerate(ed.get("moved_by") or (), 1) if any(off(ring[i]) for i in idx)]
+
+    def at(n):                                           # the point as the edit gave it (the record's 'at')
+        return f"{n} at {recs[n - 1]['at'][0]:.1f}, {recs[n - 1]['at'][1]:.1f}"
+    if len(named) == 1:
+        who, them = f"coast edit {at(named[0])} pushes", "that stretch"
+    elif named:
+        who, them = f"coast edits {', '.join(at(n) for n in named[:-1])} and {at(named[-1])} push", "those stretches"
+    else:
+        who, them = "its coast edits push", "them"
+    edges = [w for w, hit in (("top edge (world z 0)", any(r < 0 for r in rows)),
+                              (f"bottom edge (world z {M.GRID_WORLD_Z_MIN})", any(r >= M.GRID_ROWS for r in rows)))
+             if hit]
+    return SK.CoastEditRefused(
+        f"{who} the island off the map, past its {' and '.join(edges)}: the island would reach rows {list(rows)} "
+        f"(the map's rows are 0..{M.GRID_ROWS - 1}), where without its coast edits it stays on the map. Push "
+        f"{them} out less, or shape the coast further from the edge",
+        [tuple(recs[n - 1]["picked"]) for n in named] or [tuple(r["picked"]) for r in recs])
+
+
 def _edited_landmass(kw: dict, edits) -> dict:
     """:func:`build_landmass` with coast edits (rung C38): the island as ``kw`` mints it, with stretches of its coast
     pushed out or pulled in (``sketch.apply_coast_edits``: the ring point nearest each edit's point and the ring round
@@ -1496,7 +1529,13 @@ def _edited_landmass(kw: dict, edits) -> dict:
     else:
         edit["blob"] = (ed["ring"], ed["radii"])
         edit["crest"] = ed["crest"]
-    built = build_landmass(**kw2, _edit=edit)
+    try:
+        built = build_landmass(**kw2, _edit=edit)
+    except ValueError as e:
+        from . import mesh as M
+        if "off_rows" not in edit or any(not 0 <= blk[1] < M.GRID_ROWS for blk in pins["by_block"]):
+            raise                                        # another gate, or off the map unedited too: its words
+        raise _off_map_refusal(edit["off_rows"], ed) from e
 
     def dropped(pl):
         oi, oj, wc, hc = pl[0], pl[1], pl[2], pl[3]

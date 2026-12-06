@@ -636,3 +636,78 @@ def test_the_old_abbreviations_of_the_landing_policy_still_name_it():
     sub = next(a for a in p._actions if isinstance(a, __import__("argparse")._SubParsersAction))
     import re
     assert not re.search(r"--co(a|as|ast)?[\s\],]", sub.choices["world-island"].format_help())   # hidden from help
+
+
+# ---------------------------------------------------------------- the second review's findings, each fenced
+#: blobs that fit the map's top row and its bottom row with under 10u to spare
+TOP = dict(center=(300.0, -36.0), base_radius=28.0, seed=5.0)
+BOTTOM = dict(center=(300.0, -1244.0), base_radius=28.0, seed=5.0)
+
+
+def _tip(kw, north):
+    ring = [tuple(map(float, p)) for p in IE.outline(kw["center"], radius=kw["base_radius"], seed=kw["seed"])]
+    return (max if north else min)(ring, key=lambda p: p[1])
+
+
+@pytest.mark.parametrize("kw, north, row, edge", [(TOP, True, -1, "past its top edge (world z 0)"),
+                                                  (BOTTOM, False, 20, "past its bottom edge (world z -1279)")])
+def test_an_edit_that_takes_an_island_off_the_map_is_refused_as_the_edit_s(kw, north, row, edge):
+    """An island that fits the map, pushed past its top or bottom row by a coast edit: the refusal names that edit (its
+    point as given) and says to shape it less, not to move the island, and carries the coast-edit gate."""
+    I.build_landmass(**kw)                               # it fits without its edits
+    tip, far = _tip(kw, north), _tip(kw, not north)
+    edits = [(far[0], far[1], 40.0, 2.0), (tip[0], tip[1], 40.0, 12.0)]
+    with pytest.raises(SK.CoastEditRefused) as e:
+        I.build_landmass(**kw, coast_edits=edits)
+    msg = str(e.value)
+    assert e.value.gate == "coast-edit"
+    assert msg.startswith(f"coast edit 2 at {tip[0]:.1f}, {tip[1]:.1f} pushes the island off the map, {edge}")
+    assert f"rows [{row}]" in msg and "Push that stretch out less" in msg
+    assert "Shift center" not in msg and "coast edit 1" not in msg   # not the island's place, not the other edit
+    assert e.value.where == [pytest.approx(tip, abs=1e-3)]   # marked where the edit picked the coast
+
+
+def test_an_island_off_the_map_without_its_edits_keeps_the_gate_s_own_words():
+    kw = dict(TOP, center=(300.0, -24.0))
+    with pytest.raises(ValueError) as plain:
+        I.build_landmass(**kw)
+    far = _tip(kw, north=False)
+    with pytest.raises(ValueError) as edited:
+        I.build_landmass(**kw, coast_edits=[(far[0], far[1], 40.0, 2.0)])
+    for e in (plain.value, edited.value):
+        assert type(e) is ValueError and getattr(e, "gate", "error") == "error"   # the very refusal it was
+        assert "spills OFF the 24x20 overworld block grid at rows [-1]" in str(e)
+        assert str(e).endswith("Shift center=(300,-24) / base_radius=28.0 so every touched block is on the map.")
+
+
+def test_a_refusal_names_an_edit_s_point_as_given_across_the_seam():
+    """A point a world's width away names the same coast (the wrap), but the words say the x the user wrote."""
+    kw = dict(center=(20.0, -1100.0), base_radius=40.0, seed=5.0)
+    ring = [tuple(map(float, p)) for p in IE.outline(kw["center"], radius=kw["base_radius"], seed=kw["seed"])]
+    west = min(ring, key=lambda p: p[0])
+    assert west[0] < 0.0                                 # the coast crosses the seam
+    given = (west[0] + 1536.0, west[1])
+    words = f"coast edit 1 at {given[0]:.1f}, {given[1]:.1f}: a stretch 12u wide is outside"
+    with pytest.raises(SK.CoastEditRefused) as e:
+        SK.coast_edit(ring, (*given, 12.0, 6.0))
+    assert str(e.value).startswith(words)
+    assert e.value.where == [pytest.approx(west, abs=1e-6)]   # the mark stands on the coast, in its own frame
+    with pytest.raises(SK.CoastEditRefused) as e:
+        I.build_landmass(**kw, coast_edits=[(*given, 12.0, 6.0)])
+    assert str(e.value).startswith(words)
+
+
+def test_the_off_map_words_name_every_edit_whose_stretch_is_off_the_map_and_no_other():
+    ring = [(0.0, 1.0), (5.0, -5.0), (10.0, 0.5), (5.0, -1281.0)]
+    recs = [{"at": [float(x), float(z)], "picked": [float(x), float(z)]} for x, z in ring]
+    ed = {"ring": ring, "edits": recs, "moved_by": [{0}, {1}, {2}]}
+    e = I._off_map_refusal([-1], ed)
+    assert str(e).startswith("coast edits 1 at 0.0, 1.0 and 3 at 10.0, 0.5 push the island off the map, past its "
+                             "top edge (world z 0)") and "Push those stretches out less" in str(e)
+    assert e.where == [(0.0, 1.0), (10.0, 0.5)] and e.gate == "coast-edit"
+    e = I._off_map_refusal([-1, 20], dict(ed, moved_by=[{1}, {3}, set(), set()]))
+    assert str(e).startswith("coast edit 2 at 5.0, -5.0 pushes the island off the map, past its top edge (world z 0) "
+                             "and bottom edge (world z -1279)")
+    e = I._off_map_refusal([-1], dict(ed, moved_by=[{1}]))   # the footprint spilled past the coast itself
+    assert str(e).startswith("its coast edits push the island off the map") and "Push them out less" in str(e)
+    assert e.where == [tuple(r["picked"]) for r in recs]
