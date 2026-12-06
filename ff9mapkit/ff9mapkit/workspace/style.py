@@ -944,6 +944,17 @@ _QSS = Template(
        is 4.5. accent_fg on accent is worst 4.56 and already fenced. */
     QToolButton#conceptBadge:pressed { color: $accent_fg; border-color: $accent; background: $accent; }
     QToolButton#conceptBadge:focus { border: 1px solid $focus; }
+    /* THE FORM COLUMN. The field editor's inputs grow with the pane, so with the side panes shut a
+       four-digit id sat in a text box as wide as the window. A mounted form holds the Editor page to one
+       readable column (the shell flips the property per mount; every other page in that host keeps the
+       full width), and the pinned save bar's row takes the same cap so Delete ends where the form does.
+       In the sheet, not a setMaximumWidth: one re-render moves it with the text-size dial. */
+    QWidget#docHost[column="true"] { max-width: $form_w; }
+    QWidget#saveBarRow { max-width: $form_w; }
+    /* A FORM SECTION HEADING ("Who it is", "What it says"): the cardtitle face, one step quieter than the
+       page name above it and one step louder than the field labels beside it, which are the same size
+       but sit in the right-aligned label column. */
+    QLabel[role="formhead"] { font-size: $type_body; font-weight: 600; color: $muted; }
     /* The Info Hub library's violet help badge (forms_qt CatalogLibrary). Same disease, same cure as
        conceptBadge directly above: it shipped as setFixedSize(30, 30) + a widget sheet that set fill and
        font but NOT padding, so THIS sheet's scaled QPushButton padding kept applying inside a frozen
@@ -1007,6 +1018,12 @@ HELP_HALF = 15
 CONSOLE_H = 24
 
 
+# The field editor's form COLUMN at 100% (see the docHost rule). Wider than the default window ever gives
+# the Editor page -- 722px of viewport with both side panes open -- so nothing moves at the default
+# layout; it binds only once the panes are shut or the window is wide, which is where the inputs ran away.
+FORM_W = 820
+
+
 def scale_px(px: int, scale: int = 100) -> int:
     """A pinned geometry value at ``scale``. Half-up and floored at the 100% value: a text-size dial may
     only ever GROW a box (shrinking one would clip at the setting that is provably fine today)."""
@@ -1060,6 +1077,7 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     typ["help_badge_box"] = f"{_hb - 2}px"
     typ["help_badge_radius"] = f"{_hb // 2}px"
     typ["console_h"] = f"{scale_px(CONSOLE_H, scale)}px"
+    typ["form_w"] = f"{scale_px(FORM_W, scale)}px"
     pal = derive(palette)
     art = {                                          # per-tint indicator art (see the module docstring)
         "check_img": _asset("check", _CHECK_SVG.format(color=pal["accent_fg"])),

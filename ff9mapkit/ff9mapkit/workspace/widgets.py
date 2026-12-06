@@ -12,8 +12,8 @@ from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontInfo, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame, QGraphicsDropShadowEffect,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QToolButton,
-    QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import anim, style
@@ -220,6 +220,69 @@ class FormLayout(QFormLayout):
                 super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
                 super().heightForWidth(w)
         super().setGeometry(rect)
+
+
+class FooterScrollArea(QScrollArea):
+    """A scroll area with a FOOTER that stays put while the page above it scrolls.
+
+    The field editor's Save row used to be the last widget IN the scrolled page -- under a form that is
+    1,000-1,200px tall in a ~570px viewport. So the one control every edit ends in was off screen for
+    most of the editing, and its neighbour Delete arrived with it at the same weight.
+
+    The footer is a child of the SCROLL AREA, not of its viewport, and the viewport is told to keep a
+    bottom margin for it. Both halves matter:
+
+    * parented to the VIEWPORT it would be dragged by every scroll -- Qt scrolls a viewport with
+      ``QWidget::scroll``, which moves the viewport's children from C++ (the floorplan's corner chips
+      paid for this one; it is in the skill's trap table);
+    * without the margin it would sit ON the last rows of the page, and the page could never scroll
+      them clear of it.
+
+    The margin is re-read whenever the footer's own height can have moved: on a resize (Qt forwards the
+    viewport's resize to this handler too, which is how a scroll bar appearing re-fits the footer's
+    width) and on the LayoutRequest a text-size change raises. It is written only when it CHANGES --
+    setting it re-lays the viewport, which lands back in ``resizeEvent``.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._footer = None
+
+    def footer(self):
+        """The pinned footer widget, or None."""
+        return self._footer
+
+    def set_footer(self, widget) -> None:
+        """Pin ``widget`` under the page (None removes the footer). The old footer is deleted."""
+        old, self._footer = self._footer, widget
+        if old is not None and old is not widget:
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
+        if widget is not None:
+            widget.setParent(self)
+            widget.show()
+        self._place_footer()
+
+    def _place_footer(self) -> None:
+        foot = self._footer
+        h = foot.sizeHint().height() if foot is not None else 0
+        if self.viewportMargins().bottom() != h:
+            self.setViewportMargins(0, 0, 0, h)
+        if foot is not None:
+            vp = self.viewport().geometry()             # beside the scroll bar, never under it
+            foot.setGeometry(vp.left(), vp.bottom() + 1, vp.width(), h)
+            foot.raise_()
+
+    def resizeEvent(self, ev):                          # noqa: N802 (Qt override)
+        super().resizeEvent(ev)
+        self._place_footer()
+
+    def event(self, ev):
+        handled = super().event(ev)
+        if ev.type() == QEvent.Type.LayoutRequest:      # the footer's own hint moved (the text dial)
+            self._place_footer()
+        return handled
 
 
 def page_margins(lay) -> None:

@@ -58,7 +58,7 @@ drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
-form:encounter|encounter-named|music|npc|npc-notice|gateway|chest|cutscene|cutscene-dispatch|surface
+form:encounter|encounter-named|music|npc|npc-notice|npc-bar|gateway|chest|cutscene|cutscene-dispatch|surface
 ```
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
@@ -73,6 +73,8 @@ forced OFF, so `advanced` fields are inline instead of inside a collapsed drawer
 `form:npc-notice` types an unparseable Position so an error notice shows, and PRINTS the dialogue
 wrap-preview's height against its minimum: a form must be looked at in its ERROR state too, because a
 notice is the one thing that changes a row's height after the form was laid out.
+`form:npc-bar` grabs the SCROLL AREA instead of the body, with one unsaved edit and the form scrolled to
+its end: the save bar is pinned under the page (`widgets.FooterScrollArea`), so it is in no body grab.
 
 `models:*` and `dlg:anim*-picker` render the animation preview, seeded by `_pin_anim_cache` (a scratch
 `FF9MAPKIT_DATA` holding the still + its sidecar in the real posed shape + 16 deterministic frame PNGs +
@@ -151,6 +153,9 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | A `::item` rule on a `QTreeView` | Qt paints a row's INDENT as its own panel with the same rule — the selected row wore two rails with a seam, and a hovered row two blocks | A `::branch` rule with a background takes the indent back. It also stops Qt drawing its expand arrows, so the four `has-children` states need an `image:` (style.py's `branch-open`/`branch-closed`) |
 | A `QAction` whose text ends in an ellipsis | A toolbar button paints `iconText`, which Qt derives by STRIPPING a trailing ellipsis — "Open Save…" read "Open Save", so the button no longer said it opens a dialog | `act.setIconText(act.text())` |
 | A `QLabel` in a narrow pane | Its text IS its minimum width — the whole string unwrapped, the longest word when wrapped — and `setMinimumWidth(0)` does not change that. A long Inspector title put a 391px floor under a 238px viewport and every line was cut at the pane edge | Wrap it AND set the horizontal size policy to `Ignored` (edit the policy in place: `setWordWrap` put the height-for-width bit on it) |
+| A row that must stay put over a scrolling page | Inside the page it scrolls away (the form's Save row sat at the end of 1,000-1,200px of form in a ~570px viewport); parented to the VIEWPORT it is dragged by every scroll, the row above's trap | `widgets.FooterScrollArea`: a child of the scroll area itself, with a viewport bottom margin of its height, re-fitted on resize and LayoutRequest |
+| A widget that reaches its maximum size in a box layout | Qt CENTRES it in its cell; an alignment flag instead shrinks it to its size hint | A stretch beside it (`addWidget(w, 1)` then `addStretch(0)`): the widget takes the width up to its cap and the stretch takes the rest. To keep one input SHORT, the alignment flag is the tool (`addWidget(edit, 0, AlignLeft)` = its size hint, which follows the font) |
+| A width cap set with `setMaximumWidth` | Deaf to the text dial: it keeps the px it was mounted with | QSS `max-width` works on a plain `QWidget` too (the style sets the maximum and takes it back when the rule stops matching): key it on a property, `repolish`, and one sheet re-render moves it (`docHost[column="true"]`, fed by `style.FORM_W`) |
 | `findChildren` after a page swap, in a test | `deleteLater` is deferred and `qt_drain` parks rather than destroys, so the PREVIOUS page's widgets are still children — a row census read the Field form while the NPC form was showing | Find the mounted page by LAYOUT membership (`doc_host_lay.itemAt(i).widget()`), then search inside it |
 
 ## Test suites

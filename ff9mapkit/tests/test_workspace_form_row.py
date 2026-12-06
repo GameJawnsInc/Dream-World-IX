@@ -222,7 +222,8 @@ def test_the_forms_delete_button_deletes_its_own_row_after_the_list_moved(win, m
     _mount(win)
     del win._doc(_M).data["gateway"][0]
     monkeypatch.setattr(win, "_confirm", lambda title, text: True)
-    btn = next(b for b in win.doc_host.findChildren(QPushButton) if b.text() == "Delete Gateway")
+    btn = next(b for b in win.doc_scroll.footer().findChildren(QPushButton)   # the pinned save bar
+               if b.text() == "Delete Gateway")
     btn.click()
     assert _gateways(win) == [("g2", 102)]             # g1 — the row on screen — and only g1
 
@@ -346,7 +347,8 @@ def test_save_and_delete_on_a_row_that_is_gone_touch_nothing(win, monkeypatch):
     said = []
     monkeypatch.setattr(win, "_show_problems", lambda verdict, problems: said.append(verdict))
     win._save()
-    next(b for b in win.doc_host.findChildren(QPushButton) if b.text() == "Delete Gateway").click()
+    next(b for b in win.doc_scroll.footer().findChildren(QPushButton)         # the pinned save bar
+         if b.text() == "Delete Gateway").click()
     assert _gateways(win) == [("g0", 100), ("g2", 102)]
     assert [v.headline for v in said] == ["This Gateway no longer exists"] * 2
     disk = tomllib.loads(win.toml.read_text(encoding="utf-8"))

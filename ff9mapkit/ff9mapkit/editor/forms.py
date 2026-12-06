@@ -75,6 +75,11 @@ class Field:
                                       # 'Advanced options' drawer (Phase 7). Fields whose help starts with
                                       # "advanced" are auto-detected too; this flags the rest (e.g. the mesID).
     choices: tuple = None             # ENUM: the words the key accepts (blank = omit it)
+    group: str = None                 # this field OPENS a section of the form: the Qt editor prints the
+                                      # words as a heading above it, and every field after it belongs to
+                                      # that section until the next one that names a group. A long form is
+                                      # scanned by its headings (who / says / where / when), not read top
+                                      # to bottom. Display only -- the tk editor and the parser ignore it.
 
 
 # --- section specs (the editor's logic vocabulary) ---------------------------------------
@@ -82,6 +87,11 @@ class Field:
 # specs so the gloss reads identically everywhere (each spec appends its own default).
 _TAIL_HELP = ("speech-bubble pointer corner — UP/LO = upper/lower, R/L/C = right/left/center "
               "(e.g. UPR = upper-right)")
+# WHERE A POSITION COMES FROM. These hints used to end "usually placed in Blender", which sent the
+# author out of the app for something its own Place tab does with a click. The app's own surface is
+# named first; Blender stays, because a scene.toml still wins where it sets the same key.
+_PLACE_POS = "click or drag it in the Place tab, or place it in Blender"
+_PLACE_ZONE = "draw it in the Place tab (Regions), or in Blender"
 
 FIELD_SPEC = [
     Field("id", "Field ID", INT, "a unique number for your field (use >= 4000)"),
@@ -96,7 +106,7 @@ FIELD_SPEC = [
           concept="bg-borrow"),
 ]
 NPC_SPEC = [
-    Field("name", "Name", STR, "a label (also links this NPC to its Blender marker)"),
+    Field("name", "Name", STR, "a label (also links this NPC to its Blender marker)", group="Who it is"),
     Field("preset", "Preset", PRESET, "who it looks like (any archetype/creature)",
           catalog="archetype,creature"),
     Field("model", "Model", CATINT, "advanced: a custom model instead of a preset — an id or an exact GEO "
@@ -106,14 +116,16 @@ NPC_SPEC = [
           "advanced: pin the five movement clips this NPC plays — Browse previews the model's own clips; "
           "blank = resolved from the model/preset",
           catalog="animset", advanced=True, placeholder="stand=560, walk=571"),
-    Field("dialogue", "Dialogue", STR, "the line shown when the player talks to it"),
+    Field("dialogue", "Dialogue", STR, "the line shown when the player talks to it", group="What it says"),
     Field("speaker", "Speaker name", STR, "optional name before the line, e.g. Vivi (or [VIVI] for a renameable party name)"),
     Field("tail", "Window tail", STR, _TAIL_HELP + ". Default UPR."),
-    Field("pos", "Position (x, z)", COORD, "where it stands on the floor; usually placed in Blender"),
+    Field("pos", "Position (x, z)", COORD, "where it stands on the floor; " + _PLACE_POS,
+          group="Where it stands"),
     Field("face", "Facing (0-255)", OPTINT,
           "which way it stands: 0=south (toward the camera), 64=west, 128=north, 192=east"),
     Field("requires_flag", "Appears when flag set", FLAGREF,
-          "story gate: show only after this flag (name or index) is set", catalog="flag"),
+          "story gate: show only after this flag (name or index) is set", catalog="flag",
+          group="When it appears"),
     Field("requires_flag_clear", "Appears when flag clear", FLAGREF,
           "show only while this flag (name or index) is unset", catalog="flag"),
 ]
@@ -121,7 +133,7 @@ GATEWAY_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
     Field("to", "To field id", INT, "the field id to send the player to"),
     Field("entrance", "Entrance", OPTINT, "which entrance to arrive at (default 0)"),
-    Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; usually placed in Blender"),
+    Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; " + _PLACE_ZONE),
     Field("requires_flag", "Opens when flag set", FLAGREF, "only usable once this flag (name/idx) is set",
           catalog="flag"),
     Field("requires_flag_clear", "Opens when flag clear", FLAGREF, "only usable while this flag is unset",
@@ -155,10 +167,10 @@ SURFACE_SPEC = [
 ]
 EVENT_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
-    Field("message", "Message", STR, "text shown when the player steps in"),
+    Field("message", "Message", STR, "text shown when the player steps in", group="What it says"),
     Field("speaker", "Speaker name", STR, "optional name before the message (blank for an unsigned popup)"),
     Field("tail", "Window tail", STR, _TAIL_HELP + ". Default UPR."),
-    Field("give_item", "Give item (id, count)", PAIR, "e.g. 232, 1"),
+    Field("give_item", "Give item (id, count)", PAIR, "e.g. 232, 1", group="What it does"),
     Field("received", "Item-get window", BOOL, "for Give item: show the real centered 'Received <item>!' box "
           "(needs no message; with one, your text fills the box and you own its codes)",
           default=False),
@@ -166,26 +178,30 @@ EVENT_SPEC = [
           default=False),
     Field("gil", "Gil", OPTINT, "gil to award"),
     Field("set_flag", "Set flag (name/idx, val)", FLAGPAIR, "raise a story flag, e.g. boss_dead, 1 (name or index)"),
-    Field("once", "Fire once", BOOL, "off = fires every step you stand in it", default=True),
-    Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; usually placed in Blender"),
+    Field("once", "Fire once", BOOL, "off = fires every step you stand in it", default=True,
+          group="Where and when it fires"),
+    Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; " + _PLACE_ZONE),
     Field("requires_flag", "Fires when flag set", FLAGREF, "only fires after this flag (name/idx) is set",
           catalog="flag"),
     Field("requires_flag_clear", "Fires when flag clear", FLAGREF, "only fires while this flag is unset",
           catalog="flag"),
 ]
 CHEST_SPEC = [
-    Field("pos", "Position (x, z)", COORD, "where the chest sits on the floor; usually placed in Blender"),
+    Field("pos", "Position (x, z)", COORD, "where the chest sits on the floor; drag it in the Place tab, "
+          "or place it in Blender", group="The chest"),
     Field("model", "Chest model", STR, "leave blank for the default wooden chest. Advanced: F0 / F1 (two chest "
           "looks), or a raw model id (e.g. 75 / 91 / 701 / 702)"),
     Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" (set item OR gil)',
-          catalog="item"),
+          catalog="item", group="What is inside"),
     Field("gil", "Reward gil", OPTINT, "give gil instead of an item (set item OR gil)"),
     Field("flag", "Opened-flag", FLAGREF, "REQUIRED save bit that marks it looted (stays open across saves) -- a [[flag]] name (recommended) or a safe-band index >= 8712.", catalog="flag"),
     Field("requires_flag", "Appears when flag set", FLAGREF,
-          "story gate: the chest only appears after this flag (name or index) is set", catalog="flag"),
+          "story gate: the chest only appears after this flag (name or index) is set", catalog="flag",
+          group="When it appears"),
     Field("requires_flag_clear", "Appears when flag clear", FLAGREF,
           "the chest only appears while this flag (name or index) is unset", catalog="flag"),
-    Field("face", "Facing (0-255)", OPTINT, "rotate the chest model (0=south, 64=west, 128=north, 192=east)"),
+    Field("face", "Facing (0-255)", OPTINT, "rotate the chest model (0=south, 64=west, 128=north, 192=east)",
+          group="Facing and message box"),
     Field("message", "Custom box text", STR, "advanced: replace the 'Received <item>!' box (you own the "
           "[WDTH]/codes); blank = the real FF9 box"),
     Field("box", "Box size (width, lines)", PAIR, "advanced: centers a custom message, e.g. 69, 3"),
@@ -193,19 +209,21 @@ CHEST_SPEC = [
 ]
 PROP_SPEC = [
     # [[prop]] -- static set-dressing (docs/FORMAT.md): NOT a character, so no dialogue/turn-to-player keys.
-    Field("name", "Name", STR, "a label (shows in the tree; optional)"),
+    Field("name", "Name", STR, "a label (shows in the tree; optional)", group="What it is"),
     Field("prop", "Prop", STR, "a built-in prop archetype — chest, tent, save_book, barrel, lever, … "
           "(model + its canonical resting pose)", catalog="prop"),
     Field("model", "Model", STR, "advanced: a prop model id or exact GEO name instead of an archetype",
           catalog="model"),
     Field("pose", "Pose", STR, "advanced: a static pose — an action name or a raw clip id; blank = the "
           "archetype's resting pose", catalog="anim"),
-    Field("pos", "Position (x, z)", COORD, "where it sits on the floor (on the walkmesh)"),
+    Field("pos", "Position (x, z)", COORD, "where it sits on the floor (on the walkmesh); " + _PLACE_POS,
+          group="Where it sits"),
     Field("face", "Facing (0-255)", OPTINT, "rotate it (0=south, 64=west, 128=north, 192=east)"),
     Field("collision", "Solid (blocks walking)", BOOL, "off = a walk-through prop (floor markers, dense "
           "scenery)", default=True),
     Field("requires_flag", "Appears when flag set", FLAGREF,
-          "story gate: show only after this flag (name or index) is set", catalog="flag"),
+          "story gate: show only after this flag (name or index) is set", catalog="flag",
+          group="When it appears"),
     Field("requires_flag_clear", "Appears when flag clear", FLAGREF,
           "show only while this flag (name or index) is unset", catalog="flag"),
     Field("attach_to", "Attach to NPC", STR, "advanced: an [[npc]] name — the prop binds to that NPC's "
@@ -354,7 +372,7 @@ DIALOGUE_SPEC = [
 ]
 PLAYER_SPEC = [
     Field("spawn", "Spawn (x, z)", COORD, "where the player appears -- the DEFAULT arrival (a debug-menu warp, or "
-          "any door without a per-door row below); usually placed in Blender"),
+          "any door without a per-door row below); click it in the Place tab (Spawn), or place it in Blender"),
     Field("face", "Spawn facing (0-255)", OPTINT,
           "0=south (toward the camera), 64=west, 128=north, 192=east"),
     Field("model", "Walk-as model", FLAGREF, "re-skin WHO YOU WALK AS (a model id, an exact GEO name, or an "
@@ -362,9 +380,11 @@ PLAYER_SPEC = [
     Field("arrival", "Per-door arrivals", ARRIVALLIST,
           "one row per entrance -- 'entrance, x, z' or 'entrance, x, z, face' (rows split by ';'). The "
           "arriving door picks its row via the entrance= its gateway wrote; no row = the spawn above. "
-          "Imports fill these from the donor's real table automatically"),
+          "Imports fill these from the donor's real table automatically; the Place tab (Arrival) sets one "
+          "with a click"),
     Field("footstep", "Footstep sound", OPTINT,
-          "the sound id each footfall plays on ordinary floor (default 912, Zidane's; `ff9mapkit sfx-list`)"),
+          "the sound id each footfall plays on ordinary floor (default 912, Zidane's; the Sounds tab lists "
+          "every sound with its id)"),
     Field("footstep_alt", "Alternate footstep sound", OPTINT,
           "the sound id on ALTERNATE-footstep floor ([[surface]] footstep = \"alt\", or a fork's carried "
           "surfaces). The default is 912 too, so set it or those surfaces sound like the floor -- stock pairs "
@@ -1108,6 +1128,23 @@ def surface_summary(row: dict) -> str:
     if not isinstance(row, dict):
         return "(not a table)"
     return f"{surface_what(row)} · {surface_where(row)}"
+
+
+def chest_summary(row: dict) -> str:
+    """One-line label for a chest row, by what is INSIDE it -- ``Potion x1``, ``500 gil`` -- since a
+    chest has no name key. ``""`` when it holds nothing yet (the caller falls back to its position in
+    the list)."""
+    if not isinstance(row, dict):
+        return ""
+    item = row.get("item")
+    if isinstance(item, (list, tuple)) and item:
+        what = item[0] if isinstance(item[0], str) else f"item {item[0]}"
+        return f"{what} x{item[1]}" if len(item) > 1 else str(what)
+    if item not in (None, "", []):
+        return item if isinstance(item, str) else f"item {item}"
+    if row.get("gil") not in (None, ""):
+        return f"{row['gil']} gil"
+    return ""
 
 
 def option_summary(o: dict) -> str:
