@@ -22,6 +22,7 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   are left. An engine from before s173, such as the 1.0.0b22 bundle, has no version to read and is named as "from
   before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
   that is a guess.
+
 ### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
 - **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
   renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the
