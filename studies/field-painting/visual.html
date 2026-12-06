@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Painting Visual Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: one reading column of numbered figures; every figure is a dark "workspace" panel, like the paint program */
+  --paper: #f1f3f1;
+  --card: #ffffff;
+  --ink: #1a1f1e;
+  --ink-soft: #55605d;
+  --rule: #cfd6d3;
+  --accent: #0c6a66;
+  --bench: #23262b;          /* the workspace ground inside figures, same in both themes */
+  --bench-ink: #e6e9ea;
+  --bench-soft: #9aa3a6;
+  --warm: #c8641e;
+  --cool: #2f6fb3;
+  --neutral: #8a9290;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #15181a; --card: #1d2124; --ink: #e7ebea; --ink-soft: #a3adab; --rule: #343b3d;
+    --accent: #4fc1b8; --warm: #e58a45; --cool: #6ea8e6; --neutral: #7c8684;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #15181a; --card: #1d2124; --ink: #e7ebea; --ink-soft: #a3adab; --rule: #343b3d;
+  --accent: #4fc1b8; --warm: #e58a45; --cool: #6ea8e6; --neutral: #7c8684;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.55; }
+main { max-width: 900px; margin: 0 auto; padding: 32px 20px 72px; display: flex; flex-direction: column; gap: 44px; }
+header h1 { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.1; margin: 0 0 10px; text-wrap: balance; }
+header p { margin: 0; max-width: 64ch; color: var(--ink-soft); }
+.status { display: inline-block; margin-top: 14px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 3px; font-family: var(--mono); font-size: 13px; color: var(--ink-soft); }
+section { display: flex; flex-direction: column; gap: 14px; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.2; margin: 0; text-wrap: balance; }
+h2 .n { font-family: var(--mono); font-weight: 500; font-size: 15px; color: var(--accent); margin-right: 10px; }
+p { margin: 0; max-width: 66ch; }
+.lead { color: var(--ink-soft); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+figcaption { font-size: 14px; color: var(--ink-soft); max-width: 70ch; }
+.bench { background: var(--bench); color: var(--bench-ink); border-radius: 6px; padding: 18px; overflow-x: auto; }
+.bench svg, .bench canvas { display: block; max-width: 100%; height: auto; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.take { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; font-weight: 500; }
+
+/* value ruler */
+.ruler { position: relative; height: 36px; border-radius: 3px; }
+.rule-row { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; }
+.rule-row + .rule-row { margin-top: 14px; }
+.rule-row .lab { font-size: 13px; color: var(--bench-soft); line-height: 1.3; }
+.ticks { position: relative; height: 54px; margin-left: 164px; }
+.tick { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font-size: 12px; color: var(--bench-soft); white-space: nowrap; }
+.tick::before { content: ""; display: block; width: 1px; height: 10px; background: var(--bench-soft); margin: 0 auto 3px; }
+.tick b { display: block; font-family: var(--mono); font-weight: 500; color: var(--bench-ink); font-size: 14px; }
+.tick.alt { top: 22px; }
+.tick.alt::before { height: 4px; }
+
+/* place rows */
+.places { display: grid; grid-template-columns: 150px 1fr 62px 62px; gap: 7px 14px; align-items: center; font-size: 13px; }
+.places .h { color: var(--bench-soft); font-size: 12px; }
+.places .bar { position: relative; height: 16px; background: #000; border-radius: 2px; }
+.places .bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.places .bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ffd24a; }
+.places .right { text-align: right; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+/* split bars */
+.split { display: flex; height: 30px; gap: 2px; }
+.split div { display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 13px; color: #fff; border-radius: 2px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--bench-soft); margin-top: 8px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.block + .block { margin-top: 22px; }
+.block .t { font-size: 13px; color: var(--bench-soft); margin-bottom: 8px; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.controls label { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #454b52; border-radius: 4px; font-size: 13px; cursor: pointer; user-select: none; }
+.controls label:has(input:focus-visible) { outline: 2px solid #ffd24a; outline-offset: 2px; }
+.controls input[type=checkbox] { accent-color: var(--c, #ffd24a); margin: 0; }
+.controls .dot { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; font-size: 13px; color: var(--bench-soft); }
+.slider input { width: 100%; accent-color: #ffd24a; }
+.readout { font-family: var(--mono); font-size: 14px; color: var(--bench-ink); min-height: 44px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.two .cap { font-size: 12px; color: var(--bench-soft); margin-top: 6px; }
+canvas.px { width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid #454b52; }
+.pxnums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; font-size: 12px; color: var(--bench-soft); }
+.pxnums b { display: block; font-family: var(--mono); font-weight: 500; font-size: 14px; color: var(--bench-ink); }
+
+/* stages */
+.stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.stage { display: flex; flex-direction: column; gap: 8px; }
+.stage svg { border: 1px solid #454b52; background: #101214; }
+.stage .k { font-family: var(--mono); font-size: 12px; color: #ffd24a; }
+.stage .nm { font-weight: 600; font-size: 14px; }
+.stage .dw { font-size: 12.5px; color: var(--bench-soft); line-height: 1.4; }
+
+/* check rows */
+.chk { display: grid; grid-template-columns: 130px 1fr 54px; gap: 22px 14px; padding: 6px 0; align-items: center; font-size: 13px; }
+.chk .track { position: relative; height: 22px; background: linear-gradient(90deg, #000, #fff); border-radius: 2px; }
+.chk .game { position: absolute; top: -4px; bottom: -4px; border: 1px dashed #9aa3a6; border-radius: 2px; }
+.chk .mood { position: absolute; top: -4px; bottom: -4px; border: 2px solid #4fc1b8; border-radius: 2px; }
+.chk .you { position: absolute; top: -7px; bottom: -7px; width: 3px; background: #ff5a4f; }
+
+/* swatches + layer table */
+.swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.swatches div { aspect-ratio: 1; border-radius: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; font-size: 13px; color: var(--ink-soft); }
+tr:last-child td { border-bottom: 0; }
+td.num { white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+footer { font-size: 13px; color: var(--ink-soft); border-top: 1px solid var(--rule); padding-top: 16px; }
+@media (max-width: 640px) {
+  header h1 { font-size: 30px; }
+  .rule-row { grid-template-columns: 1fr; gap: 4px; }
+  .ticks { margin-left: 0; }
+  .places { grid-template-columns: 96px 1fr 44px 44px; gap: 7px 8px; }
+  .stages { grid-template-columns: 1fr 1fr; }
+  .two { grid-template-columns: 1fr; }
+  .chk { grid-template-columns: 84px 1fr 44px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Painting a field background, in pictures</h1>
+  <p>The visual companion to the text guide. Every figure is drawn from numbers measured in the Moguri art of 673 real rooms, or from the worked room's own camera. It contains no game art.</p>
+  <span class="status">method: written, not yet used</span>
+</header>
+
+<section>
+  <h2><span class="n">1</span>The rooms are darker than they feel</h2>
+  <p class="lead">Take every pixel of a typical real room and sort it from dark to light. This is what you get, beside an even ramp for comparison.</p>
+  <figure>
+    <div class="bench">
+      <div class="rule-row"><div class="lab">An even ramp, black to white</div><div class="ruler" id="ramp-even"></div></div>
+      <div class="rule-row"><div class="lab">A typical room, sorted dark to light</div><div class="ruler" id="ramp-room"></div></div>
+      <div class="ticks" id="ramp-ticks"></div>
+    </div>
+    <figcaption>The lower strip uses the median room's measured values: 2% of the picture is below value 5, a tenth below 9, half below 21, nine tenths below 54, and only the top 2% above 78. Value is luminosity from 0 to 100, as the Info panel shows it under a black fill layer set to Color.</figcaption>
+  </figure>
+  <p class="take">Half of a typical room is darker than value 21. Check the middle value before anything else.</p>
+</section>
+
+<section>
+  <h2><span class="n">2</span>Each place has its own range</h2>
+  <p class="lead">One bar per place, on the same black-to-white scale. The bar runs from the shadow value to the light value. The yellow mark is the middle value.</p>
+  <figure>
+    <div class="bench">
+      <div class="places" id="places"></div>
+      <div class="legend" style="margin-top:14px"><span style="--c:#c8641e">mostly warm hues</span><span style="--c:#2f6fb3">mostly cool hues</span><span style="--c:#8a9290">mixed</span></div>
+    </div>
+    <figcaption>Medians over each place's rooms. Shadow is where the darkest tenth ends; light is where the lightest tenth begins. No place uses the top fifth of the scale for more than accents.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">3</span>Colour is restrained, and light is warm</h2>
+  <figure>
+    <div class="bench">
+      <div class="block">
+        <div class="t">Saturation in the colour picker (the S of HSB). White box: where the middle half of rooms sit. Dashed box: their strongest tenth of pixels.</div>
+        <div class="ruler" id="sat" style="background:linear-gradient(90deg,#8c8c8c,#8c4a12 55%,#8c3c00)"></div>
+        <div class="ticks" id="sat-ticks" style="margin-left:0"></div>
+      </div>
+      <div class="block">
+        <div class="t">Is the light warmer than the shadow? (673 rooms)</div>
+        <div class="split" id="temp"></div>
+        <div class="legend"><span style="--c:#c8641e">light is warmer</span><span style="--c:#8a9290">about equal</span><span style="--c:#2f6fb3">light is cooler</span></div>
+      </div>
+      <div class="block">
+        <div class="t">Which side carries more saturation? (673 rooms)</div>
+        <div class="split" id="satside"></div>
+        <div class="legend"><span style="--c:#4b5560">the shadows</span><span style="--c:#b9c0c4">the lights</span></div>
+      </div>
+      <div class="block">
+        <div class="t">The worked room's swatches: sixteen main colours from its three mood rooms, then four accents.</div>
+        <div class="swatches" id="swatches"></div>
+      </div>
+    </div>
+    <figcaption>Typical saturation is 32. Lights are paler and warmer; shadows keep more colour. Strong colour is spent on small things.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">4</span>Three sets of lines hold the room together</h2>
+  <p class="lead">This is the worked room's canvas, drawn through its real camera. Toggle the layers as you would in Photoshop.</p>
+  <figure>
+    <div class="bench">
+      <div class="controls" id="persp-controls">
+        <label style="--c:#ff9a52"><input type="checkbox" id="t-cross" checked><span class="dot"></span>across the room</label>
+        <label style="--c:#56c6f7"><input type="checkbox" id="t-depth" checked><span class="dot"></span>into the room</label>
+        <label style="--c:#8fe08f"><input type="checkbox" id="t-vert" checked><span class="dot"></span>uprights</label>
+        <label style="--c:#ffe26a"><input type="checkbox" id="t-people" checked><span class="dot"></span>people and depths</label>
+        <label style="--c:#ffb04a"><input type="checkbox" id="t-floor" checked><span class="dot"></span>floor</label>
+      </div>
+      <div class="two" style="margin-top:14px; grid-template-columns: 2fr 1fr;">
+        <div><svg id="persp" viewBox="0 0 384 448" role="img" aria-label="The worked room's canvas with perspective lines toward its three vanishing points, the floor outline, and standing figures labelled with layer depths."></svg>
+          <div class="cap">The canvas: 384 x 448 game pixels, painted at 1536 x 1792.</div></div>
+        <div><svg id="far" viewBox="-200 -120 784 1220" role="img" aria-label="The canvas shown small, with the vanishing point for lines into the room just above it and the vanishing point for uprights far below it."></svg>
+          <div class="cap">Zoomed out. Lines into the room meet just above the canvas. Uprights meet far below it, so they lean outward at the sides.</div></div>
+      </div>
+    </div>
+    <figcaption>Every edge in the room follows one of the three sets. The figures are one person tall (560 units) at each spot. The number beside each is the layer depth there: smaller is nearer the camera.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">5</span>One game pixel is four canvas pixels</h2>
+  <p class="lead">Four strokes of the same strength, 1, 2, 4 and 8 pixels wide, painted on the canvas. The right side averages them down to game size, live.</p>
+  <figure>
+    <div class="bench">
+      <div class="two">
+        <div><canvas class="px" id="px-a" width="96" height="40"></canvas><div class="cap">What you paint, zoomed in. The faint grid marks game pixels.</div></div>
+        <div><canvas class="px" id="px-b" width="24" height="10"></canvas><div class="cap">What survives at game size.</div></div>
+      </div>
+      <div class="pxnums" id="pxnums"></div>
+    </div>
+    <figcaption>A stroke narrower than a game pixel keeps a fraction of its contrast. Marks that carry the design should be 4 px wide or more. Finer marks are finish for the full-size view.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">6</span>The order of work</h2>
+  <p class="lead">Six of the nine stages, shown on a schematic of the worked room. The schematic shows what each stage adds. It is not a painting.</p>
+  <figure>
+    <div class="bench">
+      <div class="stages" id="stages"></div>
+    </div>
+    <figcaption>Stage 1 is the plan on paper, stage 3 thickens and bevels the boxes, and stage 8 copies the front pieces to their own layers (next figure). A later stage cannot repair an earlier one.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">7</span>A front piece is a copy with a depth number</h2>
+  <p class="lead">Move the character. The crate is a separate layer with one depth. The engine draws whichever has the larger depth first.</p>
+  <figure>
+    <div class="bench">
+      <div class="two" style="grid-template-columns: 3fr 2fr;">
+        <svg id="depth" viewBox="0 150 384 298" role="img" aria-label="A character walking past a crate. In front of the crate the character is drawn over it; behind it the crate covers the character's legs."></svg>
+        <div>
+          <div class="slider"><span>nearer</span><input type="range" id="walk" min="0" max="100" value="22" aria-label="Character position, from near the camera to the back of the room"><span>farther</span></div>
+          <p class="readout" id="depth-read" style="margin-top:14px"></p>
+          <svg id="zaxis" viewBox="0 0 300 150" style="margin-top:8px" role="img" aria-label="The depth axis from the camera to the plate, with the light layer, the crate, the character and the plate marked."></svg>
+        </div>
+      </div>
+    </div>
+    <figcaption>Read the crate's depth from the scale figure nearest its base. The plate stays whole underneath; the crate layer is a copy of those pixels with a hard edge. The walkmesh keeps the character off the crate itself.</figcaption>
+  </figure>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Photoshop group</th><th>Blend mode</th><th>Depth in the field file</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td>plate</td><td>Normal</td><td class="num">4000</td><td>The whole room. Behind every character.</td></tr>
+      <tr><td>front 1, front 2, ...</td><td>Normal</td><td class="num">read from the floor</td><td>One per thing a character can walk behind.</td></tr>
+      <tr><td>light</td><td>Linear Dodge (Add), on black</td><td class="num">100</td><td>Glow and shafts. Also falls on characters.</td></tr>
+      <tr><td>shade (optional)</td><td>Subtract, on black</td><td class="num">100</td><td>Extra shadow laid over the art.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">8</span>Reading the check</h2>
+  <p class="lead">The check prints each of your numbers beside two bands. This example is a real room that was deliberately brightened.</p>
+  <figure>
+    <div class="bench">
+      <div class="chk" id="chk"></div>
+      <div class="legend" style="margin-top:16px"><span style="--c:#ff5a4f">the picture</span><span style="--c:#4fc1b8">the mood rooms' band</span><span style="--c:#9aa3a6">most of the game (dashed)</span></div>
+    </div>
+    <figcaption>Outside the mood band means the picture differs from your references; ask whether you meant it. Outside the dashed band means fewer than one real room in ten does this. No marks means only that the picture is not unlike the game in these respects.</figcaption>
+  </figure>
+</section>
+
+<footer>
+  Numbers: 673 real rooms, read from the Moguri art in the local install (7 of them from the base game; cameras: 600 rooms with a usable walkmesh). The perspective, scale figures and depths come from the worked room's camera: 30 degrees down, 42 degree lens. Text guide: <span class="num">studies/field-painting/GUIDE.md</span>.
+</footer>
+</main>
+
+<script>
+(function () {
+"use strict";
+var D = {"cam": {"Rf": [[1.0, 0.0, 0.0], [0.0, 0.808349609375, -0.466552734375], [0.0, 0.5, 0.865966796875]], "t": [0, 0, 4500], "proj": 498, "range": [384, 448], "co": [0, 0], "depthOffset": 543},
+  "floor": [[-1264, 0, 396], [1264, 0, 396], [1264, 0, -2269], [-1264, 0, -2269]],
+  "vp": {"depth": [192.0, -44.31], "vertical": [192.0, 1029.12]},
+  "ruler": [[-1011,-2002],[-1011,-1470],[-1011,-936],[-1011,-404],[-1011,130],[-506,-2002],[-506,-1470],[-506,-936],[-506,-404],[-506,130],[0,-2002],[0,-1470],[0,-936],[0,-404],[0,130],[506,-2002],[506,-1470],[506,-936],[506,-404],[506,130],[1011,-2002],[1011,-1470],[1011,-936],[1011,-404],[1011,130]],
+  "palette": ["#080606", "#1d130e", "#211913", "#25231d", "#322014", "#342f27", "#412d1f", "#57321c", "#4d432f", "#4a4f4b", "#694e38", "#865532", "#776f5c", "#a6774b", "#b79869", "#ddcca7"],
+  "accents": ["#325761", "#446880", "#5d7da5", "#6c8dae"]};
+var NS = "http://www.w3.org/2000/svg";
+var W = 384, H = 448, HUMAN = 560;
+
+function el(tag, attrs, parent) {
+  var e = document.createElementNS(NS, tag);
+  for (var k in attrs) { e.setAttribute(k, attrs[k]); }
+  if (parent) { parent.appendChild(e); }
+  return e;
+}
+function div(cls, parent, text) {
+  var d = document.createElement("div");
+  if (cls) { d.className = cls; }
+  if (text !== undefined) { d.textContent = text; }
+  if (parent) { parent.appendChild(d); }
+  return d;
+}
+function grey(v) { var c = Math.round(Math.max(0, Math.min(100, v)) * 2.55); return "rgb(" + c + "," + c + "," + c + ")"; }
+
+/* the engine's projection, as the kit computes it */
+function proj(x, y, z) {
+  var c = D.cam, R = c.Rf, v1 = -y;
+  var a0 = R[0][0] * x + R[0][1] * v1 + R[0][2] * z + c.t[0];
+  var a1 = R[1][0] * x + R[1][1] * v1 + R[1][2] * z + c.t[1];
+  var a2 = R[2][0] * x + R[2][1] * v1 + R[2][2] * z + c.t[2];
+  var n = Math.abs(a2);
+  return [a0 * c.proj / n + c.co[0] + W / 2, H / 2 + c.co[1] + a1 * c.proj / n, a2 / 4 + c.depthOffset];
+}
+function pts(list) { return list.map(function (p) { var q = proj(p[0], p[1], p[2]); return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" "); }
+
+/* ---------- 1. value ramps ---------- */
+(function () {
+  document.getElementById("ramp-even").style.background = "linear-gradient(90deg,#000,#fff)";
+  var stops = [[0, 1], [2, 4.9], [10, 8.5], [25, 12.9], [50, 21.2], [75, 36.0], [90, 54.0], [98, 78.4], [100, 91]];
+  document.getElementById("ramp-room").style.background = "linear-gradient(90deg," +
+    stops.map(function (s) { return grey(s[1]) + " " + s[0] + "%"; }).join(",") + ")";
+  var t = document.getElementById("ramp-ticks");
+  [[10, "9", "darkest tenth", 0], [25, "13", "", 1], [50, "21", "middle", 0], [75, "36", "", 1], [88, "54", "lightest tenth", 0], [98, "78", "", 1]].forEach(function (k) {
+    var d = div("tick" + (k[3] ? " alt" : ""), t);
+    d.style.left = k[0] + "%";
+    var b = document.createElement("b"); b.textContent = k[1]; d.appendChild(b);
+    if (k[2]) { d.appendChild(document.createTextNode(k[2])); }
+  });
+})();
+
+/* ---------- 2. places ---------- */
+(function () {
+  var P = [["Terra", 12, 39, 82, 53, 2], ["Cleyra", 13, 36, 80, 40, 60], ["Ice Cavern", 15, 35, 73, 44, 0], ["Dali", 16, 38, 70, 32, 92],
+    ["Alexandria town", 11, 33, 70, 31, 95], ["Black Mage Village", 16, 33, 66, 36, 73], ["Madain Sari", 12, 29, 65, 52, 96], ["Lindblum", 10, 26, 63, 29, 94],
+    ["Treno", 5, 14, 36, 33, 91], ["Alexandria castle", 7, 15, 35, 22, 97], ["Evil Forest", 6, 12, 30, 42, 0], ["Burmecia", 6, 15, 29, 26, 2]];
+  var g = document.getElementById("places");
+  ["Place", "Shadow to light, with the middle marked", "Middle", "Sat."].forEach(function (h, i) { var d = div("h" + (i > 1 ? " right" : ""), g, h); });
+  P.forEach(function (p) {
+    var name = div("", g);
+    var sw = document.createElement("span"); sw.className = "sw";
+    sw.style.background = p[5] >= 75 ? "#c8641e" : (p[5] <= 25 ? "#2f6fb3" : "#8a9290");
+    name.appendChild(sw); name.appendChild(document.createTextNode(p[0]));
+    var bar = div("bar", g);
+    bar.title = p[0] + ": shadow " + p[1] + ", middle " + p[2] + ", light " + p[3] + ", saturation " + p[4] + ", warm hues " + p[5] + "%";
+    var i = document.createElement("i");
+    i.style.left = p[1] + "%"; i.style.width = (p[3] - p[1]) + "%";
+    i.style.background = "linear-gradient(90deg," + grey(p[1]) + "," + grey(p[3]) + ")";
+    i.style.outline = "1px solid #6b7378";
+    bar.appendChild(i);
+    var u = document.createElement("u"); u.style.left = "calc(" + p[2] + "% - 1px)"; bar.appendChild(u);
+    div("num right", g, String(p[2]));
+    div("num right", g, String(p[4]));
+  });
+})();
+
+/* ---------- 3. colour ---------- */
+(function () {
+  var s = document.getElementById("sat");
+  function band(a, b, solid) {
+    var d = document.createElement("div");
+    d.style.cssText = "position:absolute;top:" + (solid ? 6 : -4) + "px;bottom:" + (solid ? 6 : -4) + "px;left:" + a + "%;width:" + (b - a) + "%;border-radius:2px;" +
+      (solid ? "border:2px solid #fff" : "border:2px dashed #ffd24a");
+    s.appendChild(d);
+  }
+  band(23, 43, true); band(41, 65, false);
+  var t = document.getElementById("sat-ticks");
+  [[0, "0", "grey", 0], [32, "32", "typical", 0], [54, "54", "strongest tenth", 0], [100, "100", "pure", 0]].forEach(function (k) {
+    var d = div("tick", t); d.style.left = k[0] + "%";
+    if (k[0] === 0) { d.style.transform = "none"; d.style.textAlign = "left"; }
+    if (k[0] === 100) { d.style.transform = "translateX(-100%)"; d.style.textAlign = "right"; }
+    var b = document.createElement("b"); b.textContent = k[1]; d.appendChild(b); d.appendChild(document.createTextNode(k[2]));
+  });
+  function split(id, parts) {
+    var host = document.getElementById(id), tot = parts.reduce(function (a, p) { return a + p[0]; }, 0);
+    parts.forEach(function (p) {
+      var d = div("", host, String(p[0]));
+      d.style.flex = p[0] + " 1 0"; d.style.background = p[1]; if (p[2]) { d.style.color = p[2]; }
+      d.title = p[3] + ": " + p[0] + " of " + tot + " rooms";
+    });
+  }
+  split("temp", [[438, "#c8641e", "", "light is warmer"], [62, "#8a9290", "", "about equal"], [173, "#2f6fb3", "", "light is cooler"]]);
+  split("satside", [[405, "#4b5560", "", "shadows more saturated"], [268, "#b9c0c4", "#1a1f1e", "lights more saturated"]]);
+  var sw = document.getElementById("swatches");
+  D.palette.concat(D.accents).forEach(function (hx) { var d = div("", sw); d.style.background = hx; d.title = hx; });
+})();
+
+/* ---------- 4. perspective ---------- */
+(function () {
+  var svg = document.getElementById("persp");
+  el("rect", {x: 0, y: 0, width: W, height: H, fill: "#17191c"}, svg);
+  var defs = el("defs", {}, svg);
+  var cp = el("clipPath", {id: "cv"}, defs); el("rect", {x: 0, y: 0, width: W, height: H}, cp);
+  var groups = {};
+  ["cross", "depth", "vert", "floor", "people"].forEach(function (n) { groups[n] = el("g", {"clip-path": "url(#cv)"}, svg); });
+  var i, a;
+  for (i = 0; i <= 14; i++) { el("line", {x1: 0, x2: W, y1: i * 32, y2: i * 32, stroke: "#ff9a52", "stroke-width": 0.6, opacity: 0.6}, groups.cross); }
+  function fan(g, vp, color) {
+    var base = Math.atan2(H / 2 - vp[1], W / 2 - vp[0]), rel = [[0, 0], [W, 0], [0, H], [W, H]].map(function (c) {
+      var r = Math.atan2(c[1] - vp[1], c[0] - vp[0]) - base; while (r > Math.PI) { r -= 2 * Math.PI; } while (r < -Math.PI) { r += 2 * Math.PI; } return r; });
+    var lo = Math.min.apply(null, rel), hi = Math.max.apply(null, rel), n = 20, far = 3000;
+    for (var k = 0; k <= n; k++) { a = base + lo + (hi - lo) * k / n;
+      el("line", {x1: vp[0], y1: vp[1], x2: vp[0] + Math.cos(a) * far, y2: vp[1] + Math.sin(a) * far, stroke: color, "stroke-width": 0.6, opacity: 0.6}, g); }
+  }
+  fan(groups.depth, D.vp.depth, "#56c6f7");
+  fan(groups.vert, D.vp.vertical, "#8fe08f");
+  el("polygon", {points: pts(D.floor), fill: "none", stroke: "#ffb04a", "stroke-width": 2}, groups.floor);
+  D.ruler.forEach(function (r) {
+    var f = proj(r[0], 0, r[1]), h = proj(r[0], HUMAN, r[1]);
+    if (f[0] < 0 || f[0] > W) { return; }
+    var ux = h[0] - f[0], uy = h[1] - f[1], len = Math.hypot(ux, uy), nx = -uy / len, ny = ux / len, w = len * 0.16;
+    var body = [[f[0] - nx * w * 0.6, f[1] - ny * w * 0.6], [f[0] + nx * w * 0.6, f[1] + ny * w * 0.6],
+      [f[0] + ux * 0.8 + nx * w, f[1] + uy * 0.8 + ny * w], [f[0] + ux * 0.8 - nx * w, f[1] + uy * 0.8 - ny * w]];
+    el("polygon", {points: body.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "), fill: "none", stroke: "#ffe26a", "stroke-width": 0.8}, groups.people);
+    el("circle", {cx: f[0] + ux * 0.9, cy: f[1] + uy * 0.9, r: len * 0.1, fill: "none", stroke: "#ffe26a", "stroke-width": 0.8}, groups.people);
+    var t = el("text", {x: f[0] + 5, y: f[1] + 3, fill: "#ffe26a", "font-size": 8, "font-family": "IBM Plex Mono, Consolas, monospace"}, groups.people);
+    t.textContent = Math.round(f[2]);
+  });
+  [["t-cross", "cross"], ["t-depth", "depth"], ["t-vert", "vert"], ["t-people", "people"], ["t-floor", "floor"]].forEach(function (p) {
+    var box = document.getElementById(p[0]);
+    box.addEventListener("change", function () { groups[p[1]].style.display = box.checked ? "" : "none"; });
+  });
+  /* zoomed out */
+  var far = document.getElementById("far");
+  var vd = D.vp.depth, vv = D.vp.vertical;
+  [[0, 0], [W, 0], [0, H], [W, H], [W / 2, 0], [W / 2, H]].forEach(function (c) {
+    el("line", {x1: vd[0], y1: vd[1], x2: c[0], y2: c[1], stroke: "#56c6f7", "stroke-width": 2, opacity: 0.55}, far);
+    el("line", {x1: vv[0], y1: vv[1], x2: c[0], y2: c[1], stroke: "#8fe08f", "stroke-width": 2, opacity: 0.55}, far);
+  });
+  el("rect", {x: 0, y: 0, width: W, height: H, fill: "#17191c", stroke: "#e6e9ea", "stroke-width": 4}, far);
+  el("polygon", {points: pts(D.floor), fill: "none", stroke: "#ffb04a", "stroke-width": 4, "clip-path": "url(#cv)"}, far);
+  el("circle", {cx: vd[0], cy: vd[1], r: 12, fill: "#56c6f7"}, far);
+  el("circle", {cx: vv[0], cy: vv[1], r: 12, fill: "#8fe08f"}, far);
+  function lab(x, y, s, anchor) { var t = el("text", {x: x, y: y, fill: "#e6e9ea", "font-size": 40, "text-anchor": anchor || "start", "font-family": "IBM Plex Sans, Arial, sans-serif"}, far); t.textContent = s; }
+  lab(vd[0] + 26, vd[1] - 14, "into the room");
+  lab(vv[0] + 26, vv[1] + 14, "uprights");
+  lab(W / 2, H / 2 - 150, "canvas", "middle");
+})();
+
+/* ---------- 5. pixels ---------- */
+(function () {
+  var a = document.getElementById("px-a"), b = document.getElementById("px-b");
+  var ca = a.getContext("2d"), cb = b.getContext("2d"), w = 96, h = 40, base = 28, mark = 58;
+  var img = ca.createImageData(w, h), v = new Float32Array(w * h), x, y;
+  var strokes = [[9, 1], [33, 2], [56, 4], [80, 8]];              /* x start, width (canvas px) */
+  for (y = 0; y < h; y++) { for (x = 0; x < w; x++) {
+    var val = base;
+    strokes.forEach(function (s) { if (x >= s[0] && x < s[0] + s[1] && y >= 4 && y < h - 4) { val = mark; } });
+    v[y * w + x] = val;
+  } }
+  for (y = 0; y < h; y++) { for (x = 0; x < w; x++) {
+    var g = v[y * w + x] * 2.55, grid = (x % 4 === 0 || y % 4 === 0) ? 5 : 0, o = (y * w + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = Math.round(g + grid); img.data[o + 3] = 255;
+  } }
+  ca.putImageData(img, 0, 0);
+  var small = cb.createImageData(w / 4, h / 4), peak = [0, 0, 0, 0];
+  for (y = 0; y < h / 4; y++) { for (x = 0; x < w / 4; x++) {
+    var sum = 0; for (var j = 0; j < 4; j++) { for (var i = 0; i < 4; i++) { sum += v[(y * 4 + j) * w + x * 4 + i]; } }
+    var m = sum / 16, o2 = (y * (w / 4) + x) * 4;
+    small.data[o2] = small.data[o2 + 1] = small.data[o2 + 2] = Math.round(m * 2.55); small.data[o2 + 3] = 255;
+    if (y === 5) { strokes.forEach(function (s, k) { if (x * 4 + 3 >= s[0] && x * 4 < s[0] + s[1]) { peak[k] = Math.max(peak[k], m - base); } }); }
+  } }
+  cb.putImageData(small, 0, 0);
+  var host = document.getElementById("pxnums");
+  strokes.forEach(function (s, k) {
+    var d = div("", host);
+    var bb = document.createElement("b"); bb.textContent = Math.round(peak[k]) + " of " + (mark - base); d.appendChild(bb);
+    d.appendChild(document.createTextNode(s[1] + " px stroke: value points of contrast left"));
+  });
+})();
+
+/* ---------- 6 and 7. the schematic room ---------- */
+var ROOM = (function () {
+  var X0 = -1264, X1 = 1264, ZB = 396, ZF = -2269, WALL = 3200;
+  var crate = {x0: 260, x1: 700, z0: -1250, z1: -820, h: 430};
+  function quad(a, b, c, d) { return pts([a, b, c, d]); }
+  var shapes = {
+    floor: quad([X0, 0, ZB], [X1, 0, ZB], [X1, 0, ZF], [X0, 0, ZF]),
+    back: quad([X0, 0, ZB], [X1, 0, ZB], [X1, WALL, ZB], [X0, WALL, ZB]),
+    left: quad([X0, 0, ZF], [X0, 0, ZB], [X0, WALL, ZB], [X0, WALL, ZF]),
+    right: quad([X1, 0, ZF], [X1, 0, ZB], [X1, WALL, ZB], [X1, WALL, ZF]),
+    door: quad([-260, 0, ZB], [260, 0, ZB], [260, 820, ZB], [-260, 820, ZB]),
+    windowL: quad([X0, 620, -1500], [X0, 620, -700], [X0, 1350, -700], [X0, 1350, -1500]),
+    pool: quad([-1100, 0, -1650], [-1000, 0, -820], [150, 0, -620], [250, 0, -1500]),
+    banner: quad([520, 500, ZB], [760, 500, ZB], [760, 1000, ZB], [520, 1000, ZB]),
+    cTop: quad([crate.x0, crate.h, crate.z0], [crate.x1, crate.h, crate.z0], [crate.x1, crate.h, crate.z1], [crate.x0, crate.h, crate.z1]),
+    cFront: quad([crate.x0, 0, crate.z0], [crate.x1, 0, crate.z0], [crate.x1, crate.h, crate.z0], [crate.x0, crate.h, crate.z0]),
+    cSide: quad([crate.x0, 0, crate.z0], [crate.x0, 0, crate.z1], [crate.x0, crate.h, crate.z1], [crate.x0, crate.h, crate.z0]),
+    cShadow: quad([crate.x0, 0, crate.z0], [crate.x1, 0, crate.z0], [crate.x1 + 420, 0, crate.z0 + 120], [crate.x1 + 420, 0, crate.z1 + 160]),
+    cContact: quad([crate.x0 - 30, 0, crate.z0 - 40], [crate.x1 + 30, 0, crate.z0 - 40], [crate.x1 + 30, 0, crate.z0 + 30], [crate.x0 - 30, 0, crate.z0 + 30])
+  };
+  var VAL = {floor: 27, back: 20, left: 13, right: 15, door: 6, windowL: 80, cTop: 38, cFront: 24, cSide: 17, banner: 22};
+  var COL = {floor: "#67503e", back: "#4d4634", left: "#272723", right: "#38342d", door: "#1a120f", windowL: "#dccca7", cTop: "#a37751", cFront: "#835638", cSide: "#5b3520", banner: "#415b8c"};
+  var ORDER = ["back", "left", "right", "floor", "door", "banner", "windowL"];
+  var uid = 0;
+  function draw(svg, stage, opts) {
+    opts = opts || {};
+    var id = "r" + (uid++), defs = el("defs", {}, svg);
+    var cp = el("clipPath", {id: id + "c"}, defs); el("rect", {x: 0, y: 0, width: W, height: H}, cp);
+    var vg = el("radialGradient", {id: id + "v", cx: "45%", cy: "60%", r: "75%"}, defs);
+    el("stop", {offset: "45%", "stop-color": "#000", "stop-opacity": 0}, vg); el("stop", {offset: "100%", "stop-color": "#000", "stop-opacity": 0.7}, vg);
+    var gg = el("radialGradient", {id: id + "g", cx: "50%", cy: "50%", r: "50%"}, defs);
+    el("stop", {offset: "0%", "stop-color": "#c98a4a", "stop-opacity": 0.75}, gg); el("stop", {offset: "100%", "stop-color": "#c98a4a", "stop-opacity": 0}, gg);
+    var g = el("g", {"clip-path": "url(#" + id + "c)"}, svg);
+    var line = stage === "lines", colour = stage === "colour" || stage === "surface" || stage === "glow" || stage === "depth";
+    function fill(name) { return line ? "none" : (colour ? COL[name] : grey(VAL[name])); }
+    function poly(name, parent, extra) {
+      var at = {points: shapes[name], fill: fill(name)};
+      if (line) { at.stroke = "#d7dcde"; at["stroke-width"] = 1.2; }
+      for (var k in (extra || {})) { at[k] = extra[k]; }
+      return el("polygon", at, parent || g);
+    }
+    ORDER.forEach(function (n) { if (n === "banner" && !colour && !line) { return; } poly(n); });
+    var lit = stage !== "lines" && stage !== "flat";
+    if (lit) {
+      el("polygon", {points: shapes.pool, fill: colour ? "#b5986d" : grey(52), opacity: 0.9}, g);
+      el("polygon", {points: shapes.cShadow, fill: colour ? "#1a120f" : grey(8), opacity: 0.8}, g);
+      el("polygon", {points: shapes.cContact, fill: "#050404", opacity: 0.85}, g);
+    }
+    if (stage === "surface" || stage === "glow" || stage === "depth") {
+      var k, p0, p1;
+      for (k = 1; k < 12; k++) { p0 = proj(X0 + (X1 - X0) * k / 12, 0, ZB); p1 = proj(X0 + (X1 - X0) * k / 12, 0, ZF);
+        el("line", {x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: "#221b16", "stroke-width": 0.8, opacity: 0.55}, g); }
+      for (k = 1; k < 14; k++) { p0 = proj(X0, k * 230, ZB); p1 = proj(X1, k * 230, ZB);
+        el("line", {x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: "#272723", "stroke-width": 0.8, opacity: 0.6}, g); }
+      poly("door"); poly("banner");
+    }
+    var crateG = el("g", {"clip-path": "url(#" + id + "c)"}, svg);
+    ["cSide", "cFront", "cTop"].forEach(function (n) { poly(n, crateG); });
+    if (lit) { el("rect", {x: 0, y: 0, width: W, height: H, fill: "url(#" + id + "v)", "pointer-events": "none"}, opts.noVignette ? el("g", {display: "none"}, svg) : svg); }
+    if (stage === "glow") {
+      var c = proj(X0, 980, -1100);
+      el("ellipse", {cx: c[0] + 30, cy: c[1] + 20, rx: 120, ry: 110, fill: "url(#" + id + "g)", style: "mix-blend-mode:screen"}, svg);
+      var s0 = proj(X0, 1350, -1500), s1 = proj(X0, 620, -700), s2 = proj(150, 0, -620), s3 = proj(-1100, 0, -1650);
+      el("polygon", {points: [s0, s1, s2, s3].map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "), fill: "#c98a4a", opacity: 0.14, style: "mix-blend-mode:screen", "clip-path": "url(#" + id + "c)"}, svg);
+    }
+    if (line) { person(g, 0, -1300, "#ffe26a"); }
+    return {crate: crateG, crateInfo: crate};
+  }
+  function person(parent, x, z, color, solid) {
+    var f = proj(x, 0, z), h = proj(x, HUMAN, z);
+    var ux = h[0] - f[0], uy = h[1] - f[1], len = Math.hypot(ux, uy), nx = -uy / len, ny = ux / len, w = len * 0.17;
+    var body = [[f[0] - nx * w * 0.6, f[1] - ny * w * 0.6], [f[0] + nx * w * 0.6, f[1] + ny * w * 0.6],
+      [f[0] + ux * 0.8 + nx * w, f[1] + uy * 0.8 + ny * w], [f[0] + ux * 0.8 - nx * w, f[1] + uy * 0.8 - ny * w]];
+    var g = el("g", {}, parent);
+    el("polygon", {points: body.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "), fill: solid ? color : "none", stroke: solid ? "#101214" : color, "stroke-width": 1}, g);
+    el("circle", {cx: f[0] + ux * 0.9, cy: f[1] + uy * 0.9, r: len * 0.1, fill: solid ? color : "none", stroke: solid ? "#101214" : color, "stroke-width": 1}, g);
+    return {g: g, depth: f[2]};
+  }
+  return {draw: draw, person: person, crate: crate};
+})();
+
+(function () {
+  var S = [["lines", "Stage 2", "Construction lines", "Every object is a box on the floor grid. A person fits through the door."],
+    ["flat", "Stage 4", "Flat values", "Four or five greys. The three-value view reads as the room."],
+    ["light", "Stage 5", "Light", "One source, a pool, cast and contact shadows, darker edges. Values pass the check."],
+    ["colour", "Stage 6", "Colour", "Swatches laid over the grey. The values have not moved."],
+    ["surface", "Stage 7", "Surface", "Planks and courses follow the perspective lines and stay inside their plane's value."],
+    ["glow", "Stage 9", "Light layer", "A small additive glow. With it off, the room still looks lit."]];
+  var host = document.getElementById("stages");
+  S.forEach(function (s) {
+    var d = div("stage", host);
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 384 448"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", s[1] + ", " + s[2] + ": " + s[3]);
+    d.appendChild(svg);
+    ROOM.draw(svg, s[0]);
+    div("k", d, s[1]); div("nm", d, s[2]); div("dw", d, "Done when: " + s[3]);
+  });
+})();
+
+(function () {
+  var svg = document.getElementById("depth"), r = ROOM.draw(svg, "depth", {noVignette: true}), c = ROOM.crate;
+  var crateZ = Math.round(proj((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2)[2]);
+  var holder = el("g", {}, svg), who = null;
+  var read = document.getElementById("depth-read"), axis = document.getElementById("zaxis"), slider = document.getElementById("walk");
+  function ax(d) { return 20 + (d / 4000) * 260; }
+  function update() {
+    var t = slider.value / 100, z = t < 0.5 ? -2150 + (t / 0.5) * (c.z0 - 60 + 2150) : (c.z1 + 80) + ((t - 0.5) / 0.5) * (250 - c.z1 - 80);
+    if (who) { holder.removeChild(who.g); }
+    who = ROOM.person(holder, (c.x0 + c.x1) / 2, z, "#ffe26a", true);
+    var d = Math.round(who.depth), front = d < crateZ;
+    if (front) { svg.appendChild(holder); } else { svg.insertBefore(holder, r.crate); }
+    read.textContent = "character " + d + (front ? "  <  " : "  >  ") + "crate " + crateZ + ": " + (front ? "the character is drawn over the crate" : "the crate covers the character");
+    while (axis.firstChild) { axis.removeChild(axis.firstChild); }
+    el("line", {x1: 20, x2: 280, y1: 70, y2: 70, stroke: "#9aa3a6", "stroke-width": 1}, axis);
+    function mark(dv, label, color, up) {
+      el("line", {x1: ax(dv), x2: ax(dv), y1: up ? 40 : 70, y2: up ? 70 : 100, stroke: color, "stroke-width": 2}, axis);
+      var tx = el("text", {x: ax(dv), y: up ? 22 : 116, fill: color, "font-size": 11, "text-anchor": dv > 3000 ? "end" : (dv < 400 ? "start" : "middle"), "font-family": "IBM Plex Sans, Arial, sans-serif"}, axis); tx.textContent = label;
+      var tn = el("text", {x: ax(dv), y: up ? 35 : 129, fill: color, "font-size": 10, "text-anchor": dv > 3000 ? "end" : (dv < 400 ? "start" : "middle"), "font-family": "IBM Plex Mono, Consolas, monospace"}, axis); tn.textContent = dv;
+    }
+    mark(100, "light", "#e6a565", true); mark(crateZ, "crate", "#d39a6a", true); mark(4000, "plate", "#9aa3a6", true); mark(d, "character", "#ffe26a", false);
+    var c1 = el("text", {x: 20, y: 146, fill: "#9aa3a6", "font-size": 10, "font-family": "IBM Plex Sans, Arial, sans-serif"}, axis); c1.textContent = "camera: drawn last, on top";
+    var c2 = el("text", {x: 280, y: 146, fill: "#9aa3a6", "font-size": 10, "text-anchor": "end", "font-family": "IBM Plex Sans, Arial, sans-serif"}, axis); c2.textContent = "far: drawn first";
+  }
+  slider.addEventListener("input", update);
+  update();
+})();
+
+/* ---------- 8. the check ---------- */
+(function () {
+  var R = [["darkest value", 19.5, [0.2, 7.9], [0.1, 14.4]], ["shadow value", 26.4, [4.8, 12.4], [1.9, 21.1]], ["middle value", 45.7, [24.5, 28.2], [8.6, 51.6]],
+    ["light value", 79.6, [53.0, 74.5], [22.2, 87.9]], ["brightest value", 95.7, [76.5, 87.6], [36.9, 99.4]]];
+  var host = document.getElementById("chk");
+  R.forEach(function (r) {
+    div("", host, r[0]);
+    var tr = div("track", host);
+    tr.title = r[0] + ": picture " + r[1] + ", mood rooms " + r[2][0] + " to " + r[2][1] + ", most of the game " + r[3][0] + " to " + r[3][1];
+    var g = div("game", tr); g.style.left = r[3][0] + "%"; g.style.width = (r[3][1] - r[3][0]) + "%";
+    var m = div("mood", tr); m.style.left = r[2][0] + "%"; m.style.width = Math.max(1, r[2][1] - r[2][0]) + "%";
+    var y = div("you", tr); y.style.left = "calc(" + r[1] + "% - 1px)";
+    div("num", host, r[1].toFixed(1));
+  });
+})();
+})();
+</script>
+</body>
+</html>

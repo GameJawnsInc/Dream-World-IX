@@ -16,6 +16,225 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   one. If the launcher is open it is left alone, and the engine is still installed.
 - `tools/build_memoria.py --dwix-version VER` sets the version the badge shows; local builds say `dev`.
 
+### Changed — Workspace: the project tree and the Inspector say more about each row
+- **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read
+  as a column of unticked checkboxes. NPCs, props, gateways, events, chests, flags, markers, choices and
+  the rest now each have their own, and the breadcrumb above the form wears the same one.
+- **An empty list is dimmed.** A list with nothing in it ("Surfaces (0)") is drawn dim, the way a section
+  that is not set yet already was, and hovering a dim row says what dim means.
+- **A row's problems come first.** The Inspector lists what is wrong with the selected row before
+  anything else. A field, and each list, names the rows that have a problem as links — it used to say
+  "2 object(s) with issues — select one to see" without saying which two.
+- **Rows link to the rows they are tied to.** An NPC's card links to the choice it opens, the prop it
+  holds and the cutscene it is cast in; a story flag's card lists everything that sets or reads it; a
+  gateway into another field of the campaign says where the player lands there. Each is a link that
+  selects that row.
+- **A small map of the room.** Above the card is a top-down drawing of the field: its floor, its
+  gateways and event zones, and everything placed in it, with the selected row picked out and a tick
+  showing which way it faces. North is up. Hovering a mark names it and clicking one selects its row.
+  The map is for finding your way; the Place tab is still where things are moved.
+
+### Changed — Workspace: the field editor's forms are easier to read and to save
+- **A form is titled with its row's name.** The title was the row's internal key ("npc:0"). It is now the
+  name the tree shows ("Sage"), with the kind of thing beside the field's name above it. A chest is named
+  for what is inside it ("Potion x1") and an unnamed prop for what it is ("barrel"), in the tree too.
+- **Save stays on screen.** Save, Reset and Delete are pinned under the form instead of sitting at its end,
+  so they are in view however far the form is scrolled. Delete sits alone at the far end of the bar. When
+  the field has unsaved changes the bar names the field, and Save's tooltip names the file it writes.
+- **Long forms have sections.** The NPC, event, chest and prop forms are cut into headed groups such as
+  "Who it is", "What it says", "Where it stands" and "When it appears".
+- **Hints point at the app.** Position and zone hints name the Place tab, which sets them with a click;
+  the footstep-sound hint names the Sounds tab, which lists every sound with its id.
+- **Inputs stop at a readable width.** A form no longer stretches across a wide window, and boxes that
+  take a whole number (Facing, Field ID, Gil) are short.
+- **Plainer wording.** "2 NPCs on this field" (was "2 npc(s)"), and "Remove player setup" (was "Remove
+  player").
+
+### Fixed — Workspace: five display faults in the field editor
+- **The Inspector no longer cuts off its text.** Selecting a row with a long title (a `[[surface]]` row, whose
+  title is a sentence) cut every line of the Inspector off at the pane's edge. The title now wraps, and nothing
+  the card says can push it wider than the pane.
+- **A mistyped value no longer squashes another field.** When any field showed an error under it, the tallest
+  other field lost height to make room: on an NPC, the dialogue preview was cut short and its "fits the
+  window" line printed over the preview. Every field now keeps its own height.
+- **The selected row in a tree has one highlight.** It drew two accent bars with a gap between them, and a
+  hovered row drew two blocks. Both are one shape now, in the project tree and the Behavior tab's unit list.
+- **"Open Save…" shows its ellipsis** in the toolbar. At the default window width the search button beside it
+  reads "Search anything" and no longer loses a letter.
+- **The Cutscene summary page** keeps its text and buttons together at the top.
+
+### Added — shape a stretch of a minted island's coast
+- `world-island ... --coast-edit X,Z:WIDTH:DEPTH` (repeatable, applied in order) pushes one stretch of the island's
+  coast out to sea (DEPTH > 0) or pulls it in (DEPTH < 0): the coast point nearest X,Z and WIDTH units of shore around
+  it move along the coast's outward direction, the whole DEPTH at the point, easing to nothing at the stretch's ends.
+  It works on a drawn coast (`--sketch`) and on a rolled island (`--center`/`--cell`).
+- The rest of the island comes out exactly as it was without the edit: its rock texture, its grass tiles, its meadow
+  patches, and every block the edit does not reach, byte for byte. Adding another edit far away leaves the earlier
+  ones' stretches exactly as they were too. A meadow patch whose ground the edit takes is dropped, and the command
+  says so. An island minted with its own `--rim-run` keeps that cliff run along the edited stretch.
+- An edit is refused in plain words when its point is not on this island's coast, when its width (16 to 120) or depth
+  (-10 to +12) is outside what was measured to mint, or when it would make the coast cross itself, pinch a neck, sharpen
+  a tip past what the cliff wall can follow, take the island's centre, or leave the coastline off the game's own shape.
+  Edits whose stretches together leave none of the coast where it was are refused too, and so is an island with
+  `--relief` (its rolling ground eases to the cliff top, so it would move with the coast).
+- Recipes keep it: the `[[island]]` row gains `coast_edits = [[x, z, width, depth], ...]`; a row without it replays the
+  bytes it always did.
+- In the World tab, **Shape a coast** now shapes the coast of an island your draft made, on the game's own world or a
+  blank one (where the card is now offered, for those islands only). Click the island's coast: the card draws the
+  island's coast and the stretch that will move, with two handles, Width (how much of the coast) and Move (plus pushes
+  it out, minus pulls it in). Click by a stretch already shaped (its marker) to drag it along the coast, retune it, or
+  Remove it; click anywhere else on the coast to shape another stretch. Check runs the island's own command with the
+  stretch added and says what the island's gates say, with the island card's time estimate.
+- Accept writes it as an edit of the island's step: the step and the ones after it come out of the draft, the island
+  goes back with its coast shaped, and the steps after it go back on top -- so Undo, Redo, Edit and Delete work on it
+  as on any step, and a step whose ground the stretch takes refuses, leaving the draft exactly as it was. The recipe
+  bar's Edit of an island whose coast is shaped opens this card on it. Stock coasts are morphed exactly as before.
+- When you move, retune or Remove a stretch, every stretch shaped after it keeps its place along the coast, even one
+  you placed on the land the earlier stretch pushed out (that one used to be refused with "pick it on the coast"),
+  and the card says so.
+- When the island's edit closes, the card says how it went, in full: the recipe bar's report of the edit (with the
+  steps put back on top, or why it was not written), while the bar keeps one short line. An island with a stretch the
+  handles cannot show (a hand-written width like 30.5) is refused when you click it, in the same words the bar's Edit
+  uses, before any Check. Copy command waits for the bar's Edit of the island (an Accept here is no single command),
+  and the card's words name `world-island`. A stretch moved or retuned reads "its handles changed" on the bar, not
+  "X is now X".
+- Show in game after a shaped stretch puts the party on the island as written, at least 4 u inside its new coast (a
+  pulled-in stretch's old point is sea). On a blank world the card shows only the island's handles and words.
+- An edit that would push an island over the map's top or bottom edge is refused as that edit's doing ("push that
+  stretch out less"), not with advice to move the island; a refusal names the x you typed, even across the world seam.
+- A prefab cannot carry a shaped coast yet: Save as prefab greys a shaped island and says why, and `world-prefab
+  --save` and the catalog reader refuse one up front, in the same words.
+
+### Changed — `world-transplant --in-place` refuses a disc it cannot reshape
+- `--in-place` reshapes the game's own map on disc 1 or 4. `--target-disc` with it, or `--disc 2`, `3` or `9`, is now
+  refused before anything is read (exit 2); before, `--target-disc` was silently ignored and other discs were
+  accepted. The coast morphs' wall-cycle reader takes only the game's own whole-texel walls, so a minted wall never
+  feeds a stock morph.
+
+### Fixed — coast morphs run on the disc they name
+- A recipe's `[[morph]]` row now morphs the disc `world-fuse --disc` composes (disc 4 reshapes disc 4's coast; before,
+  it morphed disc 1 and, with `--skip-mirror`, left disc 4 alone); `--disc 2`, `3` or `9` is refused in words before
+  any step runs. The World tab composes on disc 1, as before.
+- `world-morphs --disc 4` judges every window on disc 4's own bytes and prints deploy lines that carry `--disc 4`
+  (before, it found disc-4 windows but tested them on disc 1 and printed disc-1 commands). Disc-1 output is unchanged.
+
+### Changed — every World-tab check and Accept about a second faster
+- Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
+  the stock world map. The first job now saves what it read into one cache file (about 56 MB, in the kit's local
+  cache, rebuilt when your install or the kit changes), and every job after it reads that instead. A carry, island,
+  terrain or coast check now takes about half a second (was nearly 2); forest and mountain about 2 (were over 3).
+- **Remove an island** accepts in about 2.5 s (was 5.5): besides the faster jobs, the undo copy it takes of the whole
+  map is now written as one file instead of a thousand.
+- Every job writes exactly the same bytes as before. Set `FF9MAPKIT_NO_STOCK_CACHE=1` to turn the cache off.
+
+### Changed — island and prefab checks and Accepts are faster
+- **Add a prefab** accepts in about 10 s (was 21) and checks in 6 (was 10). **Add an island** accepts a round island in
+  half the time, and a 900u drawn coast in about 30 s (was over 2 minutes).
+- Two pieces of the mint were slow: the step that marks where boats may land around new land, and the cut of the
+  deep sea from under it. Both are faster, and both write exactly the same bytes as before: every card's Accept was
+  compared file for file against the previous code.
+- The island card's time estimates were measured again. An Accept now says how long it will take whenever that is
+  more than a few seconds.
+
+### Changed — a drawn island can be up to 900u across (was 400u)
+- **Draw the coast** (and `world-island --sketch`) now mints islands up to 900u across; the old 400u limit was a
+  guess. An 880u drawn C was minted onto a blank world and walked into through a door, and every part of it stood
+  where the kit predicted.
+- The mint is much faster on big islands, so this is practical: a 600u island checks in about 10 s (was nearly 4
+  minutes) and a 900u one in about 20 s (was over 20 minutes). Every island the kit could mint before comes out byte for byte the
+  same; only a drawn coast past the old limit takes the new, faster grass layout.
+- The island card says how long its check and its Accept will take, from the size of the coast you drew (an Accept
+  takes about one and a half times the check).
+- The card now refuses a coast that reaches block (3, 9) as soon as you draw it. The mint always refused that block
+  (the engine loads the Water Shrine's block in an order of its own), but on a blank world you only found out after
+  the full check.
+
+### Fixed — drawing a large coast no longer freezes the island card
+- With **Draw the coast**, a large or crescent-shaped island froze the Workspace for seconds on every corner added
+  and every drag step. Finding the island's centre walked a 2u grid over the whole shape point by point (2 to 6.6 s
+  for a C about 300u across). It now finds the same point at once (0.07 s), and a drag carries the centre along
+  until the drop. Measured on the card: a corner about 150 ms, a drag step about 25 ms. The mint is centred on the
+  same point as before.
+
+### Added — Prefabs on a blank world
+- **Add a prefab** now works on a blank world: a catalog landmass on its open sea, turned or not. From the command
+  line: `ff9mapkit world-prefab NAME --cell BX,BY --mod-folder F --target-disc 9`.
+- A prefab there is held to the same identity as on the game's own world. Every catalog prefab composes on a blank
+  world as its catalog land, fingerprint for fingerprint (measured for all eight), and a blank world has no stock
+  land near any site, so the check is the full fingerprint everywhere. Its clear window reads the blank world only,
+  and nothing is copied to disc 4.
+- **Save the draft as a prefab** works from a blank world's draft too. The new prefab is fingerprinted on the game's
+  own world as before, and places on either world.
+- A recipe's `[[prefab]]` row places into the blank world when the recipe is a blank world's.
+
+### Fixed — a blank world's recipe carried its coasts into the game's own world
+- A recipe made on a blank world replayed each **Carry a coast** step into the folder's Disc1, the game's own world,
+  instead of the blank world. That included the World tab's own: opening a recipe, and putting the later steps back
+  after you edit a placed one. It now carries into the blank world. A sink or coast-morph row in a blank world's recipe is refused (both act on the
+  game's own world).
+
+### Added — More cards on a blank world
+- **Add forest**, **Add mountain**, **Add a hill** and **Carry a coast** now work on a blank world. The forest,
+  mountain and hill go on an island you made there; Carry a coast puts a real coastal block onto its open sea.
+- Each writes the blank world's own ground in one step (`--target-disc 9`; the carry adds `--all-sea-target`). The
+  game's own world is not touched, and nothing is mirrored to disc 4. A recipe saved on a blank world replays these
+  steps too.
+- The cards that still do not work there are greyed in **Edit the map**, each with its own reason: Add a prefab,
+  Change with the story, Shape a coast (it reshapes the game's own coastline in place), Move the river, Sink an
+  island and Save the draft as a prefab.
+
+### Fixed — the cards on a blank world read its own ground
+- On a blank world every card read the ground under its ghost from the game's own world in the same folder. Once
+  the blank world had a draft (after the first Accept), the cards said "The island could not be read", so a second
+  island or a reshape could not be placed from the Workspace. They read the blank world's own land now, and a blank
+  world with no land yet is open sea.
+- The blank world's summary line no longer ends with "its land under Disc9". At 150% text size it wrapped far
+  enough to cut a card's verdict short.
+
+### Added — A way out of a blank world
+- **Add a landmark** now works on a blank world, where it is the world's way out. Click its land and pick the field
+  it enters; in the game the party stands there, a "!" appears, and Confirm enters the field. With a door into the
+  world in the same field, the two make a round trip.
+- From the command line: `ff9mapkit world-landmark --mod-folder F --disc 9 --at X,Z --enters FIELD`. `--disc 9`
+  means the blank world the folder registers.
+- It is written into the blank world's own script (every language) and its own ground only. The game's own world is
+  not touched, and nothing is mirrored to disc 4. **Show in game** picks it up without a relaunch.
+- Removing it (click its cell again, or `--remove --disc 9 --at X,Z`) gives the blank world's script back exactly
+  as `world-blank` wrote it.
+- On a blank world the way out enters a field of your own and has no nameplate and no building yet. Open sea is
+  refused: place it on land you made, once that land is promoted.
+
+### Fixed — a blank world's inherited entrances
+- A blank world's script is a copy of the game's WORLD11, and `world-landmark --list` counted its 41 inherited
+  entrances as the folder's own landmarks. The landmark card then offered to remove them. Each world's landmarks
+  are now listed and removed apart, and a blank world's script is read against the copy it came from.
+- A blank world's script no longer counts as "another folder's world scripts", which refused landmarks of the
+  game's own world in every other folder.
+- The World tab lists a folder that registers a blank world even before it holds any land.
+
+### Added — A blank world to build on
+- The World tab's folder list offers **Start a blank world in <folder>…**: a third overworld (world 9013) that
+  starts as open sea, for land you make yourself. It needs the custom engine (the Path D patches, s70-s75).
+- Starting one registers it in that folder: a `WorldScene 9013 WORLD13` line in its `DictionaryPatch.txt`, and the
+  world's script, a copy of the game's own WORLD11 dispatcher read from your install. The game reads the line at
+  launch, so it needs one relaunch. The same from the command line: `ff9mapkit world-blank` (`--status`,
+  `--remove`, `--dry-run`, `--id`, `--name`). `--remove` takes the registration back and keeps the land.
+- Pick **<folder> · blank world 9013** in the list to edit it. Its land goes under `FF9_Data/WorldMap/Disc9`, so
+  nothing done there touches the game's own world, and nothing is mirrored to disc 4. It has its own draft
+  (`<folder>.disc9.draft`), undo history and recipe. A recipe saved on it starts with `target_disc = 9`, and
+  `world-fuse` composes it into the blank world without a flag to remember.
+- **Add an island** and **Reshape the ground** work on a blank world. The other cards are greyed in the **Edit the
+  map** menu, and their tooltips say why. Reshape refuses open sea there, since a blank world has only the land you
+  made. The Before/After story switch is hidden.
+- A way in: `[[gateway]] to = "worldmap", world = 9013, arrive = [x, z]` in a field.toml is a door that goes
+  straight to that world and lands the party at `arrive`. `arrive` is required: a blank world's own arrival point
+  is open sea.
+- **Show in game** on a blank world reloads it in place when the game is already there. Otherwise it says how to
+  get in (a door, or the `~` menu's World tab).
+
+### Fixed — greyed menu entries
+- A disabled menu entry is now drawn greyed. Before, it looked the same as the entries you can pick.
+
 ### Added — Change with the story: which script sets the flag
 - A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
   story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game

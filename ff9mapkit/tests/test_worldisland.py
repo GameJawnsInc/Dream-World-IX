@@ -49,6 +49,21 @@ def test_the_mint_s_first_laws_preview():
     assert not edge["ok"] and "off the top or bottom" in edge["why"]
 
 
+def test_the_water_shrine_s_block_is_refused_by_the_preview_too():
+    """C35: the mint's census refuses block (3, 9) on every disc (the engine loads the Water Shrine's block in an
+    order of its own). On a blank world no stock land refused it first, so an 880u C learned it only after each seed's
+    full minute-long check; the preview says it at once now, and marks the block."""
+    from ff9mapkit.world import placement as PL
+    from ff9mapkit.world import mesh as M
+    assert 9 * M.GRID_COLS + 3 == PL.WATER_SHRINE_BLOCK
+    ring = IE.outline((224.0, -608.0), radius=24.0, seed=5.0)
+    shrine = IE.preview(ring, land=set(), occupied=lambda b: {})
+    assert not shrine["ok"] and "block (3, 9)" in shrine["why"] and shrine["where"] == [(224.0, -608.0)]
+    wrapped = IE.preview([(x - 1536.0, z) for x, z in ring], land=set(), occupied=lambda b: {})
+    assert not wrapped["ok"] and "block (3, 9)" in wrapped["why"]                  # the same block a world away
+    assert IE.preview(IE.outline((288.0, -608.0), radius=24.0, seed=5.0), land=set(), occupied=lambda b: {})["ok"]
+
+
 def test_the_command_and_its_row():
     argv = IE.command("M", (96.04, -160.0), seed=17, radius=30, lobes=2, height=3.6, ground="snow", report="r.json")
     assert argv == ["world-island", "--mod-folder", "M", "--center", "96,-160", "--seed", "17", "--radius", "30",
@@ -256,6 +271,94 @@ def test_undo_clear_and_a_drag_move_the_corners(app, tmp_path):
     assert tool.center == (96.0, -160.0) and tool.sketch() == []
 
 
+def test_a_drag_carries_the_centre_and_the_drop_searches_it(app, tmp_path, monkeypatch):
+    """The owner's lag: a crescent's centre search ran on every drag step. A drag step now carries the last centre
+    with the coast (no search), and the drop searches it exactly where the coast landed."""
+    from ff9mapkit.world import sketch as SK
+    from .test_worldforest import Scripted
+    tool, _panel = _drawing(app, tmp_path, Scripted())
+    for c in CORNERS:
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    searched, real = [], SK.centre
+    monkeypatch.setattr(SK, "centre", lambda ring: searched.append(len(ring)) or real(ring))
+    cx, cz = tool.fcenter()
+    for k in range(1, 4):
+        tool.drag_to(cx + 4.0 * k, cz)
+    assert searched == [] and tool.center == (cx + 12.0, cz)
+    tool.drop_at(cx + 16.0, cz)
+    assert len(searched) == 1
+    assert tool.center == tuple(real(SK.dress(tool.sketch(), seed=5.0)))
+
+
+def _big_c(cx=768.0, cz=-640.0, r=420.0, n=14):
+    """A drawn C about 780u across, opening east (the owner drew one past the old 400u cap)."""
+    import math
+    m = n // 2
+    out = [(cx + r * math.cos(math.radians(30 + 300 * k / (m - 1))),
+            cz + 0.8 * r * math.sin(math.radians(30 + 300 * k / (m - 1)))) for k in range(m)]
+    inner = [(cx + 0.5 * r * math.cos(math.radians(330 - 300 * k / (n - m - 1))),
+              cz + 0.4 * r * math.sin(math.radians(330 - 300 * k / (n - m - 1)))) for k in range(n - m)]
+    return [(round(x * 2) / 2, round(z * 2) / 2) for x, z in out + inner]
+
+
+def test_a_big_drawn_coast_says_how_long_its_check_and_accept_take(app, tmp_path):
+    """C35: a drawn coast's mint grows with its land -- a few seconds for a small one, tens of seconds for one near
+    the 900u cap (C36; it was minutes before) -- so the card says how long, from the blocks its preview counted, for
+    the check and for the Accept (the same mint, and every file written)."""
+    from ff9mapkit.world import sketch as SK
+    from .test_worldforest import Scripted
+    run = Scripted()
+    run.hold = True
+    tool, _panel = _drawing(app, tmp_path, run)
+    for c in CORNERS:
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    tool._check()
+    assert "Checking every gate (a few seconds)" in tool.verdict_lbl.text()
+    run.pending = None
+    tool.clear_corners_btn.click()
+    big = _big_c()
+    assert 700.0 < SK.span(SK.dress(big, seed=5.0)) <= SK.MAX_SPAN
+    for c in big:
+        tool.place(*c, 0.0)
+    tool._timer.stop()
+    n = len(tool._preview["blocks"])
+    took = IE.mint_time(n)
+    assert n > 80 and took not in ("a few seconds", "") and took != IE.mint_time(4)
+    tool._check()
+    assert f"Checking every gate ({took})" in tool.verdict_lbl.text()
+    run.pending()
+    assert tool.accept_btn.isEnabled()
+    tool.accept_btn.click()
+    accepting = IE.mint_time(n, "accept")
+    assert "Writing the island into the draft" in tool.verdict_lbl.text() and f"({accepting})" in tool.verdict_lbl.text()
+    assert IE.mint_seconds(n) * IE.ACCEPT_FACTOR > IE.mint_seconds(n)
+
+
+def test_an_accept_says_its_own_time_when_the_check_is_quick(app, tmp_path):
+    """C36: a coast can check in a few seconds and still take about 20 to accept (57 blocks: 10 s, 15 s); the Accept
+    says its time whenever that time is more than a few seconds, and nothing when it is quick."""
+    from .test_worldforest import Scripted
+    tool, _panel = _drawing(app, tmp_path, Scripted())
+    for n, check, accept in ((4, "a few seconds", ""), (57, "a few seconds", "about 20 seconds"),
+                             (120, "about 20 seconds", "about 30 seconds")):
+        tool._preview = {"ok": True, "blocks": [(0, k) for k in range(n)]}
+        assert (tool.job_time("check"), tool.job_time("accept")) == (check, accept), n
+
+
+def test_the_mint_time_is_the_measured_one_in_words():
+    """``islandedit.mint_time``: the measured dry-run seconds (``MINT_SECONDS``, joined straight) said plainly."""
+    assert IE.mint_time(0) == IE.mint_time(4) == "a few seconds"
+    secs = [IE.mint_seconds(b) for b in range(0, 400, 5)]
+    assert secs == sorted(secs) and all(s > 0 for s in secs)          # more land never takes less time
+    for b, s in IE.MINT_SECONDS:
+        assert abs(IE.mint_seconds(b) - s) < 1e-9                     # it passes through every measurement
+    assert IE.mint_time(122) == "about 20 seconds" and IE.mint_time(122, "accept") == "about 30 seconds"   # C35's C
+    assert IE.mint_time(IE.MINT_SECONDS[-1][0]) == "about 30 seconds"                  # the fattest coast the cap allows
+    assert IE.mint_time(400) == "about a minute and a half"                            # (past it, the slope carried on)
+
+
 def test_a_coast_that_crosses_itself_is_refused_while_it_is_drawn(app, tmp_path):
     from .test_worldforest import Scripted
     run = Scripted()
@@ -281,6 +384,25 @@ def test_the_card_opens_a_drawn_step_again(app, tmp_path):
     tool2.edit_row({"table": "island", "center": [96.0, -160.0], "seed": 5.0}, label="island",
                    on_accepted=lambda *a: None, on_cancel=lambda *a: None)
     assert not tool2.drawn() and tool2.center == (96.0, -160.0)
+
+
+def test_a_step_whose_coast_was_shaped_is_refused_in_words_not_its_key(app, tmp_path):
+    """A recipe row with coast edits (world-island --coast-edit; Open recipe brings one in): the card has no handle
+    for them, so it must not open the step (its Accept would mint the island without them), and the bar's banner
+    ("Not opened in its card: <this>. Delete still works.") says why in words -- it said the row's key, coast_edits."""
+    from .test_worldforest import Scripted
+    for sub, row in (("r", {"table": "island", "center": [96.0, -160.0], "seed": 5.0,
+                            "coast_edits": [[119.0, -160.0, 30.0, 2.5]]}),
+                     ("d", {"table": "island", "sketch": [list(c) for c in CORNERS], "seed": 9.0,
+                            "coast_edits": [[96.0, -140.0, 30.0, 2.5], [80.0, -150.0, 24.0, -2.0]]})):
+        tool, _p = _card(app, tmp_path / sub, Scripted())
+        with pytest.raises(ValueError) as e:
+            tool.edit_row(row, label="island", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
+        n = len(row["coast_edits"])
+        assert str(e.value) == (f"its coast is shaped in {n} place{'s' if n != 1 else ''}, which this card has no "
+                                "handle for: the Shape a coast card opens it")
+        assert "_" not in str(e.value) and not tool.editing()
+        tool.close_tool()
 
 
 # ---------------------------------------------------------------- a rolled shape's coast-only gates

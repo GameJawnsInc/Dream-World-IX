@@ -29,6 +29,7 @@ class TerrainTool(CarryTool):
     """The reshape card."""
 
     TITLE, NOUN, PART, VERB = "Reshape", "reshape", "ground", "world-terrain"
+    BLANK_ARGS = ("--target-disc", "{disc}")      # a blank world (C31): reshape the land made there, never open sea
     GATES = TERRAIN_GATES
     CHECK_TIME = "a few seconds"
 
@@ -172,7 +173,18 @@ class TerrainTool(CarryTool):
         return self.FE.ghost(self.fcenter(), ground_y=ground_y, **self._kw())
 
     def _preview_at(self, _ol, _rim):
-        return self.FE.preview(self.center, self.radius.value())
+        pv = self.FE.preview(self.center, self.radius.value())
+        if pv.get("ok") and self.disc() != 1:
+            # A BLANK WORLD (rung C31): its only ground is the land made there. world-terrain reads a block without an
+            # override from the stock disc, which would carry stock land into the blank world: open sea is refused
+            sea = sorted(set(map(tuple, pv.get("blocks") or [])) - self._world_land(pv.get("blocks") or []))
+            if sea:
+                where = [(64.0 * b[0] + 32.0, -(64.0 * b[1] + 32.0)) for b in sea]
+                return {**pv, "ok": False, "where": where,
+                        "why": "open sea under the disc (block"
+                               f"{'s' if len(sea) != 1 else ''} {', '.join(f'({b[0]},{b[1]})' for b in sea)}): "
+                               "a blank world has only the land you made"}
+        return pv
 
     # -- the words --
     def _pass_text(self, v, where):

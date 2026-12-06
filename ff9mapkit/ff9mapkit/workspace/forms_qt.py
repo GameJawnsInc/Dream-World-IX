@@ -21,7 +21,7 @@ import threading
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor, QFontMetricsF, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTextEdit, QToolButton, QVBoxLayout,
     QWhatsThis, QWidget,
 )
@@ -208,6 +208,33 @@ def _enum_combo(field, current):
     return combo
 
 
+# The whole-number kinds. A box for "4003" or "192" does not need the width of a sentence, and a row of
+# equally wide boxes says nothing about what goes in them: these stay at a line edit's own size hint
+# (about 17 characters of the current font, so the text-size dial moves them) instead of growing.
+_SHORT_KINDS = frozenset({forms.INT, forms.OPTINT})
+
+
+def _section_heading(text, *, rule=True):
+    """The heading that opens a SECTION of a form (:attr:`forms.Field.group`): a hairline, then the
+    words. It spans both columns, so it reads as a break in the page rather than as one more label.
+
+    ``rule=False`` for a heading that is the form's FIRST row: the page's own title rule sits directly
+    above it, and two hairlines a few pixels apart read as a mistake."""
+    host = QWidget()
+    v = QVBoxLayout(host)
+    v.setContentsMargins(0, style.space("space_2") if rule else 0, 0, 0)
+    v.setSpacing(style.space("space_2"))
+    if rule:
+        line = QFrame(host)
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFixedHeight(1)
+        v.addWidget(line)
+    lab = widgets.role_label(text, "formhead", parent=host)
+    v.addWidget(lab)
+    host.setProperty("formSection", text)               # what a test (or the snap harness) reads
+    return host
+
+
 def _changed_signal(widget):
     """The 'value changed' signal of a form widget (QLineEdit/QPlainTextEdit textChanged, QComboBox
     currentTextChanged, QCheckBox toggled), or None."""
@@ -218,7 +245,8 @@ def _changed_signal(widget):
     return None
 
 
-def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_WRAP_WIDTH, on_change=None):
+def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_WRAP_WIDTH, on_change=None,
+               *, short_numbers=False):
     """Return ``(widget, getters)`` for ``spec`` + flat ``values`` (from ``forms.entity_to_values``).
 
     ``getters`` maps each field key to a 0-arg callable returning the widget's current value. ``pick``
@@ -226,9 +254,15 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     get a "Browse…" button that calls it and writes the chosen name back into the widget. Dialogue-bearing
     fields (:data:`DIALOGUE_KEYS`) get a live FF9-window wrap preview at ``wrap_width`` (None = wrapping off
     for this field -> show the line raw). ``on_change`` (optional) is called on ANY edit (for dirty
-    tracking); each field is ALSO validated live -- a bad value turns its hint red with the parse error."""
+    tracking); each field is ALSO validated live -- a bad value turns its hint red with the parse error.
+    ``short_numbers`` keeps a whole-number box at its own size instead of the row's width (see
+    :data:`_SHORT_KINDS`); the field editor's page asks for it, the other hosts of this renderer (the
+    battle and cutscene panels) keep the look they were reviewed with."""
     w = QWidget()
-    lay = QFormLayout(w)
+    # widgets.FormLayout, not a bare QFormLayout: these rows carry wrapped hints, and a bare one can
+    # arrange them for the wrong width -- an error notice on one field crushed the tallest OTHER row
+    # (the dialogue preview). The why is on the class.
+    lay = widgets.FormLayout(w)
     lay.setLabelAlignment(Qt.AlignRight | Qt.AlignTop)
     lay.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     lay.setHorizontalSpacing(14)
@@ -246,7 +280,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     if _GUIDED and any(_is_advanced(f) for f in spec):
         adv_box = widgets.disclosure("Advanced options")
         _adv_inner = QWidget()
-        adv_lay = QFormLayout(_adv_inner)
+        adv_lay = widgets.FormLayout(_adv_inner)
         adv_lay.setLabelAlignment(Qt.AlignRight | Qt.AlignTop)
         adv_lay.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         adv_lay.setHorizontalSpacing(14)
@@ -274,7 +308,10 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         if fn:
             setter(fn)
 
+    pending_group = None                               # a section heading waiting for its first row
     for f in spec:
+        if getattr(f, "group", None):
+            pending_group = f.group
         box = QWidget()
         v = QVBoxLayout(box)
         v.setContentsMargins(0, 0, 0, 0)
@@ -332,6 +369,10 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             b.clicked.connect(lambda _=False, ff=f, st=setter: browse_file(ff, st))
             row.addWidget(b)
             v.addLayout(row)
+        elif short_numbers and f.kind in _SHORT_KINDS and isinstance(widget, QLineEdit):
+            # AlignLeft is what keeps it short: an aligned widget is given its size hint, not the cell.
+            # (A cap in px would have centred it in the cell, and would not hear the text-size dial.)
+            v.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
         else:
             v.addWidget(widget)
         # DICTION: TWO labels, because they are two different things and one of them was eating the other.
@@ -362,6 +403,12 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         term = f.concept or _KIND_CONCEPT.get(f.kind)         # a jargon field -> a "?" concept badge (Phase 5)
         badge = _concept_badge(term, palette) if term else None
         target = adv_lay if (adv_lay is not None and _is_advanced(f)) else lay   # Guided: expert -> Advanced drawer
+        # A section's heading goes in with its first row ON THE PAGE. It waits past a field the Guided
+        # mode has tucked into the drawer (the drawer is its own section), and a group whose every field
+        # is tucked never prints: a heading over nothing is worse than no heading.
+        if pending_group and target is lay:
+            lay.addRow(_section_heading(pending_group, rule=lay.rowCount() > 0))
+            pending_group = None
         if badge is not None:
             btn, card_html = badge
             widget.setWhatsThis(card_html)                    # Shift-F1 on the field too, not just the badge

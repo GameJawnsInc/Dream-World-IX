@@ -164,7 +164,10 @@ def _owner_conflict(mod_folder: str, game=None) -> list:
                 continue
         except OSError:
             pass
-        has_eb = any((root / folder / _EB_WORLD / "us").glob("*.eb.bytes")) \
+        from .entrance import blank_world_of
+        bw = blank_world_of(folder, game)                # a blank world's own script hides none of the game's
+        own = f"EVT_WORLD_{bw['name']}.eb.bytes".lower() if bw else None
+        has_eb = any(p.name.lower() != own for p in (root / folder / _EB_WORLD / "us").glob("*.eb.bytes")) \
             if (root / folder / _EB_WORLD / "us").is_dir() else False
         try:
             has_names = _mes_path(folder, game).is_file()
@@ -173,6 +176,17 @@ def _owner_conflict(mod_folder: str, game=None) -> list:
         if has_eb or has_names:
             out.append((folder, has_eb, has_names))
     return out
+
+
+def _blank_shadow(mod_folder: str, blank: dict, game=None) -> list:
+    """Other folders of the stack that also ship the blank world's script (``EVT_WORLD_<NAME>``)."""
+    try:
+        root = config.find_game_path(game)
+    except config.ConfigError:
+        return []
+    fname = f"EVT_WORLD_{blank['name']}.eb.bytes"
+    return [f for f in stack(game) if f.lower() != Path(str(mod_folder)).name.lower()
+            and (root / f / _EB_WORLD / "us" / fname).is_file()]
 
 
 def _donor_backed(block, mod_folder: str, *, disc: int, game=None) -> str | None:
@@ -219,8 +233,40 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
     words, warnings = [], []
     words.append(f"at world ({x:g}, {z:g}): cell {cell}, block {tuple(block)}")
 
+    # ---- a blank world: its way out (rung C32) ----
+    blank = None
+    if _world_of(disc) == EN.BLANK_DISC:
+        blank = EN.blank_world_of(mod_folder, game)
+        if blank is None:
+            raise LandmarkRefused(f"{mod_folder} registers no blank world (world-blank registers one): a landmark on "
+                                  f"disc {EN.BLANK_DISC} is a blank world's way out")
+        if name:
+            raise LandmarkRefused("a nameplate in a blank world is not built yet: leave the name out, and the way out "
+                                  "waits for Confirm under a \"!\"")
+        if building or building_at:
+            raise LandmarkRefused("a building in a blank world is not built yet: place the way out without one")
+        if route == "stock" or case is not None:
+            raise LandmarkRefused("a blank world's way out enters a field of your own: the game's own entrances "
+                                  "belong to the game's own world")
+        from . import mesh as M
+        if M.deployed_override(mod_folder, block[0], block[1], disc=EN.BLANK_DISC, part="Terrain",
+                               game=game) is None:
+            raise LandmarkRefused(
+                f"block {tuple(block)} of blank world {blank['id']} is open sea in {mod_folder}: a way out stands on "
+                "land made there. Add an island first (and promote the draft: the World tab's land reaches the "
+                "folder when it is promoted).")
+        clash = _blank_shadow(mod_folder, blank, game)
+        if clash and not allow_shadow:
+            raise LandmarkRefused(
+                f"{clash[0]} also ships EVT_WORLD_{blank['name']}, and the game reads a world's script whole from the "
+                f"first folder that has it: a way out written into {mod_folder} could be hidden. Pass --allow-shadow "
+                "if that is meant.")
+        route = "direct"
+        words.append(f"in blank world {blank['id']} ({mod_folder}): its way out, into its own script "
+                     f"EVT_WORLD_{blank['name']} and its own ground (no disc-4 mirror)")
+
     # ---- one folder owns the world's scripts ----
-    owners = _owner_conflict(mod_folder, game)
+    owners = _owner_conflict(mod_folder, game) if blank is None else []
     if owners and not allow_shadow:
         folder, has_eb, has_names = owners[0]
         what = " and ".join(w for w, on in (("world scripts", has_eb), ("the world's name table", has_names)) if on)
@@ -321,7 +367,8 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
     elif building_at:
         raise LandmarkRefused("--building-at places a --building: give the OBJ too")
     return {"kwargs": kwargs, "words": words, "warnings": warnings, "route": how, "cell": cell,
-            "at": (x, z), "case": the_case, "name": name if how == "direct" else None, "enters": enters}
+            "at": (x, z), "case": the_case, "name": name if how == "direct" else None, "enters": enters,
+            "world": blank["id"] if blank is not None else None}
 
 
 def place(at, enters: int, *, mod_folder: str, dry_run: bool = False, skip_mirror: bool = False, **kw) -> dict:
@@ -333,8 +380,8 @@ def place(at, enters: int, *, mod_folder: str, dry_run: bool = False, skip_mirro
 
 
 # ---------------------------------------------------------------- taking one back out
-def _find(mod_folder, *, at=None, name=None, game=None) -> dict:
-    rows = deployed(mod_folder, game=game)
+def _find(mod_folder, *, at=None, name=None, game=None, disc: int = 1) -> dict:
+    rows = deployed(mod_folder, game=game, disc=disc)
     if name is not None:
         want = " ".join(str(name).split())
         hits = [r for r in rows if r.get("name") == want and r["route"] == "direct"]
@@ -412,6 +459,10 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
       touched; the cleared override is written through the one writer and mirrored to disc 4.
     * The save's "visited" bit for a named place stays in the save: it is the player's history, not the mod's.
 
+    ``disc=9`` takes the way out of the folder's BLANK WORLD (rung C32) instead: from its own dispatcher only, which
+    stays (it is the world's script; a cell tag its template has gets the template's own body back), and off its
+    ``Disc9`` ground, with no mirror. Each world's landmarks are its own: the other world's script is not touched.
+
     REFUSED: a landmark placed through ``world-entrance``'s switch surgery (a repointed stock case -- restore the
     dispatcher backups it printed); and a block that also carries a building, unless ``keep_building`` -- the
     building's footprint was cut into the ground and stamped impassable, and what stood there before is not on
@@ -425,7 +476,7 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
     from . import mesh as M
     if (at is None) == (name is None):
         raise LandmarkRefused("name the landmark to remove: --at WX,WZ (a point in its cell) or --name")
-    row = _find(mod_folder, at=at, name=name, game=game)
+    row = _find(mod_folder, at=at, name=name, game=game, disc=disc)
     cell, event = row["cell"], row["event"]
     tag = EN.pack_cell_tag(cell[0], cell[1], event)
     bx, by = row["block"]
@@ -435,7 +486,10 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
             "placed through world-entrance's switch surgery, which also rewrote the dispatchers' AREA switch. "
             "Restore the dispatcher backups that placement printed (backups/world-entrance) to take it out.")
     root = config.find_game_path(game)
-    has_building = M.deployed_override(mod_folder, bx, by, disc=disc, part="Object", game=game) is not None
+    # (a blank world's way out never carries a building -- placing one there is refused -- so an Object part on its
+    # block is the land's own: the island card writes one. Judged on disc 1 only: rung C32's lab, whose remove this
+    # refused on the island's own Object.)
+    has_building = _world_of(disc) == 1 and         M.deployed_override(mod_folder, bx, by, disc=disc, part="Object", game=game) is not None
     if has_building and not keep_building:
         raise LandmarkRefused(
             f"block ({bx}, {by}) also carries a building in {mod_folder} (an Object override). Its footprint was cut "
@@ -449,17 +503,32 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
     # ---- the trigger function, out of every dispatcher and language ----
     stock = EN.load_all_dispatchers(game)
     eb_root = root / mod_folder / _EB_WORLD
+    blank = EN.blank_world_of(mod_folder, game)
+    in_world = _world_of(disc)
     written, deleted = [], []
     for lang_dir in sorted(p for p in eb_root.iterdir() if p.is_dir()) if eb_root.is_dir() else ():
         for path in sorted(lang_dir.glob("*.eb.bytes")):
+            disp = path.name.split(".")[0].lower()
+            in_blank = blank is not None and disp == blank["dispatcher"]
+            if (EN.BLANK_DISC if in_blank else 1) != in_world:
+                continue                                 # the other world's script: its landmarks are its own
             data = path.read_bytes()
             try:
                 if EbScript.from_bytes(data).entry(0).func_by_tag(tag) is None:
                     continue
             except Exception:                            # noqa: BLE001 -- not a dispatcher this verb can read
                 continue
+            if in_blank:                                 # a blank world's script is a copy, and stays: a tag its
+                tpl = (stock.get(blank["template"]) or {}).get(lang_dir.name)   # template has gets the template's
+                ex = EbScript.from_bytes(tpl).entry(0).func_by_tag(tag) if tpl is not None else None   # own body
+                out = E.replace_function_body(data, 0, tag, tpl[ex.abs_start:ex.abs_end]) if ex is not None \
+                    else E.remove_function(data, 0, tag)
+                written.append(path)
+                if not dry_run:
+                    path.write_bytes(out)
+                continue
             out = E.remove_function(data, 0, tag)
-            base = (stock.get(path.name.split(".")[0].lower()) or {}).get(lang_dir.name)
+            base = (stock.get(disp) or {}).get(lang_dir.name)
             if base is not None and out == base:
                 deleted.append(path)
                 if not dry_run:
@@ -506,7 +575,8 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
             tiles += 1
         if tiles and not dry_run:
             dest = M.deploy_override(ter, mod_folder=mod_folder, game=game, part="Terrain", disc=disc)
-            DM.auto_mirror([dest], mod_folder=mod_folder, skip_mirror=skip_mirror)
+            if in_world == 1:                            # (a blank world's ground has no disc-4 twin)
+                DM.auto_mirror([dest], mod_folder=mod_folder, skip_mirror=skip_mirror)
     words.append(f"the event bits off {tiles} trigger tile{'s' if tiles != 1 else ''} on block ({bx}, {by})"
                  + ("" if tiles else " (none found: the ground there was already changed)"))
 
@@ -527,10 +597,22 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
 _FIELD_OP = re.compile(rb"\x2b\x00(..)", re.S)
 
 
-def deployed(mod_folder: str, *, game=None) -> list:
+def _world_of(disc) -> int:
+    """Which world a disc is: 1 for the game's own (disc 1 and its disc-4 twin), else the blank world's disc."""
+    from .entrance import BLANK_DISC
+    return BLANK_DISC if int(disc) == BLANK_DISC else 1
+
+
+def deployed(mod_folder: str, *, game=None, disc=None) -> list:
     """The landmarks ``mod_folder``'s world dispatchers hold, read back from its own files: every object-0 function
     under a cell tag that stock's dispatcher does not have. Each ``{"cell", "event", "at", "block", "enters",
-    "case", "name", "route", "worlds"}`` (``at`` = the cell's middle; ``name`` from this folder's name table)."""
+    "case", "name", "route", "worlds", "disc", "world"}`` (``at`` = the cell's middle; ``name`` from this folder's
+    name table; ``disc`` 1 for the game's own world, 9 for the folder's blank world, whose id is ``world``).
+
+    A BLANK WORLD's dispatcher (rung C31) is a copy of a stock one, so it is read against THAT (its template): its
+    inherited functions are the game's, not the folder's, and only a function the template lacks -- or one whose body
+    differs from the template's -- is a landmark (its way out, rung C32). ``disc`` keeps one world's rows (1 or 4: the
+    game's own; 9: the blank world's); None lists both."""
     from ..eb.model import EbScript
     from . import entrance as EN
     try:
@@ -542,6 +624,8 @@ def deployed(mod_folder: str, *, game=None) -> list:
         return []
     stock = EN.load_all_dispatchers(game)
     names = name_table(mod_folder, game)
+    blank = EN.blank_world_of(mod_folder, game)
+    want = None if disc is None else _world_of(disc)
     try:
         from .locate import case_to_fields
         a2f = case_to_fields(game=game)
@@ -550,21 +634,29 @@ def deployed(mod_folder: str, *, game=None) -> list:
     found = {}
     for path in sorted(eb_dir.glob("*.eb.bytes")):
         disp = path.name.split(".")[0].lower()
-        base = (stock.get(disp) or {}).get("us")
+        in_blank = blank is not None and disp == blank["dispatcher"]
+        world_disc = EN.BLANK_DISC if in_blank else 1
+        if want is not None and world_disc != want:
+            continue
+        base = (stock.get(blank["template"] if in_blank else disp) or {}).get("us")
         try:
-            mine = EbScript.from_bytes(path.read_bytes()).entry(0)
-            theirs = {f.tag for f in EbScript.from_bytes(base).entry(0).funcs} if base else set()
+            data = path.read_bytes()
+            mine = EbScript.from_bytes(data).entry(0)
+            theirs = {f.tag: base[f.abs_start:f.abs_end] for f in EbScript.from_bytes(base).entry(0).funcs} \
+                if base else {}
         except Exception:                                # noqa: BLE001 -- a file that does not parse lists nothing
             continue
-        data = path.read_bytes()
         for f in mine.funcs:
             cell = EN.unpack_cell_tag(f.tag)
-            if cell is None or f.tag in theirs:
+            if cell is None:
                 continue
             body = data[f.abs_start:f.abs_end]
-            row = found.setdefault(f.tag, {"cell": (cell[0], cell[1]), "event": cell[2],
-                                           "at": EN.cell_world_center(cell[0], cell[1]),
-                                           "block": tuple(EN.cell_to_block(cell[0], cell[1])), "worlds": []})
+            if f.tag in theirs and (not in_blank or theirs[f.tag] == body):
+                continue                                 # the game's own (or, in a blank world, inherited as is)
+            row = found.setdefault((world_disc, f.tag), {
+                "cell": (cell[0], cell[1]), "event": cell[2], "at": EN.cell_world_center(cell[0], cell[1]),
+                "block": tuple(EN.cell_to_block(cell[0], cell[1])), "worlds": [], "disc": world_disc,
+                "world": blank["id"] if in_blank else None})
             row["worlds"].append(disp.replace("evt_world_", ""))
             case = EN.byte39_value(body)
             hits = _FIELD_OP.findall(body)
@@ -579,4 +671,4 @@ def deployed(mod_folder: str, *, game=None) -> list:
                 fields = [fld for cond, fld in a2f.get(case, ()) if cond == "default" and fld is not None]
                 row["enters"] = fields[0] if fields else None
                 row["name"] = names[case].strip() if case is not None and case < len(names) else None
-    return [found[t] for t in sorted(found, key=lambda t: (found[t]["cell"][1], found[t]["cell"][0]))]
+    return [found[k] for k in sorted(found, key=lambda k: (k[0], found[k]["cell"][1], found[k]["cell"][0]))]

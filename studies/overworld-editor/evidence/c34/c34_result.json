@@ -1,0 +1,127 @@
+{
+ "prep_t": "2026-12-04 13:42:15",
+ "t": "2026-12-04 13:43:42",
+ "steps": {
+  "D1": {
+   "world": 9013,
+   "at": [
+    800.371,
+    3.19921875,
+    -667.914
+   ],
+   "walked_frames": 144,
+   "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c34-D1-arrival.png"
+  },
+  "P": {
+   "A_hill": {
+    "y": 7.3984375,
+    "world": 9013,
+    "at": [
+     772,
+     -680
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c34-A_hill.png"
+   },
+   "A_forest": {
+    "y": 5.72265625,
+    "world": 9013,
+    "at": [
+     820,
+     -684
+    ]
+   },
+   "A_high": {
+    "y": 6.96875,
+    "world": 9013,
+    "at": [
+     816,
+     -688
+    ]
+   },
+   "A_low": {
+    "y": 3.19921875,
+    "world": 9013,
+    "at": [
+     752,
+     -688
+    ]
+   },
+   "A_mid": {
+    "y": 3.19921875,
+    "world": 9013,
+    "at": [
+     784,
+     -688
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c34-A_mid.png"
+   },
+   "B_high": {
+    "y": 3.96484375,
+    "world": 9013,
+    "at": [
+     1161.598,
+     -688
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c34-B_high.png"
+   },
+   "B_low": {
+    "y": 1.5625,
+    "world": 9013,
+    "at": [
+     1148.797,
+     -636.797
+    ]
+   },
+   "B_mid": {
+    "y": 1.5625,
+    "world": 9013,
+    "at": [
+     1148.797,
+     -636.797
+    ],
+    "shot": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\ff9harness\\shots\\c34-B_mid.png"
+   }
+  }
+ },
+ "promote": {
+  "rc": 0,
+  "seconds": 4.34,
+  "out": "ata\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Sea3.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Sea4.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Sea5.ff9mesh\npromoted -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Terrain.ff9mesh\npromoted 103 file(s) at block(s) (11,9), (11,10), (11,11), (12,9), (12,10), (12,11), (13,9), (13,10), (13,11), (17,9), (17,10), (18,9), (18,10) in FF9CustomMap-world (103 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "reach_rc": 0,
+ "run_dir": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\.harness-runs\\20261204-134415-c34-lab",
+ "quit_rc": 1,
+ "game_closed": true,
+ "revert": {
+  "rc": 0,
+  "seconds": 2.69,
+  "out": "m Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Sea4.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Sea5.ff9mesh (the promote created it)\nremoved -> C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[18][9] Terrain.ff9mesh (the promote created it)\nreverted 103 file(s) at block(s) (11,9), (11,10), (11,11), (12,9), (12,10), (12,11), (13,9), (13,10), (13,11), (17,9), (17,10), (18,9), (18,10) in FF9CustomMap-world (103 file(s) at those blocks, disc 4 included). The game shows it on its next world load (leave the world map and come back).\n",
+  "err": ""
+ },
+ "land_left": [],
+ "parks": "C:\\gd\\Dream-World-IX\\backups\\c34-20261204-134432\\Disc9-parks",
+ "door_reverted": true,
+ "verdict": {
+  "D1": true,
+  "A_hill": true,
+  "A_forest": true,
+  "A_high": true,
+  "A_low": true,
+  "A_mid": true,
+  "B_high": true,
+  "B_low": true,
+  "B_mid": true,
+  "cleanup": true
+ },
+ "diffs": {
+  "A_hill": -0.002,
+  "A_forest": -0.004,
+  "A_high": -0.001,
+  "A_low": -0.001,
+  "A_mid": -0.001,
+  "B_high": -0.001,
+  "B_low": 0.0,
+  "B_mid": 0.0
+ }
+}

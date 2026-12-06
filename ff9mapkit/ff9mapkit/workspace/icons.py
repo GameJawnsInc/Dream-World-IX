@@ -95,17 +95,17 @@ _ICONS: dict[str, str] = {
     "minus": '<path d="M5 12h14"/>',
     # ---- workspace RAIL groups ----
     "home": '<path d="M3 11l9-8 9 8"/><path d="M5 9.4V20h14V9.4"/>',
-    # author (Editor / Map): a pencil.
+    # (the rail now wears field / pin / battle / assets / play; author + state are kept for
+    # their old call sites' sake and the icon fence.)
+    # author: a pencil.
     "author": '<path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path d="M14 7l3 3"/>',
-    # assets (Import / Models / Battle): a package.
+    # assets (Models / Sounds): a package.
     "assets": '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7.5l8.7 5 8.7-5"/>'
               '<path d="M12 12.5V21"/><path d="M7.5 4.5l9 5"/>',
-    # state (Story State / Item & Equip — the save layer): a database.
+    # state (the save layer): a database.
     "state": '<ellipse cx="12" cy="5.5" rx="8" ry="3"/>'
              '<path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
              '<path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
-    # ship (Build & Deploy / Co-op) reuses the rocket, so the Ship rail and the Deploy
-    # button wear the same glyph — the eye connects "Ship workspace" with "Deploy".
     "download": '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
     # The transport family (the Behavior tab's tick-stepper) — SVG, never the unicode
     # media glyphs: U+23F1/U+23F8 fall back to the Windows EMOJI face and render as
@@ -125,6 +125,57 @@ _ICONS: dict[str, str] = {
     # smudge (playtest-caught on the Settings toggle).
     "pencil": '<path d="M17 3.5a2.6 2.6 0 0 1 3.7 3.7L8 19.9 3.5 21l1.1-4.5L17 3.5z"/>'
               '<path d="M14.5 6l3.7 3.7"/>',
+
+    # ---- THE FIELD'S OWN ROWS: one glyph per KIND of thing in a field (the project tree) ----
+    # Every row under a field used to wear "object" -- a rounded square, which at 16px beside a label
+    # reads as an UNTICKED CHECKBOX, twenty times over. A glyph per kind makes the column a set of
+    # landmarks instead: you find "Gateways" by its door before you read the word. Drawn to survive
+    # 16px: one silhouette each, no detail finer than the 2px stroke.
+    # identity (the Field row): a tag.
+    "tag": '<path d="M3.5 12.3V4.5h7.8l9.2 9.2-7.8 7.8-9.2-9.2z"/>'
+           '<circle cx="8" cy="9" r="1.3" fill="currentColor" stroke="none"/>',
+    # camera: a body, a lens.
+    "camera": '<path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20v11H4V8z"/><circle cx="12" cy="13.3" r="3.2"/>',
+    # dialogue: a speech bubble with its tail.
+    "speech": '<path d="M4 5h16v11h-9l-5 4v-4H4V5z"/>',
+    # cutscene: a clapperboard.
+    "clapper": '<path d="M4 10h16v9.5H4V10z"/><path d="M4 10l1.6-5 14.2 1.7L20 10"/>'
+               '<path d="M9.2 5.5L10 9.6"/><path d="M14.4 6.1l.8 3.7"/>',
+    # party: two people.
+    "people": '<circle cx="9" cy="8.5" r="3"/><path d="M3 19.5c0-3.3 2.7-6 6-6s6 2.7 6 6"/>'
+              '<path d="M15.5 6a2.7 2.7 0 0 1 0 5.2"/><path d="M17.5 13.8c2 .8 3.5 2.9 3.5 5.7"/>',
+    # startup beat: a bookmark (the story's place, asserted at load).
+    "bookmark": '<path d="M7 3.5h10V21l-5-4.2L7 21V3.5z"/>',
+    # NPC: one person.
+    "person": '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.5c0-4 3.2-7.2 7.2-7.2s7.2 3.2 7.2 7.2"/>',
+    # prop: a crate.
+    "crate": '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 9.7h16"/><path d="M4 14.3h16"/>',
+    # gateway: a door in its frame, with a knob.
+    "door": '<path d="M6.5 20.5V4h11v16.5"/><path d="M3.5 20.5h17"/>'
+            '<circle cx="14.3" cy="12.6" r="1" fill="currentColor" stroke="none"/>',
+    # event: a bolt (something fires when you step in).
+    "bolt": '<path d="M13 3L5.5 13.5H11L10 21l8.5-10.5H13L13 3z"/>',
+    # surface: floor tiles. (Two footprints were tried first: at 16px they read as a percent sign.)
+    "tiles": '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 12h16"/><path d="M12 4v16"/>',
+    # chest: a domed lid over a box, with its clasp.
+    "chest": '<path d="M4 11V9a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/>'
+             '<rect x="4" y="11" width="16" height="8.5" rx="1"/><path d="M12 11v3.2"/>',
+    # story flag: a pennant (NOT the journey's swallow-tail flag, which is a different thing).
+    "pennant": '<path d="M6 21V3.5"/><path d="M6 4.5l12.5 4.3L6 13.2"/>',
+    # marker: a crosshair (a named spot on the floor).
+    "crosshair": '<circle cx="12" cy="12" r="3.4"/><path d="M12 3v4"/><path d="M12 17v4"/>'
+                 '<path d="M3 12h4"/><path d="M17 12h4"/>',
+    # choice: a short menu of options.
+    "options": '<circle cx="5.5" cy="7" r="1.4" fill="currentColor" stroke="none"/><path d="M10 7h10"/>'
+               '<circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><path d="M10 12h10"/>'
+               '<circle cx="5.5" cy="17" r="1.4" fill="currentColor" stroke="none"/><path d="M10 17h10"/>',
+    # effect (a particle effect): a burst.
+    "burst": '<path d="M12 3.5v4.2"/><path d="M12 16.3v4.2"/><path d="M3.5 12h4.2"/><path d="M16.3 12h4.2"/>'
+             '<path d="M6 6l2.9 2.9"/><path d="M15.1 15.1L18 18"/><path d="M18 6l-2.9 2.9"/>'
+             '<path d="M8.9 15.1L6 18"/>',
+    # playable character: a person, plus.
+    "person-plus": '<circle cx="9.5" cy="8" r="3.4"/><path d="M3 20c0-3.6 2.9-6.6 6.5-6.6 1.5 0 2.8.5 3.9 1.3"/>'
+                   '<path d="M18 14v6"/><path d="M15 17h6"/>',
 }
 
 

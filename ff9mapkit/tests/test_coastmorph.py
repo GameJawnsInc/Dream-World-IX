@@ -639,11 +639,12 @@ def test_harvest_folds_the_wrap_seam():
     from types import SimpleNamespace
     from ff9mapkit.world import coastmorph as CM
     # SYNTHETIC seam specimen (no palette wall witnesses the fold, so this pins it):
-    # 5 clean gaps whose left-column U runs 0.30/0.40/0.50/0.60 and one wrap gap whose
-    # left corners carry the SEAM form 0.55 (= 0.30 + 0.25). The fold must merge it onto
-    # 0.30 so the canonical set is the true 4-cycle -- without the fold the seam cluster
-    # displaces a canonical from the top-4.
-    left_us = [0.30, 0.40, 0.50, 0.60, 0.55]
+    # 4 clean gaps whose left-column U runs 0.3125/0.4375/0.5/0.625 and one wrap gap whose
+    # left corners carry the SEAM form 0.5625 (= 0.3125 + 0.25). The fold must merge it onto
+    # 0.3125 so the canonical set is the true 4-cycle -- without the fold the seam cluster
+    # displaces a canonical from the top-4. Whole texels (x/1024), as every stock wall U is:
+    # the harvest reads no wall whose U falls between texels.
+    left_us = [0.3125, 0.4375, 0.5, 0.625, 0.5625]
     base = [(4.0 * i, 0.0, 0.0) for i in range(len(left_us) + 1)]
     crease = [(4.0 * i, 2.0, -2.0) for i in range(len(left_us) + 1)]
     quads = []
@@ -659,7 +660,7 @@ def test_harvest_folds_the_wrap_seam():
     ck = [CM._pk(p) for p in crease]
     cycles = CM._harvest_wall_cycles(win, bk, ck, len(left_us))
     assert cycles, "no candidate cycles harvested"
-    assert sorted(cycles[0]) == [0.3, 0.4, 0.5, 0.6], sorted(cycles[0])
+    assert sorted(cycles[0]) == [0.3125, 0.4375, 0.5, 0.625], sorted(cycles[0])
 
 
 def test_one_lane_law_refuses_a_mixed_top(monkeypatch):
@@ -692,6 +693,31 @@ def test_wall_cycle_harvests_on_a_non_grass_wall():
     got = sorted(cycles[0])
     want = (0.4277, 0.4902, 0.5527, 0.6152)
     assert all(abs(g - w) < 0.003 for g, w in zip(got, want)), got
+
+
+#: two stock windows a user can pick (world-transplant --in-place, or a world-fuse [[morph]]
+#: row) whose own wall cycle is NOT one tile apart, yet the builder takes it and the build
+#: gates clean: (21,9) 0.752/0.7598/0.8164/0.8242 (two phases 8 texels apart, twice), (6,15)
+#: 0.6992/0.8242/0.8379/0.8906. Frozen: the tweak hashes 6f88c45b built (old bytes are
+#: sacred); a harvest rule judged on the cycle's spacing refused both.
+OFF_LATTICE_STOCK = [
+    ("headland", (21, 9), (1359.1641, -608.0), (1344.0, -604.4922), 3.0,
+     [0.752, 0.7598, 0.8164, 0.8242], "0eab78c0c7bb4793"),
+    ("bay", (6, 15), (412.0, -990.19921875), (415.15234375, -1000.41015625), 2.0,
+     [0.6992, 0.8242, 0.8379, 0.8906], "93e4d8c86a2c3b8e")]
+
+
+@pytest.mark.parametrize("verb,cell,a,b,depth,cycle,golden", OFF_LATTICE_STOCK)
+def test_off_lattice_stock_cycles_harvest_and_build_as_before(verb, cell, a, b, depth, cycle,
+                                                               golden):
+    from ff9mapkit.world import coastmorph as CM
+    win = CM.CliffWindow(cell, a, b)
+    bk = [CM._pk(p) for p in win.base]
+    ck = [CM._pk(p) for p in win.crease]
+    cycles = CM._harvest_wall_cycles(win, bk, ck, len(win.base) - 1)
+    assert cycles and sorted(cycles[0]) == cycle, cycles
+    fn = {"headland": CM.cliff_headland, "bay": CM.cliff_bay}[verb]
+    assert _tweak_hash(fn(cell, a, b, depth)) == golden
 
 
 def test_headland_refuses_an_illegal_gap_count():

@@ -1197,8 +1197,8 @@ def test_the_shell_spends_the_tab_everywhere_a_tab_is_reached(app, win, tmp_path
     assert sd._was_stopped() is True
     win._stopped = False
     assert sd._was_stopped() is False
-    assets = dict(win._rail_groups)["Assets"]
-    assert sd in assets and assets.index(sd) == assets.index(win.sounds_doc) + 1, "beside Sounds"
+    battles = dict(win._rail_groups)["Battles"]
+    assert sd in battles and battles.index(sd) == battles.index(win.battle) + 1, "beside Battle"
     cmds = {label: fn for label, _kind, fn in win._command_index()}
     go = next(fn for label, fn in cmds.items() if label.startswith("Go to Summons"))
     go()

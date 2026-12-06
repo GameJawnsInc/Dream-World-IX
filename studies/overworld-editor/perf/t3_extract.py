@@ -53,6 +53,8 @@ def bits(v):
 
 
 def identity():
+    import os
+    os.environ["FF9MAPKIT_NO_STOCK_CACHE"] = "1"        # this walks the bundle's own objects, not the stock cache's
     from ff9mapkit.extract import env_lock
     from ff9mapkit.world import extract as NEW
     OLD = old_extract()

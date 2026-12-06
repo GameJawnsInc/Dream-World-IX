@@ -9,6 +9,11 @@ THIS CARD DOES NOT WRITE A DRAFT (``world.landmarkedit``): a landmark is world s
 the ground's trigger tiles, and only the last is something a draft can carry. **Place it** writes the folder itself,
 after a confirmation that says so, and **Remove it** -- offered when the cell you clicked already holds a landmark --
 takes back exactly what was written. Both need a relaunch: the game reads world scripts and names at launch.
+
+ON A BLANK WORLD (rung C32) the card is the world's WAY OUT: a place on its land where the party presses Confirm
+under a "!" and enters a field of your own (``world-landmark --disc 9``), written into the blank world's own script and
+its ground. No name and no building there yet (the row is hidden), and the land must be the folder's: open sea is
+refused before Check.
 """
 from __future__ import annotations
 
@@ -36,7 +41,8 @@ class LandmarkTool(CarryTool):
         self._building = None                            # the building's OBJ path, or None
         self._pick_file = pick_file or self._file_dialog
         super().__init__(pal, panel, game_fn=game_fn, source_fn=source_fn,
-                         outline_fn=outline_fn or (lambda _key: self.FE.facts(source_fn(), game_fn())), **kw)
+                         outline_fn=outline_fn or (lambda _key: self.FE.facts(source_fn(), game_fn(),
+                                                                              disc=self.disc())), **kw)
         self.accept_btn.setText("Place it")
         self.accept_btn.setToolTip("Write this landmark into the folder itself: the world's scripts, the name table "
                                    "and the ground's trigger tiles (world-landmark). It asks first; Remove it takes "
@@ -47,6 +53,7 @@ class LandmarkTool(CarryTool):
         self.remove_btn.clicked.connect(self._remove)
         self.accept_row.insertWidget(1, self.remove_btn)
         self._say("Click the ground where the place stands.", "")
+        self._sync_world_rows()
         self._sync_buttons()
 
     def _edit_module(self):
@@ -68,7 +75,8 @@ class LandmarkTool(CarryTool):
         row2 = QHBoxLayout()                             # the name and the building on a row of their own: beside
         row2.setSpacing(8)                               # the field picker the name was squeezed to a few letters
         self._extra_rows = (row2,)
-        row2.addWidget(widgets.role_label("Name", "caption"))
+        self.name_lbl = widgets.role_label("Name", "caption")
+        row2.addWidget(self.name_lbl)
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText("on its nameplate (optional)")
         self.name_edit.setMaxLength(40)
@@ -96,6 +104,29 @@ class LandmarkTool(CarryTool):
 
     def donor(self):
         return self.FE.DONOR
+
+    # -- the world: a blank world's way out (rung C32) --
+    def blank(self) -> bool:
+        return self.disc() != 1
+
+    def world_changed(self):
+        super().world_changed()
+        self._sync_world_rows()
+
+    def _sync_world_rows(self):
+        """A blank world's way out has no name and no building yet: the row goes (and what it held)."""
+        on = not self.blank()
+        if not on:
+            self.name_edit.blockSignals(True)
+            self.name_edit.clear()
+            self.name_edit.blockSignals(False)
+            self._building = None
+            self.building_lbl.setText("No building")
+        for w in (self.name_lbl, self.name_edit, self.building_btn, self.building_lbl):
+            w.setVisible(on)
+        self.no_building_btn.setVisible(on and bool(self._building))
+        if hasattr(self, "draft_lbl"):
+            self._refresh_draft_label()
 
     # -- the handles --
     def enters(self):
@@ -146,8 +177,12 @@ class LandmarkTool(CarryTool):
         return self.source()
 
     def _refresh_draft_label(self):
-        self.draft_lbl.setText(f"Written into {self.source().name} itself, not a draft: world scripts, the name "
-                               "table, trigger tiles. The game reads it at its next launch.")
+        if self.blank():
+            self.draft_lbl.setText(f"Written into {self.source().name} itself, not a draft: the blank world's script "
+                                   "and its trigger tiles.")
+        else:
+            self.draft_lbl.setText(f"Written into {self.source().name} itself, not a draft: world scripts, the name "
+                                   "table, trigger tiles. The game reads it at its next launch.")
         self._sync_buttons()
 
     def _sync_buttons(self):
@@ -168,8 +203,11 @@ class LandmarkTool(CarryTool):
 
     # -- the shape and the laws --
     def _cmd(self, target, *, dry_run, report=None):
-        return self.FE.command(target, self.center, self.enters() or 0, name=self.name_edit.text(),
-                               building=self._building, dry_run=dry_run, report=report)
+        blank = self.blank()
+        return self.FE.command(target, self.center, self.enters() or 0,
+                               name=None if blank else self.name_edit.text(),
+                               building=None if blank else self._building, dry_run=dry_run, report=report,
+                               disc=self.disc())
 
     def _shape(self, _facts, ground_y):
         return self.FE.ghost(self.fcenter(), ground_y)
@@ -181,10 +219,18 @@ class LandmarkTool(CarryTool):
             dest = f" into field {here['enters']}" if here.get("enters") is not None else ""
             return {"ok": False, "where": [], "why": f"this cell already holds {what}{dest}. Remove it to place "
                                                      "another here, or click another cell", "held": True}
+        if self.blank() and not self._world_land([self._block()]):
+            return {"ok": False, "where": [], "why": "this is open sea, and a blank world's way out stands on land "
+                                                     "made there (add an island first)"}
         if self.enters() is None:
             return {"ok": False, "where": [], "why": "say which field it enters (pick one, or type its id)",
                     "wait": True}
         return {"ok": True, "where": [], "why": ""}
+
+    def _block(self):
+        from ..world import entrance as EN
+        from ..world import landmark as LM
+        return tuple(EN.cell_to_block(*LM.cell_for(self.center)))
 
     # -- the jobs: against the folder itself --
     def _start(self, kind):
@@ -241,13 +287,17 @@ class LandmarkTool(CarryTool):
         self.panel.set_ghost(None)
         self._outlines = {}                              # the folder's landmarks changed: read them again
         self._load_outline(self.donor())
-        if kind == "accept":
+        if kind == "accept" and v.get("world") is not None:
+            self._say(f"Placed the way out of blank world {v['world']} into field {v.get('enters')}: "
+                      f"{v.get('tiles', 0)} trigger tiles. In the game, Show in game picks it up (or enter the world "
+                      "again): no relaunch. Click its cell again to remove it.", "ok")
+        elif kind == "accept":
             title = f"\"{v['name']}\"" if v.get("name") else f"into field {v.get('enters')}"
             self._say(f"Placed {title} in {src}: {v.get('tiles', 0)} trigger tiles. Relaunch the game to see it "
                       "(world scripts and names are read at launch). Click its cell again to remove it.", "ok")
         else:
-            self._say(f"Removed from {src}: " + "; ".join((v.get("words") or [])[1:]) + ". Relaunch the game to "
-                      "apply.", "ok")
+            after = "Show in game to apply" if (v.get("removed") or {}).get("world") is not None else                 "Relaunch the game to apply"
+            self._say(f"Removed from {src}: " + "; ".join((v.get("words") or [])[1:]) + f". {after}.", "ok")
         self._sync_buttons()
         if self._on_changed is not None:
             self._on_changed(None)                       # the folder itself moved: the view reads it again
@@ -261,10 +311,14 @@ class LandmarkTool(CarryTool):
             self._say(f"Promote or discard the draft of {src} first: a landmark is written into {src} itself, and "
                       "promoting the draft afterwards could write its older ground over the trigger tiles.", "warn")
             return
-        if not self._ask("Place the landmark?",
-                         f"This writes {src} in the game folder, not a draft: the world's scripts in every "
-                         "language, the name table, and the trigger tiles on the ground. Remove it takes it back "
-                         "out. The game shows it after a relaunch."):
+        if self.blank():
+            q = (f"This writes {src} in the game folder, not a draft: the blank world's script in every language "
+                 "and the trigger tiles on its ground. Remove it takes it back out. Show in game picks it up.")
+        else:
+            q = (f"This writes {src} in the game folder, not a draft: the world's scripts in every language, the "
+                 "name table, and the trigger tiles on the ground. Remove it takes it back out. The game shows it "
+                 "after a relaunch.")
+        if not self._ask("Place the way out?" if self.blank() else "Place the landmark?", q):
             return
         self._run_live("accept")
 
@@ -278,7 +332,7 @@ class LandmarkTool(CarryTool):
                          "the event bits off its tiles, its name out of the table. The game follows after a "
                          "relaunch."):
             return
-        self._run_live("remove", self.FE.remove_command(self._folder(), self.center))
+        self._run_live("remove", self.FE.remove_command(self._folder(), self.center, disc=self.disc()))
 
     def _copy_command(self):
         if self.center is None or self.enters() is None:
@@ -292,7 +346,10 @@ class LandmarkTool(CarryTool):
         """The plan in one line (the verb's full words are the banner's tooltip): what it is called, what it
         enters and how, and how many tiles trigger it."""
         tiles = f"{v.get('tiles', 0)} trigger tile{'s' if v.get('tiles', 0) != 1 else ''}"
-        if v.get("route") == "stock":
+        if v.get("world") is not None:
+            text = (f"Ready: the way out of blank world {v['world']} into field {v.get('enters')} under a \"!\", "
+                    f"{tiles}; Confirm to leave.")
+        elif v.get("route") == "stock":
             text = f"Ready: the game's own entrance into field {v.get('enters')} (its own name), {tiles}."
         elif v.get("name"):
             text = (f"Ready: \"{v['name']}\" enters field {v.get('enters')} on nameplate case {v.get('case')}, "

@@ -221,7 +221,7 @@ def fake(tmp_path, monkeypatch):
     cat = _catalog(tmp_path, _entry(_ISL + _FOREST, fingerprint=GOOD, footprint=FOOT, fingerprint_cell=[1, 14]))
     composed, staged = [], []
 
-    def stage(prefab, cell, game=None, keep=False):
+    def stage(prefab, cell, game=None, keep=False, target_disc=None):
         staged.append(tuple(cell))
         root = tmp_path / f"stage{len(staged)}"
         root.mkdir()
@@ -292,7 +292,7 @@ def test_another_folder_in_the_stack_refuses_on_the_footprint_and_its_ring_only(
 def test_a_broken_identity_at_a_clean_site_is_a_regression_and_writes_nothing(fake, monkeypatch):
     real = PF.stage
 
-    def stage(prefab, cell, game=None, keep=False):
+    def stage(prefab, cell, game=None, keep=False, target_disc=None):
         out = real(prefab, cell, game=game, keep=keep)
         return dict(out, fingerprint="0" * 64)
     monkeypatch.setattr(PF, "stage", stage)
@@ -303,7 +303,7 @@ def test_a_broken_identity_at_a_clean_site_is_a_regression_and_writes_nothing(fa
 
 def test_unsettled_navigation_at_a_clean_site_refuses(fake, monkeypatch):
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), nav={53: 27}))
     with pytest.raises(PF.PrefabRefused, match="regression in the stamp"):
         _place(fake)
@@ -317,7 +317,7 @@ GROUND = {(8, 10): [(10 * 64 - 70.0, -10 * 64 - 30.0)]}
 def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_site(fake, monkeypatch):
     monkeypatch.setattr(PF, "stock_ground", lambda *a, **k: GROUND)
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), fingerprint="9" * 64))   # classes differ
     masks = []
 
@@ -327,7 +327,7 @@ def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_sit
     monkeypatch.setattr(PF, "fingerprint", fp)
     with pytest.raises(PF.PrefabRefused, match="reference copy"):    # the reference's full hash must be the catalog's
         _place(fake)
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep),
                              fingerprint=GOOD if tuple(cell) == (1, 14) else "9" * 64))
     fake["staged"].clear()
@@ -339,7 +339,7 @@ def test_a_site_beside_stock_land_is_judged_against_a_reference_at_the_clean_sit
 def test_a_difference_outside_the_margin_refuses_and_so_does_unsettled_margin_sea(fake, monkeypatch):
     monkeypatch.setattr(PF, "stock_ground", lambda *a, **k: GROUND)
     real = PF.stage
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep)))
     calls = []
 
@@ -350,7 +350,7 @@ def test_a_difference_outside_the_margin_refuses_and_so_does_unsettled_margin_se
     with pytest.raises(PF.PrefabRefused, match="OUTSIDE the nav margin"):
         _place(fake)
     monkeypatch.setattr(PF, "fingerprint", lambda root, cell, blocks, **kw: GOOD)
-    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False:
+    monkeypatch.setattr(PF, "stage", lambda prefab, cell, game=None, keep=False, target_disc=None:
                         dict(real(prefab, cell, game=game, keep=keep), nav={53: 2}))
     with pytest.raises(PF.PrefabRefused, match="would still re-class") as e:
         _place(fake)
@@ -398,15 +398,29 @@ def test_off_the_map_rows_and_an_unfingerprinted_prefab_refuse(fake, tmp_path):
 
 
 # ---------------------------------------------------------------- install-gated: the shipped fingerprints are true
-def _install():
+def _resolve_install():
+    """The install, resolved ONCE at import -- before any test's guard closes the fall-through. ``_install`` must not
+    resolve at CALL time: test_world_prefab_save imports it into a module whose autouse ``_no_real_install`` closes
+    every ``find_game_path`` fall-through, so a call-time lookup skipped its real-bytes oracle on EVERY run (the
+    gate showed it as a "PREFAB CATALOG WENT UNVERIFIED" warning, never a failure)."""
     from ff9mapkit import config
     try:
         game = config.find_game_path(None)
         if (game / "StreamingAssets").is_dir():
-            return game
-        why = "no StreamingAssets under the resolved FF9 install"
+            return game, ""
+        return None, "no StreamingAssets under the resolved FF9 install"
     except Exception as e:                                   # noqa: BLE001 -- any resolution failure is a skip
-        why = f"the FF9 install did not resolve ({type(e).__name__}: {e})"
+        return None, f"the FF9 install did not resolve ({type(e).__name__}: {e})"
+
+
+REAL_GAME, _WHY_NO_GAME = _resolve_install()
+
+
+def _install():
+    """The real install (resolved at import), or a LOUD skip. Callers pass it on as an explicit ``game=``."""
+    if REAL_GAME is not None:
+        return REAL_GAME
+    why = _WHY_NO_GAME
     warnings.warn("THE PREFAB CATALOG WENT UNVERIFIED in this run: " + why + ". This is the WORKTREE SKIP TRAP -- "
                   "re-run where the install resolves.", UserWarning)
     pytest.skip(why)
