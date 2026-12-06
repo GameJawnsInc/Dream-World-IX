@@ -40,6 +40,25 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   uses, before any Check. Copy command waits for the bar's Edit of the island (an Accept here is no single command),
   and the card's words name `world-island`. A stretch moved or retuned reads "its handles changed" on the bar, not
   "X is now X".
+- Show in game after a shaped stretch puts the party on the island as written, at least 4 u inside its new coast (a
+  pulled-in stretch's old point is sea). On a blank world the card shows only the island's handles and words.
+- An edit that would push an island over the map's top or bottom edge is refused as that edit's doing ("push that
+  stretch out less"), not with advice to move the island; a refusal names the x you typed, even across the world seam.
+- A prefab cannot carry a shaped coast yet: Save as prefab greys a shaped island and says why, and `world-prefab
+  --save` and the catalog reader refuse one up front, in the same words.
+
+### Changed — `world-transplant --in-place` refuses a disc it cannot reshape
+- `--in-place` reshapes the game's own map on disc 1 or 4. `--target-disc` with it, or `--disc 2`, `3` or `9`, is now
+  refused before anything is read (exit 2); before, `--target-disc` was silently ignored and other discs were
+  accepted. The coast morphs' wall-cycle reader takes only the game's own whole-texel walls, so a minted wall never
+  feeds a stock morph.
+
+### Fixed — coast morphs run on the disc they name
+- A recipe's `[[morph]]` row now morphs the disc `world-fuse --disc` composes (disc 4 reshapes disc 4's coast; before,
+  it morphed disc 1 and, with `--skip-mirror`, left disc 4 alone); `--disc 2`, `3` or `9` is refused in words before
+  any step runs. The World tab composes on disc 1, as before.
+- `world-morphs --disc 4` judges every window on disc 4's own bytes and prints deploy lines that carry `--disc 4`
+  (before, it found disc-4 windows but tested them on disc 1 and printed disc-1 commands). Disc-1 output is unchanged.
 
 ### Changed — every World-tab check and Accept about a second faster
 - Each card's check and Accept used to spend about a second loading the reader for the game's asset files, to read
