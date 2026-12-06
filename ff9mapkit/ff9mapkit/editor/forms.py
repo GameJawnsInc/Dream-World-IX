@@ -45,6 +45,11 @@ ENUM = "enum"
 # The same "x z; x z; ..." text as ZONE, but ZONE is a TRIGGER quad (4 corners, or 5 with the doubled last
 # one) and its parser refuses a triangle or a hexagon the build accepts here.
 POLYZONE = "polyzone"
+# FACING -- a facing byte: a whole number 0..255 on the game's own compass (0 = south, 64 = west, 128 = north,
+# 192 = east; blank omits the key). The same number an OPTINT held, with the range the build enforces checked
+# as it is typed -- and its own kind so the Qt form can draw a compass beside the box (the tk form shows the
+# plain box). What a compass point looks like ON SCREEN depends on the field's camera: editor.screenframe.
+FACING = "facing"
 # the slots the field engine drives (content.npc.ANIM_ORDER), spelled where the form layer can see them
 # without importing the .eb writer.
 ANIM_SLOTS = ("stand", "walk", "run", "left", "right")
@@ -75,6 +80,10 @@ class Field:
                                       # 'Advanced options' drawer (Phase 7). Fields whose help starts with
                                       # "advanced" are auto-detected too; this flags the rest (e.g. the mesID).
     choices: tuple = None             # ENUM: the words the key accepts (blank = omit it)
+    choice_labels: dict = None        # ENUM: {word: what the Qt dropdown SHOWS for it}. The file still takes
+                                      # the bare word; a code like UPR is not something to memorise.
+    blank_label: str = None           # ENUM: the words on the dropdown's first row (the key left out) --
+                                      # what the build does then, instead of a bare "(not set)"
     group: str = None                 # this field OPENS a section of the form: the Qt editor prints the
                                       # words as a heading above it, and every field after it belongs to
                                       # that section until the next one that names a group. A long form is
@@ -85,8 +94,31 @@ class Field:
 # --- section specs (the editor's logic vocabulary) ---------------------------------------
 # One shared explanation of the speech-bubble pointer codes -- reused across the NPC / EVENT / CHEST / CHOICE
 # specs so the gloss reads identically everywhere (each spec appends its own default).
-_TAIL_HELP = ("speech-bubble pointer corner — UP/LO = upper/lower, R/L/C = right/left/center "
-              "(e.g. UPR = upper-right)")
+_TAIL_HELP = ("which corner the speech bubble's pointer sits at (it aims at the speaker); a "
+              "'forced' row keeps that corner")
+# The window-tail codes the build accepts, in the order a person reads them: the three upper corners, the
+# three lower, the four forced, then the game's own placing. Spelled here, not imported, because this module
+# stays import-light -- test_editor_forms holds it equal to content.text.TAIL_CODES, the build's own set.
+TAIL_CHOICES = ("UPR", "UPL", "UPC", "LOR", "LOL", "LOC", "UPRF", "UPLF", "LORF", "LOLF", "DEFT")
+TAIL_LABELS = {
+    "UPR": "Upper right (UPR)", "UPL": "Upper left (UPL)", "UPC": "Upper center (UPC)",
+    "LOR": "Lower right (LOR)", "LOL": "Lower left (LOL)", "LOC": "Lower center (LOC)",
+    "UPRF": "Upper right, forced (UPRF)", "UPLF": "Upper left, forced (UPLF)",
+    "LORF": "Lower right, forced (LORF)", "LOLF": "Lower left, forced (LOLF)",
+    "DEFT": "Placed by the game (DEFT)",
+}
+
+
+def _tail_field(default="UPR", note=""):
+    """The ``tail`` row of a spec: a dropdown of :data:`TAIL_CHOICES`, whose first row says what the
+    build uses when the key is left out (``default`` -- UPR for a line someone speaks, DEFT for the
+    centered system box a chest opens)."""
+    return Field("tail", "Window tail", ENUM, _TAIL_HELP + note, choices=TAIL_CHOICES,
+                 choice_labels=TAIL_LABELS, blank_label=f"Default: {TAIL_LABELS[default]}")
+
+
+_FACING_HELP = ("click the compass, or type the game's own number: 0 = south, 64 = west, 128 = north, "
+                "192 = east")
 # WHERE A POSITION COMES FROM. These hints used to end "usually placed in Blender", which sent the
 # author out of the app for something its own Place tab does with a click. The app's own surface is
 # named first; Blender stays, because a scene.toml still wins where it sets the same key.
@@ -118,11 +150,10 @@ NPC_SPEC = [
           catalog="animset", advanced=True, placeholder="stand=560, walk=571"),
     Field("dialogue", "Dialogue", STR, "the line shown when the player talks to it", group="What it says"),
     Field("speaker", "Speaker name", STR, "optional name before the line, e.g. Vivi (or [VIVI] for a renameable party name)"),
-    Field("tail", "Window tail", STR, _TAIL_HELP + ". Default UPR."),
+    _tail_field(),
     Field("pos", "Position (x, z)", COORD, "where it stands on the floor; " + _PLACE_POS,
           group="Where it stands"),
-    Field("face", "Facing (0-255)", OPTINT,
-          "which way it stands: 0=south (toward the camera), 64=west, 128=north, 192=east"),
+    Field("face", "Facing", FACING, "which way it stands — " + _FACING_HELP),
     Field("requires_flag", "Appears when flag set", FLAGREF,
           "story gate: show only after this flag (name or index) is set", catalog="flag",
           group="When it appears"),
@@ -169,7 +200,7 @@ EVENT_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
     Field("message", "Message", STR, "text shown when the player steps in", group="What it says"),
     Field("speaker", "Speaker name", STR, "optional name before the message (blank for an unsigned popup)"),
-    Field("tail", "Window tail", STR, _TAIL_HELP + ". Default UPR."),
+    _tail_field(),
     Field("give_item", "Give item (id, count)", PAIR, "e.g. 232, 1", group="What it does"),
     Field("received", "Item-get window", BOOL, "for Give item: show the real centered 'Received <item>!' box "
           "(needs no message; with one, your text fills the box and you own its codes)",
@@ -200,12 +231,12 @@ CHEST_SPEC = [
           group="When it appears"),
     Field("requires_flag_clear", "Appears when flag clear", FLAGREF,
           "the chest only appears while this flag (name or index) is unset", catalog="flag"),
-    Field("face", "Facing (0-255)", OPTINT, "rotate the chest model (0=south, 64=west, 128=north, 192=east)",
+    Field("face", "Facing", FACING, "which way the chest is turned — " + _FACING_HELP,
           group="Facing and message box"),
     Field("message", "Custom box text", STR, "advanced: replace the 'Received <item>!' box (you own the "
           "[WDTH]/codes); blank = the real FF9 box"),
     Field("box", "Box size (width, lines)", PAIR, "advanced: centers a custom message, e.g. 69, 3"),
-    Field("tail", "Window tail", STR, _TAIL_HELP + ". Default DEFT (the centered system box)."),
+    _tail_field("DEFT", note=". Left out, a chest's box is the centered system box"),
 ]
 PROP_SPEC = [
     # [[prop]] -- static set-dressing (docs/FORMAT.md): NOT a character, so no dialogue/turn-to-player keys.
@@ -218,7 +249,7 @@ PROP_SPEC = [
           "archetype's resting pose", catalog="anim"),
     Field("pos", "Position (x, z)", COORD, "where it sits on the floor (on the walkmesh); " + _PLACE_POS,
           group="Where it sits"),
-    Field("face", "Facing (0-255)", OPTINT, "rotate it (0=south, 64=west, 128=north, 192=east)"),
+    Field("face", "Facing", FACING, "which way it is turned — " + _FACING_HELP),
     Field("collision", "Solid (blocks walking)", BOOL, "off = a walk-through prop (floor markers, dense "
           "scenery)", default=True),
     Field("requires_flag", "Appears when flag set", FLAGREF,
@@ -349,7 +380,7 @@ CHOICE_SPEC = [
     Field("once", "Fires once ever", BOOL, "walk-trigger only: on = once ever; off = once per visit", default=True),
     Field("prompt", "Prompt", STR, "the question shown above the options"),
     Field("speaker", "Speaker name", STR, "optional name before the prompt"),
-    Field("tail", "Window tail", STR, _TAIL_HELP + ". Default UPR."),
+    _tail_field(),
     Field("default", "Default row", OPTINT, "option index highlighted first (0 = top; default 0)"),
     Field("cancel", "Cancel row", OPTINT, "option index B/Cancel picks (-1 or blank = last row)"),
 ]
@@ -373,8 +404,7 @@ DIALOGUE_SPEC = [
 PLAYER_SPEC = [
     Field("spawn", "Spawn (x, z)", COORD, "where the player appears -- the DEFAULT arrival (a debug-menu warp, or "
           "any door without a per-door row below); click it in the Place tab (Spawn), or place it in Blender"),
-    Field("face", "Spawn facing (0-255)", OPTINT,
-          "0=south (toward the camera), 64=west, 128=north, 192=east"),
+    Field("face", "Spawn facing", FACING, "which way the player looks on arriving — " + _FACING_HELP),
     Field("model", "Walk-as model", FLAGREF, "re-skin WHO YOU WALK AS (a model id, an exact GEO name, or an "
           "archetype name). Movement clips only -- free-roam fields", catalog="archetype,creature,model"),
     Field("arrival", "Per-door arrivals", ARRIVALLIST,
@@ -657,6 +687,22 @@ def parse_polyzone(s):
     return out
 
 
+def parse_facing(s):
+    """A FACING field: blank -> None, else a whole number 0..255 -- the range the build enforces
+    (``[[npc]] face ... must be a raw facing byte 0..255``), said while it is typed, not at Check."""
+    s = _str(s).strip()
+    if s == "":
+        return None
+    try:
+        v = int(s)
+    except ValueError:
+        raise ValueError(f"a facing is a whole number 0-255 (0 = south, 64 = west, 128 = north, "
+                         f"192 = east), got {s!r}") from None
+    if not 0 <= v <= 255:
+        raise ValueError(f"a facing is 0-255 (0 = south, 64 = west, 128 = north, 192 = east), got {v}")
+    return v
+
+
 def parse_enum(s, choices):
     """An ENUM field: blank -> None, else one of ``choices`` (exactly as the build spells it)."""
     s = _str(s).strip()
@@ -924,6 +970,8 @@ def _parse_field(kind, raw, choices=None):
         return parse_enum(raw, choices)
     if kind == POLYZONE:
         return parse_polyzone(raw)
+    if kind == FACING:
+        return parse_facing(raw)
     if kind in (STR, PRESET):
         s = _str(raw).strip()
         return s or None

@@ -49,10 +49,12 @@ from ..editor import fieldrefs
 from ..editor import forms
 from ..editor import jobs
 from ..editor import names
+from ..editor import screenframe
 from ..editor import tomldiff
 from ..editor.model import FieldDoc, protected_reason
 from ..editor.theme import THEME_CHOICES, derive, pick_palette
 from . import cutscenescan
+from . import facingdial
 from . import roomsketch
 from .battledoc import BattleDoc
 from .behaviordoc import BehaviorDoc
@@ -1011,6 +1013,8 @@ class Workspace(QMainWindow):
         self._retint_tree_icons()                             # tree type icons (+ the unsaved dot) re-render for pal
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
+        for _dial in self.findChildren(facingdial.FacingDial):
+            _dial.retheme(pal)                                # ...and so does a facing compass in an open form
         if getattr(self, "problems", None) is not None:
             self.problems.placeholder_color = pal["muted"]    # the empty-state hint follows the theme
         for _svd in (getattr(self, "story_state", None), getattr(self, "item_equip", None)):
@@ -1091,6 +1095,9 @@ class Workspace(QMainWindow):
             self._lede.set_scale(self._text_scale)     # the card's mark is PAINTED -- see LedeCard._up
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.set_scale(self._text_scale)   # the Inspector's room map paints too
+        for _dial in self.findChildren(facingdial.FacingDial):
+            _dial.set_scale(self._text_scale)              # a facing compass in the open form: painted, and
+                                                           # its form is not rebuilt by a text-size change
         if getattr(self, "map", None) is not None:
             self.map.set_scale(self._text_scale)       # the campaign map is a QGraphicsScene -- same story
         if getattr(self, "world_doc", None) is not None:
@@ -2053,7 +2060,9 @@ class Workspace(QMainWindow):
         self.insp_sketch.hide()
         self._sketch_wanted = False
         self._sketch_note = ""
+        self._sketch_screen = ""                   # "Up on screen is north-west on this map." -- or nothing
         self._floor_cache = {}                     # member -> (signature, triangles): one read per file
+        self._cam_cache = {}                       # member -> (signature, cameras): one resolve per table
         iv.addWidget(self.insp_title)
         iv.addWidget(self.insp_sketch)
         iv.addWidget(self.insp_body, 1)
@@ -3879,6 +3888,7 @@ class Workspace(QMainWindow):
         self._root_items = []
         self._clear_doc()
         self._floor_cache = {}                     # member names recur across projects, floors do not
+        self._cam_cache = {}                       # ...and neither do cameras
         self._sync_sketch(None, None, None)        # the closed field's room map must not stay clickable
         for tab in (getattr(self, "cutscene_doc", None), getattr(self, "behavior_doc", None)):
             if tab is not None:                    # nothing re-feeds them on Close: without this
@@ -8190,7 +8200,7 @@ class Workspace(QMainWindow):
         self._scene_pos_banner(member, section, entity, single=single)
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
-                                   short_numbers=True)
+                                   short_numbers=True, screen=self._screen_frame(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
@@ -9060,10 +9070,10 @@ class Workspace(QMainWindow):
         """The room map's one line of words -- why a row that has no place of its own is shown where
         it is -- printed at the top of the card, where text wraps. Never painted on the map: at a
         large text size in a narrow pane a painted line was cut to "Shown where S…"."""
-        note = getattr(self, "_sketch_note", "")
-        if not (note and getattr(self, "_sketch_wanted", False)):
+        if not getattr(self, "_sketch_wanted", False):
             return ""
-        return f'<div style="margin-bottom:4px;">{self._muted(_esc(note))}</div>'
+        lines = [s for s in (getattr(self, "_sketch_note", ""), getattr(self, "_sketch_screen", "")) if s]
+        return "".join(f'<div style="margin-bottom:4px;">{self._muted(_esc(s))}</div>' for s in lines)
 
     def _section_header(self, text):
         """A small muted overline that labels an Inspector section (Identity / Contents / Connections).
@@ -9790,7 +9800,7 @@ class Workspace(QMainWindow):
                     ("Summary", head + summary), ("Connections", ties)]
         data = doc.data.get(key)                        # a single section
         return [("Problems", self._node_problems(key, data or {}, member)),
-                ("Summary", head + self._inspect_single(key, data)), ("Connections", ties),
+                ("Summary", head + self._inspect_single(key, data, member)), ("Connections", ties),
                 ("Doors that arrive here", self._door_lines(member, doc.data) if key == "player" else [])]
 
     def _door_lines(self, member, data):
@@ -9937,7 +9947,7 @@ class Workspace(QMainWindow):
         sk = getattr(self, "insp_sketch", None)
         if sk is None:
             return
-        marks, picked, note = [], frozenset(), ""
+        marks, picked, note, frame = [], frozenset(), "", None
         try:
             section = str(key or "").split(":")[0]
             on_field = kind == "field" or (kind == "object" and section == "field")
@@ -9961,11 +9971,14 @@ class Workspace(QMainWindow):
                                 note = "Not placed on the floor yet."
             if marks:
                 self._fit_sketch()
-                sk.set_room(marks, self._floor_tris(member), picked, note)
+                floor = self._floor_tris(member)
+                frame = self._screen_frame(member, self._room_middle(marks, floor))
+                sk.set_room(marks, floor, picked, note, frame)
         except Exception:                               # noqa: BLE001 -- a sketch, never a broken card
             marks = []
         self._sketch_wanted = bool(marks)
         self._sketch_note = note if marks else ""       # _inspect prints it at the top of the card
+        self._sketch_screen = roomsketch.screen_words(frame) if marks else ""     # ...and this under it
         sk.setVisible(self._sketch_wanted and not self.insp_body.isHidden())
 
     def _fit_sketch(self):
@@ -9975,6 +9988,66 @@ class Workspace(QMainWindow):
         if sc is not None and sk is not None:
             m = self._insp_lay.contentsMargins()
             sk.fit_width(sc.width() - m.left() - m.right())
+
+    # ---- which way is up on screen (editor.screenframe) ----
+    def _field_cams(self, member) -> list:
+        """The field's cameras, resolved the way the build resolves them -- once per camera table
+        (and per borrowed camera file's mtime, so a re-extract is picked up). A Blender scene beside
+        the field owns the spatial camera at build time, so it wins here too. ``[]`` when there is
+        no camera this machine can read: the caller then says nothing about the screen."""
+        path = self.member_paths.get(member)
+        doc = self._safe_doc(member)
+        if not path or doc is None:
+            return []
+        data = doc.data
+        try:
+            scene = self._place_scene(member, doc)
+        except Exception:                               # noqa: BLE001
+            scene = None
+        if isinstance(scene, dict) and scene.get("camera"):
+            data = {"camera": scene["camera"]}
+        base = Path(path).parent
+        sig = screenframe.camera_signature(data, base)
+        hit = self._cam_cache.get(member)
+        if hit and hit[0] == sig:
+            return hit[1]
+        cams = screenframe.field_cameras(data, base)
+        self._cam_cache[member] = (sig, cams)
+        return cams
+
+    def _screen_frame(self, member, middle=None):
+        """How directions on ``member``'s floor land on the picture -- ONE frame for the field
+        (``screenframe.field_frame``: under the picture's centre line, nearest the middle of the
+        room), or None with no camera to read. The same for every row, on purpose: measured at a
+        row's own spot, perspective turns the compass 13 degrees at the side of a plain room, and
+        a click on "down" then hands out 9 where the author meant 0."""
+        try:
+            cams = self._field_cams(member) if member else []
+            if not cams:
+                return None
+            if middle is None:
+                middle = self._member_middle(member)
+            return screenframe.field_frame(cams[0], middle, cameras=len(cams))
+        except Exception:                               # noqa: BLE001 -- unknown, never a broken card
+            return None
+
+    @staticmethod
+    def _room_middle(marks, floor=()):
+        """The middle of everything placed and the floor under it -- where the room map's frame is
+        measured (perspective bends the mapping a little across a room)."""
+        b = fieldrefs.bounds(marks, floor)
+        return None if b is None else ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+
+    def _member_middle(self, member):
+        doc = self._safe_doc(member)
+        marks = fieldrefs.sketch(doc.data, self._scene_positions(member)) if doc is not None else []
+        return self._room_middle(marks, self._floor_tris(member))
+
+    def _facing_said(self, face, frame) -> str:
+        """``facing south-west (down-left on screen)`` -- the second half only when the camera reads."""
+        said = f"facing {fieldrefs.facing_word(face)}"
+        on_screen = frame.facing_word(face) if frame is not None else None
+        return said + (f" ({on_screen} on screen)" if on_screen else "")
 
     def _floor_tris(self, member):
         """The field's floor triangles for the room map, read ONCE per file (the signature is which
@@ -10137,7 +10210,7 @@ class Workspace(QMainWindow):
             bits.append(f"at {_esc(pos[0])}, {_esc(pos[1])}{src}")
         face = e.get("face")
         if isinstance(face, int) and not isinstance(face, bool):
-            bits.append(f"facing {fieldrefs.facing_word(face)}")
+            bits.append(_esc(self._facing_said(face, self._screen_frame(member) if member else None)))
         return [self._muted(" · ".join(bits))] if bits else []
 
     def _arrival_lines(self, e):
@@ -10180,7 +10253,7 @@ class Workspace(QMainWindow):
                 out.append(self._muted(f"{words}: {_esc(v)}"))
         return out
 
-    def _inspect_single(self, key, data):
+    def _inspect_single(self, key, data, member=None):
         if not data:
             return [self._muted(f"{key}: not set — select it to author")]
         if key == "cutscene":
@@ -10206,10 +10279,10 @@ class Workspace(QMainWindow):
                     out.append(self._muted(f"first: {_esc(forms.step_summary(steps[0]))}"))
             return out
         if key == "player" and isinstance(data, dict):
-            return self._player_lines(data)
+            return self._player_lines(data, member)
         return [self._muted(f"{_esc(k)}: {_esc(_snip(v))}") for k, v in (data or {}).items()]
 
-    def _player_lines(self, data):
+    def _player_lines(self, data, member=None):
         """The Player card in words: where the player starts, then one line per arrival row. The
         generic ``key: value`` line printed the arrival list as a Python literal cut off mid-row --
         on the one card whose subject IS those rows."""
@@ -10218,10 +10291,11 @@ class Workspace(QMainWindow):
             if isinstance(pos, (list, tuple)) and len(pos) >= 2:
                 bits.append(f"at {_esc(pos[0])}, {_esc(pos[1])}")
             if isinstance(face, int) and not isinstance(face, bool):
-                bits.append(f"facing {fieldrefs.facing_word(face)}")
+                bits.append(_esc(self._facing_said(face, frame)))
             return " · ".join(bits)
 
         out = []
+        frame = self._screen_frame(member) if member else None
         spawn = where(data.get("spawn"), data.get("face"))
         if spawn:
             out.append(self._muted(f"spawn: {spawn}"))

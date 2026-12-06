@@ -3,7 +3,9 @@
 NORTH IS UP. This is a WORLD view (+z up, +x right) and says so with its N mark: on a camera that is
 turned, "up on this map" is not "up on the art" (the cardinal law -- ``laying-out-ff9-fields``). It
 answers "where is this row, next to everything else?" beside the tree; the Place tab is where things are
-moved.
+moved. On a camera turned far enough to matter it also draws WHICH WAY IS UP ON SCREEN, under the N
+mark: a small screen with an arrow. The direction is measured through the build's own projection
+(``editor.screenframe``); with no camera to read, the mark is simply not drawn.
 
 It draws straight on the Inspector pane's own ground in two tokens and invents no colour of its own:
 ``muted`` for everything, ``focus`` (the 3:1 non-text rung) for the selected row -- and the selection is
@@ -48,13 +50,28 @@ def outline(tris) -> list:
     return [k for k, n in count.items() if n == 1]
 
 
-def mark_words(m) -> str:
+def screen_words(frame) -> str:
+    """The sentence the screen mark stands for -- its tooltip, and the card's line under the map.
+    ``""`` when there is nothing to say: no camera read, or one that is not turned (north IS up)."""
+    if frame is None or not frame.turned():
+        return ""
+    up = frame.up_word()
+    if up is None:
+        return ""
+    more = f" (camera 1 of {frame.cameras})" if frame.cameras > 1 else ""
+    return f"Up on screen is {up} on this map{more}."
+
+
+def mark_words(m, frame=None) -> str:
     """One mark in a sentence, for its tooltip: what it is, where, and which way it faces."""
     head = f"{m.label} — {KIND_WORDS.get(m.kind, m.kind)}"
     if m.xz is not None:
         head += f", at {int(round(m.xz[0]))}, {int(round(m.xz[1]))}"
     if m.face is not None:
         head += f", facing {fieldrefs.facing_word(m.face)}"
+        on_screen = frame.facing_word(m.face) if frame is not None else None
+        if on_screen:                                   # where that is on the picture, when it is known
+            head += f" ({on_screen} on screen)"
     return head
 
 
@@ -70,6 +87,7 @@ class RoomSketch(QWidget):
         self._scale = int(scale or 100)
         self._marks, self._floor, self._edges = [], (), []
         self._selected = frozenset()
+        self._frame = None                              # the field's ScreenFrame, when its camera reads
         self._avail = None                              # the pane's width, once the shell says (fit_width)
         self.setMouseTracking(True)                     # hover names a mark without a button held
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # a pointer shortcut: every row is in the tree
@@ -79,22 +97,30 @@ class RoomSketch(QWidget):
         self._apply_height()
 
     # ---------------------------------------------------------------- feed
-    def set_room(self, marks, floor=(), selected=(), note=""):
+    def set_room(self, marks, floor=(), selected=(), note="", screen=None):
         """``marks``: :class:`fieldrefs.Mark` rows; ``floor``: world ``(x, z)`` triangles; ``selected``:
         the tree keys to pick out; ``note``: why nothing (or something else) is picked -- read out with
-        the map, and printed by the card under it, never painted here."""
+        the map, and printed by the card under it, never painted here; ``screen``: the field's
+        ``editor.screenframe.ScreenFrame`` (one for the whole field), or None when its camera cannot
+        be read (the map then draws no screen mark, and says nothing about the screen)."""
         self._marks = list(marks)
         self._floor = tuple(floor)
         self._edges = outline(self._floor)
         self._selected = frozenset(selected)
+        self._frame = screen
         picked = [m.label for m in self._marks if m.key in self._selected]
         words = f"Seen from above, north up. {len(self._marks)} placed."
         if picked:
             words += " Selected: " + ", ".join(picked[:6]) + ("…" if len(picked) > 6 else "") + "."
         if note:
             words += " " + str(note)
+        if screen_words(screen):
+            words += " " + screen_words(screen)
         self.setAccessibleDescription(words)
         self.update()
+
+    def screen(self):
+        return self._frame
 
     def marks(self) -> list:
         return list(self._marks)
@@ -149,8 +175,14 @@ class RoomSketch(QWidget):
         return f
 
     def _gutter(self) -> float:
-        """The strip on the right kept for the N mark, so it never sits on the floor."""
-        return QFontMetrics(self._n_font()).horizontalAdvance("N") + 14.0 * self._g()
+        """The strip on the right kept for the N mark, so it never sits on the floor -- a little
+        wider when the screen mark is under it: that arrow TURNS, so it needs its whole length
+        sideways, where the N mark's own arrow only ever stands upright."""
+        fm = QFontMetrics(self._n_font())
+        strip = fm.horizontalAdvance("N") + 14.0 * self._g()
+        if screen_words(self._frame):
+            strip = max(strip, fm.horizontalAdvance("N") + 8.0 * self._g() + fm.ascent() * 0.85)
+        return strip
 
     def _view(self):
         """``(scale, x0, z1, ox, oy)`` fitting everything into the widget, or None with nothing to draw."""
@@ -220,10 +252,14 @@ class RoomSketch(QWidget):
         m = self.mark_at(ev.position())
         if m is None:
             self.unsetCursor()
-            QToolTip.hideText()
+            box = self.screen_mark_rect()
+            if box is not None and box.contains(ev.position()):
+                QToolTip.showText(ev.globalPosition().toPoint(), screen_words(self._frame), self)
+            else:
+                QToolTip.hideText()
         else:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-            QToolTip.showText(ev.globalPosition().toPoint(), mark_words(m), self)
+            QToolTip.showText(ev.globalPosition().toPoint(), mark_words(m, self._frame), self)
         super().mouseMoveEvent(ev)
 
     def leaveEvent(self, ev):                           # noqa: N802 (Qt override)
@@ -316,4 +352,52 @@ class RoomSketch(QWidget):
         p.drawLine(QPointF(ax, base), QPointF(ax, top))
         p.drawLine(QPointF(ax, top), QPointF(ax - 3.0 * g, top + 4.0 * g))
         p.drawLine(QPointF(ax, top), QPointF(ax + 3.0 * g, top + 4.0 * g))
+        self._paint_screen_mark(p)
         p.end()
+
+    # ---------------------------------------------------------------- which way is up on screen
+    def _screen_mark(self):
+        """``(arrow centre, arrow half-length, unit map vector, screen glyph rect)`` for the mark under
+        the N mark, or None when there is none to draw. It keeps the N row's shape -- an arrow, then
+        what it is the arrow OF -- so the two read as a pair: north is up the map, the screen's up is
+        this way."""
+        if not screen_words(self._frame):
+            return None
+        up = self._frame.up_world()
+        if up is None:
+            return None
+        g = self._g()
+        fm = QFontMetrics(self._n_font())
+        adv = float(fm.horizontalAdvance("N"))
+        nx = self.width() - 2.0 - adv
+        half = fm.ascent() * 0.85 / 2.0
+        cy = 2.0 + fm.ascent() + 6.0 * g + half         # one row below the N mark
+        glyph = QRectF(nx, cy - adv * 0.36, adv, adv * 0.72)       # a screen: wider than it is tall
+        # the arrow turns, so it is kept its own half-length clear of the glyph: pointing away from
+        # the screen its tail would otherwise run into it
+        return QPointF(nx - 4.0 * g - half, cy), half, (up[0], -up[1]), glyph      # +z is UP the map
+
+    def screen_mark_rect(self):
+        """The widget rect the screen mark occupies (its tooltip's hot spot), or None."""
+        mk = self._screen_mark()
+        if mk is None:
+            return None
+        c, half, _v, glyph = mk
+        return QRectF(c.x() - half - 2.0, c.y() - half - 2.0, glyph.right() - c.x() + half + 4.0,
+                      2.0 * half + 4.0)
+
+    def _paint_screen_mark(self, p):
+        mk = self._screen_mark()
+        if mk is None:
+            return
+        g = self._g()
+        c, half, (vx, vy), glyph = mk
+        p.setPen(QPen(QColor(self._pal["muted"]), 1.2 * g))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(glyph, 1.5 * g, 1.5 * g)
+        tail = QPointF(c.x() - vx * half, c.y() - vy * half)
+        tip = QPointF(c.x() + vx * half, c.y() + vy * half)
+        p.drawLine(tail, tip)
+        head, wing = 4.0 * g, 3.0 * g
+        for s in (-1.0, 1.0):
+            p.drawLine(tip, QPointF(tip.x() - vx * head - vy * wing * s, tip.y() - vy * head + vx * wing * s))

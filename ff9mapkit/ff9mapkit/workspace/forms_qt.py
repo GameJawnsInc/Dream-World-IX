@@ -6,7 +6,8 @@ editor uses -- so a field edited in the Qt shell round-trips byte-identically to
 editor. The renderer is thin; all parsing/validation stays in ``editor.forms`` (unit-tested headless).
 
 Mapping: BOOL -> QCheckBox, PRESET -> an editable QComboBox seeded with the archetype names (a custom
-string is still accepted), ENUM -> a non-editable QComboBox of its fixed words, everything else -> a
+string is still accepted), ENUM -> a non-editable QComboBox of its fixed words, FACING -> a number box
+with a compass beside it (:mod:`.facingdial`), everything else -> a
 QLineEdit. A catalog-backed field also gets a "Browse…"
 button wired to :class:`CatalogPicker`, which reuses the UI-agnostic ``infohub.browse`` spine (exactly
 like the tkinter editor's picker) so the two stay in lockstep.
@@ -22,15 +23,15 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor, QFontMetricsF, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTextEdit, QToolButton, QVBoxLayout,
-    QWhatsThis, QWidget,
+    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QTextEdit, QToolButton,
+    QVBoxLayout, QWhatsThis, QWidget,
 )
 
-from . import concepts, style, widgets
+from . import concepts, facingdial, style, widgets
 from .. import dialogue as _dlg
 from .. import infohub
 from ..content.text import DEFAULT_WRAP_WIDTH
-from ..editor import forms
+from ..editor import forms, screenframe
 from ..editor.theme import derive
 
 # A form field whose value is a story-flag / scenario reference gets a "?" concept badge derived from its
@@ -199,13 +200,69 @@ def _enum_combo(field, current):
     gets a row of its own -- a combo that cannot show a value would save it away silently -- and the
     parser's notice says why it is refused."""
     combo = QComboBox()
-    combo.addItem(ENUM_UNSET, "")
+    labels = getattr(field, "choice_labels", None) or {}
+    # The rows may SHOW words ("Upper right (UPR)") -- the item DATA is still the bare word the file
+    # takes, and the getter reads the data, never the text. The first row says what leaving the key
+    # out does, where the spec knows ("Default: Upper right (UPR)").
+    combo.addItem(getattr(field, "blank_label", None) or ENUM_UNSET, "")
     for c in field.choices or ():
-        combo.addItem(c, c)
+        combo.addItem(labels.get(c, c), c)
     if current and combo.findData(current) < 0:
         combo.addItem(current, current)
     combo.setCurrentIndex(max(0, combo.findData(current)))
     return combo
+
+
+def facing_words(raw, frame=None) -> str:
+    """A facing box's text in words: the WORLD direction, then where that is ON SCREEN in this field
+    (``"south-west · down-left on screen"``). The second half needs the field's camera
+    (:class:`screenframe.ScreenFrame`); without one it is left out, never guessed. Blank, or a value
+    the parser refuses, is ``""`` -- the notice under the field does the refusing."""
+    try:
+        face = forms.parse_facing(raw)
+    except ValueError:
+        return ""
+    if face is None:
+        return ""
+    words = screenframe.world_word(screenframe.facing_bearing(face))
+    on_screen = frame.facing_word(face) if frame is not None else None
+    if on_screen:
+        words += f" · {on_screen} on screen"
+        if frame.cameras > 1:                       # a row may stand under another camera's view
+            words += f" (camera 1 of {frame.cameras})"
+    return words
+
+
+def _facing_row(field, current, palette, frame):
+    """A FACING field: ``(row layout, line edit, dial, words label)``. The box is the value (and the
+    keyboard's way in); the dial reads it and writes it; the words say what the number means here."""
+    le = QLineEdit(current)
+    le.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)     # "192" is not a sentence
+    dial = facingdial.FacingDial(palette, _TEXT_SCALE)
+    dial.set_frame(frame)
+    words = widgets.caption("")
+    words.setObjectName("facingWords")
+
+    def sync(*_):
+        try:
+            face = forms.parse_facing(le.text())
+        except ValueError:
+            face = None
+        dial.set_face(face)
+        said = facing_words(le.text(), frame)
+        words.setText(said)
+        words.setAccessibleName(said or "Facing not set")
+
+    le.textChanged.connect(sync)
+    dial.picked.connect(lambda v: le.setText(str(int(v))))
+    sync()
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(style.space("space_3"))
+    row.addWidget(le, 0, Qt.AlignmentFlag.AlignTop)
+    row.addWidget(dial, 0, Qt.AlignmentFlag.AlignTop)
+    row.addWidget(words, 1, Qt.AlignmentFlag.AlignVCenter)
+    return row, le, dial, words
 
 
 # The whole-number kinds. A box for "4003" or "192" does not need the width of a sentence, and a row of
@@ -246,7 +303,7 @@ def _changed_signal(widget):
 
 
 def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_WRAP_WIDTH, on_change=None,
-               *, short_numbers=False):
+               *, short_numbers=False, screen=None):
     """Return ``(widget, getters)`` for ``spec`` + flat ``values`` (from ``forms.entity_to_values``).
 
     ``getters`` maps each field key to a 0-arg callable returning the widget's current value. ``pick``
@@ -257,7 +314,10 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     tracking); each field is ALSO validated live -- a bad value turns its hint red with the parse error.
     ``short_numbers`` keeps a whole-number box at its own size instead of the row's width (see
     :data:`_SHORT_KINDS`); the field editor's page asks for it, the other hosts of this renderer (the
-    battle and cutscene panels) keep the look they were reviewed with."""
+    battle and cutscene panels) keep the look they were reviewed with. ``screen`` (optional) is the
+    field's :class:`screenframe.ScreenFrame` (``screenframe.field_frame`` -- one for the whole field):
+    a FACING field turns its compass to it and says where the facing points on screen. None = no
+    camera to read; north is then up."""
     w = QWidget()
     # widgets.FormLayout, not a bare QFormLayout: these rows carry wrapped hints, and a bare one can
     # arrange them for the wrong width -- an error notice on one field crushed the tallest OTHER row
@@ -317,6 +377,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(4)                                # 4pt-grid rhythm: field -> its hint
         setter = None
+        own_row = None                                 # a kind that lays out its own row (FACING)
         if f.kind == forms.BOOL:
             cb = QCheckBox()
             cb.setChecked(bool(values.get(f.key, f.default)))
@@ -330,6 +391,9 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         elif f.kind == forms.ENUM:
             widget = _enum_combo(f, str(values.get(f.key, "") or ""))
             getters[f.key] = lambda c=widget: c.currentData() or ""
+        elif f.kind == forms.FACING:
+            own_row, widget, _dial, _words = _facing_row(f, str(values.get(f.key, "") or ""), palette, screen)
+            getters[f.key], setter = widget.text, widget.setText
         elif f.key in DIALOGUE_KEYS:
             # MULTI-LINE: dialogue carries explicit line breaks (Enter = a real \n, which is FF9's native
             # in-window line break; type [PAGE] for a new window). QLineEdit collapses newlines -> use a
@@ -349,7 +413,9 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             if _ph:
                 le.setPlaceholderText(_ph)
             widget, getters[f.key], setter = le, le.text, le.setText
-        if f.catalog and pick is not None and setter is not None:
+        if own_row is not None:
+            v.addLayout(own_row)
+        elif f.catalog and pick is not None and setter is not None:
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
             row.addWidget(widget, 1)

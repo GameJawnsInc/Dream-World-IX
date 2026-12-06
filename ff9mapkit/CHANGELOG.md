@@ -23,6 +23,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
   that is a guess.
 
+### Changed — Workspace: facing is a compass, window tail is a dropdown
+- **Facing has a compass.** The NPC, chest, prop and player-spawn forms showed facing as a number from
+  0 to 255. Each now has a small compass beside the number: click or drag it to turn the row, or keep
+  typing the number. Hold Shift for an angle between the compass points.
+- **The compass follows the field's camera.** Up on the compass is up on screen, and its N, E, S and W
+  turn to where those directions are in the picture, so a click at the bottom faces the viewer on
+  every camera. The old hint said "0 = south (toward the camera)", which is only true on a camera
+  that is not turned.
+- **Words beside it say both**, for example "south-west · left on screen". When the field's camera
+  cannot be read on this machine (a borrowed camera file that is not here), north is up and the screen
+  half is left out rather than guessed.
+- **Window tail is a dropdown.** It was a text box that took one of eleven codes. The rows now read
+  "Upper right (UPR)" and so on, and the first row names the one the game uses when the key is left
+  out. The file still gets the code.
+- **The Inspector's room map shows which way is up on screen** when the camera is turned: an arrow
+  under its N mark, and a sentence on the card. The card's facing lines add where a row looks on screen.
+- A facing outside 0–255 is refused as it is typed. The build already refused it at Check.
+- Not changed: the facing inside a per-door arrival row and the cutscene editor's turn step are still
+  plain numbers.
+
 ### Changed — Workspace: the console's minimum height follows the text size
 - **At its smallest the console shows a whole result line and a whole row.** Its minimum height was
   a fixed 120 pixels, which fits one result line and the first line of the Problems list at the 100%
