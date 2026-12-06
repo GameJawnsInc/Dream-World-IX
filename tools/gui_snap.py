@@ -3297,7 +3297,93 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows")
+
+
+def _snap_console_rows(ctx: _Ctx) -> None:
+    """``console:rows`` -- the Problems column holding rows longer than it is wide: a note, a warning, an
+    error whose point is the file name at the END of a path with no spaces in it, and a short row.
+
+    Rows must WRAP (``widgets.wrap_rows``): the snap is void if the list can scroll sideways, or if any
+    row's text rect is shorter than its text needs (Qt would end it in an ellipsis) or a whole line
+    taller (a blank line under every row). The need is measured HERE, with a QTextLayout at the width
+    the style says it paints the text at -- not by asking the delegate under test. Grabbed twice: at the
+    console's default height, where the list has room for about one row, and pulled taller."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QTextLayout, QTextOption
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.ERROR, "Save failed"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place"),
+         fb.Problem(fb.ERROR, r"[Errno 13] Permission denied: "
+                              r"'C:\Users\mog\Documents\DreamWorldProjects\glade-of-the-first-snow\boletta.field.toml'"),
+         fb.Problem(fb.WARN, "npc 'Typo': unknown archetype 'vivvi'")])
+    _settle(8)
+    lst = win.problems
+
+    def needs(text, font, width):
+        lay = QTextLayout(text, font)
+        opt = QTextOption()
+        opt.setWrapMode(QTextOption.WrapMode.WordWrap)        # the mode Qt's item painter uses
+        lay.setTextOption(opt)
+        lay.beginLayout()
+        h, n, widest = 0.0, 0, 0.0
+        while True:
+            line = lay.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0, h))
+            h += line.height()
+            widest = max(widest, line.naturalTextWidth())
+            n += 1
+        lay.endLayout()
+        return h, n, widest
+
+    def measure(tag):
+        style = lst.style()
+        tm = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+        vw = lst.viewport().width()
+        print(f"      {tag}: list {lst.width()}x{lst.height()}, viewport {vw}x{lst.viewport().height()}, "
+              f"sideways scroll range {lst.horizontalScrollBar().maximum()}")
+        assert lst.horizontalScrollBar().maximum() == 0, "console:rows: the list scrolls sideways -- snap void"
+        for i in range(lst.count()):
+            it = lst.item(i)
+            rect = lst.visualItemRect(it)
+            opt = QStyleOptionViewItem()
+            lst.initViewItemOption(opt)
+            opt.rect = rect
+            lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+            tr = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+            h, n, widest = needs(opt.text, opt.font, tr.width() - 2 * tm)
+            one = needs("Ag", opt.font, 10_000)[0]
+            print(f"        row {i}: {rect.width()}x{rect.height()}, text rect {tr.width()}x{tr.height()}, "
+                  f"needs {h:.0f} in {n} line(s), widest line {widest:.0f} of {tr.width() - 2 * tm}")
+            assert rect.right() < vw + 1, f"console:rows: row {i} runs past the list's edge -- snap void"
+            assert tr.height() >= h - 0.5, f"console:rows: row {i} is too short for its text -- snap void"
+            assert tr.height() < h + one, f"console:rows: row {i} carries a spare line -- snap void"
+            assert widest <= tr.width() - 2 * tm + 0.5, \
+                f"console:rows: a line of row {i} is wider than the row (an unbroken run) -- snap void"
+        assert any(lst.visualItemRect(lst.item(i)).height() > lst.visualItemRect(lst.item(lst.count() - 1)).height()
+                   for i in range(lst.count() - 1)), "console:rows: no row wrapped -- snap void"
+
+    measure("default height")
+    _grab(ctx, "console-rows-default", win.problems_page)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([max(sum(sizes) - 380, 200), 380])
+    _settle(8)
+    measure("pulled taller")
+    _grab(ctx, "console-rows-tall", win.problems_page)
+    win.console_split.setSizes([200, 880])                     # ...and the column dragged narrow
+    _settle(8)
+    measure("narrow column")
+    _grab(ctx, "console-rows-narrow", win.problems_page)
+    _close(win)
 
 
 def _seed_console(win) -> list[dict]:
@@ -3332,6 +3418,9 @@ def snap_console(ctx: _Ctx, state: str) -> None:
     state, and the Jobs menu."""
     if state not in CONSOLE_STATES:
         raise ValueError(f"unknown console state {state!r} (know: {', '.join(CONSOLE_STATES)})")
+    if state == "rows":
+        _snap_console_rows(ctx)
+        return
     win = _make_win(ctx)
     _seed_console(win)
     win._raise_console()

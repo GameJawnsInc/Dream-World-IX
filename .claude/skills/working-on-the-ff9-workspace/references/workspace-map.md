@@ -18,7 +18,7 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 |---|---|
 | `shell.py` | The Workspace window: rail tabs, tree, inspector, Output dock, status bar (drift chip), Ctrl-K wiring, prefs + layout persistence (`_repair_central_split`, `_save_layout`), theme + `_apply_text_scale`, `run_job` |
 | `style.py` | The QSS generator — **PySide6-free**, a `string.Template` over a palette dict (so it is unit-testable headless). The 4px spacing grid, the radius language, the type ramp |
-| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` |
+| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` · `wrap_rows(list)` (rows that wrap to the column, each as tall as its text, icon on the first line: the Problems list and the Cutscene tab's staging list) with `WrapRowsDelegate` and `soften` |
 | `forms_qt.py` | The generic Qt renderer for `editor/forms.py` specs — plus `CatalogLibrary`, the **Info Hub** dialog (its rich text is HTML, so no QSS role reaches it — it takes the CALIBRE scale explicitly via `set_text_scale`) |
 | `palette.py` | The **Ctrl-K command palette** (fuzzy subsequence search over commands + project content). NOT colour — colour is `editor/theme.py` |
 | `hero.py` | The Signet hero band on Home (QPainter; `band_metrics(scale)`) |
@@ -64,7 +64,7 @@ models:cliplist|player|filling|filtered|restpose|cachemenu
 sounds:guide|nogame|list|playing|naming
 summons:guide|nogame|browse|recolour|selfcheck|refused|view   (summons:real reads YOUR install; never in `all`)
 coop:nogame|stock|s36|s37|ready|live                 map:empty|plain|art
-world:guide|nogame|atlas                             console:log|find|miss|jobs
+world:guide|nogame|atlas                             console:log|find|miss|jobs|rows
 drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
@@ -72,6 +72,13 @@ floorplan:bare|rooms|door|refused                    panes:shut|reopened
 form:encounter|encounter-named|music|npc|npc-notice|npc-bar|gateway|chest|cutscene|cutscene-dispatch|surface
 insp:npc|problem|list|flag|held|field|tree|rename|doors
 ```
+
+`console:rows` fills the Problems column with rows longer than it is wide (a note, a warning, an
+error ending in a path with no spaces, a short row) and grabs the column three times: at the
+console's default height, pulled taller, and with the column dragged narrow. It MEASURES each row
+with its own QTextLayout at the width the style says the text is painted at, and is void if the
+list can scroll sideways, a row is too short for its text (Qt would end it in an ellipsis), a row
+carries a spare line, or any line is wider than the row.
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
 open again over the SHOWCASE example, and PRINTS the native Tab walk: a stop at 0 px is focus landing in
@@ -187,16 +194,18 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | Words painted inside a custom widget | A painted line cannot wrap: at 150% in a 171px pane the map's caption was cut to "Shown where S…" | Paint no sentence. Put it in the rich-text card under the widget (`shell._sketch_caption`), where it wraps and follows the dial |
 | `self.pal["focus"]` in the shell | `KeyError` in paintEvent: `Workspace.pal` is the RAW palette, and `focus` / `text_subtle` / `selection_*` are DERIVED keys | A painted widget calls `theme.derive(dict(pal))` itself, in its ctor and in `retheme` |
 | Contrast of a custom-painted mark | Sampling one glyph's pixel passed while a ZONE outline, inked on another line of the painter, was the wrong token | Measure each KIND of stroke from pixels (`render` onto a ground-filled image WITHOUT `DrawWindowBackground`); a 2px axis-aligned stroke always covers one pixel row whole |
-| A result written into the Problems BANNER | It is ONE line tall at the default console height (it and the list share ~70px, and Qt takes from the taller first): "Saved GLADE · npc:0 — wrote" and nothing after it. `banner.text()` held the whole sentence, so every test passed | A short headline; the detail is a ROW (`fb.Problem(fb.OK, ...)` is a NOTE: `alert-ok` in `muted`, tooltip = the whole sentence) and a line where the eye is (the save bar, `_save_said`). Judge a result line in a WINDOW render, never from the label's text |
+| A result written into the Problems BANNER | It is ONE line tall at the default console height (it and the list share ~70px, and Qt takes from the taller first): "Saved GLADE · npc:0 — wrote" and nothing after it. `banner.text()` held the whole sentence, so every test passed | A short headline; the detail is a ROW (`fb.Problem(fb.OK, ...)` is a NOTE: `alert-ok` in `muted`; rows wrap, so it needs no tooltip) and a line where the eye is (the save bar, `_save_said`). Judge a result line in a WINDOW render, never from the label's text |
 | A fold that reports, inside an action that reports | Save All and Check fold the open form first, then write their own verdict over what the fold said: a rename's note flashed and was gone | The fold leaves its rows in `_carry`; the action empties it before the fold and takes it after (`_take_carry`). Undo must NOT take it: it would say "renamed" about the edit it just took back |
 | Renaming a row that other rows name | Every tie is BY NAME (`choice.npc`, `prop.attach_to`, the cutscene cast and steps, each flag slot): the renamed row's users were left naming nothing | `fieldrefs.rename_refs`, called AFTER the row carries its new name, from both `_commit` and the fold (`_follow_rename`). It never writes the Blender scene.toml: that join is by name too, so it warns |
 | A tree mark kept as item data | `_PROBLEM` paints nothing by itself, and a row's icon is rebuilt in four places (load, retheme, the unsaved-dot refresh, a relabel) | Every rebuild goes through `_type_icon_for`, which reads the item's own `_PROBLEM`. The mark takes the TOP-right corner; the unsaved dot owns the bottom-right |
+| A `QListWidget` holding sentences | It scrolls sideways: every long row is a stub, and in a short pane the scrollbar sits on the one row there is room for. `setWordWrap(True)` alone is not the cure: the stock size hint wraps at the VIEW's width while the row is painted inside the sheet's padding and beside its icon, so the row is a line short and ends in an ellipsis | `widgets.wrap_rows(list)`. Its delegate asks the style for the width the text is painted at; scrolling goes per PIXEL (per item, a row taller than the pane never shows its last lines); the icon is redrawn on the first line; `soften` gives a path somewhere to break. Fenced on a bare list under `style.qss` in three looks |
+| A bare widget in a test, "under the app's sheet" | `_apply_app_theme` sets the Fusion base and the palette only. The stylesheet is set on the WINDOW, so a bare `QListWidget` in a test had no item padding at all and a delegate fence measured nothing the app paints | `w.setStyleSheet(style.qss(pal))` on the test widget, and one calibration test that the sheet really changes what is measured |
 
 ## Test suites
 
 `py -m pytest -n 6` from `ff9mapkit/`. GUI-relevant: `tests/test_workspace_*.py`
 (`smoke` `style` `a11y` `widgets` `prefs` `drift` `logfind` `mapview` `hero` `icons` `anim`
-`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `editor_page` `encounters`),
+`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `editor_page` `encounters`),
 `test_editor_fieldrefs.py` + `test_editor_fieldrefs_rename.py` (the Qt-free ties, rename and delete reads),
 `test_gui_mode_lever.py`, `test_gui_wave2_wiring.py` (the call-site fences), `test_editor_theme.py`
 (the token/contrast fences), `test_prefs.py`, `test_coop_tab.py`, `test_worldscan.py`,

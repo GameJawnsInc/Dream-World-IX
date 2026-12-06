@@ -2189,6 +2189,9 @@ class Workspace(QMainWindow):
             self.pal["muted"])
         self.problems.setAccessibleName("Problems")
         self.problems.setIconSize(QSize(16, 16))     # room for the per-row severity icon (error/warn shapes)
+        # ROWS WRAP. The column is ~360px and a lint sentence is not: the list scrolled sideways, and at
+        # the console's default height its scrollbar sat on the single row there is room for.
+        widgets.wrap_rows(self.problems)
         # A failed job posts a single anchor row that carries the offending line in UserRole -- clicking (or
         # Enter-ing) it reveals that line in the Output console. Rows WITHOUT an anchor (validation errors,
         # etc.) carry no UserRole and _jump_to_anchor no-ops on them, so this is safe to wire once for all.
@@ -10568,10 +10571,9 @@ class Workspace(QMainWindow):
                 # along), not something wrong. It is a row and not a longer banner because the banner
                 # is one line tall in a console of the default height -- a result written there past
                 # the first few words was cut off, and this one is the only notice of a change the
-                # author did not type. Its own shape (a ringed tick) in the quiet ink; the row elides
-                # in a narrow column, so the whole sentence is the tooltip.
+                # author did not type. Its own shape (a ringed tick) in the quiet ink. No tooltip: the
+                # row wraps (widgets.wrap_rows), so the whole sentence is already on screen.
                 it = QListWidgetItem(icons.icon("alert-ok", self.pal["muted"], 16), p.message)
-                it.setToolTip(p.message)
                 self.problems.addItem(it)
                 continue
             # severity by a distinct-SHAPE icon (circle-x vs triangle-!) tinted the status hue -- NOT by
