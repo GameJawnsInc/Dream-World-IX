@@ -900,7 +900,7 @@ ROWS = [
     RowSpec("mognet.give_locks", "mognet", "Letter variants handed out", 64, "flags.py:274",
             "flags.py:274-279", "kit-decoded", "tracked", "geg", _r_mognet_give_locks,
             note="One bit per letter VARIANT, not per letter (anchor 8383, bit(v) = anchor + 8*(v//8) - "
-                 "(v%8)). flags.SaveReport.mognet_locks is the UNION 8376-8511; the journal splits it and "
+                 "(v%8)). flags.SaveReport.mognet_locks is the UNION 8376-8503; the journal splits it and "
                  "leaves flags.py untouched."),
     RowSpec("mognet.read_locks", "mognet", "Letter variants read", 64, "flags.py:280", "flags.py:280-283",
             "kit-decoded", "tracked", "geg", _r_mognet_read_locks,

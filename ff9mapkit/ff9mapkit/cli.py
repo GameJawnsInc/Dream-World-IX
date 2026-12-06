@@ -8883,7 +8883,7 @@ def _cmd_flags(args: argparse.Namespace) -> int:
         f = args.filter.lower()
         rows = [r for r in rows if f in r[1].lower() or f in r[3].lower()]
     print(f"{len(rows)} registry entr(ies). Author a custom story flag with a [[flag]] table "
-          f"(name + index in [{F.FIRST_SAFE_FLAG}, {F.CHOICE_SCRATCH_FLOOR})), then gate by name "
+          f"(name + index in [{F.FIRST_SAFE_FLAG}, {F.SAFE_CUSTOM_END})), then gate by name "
           f'(requires_flag = "<name>").\n')
     for kind, name, loc, meaning, tier in rows:
         print(f"  [{kind:8}] {name:24} {loc:18} ({tier})  {meaning}")

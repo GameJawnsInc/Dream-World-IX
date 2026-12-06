@@ -197,10 +197,10 @@ def from_raw(block: dict, idx: int) -> QteSpec:
             raise QteError(f"{ctx}: flag {flag} is inside FF9's reserved '{r.name}' region "
                            f"(bits {r.lo}-{r.hi}) -- a write there corrupts real save/engine "
                            f"state. Use the safe band [{_flags.FIRST_SAFE_FLAG}, "
-                           f"{_flags.CHOICE_SCRATCH_FLOOR}), like a [[flag]] index.")
+                           f"{_flags.SAFE_CUSTOM_END}), like a [[flag]] index.")
         if not _flags.FIRST_SAFE_FLAG <= flag < _flags.CHOICE_SCRATCH_FLOOR:
             raise QteError(f"{ctx}: flag {flag} is outside the safe custom band "
-                           f"[{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}) -- "
+                           f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) -- "
                            f"indices below it are real-FF9 story state (a write couples the "
                            f"bout to stock progress or corrupts it). Pick an index in the band.")
         if result * 8 <= flag < result * 8 + 16:

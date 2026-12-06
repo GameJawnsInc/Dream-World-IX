@@ -5,6 +5,28 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — The flag-band numbers in the docs, the forms and the error messages are the kit's own
+- **The custom band is [8712, 16048).** The docs, the Flag form's help and a dozen error messages said
+  `[8712, 16320)`. Everything from 16048 up belongs to the kit (the nameplate words, the QTE scratch, the
+  co-op cells), so an index picked from the printed band was refused by the next check. Every message
+  now prints one name, `flags.SAFE_CUSTOM_END`. What a field may use has not changed. A campaign's or
+  journey's shared flag and a `[siege] flag_base` are now refused at 16048 rather than 16320.
+- **Automatic once-flags start at 14664, not 9100.** FORMAT.md, GLOBAL_RESOURCES.md, tutorial 08 and the
+  field-scripts skill still gave the bands the kit left when the safe band was partitioned. They are
+  event 14664 / cutscene 14704 / choice 14744 / on_entry 14784 / ate 14824, 40 bits each. The campaign
+  docs now give the member-block ceiling as 14664 (93 fields at 64 flags each), not the choice scratch.
+- **`[siege] flag_base` was checked against the old bands.** A base inside the real automatic bands
+  passed, and a free one in 9100–9599 was refused. The check reads the bands from `flags.py`, and
+  refuses a band that runs into another kit region: nine or more hire classes at the default base ran
+  into the ferry words.
+- **"Mognet locks" in `flags-inspect` and the save list counted too many.** The count took in the byte
+  after the lock tables, so the first-moogle latch and the kit's defeat marker each counted as a letter.
+  It counts bits 8376–8503.
+- **Workspace:** a `[[flag]]` index inside a region the kit keeps now shows a problem mark; the build
+  already refused it.
+- A test (`tests/test_flag_band_docs.py`) holds every `[8712, N)` and every automatic-band number in the
+  docs, the skills and the package to `flags.py`.
+
 ### Fixed — Chest flags are checked like every other flag, and the Workspace picks them
 - **A new chest comes with its flag.** Adding a chest in the Workspace fills in its opened-flag. The
   number is written in the row, so it does not move when rows are added or reordered. A hand-written

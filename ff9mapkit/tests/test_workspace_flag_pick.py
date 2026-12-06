@@ -211,3 +211,14 @@ def test_a_chest_flag_inside_a_region_the_kit_keeps_is_a_problem(loose):
     assert len(got) == 1 and "netsync_coop_cells" in got[0], got
     row["flag"] = 8720
     assert loose._node_problems("chest", row, "T") == []
+
+
+def test_a_flag_index_inside_a_region_the_kit_keeps_is_a_problem(loose):
+    """The build's flag table refuses these; the form's problem mark said nothing."""
+    got = loose._node_problems("flag", {"name": "x", "index": flags.BEHAVIOR_FLAG_BASE + 5}, "T")
+    assert len(got) == 1 and "behavior_blackboard_flags" in got[0], got
+    got = loose._node_problems("flag", {"name": "x", "index": flags.SAFE_CUSTOM_END}, "T")
+    assert len(got) == 1 and "nameplate_explored_words" in got[0], got
+    got = loose._node_problems("flag", {"name": "x", "index": flags.CHOICE_SCRATCH_FLOOR + 10}, "T")
+    assert len(got) == 1 and "[8712, 16048)" in got[0], "the band it names is the one a flag can use"
+    assert loose._node_problems("flag", {"name": "x", "index": 8720}, "T") == []

@@ -1580,7 +1580,7 @@ once = false              # edge-triggered by the press -> repeatable, and consu
 | `mask_buttons` / `unmask_buttons` | **partial control** (stock's tutorial lane, `AddControllerMask`): the named buttons stop/resume arriving — `"directions"` freezes walking while every other button stays live. A list of button names (or one name); the mask is standing state, so pair a masking event with an unmasking one. See *Control locking* above for names + semantics. |
 | *(re-firing a repeatable press)* | The Action button both **advances dialogue** and **fires presses**, so re-triggering a `once = false` action event while its own window is still open takes **two** presses — one closes the window, one re-fires. In-game confirmed (bench 30602); it is the lock's signature (control is off while the window is up, so the closing press can't reach the trigger). |
 | `once` | `true` (default) = fires once ever, then never again (a GlobBool persists the state — a looted chest). `false` on a **walk** trigger = fires **continuously while the player stands in the zone** (FF9's region trigger is *level*-triggered, not edge-triggered — a `false` message re-pops the instant you close it if you're still inside; suits a continuous effect only). `false` on an **action** trigger = re-fires once per press — the repeatable readable, and it consumes **no** gate flag. A walk-triggered "once per visit" (re-fires only after leaving and re-entering) isn't supported yet — it needs a leave-detecting re-arm zone. |
-| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `9100`, the kit's safe-band event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). |
+| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `14664`, the kit's event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). |
 | `requires_flag` / `requires_flag_clear` | GlobBool index (or a `[[flag]]` name) — the event only fires when that story flag is SET / CLEAR (gate one event behind another). |
 
 > An event needs at least one action. The same conditional-region primitive underlies chests, story
@@ -1598,9 +1598,10 @@ variable scope — `gEventGlobal`) that an event SETs (`set_flag = [N, 1]`) and 
 looted chest stays looted, a one-time scene stays played. (The kit uses the persistent *Global* bool,
 not the transient per-field *Map* bool.) That's how the world gains state: hit a switch (event
 `set_flag`) → a guard appears (`[[npc]] requires_flag`) and a door unlocks (`[[gateway]]
-requires_flag`). The kit's auto `once` flags occupy per-lane bands inside the safe band (event **9100+** /
-cutscene **9200+** / choice **9300+** / on_entry **9400+** / ate **9500+**). **Pick your explicit
-flag indices in the provably-safe band [8712, 16320)** — real FF9 uses the Mognet lock band (bits **8376–8511**) and the
+requires_flag`). The kit's auto `once` flags occupy per-lane bands at the top of the safe band (event **14664+** /
+cutscene **14704+** / choice **14744+** / on_entry **14784+** / ate **14824+**, 40 bits each). **Pick your
+explicit flag indices in the provably-safe band [8712, 16048)** — in practice from 8712 up: above 14664
+most of the band is the kit's own state, and an index inside one of its regions is refused. Real FF9 uses the Mognet lock band (bits **8376–8511**) and the
 read-mail payload bytes (bits **8512–8711**, whole-byte-written by ordinary play at any moogle), so an index there silently corrupts the
 player's save. The lint enforces this. For unbounded mod state beyond simple flags, Memoria also
 provides save-backed vector/dictionary stores (a future kit feature).
@@ -1611,7 +1612,7 @@ and gate by it — readable, and the kit checks both sides resolve to the same b
 ```toml
 [[flag]]
 name  = "lever_pulled"
-index = 8720            # must be in [8712, 16320), clear of real-FF9 usage
+index = 8720            # must be in [8712, 16048), clear of real-FF9 usage
 
 [[gateway]]
 to = 4002
@@ -1655,7 +1656,7 @@ words = [
 - **`scenario`** — an int (`0`–`32767`; every real beat is ≤ 12000) or an area name resolved against the
   registry (`ff9mapkit flags` lists them). Writes the save-backed ScenarioCounter (`gEventGlobal` byte 0).
 - **`flags`** — a list of `{ flag = <index|name>, value = 0|1 }`. Unlike authored `set_flag` (which must use
-  the safe `[8712, 16320)` band), a `[startup]` preset is **meant** to assert REAL FF9 story bits (below
+  the safe `[8712, 16048)` band), a `[startup]` preset is **meant** to assert REAL FF9 story bits (below
   8712) — that's the point — so the safe-band rule does **not** apply. The lint still flags a preset into a
   genuinely *reserved* region (the Mognet lock band + payload, the byte-23 menu handshake, worldmap-unlock bits, the
   choice scratch), which would corrupt engine/save state rather than assert a beat.
@@ -1688,7 +1689,7 @@ set_flags = [{ flag = "saw_intro", value = 1 }]
 items = [["Potion", 5], ["Tent", 1]]        # SCRIPTED, once-gated give (the per-journey starting bag)
 gil = 1000                                  # gil to add (negative subtracts)
 once = true                                 # default: fire once ever (a save-persistent once-flag). false → every entry
-# flag = 8712                               # explicit once-flag index (REQUIRED in a campaign member; auto 9400+ otherwise)
+# flag = 8712                               # explicit once-flag index (REQUIRED in a campaign member; auto 14784+ otherwise)
 ```
 
 - It's a **list** — author several entry beats, each independently gated.
@@ -2407,7 +2408,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `zone` | 4 convex `(x,z)` corners — a zone trigger (lever/sign). **Exactly one of `npc` / `zone`.** |
 | `trigger` | *(zone only)* `"action"` (default) = stand on the zone and **press** to open it — re-usable, "decline" is non-destructive (like an FF9 lever/sign). `"walk"` = auto-pops the moment you tread the zone. |
 | `once` | *(zone + `trigger="walk"` only)* `true` (default) = once ever (persistent flag); `false` = once per field visit. A `walk` menu must be flag-gated to avoid re-popping every frame, so a `walk` decline still consumes that arming — prefer `action` for a re-usable lever. |
-| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `9300`, GLOB). |
+| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `14744`, GLOB). |
 | `prompt` | the question text (added to the field's `.mes`, above the option rows). |
 | `speaker` / `tail` | optional — same as `[[npc]]` (the faithful name-line + quotes form + window pointer). |
 | `instant` | *(optional, bool)* `true` → FF9's `[IMME]` tag: the menu **pops fully drawn** with no character-by-character type-on (snappy menus; the World-Hub journey selector uses it). |
@@ -2602,8 +2603,8 @@ par = 65                        # (optional) % of the THEORETICAL max that score
 buttons = ["cross", "circle"]   # (optional) the prompt set, >= 2 of the 8 stock names
 gil = true                      # (optional) pay stock's purse at the finale
 flag = 8712                     # (optional) story-flag BIT raised when a bout completes —
-                                # safe band [8712, 16144) only, like a [[flag]] index (16144+
-                                # is the game's scratch / co-op cells / choice-mask territory)
+                                # safe band [8712, 16048) only, like a [[flag]] index (16048 up is
+                                # the kit's nameplate words, QTE scratch, co-op cells and choice mask)
 verdicts = ["...", "...", "...", "..."]   # (optional) the 4 score tiers (<25/<50/<75/75+)
 ```
 
@@ -2852,7 +2853,7 @@ declarative content can't express (steps run *in order*). The player can't move 
 A field can carry **several** — write repeated `[[cutscene]]` blocks (the **story-event dispatch**: each
 scene gated to its own beat via `requires_scenario`, so one field plays a different scene at each stage of
 the story). The dispatch rule: every block needs a **distinct gate** (two scenes that could fire on the
-same load are a build error). Auto once-flags are per-block (`9200`, `9201`, …); in a campaign member only
+same load are a build error). Auto once-flags are per-block (`14704`, `14705`, …); in a campaign member only
 the *first* block has a reserved flag slot — give later blocks an explicit `flag`. A single `[cutscene]`
 table is exactly the one-block case, unchanged.
 
@@ -2863,7 +2864,7 @@ writes only); `actors = ["<npc>", …]` = a **cast scene** — the scene drives 
 ```toml
 [cutscene]
 once = true          # play once, then never again (default; save-persistent flag). false = every entry.
-# flag = 8712        # explicit GlobBool for the once-guard (default auto 9200+, save-backed)
+# flag = 8712        # explicit GlobBool for the once-guard (default auto 14704+, save-backed)
 steps = [
   { say = "The hut is silent..." },   # a window; blocks until the player dismisses it
   { wait = 30 },                        # pause 30 frames
@@ -2890,7 +2891,7 @@ Cutscene-level keys (alongside `steps`):
 | key | meaning |
 |---|---|
 | `once` | `true` (default) = play once ever (save-persistent flag); `false` = every entry. |
-| `flag` | explicit GlobBool index for the once-guard (default auto `9200+`). |
+| `flag` | explicit GlobBool index for the once-guard (default auto `14704+`). |
 | `owns_control` | `true` (default) = the scene holds player control (a cast scene adds the grant-catch spin + the shared watchdog; narration uses the reorder-wait). `false` = the scene plays with the player **free** — a background narration / ambient choreography (no lock, no spin, no watchdog). |
 | `warmup` | frames a **cast** scene waits for actors to spawn when `owns_control = false` (with the lock, the grant spin doubles as the settle and `warmup` is unused). |
 | `lock_menu` | additionally hold the **main menu** shut for the scene (`DisableMenu`…`EnableMenu`, the stock macro's menu pair — stock players can't open the menu mid-cutscene only because stock scripts lock it). Needs `owns_control`. On a `then_warp` exit the menu mask clears with the transition. |

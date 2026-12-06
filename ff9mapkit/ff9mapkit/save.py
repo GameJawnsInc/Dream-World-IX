@@ -200,7 +200,7 @@ class SaveSlot:
     save: int           # -1 for the autosave
     scenario: int
     beat: str
-    mognet_locks: int      # set bits in the Mognet lock band (bytes 1047-1063; long mislabelled chests)
+    mognet_locks: int      # set bits in the Mognet lock tables (bytes 1047-1062; long mislabelled chests)
 
 
 class FF9Save:
@@ -283,7 +283,7 @@ class FF9Save:
                     geg = base64.b64decode(pt[span[0]:span[1]])
                     sc = geg[0] | geg[1] << 8
                     ms = _flags.nearest_milestone(sc)
-                    locks = sum(bin(geg[b]).count("1") for b in range(_flags.MOGNET_LOCK_LO >> 3, (_flags.MOGNET_LOCK_HI >> 3) + 1))
+                    locks = sum(bin(geg[b]).count("1") for b in range(_flags.MOGNET_LOCK_LO >> 3, (_flags.MOGNET_LOCK_TABLE_HI >> 3) + 1))
                     slot, save = (-1, -1) if n == 0 else ((n - 1) // SAVE_COUNT, (n - 1) % SAVE_COUNT)
                     out.append(SaveSlot(n, slot, save, sc, ms[1] if ms else "(pre-story)", locks))
             n += 1
