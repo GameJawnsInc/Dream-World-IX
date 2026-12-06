@@ -15,8 +15,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
-    QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem,
-    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
+    QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit, QListView, QListWidget,
+    QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -1044,6 +1044,106 @@ class SpillRow(QWidget):
                                else QBoxLayout.Direction.LeftToRight)
         self._box.setSpacing(self.LINE_GAP if spill else self.ROW_GAP)
         self.updateGeometry()                 # the height changed; the width hints did not
+
+
+class FlowLayout(QLayout):
+    """A row of small items that WRAPS onto further lines instead of demanding the sum of their widths.
+
+    A QHBoxLayout floors its owner at the SUM of its children, so a long row in a narrow pane can only
+    clip or scroll sideways -- the Behavior ladder's rule rows did both, cutting the verb (what the rule
+    DOES) off the right edge at the default window. Here the floor is the WIDEST SINGLE ITEM and the
+    height follows the width (``heightForWidth``), so a narrow pane gets more lines, never a cut.
+
+    Items keep their order and each line is vertically centred, so a chip beside a taller button sits
+    on the same middle line. Both hints derive from the items' own hints, never from this layout's
+    geometry, so a reflow cannot feed back into the width that caused it.
+    """
+
+    def __init__(self, parent=None, *, hspacing=7, vspacing=4):
+        super().__init__(parent)
+        self._items = []
+        self._h, self._v = hspacing, vspacing
+
+    # -- the QLayout contract --
+    def addItem(self, item):                       # noqa: N802 (Qt override)
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):                           # noqa: N802 (Qt override)
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):                           # noqa: N802 (Qt override)
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):                 # noqa: N802 (Qt override)
+        return Qt.Orientation(0)                   # neither: the row never asks for spare width
+
+    def hasHeightForWidth(self):                   # noqa: N802 (Qt override)
+        return True
+
+    def heightForWidth(self, w):                   # noqa: N802 (Qt override)
+        return self._place(QRect(0, 0, w, 0), apply=False)
+
+    def setGeometry(self, rect):                   # noqa: N802 (Qt override)
+        super().setGeometry(rect)
+        self._place(rect, apply=True)
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        """The ONE-LINE ask: every item side by side (what the row wants when there is room)."""
+        m = self.contentsMargins()
+        shown = [it for it in self._items if not it.isEmpty()]
+        w = sum(it.sizeHint().width() for it in shown) + self._h * max(0, len(shown) - 1)
+        h = max((it.sizeHint().height() for it in shown), default=0)
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    def minimumSize(self):                         # noqa: N802 (Qt override)
+        """The floor is the widest single item -- the whole point."""
+        m = self.contentsMargins()
+        shown = [it for it in self._items if not it.isEmpty()]
+        w = max((it.minimumSize().width() for it in shown), default=0)
+        h = max((it.minimumSize().height() for it in shown), default=0)
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    def lines(self, width):
+        """How many lines the items take at ``width`` (a test seam, and the ladder's own probe)."""
+        return len(self._lines(width - self.contentsMargins().left() - self.contentsMargins().right()))
+
+    # -- the reflow --
+    def _lines(self, inner):
+        lines, line, used = [], [], 0
+        for it in self._items:
+            if it.isEmpty():
+                continue
+            w = it.sizeHint().width()
+            if line and used + self._h + w > inner:
+                lines.append(line)
+                line, used = [], 0
+            used += (self._h if line else 0) + w
+            line.append(it)
+        if line:
+            lines.append(line)
+        return lines
+
+    def _place(self, rect, *, apply):
+        m = self.contentsMargins()
+        inner = max(0, rect.width() - m.left() - m.right())
+        lines = self._lines(inner)
+        y = rect.y() + m.top()
+        for line in lines:
+            lh = max(it.sizeHint().height() for it in line)
+            x = rect.x() + m.left()
+            for it in line:
+                hint = it.sizeHint()
+                w = min(hint.width(), inner)       # an item wider than the line gets the line, no more
+                if apply:
+                    it.setGeometry(QRect(x, y + (lh - hint.height()) // 2, w, hint.height()))
+                x += w + self._h
+            y += lh + self._v
+        if lines:
+            y -= self._v                           # no gap after the last line
+        return y - rect.y() + m.bottom()
 
 
 def nameplate(kicker: str, name: str, note: str = "", *, parent=None):

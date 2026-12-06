@@ -301,7 +301,8 @@ def set_deploy_dest(mode: str) -> None:
 
 def layout() -> dict:
     """The saved window layout: ``{"geometry": b64, "state": b64, "central_split": [ints],
-    "console_split": [ints], "floorplan_split": [ints], "console_collapsed": bool}`` — any subset;
+    "tab_splits": {key: [ints]}, "console_split": [ints], "floorplan_split": [ints],
+    "console_collapsed": bool}`` — any subset;
     garbage-tolerant like every pref (a corrupt value is just dropped)."""
     val = get("layout", {})
     if not isinstance(val, dict):
@@ -323,6 +324,20 @@ def layout() -> dict:
             out[k] = sizes
     if val.get("console_collapsed") is True:
         out["console_collapsed"] = True
+    # Direction C: each tab's own central panes, ``{key: [left, documents, right]}`` -- the same arity and
+    # sign rules as central_split, per entry, and the key must be a short lowercase name (it is written
+    # back into this file, so a corrupt one must not be able to grow it). A bad entry drops ALONE.
+    tabs = val.get("tab_splits")
+    if isinstance(tabs, dict):
+        good = {}
+        for k, sizes in list(tabs.items())[:32]:
+            if (isinstance(k, str) and 0 < len(k) <= 24
+                    and all(c.isascii() and (c.islower() or c.isdigit() or c == "_") for c in k)
+                    and isinstance(sizes, list) and len(sizes) == 3
+                    and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in sizes)):
+                good[k] = sizes
+        if good:
+            out["tab_splits"] = good
     return out
 
 

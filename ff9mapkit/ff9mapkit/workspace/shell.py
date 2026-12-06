@@ -32,8 +32,8 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMenu, QMessageBox, QPlainTextEdit, QProxyStyle, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
-    QSplitter, QProgressBar, QStackedWidget, QStyle, QTabWidget, QTextEdit, QToolBar, QToolButton,
-    QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget,
+    QSplitter, QProgressBar, QStackedWidget, QStyle, QStyleOptionTabWidgetFrame, QTabWidget, QTextEdit,
+    QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget,
 )
 
 from .. import __version__
@@ -77,6 +77,7 @@ from . import animpicker
 from . import concepts
 from . import logfind
 from . import icons
+from . import panes as _panes
 from .animframes import AnimFrameService
 from .modelsdoc import ModelsDoc
 from .soundsdoc import SoundsDoc
@@ -99,7 +100,8 @@ _THUMB_QUIET_STARTUP_MS = 3000                     # the CONSTRUCTION hold's gra
 _DEFAULT_CONSOLE_SPLIT = [560, 220]                # [documents, console] px when nothing is persisted
 _CONSOLE_BODY_FLOOR = 120                          # the console body is never shorter than this; at a larger
 #                                                    text size its floor is MEASURED (_console_body_floor)
-_DEFAULT_CENTRAL_SPLIT = [300, 640, 240]           # [tree, documents, inspector] px when nothing is persisted
+_DEFAULT_CENTRAL_SPLIT = list(_panes.CLASSIC_SPLIT)   # [tree, documents, inspector] px when nothing is persisted
+#                                                    (the CLASSIC tabs' default; each tab's own is panes.TAB_SPECS)
 
 # The detached PowerShell helper for the one-click "Upgrade & restart" (see Workspace._run_upgrade). It
 # waits for the app to exit so uv isn't fighting a locked venv, upgrades, then relaunches the GUI. All
@@ -199,6 +201,61 @@ class _RailTabs(QTabWidget):
         if i >= 0:
             self.setTabVisible(i, True)
         super().setCurrentWidget(widget)
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.currentChanged.connect(lambda _i: self.updateGeometry())   # the floor below moves with the tab
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        """THE CURRENT TAB'S FLOOR, NOT THE FATTEST TAB'S (direction C).
+
+        QTabWidget asks its QStackedLayout, which takes the MAXIMUM over every page, hidden or not, so
+        the whole window was floored by whichever tab is widest: measured natively, 932 / 1043 / 1142 px
+        at 100 / 125 / 150 %, set by Cutscene and Behavior even while the Editor showed. A 1000 px window
+        at 125 % was therefore below the app's own floor on EVERY tab, and the only panes that could give
+        were the outer two -- the "64 px Inspector". Each tab now floors the column at its own minimum.
+
+        Safe in both directions: never ABOVE Qt's own answer (``min``), and a window width that was legal
+        before is still legal on every tab. Switching to a tab wider than a window the user narrowed on
+        a thin tab grows the window to that tab's floor -- the alternative is clipping it."""
+        base = super().minimumSizeHint()
+        page = self.currentWidget()
+        if page is None:
+            return base
+        # qSmartMinSize, the width half -- what a layout reads off the page
+        pol = page.sizePolicy().horizontalPolicy()
+        if pol == QSizePolicy.Policy.Ignored:
+            pw = 0
+        elif pol.value & QSizePolicy.PolicyFlag.ShrinkFlag.value:
+            pw = page.minimumSizeHint().width()
+        else:
+            pw = max(page.sizeHint().width(), page.minimumSizeHint().width())
+        pw = min(pw, page.maximumWidth())
+        if page.minimumWidth() > 0:
+            pw = page.minimumWidth()
+        opt = QStyleOptionTabWidgetFrame()
+        self.initStyleOption(opt)
+        inner = QSize(max(pw, self.tabBar().minimumSizeHint().width()), base.height())
+        w = self.style().sizeFromContents(QStyle.ContentsType.CT_TabWidget, opt, inner, self).width()
+        return QSize(min(w, base.width()), base.height())
+
+class _CurrentPageStack(QStackedWidget):
+    """A QStackedWidget floored by the page it SHOWS. QStackedLayout takes the maximum minimum over every
+    page, hidden or not, so the navigator's "Nothing open yet" teach (a 150 px wrapped measure) floored the
+    tree pane at 198 px natively while the tree itself needs ~90 -- and at 1000 px / 125 % that floor is
+    what the Inspector paid for. The _RailTabs fix, one level down."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.currentChanged.connect(lambda _i: self.updateGeometry())
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        page = self.currentWidget()
+        base = super().minimumSizeHint()
+        if page is None:
+            return base
+        return QSize(min(base.width(), page.minimumSizeHint().width()), base.height())
+
 
 # section key -> forms spec.  Single tables + the list-entity kinds the Qt editor can edit today.
 # (cutscene steps + choice options are list-in-list sub-editors -- a Phase-4b follow-up.)
@@ -1810,7 +1867,7 @@ class Workspace(QMainWindow):
         # The empty stage has a voice: with no project the tree is a blank void, so a QStackedWidget swaps it
         # for a teaching empty-state (a QTreeWidget can't host a child overlay cleanly). Toggled on the open/
         # close path via the tree model's row signals -- any addTopLevelItem/clear re-evaluates the count.
-        self._nav_stack = QStackedWidget()
+        self._nav_stack = _CurrentPageStack()       # floored by the SHOWING page, not the teach page
         self._nav_stack.addWidget(self.tree)                        # index 0 = the populated tree
         self._nav_empty = widgets.empty_state(
             "◇", "Nothing open yet",
@@ -1823,7 +1880,20 @@ class Workspace(QMainWindow):
         for _navsig in (_navmodel.rowsInserted, _navmodel.rowsRemoved, _navmodel.modelReset):
             _navsig.connect(self._sync_nav_stack)
         self._sync_nav_stack()
-        split.addWidget(self._collapsible_pane(tree_col))
+        # Direction C: the LEFT pane holds the tree OR the field switcher, as the current tab declares
+        # (panes.TAB_SPECS). Both live in one body and only one is visible, so the pane's floor is the
+        # visible one's -- a hidden widget does not count in a layout's minimum, and the collapsible
+        # wrapper's retainSizeWhenHidden sits on the BODY, one level up.
+        left_body = QWidget()
+        lb = QVBoxLayout(left_body)
+        lb.setContentsMargins(0, 0, 0, 0)
+        lb.setSpacing(0)
+        lb.addWidget(tree_col, 1)
+        self._tree_col = tree_col
+        self._switcher_col = self._build_field_switcher()
+        self._switcher_col.hide()
+        lb.addWidget(self._switcher_col, 1)
+        split.addWidget(self._collapsible_pane(left_body))
 
         self.tabs = _RailTabs()
         self.tabs.setDocumentMode(True)
@@ -2114,7 +2184,29 @@ class Workspace(QMainWindow):
         # dragged, so it wants its own design and its own eye. Until then the narrow-persisted case still
         # scrollbars: it is the user's own saved layout, it is one horizontal scrollbar, and it is cheaper
         # than making the app refuse to be 720px wide.
+        # (Direction C is that design: `_fit_panes` clamps every request to the window's budget, on a tab
+        # change and on a resize, and nothing it computes is ever recorded.)
         self._central_split = split                # persisted across sessions (see _restore_layout)
+        # DIRECTION C -- every tab declares its side panes (panes.TAB_SPECS) and _apply_panes swaps them on
+        # a tab change. Sizes are RECORDED only from a real drag (splitterMoved never fires for setSizes),
+        # keyed by the tab's declared key, so the classic tabs share one layout and each field-rendering
+        # tab keeps its own. A value the app computed is not a value the user chose.
+        self._tab_ids = {
+            self._welcome_tab: "home", self.doc_scroll: "editor", self.map: "map",
+            self.place_doc: "place", self.behavior_doc: "behavior", self.cutscene_doc: "cutscene",
+            self.trace_doc: "trace", self.import_field: "import", self.floorplan_doc: "floorplan",
+            self.world_doc: "world", self.battle: "battle", self.summons_doc: "summons",
+            self.models_doc: "models", self.sounds_doc: "sounds", self.build_deploy: "build",
+            self.story_state: "story", self.item_equip: "items", self.coop_doc: "coop",
+        }
+        self._pane_records = {}                    # spec key -> [l, m, r] the user's own drag (raw)
+        self._pane_key = _panes.CLASSIC.key        # whose layout the splitter is showing now
+        split.splitterMoved.connect(self._on_central_drag)
+        self._pane_refit = QTimer(self)            # a resize re-fits the current tab's request,
+        self._pane_refit.setSingleShot(True)       # coalesced: a window drag streams resize events
+        self._pane_refit.setInterval(60)
+        self._pane_refit.timeout.connect(self._refit_panes)
+        split.installEventFilter(self)
         self.setCentralWidget(central)
         self._activate_group(0, switch=False)      # start on the Home workspace (Home is the current tab)
         self._refresh_spine()                      # settle the spine's initial state (it starts HIDDEN: at
@@ -5097,6 +5189,7 @@ class Workspace(QMainWindow):
         for root in getattr(self, "_root_items", []):
             root.setIcon(0, self._type_icon_for(root, unsaved=any_unsaved))   # roots roll up the dot
         self.setWindowTitle("Dream World IX — Workspace" + ("  •" if any_unsaved else ""))
+        self._queue_switcher()                         # the switcher wears the same unsaved dot
         self._refresh_save_button()
         self._refresh_spine()                          # dirty state feeds the cohesion spine's next action
         self._note_drift()                             # ...and the status-bar drift chip (coalesced)
@@ -5198,6 +5291,7 @@ class Workspace(QMainWindow):
                 and self.tabs.currentWidget() is self.trace_doc):
             tgt = self._behavior_target()          # and Trace's "Load <field>" offer (T39)
             self.trace_doc.offer_project(self.member_paths.get(tgt) if tgt else None)
+        self._queue_switcher()                     # the field switcher marks the field now showing
         if field_item is not None and p:
             member = self._payload(field_item)[1]
             if item is field_item:                 # the member row itself -> its Field form
@@ -5309,19 +5403,10 @@ class Workspace(QMainWindow):
             self.tabs.setCurrentWidget(self.doc_scroll)    # re-enters this handler for the Editor
             return
         self._refresh_undo_actions()                       # Trace/Floorplan Undo is their own (_local_undo_doc)
-        # One tab's column in the Inspector at a time. EVERY unmount runs before the one mount:
-        # in a fixed order, going straight from Cutscene to Behavior mounted Behavior's column
-        # and then the Cutscene unmount put the ordinary card back under it.
-        beh = w is getattr(self, "behavior_doc", None)
-        cut = w is getattr(self, "cutscene_doc", None)
-        tra = w is getattr(self, "trace_doc", None)
-        for on in (False, True):                           # the unmounts, then the mount
-            if beh is on:
-                self._mount_behavior_instruments(on)
-            if cut is on:
-                self._mount_cutscene_instruments(on)
-            if tra is on:
-                self._mount_trace_instruments(on)
+        # Direction C: the side panes are the tab's own (panes.TAB_SPECS) -- tree or field switcher on
+        # the left; the card, the tab's instruments column, or nothing on the right -- each at the tab's
+        # own size. (One tab's column in the Inspector at a time: _mount_tab_instruments unmounts all.)
+        self._apply_panes(w)
         if w in (self.doc_scroll, self.map):
             self.crumb.set(self._content_crumbs)
             self._set_chip(self._content_chip)
@@ -9293,6 +9378,7 @@ class Workspace(QMainWindow):
         empty = self.tree.topLevelItemCount() == 0
         self._nav_stack.setCurrentWidget(self._nav_empty if empty else self.tree)
         self.tree_filter.setVisible(not empty)
+        self._queue_switcher()                     # a project opened, closed or rebuilt its rows
 
     def _collapsible_pane(self, body):
         """Wrap an OUTER pane of the central splitter so dragging it shut takes it off the keyboard too.
@@ -9320,7 +9406,7 @@ class Workspace(QMainWindow):
         pane.installEventFilter(self)
         return pane
 
-    def _repair_central_split(self, sizes):
+    def _repair_central_split(self, sizes, *, default=None):
         """A SQUEEZE IS NOT A PREFERENCE. Return the saved sizes, or the default when they are the fossil
         of a too-narrow window rather than anything the user chose.
 
@@ -9340,15 +9426,203 @@ class Workspace(QMainWindow):
         pixel or two of its minimumSizeHint is what a clamp leaves behind -- there is no width there to
         have chosen. A pane at EXACTLY 0 is the opposite: childrenCollapsible is on, so 0 means the user
         dragged it shut on purpose. Hence `0 < size <= floor + 2` -- collapsed stays collapsed, forced
-        gets healed."""
+        gets healed.
+
+        Since direction C the floors are those of whatever the CURRENT tab mounted (the switcher's, not
+        the tree's, on Behavior), so `_apply_panes` mounts first and repairs second, and the fallback is
+        that tab's own ``default`` (the classic one when none is given). The rule itself is
+        `panes.repair`, shared with nothing else so it cannot drift."""
         sp = self._central_split
+        default = list(_DEFAULT_CENTRAL_SPLIT) if default is None else list(default)
         if len(sizes) != sp.count():                       # arity is fenced in prefs.layout(), belt-and-braces
-            return list(_DEFAULT_CENTRAL_SPLIT)
-        for i in (0, 2):                                   # the outer panes; the middle is the one that pushes
-            floor = sp.widget(i).minimumSizeHint().width()
-            if 0 < sizes[i] <= floor + 2:
-                return list(_DEFAULT_CENTRAL_SPLIT)
-        return list(sizes)
+            return default
+        floors = (sp.widget(0).minimumSizeHint().width(), sp.widget(2).minimumSizeHint().width())
+        return _panes.repair(sizes, floors, default)
+
+    # ---- direction C: each tab owns its side panes ----
+    def _pane_spec(self, w=None):
+        """The current (or ``w``'s) tab's declared panes -- panes.TAB_SPECS by tab id. An unknown page
+        (none ships; the fence in test_workspace_panes holds that) reads as the classic layout."""
+        if w is None:
+            w = self.tabs.currentWidget() if getattr(self, "tabs", None) is not None else None
+        return _panes.TAB_SPECS.get(getattr(self, "_tab_ids", {}).get(w), _panes.CLASSIC)
+
+    def _apply_panes(self, w):
+        """Swap the outer panes to what tab ``w`` declares, then size them: its own drag record (healed
+        if it is a squeeze) or its default, fitted to what the window can afford. Called on EVERY tab
+        change and once by the restore -- the one place a tab's panes are decided."""
+        if getattr(self, "_central_split", None) is None:  # construction: the rail's setTabVisible
+            return                                         # can fire a tab change before the splitter
+        spec = self._pane_spec(w)
+        switcher = spec.left == _panes.SWITCHER
+        self._tree_col.setVisible(not switcher)            # (a shut pane keeps the classic content
+        self._switcher_col.setVisible(switcher)            # behind its handle -- None shows the tree)
+        if switcher:
+            self._refresh_switcher()
+        self._mount_tab_instruments(w if spec.right == _panes.INSTRUMENTS else None)
+        self.tabs.updateGeometry()                         # the documents' floor is THIS tab's now
+        self._pane_key = spec.key
+        self._central_split.setSizes(self._pane_request(spec))
+
+    def _pane_request(self, spec):
+        """``spec``'s sizes to ask for right now: the user's own record when it is a choice, the
+        default when it is a squeeze (the record is then FORGOTTEN, so a fossil is not re-saved), and
+        either one fitted to the budget."""
+        default = self._pane_default(spec)
+        rec = self._pane_records.get(spec.key)
+        sizes = default
+        if rec is not None:
+            sizes = self._repair_central_split(rec, default=default)
+            if sizes == default and list(rec) != default:
+                self._pane_records.pop(spec.key, None)     # a squeeze is not a preference: drop it
+        return self._fit_panes(sizes)
+
+    def _pane_default(self, spec):
+        """The px default of a tab nobody dragged. The switcher and instruments are sized in TEXT units
+        through the live font (the dial moves them); the tree and card keep the classic px."""
+        ch, row = self._switcher_measure()
+        return _panes.default_sizes(spec, ch, row)
+
+    def _switcher_measure(self):
+        """``(char px, widest row px)`` of the field switcher -- the list's OWN measure of its rows (name,
+        icon, the style's padding), never a geometry. Row is 0 for an empty list."""
+        sw = self.switcher
+        ch = sw.fontMetrics().averageCharWidth()
+        row = sw.sizeHintForColumn(0) + 2 * sw.frameWidth() + ch if sw.count() else 0
+        return ch, row
+
+    def _pane_floors(self):
+        """``(left, right)`` -- the widths under which the mounted CONTENT stops working, read live (they
+        are font-dependent). The right pane's scroll host reports 66 whatever it holds, so its content's
+        own floor (a button's width, an instrument's label) plus the v-bar is the honest one."""
+        sp = self._central_split
+        left = sp.widget(0).minimumSizeHint().width()
+        if not self._switcher_col.isHidden():              # a switcher must stay READABLE (panes.switcher_floor)
+            ch, row = self._switcher_measure()
+            left = max(left, _panes.switcher_floor(row, ch))
+        inner = self._insp_scroll.widget()
+        vbar = self._insp_scroll.verticalScrollBar().sizeHint().width()
+        right = max(sp.widget(2).minimumSizeHint().width(), inner.minimumSizeHint().width() + vbar)
+        return left, right
+
+    def _fit_panes(self, sizes):
+        """Clamp a request to the window (panes.fit): the documents pane keeps its floor, and the outer
+        two share what is left in proportion to what each holds above its own floor. Before the first
+        layout there is no width to fit against, so the request passes through and Qt places it."""
+        sp = self._central_split
+        if not sp.isVisible() or sp.width() <= 0:
+            return list(sizes)
+        handles = sum(sp.handleWidth() for i in range(1, sp.count()) if sp.handle(i).isVisible())
+        avail = sp.width() - handles
+        budget = avail - sp.widget(1).minimumSizeHint().width()
+        left, right = _panes.fit(int(sizes[0]), int(sizes[2]), budget, self._pane_floors())
+        return [left, max(0, avail - left - right), right]
+
+    def _refit_panes(self):
+        """The window was resized: ask again for the current tab's request. Its inputs are the record,
+        the default and the budget -- none of them a size this call sets -- so it cannot ratchet, and a
+        window grown back after a squeeze gets the user's own sizes back in the same session."""
+        sp = getattr(self, "_central_split", None)
+        if sp is None or not sp.isVisible():
+            return
+        sp.setSizes(self._pane_request(self._pane_spec()))
+
+    def _on_central_drag(self, _pos, _index):
+        """A REAL drag of a central handle (splitterMoved fires for nothing else): the only way a
+        layout becomes a preference. Recorded under the current tab's key."""
+        self._pane_records[self._pane_key] = [int(x) for x in self._central_split.sizes()]
+
+    def _mount_tab_instruments(self, target):
+        """Dock ``target``'s instruments column into the right pane (None = the ordinary card). EVERY
+        unmount runs before the one mount: going straight from Cutscene to Behavior in a fixed order
+        once mounted Behavior's column and then put the card back under it."""
+        mounts = {}
+        for name, mount in (("behavior_doc", self._mount_behavior_instruments),
+                            ("cutscene_doc", self._mount_cutscene_instruments),
+                            ("trace_doc", self._mount_trace_instruments)):
+            doc = getattr(self, name, None)
+            if doc is not None:
+                mounts[doc] = mount
+        for doc, mount in mounts.items():
+            if doc is not target:
+                mount(False)
+        if target in mounts:
+            mounts[target](True)
+
+    def _build_field_switcher(self):
+        """The LEFT pane of a field-rendering tab: the open project's fields, one row each, and nothing
+        else. Picking a row selects that field's tree row -- the one lane every tab already follows
+        (`_behavior_target`) -- so the switcher adds no second idea of "the open field"."""
+        col = QWidget()
+        v = QVBoxLayout(col)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(4)
+        head = widgets.role_label("Fields", "subtle")
+        head.setContentsMargins(8, 6, 8, 0)
+        v.addWidget(head)
+        self.switcher = QListWidget()
+        self.switcher.setAccessibleName("Field switcher")
+        self.switcher.setAccessibleDescription("The open project's fields -- pick the one this tab shows")
+        self.switcher.setIconSize(QSize(16, 16))
+        self.switcher.setUniformItemSizes(True)
+        self.switcher.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.switcher.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # names elide
+        self.switcher.itemSelectionChanged.connect(self._on_switcher_pick)
+        v.addWidget(self.switcher, 1)
+        self._switcher_empty = widgets.caption("Open a field or a campaign, then pick a field here.")
+        self._switcher_empty.setWordWrap(True)
+        self._switcher_empty.setContentsMargins(8, 0, 8, 0)
+        v.addWidget(self._switcher_empty)
+        v.addStretch(0)
+        self._switcher_timer = QTimer(self)        # the tree populates row by row: refresh once after
+        self._switcher_timer.setSingleShot(True)
+        self._switcher_timer.setInterval(0)
+        self._switcher_timer.timeout.connect(self._refresh_switcher)
+        return col
+
+    def _queue_switcher(self):
+        """Refresh the switcher once the current burst settles -- only while it is SHOWN. The tree fills
+        row by row (every row is a model signal), and a hidden switcher is refreshed by _apply_panes when
+        its tab comes up, so a classic tab pays nothing for it."""
+        col = getattr(self, "_switcher_col", None)
+        if col is not None and not col.isHidden():
+            self._switcher_timer.start()
+
+    def _refresh_switcher(self):
+        """Refill the switcher from the tree's own field rows (same names, same icons, same unsaved dot)
+        and select the field the tab is showing. Cheap: one row per field."""
+        sw = getattr(self, "switcher", None)
+        if sw is None:
+            return
+        items = dict(getattr(self, "_member_items", {}) or {})
+        if self.manifest is not None and self.plan is None:
+            items = {}                                     # a journey overview has no field to show
+        unsaved = self._unsaved() if items else set()
+        cur = self._behavior_target() if items else None
+        sw.blockSignals(True)
+        try:
+            sw.clear()
+            for name, mi in items.items():
+                it = QListWidgetItem(self._type_icon_for(mi, unsaved=name in unsaved), name)
+                it.setData(Qt.ItemDataRole.UserRole, name)
+                it.setToolTip(f"Show {name} on this tab" + (" — unsaved changes" if name in unsaved else ""))
+                sw.addItem(it)
+                if name == cur:
+                    sw.setCurrentItem(it)
+        finally:
+            sw.blockSignals(False)
+        sw.setVisible(bool(items))
+        self._switcher_empty.setVisible(not items)
+
+    def _on_switcher_pick(self):
+        """A switcher row picked: select that field's tree row, which is what feeds the current tab (and
+        the Editor behind it) -- exactly a tree click on the member row."""
+        it = self.switcher.currentItem()
+        name = it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+        mi = getattr(self, "_member_items", {}).get(name)
+        if mi is not None and self._behavior_target() != name:
+            self.tree.setCurrentItem(mi)
+        self._refresh_switcher()                           # a refused switch (a bad Editor value) snaps back
 
     def _restore_layout(self):
         """Apply the persisted window geometry / toolbar state / splitter sizes + console collapse
@@ -9362,8 +9636,16 @@ class Workspace(QMainWindow):
                 # version 2 == the post-dock layout; a v1 blob (which named the old QDockWidget)
                 # is REFUSED by Qt rather than half-applied.
                 self.restoreState(QByteArray.fromBase64(lay["state"].encode("ascii")), _LAYOUT_VERSION)
+            # Each tab's own panes (direction C). The classic tabs' layout keeps its old key, so a layout
+            # saved before per-tab panes still means what it meant; the others ride `tab_splits`. They
+            # are RECORDS, kept raw and healed when applied (_apply_panes -> _repair_central_split): a
+            # tab's floors are only readable while its own content is mounted.
             if lay.get("central_split"):
-                self._central_split.setSizes(self._repair_central_split(lay["central_split"]))
+                self._pane_records[_panes.CLASSIC.key] = list(lay["central_split"])
+            for _key, _sizes in (lay.get("tab_splits") or {}).items():
+                if _key != _panes.CLASSIC.key:
+                    self._pane_records[_key] = list(_sizes)
+            self._apply_panes(self.tabs.currentWidget())
             # The Floorplan tab's chart/findings rail. The doc owns both the repair and the floors
             # (they are read from its own canvas chips and list font, so only it can know them); the
             # shell owns the one layout pref, so this is the call site that spends them.
@@ -9396,10 +9678,18 @@ class Workspace(QMainWindow):
             out = {
                 "geometry": bytes(self.saveGeometry().toBase64()).decode("ascii"),
                 "state": bytes(self.saveState(_LAYOUT_VERSION).toBase64()).decode("ascii"),
-                "central_split": [int(x) for x in self._central_split.sizes()],
                 "console_split": [int(x) for x in (sizes or [])],
                 "console_collapsed": collapsed,
             }
+            # The central panes, per tab: ONLY what a drag recorded (or a record restored and still a
+            # choice). The live sizes are never written -- they are whatever the last tab and the window
+            # left, which is how one narrow session once became permanent (round 7), and how the tab
+            # showing at close would otherwise hand its layout to every other tab.
+            recs = {k: [int(x) for x in v] for k, v in self._pane_records.items()}
+            if _panes.CLASSIC.key in recs:
+                out["central_split"] = recs.pop(_panes.CLASSIC.key)
+            if recs:
+                out["tab_splits"] = recs
             # `split_sizes()` is None until the author actually drags the rail, and the key is then
             # ABSENT rather than written -- a value the app computed is not a preference, so the next
             # launch re-derives it from the live font and window instead of inheriting our arithmetic.
@@ -9696,6 +9986,8 @@ class Workspace(QMainWindow):
             body = getattr(self, "_pane_bodies", {}).get(obj)
             if body is not None:                    # a central pane dragged shut (0 px) or open again
                 body.setVisible(obj.width() > 0)    # -- see _collapsible_pane
+            if obj is getattr(self, "_central_split", None):
+                self._pane_refit.start()            # the window moved: re-fit the tab's request
         sc = getattr(self, "_insp_scroll", None)
         if sc is not None and obj is sc.viewport() and ev.type() == QEvent.Type.Resize:
             self._fit_sketch()                      # cheap, and keyed on the pane's outer width

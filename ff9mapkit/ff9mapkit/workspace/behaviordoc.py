@@ -792,18 +792,31 @@ class LadderView(QWidget):
         lab.setProperty("mono", True)
         return lab
 
+    @staticmethod
+    def _glued(*parts):
+        """Two labels that wrap as ONE flow item ("AND" + its condition, "→" + the verb)."""
+        box = QWidget()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(7)
+        for p in parts:
+            lay.addWidget(p)
+        return box
+
     def _row(self, row, *, fallback):
         frame = widgets.card()
-        h = QHBoxLayout(frame)
+        # A FLOW, not an HBox (direction C): an HBox floored the row at the SUM of its parts, so in
+        # the default window the verb -- what the rule DOES -- sat off the right edge behind a
+        # sideways scroll. The row now wraps at the ladder's width; its floor is its widest chip.
+        h = widgets.FlowLayout(frame, hspacing=7, vspacing=4)
         h.setContentsMargins(10, 6, 10, 6)
-        h.setSpacing(7)
         prio = widgets.role_label(str(row["index"]), "caption")
         prio.setProperty("mono", True)
         prio.setMinimumWidth(prio.fontMetrics().horizontalAdvance("▶ 88"))   # ▶ must not reflow
         h.addWidget(prio)
         self._prios.append(prio)
-        # the action buttons sit LEFT, pinned beside the priority number: a long row h-scrolls,
-        # and a right-aligned control inside a scrolling row lives off-screen (snap-caught)
+        # the action buttons sit LEFT, pinned beside the priority number: they lead the first line
+        # however the row wraps (a right-aligned control in a long row once lived off-screen)
         if self.actions:
             bi = row["index"] - 1
             for glyph, tip, cb in (
@@ -819,22 +832,23 @@ class LadderView(QWidget):
                 btn.setAccessibleName(f"{tip} — branch {row['index']}")
                 btn.clicked.connect(cb)
                 h.addWidget(btn)
+        # A word that only makes sense beside its neighbour travels WITH it, so a wrap never strands
+        # an "AND" at a line's end or an arrow without its verb: each glued pair is one flow item.
         if row["conds"]:
             for ci, c in enumerate(row["conds"]):
                 if ci:
-                    h.addWidget(widgets.role_label("AND", "subtle"))
-                h.addWidget(self._chip(c))
+                    h.addWidget(self._glued(widgets.role_label("AND", "subtle"), self._chip(c)))
+                else:
+                    h.addWidget(self._chip(c))
         else:
             h.addWidget(self._chip("always"))
-        h.addWidget(widgets.role_label("→", "subtle"))
         verb = widgets.role_label(row["verb"], "cardtitle")
         verb.setProperty("mono", True)
-        h.addWidget(verb)
+        h.addWidget(self._glued(widgets.role_label("→", "subtle"), verb))
         if row["detail"]:
             det = widgets.role_label(row["detail"], "caption")
             det.setProperty("mono", True)
             h.addWidget(det)
-        h.addStretch(1)
         for d in row["decos"]:
             kind = "warn" if d.startswith(("raise ", "clear ")) else "info"
             h.addWidget(widgets.status_chip(d, kind))
@@ -1405,14 +1419,21 @@ class BehaviorDoc(QWidget):
         cl = QVBoxLayout(center)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(4)
-        bar = QWidget()
-        bh = QHBoxLayout(bar)
-        bh.setContentsMargins(10, 4, 10, 0)
+        # The unit bar is a SpillRow (the Cutscene scene bar's cure): one line when it fits, the four
+        # buttons under the unit's name when it does not. As one HBox its floor was the SUM -- 666 px
+        # at 125 %, measured -- and that, not the ladder, was what floored the whole Behavior tab.
+        lead = QWidget()
+        lh = QHBoxLayout(lead)
+        lh.setContentsMargins(0, 0, 0, 0)
+        lh.setSpacing(10)
+        tail = QWidget()
+        bh = QHBoxLayout(tail)
+        bh.setContentsMargins(0, 0, 0, 0)
         bh.setSpacing(10)
         self.unit_title = widgets.role_label("—", "cardtitle")
-        bh.addWidget(self.unit_title)
+        lh.addWidget(self.unit_title)
         self.unit_stats = widgets.ElideLabel("", min_ch=12)   # yields width, but never to
-        bh.addWidget(self.unit_stats, 1)                      # NOTHING (12ch ≈ "4 hp · 6 br…")
+        lh.addWidget(self.unit_stats, 1)                      # NOTHING (12ch ≈ "4 hp · 6 br…")
         self.add_branch_btn = QPushButton("＋ Branch")
         self.add_branch_btn.setProperty("role", "quiet")
         self.add_branch_btn.setToolTip("Insert a new branch just above the fallback row "
@@ -1444,7 +1465,8 @@ class BehaviorDoc(QWidget):
             "pooled units stay dormant, battle only logs. The strip lists every caveat.")
         self.sim_btn.toggled.connect(self._toggle_sim)
         bh.addWidget(self.sim_btn)
-        cl.addWidget(bar)
+        self.unit_bar = widgets.SpillRow(lead, tail, margins=(10, 4, 10, 0))
+        cl.addWidget(self.unit_bar)
         # rung E1: the tick-stepper strip (hidden until ▶ Simulate) — controls, the scrub
         # slider, and the honesty caption ON ITS FACE (offline ≠ in-game proof)
         self.sim_bar = QWidget()
