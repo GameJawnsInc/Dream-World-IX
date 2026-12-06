@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — The Memoria launcher shows which Dream World IX engine is installed
+- With the Dream World IX engine installed, the Memoria launcher shows a **DREAM WORLD IX** badge beside
+  **MEMORIA ENGINE**, naming the engine's version. Its tooltip gives the engine patch it was built through and the
+  Memoria release it is built on. It also warns that updating Memoria from the launcher replaces the Dream World IX
+  engine with stock Memoria.
+- The badge reads the engine file itself, so it goes away when a Memoria update or a restore puts stock Memoria back.
+  The launcher's own Memoria version now names that release instead of the engine's build date.
+- `ff9mapkit setup --install-engine` installs the launcher too when the engine bundle carries it, backing up the old
+  one. If the launcher is open it is left alone, and the engine is still installed.
+- `tools/build_memoria.py --dwix-version VER` sets the version the badge shows; local builds say `dev`.
+
 ### Added — Change with the story: which script sets the flag
 - A story change that waits on a flag nothing sets never happens in play. Every check in the **Change with the
   story** card now says which script sets the flag ("Set by field 4011 (ROOM2)."), or warns: "Nothing the game

@@ -1,0 +1,367 @@
+diff --git a/Assembly-CSharp/Assembly-CSharp.csproj b/Assembly-CSharp/Assembly-CSharp.csproj
+index 15d84ea..e319fcd 100644
+--- a/Assembly-CSharp/Assembly-CSharp.csproj
++++ b/Assembly-CSharp/Assembly-CSharp.csproj
+@@ -1520,4 +1520,18 @@
+     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+   </ItemGroup>
+   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
++  <!-- [ff9mapkit s173] The Dream World IX engine marker. tools/build_memoria.py passes DwixEngineStamp
++       ("DWIX <version> (<top patch>) on Memoria <base>"); it becomes the DLL's ProductVersion, which the launcher reads
++       to show which DWIX engine patch is installed. A build without the property carries no stamp, as stock does. -->
++  <Target Name="DwixEngineStamp" BeforeTargets="BeforeCompile" Condition="'$(DwixEngineStamp)' != ''">
++    <ItemGroup>
++      <DwixEngineStampAttribute Include="System.Reflection.AssemblyInformationalVersionAttribute">
++        <_Parameter1>$(DwixEngineStamp)</_Parameter1>
++      </DwixEngineStampAttribute>
++    </ItemGroup>
++    <WriteCodeFragment AssemblyAttributes="@(DwixEngineStampAttribute)" Language="C#" OutputFile="$(IntermediateOutputPath)DwixEngineStamp.g.cs">
++      <Output TaskParameter="OutputFile" ItemName="Compile" />
++      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
++    </WriteCodeFragment>
++  </Target>
+ </Project>
+\ No newline at end of file
+diff --git a/Memoria.Launcher/Memoria.Launcher.csproj b/Memoria.Launcher/Memoria.Launcher.csproj
+index 2236986..8faac4d 100644
+--- a/Memoria.Launcher/Memoria.Launcher.csproj
++++ b/Memoria.Launcher/Memoria.Launcher.csproj
+@@ -88,6 +88,7 @@
+     <Compile Include="Controller\VisualTree.cs" />
+     <Compile Include="Controller\XInputControllerInputSource.cs" />
+     <Compile Include="Launcher\ALChColor.cs" />
++    <Compile Include="Launcher\DwixEngineMarker.cs" />
+     <Compile Include="Launcher\Window_ModDescription.xaml.cs">
+       <DependentUpon>Window_ModDescription.xaml</DependentUpon>
+     </Compile>
+diff --git a/Memoria.Launcher/MainWindow.xaml b/Memoria.Launcher/MainWindow.xaml
+index a2d5e8f..f98a9b0 100644
+--- a/Memoria.Launcher/MainWindow.xaml
++++ b/Memoria.Launcher/MainWindow.xaml
+@@ -1114,18 +1114,34 @@
+             <updates:UiLauncherUpdatePanel x:Name="UpdateBuildPanel" Width="260" Height="52" Margin="0,6,0,0" />
+         </StackPanel>
+ 
+-        <Button x:Name="Nameandversion"
+-            Content="{DynamicResource Settings.MemoriaEngine}"
+-            Foreground="#6fff"
+-            FontSize="15"
+-            FontWeight="Normal"
+-            FontFamily="{DynamicResource CenturyGothic}"
+-            Style="{StaticResource ButtonStyleLabel}"
+-            Margin="22,0,0,2"
+-            HorizontalAlignment="Left"
+-            VerticalAlignment="Bottom"
+-            Cursor="Hand"
+-            Click="ShowReleaseNotes"/>
++        <StackPanel Orientation="Horizontal" Margin="22,0,0,2" HorizontalAlignment="Left" VerticalAlignment="Bottom">
++            <Button x:Name="Nameandversion"
++                Content="{DynamicResource Settings.MemoriaEngine}"
++                Foreground="#6fff"
++                FontSize="15"
++                FontWeight="Normal"
++                FontFamily="{DynamicResource CenturyGothic}"
++                Style="{StaticResource ButtonStyleLabel}"
++                VerticalAlignment="Center"
++                Cursor="Hand"
++                Click="ShowReleaseNotes"/>
++            <!-- [ff9mapkit s173] Dream World IX engine marker: shown only when the engine DLL carries a DWIX stamp. -->
++            <Border x:Name="DwixEngineBadge"
++                Visibility="Collapsed"
++                Margin="12,0,0,0"
++                Padding="7,1,7,2"
++                CornerRadius="3"
++                VerticalAlignment="Center"
++                Background="#A0402A5C"
++                BorderBrush="#C0B89AE0"
++                BorderThickness="1"
++                ToolTipService.ShowDuration="30000">
++                <TextBlock x:Name="DwixEngineBadgeText"
++                    Foreground="#F0FFFFFF"
++                    FontSize="12"
++                    FontFamily="{DynamicResource CenturyGothic}"/>
++            </Border>
++        </StackPanel>
+ 
+         <Border x:Name="ControllerTooltipHint"
+                 Panel.ZIndex="50"
+diff --git a/Memoria.Launcher/MainWindow.cs b/Memoria.Launcher/MainWindow.cs
+index 8a9cc3f..e0b10fe 100644
+--- a/Memoria.Launcher/MainWindow.cs
++++ b/Memoria.Launcher/MainWindow.cs
+@@ -33,6 +33,8 @@ namespace Memoria.Launcher
+ 
+         //public ModManagerWindow ModdingWindow;
+         public static DateTime MemoriaAssemblyCompileDate;
++        /// <summary>[ff9mapkit s173] The Dream World IX engine patch the install runs, or null for stock Memoria.</summary>
++        internal static DwixEngineMarker DwixEngine;
+ 
+         public MainWindow()
+         {
+@@ -60,6 +62,11 @@ namespace Memoria.Launcher
+ 
+             _log.Info("Memoria Launcher started (v{Version})", MainWindow.MemoriaAssemblyCompileDate.ToString("yyyy.MM.dd"));
+ 
++            // [ff9mapkit s173] The Dream World IX engine marker, read from the engine DLL's own version resource.
++            DwixEngine = DwixEngineMarker.Read(launcherDirectory + ASSEMBLY_CSHARP_PATH);
++            if (DwixEngine != null)
++                _log.Info("Dream World IX engine patch: {Version} ({TopPatch}) on Memoria {Base}", DwixEngine.Version, DwixEngine.TopPatch ?? "top patch unstated", DwixEngine.BaseVersion ?? "(unstated)");
++
+             InitializeComponent();
+ 
+             _gamepadNavigation = GamepadNavigationService.Attach(this);
+@@ -88,8 +95,12 @@ namespace Memoria.Launcher
+             }
+             catch { }
+             HotfixForMoguriMod();
+-            Lang.Res["Settings.LauncherWindowTitle"] += " | v" + MemoriaAssemblyCompileDate.ToString("yyyy.MM.dd");
+-            Lang.Res["Settings.MemoriaEngine"] += " v" + MemoriaAssemblyCompileDate.ToString("yyyy.MM.dd");
++            // [ff9mapkit s173] A Dream World IX build is compiled after the Memoria release it is cut against, so its
++            // compile date names no Memoria version: show the release the stamp names instead, and the DWIX badge.
++            String shownMemoriaVersion = DwixEngine?.BaseVersion ?? MemoriaAssemblyCompileDate.ToString("yyyy.MM.dd");
++            Lang.Res["Settings.LauncherWindowTitle"] += " | v" + shownMemoriaVersion + (DwixEngine != null ? " + " + DwixEngine.TitleText : "");
++            Lang.Res["Settings.MemoriaEngine"] += " v" + shownMemoriaVersion;
++            ShowDwixEngineBadge();
+ 
+             UiGrid.MakeTooltip(NewPresetButton, "Launcher.CreatePreset_Tooltip", "", "hand");
+             UiGrid.MakeTooltip(ModelViewerButton, "Launcher.ModelViewerButton_Tooltip", "", "hand");
+@@ -573,6 +584,24 @@ namespace Memoria.Launcher
+             e.Handled = true;
+         }
+ 
++        // [ff9mapkit s173] Show the Dream World IX badge beside "MEMORIA ENGINE" when the engine carries a DWIX stamp.
++        private void ShowDwixEngineBadge()
++        {
++            if (DwixEngine == null)
++                return;
++            String launcherDirectory = Directory.GetCurrentDirectory();
++            String otherArchNote = DwixEngineMarker.DescribeOtherArch(DwixEngine, launcherDirectory + ASSEMBLY_CSHARP_PATH_X86);
++            DwixEngineBadgeText.Text = DwixEngine.BadgeText;
++            DwixEngineBadge.ToolTip = new TextBlock
++            {
++                Text = DwixEngine.DescribeForTooltip(MemoriaAssemblyCompileDate, otherArchNote),
++                TextWrapping = TextWrapping.Wrap,
++                MaxWidth = 440
++            };
++            DwixEngineBadge.Visibility = Visibility.Visible;
++        }
++
+         private const String ASSEMBLY_CSHARP_PATH = "/x64/FF9_Data/Managed/Assembly-CSharp.dll";
++        private const String ASSEMBLY_CSHARP_PATH_X86 = "/x86/FF9_Data/Managed/Assembly-CSharp.dll"; // [ff9mapkit s173]
+     }
+ }
+diff --git a/Memoria.Launcher/Launcher/DwixEngineMarker.cs b/Memoria.Launcher/Launcher/DwixEngineMarker.cs
+new file mode 100644
+index e69de29..8d2e488 100644
+--- /dev/null
++++ b/Memoria.Launcher/Launcher/DwixEngineMarker.cs
+@@ -0,0 +1,118 @@
++// [ff9mapkit s173] The Dream World IX engine marker: which DWIX engine patch, if any, this install runs.
++//
++// The marker lives in the engine DLL itself, not in a file beside it. Dream World IX's build (tools/build_memoria.py)
++// stamps Assembly-CSharp.dll's ProductVersion as "DWIX <version> (<top patch>) on Memoria <base>". A stock Memoria
++// build carries no such stamp, so a Memoria update, a re-run of the patcher or a restore to stock takes the marker
++// away together with the patch, and the launcher never claims a patch that is no longer there.
++// The version resource is read without loading the assembly, and no file lock outlives the read.
++using System;
++using System.Diagnostics;
++using System.IO;
++using System.Text;
++using System.Text.RegularExpressions;
++
++namespace Memoria.Launcher
++{
++    internal sealed class DwixEngineMarker
++    {
++        public const String DevVersion = "dev";
++        private const String StampPrefix = "DWIX ";
++        private static readonly Regex StampPattern = new Regex(
++            @"^DWIX (?<version>[0-9A-Za-z][0-9A-Za-z.+\-]*)(?: \((?<top>s\d+)\))?(?: on Memoria (?<base>\d{4}\.\d{2}\.\d{2}))?$",
++            RegexOptions.CultureInvariant);
++
++        /// <summary>"1.0.0b23" for a release bundle, "dev" for a local build.</summary>
++        public String Version { get; private set; }
++        /// <summary>The newest patch in the stack it was built from, e.g. "s173"; null when the stamp omits it.</summary>
++        public String TopPatch { get; private set; }
++        /// <summary>The Memoria release the patch stack is cut against, e.g. "2026.11.09"; null when the stamp omits it.</summary>
++        public String BaseVersion { get; private set; }
++
++        public Boolean IsDevBuild => String.Equals(Version, DevVersion, StringComparison.OrdinalIgnoreCase);
++
++        /// <summary>The marker carried by a ProductVersion string, or null when it is not a Dream World IX stamp.</summary>
++        public static DwixEngineMarker Parse(String productVersion)
++        {
++            if (String.IsNullOrEmpty(productVersion) || !productVersion.StartsWith(StampPrefix, StringComparison.Ordinal))
++                return null;
++            Match match = StampPattern.Match(productVersion.Trim());
++            if (!match.Success)
++                return null;
++            return new DwixEngineMarker
++            {
++                Version = match.Groups["version"].Value,
++                TopPatch = match.Groups["top"].Success ? match.Groups["top"].Value : null,
++                BaseVersion = match.Groups["base"].Success ? match.Groups["base"].Value : null
++            };
++        }
++
++        /// <summary>The marker of the engine DLL at <paramref name="assemblyPath"/>, or null (no file, no stamp, unreadable).</summary>
++        public static DwixEngineMarker Read(String assemblyPath)
++        {
++            try
++            {
++                if (!File.Exists(assemblyPath))
++                    return null;
++                return Parse(FileVersionInfo.GetVersionInfo(assemblyPath).ProductVersion);
++            }
++            catch (Exception)
++            {
++                return null;
++            }
++        }
++
++        /// <summary>The text of the badge beside "MEMORIA ENGINE".</summary>
++        public String BadgeText
++        {
++            get
++            {
++                if (!IsDevBuild)
++                    return "DREAM WORLD IX " + Version;
++                return TopPatch != null ? "DREAM WORLD IX dev build (" + TopPatch + ")" : "DREAM WORLD IX dev build";
++            }
++        }
++
++        /// <summary>The words added to the window title.</summary>
++        public String TitleText
++        {
++            get
++            {
++                if (!IsDevBuild)
++                    return "Dream World IX " + Version;
++                return TopPatch != null ? "Dream World IX dev (" + TopPatch + ")" : "Dream World IX dev";
++            }
++        }
++
++        /// <summary>The badge's tooltip. <paramref name="otherArchNote"/> is a line about the x86 engine, or null.</summary>
++        public String DescribeForTooltip(DateTime compileDate, String otherArchNote)
++        {
++            StringBuilder sb = new StringBuilder();
++            sb.Append("The Dream World IX engine patch is installed over Memoria.\n\n");
++            sb.Append("Dream World IX: ").Append(IsDevBuild ? "local dev build" : Version);
++            if (TopPatch != null)
++                sb.Append(" (engine patches through ").Append(TopPatch).Append(')');
++            sb.Append('\n');
++            if (BaseVersion != null)
++                sb.Append("Memoria base: v").Append(BaseVersion).Append('\n');
++            sb.Append("Engine built: ").Append(compileDate.ToString("yyyy.MM.dd")).Append('\n');
++            if (otherArchNote != null)
++                sb.Append('\n').Append(otherArchNote).Append('\n');
++            sb.Append("\nUpdating Memoria from this launcher installs stock Memoria and removes the Dream World IX patch.");
++            sb.Append(" Forked fields need it: install the Dream World IX engine bundle again afterwards.");
++            return sb.ToString();
++        }
++
++        /// <summary>A line for the tooltip when the x86 engine does not match the x64 one; null when they match or x86 is absent.</summary>
++        public static String DescribeOtherArch(DwixEngineMarker x64, String x86AssemblyPath)
++        {
++            if (!File.Exists(x86AssemblyPath))
++                return null;
++            DwixEngineMarker x86 = Read(x86AssemblyPath);
++            if (x86 == null)
++                return "Warning: the x86 engine is stock Memoria, without the Dream World IX patch.";
++            if (x64 == null || x86.Version != x64.Version || x86.TopPatch != x64.TopPatch || x86.BaseVersion != x64.BaseVersion)
++                return "Warning: the x86 engine carries a different Dream World IX build (" + x86.BadgeText + ").";
++            return null;
++        }
++    }
++}
+diff --git a/Memoria.Launcher.Tests/Launcher/DwixEngineMarkerTests.cs b/Memoria.Launcher.Tests/Launcher/DwixEngineMarkerTests.cs
+new file mode 100644
+index e69de29..2e7baac 100644
+--- /dev/null
++++ b/Memoria.Launcher.Tests/Launcher/DwixEngineMarkerTests.cs
+@@ -0,0 +1,85 @@
++// [ff9mapkit s173] The Dream World IX engine marker the launcher shows beside "MEMORIA ENGINE".
++using Memoria.Launcher.Tests.Infrastructure;
++using Xunit;
++
++namespace Memoria.Launcher.Tests.Launcher;
++
++public sealed class DwixEngineMarkerTests
++{
++    [Fact]
++    public void Parse_ReadsAReleaseStamp()
++    {
++        DwixEngineMarker marker = DwixEngineMarker.Parse("DWIX 1.0.0b23 (s173) on Memoria 2026.11.09")!;
++
++        Assert.Equal("1.0.0b23", marker.Version);
++        Assert.Equal("s173", marker.TopPatch);
++        Assert.Equal("2026.11.09", marker.BaseVersion);
++        Assert.False(marker.IsDevBuild);
++        Assert.Equal("DREAM WORLD IX 1.0.0b23", marker.BadgeText);
++        Assert.Equal("Dream World IX 1.0.0b23", marker.TitleText);
++    }
++
++    [Fact]
++    public void Parse_ReadsADevStampAndItsOptionalParts()
++    {
++        DwixEngineMarker dev = DwixEngineMarker.Parse("DWIX dev (s172) on Memoria 2026.11.09")!;
++        Assert.True(dev.IsDevBuild);
++        Assert.Equal("DREAM WORLD IX dev build (s172)", dev.BadgeText);
++        Assert.Equal("Dream World IX dev (s172)", dev.TitleText);
++
++        DwixEngineMarker bare = DwixEngineMarker.Parse("DWIX dev")!;
++        Assert.Null(bare.TopPatch);
++        Assert.Null(bare.BaseVersion);
++        Assert.Equal("DREAM WORLD IX dev build", bare.BadgeText);
++    }
++
++    [Theory]
++    [InlineData(null)]
++    [InlineData("")]
++    [InlineData("1.1.9833.34135")]                          // a stock Memoria build: ProductVersion is the file version
++    [InlineData("dwix dev")]                                // the prefix is case-sensitive
++    [InlineData("DWIX ")]
++    [InlineData("DWIX 1.0;b23")]                            // not a version token
++    [InlineData("DWIX dev (s172) on Memoria 2026-11-09")]   // the base is the launcher's dotted form
++    public void Parse_RejectsAnythingThatIsNotAStamp(String? productVersion)
++    {
++        Assert.Null(DwixEngineMarker.Parse(productVersion!));
++    }
++
++    [Fact]
++    public void Read_ReturnsNullForAMissingOrUnstampedFile()
++    {
++        using TemporaryDirectory directory = new TemporaryDirectory();
++        String path = Path.Combine(directory.FullPath, "Assembly-CSharp.dll");
++
++        Assert.Null(DwixEngineMarker.Read(path));
++        File.WriteAllText(path, "not a PE file");
++        Assert.Null(DwixEngineMarker.Read(path));
++    }
++
++    [Fact]
++    public void Tooltip_NamesTheBuildAndWarnsThatAMemoriaUpdateRemovesIt()
++    {
++        DwixEngineMarker marker = DwixEngineMarker.Parse("DWIX 1.0.0b23 (s173) on Memoria 2026.11.09")!;
++
++        String tooltip = marker.DescribeForTooltip(new DateTime(2026, 12, 5), null);
++
++        Assert.Contains("Dream World IX: 1.0.0b23 (engine patches through s173)", tooltip);
++        Assert.Contains("Memoria base: v2026.11.09", tooltip);
++        Assert.Contains("Engine built: 2026.12.05", tooltip);
++        Assert.Contains("Updating Memoria from this launcher installs stock Memoria", tooltip);
++        Assert.DoesNotContain("x86", tooltip);
++    }
++
++    [Fact]
++    public void DescribeOtherArch_FlagsAStockOrMissingX86OnlyWhenItDiffers()
++    {
++        using TemporaryDirectory directory = new TemporaryDirectory();
++        String x86 = Path.Combine(directory.FullPath, "Assembly-CSharp.dll");
++        DwixEngineMarker x64 = DwixEngineMarker.Parse("DWIX dev (s172) on Memoria 2026.11.09")!;
++
++        Assert.Null(DwixEngineMarker.DescribeOtherArch(x64, x86));          // no x86 engine at all: nothing to say
++        File.WriteAllText(x86, "not a PE file");                              // an x86 engine without a stamp
++        Assert.Contains("x86 engine is stock Memoria", DwixEngineMarker.DescribeOtherArch(x64, x86));
++    }
++}

@@ -145,6 +145,12 @@ get it:
    VS MSBuild; this matches whatever Memoria version you build against. The build replaces your
    install's `Assembly-CSharp.dll`.
 
+**Checking which engine you run.** A Dream World IX engine built since `s173` names itself in its file version.
+Memoria's launcher, built from the same patch series, shows it as a **DREAM WORLD IX** badge beside **MEMORIA
+ENGINE**, with the engine version, the last engine patch it holds and the Memoria release it is built on. The
+engine bundle carries that launcher from the first release that ships `s173`. Updating Memoria from the launcher puts stock Memoria
+back and the badge goes with it: install the engine bundle again afterwards.
+
 The fidelity wraps (`s23`–`s33` and the later fork-fidelity gates) are small and
 `EffectiveFieldId`-gated, so stock-game behavior is untouched. They are maintained locally in
 `memoria-patches/` and ship as the dwix engine bundle, which is why a forked field needs that bundle

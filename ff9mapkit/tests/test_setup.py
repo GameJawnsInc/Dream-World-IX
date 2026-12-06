@@ -184,6 +184,55 @@ def test_bundle_with_one_arch_plugin_raises(tmp_path):
     assert (memoria.managed_dirs(game)[0] / "Assembly-CSharp.dll").read_bytes() == b"OLD"  # refused before any write
 
 
+def test_bundle_launcher_is_installed_last_and_backed_up(tmp_path):
+    # [s173] a bundle may carry our build of the Memoria launcher (it shows the DWIX badge): it replaces
+    # <game>/FF9_Launcher.exe, and the original goes to the backup set beside the DLLs.
+    game = _make_game(tmp_path, dll_bytes=b"OLD")
+    (game / memoria.LAUNCHER_EXE).write_bytes(b"STOCK-LAUNCHER")
+    zp = _make_bundle(tmp_path)
+    with zipfile.ZipFile(zp, "a") as z:
+        z.writestr(f"bundle/{memoria.LAUNCHER_EXE}", b"DWIX-LAUNCHER")
+    rep = memoria.install_engine_bundle(game, zp, stamp="20261205-120000")
+
+    assert rep["launcher"] == "installed"
+    assert (game / memoria.LAUNCHER_EXE).read_bytes() == b"DWIX-LAUNCHER"
+    backup = game / "dwix-engine-backups" / "20261205-120000" / memoria.LAUNCHER_EXE
+    assert backup.read_bytes() == b"STOCK-LAUNCHER"
+    assert rep["installed"][-1] == str(game / memoria.LAUNCHER_EXE)          # LAST, after every DLL
+
+
+def test_bundle_without_a_launcher_leaves_the_launcher_alone(tmp_path):
+    game = _make_game(tmp_path, dll_bytes=b"OLD")
+    (game / memoria.LAUNCHER_EXE).write_bytes(b"STOCK-LAUNCHER")
+    rep = memoria.install_engine_bundle(game, _make_bundle(tmp_path), stamp="20261205-130000")
+    assert rep["launcher"] is None and len(rep["installed"]) == 6
+    assert (game / memoria.LAUNCHER_EXE).read_bytes() == b"STOCK-LAUNCHER"
+
+
+def test_an_open_launcher_does_not_fail_the_engine_install(tmp_path, monkeypatch):
+    # Windows will not replace a running exe. The engine is what forked fields need, so the DLLs still land and
+    # the report says the launcher was not replaced; the launcher keeps its original bytes.
+    game = _make_game(tmp_path, dll_bytes=b"OLD")
+    (game / memoria.LAUNCHER_EXE).write_bytes(b"STOCK-LAUNCHER")
+    zp = _make_bundle(tmp_path, dll_bytes=b"NEW-ENGINE")
+    with zipfile.ZipFile(zp, "a") as z:
+        z.writestr(f"bundle/{memoria.LAUNCHER_EXE}", b"DWIX-LAUNCHER")
+    real_replace = fsutil.os.replace
+
+    def _locked(src, dst):
+        if Path(dst).name == memoria.LAUNCHER_EXE:
+            raise PermissionError("simulated: the launcher is running")
+        return real_replace(src, dst)
+    monkeypatch.setattr(fsutil.os, "replace", _locked)
+
+    rep = memoria.install_engine_bundle(game, zp, stamp="20261205-140000")
+    assert rep["launcher"].startswith("not replaced (PermissionError")
+    assert (game / memoria.LAUNCHER_EXE).read_bytes() == b"STOCK-LAUNCHER"
+    assert not (game / (memoria.LAUNCHER_EXE + ".tmp")).exists()
+    for mgd in memoria.managed_dirs(game):
+        assert (mgd / "Assembly-CSharp.dll").read_bytes() == b"NEW-ENGINE"
+
+
 def test_install_engine_refuses_without_memoria(tmp_path):
     game = _make_game(tmp_path, memoria_installed=False)
     with pytest.raises(RuntimeError):
