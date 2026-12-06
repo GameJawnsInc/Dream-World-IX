@@ -535,3 +535,37 @@ def test_the_dialog_does_not_offer_a_shaped_island_and_says_why(app):
     assert it.text().endswith("(not part of a prefab yet)") and it.toolTip() == S.SHAPED_TIP
     assert "save another island" in S.SHAPED_TIP
     assert dlg.picked() == [] and not save.isEnabled() and dlg.why_lbl.text() == S.SHAPED_WHY
+
+
+def test_the_world_tab_tells_a_draft_whose_only_island_is_shaped_why_not_nothing(app, monkeypatch, tmp_path):
+    """Review round 2: mint an island, shape its coast -- the coast card's Accept rewrites the island step in place, so
+    the draft is ONE shaped island. The menu entry said 'Nothing to save ... the draft needs an island' to a user who
+    has one; it says the shaped-coast words, and the dialog is not opened."""
+    from ff9mapkit.workspace import worldprefabsave as S
+    from .test_worldmountain import _doc
+    from ff9mapkit.world import draft as D
+    doc, game = _doc(app, monkeypatch, tmp_path)
+    doc.set_view_mode("3d", sync=True)
+    d = D.ensure_draft(doc._census.root, game=game, root=tmp_path / "drafts") if doc._census.root.is_dir() else None
+    if d is None:
+        _mod(game, "FF9CustomMap-world", ((0, 0),))
+        d = D.ensure_draft(doc._census.root, game=game, root=tmp_path / "drafts")
+    r = {k: v for k, v in SHAPED.items() if k != "step"}
+    D.begin_step(d, [(0, 0)])
+    D.commit_step(d, r, r["table"])
+    doc._recipe.refresh()
+    asked = []
+    doc._prefab_save_ask = lambda parent, steps, taken: asked.append(len(steps))
+    assert doc.open_save_prefab() is None and asked == []
+    assert doc._recipe.status_lbl.text() == S.SHAPED_WHY
+    assert S.nothing_to_save(_steps([SHAPED])) == S.SHAPED_WHY            # the words, and the plain cases as before
+    assert S.nothing_to_save([]) == S.NOTHING and S.nothing_to_save(_steps([{"table": "sink"}])) == S.NOTHING
+    assert S.nothing_to_save(_steps([SHAPED, {"table": "hill", "center": [670.0, -600.0]}])) == ""   # (opens; says why)
+
+
+def test_with_nothing_ticked_the_name_is_left_empty_not_a_ground_it_does_not_have(app):
+    from ff9mapkit.workspace import worldprefabsave as S
+    only = _steps([SHAPED, {"table": "hill", "center": [670.0, -600.0]}])
+    assert S.suggest_name(only, [], set()) == ""
+    assert S.SavePrefabDialog(only, taken=set()).name_edit.text() == ""
+    assert S.suggest_name(_steps([ISLE, PEAK]), [0, 1], set()) == "desert-isle"     # a ticked base names it as before

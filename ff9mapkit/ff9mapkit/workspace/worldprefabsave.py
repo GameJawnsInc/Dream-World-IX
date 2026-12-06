@@ -30,10 +30,22 @@ SAVE_TIME = "about a minute or two"
 #: fitted to it holds it (measured with gui_snap at 150%: two lines overpainted the list's last row).
 SHAPED_TIP = SHAPED_COAST[0].upper() + SHAPED_COAST[1:] + "."
 SHAPED_WHY = SHAPED_TIP.split(", or ")[0] + "."
+#: The menu entry's note when the draft holds nothing the dialog offers (and no shaped island: that says SHAPED_WHY).
+NOTHING = ("Nothing to save as a prefab yet: the draft needs an island or a carried coast (Add an island, Carry a "
+           "coast), and the forest, mountain or hill on it.")
 
 
 def offered(row) -> bool:
     return (row or {}).get("table") in BASES + RELIEF and not shaped(row)
+
+
+def nothing_to_save(steps) -> str:
+    """'' when the draft holds a step the dialog offers, else why the Save-as-prefab entry does not open it, in words
+    the user can act on: a draft whose island the coast card shaped has an island, so it hears :data:`SHAPED_WHY`,
+    not :data:`NOTHING`."""
+    if any(offered(s["row"]) for s in steps):
+        return ""
+    return SHAPED_WHY if any(shaped(s["row"]) for s in steps) else NOTHING
 
 
 def default_selection(steps) -> list:
@@ -81,8 +93,11 @@ def why_not(steps, picked) -> str:
 
 
 def suggest_name(steps, picked, taken) -> str:
-    """A free default name from the base's ground: ``desert-isle``, ``desert-isle-2`` ..."""
-    base = steps[sorted(picked)[0]]["row"] if picked else {}
+    """A free default name from the base's ground: ``desert-isle``, ``desert-isle-2`` ... ('' when nothing is ticked:
+    there is no ground to name it by, and the dialog's warning says what to tick)."""
+    if not picked:
+        return ""
+    base = steps[sorted(picked)[0]]["row"]
     stem = (str(base.get("ground") or "grass") + ("-isle" if base.get("table") == "island" else "-coast")).lower()
     stem = re.sub(r"[^a-z0-9-]", "-", stem)
     name, n = stem, 2
