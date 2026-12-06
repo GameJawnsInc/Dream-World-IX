@@ -5920,6 +5920,12 @@ def _cmd_world_morphs(args: argparse.Namespace) -> int:
     verbs = tuple(v.strip() for v in args.verbs.split(",")) if args.verbs else None
     mod = args.mod_folder or "<MOD>"
     try:
+        # the windows, their limits and their deploy lines are one disc's (tests/test_world_morphs_disc.py): the
+        # lines run world-transplant --in-place, which takes the game's own two maps only
+        if args.disc not in (1, 4):
+            raise ConfigError(
+                f"world-morphs scans a coast of the game's own map, which has two maps: disc 1's (discs 2 and 3 "
+                f"use it too) and disc 4's. Pass --disc 1 or --disc 4, not --disc {args.disc}.")
         if args.block:
             bx, by = (int(v) for v in args.block.split(","))
             cells = [(bx, by)]
@@ -5936,7 +5942,7 @@ def _cmd_world_morphs(args: argparse.Namespace) -> int:
                 print(f"({bx},{by}): scan error -- {e}", file=sys.stderr)
                 continue
             if windows:
-                print(CS.format_catalog(windows, mod_folder=mod))
+                print(CS.format_catalog(windows, mod_folder=mod, disc=args.disc))
                 total += len(windows)
             elif args.block:
                 print(f"({bx},{by}): no beach or cliff windows found")
@@ -11817,7 +11823,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "beach-slide,cliff-bump,cliff-headland,cliff-bay")
     wms.add_argument("--mod-folder", default=argparse.SUPPRESS,
                      help="printed into the ready-to-run deploy lines (display only; default FF9CustomMap)")
-    wms.add_argument("--disc", type=int, default=1, help="world disc (default 1)")
+    wms.add_argument("--disc", type=int, default=1,
+                     help="world disc, 1 or 4 (default 1): the windows are found, probed and deployed on it")
     wms.set_defaults(func=_cmd_world_morphs)
 
     wis = sub.add_parser("world-island",
