@@ -231,12 +231,13 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | A screen direction measured where a row stands | Perspective leans every direction on the floor toward the vanishing point: at the SIDE of a plain, unturned room "straight up on screen" is 13 degrees off north (measured). A compass turned by the frame at the row's own spot handed out 9 for a click on "down" where the author meant 0, and a different number for every row | One frame per FIELD, measured under the picture's vertical centre line, where the lean is exactly zero (`screenframe.field_frame` walks there with `axis_spot`): it equals the heading in the camera's own matrix to a hundredth of a degree. And the test room must sit OFF the camera's axis, or a frame measured at its middle passes too |
 | A sentence that is shown whenever its condition is "not exactly" | "Up on screen is north on this map" tells nobody anything, and a threshold in degrees (12) printed it for a camera turned 13 | Decide by the WORD that would be printed: say it only when the word is not the default (`ScreenFrame.turned` is `up_word() != "north"`) |
 | A patch script that assumes a file's line endings | The working copy is mixed (autocrlf): `forms.py`, `forms_qt.py`, `gui_snap.py` are CRLF, `shell.py`, `widgets.py` LF. `grep -q $'\r'` in Git Bash reports LF for both | Read the BYTES in Python (`b"\r\n" in raw`), patch in LF, write back what was there. And never put a backslash in a Bash heredoc: `\\n` arrives as a real newline (it wrote a string literal across four lines of a test) |
+| A default that is the same in every file | "Add flag" counted from the field's own `[[flag]]` list, so every field's first flag was save bit 8712: one bit for every room's first chest, and in a campaign the first member's automatic cutscene flag | Pick from what is actually free: `shell._free_flag` goes to `campaign.pick_member_flag` (the top of the member's OWN flag block) or `flags.pick_free_flag`. A new chest gets its flag the same way. A number STORED in the row can be automatic; one recounted at build time cannot (it moves when a row is added) |
 
 ## Test suites
 
 `py -m pytest -n 6` from `ff9mapkit/`. GUI-relevant: `tests/test_workspace_*.py`
 (`smoke` `style` `a11y` `widgets` `prefs` `drift` `logfind` `mapview` `hero` `icons` `anim`
-`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `console_floor` `facing` `editor_page` `encounters`),
+`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `console_floor` `facing` `flag_pick` `editor_page` `encounters`),
 `test_screenframe.py` (which way is up on screen, Qt-free: held to the layout probe's COMPASS, to the
 camera matrix's heading and to the projection itself),
 `test_editor_fieldrefs.py` + `test_editor_fieldrefs_rename.py` (the Qt-free ties, rename and delete reads),

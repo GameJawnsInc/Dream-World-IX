@@ -70,10 +70,10 @@ animation, and FF9's centered *"Received …!"* box:
 - **Position (x, z)** — on the walkable floor, reachable to press.
 - **Reward item (id/name, count)** — the treasure, by name (`Potion, 1`) or id; or
   **Reward gil** instead.
-- **Opened-flag** — REQUIRED: the save bit that records the loot. Use a **named flag**: add a
-  **Flag** entry (**Name** `chest_potion`, **gEventGlobal bit** `8720`) and put the name here.
-  Indices must sit in the **safe band `[8712, 16320)`** — lower bands belong to the real game's
-  save data, and the lint refuses them.
+- **Opened-flag** — the save bit that records the loot. The Workspace has already filled in a
+  free number. To read it from another entry, give it a name: add a **Flag** entry (**Name**
+  `chest_potion`; keep the **gEventGlobal bit** it was given) and put the name here in place of the
+  number.
 
 ## 2. Gate an NPC on the flag
 

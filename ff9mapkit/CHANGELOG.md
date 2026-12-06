@@ -5,6 +5,31 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — Chest flags are checked like every other flag, and the Workspace picks them
+- **A new chest comes with its flag.** Adding a chest in the Workspace fills in its opened-flag. The
+  number is written in the row, so it does not move when rows are added or reordered. A hand-written
+  chest still needs a flag; the build's message now names a free one for that field instead of always
+  8712.
+- **"Add flag" no longer gives every field the same bit.** A field's first flag was always 8712,
+  counted from that field's own flag list alone. Two rooms' chests then opened together, and in a
+  campaign 8712 is also the first member's automatic cutscene flag. A campaign member now gets the top
+  free bit of its own flag block, and any field's pick steps around every number its file writes down.
+- **Refused: a chest flag inside a region the kit keeps for itself** (compiled behavior state, the ferry
+  word, the co-op cells) typed as a raw number. The same number in a `[[flag]]` row was already refused.
+- **Check, one field.** A chest now counts as setting its flag, so an NPC or door that appears on a
+  chest's flag no longer warns "no event sets it". Two chests on one flag are named. A chest flag that
+  is also an automatic once-flag of the same campaign member is reported; so is any flag typed onto a
+  member's automatic cutscene flag, which was missed for every kind of row.
+- **`lint-campaign`.** A chest flag or explicit once-flag that is another member's automatic once-flag
+  (or its own) is an error. A chest flag inside a sibling's flag block, and two members' chests on one
+  flag, are warnings. Two different names on one index, across members or against a campaign flag, is
+  an error. `set_flag = [index, value]` now counts as setting the flag: field A setting what field B's
+  door needs used to warn "permanently locked". A declared shared flag set by several members no longer
+  warns.
+- Not changed: events, cutscenes and choices without a `flag` still get automatic once-flags counted off
+  the row order. No existing campaign in this repo or the playtest folders lints differently (52
+  checked).
+
 ### Added — The Memoria launcher shows which Dream World IX engine is installed
 - With the Dream World IX engine installed, the Memoria launcher shows a **DREAM WORLD IX** badge beside
   **MEMORIA ENGINE**, naming the engine's version. Its tooltip gives the engine patch it was built through and the
