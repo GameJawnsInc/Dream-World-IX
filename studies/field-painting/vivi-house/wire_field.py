@@ -21,10 +21,12 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "ff9mapkit"))
 sys.path.insert(0, str(HERE))
 import plan as P
+import rooms
 from ff9mapkit.scene import cam as C
 
 from ff9mapkit import build
 
+INSIDE = rooms.Room("room").id
 PROJ = HERE / "VIVI_HOUSE"
 TOML = PROJ / "vivi_house.field.toml"
 # where each front piece stands on the ground (east, north): its layer depth is the depth of that spot
@@ -66,6 +68,9 @@ def main():
     spawn = centre[np.argmin(np.abs(centre[:, 1] + 2250))]
     right = np.array([-P.DOOR_DIR[1], P.DOOR_DIR[0]])
     vivi = P.DOOR0 + P.DOOR_DIR * 150 + right * 115
+    # where you stand on coming back out of the door: the middle of the path, the nearest spot to the door
+    # that leaves Vivi room (two actors closer than about 300 units look crowded, and under 192 they jam)
+    out = centre[np.nonzero(np.linalg.norm(centre - vivi, axis=1) >= 320.0)[0][-1]]
     s = TOML.read_text(encoding="utf-8")
     head = s[:s.index("[walkmesh]")]
     head = re.sub(r"# Human-supplied.*?\n\n", "# Art: rendered and painted over by studies/field-painting/vivi-house (bl_scene.py, finish.py).\n\n",
@@ -84,11 +89,26 @@ name = "Vivi"
 preset = "vivi"
 pos = [{int(round(vivi[0]))}, {int(round(vivi[1]))}]
 face = 0                 # toward the camera, as someone waiting on his own doorstep
-dialogue = "...Oh! You came all the way up the path. Um... this is my house. I made the roof myself."
+
+[[choice]]               # talk to him and he asks you in: the room inside is field {INSIDE}
+npc = "Vivi"
+prompt = "Oh! You came all the way up the path. Um... this is my house. I made the roof myself. Do you... want to come in?"
+[[choice.options]]
+text = "Sure, I'd love to."
+reply = "O-okay! Mind the brim, it's a little low."
+warp = {INSIDE}
+[[choice.options]]
+text = "Maybe later."        # last, so Cancel picks it
+reply = "Oh... okay. I'll be right here."
+
+[[player.arrival]]       # coming back out of the house (the room's door writes entrance 1)
+entrance = 1
+pos = [{int(round(out[0]))}, {int(round(out[1]))}]
+face = 0
 """
     TOML.write_text(head + body, encoding="utf-8", newline="\n")
     print(f"walkmesh: {len(strip)} sections, floor depth {min(floor_depths):.0f} (front) to {max(floor_depths):.0f} (door)")
-    print(f"spawn {spawn.round()}  Vivi {vivi.round()}  layers {sum(1 for x in layers if x.startswith('image'))}")
+    print(f"spawn {spawn.round()}  Vivi {vivi.round()}  back out at {out.round()} ({np.linalg.norm(out - vivi):.0f} from Vivi)  layers {sum(1 for x in layers if x.startswith('image'))}")
 
     flat = HERE / "out" / "flat_final.png"
     if flat.is_file():
@@ -98,7 +118,7 @@ dialogue = "...Oh! You came all the way up the path. Um... this is my house. I m
         dr = ImageDraw.Draw(im, "RGBA")
         outline = [pf(p[0], 0.0, p[1]) for p in [pr[0] for pr in strip] + [pr[1] for pr in strip][::-1]]
         dr.polygon([(x * k, y * k) for x, y in outline], outline=(255, 140, 40, 255), fill=(255, 140, 40, 40))
-        for (x, n), col in ((spawn, (80, 220, 255)), (vivi, (255, 240, 90))):
+        for (x, n), col in ((spawn, (80, 220, 255)), (vivi, (255, 240, 90)), (out, (120, 255, 160))):
             f0, f1 = pf(x, 0.0, n), pf(x, 560.0, n)
             dr.line([(f0[0] * k, f0[1] * k), (f1[0] * k, f1[1] * k)], fill=col + (255,), width=5)
             dr.ellipse([f0[0] * k - 9, f0[1] * k - 5, f0[0] * k + 9, f0[1] * k + 5], outline=col + (255,), width=3)

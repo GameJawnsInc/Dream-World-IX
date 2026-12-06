@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Write the field's exact camera as Blender camera numbers, with check points.
 
-    py studies/field-painting/vivi-house/cam_export.py
+    py studies/field-painting/vivi-house/cam_export.py [--room house|room]
 
-Reads VIVI_HOUSE/vivi_house.field.toml through the kit, and writes out/cam.json: the camera position and
+Reads the room's field.toml through the kit (rooms.py says which), and writes its out/cam.json: the camera position and
 axes in Blender's frame, the lens, and a set of world points with the canvas pixel the ENGINE's projection
 puts each one on (``cam.canvas_projector``). The Blender script re-projects those points through its own
 camera and refuses to render if they disagree, so the picture and the walkmesh cannot drift apart.
@@ -24,8 +24,12 @@ from ff9mapkit.scene import cam as C
 
 from ff9mapkit import build
 
+sys.path.insert(0, str(HERE))
+import rooms
+
 SCALE = 0.01
-TOML = HERE / "VIVI_HOUSE" / "vivi_house.field.toml"
+ROOM = rooms.from_argv(sys.argv)
+TOML = ROOM.toml
 
 
 def to_bl(v):
@@ -61,8 +65,8 @@ def main():
         "horizon_canvas_y": C.horizon_canvas_y(cam0),
         "check": pts,
     }
-    (HERE / "out").mkdir(exist_ok=True)
-    (HERE / "out" / "cam.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    ROOM.out.mkdir(parents=True, exist_ok=True)
+    (ROOM.out / "cam.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print("camera at", [round(v) for v in pos], "pitch", round(out["pitch"], 2), "proj", cam0.proj,
           "horizon row", round(out["horizon_canvas_y"], 1))
     print("right", [round(v, 4) for v in Ro[0]], "vertical", [round(v, 4) for v in Ro[1]],

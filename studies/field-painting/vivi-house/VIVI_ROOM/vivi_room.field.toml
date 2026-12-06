@@ -1,0 +1,56 @@
+# VIVI_ROOM — a custom FF9 field. Compile with:  ff9mapkit build vivi_room.field.toml
+#
+# The room inside Vivi's house. Art: rendered and painted over by studies/field-painting/vivi-house
+# (bl_room.py, finish.py --room room). Written whole by wire_room.py; edit that and plan_room.py, not this.
+
+[field]
+id = 31521
+name = "VIVI_ROOM"          # -> FBG_N11_VIVI_ROOM (background) + EVT_VIVI_ROOM.eb (script)
+area = 11            # must be >= 10
+title = "Vivi's House"
+
+[camera]
+entry_settle = "auto"   # computed hold: the camera settles behind the entry fade
+pitch = 27.0
+distance = 4500
+fov = 34.0
+
+[walkmesh]
+obj = "walkmesh.obj"     # the open floor and the doorstep (wire_room.py, from plan_room.py)
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_front.png"
+position = [17, 140]
+size = [350, 225]
+z = 1207
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_hanging.png"
+position = [55, 90]
+size = [274, 92]
+z = 1512
+
+[[layers]]               # the candle, the lantern and the stove: added on top, characters included
+image = "art/light.png"
+z = 100
+shader = "PSX/FieldMap_Abr_1"
+
+[player]
+spawn = [0, -1350]      # just inside the door
+face = 128               # looking into the room
+
+[[npc]]
+name = "Vivi"
+preset = "vivi"
+pos = [-150, -435]
+face = 0                 # toward the door, and whoever just came in by it
+dialogue = "Welcome! Um... it's not very big. I don't get many visitors, so... look around as much as you like."
+
+[[gateway]]              # out by the door, back to the doorstep outside (its arrival 1)
+to = 31520
+entrance = 1
+zone = [[-175, -1850], [175, -1850], [175, -1615], [-175, -1615]]

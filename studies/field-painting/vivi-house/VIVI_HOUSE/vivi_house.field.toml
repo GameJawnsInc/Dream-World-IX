@@ -76,4 +76,19 @@ name = "Vivi"
 preset = "vivi"
 pos = [54, -416]
 face = 0                 # toward the camera, as someone waiting on his own doorstep
-dialogue = "...Oh! You came all the way up the path. Um... this is my house. I made the roof myself."
+
+[[choice]]               # talk to him and he asks you in: the room inside is field 31521
+npc = "Vivi"
+prompt = "Oh! You came all the way up the path. Um... this is my house. I made the roof myself. Do you... want to come in?"
+[[choice.options]]
+text = "Sure, I'd love to."
+reply = "O-okay! Mind the brim, it's a little low."
+warp = 31521
+[[choice.options]]
+text = "Maybe later."        # last, so Cancel picks it
+reply = "Oh... okay. I'll be right here."
+
+[[player.arrival]]       # coming back out of the house (the room's door writes entrance 1)
+entrance = 1
+pos = [85, -754]
+face = 0
