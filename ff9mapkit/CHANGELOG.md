@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
+- **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
+  renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the
+  cutscene it is cast in or walks to, the Behavior tab's units, and every place a flag is set or read.
+  It used to leave those rows naming something that no longer existed. The save bar and the Problems
+  list say which rows were changed, and one Undo takes all of it back.
+- **What a rename cannot follow is said.** If a Blender scene beside the field places the row by its
+  old name, or a part of the file the rename does not read still holds that name, the save warns
+  about it. When two rows share the name being changed, the rows that name it are left alone.
+- **Delete says what depends on the row.** The question asked before a row is deleted lists the other
+  rows that name it and would be left naming nothing.
+- **Rows with a problem are marked in the tree.** A row with a problem wears a small warning corner on
+  its icon, and so do its list and its field, so a problem is in view without selecting each row.
+- **The Player card lists the doors that arrive.** In a campaign, a field's Player card lists each
+  gateway that leads into the field and where its player lands, says when a door falls back to the
+  spawn because the field has no arrival row for it, and names an arrival row no door uses. Each door
+  is a link to its gateway. The card also writes the spawn and each arrival row in words.
+- **A renamed row is renamed everywhere on screen.** The Editor tab and the breadcrumb went on showing
+  the old name after a save; they now change with the tree and the form's title.
+
 ### Changed — Workspace: the project tree and the Inspector say more about each row
 - **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read
   as a column of unticked checkboxes. NPCs, props, gateways, events, chests, flags, markers, choices and
