@@ -489,8 +489,9 @@ class StageCanvas(QGraphicsView):
         for it in g["items"]:
             self._scene.removeItem(it)
         g["items"] = []
-        g["hits"] = [o for o in g["others"]
-                     if math.hypot(d["x"] - o[1], d["z"] - o[2]) < g["reach"] + o[3]]
+        near = [(math.hypot(d["x"] - o[1], d["z"] - o[2]) / (g["reach"] + o[3]), k, o)
+                for k, o in enumerate(g["others"])]
+        g["hits"] = [o for ratio, _k, o in sorted(near) if ratio < 1.0]   # tightest first, as Check lists them
         warn = derive(dict(self.pal))["warn_text"]
         rings = [(d["x"], d["z"], g["reach"], bool(g["hits"]))] + [(o[1], o[2], o[3], True) for o in g["hits"]]
         for x, z, r, hot in rings:

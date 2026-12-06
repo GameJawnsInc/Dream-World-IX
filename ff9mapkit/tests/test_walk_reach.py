@@ -87,3 +87,57 @@ def test_two_vivis_150_apart_no_longer_detour_and_100_still_does():
         p = _proj(w=(-600, off), v=(0, 0))
         out = build._autoroute_steps([{"walk": [600, off]}], p, floor, p.raw["npc"][0])
         assert ("path" in out[0]) is routed, (off, out)
+
+
+# =========================================================================== solid props and chests stop a walker too
+def _with_things(**npcs):
+    p = _proj(**npcs)
+    p.raw["chest"] = [{"item": "Potion", "pos": [0, -800]}]
+    p.raw["prop"] = [{"name": "keg", "prop": "barrel", "pos": [800, -800]},
+                     {"name": "rug", "prop": "barrel", "pos": [-800, -800], "collision": False},
+                     {"name": "mug", "prop": "barrel", "pos": [-400, -800], "attach_to": "v"}]
+    return p
+
+
+def test_a_chest_and_a_solid_prop_block_at_the_pairs_sum():
+    p = _with_things(w=(-1000, 0), v=(0, 0))
+    chest, keg = 56 + 160, 56 + 56
+    assert build._segment_hits_object(p, (-600, -800 + chest - 1), (600, -800 + chest - 1), "w") == "chest #0"
+    assert build._segment_hits_object(p, (-600, -800 + chest), (600, -800 + chest), "w") is None
+    assert "prop 'keg'" in build._object_collisions(p, (800, -800 + keg - 1), "w")
+    assert "prop 'keg'" not in build._object_collisions(p, (800, -800 + keg), "w")
+    assert "chest #0" in build._object_collisions(p, (0, -800 + 96 + 160 - 1), "player"), "the player's reach + the chest's"
+
+
+def test_a_walk_through_prop_and_a_held_one_never_block():
+    p = _with_things(w=(-1000, 0), v=(0, 0))
+    labels = [lb for lb, _p, _r in build._walk_obstacles(p, "w")]
+    assert "prop 'keg'" in labels and "chest #0" in labels, "calibration: the solid ones are in"
+    assert "prop 'rug'" not in labels and "prop 'mug'" not in labels
+    assert build._segment_hits_object(p, (-800, -1000), (-800, -600), "w") is None      # straight over the rug
+
+
+def test_a_flag_gated_chest_still_blocks():
+    """The flags a scene fires under are not known at build time: a gated row stays an obstacle, as a gated NPC is."""
+    p = _with_things(w=(-1000, 0))
+    p.raw["chest"][0]["requires_flag"] = 8720
+    assert build._segment_hits_object(p, (-600, -800), (600, -800), "w") == "chest #0"
+
+
+def test_the_planner_routes_round_a_chest_and_the_judge_agrees():
+    p = _with_things(w=(-1000, -800))
+    obs = build._obstacle_points(p, "w")
+    assert (0, -800, 56.0 + 160) in obs
+    wps = pathfind.route(_floor(), (-500, -800), (500, -800), obs)
+    legs = list(zip([(-500, -800)] + wps, wps))
+    assert len(wps) > 1 and all(build._segment_hits_object(p, a, b, "w") is None for a, b in legs)
+    out = build._autoroute_steps([{"walk": [500, -800]}], p, _floor(), {"name": "w", "pos": [-500, -800]})
+    assert "path" in out[0], "the compiled walk detours round the chest"
+
+
+def test_a_walk_into_a_chest_is_warned():
+    p = _with_things(w=(-1000, -800))
+    p.raw["cutscene"] = [{"actors": ["w"], "steps": [{"walk": [0, -700]}]}]
+    w = []
+    build._validate_cutscene_movement(p, _floor(), w)
+    assert any("inside chest #0's collision box" in m for m in w), w

@@ -10623,9 +10623,12 @@ def _object_reach(project: FieldProject, name) -> float:
 
 def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
     """The live objects a walk by ``exclude_actor`` must keep clear of, ``[(label, (x, z), reach)]``: the
-    player at the spawn -- unless the player IS the walker (its own start never blocks it) -- and every other
-    NPC that can coexist with a scene firing at ``beat`` (:func:`_npc_coexists_at_beat`). The walker is
-    stopped closer than its reach PLUS the object's (:func:`_object_reach`); the judge
+    player at the spawn -- unless the player IS the walker (its own start never blocks it) --, every other
+    NPC that can coexist with a scene firing at ``beat`` (:func:`_npc_coexists_at_beat`), and every SOLID
+    ``[[prop]]`` and ``[[chest]]`` (``crowding.standers``: a held or walk-through prop takes no room). A
+    flag-gated row stays in, as a flag-gated NPC always has: the flags a scene fires under are not known
+    here (fail-safe: a detour round a chest that is not there costs nothing; a walk into one stalls the
+    scene). The walker is stopped closer than its reach PLUS the object's (:func:`_object_reach`); the judge
     (:func:`_object_collisions`, :func:`_segment_hits_object`), the planner (:func:`_obstacle_points`) and the
     Workspace's cutscene drag guide all read this one list."""
     out = []
@@ -10635,6 +10638,9 @@ def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
     for n in project.raw.get("npc", []):
         if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
             out.append((f"NPC {n['name']!r}", (n["pos"][0], n["pos"][1]), _crowding.reach("npc", n)))
+    for s in _crowding.standers(project.raw):            # solid props and chests stop a walker too
+        if s.key.split(":")[0] in ("prop", "chest"):
+            out.append((s.label, s.xz, s.reach))
     return out
 
 
@@ -10714,8 +10720,8 @@ def _segment_leaves_floor(wmesh, a, b) -> bool:
 
 
 def _object_collisions(project: FieldProject, point, exclude_actor, beat=None):
-    """Labels of OTHER live objects (the player + NPCs) whose collision box ``point`` lands inside -- a
-    walk there presses into the box and stalls. The box is the walker's reach plus the object's
+    """Labels of OTHER live objects (the player, NPCs, solid props, chests) whose collision box ``point``
+    lands inside -- a walk there presses into the box and stalls. The box is the walker's reach plus the object's
     (:func:`_walk_obstacles`). ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose
     rotating-cast window excludes it is never on the field with the scene and doesn't count."""
     walker = _object_reach(project, exclude_actor)

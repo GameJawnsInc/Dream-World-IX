@@ -3028,8 +3028,10 @@ or the toml) and reference it everywhere:
 
 > **Walking *up to* a character.** A `walk` to a live object (`@player` / `@<npc>`) automatically stops
 > **just short** of its collision box — you walk up to the character, you don't overlap it. (Walking
-> *onto* an object stalls: two characters can't occupy the same ~128‑unit space, so the actor would
-> press into the box forever.) A plain `[[marker]]` / `[x, z]` is an exact point and is **not** offset.
+> *onto* an object stalls: the game stops a walker closer than the two collision reaches added, so the
+> actor would press into the box forever.) The stop is those two reaches plus a 40‑unit margin: Vivi
+> walking to the player stops 56 + 96 + 40 = 192 away. A plain `[[marker]]` / `[x, z]` is an exact point
+> and is **not** offset.
 
 ```toml
 [[marker]]
@@ -3047,12 +3049,16 @@ steps = [
 **Reliability — walks auto‑route; the build checks the rest.** A FF9 walk is straight‑line and
 *synchronous* (the scene blocks until the actor arrives), so a blocked walk would press into the
 obstacle forever and **hang the scene**. So the kit **auto‑routes**: when a `walk`'s straight line is
-blocked (it crosses a wall or passes through a standing character), the kit finds a route *around* the
-obstacle over the walkmesh (A\* + string‑pulling, staying clear of walls and every character's box) and
-walks it as a series of legs — `walk = "goal"` just works. It only **warns** when the *target itself* is
-bad (off the floor, or inside a character's box) or when **no route exists at all** (e.g. a character
-fully plugs a corridor). Use an explicit `path` when you want to force a specific route. (An explicit
-`path`'s legs are checked but not auto‑routed.)
+blocked (it crosses a wall or passes through a standing character, a solid prop or a chest), the kit
+finds a route *around* the obstacle over the walkmesh (A\* + string‑pulling, staying clear of walls and of
+each obstacle's box: the walker's collision reach plus the obstacle's) and walks it as a series of legs —
+`walk = "goal"` just works. It only **warns** when the *target itself* is bad (off the floor, or inside an
+obstacle's box) or when **no route exists at all** (e.g. a character or a chest fully plugs a corridor).
+Use an explicit `path` when you want to force a specific route. (An explicit `path`'s legs are checked but
+not auto‑routed.) The obstacles are the player (unless the player is the one walking), every other NPC
+that can be on the field when the scene fires, and every solid `[[prop]]` and `[[chest]]`. A prop or chest
+gated on a flag counts as there, because the build cannot know which flags the scene fires under; a
+walk‑through prop (`collision = false`) and a held one (`attach_to`) take no room.
 
 #### Character gestures (`animation` by name)
 

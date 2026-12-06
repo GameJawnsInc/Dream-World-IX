@@ -55,7 +55,8 @@ class CutsceneStage(StageCanvas):
                          on_insert=on_insert, on_delete=on_delete)
         self.setAccessibleName("Cutscene stage")
         self.setAccessibleDescription(
-            "The scene's staging: markers, the cast's start posts, other NPCs as obstacles, "
+            "The scene's staging: markers, the cast's start posts, other NPCs, solid props and chests "
+            "as obstacles, "
             "and each actor's movement legs; staging problems paint on the failing leg")
         self._board = None                         # cutscenescan.storyboard dict (or None)
         self._beat = 0
@@ -121,6 +122,7 @@ class CutsceneStage(StageCanvas):
         pts = [(mk["x"], mk["z"]) for mk in m.get("markers", [])]
         pts += [(c["x"], c["z"]) for c in m.get("cast", []) if c.get("placed")]
         pts += [(o["x"], o["z"]) for o in m.get("obstacles", [])]
+        pts += [(o["x"], o["z"]) for o in m.get("solids", [])]
         if m.get("player"):
             pts.append(m["player"])
         for leg in m.get("legs", []):
@@ -177,6 +179,10 @@ class CutsceneStage(StageCanvas):
         # other NPCs -- the obstacles a walk must clear
         for o in m.get("obstacles", []):
             self._marker(o["x"], o["z"], pal["muted"], r=3, tag="npc")
+            self._label(o["name"], o["x"], o["z"])
+        # solid props and chests -- obstacles too (hollow: things, not people)
+        for o in m.get("solids", []):
+            self._marker(o["x"], o["z"], pal["muted"], hollow=True, r=3, tag="solid")
             self._label(o["name"], o["x"], o["z"])
         # the player spawn, when the player is not ON stage
         if m.get("player") and "player" not in cast_names:
