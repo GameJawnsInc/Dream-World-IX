@@ -421,15 +421,15 @@ def test_the_tables_are_the_docstring_and_each_others(tables):
     assert T2_FAMILIES == sorted(tables["t2_faults"]) and DUO_FAMILIES == sorted(tables["duo_faults"])
     assert tables["solo_cal"][-1] == "S165-CAL" and tables["solo"][-1] == "S165-R"
     c = tables["consts"]
-    assert (c["FARSHORE"], c["WORLD"], c["ICE_TILE"], c["FS_LANDING"]) == (6603, 9011, [1197.37, -796.7], [68.0, -444.0])
+    assert (c["FARSHORE"], c["WORLD"], c["ICE_TILE"], c["FS_LANDING"]) == (6603, 9011, [1197.37, -796.7], [312.0, -560.0])
     assert c["PROBE"] == "netsync.world.out" and c["LEGS"] == ["solo", "walk"] and c["LEG"] == "solo" and c["PAIR"] == {"field": 6603}
     assert c["SUPERSEDE_DELAY_MS"] == BW.SWAP_DELAY_RANGE[1]
     assert c["EVENT_IDXS"] == sorted(w - BW.WORLD_BASE for w in BW.EVENT_WORLD_MAPS) and c["RANGE_IDX"] == BW.WORLD_IDX_MAX + 1
 
 
 def test_the_live_pose_spots_discriminate_in_plain_and_never_by_the_torus(tables):
-    """THE DISTANCE TRAP (K1 / E1's review): ICE_TILE stands 1183 u from FS_LANDING in plain x/z but only ~538 u the short way round
-    the torus -- FAR_U (1000) is a PLAIN-distance threshold; the tile is ~59 u from WORLD11's default (DEFAULT_MIN_U 30 discriminates
+    """THE DISTANCE TRAP (K1 / E1's review): ICE_TILE stands ~916 u from FS_LANDING (312, -560) in plain x/z but only ~692 u the short
+    way round the torus -- FAR_U (800) is a PLAIN-distance threshold; the tile is ~59 u from WORLD11's default (DEFAULT_MIN_U 30 discriminates
     it); the marker's raw map point is battlewire's navi_get_pos (the engine's w_naviGetPos twin)."""
     c = tables["consts"]
     tile, land, dflt = c["ICE_TILE"], c["FS_LANDING"], c["WORLD11_DEFAULT"]

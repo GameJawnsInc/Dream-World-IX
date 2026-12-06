@@ -243,14 +243,15 @@ load after a field or the title): a fresh visit is a FIELD ROUND TRIP (`world_wa
   stale   W-STALE `hostseq freeze` (re-sends: Valid) keeps walking; a fresh `nob6` freezes; `hostgap` stops arrivals: past StaleMs the walk
           stays free on the held trailer (THE STALL HOLD); a world load (the field round trip, arrivals still stopped) drops the hold:
           held_drops +1, held_trailer false, frozen 'peer_caps'; arrivals back: free. OLD / LEVER `walk off`: frozen under the freeze.
-  entry   (the walk on, control ON, Confirm) W-OPEN FS_LANDING (open ground: in the 6603 CELL, off its trigger, out of the boat's range):
-          `freeze.keys` +>=1 (the press read and masked), no buzz. W-ENTRY ICE_TILE, Confirm held 30 frames: WorldHUD kept, `entry_refused` +1
-          once, last_reader 1, last_place 4, the request byte (Map[29]; Map[30] on 9002) and the discovery bit (UInt16[92] & 8) unchanged.
-          W-KITCELL ON KIT_6603_TRIGGER (THE TRIGGER IS NOT THE CELL): one buzz for the sid-0 and sid-1 reads, never 6603, never A0's close.
-          W-KITBOAT on the boat plate: [190] 0 throughout, one buzz from sid 15 (169) or sid 1 (place 69). W-FERRY within 12 u of the
-          ferryman: one buzz (sid 16), Map[50] 0. OLD: silent (the press masked, no buzz, no line). LEVER `refuse silent`: the same (W-OPEN
-          green on every stage: its OLD is its NEW).
-  decline W-DECLINE (a fresh visit first) the button-poll decline line once for two presses; a warm battle return (`world_battle`, the
+  entry   (the walk on, control ON, Confirm) W-OPEN FS_LANDING (open ground: off every entrance tile): no buzz, no entrance line
+          (`freeze.keys` reported: since the world reset nothing on stock 9011 reads Confirm off a location tile). W-ENTRY ICE_TILE, Confirm held 30 frames: WorldHUD kept, `entry_refused` +1 once, last_reader 1,
+          last_place 4, the request byte (Map[29]; Map[30] on 9002) and the discovery bit (UInt16[92] & 8) unchanged. OLD: silent (the
+          press masked, no buzz, no line). LEVER `refuse silent`: the same (W-OPEN green on every stage: its OLD is its NEW).
+          RETIRED 2026-12-05: W-KITCELL (the 6603 trigger), W-KITBOAT (the kit boat e15) and W-FERRY (the ferryman e16) judged the kit's
+          WORLD11 content on the west-seam continent, which the 2026-11-08 world reset removed (the owner dropped those steps from
+          TWO-PC-CHECKS-S172.md). B_RETIRED names them; their judges stay for the record and the offline tests, never run.
+  decline W-DECLINE (a fresh visit first; every press ON the Ice Cavern tile, DECLINE_STAND: stock 9011's only Confirm reader) the
+          button-poll decline line once for two presses; a warm battle return (`world_battle`, the
           fight, the return) keeps the visit and speaks nothing; a field round trip: visits +1, rearms +1, the re-armed line, the press speaks
           once more. OLD / LEVER `decline old`: once per process (silent after the round trip).
   tps     W-TPS `hosttps 20` (28 when mine is 20) against my own: both published, `mismatch`, one 'world speed differs' line, lever
@@ -3132,7 +3133,7 @@ B_LEG_ROWS = {"free": ("S167-W-FREE", "S167-W-CAM", "S167-W-FREE-9002"),
               "refuse": ("S167-W-REFUSE-NOB6", "S167-W-REFUSE-OTHER", "S167-W-REFUSE-RIDE", "S167-W-REFUSE-SCENE",
                          "S167-W-REFUSE-OWNMODE", "S167-W-REFUSE-PAIR", "S167-W-REFUSE-FP", "S167-W-REFUSE-FPDRY"),
               "stale": ("S167-W-STALE",),
-              "entry": ("S167-W-OPEN", "S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY"),
+              "entry": ("S167-W-OPEN", "S167-W-ENTRY"),
               "decline": ("S167-W-DECLINE",),
               "tps": ("S167-W-TPS", "S167-W-TPS-APPLY"),
               "minimap": ("S167-W-MINIMAP",),
@@ -3162,12 +3163,12 @@ B_LEVER_OPS = {"walk": (("walk", "off"),), "refuse": (("refuse", "silent"),), "d
 #: [calibration] LEVER_PREDICTED on s167, by (leg, lever): exactly these rows red, each MEASURING the lever's shape (B_MEASURE): the lever
 #: restores OLD, so the shape is OLD's (W-OPEN's OLD is its NEW: green under every lever)
 B_LEVER_PREDICTED = {("free", "walk"): B_LEG_ROWS["free"], ("refuse", "walk"): B_LEG_ROWS["refuse"], ("stale", "walk"): B_LEG_ROWS["stale"],
-                     ("entry", "refuse"): ("S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY"),
+                     ("entry", "refuse"): ("S167-W-ENTRY",),
                      ("decline", "decline"): B_LEG_ROWS["decline"], ("minimap", "minimap"): B_LEG_ROWS["minimap"],
                      ("map", "fullmap"): B_LEG_ROWS["map"]}
 #: [calibration] OLD on s166 (the live b24e0123): each leg's rows that read red there (W-OPEN green: its OLD is its NEW), and the setup's
 B_OLD_RED = {"free": B_LEG_ROWS["free"], "refuse": B_LEG_ROWS["refuse"], "stale": B_LEG_ROWS["stale"],
-             "entry": ("S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY"), "decline": B_LEG_ROWS["decline"],
+             "entry": ("S167-W-ENTRY",), "decline": B_LEG_ROWS["decline"],
              "tps": B_LEG_ROWS["tps"], "minimap": B_LEG_ROWS["minimap"], "map": B_LEG_ROWS["map"]}
 B_OLD_SETUP_RED = ("S167-P0", "S167-W-PROOF", "S167-P1")
 #: ...the shape each predicted row must MEASURE (s166's, which every lever restores) -- a row merely red is not OLD (a failed landing is red)
@@ -3178,7 +3179,7 @@ B_MEASURE = {
     **{row: "frozen under the case's op (`hold up` < HELD_U)" for row in B_LEG_ROWS["refuse"]},
     "S167-W-STALE": "frozen under `hostseq freeze` (`hold up` < HELD_U)",
     **{row: "silent: the press masked (freeze.keys +>=1, WorldHUD 9011 kept, the hazard never seen), no buzz (entry_refused +0 or "
-            "absent) and no entrance line" for row in ("S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY")},
+            "absent) and no entrance line" for row in ("S167-W-ENTRY",)},
     "S167-W-DECLINE": "once per process: the visit's first press speaks the decline line once, and after the field round trip the press "
                       "speaks none",
     "S167-W-TPS": "s166's report: own and peer published (peer the bench host's), no `mismatch` key and no speed line",
@@ -3190,12 +3191,12 @@ B_MEASURE = {
 #: red, by leg (tests pin it). stall_free is W-STALLHOLE's (a T2 blackhole on a world-paired client): no solo row reaches it
 B_FAULT_REDS = {
     "walk_unlawful": {"refuse": B_LEG_ROWS["refuse"], "stale": B_LEG_ROWS["stale"]},   # every term past who ignored: it walks anyway
-    # the buzzed press reaches the script: 300, 6603, the ferryman's scene. W-KITBOAT stays green on the stand-in: at the boat plate the
-    # buzzing read is entry 1's place-69 poll (both of its orders run e1 before e15) and it models no place-69 request, so the leaked
-    # press boards nothing; the boat's own e15 read comes after it, deduped (in game the order is K1's)
-    "refuse_leak": {"entry": ("S167-W-ENTRY", "S167-W-KITCELL", "S167-W-FERRY")},
-    "refuse_silent": {"entry": ("S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY")},  # never a buzz
-    "refuse_overfire": {"entry": ("S167-W-KITCELL", "S167-W-KITBOAT")},     # no KeyTick dedupe: a press two entries read buzzes twice
+    # the buzzed press reaches the script: 300 (the kit rows that also caught 6603 and the ferryman's scene are B_RETIRED)
+    "refuse_leak": {"entry": ("S167-W-ENTRY",)},
+    "refuse_silent": {"entry": ("S167-W-ENTRY",)},  # never a buzz
+    # no KeyTick dedupe: a press two entries read buzzes twice -- only the RETIRED kit rows stood where two entries read one press (the
+    # 6603 cell: sid 0 + sid 1; the boat plate: sid 1 + sid 15). Stock 9011's Ice Cavern tile has one reader: NO round-B row reaches it
+    "refuse_overfire": {},
     "pairing_free": {"refuse": ("S167-W-REFUSE-PAIR",)},
     "stall_free": {},
     "ownmode_free": {"refuse": ("S167-W-REFUSE-OWNMODE",)},
@@ -3236,10 +3237,20 @@ ENTRY_PLACE = 4           # the Ice Cavern's Map[24] place (loc 4)
 #: the location poll's request byte (Map[29]; WORLD02's Map[30]) and the Ice Cavern's discovery bit (UInt16[92] & 8 = gEventGlobal bit 1475)
 REQUEST_VAR = {9002: 30, 9010: 29, WORLD: 29}
 DISCOVERY_BIT = 92 * 16 + 3
+#: RETIRED 2026-12-05 (the kit's WORLD11 content went with the 2026-11-08 world reset): never run, their judges kept for the record
+B_RETIRED = {"S167-W-KITCELL": "W-KITCELL: ON KIT_6603_TRIGGER, control on, Confirm -- one buzz for the sid-0 and sid-1 reads (0 kit_cell or "
+                               "1 location), never 6603, kitcell.closed +0",
+             "S167-W-KITBOAT": "W-KITBOAT: on the boat plate -- [190] 0 throughout, one buzz from sid 15 (169) or sid 1 (place 69)",
+             "S167-W-FERRY": "W-FERRY: within 12 u of the ferryman, control on, Confirm -- one buzz (sid 16, place 100, ferryman), Map[50] 0"}
 #: W-KITBOAT: inside the boat's +-40 u box round BOAT_SPAWN (492, -1130), on the sand north of the hull (the sand line is z -1126)
 BOAT_STAND = _b_xz(os.environ.get("COOP_WW_BOAT_AT"), (BW.KIT_BOAT_AT[0], BW.KIT_BOAT_AT[1] + 20.0))
-OPEN_STAND = B_STAND
+#: W-OPEN's stand (COOP_WW_OPEN_AT="x,z" moves it -- the break: Ipsen's Castle's entrance tile (192, -476) must buzz it red)
+OPEN_STAND = _b_xz(os.environ.get("COOP_WW_OPEN_AT"), B_STAND)
 DECLINE_S = 1.0           # a press -> its decline line (DeclineOnce logs at the read)
+#: W-DECLINE's presses stand ON the Ice Cavern tile: the button-poll line is logged only where a world poll READS the key (FilterScriptButtons:
+#: a masked host-owned key at a read), and stock 9011 reads Confirm only on a location tile. Until 2026-12-05 the stand was B_STAND, read by
+#: the kit boat's eager @00174 poll anywhere on 9011 -- that boat went with the 2026-11-08 world reset (the 12-05 run: n1 0 at the stand)
+DECLINE_STAND = wf.ICE_TILE
 TPS_S = 4.0
 TPS_WATCH_S = 1.5         # ...and watched on: one line per pair
 _RAW_TPS = os.environ.get("COOP_WW_HOST_TPS", "").strip()
@@ -3251,8 +3262,8 @@ MAP_WORLDS = ((11, WORLD), (10, 9010))
 
 B_SETUP = {
     "S167-INI": SOLO_SETUP["S166-INI"],
-    "S167-OR": "the offline oracle: s165's route (coop_world_wait.read_oracle) and, with the `entry` leg, the deployed WORLD11's kit "
-               "(entry 0's 6603 cell, the boat e15 at BOAT_SPAWN, the ferryman e16) and the 6603 trigger tiles",
+    "S167-OR": "the offline oracle: s165's route (coop_world_wait.read_oracle: 6603's door onto FS_LANDING, WORLD11's Field(300), the "
+               "Ice Cavern's block stock, no fork of 300, the battle scene)",
     "S167-S0": SOLO_SETUP["S166-S0"],
     "S167-P0": "`netsync.world` ends `walk`, `fp` (s166's keys unmoved before them), each at its contract's keys in order (walk.map, "
                "fp.host_section, fp.lines), the lane's s167 keys (tx / rx why_name, world_tps lever / held / effective / mismatch / lines) "
@@ -3280,14 +3291,10 @@ B_ROWS = {
                            "'match' (the digests equal: the walk would be free), the trailer's b1 and b4 clear, held; `fp act`: free",
     "S167-W-STALE": "W-STALE: `hostseq freeze` keeps walking; a fresh `nob6` freezes; `hostgap`: past StaleMs free on the held trailer; a "
                     "world load with arrivals stopped drops it (held_drops +1, held_trailer false, frozen peer_caps); arrivals back: free",
-    "S167-W-OPEN": "W-OPEN: Confirm on 9011's open ground (FS_LANDING: the 6603 cell, off its trigger, out of the boat's range) -- "
-                   "`freeze.keys` +>=1, no buzz, no entrance line, WorldHUD kept",
+    "S167-W-OPEN": "W-OPEN: Confirm on 9011's open ground (FS_LANDING: off every entrance tile) -- no buzz, no entrance line, WorldHUD "
+                   "kept (`freeze.keys` reported: stock 9011 reads no Confirm off a location tile)",
     "S167-W-ENTRY": "W-ENTRY: ICE_TILE, Confirm held 30 frames -- WorldHUD kept, `entry_refused` +1 once, last_reader 1, last_place 4, "
                     "`line.asked` entry_refused, one location line, Map[29] and the discovery bit unchanged",
-    "S167-W-KITCELL": "W-KITCELL: ON KIT_6603_TRIGGER, control on, Confirm -- one buzz for the sid-0 and sid-1 reads (0 kit_cell or 1 "
-                      "location), never 6603, kitcell.closed +0",
-    "S167-W-KITBOAT": "W-KITBOAT: on the boat plate -- [190] 0 throughout, one buzz from sid 15 (169) or sid 1 (place 69)",
-    "S167-W-FERRY": "W-FERRY: within 12 u of the ferryman, control on, Confirm -- one buzz (sid 16, place 100, ferryman), Map[50] 0",
     "S167-W-DECLINE": "W-DECLINE: the button-poll line once for two presses; a warm battle return keeps the visit (nothing re-speaks); a "
                       "field round trip: visits +1, rearms +1, the re-armed line, the press speaks once more",
     "S167-W-TPS": "W-TPS: `hosttps 20` (28 when mine is 20) -- own and peer published, `mismatch`, one 'world speed differs' line, lever "
@@ -3640,15 +3647,19 @@ def entry_silent(base, samples, lines, hazard) -> bool:
 
 
 def judge_open(base, samples, lines) -> tuple:
-    """W-OPEN (PURE): on open ground the press is read and masked (freeze.keys +>=1: on 9011 the boat's eager @00174 read -- K1's
-    no-short-circuit witness; the exact count is reported), never buzzed (entry_refused +0; absent on s166: its OLD is its NEW), no
-    entrance line, WorldHUD 9011 kept, never next_mode 1."""
+    """W-OPEN (PURE): on open ground the press is never buzzed (entry_refused +0; absent on s166: its OLD is its NEW), no entrance line,
+    WorldHUD 9011 kept, never next_mode 1; freeze.keys is REPORTED, not required. Until 2026-12-05 it required +>=1 -- the kit boat's
+    eager @00174 read anywhere on 9011 (K1's no-short-circuit witness) -- and that boat went with the 2026-11-08 world reset: stock 9011
+    reads Confirm only on a location tile, so an open-ground press is unread (the 12-05 run: keys +0). The masked-read witness lives on
+    in W-ENTRY (keys +2 on the Ice Cavern tile). The break: COOP_WW_OPEN_AT on an entrance tile (Ipsen's, 194,-478) buzzes it red."""
     if not samples:
         return False, "not reached: no sample after the press"
     f = _entry_facts(base, samples, lines)
     unread = f["walk"] and f["de"] is None                  # an engine with the key: an unread count is never 'no buzz'
-    ok = not f["off"] and not f["shut"] and (f["dk"] or 0) >= 1 and (f["de"] or 0) == 0 and f["lines"] == 0 and not unread
-    return ok, _entry_detail(f) + ("" if f["walk"] else " (no `netsync.world.walk`: s166 has no buzz)")
+    ok = not f["off"] and not f["shut"] and (f["de"] or 0) == 0 and f["lines"] == 0 and not unread
+    x, z = wf.world_xz(base) if base is not None else (None, None)
+    at = f"; pressed at ({x:.1f}, {z:.1f})" if x is not None and z is not None else ""
+    return ok, _entry_detail(f) + at + ("" if f["walk"] else " (no `netsync.world.walk`: s166 has no buzz)")
 
 
 def _cell_read(base, last, w: dict) -> tuple:
@@ -4099,10 +4110,7 @@ def _round_b(g, led: cb.Ledger, ctx: dict) -> None:
     oracle = cw.read_oracle(Path(g.game_path))
     problems = dict(oracle["problems"])
     facts = {}
-    if "entry" in ctx["legs"]:
-        kit = read_kit_oracle(Path(g.game_path))
-        problems.update(kit["problems"])
-        facts = kit["facts"]
+    # the WORLD11-kit half (read_kit_oracle: entry 0's 6603 cell, the boat, the ferryman) is RETIRED with the entry leg's kit rows
     led.check("S167-OR", not problems, f"problems {problems or 'none'}; read {facts or oracle.get('facts')}")
     ok, why = cb.setup(g, FARSHORE, label="s167 round B: world-map co-op, the guest's free walk -- the solo bench"
                                           + (" -- CALIBRATION" if ctx["calibrate"] else ""))
@@ -4313,9 +4321,14 @@ def _inst_ferry(st) -> tuple:
     return ok and st.control is True, f"{why}; control {st.control!r}"
 
 
+#: the entry leg's stands, in order. The kit rows (B_RETIRED_PLAN) are never run: their content left the world with the 2026-11-08 reset
 B_ENTRY_PLAN = (
-    ("S167-W-OPEN", OPEN_STAND, _inst_open, judge_open, _hazard_field, None),
+    # W-OPEN's Confirm is HELD as W-ENTRY's is (2026-12-05): an unread press is only evidence when the same press on a tile is read --
+    # a short tap right after the teleport reached no location poll even on Ipsen's entrance tile (the first break run: green)
+    ("S167-W-OPEN", OPEN_STAND, _inst_open, judge_open, _hazard_field, ENTRY_HOLD_FRAMES),
     ("S167-W-ENTRY", wf.ICE_TILE, _inst_entry, judge_entry, _hazard_field, ENTRY_HOLD_FRAMES),
+)
+B_RETIRED_PLAN = (
     ("S167-W-KITCELL", KIT_STAND, _inst_kit, judge_kitcell, lambda ss: kit_hazard(ss)[0], None),
     ("S167-W-KITBOAT", BOAT_STAND, _inst_boat, judge_kitboat, lambda ss: bool(_boarded(ss)) or _hazard_field(ss), None),
     ("S167-W-FERRY", FERRY_STAND, _inst_ferry, judge_ferry, lambda ss: ferry_hazard(ss)[0] or _hazard_field(ss), None),
@@ -4323,7 +4336,7 @@ B_ENTRY_PLAN = (
 
 
 def _leg_entry(g, led: cb.Ledger, ctx: dict) -> None:
-    """W-OPEN, W-ENTRY, W-KITCELL, W-KITBOAT, W-FERRY: a fresh visit (each class's line once per visit), the walk on, each stand by a
+    """W-OPEN, W-ENTRY (the kit rows are B_RETIRED): a fresh visit (each class's line once per visit), the walk on, each stand by a
     teleport (control on), its instrument, then Confirm (held 30 frames on the Ice Cavern) and PRESS_S watched."""
     rows = B_LEG_ROWS["entry"]
     ok, why, _st = _b_walk_on(g, ctx, fresh=True)
@@ -4357,8 +4370,8 @@ def _leg_entry(g, led: cb.Ledger, ctx: dict) -> None:
 
 
 def _decline_press(g, needle: str):
-    """A Confirm on the stand (control on): the decline lines naming ``needle`` it logged."""
-    _b_stand(g, B_STAND)
+    """A Confirm on DECLINE_STAND (control on): the decline lines naming ``needle`` it logged."""
+    _b_stand(g, DECLINE_STAND)
     at = cb.mark(g)
     g.press("confirm", PRESS_FRAMES)
     _watch(g, DECLINE_S)

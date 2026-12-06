@@ -278,10 +278,12 @@ D_FIGHT_S, D_RETURN_S = 240.0, 60.0
 # ================================================================================================ THE ROAM PLAN (one source)
 #: The host's route on 9011 after its blocks -- the recorder WALKS it (record leg), the instrument SYNTHESIZES it (roam_instrument_tape).
 #: ("stand", s) | ("walk", bearing deg -- atan2(dz, dx), Session.world_face's -- , distance u) | ("turn", L1 frames: the camera only,
-#: never on the trailer) | ("tile", (x, z): a teleport) | ("enter", field: the tile's Confirm). FS_LANDING (68, -444) first (the follow-out's
-#: landing pose); four on-foot legs with stands; ONE L1 turn; leg 2 crosses the x seam west (68 -> 1484, through x 0); then ICE_TILE 20 s
-#: and the Confirm into 300 (the design's route).
-ROAM_PLAN = (("stand", 3.0), ("walk", 270.0, 90.0), ("stand", 6.0), ("turn", 20), ("walk", 180.0, 120.0), ("stand", 6.0),
+#: never on the trailer) | ("tile", (x, z): a teleport) | ("enter", field: the tile's Confirm). FS_LANDING (312, -560) first (the
+#: follow-out's landing pose: stock land since 2026-12-05); four on-foot legs with stands; ONE L1 turn; leg 2 crosses the x seam west
+#: (312 -> 1488, through x 0: 360 u since the landing moved east from 68, where it was 120 u); then ICE_TILE 20 s and the Confirm into
+#: 300 (the design's route). THE INSTRUMENT's host is synthetic: its legs need no ground. A RECORDER walking this plan from the new
+#: landing has never been run (the owner-gated ROAM tape): leg 2 crosses water a real walker cannot.
+ROAM_PLAN = (("stand", 3.0), ("walk", 270.0, 90.0), ("stand", 6.0), ("turn", 20), ("walk", 180.0, 360.0), ("stand", 6.0),
              ("walk", 90.0, 90.0), ("stand", 6.0), ("walk", 270.0, 80.0), ("stand", 8.0), ("tile", ICE_TILE), ("stand", 20.0),
              ("enter", ICE_CAVERN), ("stand", 15.0))
 INSTRUMENT_UPS = 24.0    # the synthetic walker (coop_peer.WALK_UPS)
@@ -4164,6 +4166,10 @@ def _duo_b_battle(d, check, measured: dict, new: bool, lever=None):
     """D-BATTLE: the guest walks apart (`hold down`, the closed loop), opens its full map, the host's world battle and both warm returns.
     -> the boot close's (ok, why) for D-MAP, or None when the map never opened."""
     host, guest = d.host, d.guest
+    # the guest walks apart FROM THE LANDING: D-W1 and D-W3 walked both games ~45 u `up` already, and on stock land (FS_LANDING since
+    # 2026-12-05: the Forgotten Continent's grass, rock within ~20 u of the walk axis) a further walk from there met rock and stopped on
+    # the deadline 7.8 u from the host (the 12-05 run). From the landing `down` has ~56 u of open grass and the host stands ~45 u `up`
+    cw.teleport_settle(guest, FS_LANDING)
     tg = wf.Tap(guest, TAP_S)
     tg.start()
     d.note(f"D-BATTLE: apart -- {_walk_host(guest, tg, button='down')}")

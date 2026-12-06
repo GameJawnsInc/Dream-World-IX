@@ -168,7 +168,8 @@ print(json.dumps({
     "all_rows": list(ww.B_ALL_ROWS), "catalog": list(ww.b_catalog(False)), "cal": list(ww.b_catalog(True, ("free",), "walk")),
     "setup": list(ww.B_SETUP), "final": list(ww.B_FINAL), "cases": [[r, w, list(o), list(u)] for r, w, o, u in ww.B_REFUSE_CASES],
     "s166_set": [list(o) for o in ww.S166_LEVER_SET], "rest": dict(ww.B_REST), "own_ops": list(ww.B_OWN_OPS),
-    "a_legs": list(ww.A_LEGS), "a0_legs": list(ww.LEGS), "doc": " ".join((ww.__doc__ or "").split())}))
+    "a_legs": list(ww.A_LEGS), "a0_legs": list(ww.LEGS), "retired": list(ww.B_RETIRED),
+    "doc": " ".join((ww.__doc__ or "").split())}))
 '''
 
 
@@ -206,8 +207,11 @@ def test_the_round_b_tables_are_the_docstring_the_design_and_each_others(b_table
     # the design's Round B rows on the solo route, each named in the docstring and a row here (W-STALLHOLE: T2's, named)
     for name in ("W-FREE", "W-CAM", "W-REFUSE-x", "NOB6", "OTHER", "RIDE", "SCENE", "OWNMODE", "PAIR", "FP", "W-STALE", "W-ENTRY",
                  "W-KITCELL", "W-KITBOAT", "W-FERRY", "W-OPEN", "W-DECLINE", "W-TPS", "W-TPS-APPLY", "W-MAP", "W-MINIMAP",
-                 "S167-W-PROOF", "W-STALLHOLE", "THE TRIGGER IS NOT THE CELL", "S166_LEVER_SET"):
+                 "S167-W-PROOF", "W-STALLHOLE", "RETIRED", "S166_LEVER_SET"):
         assert name in t["doc"], name
+    # the kit rows (W-KITCELL / W-KITBOAT / W-FERRY) are RETIRED with the world reset: named, in no leg, never in the catalog
+    assert set(t["retired"]) == {"S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY"}
+    assert not set(t["retired"]) & (set(rows) | set(t["catalog"]))
     for leg in t["legs"]:
         assert f"{leg} " in t["doc"] or f"{leg}|" in t["doc"], leg
     # the levers: each leg's levers have ops, each (leg, lever) a prediction inside the leg's rows, each predicted row a measure
@@ -258,14 +262,13 @@ def test_every_round_b_leg_is_green_on_the_s167_stand_in_in_one_launch(order):
     r = _b_run(legs="b", order=order)
     assert r["red"] == [], {c: r["detail"][c] for c in r["red"]}
     for row in ("S167-P0", "S167-W-PROOF", "S167-P1", "S167-W-FREE", "S167-W-CAM", "S167-W-REFUSE-FP", "S167-W-STALE", "S167-W-OPEN",
-                "S167-W-ENTRY", "S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY", "S167-W-DECLINE", "S167-W-TPS", "S167-W-TPS-APPLY",
-                "S167-W-MINIMAP", "S167-W-MAP", "S167-R"):
+                "S167-W-ENTRY", "S167-W-DECLINE", "S167-W-TPS", "S167-W-TPS-APPLY", "S167-W-MINIMAP", "S167-W-MAP", "S167-R"):
         assert row in r["all"], row
+    assert not {"S167-W-KITCELL", "S167-W-KITBOAT", "S167-W-FERRY"} & set(r["all"])   # RETIRED: never run
     d = r["detail"]
     assert "FREE lines 1" in d["S167-W-FREE"] and "b1 set" in d["S167-W-FREE"]
     assert "(world map meshes)" in d["S167-W-REFUSE-FP"] and "mismatch lines 1" in d["S167-W-REFUSE-FP"]
-    assert "location lines 1" in d["S167-W-ENTRY"] and "kitcell.closed +0" in d["S167-W-KITCELL"]
-    assert ("last reader 0" if order == "e0" else "last reader 1") in d["S167-W-KITCELL"]   # one buzz whichever entry reads first
+    assert "location lines 1" in d["S167-W-ENTRY"]
     assert "9010: ok" in d["S167-W-MAP"] and "9011: ok" in d["S167-W-MAP"]
     # THE WALK'S BENCH: both bench hosts re-issued per leg; round B's own ops reached the engine
     assert "worldfollow host self" in r["sent"] and any(s.startswith("worldwalk host path") for s in r["sent"])
@@ -414,11 +417,13 @@ def test_the_pure_round_b_judges_go_red_on_each_wrong_shape():
     assert not ww.judge_refuse("S167-W-REFUSE-FPDRY", "fp_old", dict(dry, post=_st(walk=dry["post"].raw["netsync"]["world"]["walk"],
                                                                                  fp={"state": "match"},
                                                                                  lane={"tx": {"state": 0x85 | BW.WW_ST_WALKING}})))[0]
-    # W-OPEN: a buzz on open ground is red; an unread press (keys +0) is red
+    # W-OPEN: a buzz on open ground is red; an unread press (keys +0) is GREEN since 2026-12-05 (stock 9011 reads no Confirm off a
+    # location tile: the kit boat's eager read went with the world reset), and a read one (keys +1, the stand-in's boat) green too
     b0 = _st(1, walk={"entry_refused": 0}, freeze={"keys": 0})
     assert ww.judge_open(b0, [_st(2, walk={"entry_refused": 0}, freeze={"keys": 1})], [])[0]
     assert not ww.judge_open(b0, [_st(2, walk={"entry_refused": 1}, freeze={"keys": 1})], [])[0]
-    assert not ww.judge_open(b0, [_st(2, walk={"entry_refused": 0}, freeze={"keys": 0})], [])[0]
+    assert ww.judge_open(b0, [_st(2, walk={"entry_refused": 0}, freeze={"keys": 0})], [])[0]
+    assert not ww.judge_open(b0, [_st(2, walk={"entry_refused": 1}, freeze={"keys": 0})], [])[0]      # a buzz with no masked read
     assert not ww.judge_open(_st(1, freeze={"keys": 0}), [_st(2, walk={"entry_refused": 1}, freeze={"keys": 1})], [])[0]   # unread
     assert not ww.judge_open(b0, [_st(2, walk={"entry_refused": 0}, freeze={"keys": 1})],
                              [BW.log_ww_entry_press(BW.WW_ENTRY_LOCATION, 1, 4, 9011)])[0]

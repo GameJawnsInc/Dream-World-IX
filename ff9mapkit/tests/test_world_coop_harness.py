@@ -1257,7 +1257,9 @@ import os                                                            # noqa: E40
 
 S165_TAG = "[ff9mapkit netsync s165]"
 S165_CLONE_ENV = "FF9_S165_CLONE"
-WF_LANDING, WF_TILE = (68.0, -444.0), (1197.37, -796.7)               # coop_world_wait.FS_LANDING / ICE_TILE
+WF_LANDING, WF_TILE = (68.0, -444.0), (1197.37, -796.7)               # the OLD landing (DOT-EDGE's point) / coop_world_wait.ICE_TILE
+#: coop_world_wait.FS_LANDING since 2026-12-05: stock land (the old landing is open sea since the 2026-11-08 world reset)
+WF_STAND = (312.0, -560.0)
 
 #: THE CONTRACT, as the round's task states it (protocol 5, additive) -- the literal battlewire must equal, key order included
 CONTRACT_WORLD_OUT = {"lever": None, "hold": False, "state": None, "why": None, "world": -1, "from": -1, "debounce_ms": 0,
@@ -1837,13 +1839,13 @@ def test_the_world_walk_tapes_facts_hold_and_each_one_can_fail():
     keys = ("wk1", "wk2", "wk3", "wk4", "wk5", "wk6")
     good = pb.world_walk_tape_facts(pb.synthetic_world_walk_tape(cp), cp)
     assert all(good[k]["ok"] for k in keys), {k: good[k]["why"] for k in keys}
-    assert good["apart"] == 538.3 and good["tile"]["s"] >= pb.WK_ICE_MIN_S and good["enter"]["field"] == 300
+    assert good["apart"] == 692.3 and good["tile"]["s"] >= pb.WK_ICE_MIN_S and good["enter"]["field"] == 300
     for kw, red in (({"b6": False}, {"wk3", "wk4", "wk5", "wk6"}), ({"tile_s": 30.0}, {"wk5"}),
                     ({"teleport": False}, {"wk5", "wk6"}), ({"mode": 6}, {"wk3"}), ({"enter_field": 250}, {"wk6"}),
                     ({"land_s": 0.0, "load_s": 1.0}, {"wk4"}), ({"enter_s": 3.0}, {"wk6"}), ({"field_s": 5.0}, {"wk1"})):
         f = pb.world_walk_tape_facts(pb.synthetic_world_walk_tape(cp, **kw), cp)
         assert {k for k in keys if not f[k]["ok"]} == red, (kw, {k: f[k]["why"] for k in keys})
-    assert (pb.WK_LANDING, pb.WK_TILE) == (WF_LANDING, WF_TILE)
+    assert (pb.WK_LANDING, pb.WK_TILE) == (WF_STAND, WF_TILE)
     cw = _scen("coop_world_wait")
     assert (cw.FS_LANDING, cw.ICE_TILE, cw.WORLD, cw.ICE_CAVERN) == (pb.WK_LANDING, pb.WK_TILE, 9000 + pb.WK_WORLD_IDX,
                                                                       pb.WK_ENTER_FIELD)

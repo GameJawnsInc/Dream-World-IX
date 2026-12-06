@@ -11,8 +11,10 @@
 #   * the deployed DLL is the one the script is for (OLD: the live s166 b24e0123ac93960c; NEW / LEVER / REGRESS: anything else, or
 #     ROUND_B_DLL exactly)
 # THE OPTIONS, all on the leg counter [N] the summary prints:
-#   ROUND_B_NOT_AFTER=HHMM  start no leg at or after that local time (stay clear of the 03:00 nightly gate: THE s159 LAW); the
-#                           refusal names the leg to resume from
+#   ROUND_B_NOT_AFTER=HHMM  ROUND_B_NOT_BEFORE=HHMM   the nightly gate's window (default 0230 / 0700; `off` disables): no leg STARTS
+#                           inside it (stay clear of the 03:00 nightly gate: THE s159 LAW); the refusal names the leg to resume from.
+#                           A WINDOW, wrapping midnight -- s168's round_gm_guard.py `window`, never a bare HHMM compare (an evening
+#                           start with 0230 refused at once: 1900 >= 0230)
 #   ROUND_B_FROM=N          skip legs 1..N-1 (resume a stopped run; each skipped leg is said in the summary)
 #   ROUND_B_DLL=<sha16>     pin the build under test (OLD: overrides the s166 pin)
 #   ROUND_B_DUO_PORTS=H,G   the duo's two bridge ports (duo.py --bridge-ports; default its 49211,49212) -- THE EXCLUDED PORT RANGE: an
@@ -29,6 +31,9 @@ SOLO="py studies/world-coop/s166-handoff/solo_ini.py"
 DUO_PORTS="${ROUND_B_DUO_PORTS:-${ROUND_A_DUO_PORTS:-}}"
 PEER_PORT="${ROUND_B_PEER_PORT:-${ROUND_A_PEER_PORT:-}}"
 DUO="py tools/harness/duo.py${DUO_PORTS:+ --bridge-ports $DUO_PORTS}"
+NOT_AFTER="${ROUND_B_NOT_AFTER:-0230}"
+NOT_BEFORE="${ROUND_B_NOT_BEFORE:-0700}"
+WINDOW="py studies/field-coop/s168/round_gm_guard.py window"
 GAME="${FF9_GAME:-/c/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY IX}"
 S166_DLL=b24e0123ac93960c
 # S167-W-PROOF / round A's A-PROOF on an s167 build want the s167 SOURCE's exact tallies (fakegame.world_walk_engine_source(stage=167):
@@ -76,7 +81,12 @@ refuse() { say "!!! REFUSED: $*"; say "== stopped (nothing further launched)"; e
 preflight() {   # $1 = old | new ; $2 = "t2" when any T2 leg follows
   say "== s167 round B $ROUND_B_KIND -- $WT (branch $(git -C "$WT" rev-parse --abbrev-ref HEAD) $(git -C "$WT" rev-parse --short HEAD)); logs $RUN"
   say "   the s167 proof's tallies from FF9_S167_CLONE=$FF9_S167_CLONE: $(py -c "import sys; sys.path.insert(0, 'tools'); from harness import battlewire as BW, fakegame as FG; s = FG.world_walk_engine_source(stage=167); print(BW.world_walk_proof_counts(s) if s else 'NO s167 source (the judges fall back to above 323 / 110)')" 2>&1 | tail -1)"
-  say "   ports: duo ${DUO_PORTS:-duo.py's default}; peer ${PEER_PORT:-coop_climb_anim_peer's default}"
+  local dports="duo.py's default" pport="coop_climb_anim_peer's default"
+  [ -n "$DUO_PORTS" ] && dports="$DUO_PORTS"
+  [ -n "$PEER_PORT" ] && pport="$PEER_PORT"
+  say "   ports: duo $dports; peer $pport"
+  say "   the gate window: $($WINDOW "$(date +%H%M)" "$NOT_AFTER" "$NOT_BEFORE" 2>&1 | tail -1)"
+  $WINDOW "$(date +%H%M)" "$NOT_AFTER" "$NOT_BEFORE" >/dev/null 2>&1 ||     refuse "inside the nightly gate's window $NOT_AFTER-$NOT_BEFORE (ROUND_B_NOT_AFTER / ROUND_B_NOT_BEFORE): start after $NOT_BEFORE"
   guard_suite >>"$SUMMARY" 2>&1 || refuse "a test suite / the nightly gate is running (benchguard: see above)"
   ff9_closed || refuse "FF9 is running -- close it first (a launch after a build must not race the install)"
   if [ "${2:-}" = "t2" ]; then
@@ -99,13 +109,16 @@ summ() {   # name exit log
   grep -E "^\s+FAIL  " "$RUN/$3" | cut -c1-260 | head -14 | tee -a "$SUMMARY"
 }
 
+skip_leg() {   # skip_leg <name> <why>: a leg this round no longer launches, counted (the resume numbers stay stable) and NAMED
+  N=$((N + 1))
+  say "-- [$N] $1: NOT RUN -- $2"
+}
+
 leg() {   # leg <name> <kind: solo|t2|duo|plain> <log> -- <command...> (env set by the caller with `env A=B`)
   local name="$1" kind="$2" log="$3"; shift 4
   N=$((N + 1))
   if [ "$N" -lt "${ROUND_B_FROM:-1}" ]; then say "-- [$N] $name: skipped (ROUND_B_FROM=$ROUND_B_FROM)"; return 0; fi
-  if [ -n "${ROUND_B_NOT_AFTER:-}" ] && [ "$((10#$(date +%H%M)))" -ge "$((10#$ROUND_B_NOT_AFTER))" ]; then
-    refuse "it is $(date +%H:%M), past ROUND_B_NOT_AFTER=$ROUND_B_NOT_AFTER (the nightly gate's window) -- resume with ROUND_B_FROM=$N"
-  fi
+  $WINDOW "$(date +%H%M)" "$NOT_AFTER" "$NOT_BEFORE" >/dev/null 2>&1 ||     refuse "it is $(date +%H:%M), inside the nightly gate's window $NOT_AFTER-$NOT_BEFORE (ROUND_B_NOT_AFTER / ROUND_B_NOT_BEFORE) -- resume with ROUND_B_FROM=$N"
   guard_suite >/dev/null 2>&1 || refuse "a test suite started under the run (before leg $N: $name)"
   ff9_closed || refuse "FF9 is still running before leg $N ($name) -- the previous launch did not close it"
   if [ "$kind" = "t2" ]; then bridge_down || refuse "the owner's bridge came UP before leg $N ($name)"; fi
