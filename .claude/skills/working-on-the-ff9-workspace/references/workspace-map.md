@@ -57,8 +57,8 @@ world:guide|nogame|atlas                             console:log|find|miss|jobs
 drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
-floorplan:bare|rooms|door|refused                    form:encounter|encounter-named|music|npc
-panes:shut|reopened
+floorplan:bare|rooms|door|refused                    panes:shut|reopened
+form:encounter|encounter-named|music|npc|npc-notice|gateway|chest|cutscene|cutscene-dispatch|surface
 ```
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
@@ -70,6 +70,9 @@ the handle live.
 `form:*` renders the field editor's LOGIC FORMS over a writable copy of the boletta example (guided
 forced OFF, so `advanced` fields are inline instead of inside a collapsed drawer) and grabs
 `doc_host`, not the window — a hint or placeholder judged inside an 850px window shot is unreadable.
+`form:npc-notice` types an unparseable Position so an error notice shows, and PRINTS the dialogue
+wrap-preview's height against its minimum: a form must be looked at in its ERROR state too, because a
+notice is the one thing that changes a row's height after the form was laid out.
 
 `models:*` and `dlg:anim*-picker` render the animation preview, seeded by `_pin_anim_cache` (a scratch
 `FF9MAPKIT_DATA` holding the still + its sidecar in the real posed shape + 16 deterministic frame PNGs +
@@ -144,6 +147,11 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | A `QSplitter` pane dragged shut | Parked off-screen at 0 px, NEVER hidden — `isVisible()` stays True and its widgets stay on the Tab chain (the Inspector was a 0x675 stop on every tab). Hiding the pane instead hides its HANDLE, and then it can never reopen | `shell._collapsible_pane`: hide a wrapper's BODY while the wrapper is 0 px, with `retainSizeWhenHidden` so the pane's minimum (setGeo's collapse test, `_repair_central_split`'s floor) never reads 0 |
 | A screen-fixed overlay parented to a `QGraphicsView` VIEWPORT | Qt scrolls via `QWidget::scroll`, which MOVES viewport children — every fit/zoom/pan dragged the floorplan's corner chips from C++ (no Python override sees it) until the zoom hint clipped at the canvas edge | Re-pin in a `scrollContentsBy` override (floorplandoc's `_place_hint`; still latent in mapview/backdrop/behaviordoc/worlddoc) |
 | A PARKED (hidden, alive) widget's armed `QTimer` | `qt_drain` parks widgets alive, so a pending single-shot fires in whichever LATER test next runs an event loop — the shell's 3s thumb-release timer fired ~40 tests after its own test, spawned a worker that imported UnityPy→numpy, and `pytest.approx`'s lock-free `sys.modules` peek hit the half-imported module: ONE roaming failure per run, self-warming via the real thumb cache | `qt_drain` stops every parked widget's timers; a GUI module that builds a Workspace pins `FF9MAPKIT_NO_THUMBS=1` at module top (the sibling modules' pattern) |
+| A `QFormLayout` holding wrapped rows | It caches height-for-width for TWO widths (the last asked, and its size-hint width) but keeps ONE row-height array, and `setGeometry` trusts the cache — rows arrive sized for the hint's width, sum to more than granted, and the shortfall comes out of the BIGGEST row. An error notice on Position took 56px from the NPC dialogue preview (120px → 64px around a fixed 74px box) | `widgets.FormLayout` (re-asks for the real width before arranging). Every editor form is built on it; a bare `QFormLayout` with a wrapped label in it has the bug |
+| A `::item` rule on a `QTreeView` | Qt paints a row's INDENT as its own panel with the same rule — the selected row wore two rails with a seam, and a hovered row two blocks | A `::branch` rule with a background takes the indent back. It also stops Qt drawing its expand arrows, so the four `has-children` states need an `image:` (style.py's `branch-open`/`branch-closed`) |
+| A `QAction` whose text ends in an ellipsis | A toolbar button paints `iconText`, which Qt derives by STRIPPING a trailing ellipsis — "Open Save…" read "Open Save", so the button no longer said it opens a dialog | `act.setIconText(act.text())` |
+| A `QLabel` in a narrow pane | Its text IS its minimum width — the whole string unwrapped, the longest word when wrapped — and `setMinimumWidth(0)` does not change that. A long Inspector title put a 391px floor under a 238px viewport and every line was cut at the pane edge | Wrap it AND set the horizontal size policy to `Ignored` (edit the policy in place: `setWordWrap` put the height-for-width bit on it) |
+| `findChildren` after a page swap, in a test | `deleteLater` is deferred and `qt_drain` parks rather than destroys, so the PREVIOUS page's widgets are still children — a row census read the Field form while the NPC form was showing | Find the mounted page by LAYOUT membership (`doc_host_lay.itemAt(i).widget()`), then search inside it |
 
 ## Test suites
 

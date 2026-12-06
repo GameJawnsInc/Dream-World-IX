@@ -33,6 +33,19 @@ _CHECK_SVG = (
     '<path d="M3.5 8.4l3.1 3.1 5.9-6.4"/></svg>'
 )
 
+# The tree's expand arrows. They are OURS only because they have to be: the rule that keeps a selected
+# row to one rail styles the tree's branch cells, and Qt stops drawing its own arrows in any cell a rule
+# styles (see the branch block in the sheet). Same filled triangle the Fusion style drew, in the muted
+# ink every other drawn glyph wears. Rendered at the text dial's size; the tree's indent cell bounds it.
+_BRANCH_CLOSED_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 16 16">'
+    '<path d="M6 3.5l5 4.5-5 4.5z" fill="{color}"/></svg>'
+)
+_BRANCH_OPEN_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 16 16">'
+    '<path d="M3.5 6l4.5 5 4.5-5z" fill="{color}"/></svg>'
+)
+
 
 def _asset(name: str, text: str) -> str:
     """Write ``text`` to a content-addressed file in a temp cache and return a QSS-safe path.
@@ -526,6 +539,20 @@ _QSS = Template(
     QTreeView::item:selected:hover, QListWidget::item:selected:hover {
         background: $selection_bg; color: $text; border-left: 3px solid $selection_rail;
     }
+    /* ONE PANEL PER ROW. A tree row is painted in two pieces: the item, and the indent to its left --
+       and Qt paints the indent with the ITEM's rule, as a panel of its own. So everything the item rule
+       draws was drawn twice on a selected row: two rails (one at the row's edge, one at the item's) and
+       two sets of rounded corners meeting in a seam, with the same doubled block under the cursor on
+       hover. A background on the branch cells replaces that second panel with the tree's own ground,
+       which leaves the row ONE pill with one rail -- exactly what a list row has always been.
+
+       The price is the arrows: a styled branch cell is drawn by the rule alone, and Qt's own expand
+       arrows go with it, so the four states that have children carry ours. */
+    QTreeView::branch { background: $surface; }
+    QTreeView::branch:has-children:!has-siblings:closed,
+    QTreeView::branch:closed:has-children:has-siblings { image: url($branch_closed_img); }
+    QTreeView::branch:open:has-children:!has-siblings,
+    QTreeView::branch:open:has-children:has-siblings { image: url($branch_open_img); }
     /* THE EXCEPTION, and it is a real distinction rather than a carve-out: in a TRANSIENT MODAL the
        selection IS the interface -- the Ctrl-K palette is one list and one highlighted row, and there is
        no CTA on screen for it to compete with. In a tree the selection is persistent state you leave
@@ -1037,6 +1064,10 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     art = {                                          # per-tint indicator art (see the module docstring)
         "check_img": _asset("check", _CHECK_SVG.format(color=pal["accent_fg"])),
         "check_img_off": _asset("check", _CHECK_SVG.format(color=pal["muted"])),
+        "branch_closed_img": _asset("branch-closed", _BRANCH_CLOSED_SVG.format(
+            color=pal["muted"], px=scale_px(16, scale))),
+        "branch_open_img": _asset("branch-open", _BRANCH_OPEN_SVG.format(
+            color=pal["muted"], px=scale_px(16, scale))),
     }
     # `typ` after `_SCALES`: _SCALES carries the type table at 100% for callers that never scale, and the
     # scaled values must win. Order is the whole mechanism here, so do not "tidy" these into one dict.

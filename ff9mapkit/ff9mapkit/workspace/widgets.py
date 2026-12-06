@@ -11,8 +11,9 @@ import math
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontInfo, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame, QGraphicsDropShadowEffect,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from . import anim, style
@@ -185,6 +186,40 @@ def notice(text="", *, kind="", parent=None):
     if text:
         lab.setAccessibleName(text)
     return lab
+
+
+class FormLayout(QFormLayout):
+    """A QFormLayout whose rows are arranged for the width they are GIVEN.
+
+    QFormLayout caches a height-for-width answer for TWO widths -- the last one asked, and its own
+    size-hint width -- but keeps ONE array of per-row heights, whichever of the two was computed last.
+    ``setGeometry`` then trusts the cache: if a height for its width is cached it skips the recompute and
+    arranges with that array, even when the array was last filled for the OTHER width. So this order,
+
+        heightForWidth(real width)   -> rows sized for the real width
+        sizeHint / totalSizeHint     -> rows re-sized for the HINT's width (narrower: hints wrap more)
+        setGeometry(real width)      -> "cached", no recompute, arranges with the hint's rows
+
+    lays out rows that sum to MORE than the height the form was given, and ``qGeomCalc`` settles a
+    shortfall by taking it from the BIGGEST row first. Measured on the NPC form: showing one error
+    notice re-ordered the queries, four rows grew a hint line they did not need, and the whole 64px
+    came out of the dialogue row -- its wrap-preview panel went 120px -> 64px around a fixed 74px box.
+    The victim is never the row that changed, which is why this read as a preview bug.
+
+    The cure asks again, in the one order that cannot be stale: evict the real-width slot with a
+    neighbouring width, then ask for the real one, so the rows are re-sized for it just before they are
+    placed. Two extra passes over a dozen rows. When the width IS the hint's width the two slots agree,
+    so there is nothing to evict -- and the eviction width must not be the hint's either, or it lands in
+    the other slot and evicts nothing. If Qt ever fixes the cache this is two redundant recomputes.
+    """
+
+    def setGeometry(self, rect):                   # noqa: N802 (Qt override)
+        if self.hasHeightForWidth():
+            w, hint = rect.width(), self.sizeHint().width()
+            if w != hint:
+                super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
+                super().heightForWidth(w)
+        super().setGeometry(rect)
 
 
 def page_margins(lay) -> None:
@@ -522,16 +557,23 @@ class ElideButton(QPushButton):
     elides with an honest … and keeps the full string in ``accessibleName`` (the tooltip carries the
     depth per the help-affordance policy). Same trap + cure as :class:`NameLabel` above: ``sizeHint`` is
     PINNED to the full string so eliding can never re-trigger the layout that caused it.
+
+    ``short`` is a whole, shorter phrase to fall back to BEFORE a word is cut: a label that ends in a
+    shortcut hint ("Search anything  (Ctrl-K)") has a complete name without it, and dropping the hint
+    reads better than "Search anythin…" -- which is what the default window painted the moment the
+    toolbar had 12px less to give. Only when the short phrase does not fit either is it elided.
     """
 
-    def __init__(self, text="", parent=None):
+    def __init__(self, text="", parent=None, *, short=None):
         super().__init__(parent)
         self._full = text
+        self._short = short
         super().setText(text)
         self.setAccessibleName(text)
 
     def setText(self, text):                  # keep the full string authoritative through any relabel
         self._full = text
+        self._short = None                    # a fallback written for the OLD label names the wrong thing
         self.setAccessibleName(text)
         self._elide()
         self.updateGeometry()
@@ -559,7 +601,13 @@ class ElideButton(QPushButton):
     def _elide(self):
         fm = self.fontMetrics()
         w = max(0, self.width() - self._pad())
-        super().setText(fm.elidedText(self._full, Qt.TextElideMode.ElideRight, w) if w else self._full)
+        if not w:
+            super().setText(self._full)
+            return
+        text = fm.elidedText(self._full, Qt.TextElideMode.ElideRight, w)
+        if text != self._full and self._short:    # the full label does not fit: the whole short phrase
+            text = fm.elidedText(self._short, Qt.TextElideMode.ElideRight, w)   # first, a cut word last
+        super().setText(text)
 
 
 class SpillRow(QWidget):

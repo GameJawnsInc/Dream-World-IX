@@ -228,7 +228,10 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     for this field -> show the line raw). ``on_change`` (optional) is called on ANY edit (for dirty
     tracking); each field is ALSO validated live -- a bad value turns its hint red with the parse error."""
     w = QWidget()
-    lay = QFormLayout(w)
+    # widgets.FormLayout, not a bare QFormLayout: these rows carry wrapped hints, and a bare one can
+    # arrange them for the wrong width -- an error notice on one field crushed the tallest OTHER row
+    # (the dialogue preview). The why is on the class.
+    lay = widgets.FormLayout(w)
     lay.setLabelAlignment(Qt.AlignRight | Qt.AlignTop)
     lay.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     lay.setHorizontalSpacing(14)
@@ -246,7 +249,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     if _GUIDED and any(_is_advanced(f) for f in spec):
         adv_box = widgets.disclosure("Advanced options")
         _adv_inner = QWidget()
-        adv_lay = QFormLayout(_adv_inner)
+        adv_lay = widgets.FormLayout(_adv_inner)
         adv_lay.setLabelAlignment(Qt.AlignRight | Qt.AlignTop)
         adv_lay.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         adv_lay.setHorizontalSpacing(14)

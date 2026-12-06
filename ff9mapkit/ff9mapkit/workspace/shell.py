@@ -1513,6 +1513,11 @@ class Workspace(QMainWindow):
             ("Open Journey…", self.on_open_journey)])
         tb.addSeparator()
         act_open_save = QAction("Open Save…", self)
+        # A toolbar button paints the action's ICON TEXT, which Qt derives from the text by STRIPPING a
+        # trailing ellipsis -- so this rendered as "Open Save", a noun wedged between two verbs (Close,
+        # Save All) with the one mark that says "this opens a dialog" removed. An explicit icon text is
+        # used as written.
+        act_open_save.setIconText("Open Save…")
         act_open_save.setToolTip("Open a game save to edit story state / items / equipment")
         act_open_save.triggered.connect(self._open_save)
         tb.addAction(act_open_save)
@@ -1571,7 +1576,8 @@ class Workspace(QMainWindow):
         # A FLEXIBLE width (not the old fixed 320px): at the default window size the fixed button pushed
         # itself AND the settings menu into the toolbar's overflow chevron -- the app's two discoverability
         # features were invisible until the window grew. Now it shrinks first and never evicts anything.
-        search = widgets.ElideButton("Search anything  (Ctrl-K)")   # elides under squeeze, never chops
+        search = widgets.ElideButton("Search anything  (Ctrl-K)",   # elides under squeeze, never chops --
+                                     short="Search anything")       # and drops the hint before a letter
         search.setObjectName("search")
         self._set_btn_icon(search, "search", "text", 16)   # the ⌕ glyph -> the SVG search icon (re-tints on theme)
         search.setToolTip("Jump to any command, field, or object (Ctrl-K)")
@@ -1939,13 +1945,25 @@ class Workspace(QMainWindow):
         self.insp_title = QLabel("Inspector")
         self.insp_title.setTextFormat(Qt.TextFormat.PlainText)   # a user-typed entity name is never markup
         self.insp_title.setProperty("role", "head")
+        self.insp_title.setWordWrap(True)          # a nameless row's title is a SENTENCE ([[surface]])
         # The empty-state is TAB-AWARE (ask-user #14's low-risk half) and set by _refresh_insp_empty
         # below once the tabs exist -- a construction literal here would ship the false instruction.
         self.insp_body = QLabel("")
         self._insp_empty = True                    # True until the first card mounts (never reset -- a
                                                    # mounted card outlives its project, as it always has)
-        self.insp_body.setMinimumWidth(0)          # don't let a long line dictate the panel/splitter width
         self.insp_body.setWordWrap(True)
+        # THE CARD NEVER FLOORS THE PANE. What a label SAYS is its minimum width -- the whole string for
+        # a one-line label, the longest word for a wrapped one -- and this pane's scroll host has its
+        # h-bar off, so a floor past the viewport is a CLIP of the entire card, every line cut mid-word
+        # (measured: a [[surface]] row's title put 391px of card in a 238px viewport). The old
+        # `setMinimumWidth(0)` here could not hold that law: 0 is already the default minimum, and it is
+        # the minimumSizeHint a layout honours. An IGNORED horizontal policy is what makes the layout
+        # stop asking; the labels then wrap at whatever the pane is, and one unbreakable word can only
+        # ever cut ITSELF. The policy is edited in place because setWordWrap owns its height-for-width bit.
+        for _lab in (self.insp_title, self.insp_body):
+            _sp = _lab.sizePolicy()
+            _sp.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+            _lab.setSizePolicy(_sp)
         self.insp_body.setTextFormat(Qt.TextFormat.RichText)        # the file line is a copy-to-clipboard link
         self.insp_body.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
                                                | Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -8342,6 +8360,8 @@ class Workspace(QMainWindow):
         host = QWidget()
         host.setLayout(row)
         self.doc_host_lay.addWidget(host)
+        self.doc_host_lay.addStretch(1)            # spare height goes BELOW the page, never between
+        #                                            its widgets (every other mount ends the same way)
 
     def _mount_choice(self, member, idx):
         doc = self._doc(member)
