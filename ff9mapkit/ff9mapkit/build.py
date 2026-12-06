@@ -7100,6 +7100,54 @@ def _suggest_free_flag(project) -> "int | None":
         return None
 
 
+_ONCE_LANE = {"event": "AUTO_EVENT_BASE", "cutscene": "AUTO_CUTSCENE_BASE", "choice": "AUTO_CHOICE_BASE"}
+
+
+def stored_once_flag(raw: dict, kind: str, *, also_taken=(), skip=None) -> "int | None":
+    """A number to WRITE DOWN as the once-flag of a NEW ``[[event]]`` / ``[[cutscene]]`` / walk-``[[choice]]``
+    row of a field in NO campaign -- or None (another kind, the lane is full, a broken file).
+
+    WHY WRITE IT DOWN. A row with no ``flag`` is numbered at every build from its place in the file, so
+    deleting or inserting an earlier row moves it, and a saved game then remembers the wrong row as done.
+    A stored number stays put.
+
+    WHICH NUMBER. The lowest bit of that row type's OWN automatic band that sits above every automatic flag
+    the build hands out there today, and that nothing in the file writes down:
+    * it is where the build would have put the row anyway (a field's first event still gets
+      AUTO_EVENT_BASE), so nothing moves down into the campaign lane, where another project's member
+      blocks live;
+    * the single-field allocator gives the i-th automatic row the i-th index the file does NOT write down,
+      so a written-down number BELOW an automatic one would push that row up by one. Above them all it
+      moves nothing -- ``tests/test_flag_ownership.py`` builds both and compares.
+
+    ``skip = (kind, index)``: a row ALREADY in ``raw`` that is the new one (a duplicated scene, a choice
+    that has just become a walk trigger); its own automatic number is not another row's. A campaign
+    member is not numbered here: its lane is its own flag block (:func:`campaign.pick_member_flag`)."""
+    from types import SimpleNamespace
+    name = _ONCE_LANE.get(kind)
+    if name is None or not isinstance(raw, dict):
+        return None
+    base = getattr(_flags, name)
+    top = base + _flags.AUTO_BAND_WIDTH
+    try:
+        view = raw
+        if skip is not None:
+            sk, sj = skip
+            rows = list(_cutscene.blocks(raw.get(sk))) if sk == "cutscene" else list(raw.get(sk) or [])
+            rows[sj] = {**rows[sj], "flag": -1}        # not automatic, and no real bit
+            view = {**raw, sk: rows}
+        alloc = _FlagAlloc.for_project(SimpleNamespace(raw=view, flag_base=None))
+        handed = [s for s in auto_flag_slots(view, alloc) if base <= s < top]
+        taken = _flags.authored_flag_indices(view) | {t for t in also_taken
+                                                      if isinstance(t, int) and not isinstance(t, bool)}
+        for i in range(max(handed, default=base - 1) + 1, top):
+            if i not in taken:
+                return i
+    except Exception:                              # noqa: BLE001 -- a pick must never break an add
+        return None
+    return None
+
+
 def _deathrules_prologue(raw: dict) -> bytes:
     """The ``[deathrules] on_defeat`` wipe-warp check (:func:`ff9mapkit.battle.deathrules.field_prologue`) this
     field's tag-10 must run first -- ``b""`` for no block, no ``on_defeat``, or a broken block (validate()

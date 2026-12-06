@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — New events, scenes and walk-on choices come with their once-flag
+- **The number is written into the row.** An event, a cutscene scene or a walk-on choice with no `flag`
+  is numbered at every build from its place in the file. Deleting or inserting an earlier row moved it,
+  and a saved game then remembered the wrong row as done. The Workspace now writes the number in when it
+  creates the row: **Add Event**, a zone drawn on the Place tab, **Add scene** and **Duplicate scene** on
+  the Cutscene tab, and a choice at the moment it is given a zone and `trigger = walk`.
+- **Which number.** In a field in no campaign, the lowest bit of that row type's own band above every
+  number the build hands out there (a field's first event still gets 14664), so no other row moves and
+  nothing lands in the range a campaign's blocks use. In a campaign field, the top free bit of that
+  field's own flag block, as for a chest. A second scene in a campaign field needed a hand-picked flag
+  before; it now has one.
+- **A full block.** When a campaign field's own block is full, the number comes from above every block.
+  That pick now also steps around what the other fields of the campaign write down (their unsaved rows
+  included), so two full fields are no longer handed the same number. This holds for chests and flags
+  too.
+- **The Event and Choice forms show it.** Both gain an advanced *Once-flag* box. Clearing it hands the
+  row back to the build's numbering.
+- Rows already in a file are not touched, and a hand-written row with no `flag` builds as before. The
+  older `ff9mapkit edit` form editor does not fill the number in.
+
 ### Fixed — The flag-band numbers in the docs, the forms and the error messages are the kit's own
 - **The custom band is [8712, 16048).** The docs, the Flag form's help and a dozen error messages said
   `[8712, 16320)`. Everything from 16048 up belongs to the kit (the nameplate words, the QTE scratch, the

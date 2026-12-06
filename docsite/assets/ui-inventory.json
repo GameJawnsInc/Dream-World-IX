@@ -1103,6 +1103,10 @@
     "kind": "bool",
     "text": "Fire once"
    },
+   "flag": {
+    "kind": "flagref",
+    "text": "Once-flag"
+   },
    "zone": {
     "kind": "zone",
     "text": "Zone (x z; x z; ...)"
@@ -1419,6 +1423,10 @@
    "once": {
     "kind": "bool",
     "text": "Fires once ever"
+   },
+   "flag": {
+    "kind": "flagref",
+    "text": "Once-flag (walk)"
    },
    "prompt": {
     "kind": "str",

@@ -408,3 +408,87 @@ def test_the_member_pick_steps_around_automatic_flags_shared_flags_and_a_journey
     assert campaign.pick_member_flag(plan, "A", raw) == 8721, "above every block, past the shared flag at 8720"
     assert campaign.pick_member_flag(plan, "A", raw, also_taken={8721}) == 8722, "and past a journey's flags"
     assert campaign.pick_member_flag(plan, "nobody", raw) is None
+
+
+# =========================================================================== a new row's once-flag, written down
+# An event, a scene or a walk-on choice with no `flag` is numbered at every build from its place in the
+# file. Delete or insert an earlier row and it takes another number -- and a saved game then remembers the
+# wrong row as done. build.stored_once_flag picks the number the Workspace WRITES INTO a new row instead.
+_AUTO_LO, _AUTO_HI = flags.AUTO_EVENT_BASE, flags.AUTO_ATE_BASE + flags.AUTO_BAND_WIDTH
+
+
+def _once_flags(tmp_path, body, tag):
+    """The once-flags the BUILT script writes (the kit's automatic bands; a stored number sits there too)."""
+    return {idx for idx, _op in eventscan.scan_flags_set(_built(load(tmp_path, body, tag=tag)))
+            if _AUTO_LO <= idx < _AUTO_HI}
+
+
+def test_a_fields_first_stored_once_flag_is_the_number_the_build_would_give(tmp_path):
+    raw = load(tmp_path, "").raw
+    assert build.stored_once_flag(raw, "event") == flags.AUTO_EVENT_BASE
+    assert build.stored_once_flag(raw, "cutscene") == flags.AUTO_CUTSCENE_BASE
+    assert build.stored_once_flag(raw, "choice") == flags.AUTO_CHOICE_BASE
+    assert _once_flags(tmp_path, EVENT, "a") == {build.stored_once_flag(raw, "event")}, "the same bit, written down"
+    assert build.stored_once_flag(raw, "chest") is None, "a chest has no band of its own"
+    assert build.stored_once_flag(None, "event") is None, "a broken file is no pick, never an error"
+
+
+def test_a_stored_once_flag_stays_when_an_earlier_row_is_deleted(tmp_path):
+    """WHAT IT IS FOR. Two events; the first is deleted. Left to the build, the survivor takes the deleted
+    row's number, so a saved game that fired the first now reads the second as fired."""
+    pick = build.stored_once_flag(load(tmp_path, EVENT, tag="a").raw, "event")
+    assert _once_flags(tmp_path, EVENT + event_with(pick), "b") == {flags.AUTO_EVENT_BASE, pick}
+    assert _once_flags(tmp_path, event_with(pick), "c") == {pick}, "the survivor kept its number"
+    # calibration: the same two rows, both left to the build
+    assert _once_flags(tmp_path, EVENT + EVENT, "d") == {flags.AUTO_EVENT_BASE, flags.AUTO_EVENT_BASE + 1}
+    assert _once_flags(tmp_path, EVENT, "e") == {flags.AUTO_EVENT_BASE}, "the survivor took the first row's number"
+
+
+def test_writing_the_number_down_moves_no_other_row(tmp_path):
+    """THE ORACLE. Build the field, add a row carrying the picked number, build again: every other row
+    writes the flag it wrote before. The pick sits ABOVE every automatic number of its band for this."""
+    body = EVENT + event_with(9900) + EVENT + CUTSCENE + WALK_CHOICE     # automatic, explicit, automatic
+    before = _once_flags(tmp_path, body, "a")
+    pick = build.stored_once_flag(load(tmp_path, body, tag="a").raw, "event")
+    assert pick == max(b for b in before if b < flags.AUTO_CUTSCENE_BASE) + 1
+    assert _once_flags(tmp_path, body + event_with(pick), "b") == before | {pick}
+    # calibration: a free number BELOW an automatic one. The allocator gives the i-th automatic row the
+    # i-th index the file does not write down, so writing this one down pushes that row up.
+    gap = flags.AUTO_EVENT_BASE + 1
+    assert gap not in before and gap < pick
+    assert _once_flags(tmp_path, body + event_with(gap), "c") != before | {gap}
+
+
+def test_a_stored_walk_choice_flag_moves_no_other_row(tmp_path):
+    second = WALK_CHOICE.replace("-90", "-290").replace("-60", "-260")
+    before = _once_flags(tmp_path, WALK_CHOICE + EVENT, "a")
+    pick = build.stored_once_flag(load(tmp_path, WALK_CHOICE + EVENT, tag="a").raw, "choice")
+    assert pick == flags.AUTO_CHOICE_BASE + 1
+    stored = second.replace('trigger = "walk"', f'trigger = "walk"\nflag = {pick}')
+    assert _once_flags(tmp_path, WALK_CHOICE + stored + EVENT, "b") == before | {pick}
+
+
+def test_skip_names_the_new_row_when_it_is_already_in_the_file(tmp_path):
+    """A duplicated scene and a choice that has just become a walk trigger are in the list before they are
+    numbered. Their own automatic number is not another row's."""
+    second = WALK_CHOICE.replace("-90", "-290").replace("-60", "-260")
+    raw = load(tmp_path, WALK_CHOICE + second).raw
+    base = flags.AUTO_CHOICE_BASE
+    assert build.stored_once_flag(raw, "choice") == base + 2, "two rows the build numbers: base and base+1"
+    assert build.stored_once_flag(raw, "choice", skip=("choice", 1)) == base + 1
+    assert build.stored_once_flag(raw, "choice", skip=("choice", 0)) == base + 1, "above the OTHER row's number"
+    one = {"cutscene": {"once": True, "steps": []}}                      # a singleton table, not a list
+    assert build.stored_once_flag(one, "cutscene") == flags.AUTO_CUTSCENE_BASE + 1
+    assert build.stored_once_flag(one, "cutscene", skip=("cutscene", 0)) == flags.AUTO_CUTSCENE_BASE
+    assert "flag" not in one["cutscene"], "the file is only read"
+
+
+def test_the_stored_pick_steps_around_written_numbers_a_journey_and_a_full_band():
+    base, width = flags.AUTO_EVENT_BASE, flags.AUTO_BAND_WIDTH
+    assert build.stored_once_flag({"chest": [{"flag": base}], "flag": [{"name": "x", "index": base + 1}]},
+                                  "event") == base + 2, "any row's written-down number, not only an event's"
+    assert build.stored_once_flag({}, "event", also_taken={base, True}) == base + 1, "a journey's flag (not a bool)"
+    full = {"event": [{"once": True, "flag": base + i} for i in range(width)]}
+    assert build.stored_once_flag(full, "event") is None, "a full band is no pick; the caller falls back"
+    auto = {"event": [{"once": True} for _ in range(width)]}
+    assert build.stored_once_flag(auto, "event") is None, "...and so is one the build's own rows fill"

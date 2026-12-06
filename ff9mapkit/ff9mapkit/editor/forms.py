@@ -211,6 +211,10 @@ EVENT_SPEC = [
     Field("set_flag", "Set flag (name/idx, val)", FLAGPAIR, "raise a story flag, e.g. boss_dead, 1 (name or index)"),
     Field("once", "Fire once", BOOL, "off = fires every step you stand in it", default=True,
           group="Where and when it fires"),
+    Field("flag", "Once-flag", FLAGREF, "advanced: the save bit that remembers this event has fired -- filled "
+          "in when the event is added, so it does not move when rows are added or removed (blank = the "
+          "build numbers it by its place in the file). A bit number or a [[flag]] name.",
+          catalog="flag", advanced=True),
     Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; " + _PLACE_ZONE),
     Field("requires_flag", "Fires when flag set", FLAGREF, "only fires after this flag (name/idx) is set",
           catalog="flag"),
@@ -358,8 +362,9 @@ CUTSCENE_SPEC = [
     Field("then_warp", "Then warp to field", OPTINT,
           "end the scene with a fade + warp to this field id (how a forced-ATE scene returns)"),
     Field("flag", "Once-flag override", OPTINT,
-          "advanced: the story flag that remembers this scene has played (blank = one is picked "
-          "for you; a campaign member's 2nd+ scene needs its own). A gEventGlobal bit number.",
+          "advanced: the save bit that remembers this scene has played -- filled in when the scene is "
+          "added (blank = the build numbers it by scene order; a campaign member's 2nd+ scene needs "
+          "its own). A gEventGlobal bit number.",
           advanced=True),
     Field("warmup", "Warmup frames", OPTINT, "default 30 (let the field settle)", advanced=True),
 ]
@@ -378,6 +383,10 @@ CHOICE_SPEC = [
     Field("zone", "Zone (x z; x z; ...)", ZONE, "zone trigger: 4 corners (a lever); or place in Blender"),
     Field("trigger", "Trigger (zone)", STR, "blank = action (press to use, re-usable); 'walk' = auto-pop"),
     Field("once", "Fires once ever", BOOL, "walk-trigger only: on = once ever; off = once per visit", default=True),
+    Field("flag", "Once-flag (walk)", FLAGREF, "advanced: walk-trigger only -- the save bit that remembers "
+          "the menu has popped, filled in when the choice becomes a walk trigger (blank = the build "
+          "numbers it by its place in the file). A bit number or a [[flag]] name.",
+          catalog="flag", advanced=True),
     Field("prompt", "Prompt", STR, "the question shown above the options"),
     Field("speaker", "Speaker name", STR, "optional name before the prompt"),
     _tail_field(),

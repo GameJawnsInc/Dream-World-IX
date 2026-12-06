@@ -1580,7 +1580,7 @@ once = false              # edge-triggered by the press -> repeatable, and consu
 | `mask_buttons` / `unmask_buttons` | **partial control** (stock's tutorial lane, `AddControllerMask`): the named buttons stop/resume arriving — `"directions"` freezes walking while every other button stays live. A list of button names (or one name); the mask is standing state, so pair a masking event with an unmasking one. See *Control locking* above for names + semantics. |
 | *(re-firing a repeatable press)* | The Action button both **advances dialogue** and **fires presses**, so re-triggering a `once = false` action event while its own window is still open takes **two** presses — one closes the window, one re-fires. In-game confirmed (bench 30602); it is the lock's signature (control is off while the window is up, so the closing press can't reach the trigger). |
 | `once` | `true` (default) = fires once ever, then never again (a GlobBool persists the state — a looted chest). `false` on a **walk** trigger = fires **continuously while the player stands in the zone** (FF9's region trigger is *level*-triggered, not edge-triggered — a `false` message re-pops the instant you close it if you're still inside; suits a continuous effect only). `false` on an **action** trigger = re-fires once per press — the repeatable readable, and it consumes **no** gate flag. A walk-triggered "once per visit" (re-fires only after leaving and re-entering) isn't supported yet — it needs a leave-detecting re-arm zone. |
-| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `14664`, the kit's event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). |
+| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `14664`, the kit's event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). The Workspace writes one into every event it adds: a number left to the build is counted off the row order, so deleting an earlier event moves it and a saved game then remembers the wrong event as fired. |
 | `requires_flag` / `requires_flag_clear` | GlobBool index (or a `[[flag]]` name) — the event only fires when that story flag is SET / CLEAR (gate one event behind another). |
 
 > An event needs at least one action. The same conditional-region primitive underlies chests, story
@@ -2408,7 +2408,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `zone` | 4 convex `(x,z)` corners — a zone trigger (lever/sign). **Exactly one of `npc` / `zone`.** |
 | `trigger` | *(zone only)* `"action"` (default) = stand on the zone and **press** to open it — re-usable, "decline" is non-destructive (like an FF9 lever/sign). `"walk"` = auto-pops the moment you tread the zone. |
 | `once` | *(zone + `trigger="walk"` only)* `true` (default) = once ever (persistent flag); `false` = once per field visit. A `walk` menu must be flag-gated to avoid re-popping every frame, so a `walk` decline still consumes that arming — prefer `action` for a re-usable lever. |
-| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `14744`, GLOB). |
+| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `14744`, GLOB). The Workspace writes one in when a choice becomes a walk trigger, for the reason given under `[[event]]`. |
 | `prompt` | the question text (added to the field's `.mes`, above the option rows). |
 | `speaker` / `tail` | optional — same as `[[npc]]` (the faithful name-line + quotes form + window pointer). |
 | `instant` | *(optional, bool)* `true` → FF9's `[IMME]` tag: the menu **pops fully drawn** with no character-by-character type-on (snappy menus; the World-Hub journey selector uses it). |
@@ -2891,7 +2891,7 @@ Cutscene-level keys (alongside `steps`):
 | key | meaning |
 |---|---|
 | `once` | `true` (default) = play once ever (save-persistent flag); `false` = every entry. |
-| `flag` | explicit GlobBool index for the once-guard (default auto `14704+`). |
+| `flag` | explicit GlobBool index for the once-guard (default auto `14704+`). The Workspace writes one into every scene it adds or duplicates; in a campaign member that is the flag a second scene needs. |
 | `owns_control` | `true` (default) = the scene holds player control (a cast scene adds the grant-catch spin + the shared watchdog; narration uses the reorder-wait). `false` = the scene plays with the player **free** — a background narration / ambient choreography (no lock, no spin, no watchdog). |
 | `warmup` | frames a **cast** scene waits for actors to spawn when `owns_control = false` (with the lock, the grant spin doubles as the settle and `warmup` is unused). |
 | `lock_menu` | additionally hold the **main menu** shut for the scene (`DisableMenu`…`EnableMenu`, the stock macro's menu pair — stock players can't open the menu mid-cutscene only because stock scripts lock it). Needs `owns_control`. On a `then_warp` exit the menu mask clears with the transition. |
