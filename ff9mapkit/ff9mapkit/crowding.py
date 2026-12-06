@@ -279,6 +279,32 @@ def crowded(raw, scene_pos=None) -> list:
     return out
 
 
+def guide(raw, key, scene_pos=None):
+    """What a drag guide needs for the row ``key`` -- a :class:`Stander` key (``"npc:3"``), or ``"player"``
+    for the spawn: ``(reach, others)``, the room the row takes up and every OTHER stander it can be on the
+    floor with, as ``[(label, x, z, reach)]``. A pair the guide rings is a pair :func:`crowded` reports once
+    the row is dropped there (two windowed NPCs dropped on ONE spot aside: ``build._lint_rotating_cast``
+    reports that pair, in its own words). A pooled behavior unit stands nowhere at load, so it is checked
+    against nothing. None when ``key`` names no solid row."""
+    st = standers(raw, scene_pos)
+    if key == "player":
+        own = next((s for s in st if s.player and s.label == "the player's spawn"), None)
+    else:
+        own = next((s for s in st if s.key == key), None)
+    if own is None:
+        section, _, idx = str(key).partition(":")
+        rows = raw.get(section) if isinstance(raw, dict) and section == "npc" else None
+        try:
+            row = rows[int(idx)]
+        except (TypeError, ValueError, IndexError):
+            return None
+        if not isinstance(row, dict) or row.get("name") not in _pooled(raw):
+            return None
+        return reach(section, row), []
+    return own.reach, [(s.label, s.xz[0], s.xz[1], s.reach) for s in st
+                       if s is not own and s.key != own.key and not never_together(own, s)]
+
+
 def lint_words(c: Crowd) -> str:
     """The Check row for one pair."""
     return (f"{c.a.label} and {c.b.label} stand {c.apart:.0f} apart where they need {c.need:.0f} -- they "

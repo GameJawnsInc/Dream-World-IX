@@ -5,6 +5,25 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Every spacing check uses each row's own size
+- **A cutscene walk is judged by the sizes the game uses.** Check's warnings that a walk target sits inside a
+  character, or that a walk passes through one, treated every character as the player's size: closer than 192
+  counted as touching. They now add the two characters' own sizes, the ones the built script gives them: two NPCs
+  such as Vivi touch under 112, an NPC and the player under 152. The automatic detour around a character uses the
+  same numbers, so a walk that passes 150 from a standing Vivi now goes straight instead of around. A walk to a
+  character stops just outside the pair's two sizes plus a small margin: Vivi walking to the player stops 192
+  away, not 232.
+- **The player's own walk is no longer blocked by the spot the player started on.** In a cutscene where the
+  player walks, every walk away from the start was flagged as "passing through the player's spawn".
+- **The Behavior and Cutscene tabs show each row's real size while you drag.** Dragging a post, the player's
+  start or a walk target shows a ring at that row's own size. When it comes too close to another row, both rings
+  turn the warning colour and the coordinates line names the other row; the zoom hint steps aside while that line
+  needs the room. A post is judged the way Check judges two rows, so a pair that is never there at the same time
+  does not warn; a walk target is judged by the same list as the cutscene walk warnings. The ring used to be 192
+  for everything.
+- **`tools/field_layout_probe.py` reports the same close pairs as Check** and draws each ring at its row's own
+  size. Pairs that are never there at the same time are no longer called tight.
+
 ### Fixed — A treasure chest checks the bag before it gives
 - **The item is no longer lost.** A `[[chest]]` opened with 99 of its item already held said "Received",
   latched open and gave nothing. It now does what FF9's own chests do: it opens, and only with room for

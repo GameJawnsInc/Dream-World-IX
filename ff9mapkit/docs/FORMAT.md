@@ -2732,7 +2732,7 @@ catalogue. `[household]` **owns** the field's `[behavior]` (a field cannot carry
 refused on a verbatim fork. The Workspace's Behavior tab renders the generated tree read-only.
 
 **Honest limits.** The defaults place objects for the Manor room (x +-1220, z 257..-1931, FRONT = -z); in another
-room give every `pos`/`spot` yourself and run `tools/field_layout_probe.py` first (actors jam under ~192u). The
+room give every `pos`/`spot` yourself and run `tools/field_layout_probe.py` first (two NPCs jam under 112u, an NPC and the player under 152u). The
 five needs are fixed in name and order. There is one Sim; the visitor / relationship / falling-out layer (sims
 rung 5) is not in the block. Buy mode is a priced pool, not the native shop UI (net-new items need an engine
 patch), and pooled purchases do not persist across field entries. Needs are re-seeded at entry (`~ Reload` = a

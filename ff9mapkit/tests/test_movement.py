@@ -66,8 +66,9 @@ def test_segment_leaves_floor_detects_exit_but_allows_walk_in():
 
 
 def test_walk_to_object_stops_short(tmp_path):
-    # walking TO @player must stop just outside the player's collision box (walking onto it stalls)
-    from ff9mapkit.scene import cam
+    # walking TO @player must stop just outside the player's collision box (walking onto it stalls): the
+    # walker's reach plus the player's (crowding: EventCollision.cs) plus the margin -- Vivi 56 + 96 + 40
+    from ff9mapkit import crowding
     proj = _load('[field]\nid=4003\nname="X"\narea=11\n[player]\nspawn=[0,-520]\n'
                  '[[npc]]\nname="V"\npreset="vivi"\npos=[800,-520]\n'
                  '[cutscene]\nactors=["V"]\nsteps=[ { walk = "@player" } ]\n', tmp_path)
@@ -75,7 +76,8 @@ def test_walk_to_object_stops_short(tmp_path):
     tx, tz = out[0]["walk"]
     assert 0 < tx < 800                                          # stopped between the actor and the player
     d = ((tx - 0) ** 2 + (tz + 520) ** 2) ** 0.5
-    assert abs(d - (2 * cam.OBJECT_COLLISION_W + build._APPROACH_MARGIN)) < 2   # just outside the box
+    want = crowding.reach("npc", proj.raw["npc"][0]) + crowding.PLAYER_REACH + build._APPROACH_MARGIN
+    assert want == 192 and abs(d - want) < 2                     # just outside the box
     # a plain marker (not an object) is NOT offset -- it's an exact point the author chose
     proj2 = _load('[field]\nid=4003\nname="X"\narea=11\n[[npc]]\nname="V"\npos=[800,-520]\n'
                   '[[marker]]\nname="x"\npos=[0,-520]\n[cutscene]\nactors=["V"]\nsteps=[ { walk = "x" } ]\n', tmp_path)
@@ -124,7 +126,8 @@ def test_validate_warns_when_no_route(tmp_path):
 
 
 def test_walk_up_to_object_does_not_falseflag_its_own_approach(tmp_path):
-    # a walk TO @player (auto-stopped at ~232) must NOT itself be flagged as passing through the box
+    # a walk TO @player (auto-stopped at 192: Vivi 56 + the player 96 + the 40 margin) must NOT itself be
+    # flagged as passing through the box
     wm = _quad_wmesh()
     proj = _load('[field]\nid=4003\nname="X"\narea=11\n[player]\nspawn=[0,-700]\n'
                  '[[npc]]\nname="V"\npreset="vivi"\npos=[0,0]\n'
@@ -279,8 +282,8 @@ def test_window_excluded_npc_is_not_an_obstacle(tmp_path):
     ungated = _load(body + '[[cutscene]]\nactors=["early"]\nsteps=[ { walk = "@player" } ]\n', tmp_path)
     w2 = []
     build._validate_cutscene_movement(ungated, wm, w2)
-    ok2 = build._obstacle_points(ungated, "early")          # unfiltered: 'late' IS an obstacle point
-    assert (0, -350) in ok2
+    ok2 = build._obstacle_points(ungated, "early")          # unfiltered: 'late' IS an obstacle disc
+    assert (0, -350) in [(x, z) for x, z, _r in ok2]
     # and the beat filter itself:
     assert build._npc_coexists_at_beat({"scenario_min": 300}, 100) is False
     assert build._npc_coexists_at_beat({"scenario_min": 100, "scenario_max": 300}, 100) is True

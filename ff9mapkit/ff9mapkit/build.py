@@ -10606,17 +10606,44 @@ def _object_names(project: FieldProject) -> set:
     return names
 
 
-# stop a walk-to-an-object this far OUTSIDE the collision box (2 characters collide within
-# 2*OBJECT_COLLISION_W = 192u; + this margin so the walk's closest approach stays clear, no press-in).
+# stop a walk-to-an-object this far OUTSIDE the collision box (the walker and the object collide closer than
+# the SUM of their reaches -- crowding: EventCollision.cs; + this margin so the closest approach stays clear).
 _APPROACH_MARGIN = 40.0
 
 
-def _approach_offset(start, target):
-    """Pull ``target`` toward ``start`` so the actor stops just outside the target object's collision
-    box (walking onto a live object stalls the synchronous walk). Returns ``start`` if already inside."""
+def _object_reach(project: FieldProject, name) -> float:
+    """The collision reach, world units, of the live object a cutscene names: the player's for ``player`` /
+    ``spawn``, else its ``[[npc]]`` row's model's -- what the built script's ``SetObjectLogicalSize`` gives it
+    (``crowding.reach``). A name that matches no row takes the player's, the largest a character reaches."""
+    if name in (None, "player", "spawn"):
+        return _crowding.PLAYER_REACH
+    row = next((n for n in project.raw.get("npc", []) if isinstance(n, dict) and n.get("name") == name), None)
+    return _crowding.reach("npc", row) if row is not None else _crowding.PLAYER_REACH
+
+
+def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
+    """The live objects a walk by ``exclude_actor`` must keep clear of, ``[(label, (x, z), reach)]``: the
+    player at the spawn -- unless the player IS the walker (its own start never blocks it) -- and every other
+    NPC that can coexist with a scene firing at ``beat`` (:func:`_npc_coexists_at_beat`). The walker is
+    stopped closer than its reach PLUS the object's (:func:`_object_reach`); the judge
+    (:func:`_object_collisions`, :func:`_segment_hits_object`), the planner (:func:`_obstacle_points`) and the
+    Workspace's cutscene drag guide all read this one list."""
+    out = []
+    sp = project.raw.get("player", {}).get("spawn")
+    if sp and exclude_actor not in ("player", "spawn"):
+        out.append(("the player's spawn", (sp[0], sp[1]), _crowding.PLAYER_REACH))
+    for n in project.raw.get("npc", []):
+        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
+            out.append((f"NPC {n['name']!r}", (n["pos"][0], n["pos"][1]), _crowding.reach("npc", n)))
+    return out
+
+
+def _approach_offset(start, target, stop):
+    """Pull ``target`` toward ``start`` so the actor stops ``stop`` short of it -- just outside the target
+    object's collision box (walking onto a live object stalls the synchronous walk). Returns ``start`` if
+    already inside."""
     dx, dz = target[0] - start[0], target[1] - start[1]
     d = (dx * dx + dz * dz) ** 0.5
-    stop = 2 * cam.OBJECT_COLLISION_W + _APPROACH_MARGIN
     if d <= stop:
         return (int(start[0]), int(start[1]))
     f = (d - stop) / d
@@ -10630,14 +10657,15 @@ def _resolve_move_steps(steps, project: FieldProject, actor_npc=None):
     reg = _position_registry(project)
     objs = _object_names(project)
     pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1])) if (actor_npc and actor_npc.get("pos")) else None
+    walker = _object_reach(project, actor_npc.get("name") if actor_npc else None)
     def _one(v, offset):
         """Resolve one walk/path target to (x, z); offset @object refs short of their box if `offset`."""
         nonlocal pos
         if isinstance(v, str):
             name = v[1:] if v.startswith("@") else v
             tgt = _resolve_point(v, reg)
-            if offset and name in objs and pos is not None:
-                tgt = _approach_offset(pos, tgt)         # stop adjacent, not inside the object's box
+            if offset and name in objs and pos is not None:      # stop adjacent, not inside the object's box
+                tgt = _approach_offset(pos, tgt, walker + _object_reach(project, name) + _APPROACH_MARGIN)
             tgt = (int(tgt[0]), int(tgt[1]))
         else:
             name = None
@@ -10687,19 +10715,12 @@ def _segment_leaves_floor(wmesh, a, b) -> bool:
 
 def _object_collisions(project: FieldProject, point, exclude_actor, beat=None):
     """Labels of OTHER live objects (the player + NPCs) whose collision box ``point`` lands inside -- a
-    walk there presses into the box and stalls. Threshold ~ two default characters (2*OBJECT_COLLISION_W).
-    ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose rotating-cast window excludes it
-    is never on the field with the scene and doesn't count."""
-    thresh = 2 * cam.OBJECT_COLLISION_W
-    objs = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        objs.append(("the player's spawn", sp))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            objs.append((f"NPC {n['name']!r}", n["pos"]))
-    return [label for label, p in objs
-            if ((point[0] - p[0]) ** 2 + (point[1] - p[1]) ** 2) ** 0.5 < thresh]
+    walk there presses into the box and stalls. The box is the walker's reach plus the object's
+    (:func:`_walk_obstacles`). ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose
+    rotating-cast window excludes it is never on the field with the scene and doesn't count."""
+    walker = _object_reach(project, exclude_actor)
+    return [label for label, p, r in _walk_obstacles(project, exclude_actor, beat)
+            if ((point[0] - p[0]) ** 2 + (point[1] - p[1]) ** 2) ** 0.5 < walker + r]
 
 
 def _point_segment_dist(p, a, b) -> float:
@@ -10716,31 +10737,19 @@ def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
     point-to-segment distance < the collision box). A walk that grazes a standing character is blocked
     there and stalls -- even if both endpoints are clear. Returns the object label or None.
     ``beat``: see :func:`_object_collisions` -- a window-excluded NPC never coexists and can't block."""
-    thresh = 2 * cam.OBJECT_COLLISION_W
-    objs = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        objs.append(("the player's spawn", sp))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            objs.append((f"NPC {n['name']!r}", n["pos"]))
-    for label, p in objs:
-        if _point_segment_dist(p, a, b) < thresh:
+    walker = _object_reach(project, exclude_actor)
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+        if _point_segment_dist(p, a, b) < walker + r:
             return label
     return None
 
 
 def _obstacle_points(project: FieldProject, exclude_actor, beat=None):
-    """(x, z) centres of the live characters a walk must avoid: the player spawn + every other NPC
-    that can coexist with a scene firing at ``beat`` (see :func:`_npc_coexists_at_beat`)."""
-    pts = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        pts.append((int(sp[0]), int(sp[1])))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            pts.append((int(n["pos"][0]), int(n["pos"][1])))
-    return pts
+    """``(x, z, r)`` discs of the live characters a walk must avoid (:func:`_walk_obstacles`), each ``r`` the
+    walker's reach plus that object's -- exactly what :func:`_segment_hits_object` judges the routed path by
+    (``pathfind.route`` keeps each disc its own ``r`` clear)."""
+    walker = _object_reach(project, exclude_actor)
+    return [(int(p[0]), int(p[1]), walker + r) for _label, p, r in _walk_obstacles(project, exclude_actor, beat)]
 
 
 def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):

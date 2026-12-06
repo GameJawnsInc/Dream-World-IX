@@ -2823,7 +2823,22 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim")
+                   "stage", "sweep", "siege", "sim", "clash")
+
+
+def _hold_clash(canvas, hid, at, focus):
+    """Hold the handle ``hid`` mid-drag at world ``at`` and zoom onto world ``focus`` -- the drag guide is
+    the subject: the dragged row's ring at its own reach, and the ring of the row it now jams with, both in
+    the warning ink. Asserts the clash is real, so the figure cannot quietly show a clear ring."""
+    from PySide6.QtCore import QPointF
+    i = next(k for k, r in enumerate(canvas._move_items) if r["handle"]["id"] == hid)
+    assert canvas._begin_drag(("handle", i)), hid
+    canvas.scale(3.0, 3.0)
+    canvas.centerOn(QPointF(*canvas._pt(*focus)))
+    canvas._drag_world(*at)
+    rings = canvas.guide_rings()
+    assert len(rings) >= 2 and all(r[3] for r in rings), rings
+    print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
 TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
 
@@ -3222,13 +3237,18 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         win.behavior_doc.sim_btn.setChecked(True)      # rung E1: the tick-stepper's strip +
         win.behavior_doc._sim_show(90)                 # ghosts + ▶ sweep, 3 s into the timeline
         _settle(4)
+    elif state == "clash":                             # the watchman dragged 60u from the raider:
+        win.behavior_doc.edit_btn.setChecked(True)     # two bare NPCs need 112
+        _settle(4)
+        _hold_clash(win.behavior_doc.canvas, ("pos", "watchman"), (140, 80), (110, 80))
+        _settle(4)
     _grab(ctx, f"behavior-{state}", win)
-    if state in ("stage", "sweep", "sim"):             # the canvas is the subject -- grab IT too
+    if state in ("stage", "sweep", "sim", "clash"):    # the canvas is the subject -- grab IT too
         _grab(ctx, f"behavior-{state}-canvas", win.behavior_doc.canvas)
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration")
+CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash")
 
 
 def _load_cutscene_demo():
@@ -3287,12 +3307,17 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
+    elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep
+        doc._on_step_select(0)
+        _settle(4)
+        _hold_clash(doc.canvas, doc.canvas._move_items[0]["handle"]["id"], (250, 420), (250, 470))
+        _settle(4)
     _grab(ctx, f"cutscene-{state}", win)
     # the PANE grab is the committable one: the window's status bar paints this run's random
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged"):       # the canvas is the subject -- grab IT too
+    if state in ("doc", "storyboard", "staged", "clash"):   # the canvas is the subject -- grab IT too
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 
