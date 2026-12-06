@@ -1,0 +1,79 @@
+# VIVI_HOUSE — a custom FF9 field. Compile with:  ff9mapkit build vivi_house.field.toml
+#
+# Art: rendered and painted over by studies/field-painting/vivi-house (bl_scene.py, finish.py).
+
+[field]
+id = 31520          # custom field id (>= 4000; claim a block for your mod, see docs)
+name = "VIVI_HOUSE"          # -> FBG_N11_VIVI_HOUSE (background) + EVT_VIVI_HOUSE.eb (script)
+area = 11            # must be >= 10
+# text_block (the field's dialogue mesID) defaults to the field's own id and is auto-registered.
+# Only set it to share dialogue with another field, or to carry a donor's block on a fork.
+title = "Vivi's House"
+
+[camera]
+entry_settle = "auto"   # computed hold: the camera settles behind the entry fade
+pitch = 28.0          # downward tilt (degrees); real FF9 fields are <= ~48
+distance = 5700
+fov = 34.0
+[camera.frame]
+back = 205               # painted-canvas rows the floor's back/front edges sit on
+front = 432
+
+[walkmesh]
+obj = "walkmesh.obj"     # the path, the deck and the doorstep (wire_field.py, from plan.py)
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_fence.png"
+position = [0, 305]
+size = [129, 141]
+z = 1493
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_lantern.png"
+position = [235, 236]
+size = [44, 78]
+z = 1661
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_sign.png"
+position = [245, 346]
+size = [82, 76]
+z = 1421
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_stump.png"
+position = [289, 292]
+size = [84, 83]
+z = 1549
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_mailbox.png"
+position = [138, 243]
+size = [34, 71]
+z = 1655
+
+[[layers]]               # front piece: drawn over a character standing behind it
+image = "art/front_birch_front.png"
+position = [0, 0]
+size = [66, 94]
+z = 1390
+
+[[layers]]               # the lantern and the lit windows: added on top, characters included
+image = "art/light.png"
+z = 100
+shader = "PSX/FieldMap_Abr_1"
+
+[player]
+spawn = [-222, -2242]
+face = 128               # looking up the path, at the house
+
+[[npc]]
+name = "Vivi"
+preset = "vivi"
+pos = [54, -416]
+face = 0                 # toward the camera, as someone waiting on his own doorstep
+dialogue = "...Oh! You came all the way up the path. Um... this is my house. I made the roof myself."
