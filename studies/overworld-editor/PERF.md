@@ -1,5 +1,11 @@
 # Where the World tab makes you wait, and what would shorten it
 
+> **Round two:** [`C36.md`](C36.md) (2026-12-04) made the island's verify and sea cut and the coast-nav stamp
+> exact-fast. A prefab Accept takes 10.5 s (was 21.3) and a 900u drawn coast's Accept 31 s (was 127).
+> **Round three:** [`C37.md`](C37.md) (2026-12-05) built S1 below (a disk cache of the stock world: no job imports
+> UnityPy any more, about 1.2 s off every Check and Accept) and packed the sink's snapshot into one file. B3, the warm
+> worker, is worth much less now.
+
 **Status:** BUILT, 2026-10-26: the two defects and tiers 1-5 of the ranked list, each fix one commit with a test that
 failed first, re-measured per tier; then six adversarial review rounds over the fixes (17, 9, 5, 6, 4 and 5
 confirmed, all fixed). Owner requests: "explore performance improvements next", then "fix the two defects first, then

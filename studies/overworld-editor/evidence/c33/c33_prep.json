@@ -1,0 +1,980 @@
+{
+ "t": "2026-12-04 12:34:04",
+ "blank": {
+  "folder": "FF9CustomMap-world",
+  "registered": true,
+  "id": 9013,
+  "name": "WORLD13",
+  "scripts": [
+   "es",
+   "fr",
+   "gr",
+   "it",
+   "jp",
+   "uk",
+   "us"
+  ],
+  "loaded": true,
+  "elsewhere": [],
+  "blocks": 0
+ },
+ "island": {
+  "radius": 72.0,
+  "seed": 17,
+  "tried": [
+   {
+    "radius": 72.0,
+    "seed": 11,
+    "rc": 2
+   },
+   {
+    "radius": 72.0,
+    "seed": 5,
+    "rc": 2
+   },
+   {
+    "radius": 72.0,
+    "seed": 3,
+    "rc": 2
+   },
+   {
+    "radius": 72.0,
+    "seed": 7,
+    "rc": 2
+   },
+   {
+    "radius": 72.0,
+    "seed": 13,
+    "rc": 2
+   },
+   {
+    "radius": 72.0,
+    "seed": 17,
+    "rc": 0
+   }
+  ],
+  "argv": [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-island",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+   "--center",
+   "800,-672",
+   "--seed",
+   "17",
+   "--radius",
+   "72",
+   "--target-disc",
+   "9",
+   "--all-sea-target"
+  ]
+ },
+ "mountain": {
+  "at": [
+   832.0,
+   -692.0
+  ],
+  "r": 19.963612929954362,
+  "check": {
+   "ok": true,
+   "dry_run": true,
+   "center": [
+    832.0,
+    -692.0
+   ],
+   "report": {
+    "blob_tris": 144,
+    "dropped": 115,
+    "zip_tris": 56,
+    "foot_tris": 0,
+    "plugs": 5,
+    "ensemble_tris": 0,
+    "rot_deg": 0,
+    "blocks": [
+     [
+      12,
+      10
+     ],
+     [
+      12,
+      11
+     ],
+     [
+      13,
+      10
+     ],
+     [
+      13,
+      11
+     ]
+    ],
+    "peak_y": 12.05,
+    "zip_rise": 2.26,
+    "rock_rigid": 0.0315,
+    "rock_height": null,
+    "spread": 1.0,
+    "rim_splits": 0,
+    "skip_parity": {
+     "checked": 144,
+     "flipped": 0
+    },
+    "apron_slope": 6.0,
+    "lifted": 705,
+    "patched_holes": 0,
+    "lawn_snapped": 3,
+    "seam_unified": 8,
+    "teleport": [
+     806.5,
+     -691.5
+    ]
+   },
+   "blocks": [
+    [
+     12,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ],
+   "written": [],
+   "refused": null,
+   "ground": "grass",
+   "note": null
+  },
+  "accept": {
+   "ok": true,
+   "dry_run": false,
+   "center": [
+    832.0,
+    -692.0
+   ],
+   "report": {
+    "blob_tris": 144,
+    "dropped": 115,
+    "zip_tris": 56,
+    "foot_tris": 0,
+    "plugs": 5,
+    "ensemble_tris": 0,
+    "rot_deg": 0,
+    "blocks": [
+     [
+      12,
+      10
+     ],
+     [
+      12,
+      11
+     ],
+     [
+      13,
+      10
+     ],
+     [
+      13,
+      11
+     ]
+    ],
+    "peak_y": 12.05,
+    "zip_rise": 2.26,
+    "rock_rigid": 0.0315,
+    "rock_height": null,
+    "spread": 1.0,
+    "rim_splits": 0,
+    "skip_parity": {
+     "checked": 144,
+     "flipped": 0
+    },
+    "apron_slope": 6.0,
+    "lifted": 705,
+    "patched_holes": 0,
+    "lawn_snapped": 3,
+    "seam_unified": 8,
+    "teleport": [
+     806.5,
+     -691.5
+    ]
+   },
+   "blocks": [
+    [
+     12,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ],
+   "written": [
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r11\\Block[12][11] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[13][10] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r11\\Block[13][11] Terrain.ff9mesh"
+   ],
+   "refused": null,
+   "ground": "grass",
+   "note": null
+  },
+  "argv": [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-mountain",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+   "--center",
+   "832,-692",
+   "--donor",
+   "0,0",
+   "--target-disc",
+   "9",
+   "--report-json",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\mountain-accept.json"
+  ],
+  "tried": [
+   {
+    "at": [
+     832.0,
+     -692.0
+    ],
+    "rc": 0,
+    "tail": " apron slope 6.0 deg (<= 29.5). All gates CLEAN incl. the placement probes + census. ~ -> World -> re-enter, then teleport (806.5, -691.5) and face the massif; walk the whole rim.\n  COUPLED, not rebuilt: new topographs resolve encounters by (zone, topograph) -- check world-encounters for this zone.\n"
+   }
+  ]
+ },
+ "forest": {
+  "at": [
+   760.0,
+   -664.0
+  ],
+  "r": 21.746124486960678,
+  "check": {
+   "ok": true,
+   "dry_run": true,
+   "center": [
+    760.0,
+    -664.0
+   ],
+   "report": {
+    "blob_tris": 132,
+    "dropped": 161,
+    "zip_tris": 63,
+    "zip_fallback_cells": 36,
+    "wall_rise": 1.82,
+    "zip_rise": 0.84,
+    "spread": 1.0,
+    "rot_deg": 0,
+    "hairlines": 0,
+    "rim_splits": 0
+   },
+   "blocks": [
+    [
+     11,
+     9
+    ],
+    [
+     11,
+     10
+    ],
+    [
+     11,
+     11
+    ],
+    [
+     12,
+     9
+    ],
+    [
+     12,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     13,
+     9
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ],
+   "written": [],
+   "refused": null
+  },
+  "accept": {
+   "ok": true,
+   "dry_run": false,
+   "center": [
+    760.0,
+    -664.0
+   ],
+   "report": {
+    "blob_tris": 132,
+    "dropped": 161,
+    "zip_tris": 63,
+    "zip_fallback_cells": 36,
+    "wall_rise": 1.82,
+    "zip_rise": 0.84,
+    "spread": 1.0,
+    "rot_deg": 0,
+    "hairlines": 0,
+    "rim_splits": 0
+   },
+   "blocks": [
+    [
+     11,
+     9
+    ],
+    [
+     11,
+     10
+    ],
+    [
+     11,
+     11
+    ],
+    [
+     12,
+     9
+    ],
+    [
+     12,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     13,
+     9
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ],
+   "written": [
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[11][10] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh"
+   ],
+   "refused": null
+  },
+  "argv": [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-forest",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+   "--center",
+   "760,-664",
+   "--donor",
+   "15,15",
+   "--target-disc",
+   "9",
+   "--report-json",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\forest-accept.json"
+  ],
+  "tried": [
+   {
+    "at": [
+     760.0,
+     -664.0
+    ],
+    "rc": 0,
+    "tail": "ll rise 1.82 / zip rise 0.84 (ceiling 2.34). All gates CLEAN incl. the perimeter walk-in simulation + placement census. ~ -> World -> re-enter, then walk INTO and OVER the canopy.\n  COUPLED, not rebuilt: new topographs resolve encounters by (zone, topograph) -- check world-encounters for this zone.\n"
+   }
+  ]
+ },
+ "hill": {
+  "at": [
+   804.0,
+   -636.0
+  ],
+  "r": 18.0,
+  "check": {
+   "ok": true,
+   "dry_run": true,
+   "center": [
+    804.0,
+    -636.0
+   ],
+   "report": {
+    "displaced_tris": 170,
+    "worst_flank": 21.9,
+    "peak_y": 7.4,
+    "inherited_once": 0
+   },
+   "blocks": [
+    [
+     12,
+     9
+    ],
+    [
+     12,
+     10
+    ]
+   ],
+   "written": [],
+   "refused": null
+  },
+  "accept": {
+   "ok": true,
+   "dry_run": false,
+   "center": [
+    804.0,
+    -636.0
+   ],
+   "report": {
+    "displaced_tris": 170,
+    "worst_flank": 21.9,
+    "peak_y": 7.4,
+    "inherited_once": 0
+   },
+   "blocks": [
+    [
+     12,
+     9
+    ],
+    [
+     12,
+     10
+    ]
+   ],
+   "written": [
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r9\\Block[12][9] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[12][10] Terrain.ff9mesh"
+   ],
+   "refused": null
+  },
+  "argv": [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-hill",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+   "--center",
+   "804,-636",
+   "--target-disc",
+   "9",
+   "--report-json",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\hill-accept.json"
+  ],
+  "tried": [
+   {
+    "at": [
+     804.0,
+     -636.0
+    ],
+    "rc": 0,
+    "tail": "40\nplacement census (deployed stack): no new MISS in changed blocks\nwould deploy a grass hill at world (804,-636) (H 4.2, R 18.0): 170 tris displaced, worst flank 21.9 deg (<= 28.6), peak y 7.4 (<= 8.6); 2 block(s) changed. All gates CLEAN. ~ -> World -> re-enter, then walk the hill from all sides.\n"
+   }
+  ]
+ },
+ "carry": {
+  "cell": [
+   16,
+   10
+  ],
+  "donor": [
+   7,
+   17
+  ],
+  "shift": [
+   -8.0,
+   0.0
+  ],
+  "accept": {
+   "ok": true,
+   "dry_run": false,
+   "disc": 1,
+   "cell": [
+    16,
+    10
+   ],
+   "blocks": [
+    [
+     16,
+     10
+    ]
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "gates": [
+    {
+     "gate": "effective-prefab[16,10]",
+     "armed": false,
+     "bound": [
+      "beach1",
+      "sea1",
+      "sea2",
+      "sea3",
+      "sea4",
+      "sea5",
+      "terrain"
+     ],
+     "unbindable": [],
+     "ok": true
+    },
+    {
+     "gate": "wang-carry",
+     "incoherent": 16,
+     "incoherent_deep": 16,
+     "incoherent_shallow": 0,
+     "enforced": false,
+     "warn": true,
+     "detail": "(16,10)@(0, 0).N; (16,10)@(0, 0).W; (16,10)@(0, 1).W; (16,10)@(0, 2).W; (16,10)@(0, 3).W; (16,10)@(0, 4).W",
+     "ok": true
+    },
+    {
+     "gate": "orphan-decals",
+     "checked": 0,
+     "checked_mains": 66,
+     "n_orphans": 0,
+     "cells": [],
+     "redress": false,
+     "n_redressed": 0,
+     "detail": 0,
+     "enforced": false,
+     "warn": false,
+     "ok": true,
+     "n_ambiguous": 0,
+     "ambiguous_cells": [],
+     "ring_blocks": [
+      [
+       15,
+       9
+      ],
+      [
+       15,
+       10
+      ],
+      [
+       15,
+       11
+      ],
+      [
+       16,
+       9
+      ],
+      [
+       16,
+       11
+      ],
+      [
+       17,
+       9
+      ],
+      [
+       17,
+       10
+      ],
+      [
+       17,
+       11
+      ]
+     ]
+    },
+    {
+     "gate": "tex-zero-uv",
+     "checked": 127,
+     "n_zero_uv_area": 0,
+     "zero_uv_area_frac": 0.0,
+     "n_bit_identical": 0,
+     "ceiling": 0.0005,
+     "enforced": false,
+     "warn": false,
+     "detail": 0,
+     "ok": true,
+     "status": "pass"
+    },
+    {
+     "gate": "tex-one-window",
+     "skipped": true,
+     "checked": 0,
+     "mains_tris": 66,
+     "n_multi_window": 0,
+     "multi_window_frac": null,
+     "ceiling": 0.0005,
+     "enforced": false,
+     "warn": false,
+     "detail": "no (quad,ori) field supplied -- see texgates docstring calibration",
+     "ok": true,
+     "status": "pass"
+    },
+    {
+     "gate": "tex-family-rect",
+     "checked_by_family": {
+      "grass": 66
+     },
+     "out_of_region_by_family": {},
+     "zero_area_by_family": {},
+     "region_eps": 0.006,
+     "escaped_every_mains_rect_ADVISORY": 4,
+     "enforced": false,
+     "warn": false,
+     "detail": 0,
+     "ok": true,
+     "status": "pass"
+    },
+    {
+     "gate": "sea-plan",
+     "A_submerged_tris": 0,
+     "A_per_vertex_at_or_below_0_DIAGNOSTIC": 56,
+     "A_tris_checked": 127,
+     "A_verts_checked": 381,
+     "A_min_y": 0.0,
+     "A_ok": true,
+     "B_pairs": 0,
+     "B_max_ratio": 0.0,
+     "B_violations": 0,
+     "B_ceiling": 4.0,
+     "B_ok": true,
+     "C_land_cells": 54,
+     "C_real_sea_cells": 103,
+     "C_overlap_cells": 12,
+     "C_overlap_frac": 0.222222,
+     "C_placeholders_excluded": 0,
+     "C_real_sea_parts": 5,
+     "C_ceiling": 0.1913,
+     "C_ok": false,
+     "enforced": false,
+     "warn": true,
+     "detail": "sea/land plan overlap 0.2222 > 0.1913",
+     "ok": true,
+     "status": "warn"
+    },
+    {
+     "gate": "bounds",
+     "x": [
+      0.0,
+      64.0
+     ],
+     "z": [
+      -64.0,
+      0.0
+     ],
+     "ok": true
+    },
+    {
+     "gate": "land-fit",
+     "bbox": [
+      10.32421875,
+      61.10546875,
+      -44.0,
+      -14.8203125
+     ],
+     "margin": 2.0,
+     "ok": true
+    },
+    {
+     "gate": "weld-audit",
+     "pairs": 0,
+     "frame_pairs": 0,
+     "inherited": 0,
+     "ok": true
+    },
+    {
+     "gate": "stitch",
+     "welds": 312,
+     "torn": 0,
+     "rewelded": 0,
+     "max_sep": 0.0,
+     "by_mesh": {},
+     "sample": [],
+     "ok": true
+    },
+    {
+     "gate": "tjunc",
+     "new": 0,
+     "inherited": 0,
+     "frame": 0,
+     "layered": 0,
+     "allowed": 0,
+     "edited": 0,
+     "ok": true
+    },
+    {
+     "gate": "clip-drop",
+     "area2": 0.0,
+     "ok": true
+    },
+    {
+     "gate": "census",
+     "miss": 0,
+     "inherited": 0,
+     "introduced": 0,
+     "samples": 576,
+     "ok": true
+    },
+    {
+     "gate": "stacked",
+     "stacked": 0,
+     "inherited": 0,
+     "introduced": 0,
+     "ok": true
+    },
+    {
+     "gate": "mod-overwrite",
+     "cells": 1,
+     "redeploys": 0,
+     "existing": 0,
+     "ok": true
+    }
+   ],
+   "written": [
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Terrain.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Beach1.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Sea1.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Sea2.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Sea3.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Sea4.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Sea5.ff9mesh",
+    "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft\\FF9_Data\\WorldMap\\Disc9\\0_1\\r10\\Block[16][10] Donor.txt"
+   ],
+   "refused": null,
+   "touched": null,
+   "shift": [
+    -8.0,
+    0.0
+   ],
+   "rot": 0,
+   "op": "transplant"
+  },
+  "argv": [
+   "--game",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+   "world-transplant",
+   "--mod-folder",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+   "--cell",
+   "16,10",
+   "--donor",
+   "7,17",
+   "--target-disc",
+   "9",
+   "--all-sea-target",
+   "--report-json",
+   "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\carry-accept.json"
+  ]
+ },
+ "draft": "C:\\gd\\Dream-World-IX\\.claude\\worktrees\\world-editing-improvements-164e2e\\studies\\overworld-editor\\out\\c33_lab\\drafts\\FF9CustomMap-world.disc9.draft",
+ "edits": [
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[11][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[12][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[13][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r10/Block[16][10] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[11][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[12][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r11/Block[13][11] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[11][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[12][9] Terrain.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Beach1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Donor.txt",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Object.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea1.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea2.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea3.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea4.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Sea5.ff9mesh",
+  "FF9_Data/WorldMap/Disc9/0_1/r9/Block[13][9] Terrain.ff9mesh"
+ ],
+ "points": {
+  "arrive": [
+   800.37,
+   -672.29
+  ],
+  "hill_top": [
+   804.0,
+   -636.0
+  ],
+  "hill_flank": [
+   813.0,
+   -636.0
+  ],
+  "forest": [
+   760.0,
+   -664.0
+  ],
+  "forest_edge": [
+   760.0,
+   -650.9523253078236
+  ],
+  "mountain_tp": [
+   806.5,
+   -691.5
+  ],
+  "mountain_apron": [
+   832.0,
+   -668.0363870700456
+  ],
+  "carry": [
+   1056.0,
+   -672.0
+  ]
+ },
+ "before": {
+  "arrive": {
+   "x": 800.37,
+   "z": -672.29,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "hill_top": {
+   "x": 804.0,
+   "z": -636.0,
+   "y": 7.400000095367432,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "hill_flank": {
+   "x": 813.0,
+   "z": -636.0,
+   "y": 5.310996055603027,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "forest": {
+   "x": 760.0,
+   "z": -664.0,
+   "y": 5.7263111872215795,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "forest_edge": {
+   "x": 760.0,
+   "z": -650.9523253078236,
+   "y": 5.320589500551364,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "mountain_tp": {
+   "x": 806.5,
+   "z": -691.5,
+   "y": 3.200000047683716,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "mountain_apron": {
+   "x": 832.0,
+   "z": -668.0363870700456,
+   "y": 3.127814547627646,
+   "part": "Terrain",
+   "modelled": true
+  },
+  "carry": {
+   "x": 1056.0,
+   "z": -672.0,
+   "y": 1.22265625,
+   "part": "Terrain",
+   "modelled": true
+  }
+ },
+ "door": {
+  "id": 30951,
+  "deploy": "= \"auto\" -> 40 frames (warp-in delta 24px, CameraStabilizer 85)\n  + MessageFile 30951 MES_DWIX_30951  -> RELAUNCH to register the custom text block (DictionaryPatch is read once at launch, not on a menu reload)\n  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)\ndeployed TEST30951 -> field 30951 (reachable via the New-Game auto-warp)\nrevert: C:\\gd\\Dream-World-IX\\tools\\scroll_out\\revert_deploy_30951.py  (or revert_deploy.py for the latest)\n\n=== Reach it in-game: ~ -> debug menu -> Warp to field 30951 (or New Game, if the auto-warp targets 30951). ===\n"
+ },
+ "tolerance": 0.15
+}

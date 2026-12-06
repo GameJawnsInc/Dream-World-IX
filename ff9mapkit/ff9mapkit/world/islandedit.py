@@ -30,6 +30,43 @@ LOBES_RANGE = (1, 3)
 HEIGHT_RANGE = (2.0, 6.0)
 SEED_MAX = 996                     # the centre-derived seed's own range (int(...) % 997)
 DEFAULTS = {"radius": 24.0, "lobes": 1, "height": 3.2, "ground": "grass"}
+#: (blocks, seconds) of a ``world-island`` check job, measured as the card runs it (editor rung C36, ``perf/
+#: mint_times.py``: a fresh ``python -m ff9mapkit`` with its bytecode warm, in a fresh blank-world draft): a rolled
+#: island of radius 24 and 72, a lumpy drawn C 200, 380, 600 and 900u across, and a drawn octagon 800u across (the
+#: most blocks a coast under the span cap covers). The time grows with the land. (C35's table, before the sea cut and
+#: the coast-nav stamp were made fast, ran to 89 s at 120 blocks; C36 measured 49 s before and 21 s after.)
+MINT_SECONDS = ((1, 2.2), (9, 2.5), (12, 2.9), (27, 7.0), (57, 10.0), (120, 20.7), (172, 34.3))
+#: an Accept runs the same mint and writes every file: 1.33 to 1.47 times its check from 9 blocks up (C36; C35's
+#: slower stamp made it 2)
+ACCEPT_FACTOR = 1.5
+
+
+def mint_seconds(blocks: int) -> float:
+    """About how long a ``world-island`` job over ``blocks`` blocks takes: the measured points joined straight, the
+    last stretch's slope carried on past them (never less than the smallest)."""
+    pts = MINT_SECONDS
+    if blocks <= pts[0][0]:
+        return pts[0][1]
+    for (b0, s0), (b1, s1) in zip(pts, pts[1:]):
+        if blocks <= b1:
+            return s0 + (s1 - s0) * (blocks - b0) / (b1 - b0)
+    (b0, s0), (b1, s1) = pts[-2], pts[-1]
+    return s1 + (s1 - s0) * (blocks - b1) / (b1 - b0)
+
+
+def mint_time(blocks: int, kind: str = "check") -> str:
+    """:func:`mint_seconds` in the island card's words: a check's, or an Accept's (``kind="accept"``)."""
+    s = mint_seconds(blocks) * (ACCEPT_FACTOR if kind == "accept" else 1.0)
+    if s < 15:
+        return "a few seconds"
+    if s < 55:
+        return f"about {int(round(s / 10.0)) * 10} seconds"
+    if s < 75:
+        return "about a minute"
+    if s < 105:
+        return "about a minute and a half"
+    whole, half = divmod(int(round(s / 30.0)), 2)
+    return f"about {whole}{' and a half' if half else ''} minutes"
 
 
 def grounds() -> list:
@@ -117,8 +154,10 @@ def stock_land(*, disc: int = 1, lod: str = "0_1", game=None) -> set:
 
 
 def preview(ring, *, land: set, occupied) -> dict:
-    """The mint's first two laws for this ring: ``{"ok", "why", "where", "blocks"}``. ``land`` is
-    :func:`stock_land`; ``occupied(blocks)`` returns the folders already overriding each (``{block: [folder]}``)."""
+    """The mint's first laws for this ring: ``{"ok", "why", "where", "blocks"}``. ``land`` is
+    :func:`stock_land`; ``occupied(blocks)`` returns the folders already overriding each (``{block: [folder]}``).
+    Block (3, 9) is refused too (C35): the mint's census refuses it on every disc, and on a blank world no stock land
+    says so first, so a big coast learned it only after a full check."""
     from . import mesh as M
     blocks = footprint(ring)
     wrapped = sorted({(M.wrap_block_col(bx), by) for bx, by in blocks})
@@ -129,6 +168,12 @@ def preview(ring, *, land: set, occupied) -> dict:
         return {"ok": False, "why": f"it reaches real land or coast at block{'s' if len(bad) > 1 else ''} "
                                     + ", ".join(f"({a}, {b})" for a, b in bad[:4]),
                 "where": [_mid(b) for b in bad], "blocks": wrapped}
+    from .placement import WATER_SHRINE_BLOCK
+    shrine = [b for b in wrapped if b[1] * M.GRID_COLS + b[0] == WATER_SHRINE_BLOCK]
+    if shrine:                                           # the mint's census refuses it on ANY disc (the engine keys it
+        return {"ok": False,                             # by block number): on a blank world nothing else says so first
+                "why": "it reaches block (3, 9), which the engine loads in an order of its own (the Water Shrine's "
+                       "block): keep the coast off it", "where": [_mid(b) for b in shrine], "blocks": wrapped}
     taken = occupied(wrapped)
     if taken:
         names = sorted({f for fs in taken.values() for f in fs})

@@ -52,6 +52,7 @@ from pathlib import Path
 
 DRAFT_FILE = "draft.json"
 DISCS = (1, 4)                                    # the disc-1 edit and its disc-4 mirror (auto_mirror's target)
+BLANK_DISC = 9                                    # a blank world's namespace (engine s74; world.blankworld): its own draft
 LEDGER = ".ff9world.jsonl"
 
 
@@ -77,10 +78,10 @@ def _same(p: Path, rec, which: int) -> bool:
     return st.st_size == rec[1] and _sha(p) == rec[0]
 
 
-def _world_files(folder: Path):
-    """``rel -> path`` for every file a draft carries: the DISCS trees without backups, and the ledger."""
+def _world_files(folder: Path, discs=DISCS):
+    """``rel -> path`` for every file a draft carries: its disc trees (``discs``) without backups."""
     out = {}
-    for d in DISCS:
+    for d in discs:
         tree = folder / "FF9_Data" / "WorldMap" / f"Disc{d}"
         if tree.is_dir():
             for p in tree.rglob("*"):
@@ -100,10 +101,17 @@ def _inside(p: Path, root: Path) -> bool:
 DRAFT_SUFFIX = ".draft"
 
 
-def draft_path(source: Path, *, root=None) -> Path:
+def draft_path(source: Path, *, root=None, disc: int = 1) -> Path:
     """``<root>/<folder>.draft``: named apart from its source, so a point read from it says "the draft" (a file's
-    owner is its folder's name)."""
-    return Path(root or drafts_dir()) / (Path(source).name + DRAFT_SUFFIX)
+    owner is its folder's name). A blank world's draft (``disc`` 9, rung C31) is ``<folder>.disc9.draft``: the same
+    folder's other world, with its own history and recipe."""
+    tail = DRAFT_SUFFIX if int(disc) == 1 else f".disc{int(disc)}{DRAFT_SUFFIX}"
+    return Path(root or drafts_dir()) / (Path(source).name + tail)
+
+
+def discs_for(disc: int) -> tuple:
+    """The disc trees a draft of world ``disc`` carries: disc 1 and its disc-4 mirror, or a blank world's own."""
+    return DISCS if int(disc) == 1 else (int(disc),)
 
 
 def read_meta(draft: Path):
@@ -115,6 +123,25 @@ def read_meta(draft: Path):
 
 
 _IS_DRAFT: dict = {}           # draft.json path -> ((size, mtime_ns, file id), is it a draft)
+_DISCS: dict = {}              # draft.json path -> ((size, mtime_ns, file id), its discs)
+
+
+def draft_discs(draft) -> tuple:
+    """The disc trees ``draft`` carries (``draft.json``'s ``discs``; a draft made before rung C31 holds discs 1 and
+    4). Cached on the file's stat, as :func:`is_draft` is: the history asks it per step."""
+    f = Path(draft) / DRAFT_FILE
+    try:
+        st = os.stat(f)
+    except OSError:
+        return DISCS
+    key = (st.st_size, st.st_mtime_ns, st.st_ino)
+    hit = _DISCS.get(str(f))
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    meta = read_meta(draft) or {}
+    out = tuple(int(d) for d in meta.get("discs") or DISCS)
+    _DISCS[str(f)] = (key, out)
+    return out
 
 
 def is_draft(draft) -> bool:
@@ -135,8 +162,10 @@ def is_draft(draft) -> bool:
     return ok
 
 
-def ensure_draft(source: Path, *, game, root=None) -> Path:
+def ensure_draft(source: Path, *, game, root=None, disc: int = 1) -> Path:
     """The draft of mod folder ``source``: reuse the one already made from it (its edits kept), else copy one.
+    ``disc`` 9 drafts the folder's blank world (rung C31): its ``Disc9`` tree only, which may not exist yet (a new
+    world starts empty).
 
     Refuses a draft root inside the install (THE LAUNCHER LAW) and a source with no world tree."""
     source = Path(source)
@@ -144,15 +173,18 @@ def ensure_draft(source: Path, *, game, root=None) -> Path:
     if game is not None and _inside(root, Path(game)):
         raise ValueError(f"the draft folder {root} is inside the game install {game}: the launcher would activate "
                          "it as a mod on the next launch. Drafts must live outside the install.")
-    draft = draft_path(source, root=root)
+    draft = draft_path(source, root=root, disc=disc)
+    discs = discs_for(disc)
     meta = read_meta(draft)
     if meta is not None:
         if Path(meta["source"]).resolve() != source.resolve():
             raise ValueError(f"{draft} is a draft of {meta['source']}, not of {source}")
         return draft
-    files = _world_files(source)
-    if not any(r.startswith("FF9_Data/") for r in files):
+    files = _world_files(source, discs)
+    if discs == DISCS and not any(r.startswith("FF9_Data/") for r in files):
         raise ValueError(f"{source} has no FF9_Data/WorldMap disc tree to draft")
+    if not source.is_dir():
+        raise ValueError(f"{source} is not a folder")
     if draft.exists():
         raise ValueError(f"{draft} exists and is not a draft; move it aside")
     _sweep_discarded(draft)                       # (what an earlier discard could not delete yet)
@@ -168,10 +200,13 @@ def ensure_draft(source: Path, *, game, root=None) -> Path:
         manifest[rel] = [hashlib.sha256(data).hexdigest(), len(data), p.stat().st_mtime_ns, 0]
     for rel in manifest:                          # the copy's own mtimes, once the copy is whole
         manifest[rel][3] = (tmp / rel).stat().st_mtime_ns
+    for d in discs:                               # (a blank world's tree, even empty: the verbs write into it; and
+        (tmp / "FF9_Data" / "WorldMap" / f"Disc{d}").mkdir(parents=True, exist_ok=True)   # a draft of no files yet)
     led = source / LEDGER
     if led.is_file():
         shutil.copy2(led, tmp / LEDGER)
-    meta = {"source": str(source.resolve()), "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "manifest": manifest}
+    meta = {"source": str(source.resolve()), "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "manifest": manifest,
+            "discs": list(discs)}
     (tmp / DRAFT_FILE).write_text(json.dumps(meta, indent=1), encoding="utf-8")
     tmp.rename(draft)                             # whole or not at all: a half copy is never taken for a draft
     return draft
@@ -192,7 +227,7 @@ def removals(draft: Path) -> list:
     meta = read_meta(draft)
     if meta is None:
         return []
-    have = _world_files(Path(draft))
+    have = _world_files(Path(draft), draft_discs(draft))
     return sorted(rel for rel in meta["manifest"] if rel != LEDGER and rel not in have)
 
 
@@ -203,7 +238,7 @@ def edits(draft: Path) -> list:
         return []
     man = meta["manifest"]
     out = []
-    for rel, p in _world_files(Path(draft)).items():
+    for rel, p in _world_files(Path(draft), draft_discs(draft)).items():
         if rel == LEDGER:
             continue
         if rel not in man or not _same(p, man[rel], 3):
@@ -217,7 +252,7 @@ def stale(draft: Path) -> list:
     if meta is None:
         return []
     man = meta["manifest"]
-    src = _world_files(Path(meta["source"]))
+    src = _world_files(Path(meta["source"]), draft_discs(draft))
     out = [rel for rel, p in src.items() if rel != LEDGER and (rel not in man or not _same(p, man[rel], 2))]
     out += [rel for rel in man if rel not in src]
     return sorted(set(out))
@@ -277,9 +312,9 @@ def _parse_rel(rel: str):
 
 def _disc4_twin(rel: str):
     """The same world file's path on disc 4 (what a mirror of it writes), or None for a path that is on disc 4
-    already or is no world file's."""
+    already, is no world file's, or belongs to a blank world (never mirrored: rung C31)."""
     p = _parse_rel(rel)
-    if p is None or p[0] == 4:
+    if p is None or p[0] != 1:
         return None
     return re.sub(r"Disc\d+/", "Disc4/", rel, count=1)
 
@@ -299,15 +334,15 @@ def _ledger_key(rel: str):
 _HEAD = re.compile(r"^Block\[\d+\]\[\d+\] ")
 
 
-def _cell_files(folder: Path, cells) -> dict:
-    """``rel -> path`` for every live file at ``cells`` on the DISCS trees (every part, sidecars too), no backups.
+def _cell_files(folder: Path, cells, discs=DISCS) -> dict:
+    """``rel -> path`` for every live file at ``cells`` on the ``discs`` trees (every part, sidecars too), no backups.
     One listing per row directory (a glob per cell and disc was 960 globs for a whole-map step: PERF.md 3)."""
     folder = Path(folder)
     rows = {}
     for bx, by in cells:
         rows.setdefault(int(by), set()).add(f"Block[{int(bx)}][{int(by)}] ")
     out = {}
-    for d in DISCS:
+    for d in discs:
         tree = folder / "FF9_Data" / "WorldMap" / f"Disc{d}"
         try:
             lods = sorted(e.name for e in os.scandir(tree) if e.is_dir())
@@ -496,7 +531,8 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     near = sorted({(k[1], k[2]) for k, e in dl.items() if e.get("sha256") and _row_tag(e)
                    and json.dumps(e, sort_keys=True) not in live_rows})
     relabel = []
-    for rel, p in sorted(_cell_files(draft, near).items()):
+    dd = draft_discs(draft)
+    for rel, p in sorted(_cell_files(draft, near, dd).items()):
         key = _ledger_key(rel)
         if rel in rels or key is None or not (source / rel).is_file():
             continue
@@ -508,7 +544,7 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     tags.update(_ledger_tags(draft, relabel, dl))
     relabel = [rel for rel in relabel if rel in tags]   # every tag known before the first byte moves
     cells = sorted({p[1] for p in map(_parse_rel, rels + gone + relabel) if p is not None})
-    before = _cell_files(source, cells)            # (a relabelled cell's disc-4 copy is mirrored again: snapshot it)
+    before = _cell_files(source, cells, dd)        # (a relabelled cell's disc-4 copy is mirrored again: snapshot it)
     plan = {"op": "promote", "source": str(source), "folder": source.name, "cells": [list(c) for c in cells],
             "promoted": rels, "removed": gone, "relabelled": relabel}
     if dry_run:
@@ -551,6 +587,8 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
             # the discs' ground is the same it would copy the same bytes over the twin, and where it differs it
             # refused and said "NOT MIRRORED ... re-run the edit with --disc 4" of an edit disc 4 already had. A
             # group with any file the draft holds no twin of is mirrored whole, as before
+            if all((_parse_rel(r) or (1,))[0] not in DISCS for r in grp):
+                continue                           # a blank world's files: it has no disc 4 to mirror to (C31)
             twins = [t for t in map(_disc4_twin, grp) if t is not None]
             if twins and all(t in carried for t in twins):
                 from . import forms as FM                  # (the mirror's first step, which names an edit that
@@ -561,7 +599,7 @@ def promote(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
                 continue
             with _tagged(json.loads(key)):
                 DM.auto_mirror([source / rel for rel in grp], mod_folder=source.name, log=log)
-    after = _cell_files(source, cells)
+    after = _cell_files(source, cells, dd)
     record = {**plan, "utc": time.strftime("%Y-%m-%dT%H:%M:%S"), "record": str(rec_dir),
               "before": before_sha, "tags": tags,
               "after": {rel: _sha(p) for rel, p in after.items()}, "reverted": None}
@@ -608,7 +646,7 @@ def revert(draft: Path, *, game, dry_run: bool = False, log=print) -> dict:
     source = Path(rec["source"])
     if game is None or not _inside(source, Path(game)):
         raise ValueError(f"the promote's folder {source} is not a folder of the install {game}")
-    now = _cell_files(source, [tuple(c) for c in rec["cells"]])
+    now = _cell_files(source, [tuple(c) for c in rec["cells"]], draft_discs(draft))
     changed = sorted(rel for rel in set(now) | set(rec["after"])
                      if (rel in now) != (rel in rec["after"]) or (rel in now and _sha(now[rel]) != rec["after"][rel]))
     if changed:
@@ -664,6 +702,19 @@ HISTORY = "history.json"                          # <draft>/history.json: the st
 HISTORY_DIR = "history"                           # <draft>/history/<n>/{before,after}/<rel>: each step's cells
 _PENDING = "pending"
 _OWED_BACK = "take-back.json"                     # history/take-back.json: a commit's folder whose take-back is owed
+_PACK = "before.pack"                             # pending/before.pack: a wide step's before-images, in ONE file
+PACK_MIN = 32                                     # a step snapshotting fewer files keeps them one file each
+# A PACKED PENDING STEP HAS NO ``before``: its step.json holds the images' hashes under ``images`` (and their places
+# under ``pack``), so a kit from before the pack, which reads ``before``, refuses the step (KeyError) and holds the
+# draft for a kit that can take it back. With ``before`` there it found no before/<rel> and dropped the step as a
+# trimmed one (H2), the half step's writes left in the draft, unrecorded, for a Promote to ship (lane P review).
+# The committed step.json is written with ``before`` as it always was.
+
+
+class SnapshotDamaged(OSError):
+    """A step's packed before-images are not the bytes its step.json records (the pack cut short, overwritten or
+    gone): nothing is written back from them. An OSError, as the disk's other refusals are, so every caller that meets
+    the history says so and leaves the draft as it was."""
 
 
 def history(draft: Path) -> dict:
@@ -693,7 +744,7 @@ def _snap(draft: Path, cells, dest: Path, files=None) -> dict:
     """Copy every file at ``cells`` (both discs, every part) under ``dest``; ``rel -> sha``. ``files``: the cells'
     listing, when the caller has it."""
     out, made = {}, set()
-    for rel, p in sorted((_cell_files(Path(draft), cells) if files is None else files).items()):
+    for rel, p in sorted((_cell_files(Path(draft), cells, draft_discs(draft)) if files is None else files).items()):
         data = p.read_bytes()
         q = dest / rel
         if q.parent not in made:
@@ -702,6 +753,81 @@ def _snap(draft: Path, cells, dest: Path, files=None) -> dict:
         q.write_bytes(data)
         out[rel] = hashlib.sha256(data).hexdigest()
     return out
+
+
+def _pack(dest: Path, files: dict) -> tuple:
+    """Every file of ``files`` (``rel -> path``) into ONE file ``dest``, one after another in ``rel`` order: ``(rel ->
+    sha-256, rel -> [offset, length])``, the hashes from the bytes in hand (what :func:`_snap` records)."""
+    shas, index, end = {}, {}, 0
+    with open(dest, "wb") as f:
+        for rel, p in sorted(files.items()):
+            data = p.read_bytes()
+            f.write(data)
+            shas[rel] = hashlib.sha256(data).hexdigest()
+            index[rel] = [end, len(data)]
+            end += len(data)
+    return shas, index
+
+
+def _befores(step: dict) -> dict:
+    """``rel -> sha-256`` of every before-image a step's step.json records: a packed pending step's ``images``, else
+    its ``before`` (one file per image, a committed step's, or a pending one an older kit wrote). A packed step whose
+    ``images`` are not there is no step to trust: :class:`SnapshotDamaged`, nothing written back."""
+    if "pack" not in step:
+        return step["before"]
+    images = step.get("images")
+    if not isinstance(images, dict) or not isinstance(step["pack"], dict):
+        raise SnapshotDamaged("the step's record of its packed images is gone or garbled: nothing was written back "
+                              "from it")
+    return images
+
+
+def _unpack(folder: Path, step: dict, rels) -> dict:
+    """``rel -> bytes``: the images ``rels`` out of the pack of the step snapshotted in ``folder``, every one checked
+    against its record (inside the pack, and the sha-256 step.json holds) before any is given back. A pack cut short,
+    overwritten or gone raises :class:`SnapshotDamaged`, naming what does not match: nothing is written back from a
+    guess."""
+    rels = sorted(rels)
+    if not rels:
+        return {}
+    pack = Path(folder) / _PACK
+    index, shas = step.get("pack") or {}, _befores(step)
+    out, bad = {}, []
+    try:
+        f = open(pack, "rb")
+    except FileNotFoundError:
+        raise SnapshotDamaged(f"the step's snapshot {pack} is gone: nothing was written back from it") from None
+    with f:
+        size = os.fstat(f.fileno()).st_size
+        for rel in rels:
+            try:
+                off, n = (int(v) for v in index[rel])
+            except (KeyError, TypeError, ValueError):
+                off = n = -1
+            data = None
+            if 0 <= off and 0 <= n and off + n <= size:      # (a record past the pack's end: cut short, never read)
+                f.seek(off)
+                data = f.read(n)
+            if data is None or hashlib.sha256(data).hexdigest() != shas.get(rel):
+                bad.append(rel)
+                continue
+            out[rel] = data
+    if bad:
+        raise SnapshotDamaged(f"the step's snapshot {pack} is damaged: {len(bad)} image(s) cut short or not the bytes "
+                              f"recorded ({bad[:3]}), so nothing was written back from it")
+    return out
+
+
+def _unpack_into(folder: Path, step: dict, rels) -> None:
+    """The images ``rels`` out of the step's pack into ``folder``'s ``before/``, one file each, where a snapshot of
+    one file per image holds them (checked first: :func:`_unpack`)."""
+    made = set()
+    for rel, data in _unpack(folder, step, rels).items():
+        q = Path(folder) / "before" / rel
+        if q.parent not in made:
+            q.parent.mkdir(parents=True, exist_ok=True)
+            made.add(q.parent)
+        q.write_bytes(data)
 
 
 def _retry(fn, *, tries: int = 60, wait: float = 0.05):
@@ -716,18 +842,19 @@ def _retry(fn, *, tries: int = 60, wait: float = 0.05):
             time.sleep(wait)
 
 
-def _restore(draft: Path, files: dict, snap: Path, cells, unmoved=None) -> None:
-    """Put the files at ``cells`` back to ``files`` (from the snapshot ``snap``): written back, or removed when that
-    side never had them. A file a reader holds open for a moment is waited for (:func:`_retry`): an Edit clicked
-    while a card still reads the island it just accepted raced its own undo here (c11_lab). ``unmoved(rel, path)``
-    True leaves a file that is still the snapshot's bytes as it is."""
-    for rel in sorted(set(files) | set(_cell_files(Path(draft), cells))):
+def _restore(draft: Path, files: dict, snap, cells, unmoved=None) -> None:
+    """Put the files at ``cells`` back to ``files`` (from the snapshot ``snap``: its folder, or the images themselves,
+    ``rel -> bytes``, out of a pack and checked: :func:`_unpack`): written back, or removed when that side never had
+    them. A file a reader holds open for a moment is waited for (:func:`_retry`): an Edit clicked while a card still
+    reads the island it just accepted raced its own undo here (c11_lab). ``unmoved(rel, path)`` True leaves a file
+    that is still the snapshot's bytes as it is."""
+    for rel in sorted(set(files) | set(_cell_files(Path(draft), cells, draft_discs(draft)))):
         p = Path(draft) / rel
         if rel in files and unmoved is not None and unmoved(rel, p):
             continue
         if rel in files:
             p.parent.mkdir(parents=True, exist_ok=True)
-            data = (snap / rel).read_bytes()
+            data = snap[rel] if isinstance(snap, dict) else (snap / rel).read_bytes()
             _retry(lambda p=p, data=data: p.write_bytes(data))
         elif p.is_file():
             _retry(p.unlink)
@@ -748,7 +875,7 @@ def _put_ledger(draft: Path, side: Path) -> None:
 
 
 def _differs(draft: Path, files: dict, cells) -> list:
-    now = {rel: _sha(p) for rel, p in _cell_files(Path(draft), cells).items()}
+    now = {rel: _sha(p) for rel, p in _cell_files(Path(draft), cells, draft_discs(draft)).items()}
     return sorted(rel for rel in set(now) | set(files) if now.get(rel) != files.get(rel))
 
 
@@ -760,22 +887,36 @@ def all_cells() -> list:
 def begin_step(draft: Path, cells) -> None:
     """Before a step writes the draft: snapshot every file at the ``cells`` it may write (a superset is fine). A
     pending step left by an abort that failed is aborted first: its snapshot holds the before-images of the half
-    step, which deleting it left in the draft unrecorded (review of the perf commits, F2)."""
+    step, which deleting it left in the draft unrecorded (review of the perf commits, F2).
+
+    A WIDE STEP'S SNAPSHOT IS ONE FILE: from :data:`PACK_MIN` files up the before-images go into ``before.pack``,
+    step.json's ``images`` holding each one's sha-256 and ``pack`` its offset and length -- and NO ``before``, so a
+    kit from before the pack refuses the step rather than drop it (the note at :data:`PACK_MIN`). A sink step
+    snapshots all 480 cells (1,102 files on the live folder's draft) and keeps one: creating its copies one file each
+    was 0.5 s of a 0.67 s begin, and deleting them again most of its commit (C37). :func:`commit_step` takes the kept
+    cells' images out of the pack, so a committed step's folder is what it always was. Fewer files keep one file
+    each: a narrow step keeps most of what it snapshots, whose images a pack would only move from begin to commit.
+    step.json is still written last: a pending folder without it was never a step."""
     pend = Path(draft) / HISTORY_DIR / _PENDING
     abort_step(draft)
     if pend.exists():
         shutil.rmtree(pend)
     cells = sorted({(int(bx) % 24, int(by)) for bx, by in cells})
     pend.mkdir(parents=True)                         # (a step over open sea has no file to snapshot)
-    files, at = _cell_files(draft, cells), time.time_ns()
+    files, at = _cell_files(draft, cells, draft_discs(draft)), time.time_ns()
     stat = {}                                        # each file's size and time: what commit and abort trust
     for rel, p in files.items():
         st = os.stat(p)
         stat[rel] = [st.st_size, st.st_mtime_ns]
-    before = _snap(draft, cells, pend / "before", files)
+    step = {"cells": [list(c) for c in cells]}
+    if len(files) >= PACK_MIN:
+        (pend / "before").mkdir()
+        step["images"], step["pack"] = _pack(pend / _PACK, files)
+    else:
+        step["before"] = _snap(draft, cells, pend / "before", files)
+    step.update(stat=stat, at=at)
     _keep_ledger(draft, pend / "before")
-    (pend / "step.json").write_text(json.dumps({"cells": [list(c) for c in cells], "before": before,
-                                                "stat": stat, "at": at}), encoding="utf-8")
+    (pend / "step.json").write_text(json.dumps(step), encoding="utf-8")
 
 
 def commit_step(draft: Path, row: dict, label: str) -> dict:
@@ -787,8 +928,9 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
     pend = draft / HISTORY_DIR / _PENDING
     step = json.loads((pend / "step.json").read_text(encoding="utf-8"))
     cells = [tuple(c) for c in step["cells"]]
-    before, stat, at = step["before"], step.get("stat", {}), step.get("at")
-    now = _cell_files(draft, cells)
+    shas = _befores(step)                            # (every image's: the committed step.json's ``before``)
+    before, stat, at = shas, step.get("stat", {}), step.get("at")
+    now = _cell_files(draft, cells, draft_discs(draft))
     after = {rel: before[rel] if rel in before and _unmoved(p, stat.get(rel), at) else _sha(p)
              for rel, p in sorted(now.items())}
     moved = {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
@@ -797,6 +939,8 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
     _snap(draft, keep, pend / "after", {rel: p for rel, p in now.items()        # the kept cells' after side only
                                         if _parse_rel(rel) and _parse_rel(rel)[1] in keep_set})
     _keep_ledger(draft, pend / "after")
+    if "pack" in step:                               # a wide step: its kept cells' images out of the pack, checked
+        _unpack_into(pend, step, [rel for rel in before if _parse_rel(rel) and _parse_rel(rel)[1] in keep_set])
     before = {rel: h for rel, h in before.items() if _parse_rel(rel) and _parse_rel(rel)[1] in keep}
     after = {rel: h for rel, h in after.items() if _parse_rel(rel) and _parse_rel(rel)[1] in keep}
     # THE ORDER: the pending folder goes in place first, under a name no step holds, retried while a handle is open
@@ -829,10 +973,12 @@ def commit_step(draft: Path, row: dict, label: str) -> dict:
             owed.unlink()
         raise
     try:
-        for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set]):
-            (home / "before" / rel).unlink()         # the untouched cells' copies go (a whole-map step stays small)
-        (home / "step.json").write_text(json.dumps({"cells": step["cells"], "before": step["before"]}),
-                                        encoding="utf-8")
+        if "pack" in step:                           # the untouched cells' images go with the pack
+            (home / _PACK).unlink(missing_ok=True)
+        else:
+            for rel in _cell_files(home / "before", [c for c in cells if c not in keep_set], draft_discs(draft)):
+                (home / "before" / rel).unlink()     # the untouched cells' copies go (a whole-map step stays small)
+        (home / "step.json").write_text(json.dumps({"cells": step["cells"], "before": shas}), encoding="utf-8")
     except OSError:                                  # (a copy left over costs room, never the history)
         pass
     for old in undone:                               # (dropped from the history: their folders go)
@@ -863,8 +1009,23 @@ def abort_step(draft: Path) -> None:
 
 def _take_back(draft: Path, folder: Path) -> None:
     """Put the cells of the step snapshotted in ``folder`` (its ``step.json`` and ``before/``) back as they were,
-    then drop the folder: the pending step's (:func:`abort_step`), or a commit's whose history was refused."""
+    then drop the folder: the pending step's (:func:`abort_step`), or a commit's whose history was refused.
+
+    A wide step's images come out of its pack, every one checked before anything is written (:func:`_unpack`: a
+    damaged pack refuses, the draft untouched); once they are back its step.json goes first, so a folder the disk
+    will not delete whole is no step to take back again. A step.json with no ``pack`` -- a narrow step's, or one an
+    older kit wrote -- is taken back from ``before/`` as it always was."""
     step = json.loads((folder / "step.json").read_text(encoding="utf-8"))
+    if "pack" in step:
+        stat, at, shas = step.get("stat", {}), step.get("at"), _befores(step)
+        images = _unpack(folder, step, [rel for rel in shas
+                                        if not _unmoved(Path(draft) / rel, stat.get(rel), at)])
+        _restore(draft, shas, images, [tuple(c) for c in step["cells"]],
+                 unmoved=lambda rel, p: rel not in images)
+        _put_ledger(draft, folder / "before")
+        (folder / "step.json").unlink()
+        shutil.rmtree(folder)
+        return
     if any(not (folder / "before" / rel).is_file() for rel in step["before"]):
         shutil.rmtree(folder)                        # a commit's, trimmed before a rename that failed (an older kit):
         return                                       # its writes are in the draft; replayed in part it wedged it (H2)

@@ -22,6 +22,8 @@ harness run holds this install. The last line of output is one JSON object: ``{"
 "world_y", "world_z", "world", "scenario", "flag", "seconds": {"reload", "teleport", "total"}, "shot", "run_dir",
 "error"}``.
 
+``--world N`` (a blank world's edit, editor rung C31): the reload stays on the world the game is on, so it refuses
+unless the game is on world N, and says how to get there (a door into it, or the ~ menu's World tab).
 ``--flag BIT 0|1`` sets or clears a story flag in the running game BEFORE the reload, so the engine decides each
 story block's form with it (it decides once per world load: a flag set after the reload would show nothing until
 the next). Memory only, as the ~ menu's Flags tab: the flag is saved only if the game is saved.
@@ -45,7 +47,7 @@ def blank(x: float, z: float) -> dict:
 
 
 def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dict | None = None,
-                        flag: tuple | None = None) -> dict:
+                        flag: tuple | None = None, world: int | None = None) -> dict:
     """On an open harness Session ``s``: (``flag`` = ``(bit, on)``: set or clear that story flag first) reload the
     world where the game stands, teleport to X, Z, settle.
 
@@ -56,6 +58,10 @@ def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dic
     if not st.on_world:
         raise RuntimeError("the game is not on the world map: the reload starts from it")
     out["scenario"], out["world"] = st.scenario, st.world_id
+    if world is not None and st.world_id != int(world):
+        raise RuntimeError(f"the game is on world {st.world_id}, not the blank world {int(world)}: go into it first "
+                           f"(a door into it, or the ~ menu's World tab: world state {int(world)}, Reload overworld on "
+                           "state), then Show in game again")
     if flag is not None:
         s.flag(int(flag[0]), bool(flag[1]))
         out["flag"] = [int(flag[0]), 1 if flag[1] else 0]
@@ -74,9 +80,12 @@ def reload_and_teleport(s, x: float, z: float, shot: str | None = None, out: dic
 
 
 def main(argv) -> int:
-    shot, flag = None, None
+    shot, flag, world = None, None, None
     argv = list(argv)
     try:
+        if "--world" in argv:
+            i = argv.index("--world")
+            world, argv = int(argv[i + 1]), argv[:i] + argv[i + 2:]
         if "--flag" in argv:
             i = argv.index("--flag")
             bit, on = int(argv[i + 1]), argv[i + 2]
@@ -98,7 +107,7 @@ def main(argv) -> int:
         from harness.session import Session
         with Session(label="world-reload", attach=True, verbose=False) as s:
             out["run_dir"] = str(s.run_dir)
-            reload_and_teleport(s, x, z, shot, out, flag=flag)
+            reload_and_teleport(s, x, z, shot, out, flag=flag, world=world)
     except Exception as e:                                    # noqa: BLE001 -- the reason IS the output
         out["error"] = f"{type(e).__name__}: {e}"
         print(f"reload refused: {out['error']}")

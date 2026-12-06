@@ -276,7 +276,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-blank")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -1216,6 +1216,197 @@ def _snap_world_terrain(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _synthetic_sea_scene():
+    """The pinned blank world: open sea and nothing else (rung C31), packed as the 3D page packs a map."""
+    import numpy as np
+    from ff9mapkit.workspace import worldview3d as V
+    cx, cz = 1248.0, -1184.0
+    sea = np.array([[cx - 400, 0.0, cz - 400], [cx + 400, 0.0, cz - 400], [cx - 400, 0.0, cz + 400],
+                    [cx + 400, 0.0, cz + 400]])
+    rng = np.random.default_rng(7)
+    water = np.zeros((32, 32, 4), np.uint8)
+    water[...] = (52, 104, 156, 255)
+    water[..., :3] = np.clip(water[..., :3] + rng.integers(-10, 10, (32, 32, 1)), 0, 255)
+    packed = V.pack([("Sea4", sea, sea[:, [0, 2]] / 24.0, np.array([(0, 2, 1), (1, 2, 3)]))])
+    return packed, {"Sea4": V.texture_rgba(water)}
+
+
+def _snap_world_blank(ctx: _Ctx, win) -> None:
+    """Rung C31: the folder's BLANK WORLD in the World tab -- ``world-3d-blank`` (picked from the folder list: open
+    sea, the summary naming world 9013), ``-menu`` (Edit the map: the cards that work there, the rest greyed with
+    why), ``-island`` (an island passing on open sea, where the game's own world has land), ``-reshape-refused``
+    (Reshape refuses open sea: there is no ground there yet). The fake install is rebuilt per surface, so the
+    registration written here goes with it."""
+    import shutil as _sh
+    import numpy as np
+    from ff9mapkit.world import blankworld as BW
+    from ff9mapkit.world.forestedit import SoupIndex
+    from ff9mapkit.workspace import worldview3d as V
+    doc = win.world_doc
+    game, mod = doc._game, doc._game / "FF9CustomMap-world"
+    with open(mod / "DictionaryPatch.txt", "a", encoding="utf-8") as f:
+        f.write("WorldScene 9013 WORLD13\n")
+    for lang in ("us", "jp"):
+        q = BW.script_path(game, mod.name, "WORLD13", lang)
+        q.parent.mkdir(parents=True, exist_ok=True)
+        q.write_bytes(b"pinned stand-in")
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            c = [float(v) for v in argv[argv.index("--center") + 1].split(",")]
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "center": c, "seed": 5.0, "blocks": [[21, 18]],
+                 "written": [], "report": {"clean": True}, "refused": None}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    empty = SoupIndex({"pos": np.zeros((0, 3)), "tris": np.zeros((0, 3), dtype=np.int64), "meta": [], "coast": [],
+                       "blocks": []})
+    doc._drafts_root, doc._island_runner, doc._terrain_runner = drafts, Scripted(), Scripted()
+    doc._island_seams = {"soup_fn": lambda folder: empty, "stack_fn": lambda: [], "sync": True}
+    doc._terrain_seams = {"soup_fn": lambda folder: empty, "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_sea_scene()
+
+    def frame(x, z, dist):
+        view = doc._view3d.view if doc._view3d is not None else None
+        if view is not None:
+            view.focus(x, z, dist=dist, y=0.0)
+            view.camera.yaw, view.camera.pitch = 20.0, 45.0
+            view.update()
+        _settle(12)
+    try:
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        frame(1330.0, -1184.0, 300.0)
+        _grab(ctx, "world-3d-blank", win)
+        menu = doc.tools_btn.menu()
+        menu.adjustSize()
+        menu.resize(menu.sizeHint())                     # (every entry: the hidden menu clips to the screen)
+        _grab(ctx, "world-3d-blank-menu", menu)
+        it = doc.open_island(sync=True)
+        it._occupied = lambda blocks: {}
+        it.seed.setValue(5)
+        it.place(1376.0, -1184.0, 0.0)
+        it._timer.stop()
+        it._check()
+        frame(1376.0, -1184.0, 260.0)
+        _grab(ctx, "world-3d-blank-island", win)
+        tt = doc.open_terrain(sync=True)
+        tt.radius.setValue(16.0)
+        tt.place(1215.0, -1184.0, 0.0)
+        tt._timer.stop()
+        tt._check()
+        frame(1215.0, -1184.0, 160.0)
+        _grab(ctx, "world-3d-blank-reshape-refused", win)
+        # Rung C32: the landmark card is the blank world's WAY OUT -- no name, no building; open sea refused before
+        # Check (``-exit-refused``), then on the island's block a "!" into a field of your own (``-exit``)
+        from ff9mapkit.world import mesh as M
+        from ff9mapkit.world.extract import CH_NRM, CH_POS, CH_TAN, CH_UV, BlockMesh
+        pos = [[0.0, 3.0, 0.0], [64.0, 3.0, 0.0], [0.0, 3.0, -64.0]]
+        M.write_ff9mesh(BlockMesh(name="Block[21][18] Terrain", disc=9, x=21, y=18, lod="0_1", vcount=3, stride=48,
+                                  channels={CH_POS: (0, 3), CH_NRM: (12, 3), CH_UV: (24, 2), CH_TAN: (32, 4)},
+                                  chan_arrays={CH_POS: pos, CH_NRM: [[0.0, 1.0, 0.0]] * 3, CH_UV: [[0.5, 0.5]] * 3,
+                                               CH_TAN: [[0.0, 0.0, 0.0, 1.0]] * 3},
+                                  flat_index=[0, 1, 2], tris=[[0, 1, 2]], raw_vbuf=b"", raw_ibuf=b"", use32=True),
+                        mod / M.override_relpath(9, 21, 18, "0_1", "Terrain"))
+
+        class Exit:
+            def start(self, argv, cwd, done):
+                at = [float(v) for v in argv[argv.index("--at") + 1].split(",")]
+                v = {"ok": True, "dry_run": "--dry-run" in argv, "at": at, "center": at, "cell": [43, 37],
+                     "block": [21, 18], "blocks": [[21, 18]], "enters": 30951, "route": "direct", "case": None,
+                     "name": None, "world": 9013, "tiles": 14, "refused": None, "written": [], "warnings": [],
+                     "words": [f"at world ({at[0]:g}, {at[1]:g}): cell (43, 37), block (21, 18)",
+                               "in blank world 9013 (FF9CustomMap-world): its way out, into its own script "
+                               "EVT_WORLD_WORLD13 and its own ground (no disc-4 mirror)"]}
+                Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._landmark_runner = Exit()
+        doc._landmark_seams = {"soup_fn": lambda folder: empty, "sync": True,
+                               "outline_fn": lambda _key: {"fields": {30951: "FF9CustomMap"}, "placed": []}}
+        lt = doc.open_landmark(sync=True)
+        lt.world_changed()                               # (the block's land written above: read it again)
+        lt.enters_box.setEditText("30951")
+        lt.place(1215.0, -1184.0, 0.0)
+        lt._timer.stop()
+        frame(1215.0, -1184.0, 160.0)
+        _grab(ctx, "world-3d-blank-exit-refused", win)
+        lt.place(1376.0, -1184.0, 0.0)
+        lt._timer.stop()
+        lt._check()
+        frame(1376.0, -1184.0, 160.0)
+        _grab(ctx, "world-3d-blank-exit", win)
+        # Rung C33: the relief on the island made there -- ``-mountain``, a massif passing on it (the pinned
+        # synthetic island standing in for the land the island card made; the card writes --target-disc 9)
+        lt.close_tool()
+        _sh.rmtree(drafts, ignore_errors=True)           # (the stand-in block above post-dates the draft: not stale)
+        V.load_scene = lambda site, **_k: _synthetic_world_scene()
+        seams, runner = _mountain_seams()
+        doc._mountain_runner, doc._mountain_seams = runner, seams
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        mt = doc.open_mountain(sync=True)
+        mt.place(*MOUNTAIN_SPOTS["pass"], 20.0)
+        mt._timer.stop()
+        mt._check()
+        frame(*MOUNTAIN_SPOTS["pass"], 150.0)
+        _grab(ctx, "world-3d-blank-mountain", win)
+        # Rung C34: a PREFAB on the blank world's open sea (``-prefab``): an invented island fan for its land (the
+        # surface never reads the install), passing with the blank world's identity words (world-prefab --target-disc 9)
+        import math as _m
+        mt.close_tool()
+        _sh.rmtree(drafts, ignore_errors=True)
+        V.load_scene = lambda site, **_k: _synthetic_sea_scene()
+        cx, cz = 32.0, -32.0
+        ring = [(cx + 52 * _m.cos(a), cz + 44 * _m.sin(a)) for a in np.linspace(0, 2 * _m.pi, 33)[:-1]]
+        fan = np.array([[(cx, 3.2, cz), (ring[k][0], 3.2, ring[k][1]),
+                         (ring[(k + 1) % 32][0], 3.2, ring[(k + 1) % 32][1])] for k in range(32)])
+
+        class Prefab:
+            def start(self, argv, cwd, done):
+                cell = [int(v) for v in argv[argv.index("--cell") + 1].split(",")]
+                v = {"ok": True, "dry_run": "--dry-run" in argv, "refused": None, "written": None, "disc": 9,
+                     "identity": "clean site: the full fingerprint (blank world, disc 9: no stock land near any site)",
+                     "blocks": [[cell[0] + dx, cell[1] + dy] for dx in (-1, 0, 1) for dy in (-1, 0, 1)],
+                     "center": [64.0 * cell[0] + 32.0, -(64.0 * cell[1] + 32.0)]}
+                Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+                done(0, "")
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        doc._prefab_runner = Prefab()
+        doc._prefab_seams = {"ghost_fn": lambda p: fan, "ocean_fn": lambda: set(), "stack_fn": lambda: [],
+                             "soup_fn": lambda folder: empty, "sync": True}
+        doc.refresh(sync=True, folder=(mod, BW.SENTINEL_DISC))
+        doc.set_view_mode("3d", sync=True)
+        pt = doc.open_prefab(sync=True)
+        pt._occupied_in = lambda blocks, stack: {}
+        pt.prefab_box.setCurrentIndex(pt.prefab_box.findData("desert-peak-isle"))
+        pt.place(1248.0, -1184.0, 0.0)
+        pt._timer.stop()
+        pt._check()
+        frame(1248.0, -1184.0, 360.0)
+        _grab(ctx, "world-3d-blank-prefab", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_world_story(ctx: _Ctx, win) -> None:
     """The story card (rung C28) on the pinned 3D page: a raise in the ground two blocks switch to once story flag
     8712 is set, passing with the blocks it arms said (the view's Story switch on After); ``-stock``, the same disc
@@ -1556,6 +1747,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-story":
             _snap_world_story(ctx, win)
+            _close(win)
+            return
+        if state == "3d-blank":
+            _snap_world_blank(ctx, win)
             _close(win)
             return
         if state == "3d-landmark":

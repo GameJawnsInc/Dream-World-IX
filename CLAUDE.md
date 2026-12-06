@@ -266,6 +266,8 @@ Each cost real rounds. Full record in the linked study/memory; do not re-litigat
   hybrid-drive patch poses a managed model from the native skeleton instead.
 - **The self-summon `--action-prompt`/`--nameplate` overworld entrance** — too timing-fragile.
   **SUPERSEDED** by AREA-SWITCH SURGERY (repoint a dead area-switch case), the game's real native flow.
+- **Reusing field background art between rooms (2D pastiche)** — measured over all fields and dropped by
+  the owner: pieces are fragments, plates are cut, light never matches. → `studies/field-art-pastiche/README.md`.
 
 ---
 
@@ -314,6 +316,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
 - In-game 100%-completion Journal — ★★ walkthrough catalog LIVE: checklist marks update in play (owner-confirmed); d1.prima-vista authored; next = more sections → `studies/completion-journal/PLAN.md`
+- Field painting guide — Photoshop method + targets measured from the Moguri art + brief/check tools; written, not yet used by a painter → `studies/field-painting/GUIDE.md`
 - Interactive docs (docsite/) — ★ LIVE at jawnston.com/ff9docs via `docsite/deploy.ps1`, noindex inherited; gates green, S1-S7 playtest pending, critique #1-4 CLOSED, What-can-I-do catalog shipped → `studies/interactive-docs/PLAN.md`
 - Persistent data tables — ★★ rungs 0-1 in-game PROVEN by the harness: `persist = true` survives field entry + save/load, degrades to its seed → `studies/persistent-tables/PLAN.md`
 - The fight ledger (`[scene.ledger]`) — ★★ rungs 0-1 in-game PROVEN by the harness: enemy AI writes a field's persistent table, the field narrates it → `studies/fight-ledger/PLAN.md`

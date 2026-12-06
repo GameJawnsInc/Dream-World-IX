@@ -179,7 +179,7 @@ def test_a_draft_s_own_source_is_not_another_folder_in_the_stack(monkeypatch, tm
     draft = D.ensure_draft(src, game=game, root=tmp_path / "drafts")
     monkeypatch.setattr(render, "game_stack", lambda g: (src,))
     seen = []
-    monkeypatch.setattr(PF, "window_blockers", lambda p, c, root, stack=None: seen.append(tuple(stack)) or
+    monkeypatch.setattr(PF, "window_blockers", lambda p, c, root, stack=None, discs=(1, 4): seen.append(tuple(stack)) or
                         {"target": set(), "stack": {}})
     monkeypatch.setattr(PF, "_draft_laws", lambda *a, **k: None)
     monkeypatch.setattr(PF, "stage", lambda *a, **k: (_ for _ in ()).throw(PF.PrefabRefused("stop", gate="x")))

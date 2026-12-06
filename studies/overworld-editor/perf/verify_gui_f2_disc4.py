@@ -26,6 +26,8 @@ def bits(chan_arrays):
 
 
 def main():
+    import os
+    os.environ["FF9MAPKIT_NO_STOCK_CACHE"] = "1"        # this walks the bundle's own objects, not the stock cache's
     from ff9mapkit.world import extract as X
     shipped = X._decode_world_mesh
     import gui_proto_cold as PC

@@ -1,0 +1,37 @@
+# C31DOOR (30951) -- rung C31's door into blank world 9013: PATHDGATE's room, verbatim, with the
+# declarative [[gateway]] world = 9013 in place of rung 6's hand-spliced WorldMap(9013).
+[field]
+id = 30951
+name = "C31DOOR"
+area = 11
+text_block = 30951
+title = "C31DOOR -- the door into blank world 9013"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, 0]
+face = 0
+
+[[gateway]]                     # the front strip, walked out across heading -z (FRONT = toward the camera)
+to = "worldmap"
+world = 9013
+arrive = [800.37, -672.29]
+zone = [[-600, -1900], [600, -1900], [600, -1500], [-600, -1500]]

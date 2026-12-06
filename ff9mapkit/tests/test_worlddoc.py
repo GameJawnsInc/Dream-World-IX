@@ -141,7 +141,8 @@ def test_scan_renders_cells_summary_and_crumb(app, tmp_path):
     assert "3 blocks" in s and "2 landmasses" in s
     assert "1 stale" in s, "the stale mirror is named in the summary, not hidden in a tooltip"
     assert doc.crumb_label() == "World — FF9CustomMap-world"
-    assert doc.folder_box.count() == 1 and doc.folder_box.currentText() == "FF9CustomMap-world"
+    assert doc.folder_box.count() == 2 and doc.folder_box.currentText() == "FF9CustomMap-world"
+    assert doc.folder_box.itemText(1) == "Start a blank world in FF9CustomMap-world…"     # (rung C31)
 
 
 def test_select_fills_details_and_copy_hands_the_debug_menu_its_coords(app, tmp_path):

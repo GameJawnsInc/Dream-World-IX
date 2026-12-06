@@ -51,9 +51,10 @@ class RecipeBar(QWidget):
 
     def __init__(self, pal, *, game_fn, source_fn, on_changed=None, runner=None, drafts_root=None, ask=None,
                  save_path_fn=None, open_path_fn=None, on_select=None, on_edit=None, on_hold=None,
-                 cards_writing=None, sync=None):
+                 cards_writing=None, sync=None, disc_fn=None):
         super().__init__()
         self.pal = pal
+        self._disc_fn = disc_fn or (lambda: 1)           # the world: 1, or a blank world's 9 (its own draft: C31)
         self._game_fn, self._source_fn, self._on_changed = game_fn, source_fn, on_changed
         self._on_hold = on_hold
         self._cards_writing = cards_writing or (lambda: False)
@@ -126,7 +127,7 @@ class RecipeBar(QWidget):
 
     def draft(self):
         from ..world import draft as D
-        p = D.draft_path(self.source(), root=self._drafts_root)
+        p = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())
         return p if D.is_draft(p) else None
 
     def refresh(self):
@@ -774,7 +775,8 @@ class RecipeBar(QWidget):
     def recipe_text(self) -> str:
         from ..world import draft as D
         from ..world import recipe as RC
-        return RC.dumps(D.recipe_rows(self.draft()), base=self.source().name)
+        return RC.dumps(D.recipe_rows(self.draft()), base=self.source().name,
+                        target_disc=self.disc() if self.disc() != 1 else None)
 
     def save(self):
         d = self.draft()
@@ -795,7 +797,13 @@ class RecipeBar(QWidget):
         if not path:
             return
         try:
-            rows = RC.loads(Path(path).read_text(encoding="utf-8"))
+            text = Path(path).read_text(encoding="utf-8")
+            rows = RC.loads(text)
+            want = None if self.disc() == 1 else self.disc()
+            got = RC.recipe_target(text)
+            if got != want:                              # a blank world's recipe goes into a blank world (C31)
+                raise ValueError("it is a blank world's recipe: pick the folder's blank world first" if got else
+                                 "it is a recipe for the game's own world, and this is a blank world")
         except (OSError, ValueError) as e:
             self._moved(f"Not opened: {e}.", "error")
             return
@@ -807,12 +815,12 @@ class RecipeBar(QWidget):
                 return
         self._queue = {"name": Path(path).name, "rows": list(rows), "done": 0}   # held from here to the last row
         self.refresh()
-        source, game, root = self.source(), self._game_fn(), self._drafts_root
+        source, game, root, disc = self.source(), self._game_fn(), self._drafts_root, self.disc()
 
         def fresh():                                     # (2-10 s on the window's thread: PERF.md 7)
             if d is not None:
                 D.discard(d, root=root)
-            return D.ensure_draft(source, game=game, root=root)
+            return D.ensure_draft(source, game=game, root=root, disc=disc)
         self._steps.start(fresh, self._opened)
 
     def _opened(self, d, err):
@@ -868,8 +876,14 @@ class RecipeBar(QWidget):
         live folder means another session wrote them; in a draft they change by design (an undo, an edit's lifted
         steps, a card's Accept), and the draft's history is its record. An edit of an opened recipe refused its own
         put-back on it. The ownership refusal at the write seam (another session's bytes) still stands."""
-        return [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn()), "world-fuse", str(recipe),
+        argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn()), "world-fuse", str(recipe),
                 "--mod-folder", str(d), "--allow-overwrite"]
+        if self.disc() != 1:                             # a blank world's rows compose into its namespace (C31)
+            argv += ["--target-disc", str(self.disc()), "--all-sea-target"]
+        return argv
+
+    def disc(self) -> int:
+        return int(self._disc_fn())
 
     def _row_done(self, d, row, code, text):
         from ..world import draft as D
