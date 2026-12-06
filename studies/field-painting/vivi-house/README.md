@@ -5,7 +5,9 @@ Black Mage Village. It is the first room produced against [`../GUIDE.md`](../GUI
 the guide's stages and numbers, but by a different hand than the guide assumed: the room is built as a
 3D scene in Blender on the field's own camera, rendered, and then painted over in code.
 
-**Status: built and checked offline. Not yet seen in the game.**
+**Status: deployed to scratch slot 31520 and walked by the owner, who liked it and asked for a painterly
+pass. That pass (brush strokes, `strokes.py`) is now in and redeployed; it has not been looked at in the
+game yet.**
 
 ## What is in the picture
 
@@ -24,11 +26,13 @@ the guide's stages and numbers, but by a different hand than the guide assumed: 
 | Camera | `cam_export.py` | Reads the field's camera through the kit and writes it as Blender numbers, with 40 check points. |
 | Plan | `plan.py` | Where the house, the door and the path are. The render and the walkmesh both read it. |
 | Scene | `bl_scene.py`, `bl_lib.py` | Builds the scene and renders it. Refuses to render unless Blender's camera puts the check points where the engine's projection does (worst case here: 0.07 game px). |
-| Paint-over | `finish.py` | Tone, haze, warm lights, saturation and a brush-like smoothing, with the value percentiles pulled onto the mood rooms' band; then cuts the plate, the front pieces and the lamp glow. |
+| Paint-over | `finish.py` | Tone, haze, warm lights and saturation, with the value percentiles pulled onto the mood rooms' band; then the brush strokes; then cuts the plate, the front pieces and the lamp glow. |
+| Brush strokes | `strokes.py` | Repaints the graded render in about a million strokes, coarse to fine, each one colour, each running along the forms. Called by `finish.py`. |
 | Wiring | `wire_field.py` | Writes the walkmesh and the `[[layers]]` depths into the field.toml, and an overlay to look at. |
 | Compare | `make_sheet.py` | The picture at game size beside three real village rooms (stays local: it holds game art). |
 
-Regenerate everything (from the repo root; Blender 5.1, about four minutes on a mid-range GPU):
+Regenerate everything (from the repo root; Blender 5.1, about four minutes of rendering on a mid-range
+GPU and three more for the strokes):
 
     py studies/field-painting/vivi-house/cam_export.py
     py studies/field-painting/brief.py studies/field-painting/vivi-house/VIVI_HOUSE/vivi_house.field.toml --mood bv_ent bv_csk bv_abr --out studies/field-painting/vivi-house/out/paint_brief
@@ -40,6 +44,31 @@ Regenerate everything (from the repo root; Blender 5.1, about four minutes on a 
 
 `brief.py` needs `../out/style.json` and `../../field-art-pastiche/out/census.json` (see the guide's last
 section). `out/` is not committed: it holds the renders and the brief's boards of game art.
+
+## The brush strokes
+
+The first version smoothed the render with a filter. It read as a clean render, and the owner's note
+after walking it was that it wanted a painterly pass. `strokes.py` is that pass. It is Hertzmann's 1998
+method: start from a toned ground, block the picture in with a wide brush, then go over it with smaller
+brushes only where the canvas is still too far from the picture. A stroke takes one colour where it
+starts and follows the form (along a plank, along a blade of grass) until the canvas under it already
+matches better than its colour would.
+
+What `finish.py` adds around it, each for a reason seen while tuning:
+
+- **Pieces are painted apart.** Every front piece has its own canvas and is laid back through its own
+  mask, so no stroke crosses a silhouette. The front pieces still equal the plate pixel for pixel.
+- **Both renders get the same strokes.** The lamps-out render is repainted with the plan made for the
+  lit one, so the glow layer is still only what the lamps added.
+- **Colour varies stroke to stroke.** Real village art is broken colour at the size of a game pixel;
+  identical strokes side by side looked like plastic.
+- **The drawing and the accents come back.** Along the render's strongest edges, and wherever a stroke
+  came out visibly lighter or darker than the render, the render shows through. Without this the door
+  knob, the gaps between grass blades and the hat cut into the sign all went grey.
+- **Values are matched at game size.** Strokes average small lights and darks away, so the last tone
+  curve is fitted to the picture averaged down to game pixels, which is where `check.py` reads it.
+
+`py studies/field-painting/vivi-house/strokes.py <in.png> <out.png>` repaints any picture, for a look.
 
 ## Why render instead of paint
 
@@ -56,15 +85,19 @@ painting, but it can do the first two steps, and a render brings three things a 
 ## What the check says
 
 `check.py` against the three village rooms (entrance, the hut with the carved door, the pond): every
-value, colour and warmth row sits inside the mood band or within its slack. One row is marked: about 8%
-of the picture is flat at game size, against 2 to 5% in those rooms. The village is among the busiest
-art in the game (its rooms are outside the game's own band on that row); this picture is inside the
-game's band. A clean check means only that the picture is not unlike the village in these numbers.
+value, colour and warmth row sits inside the mood band or within its slack, and so do the four surface
+rows the filtered version sat under or at the edge of (value step 6.6, hard steps 26%, detail at one game
+pixel 5.1, detail finer than a game pixel 4.0). One row is still marked: about 5.6% of the picture is
+flat at game size, against 2 to 5% in those rooms; it was 8% before the strokes. The village is among
+the busiest art in the game. A clean check means only that the picture is not unlike the village in
+these numbers.
 
 ## What it is not
 
-- It is a render with a paint-like finish, not a painting. At full size the giveaways are clean
-  geometric leaves and grass, and surfaces that are tidier than a brush would leave them. At game
-  size it sits much closer to the real rooms.
-- Nothing here has been walked in the game. The additive glow layer, the front pieces' depths and the
-  feel of the path under the player all need a playtest.
+- It is a render repainted by a program, not a painting. The strokes follow the render: they cannot
+  decide that a corner should be simpler, or put in a mark the scene did not have. At full size the
+  shapes under the paint are still geometric leaves and grass.
+- The strokes are softer than the real rooms at full size. Beside a real village room the real one has
+  harder small darks and more grit.
+- The stroke version has not been judged in the game. One frame of the filtered version showed the
+  plate, front pieces and walkmesh lining up at the spawn, and the geometry has not changed since.
