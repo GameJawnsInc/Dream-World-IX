@@ -2,8 +2,8 @@
 
 NORTH IS UP. This is a WORLD view (+z up, +x right) and says so with its N mark: on a camera that is
 turned, "up on this map" is not "up on the art" (the cardinal law -- ``laying-out-ff9-fields``). It
-answers "where is this row, next to everything else?" beside the tree; the Place tab is where things are
-moved. On a camera turned far enough to matter it also draws WHICH WAY IS UP ON SCREEN, under the N
+answers "where is this row, next to everything else?" beside the tree; the Editor's room is where things
+are moved -- and until that room's art loads (or for a field it cannot edit) a FILL map stands in for it. On a camera turned far enough to matter it also draws WHICH WAY IS UP ON SCREEN, under the N
 mark: a small screen with an arrow. The direction is measured through the build's own projection
 (``editor.screenframe``); with no camera to read, the mark is simply not drawn.
 

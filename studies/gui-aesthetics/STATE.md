@@ -37,6 +37,17 @@
 > stand-in proved by breaking it (the first cut of the beat fence was vacuous: the faked read finished before
 > the assert looked -- the CALL COUNT is the honest check).
 >
+> **+ RUNG 2 — the Place tab RETIRED into the Editor's room.** No `place_doc`, no "place" in TAB_SPECS / `_tab_ids` /
+> the Fields rail; `_restore_layout` drops a retired tab's pane record (else it round-trips forever).
+> `open_place_for_member` (field cards) and Ctrl-K's "Place content on the art" (`_place_on_current`) land on the
+> Editor with the room's Place tool armed; undo focus "place" folds into "editor_room". Form hints say "the
+> room beside this form" (fenced in test_workspace_editor_page; docsite harvest clean, its tests green).
+> ★ **A TOOL'S CLUSTER WAS THE ROOM'S FLOOR:** strip + Place's four radios on one row floored the room at ~560 px
+> and pushed the prop form into a sideways scroll beside it (snap-caught); the tail is now a nested SpillRow
+> (strip leads, cluster tails). `place:*` snaps are the room's tools on the Editor (bare/refused dropped:
+> no field = no room, and room:refused covers it). The standalone PlaceDoc's non-selecting path lives on only
+> in its unit tests -- a candidate to fold away once R3 settles the room.
+>
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the

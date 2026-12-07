@@ -2678,7 +2678,8 @@ def test_the_projects_own_rows_refuse_every_gesture_and_say_where(app, tmp_path,
                         lambda: doc._on_region_retarget(i), lambda: doc._on_region_reword(i)):
             gesture()
             said = doc.status.text()
-            assert "Place tab" in said and "Editor" in said, said
+            # it says WHERE to change it: the Editor (its room or its form) -- never the retired Place tab
+            assert "Editor" in said and "room" in said and "Place tab" not in said, said
             assert doc.status.property("state") == "warn"
             assert doc._history == [] and doc._regions == []
             assert len(_ctx_rows(doc)) == 2
@@ -2841,7 +2842,7 @@ def test_the_projects_own_rows_are_fed_to_the_canvas_as_locked(app, tmp_path):
     ctx = [r for r in rows if "(project)" in str(r.get("label"))]
     mine = [r for r in rows if "(project)" not in str(r.get("label"))]
     assert len(ctx) == 1 and len(mine) == 1
-    assert ctx[0].get("locked") and "Place tab" in ctx[0]["locked"]
+    assert ctx[0].get("locked") and "Editor" in ctx[0]["locked"] and "Place tab" not in ctx[0]["locked"]
     assert not mine[0].get("locked")
 
 

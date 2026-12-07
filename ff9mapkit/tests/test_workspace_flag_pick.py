@@ -300,7 +300,7 @@ def _save(win, app):
 
 def test_the_tabs_ask_the_window_for_a_new_rows_flag(loose):
     assert loose.cutscene_doc.flag_fn == loose._new_once_flag
-    assert loose.place_doc.flag_fn == loose._new_once_flag
+    assert loose.editor_room.flag_fn == loose._new_once_flag
 
 
 def test_a_new_event_comes_with_its_once_flag(loose, app):

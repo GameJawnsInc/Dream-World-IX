@@ -410,9 +410,11 @@ def test_no_hint_sends_the_author_out_of_the_app_for_what_the_app_does():
     place = [(forms.NPC_SPEC, "pos"), (forms.PROP_SPEC, "pos"), (forms.CHEST_SPEC, "pos"),
              (forms.GATEWAY_SPEC, "zone"), (forms.EVENT_SPEC, "zone"),
              (forms.PLAYER_SPEC, "spawn"), (forms.PLAYER_SPEC, "arrival")]
-    for spec, key in place:                           # every key the Place tab writes says so
+    for spec, key in place:                           # every key the room writes says so
         f = next(x for x in spec if x.key == key)
-        assert "Place tab" in f.help, f"{key}: the Place tab sets this and the hint does not say so: {f.help!r}"
+        assert "room beside this form" in f.help, \
+            f"{key}: the Editor's room sets this and the hint does not say so: {f.help!r}"
+        assert "Place tab" not in f.help, f"{key}: the hint sends the author to a tab that retired: {f.help!r}"
     step = next(x for x in forms.PLAYER_SPEC if x.key == "footstep")
     assert "Sounds tab" in step.help and "sfx-list" not in step.help, step.help
 

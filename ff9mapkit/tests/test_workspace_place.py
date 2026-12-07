@@ -1401,9 +1401,9 @@ def test_the_shell_feeds_place_the_blender_scene(app, tmp_path, monkeypatch):
     w = shell.Workspace(pick_palette("dark"))
     try:
         assert w.open_field(p)
-        w.tabs.setCurrentWidget(w.place_doc)            # fires _feed_place
+        w.tabs.setCurrentWidget(w.editor_page)            # fires _feed_place
         QApplication.processEvents()
-        pd = w.place_doc
+        pd = w.editor_room
         assert pd._member == "X" and pd._scene_player("spawn"), pd._scene
         assert not pd.mode_btns["spawn"].isEnabled()
         sc = tmp_path / "X.scene.toml"                   # a Blender re-export drops the spawn
@@ -2137,9 +2137,9 @@ def test_open_in_the_editor_lands_on_the_rows_form(app, tmp_path, monkeypatch):
     w = shell.Workspace(pick_palette("dark"))
     try:
         assert w.open_field(p)
-        w.tabs.setCurrentWidget(w.place_doc)
+        w.tabs.setCurrentWidget(w.editor_page)
         QApplication.processEvents()
-        pd = w.place_doc
+        pd = w.editor_room
         pd._bundles[(pd._source, 0)] = dict(_bundle(), source=pd._source)
         pd._apply_bundle(pd._bundles[(pd._source, 0)], refit=True)
         QApplication.processEvents()
@@ -2182,9 +2182,9 @@ def test_open_in_the_editor_reaches_a_never_expanded_campaign_member(app, tmp_pa
         w.tree.setCurrentItem(mi)
         QApplication.processEvents()
         assert w._payload(mi.child(0))[0] == "__lazy__"      # the case under test: never expanded
-        w.tabs.setCurrentWidget(w.place_doc)
+        w.tabs.setCurrentWidget(w.editor_page)
         QApplication.processEvents()
-        pd = w.place_doc
+        pd = w.editor_room
         assert pd._member == "TRAIL"
         pd._bundles[(pd._source, 0)] = dict(_bundle(), source=pd._source)
         pd._apply_bundle(pd._bundles[(pd._source, 0)], refit=True)

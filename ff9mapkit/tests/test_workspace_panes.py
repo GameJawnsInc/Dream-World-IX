@@ -89,10 +89,11 @@ def test_every_tab_declares_its_panes(win):
 
 def test_the_field_rendering_tabs_give_the_tree_back():
     """The redesign's whole point, pinned: the three tabs the review measured (plus Trace, the fourth
-    with its own instruments column) no longer carry the full tree, and Place no longer carries a card."""
-    for tab in ("place", "behavior", "cutscene", "trace"):
+    with its own instruments column) no longer carry the full tree. (Place was the fourth: it retired into
+    the Editor's room -- direction B rung 2 -- and a retired tab declares nothing.)"""
+    for tab in ("behavior", "cutscene", "trace"):
         assert panes.TAB_SPECS[tab].left == panes.SWITCHER, tab
-    assert panes.TAB_SPECS["place"].right is None
+    assert "place" not in panes.TAB_SPECS
     for tab in ("behavior", "cutscene", "trace"):
         assert panes.TAB_SPECS[tab].right == panes.INSTRUMENTS, tab
     # the Editor's index IS the tree; its card gave way to the form beside the room (direction B)
@@ -103,7 +104,7 @@ def test_tabs_that_work_on_no_field_give_both_panes_back():
     """The owner's call, pinned: only the tabs that work through the project's fields keep a pane on the
     left (the tree, or the switcher); every other tab declares BOTH panes shut, each under its own key
     so it keeps its own sizes if a pane is dragged open there."""
-    field_tabs = {"editor", "map", "place", "behavior", "cutscene", "trace"}
+    field_tabs = {"editor", "map", "behavior", "cutscene", "trace"}
     for tab, spec in panes.TAB_SPECS.items():
         if tab in field_tabs:
             assert spec.left is not None, tab
@@ -167,7 +168,7 @@ def test_the_new_panes_are_sized_in_text_units():
     big = panes.default_sizes(panes.TAB_SPECS["behavior"], 10.5, switcher_px=0)
     assert big[0] > small[0] and big[2] > small[2]
     assert panes.default_sizes(panes.CLASSIC, 7) == list(panes.CLASSIC_SPLIT)
-    assert panes.default_sizes(panes.TAB_SPECS["place"], 7)[2] == 0
+    assert panes.default_sizes(panes.TAB_SPECS["editor"], 7)[2] == 0
     lo, hi = panes.SWITCHER_CH
     assert panes.switcher_width(10, 7) == lo * 7                      # an empty list keeps its teach
     assert panes.switcher_width(10_000, 7) == hi * 7                  # one long name can't take the pane
@@ -207,10 +208,10 @@ def test_switching_tabs_swaps_the_panes(opened, app):
     assert w._switcher_col.isVisibleTo(w) and not w._tree_col.isVisibleTo(w)
     assert w.behavior_doc.instruments.parent() is not None, "Behavior's column was not docked"
     assert not w.insp_body.isVisibleTo(w), "the ordinary card shows under Behavior's column"
-    w.tabs.setCurrentWidget(w.place_doc)
-    _pump(app)
+    w.tabs.setCurrentWidget(w.import_field)               # (Place was this test's no-card tab until it
+    _pump(app)                                            # retired into the Editor's room)
     assert w.behavior_doc.instruments.parent() is None, "Behavior's column outlived its tab"
-    assert sp.sizes()[2] == 0, f"Place declared no right pane, but it is open: {sp.sizes()}"
+    assert sp.sizes()[2] == 0, f"Import declared no right pane, but it is open: {sp.sizes()}"
     assert sp.handle(2).isVisible(), "a shut pane must keep its handle -- or it can never be opened"
     w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
@@ -459,20 +460,24 @@ def test_the_status_line_rides_the_breadcrumb_row(opened, app):
 
 
 def test_the_field_canvases_carry_no_display_title(win):
-    """Trace and Place open straight onto their work: no NameLabel crown repeating the tab's own label.
-    What each is for is said once -- the tab's tooltip and the page's accessible description."""
-    for doc in (win.trace_doc, win.place_doc):
-        assert not doc.findChildren(widgets.NameLabel), f"{type(doc).__name__} still wears a display title"
-        i = win.tabs.indexOf(doc)
-        assert doc.TAGLINE and win.tabs.tabToolTip(i) == doc.TAGLINE
-        assert doc.accessibleDescription() == doc.TAGLINE
+    """Trace and the Editor's room (Place, until it retired into the Editor) open straight onto their work:
+    no NameLabel crown repeating a label. What Trace is for is said once -- its tab's tooltip and the
+    page's accessible description; the room says it in its own accessible description."""
+    doc = win.trace_doc
+    assert not doc.findChildren(widgets.NameLabel), "Trace still wears a display title"
+    i = win.tabs.indexOf(doc)
+    assert doc.TAGLINE and win.tabs.tabToolTip(i) == doc.TAGLINE
+    assert doc.accessibleDescription() == doc.TAGLINE
+    room = win.editor_room
+    assert not room.findChildren(widgets.NameLabel), "the Editor's room wears a display title"
+    assert room.accessibleDescription() == room.TAGLINE
 
 
 def test_place_says_its_status_on_the_canvas(win, app):
     """Place's status line is the canvas's note: pinned over the art's top-left (the bottom is where the
     floor, doors and contacts are), click-through, hidden when there is nothing to say, and inked by its
-    state from the theme's fenced *_text tokens."""
-    d = win.place_doc
+    state from the theme's fenced *_text tokens. (The Editor's room since the Place tab retired into it.)"""
+    d = win.editor_room
     assert d.status is d.canvas.note and d.status.parentWidget() is d.canvas.viewport()
     from PySide6.QtCore import Qt as _Qt
     assert d.status.testAttribute(_Qt.WidgetAttribute.WA_TransparentForMouseEvents)

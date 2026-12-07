@@ -1103,8 +1103,6 @@ class Workspace(QMainWindow):
             self.cutscene_doc.retheme(pal)                    # its stage canvas + guide glyph too
         if getattr(self, "trace_doc", None) is not None:
             self.trace_doc.retheme(pal)                       # the backdrop canvas paints too
-        if getattr(self, "place_doc", None) is not None:
-            self.place_doc.retheme(pal)                       # its backdrop canvas paints too
         if getattr(self, "editor_room", None) is not None:
             self.editor_room.retheme(pal)                     # the Editor's room is a backdrop canvas too
             self.room_map.retheme(pal)                        # ...and its stand-in map paints by hand
@@ -1172,8 +1170,6 @@ class Workspace(QMainWindow):
             self.cutscene_doc.set_scale(self._text_scale)   # the cutscene stage canvas too
         if getattr(self, "trace_doc", None) is not None:
             self.trace_doc.set_scale(self._text_scale)      # the backdrop canvas too
-        if getattr(self, "place_doc", None) is not None:
-            self.place_doc.set_scale(self._text_scale)      # its backdrop canvas too
         if getattr(self, "editor_room", None) is not None:
             self.editor_room.set_scale(self._text_scale)    # the Editor's room too
             self.room_map.set_scale(self._text_scale)       # ...and its stand-in map
@@ -2053,13 +2049,9 @@ class Workspace(QMainWindow):
                                         pick_anim=self._pick_cutscene_anim,
                                         pick=self._pick, flag_fn=self._new_once_flag)
         self.tabs.addTab(self.cutscene_doc, "Cutscene")
-        # click-authoring Rung 3 (studies/click-authoring): place NPCs/props/spawn/arrival by
-        # clicking a forked room's OWN art (every click raycasts the donor walkmesh). The shell
-        # PUSHES the open doc (tab show / tree select, the Behavior contract); the doc's one
-        # disk touch is the user's own 'Load the room' click.
-        self.place_doc = PlaceDoc(self.pal, on_edit=self._on_place_edit, on_open=self._open_from_place,
-                                  scale=self._text_scale, flag_fn=self._new_once_flag)
-        self.tabs.addTab(self.place_doc, "Place")
+        # (The Place tab -- click-authoring Rung 3 -- RETIRED into the Editor's room: direction B rung 2.
+        # Its tools, Place and Regions, are on the room's own strip beside the form; open_place_for_member
+        # is how the field cards and Ctrl-K reach them now.)
         # click-authoring Rung 6c (studies/click-authoring/RUNG6.md): lay several rooms out on a
         # plan-view chart, declare which shared walls are doors, Compose a wired dungeon through
         # the `floorplan` CLI verb -> open_campaign, so the composed graph is visible at once.
@@ -2093,7 +2085,7 @@ class Workspace(QMainWindow):
         # the group's FIRST tab.
         self._rail_groups = [
             ("Home", [self._welcome_tab]),
-            ("Fields", [self.editor_page, self.place_doc, self.behavior_doc, self.cutscene_doc,
+            ("Fields", [self.editor_page, self.behavior_doc, self.cutscene_doc,
                         self.import_field, self.trace_doc]),
             ("Maps", [self.map, self.floorplan_doc, self.world_doc]),
             ("Battles", [self.battle, self.summons_doc]),
@@ -2244,7 +2236,7 @@ class Workspace(QMainWindow):
         # tab keeps its own. A value the app computed is not a value the user chose.
         self._tab_ids = {
             self._welcome_tab: "home", self.editor_page: "editor", self.map: "map",
-            self.place_doc: "place", self.behavior_doc: "behavior", self.cutscene_doc: "cutscene",
+            self.behavior_doc: "behavior", self.cutscene_doc: "cutscene",
             self.trace_doc: "trace", self.import_field: "import", self.floorplan_doc: "floorplan",
             self.world_doc: "world", self.battle: "battle", self.summons_doc: "summons",
             self.models_doc: "models", self.sounds_doc: "sounds", self.build_deploy: "build",
@@ -5347,9 +5339,6 @@ class Workspace(QMainWindow):
         if (getattr(self, "cutscene_doc", None) is not None
                 and self.tabs.currentWidget() is self.cutscene_doc):
             self._feed_cutscene()                  # same live-follow for the Cutscene surface
-        if (getattr(self, "place_doc", None) is not None
-                and self.tabs.currentWidget() is self.place_doc):
-            self._feed_place()                     # same live-follow for the Place surface
         if (getattr(self, "trace_doc", None) is not None
                 and self.tabs.currentWidget() is self.trace_doc):
             tgt = self._behavior_target()          # and Trace's "Load <field>" offer (T39)
@@ -5455,14 +5444,13 @@ class Workspace(QMainWindow):
         if not hasattr(self, "tabs"):
             return
         w = self.tabs.currentWidget()
-        # Behavior / Cutscene / Place edit the SAME document an Editor form may still be holding
+        # Behavior / Cutscene edit the SAME document an Editor form may still be holding
         # open. Fold that form in before one of them is shown: its typed values become an edit of
         # their own (one undo step), not something a later fold writes over what the tab changed --
         # or, with a row deleted there, into a different row altogether (review finding P1). A value
         # that will not fold keeps the user on the Editor, the tree's own rule (Problems says why).
         if (w is not None and w in (getattr(self, "behavior_doc", None),
-                                    getattr(self, "cutscene_doc", None),
-                                    getattr(self, "place_doc", None))
+                                    getattr(self, "cutscene_doc", None))
                 and not self._commit_active_ck()):
             self.tabs.setCurrentWidget(self.editor_page)    # re-enters this handler for the Editor
             return
@@ -5507,10 +5495,6 @@ class Workspace(QMainWindow):
         elif w is getattr(self, "cutscene_doc", None):   # the cutscene doc: re-fed on each show
             self._feed_cutscene()
             self.crumb.set([bc.Crumb("cutscene", w.crumb_label())])
-            self._set_chip(None)
-        elif w is self.place_doc:                  # placement on the open field -> re-fed on each show
-            self._feed_place()
-            self.crumb.set([bc.Crumb("place", w.crumb_label())])
             self._set_chip(None)
         elif w is getattr(self, "floorplan_doc", None):   # self-contained: no _feed_*, no
             self.crumb.set(self._content_crumbs)          # _checkpoint (its undo is DOC-LOCAL),
@@ -5671,12 +5655,15 @@ class Workspace(QMainWindow):
         return out
 
     def open_place_for_member(self, member):
-        """Jump to the Place tab aimed at ``member`` (the field-card entry): select its tree row so
-        the feed targets it, then show the tab (which re-feeds)."""
+        """Open ``member`` on the Editor with its room in the PLACE tool -- the field cards' "Place
+        content on this field" and Ctrl-K's "Place content". (It used to jump to the Place tab, which
+        retired into the Editor's room: direction B rung 2.) Selects the member's tree row so the room
+        is fed that field, then arms the tool."""
         node = getattr(self, "_member_items", {}).get(member)
         if node is not None and self.tree.currentItem() is not node:
             self.tree.setCurrentItem(node)
-        self.tabs.setCurrentWidget(self.place_doc)     # fires _on_tab_changed -> _feed_place
+        self.tabs.setCurrentWidget(self.editor_page)   # fires _on_tab_changed -> _sync_editor_room
+        self.editor_room.tools.set_current("place")
         self.statusBar().showMessage(f"Place — click {member}'s art to drop content", 4000)
 
     def _on_room_edit(self, member, label):
@@ -5688,7 +5675,15 @@ class Workspace(QMainWindow):
                  else "editor_room")
         self._on_place_edit(member, label, focus=focus)
 
-    def _on_place_edit(self, member, label, focus="place"):
+    def _place_on_current(self):
+        """Ctrl-K's "Place content": the field showing, on the Editor, its room in the Place tool."""
+        member = self._behavior_target()
+        if member:
+            self.open_place_for_member(member)
+        else:
+            self.tabs.setCurrentWidget(self.editor_page)
+
+    def _on_place_edit(self, member, label, focus="editor_room"):
         """A Place-tab drop landed in the open doc (the doc mutated it in place through
         placedoc's pure ops): dirty-dot the member, record ONE undo step whose focus lands back
         on the Place tab, rebuild the member's object rows (a drop ADDS a tree row — the
@@ -5722,23 +5717,14 @@ class Workspace(QMainWindow):
         self._feed_place()                             # (re-renders the Inspector too, P30)
 
     def _feed_place(self):
-        """Push the OPEN field's parsed dict into the Place doc — the same one feed contract as
-        :meth:`_feed_behavior` (in-memory when open; the Inspector's `_safe_doc` lane otherwise;
-        the doc itself reads no files)."""
-        self._sync_editor_room()                       # the Editor's room is the same field's room
-        doc = getattr(self, "place_doc", None)
-        if doc is None:
-            return
+        """Re-feed the Editor's room from the OPEN field -- the one room since the Place tab retired into
+        it (direction B rung 2) -- and re-render the Inspector card beside the tree over the same doc.
+        The room's own feed contract is :meth:`_sync_editor_room` (in-memory when open; the
+        Inspector's `_safe_doc` lane otherwise; the room itself reads no files to be fed)."""
+        self._sync_editor_room()                       # the room, its Blender overlay (P2), its map
         member = self._behavior_target()
-        fd = self._safe_doc(member) if member else None
-        if fd is None:
-            doc.show_none()
+        if member is None or self._safe_doc(member) is None:
             return
-        # ...and its Blender scene.toml, which the build overlays (scene wins per key): Place shows
-        # what it places and refuses to write what it owns (finding P2)
-        doc.show_field(member, fd.data, self.member_paths.get(member),
-                       dirty=member in set(self._dirty_members()),
-                       scene=self._place_scene(member, fd))
         # the Inspector beside the tree re-reads the same doc (its CONTENTS tally said '1 NPC'
         # while the tree said 'Props (1)', finding P30). HERE, not in _on_place_edit: an undo of a
         # drop reaches Place only through this feed. Render-only, the _on_thumb_ready precedent:
@@ -5935,9 +5921,8 @@ class Workspace(QMainWindow):
         view of that field is rebuilt: the job may have replaced walkmesh.obj and the art under a
         toml that came out identical, and Place's surface and the staging mesh are read from those."""
         launch, self._trace_launch = getattr(self, "_trace_launch", None), None
-        for room in (getattr(self, "place_doc", None), getattr(self, "editor_room", None)):
-            if room is not None:
-                room.forget_surface(toml)
+        if getattr(self, "editor_room", None) is not None:
+            self.editor_room.forget_surface(toml)
         member = self._member_for_path(toml)
         if member is None or member not in self._docs:
             return                                     # not open (or never loaded): the next read is fresh
@@ -5975,10 +5960,10 @@ class Workspace(QMainWindow):
         what was read from those files -- Place's armed room, the Cutscene staging mesh, the
         Behavior sweep mesh. Nothing the author typed is touched: an open step editor, a
         selection and a simulation all describe a document that did not move."""
-        for pd in (getattr(self, "place_doc", None), getattr(self, "editor_room", None)):
-            if pd is not None and getattr(pd, "_member", None) == member:
-                pd.show_none()                         # (Place holds no typed text: just the old room)
-        self._feed_place()                             # (re-feeds both rooms)
+        pd = getattr(self, "editor_room", None)
+        if pd is not None and getattr(pd, "_member", None) == member:
+            pd.show_none()                             # (the room holds no typed text: just the old room)
+        self._feed_place()
         cd = getattr(self, "cutscene_doc", None)
         if cd is not None and getattr(cd, "_member", None) == member:
             cd._reset_stage()
@@ -6153,8 +6138,7 @@ class Workspace(QMainWindow):
              lambda: self.tabs.setCurrentWidget(self.behavior_doc)),
             ("Go to Cutscene (scenes & storyboard)", "view",
              lambda: self.tabs.setCurrentWidget(self.cutscene_doc)),
-            ("Go to Place (click content onto the art)", "view",
-             lambda: self.tabs.setCurrentWidget(self.place_doc)),
+            ("Place content on the art (the Editor's room)", "view", self._place_on_current),
             ("Go to Trace (turn a photo into a field)", "view",
              lambda: self.tabs.setCurrentWidget(self.trace_doc)),
             ("Go to Floorplan (draw a multi-room dungeon)", "view",
@@ -6438,19 +6422,10 @@ class Workspace(QMainWindow):
             else:
                 self._feed_cutscene()
             return
-        if key == "editor_room":                     # an Editor-room edit with no row form open ->
-            node = getattr(self, "_member_items", {}).get(member)   # the Editor, on that field
-            self.tabs.setCurrentWidget(self.editor_page)
-            if node is not None and self.tree.currentItem() is not node:
-                self.tree.setCurrentItem(node)       # _on_select re-feeds from the restored data
-            else:
-                self._feed_place()
-            return
-        if key == "place":                           # a Place-tab drop -> land back on the art
-            node = getattr(self, "_member_items", {}).get(member)
-            if getattr(self, "place_doc", None) is not None:
-                self.tabs.setCurrentWidget(self.place_doc)           # fires _feed_place on show
-            if node is not None and self.tree.currentItem() is not node:
+        if key in ("editor_room", "place"):          # an Editor-room edit with no row form open (or a
+            node = getattr(self, "_member_items", {}).get(member)   # Place-tab one, before that tab
+            self.tabs.setCurrentWidget(self.editor_page)            # retired into the room) -> the
+            if node is not None and self.tree.currentItem() is not node:   # Editor, on that field
                 self.tree.setCurrentItem(node)       # _on_select re-feeds from the restored data
             else:
                 self._feed_place()
@@ -9837,8 +9812,9 @@ class Workspace(QMainWindow):
             # tab's floors are only readable while its own content is mounted.
             if lay.get("central_split"):
                 self._pane_records[_panes.CLASSIC.key] = list(lay["central_split"])
-            for _key, _sizes in (lay.get("tab_splits") or {}).items():
-                if _key != _panes.CLASSIC.key:
+            _live = {s.key for s in _panes.TAB_SPECS.values()}   # a RETIRED tab's record (the Place
+            for _key, _sizes in (lay.get("tab_splits") or {}).items():   # tab's, since direction B rung 2)
+                if _key != _panes.CLASSIC.key and _key in _live:          # is dropped, not carried forever
                     self._pane_records[_key] = list(_sizes)
             # The Floorplan tab's chart/findings rail. The doc owns both the repair and the floors
             # (they are read from its own canvas chips and list font, so only it can know them); the
@@ -13148,14 +13124,15 @@ def _smoke(win):
     win._doc("U1").data.pop("choice", None)
     win._mark_clean("U1")
 
-    # PLACE (click-authoring rung 3c): a fork member feeds the Place tab, a drop is ONE undo step whose
-    # focus lands back on the tab, and the tree grows the new row (the synthetic bundle stands in for the
-    # donor surface -- the load path needs the install and is exercised by the user's own Load click).
+    # PLACE (click-authoring rung 3c, on the Editor's room since direction B rung 2 retired the Place tab):
+    # a fork member feeds the room, a drop is ONE undo step whose focus lands back on the Editor, the tree
+    # grows the new row and its form opens (the synthetic bundle stands in for the donor surface -- the
+    # load path needs the install, and the smoke turns the room's own read off).
     pfld = d / "PLACETEST.field.toml"
     pfld.write_text('[field]\nid = 4701\nname = "PLC"\narea = 11\nsource_field = 351\n', encoding="utf-8")
     assert win.open_field(pfld)
-    win.tabs.setCurrentWidget(win.place_doc)               # fires _feed_place on show
-    pd = win.place_doc
+    win.tabs.setCurrentWidget(win.editor_page)             # fires _sync_editor_room on show
+    pd = win.editor_room
     assert pd._member == "PLC" and pd._donor == 351 and pd._blocked is None, (pd._member, pd._donor,
                                                                               pd._blocked)
     from ..scene import guide as _guide
@@ -13168,21 +13145,25 @@ def _smoke(win):
                                "cam": _guide.make_camera(26.0, 3000.0, fov_x_deg=42.0),
                                "png": None, "tris": _quad, "floors": [0, 0]}
     pd._apply_bundle(pd._bundles[(_psrc, 0)], refit=True)
+    pd.tools.set_current("place")
     nP = len(win._undo_stack)
     pd._on_surface_clicked({"xz": (12.0, 900.0), "pos": (12.0, 0.0, 900.0), "floor": 0,
                             "stacked": [{"xz": (12.0, 900.0), "pos": (12.0, 0.0, 900.0),
                                          "floor": 0, "tri": 0, "s": 1.0}]})
     assert win._doc("PLC").data["npc"][0]["pos"] == [12, 900], "the drop landed in the OPEN doc"
-    assert len(win._undo_stack) == nP + 1 and win._undo_stack[-1].focus == "place"
+    assert len(win._undo_stack) == nP + 1, "a drop is one undo step"
     _pgrp = win._object_item("PLC", "npc", kind="group")
     assert _pgrp is not None and _pgrp.childCount() == 1, "the tree grew the placed NPC's row"
+    assert win._save_ctx and win._save_ctx["key"] == "npc:0", "the placed NPC's form opened beside it"
     assert len(pd.canvas._markers) == 1, "the re-feed drew the placed NPC's marker"
-    win.tabs.setCurrentWidget(win.editor_page)              # leave the tab, then undo -> land back on Place
+    win.tabs.setCurrentWidget(win.map)                     # leave the Editor, then undo -> land back on it
     win._undo()
     assert not win._doc("PLC").data.get("npc"), "undo removed the placed NPC"
-    assert win.tabs.currentWidget() is win.place_doc, "undoing a place edit lands back on the Place tab"
+    assert win.tabs.currentWidget() is win.editor_page, "undoing a room edit lands back on the Editor"
     assert pd.canvas._markers == [], "the undone drop's marker is gone"
     assert "Prop" in [b.text() for b in pd.mode_btns.values()], "props are placeable"
+    assert not hasattr(win, "place_doc") and "Place" not in [win.tabs.tabText(i) for i in range(
+        win.tabs.count())], "the Place tab retired into the Editor's room"
 
     # ★ RUNG 7d: a NOVEL field (no donor) is SERVED by Place, not refused. It used to block on
     # `donor_field_id(data) is None` and send the author to Blender; a surface only ever needed a
@@ -13194,7 +13175,8 @@ def _smoke(win):
     nfld = d / "NOVELPLACE.field.toml"
     nfld.write_text('[field]\nid = 4702\nname = "NVL"\narea = 11\n', encoding="utf-8")
     assert win.open_field(nfld)
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
+    win._sync_editor_room()
     assert pd._blocked is None, f"a novel field was refused by Place: {pd._blocked}"
     assert pd._donor is None and pd._source[0] == "project", (pd._donor, pd._source)
 

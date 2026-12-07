@@ -686,8 +686,17 @@ class PlaceDoc(QWidget):
         self.cam_box.setVisible(False)             # shown by _sync_cam_box on a multi-camera field
         self.cam_label.setVisible(False)
         row.addStretch(1)
-        tail = QWidget()
-        row = QHBoxLayout(tail)
+        # The tail is itself a SpillRow: the tool strip LEADS, the active tool's cluster (the NPC/Prop/
+        # Spawn/Arrival choice, or the zone kinds) TAILS. As one row the two were the room's width floor
+        # -- ~560 px with Place's cluster -- and beside the Editor's form that floor pushed the form into a
+        # sideways scroll (snap-caught, rung 2). Nested SpillRows cannot oscillate: each reads its
+        # children's hints, never its own direction.
+        strip = QWidget()
+        srow = QHBoxLayout(strip)
+        srow.setContentsMargins(0, 0, 0, 0)
+        srow.setSpacing(8)
+        cluster = QWidget()
+        row = QHBoxLayout(cluster)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         tools = [("place", "Place", "Click the walkable footprint to place content — NPCs, "
@@ -701,8 +710,8 @@ class PlaceDoc(QWidget):
                                                  "takes nothing."))
         self.tools = widgets.ToolStrip(tools)
         self.tools.changed.connect(lambda _k: self._apply_tool())
-        row.addWidget(self.tools)
-        row.addSpacing(6)
+        srow.addWidget(self.tools)
+        srow.addStretch(1)                          # packed left: the strip is not a ruler across the room
         self.mode_group = QButtonGroup(self)
         self.mode_btns = {}
         for key, label in self.MODES:
@@ -765,7 +774,8 @@ class PlaceDoc(QWidget):
                                  "The Editor form (Surfaces) holds a floor, or a second mark.")
         self.sf_label.setBuddy(self.sf_marks)
         row.addWidget(self.sf_marks)
-        self.control_row = widgets.SpillRow(lead, tail, margins=(0, 0, 0, 0))
+        self.tool_row = widgets.SpillRow(strip, cluster, margins=(0, 0, 0, 0))
+        self.control_row = widgets.SpillRow(lead, self.tool_row, margins=(0, 0, 0, 0))
         root.addWidget(self.control_row)
 
         self.canvas = BackdropCanvas(pal, scale=scale)

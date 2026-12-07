@@ -66,8 +66,8 @@ Open the first room in the Editor and add an entry under **Gateways**:
 Same form in the second room, pointing back at the first (`to = 30001`). Deploy, reload, and
 walk the loop both ways.
 
-A gateway can also be drawn directly on the field art with the **Author ▸ Place** tab's Regions
-tool — the visual route (no separate tutorial yet; the form above is the canonical path). The same form's
+A gateway can also be drawn directly on the field art: on the **Editor**, the room beside the form has a
+**Regions** tool — the visual route (no separate tutorial yet; the form above is the canonical path). The same form's
 **Opens when flag set** field locks a door behind a story flag — covered next.
 
 ## Next

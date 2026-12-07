@@ -168,12 +168,12 @@ def test_the_reload_drops_places_cached_surface_of_that_project(win, tmp_path):
     photo, toml = _project(tmp_path)
     assert win.open_field(toml)
     key = (("project", str(win.member_paths[_NAME])), 0)
-    win.place_doc._bundles[key] = {"stale": True}
-    win.place_doc._bundles[(("real", 351), 0)] = {"unrelated": True}
+    win.editor_room._bundles[key] = {"stale": True}
+    win.editor_room._bundles[(("real", 351), 0)] = {"unrelated": True}
     _regenerate(photo, toml, floor=[(100.0, 220.0), (280.0, 220.0), (340.0, 430.0), (40.0, 430.0)])
     win.trace_doc._after_generate(0, False, str(toml))
-    assert key not in win.place_doc._bundles
-    assert (("real", 351), 0) in win.place_doc._bundles   # a donor room's surface is not this file's
+    assert key not in win.editor_room._bundles
+    assert (("real", 351), 0) in win.editor_room._bundles   # a donor room's surface is not this file's
 
 
 # --------------------------------------------------------------- unsaved edits and the regenerate
@@ -339,8 +339,8 @@ def test_the_tabs_drop_the_old_floor_even_when_the_toml_came_out_identical(win, 
     from ff9mapkit.scene import guide
     _photo, toml = _project(tmp_path)
     assert win.open_field(toml)
-    win.tabs.setCurrentWidget(win.place_doc)
-    pd = win.place_doc
+    win.tabs.setCurrentWidget(win.editor_page)
+    pd = win.editor_room
     floor = [((-1000.0, 0.0, 500.0), (1000.0, 0.0, 500.0), (1000.0, 0.0, 2500.0))]
     bundle = {"donor": None, "source": pd._source, "cam_index": 0, "n_cams": 1,
               "cam": guide.make_camera(26.0, 3000.0, fov_x_deg=42.0), "png": None,

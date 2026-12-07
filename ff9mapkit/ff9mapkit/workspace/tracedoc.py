@@ -1147,7 +1147,7 @@ class TraceDoc(QWidget):
                 # the tab refuses every gesture on it (_session_region), so the canvas must not
                 # offer one: no grab cursor, no handles, no menu
                 r["locked"] = ("That is the project's own, not this trace's — move, change or "
-                               "delete it in the Place tab or the Editor.")
+                               "delete it on the Editor (its room or its form).")
         self._region_rows_cache = rows
         self.canvas.set_regions(rows)
 
@@ -1166,7 +1166,7 @@ class TraceDoc(QWidget):
         what = "door" if row["kind"] == "gateway" else "zone"
         self._refresh_regions()
         self._refresh(f"{row.get('name') or what} is the project's own {what}, not this trace's — "
-                      f"move, change or delete it in the Place tab or the Editor.", "warn")
+                      f"move, change or delete it on the Editor (its room or its form).", "warn")
         return None
 
     def _read_context(self, toml):
@@ -1757,7 +1757,7 @@ class TraceDoc(QWidget):
            (path.parent.parent / "floorplan.json").is_file():
             raise ValueError("a floorplan-composed room — its shape is owned by the plan "
                              "(Floorplan tab → Open… the dungeon's floorplan.json); place "
-                             "content on it in the Place tab")
+                             "content on it on the Editor")
         layers = data.get("layers", []) or []
         base_rel = next((la["image"] for la in layers if la.get("z") == imagefield.Z_BASE),
                         layers[0]["image"] if layers else None)
@@ -1775,7 +1775,7 @@ class TraceDoc(QWidget):
                  and (int(rng[0]), int(rng[1])) != (imagefield.CANVAS_W, imagefield.CANVAS_H))):
             raise ValueError("a scrolling room — the Trace canvas serves the fixed "
                              f"{imagefield.CANVAS_W}×{imagefield.CANVAS_H} frame; reshape it in "
-                             "the Floorplan tab, or place content on it in the Place tab")
+                             "the Floorplan tab, or place content on it on the Editor")
         for kind in ("gateway", "event"):              # a traced_ row the session cannot carry
             for e in data.get(kind, []) or []:         # (a zone edited by hand into five corners):
                 if (isinstance(e, dict) and imagefield.is_generated_region(kind, e.get("name"))
