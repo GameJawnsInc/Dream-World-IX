@@ -2075,7 +2075,8 @@ class Workspace(QMainWindow):
         # touches no disk until the user's own Open / Compose.
         self.floorplan_doc = FloorplanDoc(self.pal, KIT, run=self.run_job,
                                           problems=self._show_problems, scale=self._text_scale,
-                                          on_composed=self.open_campaign)
+                                          on_composed=self.open_campaign,
+                                          busy=self._job_running)   # asked BEFORE Compose writes
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -13842,19 +13843,28 @@ def _smoke(win):
     assert win._apply_journey_seed("nope", "", "Vivi") is False           # a missing journey fails gracefully
     # Set tuning (player stats): the TuningDialog add/fold/accept logic + the apply round-trip (reuses PLAYER_TABLES)
     from .tuningdialog import TuningDialog as _TD
+
+    def _td_type(dlg, label, text):
+        # TYPE into the mounted form's box, as the author does. The dialog folds only a form that was
+        # EDITED (its widgets' change signals mark it), so swapping a getter is not an edit: the smoke
+        # did that, the fold never ran, and OK returned the untouched default row.
+        form = dlg.host_lay.itemAt(0).widget()
+        box = next(w for w in form.findChildren(QLineEdit) if w.accessibleName() == label)
+        box.setText(text)
+
     _td = _TD(win, win.pal, "dali", {}, is_bare=True)
     _td._pick_table = lambda: "character"                                # stub the table chooser
     _td._add()
     assert _td._ctx["block"] == "character"                              # landed on the new row's form
-    _td._ctx["getters"]["character"] = lambda: "Vivi"
-    _td._ctx["getters"]["magic"] = lambda: "55"
+    _td_type(_td, "Character", "Vivi")
+    _td_type(_td, "Magic", "55")
     _td._accept()
     assert _td.result_tuning == {"character": [{"character": "Vivi", "magic": 55}]}, _td.result_tuning
     # the dialog edits only the 7 form tables but must CARRY THROUGH the nested hand-authored blocks (learn / ...)
     _td3 = _TD(win, win.pal, "dali", {"learn": [{"character": "Vivi", "abilities": ["Fire"]}]}, is_bare=True)
     _td3._pick_table = lambda: "character"
     _td3._add()
-    _td3._ctx["getters"]["character"] = lambda: "Dagger"
+    _td_type(_td3, "Character", "Dagger")
     _td3._accept()
     assert _td3.result_tuning["learn"] == [{"character": "Vivi", "abilities": ["Fire"]}], "nested block preserved"
     assert _td3.result_tuning["character"] == [{"character": "Dagger"}]

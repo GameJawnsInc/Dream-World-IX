@@ -722,10 +722,11 @@ def test_a_clean_run_hands_the_campaign_to_the_shell(app, tmp_path):
     doc.judge_now(sync=True)
     doc._ask_out = lambda: str(tmp_path)
     camp = tmp_path / "dungeon" / "campaign.toml"
-    camp.parent.mkdir(parents=True, exist_ok=True)
-    camp.write_text('[campaign]\nname = "DUNGEON"\n', encoding="utf-8")
     doc.on_compose()
     assert opened == []                                # not yet -- the job is still running
+    # what the verb writes WHILE the job runs. Seeded before on_compose, this would be a dungeon
+    # already standing in the folder, and a fresh session composes around it (audit C2).
+    camp.write_text('[campaign]\nname = "DUNGEON"\n', encoding="utf-8")
     run.finish(0)
     assert opened == [camp]
 
