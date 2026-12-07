@@ -1,0 +1,61 @@
+"""Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
+
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail
+
+New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
+its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
+waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land in the run's shots/ folder.
+
+    lane   the jetty out to the Fisher (the mooring posts, piece 12), the Elder's yard, and up the side path
+           behind the garden fence (piece 11). The doorstep is the warp in, so the porch (10) is not stood behind.
+    hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13)
+    trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), behind the east
+           trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13)
+"""
+import math
+import os
+
+ROOMS = {
+    "lane": (31601, {
+        "lane-jetty": [(-640, -1060), (-650, -1250), (-650, -1600)],
+        "lane-yard": [(-650, -1250), (-700, -980), (-820, -640), (-520, -250)],
+        "lane-fence": [(-820, -640), (-700, -980), (-250, -1060), (150, -1110), (330, -920), (420, -500), (600, -330),
+                       (1000, -250)],
+    }),
+    "hall": (31608, {
+        "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
+        "hall-arch": [(600, 400), (750, 760), (840, 1070)],
+        "hall-chest": [(750, 760), (600, 400), (0, 300), (-460, 470)],
+    }),
+    "trail": (31606, {
+        "trail-trunk-w": [(-1520, -1750), (-1180, -1300)],
+        "trail-bridge": [(-850, -930), (-560, -820), (0, -820)],
+        "trail-trunk-e": [(560, -820), (700, -812), (930, -680)],
+        "trail-hollow": [(1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
+        "trail-arch": [(2400, 330), (1850, 120), (1420, 60), (1620, 600), (1830, 1100), (1900, 1300)],
+    }),
+}
+
+
+def run(g):
+    key = os.environ.get("HM_ROOM", "lane")
+    field, trips = ROOMS[key]
+    g.newgame()
+    g.no_encounters(True)
+    g.warp(field, entrance=0)
+    g.wait_frames(90)
+    g.check(g.state.field_id == field, f"{key} ({field}) is up", f"field {g.state.field_id}")
+    g.shot(f"{key}-spawn")
+    for name, points in trips.items():
+        for (x, z) in points:
+            try:
+                g.walk_to(x, z, tolerance=60.0, max_bursts=40)
+            except Exception as err:                     # noqa: BLE001 -- a frame is still worth having
+                g._log(f"{name}: walk to ({x}, {z}) ended: {err!r}")
+        g.wait_frames(30)
+        st = g.state
+        x, z = points[-1]
+        px, _py, pz = st.pos
+        near = px is not None and math.hypot(px - x, pz - z) <= 90.0
+        g.check(st.field_id == field and near, f"{name}: stood at ({x}, {z}) on {key}", f"field {st.field_id} at {st.pos}")
+        g.shot(name)

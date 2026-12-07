@@ -570,3 +570,327 @@ def mat_cloth(B, name="cloth"):
     L(d.outputs["BSDF"], mx.inputs[1]); L(t.outputs["BSDF"], mx.inputs[2])
     L(mx.outputs["Shader"], out.inputs["Surface"])
     return m
+
+
+# =========================================================================== caves
+CAVE_ROCK = ["#4a4250", "#55485a", "#3e3846", "#5c5060", "#463e4c"]       # violet-grey (the blockout's palette)
+CAVE_FLOOR = ["#6a5a5c", "#5e5054", "#74625e"]
+CALCITE = ["#b8aeb4", "#a89ea6", "#c6bcc0", "#9a9098"]                    # the pale skin of dripstone
+CRYSTAL = ["#4a9ad8", "#5aaee8", "#3a86c8", "#78c0f0", "#4ab0c8"]
+GLOWWORM = "#a8f0dc"
+ROOT = ["#4a3830", "#3c2e28", "#54403a", "#342828"]
+
+
+def _rot_to(d):
+    """A rotation taking +z onto the unit vector d."""
+    d = np.asarray(d, float) / np.linalg.norm(d)
+    z = np.array([0.0, 0.0, 1.0])
+    v = np.cross(z, d)
+    c = float(z @ d)
+    if np.linalg.norm(v) < 1e-9:
+        return np.eye(3) if c > 0 else np.diag([1.0, -1.0, -1.0])
+    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + vx + vx @ vx * (1.0 / (1.0 + c))
+
+
+def crystals(B, mb, rng, base, n, size, *, colours=CRYSTAL, spread=0.6, piece=0):
+    """A cluster of n hexagonal crystals growing out of a point: each a six-sided prism with a pointed end,
+    leaning out from the cluster's axis. ``size`` = the biggest one's length."""
+    base = np.asarray(base, float)
+    for k in range(n):
+        L = size * rng.uniform(0.35, 1.0) * (1.0 if k == 0 else 0.85)
+        r = L * rng.uniform(0.11, 0.17)
+        d = UP + rng.normal(0, spread, 3) * np.array([1, 1, 0.3])
+        Rm = _rot_to(d)
+        ang = np.arange(6) * math.pi / 3 + rng.uniform(0, 1)
+        ring = np.stack([np.cos(ang) * r, np.sin(ang) * r, np.zeros(6)], -1)
+        v = np.vstack([ring + [0, 0, -L * 0.1], ring * 1.04 + [0, 0, L * 0.72], [[0, 0, L]]])
+        v = v @ Rm.T + base + rng.normal(0, size * 0.06, 3) * np.array([1, 1, 0.2])
+        quads = [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)]
+        tris = [(6 + i, 6 + (i + 1) % 6, 12) for i in range(6)]
+        col = B.pick(rng, colours, 1, 0.06)[0]
+        cc = np.vstack([np.broadcast_to(col * 0.45, (6, 3)), np.broadcast_to(col * 0.9, (6, 3)), [col * 1.2]])
+        mb("crystal", piece).add(v, cc, quads=quads, tris=tris)
+
+
+def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, flutes=0.18, knobs=0):
+    """A stalagmite (or, with ``down``, a stalactite hanging from pos): fluted, rock at the root and pale
+    calcite toward the tip, the tip closed."""
+    ts = np.array([0.0, 0.08, 0.2, 0.34, 0.5, 0.66, 0.8, 0.92, 1.0])
+    rs = np.array([1.0, 0.9, 0.74, 0.6, 0.47, 0.34, 0.22, 0.11, 0.02]) * (1 + rng.uniform(-0.14, 0.14, len(ts)))
+    rs[-1] = 0.02
+    prof = [(r * a, -30.0 if t == 0 else h * t) for a, t in zip(rs, ts)]
+    if down:
+        prof = [(a, -b) for a, b in prof]
+    rock = B.pick(rng, list(colours), 1, 0.06)[0]
+    pale = B.pick(rng, CALCITE, 1, 0.05)[0]
+    cols = np.array([rock * (1 - t) + pale * t for t in np.linspace(0, 0.5, len(prof)) ** 1.5])
+    B.lathe(mb("rock", piece), prof, tuple(pos), cols, segs=16, wobble=flutes, seed=int(rng.integers(1_000_000)),
+            close_top=not down)
+    # flowstone knobs: lumps on the dripstone's skin, which break its outline (a clean cone reads as a tusk)
+    for _ in range(knobs):
+        t = rng.uniform(0.05, 0.7)
+        rr = float(np.interp(t, [p_[1] / (h if not down else -h) for p_ in prof[1:]], [p_[0] for p_ in prof[1:]]))
+        a = rng.uniform(0, 2 * math.pi)
+        c = np.asarray(pos, float) + np.array([math.cos(a) * rr * 0.85, math.sin(a) * rr * 0.85, (-1 if down else 1) * h * t])
+        k = rr * rng.uniform(0.18, 0.34)
+        tone = rock * (1 - (t ** 1.5) * 0.5) + pale * (t ** 1.5) * 0.5
+        B.blobs(mb("rock", piece), [c], (k, k, k * rng.uniform(1.6, 2.6)), tone * 1.06, rng, lump=0.25, rings=4, segs=7)
+
+
+def glowworms(B, mb, rng, anchors, outward, *, piece=0):
+    """Glowworms as the eye finds them: a bead of light at the end of a fine silk thread hanging from rock.
+    ``anchors`` (M,3) on or near the rock, ``outward`` (M,3) the way out of it (the thread hangs clear)."""
+    a = np.asarray(anchors, float) + np.asarray(outward, float) * 18.0
+    M = len(a)
+    ln = rng.uniform(30, 130, M)
+    for i in range(M):
+        top, bot = a[i], a[i] - UP * ln[i]
+        B.tube(mb("silk", piece), [top, (top + bot) / 2 + rng.normal(0, 3, 3), bot], 0.8, B.hexc("#4a5a58"), sides=3,
+               cap=False, rng=rng)
+    r = rng.uniform(8, 13, M)
+    B.blobs(mb("glowworm", piece), a - UP * ln[:, None], np.stack([r, r, r * 1.2], -1),
+            B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"], M, 0.1), rng, lump=0.1, rings=3, segs=5)
+
+
+def mat_cave(B, name="cave", floor_mask=True):
+    """Cave rock and cave floor from one material. The vertex colour is the base; uv.x is a floor mask (1 on
+    the walk). Rock: strata in warped bands up the wall, a network of cracks, grain and strong relief.
+    Floor: packed grit with small stones standing proud. Damp makes both a little glossy low down.
+    ``floor_mask=False`` is the rock-only version, for everything but the ground: the primitives' own uvs are
+    not a floor mask (read as one, they pocked every stalagmite with the floor's pebbles)."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    uv = B._n(nt, "ShaderNodeUVMap")
+    sep = B._n(nt, "ShaderNodeSeparateXYZ")
+    L(uv.outputs["UV"], sep.inputs["Vector"])
+    geo = B._n(nt, "ShaderNodeNewGeometry")
+
+    def rng_(src, a, b, c, d):
+        r = B._n(nt, "ShaderNodeMapRange")
+        B._inp(r, "From Min", a); B._inp(r, "From Max", b); B._inp(r, "To Min", c); B._inp(r, "To Max", d)
+        L(src, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def mul(a, b):
+        n = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+        L(a, n.inputs[0]); L(b, n.inputs[1])
+        return n.outputs["Value"]
+
+    def mix(fac, a, b):
+        n = nt.nodes.new("ShaderNodeMix")
+        n.data_type = "FLOAT"
+        ins = [s for s in n.inputs if s.enabled]
+        L(fac, ins[0]); L(a, ins[1]); L(b, ins[2])
+        return [s for s in n.outputs if s.enabled][0]
+    warp = B._n(nt, "ShaderNodeTexNoise")
+    B._inp(warp, "Scale", 0.5); B._inp(warp, "Detail", 3.0)
+    L(geo.outputs["Position"], warp.inputs["Vector"])
+    wv = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(warp.outputs[1], wv.inputs[0]); wv.inputs["Scale"].default_value = 0.9
+    wp = B._n(nt, "ShaderNodeVectorMath", operation="ADD")
+    L(geo.outputs["Position"], wp.inputs[0]); L(wv.outputs["Vector"], wp.inputs[1])
+    wave = B._n(nt, "ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "Z"
+    B._inp(wave, "Scale", 0.2); B._inp(wave, "Distortion", 11.0); B._inp(wave, "Detail", 4.0)
+    L(wp.outputs["Vector"], wave.inputs["Vector"])
+    strata = rng_(wave.outputs["Fac"], 0.15, 0.85, 0.86, 1.1)
+    crack = B._n(nt, "ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE")
+    B._inp(crack, "Scale", 0.6); B._inp(crack, "Randomness", 1.0)
+    L(wp.outputs["Vector"], crack.inputs["Vector"])
+    cracks = rng_(crack.outputs["Distance"], 0.0, 0.02, 0.8, 1.0)
+    grain = B._n(nt, "ShaderNodeTexNoise")
+    B._inp(grain, "Scale", 8.0); B._inp(grain, "Detail", 6.0); B._inp(grain, "Roughness", 0.65)
+    L(geo.outputs["Position"], grain.inputs["Vector"])
+    gr = rng_(grain.outputs[0], 0.3, 0.7, 0.8, 1.15)
+    big = B._n(nt, "ShaderNodeTexNoise")
+    B._inp(big, "Scale", 0.22); B._inp(big, "Detail", 3.0)
+    L(geo.outputs["Position"], big.inputs["Vector"])
+    rock = mul(mul(mul(strata, cracks), gr), rng_(big.outputs[0], 0.3, 0.7, 0.72, 1.2))
+    peb = B._n(nt, "ShaderNodeTexVoronoi", feature="F1")
+    B._inp(peb, "Scale", 7.0); B._inp(peb, "Randomness", 0.9)
+    L(geo.outputs["Position"], peb.inputs["Vector"])
+    pebs = rng_(peb.outputs["Distance"], 0.0, 0.45, 1.05, 0.93)
+    floor = mul(pebs, gr)
+    fm = sep.outputs["X"]
+    if not floor_mask:
+        zero = B._n(nt, "ShaderNodeValue")
+        zero.outputs[0].default_value = 0.0
+        fm = zero.outputs[0]
+    shade = mix(fm, rock, floor)
+    base = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(col.outputs["Color"], base.inputs[0]); L(shade, base.inputs["Scale"])
+    b = B._principled(nt, 0.86, 0.3)
+    L(base.outputs["Vector"], b.inputs["Base Color"])
+    zsep = B._n(nt, "ShaderNodeSeparateXYZ")
+    L(geo.outputs["Position"], zsep.inputs["Vector"])
+    damp = rng_(zsep.outputs["Z"], 0.0, 3.0, 0.42, 0.88)                # wet and glossier near the floor
+    L(damp, b.inputs["Roughness"])
+    h = mix(fm, mul(mul(wave.outputs["Fac"], cracks), gr), pebs)
+    bp = B._n(nt, "ShaderNodeBump")
+    B._inp(bp, "Strength", 1.0); B._inp(bp, "Distance", 0.16)
+    L(h, bp.inputs["Height"])
+    L(bp.outputs["Normal"], b.inputs["Normal"])
+    L(b.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def mat_crystal(B, name="crystal", glow=1.6):
+    """Cave crystal: glossy facets in the vertex colour, lit from within (emission in the same colour)."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    half = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(col.outputs["Color"], half.inputs[0]); half.inputs["Scale"].default_value = 0.4
+    b = B._principled(nt, 0.12, 0.7)
+    L(half.outputs["Vector"], b.inputs["Base Color"])
+    for nm in ("Emission Color", "Emission"):
+        if nm in b.inputs:
+            L(col.outputs["Color"], b.inputs[nm])
+            break
+    B._inp(b, "Emission Strength", glow)
+    L(b.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+# =========================================================================== the old forest
+FOREST_FLOOR = ["#3a4229", "#424a2c", "#353d27", "#4a4f30"]           # leaf litter and moss in shade
+MOSS = ["#55693a", "#4d6236", "#5f7440", "#6a7a40"]
+THORN = ["#4a2f2a", "#3e2824", "#563530"]
+BARK_OLD = ["#4c4636", "#433f31", "#55503e", "#3d3a2e"]
+FERN = ["#3f6a34", "#4a7a3a", "#356030", "#56823e", "#2f5a32"]
+
+
+def fern(B, mb, rng, base, size, *, fronds=7, colours=FERN, piece=0):
+    """A fern: fronds arching out of a crown, each a curved stem lined with pairs of leaflets that shrink
+    toward its tip."""
+    base = np.asarray(base, float)
+    P, Ax, Nm, Ln, Wd, Cl = [], [], [], [], [], []
+    for f in range(fronds):
+        a = 2 * math.pi * f / fronds + rng.uniform(-0.35, 0.35)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        side = np.cross(UP, d)
+        L = size * rng.uniform(0.7, 1.1)
+        lift = rng.uniform(0.55, 1.05)
+        t = np.linspace(0, 1, 9)
+        pts = base + d * (L * t)[:, None] + UP * (L * lift * (t - 1.15 * t ** 2))[:, None]
+        B.tube(mb("leaf", piece), pts, np.linspace(5, 1.5, len(t)), B.hexc("#3a5a2a"), sides=3, cap=False, rng=rng)
+        col = B.pick(rng, colours, 1, 0.08)[0]
+        for tt in np.linspace(0.12, 0.94, 9):
+            p = base + d * L * tt + UP * L * lift * (tt - 1.15 * tt ** 2)
+            ln = L * 0.26 * (1.05 - tt) + 6
+            for sgn in (-1, 1):
+                P.append(p)
+                Ax.append(B.unit(side * sgn + d * 0.45 - UP * 0.15))
+                Nm.append(UP + d * 0.2)
+                Ln.append(ln)
+                Wd.append(ln * 0.42)
+                Cl.append(col * (0.8 + 0.35 * tt))
+    B.leaves(mb("leaf", piece), np.array(P), np.array(Ax), np.array(Nm), np.array(Ln), np.array(Wd), np.array(Cl), fold=0.15)
+
+
+def bramble(B, mb, rng, base, size, *, canes=8, piece=0):
+    """A bramble brake: thorny canes arching up and over back to the ground, a few leaves, dark berries."""
+    base = np.asarray(base, float)
+    for _ in range(canes):
+        a = rng.uniform(0, 2 * math.pi)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        L = size * rng.uniform(0.8, 1.5)
+        h = size * rng.uniform(0.45, 0.9)
+        t = np.linspace(0, 1, 9)
+        pts = (base + rng.normal(0, size * 0.15, 3) * np.array([1, 1, 0]) + d * (L * t)[:, None]
+               + UP * (4 * h * t * (1 - t) - 20)[:, None])
+        col = B.pick(rng, THORN, 1, 0.08)[0]
+        B.tube(mb("bark", piece), pts, np.linspace(11, 4, len(t)), col, sides=5, cap=False, rng=rng)
+        for k in range(1, len(t) - 1):                     # thorns, a pair at each joint
+            tg = B.unit(pts[k + 1] - pts[k - 1])
+            for sgn in (-1, 1):
+                out = B.unit(np.cross(tg, UP) * sgn + UP * 0.4 + tg * 0.3)
+                B.tube(mb("bark", piece), [pts[k], pts[k] + out * 28], [4, 0.5], col * 0.8, sides=3, cap=False, rng=rng)
+        m = 12                                             # leaves in threes along the cane, a mass, not a wire
+        pos = pts[np.repeat(np.arange(1, 7), 2)] + rng.normal(0, 22, (m, 3))
+        ax = B.unit(rng.normal(0, 1, (m, 3)) + UP * 0.1)
+        B.leaves(mb("leaf", piece), pos, ax, np.broadcast_to(UP, (m, 3)) + rng.normal(0, 0.4, (m, 3)), rng.uniform(48, 80, m),
+                 rng.uniform(30, 48, m), B.pick(rng, ["#2f4a2a", "#3a5230", "#28402a", "#344c2c"], m, 0.08))
+        if rng.uniform() < 0.5:
+            k = int(rng.integers(3, 7))
+            B.blobs(mb("cap", piece), pts[k] + rng.normal(0, 14, (3, 3)), (9, 9, 9),
+                    B.pick(rng, ["#2a1a2a", "#3a1a22", "#4a2030"], 3, 0.1), rng, lump=0.1, rings=3, segs=5)
+
+
+def mat_soil(B, name="soil"):
+    """The forest floor. The vertex colour is the base; uv.x is the trail mask (1 on the walk): there, packed
+    earth with grit; off it, leaf litter in flecks over patches of moss and bare soil."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    uv = B._n(nt, "ShaderNodeUVMap")
+    sep = B._n(nt, "ShaderNodeSeparateXYZ")
+    L(uv.outputs["UV"], sep.inputs["Vector"])
+    geo = B._n(nt, "ShaderNodeNewGeometry")
+
+    def rng_(src, a, b, c, d):
+        r = B._n(nt, "ShaderNodeMapRange")
+        B._inp(r, "From Min", a); B._inp(r, "From Max", b); B._inp(r, "To Min", c); B._inp(r, "To Max", d)
+        L(src, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def mul(a, b):
+        n = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+        L(a, n.inputs[0]); L(b, n.inputs[1])
+        return n.outputs["Value"]
+
+    def tex(kind, scale, **kw):
+        n = B._n(nt, kind, **kw)
+        B._inp(n, "Scale", scale)
+        L(geo.outputs["Position"], n.inputs["Vector"])
+        return n
+    fine = tex("ShaderNodeTexNoise", 7.0)
+    B._inp(fine, "Detail", 6.0); B._inp(fine, "Roughness", 0.65)
+    patch = tex("ShaderNodeTexNoise", 0.7)
+    B._inp(patch, "Detail", 3.0)
+    fleck = tex("ShaderNodeTexVoronoi", 11.0, feature="F1")
+    grit = tex("ShaderNodeTexVoronoi", 16.0, feature="F1")
+    off = mul(mul(rng_(fine.outputs[0], 0.3, 0.7, 0.78, 1.18), rng_(patch.outputs[0], 0.35, 0.65, 0.8, 1.18)),
+              rng_(fleck.outputs["Distance"], 0.0, 0.35, 1.22, 0.86))
+    on = mul(rng_(fine.outputs[0], 0.3, 0.7, 0.88, 1.1), rng_(grit.outputs["Distance"], 0.0, 0.3, 1.1, 0.94))
+    mx = nt.nodes.new("ShaderNodeMix")
+    mx.data_type = "FLOAT"
+    ins = [s for s in mx.inputs if s.enabled]
+    L(sep.outputs["X"], ins[0]); L(off, ins[1]); L(on, ins[2])
+    shade = [s for s in mx.outputs if s.enabled][0]
+    base = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(col.outputs["Color"], base.inputs[0]); L(shade, base.inputs["Scale"])
+    b = B._principled(nt, 0.93, 0.15)
+    L(base.outputs["Vector"], b.inputs["Base Color"])
+    bp = B._n(nt, "ShaderNodeBump")
+    B._inp(bp, "Strength", 0.7); B._inp(bp, "Distance", 0.05)
+    L(shade, bp.inputs["Height"])
+    L(bp.outputs["Normal"], b.inputs["Normal"])
+    L(b.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def mat_haze(B, name="haze", density=0.004, colour=(0.85, 0.9, 0.75), anisotropy=0.2):
+    """A thin volume of forest air: where the sun comes through the canopy's gaps it lights up as shafts."""
+    m = bpy_new_material(name)
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    v = nt.nodes.new("ShaderNodeVolumePrincipled")
+    v.inputs["Density"].default_value = density
+    v.inputs["Color"].default_value = (*colour, 1.0)
+    if "Anisotropy" in v.inputs:
+        v.inputs["Anisotropy"].default_value = anisotropy
+    nt.links.new(v.outputs["Volume"], out.inputs["Volume"])
+    return m
+
+
+def bpy_new_material(name):
+    import bpy
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    return m
