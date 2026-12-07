@@ -603,6 +603,21 @@ class PlanCanvas(QGraphicsView):
             self._pending = []
             self._draw()
 
+    def pop_pending(self):
+        """Take back the LAST corner of the outline being drawn. Returns how many corners are left, or
+        None when no outline is being drawn (so the host's Undo falls through to its own history).
+
+        ★ THE OUTLINE IS THE AUTHOR'S NEWEST GESTURE, so Undo answers it first. It lives here, not in
+        the host's history (a half-drawn room is not a document change), and Ctrl+Z used to skip it
+        and remove the last FINISHED room instead -- the room the author was not touching."""
+        if not self._pending:
+            return None
+        self._pending.pop()
+        if not self._pending:
+            self._hover = None
+        self._draw()
+        return len(self._pending)
+
     # ------------------------------------------------------------------ picking (world space)
     def _poly(self, ri):
         """Room ``ri``'s polygon, with a live drag's override applied -- including a WELDED drag,
@@ -1473,16 +1488,20 @@ class FloorplanDoc(QWidget):
 
     ``run`` = ``shell.run_job``; ``problems`` = ``shell._show_problems`` (the gate refusals go
     to the shared Problems panel, not only to this tab's own list); ``on_composed(campaign_toml)``
-    fires after a clean Compose so the shell can open the result as a live campaign.
+    fires after a clean Compose so the shell can open the result as a live campaign. ``busy``
+    (optional) = ``shell._job_running``: Compose asks it BEFORE writing anything, because ``run``
+    refuses while another job holds the one job slot.
     """
 
     _judged = Signal(object)               # (gen, composed|None, errors, warnings) worker -> GUI
 
-    def __init__(self, palette, kit_root, *, run, problems=None, scale=100, on_composed=None):
+    def __init__(self, palette, kit_root, *, run, problems=None, scale=100, on_composed=None,
+                 busy=None):
         super().__init__()
         self.pal = palette
         self.kit = Path(kit_root)                     # `-m ff9mapkit` cwd (this checkout's package)
         self._run = run
+        self._busy = busy
         self._problems = problems
         self.on_composed = on_composed
         self._session = {"rooms": [], "doors": [], "entry": None}
@@ -1977,6 +1996,11 @@ class FloorplanDoc(QWidget):
         return bool(self._session["rooms"] or self._session["doors"]) and not self._stamped
 
     def on_undo(self):
+        left = self.canvas.pop_pending()           # a half-drawn outline is the newest gesture (audit C1)
+        if left is not None:
+            self._refresh(f"corner taken back — {left} corner{'' if left == 1 else 's'} left"
+                          if left else "outline abandoned", judge=False)
+            return
         if not self._history:
             return
         self._session = self._history.pop()
@@ -1986,7 +2010,11 @@ class FloorplanDoc(QWidget):
         self._refresh("undone")
 
     def on_clear(self):
+        dropped = bool(self.canvas.pending())
+        self.canvas.clear_pending()                # Clear means the outline being drawn too (audit C1)
         if not (self._session["rooms"] or self._session["doors"]):
+            if dropped:
+                self._refresh("outline abandoned", judge=False)
             return
         self._push_history()
         self._session = {"rooms": [], "doors": [], "entry": None}
@@ -2007,8 +2035,13 @@ class FloorplanDoc(QWidget):
 
     # ================================================================== the tool strip
     def _on_tool(self, key):
-        self.canvas.set_mode(key)
-        self._refresh(judge=False)
+        n = len(self.canvas.pending())
+        self.canvas.set_mode(key)                  # a mode switch drops the outline being drawn...
+        dropped = n and not self.canvas.pending()
+        #                                            ...so it SAYS so (audit C1): it used to vanish
+        #                                            without a word, and Undo cannot bring it back
+        self._refresh(f"the {n}-corner outline you had not closed was dropped" if dropped else "",
+                      "warn" if dropped else "", judge=False)
 
     def _on_note(self, msg):
         self._refresh(msg, judge=False)
@@ -2361,8 +2394,9 @@ class FloorplanDoc(QWidget):
                 self.sel_label.setText(f"{d['a']}–{d['b']}")
             else:
                 self.sel_label.setText("for the next door")
-        self.undo_btn.setEnabled(bool(self._history))
-        self.clear_btn.setEnabled(bool(self._session["rooms"] or self._session["doors"]))
+        drawing = bool(self.canvas.pending())      # Undo and Clear both answer a half-drawn outline
+        self.undo_btn.setEnabled(bool(self._history) or drawing)
+        self.clear_btn.setEnabled(bool(self._session["rooms"] or self._session["doors"]) or drawing)
         if judge:
             # THE GENERATION ADVANCES WHEN THE DOCUMENT CHANGES, not when the next judge starts.
             # Bumping it only inside judge_now was a real hole the fence caught: a worker launched
@@ -2434,10 +2468,13 @@ class FloorplanDoc(QWidget):
         self._sel_door = None
         self.name_box.setText(str(data.get("name") or "DUNGEON"))
         self.mod_box.setText(str(data.get("mod_folder") or "FF9CustomMap"))
-        if data.get("id_base"):
-            self.id_box.setText(str(int(data["id_base"])))
+        # ALWAYS set, empty when the file has none (audit C3): a box left holding the PREVIOUS plan's
+        # id would compose this dungeon onto that one's ids. Empty is the box's own "auto" -- the
+        # worktree pin, or a loud refusal -- never a number inherited from another file.
+        self.id_box.setText(str(int(data["id_base"])) if data.get("id_base") else "")
         self._project = {"out": str(Path(path).parent)}
         self._stamped = True                       # the sidecar IS the project's state
+        self.canvas.clear_pending()                # Open replaces the drawing, half-drawn outline too
         self.canvas.set_plan(rooms, doors, entry=self._session["entry"], refit=True)
         self._refresh(f"Reopened {Path(path).name} — Compose updates the project in place.")
 
@@ -2511,13 +2548,21 @@ class FloorplanDoc(QWidget):
         if self.id_base() is None:                 # env cleared it; belt, not a second gate
             self._refresh(self._NO_ID, "error", judge=False)
             return
-        if self._project is not None:
+        if self._busy is not None and self._busy():
+            # ASKED BEFORE A BYTE IS WRITTEN (audit C4). `run` refuses while another job holds the
+            # slot, and this used to find that out only AFTER stamping the sidecar -- so the file
+            # said "composed" for a compose that never started, and the tab said nothing at all.
+            self._refresh(self._DID_NOT_START, "error", judge=False)
+            return
+        owned = self._project is not None          # this session opened or composed that folder
+        moved_from = None
+        if owned:
             out = Path(self._project["out"])
         else:
             parent = self._ask_out()
             if not parent:
                 return
-            out = Path(parent) / self.plan()["name"].lower()
+            out, moved_from = self._free_out(Path(parent), self.plan()["name"].lower())
         try:
             # ★ CARRY THE RECORDS THE LAST COMPOSE WROTE BACK. This stamp lands on the sidecar a
             # moment before the verb reads it, and `plan()` is rebuilt from the in-memory session --
@@ -2528,8 +2573,14 @@ class FloorplanDoc(QWidget):
             # art you paint over it survives" every single time. Nothing reloads the session after a
             # compose (`_after_compose` hands the campaign to the shell; `load_plan`'s one caller is
             # Open), so the file has to be the thing that remembers.
-            plan_path = FP.save_plan(FP.carry_plan_records(self.plan(), out / FP.SIDECAR),
-                                     out / FP.SIDECAR)
+            # ...BUT ONLY FROM A SIDECAR THIS SESSION OWNS (audit C2). A fresh session never writes
+            # over a folder it was not opened from (`_free_out` mints a new one), and it never
+            # inherits another dungeon's pinned ids or art records by a room-name coincidence:
+            # every drawn session names its rooms ROOM1, ROOM2, ...
+            plan = self.plan()
+            if owned:
+                plan = FP.carry_plan_records(plan, out / FP.SIDECAR)
+            plan_path = FP.save_plan(plan, out / FP.SIDECAR)
         except OSError as e:
             self._refresh(f"Could not write {out / FP.SIDECAR}: {e}", "error", judge=False)
             return
@@ -2546,10 +2597,46 @@ class FloorplanDoc(QWidget):
                      f"rmtree the whole mod folder)."),
             fail_hint="See the Output panel — the composer prints every gate it refused on.",
             on_finished=lambda code: self._after_compose(code, camp))
-        if started:
-            self._project = {"out": str(out)}
-            self._stamped = True
-            self._refresh(f"Composing {self.plan()['name']} → {out} …", judge=False)
+        # The sidecar is on disk either way, and it is THIS session's now: a refused run must not
+        # leave a folder the next Compose mistakes for somebody else's dungeon.
+        self._project = {"out": str(out)}
+        if not started:                            # refused after all (no `busy` seam): say so, and
+            self._stamped = False                  # keep the "not composed" warning showing
+            self._refresh(self._DID_NOT_START, "error", judge=False)
+            return
+        self._stamped = True
+        lead = ""
+        if moved_from is not None:                 # say where it went, and why not where it was asked
+            lead = ((f"{moved_from.name} already holds another dungeon (Open… it to edit that one), "
+                     if (moved_from / FP.SIDECAR).is_file() else
+                     f"{moved_from.name} already holds other files, ")
+                    + f"so this one goes to {out.name} · ")
+        self._refresh(f"{lead}Composing {self.plan()['name']} → {out} …", judge=False)
+
+    _DID_NOT_START = ("Compose did not start: another job is still running. Nothing was composed — "
+                      "press Compose again when it finishes.")
+
+    @staticmethod
+    def _free_out(parent, stem):
+        """``(out, moved_from)``: where a FRESH session composes, and the folder it stepped around.
+
+        ★ A NEW DRAWING NEVER LANDS IN A FOLDER THAT ALREADY HOLDS SOMETHING (audit C2). The default
+        is ``<parent>/dungeon`` every time, so 'Compose A, restart, Compose B' used to write B over A
+        -- a merge, not a replace: A's hand-placed content stayed in B's same-named rooms, and B
+        inherited A's pinned ids. A taken folder gets the next free ``<stem>-2``, ``-3``, ... and the
+        status line says where it went. Reopening A (Open…) is how to compose into A again."""
+        def taken(p):
+            try:
+                return p.exists() and (not p.is_dir() or any(p.iterdir()))
+            except OSError:                        # unreadable is not free
+                return True
+        first = parent / stem
+        if not taken(first):
+            return first, None
+        n = 2
+        while taken(parent / f"{stem}-{n}"):
+            n += 1
+        return parent / f"{stem}-{n}", first
 
     def _after_compose(self, code, campaign_toml):
         """A clean run hands the composed dungeon to the shell, so its graph is visible at once

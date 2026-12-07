@@ -1,0 +1,344 @@
+"""Fences for GUI-audit batch 6, lane floorplan_tuning: the Floorplan tab (rows C1-C4) and the journey
+Tuning dialog (row C5). One fence per fixed behaviour; each was proven to FAIL on the unfixed file.
+
+Offscreen and behaviour-only (no width claim). Nothing here reaches the developer's machine: every
+compose writes under ``tmp_path``, the run_job seam is a recorder (no process starts), the worktree's
+``.ff9deploy.toml`` is aimed at ``tmp_path``, the thumbs gate stays shut, and the two Workspace tests
+lean on the root conftest's prefs pin.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
+pytest.importorskip("PySide6", reason="GUI extra not installed")
+
+from PySide6.QtCore import QProcess                                   # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLineEdit        # noqa: E402
+
+from ff9mapkit import floorplan as FP                                 # noqa: E402
+from ff9mapkit.editor.theme import pick_palette                       # noqa: E402
+from ff9mapkit.workspace.floorplandoc import FloorplanDoc             # noqa: E402
+from ff9mapkit.workspace.tuningdialog import TuningDialog             # noqa: E402
+
+KIT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(autouse=True)
+def _isolate(monkeypatch, tmp_path, qt_drain):
+    """The worktree id pin is aimed at tmp (it is gitignored and carries a live band), and the judge
+    debounce is disarmed before the widgets are parked -- a timer left armed starts a worker thread in
+    somebody else's teardown (test_workspace_floorplan's own teardown law)."""
+    monkeypatch.setattr(FloorplanDoc, "deploy_pin_path", lambda self: tmp_path / ".ff9deploy.toml")
+    yield
+    for w in QApplication.topLevelWidgets():
+        try:
+            t = getattr(w, "_debounce", None)
+            if t is not None:
+                t.stop()
+        except RuntimeError:
+            pass
+    qt_drain()
+
+
+class _Run:
+    """The run_job seam: records, reports started (or refused, with ``started=False``)."""
+
+    def __init__(self, started=True):
+        self.calls = []
+        self.started = started
+
+    def __call__(self, argv, **kw):
+        self.calls.append((list(argv), kw))
+        return self.started
+
+
+def _doc(app, *, run=None, busy=None, id_base="30500"):
+    run = run or _Run()
+    doc = FloorplanDoc(pick_palette("dark"), KIT, run=run, busy=busy)
+    doc._debounce.setInterval(3_600_000)               # the sync judge lane only
+    if id_base:
+        doc.id_box.setText(id_base)
+    return doc, run
+
+
+def _draw(canvas, pts):
+    for p in pts:
+        canvas.click_world(*p)
+    canvas.click_world(*pts[0])
+
+
+def _status(doc):
+    return doc.status.fullText()
+
+
+_A = [(-1200, -800), (0, -800), (0, 800), (-1200, 800)]
+_B = [(0, -800), (1200, -800), (1200, 800), (0, 800)]
+_LOOSE = [(3000, 3000), (3600, 3000), (3600, 3600)]     # three corners of an unclosed outline
+
+
+# ====================================================================== C1: the half-drawn outline
+def test_c1_undo_takes_back_a_pending_corner_before_a_finished_room(app):
+    """Draw ROOM1, place 3 corners, press Undo: the newest corner goes, ROOM1 stays."""
+    doc, _ = _doc(app)
+    _draw(doc.canvas, _A)
+    for p in _LOOSE:
+        doc.canvas.click_world(*p)
+    assert len(doc.canvas.pending()) == 3
+    doc.on_undo()
+    assert [r["name"] for r in doc._session["rooms"]] == ["ROOM1"], \
+        "Undo removed the finished room the author was not touching"
+    assert doc.canvas.pending() == [_LOOSE[0], _LOOSE[1]]
+    assert "2 corners left" in _status(doc)
+    doc.on_undo()
+    doc.on_undo()
+    assert doc.canvas.pending() == [] and len(doc._session["rooms"]) == 1
+    doc.on_undo()                                       # NOW the history answers
+    assert doc._session["rooms"] == []
+
+
+def test_c1_a_lone_corner_arms_the_undo_button(app):
+    """The button is the visible half of the same Undo: a first corner on an empty history is undoable."""
+    doc, _ = _doc(app)
+    assert not doc.undo_btn.isEnabled()
+    doc.canvas.click_world(*_LOOSE[0])
+    assert doc.undo_btn.isEnabled() and doc.clear_btn.isEnabled()
+    doc.undo_btn.click()
+    assert doc.canvas.pending() == []
+    assert not doc.undo_btn.isEnabled()
+
+
+def test_c1_clear_drops_the_stray_corners(app):
+    doc, _ = _doc(app)
+    _draw(doc.canvas, _A)
+    doc.canvas.click_world(*_LOOSE[0])
+    doc.canvas.click_world(*_LOOSE[1])
+    doc.on_clear()
+    assert doc._session["rooms"] == [] and doc.canvas.pending() == []
+    # ...and an outline on an otherwise EMPTY chart, which the old early-out skipped entirely
+    doc.canvas.click_world(*_LOOSE[0])
+    doc.on_clear()
+    assert doc.canvas.pending() == []
+
+
+def test_c1_open_drops_the_stray_corners(app, tmp_path):
+    side = tmp_path / FP.SIDECAR
+    side.write_text(json.dumps({"version": 1, "name": "X", "id_base": 30520,
+                                "rooms": [{"name": "ROOM1", "poly": _A}], "doors": []}),
+                    encoding="utf-8")
+    doc, _ = _doc(app)
+    doc.canvas.click_world(*_LOOSE[0])
+    doc.canvas.click_world(*_LOOSE[1])
+    doc.load_plan(side)
+    assert doc.canvas.pending() == [], "the old drawing's half-outline survived Open"
+
+
+def test_c1_a_mode_switch_that_drops_corners_says_so(app):
+    doc, _ = _doc(app)
+    doc.canvas.click_world(*_LOOSE[0])
+    doc.canvas.click_world(*_LOOSE[1])
+    doc.tools.set_current("doors")
+    assert doc.canvas.pending() == []
+    assert "2-corner outline you had not closed was dropped" in _status(doc), _status(doc)
+    doc.tools.set_current("rooms")                      # nothing pending: nothing to say
+    assert "dropped" not in _status(doc)
+
+
+def test_c1_the_shells_ctrl_z_takes_back_the_corner(app):
+    """The CALL SITE: the toolbar Undo / Ctrl+Z routes to the doc's own on_undo on this tab."""
+    from ff9mapkit.workspace.shell import Workspace
+    win = Workspace(pick_palette("dark"))
+    try:
+        doc = win.floorplan_doc
+        doc._debounce.setInterval(3_600_000)
+        win.tabs.setCurrentWidget(doc)
+        app.processEvents()
+        _draw(doc.canvas, _A)
+        doc.canvas.click_world(*_LOOSE[0])
+        doc.canvas.click_world(*_LOOSE[1])
+        win.act_undo.trigger()
+        assert len(doc._session["rooms"]) == 1 and doc.canvas.pending() == [_LOOSE[0]]
+    finally:
+        win.hide()
+
+
+# ====================================================================== C2: a fresh session's Compose
+def test_c2_a_fresh_session_never_composes_over_another_dungeon(app, tmp_path):
+    """Compose A with defaults, restart, Compose B with defaults: B lands in dungeon-2, A's sidecar is
+    untouched, and B inherits none of A's pinned ids or art records."""
+    a, run_a = _doc(app)
+    _draw(a.canvas, _A)
+    _draw(a.canvas, _B)
+    a.judge_now(sync=True)
+    a._ask_out = lambda: str(tmp_path)
+    a.on_compose()
+    side_a = tmp_path / "dungeon" / FP.SIDECAR
+    assert run_a.calls and side_a.is_file()
+    plan_a = FP.load_plan(side_a)                       # what the verb writes back: pinned ids + art
+    for i, r in enumerate(plan_a["rooms"]):
+        r["id"] = 30600 + i
+        r["art"] = {"art/back.png": "a" * 64}
+    FP.save_plan(plan_a, side_a)
+    before = side_a.read_bytes()
+
+    b, run_b = _doc(app)                                # a FRESH session (the restart)
+    _draw(b.canvas, _A)
+    b.judge_now(sync=True)
+    b._ask_out = lambda: str(tmp_path)
+    b.on_compose()
+    side_b = tmp_path / "dungeon-2" / FP.SIDECAR
+    assert run_b.calls and run_b.calls[0][0][-1] == str(side_b), run_b.calls
+    assert side_a.read_bytes() == before, "a fresh session wrote over another dungeon's sidecar"
+    got = FP.load_plan(side_b)["rooms"]
+    assert all("id" not in r and "art" not in r for r in got), \
+        f"B carried A's records by a room-name coincidence: {got}"
+    assert "dungeon-2" in _status(b) and "already holds another dungeon" in _status(b)
+    b.judge_now(sync=True)
+    b.on_compose()                                      # B's own folder from now on: in place
+    assert run_b.calls[1][0][-1] == str(side_b)
+
+
+# ====================================================================== C3: Open's First id box
+def test_c3_open_never_keeps_the_previous_files_first_id(app, tmp_path):
+    a = tmp_path / "a" / FP.SIDECAR
+    b = tmp_path / "b" / FP.SIDECAR
+    FP.save_plan({"version": 1, "name": "A", "id_base": 30520,
+                  "rooms": [{"name": "ROOM1", "poly": _A}], "doors": []}, a)
+    FP.save_plan({"version": 1, "name": "B",                 # hand-written: no id_base
+                  "rooms": [{"name": "ROOM1", "poly": _A}], "doors": []}, b)
+    doc, _ = _doc(app, id_base="")
+    doc.load_plan(a)
+    assert doc.id_box.text() == "30520"
+    doc.load_plan(b)
+    assert doc.id_box.text() == "", "B inherited A's first id"
+    assert "id_base" not in doc.plan()
+
+
+# ====================================================================== C4: Compose while a job runs
+def test_c4_compose_while_a_job_runs_writes_nothing_and_says_did_not_start(app, tmp_path):
+    doc, run = _doc(app, busy=lambda: True)
+    _draw(doc.canvas, _A)
+    doc.judge_now(sync=True)
+    doc._ask_out = lambda: str(tmp_path)
+    doc.on_compose()
+    assert not run.calls
+    assert not (tmp_path / "dungeon").exists(), "the sidecar was stamped for a compose that never ran"
+    assert "did not start" in _status(doc)
+    assert doc.has_unsaved()
+
+
+def test_c4_a_refused_run_unstamps_and_keeps_the_not_composed_warning(app, tmp_path):
+    """The belt under the seam: a run that refuses anyway (no busy seam) leaves the drawing unsaved,
+    says so, and keeps 'not composed yet' on the line -- a reopened project used to stay stamped."""
+    side = tmp_path / "x" / FP.SIDECAR
+    FP.save_plan({"version": 1, "name": "X", "id_base": 30520,
+                  "rooms": [{"name": "ROOM1", "poly": _A}], "doors": []}, side)
+    doc, run = _doc(app, run=_Run(started=False))
+    doc.load_plan(side)                                 # stamped: the sidecar IS the state
+    assert not doc.has_unsaved()
+    doc.judge_now(sync=True)
+    doc.on_compose()
+    assert run.calls, "fixture: the run was asked"
+    assert doc.has_unsaved(), "a refused compose left the session stamped"
+    s = _status(doc)
+    assert "did not start" in s and "not composed yet" in s, s
+
+
+def test_c4_the_shell_hands_the_tab_its_job_slot(app, tmp_path):
+    """The CALL SITE: the Workspace's Floorplan tab asks the shell's one job slot before writing."""
+    from ff9mapkit.workspace.shell import Workspace
+
+    class _Busy:
+        def state(self):
+            return QProcess.ProcessState.Running
+
+    win = Workspace(pick_palette("dark"))
+    try:
+        doc = win.floorplan_doc
+        doc._debounce.setInterval(3_600_000)
+        doc.id_box.setText("30500")
+        _draw(doc.canvas, _A)
+        doc.judge_now(sync=True)
+        doc._ask_out = lambda: str(tmp_path)
+        win.proc = _Busy()
+        doc.on_compose()
+        assert not (tmp_path / "dungeon").exists(), "Compose wrote before the shell refused its job"
+        assert "did not start" in _status(doc)
+    finally:
+        win.proc = None
+        win.hide()
+
+
+# ====================================================================== C5: the Tuning dialog
+def _tuning(app, tuning):
+    return TuningDialog(None, pick_palette("dark"), "j1", tuning)
+
+
+def _edit(dlg, current):
+    """The mounted form's line edit currently showing ``current``."""
+    hits = [e for e in dlg.host.findChildren(QLineEdit) if e.text() == current]
+    assert hits, f"no box shows {current!r}"
+    return hits[0]
+
+
+def test_c5_a_row_switch_on_a_bad_value_holds_the_form_and_names_the_field(app):
+    dlg = _tuning(app, {"leveling": [{"level": 1}, {"level": 2}]})
+    assert dlg.rows.currentRow() == 0
+    _edit(dlg, "1").setText("abc")
+    dlg.rows.setCurrentRow(1)
+    app.processEvents()
+    assert dlg.rows.currentRow() == 0, "the switch left the row with the bad value"
+    assert dlg._ctx["idx"] == 0
+    assert _edit(dlg, "abc"), "the edit was dropped"
+    assert not dlg.err.isHidden() and "Level" in dlg.err.text(), dlg.err.text()
+    _edit(dlg, "abc").setText("5")                      # fixed: the refusal follows the edit
+    assert dlg.err.isHidden()
+    dlg.rows.setCurrentRow(1)
+    assert dlg._ctx["idx"] == 1 and dlg.tuning["leveling"][0]["level"] == 5
+
+
+def test_c5_ok_on_a_blank_required_number_says_which_field(app):
+    dlg = _tuning(app, {"leveling": [{"level": 1}]})
+    _edit(dlg, "1").setText("")
+    dlg._accept()
+    assert dlg.result_tuning is None and dlg.result() != QDialog.DialogCode.Accepted
+    assert not dlg.err.isHidden(), "OK on a blank required number did nothing, silently"
+    assert "Level" in dlg.err.text() and "whole number" in dlg.err.text(), dlg.err.text()
+
+
+def test_c5_add_on_a_bad_value_refuses_before_the_picker(app):
+    dlg = _tuning(app, {"leveling": [{"level": 1}]})
+    _edit(dlg, "1").setText("")
+    dlg._pick_table = lambda: pytest.fail("Add went on past a form it could not fold")
+    dlg._add()
+    assert not dlg.err.isHidden() and "Level" in dlg.err.text()
+    assert _edit(dlg, ""), "the blank was kept for the author to fix"
+
+
+def test_c5_the_row_label_follows_the_fold(app):
+    dlg = _tuning(app, {"leveling": [{"level": 1}]})
+    _edit(dlg, "1").setText("7")
+    dlg._pick_table = lambda: None                      # Add folds the form, then the picker is cancelled
+    dlg._add()
+    assert dlg.tuning["leveling"][0]["level"] == 7
+    assert dlg.rows.item(0).text().endswith("7"), dlg.rows.item(0).text()
+
+
+def test_c5_an_untouched_row_the_form_cannot_read_rides_through(app):
+    """The other side of the hold: a hand-written row the form cannot fold (no level) does not trap
+    the author when they never touched it -- it rides through OK verbatim, as the dialog promises."""
+    dlg = _tuning(app, {"leveling": [{"exp": 5, "note": "kept"}, {"level": 2}]})
+    dlg.rows.setCurrentRow(1)
+    assert dlg._ctx["idx"] == 1
+    dlg._accept()
+    assert dlg.result_tuning == {"leveling": [{"exp": 5, "note": "kept"}, {"level": 2}]}

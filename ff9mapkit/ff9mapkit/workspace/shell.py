@@ -2075,7 +2075,8 @@ class Workspace(QMainWindow):
         # touches no disk until the user's own Open / Compose.
         self.floorplan_doc = FloorplanDoc(self.pal, KIT, run=self.run_job,
                                           problems=self._show_problems, scale=self._text_scale,
-                                          on_composed=self.open_campaign)
+                                          on_composed=self.open_campaign,
+                                          busy=self._job_running)   # asked BEFORE Compose writes
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
