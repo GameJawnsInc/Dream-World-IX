@@ -41,7 +41,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   Surfaces are still drawn on the art, where the walkmesh's triangles show.
 - **The zone settings no longer squeeze the form.** With Regions picked, a door's target and entrance now
   each take their own line when the room is narrow, instead of pushing the form beside it into a sideways
-  scroll.
+  scroll. Switching from Regions back to Place no longer leaves the room wider than it needs to be.
+- **A room whose art could not load keeps saying so.** The note above the map now says the art could not
+  load, and that Load the room tries again, until you press it; before, the next click in the tree replaced
+  the reason with the map's ordinary note.
 
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one

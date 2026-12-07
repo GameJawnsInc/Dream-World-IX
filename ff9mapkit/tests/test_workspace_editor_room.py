@@ -129,7 +129,7 @@ def test_the_editor_tab_is_the_room_beside_the_form(win):
     assert win.tabs.indexOf(win.doc_scroll) == -1, "the form scroller is a PART of the page now, not a tab"
     assert win._room_split.widget(0) is win.editor_room and win._room_split.widget(1) is win.doc_scroll
     assert not win._room_split.isCollapsible(1), "the form must never be dragged away"
-    assert win.editor_room.selecting and win.editor_room.tools.current() == "select"
+    assert win.editor_room.tools.current() == "select", "the room starts by picking, not adding"
 
 
 def test_the_editor_declares_the_inspector_shut_and_keeps_its_handle(win):
@@ -517,9 +517,8 @@ def test_the_call_sites_feed_and_fold_the_room():
     assert "self._sync_editor_room()" in src["_on_tab_changed"]
     assert "_ROOM_GESTURES" in src["eventFilter"] and "_fold_for_room" in src["eventFilter"]
     assert "focus=focus" in src["_on_room_edit"]
-    assert "selecting=True" in src["_build_central"] and "on_placed=" in src["_build_central"]
-    assert "installEventFilter(self)" in src["_build_central"]
-    assert "autoload=True" in src["_build_central"] and "set_fallback(self.room_map)" in src["_build_central"]
+    assert "on_placed=" in src["_build_central"] and "installEventFilter(self)" in src["_build_central"]
+    assert "self.room_map = self.editor_room.room_map" in src["_build_central"], "ONE map: the room's own"
     assert "self._feed_room_map(member, key)" in inspect.getsource(shell.Workspace._sync_editor_room)
 
 
@@ -616,7 +615,7 @@ def test_a_place_click_inside_a_zone_still_places(mwin):
 
 
 def test_dragging_a_thing_on_the_map_moves_its_row(mwin):
-    rm = mwin.editor_room._map
+    rm = mwin.editor_room.room_map
     assert rm is mwin.room_map and rm.mode() == "select"
     start, end = _map_pt(rm, -400.0, 1500.0), _map_pt(rm, -300.0, 1000.0)
     mid = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
@@ -710,11 +709,11 @@ def test_a_refused_fields_map_picks_but_moves_nothing(win):
 
 def test_the_call_sites_wire_the_map_into_the_room():
     from ff9mapkit.workspace import placedoc
-    fb = inspect.getsource(placedoc.PlaceDoc.set_fallback)
+    ctor = inspect.getsource(placedoc.PlaceDoc.__init__)
     for sig, slot in (("floor_clicked", "_on_map_floor"), ("mark_moved", "_on_map_moved"),
                       ("quad_drawn", "_on_map_quad"), ("refused", "_refresh")):
-        assert f"widget.{sig}.connect(" in fb and slot in fb
-    assert "self._map.set_mode(" in inspect.getsource(placedoc.PlaceDoc._refresh)
+        assert f"self.room_map.{sig}.connect(" in ctor and slot in ctor
+    assert "self.room_map.set_mode(" in inspect.getsource(placedoc.PlaceDoc._refresh)
     assert "_marker_why(" in inspect.getsource(placedoc.PlaceDoc._map_lock), "the art's judge, not a copy"
     assert "self._apply_hit(" in inspect.getsource(placedoc.PlaceDoc._on_map_floor)
     assert "self._on_region_drawn(" in inspect.getsource(placedoc.PlaceDoc._on_map_quad)

@@ -1104,8 +1104,7 @@ class Workspace(QMainWindow):
         if getattr(self, "trace_doc", None) is not None:
             self.trace_doc.retheme(pal)                       # the backdrop canvas paints too
         if getattr(self, "editor_room", None) is not None:
-            self.editor_room.retheme(pal)                     # the Editor's room is a backdrop canvas too
-            self.room_map.retheme(pal)                        # ...and its stand-in map paints by hand
+            self.editor_room.retheme(pal)                     # its backdrop canvas and its map paint too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.retheme(pal)                   # the plan chart paints too
         if getattr(self, "_find_bar", None) is not None:
@@ -1171,8 +1170,7 @@ class Workspace(QMainWindow):
         if getattr(self, "trace_doc", None) is not None:
             self.trace_doc.set_scale(self._text_scale)      # the backdrop canvas too
         if getattr(self, "editor_room", None) is not None:
-            self.editor_room.set_scale(self._text_scale)    # the Editor's room too
-            self.room_map.set_scale(self._text_scale)       # ...and its stand-in map
+            self.editor_room.set_scale(self._text_scale)    # the Editor's room (its canvas and map) too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
 
@@ -1926,23 +1924,20 @@ class Workspace(QMainWindow):
         self.doc_scroll.setWidget(self.doc_host)
         # DIRECTION B, "the room is the editor": the Editor's page is the selected row's FIELD, drawn on
         # its own art, with that row's form beside it. The room is a Place doc in its Select tool (a click
-        # on a placed thing or a zone opens its form here; the bare floor takes nothing), the SAME op layer
-        # and write channel as the Place tab -- its edits checkpoint like Place's and land back here. It
-        # shows only while the selection is inside a field the room can serve (_sync_editor_room); every
+        # on a placed thing or a zone opens its form here; the bare floor takes nothing), the op layer and
+        # write channel the retired Place tab had -- its edits checkpoint and land back here. It shows only while the selection is inside a field the room can serve (_sync_editor_room); every
         # other page this host mounts (a campaign, a journey, a refused example) keeps the whole width.
         self.editor_room = PlaceDoc(self.pal, on_edit=self._on_room_edit, on_open=self._open_from_place,
-                                    scale=self._text_scale, flag_fn=self._new_once_flag, selecting=True,
-                                    on_placed=self._open_from_place, autoload=True)
+                                    scale=self._text_scale, flag_fn=self._new_once_flag,
+                                    on_placed=self._open_from_place)
         self.editor_room.setAccessibleName("The field's room")
-        # Rung 1: the room loads ITSELF (autoload), and until its art is here -- or when it cannot be, a
-        # bundled example, a failed read -- the field's top-down map stands in, fed from the document
-        # alone (_feed_room_map). A click on a mark there opens that row, like a click on the art. Rung 3:
-        # it takes the room's tools too -- place on the floor, drag a thing, draw a zone, in world x/z --
-        # and the author can pick it over the art (the room's Art | Map switch).
-        self.room_map = roomsketch.RoomSketch(self.pal, self._text_scale, fill=True)
-        self.room_map.setAccessibleName("Room map")
+        # Rung 1: the room loads ITSELF, and until its art is here -- or when it cannot be, a bundled
+        # example, a failed read -- the field's top-down map stands in. The room OWNS the map and arms
+        # its tools on it (rung 3: place, drag, draw in world x/z; Art | Map picks it with the art too);
+        # this shell FEEDS it, from the document alone (_feed_room_map), and a click on a mark opens
+        # that row, like a click on the art.
+        self.room_map = self.editor_room.room_map
         self.room_map.picked.connect(self._on_sketch_pick)
-        self.editor_room.set_fallback(self.room_map)
         # a gesture on the room is preceded by folding the form beside it (_fold_for_room): typed values
         # would otherwise be written back over the room's change by the next fold (review finding P1)
         self.editor_room.canvas.installEventFilter(self)
