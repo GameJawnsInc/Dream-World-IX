@@ -16,15 +16,29 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind mouth
 image = "art/front_mouth.png"
-position = [105, 54]
-size = [130, 146]
+position = [99, 56]
+size = [139, 145]
 z = 2158
 
 [[layers]]               # front piece 11: drawn over a character standing behind boulder
 image = "art/front_boulder.png"
-position = [0, 247]
-size = [75, 90]
+position = [0, 252]
+size = [71, 80]
 z = 1648
+
+[[layers]]               # the fire's light, added over what lies behind it
+image = "art/light_fire.png"
+position = [189, 183]
+size = [152, 147]
+z = 1787
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the lantern's light, added over what lies behind it
+image = "art/light_lantern.png"
+position = [279, 152]
+size = [73, 105]
+z = 1868
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [-80, -1350]

@@ -34,12 +34,20 @@ import planlib as PL  # noqa: E402
 TALL, HALF, MARGIN, STEP = 520.0, 55.0, 60.0, 40.0
 
 
+def ndimage_erode(mask, n):
+    from scipy import ndimage
+    return ndimage.binary_erosion(mask, iterations=max(n, 1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--room", required=True)
     ap.add_argument("--tag", default="art")
     ap.add_argument("--passes", default=None, help="take the index and depth from render_<PASSES>.npz (no haze)")
     ap.add_argument("--top", type=int, default=12)
+    ap.add_argument("--inset", type=float, default=0.0,
+                    help="check only spots at least this far inside the walkmesh (80 = where the engine lets a walker's "
+                         "centre go; 0 = every walkable spot, as before)")
     a = ap.parse_args(argv)
     room = RM.Room(a.room)
     c = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
@@ -61,6 +69,8 @@ def main(argv=None):
     rows = H / (rh * 4.0 * s)                                 # the render's 15/14 rows
     npz = PL.load_npz(room.out / "plan.npz")
     mask, x0, z0, cell = npz["mask"], float(npz["x0"]), float(npz["z0"]), float(npz["cell"])
+    if a.inset > 0:                                           # the engine keeps a walker's centre 80 inside the edge
+        mask = ndimage_erode(mask, int(round(a.inset / cell)))
     k = int(STEP / cell)
     ii, jj = np.nonzero(mask[::k, ::k])
     wx, wn = x0 + (jj * k + 0.5) * cell, z0 + (ii * k + 0.5) * cell

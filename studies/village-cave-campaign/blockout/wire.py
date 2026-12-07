@@ -87,6 +87,17 @@ def scene_toml(room, plan, pieces, cam0):
             L += [f"[[layers]]               # front piece {pid}: drawn over a character standing behind {name}",
                   f'image = "art/front_{name}.png"', f"position = {fmt(pc['position'])}", f"size = {fmt(pc['size'])}",
                   f"z = {z}", ""]
+        # the lamps' light (artpass/finish.py --unlit): additive, at its light's ground spot, so a character in front
+        # of the fire covers it and one behind it is lit
+        lj = room.out / "light_layers.json"
+        lights = json.loads(lj.read_text(encoding="utf-8")) if lj.is_file() else {}
+        for name, lt in sorted(lights.items()):
+            if not (room.art / f"light_{name}.png").is_file():
+                continue
+            z = int(round(C.depth((lt["foot"][0], 0.0, lt["foot"][1]), cam0)))
+            L += [f"[[layers]]               # the {name}'s light, added over what lies behind it",
+                  f'image = "art/light_{name}.png"', f"position = {fmt(lt['position'])}", f"size = {fmt(lt['size'])}",
+                  f"z = {z}", 'shader = "PSX/FieldMap_Abr_1"', ""]
     (sx, sz), sf = plan.arrivals[0]
     L += ["[player]", f"spawn = {fmt([sx, sz])}", f"face = {sf}", ""]
     inc = RM.incoming(room.key)
