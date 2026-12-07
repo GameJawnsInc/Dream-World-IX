@@ -440,6 +440,51 @@ def test_the_hint_pill_keeps_its_first_words_in_a_narrow_room(app):
         c.hide()
 
 
+# ------------------------------------------------------------------ rung 2: the Place tab retired
+def test_the_place_tab_retired_into_the_editors_room(win):
+    labels = [win.tabs.tabText(i) for i in range(win.tabs.count())]
+    assert "Place" not in labels and not hasattr(win, "place_doc"), labels
+    assert "place" not in panes.TAB_SPECS and "place" not in win._tab_ids.values()
+    fields = dict(win._rail_groups)["Fields"]
+    assert fields[0] is win.editor_page and len(fields) == 5, "the Fields rail lost or gained a page"
+
+
+def test_the_field_cards_place_button_opens_the_room_in_place(win):
+    """The field-card picker's "Place content on this field" (and Ctrl-K's "Place content") jumped to the
+    Place tab. It lands on the Editor now, that field's room in the Place tool."""
+    win.tabs.setCurrentWidget(win.map)
+    win.open_place_for_member(_M)
+    QApplication.processEvents()
+    room = win.editor_room
+    assert win.tabs.currentWidget() is win.editor_page
+    assert room._member == _M and room.tools.current() == "place" and not room.isHidden()
+
+
+def test_ctrl_k_has_place_content_and_it_lands_on_the_room(win):
+    cmds = {lbl: cb for lbl, _k, cb in win._command_index()}
+    assert "Go to Place (click content onto the art)" not in cmds, "a command for a tab that retired"
+    cb = cmds["Place content on the art (the Editor's room)"]
+    win.tabs.setCurrentWidget(win.map)
+    _select(win, "npc:0")
+    cb()
+    QApplication.processEvents()
+    assert win.tabs.currentWidget() is win.editor_page and win.editor_room.tools.current() == "place"
+
+
+def test_a_retired_tabs_saved_layout_is_dropped(app, tmp_path, monkeypatch):
+    """A layout saved while the Place tab existed carries its pane record; carried forward, it would be
+    written back on every exit for a tab nobody can show."""
+    from ff9mapkit import prefs
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    monkeypatch.setattr(shell.prefs, "layout",
+                        lambda: {"tab_splits": {"place": [140, 900, 0], "behavior": [150, 700, 200]}})
+    w = shell.Workspace(pick_palette("dark"))
+    try:
+        assert "place" not in w._pane_records and w._pane_records.get("behavior") == [150, 700, 200]
+    finally:
+        w.close()
+
+
 # ------------------------------------------------------------------ the call sites spend it
 def test_the_call_sites_feed_and_fold_the_room():
     src = {n: inspect.getsource(getattr(shell.Workspace, n))

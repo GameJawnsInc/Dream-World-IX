@@ -25,7 +25,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   on the map opens its form too. If the art cannot load (for example, no game install is found), the map
   stays, the reason is shown above it, and Load the room tries again.
 - **Fields the room cannot edit still show their map.** A bundled example or an unsaved field shows where
-  everything stands, read-only, with the reason above it. The Place tab is unchanged.
+  everything stands, read-only, with the reason above it.
+- **The Place tab is gone; its tools are on the Editor.** The room beside the form has the same Place and
+  Regions tools. A field card's **Place content on this field** and Ctrl-K's **Place content on the art**
+  open the field on the Editor with Place picked, and the form hints point at the room beside the form. When
+  the room is narrow, the tool's own choices (NPC, Prop, Spawn, Arrival, or the zone kinds) move to a row
+  under the tool strip instead of squeezing the form.
 
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one

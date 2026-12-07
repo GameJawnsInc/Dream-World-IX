@@ -102,8 +102,8 @@ TAB_SPECS: dict[str, PaneSpec] = {
     # stays: one drag brings the Inspector back, onto the classic card).
     "editor": PaneSpec(TREE, None, "editor"),
     "map": CLASSIC,
-    # The FIELD-RENDERING tabs. Each draws one whole field, so the tree shrinks to a switcher.
-    "place": PaneSpec(SWITCHER, None, "place"),             # the canvas IS the room: no card beside it
+    # The FIELD-RENDERING tabs. Each draws one whole field, so the tree shrinks to a switcher. (Place was
+    # one, until it retired into the Editor's room -- direction B rung 2.)
     "behavior": PaneSpec(SWITCHER, INSTRUMENTS, "behavior"),  # Problems / Walkability / Compile
     "cutscene": PaneSpec(SWITCHER, INSTRUMENTS, "cutscene"),  # Problems / Staging / Open .toml
     "trace": PaneSpec(SWITCHER, INSTRUMENTS, "trace"),        # the session summary (T41)

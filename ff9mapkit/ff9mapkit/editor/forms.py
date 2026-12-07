@@ -120,10 +120,11 @@ def _tail_field(default="UPR", note=""):
 _FACING_HELP = ("click the compass, or type the game's own number: 0 = south, 64 = west, 128 = north, "
                 "192 = east")
 # WHERE A POSITION COMES FROM. These hints used to end "usually placed in Blender", which sent the
-# author out of the app for something its own Place tab does with a click. The app's own surface is
-# named first; Blender stays, because a scene.toml still wins where it sets the same key.
-_PLACE_POS = "click or drag it in the Place tab, or place it in Blender"
-_PLACE_ZONE = "draw it in the Place tab (Regions), or in Blender"
+# author out of the app for something it does with a click. The app's own surface is named first -- the
+# Workspace Editor's ROOM, which sits beside this very form since the Place tab retired into it
+# (direction B) -- and Blender stays, because a scene.toml still wins where it sets the same key.
+_PLACE_POS = "drag it on the room beside this form, or place it in Blender"
+_PLACE_ZONE = "draw it on the room beside this form (Regions), or in Blender"
 
 FIELD_SPEC = [
     Field("id", "Field ID", INT, "a unique number for your field (use >= 4000)"),
@@ -177,7 +178,7 @@ SURFACE_FOOTSTEPS = ("alt", "normal")
 SURFACE_BLOCKS = ("player", "npc", "both", "none")
 SURFACE_SPEC = [
     # No `name`: the build reads none, and rows apply in FILE ORDER (a later row wins where two set the same
-    # bit), so a row is its position in the list. The zone is spatial -- drawn in Place (Regions -> Surface)
+    # bit), so a row is its position in the list. The zone is spatial -- drawn on the room (Regions -> Surface)
     # like a gateway's; the form owns what the row DOES and the floor it is held to.
     Field("footstep", "Footstep", ENUM,
           "alt = these triangles play the ALTERNATE footstep sound (a wooden bridge, a rug -- set the sound "
@@ -194,7 +195,8 @@ SURFACE_SPEC = [
           placeholder="a floor number, or its o name"),
     Field("zone", "Zone (x z; x z; ...)", POLYZONE,
           "only the triangles whose CENTRE is inside this outline (3 or more points) -- a triangle is marked "
-          "whole; draw it in Place (Regions, Surface). Blank, with no floor = every triangle"),
+          "whole; draw it on the room beside this form (Regions, Surface). Blank, with no floor = every "
+          "triangle"),
 ]
 EVENT_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
@@ -222,8 +224,8 @@ EVENT_SPEC = [
           catalog="flag"),
 ]
 CHEST_SPEC = [
-    Field("pos", "Position (x, z)", COORD, "where the chest sits on the floor; drag it in the Place tab, "
-          "or place it in Blender", group="The chest"),
+    Field("pos", "Position (x, z)", COORD, "where the chest sits on the floor; drag it on the room beside "
+          "this form, or place it in Blender", group="The chest"),
     Field("model", "Chest model", STR, "leave blank for the default wooden chest. Advanced: F0 / F1 (two chest "
           "looks), or a raw model id (e.g. 75 / 91 / 701 / 702)"),
     Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" -- 1 to 99 (set item '
@@ -413,15 +415,16 @@ DIALOGUE_SPEC = [
 ]
 PLAYER_SPEC = [
     Field("spawn", "Spawn (x, z)", COORD, "where the player appears -- the DEFAULT arrival (a debug-menu warp, or "
-          "any door without a per-door row below); click it in the Place tab (Spawn), or place it in Blender"),
+          "any door without a per-door row below); click it on the room beside this form (Place, Spawn), "
+          "or place it in Blender"),
     Field("face", "Spawn facing", FACING, "which way the player looks on arriving — " + _FACING_HELP),
     Field("model", "Walk-as model", FLAGREF, "re-skin WHO YOU WALK AS (a model id, an exact GEO name, or an "
           "archetype name). Movement clips only -- free-roam fields", catalog="archetype,creature,model"),
     Field("arrival", "Per-door arrivals", ARRIVALLIST,
           "one row per entrance -- 'entrance, x, z' or 'entrance, x, z, face' (rows split by ';'). The "
           "arriving door picks its row via the entrance= its gateway wrote; no row = the spawn above. "
-          "Imports fill these from the donor's real table automatically; the Place tab (Arrival) sets one "
-          "with a click"),
+          "Imports fill these from the donor's real table automatically; the room beside this form (Place, "
+          "Arrival) sets one with a click"),
     Field("footstep", "Footstep sound", OPTINT,
           "the sound id each footfall plays on ordinary floor (default 912, Zidane's; the Sounds tab lists "
           "every sound with its id)"),

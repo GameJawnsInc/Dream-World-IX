@@ -57,7 +57,7 @@ class ImportDoc(QWidget):
         self._run = run
         self._on_forked = on_forked                    # called with the output DIR on a clean fork -> shell opens it
         self._place_ctx = place_ctx                    # shell callback: {donor field id -> open member name}
-        self._on_place = on_place                      # shell callback: jump to the Place tab on that member
+        self._on_place = on_place                      # shell callback: that member on the Editor, room in Place
         # The tab body SCROLLS: this view stacks five tall group boxes, so a short window would otherwise
         # cram/overlap them (and the inflated minimum height blocks the bottom Output dock from growing). The
         # scroll area keeps THIS widget's min height small so the dock is resizable + the boxes never collide.

@@ -2919,11 +2919,13 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam", "surface")
+PLACE_STATES = ("fork", "regions", "multicam", "surface")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
-    """The Place tab (click-authoring Rung 3c/4): the empty on-ramp ('bare'), a fork member with
+    """The Editor room's PLACE and REGIONS tools (click-authoring Rung 3c/4 -- the Place tab, until it
+    retired into the Editor's room, direction B rung 2; its empty and refused states are the room's own
+    now: room:refused, and no field = no room): a fork member with
     a loaded surface + placed content ('fork' — kit-painted stand-in art + a synthetic flat quad,
     so the snap needs no install; the REAL donor surface arrives through the user's own Load;
     one NPC, Bram, is placed in the field's Blender scene.toml, so its marker is the greyed,
@@ -2948,15 +2950,7 @@ def snap_place(ctx: _Ctx, state: str) -> None:
 
 def _snap_place_body(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
-    if state == "refused":
-        # the way a user reaches it: open the bundled example through the window, then Place
-        # (staged with show_field alone, the tree said 'Nothing open yet' beside it -- P28)
-        ex = REPO / "ff9mapkit" / "examples" / "vivi-hut" / "hut_int.field.toml"
-        assert win.open_field(ex), "the bundled example must open"
-        win.tabs.setCurrentWidget(win.place_doc)
-        _settle(4)
-        assert win.place_doc._blocked, "the bundled example must refuse placement"
-    elif state in ("fork", "regions", "multicam", "surface"):
+    if state in ("fork", "regions", "multicam", "surface"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -2992,8 +2986,9 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
             (root / "PLACEDEMO.scene.toml").write_text(
                 f'[[npc]]\nname = "Bram"\npos = [{round(bx)}, {round(bz)}]\n', encoding="utf-8")
         assert win.open_field(pf), "the demo fork must open"
-        win.tabs.setCurrentWidget(win.place_doc)
-        pd = win.place_doc
+        win.tabs.setCurrentWidget(win.editor_page)
+        win._sync_editor_room()                        # the room is fed the field the Editor shows
+        pd = win.editor_room
         # the rung-7d bundle key shape: (source tuple, cam) — the doc's _bundle() lookups miss
         # an old-style bare-donor key silently (markers/regions would never paint here)
         n_cams = 2 if state == "multicam" else 1
@@ -3051,15 +3046,13 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
             pd._on_region_drawn(zone((180, 250), (200, 200),    # a notch-in-hull dart (corner 0
                                      (200, 270), (130, 270)))   # inside) -> the over-trigger wash
         else:
+            pd.tools.set_current("place")              # the Place tool, as the field card arms it
             pd.mode_btns["prop"].setChecked(True)      # place a prop through the REAL op path so the
             px, pz = w(290, 390)                       # status + marker are true
             pd._apply_hit({"xz": (px, pz), "pos": (px, 0.0, pz), "floor": 0, "tri": 0, "s": 1.0})
         _settle(6)
-    else:
-        win.tabs.setCurrentWidget(win.place_doc)
-        _settle(4)
     _grab(ctx, f"place-{state}", win)
-    _grab(ctx, f"place-{state}-canvas", win.place_doc.canvas)   # the SUBJECT, not just the window
+    _grab(ctx, f"place-{state}-canvas", win.editor_room.canvas)   # the SUBJECT, not just the window
     _close(win)
 
 ROOM_STATES = ("npc", "gateway", "loading", "refused")
