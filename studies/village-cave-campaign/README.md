@@ -468,7 +468,11 @@ clarity and a little less softening than the Vivi defaults: with the trunks cut 
 finish left 55% of the picture in flat 4x4 blocks.
 
 **In the game:** deployed in place to 31606 (`deploy_field.py --id 31606 --name HM_TRAIL`); the revert is
-`tools/scroll_out/revert_deploy_31606.py`. Not photographed in the game yet.
+`tools/scroll_out/revert_deploy_31606.py`. `HM_ROOM=trail` walked it through the harness, 6 of 6
+checks, no engine errors: the spawn, behind the west trunk (it hides Zidane but for the tip of his tail),
+across the bridge behind its near rail, off the bridge's east end behind the east trunk, the hollow with
+its chest, and up the trail to just short of the north door under the leaning trunks. The first run is
+how the holes in the trunks were found. The owner has not looked at it yet.
 
 **Left for this room:** the shaded trunks are still the flattest part of the picture, as on the lane. One of
 the leaning trunks at the way out catches a shaft and goes nearly white.
