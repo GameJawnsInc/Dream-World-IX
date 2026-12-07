@@ -2037,7 +2037,8 @@ class Workspace(QMainWindow):
         # the multiplayer ghost-sync front door: host/join a session point-and-click (wraps `ff9mapkit coop`;
         # the setup streams through run_job, the ws->wss bridge runs in-process inside this app).
         self.coop_doc = CoopDoc(self.pal, KIT, run=self.run_job, on_setup=self._open_setup,
-                                on_build=lambda: self.tabs.setCurrentWidget(self.build_deploy))
+                                on_build=lambda: self.tabs.setCurrentWidget(self.build_deploy),
+                                closing=lambda: self._close_after_job)
         self.tabs.addTab(self.coop_doc, "Co-op")
         # the overworld pillar's front door: an atlas of the deployed Block[x][y] override tree
         # (islands / mountains / water carries / donors / the Disc4 mirror). Scans ONLY on the user's
@@ -2075,7 +2076,9 @@ class Workspace(QMainWindow):
         # touches no disk until the user's own Open / Compose.
         self.floorplan_doc = FloorplanDoc(self.pal, KIT, run=self.run_job,
                                           problems=self._show_problems, scale=self._text_scale,
-                                          on_composed=self.open_campaign)
+                                          on_composed=self.open_campaign,
+                                          busy=self._job_running,   # asked BEFORE Compose writes
+                                          closing=lambda: self._close_after_job)   # ...and opens nothing then
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -2335,6 +2338,7 @@ class Workspace(QMainWindow):
         self._busy = False
         self._stopped = False
         self._close_after_job = False                  # "Close when it finishes": _proc_done re-closes the window
+        self._coop_close_ok = False                    # ...and a yes to the co-op question carries into that close
         self._elapsed = QElapsedTimer()
         self._last_output_ms = 0
         self._job_timer = QTimer(self)
@@ -3358,6 +3362,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         self.manifest = manifest
         self.journey_root = path
         self.plan = None
@@ -4433,7 +4438,12 @@ class Workspace(QMainWindow):
         self.map.render(g, g.entry or (self.plan.members[0].name if self.plan.members else None))
         self._prefetch_thumbs()                    # the NEW member's art: without this its card kept the
         self._select_member(member.name)           # placeholder band until the campaign was reopened
-        self.statusBar().showMessage(f"Added {member.name} (id {member.new_id}) to {self.plan.name}")
+        msg = f"Added {member.name} (id {member.new_id}) to {self.plan.name}"
+        if self._behavior_target() != member.name:   # the switch to it was refused: keep the reason,
+            why = (self.statusBar().currentMessage() if self._cutscene_unsaved() is not None   # not
+                   else "the open form has a value that is not valid (see Problems).")         # erase it
+            msg += f", but it is not open yet. {why}"
+        self.statusBar().showMessage(msg)
         return member
 
     def _edit_shared_flags(self, title, flags, *, floor=None, reserved=frozenset()):
@@ -4726,6 +4736,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         name = (doc.data.get("field", {}) or {}).get("name") or path.stem
         self.plan = None
         self.campaign_path = None
@@ -4838,6 +4849,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         if not keep_journey:                       # opening a campaign DIRECTLY leaves any journey context
             self.manifest = None
             self.journey_root = None
@@ -5147,7 +5159,20 @@ class Workspace(QMainWindow):
         else:
             i = self._ctx_idx(ctx)                 # the saved copy of THE ROW ON SCREEN (see _ctx_base_row)
             base = (self._ctx_base_row(ctx, i) if i is not None else None) or {}
-        return forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], base)) == entity
+        return self._normal_row(ctx["spec"], base) == entity
+
+    @staticmethod
+    def _normal_row(spec, row):
+        """``row`` as a form built from ``spec`` would write it back (``build_entity`` of the values the
+        form shows), so a compare ignores default-equal omissions -- or None when no form can show or
+        re-read one of its values (another tab or a hand edit put it there). None equals no form's
+        entity: such a row always reads as DIFFERENT. Every "does the form already hold this row"
+        compare goes through here (the baseline dot, the resync, the navigate-away fold); each used
+        to call ``entity_to_values`` bare, which raised out of its slot on such a value."""
+        try:
+            return forms.build_entity(spec, forms.entity_to_values(spec, row))
+        except ValueError:
+            return None
 
     def _unsaved(self):
         """Members to flag with the unsaved-dot: committed-but-unsaved OR typed-but-uncommitted."""
@@ -5351,16 +5376,19 @@ class Workspace(QMainWindow):
             node = node.parent()
         return None
 
-    def _restore_tree_selection(self):
+    def _restore_tree_selection(self, ref=None):
         """Put the tree's highlight back on the row whose form is still mounted, without re-selecting it.
         A refused switch used to leave the clicked row highlighted over the OLD form: a second click did
-        nothing, and Delete removed the highlighted row and threw the open form's edits away."""
+        nothing, and Delete removed the highlighted row and threw the open form's edits away. ``ref``: the
+        ``(member, kind, key)`` row to put back instead, for a refusal that is not the form's (the Cutscene
+        tab's: its door row mounts no form, and clearing the selection would feed it no field at all)."""
         def apply():
             ctx = self._save_ctx or {}
+            member, kind, key = ref or (ctx.get("member"), "object", ctx.get("key"))
             it = None
-            if ctx.get("member"):                  # found by KEY: a remembered item goes stale on a rebuild
-                it = (self._object_item(ctx["member"], ctx.get("key"))
-                      or getattr(self, "_member_items", {}).get(ctx["member"]))
+            if member:                             # found by KEY: a remembered item goes stale on a rebuild
+                it = (self._object_item(member, key, kind)
+                      or getattr(self, "_member_items", {}).get(member))
             self.tree.blockSignals(True)
             try:
                 self.tree.setCurrentItem(it)       # None clears current AND selection: Delete finds no row
@@ -5380,6 +5408,8 @@ class Workspace(QMainWindow):
             self._on_select_journey(item, self._payload(item))
             self._sync_editor_room()
             return
+        if self._cutscene_holds_switch():          # the Cutscene tab's unapplied typing is another field's
+            return
         if not self._commit_active_ck():           # fold + checkpoint the leaving form; stay put on a bad value
             self._restore_tree_selection()         # ...and so does the highlight (Delete acts on it)
             return
@@ -5388,6 +5418,7 @@ class Workspace(QMainWindow):
         p = self._payload(item)
         field_item = self._ancestor_field(item)
         field = self._payload(field_item)[1] if field_item is not None else None
+        self._sel_shown = (field, p[0], p[2]) if field and p else None   # where a refused switch returns
         obj_label = obj_key = None
         if field_item is not None and item is not field_item and p:
             obj_label, obj_key = p[1], p[2]
@@ -5666,12 +5697,75 @@ class Workspace(QMainWindow):
         if doc is None:
             return
         member = self._behavior_target()
+        held = self._cutscene_unsaved()
+        if held is not None and member != held.shown_field()[0]:
+            # THE guard, at the feed: whatever moved the selection (a click _on_select refused, a
+            # Ctrl+click that cleared it, a caller that selected with signals off), feeding another
+            # field -- or none -- closes the panel holding the typing. The tab keeps its field.
+            self._cutscene_holds_switch()
+            member = held.shown_field()[0]
         fd = self._safe_doc(member) if member else None
         if fd is None:
             doc.show_none()
             return
-        doc.show_field(member, fd.data, self.member_paths.get(member),
-                       dirty=member in set(self._dirty_members()), merged_fn=fd.merged)
+        path = self.member_paths.get(member)
+        doc.show_field(member, fd.data, path, dirty=member in set(self._dirty_members()),
+                       merged_fn=fd.merged, readonly_reason=protected_reason(path) if path else None)
+
+    # -- the Cutscene doc's unapplied typing: asked before a field switch, an undo, a project switch
+    #    and a close (GUI audit: the shell never asked, and each of those closed the step editor) --
+    def _cutscene_unsaved(self):
+        """The Cutscene doc while it holds typing Apply has not committed (its step editor or its scene
+        settings card), else None. Always a field of the project open here: every project switch
+        (open_campaign / open_field / open_journey, _close_project) clears the doc once
+        _maybe_prompt_unsaved has asked about the typing. A path test stood in for that and could not
+        tell a REOPENED project from the one still open: its typing came back after the author agreed
+        to lose it, and an Apply then went into a buffer no Save writes (GUI audit review)."""
+        doc = getattr(self, "cutscene_doc", None)
+        if doc is None or not doc.has_unsaved() or doc.shown_field()[0] is None:
+            return None
+        return doc
+
+    def _forget_cutscene_typing(self):
+        """A project switch went ahead: the field the Cutscene tab showed is closed, and its unapplied
+        typing with it (the author answered _maybe_prompt_unsaved's question). Close project's rule."""
+        doc = getattr(self, "cutscene_doc", None)
+        if doc is not None:
+            doc.show_none()
+
+    def _cutscene_refuses(self, doing):
+        """Say why ``doing`` waits: in the panel holding the typing, and on the status bar (any tab)."""
+        doc = self.cutscene_doc
+        doc.say_unsaved()
+        what = doc.unsaved_what()
+        self.statusBar().showMessage(
+            f"{doing} waits: the Cutscene tab holds changes to {doc.shown_field()[0]} that are not "
+            f"applied ({what}). Apply them there, or close {what} to drop them.", 10000)
+
+    def _cutscene_holds_switch(self) -> bool:
+        """A tree (or switcher) pick of ANOTHER field while the Cutscene tab holds unapplied typing: put
+        the highlight back on the row it came from and say why. Any tab: a hidden Cutscene tab is fed
+        the new field the moment it shows, which closed the step editor just the same."""
+        doc = self._cutscene_unsaved()
+        member = doc.shown_field()[0] if doc is not None else None
+        if doc is None or self._behavior_target() == member:
+            return False
+        self._cutscene_refuses("Switching fields")
+        ref = getattr(self, "_sel_shown", None)
+        self._restore_tree_selection(ref if ref and ref[0] == member else (member, "field", None))
+        return True
+
+    def _cutscene_drops(self, member, data, doing, focus=None) -> bool:
+        """An undo / redo restoring ``data`` into ``member`` would throw the Cutscene tab's unapplied
+        typing away (the doc judges: another field, a step it cannot find again, a rebuilt settings
+        card): refuse it and say why. A history step the typing survives goes ahead. ``focus``: the
+        record's; only a Cutscene-tab edit's (``cutscene_tab``) moves the doc's scene (_goto_focus)."""
+        doc = self._cutscene_unsaved()
+        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
+                                                follows=focus == "cutscene_tab"):
+            return False
+        self._cutscene_refuses(doing)
+        return True
 
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""
@@ -5702,8 +5796,9 @@ class Workspace(QMainWindow):
         if fd is None:
             doc.show_none()
             return
-        doc.show_field(member, fd.data, self.member_paths.get(member),
-                       dirty=member in set(self._dirty_members()))
+        path = self.member_paths.get(member)
+        doc.show_field(member, fd.data, path, dirty=member in set(self._dirty_members()),
+                       readonly_reason=protected_reason(path) if path else None)
 
     def _place_members_by_donor(self):
         """``{donor real-field id -> open member name}`` across the open project — which real rooms
@@ -5728,6 +5823,9 @@ class Workspace(QMainWindow):
         node = getattr(self, "_member_items", {}).get(member)
         if node is not None and self.tree.currentItem() is not node:
             self.tree.setCurrentItem(node)
+            if self._behavior_target() != member:  # the switch was refused (the Cutscene tab's unapplied
+                return                             # typing, a bad form value) and said why: Place armed
+        #                                            on the field still shown would drop content there
         self.tabs.setCurrentWidget(self.editor_page)   # fires _on_tab_changed -> _sync_editor_room
         self.editor_room.tools.set_current("place")
         self.statusBar().showMessage(f"Place — click {member}'s art to drop content", 4000)
@@ -6269,6 +6367,10 @@ class Workspace(QMainWindow):
 
     def _goto_tree(self, item):
         self.tree.setCurrentItem(item)
+        fa = self._ancestor_field(item)
+        if fa is not None and self._behavior_target() != self._payload(fa)[1]:
+            return                                           # the pick was refused, and said why: an
+        #                                                      "open" would act on the field still shown
         self.tree.scrollToItem(item)
         self._on_tree_double(item)                           # palette nav = explicit open -> switch tab
 
@@ -6380,13 +6482,14 @@ class Workspace(QMainWindow):
         return False
 
     def _local_undo_doc(self):
-        """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan),
-        else None. There Undo means that doc's last gesture and Redo means nothing: the app-level stack would
-        revert another tab's edit and jump there, leaving the wrong gesture in place (finding T26)."""
+        """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan,
+        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo or nothing
+        (Trace/Floorplan keep none; World's is its recipe bar's): the app-level stack would revert another tab's
+        edit and jump there, leaving the wrong gesture in place (finding T26; on World, GUI audit :781)."""
         if not hasattr(self, "tabs"):
             return None
         w = self.tabs.currentWidget()
-        for name in ("trace_doc", "floorplan_doc"):
+        for name in ("trace_doc", "floorplan_doc", "world_doc"):
             d = getattr(self, name, None)
             if d is not None and w is d:
                 return d
@@ -6395,22 +6498,34 @@ class Workspace(QMainWindow):
     def _undo(self):
         local = self._local_undo_doc()
         if local is not None:
-            local.on_undo()
+            said = local.on_undo()                 # (World says why nothing moved: a promote fences its undo)
+            if said:
+                self.statusBar().showMessage(said, 4000)
             return
         if not self._commit_active_ck():           # fold+checkpoint any pending edit FIRST (its own step) so a
             return                                 # typed-but-uncommitted change isn't lost; abort on a bad value
         if not self._undo_stack:
+            return
+        top = self._undo_stack[-1]
+        if self._cutscene_drops(top.member, top.before, "Undo", top.focus):
             return
         rec = self._undo_stack.pop()
         self._redo_stack.append(rec)
         self._apply_history(rec.member, rec.before, rec.focus, f"Undo {rec.label}")
 
     def _redo(self):
-        if self._local_undo_doc() is not None:     # Trace/Floorplan keep no redo (see _local_undo_doc)
+        local = self._local_undo_doc()
+        if local is not None:                      # Trace/Floorplan keep no redo; World's is its recipe bar's
+            said = local.on_redo() if hasattr(local, "on_redo") else None
+            if said:
+                self.statusBar().showMessage(said, 4000)
             return
         if not self._commit_active_ck():           # (a pending edit is a divergence -> it commits + clears redo)
             return
         if not self._redo_stack:
+            return
+        top = self._redo_stack[-1]
+        if self._cutscene_drops(top.member, top.after, "Redo", top.focus):
             return
         rec = self._redo_stack.pop()
         self._undo_stack.append(rec)
@@ -6542,6 +6657,13 @@ class Workspace(QMainWindow):
         u = self._undo_stack[-1].label if self._undo_stack else None
         r = self._redo_stack[-1].label if self._redo_stack else None
         local = self._local_undo_doc()
+        if local is not None and getattr(self, "act_undo", None) is not None \
+                and local is getattr(self, "world_doc", None):   # the recipe bar's Undo/Redo (it says why not)
+            self.act_undo.setEnabled(True)
+            self.act_undo.setToolTip("Undo the recipe's last step (Ctrl+Z)")
+            self.act_redo.setEnabled(True)
+            self.act_redo.setToolTip("Redo the recipe's next undone step (Ctrl+Shift+Z)")
+            return
         if local is not None and getattr(self, "act_undo", None) is not None:
             kind = "trace" if local is getattr(self, "trace_doc", None) else "floorplan"
             self.act_undo.setEnabled(True)         # on_undo is a no-op on an empty doc history
@@ -8733,9 +8855,13 @@ class Workspace(QMainWindow):
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
         self._set_editor_tab(str(tab))
         self._scene_pos_banner(member, section, entity, single=single)
-        form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
+        values = self._form_values(member, section, single, spec, entity)
+        if values is None:
+            return
+        form, getters = build_form(spec, values, self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
-                                   short_numbers=True, screen=self._screen_frame(member))
+                                   short_numbers=True, screen=self._screen_frame(member),
+                                   base_dir=self._member_dir(member), project_root=self._project_root(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
@@ -8756,6 +8882,51 @@ class Workspace(QMainWindow):
                       lambda: self._delete_object(member, section, single=True, label=noun),
                       f"Delete the [{section}] section from {self.member_paths[member].name}")
         self._add_save(self._save, delete)
+
+    def _form_values(self, member, section, single, spec, entity, *, lay=None, what=None):
+        """``forms.entity_to_values`` for a form about to mount -- or None, with the page that says why
+        mounted in its place (:meth:`_unshowable_form`), when the file holds a value no box can show.
+        Every form the Editor page mounts asks through here: a row's form (``_mount_form``), a Choice's
+        header and each of its options (``_mount_choice``). A bare call raised out of the slot, which
+        pythonw swallows: the page kept its title and showed no fields and no reason. NO form is built
+        around such a value -- it would write a guess back on Save."""
+        try:
+            return forms.entity_to_values(spec, entity)
+        except (ValueError, TypeError) as e:
+            self._unshowable_form(member, section, single, e, lay=lay, what=what)
+            return None
+
+    def _unshowable_form(self, member, section, single, err, *, lay=None, what=None):
+        """The page for a row holding a value no form widget can show (:meth:`_form_values`): the title
+        stays, then which value and what to do. No form and no Save -- nothing here can write the row
+        back. It does not call the value WRONG: the build may take a value this form cannot show (an
+        Event's ``give_item = ["Potion", 1]`` once read as an id pair), so it only says the form cannot
+        show it and points at the file. ``lay`` (default: the page) and ``what`` (default: the row's
+        noun) let a sub-form -- a Choice's option -- say it in its own slot."""
+        lay = self.doc_host_lay if lay is None else lay
+        what = what or (_single_noun(section) if single else _LIST_SINGULAR.get(section, section)) or section
+        p = self.member_paths.get(member)
+        fname = Path(p).name if p else "the field.toml"
+        note = widgets.notice(f"The form cannot show this {what} -- {err}. Nothing was changed. Edit this "
+                              f"{what} in {fname} by hand.", kind="error")
+        note.setObjectName("unshowableForm")
+        lay.addWidget(note)
+        if p:
+            b = QPushButton("Open the .toml")
+            b.setToolTip(f"Open {fname} in your default editor")
+            b.clicked.connect(lambda _=False, m=member: self._open_member_toml(m))
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(b)
+            row.addStretch(1)
+            if lay is self.doc_host_lay:
+                lay.addLayout(row)
+            else:                                  # a sub-form's slot is cleared widget by widget: one host
+                host = QWidget()
+                host.setLayout(row)
+                lay.addWidget(host)
+        if lay is self.doc_host_lay:
+            lay.addStretch(1)
 
     @staticmethod
     def _flush_form(form):
@@ -8970,8 +9141,7 @@ class Workspace(QMainWindow):
                 return
             target = doc.data[ctx["section"]][i]
             moved = ctx["key"] != ctx.get("mounted_key", ctx["key"])   # its header names the old slot
-        if not moved and forms.build_entity(
-                ctx["spec"], forms.entity_to_values(ctx["spec"], target)) == shown:
+        if not moved and self._normal_row(ctx["spec"], target) == shown:
             return                                     # the form already shows the doc: leave it be
         self._open_editor(member, "object", ctx["key"])
 
@@ -9012,8 +9182,8 @@ class Workspace(QMainWindow):
                   else doc.data.get(section, [])[idx])
         was = target.get("name") if not single else None
         was_walk = self._is_walk_choice(target)
-        for f in spec:
-            target.pop(f.key, None)
+        for k in forms.owned_keys(spec):           # the fields' keys + a sibling one FOLDS (a chest's count)
+            target.pop(k, None)
         target.update(entity)
         self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
         renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
@@ -9159,11 +9329,11 @@ class Workspace(QMainWindow):
             target = lst[i]
         # No-op fold guard: if the form's entity matches the target's NORMALIZED content, writing would only
         # drop default-equal BOOLs (build_entity omits e.g. once=true) and falsely dirty a merely-VIEWED node.
-        if forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], target)) != entity:
+        if self._normal_row(ctx["spec"], target) != entity:
             was = target.get("name") if not ctx["single"] else None
             was_walk = self._is_walk_choice(target)
-            for f in ctx["spec"]:
-                target.pop(f.key, None)
+            for k in forms.owned_keys(ctx["spec"]):   # the fields' keys + a sibling one FOLDS (a chest's count)
+                target.pop(k, None)
             target.update(entity)
             self._store_walk_choice_flag(ctx["member"], ctx["section"], doc.data, target, was_walk)
             if not ctx["single"]:                  # a new NAME takes the rows that named it along -- here
@@ -9312,6 +9482,17 @@ class Workspace(QMainWindow):
                 "Discard the floorplan?",
                 "The Floorplan tab has a drawing no Compose has written. Close anyway?"):
             return False
+        if closing and self.summons_doc.has_unsaved() and not self._confirm(
+                "Discard the recolour?",
+                "The Summons tab has recolour changes no Save spec has written (%s). Close anyway?"
+                % ", ".join(self.summons_doc.unsaved_effects())):
+            return False
+        cut = self._cutscene_unsaved()             # the Cutscene tab's unapplied step / settings typing: a
+        if cut is not None and not self._confirm(  # project switch drops it as surely as a close does
+                "Discard the unapplied cutscene changes?",
+                f"The Cutscene tab holds changes to {cut.shown_field()[0]} that are not applied "
+                f"({cut.unsaved_what()}). Continue anyway and lose them?"):
+            return False
         if closing and not self.battle.resolve_unsaved():   # Save / Discard / Cancel on the open battle.toml
             return False
         dirty = self._dirty_members()
@@ -9406,7 +9587,30 @@ class Workspace(QMainWindow):
         clicked = box.clickedButton()
         return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
 
+    def _ask_coop_close(self) -> bool:
+        """True = close over a live co-op session (a game connected through the bridge). The bridge runs in this
+        app, so closing it drops the friend; the embedded Co-op tab's own closeEvent never runs, so nothing used to
+        ask. Headless answers True (the old behaviour) so no test can block on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Co-op is still connected")
+        box.setText("A co-op session is live; closing ends it for your friend too.")
+        box.setInformativeText("This app carries the connection to the relay. Close it and end the session?")
+        end = box.addButton("End co-op and close", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is end
+
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
+        coop_ok, self._coop_close_ok = self._coop_close_ok, False   # consumed here: any Cancel below forgets it
+        if self.coop_doc.live_sessions() and not coop_ok:
+            if not self._ask_coop_close():
+                event.ignore()                     # a friend is relayed through this app: keep it up
+                return
+            coop_ok = True
         if self._job_running():
             ans = self._ask_job_close()
             if ans == "cancel":
@@ -9414,10 +9618,15 @@ class Workspace(QMainWindow):
                 return
             if ans == "wait":
                 self._close_after_job = True       # _proc_done re-closes once the job has ended
+                self._coop_close_ok = coop_ok      # ...without asking the co-op question a second time
                 self.statusBar().showMessage("The app will close when the running job finishes.")
                 event.ignore()
                 return
             self._stopped = True                   # "stop": the verdict reads Stopped, then the close goes on
+            # cleared BEFORE the kill: Qt emits finished() inside waitForFinished, so _proc_done runs right
+            # here -- and an earlier "Close when it finishes" still set made it queue a SECOND close, which
+            # re-asked the co-op and unsaved questions just after the author cancelled this one
+            self._close_after_job = False
             self.proc.kill()
             self.proc.waitForFinished(3000)
         self._close_after_job = False
@@ -9425,6 +9634,7 @@ class Workspace(QMainWindow):
             self._save_layout()                    # window/splitters/console come back next launch
             self.world_doc.shutdown()              # a live-folder write runs to its end; an in-game edit goes back
             self.sounds_doc.shutdown()             # silence the preview: release the device / end ffplay
+            self.coop_doc.shutdown()               # end the friend's session, then the bridge, then its log
             event.accept()
         else:
             event.ignore()
@@ -9513,7 +9723,10 @@ class Workspace(QMainWindow):
         self._form_name = self._header(forms.choice_summary(ch), forms.SECTION_HELP.get("choice"),
                                        kicker=f"{member}  ·  Choice")
         self._set_editor_tab(f"Choice {idx + 1}")
-        form, getters = build_form(forms.CHOICE_SPEC, forms.entity_to_values(forms.CHOICE_SPEC, ch),
+        header = self._form_values(member, "choice", False, forms.CHOICE_SPEC, ch)
+        if header is None:                         # a value no box can show: the page says so (no form, no Save)
+            return
+        form, getters = build_form(forms.CHOICE_SPEC, header,
                                    self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
                                    on_change=lambda m=member: self._on_form_change(m), short_numbers=True)
         self._flush_form(form)
@@ -9542,9 +9755,14 @@ class Workspace(QMainWindow):
                 if w:
                     w.deleteLater()
             o = opts()[r]
+            vals = self._form_values(member, "choice", False, forms.CHOICE_OPTION_SPEC, o, lay=opt_lay,
+                                     what="choice option")
+            if vals is None:                       # said in the option's slot; no form, so nothing to fold
+                st.update(getters=None, row=None, mounted=None)
+                return
             # on_change only DOTS the field: _on_form_change compares the HEADER form against its
             # baseline, so typing in an option used to clear the unsaved dot it should have set.
-            f, g = build_form(forms.CHOICE_OPTION_SPEC, forms.entity_to_values(forms.CHOICE_OPTION_SPEC, o),
+            f, g = build_form(forms.CHOICE_OPTION_SPEC, vals,
                               self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
                               on_change=lambda m=member: self._touch(m))
             opt_lay.addWidget(f)
@@ -10352,8 +10570,8 @@ class Workspace(QMainWindow):
             # ...and the take-it-back affordance, right where the deploy just landed: the actual Revert button
             # scrolls below the fold on the Build tab. This quiet tuple runs the SAME revert (_undo_last_deploy
             # -> BuildDoc.on_revert), so there is one owner of 'undo a deploy'. Offered only when that deploy
-            # WROTE a revert script (_deployed_revertible) -- an install whose pre-install snapshot failed says
-            # "Revert is unavailable", and an Undo that then reports "nothing to revert" contradicts it. Quiet,
+            # WROTE a revert script (_deployed_revertible) -- an Undo that then reports "nothing to revert"
+            # contradicts the deploy's own receipt. Quiet,
             # not accent -- the crumb Deploy chip owns the surface's single accent; undo is never the loud step.
             if self._deployed_revertible:
                 acts.append(("Undo this deploy", self._undo_last_deploy, False))
@@ -11611,6 +11829,16 @@ class Workspace(QMainWindow):
         """The folder of ``member``'s field file -- where its carried objects' scripts sit -- or None."""
         path = self.member_paths.get(member) if member else None
         return Path(path).parent if path else None
+
+    def _project_root(self, member):
+        """The open CAMPAIGN's folder when ``member`` is one of its fields, else None. Each member sits in
+        a subfolder of it, so a file the members share (a song in the campaign's own music folder) is
+        outside the member's folder but inside the project: a file Browse writes it as ``../...``
+        relative to the member's toml (``forms.file_ref``), which moves with the campaign, instead of an
+        absolute path that names the Windows user and breaks on the first move."""
+        if self.plan is None or self.campaign_path is None or member not in self.member_paths:
+            return None
+        return Path(self.campaign_path).parent
 
     def _crowd_lines(self, kind, obj, member) -> list:
         """One line per pair a row is part of -- an NPC, prop or chest, or the player's card (its spawn
@@ -13842,19 +14070,28 @@ def _smoke(win):
     assert win._apply_journey_seed("nope", "", "Vivi") is False           # a missing journey fails gracefully
     # Set tuning (player stats): the TuningDialog add/fold/accept logic + the apply round-trip (reuses PLAYER_TABLES)
     from .tuningdialog import TuningDialog as _TD
+
+    def _td_type(dlg, label, text):
+        # TYPE into the mounted form's box, as the author does. The dialog folds only a form that was
+        # EDITED (its widgets' change signals mark it), so swapping a getter is not an edit: the smoke
+        # did that, the fold never ran, and OK returned the untouched default row.
+        form = dlg.host_lay.itemAt(0).widget()
+        box = next(w for w in form.findChildren(QLineEdit) if w.accessibleName() == label)
+        box.setText(text)
+
     _td = _TD(win, win.pal, "dali", {}, is_bare=True)
     _td._pick_table = lambda: "character"                                # stub the table chooser
     _td._add()
     assert _td._ctx["block"] == "character"                              # landed on the new row's form
-    _td._ctx["getters"]["character"] = lambda: "Vivi"
-    _td._ctx["getters"]["magic"] = lambda: "55"
+    _td_type(_td, "Character", "Vivi")
+    _td_type(_td, "Magic", "55")
     _td._accept()
     assert _td.result_tuning == {"character": [{"character": "Vivi", "magic": 55}]}, _td.result_tuning
     # the dialog edits only the 7 form tables but must CARRY THROUGH the nested hand-authored blocks (learn / ...)
     _td3 = _TD(win, win.pal, "dali", {"learn": [{"character": "Vivi", "abilities": ["Fire"]}]}, is_bare=True)
     _td3._pick_table = lambda: "character"
     _td3._add()
-    _td3._ctx["getters"]["character"] = lambda: "Dagger"
+    _td_type(_td3, "Character", "Dagger")
     _td3._accept()
     assert _td3.result_tuning["learn"] == [{"character": "Vivi", "abilities": ["Fire"]}], "nested block preserved"
     assert _td3.result_tuning["character"] == [{"character": "Dagger"}]

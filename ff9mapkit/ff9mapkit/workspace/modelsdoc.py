@@ -102,6 +102,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         # playback state machine are clipplayer.ClipPlayer's, shared with the anim PICKER dialog.
         self._init_player(anim_frames)
         self._current = None                     # the selected catalog.Model (or None)
+        self._unstamped_ok = set()               # (stampless .glb, model) imports the user said yes to
         self._items = {}                         # geo name -> QListWidgetItem (the CURRENT filter's rows)
         self._icons = {}                         # geo name -> QIcon (decode each cache PNG ONCE, not per refill)
         # probed no-geometry ids (grows live via missed). Lazily scanned on first NEED -- the tab is
@@ -993,6 +994,37 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
     def _warn(self, title, text):
         QMessageBox.warning(self, title, text)
 
+    def _ask_import_target(self, glb_name, stamp, selected):
+        """Seam: the .glb says it was exported from ``stamp`` but ``selected`` is the list's pick -- which
+        model does the import replace? Returns the GEO name, or None on Cancel. Defaults to the stamp."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Which model is this import for?",
+                          f"{glb_name} was exported from {stamp}, but {selected} is selected in the list.\n\n"
+                          f"Import as {stamp}: the edit replaces {stamp} (the usual round trip).\n"
+                          f"Import as {selected}: this mesh is deployed over {selected}, on its rig.",
+                          QMessageBox.StandardButton.Cancel, self)
+        as_stamp = box.addButton(f"Import as {stamp}", QMessageBox.ButtonRole.AcceptRole)
+        as_selected = box.addButton(f"Import as {selected}", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(as_stamp)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is as_stamp:
+            return stamp
+        return selected if clicked is as_selected else None
+
+    def _ask_unstamped_target(self, glb_name, selected):
+        """Seam: the .glb carries no source stamp, so the list's pick is the only target there is -- name it
+        before anything is deployed over it. True = import over ``selected``. Defaults to the import."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Import over the selected model?",
+                          f"{glb_name} does not say which model it was exported from (it has no source "
+                          f"stamp: a plain Blender export drops it unless Include > Custom Properties is "
+                          f"ticked).\n\nImport it over {selected}, the model selected in the list? The "
+                          f"edited mesh then replaces {selected}'s in the mod folder, on its rig.",
+                          QMessageBox.StandardButton.Cancel, self)
+        go = box.addButton(f"Import over {selected}", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(go)
+        box.exec()
+        return box.clickedButton() is go
+
     def _busy(self, b):
         for btn in self._buttons:
             btn.setEnabled(not b)
@@ -1056,14 +1088,31 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mod = self._model_mod_arg()
         if mod is None:
             return
-        # The kit auto-detects the source GEO from a stamp it embeds in asset.extras/node.extras -- but
-        # Blender's own glTF exporter only carries that through if "Include > Custom Properties" is
-        # checked (off by default), so a bare re-export commonly loses it. Fall back to the model still
-        # selected in the browser (the natural "export this, edit it, import it back" flow) rather than
-        # dead-ending on "needs --id".
+        # The kit auto-detects the source GEO from a stamp it embeds in asset.extras/node.extras (or a
+        # mesh/node named after a GEO). --like OVERRIDES that stamp, so it is passed only when the .glb has
+        # none: then the model still selected in the browser is the natural answer ("export this, edit
+        # it, import it back") rather than dead-ending on "needs --id". A stamp that names ANOTHER model
+        # than the selection is asked about -- passing the selection blindly deployed A's mesh over B
+        # (audit B3). A stampless file names no model at all, so the selection it would land on is said
+        # once per (file, model) pair: browsing to another model and importing the same file asks again.
+        from ..models import gltf as mgltf
+        stamp, _scale = mgltf.source_from_gltf(glb)
+        selected = self._current.name if self._current is not None else None
+        like = selected if stamp is None else None
+        if stamp is not None and selected is not None and selected != stamp:
+            pick = self._ask_import_target(Path(glb).name, stamp, selected)
+            if pick is None:
+                return
+            like = pick if pick != stamp else None     # the stamp is the CLI's own default
+        elif like is not None:
+            key = (str(Path(glb).resolve()).lower(), like)
+            if key not in self._unstamped_ok:
+                if not self._ask_unstamped_target(Path(glb).name, like):
+                    return
+                self._unstamped_ok.add(key)
         args = ["model-import", glb]
-        if self._current is not None:
-            args += ["--like", self._current.name]
+        if like:
+            args += ["--like", like]
         args += ["--deploy", mod]
         self._kit(args, subject="Import model",
                   ok_next="Override deployed. Mesh edits: ~ → Reload on a field using the model. "

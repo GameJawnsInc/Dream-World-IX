@@ -12,6 +12,7 @@ caller (:meth:`ff9mapkit.workspace.shell.Workspace.on_set_journey_tuning`) write
 """
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea,
     QSplitter, QVBoxLayout, QWidget,
@@ -53,6 +54,7 @@ class TuningDialog(QDialog):
                 self._malformed.append(k)
         self._rows: list = []          # [(block, idx)] parallel to the list widget
         self._ctx = None               # {block, idx, spec, getters} for the mounted form
+        self._touched = False          # the mounted form was edited (only an edited form is folded)
         self.result_tuning = None
         self._build_ui(is_bare)
         self._rebuild()
@@ -115,6 +117,14 @@ class TuningDialog(QDialog):
         split.setSizes([220, 430])
         outer.addWidget(split, 1)
 
+        # THE REFUSAL SAYS WHICH FIELD (audit C5). A blank required number has no live notice under
+        # it -- the per-field check passes a blank, only the fold refuses it -- so OK used to do
+        # nothing at all, and a row switch dropped the whole form without a word.
+        self.err = widgets.notice("", kind="error")
+        self.err.setAccessibleName("Tuning form problem")
+        self.err.hide()
+        outer.addWidget(self.err)
+
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
@@ -140,21 +150,45 @@ class TuningDialog(QDialog):
     def _all_rows(self):
         return [(block, i) for block in bf.PLAYER_SPECS for i in range(len(self.tuning.get(block) or []))]
 
+    def _label(self, block, i):
+        row = self.tuning[block][i]
+        return f"{bf.PLAYER_LABEL[block]}  ·  {row.get(bf.PLAYER_SELECTOR[block], i)}"
+
     def _rebuild(self):
         self.rows.blockSignals(True)
         self.rows.clear()
         self._rows = []
         for block, i in self._all_rows():
-            row = self.tuning[block][i]
-            self.rows.addItem(f"{bf.PLAYER_LABEL[block]}  ·  {row.get(bf.PLAYER_SELECTOR[block], i)}")
+            self.rows.addItem(self._label(block, i))
             self._rows.append((block, i))
         self.rows.blockSignals(False)
+
+    def _row_of(self, ctx):
+        """The list row a mounted form belongs to, or None."""
+        if not ctx:
+            return None
+        try:
+            return self._rows.index((ctx["block"], ctx["idx"]))
+        except ValueError:
+            return None
 
     def _on_row(self, r):
         if not (0 <= r < len(self._rows)):
             self.del_btn.setEnabled(False)
             return
-        self._commit()
+        if not self._commit():
+            # AN INVALID VALUE HOLDS THE FORM (audit C5; BattleDoc's node switch is the pattern). The
+            # switch used to mount the next row anyway, and every edit on this one went with it.
+            self._refuse("before leaving this row")
+            prev = self._row_of(self._ctx)
+
+            def hold():
+                self.rows.blockSignals(True)
+                self.rows.setCurrentRow(prev if prev is not None else -1)
+                self.rows.blockSignals(False)
+            hold()
+            QTimer.singleShot(0, self.rows, hold)   # a mouse press selects AFTER this slot: hold it again
+            return
         block, idx = self._rows[r]
         self.del_btn.setEnabled(True)
         if 0 <= idx < len(self.tuning.get(block) or []):
@@ -163,10 +197,42 @@ class TuningDialog(QDialog):
     def _mount(self, block, idx):
         self._clear()
         spec = bf.PLAYER_SPECS[block]
-        form, getters = build_form(spec, forms.entity_to_values(spec, self.tuning[block][idx]), self.pal)
+        form, getters = build_form(spec, forms.entity_to_values(spec, self.tuning[block][idx]), self.pal,
+                                   on_change=self._mark_touched)
         self.host_lay.addWidget(form)
         self.host_lay.addStretch(1)
         self._ctx = {"block": block, "idx": idx, "spec": spec, "getters": getters}
+        self._touched = False
+
+    def _mark_touched(self):
+        self._touched = True
+        if not self.err.isHidden():                        # a standing refusal follows the edit: it
+            self._refuse(self._refused_for)               # clears once the field reads, or names the next
+
+    @staticmethod
+    def _problem(spec, values) -> str:
+        """The first field the fold would refuse, NAMED (``"Level: a whole number is required"``), or ""."""
+        for f in spec:
+            if f.kind == forms.BOOL:
+                continue
+            label = f.label or f.key
+            try:
+                v = forms._parse_field(f.kind, values.get(f.key, ""), f.choices)
+            except ValueError as e:
+                return f"{label}: {e}"
+            if v is None and f.kind == forms.INT:          # INT is the REQUIRED whole number (build_entity)
+                return f"{label}: a whole number is required"
+        return ""
+
+    def _why_not(self, ctx) -> str:
+        """Why the mounted form cannot fold, naming the field -- or "" when it can. The fold is the truth
+        (``build_entity``); :meth:`_problem` only puts the field's name on its refusal."""
+        values = read(ctx["getters"])
+        try:
+            forms.build_entity(ctx["spec"], values)
+        except ValueError as e:
+            return self._problem(ctx["spec"], values) or str(e)
+        return ""
 
     def _fold(self, ctx) -> bool:
         try:
@@ -175,12 +241,43 @@ class TuningDialog(QDialog):
             return False
         lst = self.tuning.get(ctx["block"]) or []
         if not (0 <= ctx["idx"] < len(lst)):
-            return False                                   # a stale ctx (its row was removed)
-        lst[ctx["idx"]] = entity
+            return True                                    # a stale ctx (its row was removed): nothing to keep
+        # IN PLACE, the form's keys only (BattleDoc._fold's rule): pop what the spec owns, then lay the
+        # built values over it. Replacing the whole row dropped every hand-written key the form does not
+        # show (a `note`, a key a later kit reads) the moment the author edited ANY field on that row.
+        row = lst[ctx["idx"]]
+        for f in ctx["spec"]:
+            row.pop(f.key, None)
+        row.update(entity)
+        r = self._row_of(ctx)                              # the label names the row by its selector, which
+        if r is not None and self.rows.item(r) is not None:   # the fold may just have changed (audit C5)
+            self.rows.item(r).setText(self._label(ctx["block"], ctx["idx"]))
         return True
 
     def _commit(self) -> bool:
-        return self._fold(self._ctx) if self._ctx else True
+        """Fold the mounted form IF it was edited. An untouched form is not folded: a fold re-derives the
+        row through the spec, and a row that arrived with a value the form cannot read must not trap the
+        author on it -- untouched, it rides through verbatim."""
+        if not self._ctx or not self._touched:
+            return True
+        if not self._fold(self._ctx):
+            return False
+        self._touched = False
+        self._say("")
+        return True
+
+    _refused_for = ""
+
+    def _refuse(self, action):
+        """Say which field holds the form, and what it is holding up."""
+        self._refused_for = action
+        why = self._why_not(self._ctx) if self._ctx else ""
+        self._say(f"{why} — fix it {action}." if why else "")
+
+    def _say(self, text):
+        self.err.setText(text)
+        self.err.setAccessibleName(text or "Tuning form problem")
+        self.err.setVisible(bool(text))
 
     def _select(self, block, idx):
         for r, node in enumerate(self._rows):
@@ -190,7 +287,9 @@ class TuningDialog(QDialog):
 
     # ------------------------------------------------------------------ add / remove
     def _add(self):
-        self._commit()
+        if not self._commit():                             # Add mounts the NEW row: fold this one first,
+            self._refuse("before adding a row")           # or stay and say why (audit C5)
+            return
         block = self._pick_table()
         if not block:
             return
@@ -224,6 +323,8 @@ class TuningDialog(QDialog):
         if not (0 <= idx < len(lst)):
             return
         self._ctx = None                                   # the mounted form's row is going away — don't commit it
+        self._touched = False
+        self._say("")                                      # ...nor keep refusing on its behalf
         del lst[idx]
         if not lst:
             self.tuning.pop(block, None)
@@ -237,8 +338,9 @@ class TuningDialog(QDialog):
 
     # ------------------------------------------------------------------ accept
     def _accept(self):
-        if not self._commit():
-            return                                         # an invalid field stays open (the form highlights it)
+        if not self._commit():                             # an invalid field stays open, and SAYS which one:
+            self._refuse("before OK, or Cancel to drop every change")   # a blank required number has
+            return                                         # no live notice under it (audit C5)
         # the edited form blocks OVER the carried-through nested blocks (disjoint keys -> a clean union)
         self.result_tuning = {**self._untouched, **{b: rows for b, rows in self.tuning.items() if rows}}
         self.accept()

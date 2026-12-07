@@ -605,6 +605,12 @@ def read_spec(ld: Loaded, path) -> Tuple[List[Row], str]:
     return rows_from_spec(ld, spec, resolve=pmap.resolve), str(r.get("label", ""))
 
 
+def owns(path, own_paths: Sequence[str] = ()) -> bool:
+    """Did this session open or write ``path``? (One spelling of a file is as good as another.)"""
+    return bool(path) and (str(Path(path).resolve()).lower()
+                           in {str(Path(o).resolve()).lower() for o in own_paths})
+
+
 def overwrite_refusal(path, own_paths: Sequence[str] = ()) -> str:
     """Why Save will not write over ``path`` (``""`` when it may).
 
@@ -613,7 +619,7 @@ def overwrite_refusal(path, own_paths: Sequence[str] = ()) -> str:
     p = Path(path)
     if not p.exists():
         return ""
-    if str(p.resolve()).lower() in {str(Path(o).resolve()).lower() for o in own_paths}:
+    if owns(p, own_paths):
         return ""
     return ("%s already exists in that folder and this tab did not open or write it in this session. "
             "Open it to continue it, or save under another name." % p.name)

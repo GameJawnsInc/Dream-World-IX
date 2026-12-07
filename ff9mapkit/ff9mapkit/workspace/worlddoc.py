@@ -1510,6 +1510,37 @@ class WorldDoc(QWidget):
             if self._recipe is None or not self._recipe.close_in_game_edit():
                 return
 
+    # -- Ctrl+Z / Ctrl+Shift+Z: the shell routes the World tab's here (its _local_undo_doc) --
+    def on_undo(self):
+        """The World tab's Undo is the recipe bar's (the draft's last step), never the field stack's: that reverted
+        another tab's edit and jumped there (finding T26's class, GUI audit :781). Nothing while the author cannot
+        see the bar (:meth:`_recipe_up`). Returns what to say when nothing was undone, else None."""
+        bar = self._recipe_up()
+        return bar.key_undo() if bar is not None else self._no_recipe("undo")
+
+    def on_redo(self):
+        """The World tab's Redo: the recipe bar's (as :meth:`on_undo`)."""
+        bar = self._recipe_up()
+        return bar.key_redo() if bar is not None else self._no_recipe("redo")
+
+    def _recipe_up(self):
+        """The recipe bar while the author can see it, else None: the 3D view, with the atlas page up. The bar sits on
+        the atlas page and is never hidden itself when a failed rescan (or the no-game guide) puts the guide page
+        over it, so a bare ``isHidden`` let Ctrl+Z walk a draft nobody saw, its "Undone" said on the hidden page
+        (review of the batch-6 World lane). Read from the doc's own state, never the window's: an action triggered
+        while the window is not shown still asks the right question."""
+        bar = self._recipe
+        if bar is None or bar.isHidden() or not self._mode3d or self._stack.currentWidget() is not self._atlas_page:
+            return None
+        return bar
+
+    def _no_recipe(self, what):
+        """Why Undo/Redo did nothing on this tab: the shell's status bar says it (a silent enabled button was a dead
+        one)."""
+        if self._stack.currentWidget() is not self._atlas_page:
+            return f"Nothing to {what}: the World tab shows no map, so its recipe is not up."
+        return f"Nothing to {what} in the chart: the recipe's Undo and Redo are in the 3D view."
+
     def set_view_mode(self, mode, *, sync=False):
         """``"chart"`` or ``"3d"`` -- the toggle, for tests and gui_snap."""
         want = mode == "3d"
@@ -1649,6 +1680,7 @@ class WorldDoc(QWidget):
     def _on_select(self, key):
         self._selected = key
         self._point = self._point_info = None      # a chart selection ends the 3D pick
+        widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red ends with its selection)
         self.copy_btn.setText("Copy centre coords")
         if key is None or self._census is None:
             self.sel_title.setText("No block selected")
@@ -1756,7 +1788,17 @@ class WorldDoc(QWidget):
         text, ok = self._ask_name(current)
         if not ok or text.strip() == current:
             return
-        worldscan.set_landmass_name(self._census, key, text)
+        try:
+            worldscan.set_landmass_name(self._census, key, text)
+        except (OSError, ValueError) as e:         # a file it cannot read whole, or a disk refusal: the strip says
+            self.canvas.select(key)                # so (it raised out of the slot, unseen: GUI audit :313)
+            if isinstance(e, OSError):
+                why = f"{worldscan.NAMES_FILE} could not be written ({e.strerror or e})"
+            else:
+                why = str(e)
+            self.sel_parts.setText(f"The name was not saved: {why}")
+            widgets.set_state(self.sel_parts, "error")
+            return
         self.canvas.select(key)                    # redraw (plates) + refresh the strip's title
 
     def _copy_site_cmd(self):

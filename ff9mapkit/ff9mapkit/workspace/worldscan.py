@@ -288,40 +288,88 @@ def scan_tree(mod_root: Path, disc: int = 1) -> WorldCensus:
 NAMES_FILE = "atlas-names.json"
 
 
-def _load_names(mod_root: Path) -> dict[tuple[int, int], str]:
+def _name_key(k):
+    """``"bx,by"`` -> ``(bx, by)`` of a block on the grid, else None."""
     try:
-        d = json.loads((Path(mod_root) / NAMES_FILE).read_text(encoding="utf-8"))
-        out = {}
-        for k, v in d.get("names", {}).items():
-            bx, by = (int(t) for t in k.split(","))
-            if block_in_grid(bx, by) and isinstance(v, str) and v.strip():
-                out[(bx, by)] = v.strip()
-        return out
-    except (OSError, ValueError, KeyError, AttributeError):
-        return {}                                  # absent / malformed: no names, never a failed scan
+        bx, by = (int(t) for t in str(k).split(","))
+    except ValueError:
+        return None
+    return (bx, by) if block_in_grid(bx, by) else None
+
+
+def _read_names(mod_root: Path) -> tuple[dict[tuple[int, int], str], list[str]]:
+    """atlas-names.json read entry by entry: ``(names, bad)`` -- every entry that is a name for a block on the
+    grid, and the keys of the ones that are not (a key that is no block, a second key for one block, a value
+    that is not a name). A file that is absent reads as no names; one that is there but does not read (not
+    JSON, no ``names`` table, a disk refusal) raises OSError / ValueError."""
+    p = Path(mod_root) / NAMES_FILE
+    try:                                           # (-sig: a hand edit saved by PowerShell 5.1 starts with a BOM)
+        text = p.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}, []
+    d = json.loads(text)                           # (a JSONDecodeError is a ValueError)
+    table = d.get("names", {}) if isinstance(d, dict) else None
+    if not isinstance(table, dict):
+        raise ValueError(f"{NAMES_FILE} holds no names table")
+    names, bad = {}, []
+    for k, v in table.items():
+        key = _name_key(k)
+        if key is None or key in names or not isinstance(v, str) or not v.strip():
+            bad.append(k)
+        else:
+            names[key] = v.strip()
+    return names, bad
+
+
+def _load_names(mod_root: Path) -> dict[tuple[int, int], str]:
+    """The names a scan draws: every good entry (a bad one is skipped, never the whole file), and none for a
+    file that does not read -- never a failed scan."""
+    try:
+        return _read_names(mod_root)[0]
+    except (OSError, ValueError):
+        return {}
 
 
 def set_landmass_name(census: WorldCensus, key, name: str) -> None:
-    """Name (or, with an empty ``name``, un-name) the landmass containing ``key``, updating BOTH the
-    census in memory and ``atlas-names.json`` in the mod folder (atomic write). One entry per
+    """Name (or, with an empty ``name``, un-name) the landmass containing ``key``, updating BOTH
+    ``atlas-names.json`` in the mod folder (atomic write) and then the census in memory. One entry per
     component: renaming through any member updates the component's existing entry rather than
-    accumulating one per clicked block; un-naming clears every member entry."""
+    accumulating one per clicked block; un-naming clears every member entry.
+
+    Refuses (ValueError, the file not rewritten) when the file does not read whole -- it is not JSON, holds
+    no names table, holds an entry it cannot read, or the disk refuses the READ (said as a read): the
+    rewrite is the whole file, so a lenient read that returned no names for one bad key wiped every other
+    name (GUI audit, worldscan :313). A refused or failed write (OSError) leaves the census as it was."""
     from .. import fsutil
     comp = census.component_of(key)
     if comp is None:
         return
-    raw = _load_names(census.root)                 # full file view (incl. names off this scan)
+    try:
+        raw, bad = _read_names(census.root)        # full file view (incl. names off this scan)
+    except OSError as e:                           # a READ refused (the file held): said as a read, never as the write
+        raise ValueError(f"{NAMES_FILE} in {Path(census.root).name} could not be read ({e.strerror or e}); it "
+                         "was not changed. Close it in any program that holds it, then name the landmass "
+                         "again.") from e
+    except ValueError as e:
+        raise ValueError(f"{NAMES_FILE} in {Path(census.root).name} does not read ({e}); it was not "
+                         "changed. Fix or remove it, then name the landmass again.") from e
+    if bad:
+        shown = ", ".join(repr(k) for k in bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")
+        raise ValueError(f"{NAMES_FILE} in {Path(census.root).name} has entries the atlas cannot read "
+                         f"({shown}); it was not changed. Fix or remove them, then name the landmass again.")
     name = (name or "").strip()
     anchor = next((m for m in sorted(comp) if m in raw), min(comp))   # reuse the existing entry's
     for member in comp:                                               # key -- resolved BEFORE the
         raw.pop(member, None)                                         # clear below empties it
-        census.names.pop(member, None)
     if name:
         raw[anchor] = name
-        census.names[anchor] = name
     payload = {"version": 1,
                "names": {f"{bx},{by}": v for (bx, by), v in sorted(raw.items())}}
     fsutil.atomic_write_text(Path(census.root) / NAMES_FILE, json.dumps(payload, indent=1))
+    for member in comp:                            # the file holds it: now the census says it
+        census.names.pop(member, None)
+    if name:
+        census.names[anchor] = name
 
 
 # ------------------------------------------------------------------------- the STOCK context layer

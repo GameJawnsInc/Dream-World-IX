@@ -1460,7 +1460,18 @@ class BehaviorDoc(QWidget):
         # INSPECTOR while this tab shows (owner's call -- a third in-doc column starved the
         # ladder of width). Built here, owned here; the shell only mounts/unmounts it.
         self.instruments = self._build_instruments()
-        self._stack = QStackedLayout(self)
+        # The read-only banner sits ABOVE the page stack, so the "nobehavior" guide shows it too: its
+        # Add / Stamp / Generate doors are edits like any on the content page (GUI audit).
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        self.ro_banner = widgets.notice("", kind="warn")
+        self.ro_banner.setContentsMargins(10, 8, 10, 0)
+        self.ro_banner.hide()
+        root.addWidget(self.ro_banner)
+        pages = QWidget()
+        root.addWidget(pages, 1)
+        self._stack = QStackedLayout(pages)
         self._stack.setContentsMargins(0, 0, 0, 0)
         self._guide_page = self._build_guide(self._guide_state)
         self._stack.addWidget(self._guide_page)
@@ -1773,6 +1784,7 @@ class BehaviorDoc(QWidget):
             self.sim_btn.setChecked(False)
         self._member = self._path = self._raw = None
         self._fed_sig = None
+        self._show_readonly(None)
         self._close_editor()                       # its (unit, branch) named a field that is gone
         self._reset_compile()                      # the docked inspector column must not keep a
         self.problems_lbl.setText("")              # dead project's report or problems
@@ -1780,10 +1792,13 @@ class BehaviorDoc(QWidget):
         self._reset_sweep()
         self._show_guide("nofield")
 
-    def show_field(self, member, raw, path=None, *, dirty=False):
+    def show_field(self, member, raw, path=None, *, dirty=False, readonly_reason=None):
         """Render the OPEN field's parsed dict. ``path`` (the saved file) feeds the Compile
         lane; ``dirty`` labels which truth the instruments would read. "Same field" is the
-        member AND its file: a same-named copy must not inherit the other file's sweep mesh."""
+        member AND its file: a same-named copy must not inherit the other file's sweep mesh.
+        ``readonly_reason``: why Save will not write this file (``editor.model.protected_reason``
+        -- a bundled example), said in a banner BEFORE the author edits; None = writable."""
+        self._show_readonly(readonly_reason)
         same_field = member == self._member and path == self._path
         sig = self._raw_sig(raw)
         # The SAME field re-fed a different document: an undo/redo or a reload swaps the dict, an Editor
@@ -1809,6 +1824,12 @@ class BehaviorDoc(QWidget):
             return
         self._stack.setCurrentWidget(self._content)
         self._render(refit=not same_field)
+
+    def _show_readonly(self, reason):
+        text = widgets.protected_words(reason) if reason else ""
+        self.ro_banner.setText(text)
+        self.ro_banner.setAccessibleName(text)
+        self.ro_banner.setVisible(bool(reason))
 
     def _resolve_view(self):
         """What the projections render: the open dict, or a [siege] field's desugared copy

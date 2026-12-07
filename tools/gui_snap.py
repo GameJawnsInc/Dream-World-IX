@@ -1984,6 +1984,15 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             win.world_doc.canvas.select((14, 19))  # free-site strip + world-island command button
             _settle()
             _grab(ctx, "world-atlas-site", win)
+            names = win.world_doc._census.root / "atlas-names.json"   # a name the file cannot take whole (an
+            good = names.read_bytes()                                  # entry it cannot read): the strip says
+            names.write_text(json.dumps({"version": 1, "names": {**json.loads(good)["names"], "1,2,3": "?"}}),
+                             encoding="utf-8")                          # why, and nothing is rewritten
+            win.world_doc._ask_name = lambda current: ("Renamed", True)
+            win.world_doc._name_landmass((19, 18))
+            _settle()
+            _grab(ctx, "world-atlas-name-refused", win)
+            names.write_bytes(good)
         _close(win)
 
 
@@ -2941,7 +2950,20 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim", "clash")
+                   "stage", "sweep", "siege", "sim", "clash", "protected")
+
+_SHOWCASE = REPO / "ff9mapkit" / "examples" / "SHOWCASE" / "showcase.field.toml"   # a bundled example (read only)
+
+
+def _snap_protected(ctx: _Ctx, win, tab, name) -> None:
+    """``<tab>:protected`` -- the read-only banner over a field Save will not write (GUI audit b6). The
+    REAL bundled SHOWCASE example, so the real ``protected_reason`` speaks; it is only READ here."""
+    assert win.open_field(_SHOWCASE), "the bundled SHOWCASE example must open"
+    win.tabs.setCurrentWidget(tab)
+    _settle(6)
+    _grab(ctx, name, win)
+    _grab(ctx, f"{name}-pane", tab)
+    _close(win)
 
 
 def _hold_clash(canvas, hid, at, focus):
@@ -3435,10 +3457,13 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     ('compiled'), the branch editor open ('edit'), stage-edit mode with its drag
     handles + guides ('stage'), the walkability sweep's painted verdicts over the
     demo's REAL synthetic walkmesh ('sweep'), the [siege] read-only face ('siege'),
-    or the tick-stepper 3 s in ('sim')."""
+    the tick-stepper 3 s in ('sim'), or the read-only banner over a bundled example ('protected')."""
     if state not in BEHAVIOR_STATES:
         raise ValueError(f"unknown behavior state {state!r} (know: {', '.join(BEHAVIOR_STATES)})")
     win = _make_win(ctx)
+    if state == "protected":
+        _snap_protected(ctx, win, win.behavior_doc, "behavior-protected")
+        return
     if state == "guide":
         win.tabs.setCurrentWidget(win.behavior_doc)
         _settle(4)
@@ -3514,7 +3539,8 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash")
+CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
+                   "protected", "settings-refused")
 
 
 def _load_cutscene_demo():
@@ -3534,10 +3560,15 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     rail + ladder + stage ('doc'), the step editor open on the attributed say with the pacing
     drawer expanded ('editor'), the scene-settings card ('settings'), the beat storyboard over
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
-    and the narration scene's face ('narration')."""
+    the narration scene's face ('narration'), the read-only banner over a bundled example
+    ('protected'), and a refused rail click under a dirty settings card in a long scene, its words
+    scrolled into view ('settings-refused')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
+    if state == "protected":
+        _snap_protected(ctx, win, win.cutscene_doc, "cutscene-protected")
+        return
     if state == "guide":
         win.tabs.setCurrentWidget(win.cutscene_doc)
         _settle(4)
@@ -3560,6 +3591,17 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "settings":
         doc.settings_btn.setChecked(True)
         _settle(4)
+    elif state == "settings-refused":                  # a gate typed in a LONG scene, the ladder scrolled
+        doc._steps().extend({"say": f"Filler line {i}."} for i in range(30))   # away (in memory: nothing
+        doc._render()                                  # saved), then another scene clicked -- the
+        doc.settings_btn.setChecked(True)              # refusal must bring its words into view
+        _settle(4)
+        doc._settings_getters["requires_scenario"].__self__.setText("444")
+        sb = doc._lscroll.verticalScrollBar()
+        sb.setValue(sb.maximum())
+        _settle(4)
+        doc.rail.setCurrentRow(1)
+        _settle(6)
     elif state == "storyboard":
         doc.stage_now(sync=True)                       # warm mesh: the walk shows ROUTED
         doc.board_btn.setChecked(True)
@@ -3954,6 +3996,21 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # a BARE item name + a sibling count -- a shape the build accepts. The form used to mount empty on
+        # it (the formatter indexed "Potion" as a list); the subject is the item box reading "Potion, 5"
+        "chest-scalar": '[[chest]]\npos = [0, 80]\nitem = "Potion"\ncount = 5\nflag = 8720\n',
+        # a value NO box can show (an inline table): the page must say why there is no form, and where
+        # to fix it, instead of a title over nothing
+        "chest-unshowable": '[[chest]]\npos = [0, 80]\nitem = { a = 1 }\nflag = 8720\n',
+        # an event that gives an item BY NAME -- valid (the build resolves it), and once a page asking the
+        # author to fix it: the subject is the item box reading "Potion, 2" under its id/name label
+        "event-item": ('[[event]]\nname = "gift"\ngive_item = ["Potion", 2]\nflag = 14664\n'
+                       'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
+        # a Choice whose FIRST option holds a value no box can show: the header form stays, and the
+        # option's own slot says why it has no form (it used to raise out of the slot -- a blank slot)
+        "choice-option-unshowable": ('[[choice]]\nzone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'
+                                     'prompt = "Pull the lever?"\n'
+                                     'options = [{ text = "Yes", give_item = { a = 1 } }, { text = "No" }]\n'),
         # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
         # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
         "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
@@ -4024,6 +4081,20 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                       f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+            if state == "chest-scalar":
+                from PySide6.QtWidgets import QLineEdit
+                box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
+                assert box.text() == "Potion, 5", f"form:{state}: the item box reads {box.text()!r} -- snap void"
+            if state in ("chest-unshowable", "choice-option-unshowable"):
+                from PySide6.QtWidgets import QLabel
+                note = win.doc_host.findChild(QLabel, "unshowableForm")
+                assert note is not None and note.isVisible(), f"form:{state}: no page says why -- snap void"
+                assert (state != "choice-option-unshowable" or "choice option" in note.text()), \
+                    f"form:{state}: the note is not the option's own -- snap void"
+            if state == "event-item":
+                from PySide6.QtWidgets import QLineEdit
+                box = _child_named(win.doc_host, QLineEdit, "Give item (id/name, count)")
+                assert box.text() == "Potion, 2", f"form:{state}: the item box reads {box.text()!r} -- snap void"
             subject = win.doc_host                      # the document BODY, not the window (read the hints)
             if state == "facing":
                 _snap_facing_row(ctx, win)
@@ -4503,7 +4574,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
-               "chest", "flag", "event", "choice", "cutscene",
+               "chest", "chest-scalar", "chest-unshowable", "flag", "event", "event-item", "choice",
+               "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")

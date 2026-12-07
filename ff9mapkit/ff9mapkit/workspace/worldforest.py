@@ -129,6 +129,18 @@ def _no_window() -> int:
     return 0 if ctypes.windll.kernel32.GetConsoleWindow() else subprocess.CREATE_NO_WINDOW
 
 
+def discard_words(draft, folder) -> tuple:
+    """What discarding ``draft`` (a draft of ``folder``) does past the draft itself, as a prompt's closing sentence,
+    and the ``force`` that discard needs. A promote that stands keeps the only copy of the live files it replaced IN
+    the draft (Revert promote reads it), so it goes with the draft: the prompt says so, and only then is ``force``
+    passed -- "The install is not touched" stayed true while it deleted the one way back (GUI audit, :1335)."""
+    from ..world import draft as D
+    if D.last_promote(draft) is None:
+        return " The install is not touched.", False
+    return (f" {folder} in the game keeps what was promoted into it, and the undo of that promote is in the draft: "
+            "Revert promote will no longer be possible.", True)
+
+
 def _run_done(done, *args):
     """Run a job's or a step's done; one that raises is reported, never let out of ``wait()``: the Workspace closing
     waits every writing job one after another, and a done that raised left that loop with the next job never
@@ -1378,11 +1390,28 @@ class CarryTool(QWidget):
         d = self.draft()
         if d is None or self._job is not None:
             return
-        n = len(D.edited_blocks(d))
-        if not self._ask("Discard the draft?", f"Delete the draft of {self.source().name} and the {n} edited "
-                         f"block file set{'s' if n != 1 else ''} in it? The install is not touched."):
+
+        def refused(err):                                # it raised out of the slot, unseen under pythonw (GUI audit,
+            from .worldrecipe import _short             # :1344): a file of the draft held open past _retry's wait, or
+            if isinstance(err, OSError):                # a promote record the disk would not let discard_words read
+                self._say(f"Not discarded: {_short(err)}. A file in the draft may be open in another program; the "
+                          "draft is as it was.", "error")
+            else:
+                self._say(f"Not discarded: {err}. The draft is as it was.", "error")
+        try:                                             # (what the discard costs is read from the draft, too)
+            n = len(D.edited_blocks(d))
+            after, force = discard_words(d, self.source().name)
+        except (ValueError, OSError) as err:
+            refused(err)
             return
-        D.discard(d, root=self._drafts_root)
+        if not self._ask("Discard the draft?", f"Delete the draft of {self.source().name} and the {n} edited "
+                         f"block file set{'s' if n != 1 else ''} in it?{after}"):
+            return
+        try:
+            D.discard(d, root=self._drafts_root, force=force)
+        except (ValueError, OSError) as err:
+            refused(err)
+            return
         self._drop_soups()
         self._verdict = None
         self._refresh_draft_label()
