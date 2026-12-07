@@ -791,6 +791,27 @@ class StepLadder(QWidget):
         return frame
 
 
+def _landing_row(old, new, at):
+    """Where an ADD editor's landing row ``at`` (an insert index into the ``old`` steps) sits in the
+    ``new`` steps of the same scene after a buffer swap (undo / redo): it keeps the rows it sat
+    between. The swap changed one stretch -- the rows before it are the common prefix, the rows after
+    it the common suffix. A landing row at or before the stretch stays; one at or after it shifts by
+    the rows the stretch gained or lost; one inside it clamps to the stretch. The old rule only
+    clamped to the end, so an undone line ABOVE the landing row left it one row late (GUI audit)."""
+    n = min(len(old), len(new))
+    p = next((i for i in range(n) if old[i] != new[i]), n)
+    s = 0
+    while s < n - p and old[len(old) - 1 - s] == new[len(new) - 1 - s]:
+        s += 1
+    if at <= p:
+        out = at
+    elif at >= len(old) - s:
+        out = at + len(new) - len(old)
+    else:
+        out = min(at, len(new) - s)
+    return max(0, min(out, len(new)))
+
+
 class CutsceneDoc(QWidget):
     """The Cutscene tab. The shell feeds it the OPEN field's parsed dict (``show_field``) on
     tab show / tree select — never a file read; the doc's ONE disk touch is the staging
@@ -881,6 +902,11 @@ class CutsceneDoc(QWidget):
             icon_pixmap=glyph)
 
     def _show_guide(self, state, note=""):
+        if self.settings_btn.isChecked():          # a guide page shows no scene, so the settings card
+            self.settings_btn.blockSignals(True)   # has none to apply to: it closes (its scene is gone).
+            self.settings_btn.setChecked(False)    # Left checked, its typing read as unapplied with no
+            self.settings_btn.blockSignals(False)  # way to reach it, and every field switch, "Add a
+            self.settings_card.hide()              # scene" and Undo waited for good (GUI audit review)
         self._guide_state = state
         old = self._guide_page
         self._guide_page = self._build_guide(state, note)
@@ -1287,18 +1313,24 @@ class CutsceneDoc(QWidget):
         if not self._editor_refuses():
             self._settings_refuses()
 
-    def drops_unsaved(self, member, path, data) -> bool:
+    def drops_unsaved(self, member, path, data, *, follows=True) -> bool:
         """Would the shell's history step -- ``data`` restored into ``(member, path)`` -- throw the
         unapplied typing away? Another field's always would (the shell selects that field to show the
         step). This field's would when the step editor cannot be found again in ``data``, or the
-        settings card would be rebuilt (the scene the step lands on, or the values it shows, moved)."""
+        settings card would be rebuilt (the scene the step lands on, or the values it shows, moved).
+        ``follows``: the shell calls :meth:`follow_history` for this step (a Cutscene-tab edit's), so
+        the card lands on the scene the step touched; otherwise it stays on the scene it shows."""
         if not self.has_unsaved():
             return False
         if member != self._member or path != self._path:
             return True
         if self._editor_dirty():
             return self._rebind_find(data) is None
-        key = self._settings_key(data, self._history_scene(data))
+        if follows:
+            k = self._history_scene(data)
+        else:                                      # _render's clamp: the scene shown, or the last one
+            k = max(0, min(self._scene, len(forms.all_blocks((data or {}).get("cutscene"))) - 1))
+        key = self._settings_key(data, k)
         return key is None or key != self._settings_built
 
     def _show_readonly(self, reason):
@@ -1494,7 +1526,8 @@ class CutsceneDoc(QWidget):
         self.settings_note.setText("These settings have changes that are not applied. Apply them, or "
                                    "click Settings to close the card and drop them, then try again.")
         widgets.set_state(self.settings_note, "error")
-        return True
+        self._reveal_panel(self.settings_card, self.settings_note)   # a long scene scrolled it away:
+        return True                                # the refused gesture must not look dead
 
     def _refuses(self):
         """Refuse a gesture that would close or rebuild EITHER accordion panel while it holds typing."""
@@ -1610,11 +1643,15 @@ class CutsceneDoc(QWidget):
             widgets.set_state(self.settings_note, "error")
             return
         managed = tuple(f.key for f in forms.CUTSCENE_SPEC)
-        form, shown = self._settings_getters, forms_qt.read(self._settings_getters)
+        # What the card shows is applied from here on: re-snapshot BEFORE _after_edit, whose shell feed
+        # asks has_unsaved() (a rebuild in it takes the new form's own snapshot). A value that keeps the
+        # settings key (" 100" over 100) keeps this form, so without the re-snapshot it read as typing
+        # for good, and its refusal note stayed up over a clean card: both go here.
+        self._settings_typed = forms_qt.read(self._settings_getters)
+        self.settings_note.setText("")
+        widgets.set_state(self.settings_note, "")
         self._after_edit(cutscenescan.apply_scene_settings(self._raw, self._scene,
                                                            entity, managed))
-        if self._settings_getters is form:         # the same form (a rebuild took its own snapshot):
-            self._settings_typed = shown           # what it shows is now applied
 
     # -- step edits --
     def _cast(self):
@@ -1709,23 +1746,34 @@ class CutsceneDoc(QWidget):
         geometry exists only once the layout has run."""
         QTimer.singleShot(0, self._scroll_to_editor)
 
+    def _reveal_panel(self, panel, note):
+        """:meth:`_reveal_editor` for either accordion panel (the settings card's refusal too): its
+        top, the row above it, and its note -- deferred, the same rules."""
+        QTimer.singleShot(0, lambda: self._scroll_to_panel(panel, note))
+
     def _scroll_to_editor(self):
+        if self.editor.scene is not None:
+            self._scroll_to_panel(self.editor, self.editor.note)
+
+    def _scroll_to_panel(self, panel, note):
         lay = self.ladder._lay
-        idx = lay.indexOf(self.editor)
-        if self.editor.scene is None or idx < 0:
+        idx = lay.indexOf(panel)
+        if idx < 0:
             return                                 # closed (or moved off) before the layout ran
         from PySide6.QtCore import QCoreApplication, QEvent
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)   # a first seat's rows
+        for _ in range(4):                         # a first seat's rows, and a note that just grew: each
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)   # nested layout posts
+        #                                            its parent's request only as it runs (one per level)
         above = lay.itemAt(idx - 1).widget() if idx > 0 else None
-        top = (above if above is not None else self.editor).y() - 8
-        bottom = self.editor.geometry().bottom() + 8
+        top = (above if above is not None else panel).y() - 8
+        bottom = panel.geometry().bottom() + 8
         sb = self._lscroll.verticalScrollBar()
         vh = self._lscroll.viewport().height()
         lo, hi = bottom - vh, max(0, top)
         sb.setValue(hi if lo > hi else max(lo, min(sb.value(), hi)))
-        if self.editor.note.isVisible():           # in a pane too short for the row above, the
-            self._lscroll.ensureWidgetVisible(self.editor.note, 0, 4)   # header AND the words:
-                                                   # the words win (Apply sits right above them)
+        if note.isVisible():                       # in a pane too short for the row above, the
+            self._lscroll.ensureWidgetVisible(note, 0, 4)   # header AND the words: the words win
+                                                   # (Apply sits right above them)
 
     def _close_editor(self):
         self.editor.hide()                         # hidden takes no space; the next refill lifts it
@@ -1757,16 +1805,18 @@ class CutsceneDoc(QWidget):
         if k is None:
             self._ed_block = self._ed_step = None
             return
+        old = self._ed_block.get("steps") if isinstance(self._ed_block, dict) else None
         self._ed_block = forms.all_blocks((raw or {}).get("cutscene"))[k]
         if self.editor.insert_at is None:
             self._ed_step = self._ed_block["steps"][self.editor.step_i]
             return
         st = self._ed_block.get("steps")
-        n = len(st) if isinstance(st, list) else 0
-        if self.editor.insert_at > n:              # an undone line left fewer rows: the next one
-            self.editor.insert_at = n              # lands where the rows now end
-            self.editor._sync_with_prev()
-            self.editor.title.setText(f"New step — lands at row {n}")
+        at = _landing_row(old if isinstance(old, list) else [], st if isinstance(st, list) else [],
+                          self.editor.insert_at)
+        if at != self.editor.insert_at:            # rows came or went around the landing row (an
+            self.editor.insert_at = at             # undone line above it): it moves WITH its rows,
+            self.editor._sync_with_prev()          # so the next line still lands between the same two
+            self.editor.title.setText(f"New step — lands at row {at}")
 
     def _rebind_find(self, raw):
         """The scene index :meth:`_rebind_editor` binds to in the new buffer ``raw``, or None (it

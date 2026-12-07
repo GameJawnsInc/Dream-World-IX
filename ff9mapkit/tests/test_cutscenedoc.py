@@ -1510,6 +1510,8 @@ def test_an_undo_that_leaves_the_edited_step_alone_keeps_the_editor(win, tmp_pat
     data.setdefault("marker", []).append({"name": "well", "pos": [-100, -100]})
     win._on_behavior_edit("GLEN", "add a marker")      # a real checkpointed edit elsewhere
     win._undo()
+    assert "well" not in [m.get("name") for m in win._doc("GLEN").data.get("marker", [])], (
+        "the undo did not run (a refusal passes every assertion below)")
     win.tabs.setCurrentWidget(doc)                     # back on the tab: the feed sees the swap
     assert doc._raw is win._doc("GLEN").data, "the doc follows the restored buffer"
     assert doc.editor.scene == 1 and doc.editor.step_i == 0, "the editor was closed needlessly"

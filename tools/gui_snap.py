@@ -3531,7 +3531,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
 
 
 CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
-                   "protected")
+                   "protected", "settings-refused")
 
 
 def _load_cutscene_demo():
@@ -3551,8 +3551,9 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     rail + ladder + stage ('doc'), the step editor open on the attributed say with the pacing
     drawer expanded ('editor'), the scene-settings card ('settings'), the beat storyboard over
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
-    the narration scene's face ('narration'), and the read-only banner over a bundled example
-    ('protected')."""
+    the narration scene's face ('narration'), the read-only banner over a bundled example
+    ('protected'), and a refused rail click under a dirty settings card in a long scene, its words
+    scrolled into view ('settings-refused')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
@@ -3581,6 +3582,17 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "settings":
         doc.settings_btn.setChecked(True)
         _settle(4)
+    elif state == "settings-refused":                  # a gate typed in a LONG scene, the ladder scrolled
+        doc._steps().extend({"say": f"Filler line {i}."} for i in range(30))   # away (in memory: nothing
+        doc._render()                                  # saved), then another scene clicked -- the
+        doc.settings_btn.setChecked(True)              # refusal must bring its words into view
+        _settle(4)
+        doc._settings_getters["requires_scenario"].__self__.setText("444")
+        sb = doc._lscroll.verticalScrollBar()
+        sb.setValue(sb.maximum())
+        _settle(4)
+        doc.rail.setCurrentRow(1)
+        _settle(6)
     elif state == "storyboard":
         doc.stage_now(sync=True)                       # warm mesh: the walk shows ROUTED
         doc.board_btn.setChecked(True)

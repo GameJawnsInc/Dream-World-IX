@@ -67,6 +67,26 @@ def app():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_install(tmp_path, monkeypatch):
+    """A Workspace looks for the game while it builds (Build's deployed list, Co-op's status, the health
+    probe): every lookup lands on an EMPTY tmp game folder, never the developer's install. The folder is
+    made first (find_game_path trusts a path only when it exists) and the fall-through is closed."""
+    from ff9mapkit import config
+    game = tmp_path / "game"
+    game.mkdir()
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, probe, lambda: [])
+    return game
+
+
+def test_the_suite_never_reaches_the_real_install(_no_real_install):
+    from ff9mapkit import config
+    assert config.find_game_path(None) == _no_real_install.resolve()
+
+
+@pytest.fixture(autouse=True)
 def _deterministic_qt_teardown(qt_drain):
     """Widgets die parked, not under a forced GC pass (test_cutscenedoc's own teardown)."""
     yield
@@ -206,27 +226,34 @@ def test_an_add_editor_never_falls_back_when_scenes_moved(doc, tmp_path):
 
 
 # ================================================================== A2: the shell asks
-@pytest.fixture
-def campaign(app, tmp_path, monkeypatch):
-    """GLADE and TRAIL, each with the two-scene dispatch; GLADE's Cutscene door row selected and the
-    Cutscene tab shown (the route an author takes: the tree's Cutscene row, then its door)."""
+def _campaign_root(tmp_path, folder="demo", name="Demo"):
+    """A two-member campaign (GLADE the entry, TRAIL) under ``tmp_path/folder``; its campaign.toml."""
     from ff9mapkit import campaign as C
-    from ff9mapkit import prefs
-    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
-    anim.set_enabled(False)
-    root = tmp_path / "demo"
+    root = tmp_path / folder
     root.mkdir()
     mem = [C.Member(100, 30100, "GLADE", "borrow", 11, "", "GLADE/GLADE.field.toml", False),
            C.Member(101, 30101, "TRAIL", "borrow", 11, "", "TRAIL/TRAIL.field.toml", False)]
-    plan = C.CampaignPlan(name="Demo", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+    plan = C.CampaignPlan(name=name, mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
                           flags_per_field=64, entry_name="GLADE", entry_entrance=0,
                           members=mem, edges=[], seams=[])
     (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
     for nm, fid in (("GLADE", 30100), ("TRAIL", 30101)):
         (root / nm).mkdir()
         (root / nm / f"{nm}.field.toml").write_text(_toml(nm, fid), encoding="utf-8")
+    return root / "campaign.toml"
+
+
+@pytest.fixture
+def campaign(app, tmp_path, monkeypatch):
+    """GLADE and TRAIL, each with the two-scene dispatch; GLADE's Cutscene door row selected and the
+    Cutscene tab shown (the route an author takes: the tree's Cutscene row, then its door)."""
+    from ff9mapkit import prefs
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    anim.set_enabled(False)
+    path = _campaign_root(tmp_path)
     w = shell.Workspace(pick_palette("dark"))
-    assert w.open_campaign(root / "campaign.toml")
+    assert w.open_campaign(path)
+    w._b6_campaign = path
     w._member_items["GLADE"].setExpanded(True)          # the lazy object rows
     w.tree.setCurrentItem(w._object_item("GLADE", "cutscene"))
     w.tabs.setCurrentWidget(w.cutscene_doc)
@@ -375,6 +402,299 @@ def test_no_typing_no_question(campaign, monkeypatch):
     monkeypatch.delenv("QT_QPA_PLATFORM")
     w._confirm = lambda *a: pytest.fail("asked about a cutscene nobody typed into")
     assert w._maybe_prompt_unsaved(closing=True) is True
+
+
+# ================================================================== the adversarial review's findings
+# --- 1: a dirty settings card must not outlive its scenes (the 'noscene' wedge)
+def test_a_dirty_card_closes_when_its_scenes_are_gone(doc, tmp_path):
+    """The card's typing survived into the "no scene" guide with no way to reach it: has_unsaved() stayed
+    True, so every field switch, the guide's own "Add a scene" and Undo waited for good. A guide page
+    shows no scene, so the card closes (the scene its typing was for is gone)."""
+    raw, p = _fed(doc, tmp_path)
+    doc.rail.setCurrentRow(1)
+    doc.settings_btn.setChecked(True)
+    _gate_box(doc).setText("444")
+    bare = copy.deepcopy(raw)
+    bare.pop("cutscene")
+    doc.show_field("GLEN", bare, p)                    # a reload from disk: the file lost its scenes
+    assert doc._stack.currentWidget() is doc._guide_page
+    assert not doc.settings_btn.isChecked() and not doc.has_unsaved(), "the card's typing wedged the tab"
+    doc._add_scene()                                   # the guide's own door goes
+    assert len(doc._raw["cutscene"]) == 1
+
+
+def test_removing_the_last_scene_under_a_dirty_card_frees_the_shell(campaign, app):
+    """The review's route: a gate typed, then the Editor's Cutscene door "Remove" twice (consented), then
+    back on the Cutscene tab -- a field switch and "Add a scene" must both go through."""
+    w = campaign
+    doc = w.cutscene_doc
+    doc.rail.setCurrentRow(1)
+    _type_a_gate(w)
+    w.tabs.setCurrentWidget(w.editor_page)
+    w._confirm = lambda *a: True
+    w._delete_object("GLADE", "cutscene", single=True)
+    w._delete_object("GLADE", "cutscene", single=True)
+    assert "cutscene" not in w._doc("GLADE").data
+    w.tabs.setCurrentWidget(doc)
+    assert doc._guide_state == "noscene" and not doc.has_unsaved()
+    doc._add_scene()
+    assert len(w._doc("GLADE").data["cutscene"]) == 1, "the guide's Add a scene waited"
+    w.tree.setCurrentItem(w._member_items["TRAIL"])
+    _settle(app)
+    assert w._behavior_target() == "TRAIL" and doc.shown_field()[0] == "TRAIL"
+
+
+# --- 2: a feed of no field (a cleared selection) is a switch too
+@pytest.mark.parametrize("typing", ["line", "gate"])
+def test_a_cleared_selection_does_not_feed_the_tab_away_from_its_typing(campaign, app, typing):
+    """A Ctrl+click on the selected row clears the selection; _on_select returns early on it, and the next
+    feed (the tab shown again) had no field and called show_none -- the typing went without a word. The
+    guard is spent at the feed: the tab keeps its field and the highlight comes back."""
+    w = campaign
+    door = w.tree.currentItem()
+    doc = (_type_a_line if typing == "line" else _type_a_gate)(w)
+    w.tree.clearSelection()                            # what Ctrl+click on the selected row leaves
+    _settle(app)
+    assert w.tree.selectedItems() == []
+    w.tabs.setCurrentWidget(w.editor_page)
+    w.tabs.setCurrentWidget(doc)                       # re-fed on show
+    _settle(app)
+    assert doc.shown_field()[0] == "GLADE" and doc.has_unsaved(), "the cleared selection fed the typing away"
+    assert w.tree.selectedItems() == [door], "the highlight did not come back to the row it was shown from"
+    assert "waits" in w.statusBar().currentMessage()
+
+
+# --- 3: a caller that selects, then acts, must stop when the switch was refused
+def test_place_content_on_another_field_waits_and_arms_nothing(campaign, app):
+    """'Place content on this field' selected TRAIL (refused), then switched to the Editor, armed Place and
+    overwrote the refusal with "click TRAIL's art" over GLADE's room -- the next drop landed in GLADE."""
+    w = campaign
+    doc = _type_a_line(w)
+    assert w.editor_room.tools.current() != "place"
+    w.open_place_for_member("TRAIL")
+    _settle(app)
+    assert w._behavior_target() == "GLADE"
+    assert w.tabs.currentWidget() is doc, "Place opened on the field still shown"
+    assert w.editor_room.tools.current() != "place", "Place was armed on the wrong field"
+    assert "Switching fields waits" in w.statusBar().currentMessage(), w.statusBar().currentMessage()
+
+
+def test_a_palette_jump_to_another_field_opens_nothing(campaign, app):
+    w = campaign
+    doc = _type_a_line(w)
+    w._goto_tree(w._member_items["TRAIL"])             # Ctrl-K: select, then "open" (the Editor tab)
+    _settle(app)
+    assert w._behavior_target() == "GLADE"
+    assert w.tabs.currentWidget() is doc, "the jump opened the Editor on the field still shown"
+
+
+def test_adding_a_field_while_typing_says_why_it_is_not_open(campaign, app):
+    """The new member was made but not selected, and "Added NEWROOM" erased the reason at once."""
+    w = campaign
+    doc = _type_a_line(w)
+    m = w._add_field_to_campaign("NEWROOM")
+    assert m is not None and "NEWROOM" in w.member_paths
+    assert w._behavior_target() == "GLADE" and doc.has_unsaved()
+    msg = w.statusBar().currentMessage()
+    assert "Added NEWROOM" in msg and "not open yet" in msg and "Cutscene tab" in msg, msg
+
+
+# --- 4 / 5: the settings card's refusal is seen, and a clean card carries no stale refusal
+def _long_toml(n=40):
+    steps = ",\n".join(f'  {{ say = "Line {i}." }}' for i in range(n))
+    return ('[field]\nid = 30997\nname = "LONG"\narea = 11\n\n[camera]\nborrow = "c.bgx"\n\n'
+            f'[player]\nspawn = [0, 0]\n\n[[cutscene]]\nrequires_scenario = 100\nsteps = [\n{steps},\n]\n\n'
+            '[[cutscene]]\nrequires_scenario = 300\nsteps = [ { wait = 30 } ]\n')
+
+
+def test_the_settings_refusal_scrolls_its_words_into_view(doc, app, tmp_path):
+    """In a long scene the card sits far above the ladder's scroll: a refused rail click snapped back and
+    nothing visible said why. The refusal reveals its note, as the step editor's does."""
+    from PySide6.QtCore import QPoint
+    p = tmp_path / "LONG.field.toml"
+    p.write_text(_long_toml(), encoding="utf-8")
+    doc.resize(900, 560)
+    doc.show()
+    doc.show_field("LONG", tomllib.loads(p.read_text(encoding="utf-8")), p)
+    doc.settings_btn.setChecked(True)
+    _settle(app)
+    _gate_box(doc).setText("444")
+    vp = doc._lscroll.viewport()
+    sb = doc._lscroll.verticalScrollBar()
+    sb.setValue(sb.maximum())
+    _settle(app)
+
+    def note_top():
+        return doc.settings_note.mapTo(vp, QPoint(0, 0)).y()
+
+    doc.rail.setCurrentRow(1)
+    assert doc._scene == 0, "the rail click went through"
+    assert note_top() < 0, "the scenario did not scroll the card away (the probe proves nothing)"
+    _settle(app)
+    top = note_top()
+    assert 0 <= top and top + doc.settings_note.height() <= vp.height(), (top, vp.height())
+
+
+def test_a_no_op_apply_clears_the_refusal_note(doc, tmp_path):
+    """'0100' parses to the gate the card was built from, so Apply keeps the form: the refusal's words
+    stayed up, in error, over a clean card."""
+    _fed(doc, tmp_path)
+    doc.settings_btn.setChecked(True)
+    _gate_box(doc).setText("0100")
+    doc.rail.setCurrentRow(1)                          # refused: the note says so
+    assert doc._scene == 0 and "not applied" in doc.settings_note.text()
+    form = doc._settings_getters
+    doc._apply_settings()
+    assert doc._settings_getters is form, "the form was rebuilt -- this test's premise is gone"
+    assert doc.settings_note.text() == "" and doc.settings_note.property("state") == ""
+
+
+def test_an_apply_that_keeps_the_form_leaves_the_card_clean(doc, tmp_path):
+    """The Apply re-snapshot is load-bearing: without it a value that normalises to what the card was
+    built from ('0100' over 100) read as typing for good, and every rail click was refused."""
+    _fed(doc, tmp_path)
+    doc.settings_btn.setChecked(True)
+    _gate_box(doc).setText("0100")
+    form = doc._settings_getters
+    doc._apply_settings()
+    assert doc._settings_getters is form, "the form was rebuilt -- this test's premise is gone"
+    assert doc._raw["cutscene"][0]["requires_scenario"] == 100
+    assert not doc.has_unsaved(), "an applied card still reads as typing"
+    doc.rail.setCurrentRow(1)
+    assert doc._scene == 1, "the rail is held by a clean card"
+
+
+# --- 6: an add editor keeps its place when a line ABOVE its landing row is undone
+def test_an_undone_line_above_the_landing_row_moves_the_row_with_it(doc, tmp_path):
+    """Select row 0, + Step (lands at 1), Apply 'Night comes.' (lands at 2 now), type the next, then undo:
+    the landing row stayed 2 and the line went in after the wait, not between the two lines it sat between."""
+    raw, p = _fed(doc, tmp_path)
+    doc.rail.setCurrentRow(1)
+    doc._on_step_select(0)
+    doc._add_step()
+    assert doc.editor.insert_at == 1
+    before = copy.deepcopy(doc._raw)
+    doc.editor.value_text.setPlainText("Night comes.")
+    doc._apply_step()
+    assert doc.editor.insert_at == 2
+    doc.editor.value_text.setPlainText("The wind rises.")
+    doc.show_field("GLEN", before, p)                  # the undo: the line above the landing row gone
+    assert doc.editor.insert_at == 1, "the landing row did not follow its rows"
+    assert "lands at row 1" in doc.editor.title.text()
+    doc._apply_step()
+    assert [s.get("say") for s in doc._raw["cutscene"][1]["steps"]] == [
+        "Dusk falls over the glen.", "The wind rises.", None]
+
+
+@pytest.mark.parametrize("old, new, at, want", [
+    (["a", "x", "w"], ["a", "w"], 2, 1),               # a line above the landing row undone
+    (["a", "w"], ["a", "x", "w"], 2, 3),               # ...and redone
+    (["a", "x", "w"], ["a", "w"], 1, 1),               # undone AT the landing row: it stays
+    (["d", "w", "n"], ["d", "w"], 3, 2),               # the last line undone: where the rows end
+    (["a", "b", "c"], ["a", "b", "c"], 2, 2),          # nothing moved
+    (["a", "b", "c", "d"], ["a", "z", "d"], 2, 2),     # inside a rewritten stretch: clamped to it
+    (["a", "b"], [], 2, 0),
+])
+def test_the_landing_row_rule(old, new, at, want):
+    from ff9mapkit.workspace.cutscenedoc import _landing_row
+    assert _landing_row(old, new, at) == want
+
+
+# --- 8 / 12: a project switch drops the typing it asked about -- a REOPEN included
+@pytest.mark.parametrize("which", ["the same campaign", "another campaign"])
+def test_a_project_switch_drops_the_typing_it_asked_about(campaign, app, tmp_path, monkeypatch, which):
+    """Reopening the campaign the tab still showed brought the typing back (a path test could not tell
+    the reopen from the project still open): the new entry's selection was refused, and an Apply went into
+    a buffer no Save writes. The switch now clears the tab once the question is answered."""
+    w = campaign
+    w.tree.setCurrentItem(w._member_items["TRAIL"])
+    _settle(app)
+    doc = _type_a_line(w)                              # on TRAIL, not the entry
+    target = w._b6_campaign if which == "the same campaign" else _campaign_root(tmp_path, "other", "Other")
+    monkeypatch.delenv("QT_QPA_PLATFORM")              # past the headless early-out: the question is asked
+    asked = []
+    w._confirm = lambda title, text: (asked.append(title), True)[1]
+    assert w.open_campaign(target)
+    assert asked == ["Discard the unapplied cutscene changes?"], asked
+    assert w._behavior_target() == "GLADE", "the opened campaign's entry was refused"
+    assert not doc.has_unsaved(), "the typing the author agreed to lose came back"
+    w.tabs.setCurrentWidget(doc)
+    assert doc.shown_field()[0] == "GLADE" and doc._raw is w._doc("GLADE").data
+
+
+def test_a_row_of_the_same_field_still_opens_while_typing(campaign, app):
+    """The guard holds only ANOTHER field: a row of the field shown is no switch."""
+    w = campaign
+    doc = _type_a_line(w)
+    w.statusBar().clearMessage()
+    npc = w._object_item("GLADE", "npc:0")
+    assert npc is not None
+    w.tree.setCurrentItem(npc)
+    _settle(app)
+    assert w.tree.currentItem() is npc, "a row of the same field was refused"
+    assert "waits" not in w.statusBar().currentMessage()
+    assert doc.shown_field()[0] == "GLADE" and doc.has_unsaved()
+
+
+# --- 9 / 11 / 13: undo with typing held -- refused when it drops it, run when it does not
+def test_an_undo_that_would_rebuild_a_dirty_settings_card_waits(campaign, app):
+    """The settings half of drops_unsaved: Apply a gate, type another, Ctrl+Z -- the undo restores the
+    gate the card shows, so it would rebuild the card and drop the typing."""
+    w = campaign
+    doc = _type_a_gate(w)                              # scene 0, gate 444 typed over 100
+    _gate_box(doc).setText("120")
+    doc._apply_settings()                              # one undo step (the Cutscene tab's)
+    _gate_box(doc).setText("444")
+    assert doc.has_unsaved()
+    n = len(w._undo_stack)
+    w._undo()
+    assert len(w._undo_stack) == n, "the undo ran"
+    assert w._doc("GLADE").data["cutscene"][0]["requires_scenario"] == 120
+    assert _gate_box(doc).text() == "444" and doc.has_unsaved()
+    assert "Undo waits" in w.statusBar().currentMessage()
+
+
+def _edit_elsewhere(w):
+    """A real checkpointed edit OFF the Cutscene tab (a Behavior-tab marker): an undo the typing survives."""
+    w._doc("GLADE").data.setdefault("marker", []).append({"name": "well", "pos": [-100, -100]})
+    w._on_behavior_edit("GLADE", "add a marker")
+
+
+@pytest.mark.parametrize("typing", ["line", "gate"])
+def test_a_harmless_undo_runs_and_the_typing_survives_it(campaign, app, typing):
+    """The undo must RUN (the marker is gone), not merely leave the typing alone: a guard that refused
+    every same-field undo passed the old evidence."""
+    w = campaign
+    doc = (_type_a_line if typing == "line" else _type_a_gate)(w)
+    _edit_elsewhere(w)
+    w.tabs.setCurrentWidget(doc)
+    w._undo()
+    assert "marker" not in w._doc("GLADE").data, "a harmless undo waited"
+    w.tabs.setCurrentWidget(doc)
+    assert doc._raw is w._doc("GLADE").data and doc.has_unsaved()
+    if typing == "line":
+        assert doc.editor.value_text.toPlainText() == "First line, half-typed"
+    else:
+        assert _gate_box(doc).text() == "444"
+
+
+def test_an_editor_tree_undo_of_another_scene_leaves_a_dirty_card_alone(campaign, app):
+    """Only a Cutscene-tab edit's undo moves the tab's scene (follow_history). An Editor-tree edit of
+    scene 0, undone while the card on scene 1 holds typing, leaves scene 1 and its card as they are -- it
+    was refused because the doc judged it as if it would land on scene 0."""
+    w = campaign
+    doc = w.cutscene_doc
+    doc.rail.setCurrentRow(1)
+    _type_a_gate(w)
+    w._checkpoint("GLADE", "seed", "cutscene")         # a baseline (no step if there already is one)
+    w._doc("GLADE").data["cutscene"][0]["requires_scenario"] = 150
+    w._checkpoint("GLADE", "edit cutscene", "cutscene")   # the Editor TREE's token, not the tab's
+    n = len(w._undo_stack)
+    w._undo()
+    assert len(w._undo_stack) == n - 1, "a harmless undo waited"
+    assert w._doc("GLADE").data["cutscene"][0]["requires_scenario"] == 100
+    w.tabs.setCurrentWidget(doc)
+    assert doc._scene == 1 and _gate_box(doc).text() == "444" and doc.has_unsaved()
 
 
 # ================================================================== A3: the read-only banner
