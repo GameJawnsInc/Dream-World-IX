@@ -143,3 +143,6 @@ studies/story-trace/o8_predictions*.json -text
 
 # The guest-traversal JSON twin is pinned byte for byte (its test reads BYTES): keep it text, check it out LF.
 ff9mapkit/ff9mapkit/data/guest_traversal.json text eol=lf
+
+# Git hooks run under sh, which reads a CR as part of the command: always check them out LF.
+tools/git-hooks/* text eol=lf
