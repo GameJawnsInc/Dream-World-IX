@@ -369,7 +369,11 @@ flat at game size against 1.6 to 4.6% in those rooms (the Vivi house's outside s
 left is the shaded tree trunks at the top and the open water. It was 8.5% before the duckweed.
 
 **In the game:** deployed in place to 31601 (`deploy_field.py --id 31601 --name HM_LANE`); the revert is
-`tools/scroll_out/revert_deploy_31601.py`. See *In the game* for the harness frames.
+`tools/scroll_out/revert_deploy_31601.py`. `artpass/probe_lane.py` walked it through the harness, 4 of 4
+checks, no engine errors: the spawn, out along the jetty to the Fisher (the mooring posts draw over him),
+the Elder's yard, and up the side path behind the garden's north fence (the fence draws over Zidane's
+legs). The game shows about half the canvas at a time, scaled up, and the picture holds at that size.
+The owner has not looked at it yet.
 
 **Left for this room:** the shaded trunks at the top are still flat; the garden's herbs are hard to see
 behind its fence; the lit-village look (lanterns lit, after `stone_returned`) is not made, as for every
