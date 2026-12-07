@@ -87,7 +87,7 @@ class CoopDoc(QWidget):
 
     _bridge_line = Signal(str)
 
-    def __init__(self, pal, kit_root, *, run, output=None, on_setup=None, on_build=None):
+    def __init__(self, pal, kit_root, *, run, output=None, on_setup=None, on_build=None, closing=None):
         super().__init__()
         self.pal = pal
         self.kit = Path(kit_root)
@@ -95,6 +95,7 @@ class CoopDoc(QWidget):
         self._output = output
         self._on_setup = on_setup      # opens the shell's Setup & Health dialog (None = no shell around us)
         self._on_build = on_build      # shell nav: switch to Build & Deploy (a quiet header cross-link)
+        self._closing = closing        # True while the shell closes once its running job ends: start no bridge then
         self._server = None            # the in-process bridge's listening socket (None = not running)
         self._thread = None
         self._sessions = None          # its live bridged connections (netsync_bridge.Sessions): shutdown() ends them
@@ -508,9 +509,14 @@ class CoopDoc(QWidget):
         return {"ghost_as": "off", "follow_host": True}
 
     def bridge_live(self) -> bool:
-        """The in-process bridge is up: a friend's session may be relayed through this app (the shell asks before
-        closing over it)."""
+        """The in-process bridge is up (its accept loop runs), whether or not a game has connected yet."""
         return self._thread is not None and self._thread.is_alive()
+
+    def live_sessions(self) -> int:
+        """How many games are connected through the bridge right now (0 when it is down). The shell asks before
+        closing only over one: a bridge with no game connected relays nobody, so closing it drops no friend."""
+        sessions = self._sessions
+        return len(sessions) if sessions is not None and self.bridge_live() else 0
 
     def _refresh_bridge_row(self):
         running = self.bridge_live()
@@ -571,6 +577,13 @@ class CoopDoc(QWidget):
                     QApplication.clipboard().setText(new_code)   # same auto-copy the CLI does
                     self._append_log(f"session code {new_code} copied to the clipboard -- send it to your friend")
             if not lan:
+                if self._closing is not None and self._closing():
+                    # the user closed the app during this setup and chose "Close when it finishes": a bridge started
+                    # now is one that close tears straight back down -- or, once the game has dialled it, a session
+                    # the close has to ask about though nobody meant to start one
+                    self._append_log("the bridge was not started: the app is closing. "
+                                     f"If you keep it open, press {START_LABEL[hosting]} again.")
+                    return
                 self.start_bridge()
 
         started = self._run(argv, cwd=self.kit, subject="Co-op setup",
@@ -616,8 +629,10 @@ class CoopDoc(QWidget):
         self._refresh_bridge_row()
 
     def stop_bridge(self):
-        self.shutdown()
-        self._append_log("bridge stopped")
+        ended = self.shutdown()
+        # name the friend's cut: a session that was live is gone, not paused
+        self._append_log("bridge stopped" + (f" -- {ended} live co-op session{'' if ended == 1 else 's'} ended"
+                                             if ended else ""))
         self._refresh_bridge_row()
 
     def apply_playstyle(self):
@@ -665,11 +680,10 @@ class CoopDoc(QWidget):
         """Stop the in-process bridge for good, in this order: end every bridged session (closing the listener
         alone left a paired one relaying while the tab said "not connected"), then close the listener, then the
         run's log, which the sessions' closing lines reach first. The shell's closeEvent calls it: an embedded
-        tab's own closeEvent never runs."""
+        tab's own closeEvent never runs. Returns how many sessions it ended (Disconnect's log line says so)."""
         from .. import netsync_bridge as nb
         sessions, self._sessions = self._sessions, None
-        if sessions is not None:
-            sessions.end_all()
+        ended = sessions.end_all() if sessions is not None else 0
         if self._server is not None:
             try:
                 self._server.close()
@@ -678,6 +692,7 @@ class CoopDoc(QWidget):
             nb.close_session_log()                 # the run's file ends with the bridge (start_bridge opened it)
         self._server = None
         self._thread = None
+        return ended
 
     def _stop_server(self):
         self.shutdown()

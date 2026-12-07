@@ -561,6 +561,8 @@ class _Upstream:
                 new = open_upstream(self.relay, self.path, self.insecure,
                                     connect_timeout=min(10.0, budget))
             except Exception as err:            # noqa: BLE001 -- any dial/handshake failure retries
+                if self.stop.is_set():
+                    break                       # the session ended mid-dial (a Disconnect): no "retrying" line after it
                 failed += 1
                 now = time.monotonic()
                 if now >= deadline:
@@ -574,11 +576,24 @@ class _Upstream:
                 self.stop.wait(delay)
                 continue
             with self._lock:
-                self.sock = new
-                self.gen += 1
-                self.state = "up"
-                self.up_since = time.monotonic()
-                newgen = self.gen
+                # The session ended while this dial was in flight (a Disconnect): never bring the leg up, nor log that
+                # it came back. Checked under the lock _end's snapshot takes, so the new socket is either refused here
+                # or seen (and shut) by _end -- never neither.
+                ended = self.stop.is_set()
+                if ended:
+                    self.state = "dead"
+                else:
+                    self.sock = new
+                    self.gen += 1
+                    self.state = "up"
+                    self.up_since = time.monotonic()
+                    newgen = self.gen
+            if ended:
+                try:
+                    new.close()
+                except OSError:
+                    pass
+                return None, gen
             log("upstream restored after %d ms (redial %d)"
                 % (int((time.monotonic() - started) * 1000), failed + 1))
             return new, newgen
@@ -708,6 +723,9 @@ def _refuse(client):
         pass
 
 
+_SHUT_DOWN = "the bridge was shut down"         # a session's closing reason when its host ends it (Sessions)
+
+
 class Sessions:
     """The live connections of ONE bridge run (``run_server(..., sessions=)``), so a host can END them.
 
@@ -736,28 +754,30 @@ class Sessions:
                 self._live[client] = sess
             late = self.closed
         if late:
-            sess._end("the bridge was shut down")
+            sess._end(_SHUT_DOWN)
 
     def discard(self, client):
         with self._lock:
             self._live.pop(client, None)
 
     def __len__(self):
+        """How many games are connected right now, a handshake in progress included (CoopDoc.live_sessions: the
+        Workspace asks before closing over one)."""
         with self._lock:
             return len(self._live)
 
-    def end_all(self, why="the bridge was shut down"):
+    def end_all(self):
         """Refuse new connections and end every live one: its session (the same _end every teardown runs -- the stop
         flag, both hops shut, the session's closing line logged now), or the bare game socket mid-handshake. Nothing
         is relayed after this returns. It does not wait for the pump threads: on Windows a shutdown does not wake
         their recv, so each one leaves at its next poll (<= 5 s) and its 'closed' line comes after. Returns how many
-        were live."""
+        were live (the Workspace's Disconnect line reports it)."""
         with self._lock:
             self.closed = True
             live = list(self._live.items())
         for client, sess in live:
             if sess is not None:
-                sess._end(why)
+                sess._end(_SHUT_DOWN)
             else:
                 try:
                     client.shutdown(socket.SHUT_RDWR)
