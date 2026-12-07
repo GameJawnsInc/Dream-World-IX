@@ -242,7 +242,13 @@ class TuningDialog(QDialog):
         lst = self.tuning.get(ctx["block"]) or []
         if not (0 <= ctx["idx"] < len(lst)):
             return True                                    # a stale ctx (its row was removed): nothing to keep
-        lst[ctx["idx"]] = entity
+        # IN PLACE, the form's keys only (BattleDoc._fold's rule): pop what the spec owns, then lay the
+        # built values over it. Replacing the whole row dropped every hand-written key the form does not
+        # show (a `note`, a key a later kit reads) the moment the author edited ANY field on that row.
+        row = lst[ctx["idx"]]
+        for f in ctx["spec"]:
+            row.pop(f.key, None)
+        row.update(entity)
         r = self._row_of(ctx)                              # the label names the row by its selector, which
         if r is not None and self.rows.item(r) is not None:   # the fold may just have changed (audit C5)
             self.rows.item(r).setText(self._label(ctx["block"], ctx["idx"]))

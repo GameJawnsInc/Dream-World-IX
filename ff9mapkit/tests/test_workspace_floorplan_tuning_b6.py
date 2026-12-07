@@ -18,7 +18,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 
-from PySide6.QtCore import QProcess                                   # noqa: E402
+from PySide6.QtCore import QProcess, Qt                               # noqa: E402
+from PySide6.QtTest import QTest                                      # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit        # noqa: E402
 
 from ff9mapkit import floorplan as FP                                 # noqa: E402
@@ -342,3 +343,139 @@ def test_c5_an_untouched_row_the_form_cannot_read_rides_through(app):
     assert dlg._ctx["idx"] == 1
     dlg._accept()
     assert dlg.result_tuning == {"leveling": [{"exp": 5, "note": "kept"}, {"level": 2}]}
+
+
+# ====================================================================== review round (the confirmed findings)
+def _compose_a(app, tmp_path, *, pin=None):
+    """Dungeon A composed with defaults into ``<tmp>/dungeon``; ``pin`` = the ids the verb writes back."""
+    a, run_a = _doc(app)
+    _draw(a.canvas, _A)
+    _draw(a.canvas, _B)
+    a.judge_now(sync=True)
+    a._ask_out = lambda: str(tmp_path)
+    a.on_compose()
+    side_a = tmp_path / "dungeon" / FP.SIDECAR
+    assert run_a.calls and side_a.is_file()
+    if pin is not None:
+        plan_a = FP.load_plan(side_a)
+        for r, i in zip(plan_a["rooms"], pin):
+            r["id"] = i
+            r["art"] = {"art/back.png": "a" * 64}
+        FP.save_plan(plan_a, side_a)
+    return side_a
+
+
+def test_c2_a_fresh_compose_refuses_a_sibling_dungeons_ids(app, tmp_path):
+    """A new folder is not a new id range: B with the same First id would mint exactly A's ids (and
+    the verb pins them on its first run). Refused before a byte is written, naming the folder, the
+    shared ids and a First id that clears them -- which then composes."""
+    _compose_a(app, tmp_path, pin=[30500, 30501])
+    b, run_b = _doc(app)
+    _draw(b.canvas, _A)
+    b.judge_now(sync=True)
+    b._ask_out = lambda: str(tmp_path)
+    b.on_compose()
+    assert not run_b.calls, "B composed onto A's field ids"
+    assert not (tmp_path / "dungeon-2").exists(), "the refusal wrote a sidecar anyway"
+    s = _status(b)
+    assert "did not start" in s and "the dungeon in dungeon already holds" in s, s
+    assert "field ids 30500-30501" not in s and "field id 30500," in s, s   # only the SHARED id
+    assert "Type 30502 in First id" in s, s
+    b.id_box.setText("30502")
+    b.judge_now(sync=True)
+    b.on_compose()
+    assert run_b.calls and run_b.calls[0][0][-1] == str(tmp_path / "dungeon-2" / FP.SIDECAR)
+
+
+def test_c2_a_never_composed_sibling_claims_its_id_base_run(app, tmp_path):
+    """A sibling whose compose never finished pins nothing yet -- it still claims the run its
+    id_base will mint the day it composes."""
+    _compose_a(app, tmp_path)                           # the recorder never runs the verb: no pins
+    b, run_b = _doc(app)
+    _draw(b.canvas, _A)
+    b.judge_now(sync=True)
+    b._ask_out = lambda: str(tmp_path)
+    b.on_compose()
+    assert not run_b.calls and "30500" in _status(b), _status(b)
+
+
+def test_c2_the_carry_gate_holds_even_where_a_fresh_session_lands_on_a_taken_folder(app, tmp_path,
+                                                                                  monkeypatch):
+    """The backstop under ``_free_out``: if a fresh session ever does write into a folder it did not
+    open, it still carries none of that sidecar's pinned ids or art records."""
+    side_a = _compose_a(app, tmp_path, pin=[30600, 30601])
+    monkeypatch.setattr(FloorplanDoc, "_free_out",
+                        staticmethod(lambda parent, stem: (parent / stem, None)))
+    b, run_b = _doc(app)
+    _draw(b.canvas, _A)
+    b.judge_now(sync=True)
+    b._ask_out = lambda: str(tmp_path)
+    b.on_compose()
+    assert run_b.calls and run_b.calls[0][0][-1] == str(side_a)
+    got = FP.load_plan(side_a)["rooms"]
+    assert all("id" not in r and "art" not in r for r in got), \
+        f"a sidecar this session does not own lent it records: {got}"
+
+
+def test_c3_an_open_that_fails_changes_nothing(app, tmp_path):
+    """A file whose id_base is not a number used to half-load: the new rooms swapped in, the undo
+    stack wiped, and the tab kept the OLD folder -- so the next Compose wrote the new drawing over
+    the old dungeon's sidecar. Now Open refuses and the tab is exactly as it was."""
+    a = tmp_path / "a" / FP.SIDECAR
+    FP.save_plan({"version": 1, "name": "A", "id_base": 30520,
+                  "rooms": [{"name": "ROOMA", "poly": _A}], "doors": []}, a)
+    b = tmp_path / "b" / FP.SIDECAR
+    FP.save_plan({"version": 1, "name": "B", "id_base": "abc",
+                  "rooms": [{"name": "ROOMB", "poly": _B}], "doors": []}, b)
+    doc, run = _doc(app, id_base="")
+    doc.load_plan(a)
+    _draw(doc.canvas, _B)                              # an edit: the undo stack holds one step
+    assert len(doc._history) == 1
+    doc._ask_discard = lambda: True
+    doc._ask_open = lambda: str(b)
+    doc.on_open()
+    assert [r["name"] for r in doc._session["rooms"]] == ["ROOMA", "ROOM1"], doc._session["rooms"]
+    assert len(doc._history) == 1, "a failed Open wiped the undo stack"
+    assert (doc.name_box.text(), doc.id_box.text()) == ("A", "30520")
+    assert doc._project == {"out": str(a.parent)}
+    assert "Could not open" in _status(doc) and "id_base" in _status(doc), _status(doc)
+    doc.judge_now(sync=True)
+    doc.on_compose()
+    assert run.calls and FP.load_plan(a)["name"] == "A", "Compose wrote B over A's sidecar"
+    assert [r["name"] for r in FP.load_plan(a)["rooms"]] == ["ROOMA", "ROOM1"]
+
+
+def test_c5_typing_into_a_fresh_rows_form_folds_on_ok(app):
+    """The smoke's own path, through the real boxes: Add a row, type into it, OK. The fold runs only
+    for an EDITED form, so the edit has to reach it through the widgets' change signals."""
+    dlg = _tuning(app, {})
+    dlg._pick_table = lambda: "character"
+    dlg._add()
+    form = dlg.host_lay.itemAt(0).widget()
+    boxes = {e.accessibleName(): e for e in form.findChildren(QLineEdit)}
+    boxes["Character"].setText("Vivi")
+    boxes["Magic"].setText("55")
+    dlg._accept()
+    assert dlg.result_tuning == {"character": [{"character": "Vivi", "magic": 55}]}, dlg.result_tuning
+
+
+def test_c5_an_edit_keeps_the_rows_hand_written_keys(app):
+    """Folding an edited row lays the form's keys over it; a key the form does not show survives."""
+    dlg = _tuning(app, {"leveling": [{"level": 1, "note": "keep me"}]})
+    _edit(dlg, "1").setText("2")
+    dlg._accept()
+    assert dlg.result_tuning == {"leveling": [{"level": 2, "note": "keep me"}]}, dlg.result_tuning
+
+
+def test_c5_an_arrow_key_off_a_bad_value_keeps_the_selection_on_the_held_row(app):
+    """A key (or mouse) press selects the new row AFTER currentRowChanged's slot returns, so the hold
+    has to be re-applied once the press finishes. A programmatic setCurrentRow never shows that: this
+    drives the view's own key path."""
+    dlg = _tuning(app, {"leveling": [{"level": 1}, {"level": 2}]})
+    _edit(dlg, "1").setText("abc")
+    QTest.keyClick(dlg.rows, Qt.Key.Key_Down)
+    app.processEvents()
+    assert dlg.rows.currentRow() == 0 and dlg._ctx["idx"] == 0
+    assert [dlg.rows.row(i) for i in dlg.rows.selectedItems()] == [0], \
+        "row 1 is highlighted while row 0's form (with its bad value) is still mounted"
+    assert "Level" in dlg.err.text()

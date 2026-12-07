@@ -2440,8 +2440,17 @@ class FloorplanDoc(QWidget):
         """Read a ``floorplan.json`` back into an EDITABLE session (the round trip).
 
         Its folder becomes the project, so the next Compose goes straight in place — the same
-        'set it up once' contract the Trace lane's ``.trace.json`` has."""
+        'set it up once' contract the Trace lane's ``.trace.json`` has.
+
+        ★ ALL OR NOTHING. Every value is read and checked into locals FIRST; the tab's state (the
+        session, the undo stack, the boxes, the project folder) is assigned only once nothing left
+        can raise. It used to assign as it went, so a file whose ``id_base`` was not a number
+        swapped in the new rooms and wiped the undo stack, then raised before ``_project`` moved:
+        the tab said "Could not open" while showing the new drawing, still owning the OLD folder --
+        and the next Compose wrote the new drawing over the old dungeon's sidecar."""
         data = FP.load_plan(path)
+        if not isinstance(data, dict):
+            raise ValueError("it is not a floorplan (the file holds no {…} object)")
         rooms, doors = [], []
         for r in data.get("rooms") or []:
             poly = [(int(round(float(p[0]))), int(round(float(p[1]))))
@@ -2458,20 +2467,34 @@ class FloorplanDoc(QWidget):
                                      {"a": str(d["a"]), "b": str(d["b"]), "seg": seg,
                                       "depth": float(d.get("depth") or FP.DEPTH_DEFAULT),
                                       "two_way": bool(d.get("two_way", True))}))
-        self._session = {"rooms": rooms, "doors": doors,
-                         "entry": (str(data["entry"]) if data.get("entry") in known else
-                                   (rooms[0]["name"] if rooms else None))}
+        entry = data.get("entry")
+        entry = (entry if isinstance(entry, str) and entry in known else
+                 (rooms[0]["name"] if rooms else None))
+        # ALWAYS set, empty when the file has none (audit C3): a box left holding the PREVIOUS plan's
+        # id would compose this dungeon onto that one's ids. Empty is the box's own "auto" -- the
+        # worktree pin, or a loud refusal -- never a number inherited from another file. Read HERE,
+        # with the rest, so a value that is not a number refuses the Open before anything changed.
+        raw_id = data.get("id_base")
+        if raw_id in (None, "", 0):
+            id_text = ""
+        else:
+            try:
+                id_text = str(int(raw_id))
+            except (TypeError, ValueError):
+                raise ValueError(f"its id_base {raw_id!r} is not a whole number — fix it in the "
+                                 f"file, or delete the line and type the first id in the box") from None
+        name = str(data.get("name") or "DUNGEON")
+        mod = str(data.get("mod_folder") or "FF9CustomMap")
+        # ---- nothing below this line raises: the tab's state changes as one step -------------------
+        self._session = {"rooms": rooms, "doors": doors, "entry": entry}
         self._cache.reset()      # Open replaces the drawing outright, so the old one's memoized
         #                          poses can never be asked for again -- and this is the one edit
         #                          that also wipes the undo stack, so nothing can bring them back.
         self._history = []
         self._sel_door = None
-        self.name_box.setText(str(data.get("name") or "DUNGEON"))
-        self.mod_box.setText(str(data.get("mod_folder") or "FF9CustomMap"))
-        # ALWAYS set, empty when the file has none (audit C3): a box left holding the PREVIOUS plan's
-        # id would compose this dungeon onto that one's ids. Empty is the box's own "auto" -- the
-        # worktree pin, or a loud refusal -- never a number inherited from another file.
-        self.id_box.setText(str(int(data["id_base"])) if data.get("id_base") else "")
+        self.name_box.setText(name)
+        self.mod_box.setText(mod)
+        self.id_box.setText(id_text)
         self._project = {"out": str(Path(path).parent)}
         self._stamped = True                       # the sidecar IS the project's state
         self.canvas.clear_pending()                # Open replaces the drawing, half-drawn outline too
@@ -2563,6 +2586,15 @@ class FloorplanDoc(QWidget):
             if not parent:
                 return
             out, moved_from = self._free_out(Path(parent), self.plan()["name"].lower())
+        if composed is not None and not all(r.get("id") for r in self.plan()["rooms"]):
+            # THIS COMPOSE MINTS IDS, so it must not mint a sibling dungeon's (the C2 review). A new
+            # folder is not a new id range: 'Compose A, restart, Compose B' with the same First id
+            # gave B exactly A's ids -- and the verb pins them on the first run, so a warning after
+            # the fact could only say what can no longer be changed. Refused before a byte is written.
+            clash = self._sibling_clash(out, [r.field_id for r in composed.rooms])
+            if clash:
+                self._refresh(clash, "error", judge=False)
+                return
         try:
             # ★ CARRY THE RECORDS THE LAST COMPOSE WROTE BACK. This stamp lands on the sidecar a
             # moment before the verb reads it, and `plan()` is rebuilt from the in-memory session --
@@ -2615,6 +2647,70 @@ class FloorplanDoc(QWidget):
 
     _DID_NOT_START = ("Compose did not start: another job is still running. Nothing was composed — "
                       "press Compose again when it finishes.")
+
+    @staticmethod
+    def _sibling_ids(out):
+        """``{folder name: {field ids}}`` for every OTHER dungeon composed beside ``out``.
+
+        A dungeon's ids are the ones its last compose PINNED into its sidecar; one that never
+        finished a compose claims the run its ``id_base`` would allocate, because that is what it
+        mints the day it is composed. Unreadable folders and sidecars claim nothing -- this is a
+        guard against an honest mistake, not a second registry."""
+        found = {}
+        try:
+            kids = sorted(p for p in Path(out).parent.iterdir() if p.is_dir() and p != Path(out))
+        except OSError:
+            return found
+        for d in kids:
+            try:
+                if not (d / FP.SIDECAR).is_file():
+                    continue
+                data = FP.load_plan(d / FP.SIDECAR)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            rooms = [r for r in (data.get("rooms") or []) if isinstance(r, dict)]
+            ids = {r["id"] for r in rooms if type(r.get("id")) is int}
+            if not ids and rooms and data.get("id_base"):
+                try:
+                    ids = set(FP.preflight_ids(len(rooms), id_base=int(data["id_base"])))
+                except (TypeError, ValueError, FP.ComposeError):
+                    ids = set()
+            if ids:
+                found[d.name] = ids
+        return found
+
+    def _sibling_clash(self, out, mine):
+        """The refusal when ``mine`` (the ids this compose would mint) overlaps a dungeon composed
+        beside ``out`` -- naming the folder, the shared ids, and a First id that clears them -- or ""."""
+        sibs = self._sibling_ids(out)
+        mine = set(mine)
+        clash = {name: ids & mine for name, ids in sibs.items() if ids & mine}
+        if not clash:
+            return ""
+        shared = sorted(set().union(*clash.values()))
+        try:
+            nxt = FP.preflight_ids(len(mine), id_base=min(mine),
+                                   taken=set().union(*sibs.values()))[0]
+        except FP.ComposeError:
+            nxt = None
+        one = len(shared) == 1
+        who = (f"the dungeon in {next(iter(clash))}" if len(clash) == 1 else
+               f"the dungeons in {' and '.join(sorted(clash))}")
+        return (f"Compose did not start: {who} already {'holds' if len(clash) == 1 else 'hold'} "
+                f"field {'id' if one else 'ids'} {self._ids_text(shared)}, and this plan would take "
+                f"the same {'one' if one else 'ones'}. Field ids are global to the game, so deploying "
+                f"both would collide (the null-.eb black screen). "
+                + (f"Type {nxt} in First id to keep both." if nxt is not None else
+                   "Type a First id past them to keep both."))
+
+    @staticmethod
+    def _ids_text(ids):
+        ids = sorted(ids)
+        if len(ids) > 1 and ids[-1] - ids[0] == len(ids) - 1:
+            return f"{ids[0]}-{ids[-1]}"
+        return ", ".join(str(i) for i in ids[:6]) + (", …" if len(ids) > 6 else "")
 
     @staticmethod
     def _free_out(parent, stem):
