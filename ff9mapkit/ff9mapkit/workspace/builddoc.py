@@ -652,7 +652,7 @@ class BuildDoc(QWidget):
         elif self.rb_game.isChecked():
             where = self.game_mod or "(game install not found)"
             # Reversible now: Install-to-game snapshots the whole folder first (backup law, §2) and writes
-            # revert_install.py. Still an overwrite in the shipping folder, so the value line names that.
+            # revert_install_<tag>.py. Still an overwrite in the shipping folder, so the value line names that.
             msg = f"→ field {own} in {where} · overwrites (backed up — Revert undoes it)"
             self.rev.setEnabled(True)
             self.rev.setToolTip(f"A direct game install overwrites field {own} in place. The whole mod "
@@ -808,15 +808,6 @@ class BuildDoc(QWidget):
             return jobs.install_backups_dir(self.repo), jobs.scroll_out_dir(self.repo)
         from .. import provision
         return provision.deploy_backups_dir(), provision.deploy_reverts_dir()
-
-    def _snapshot_before_install(self) -> bool:
-        """Back up the whole game mod folder before an Install-to-game write and wire its revert. Returns
-        True when a revert script was written (Install-to-game becomes reversible), False when it could not
-        be (so the caller states the honest truth instead of overclaiming)."""
-        if not self.game_mod:                              # rb_game is disabled without an install; belt-and-braces
-            return False
-        backups_dir, reverts_dir = self._revert_dirs()
-        return jobs.snapshot_mod_folder(self.game_mod, backups_dir, reverts_dir) is not None
 
     # ------------------------------------------------------------------ Package for sharing
     def _pack_guess(self):
@@ -1012,25 +1003,29 @@ class BuildDoc(QWidget):
                          ok_headline=f"Deployed field {own} ({self.mod_folder})",
                          ok_next=f"In-game: ~ → Warp to field {own}. Undo this deploy any time.", field_id=own)
         elif self.rb_game.isChecked():
+            if not self.game_mod:                      # rb_game is disabled without an install; belt-and-braces
+                return self._warn("No game install", "No game install was found, so there is no mod folder "
+                                                     "to install into.")
             if self._confirm("Install to game",
                              f"Build this field into the game mod folder?\n\n{self.game_mod}\n\n"
                              "Writes the field at its real id, replacing any field already installed "
                              "there under that id. Other fields in the folder stay registered.\n\n"
-                             "The folder is backed up first, so you can undo this with Revert."):
+                             "The folder is backed up first, so you can undo this with Revert. If the "
+                             "backup cannot be written, nothing is installed."):
                 # HONOR THE BACKUP LAW (§2). Install-to-game is the one GUI write into the real shipping
-                # folder; snapshot the WHOLE folder BEFORE the build and wire the install revert. (The build
-                # rewrites the folder's DictionaryPatch + patches wholesale, so a per-id write-set isn't
-                # reliable here -> whole-folder, correctness over economy -- jobs.snapshot_mod_folder.)
-                snap_ok = self._snapshot_before_install()
-                # preserve_existing: a build writes the folder's WHOLE DictionaryPatch, so without it
-                # every other field in a shipping folder is silently unregistered -- their files stay,
-                # and the engine black-screens on them (observed 2026-07-18).
-                self._stream(jobs.build_argv(field, str(self.game_mod), preserve_existing=True),
+                # folder, so the WHOLE folder is snapshotted before the build (the build rewrites the
+                # folder's DictionaryPatch + patches wholesale, so a per-id write-set isn't reliable here).
+                # The snapshot is the JOB'S first step (jobs.install_argv -> editor/installjob.py), never
+                # this click's: a refused start (another job running) copies nothing, the ~540 MB copy is
+                # off the UI thread, and a failed backup stops the job before the build writes a byte.
+                # preserve_existing (inside install_argv): a build writes the folder's WHOLE
+                # DictionaryPatch, so without it every other field in a shipping folder is silently
+                # unregistered -- their files stay, and the engine black-screens on them (2026-07-18).
+                backups_dir, reverts_dir = self._revert_dirs()
+                self._stream(jobs.install_argv(field, str(self.game_mod), backups_dir, reverts_dir),
                              cwd=self.kit_cwd, subject="Install to game",
                              ok_headline=f"Built into {self.game_mod}",
-                             ok_next=("Undo this deploy any time (the folder was backed up first)." if snap_ok else
-                                      "Note: the pre-install backup could not be written — Revert is "
-                                      "unavailable for this install. Restore from your own backup if needed."),
+                             ok_next="Undo this deploy any time (the folder was backed up first).",
                              then=self._refresh_deployed)
         else:
             out = self.other.text().strip()
@@ -1319,8 +1314,7 @@ class BuildDoc(QWidget):
     def revert_available(self):
         """True when :meth:`on_revert` would find a revert script to run for the CURRENT destination (mirrors
         its argv-exists check, no dialogs). The shell reads this at deploy time so it never offers 'Undo this
-        deploy' for a deploy that cannot be undone -- notably an install whose pre-install snapshot failed, so
-        no revert script was written (its own receipt already says Revert is unavailable)."""
+        deploy' for a deploy that cannot be undone (a deploy that wrote no revert script)."""
         try:
             argv, _what, needs_tools = self._revert_plan()
         except Exception:                              # noqa: BLE001 -- a bad radio state is not a crash here

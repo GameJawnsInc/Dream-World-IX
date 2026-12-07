@@ -464,7 +464,7 @@ def test_snapshot_mod_folder_copies_and_writes_a_restoring_revert(tmp_path):
     (mod / "StreamingAssets" / "a.bytes").write_bytes(b"\x01\x02")
     backups, reverts = tmp_path / "backups", tmp_path / "reverts"
     rp = jobs.snapshot_mod_folder(mod, backups, reverts)
-    assert rp is not None and rp.name == "revert_install.py" and rp.is_file()
+    assert rp is not None and rp.name.startswith(jobs.INSTALL_REVERT_PREFIX) and rp.is_file()   # per snapshot
     snaps = list(backups.glob("*/FF9CustomMap/DictionaryPatch.txt"))     # copied under backups/<stamp>/<name>/
     assert snaps and snaps[0].read_text(encoding="utf-8").startswith("FieldScene 4100")
     # mutate + delete, then run the revert -> the pre-install truth is restored exactly

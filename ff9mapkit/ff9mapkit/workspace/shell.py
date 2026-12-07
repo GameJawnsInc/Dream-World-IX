@@ -10352,8 +10352,8 @@ class Workspace(QMainWindow):
             # ...and the take-it-back affordance, right where the deploy just landed: the actual Revert button
             # scrolls below the fold on the Build tab. This quiet tuple runs the SAME revert (_undo_last_deploy
             # -> BuildDoc.on_revert), so there is one owner of 'undo a deploy'. Offered only when that deploy
-            # WROTE a revert script (_deployed_revertible) -- an install whose pre-install snapshot failed says
-            # "Revert is unavailable", and an Undo that then reports "nothing to revert" contradicts it. Quiet,
+            # WROTE a revert script (_deployed_revertible) -- an Undo that then reports "nothing to revert"
+            # contradicts the deploy's own receipt. Quiet,
             # not accent -- the crumb Deploy chip owns the surface's single accent; undo is never the loud step.
             if self._deployed_revertible:
                 acts.append(("Undo this deploy", self._undo_last_deploy, False))
