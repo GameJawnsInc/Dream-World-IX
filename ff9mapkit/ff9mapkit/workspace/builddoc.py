@@ -304,6 +304,7 @@ class BuildDoc(QWidget):
         widgets.option(self.cb_single_folder,
                        "Merge the whole journey into ONE FolderNames entry, instead of one folder "
                        "per campaign.", jv)
+        self.cb_single_folder.toggled.connect(self._update_journey_hint)   # the hint describes the layout
         # New-Game landing: meaningful only for the one-shot deploy (single-owner) -> disabled otherwise
         self.ng_group = widgets.section("New Game landing (one-shot deploy — single-owner)")
         ngv = self.ng_group.content_layout
@@ -357,16 +358,20 @@ class BuildDoc(QWidget):
         self.newgame_box = box
         return box
 
-    def _refresh_newgame_status(self):
-        """Show where New Game currently points (the deployed FF9CustomMap field-70 override), or that it
-        uses the stock opening. Silently blank when no install is found."""
+    def _refresh_newgame_status(self, mod_folder="FF9CustomMap"):
+        """Show where New Game currently points (the field-70 override in ``mod_folder``), or that it uses
+        the stock opening. Silently blank when no install is found. ``mod_folder`` is the folder the change
+        just WROTE: Set New Game writes FF9CustomMap, a campaign's re-wire writes the campaign's own folder
+        -- reading any other folder reported a state the user had not just changed."""
         if not hasattr(self, "newgame_status"):
             return
-        tgt = jobs.current_newgame_target(self.game_mod) if self.game_mod else None
+        tgt = self._current_newgame_target_for(mod_folder)
+        where = "" if mod_folder == "FF9CustomMap" else f" ({mod_folder})"
         if tgt is not None:
-            self.newgame_status.setText(f"New Game currently points at field {tgt}.")
+            self.newgame_status.setText(f"New Game currently points at field {tgt}{where}.")
         else:
-            self.newgame_status.setText("New Game currently uses the stock opening (no custom entry deployed).")
+            self.newgame_status.setText(f"New Game currently uses the stock opening{where} "
+                                        "(no custom entry deployed).")
 
     def _battle_box(self):
         box = widgets.section("Deploy battle map")
@@ -1083,7 +1088,7 @@ class BuildDoc(QWidget):
         dlg.exec()
         return result["choice"]
 
-    def _rewire_newgame_after_deploy(self, target):
+    def _rewire_newgame_after_deploy(self, target, mod_folder=None):
         """The 'Deploy & re-wire' follow-on: re-point New Game back at ``target`` (the id the wholesale
         deploy just wiped) via the from-stock wiring. Runs after the deploy job finishes cleanly.
 
@@ -1093,7 +1098,10 @@ class BuildDoc(QWidget):
         folder, so the fix is to pass it through)."""
         if target is None:
             return
-        mod_folder = self.plan.mod_folder
+        # ``mod_folder`` is captured when the deploy STARTS: by its end another project may be open (plan
+        # None -> an AttributeError Qt swallowed) or another campaign (the wrong folder re-wired).
+        if mod_folder is None:
+            mod_folder = self.plan.mod_folder
         if self.has_tools:
             argv, cwd = jobs.newgame_from_stock_argv(self.repo, target, mod_folder=mod_folder), self.repo
         else:
@@ -1101,7 +1109,7 @@ class BuildDoc(QWidget):
         self._stream(argv, cwd=cwd, subject="Re-wire New Game",
                      ok_headline=f"Re-wired New Game to field {target}",
                      ok_next="Relaunch the game, then New Game. Undo with 'Revert New Game'.",
-                     then=self._refresh_newgame_status)
+                     then=lambda: self._refresh_newgame_status(mod_folder))   # the folder it just wrote
 
     def _go_campaign(self, path):
         if self.rb_camp_build.isChecked():
@@ -1142,7 +1150,8 @@ class BuildDoc(QWidget):
                       f"relaunch once, then reach the chain via New Game / a gateway.")
         # 'Deploy & re-wire' chains the New-Game re-wire after the deploy succeeds -- re-pointing New Game
         # back at the casualty id the wholesale replace wiped (the existing wire-from-stock path).
-        then = (lambda: self._rewire_newgame_after_deploy(casualty)) if rewire_after else None
+        then = ((lambda mf=self.plan.mod_folder: self._rewire_newgame_after_deploy(casualty, mod_folder=mf))
+                if rewire_after else None)
         self._stream(argv, cwd=cwd, subject="Deploy campaign",
                      ok_headline=f"Deployed campaign '{self.plan.name}' → {self.plan.mod_folder}",
                      ok_next=reach, then=then)
