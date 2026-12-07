@@ -115,11 +115,16 @@ def test_donor_field_id_reads_all_three_forms():
 
 
 # --------------------------------------------------------------------------- the doc
-def _doc(app, on_edit=None):
+def _doc(app, on_edit=None, tool="place"):
+    """The room on its own, with ``tool`` armed. These are the Place and Regions tools' tests (the Place
+    tab they were written for retired into the Editor's room), so the doc starts in PLACE here; the
+    room's own start, Select, is fenced in test_workspace_editor_room."""
     calls = []
     d = P.PlaceDoc(pick_palette("dark"), on_edit=on_edit or (lambda m, lb: calls.append((m, lb))))
     d.resize(700, 640)
     d.show()
+    if tool:
+        d.tools.set_current(tool)
     QApplication.processEvents()
     return d, calls
 
@@ -1171,19 +1176,6 @@ def test_mode_radios_explain_themselves_and_a_verbatim_refusal_does_not_stick(ap
     assert {k: d.mode_btns[k].toolTip() for k, _l in d.MODES} == tips
 
 
-@pytest.mark.parametrize("mode", ["npc", "prop"])
-def test_an_npc_or_prop_drop_says_where_to_finish_it(app, mode):
-    """Review finding P23: the drop note now says where the new row gets its model and words."""
-    d, calls = _doc(app)
-    data = {"field": {"source_field": 351}}
-    d.show_field("FORK", data, Path("C:/somewhere/FORK.field.toml"))
-    d._bundles[(("real", 351), 0)] = _bundle()
-    d._apply_bundle(d._bundles[(("real", 351), 0)], refit=True)
-    d.mode_btns[mode].setChecked(True)
-    d._apply_hit({"xz": (0.0, 1500.0), "floor": 0})
-    assert len(calls) == 1 and "Editor" in d.status.text(), d.status.text()
-
-
 def test_regions_status_speaks_of_the_kind_being_drawn(app):
     """Review finding E8: 'draw a event zone', and the gateway walk-out lesson shown while
     drawing events."""
@@ -1445,69 +1437,6 @@ def test_with_a_fork_open_the_control_row_floors_at_its_wider_half(app, tool):
     lead, tail = row._lead.minimumSizeHint().width(), row._tail.minimumSizeHint().width()
     assert row.minimumSizeHint().width() == max(lead, tail), (row.minimumSizeHint(), lead, tail)
     assert d.minimumSizeHint().width() < lead + tail     # the page no longer floors at the sum
-    fl = d.field_label
-    assert fl.minimumSizeHint().width() < fl.sizeHint().width()   # the name yields, elided
-    assert fl.toolTip() == fl.fullText() and "351" in fl.toolTip()
-
-
-_NATIVE_FIELD_LABEL_CHILD = r'''
-import json, sys, tempfile
-from pathlib import Path
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
-app = QApplication([])
-print("QT-PLATFORM-UP", flush=True)     # the handshake: past here, a crash is a FAILURE, not a skip
-import ff9mapkit
-from ff9mapkit import prefs, provision
-_tmp = Path(tempfile.mkdtemp())          # never the developer's prefs or config
-prefs._path = lambda: _tmp / "prefs.json"
-provision._user_dir = lambda sub: _tmp / sub
-from ff9mapkit.editor import theme
-from ff9mapkit.workspace import placedoc as P, style
-pal = theme.pick_palette("mist")
-cut = []
-for scale in (100, 110, 125, 150):
-    app.setStyleSheet(style.qss(pal, "comfortable", scale))
-    d = P.PlaceDoc(pal, on_edit=lambda *a: None, scale=scale)
-    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
-    d.show_field("PLACEDEMO", {"field": {"source_field": 351}}, Path("C:/x/PLACEDEMO.field.toml"))
-    d.resize(1600, 700)                  # room to spare: the label sits at its own hint
-    d.show()
-    app.processEvents(); app.processEvents()
-    fl = d.field_label
-    if fl.text() != fl.fullText():
-        cut.append(f"{scale}%: {fl.fullText()!r} -> {fl.text()!r} at w{fl.width()} "
-                   f"hint {fl.sizeHint().width()}")
-    d.hide()
-print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "cut": cut}))
-'''
-
-
-def test_the_field_name_is_whole_when_the_row_has_room_natively():
-    """Review of P17: ElideLabel's sizeHint is the ROUNDED advance while its elide measures the
-    fractional one, so at 150% the label got exactly its hint and read 'donor field #3...' with
-    ~550px free -- the one fact the line exists to show. Native platform only (offscreen widths
-    are fiction); the ElideButton twin is C17 in test_workspace_widgets.py."""
-    import json
-    import subprocess
-    import sys
-
-    pkg_root = Path(ff9mapkit.__file__).resolve().parent.parent
-    env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["FF9MAPKIT_NO_THUMBS"] = "1"
-    r = subprocess.run([sys.executable, "-c", _NATIVE_FIELD_LABEL_CHILD], capture_output=True,
-                       timeout=300, env=env, cwd=str(pkg_root))
-    lines = r.stdout.decode("utf-8", "replace").strip().splitlines()
-    err = r.stderr.decode("utf-8", "replace")[-600:]
-    if "QT-PLATFORM-UP" not in lines:
-        pytest.skip(f"no native Qt platform here: {err}")
-    assert r.returncode == 0, f"the measuring child crashed AFTER Qt came up:\n{err}"
-    out = json.loads(lines[-1])
-    if out["platform"] in ("offscreen", "minimal"):
-        pytest.skip(f"no native font database ({out['platform']})")
-    assert Path(out["file"]).resolve().is_relative_to(pkg_root)
-    assert out["cut"] == [], "\n".join(out["cut"])
 
 
 def test_place_speaks_of_every_lane_not_only_forks(app):
@@ -1653,16 +1582,6 @@ def test_a_zone_with_no_area_warns_that_it_can_never_fire(zone, empty):
         (r,) = P.region_rows({kind: [row]})
         said = bool(r["warn"] and "never fire" in r["warn"])
         assert said is empty, (kind, zone, r["warn"])
-
-
-# --------------------------------------------------------------- batch 4: the crumb (P31)
-def test_the_crumb_names_the_surface_like_its_siblings(app):
-    """P31: Behavior and Cutscene read 'Behavior — X' / 'Cutscene — X'; Place read the bare
-    member name, like the Editor's field crumb."""
-    d, _ = _doc(app)
-    assert d.crumb_label() == "Place"
-    d.show_field("FORK", {"field": {"source_field": 351}}, Path("C:/somewhere/FORK.field.toml"))
-    assert d.crumb_label() == "Place — FORK"
 
 
 # --------------------------------------------------------------- batch 4: ask at the draw (P27)
@@ -1826,21 +1745,23 @@ def test_the_stacked_floor_chooser_lists_each_floor_once_and_says_what_it_record
 # --------------------------------------------------------------- batch 4: the refused state (P19)
 def test_a_refused_field_shows_why_in_place_of_an_empty_canvas(app):
     """P19: on a bundled example the tab kept a large empty canvas frame with its zoom pill, and
-    the one signal was the warn line under it. The canvas gives way to a centred, quiet message
-    that says why nothing can be placed and the way out; a placeable field brings it back."""
+    the one signal was the warn line under it. The canvas gives way: the room shows the field's
+    top-down map, picking only, with the reason and the way out above it; a placeable field with
+    its art loaded brings the canvas back."""
     d, _ = _doc(app)
     ex = Path(ff9mapkit.__file__).parent.parent / "examples" / "vivi-hut" / "hut_int.field.toml"
     d.show_field("HUT", {"verbatim_eb": {"donor": 351}}, ex)
     QApplication.processEvents()
-    assert not d.canvas.isVisibleTo(d)
-    msg = d.refused_msg
-    assert msg.isVisibleTo(d) and msg.property("role") == "muted"
-    assert "bundled example" in msg.text() and "New Field" in msg.text(), msg.text()
-    assert msg.alignment() & Qt.AlignmentFlag.AlignHCenter and msg.wordWrap()
-    assert not d.status.isVisibleTo(d)                  # said once, not twice
+    assert not d.canvas.isVisibleTo(d) and d._fb.isVisibleTo(d)
+    note = d.fallback_note
+    assert note.property("role") == "muted" and note.wordWrap()
+    assert "bundled example" in note.text() and "New Field" in note.text(), note.text()
+    assert d.room_map.mode() is None, "a refused field's map picks, and moves nothing"
     d.show_field("FORK", {"field": {"source_field": 351}}, Path("C:/somewhere/FORK.field.toml"))
+    d._bundles[(("real", 351), 0)] = _bundle()
+    d._apply_bundle(d._bundles[(("real", 351), 0)], refit=True)
     QApplication.processEvents()
-    assert d.canvas.isVisibleTo(d) and not msg.isVisibleTo(d) and d.status.isVisibleTo(d)
+    assert d.canvas.isVisibleTo(d) and not d._fb.isVisibleTo(d) and d.status.isVisibleTo(d)
 
 
 # --------------------------------------------------------------- batch 4: the loading line (P14)

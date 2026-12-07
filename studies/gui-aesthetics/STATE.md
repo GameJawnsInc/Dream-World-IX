@@ -67,6 +67,17 @@
 > check, zone pass-through, lock, drag follow, Esc, fold filter, the author's pick, refused-map arming, the
 > spill).
 >
+> **+ THE FOLD — PlaceDoc is the room, only.** Gone: `selecting` / `autoload` (always on; the env gate stays the
+> off switch), `field_label`, `refused_msg`, `crumb_label`, `set_fallback`'s duck typing, the "give it a model
+> in the Editor" drop note. The room OWNS its map (`PlaceDoc.room_map`, wired in `__init__`); the shell's
+> `room_map` is that object and still feeds it. The ElideLabel native fence that rode on `field_label` moved to
+> test_workspace_widgets (beside its ElideButton twin). ★ **TWO DEFECTS THE FOLD SURFACED:** (1) the tool
+> cluster swap SHOWED the incoming cluster before hiding the outgoing one -- a show activates every ancestor
+> layout on the spot, so the two-cluster SUM was cached as the room's floor (672 px offscreen, Regions ->
+> Place) until something re-measured; the docstring said "visibility swaps, never adds" and the call site did
+> not. Hides now go first. (2) A failed art read's reason was replaced by the map's ordinary note on the next
+> tree click (rung 1's gap too); the note now says so until Load is pressed. Both proved by breaking them.
+>
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the
